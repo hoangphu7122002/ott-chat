@@ -14,6 +14,7 @@ crash.log
 override.tf
 override.tf.json
 # .terraform.lock.hcl IS committed on purpose — it pins provider versions
+infra/modules/*/.build/
 
 # --- node ---
 node_modules/
