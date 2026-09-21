@@ -33,7 +33,7 @@ Tauri/Capacitor packaging is **not** on the critical path — build it after wee
 
 | # | Question | Why it matters | Answer |
 |---|---|---|---|
-| 1 | Which **patterns** does the course teach? | §6 must use the course's own vocabulary | ✅ **Answered from the slides** (`docs/slide/`, analysed 2026-09-21): Richards & Ford + Robert Martin. SOLID, cohesion/coupling/connascence with metrics, the 8 fallacies, architecture styles. See [`course/`](./course/) |
+| 1 | Which **patterns** does the course teach? | §6 must use the course's own vocabulary | ✅ **Answered from the slides** (`docs/course/slide/`, analysed 2026-09-21): Richards & Ford + Robert Martin. SOLID, cohesion/coupling/connascence with metrics, the 8 fallacies, architecture styles. See [`course/`](./course/) |
 | 2 | Does **`emotion`** mean reactions, or emoji as content? | We do both (FR-5.1 + FR-5.5), so the risk is low | *(none yet)* |
 | 3 | How deep does **"activity statistics"** go? | decides whether FR-6 is light or substantial | *(none yet)* |
 | 4 | Is technology outside the suggested list acceptable? | PostgreSQL and Supabase sit outside it; the runtime (`nodejs`) does not. [`course/MAPPING.md`](./course/MAPPING.md) §12 has the prepared answers | *(none yet)* |
