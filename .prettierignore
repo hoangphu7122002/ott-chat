@@ -2,6 +2,8 @@ dist
 node_modules
 .terraform
 pnpm-lock.yaml
+# agent-harness tooling dropped into every clone by Servant, not part of this repo
+.claude
 # Hand-formatted: ASCII diagrams and tables aligned for reading, not for a tool.
 docs
 *.md
