@@ -1,0 +1,369 @@
+# REQUIREMENTS — OTT messaging system (Zalo-like)
+
+**Version:** 1.2 · **Date:** 2026-09-21
+**Status:** four points awaiting confirmation from the lecturer — see §9.
+
+> Deliverable of **stage 1** of the five stages the brief mandates
+> (*requirement → design → code → test → deploy*). It feeds
+> [`architecture.md`](./architecture.md) and is the basis for acceptance testing.
+>
+> §0 below is the brief itself — **the single place it is restated.**
+>
+> **Every feature must cite an FR id in its commit message and PR.** That is the
+> traceability evidence for the *requirement* stage.
+
+---
+
+## 0. The brief — binding vs suggested
+
+**Course:** Software Architecture · HK1 2026–2027 · class MH_CO5185_LOP_1 (graduate)
+**Task:** build an OTT system modelled on Zalo.
+
+### Functional — binding
+1. Manage **accounts** and **group lists**
+2. **1-to-1** and **group** chat, five content types: `text`, `image`, `video`, `document`, `emotion`
+3. **Statistics on user activity**
+
+### Process — binding
+4. All five stages: **requirement → design → code → test → deploy**
+5. **Release modules to the Cloud weekly**
+6. The report must **present the solutions taught in the course**
+
+### Organisational — binding
+7. 3–4 members, with a leader and a **task-allocation table**
+8. **Week 2** register the group · **Week 11** submit the report · **Week 12** grading
+
+### Technology — explicitly only "suggested"
+The heading reads *"Công nghệ và báo cáo **đề xuất**"*, and every list ends in `…`:
+`Java spring boot, mysql, no sql, nodejs, aspx,…` · frontend `mobile` **or** `web`.
+
+→ Treat as a *safe* list, not a constraint. The runtime (`nodejs`) is **on** the list; we
+deviate on two points — **PostgreSQL** and **Supabase** — and each has a prepared
+one-sentence justification in [`course/MAPPING.md`](./course/MAPPING.md) §12.
+
+---
+
+### Three places where the wording carries weight
+
+1. **Requirement 5 is CI/CD, not a feature.** It inverts the order of work: infrastructure
+   first, deployment running from week 3. The GitHub Actions history *is* the release log.
+2. **Requirement 6 is where the marks sit.** The brief says *solutions **taught in the
+   course***, not the best architecture. See §6.
+3. **Requirement 4 grades "test".** Serverless makes four of six test surfaces cloud-only.
+   That is a real weakness and §8 states how it is answered.
+
+---
+---
+
+## 1. Scope
+
+### 1.1 Objective
+Build an OTT messaging system that lets users register accounts, add contacts, create
+groups, and exchange multimedia messages in real time, while also reporting on user
+activity. The system is delivered as a **web application** and, later, as **packaged
+desktop and Android applications built from the same React codebase**.
+
+### 1.2 Actors
+
+| Id | Actor | Description |
+|---|---|---|
+| **A1** | Guest | Not signed in. Can only register and sign in |
+| **A2** | User | Signed in. The primary actor |
+| **A3** | Group Owner | An A2 with admin rights over groups they created |
+| **A4** | Admin | Views system-wide activity reports |
+| **A5** | System | Automated: moderation, notification, aggregation |
+
+### 1.3 Out of scope — stated explicitly
+
+Stated plainly to bound the work inside nine weeks and to prevent misunderstanding
+during grading:
+
+- Voice and video calls
+- End-to-end encryption
+- Payments, wallets, money transfer
+- Sticker store, emoji marketplace
+- Push notifications to mobile devices (FCM/APNS) — notifications are in-app and by email
+  only. *The notification service is written as channel adapters so push can be added
+  without a rewrite (D-20).*
+- Full-text search across message history
+- **Video transcoding** — uploads are restricted to `.mp4` (H.264) instead (D-51)
+- **Resumable/multipart upload** — the 25 MB video cap makes it unnecessary (D-51)
+- Code signing / notarisation of the packaged apps (D-35)
+- A native Swift or Kotlin application — the packaged apps are the same React codebase
+  wrapped by Tauri and Capacitor (D-21). Native clients remain possible later **without
+  any backend change**.
+
+> **No longer excluded:** multi-device use. A user may be signed in on web, desktop and
+> Android at once. The design already supports it — `connections` is keyed by user and
+> read state is per user, not per device (D-18).
+
+---
+
+## 2. Functional requirements
+
+**M** = Must (binding, from the brief) · **S** = Should · **C** = Could · **W** = Won't.
+
+### FR-1 · Account management  *(brief item 1)*
+
+Authentication is delegated to Supabase Auth (D-36). **Authorisation** — every access
+decision in the system — is built by the team. The report must draw this line explicitly.
+
+| Id | Requirement | Built by | Priority | Acceptance criteria |
+|---|---|---|---|---|
+| FR-1.1 | Register with email + password | Supabase | **M** | New email → account created **and a profile row created in the same transaction** (DB trigger). Duplicate email → clear error |
+| FR-1.2 | Sign in and sign out | Supabase | **M** | Correct credentials → JWT issued; incorrect → an error that does not reveal whether the email exists |
+| FR-1.3 | View and edit profile (display name, avatar) | **team** | **M** | After saving, the new name appears in every conversation *(satisfied naturally: clients join on `profiles`, no denormalised copy)* |
+| FR-1.4 | Change password | Supabase | **S** | Requires the current password |
+| FR-1.5 | Search users by email or name | **team** | **M** | Returns matches without exposing other users' full email addresses |
+| FR-1.6 | Contacts: add / remove | **team** | **M** | After adding, the person appears in the contact list |
+| FR-1.7 | Password reset by email | Supabase | **S** | *(raised from C — it now comes for free)* |
+| FR-1.8 | **Token refresh without re-login** | **team** (client) | **M** | A packaged app stays signed in across restarts; the refresh token lives in OS secure storage |
+| FR-1.9 | **Authorisation enforced on every API call** | **team** | **M** | Every endpoint except register/sign-in rejects a missing or invalid JWT; group admin endpoints reject a Member |
+
+### FR-2 · Group management  *(brief item 1)*
+
+Owned by the **chat** service, not identity (D-49) — membership is an authorisation input
+and must never be read from eventually-consistent data.
+
+| Id | Requirement | Priority | Acceptance criteria |
+|---|---|---|---|
+| FR-2.1 | Create a group with a name | **M** | The creator becomes Group Owner (A3) |
+| FR-2.2 | List my groups | **M** | Lists every group the user belongs to |
+| FR-2.3 | Add members to a group | **M** | A3 only; a new member sees messages **from the moment they joined** |
+| FR-2.4 | Remove members from a group | **M** | A3 only; the removed user receives no further messages **immediately** — the check reads the chat service's own table, with no replication lag |
+| FR-2.5 | Leave a group | **M** | Any member may leave; an A3 must transfer ownership first |
+| FR-2.6 | Rename the group, change its avatar | **S** | A3 only |
+| FR-2.7 | Roles: Owner / Member | **M** | A Member cannot call group admin APIs |
+
+### FR-3 · One-to-one chat  *(brief item 2)*
+
+| Id | Requirement | Priority | Acceptance criteria |
+|---|---|---|---|
+| FR-3.1 | Send and receive messages in real time | **M** | An online recipient sees the message without reloading |
+| FR-3.2 | View conversation history, paginated | **M** | Scrolling up loads the previous 50 messages, keyed by `seq` — never `OFFSET` |
+| FR-3.3 | Correct message order within a conversation | **M** | Displayed by the server-assigned `seq`, not by arrival order |
+| FR-3.4 | Online / offline presence | **S** | Correct within 2 minutes; client heartbeat every 60 s, pull-based (D-10) |
+| FR-3.5 | Typing indicator | **C** | Appears while the other party types, clears after 3 s. Rate-limited to 1 event / 3 s; **disabled in groups of 10 or more** (D-11) |
+| FR-3.6 | Messages sent while the recipient is offline still arrive later | **M** | On next sign-in every missed message is present |
+| FR-3.7 | **Message status: sending → sent → delivered → read** | **S** | Implemented as `last_delivered_seq` / `last_read_seq` on membership (D-09). In a group: "seen by N". Read state is shared across a user's devices |
+| FR-3.8 | **Duplicate-free send with optimistic display** | **M** | The client generates `client_msg_id` before sending; a retry after a dropped ack does not create a second message (`UNIQUE (conversation_id, client_msg_id)`) (D-08) |
+
+### FR-4 · Group chat  *(brief item 2)*
+
+| Id | Requirement | Priority | Acceptance criteria |
+|---|---|---|---|
+| FR-4.1 | Deliver to every online member | **M** | All online members receive it |
+| FR-4.2 | Group history, paginated | **M** | As FR-3.2 |
+| FR-4.3 | New members see only messages from the time they joined | **S** | Enforced by a `joined_at_seq` floor on the membership row |
+| FR-4.4 | **Sender latency independent of group size** | **M** | "Sent" is acknowledged after the write, before fan-out (D-07). Ack time for a 2-person and a 50-person conversation differ by < 20 ms |
+
+### FR-5 · Message content types  *(brief item 2)*
+
+| Id | Requirement | Priority | Acceptance criteria |
+|---|---|---|---|
+| FR-5.1 | `text` — plain text, **including emoji** | **M** | Send 👨‍👩‍👧‍👦 and 😀; they render correctly after a reload *(PostgreSQL is UTF-8 natively — the MySQL `utf8mb4` trap no longer exists)* |
+| FR-5.2 | `image` | **M** | Upload ≤ 10 MB; thumbnail appears in the chat pane |
+| FR-5.3 | `video` | **M** | Upload **≤ 25 MB, `.mp4` (H.264) only**; plays in the browser, **including seeking after 5 minutes of viewing** (D-50, D-51) |
+| FR-5.4 | `document` | **M** | Upload ≤ 25 MB, downloadable under its original filename |
+| FR-5.5 | `emotion` — **reactions** on a message | **M** | Tap ❤️; everyone in the conversation sees it; tapping again changes or removes it. The **code** is stored (`heart`), never the character |
+| FR-5.6 | Retract / delete your own message | **S** | Disappears for everyone, leaving a "retracted" marker; soft delete only |
+| FR-5.7 | Reply to a specific message | **C** | — |
+| FR-5.8 | **Video poster frame** | **S** | Generated client-side with `<canvas>` before upload and stored as a separate image (D-52) |
+| FR-5.9 | **Uploads are validated server-side** | **M** | The server calls `HeadObject` and checks the key prefix belongs to the caller before storing it (D-53) |
+
+> **Note on `emotion`:** the brief lists it alongside `image`/`video`/`document`, i.e. as a
+> *type* → read as **reactions**. Emoji inside text is covered separately by FR-5.1. The
+> two paths have opposite technical requirements. Confirm with the lecturer — §9.
+
+### FR-6 · User activity statistics  *(brief item 3)*
+
+Served from pre-aggregated tables in the `analytics` schema, never by aggregating over
+`chat.messages` live. This is the system's CQRS slice (D-46).
+
+| Id | Requirement | Priority | Acceptance criteria |
+|---|---|---|---|
+| FR-6.1 | Messages sent per day, per user | **M** | A chart over the last 30 days |
+| FR-6.2 | Daily active users (DAU) | **M** | Counts users with at least one activity that day |
+| FR-6.3 | Distribution by content type | **M** | Share of text / image / video / document / reaction |
+| FR-6.4 | Most active groups | **S** | Ranked by message count |
+| FR-6.5 | Reaction counts by type | **S** | Per `like`/`heart`/`haha`/… |
+| FR-6.6 | New registrations per day | **S** | Computed by the daily rollup from `profiles.created_at` — no event needed |
+| FR-6.7 | **Figures survive a replayed event** | **M** | Replaying the same event does not change any total (D-56) |
+
+### FR-7 · Content moderation
+
+| Id | Requirement | Priority | Acceptance criteria |
+|---|---|---|---|
+| FR-7.1 | Scan text content after sending | **S** | A message containing a banned term is flagged |
+| FR-7.2 | Retract violating messages and notify the sender | **S** | The message disappears for recipients via `MessageRetracted`; the sender is told why |
+
+> **Detect-and-retract** is a conscious choice — reasoning in [`course/MAPPING.md`](./course/MAPPING.md) §7 Q4.
+
+### FR-8 · Notifications
+
+| Id | Requirement | Priority | Acceptance criteria |
+|---|---|---|---|
+| FR-8.1 | In-app notification of new messages | **M** | An unread badge on the conversation, **accurate immediately** (written in the same transaction as the message, D-41) |
+| FR-8.2 | Notify when someone reacts to your message | **S** | Several reactions close together coalesce into one |
+| FR-8.3 | Email for offline recipients | **C** | — |
+
+### FR-9 · Multi-device and offline catch-up  *(new)*
+
+| Id | Requirement | Priority | Acceptance criteria |
+|---|---|---|---|
+| FR-9.1 | Signed in on several devices at once | **M** | A message is delivered to every open connection of every recipient |
+| FR-9.2 | Read state shared across devices | **S** | Reading on the phone clears the badge on the desktop |
+| FR-9.3 | **Delta sync after being offline** | **M** | `GET /v1/sync?since=<seq>` returns everything changed since, without refetching history (D-19) |
+
+---
+
+## 3. Non-functional requirements
+
+| Id | Category | Requirement | How it is measured |
+|---|---|---|---|
+| NFR-1 | **Performance** | A message reaches an online recipient in **< 200 ms** (p50, warm) | Measured send → client receipt |
+| NFR-2 | | A page of 50 history messages loads in **< 500 ms** | — |
+| NFR-3 | **Capacity** | **≥ 200 concurrent connections** for the demo | Load test |
+| NFR-4 | **Correctness** | Messages in a conversation are **always in order**, even when delivery is not | Sorted by server-assigned `seq` |
+| NFR-5 | | Event processing is **idempotent** per consumer | Replay an event; figures do not change. Key is `(event_id, handler)` |
+| NFR-6 | **Security** | Every API requires a valid JWT except register and sign-in | — |
+| NFR-7 | | All traffic over **TLS**; the database connection uses `sslmode=require` | — |
+| NFR-8 | | **Media URLs: upload links expire in 5 minutes; viewing links are CloudFront-signed and valid 1–2 hours.** The bucket is never public | A 20-minute video can be seeked at minute 18 without a 403 |
+| NFR-9 | | One IAM role per function, least privilege; one Postgres role per schema | — |
+| NFR-10 | **Data** | **Soft delete** — no record is ever hard-deleted | Every table has `deleted_at`, and every query filters it |
+| NFR-11 | | Full Unicode including ZWJ emoji sequences | Native in PostgreSQL |
+| NFR-12 | **Deployment** | Each function **deploys independently** | Deploy one; the others do not restart |
+| NFR-13 | | **Weekly releases to the cloud** *(brief item 5)* | GitHub Actions history |
+| NFR-14 | **Observability** | **Structured JSON** logs carrying a `traceId` end to end; X-Ray enabled | One request traceable across services |
+| NFR-15 | | An event failing 3 times lands in a **DLQ with an alarm**, and can be redriven | `redrive_allow_policy` present on every DLQ; alarm fires within 5 minutes |
+| NFR-16 | **Cost** | **$0/month** of recurring infrastructure; a domain is the only committed spend | See [`architecture.md`](./architecture.md) §4 |
+| NFR-17 | **Compatibility** | **Every path is versioned `/v1/`** and breaking changes are blocked in CI | `oasdiff` fails the PR. Required because packaged apps cannot be force-updated |
+| NFR-18 | | The API is reachable from **web and from packaged apps** | CORS allows `tauri://localhost`, `capacitor://localhost` and the web origin |
+| NFR-19 | **Testability** | Use-case logic runs with **no AWS dependency**; a post-deploy smoke test runs on every release | Unit tests pass offline; the smoke test sends and reads back a real message |
+| NFR-20 | **Contract** | **OpenAPI is the single source of truth**; client and server types are generated, never hand-written | Generated files are not edited; CI regenerates and diffs |
+
+---
+
+## 4. Constraints
+
+| Id | Constraint | Source |
+|---|---|---|
+| C-1 | Report due **week 11**, graded **week 12** | Brief |
+| C-2 | **3–4 members**, leader + task-allocation table | Brief |
+| C-3 | All five stages requirement → design → code → test → deploy | Brief |
+| C-4 | **Weekly releases** to the cloud | Brief |
+| C-5 | The report must present **solutions taught in the course** | Brief |
+| C-6 | *Suggested* technology `Java spring boot, mysql, no sql, nodejs, aspx…`; **Java confirmed not mandatory**. We use **`nodejs` — which is on the list** — plus PostgreSQL and Supabase, the latter two with prepared justifications | Brief + course/MAPPING.md §7 |
+| C-7 | Frontend: **web first**, packaged desktop/Android from the same codebase | Team decision (D-21) |
+| C-8 | Budget **$0 recurring** → no VPC, NAT, ALB, RDS, WAF or provisioned concurrency | Team decision (D-03, D-42) |
+| C-9 | One shared AWS account **and** one Supabase project for the whole team | Practical |
+| C-10 | **Clients never query Supabase directly**, except the Supabase Auth login call | Team decision (D-37) — this is what keeps the service layer meaningful |
+
+---
+
+## 5. Traceability matrix — brief → requirements
+
+| Brief requires | Corresponding requirements |
+|---|---|
+| Account management | FR-1.1 … FR-1.9 |
+| Group list management | FR-2.1 … FR-2.7 |
+| 1-to-1 chat | FR-3.1 … FR-3.8 |
+| Group chat | FR-4.1 … FR-4.4 |
+| Content type `text` | FR-5.1 |
+| Content type `image` | FR-5.2 |
+| Content type `video` | FR-5.3, FR-5.8 |
+| Content type `document` | FR-5.4 |
+| Content type `emotion` | FR-5.5 *(reactions)* + FR-5.1 *(emoji in text)* |
+| User activity statistics | FR-6.1 … FR-6.7 |
+| requirement → design → code → test → deploy | This document · architecture.md · NFR-12/13/19 |
+| Weekly releases | NFR-13 · roadmap.md §1 |
+| Solutions taught in the course | course/MAPPING.md |
+
+---
+
+## 6. Primary use case — UC-01 Send a message
+
+The only flow whose latency a user perceives, and the axis of every architectural decision.
+
+**Primary actor:** A2 · **Preconditions:** signed in, WebSocket open, member of the conversation
+**Postconditions:** the message is durably stored and every online recipient has seen it
+
+**Main flow**
+1. A2 types the content and presses Send
+2. The client generates `client_msg_id`, **displays the message immediately as ⏳ sending**, and sends it over the WebSocket
+3. The system validates the JWT and checks A2's membership **against the chat service's own table**
+4. The system **stores the message and assigns `seq`**, and updates the conversation summary in the same transaction
+5. The system **acknowledges to the sender → ✓ sent**
+6. The system pushes the message to every open connection of every member
+7. The system publishes `MessageSent`
+
+**Alternate flows**
+- 2a. Send is retried after a lost ack → the same `client_msg_id` → the server returns the existing `seq`, no duplicate *(FR-3.8)*
+- 3a. Token expired → 401; the client refreshes and retries *(FR-1.8)*
+- 3b. A2 is not a member → 403; nothing is stored
+- 6a. A recipient is offline → skipped; the message was stored at step 4 and arrives on next sign-in *(FR-3.6)* or via delta sync *(FR-9.3)*
+- 6b. A connection is already dead → `PostToConnection` returns 410 Gone → the stale row is deleted
+
+**Related requirements:** FR-3.1, FR-3.3, FR-3.8, FR-4.1, FR-4.4, NFR-1, NFR-4
+
+---
+
+## 7. Remaining use cases
+
+| Id | Use case | Actor | Requirements |
+|---|---|---|---|
+| UC-02 | Register an account | A1 | FR-1.1 |
+| UC-03 | Sign in | A1 | FR-1.2, FR-1.8 |
+| UC-04 | Find and add a contact | A2 | FR-1.5, FR-1.6 |
+| UC-05 | Create a group and add members | A2 → A3 | FR-2.1, FR-2.3 |
+| UC-06 | View conversation history | A2 | FR-3.2, FR-4.2 |
+| UC-07 | Send an image / video / document | A2 | FR-5.2 … FR-5.4, FR-5.8, FR-5.9 |
+| UC-08 | React to a message | A2 | FR-5.5 |
+| UC-09 | Retract a message | A2 | FR-5.6 |
+| UC-10 | Leave a group / remove a member | A2, A3 | FR-2.4, FR-2.5 |
+| UC-11 | View activity reports | A4 | FR-6.1 … FR-6.6 |
+| UC-12 | Moderate and retract a violating message | A5 | FR-7.1, FR-7.2 |
+| UC-13 | **Catch up after being offline on a second device** | A2 | FR-9.1 … FR-9.3 |
+
+---
+
+## 8. Glossary
+
+| Term | Meaning in this system |
+|---|---|
+| **Conversation** | A messaging channel, 1-to-1 or group. Owned by the chat service |
+| **Message** | A unit of user-sent content, immutable once sent |
+| **`seq`** | A globally monotonic sequence number assigned by the server at INSERT. The **sole** authority on display order, and the cursor for pagination and delta sync |
+| **`client_msg_id`** | A UUID generated by the client before sending; the idempotency key for retries |
+| **Reaction** | An emotion attached to a message. One per user per message; tapping again replaces it. Stored as a code, never a character |
+| **Retract** | Hide a message from everyone while keeping a trace. Never a hard delete |
+| **Presence** | Online/offline, derived from `lastHeartbeat` within 2 minutes. Pull-based |
+| **Connection** | One open WebSocket session. A user may hold several, across several devices |
+| **Event** | An asynchronous message on SNS that several parties care about and that must be durable. There are exactly three |
+| **Authentication** | Proving who you are — delegated to Supabase Auth |
+| **Authorisation** | Deciding what you may do — built by the team, in every service |
+
+---
+
+## 9. Open points — confirm with the lecturer
+
+| # | Question | Impact | Current assumption |
+|---|---|---|---|
+| 1 | Which **patterns** does the course teach? | decides the report's vocabulary *(C-5)* | Standard architecture vocabulary — course/MAPPING.md |
+| 2 | Does **`emotion`** mean reactions, or emoji within content? | decides whether FR-5.5 is a Must | **Do both** (FR-5.1 + FR-5.5) — safe and cheap |
+| 3 | How deep does **"activity statistics"** go? | decides whether FR-6 is light or substantial | FR-6.1–6.3 Must, 6.4–6.6 Should |
+| 4 | Is technology outside the suggested list acceptable? | PostgreSQL and Supabase sit outside it; the runtime (`nodejs`) does not | Treat C-6 as a suggestion; course/MAPPING.md §7 Q6 has the justification |
+
+**Closed:** Java is not mandatory *(confirmed 2026-09-21)*.
+
+When any of these is answered, record it here **and** in [`roadmap.md`](./roadmap.md) §2, then bump §10.
+
+---
+
+## 10. Change log
+
+| Version | Date | Change |
+|---|---|---|
+| 0.1 | 2026-09-20 | First draft from the brief |
+| 1.1 | 2026-09-21 | C-6 updated: backend runtime is TypeScript/Node, which is on the brief's own list (decisions.md D-68) |
+| **1.0** | **2026-09-21** | Rewritten after the architecture review. FR-1 split into authentication (Supabase) vs authorisation (team) and FR-1.8/1.9 added · FR-2 ownership moved to chat · FR-3.7 message status and FR-3.8 `client_msg_id` added · FR-4.4 added · FR-5.3 capped at 25 MB mp4, FR-5.8/5.9 added · FR-6.6 no longer event-driven, FR-6.7 added · FR-8.1 now synchronous · **FR-9 multi-device and delta sync added** · NFR-8 rewritten for range requests · NFR-11 now native · NFR-17…20 added · C-6/C-7/C-8/C-10 rewritten · §1.3 exclusions updated, "one active session" removed · UC-13 added |

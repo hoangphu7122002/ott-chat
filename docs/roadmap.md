@@ -1,0 +1,85 @@
+# Roadmap — releases, open questions, next steps
+
+## 1. Weekly release schedule
+
+| Week | Release | Content |
+|---|---|---|
+| 2–3 | **#1** | **git repo + GitHub remote** · **`Makefile` with `lint`/`test`** · Supabase projects (dev + prod) · Terraform bootstrap · CloudFront + S3 + API Gateway HTTP API + one hello Lambda → **a live public URL** |
+| 4 | **#2** | Supabase Auth wired · `identity` service: profile, search, contacts · OpenAPI + codegen pipeline |
+| 5 | **#3** | `chat-http`: conversations, groups, membership, history |
+| 6 | **#4** | `chat-ws` + DynamoDB `connections` → 1-to-1 `text` chat in realtime |
+| 7 | **#5** | Group chat · SNS + 3 SQS + DLQs · `notification` |
+| 8 | **#6** | `media`: image/video/document via presigned POST + CloudFront signed viewing |
+| 9 | **#7** | `emotion`: reactions · delivery/read state · typing |
+| 10 | **#8** | `analytics` + `analytics-query` + `moderation` → **activity statistics** |
+| 11 | **#9** | Freeze · test · write the report · submit |
+
+Tauri/Capacitor packaging is **not** on the critical path — build it after week 8 if time allows. The web app is the weekly-release evidence.
+
+### Suggested split
+
+| Role | Owns |
+|---|---|
+| Lead / Infra | Terraform, CI/CD, `docs/` and ADRs, PR review |
+| BE-1 | identity + media |
+| BE-2 | chat (http + ws) — the hot path |
+| BE-3 / FE | notification, analytics, moderation + the React app |
+
+---
+
+---
+
+## 2. Open questions — ask the lecturer
+
+| # | Question | Why it matters | Answer |
+|---|---|---|---|
+| 1 | Which **patterns** does the course teach? | §6 must use the course's own vocabulary | ✅ **Answered from the slides** (`docs/slide/`, analysed 2026-09-21): Richards & Ford + Robert Martin. SOLID, cohesion/coupling/connascence with metrics, the 8 fallacies, architecture styles. See [`course/`](./course/) |
+| 2 | Does **`emotion`** mean reactions, or emoji as content? | We do both (FR-5.1 + FR-5.5), so the risk is low | *(none yet)* |
+| 3 | How deep does **"activity statistics"** go? | decides whether FR-6 is light or substantial | *(none yet)* |
+| 4 | Is technology outside the suggested list acceptable? | PostgreSQL and Supabase sit outside it; the runtime (`nodejs`) does not. [`course/MAPPING.md`](./course/MAPPING.md) §12 has the prepared answers | *(none yet)* |
+| 5 | Has the group been registered (week 2)? | the only unrecoverable deadline | *(none yet)* |
+| 6 | **Which architecture characteristics should this project prioritise?** | Ch1 calls them the success criteria; confirming makes MAPPING §1 authoritative | *(none yet)* |
+
+Java was confirmed **not** mandatory — that question is closed.
+
+---
+
+---
+
+## 3. Next steps
+
+> **Two prerequisites before any of this can be driven through Servant**
+> ([`ops/servant.md`](./ops/servant.md)): the repository needs a **GitHub remote** to open pull
+> requests against, and a **`Makefile` with `lint` and `test`** so a Task has a deterministic
+> gate instead of inventing one.
+>
+> **And one constraint** ([`ops/aws-account.md`](./ops/aws-account.md)): ott-chat shares AWS
+> account `810412312423` with older projects, so **prefix every resource `ott-`** and give
+> Terraform its own state bucket. The account is also past its 12-month free tier, which makes
+> the running cost ~$0.10–1.00/month rather than exactly $0.
+
+
+1. Ask the lecturer questions 3, 5, 6 and 7 above — **6 is now the highest-value one**
+3. Create the Supabase project (region Singapore) and the AWS account
+4. Release #1: Terraform bootstrap + CloudFront + API Gateway HTTP API + one Lambda
+5. Stand up the OpenAPI pipeline **before the second service exists** — otherwise services drift and nobody goes back to fix them
+
+---
+
+---
+
+## 4. Construction backlog — **closed**
+
+All six construction topics were settled on 2026-09-21 and written up as [ADRs](./ADR/).
+Kept here as the record of the order in which they were resolved.
+
+| # | Topic | Depends on | Note |
+|---|---|---|---|
+| ~~**B-1**~~ | **Codebase architecture** | — | ✅ **Settled 2026-09-21 — see §16** |
+| ~~**B-2**~~ | **Runtime language** | B-1 | ✅ **Settled 2026-09-21 — TypeScript (D-68). See §17** |
+| ~~**B-3**~~ | **CI/CD and IaC** | B-1 | ✅ **Settled 2026-09-21 — see §18** |
+| ~~**B-4**~~ | **Local development** | B-1, B-3 | ✅ **Settled 2026-09-21 — see §19** |
+| ~~**B-5**~~ | **Testing** | B-1, B-4 | ✅ **Settled 2026-09-21 — see §20** |
+| ~~**B-6**~~ | **App packaging** | mostly independent | ✅ **Settled 2026-09-21 — Tauri desktop only, see §22** |
+
+---
