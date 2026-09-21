@@ -324,7 +324,8 @@ measure, how to compute it, and what the numbers should look like.
 
 **Q2. "Six services share one database — where is database-per-service?"**
 > We use **Shared Database** knowingly. Each service owns and writes only its own schema;
-> reads may join across. We traded deployment independence for integrity enforced by the
+> reads may join across. That ownership is a **convention enforced by review and by architecture
+> lint rules, not by database GRANTs** — we chose one connection string over six (D-100). We traded deployment independence for integrity enforced by the
 > DBMS, which is the right trade at one instance and one team. The first step to splitting
 > for real is dropping cross-schema foreign keys and replacing them with event sync.
 
@@ -356,7 +357,7 @@ measure, how to compute it, and what the numbers should look like.
 > CloudFront OAC down to per-schema Postgres roles.
 
 ### Three things to raise before being asked
-- One shared database separated by schemas and roles, **not** one instance per service. Cost is the reason; the upgrade path is stated.
+- One shared database separated by **schemas but not by roles**, and **not** one instance per service. Cost is the reason; the upgrade path is stated.
 - **No** service mesh, circuit breaker, or full distributed tracing beyond X-Ray — a conscious scope decision.
 - **No WAF** — the next security layer, deferred for budget, replaced for now by application-level rate limiting.
 

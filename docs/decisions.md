@@ -207,3 +207,46 @@ and anyone with console read access can see it. It is layer 2 of seven, not the 
 |---|---|
 | Function URLs + OAC, with a spike in week 2 | keeps an unproven risk on the critical path for no saving beyond a few cents a year |
 | Function URLs with `AUTH_NONE`, protected only by the secret header | cheapest and weakest: one guessable header stands between the internet and every function |
+
+---
+
+## 5. D-100 — no per-service database roles
+
+*(2026-09-21 — amends D-06 and D-65)*
+
+### Context
+Per-service Postgres roles (`ott_chat` writing only `chat.*`, and so on) would make
+*"a service writes only its own schema"* something the DBMS enforces rather than something the
+team agrees to. Building it out means each role needs `LOGIN` and a password, reached through
+Supavisor as `<role>.<project-ref>` — **six connection strings across two environments**, each
+another secret to rotate and another thing to get wrong.
+
+**GMCO does none of this.** Its tables sit in `public`, it uses Supabase's built-in
+`service_role` and `authenticated`, and it closes the door with **row-level security** on every
+table.
+
+### Decision
+**No custom roles.** Lambda connects with one connection string per environment, as GMCO does.
+**Schemas stay** (D-65), and they do the security work RLS does for GMCO.
+
+### Why schemas rather than GMCO's `public` + RLS
+GMCO's frontend queries Supabase directly, so RLS is unavoidable there. Ours does not (D-37),
+which makes a private schema both sufficient *and simpler*:
+
+| | `public` + RLS | a private schema |
+|---|---|---|
+| A newly added table is safe by default | ❌ only after someone remembers to enable RLS and write a policy | ✅ the schema is not exposed at all |
+| Per-table work forever | a policy each | none |
+
+Verified locally: `GET /rest/v1/profiles` with the anon key returns
+`PGRST205 · Could not find the table`. The API cannot see the schema, so there is no policy to
+forget.
+
+### Consequences
+- **Positive:** one connection string per environment; no role passwords; no RLS policy to write
+  for every new table
+- **Negative, and it must be stated plainly in the report:** *"a service writes only its own
+  schema"* is now **a convention enforced by review and by the architecture lint rules, not by
+  the database.** Defence answer Q2 has to say that rather than claiming GRANT-level separation
+- The upgrade path is unchanged: adding roles later is a migration plus six secrets, with no
+  application change
