@@ -1,7 +1,7 @@
 # Course knowledge base — Software Architecture (MH_CO5185, HK1 2026–2027)
 
 **Lecturer:** Phat T. Tran-Truong (phatttt@hcmut.edu.vn) · HCMUT/VNU
-**Source:** `docs/slide/Chapter{1,2,3,4}_*.pdf`, extracted 2026-09-21
+**Source:** [`slide/`](./slide/) — `Chapter{1,2,3,4}_*.pdf`, extracted 2026-09-21
 **Grading:** group project 40% · seminar bonus · **final exam 60%**
 
 ---
