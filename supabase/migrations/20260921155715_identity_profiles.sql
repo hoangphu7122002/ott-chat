@@ -8,7 +8,12 @@
 -- FR-1.3, FR-1.5
 
 create table if not exists identity.profiles (
-  id           uuid        primary key references auth.users (id) on delete cascade,
+  -- RESTRICT, not CASCADE. The Supabase dashboard's "delete user" button runs a
+  -- real DELETE; with CASCADE that single click would erase this user's messages
+  -- from every conversation, taking other people's history with them. RESTRICT
+  -- refuses it instead, which forces deletion through the flow that soft-deletes
+  -- in a defined order (see identity.account_deletions).
+  id           uuid        primary key references auth.users (id) on delete restrict,
   email        text        not null,
   display_name text        not null,
   avatar_url   text,
