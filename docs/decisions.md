@@ -250,3 +250,55 @@ forget.
   the database.** Defence answer Q2 has to say that rather than claiming GRANT-level separation
 - The upgrade path is unchanged: adding roles later is a migration plus six secrets, with no
   application change
+
+---
+
+## 6. D-101 — no `ON DELETE CASCADE`; deletion is a recorded sweep
+
+*(2026-09-21)*
+
+### Context
+The first migrations used `ON DELETE CASCADE`, copied from GMCO's `profiles` table. Three
+things make that wrong here, and only the first is a matter of taste.
+
+**1. It contradicts NFR-10.** Nothing in this system is ever hard-deleted; every table carries
+`deleted_at` and every query filters it. A cascade can therefore only fire in the one situation
+the design forbids — dead code that becomes catastrophic if it ever runs.
+
+**2. The Supabase dashboard has a delete-user button, and it issues a real `DELETE`.** With
+cascades in place, one click would have gone `auth.users` → `identity.profiles` →
+`conversation_members` → `messages` → `reactions`, **erasing that user's messages from every
+conversation and taking other people's history with them.** GMCO can use cascades safely because
+nothing hangs below its `profiles` table; ours has the entire chat history.
+
+**3. It is the opposite of D-47.** Analytics deliberately holds no foreign keys so that deleting
+a user cannot erase last month's figures. Cascading through `chat` would do exactly what D-47
+exists to prevent, to something less replaceable than a statistic.
+
+### Decision
+**`ON DELETE RESTRICT` everywhere.** Deletion is a soft-delete sweep performed by the identity
+service in a defined order, recorded in **`identity.account_deletions`**:
+
+| | |
+|---|---|
+| 1 | `profiles.deleted_at` — the account leaves search (FR-1.5) |
+| 2 | `contacts.deleted_at`, both directions |
+| 3 | `conversation_members.deleted_at` — they stop receiving messages (FR-2.4) |
+| 4 | owned groups — **blocked** until ownership is transferred (FR-2.5) |
+| 5 | **messages: kept.** A group's history belongs to the group, not to whoever is still in it |
+| 6 | **analytics: kept**, and never referenced by key (D-47) |
+
+`steps_done` makes the sweep resumable and idempotent, the same reasoning as `processed_events`
+for SQS consumers (D-56). A group that would be left without an owner sets `blocked_reason`
+rather than guessing.
+
+### Consequences
+- **Positive:** deleting a user is deliberate and auditable; other people's history survives;
+  the Supabase dashboard's delete button fails loudly instead of quietly destroying data
+- **Negative:** deletion is now application logic that must be written and tested — a cascade
+  was free. Removing an account through the dashboard no longer works, which will surprise
+  someone at least once
+
+Verified locally: `delete from auth.users` is refused by `profiles_id_fkey`; after the sweep,
+Chi has zero active memberships and receives nothing, while `ok em` remains in the group history
+with the sender flagged as deleted.

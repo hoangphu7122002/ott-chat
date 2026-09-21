@@ -7,6 +7,11 @@
 -- FR-2, FR-3, FR-4, FR-5
 
 -- ─── conversations ──────────────────────────────────────────────────────────
+-- No ON DELETE CASCADE anywhere. Removing a member must not remove what they
+-- said: a group's history belongs to the group, not to whoever is still in it.
+-- Deletion is a soft-delete sweep the identity service performs in a defined
+-- order, recorded in identity.account_deletions (NFR-10).
+
 create table if not exists chat.conversations (
   id           uuid        primary key,                      -- UUID v7, time-sortable
   kind         text        not null check (kind in ('direct', 'group')),
@@ -39,8 +44,8 @@ comment on column chat.conversations.last_message_seq is
 
 -- ─── membership ─────────────────────────────────────────────────────────────
 create table if not exists chat.conversation_members (
-  conversation_id uuid        not null references chat.conversations (id) on delete cascade,
-  user_id         uuid        not null references identity.profiles (id) on delete cascade,
+  conversation_id uuid        not null references chat.conversations (id),
+  user_id         uuid        not null references identity.profiles (id),
   role            text        not null default 'member' check (role in ('owner', 'member')),
 
   -- FR-4.3: a new member sees nothing sent before they joined.
@@ -65,7 +70,7 @@ create index if not exists conversation_members_user_idx
 -- ─── messages ───────────────────────────────────────────────────────────────
 create table if not exists chat.messages (
   id              uuid        primary key,                    -- UUID v7
-  conversation_id uuid        not null references chat.conversations (id) on delete cascade,
+  conversation_id uuid        not null references chat.conversations (id),
   sender_id       uuid        not null references identity.profiles (id),
 
   kind            text        not null check (kind in ('text', 'image', 'video', 'document')),
@@ -111,8 +116,8 @@ create index if not exists messages_seq_idx on chat.messages (seq) where deleted
 -- FR-5.5. One per user per message: tapping again replaces, so the primary key
 -- carries the rule rather than the application.
 create table if not exists chat.reactions (
-  message_id uuid        not null references chat.messages (id) on delete cascade,
-  user_id    uuid        not null references identity.profiles (id) on delete cascade,
+  message_id uuid        not null references chat.messages (id),
+  user_id    uuid        not null references identity.profiles (id),
 
   -- The CODE, never the character. A stored '❤️' is a rendering decision frozen
   -- into the data, and it cannot be counted by type (FR-6.5).
