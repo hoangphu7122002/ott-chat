@@ -52,6 +52,11 @@ const NOT_FOUND: HttpResponse = {
   body: { error: { code: 'NOT_FOUND', message: 'no such route' } },
 };
 
+const INTERNAL_ERROR: HttpResponse = {
+  status: 500,
+  body: { error: { code: 'INTERNAL', message: 'internal error' } },
+};
+
 /**
  * `D-86: a handler is a function taking an event; the shim calls it
  * directly.` This factory is that function, minus the one thing this ticket
@@ -93,7 +98,15 @@ export function createHandler(deps: HttpDeps) {
       body: body.value,
     };
 
-    const response = await matched.route.handler(deps, request);
-    return toResult(response);
+    try {
+      const response = await matched.route.handler(deps, request);
+      return toResult(response);
+    } catch (cause) {
+      // Parity with scripts/dev-server's error middleware: an unexpected throw
+      // (never a Result — every handler returns one) still answers with this
+      // API's error envelope, not whatever API Gateway/Lambda would default to.
+      console.error('identity http entrypoint: unhandled error', cause);
+      return toResult(INTERNAL_ERROR);
+    }
   };
 }

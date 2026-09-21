@@ -133,4 +133,24 @@ describe('createHandler', () => {
       { id: 'user-1', displayName: 'Alice', email: 'alice@example.com' },
     ]);
   });
+
+  it("answers 500 in this API's error envelope when a dependency throws unexpectedly", async () => {
+    const deps: HttpDeps = {
+      ...makeDeps(),
+      profiles: {
+        findById: () => {
+          throw new Error('connection reset');
+        },
+        findByEmailOrName: async () => ok([]),
+        updateDisplayName: async () => ok(undefined),
+      },
+    };
+    const handler = createHandler(deps);
+
+    const result = await handler(event({}));
+    expect(result.statusCode).toBe(500);
+    expect(JSON.parse(result.body ?? '{}')).toEqual({
+      error: { code: 'INTERNAL', message: 'internal error' },
+    });
+  });
 });

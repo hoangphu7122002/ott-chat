@@ -23,26 +23,30 @@ interface ServiceMount {
   readonly deps: HttpDeps;
 }
 
+/** A repeated header/query value collapses to its first entry; anything else is absent. */
+function collapseToString(value: unknown): string | undefined {
+  if (typeof value === 'string') return value;
+  if (Array.isArray(value) && typeof value[0] === 'string') return value[0];
+  return undefined;
+}
+
 function normalizeHeaders(headers: Request['headers']): Record<string, string | undefined> {
   const result: Record<string, string | undefined> = {};
-  for (const [key, value] of Object.entries(headers)) {
-    result[key] = Array.isArray(value) ? value[0] : value;
-  }
+  for (const [key, value] of Object.entries(headers)) result[key] = collapseToString(value);
   return result;
 }
 
 function normalizeQuery(query: Request['query']): Record<string, string | undefined> {
   const result: Record<string, string | undefined> = {};
-  for (const [key, value] of Object.entries(query)) {
-    result[key] = typeof value === 'string' ? value : undefined;
-  }
+  for (const [key, value] of Object.entries(query)) result[key] = collapseToString(value);
   return result;
 }
 
 function normalizeParams(params: Request['params']): Record<string, string> {
   const result: Record<string, string> = {};
   for (const [key, value] of Object.entries(params)) {
-    if (typeof value === 'string') result[key] = value;
+    const collapsed = collapseToString(value);
+    if (collapsed !== undefined) result[key] = collapsed;
   }
   return result;
 }

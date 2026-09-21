@@ -12,7 +12,10 @@ export async function authenticate(
   request: HttpRequest,
   verifyAccessToken: VerifyAccessToken,
 ): Promise<Result<VerifiedCaller, AppError>> {
-  const header = request.headers['authorization'] ?? request.headers['Authorization'];
+  // Both transports normalise header keys to lowercase before building an
+  // HttpRequest (Node/Express does this natively; the Lambda entrypoint takes
+  // API Gateway's event.headers as-is, which HTTP API v2 already lowercases).
+  const header = request.headers['authorization'];
   const match = header === undefined ? null : BEARER_PATTERN.exec(header.trim());
   const token = match?.[1];
 
