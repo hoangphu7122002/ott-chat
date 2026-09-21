@@ -1,0 +1,53 @@
+# --- secrets: hard rule #4, secrets live only in SSM ---
+.env
+.env.*
+!.env.example
+*.tfvars
+!*.tfvars.example
+secrets.*
+
+# --- terraform: hard rule #3, never commit tfstate ---
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+override.tf
+override.tf.json
+# .terraform.lock.hcl IS committed on purpose — it pins provider versions
+
+# --- node ---
+node_modules/
+dist/
+.build/
+*.tsbuildinfo
+.pnpm-store/
+# pnpm-lock.yaml IS committed on purpose
+
+# --- lambda bundles ---
+*.zip
+bootstrap
+
+# --- supabase local ---
+supabase/.branches/
+supabase/.temp/
+
+# --- tests ---
+test-results/
+playwright-report/
+blob-report/
+coverage/
+
+# --- tauri ---
+clients/desktop/src-tauri/target/
+clients/desktop/src-tauri/gen/
+
+# --- editors / os ---
+.DS_Store
+.vscode/
+.idea/
+*.swp
+
+# --- python (tooling only) ---
+__pycache__/
+venv/
+.venv/

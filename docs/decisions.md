@@ -1,0 +1,209 @@
+# Decision log — system level
+
+**D-01 … D-57** and **D-98**. Construction decisions (D-58…D-97) are written up as
+[ADRs](./ADR/), one per topic.
+
+> Ch1 §1.2 lists **architecture decisions** as one of the four dimensions that define an
+> architecture: hard rules that constrain construction, as distinct from design principles,
+> which are guidelines. Breaking one requires a **variance** that is visible in review.
+
+## 1. Decision log
+
+All 52 decisions, grouped (ids are non-contiguous — some were merged or withdrawn during the review). **Do not reopen without reading the reason.**
+
+### 4.1 Style and compute
+
+| # | Decision | Reason |
+|---|---|---|
+| D-01 | **Microservices** | Not for fault isolation (weak at this scale) but because it is the style that *generates the most problems the course teaches how to solve*. This is an optimisation for grading, stated honestly. |
+| D-02 | **Lambda, not ECS** | API Gateway WS holds sockets for free. ECS would drag in ALB ($18/mo) + Redis backplane ($12/mo) + tasks ($9 each) = ~$102/mo for 8 services. Break-even is ~3,000 concurrent connections; NFR-3 asks for 200. |
+| D-03 | **Budget $0**; RDS replaced by Supabase free tier | No provisioned concurrency, no Multi-AZ, no RDS Proxy, no WAF. X-Ray stays (100k traces/month free). |
+| D-04 | **"C′" decomposition — 6 services, 9 functions** | Real chat systems keep the core few-and-large and the periphery many-and-small. Core = identity · chat · media; periphery = notification · analytics · moderation, each with its own queue and DLQ. |
+| ~~D-12~~ | ~~Backend: Go~~ — **REVERSED, see D-68** | The justification rested partly on Go's concurrency model, which does not survive an audit: every concurrent operation in this system is I/O-bound, where `Promise.all` and goroutines perform identically. Meanwhile D-58 (hand-written client types) made the cost of a second language larger, not smaller. |
+| **D-68** | **Backend: TypeScript on Node.js 22** · Frontend: React/TypeScript | **One language across the whole repository.** API types are *defined once* in the owning service's `contract/api/` and **imported** by the frontend — so D-58's hand-written types collapse into shared types the compiler checks. One toolchain, one linter, one test runner. `shared/kernel` becomes genuinely isomorphic: the error shape, `Result` and IDs are the same code on both sides (a payoff of D-67). Also removes one deviation from the brief, which lists `nodejs`. |
+| **D-69** | **Cold start handled by free means only**: esbuild bundle, arm64, 1024 MB memory, and a scheduled warmer for `chat-ws` | ~150 ms versus Go's ~15 ms is the price paid for D-68. NFR-1 is a **p50** target and is met warm (~55–80 ms); cold start is a p99 and first-click-at-the-demo problem. The warmer sends a `{warmer:true}` event that the handler returns on immediately — three lines in the hot path, accepted deliberately |
+
+### 4.2 Data
+
+| # | Decision | Reason |
+|---|---|---|
+| D-05 | **PostgreSQL**, not MySQL | Real `SCHEMA` per service inside one database; native UTF-8 (the `utf8mb4` trap disappears entirely); real `TIMESTAMPTZ`; partial indexes for `deleted_at`. |
+| D-06 | **One database, many schemas, foreign keys ALLOWED** | Reverses v1.0. Named pattern: **Shared Database**. Rule: *a service writes only its own schema, but may read and join across.* |
+| D-36 | **Supabase** replaces RDS + Cognito — **database and auth only** | `auth.users` lives in the same Postgres, so a profile row is created by a trigger in the same transaction. No dual source of truth (which was the decisive flaw of Cognito). Supavisor removes the `max_connections` trap for free. |
+| D-37 | **Hard rule: the client never talks to Supabase directly**, except the login call | If React queries Postgres through RLS, there is no service layer left and no architecture to report. |
+| D-38 | Schema lives in **SQL migration files in git**, never edited on the dashboard | Preserves the IaC story for the part Terraform cannot reach. |
+| D-39 | Daily cron ping | Supabase free projects pause after 7 days of inactivity. |
+| D-40 | `pool max: 1` **removed** as a hard rule | Supavisor pools on Supabase's side. |
+| D-41 | **`read-model` consumer deleted** | It existed only because v1.0 forbade cross-service writes. With one database, `chat` updates the conversation summary in the same transaction: always correct, one service and one queue fewer. |
+| D-46 | **CQRS lives in `analytics`, not in a read-model** | Analytics is genuine CQRS: the read side has a *different shape* (aggregates), eventual consistency is *correct* there, and the live query would be genuinely expensive. Plus **materialized view + daily rollup**. |
+| D-47 | `analytics.*` is the **only schema with no foreign keys** to other schemas | It stores snapshots. Deleting a user must not erase last month's figures. |
+
+### 4.3 Realtime and messaging
+
+| # | Decision | Reason |
+|---|---|---|
+| D-07 | **Ack immediately after INSERT**, then fan out | "Sent" = durably stored. Sender latency independent of group size. Two UI states: ⏳ sending → ✓ sent. |
+| D-08 | **`client_msg_id`** generated by the client | Kills duplicates on retry, enables optimistic UI, matches acks to messages. `UNIQUE (conversation_id, client_msg_id)`. |
+| D-09 | Delivery/read state as **`last_delivered_seq` / `last_read_seq`** on `conversation_members` | Two columns, not a receipts table. Rows scale with members, not with messages × members. Correct for multi-device because state is per-user, not per-device. |
+| D-10 | **Presence by pull**, merged into the `connections` table | Push presence is N×M and is the hardest problem in the category. FR-3.4 only asks for accuracy within 2 minutes; a 60-second heartbeat plus `lastHeartbeat` beats it. One DynamoDB table serves both routing and presence. |
+| D-11 | **Typing: max 1 event per 3s, never stored, never on the bus, disabled in groups ≥ 10** | Highest-frequency signal in any chat system and the only one that can inflate the API Gateway bill. |
+| D-48 | **Order never derives from the event bus** | Server assigns `seq` at INSERT (`BIGSERIAL`); the client sorts by `seq`. SNS/SQS Standard, not FIFO — FIFO has no free tier and is not needed. |
+| D-49 | **`chat` owns `conversation_members`** | Authorisation must never read eventually-consistent data. This also deletes the `GroupMemberAdded/Removed` events. |
+
+### 4.4 Contracts, clients, distribution
+
+| # | Decision | Reason |
+|---|---|---|
+| D-14 | **`/v1/` in every path from day one** | Packaged apps cannot be force-updated; old binaries will call old paths for months. Three characters now, impossible later. |
+| ~~D-15~~ | ~~Own domain before the first app build~~ — **DROPPED, see D-98** | The risk is real but bounded: every installed copy is on the team's own machines and can be reinstalled. |
+| ~~D-16/24~~ | ~~OpenAPI, spec-first, one spec per service~~ — **REVERSED, see D-58** | Assumed multi-language clients. Every client is React/TypeScript, and no service calls another service, so there is no inter-service contract for a spec to govern. |
+| ~~D-26~~ | ~~`components/schemas` covers WebSocket messages and events~~ — **REVERSED, see D-61** | Events never leave the backend and no client reads them, so dressing them as part of an HTTP API bought nothing. |
+| ~~D-27~~ | ~~`oapi-codegen` · `openapi-typescript`~~ — **DROPPED, see D-59** | No generated client code at all. |
+| D-28 | **`oasdiff` blocks breaking changes in CI** — **DEFERRED to the first packaged-app release** | The rule it protects only bites once a binary the user cannot be forced to update exists. The spec needed to diff against comes free from D-60. |
+| D-21 | **One React codebase** → web · Tauri (desktop) · Capacitor (Android) | Swift/Kotlin are not alternatives to React, they are *additions* — each multiplies the client work. Kept open for later; the backend would not change. |
+| D-22 | **CORS is required — but only for the packaged app** | The Tauri webview's origin is `tauri://localhost`, so it is cross-origin to CloudFront and must be allowlisted. With D-98 the **web** app is same-origin again and needs no CORS, which restores ADR-002's original benefit. |
+| ~~D-31~~ | ~~Split domains `app.` / `api.` / `ws.`~~ — **REVERSED, see D-98** | Without a custom domain there is nothing to split. |
+| D-32 | Installers and the update manifest live in the same S3 bucket, under a **separate `/downloads/*` behavior** | The SPA needs `404 → index.html`; `/downloads/*` must not, or a missing file returns HTML. |
+| D-33 | `apps/web` holds all logic; `apps/desktop`, `apps/mobile` are shells | Config and icons only. |
+| D-34 | **Web deploys on every merge · apps build on tag** | Web is the weekly-release evidence. Apps need a macOS runner and users do not want daily updates. |
+| D-35 | **No code signing** for now; installation instructions in the README | macOS Gatekeeper and Windows SmartScreen will warn. Apple Developer is $99/yr, Play Store $25 once. Know this before demo day, not on it. |
+| D-19 | **`GET /v1/sync?since=<seq>`** | A device offline for a week must fetch a delta, not everything. Nearly free because `seq` is globally monotonic — a payoff from D-48. |
+| D-18 | **Multi-device is supported**, not excluded | `connections` already has a `userId` GSI, and read state is per-user. The v1.0 "one active session" exclusion is deleted. |
+| D-20 | Notification service written as **channel adapters** (`sendInApp`, `sendEmail`, later `sendPush`) | APNS/FCM is out of scope now but must be addable without a rewrite. |
+
+### 4.5 Media
+
+| # | Decision | Reason |
+|---|---|---|
+| D-17 | Upload via **presigned POST**, constrained | `content-length-range`, `Content-Type`, and a `uploads/<userId>/` key prefix. A bare presigned PUT lets anyone upload anything of any size. |
+| D-50 | **Viewing goes through CloudFront**, signed URL valid 1–2 hours | Browsers play video with *range requests* spread over the whole viewing session; a 5-minute URL returns 403 mid-playback. CloudFront egress is also free up to 1 TB versus ~$0.09/GB from S3. |
+| D-51 | **Video ≤ 25 MB, `.mp4` (H.264) only** | No multipart upload (a single 100 MB PUT dies on campus wifi) and no transcoding (ffmpeg needs >15 min and CPU — the one door Lambda closes). State it in the report as a conscious limit. |
+| D-52 | Client generates the **thumbnail** with `<canvas>` before upload | A poster frame without a transcoding pipeline, for free. |
+| D-53 | Server calls **`HeadObject`** before storing the key | Otherwise a client can reference a non-existent key, or someone else's. |
+| D-54 | Upload to `pending/`, **lifecycle deletes after 1 day** | Orphans from users who attach and then change their mind. |
+
+### 4.6 Security and operations
+
+| # | Decision | Reason |
+|---|---|---|
+| D-42 | **No VPC** | A VPC protects things that listen on a port. Nothing here does: Lambda has no inbound port, and S3/DynamoDB/SNS/SQS are IAM-controlled. Because Supabase is outside AWS, a VPC would additionally force a NAT Gateway at $43/mo. |
+| D-43 | **Seven security layers**, all $0 — name them **Defense in Depth / Zero Trust** | (1) CloudFront as the only public entry, (2) **a shared secret header only CloudFront sends** (D-99), (3) JWT verification, (4) business authorisation, (5) input validation at the boundary, (6) one IAM role per function, (7) narrow Postgres roles. |
+| D-44 | Rate limiting in **DynamoDB with TTL** | Brute-force on login, message spam. |
+| D-45 | **WAF deferred**, recorded as the next layer | ~$8–10/mo. Say so in the report rather than leaving a silent gap. |
+| D-55 | Hard rules kept from v1.0 | No NAT/ALB/VPC endpoint · Terraform only · never commit tfstate · secrets only in SSM · `TEXT` not `VARCHAR(n)` · `deleted_at` on every table and filtered in every query · initialise outside the handler · SQS consumers idempotent and returning `batchItemFailures` · media never through Lambda. |
+| D-56 | Idempotency key is **`(event_id, handler)`**, not `event_id` | Three consumers receive the same event; each must be deduplicated independently. |
+| D-57 | Every queue has a DLQ, an alarm, and a **`redrive_allow_policy`** | Without the allow policy the messages cannot be moved back. Without the alarm they expire silently after 14 days. Redrive is manual and deliberate: alarm → inspect → fix → deploy → redrive. |
+
+---
+
+---
+
+## 2. D-98 — no custom domain; the CloudFront default URL is the address
+
+*(2026-09-21 — reverses D-15 and D-31, amends D-22)*
+
+```
+ https://d1234abcd.cloudfront.net/          one distribution, path-routed
+   ├─ /*             → S3 (the SPA)
+   ├─ /api/v1/*      → API Gateway HTTP API → Lambda
+   └─ /downloads/*   → S3 (installers)
+
+ wss://{api-id}.execute-api.ap-southeast-1.amazonaws.com/{stage}
+```
+
+This is the original ADR-002 shape: **one distribution, routed by path.**
+
+| Consequence | |
+|---|---|
+| **The web app no longer needs CORS** | same origin as the API again — ADR-002's original benefit returns |
+| **The Tauri app still does** | its origin is `tauri://localhost`, so D-22 survives, scoped to the app alone |
+| **Certificates** | `*.cloudfront.net` and `execute-api` are already valid TLS — **nothing to do** |
+| **Weeks 2–3 get shorter** | no domain purchase, no DNS, and above all **no ACM certificate in `us-east-1` with DNS validation**, which is one of the commonest places to get stuck |
+| Two environments | two `cloudfront.net` URLs. Ugly, works |
+
+**The accepted risk:** the Tauri binary hardcodes the distribution's URL. If the distribution is
+ever destroyed and recreated, its id changes and every installed copy breaks. Acceptable here
+because every copy lives on the team's own machines. The single condition is **D-96**: the URL
+must be a build-time variable, never written into the source — so attaching a domain later is a
+rebuild, not a code change.
+
+`/v1/` in the path (D-14) stays. It is free and still correct.
+
+---
+
+## 3. What changed from v1.0, and why
+
+| v1.0 said | v2.0 says | Why |
+|---|---|---|
+| MySQL on RDS | **PostgreSQL on Supabase** | schema-per-service, native UTF-8, `TIMESTAMPTZ`, partial indexes; free tier; Supavisor pooler |
+| No foreign keys | **Foreign keys allowed** | consequence of one shared database; also fixes the ERD problem in §9 |
+| database-per-service | **Shared Database**, acknowledged | v1.0 also claimed cross-database FKs are impossible — **that is false in MySQL**, which invalidated the original reasoning |
+| Cognito | **Supabase Auth** | Cognito keeps the user directory outside your database → two sources of truth and an orphan-profile failure mode. Supabase's `auth.users` is a table in the same database. |
+| 8 services / 15 Lambdas | **6 services / 9 Lambdas** | real chat systems keep the core few-and-large; `read-model` and `warmer` deleted, `rollup` merged |
+| 6 events | **3 events** | `GroupMemberAdded/Removed` deleted (chat owns membership); `UserRegistered` deleted (analytics reads `profiles` directly) |
+| TypeScript + Node 22 | **unchanged — TypeScript** | Go was chosen on 2026-09-21 and reversed the same day (D-68) once the concurrency argument failed an audit |
+| CQRS = `message` read model | **CQRS = analytics** | the read model had the same shape as the write model, so it was CQRS in name only |
+| `pool max: 1` hard rule | **removed** | Supavisor pools server-side |
+| `warmer` Lambda | **restored** (D-69) | it was deleted when the backend was Go; with Node it earns its place again |
+| NFR-8: all media URLs 5 min | **upload 5 min · viewing 1–2 h via CloudFront** | range requests during playback expire mid-video |
+| ADR-002: no CORS | **CORS required** | packaged apps are webviews with a different origin |
+| ADR-015: no Supabase because auth is the assignment | **Supabase for DB + Auth**, boundary stated | v1.0 rejected Supabase for handling auth and then chose Cognito, which also handles auth — the reasoning was self-contradictory |
+| One active session only | **multi-device supported** | already true of the design; the exclusion was wrong |
+| RDS free tier for 12 months | **$0 on Supabase free tier** | AWS changed its free tier in 2025; do not assume the old 12-month rule |
+
+---
+
+---
+
+## 4. D-99 — API Gateway HTTP API as the origin, not Lambda Function URLs
+
+*(2026-09-21 — supersedes the Function-URL-plus-OAC arrangement)*
+
+### Context
+Fronting Lambda Function URLs with CloudFront requires **Origin Access Control**, which signs
+the origin request with SigV4 so the function can be set to `AWS_IAM` and refuse anything
+unsigned. SigV4 normally covers a hash of the request body, while CloudFront streams bodies
+through — leaving an unverified question over whether **POST and PUT with a body** survive
+signature validation. Symptom if it does not: every read works and **every write returns 403**.
+
+This was the only technical risk in the design that no reference project had already proven.
+
+### Decision
+```
+ CloudFront ──► API Gateway HTTP API ──► Lambda
+                 + a shared secret header only CloudFront sends
+```
+
+**GMCO does exactly this** — `AWS::Serverless::HttpApi` with `HttpApi` events per function, no
+Function URLs anywhere. The closest project to our stack had already avoided this path.
+
+One HTTP API with a route per service. CloudFront therefore needs **one** origin for the whole
+API rather than one per service, so its behaviors collapse to three: `/*` → S3,
+`/api/v1/*` → API Gateway, `/downloads/*` → S3.
+
+### The shared secret header
+`random_password` → SSM → injected both as a CloudFront **origin custom header** and as a
+Lambda environment variable (D-79). A request arriving without it is rejected on the handler's
+first line.
+
+Called by its right name, this stops **opportunistic direct access** to the API Gateway
+endpoint. It is not a strong credential: the value sits in the CloudFront distribution config
+and anyone with console read access can see it. It is layer 2 of seven, not the only layer.
+⚠️ Rotating it means changing **two places at once**; a mismatch returns 403 on the entire API.
+
+### Consequences
+| | |
+|---|---|
+| **Positive** | the unverified risk disappears — **no spike needed in Release #1** |
+| | CloudFront drops from five-plus behaviors to three; routing moves to the component designed for it |
+| | the report's *API Gateway pattern* claim gets stronger: there is now literally an API gateway |
+| | it joins API Gateway WebSocket, so both entry points are one service family |
+| **Negative** | one more component in the diagram |
+| | free tier is **1M requests/month for 12 months**, not perpetual; afterwards $1/million — cents at this scale |
+| | CloudFront is no longer the routing layer; it is CDN, TLS and edge |
+
+### Alternatives considered
+| | Why rejected |
+|---|---|
+| Function URLs + OAC, with a spike in week 2 | keeps an unproven risk on the critical path for no saving beyond a few cents a year |
+| Function URLs with `AUTH_NONE`, protected only by the secret header | cheapest and weakest: one guessable header stands between the internet and every function |
