@@ -7,17 +7,30 @@
 -- ─── people ─────────────────────────────────────────────────────────────────
 -- Inserting into auth.users fires the trigger that creates identity.profiles,
 -- which is the point: the seed exercises the same path a real signup takes.
-insert into auth.users (id, instance_id, aud, role, email, encrypted_password, raw_user_meta_data, created_at, updated_at)
-values
-  ('00000000-0000-4000-8000-00000000000a','00000000-0000-0000-0000-000000000000','authenticated','authenticated',
-   'an@example.com',   crypt('correct-horse-8', gen_salt('bf')), '{"display_name":"An Nguyễn"}',   now(), now()),
-  ('00000000-0000-4000-8000-00000000000b','00000000-0000-0000-0000-000000000000','authenticated','authenticated',
-   'binh@example.com', crypt('correct-horse-8', gen_salt('bf')), '{"display_name":"Bình Trần"}',   now(), now()),
-  ('00000000-0000-4000-8000-00000000000c','00000000-0000-0000-0000-000000000000','authenticated','authenticated',
-   'chi@example.com',  crypt('correct-horse-8', gen_salt('bf')), '{"display_name":"Chi Lê"}',      now(), now()),
+-- GoTrue scans these token columns into Go strings, so NULL makes every sign-in
+-- fail with "Database error querying schema". They must be '', not NULL. An
+-- unconfirmed address cannot sign in either, so email_confirmed_at is set here.
+insert into auth.users (
+  id, instance_id, aud, role, email, encrypted_password,
+  raw_user_meta_data, raw_app_meta_data, email_confirmed_at,
+  confirmation_token, recovery_token, email_change_token_new, email_change,
+  email_change_token_current, phone_change, phone_change_token, reauthentication_token,
+  created_at, updated_at
+)
+select
+  u.id, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
+  u.email, crypt(u.password, gen_salt('bf')),
+  jsonb_build_object('display_name', u.display_name),
+  '{"provider":"email","providers":["email"]}'::jsonb, now(),
+  '', '', '', '', '', '', '', '',
+  now(), now()
+from (values
+  ('00000000-0000-4000-8000-00000000000a'::uuid, 'an@example.com',   'An Nguyễn',  'correct-horse-8'),
+  ('00000000-0000-4000-8000-00000000000b'::uuid, 'binh@example.com', 'Bình Trần',  'correct-horse-8'),
+  ('00000000-0000-4000-8000-00000000000c'::uuid, 'chi@example.com',  'Chi Lê',     'correct-horse-8'),
   -- The smoke test signs in as this one, in every environment (D-82).
-  ('00000000-0000-4000-8000-0000000000ff','00000000-0000-0000-0000-000000000000','authenticated','authenticated',
-   'smoke@ott.local',  crypt('smoke-test-only-8', gen_salt('bf')), '{"display_name":"Smoke Test"}', now(), now())
+  ('00000000-0000-4000-8000-0000000000ff'::uuid, 'smoke@ott.local',  'Smoke Test', 'smoke-test-only-8')
+) as u(id, email, display_name, password)
 on conflict (id) do nothing;
 
 -- ─── contacts ───────────────────────────────────────────────────────────────
