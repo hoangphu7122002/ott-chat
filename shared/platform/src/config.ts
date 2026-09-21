@@ -9,6 +9,7 @@ const schema = z.object({
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
   SUPABASE_URL: z.string().min(1, 'SUPABASE_URL is required'),
   SUPABASE_JWT_ISSUER: z.string().min(1, 'SUPABASE_JWT_ISSUER is required'),
+  SUPABASE_JWT_SECRET: z.string().min(1, 'SUPABASE_JWT_SECRET is required'),
   AWS_REGION: z.string().min(1, 'AWS_REGION is required'),
   LOG_LEVEL: z.string().min(1).default('info'),
 });

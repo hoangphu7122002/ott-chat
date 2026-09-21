@@ -7,9 +7,15 @@
 -- ─── people ─────────────────────────────────────────────────────────────────
 -- Inserting into auth.users fires the trigger that creates identity.profiles,
 -- which is the point: the seed exercises the same path a real signup takes.
--- GoTrue scans these token columns into Go strings, so NULL makes every sign-in
--- fail with "Database error querying schema". They must be '', not NULL. An
--- unconfirmed address cannot sign in either, so email_confirmed_at is set here.
+-- confirmation_token / recovery_token / email_change_token_new / email_change have
+-- no column default, unlike GoTrue's other token columns, and GoTrue scans all of
+-- them as non-nullable Go strings: a NULL fails every password grant with
+-- "Database error querying schema". They must be '', not NULL.
+--
+-- email_confirmed_at is set directly because `enable_confirmations = false` only
+-- auto-confirms GoTrue's own signup flow, not a row inserted straight into
+-- auth.users — without it GoTrue answers "Email not confirmed" instead of issuing
+-- a token.
 insert into auth.users (
   id, instance_id, aud, role, email, encrypted_password,
   raw_user_meta_data, raw_app_meta_data, email_confirmed_at,

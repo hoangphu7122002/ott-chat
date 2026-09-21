@@ -6,6 +6,7 @@ const REQUIRED_ENV = {
   DATABASE_URL: 'postgres://localhost/test',
   SUPABASE_URL: 'http://127.0.0.1:54321',
   SUPABASE_JWT_ISSUER: 'http://127.0.0.1:54321/auth/v1',
+  SUPABASE_JWT_SECRET: 'test-secret-at-least-this-long',
   AWS_REGION: 'ap-southeast-1',
 };
 
