@@ -35,7 +35,13 @@ function toAuthUser(session: Session): AuthUser {
  * storage on load — that's what makes a reload keep the session) and mirrors
  * the access token into `TokenStorage` (D-97) for the future `/api/v1` client.
  */
-export function useAuth(tokenStorage: TokenStorage = new LocalStorageTokenStorage()): UseAuthResult {
+// A stable singleton default so an unsupplied `tokenStorage` argument does not
+// change identity on every render — a fresh instance there would re-trigger the
+// effect below (its dependency array includes `tokenStorage`) on every render,
+// an infinite subscribe/unsubscribe loop.
+const defaultTokenStorage = new LocalStorageTokenStorage();
+
+export function useAuth(tokenStorage: TokenStorage = defaultTokenStorage): UseAuthResult {
   const [state, setState] = useState<AuthState>({ status: 'loading' });
 
   useEffect(() => {
