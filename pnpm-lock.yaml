@@ -7,6 +7,13 @@ settings:
 importers:
 
   .:
+    dependencies:
+      '@ott/kernel':
+        specifier: workspace:*
+        version: link:shared/kernel
+      '@ott/platform':
+        specifier: workspace:*
+        version: link:shared/platform
     devDependencies:
       '@aws-sdk/client-apigatewaymanagementapi':
         specifier: ^3.716.0
