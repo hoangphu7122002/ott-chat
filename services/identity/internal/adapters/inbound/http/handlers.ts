@@ -1,0 +1,99 @@
+import { appError, ErrorCode, type AppError, type Result } from '@ott/kernel';
+import { addContact } from '../../../application/add-contact.js';
+import { getProfile } from '../../../application/get-profile.js';
+import { listContacts } from '../../../application/list-contacts.js';
+import { removeContact } from '../../../application/remove-contact.js';
+import { searchUsers } from '../../../application/search-users.js';
+import { updateProfile } from '../../../application/update-profile.js';
+import { authenticate } from './authenticate.js';
+import type { HttpDeps, HttpRequest, HttpResponse, VerifiedCaller } from './contract.js';
+import { toContactDto, toProfileDto } from './dto.js';
+import { errorResponse, noContentResponse, okResponse } from './respond.js';
+import { parseAddContactBody, parseSearchQuery, parseUpdateMeBody } from './schemas.js';
+
+/**
+ * Every route starts the same way: verify the caller, or answer 401. DRY-ing
+ * this out is what keeps each handler below to "translate, call, respond".
+ */
+async function withCaller(
+  deps: HttpDeps,
+  request: HttpRequest,
+  run: (caller: VerifiedCaller) => Promise<HttpResponse>,
+): Promise<HttpResponse> {
+  const caller = await authenticate(request, deps.verifyAccessToken);
+  if (!caller.ok) return errorResponse(caller.error);
+  return run(caller.value);
+}
+
+function respondFrom<T>(result: Result<T, AppError>, onOk: (value: T) => HttpResponse): HttpResponse {
+  return result.ok ? onOk(result.value) : errorResponse(result.error);
+}
+
+export async function getMe(deps: HttpDeps, request: HttpRequest): Promise<HttpResponse> {
+  return withCaller(deps, request, async (caller) => {
+    const result = await getProfile({ profiles: deps.profiles }, { id: caller.userId });
+    return respondFrom(result, (profile) => okResponse(toProfileDto(profile)));
+  });
+}
+
+export async function patchMe(deps: HttpDeps, request: HttpRequest): Promise<HttpResponse> {
+  return withCaller(deps, request, async (caller) => {
+    const parsed = parseUpdateMeBody(request.body);
+    if (!parsed.ok) return errorResponse(parsed.error);
+
+    // A "/me" route has no way to name another user's id — the caller is
+    // always the target. `updateProfile`'s FORBIDDEN branch exists for a
+    // future endpoint that can name a different target; here it is
+    // structurally unreachable, which is the point.
+    const result = await updateProfile(
+      { profiles: deps.profiles },
+      { callerId: caller.userId, targetId: caller.userId, displayName: parsed.value.displayName },
+    );
+    return respondFrom(result, noContentResponse);
+  });
+}
+
+export async function getUsers(deps: HttpDeps, request: HttpRequest): Promise<HttpResponse> {
+  return withCaller(deps, request, async (caller) => {
+    const parsed = parseSearchQuery(request.query);
+    if (!parsed.ok) return errorResponse(parsed.error);
+
+    const result = await searchUsers(
+      { profiles: deps.profiles },
+      { callerId: caller.userId, query: parsed.value.q, limit: parsed.value.limit },
+    );
+    return respondFrom(result, (users) => okResponse(users));
+  });
+}
+
+export async function getContacts(deps: HttpDeps, request: HttpRequest): Promise<HttpResponse> {
+  return withCaller(deps, request, async (caller) => {
+    const result = await listContacts({ contacts: deps.contacts }, { ownerId: caller.userId });
+    return respondFrom(result, (contacts) => okResponse(contacts.map(toContactDto)));
+  });
+}
+
+export async function postContacts(deps: HttpDeps, request: HttpRequest): Promise<HttpResponse> {
+  return withCaller(deps, request, async (caller) => {
+    const parsed = parseAddContactBody(request.body);
+    if (!parsed.ok) return errorResponse(parsed.error);
+
+    const result = await addContact(
+      { contacts: deps.contacts, clock: deps.clock },
+      { ownerId: caller.userId, contactId: parsed.value.contactId },
+    );
+    return respondFrom(result, () => okResponse({ contactId: parsed.value.contactId }, 201));
+  });
+}
+
+export async function deleteContact(deps: HttpDeps, request: HttpRequest): Promise<HttpResponse> {
+  return withCaller(deps, request, async (caller) => {
+    const contactId = request.params['id'];
+    if (contactId === undefined || contactId.length === 0) {
+      return errorResponse(appError(ErrorCode.Invalid, 'missing contact id'));
+    }
+
+    const result = await removeContact({ contacts: deps.contacts }, { ownerId: caller.userId, contactId });
+    return respondFrom(result, noContentResponse);
+  });
+}
