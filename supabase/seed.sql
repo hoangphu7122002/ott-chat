@@ -7,17 +7,27 @@
 -- ─── people ─────────────────────────────────────────────────────────────────
 -- Inserting into auth.users fires the trigger that creates identity.profiles,
 -- which is the point: the seed exercises the same path a real signup takes.
-insert into auth.users (id, instance_id, aud, role, email, encrypted_password, raw_user_meta_data, created_at, updated_at)
+-- confirmation_token / recovery_token / email_change_token_new / email_change have
+-- no column default (unlike the other GoTrue token columns) and are set to '' here
+-- because GoTrue scans them as non-nullable strings: a NULL fails every password
+-- grant with "Database error querying schema". email_confirmed_at is set directly
+-- because `enable_confirmations = false` only auto-confirms GoTrue's own signup
+-- flow, not a row inserted straight into auth.users — without it GoTrue answers
+-- "Email not confirmed" instead of issuing a token (T8's repro needs sign-in to work).
+insert into auth.users (
+  id, instance_id, aud, role, email, encrypted_password, raw_user_meta_data, created_at, updated_at,
+  confirmation_token, recovery_token, email_change_token_new, email_change, email_confirmed_at
+)
 values
   ('00000000-0000-4000-8000-00000000000a','00000000-0000-0000-0000-000000000000','authenticated','authenticated',
-   'an@example.com',   crypt('correct-horse-8', gen_salt('bf')), '{"display_name":"An Nguyễn"}',   now(), now()),
+   'an@example.com',   crypt('correct-horse-8', gen_salt('bf')), '{"display_name":"An Nguyễn"}',   now(), now(), '', '', '', '', now()),
   ('00000000-0000-4000-8000-00000000000b','00000000-0000-0000-0000-000000000000','authenticated','authenticated',
-   'binh@example.com', crypt('correct-horse-8', gen_salt('bf')), '{"display_name":"Bình Trần"}',   now(), now()),
+   'binh@example.com', crypt('correct-horse-8', gen_salt('bf')), '{"display_name":"Bình Trần"}',   now(), now(), '', '', '', '', now()),
   ('00000000-0000-4000-8000-00000000000c','00000000-0000-0000-0000-000000000000','authenticated','authenticated',
-   'chi@example.com',  crypt('correct-horse-8', gen_salt('bf')), '{"display_name":"Chi Lê"}',      now(), now()),
+   'chi@example.com',  crypt('correct-horse-8', gen_salt('bf')), '{"display_name":"Chi Lê"}',      now(), now(), '', '', '', '', now()),
   -- The smoke test signs in as this one, in every environment (D-82).
   ('00000000-0000-4000-8000-0000000000ff','00000000-0000-0000-0000-000000000000','authenticated','authenticated',
-   'smoke@ott.local',  crypt('smoke-test-only-8', gen_salt('bf')), '{"display_name":"Smoke Test"}', now(), now())
+   'smoke@ott.local',  crypt('smoke-test-only-8', gen_salt('bf')), '{"display_name":"Smoke Test"}', now(), now(), '', '', '', '', now())
 on conflict (id) do nothing;
 
 -- ─── contacts ───────────────────────────────────────────────────────────────
