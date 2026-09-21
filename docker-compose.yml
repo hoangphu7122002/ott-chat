@@ -1,0 +1,22 @@
+# Dependencies only. The application runs on the host (ADR-004 / D-83):
+# production is Lambda, not a container, so a local container would be a second
+# packaging path that drifts from the bundle that actually ships.
+#
+# Postgres and Auth are NOT here — `supabase start` runs the real thing.
+services:
+  localstack:
+    image: localstack/localstack:4.0
+    ports:
+      - '4566:4566'
+    environment:
+      # Only what this system uses. Following job-processing: do not enable all of AWS.
+      SERVICES: sns,sqs,dynamodb,s3
+      DEBUG: 0
+      AWS_DEFAULT_REGION: ap-southeast-1
+    volumes:
+      - ./scripts/localstack-init:/etc/localstack/init/ready.d:ro
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:4566/_localstack/health']
+      interval: 5s
+      timeout: 5s
+      retries: 20

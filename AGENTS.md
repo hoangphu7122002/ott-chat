@@ -10,17 +10,17 @@ reads it automatically; any other agent that supports `AGENTS.md` picks it up di
 
 ## Read before doing anything
 
-| Doing what | Read |
-|---|---|
-| **Anything** | this file |
-| Building a feature | [`docs/requirements.md`](docs/requirements.md) — every feature maps to an FR id |
-| Writing code | [`docs/ADR/`](docs/ADR/) — six records: layout · runtime · CI/CD · local dev · testing · packaging |
-| Understanding the system | [`docs/architecture.md`](docs/architecture.md) |
-| Asking *why* a choice was made | [`docs/decisions.md`](docs/decisions.md) — D-01…D-57, D-98 |
+| Doing what                         | Read                                                                                                                                 |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| **Anything**                       | this file                                                                                                                            |
+| Building a feature                 | [`docs/requirements.md`](docs/requirements.md) — every feature maps to an FR id                                                      |
+| Writing code                       | [`docs/ADR/`](docs/ADR/) — six records: layout · runtime · CI/CD · local dev · testing · packaging                                   |
+| Understanding the system           | [`docs/architecture.md`](docs/architecture.md)                                                                                       |
+| Asking _why_ a choice was made     | [`docs/decisions.md`](docs/decisions.md) — D-01…D-57, D-98                                                                           |
 | **Writing any part of the report** | [`docs/course/MAPPING.md`](docs/course/MAPPING.md) — this course grades Richards & Ford + Clean Architecture, **not** cloud patterns |
-| Planning | [`docs/roadmap.md`](docs/roadmap.md) |
-| **Touching AWS** | [`docs/ops/aws-account.md`](docs/ops/aws-account.md) |
-| Driving work through tickets | [`docs/ops/servant.md`](docs/ops/servant.md) |
+| Planning                           | [`docs/roadmap.md`](docs/roadmap.md)                                                                                                 |
+| **Touching AWS**                   | [`docs/ops/aws-account.md`](docs/ops/aws-account.md)                                                                                 |
+| Driving work through tickets       | [`docs/ops/servant.md`](docs/ops/servant.md)                                                                                         |
 
 ---
 
@@ -72,16 +72,20 @@ shared/kernel|platform · clients/web|desktop · supabase/migrations · infra ·
 Work is driven through **Servant** ([`docs/ops/servant.md`](docs/ops/servant.md)): a ticket
 moved into a column opens a Task, which works it in its own clone and opens a pull request.
 
-Servant needs two things from this repo and one from the environment:
+Servant needs two things from this repo and one from the environment. **All three are in place:**
 
-| | Status |
+| | |
 |---|---|
-| `CLAUDE.md` as the working agreement | ✅ present, pointing here |
-| **A deterministic gate — `make lint` / `make test`** | ❌ **not yet** |
-| **A git repository with a GitHub remote** | ❌ **not yet** |
+| `CLAUDE.md` as the working agreement | ✅ points here |
+| **A deterministic gate** | ✅ `make ci` — types, eslint, formatting, the five architecture rules, unit + integration tests |
+| **A git repository with a GitHub remote** | ✅ `hoangphu7122002/ott-chat`, private |
 
-Both gaps are Release #1 work. Until they exist, a Task has nothing to check itself against
-and nowhere to open a pull request.
+```bash
+make            # what is available
+make install    # corepack enable pnpm && pnpm install   (Node 22 — see .nvmrc)
+make dev-up     # Supabase + LocalStack
+make ci         # the gate a pull request must pass
+```
 
 ---
 
@@ -139,7 +143,7 @@ and nowhere to open a pull request.
 1. A new **construction** decision → a new ADR in `docs/ADR/`. A new **system** decision → a
    `D-nn` row in `docs/decisions.md`, with the reason. Never record a decision only in code.
 2. Coding a feature → cite the FR id in the commit message and the PR. This is the traceability
-   evidence for the *requirement* stage.
+   evidence for the _requirement_ stage.
 3. Finished a weekly release → tag it `v<n>` and update `docs/roadmap.md` §1.
 4. An answer from the lecturer → record it in `docs/requirements.md` §9 **and**
    `docs/roadmap.md` §2, then bump the version in `docs/requirements.md` §10.

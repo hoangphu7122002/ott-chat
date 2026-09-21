@@ -27,6 +27,22 @@ packaged desktop app.
 | [`docs/roadmap.md`](docs/roadmap.md) | nine weekly releases, open questions |
 | [`docs/ops/`](docs/ops/) | AWS account, and how development is driven through Servant |
 
+## Getting started
+
+Requires **Node 22** (`.nvmrc`), Docker, and the Supabase CLI.
+
+```bash
+make              # list every target
+make install      # corepack enable pnpm && pnpm install
+make dev-up       # Supabase + LocalStack — dependencies only, the app runs on the host
+make ci           # the gate a pull request must pass
+```
+
+`make ci` runs types, eslint, formatting, **the five architecture rules**
+([ADR-001](docs/ADR/ADR-001-codebase-architecture.md)) and the tests. CI runs the same command,
+so green locally means green in the pipeline.
+
 ## Status
 
-Architecture settled; **no application code yet**. Release #1 is the first deployment.
+Architecture settled and the toolchain is in place; **no application code yet**.
+Release #1 is the first deployment.
