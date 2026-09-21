@@ -80,24 +80,28 @@ function mount(app: Express, { prefix, routes, deps }: ServiceMount): void {
 }
 
 /**
- * `services/identity/internal/adapters/outbound/postgres/**` is ticket #5's
- * file scope, not this ticket's — and as of this ticket, it does not exist
- * in this clone yet. Loading it dynamically (rather than a static import)
- * means the rest of the dev server — and every other service mounted here —
- * still starts even if one service's outbound adapter isn't built yet;
- * that service's routes just don't get mounted, loudly, once.
+ * The identity repositories, wired to the pool they are built to receive.
+ *
+ * This was written while ticket #5 was still in flight, so the shape of its
+ * exports had to be guessed — and the guess was a no-argument constructor. The
+ * repositories actually take the pool by constructor injection, which is the
+ * correct design; what hid the mismatch was the `as { … }` cast below, which
+ * told TypeScript to stop checking. Every test on both sides passed and the
+ * seam between them was broken.
+ *
+ * The cast is gone, so the compiler checks the wiring.
  */
 async function loadIdentityRepositories(): Promise<Pick<HttpDeps, 'profiles' | 'contacts'> | undefined> {
   try {
-    const [profileModule, contactModule] = await Promise.all([
+    const [{ PostgresProfileRepository }, { PostgresContactRepository }, { pool }] = await Promise.all([
       import('../../services/identity/internal/adapters/outbound/postgres/profile-repository.js'),
       import('../../services/identity/internal/adapters/outbound/postgres/contact-repository.js'),
+      import('../../services/identity/internal/adapters/outbound/postgres/pool.js'),
     ]);
-    const ProfileRepository = (profileModule as { PostgresProfileRepository: new () => HttpDeps['profiles'] })
-      .PostgresProfileRepository;
-    const ContactRepository = (contactModule as { PostgresContactRepository: new () => HttpDeps['contacts'] })
-      .PostgresContactRepository;
-    return { profiles: new ProfileRepository(), contacts: new ContactRepository() };
+    return {
+      profiles: new PostgresProfileRepository(pool),
+      contacts: new PostgresContactRepository(pool),
+    };
   } catch (cause) {
     console.warn(
       '[dev-server] services/identity/internal/adapters/outbound/postgres/* not found — ' +
