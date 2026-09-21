@@ -8,8 +8,8 @@
 -- cascade could only ever fire in the situation the design forbids.
 
 create table if not exists identity.contacts (
-  owner_id   uuid        not null references identity.profiles (id),
-  contact_id uuid        not null references identity.profiles (id),
+  owner_id   uuid        not null references identity.profiles (id) on delete restrict,
+  contact_id uuid        not null references identity.profiles (id) on delete restrict,
   alias      text,                                     -- a name the owner chose
   created_at timestamptz not null default now(),
   deleted_at timestamptz,                              -- NFR-10

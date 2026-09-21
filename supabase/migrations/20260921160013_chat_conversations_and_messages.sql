@@ -11,13 +11,36 @@
 -- said: a group's history belongs to the group, not to whoever is still in it.
 -- Deletion is a soft-delete sweep the identity service performs in a defined
 -- order, recorded in identity.account_deletions (NFR-10).
+--
+-- No foreign key in this schema names `identity` either (D-102). Cross-schema
+-- keys are the one thing that genuinely ties two services together: they make
+-- splitting a service a schema migration rather than a connection-string change.
+-- Instead, chat keeps its own projection of identity's key space — chat.user_refs
+-- — and every reference inside chat points there. Integrity inside the service
+-- stays enforced by the database; the boundary between services does not.
+
+-- ─── chat's projection of identity ──────────────────────────────────────────
+-- One row per user chat has been told about. Populated at the boundary, when a
+-- user is first added to a conversation, after the identity service has confirmed
+-- they exist — an anti-corruption layer, in one table.
+--
+-- ⚠️ What this guarantees is "a user chat knows about", NOT "a user identity still
+-- has". It is weaker than a real foreign key and stronger than a bare uuid column.
+-- That is the trade-off, and the report should say it in those words.
+create table if not exists chat.user_refs (
+  user_id    uuid        primary key,          -- mirrors identity.profiles.id, no FK
+  created_at timestamptz not null default now()
+);
+
+comment on table chat.user_refs is
+  'chat''s local key projection. No foreign key to identity: that is what keeps this schema portable (D-102).';
 
 create table if not exists chat.conversations (
   id           uuid        primary key,                      -- UUID v7, time-sortable
   kind         text        not null check (kind in ('direct', 'group')),
   name         text,                                          -- groups only
   avatar_url   text,
-  owner_id     uuid        references identity.profiles (id), -- FR-2.1, groups only
+  owner_id     uuid        references chat.user_refs (user_id) on delete restrict, -- FR-2.1, groups only
   created_at   timestamptz not null default now(),
   updated_at   timestamptz not null default now(),
   deleted_at   timestamptz,                                   -- NFR-10
@@ -44,8 +67,8 @@ comment on column chat.conversations.last_message_seq is
 
 -- ─── membership ─────────────────────────────────────────────────────────────
 create table if not exists chat.conversation_members (
-  conversation_id uuid        not null references chat.conversations (id),
-  user_id         uuid        not null references identity.profiles (id),
+  conversation_id uuid        not null references chat.conversations (id) on delete restrict,
+  user_id         uuid        not null references chat.user_refs (user_id) on delete restrict,
   role            text        not null default 'member' check (role in ('owner', 'member')),
 
   -- FR-4.3: a new member sees nothing sent before they joined.
@@ -70,8 +93,8 @@ create index if not exists conversation_members_user_idx
 -- ─── messages ───────────────────────────────────────────────────────────────
 create table if not exists chat.messages (
   id              uuid        primary key,                    -- UUID v7
-  conversation_id uuid        not null references chat.conversations (id),
-  sender_id       uuid        not null references identity.profiles (id),
+  conversation_id uuid        not null references chat.conversations (id) on delete restrict,
+  sender_id       uuid        not null references chat.user_refs (user_id) on delete restrict,
 
   kind            text        not null check (kind in ('text', 'image', 'video', 'document')),
   body            text,                                       -- text content, including emoji (FR-5.1)
@@ -86,11 +109,11 @@ create table if not exists chat.messages (
   -- returns the existing row instead of creating a second message.
   client_msg_id   uuid        not null,
 
-  reply_to_id     uuid        references chat.messages (id),  -- FR-5.7
+  reply_to_id     uuid        references chat.messages (id) on delete restrict,  -- FR-5.7
 
   -- FR-5.6 retract by the sender, FR-7.2 retract by moderation.
   retracted_at     timestamptz,
-  retracted_by     uuid references identity.profiles (id),
+  retracted_by     uuid references chat.user_refs (user_id) on delete restrict,
   retracted_reason text,
 
   created_at      timestamptz not null default now(),
@@ -116,8 +139,8 @@ create index if not exists messages_seq_idx on chat.messages (seq) where deleted
 -- FR-5.5. One per user per message: tapping again replaces, so the primary key
 -- carries the rule rather than the application.
 create table if not exists chat.reactions (
-  message_id uuid        not null references chat.messages (id),
-  user_id    uuid        not null references identity.profiles (id),
+  message_id uuid        not null references chat.messages (id) on delete restrict,
+  user_id    uuid        not null references chat.user_refs (user_id) on delete restrict,
 
   -- The CODE, never the character. A stored '❤️' is a rendering decision frozen
   -- into the data, and it cannot be counted by type (FR-6.5).

@@ -302,3 +302,63 @@ rather than guessing.
 Verified locally: `delete from auth.users` is refused by `profiles_id_fkey`; after the sweep,
 Chi has zero active memberships and receives nothing, while `ok em` remains in the group history
 with the sender flagged as deleted.
+
+---
+
+## 7. D-102 — no cross-schema foreign keys; each service keeps its own key projection
+
+*(2026-09-21 — amends D-06)*
+
+### Context
+D-06 allowed foreign keys freely, including across schemas: `chat.messages.sender_id` pointed
+straight at `identity.profiles.id`. That buys real integrity, and it charges for it in the one
+currency this architecture cares about: **a cross-schema key is what actually ties two services
+together.** Splitting `chat` onto its own database later stops being a connection-string change
+and becomes a schema migration.
+
+### Decision
+Draw the line at the service boundary rather than at the database boundary.
+
+| | Foreign key? |
+|---|---|
+| **Within a schema** — `chat.messages` → `chat.conversations`, `chat.reactions` → `chat.messages` | ✅ **yes.** Same service's own tables; no coupling cost, full integrity benefit |
+| **Across schemas** — `chat.*` → `identity.*` | ❌ **no.** This is the coupling |
+
+Each service keeps a **local projection of the key space it references**:
+
+```
+chat.user_refs (user_id uuid primary key)     -- mirrors identity.profiles.id, no FK
+   ▲── chat.conversations.owner_id
+   ▲── chat.conversation_members.user_id
+   ▲── chat.messages.sender_id · retracted_by
+   ▲── chat.reactions.user_id
+```
+
+Nine foreign keys inside `chat`, and **not one of them names another schema**.
+
+`chat` upserts into `user_refs` at the boundary — when a user is first added to a conversation,
+after identity has confirmed they exist. One table, and it is an **anti-corruption layer**.
+
+### What this guarantees, precisely
+`chat.user_refs` guarantees *"a user chat has been told about"*, **not** *"a user identity still
+has"*. It is **weaker than a real foreign key and stronger than a bare uuid column**. The report
+should use those words rather than claiming referential integrity it does not have.
+
+### Consequences
+- **Positive:** the `chat` schema is portable — moving it to its own database drops no
+  constraints. The ERD for each schema is still complete, with real relationships; only the
+  dashed lines between schemas are logical references, which is what §9 planned for all along
+- **Positive:** cross-schema **joins are unaffected** — a foreign key is a constraint, not a
+  precondition for a join, so the conversation list and every analytics query are unchanged
+- **Negative:** `user_refs` can go stale. If identity soft-deletes a user, chat's row remains
+  until the deletion sweep (D-101) reaches it
+- **Negative:** a user must be projected into `chat` before they can be referenced — an ordering
+  dependency that did not exist with a direct key
+
+Verified locally: every foreign key in `chat` resolves to `chat.*`; inserting a message whose
+sender is unknown to chat is refused by `messages_sender_id_fkey`; and joining
+`chat.messages` to `identity.profiles` still returns display names.
+
+### What was rejected
+**Denormalising the display name into `chat`.** FR-1.3 requires a renamed user to appear renamed
+in every conversation, and a snapshot breaks exactly that. Store the id; join when reading.
