@@ -1,4 +1,4 @@
-import { isErr, type AppError, type Result, ok } from '@ott/kernel';
+import { type AppError, type Result, ok } from '@ott/kernel';
 import { isDeleted } from '../domain/profile.js';
 import type { ProfileRepository } from './ports.js';
 
@@ -23,7 +23,7 @@ export const searchUsers = async (
   input: SearchUsersInput,
 ): Promise<Result<UserSearchResult[], AppError>> => {
   const result = await ports.profiles.findByEmailOrName(input.query, input.limit);
-  if (isErr(result)) return result;
+  if (!result.ok) return result;
 
   const visible = result.value.filter((profile) => !isDeleted(profile));
   const mapped = visible.map((profile): UserSearchResult => {

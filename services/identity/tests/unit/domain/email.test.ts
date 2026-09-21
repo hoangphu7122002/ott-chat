@@ -6,7 +6,7 @@ describe('Email', () => {
   it('normalises a valid address to lower case', () => {
     const result = createEmail('  Alice@Example.COM ');
     expect(isOk(result)).toBe(true);
-    if (isOk(result)) {
+    if (result.ok) {
       expect(result.value.value).toBe('alice@example.com');
     }
   });

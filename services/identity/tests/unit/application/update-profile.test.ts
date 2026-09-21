@@ -27,7 +27,7 @@ describe('updateProfile', () => {
     );
     expect(isOk(result)).toBe(true);
     const after = await profiles.findById('user-1');
-    if (isOk(after)) expect(after.value.displayName.value).toBe('Alice B');
+    if (after.ok) expect(after.value.displayName.value).toBe('Alice B');
   });
 
   it('forbids a caller from renaming another user', async () => {
@@ -37,15 +37,18 @@ describe('updateProfile', () => {
       { callerId: 'user-2', targetId: 'user-1', displayName: 'Mallory' },
     );
     expect(isErr(result)).toBe(true);
-    if (isErr(result)) expect(result.error.code).toBe('FORBIDDEN');
+    if (!result.ok) expect(result.error.code).toBe('FORBIDDEN');
     const after = await profiles.findById('user-1');
-    if (isOk(after)) expect(after.value.displayName.value).toBe('Alice');
+    if (after.ok) expect(after.value.displayName.value).toBe('Alice');
   });
 
   it('rejects an invalid display name', async () => {
     const profiles = new FakeProfileRepository([alice]);
-    const result = await updateProfile({ profiles }, { callerId: 'user-1', targetId: 'user-1', displayName: '   ' });
+    const result = await updateProfile(
+      { profiles },
+      { callerId: 'user-1', targetId: 'user-1', displayName: '   ' },
+    );
     expect(isErr(result)).toBe(true);
-    if (isErr(result)) expect(result.error.code).toBe('INVALID');
+    if (!result.ok) expect(result.error.code).toBe('INVALID');
   });
 });

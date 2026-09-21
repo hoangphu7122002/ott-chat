@@ -6,7 +6,12 @@ import { createDisplayName } from '../../../internal/domain/display-name.js';
 import type { Profile } from '../../../internal/domain/profile.js';
 import { FakeProfileRepository } from '../fakes.js';
 
-const makeProfile = (id: string, emailAddress: string, name: string, deletedAt: Date | null = null): Profile => {
+const makeProfile = (
+  id: string,
+  emailAddress: string,
+  name: string,
+  deletedAt: Date | null = null,
+): Profile => {
   const email = createEmail(emailAddress);
   const displayName = createDisplayName(name);
   if (!email.ok || !displayName.ok) throw new Error('setup failed');
@@ -21,7 +26,7 @@ describe('searchUsers', () => {
     const result = await searchUsers({ profiles }, { callerId: 'user-1', query: 'Bob', limit: 10 });
 
     expect(isOk(result)).toBe(true);
-    if (isOk(result)) {
+    if (result.ok) {
       expect(result.value).toHaveLength(1);
       const match = result.value[0]!;
       expect(match.id).toBe('user-2');
@@ -30,13 +35,13 @@ describe('searchUsers', () => {
     }
   });
 
-  it('does include the caller\'s own email in their own result', async () => {
+  it("does include the caller's own email in their own result", async () => {
     const profiles = new FakeProfileRepository([makeProfile('user-1', 'alice@example.com', 'Alice')]);
 
     const result = await searchUsers({ profiles }, { callerId: 'user-1', query: 'Alice', limit: 10 });
 
     expect(isOk(result)).toBe(true);
-    if (isOk(result)) {
+    if (result.ok) {
       expect(result.value[0]!.email).toBe('alice@example.com');
     }
   });
@@ -48,6 +53,6 @@ describe('searchUsers', () => {
     const result = await searchUsers({ profiles }, { callerId: 'user-1', query: 'Carol', limit: 10 });
 
     expect(isOk(result)).toBe(true);
-    if (isOk(result)) expect(result.value).toHaveLength(0);
+    if (result.ok) expect(result.value).toHaveLength(0);
   });
 });

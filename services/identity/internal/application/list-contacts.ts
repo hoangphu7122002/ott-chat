@@ -1,4 +1,4 @@
-import { isErr, ok, type AppError, type Result } from '@ott/kernel';
+import { ok, type AppError, type Result } from '@ott/kernel';
 import { isDeleted, type Contact } from '../domain/contact.js';
 import type { ContactRepository } from './ports.js';
 
@@ -12,6 +12,6 @@ export const listContacts = async (
   input: ListContactsInput,
 ): Promise<Result<Contact[], AppError>> => {
   const result = await ports.contacts.list(input.ownerId);
-  if (isErr(result)) return result;
-  return ok(result.value.filter((contact) => !isDeleted(contact)));
+  if (!result.ok) return result;
+  return ok(result.value.filter((contact: Contact) => !isDeleted(contact)));
 };

@@ -1,4 +1,4 @@
-import { err, isErr, notFound, type AppError, type Result } from '@ott/kernel';
+import { err, notFound, type AppError, type Result } from '@ott/kernel';
 import type { Profile } from '../domain/profile.js';
 import { isDeleted } from '../domain/profile.js';
 import type { ProfileRepository } from './ports.js';
@@ -13,7 +13,7 @@ export const getProfile = async (
   input: GetProfileInput,
 ): Promise<Result<Profile, AppError>> => {
   const result = await ports.profiles.findById(input.id);
-  if (isErr(result)) return result;
+  if (!result.ok) return result;
   if (isDeleted(result.value)) return err(notFound('profile'));
   return result;
 };

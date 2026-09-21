@@ -6,7 +6,7 @@ describe('DisplayName', () => {
   it('trims surrounding whitespace', () => {
     const result = createDisplayName('  Alice  ');
     expect(isOk(result)).toBe(true);
-    if (isOk(result)) {
+    if (result.ok) {
       expect(result.value.value).toBe('Alice');
     }
   });

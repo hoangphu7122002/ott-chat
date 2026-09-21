@@ -1,4 +1,4 @@
-import { err, forbidden, isErr, type AppError, type Result } from '@ott/kernel';
+import { err, forbidden, type AppError, type Result } from '@ott/kernel';
 import { createDisplayName } from '../domain/display-name.js';
 import type { ProfileRepository } from './ports.js';
 
@@ -14,11 +14,11 @@ export const updateProfile = async (
   input: UpdateProfileInput,
 ): Promise<Result<void, AppError>> => {
   if (input.callerId !== input.targetId) {
-    return err(forbidden('cannot update another user\'s profile'));
+    return err(forbidden("cannot update another user's profile"));
   }
 
   const name = createDisplayName(input.displayName);
-  if (isErr(name)) return name;
+  if (!name.ok) return name;
 
   return ports.profiles.updateDisplayName(input.targetId, name.value);
 };
