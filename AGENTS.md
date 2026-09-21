@@ -82,10 +82,19 @@ Servant needs two things from this repo and one from the environment. **All thre
 
 ```bash
 make            # what is available
-make install    # corepack enable pnpm && pnpm install   (Node 22 — see .nvmrc)
+make install    # dependencies + git hooks   (Node 22 — see .nvmrc)
 make dev-up     # Supabase + LocalStack
 make ci         # the gate a pull request must pass
+make ci-full    # the whole pipeline: stack up, database from zero, every test
 ```
+
+⚠️ **GitHub Actions is unavailable on this account (billing), so nothing downstream catches a red
+branch.** `.github/workflows/ci.yml` is kept correct but dormant. The gates that remain are
+local: **`make install` wires a `pre-push` hook** running lint and unit tests, and **`make
+ci-full` is the pipeline**. Run it before merging anything.
+
+**In a fresh clone — including the clone a Servant Task works in — run `make install` first**, or
+the hook is not wired: `core.hooksPath` is git configuration and does not survive a clone.
 
 ---
 

@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Runs before every push, in this clone and in the clones Servant Tasks work in.
+#
+# GitHub Actions is unavailable (billing), so nothing downstream will catch a red
+# branch. This is the gate that is left. It runs the fast half — types, eslint,
+# formatting, the five architecture rules, unit tests — because the other half
+# needs Supabase and LocalStack running, and a push should not depend on that.
+#
+# Before merging, run the whole pipeline:  make ci-full
+#
+# Skip deliberately with:  git push --no-verify
+set -euo pipefail
+
+command -v node >/dev/null || { echo "pre-push: node not found — run 'nvm use'"; exit 1; }
+
+echo "pre-push → make lint"
+make lint
+
+echo "pre-push → make test-unit"
+make test-unit
+
+echo "pre-push ✓  (integration and e2e are not covered here — run 'make ci-full' before merging)"
