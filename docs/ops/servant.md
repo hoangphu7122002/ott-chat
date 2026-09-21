@@ -15,10 +15,15 @@ How to stand up a new Project and work a ticket through it. Written against
 > | | Status |
 > |---|---|
 > | **`CLAUDE.md`** — the working agreement | ✅ present; it points at [`AGENTS.md`](../../AGENTS.md), which carries the rules |
-> | **A deterministic gate** — `make lint` / `make test` | ❌ **not yet** — no `Makefile`. Without it a Task invents its own check |
-> | **A git repository with a GitHub remote** | ❌ **not yet** — `--repos owner/repo` has nothing to point at |
+> | **A deterministic gate** | ✅ `make ci` |
+> | **A git repository with a GitHub remote** | ✅ `hoangphu7122002/ott-chat`, private |
 >
-> Both gaps belong in Release #1.
+> ```bash
+> servant project create ott-chat \
+>     --repos hoangphu7122002/ott-chat \
+>     --gh-account hoangphu7122002
+> servant project check ott-chat
+> ```
 
 ---
 

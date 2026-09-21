@@ -1,0 +1,87 @@
+/**
+ * The five architecture rules from docs/ADR/ADR-001-codebase-architecture.md §16.4,
+ * enforced rather than described. Ch1 calls these architecture decisions: hard rules.
+ * Adding an exception here is a *variance* — it shows up in the pull request.
+ */
+module.exports = {
+  forbidden: [
+    {
+      name: 'rule-1-domain-is-pure',
+      comment:
+        'domain may import only the standard library and @ott/kernel. No database driver, ' +
+        'no AWS SDK, no HTTP type. This is what "independent of frameworks" means (Ch1 §1.4).',
+      severity: 'error',
+      from: { path: 'services/[^/]+/internal/domain' },
+      to: {
+        pathNot: ['services/[^/]+/internal/domain', '^shared/kernel', '^node_modules/@types'],
+        dependencyTypesNot: ['core'],
+      },
+    },
+    {
+      name: 'rule-2-application-never-imports-adapters',
+      comment:
+        'A use case depends on a PORT it declares, never on an implementation. Reversing this ' +
+        'arrow is what Dependency Inversion forbids (Ch2 DIP).',
+      severity: 'error',
+      from: { path: 'services/[^/]+/internal/application' },
+      to: { path: 'services/[^/]+/internal/adapters' },
+    },
+    {
+      name: 'rule-3-adapters-never-import-each-other',
+      comment:
+        'postgres must not call snsevents. Anything that coordinates two adapters is a use case ' +
+        'and belongs in application/.',
+      severity: 'error',
+      from: { path: 'services/[^/]+/internal/adapters/(?:inbound|outbound)/([^/]+)' },
+      to: {
+        path: 'services/[^/]+/internal/adapters/(?:inbound|outbound)/([^/]+)',
+        pathNot: 'services/[^/]+/internal/adapters/(?:inbound|outbound)/$1',
+      },
+    },
+    {
+      name: 'rule-4-no-service-reaches-into-another',
+      comment:
+        "A service may read another service's contract/, never its internal/. This is the " +
+        'service boundary; without it we have a distributed monolith (Ch4 Big Ball of Mud).',
+      severity: 'error',
+      from: { path: 'services/([^/]+)/' },
+      to: { path: 'services/([^/]+)/internal/', pathNot: 'services/$1/internal/' },
+    },
+    {
+      name: 'rule-5-application-never-imports-shared-platform',
+      comment:
+        'shared/platform touches the outside world — logger sinks, JWKS, config, AWS. A use case ' +
+        'that needs to log declares a Logger port and has it injected (D-67).',
+      severity: 'error',
+      from: { path: 'services/[^/]+/internal/(?:domain|application)' },
+      to: { path: '^shared/platform' },
+    },
+    {
+      name: 'no-circular',
+      comment: 'A cycle means the boundary is in the wrong place (Ch3 connascence).',
+      severity: 'error',
+      from: {},
+      to: { circular: true },
+    },
+    {
+      name: 'no-orphans',
+      severity: 'warn',
+      from: {
+        orphan: true,
+        pathNot: ['\\.d\\.ts$', '(^|/)\\.[^/]+\\.(js|cjs|mjs|ts)$', '\\.config\\.(js|ts)$'],
+      },
+      to: {},
+    },
+  ],
+  options: {
+    doNotFollow: { path: 'node_modules' },
+    exclude: { path: '(^|/)(dist|tests|node_modules)/' },
+    tsConfig: { fileName: 'tsconfig.base.json' },
+    tsPreCompilationDeps: true,
+    enhancedResolveOptions: {
+      exportsFields: ['exports'],
+      conditionNames: ['import', 'require', 'node', 'default'],
+    },
+    reporterOptions: { dot: { collapsePattern: 'node_modules/(@[^/]+/[^/]+|[^/]+)' } },
+  },
+};

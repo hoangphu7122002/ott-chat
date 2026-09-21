@@ -37,9 +37,9 @@ count whole tables** — every query filters by an id the test created. This mat
 (D-92). A threshold pushes people to test getters and thin adapters to move a number.
 
 ```
- make test:unit          use cases + fakes         ~2s, no Docker
- make test:integration   real Postgres + LocalStack
- make test:e2e           Playwright, full suite
+  make test-unit         use cases + fakes         ~2s, no Docker
+  make test-integration  real Postgres + LocalStack (needs make dev-up)
+  make test-e2e          Playwright, full suite
 ```
 
 ## What each layer can and cannot catch

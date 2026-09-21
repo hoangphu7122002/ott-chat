@@ -4,7 +4,7 @@
 
 | Week | Release | Content |
 |---|---|---|
-| 2–3 | **#1** | **git repo + GitHub remote** · **`Makefile` with `lint`/`test`** · Supabase projects (dev + prod) · Terraform bootstrap · CloudFront + S3 + API Gateway HTTP API + one hello Lambda → **a live public URL** |
+| 2–3 | **#1** | ✅ git repo · ✅ `make ci` gate · ✅ Supabase dev + prod · Terraform bootstrap · CloudFront + S3 + API Gateway HTTP API + one hello Lambda → **a live public URL** |
 | 4 | **#2** | Supabase Auth wired · `identity` service: profile, search, contacts · OpenAPI + codegen pipeline |
 | 5 | **#3** | `chat-http`: conversations, groups, membership, history |
 | 6 | **#4** | `chat-ws` + DynamoDB `connections` → 1-to-1 `text` chat in realtime |
@@ -48,10 +48,8 @@ Java was confirmed **not** mandatory — that question is closed.
 
 ## 3. Next steps
 
-> **Two prerequisites before any of this can be driven through Servant**
-> ([`ops/servant.md`](./ops/servant.md)): the repository needs a **GitHub remote** to open pull
-> requests against, and a **`Makefile` with `lint` and `test`** so a Task has a deterministic
-> gate instead of inventing one.
+> **Both Servant prerequisites are met** ([`ops/servant.md`](./ops/servant.md)): the repository
+> is at `hoangphu7122002/ott-chat`, and `make ci` is the deterministic gate.
 >
 > **And one constraint** ([`ops/aws-account.md`](./ops/aws-account.md)): ott-chat shares AWS
 > account `810412312423` with older projects, so **prefix every resource `ott-`** and give

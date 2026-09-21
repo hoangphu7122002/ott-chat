@@ -34,8 +34,9 @@ is a port with two adapters — API Gateway in the cloud, a direct socket write 
 the **real esbuild bundle**, not `tsx` (D-88).
 
 ```
- make dev      supabase start + docker compose up + pnpm dev
- make test     the same compose stack — CI runs this exact command
+ make dev-up   supabase start + docker compose up   (dependencies only)
+ make dev      the above, then the app on the host
+ make ci       lint + tests — CI runs this exact command
 ```
 
 ## Consequences

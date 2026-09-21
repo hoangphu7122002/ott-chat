@@ -1,0 +1,7 @@
+dist
+node_modules
+.terraform
+pnpm-lock.yaml
+# Hand-formatted: ASCII diagrams and tables aligned for reading, not for a tool.
+docs
+*.md
