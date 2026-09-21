@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest';
+import {
+  parseAddContactBody,
+  parseSearchQuery,
+  parseUpdateMeBody,
+} from '../../../../../internal/adapters/inbound/http/schemas.js';
+
+describe('parseUpdateMeBody', () => {
+  it('accepts a displayName string', () => {
+    const result = parseUpdateMeBody({ displayName: 'Alice' });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.value.displayName).toBe('Alice');
+  });
+
+  it('rejects a missing displayName', () => {
+    const result = parseUpdateMeBody({});
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.code).toBe('INVALID');
+  });
+
+  it('rejects a non-string displayName', () => {
+    const result = parseUpdateMeBody({ displayName: 42 });
+    expect(result.ok).toBe(false);
+  });
+});
+
+describe('parseAddContactBody', () => {
+  it('accepts a non-empty contactId', () => {
+    const result = parseAddContactBody({ contactId: 'user-2' });
+    expect(result.ok).toBe(true);
+  });
+
+  it('rejects an empty contactId', () => {
+    const result = parseAddContactBody({ contactId: '' });
+    expect(result.ok).toBe(false);
+  });
+
+  it('rejects a missing contactId', () => {
+    const result = parseAddContactBody({});
+    expect(result.ok).toBe(false);
+  });
+});
+
+describe('parseSearchQuery', () => {
+  it('defaults q to empty and limit to 20', () => {
+    const result = parseSearchQuery({});
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.value).toEqual({ q: '', limit: 20 });
+  });
+
+  it('coerces a string limit to a number', () => {
+    const result = parseSearchQuery({ q: 'alice', limit: '5' });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.value).toEqual({ q: 'alice', limit: 5 });
+  });
+
+  it('rejects a limit above 100', () => {
+    const result = parseSearchQuery({ limit: '101' });
+    expect(result.ok).toBe(false);
+  });
+
+  it('rejects a limit below 1', () => {
+    const result = parseSearchQuery({ limit: '0' });
+    expect(result.ok).toBe(false);
+  });
+});
