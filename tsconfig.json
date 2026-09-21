@@ -1,4 +1,4 @@
 {
   "files": [],
-  "references": [{ "path": "./shared/kernel" }]
+  "//": "Deliberately empty. Each package typechecks itself, so adding a package never edits this file \u2014 which is what keeps parallel tasks from colliding here."
 }
