@@ -1,5 +1,13 @@
 name: ci
 
+# ⚠️ DORMANT — GitHub Actions is unavailable on this account (billing). Kept in
+# place and kept correct, because the day billing is sorted this file is the
+# pipeline, unchanged.
+#
+# Until then the pipeline runs locally:
+#   make ci-full     the whole thing, including rebuilding the database from zero
+#   .githooks/pre-push   lint + unit tests, before anything is pushed
+#
 # A pull request must pass the same gate a developer runs locally: `make ci`.
 on:
   pull_request:

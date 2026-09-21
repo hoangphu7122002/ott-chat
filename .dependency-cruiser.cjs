@@ -68,7 +68,15 @@ module.exports = {
       severity: 'warn',
       from: {
         orphan: true,
-        pathNot: ['\\.d\\.ts$', '(^|/)\\.[^/]+\\.(js|cjs|mjs|ts)$', '\\.config\\.(js|ts)$'],
+        pathNot: [
+          '\\.d\\.ts$',
+          '(^|/)\\.[^/]+\\.(js|cjs|mjs|ts)$',
+          '\\.config\\.(js|ts)$',
+          // Scaffolding the first tickets will replace. Delete these two entries
+          // once nothing matches them.
+          'placeholder\\.ts$',
+          '^shared/platform/src/index\\.ts$',
+        ],
       },
       to: {},
     },

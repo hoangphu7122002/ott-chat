@@ -14,9 +14,11 @@ help: ## show this
 
 # ─── setup ──────────────────────────────────────────────────────────────────
 .PHONY: install
-install: ## install dependencies (enables pnpm via corepack)
+install: ## install dependencies and wire up the git hooks
 	@corepack enable pnpm
 	pnpm install
+	@git config core.hooksPath .githooks
+	@echo "→ git hooks enabled (.githooks/pre-push runs lint + unit tests)"
 
 # ─── local stack ────────────────────────────────────────────────────────────
 .PHONY: dev-up
@@ -77,7 +79,30 @@ test-e2e: ## Playwright against the local stack
 test: test-unit test-integration ## the tests a pull request must pass
 
 .PHONY: ci
-ci: lint test ## exactly what CI runs
+ci: lint test ## the gate a pull request must pass (needs the stack up)
+
+# GitHub Actions is unavailable (billing), so this is the pipeline. It does what
+# .github/workflows/ci.yml would have done, including rebuilding the database from
+# zero — the only check that catches a migration ordering mistake (D-64).
+.PHONY: ci-full
+ci-full: ## the whole pipeline locally: stack up, database from zero, every test
+	@echo "── 1/5  dependencies ──────────────────────────────────────────"
+	@$(MAKE) --no-print-directory dev-up
+	@echo "── 2/5  database from zero ────────────────────────────────────"
+	supabase db reset
+	@echo "── 3/5  lint · types · formatting · architecture rules ────────"
+	@$(MAKE) --no-print-directory lint
+	@echo "── 4/5  unit ─────────────────────────────────────────────────"
+	@$(MAKE) --no-print-directory test-unit
+	@echo "── 5/5  integration ──────────────────────────────────────────"
+	@$(MAKE) --no-print-directory test-integration
+	@echo ""
+	@echo "✅ ci-full passed — this is what the pipeline would have run"
+
+.PHONY: hooks
+hooks: ## enable the git hooks in this clone (also done by make install)
+	@git config core.hooksPath .githooks
+	@echo "→ core.hooksPath = .githooks"
 
 # ─── housekeeping ───────────────────────────────────────────────────────────
 .PHONY: clean
