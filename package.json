@@ -7,7 +7,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "typecheck": "tsc --build --force",
+    "typecheck": "pnpm -r typecheck",
     "lint": "eslint .",
     "lint:arch": "depcruise --config .dependency-cruiser.cjs shared services clients",
     "format": "prettier --write .",
@@ -24,6 +24,20 @@
     "prettier": "^3.4.2",
     "typescript": "^5.7.2",
     "typescript-eslint": "^8.18.1",
-    "vitest": "^2.1.8"
+    "vitest": "^2.1.8",
+    "@playwright/test": "^1.49.1",
+    "esbuild": "^0.24.2",
+    "tsx": "^4.19.2",
+    "express": "^4.21.2",
+    "ws": "^8.18.0",
+    "@types/express": "^5.0.0",
+    "@types/ws": "^8.5.13",
+    "@aws-sdk/client-sns": "^3.716.0",
+    "@aws-sdk/client-sqs": "^3.716.0",
+    "@aws-sdk/client-dynamodb": "^3.716.0",
+    "@aws-sdk/lib-dynamodb": "^3.716.0",
+    "@aws-sdk/client-s3": "^3.716.0",
+    "@aws-sdk/s3-request-presigner": "^3.716.0",
+    "@aws-sdk/client-apigatewaymanagementapi": "^3.716.0"
   }
 }
