@@ -12,6 +12,7 @@ describe('addContact', () => {
     expect(isOk(result)).toBe(true);
 
     const list = await contacts.list('user-1');
+    expect(isOk(list)).toBe(true);
     if (isOk(list)) expect(list.value.map((c) => c.contactId)).toEqual(['user-2']);
   });
 
@@ -31,6 +32,7 @@ describe('addContact', () => {
     expect(isOk(second)).toBe(true);
 
     const list = await contacts.list('user-1');
+    expect(isOk(list)).toBe(true);
     if (isOk(list)) expect(list.value).toHaveLength(1);
   });
 });

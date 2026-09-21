@@ -26,7 +26,9 @@ describe('updateProfile', () => {
       { callerId: 'user-1', targetId: 'user-1', displayName: 'Alice B' },
     );
     expect(isOk(result)).toBe(true);
+
     const after = await profiles.findById('user-1');
+    expect(after.ok).toBe(true);
     if (after.ok) expect(after.value.displayName.value).toBe('Alice B');
   });
 
@@ -38,7 +40,9 @@ describe('updateProfile', () => {
     );
     expect(isErr(result)).toBe(true);
     if (!result.ok) expect(result.error.code).toBe('FORBIDDEN');
+
     const after = await profiles.findById('user-1');
+    expect(after.ok).toBe(true);
     if (after.ok) expect(after.value.displayName.value).toBe('Alice');
   });
 
@@ -50,5 +54,16 @@ describe('updateProfile', () => {
     );
     expect(isErr(result)).toBe(true);
     if (!result.ok) expect(result.error.code).toBe('INVALID');
+  });
+
+  it('treats a soft-deleted profile as not-found, even for its own owner', async () => {
+    const deleted: Profile = { ...alice, deletedAt: new Date('2026-01-01T00:00:00.000Z') };
+    const profiles = new FakeProfileRepository([deleted]);
+    const result = await updateProfile(
+      { profiles },
+      { callerId: 'user-1', targetId: 'user-1', displayName: 'Alice B' },
+    );
+    expect(isErr(result)).toBe(true);
+    if (!result.ok) expect(result.error.code).toBe('NOT_FOUND');
   });
 });

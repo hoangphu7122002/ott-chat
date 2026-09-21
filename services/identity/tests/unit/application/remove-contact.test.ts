@@ -17,7 +17,11 @@ describe('removeContact', () => {
     // Soft delete (NFR-10): the repository still holds the edge, but marked deleted.
     // `listContacts` (a separate use case) is what filters it out of a read.
     const list = await contacts.list('user-1');
-    if (isOk(list)) expect(list.value[0]?.deletedAt).not.toBeNull();
+    expect(isOk(list)).toBe(true);
+    if (isOk(list)) {
+      expect(list.value).toHaveLength(1);
+      expect(list.value[0]?.deletedAt).not.toBeNull();
+    }
   });
 
   it('is a no-op success when the contact was never added', async () => {
