@@ -27,6 +27,14 @@ insert into identity.contacts (owner_id, contact_id) values
   ('00000000-0000-4000-8000-00000000000b','00000000-0000-4000-8000-00000000000a')
 on conflict do nothing;
 
+-- ─── chat learns which users exist ──────────────────────────────────────────
+-- In the running system the chat service upserts these at the boundary, when a
+-- user is first added to a conversation, after identity has confirmed they exist.
+-- The seed does the same thing by hand (D-102).
+insert into chat.user_refs (user_id)
+select id from identity.profiles
+on conflict do nothing;
+
 -- ─── a direct conversation ──────────────────────────────────────────────────
 insert into chat.conversations (id, kind, direct_key) values
   ('01900000-0000-7000-8000-000000000001','direct',
