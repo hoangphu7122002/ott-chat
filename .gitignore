@@ -26,6 +26,7 @@ dist/
 # --- lambda bundles ---
 *.zip
 bootstrap
+!infra/bootstrap/
 
 # --- supabase local ---
 supabase/.branches/
