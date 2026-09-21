@@ -1,5 +1,4 @@
-import { createRemoteJWKSet, jwtVerify } from 'jose';
-import type { JWTVerifyGetKey } from 'jose';
+import { jwtVerify } from 'jose';
 import { ErrorCode, appError, err, ok } from '@ott/kernel';
 import type { AppError, Result } from '@ott/kernel';
 import { config } from './config.js';
@@ -9,27 +8,34 @@ export interface VerifiedUser {
   readonly email: string;
 }
 
-// Fetched once, here, at module top level — a cold start pays for it, a warm
-// invocation must not (AGENTS.md rule 8). `jose` caches the key set internally
-// after the first successful fetch.
-const remoteJwks: JWTVerifyGetKey = createRemoteJWKSet(
-  new URL('/auth/v1/.well-known/jwks.json', config.SUPABASE_URL),
-);
+// Supabase signs access tokens with HS256 — a shared symmetric secret — in both
+// local dev and the hosted projects (see T8). The JWKS endpoint
+// (/auth/v1/.well-known/jwks.json) is always empty because Supabase has not
+// enabled asymmetric signing keys; verifying against it can never succeed.
+//
+// If Supabase ever switches a project to asymmetric keys, jwks.json stops being
+// empty and this goes back to fetching a remote JWK set (jose's helper for that,
+// keyed by URL) once at module top level, exactly like this secret is now. Do
+// not build that path speculatively — today every token is HS256.
+//
+// Encoded once, here, at module top level — a cold start pays for it, a warm
+// invocation must not (AGENTS.md rule 8).
+const secretKey: Uint8Array = new TextEncoder().encode(config.SUPABASE_JWT_SECRET);
 
 /**
  * Verify a Supabase access token: signature, issuer, expiry. Never throws — the
- * issuer comes from config, never hardcoded, because local Supabase signs with
- * different keys than the hosted project.
+ * issuer and secret come from config, never hardcoded, because local Supabase
+ * signs with a different secret than the hosted project.
  *
- * `getKey` defaults to the module-level remote JWKS; tests inject a local one so
- * they stay hermetic.
+ * `key` defaults to the module-level secret; tests inject a different one so
+ * they stay hermetic and can exercise a wrong-secret rejection.
  */
 export async function verifyAccessToken(
   token: string,
-  getKey: JWTVerifyGetKey = remoteJwks,
+  key: Uint8Array = secretKey,
 ): Promise<Result<VerifiedUser, AppError>> {
   try {
-    const { payload } = await jwtVerify(token, getKey, { issuer: config.SUPABASE_JWT_ISSUER });
+    const { payload } = await jwtVerify(token, key, { issuer: config.SUPABASE_JWT_ISSUER });
 
     if (typeof payload.sub !== 'string' || payload.sub.length === 0) {
       return err(appError(ErrorCode.Unauthorised, 'token has no subject'));
