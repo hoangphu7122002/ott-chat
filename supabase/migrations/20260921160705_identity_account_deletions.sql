@@ -19,8 +19,8 @@
 -- them impossible to express.
 
 create table if not exists identity.account_deletions (
-  user_id      uuid        primary key references identity.profiles (id) on delete restrict,
-  requested_by uuid        not null references identity.profiles (id) on delete restrict,
+  user_id      uuid        primary key,                 -- identity.profiles.id; no FK (D-104)
+  requested_by uuid        not null,                    -- identity.profiles.id; no FK (D-104)
   reason       text,
 
   status       text        not null default 'pending'

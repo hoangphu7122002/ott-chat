@@ -27,8 +27,7 @@ You do not need a `schema_migrations` table — Supabase tracks applied migratio
 | `TEXT`, never `VARCHAR(n)`                      | Postgres stores them identically; the length limit is a business rule that belongs in `domain/` |
 | Every table has `deleted_at timestamptz`        | and every query filters it                                          |
 | Tables go in a service schema, never `public`   | Supabase exposes `public` through PostgREST — a table there is on the internet |
-| **No `ON DELETE CASCADE`**                      | see below                                                           |
-| Cross-schema references go through a `*_refs` table | see below                                                       |
+| **No foreign keys at all**                      | see below                                                           |
 
 ### Why no CASCADE
 
@@ -37,36 +36,30 @@ is a *business process*: it is auditable, it is partially reversible for 30 days
 events. `ON DELETE CASCADE` performs it silently inside a transaction no application code can
 observe.
 
-So: the FK exists and is `ON DELETE RESTRICT`. The cascade is application logic, and
-`identity.account_deletions` records that it ran.
+So the cascade is application logic, and `identity.account_deletions` records that it ran.
 
 ### Why `*_refs`
 
-**No foreign key crosses a service boundary** (D-103). A cross-schema key is the one thing that
-genuinely ties two services together: it turns "split this service out" from a connection-string
-change into a schema migration.
-
-So a foreign user id is a plain column, with a comment naming what it refers to:
+**There are no foreign keys in this database** (D-104). Not across schemas, not within one, not
+to `auth.users`. An id column names what it refers to in a comment, and that is all:
 
 ```sql
-sender_id uuid not null,   -- identity.profiles.id; no FK by design (D-103)
+conversation_id uuid not null,   -- chat.conversations.id; no FK (D-104)
+sender_id       uuid not null,   -- identity.profiles.id;  no FK (D-104)
 ```
 
-There is no projection table mirroring the other service's keys either — that was tried
-(`chat.user_refs`) and dropped. It charged an upsert on every path that first mentions a user,
-forever, in every service, to catch something soft deletes already prevent: nothing is ever
-hard-deleted, so a referenced row does not vanish.
+Two reasons, and it is worth knowing both because they point different ways:
 
-Foreign keys **inside** a schema stay, and should: a message references its conversation, a
-reaction references its message. That is one service's own data, and the database is the right
-place to enforce it.
+- **Across services**, a key is the coupling. With one, splitting `chat` onto its own database
+  stops being a connection-string change and becomes a schema migration.
+- **Within a service**, `ON DELETE RESTRICT` was doing nothing. Restrict only acts on a delete,
+  and nothing here is ever deleted — every table has `deleted_at` and every query filters it
+  (NFR-10). Nine constraints that could not fire are not an integrity model.
 
-Integrity **between** services is application logic plus soft deletes. Write it that way in the
-code, and say it in those words in the report — do not claim integrity the schema does not have.
-
-`analytics.*` is the exception: it holds snapshots and references nothing (AGENTS rule 6).
-
----
+So integrity is the code that writes the row, and soft deletes are what keep a reference
+resolvable. **The cost is real**: a bad id is accepted and surfaces later as a join returning
+nothing. Your integration test at the service boundary is now the only place that is caught —
+write it.
 
 ## 3. Triggers
 

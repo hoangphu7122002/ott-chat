@@ -40,7 +40,7 @@ The cloud patterns stay in the report — but as **architecture patterns inside 
 | **Deployability** | each function deploys independently; weekly releases | NFR-12, NFR-13 |
 | **Testability** | use-case logic runs with no AWS dependency | NFR-19 |
 | **Evolvability** | `/v1/` + `oasdiff` — packaged clients cannot be force-updated | NFR-17 |
-| **Data integrity** | foreign keys enforced by the DBMS | D-06 |
+| **Data integrity** | application-enforced; no foreign keys, soft deletes keep references resolvable | D-104 |
 | **Cost** | $0 recurring | NFR-16 |
 
 **Explicitly *not* optimised for:** availability (single region, single database), security
@@ -97,7 +97,7 @@ Martin's checklist from Ch1 §1.4. **Answer honestly; the honest answer scores b
 | **Independent of frameworks** | ✅ use-case layer imports no framework. ⚠️ handlers are bound to the Lambda event shape — accepted, and isolated to one file per function |
 | **Testable** | ✅ use cases unit-tested with fakes; repositories integration-tested against Docker Postgres. ⚠️ four surfaces are cloud-only → answered by the post-deploy smoke test (architecture.md §3) |
 | **Independent of the UI** | ✅ three clients (browser, Tauri, Capacitor) share one API; a Swift client could be added with **zero backend change** (D-21) |
-| **Independent of the database** | ⚠️ **partially violated, deliberately.** We chose Shared Database with foreign keys, so the schema is a coupling point. Stated as a trade-off (D-06), not hidden |
+| **Independent of the database** | ⚠️ **partially violated, deliberately.** Shared Database means the schema is a coupling point. Narrowed by D-104: no foreign keys at all, so each schema can be lifted out whole. Stated as a trade-off, not hidden |
 | **Independent of any external agency** | ⚠️ **partially violated, deliberately.** Supabase Auth is an external agency. Mitigated by the boundary rule: authentication is external, **authorisation is ours**, and clients never reach the database (D-37) |
 
 > Two ⚠️ rows out of five, both conscious, both with the mitigation named. **This table is worth
@@ -230,7 +230,7 @@ instantly recognisable.
 
 | Decision | Gained | Paid | Recorded |
 |---|---|---|---|
-| Shared Database instead of database-per-service | referential integrity from the DBMS; simpler code; a normal-looking ERD | deployment independence; schema is a coupling point | D-06 |
+| Shared Database instead of database-per-service | one migration history; cross-schema joins stay cheap; no event sync to build | deployment independence; the schema is a coupling point | D-06, narrowed by D-104 |
 | Ack before fan-out | sender latency independent of group size | "sent" no longer means "received" | D-07 |
 | Supabase Auth | password flows, email, OAuth for free | authentication is no longer our architecture; a second provider | D-36 |
 | TypeScript instead of a compiled runtime | one language; the frontend imports backend types; one toolchain | ~135 ms of cold start on the hot path, and a bundler to maintain | D-68 |
@@ -323,13 +323,13 @@ measure, how to compute it, and what the numbers should look like.
 > never reaches the database directly; every business call goes through the service layer.
 
 **Q2. "Six services share one database — where is database-per-service?"**
-> We use **Shared Database** knowingly, but **no foreign key crosses a schema** (D-102, D-103): each
+> We use **Shared Database** knowingly, but **there are no foreign keys at all** (D-104): each
 > service keeps a local projection of the keys it references, so the coupling a shared database
 > normally creates is not there. Each service owns and writes only its own schema;
 > reads may join across. That ownership is a **convention enforced by review and by architecture
 > lint rules, not by database GRANTs** — we chose one connection string over six (D-100). We traded deployment independence for integrity enforced by the
 > DBMS, which is the right trade at one instance and one team. The first step to splitting
-> for real is dropping cross-schema foreign keys and replacing them with event sync.
+> for real is replacing the shared database with event sync — the schema itself is already portable.
 
 **Q3. "How is message ordering guaranteed?"**
 > Order is never derived from the bus. The server assigns `seq` at INSERT and the client
@@ -375,7 +375,7 @@ A serverless design does not map onto UML by default. Plan for it:
 |---|---|
 | Class diagram | Draw at the **logical** layer: `Conversation`, `Message`, `Membership`, `Reaction`, plus use-case types. The `domain` modules mirror these, so it is not invented. |
 | Deployment diagram | Nodes are *execution environments* (Lambda runtime, API Gateway, Supabase instance); artefacts are the built binaries. |
-| ERD | **One diagram per schema.** Cross-schema references drawn as dashed lines. With D-06 the FKs are real, so the ERD looks normal — this was a genuine risk under v1.0. |
+| ERD | **One diagram per schema**, every relationship line dashed. Since D-104 there are no foreign keys at all, so **every** line is a logical reference the code asserts and the engine does not. Say so on the diagram — an ERD that looks enforced when it is not is the kind of claim this course marks down. |
 | Sequence diagram | UC-01 send-a-message, using §3.2 |
 | AsyncAPI diagram | For the WebSocket protocol and the 3 events — D-26 |
 

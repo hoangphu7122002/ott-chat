@@ -27,9 +27,14 @@
 -- is application logic and soft deletes, not a database constraint. That is the
 -- trade-off, and it is the price of a schema that can be lifted out whole.
 --
--- Foreign keys *inside* chat are a different question and stay: a message
--- references its conversation, a reaction references its message. That is one
--- service's own data, where the database is the right place to enforce it.
+-- There are no foreign keys inside chat either (D-104). Every id column names
+-- what it refers to in a comment, and that is the whole of it: relationships are
+-- enforced by the code that writes them and kept resolvable by soft deletes,
+-- because nothing here is ever hard-deleted (NFR-10).
+--
+-- ⚠️ The cost is real and belongs in the report: a message whose conversation_id
+-- names no conversation is accepted, and shows up as a join returning nothing.
+-- Integration tests at the service boundary are the only place that is caught.
 
 create table if not exists chat.conversations (
   id           uuid        primary key,                      -- UUID v7, time-sortable
@@ -63,8 +68,8 @@ comment on column chat.conversations.last_message_seq is
 
 -- ─── membership ─────────────────────────────────────────────────────────────
 create table if not exists chat.conversation_members (
-  conversation_id uuid        not null references chat.conversations (id) on delete restrict,
-  user_id         uuid        not null,                     -- identity.profiles.id; no FK (D-103)
+  conversation_id uuid        not null,                     -- chat.conversations.id; no FK (D-104)
+  user_id         uuid        not null,                     -- identity.profiles.id; no FK (D-104)
   role            text        not null default 'member' check (role in ('owner', 'member')),
 
   -- FR-4.3: a new member sees nothing sent before they joined.
@@ -89,8 +94,8 @@ create index if not exists conversation_members_user_idx
 -- ─── messages ───────────────────────────────────────────────────────────────
 create table if not exists chat.messages (
   id              uuid        primary key,                    -- UUID v7
-  conversation_id uuid        not null references chat.conversations (id) on delete restrict,
-  sender_id       uuid        not null,                     -- identity.profiles.id; no FK (D-103)
+  conversation_id uuid        not null,                     -- chat.conversations.id; no FK (D-104)
+  sender_id       uuid        not null,                     -- identity.profiles.id; no FK (D-104)
 
   kind            text        not null check (kind in ('text', 'image', 'video', 'document')),
   body            text,                                       -- text content, including emoji (FR-5.1)
@@ -105,7 +110,7 @@ create table if not exists chat.messages (
   -- returns the existing row instead of creating a second message.
   client_msg_id   uuid        not null,
 
-  reply_to_id     uuid        references chat.messages (id) on delete restrict,  -- FR-5.7
+  reply_to_id     uuid,                                     -- chat.messages.id; no FK (D-104). FR-5.7
 
   -- FR-5.6 retract by the sender, FR-7.2 retract by moderation.
   retracted_at     timestamptz,
@@ -135,7 +140,7 @@ create index if not exists messages_seq_idx on chat.messages (seq) where deleted
 -- FR-5.5. One per user per message: tapping again replaces, so the primary key
 -- carries the rule rather than the application.
 create table if not exists chat.reactions (
-  message_id uuid        not null references chat.messages (id) on delete restrict,
+  message_id uuid        not null,                          -- chat.messages.id; no FK (D-104)
   user_id    uuid        not null,                          -- identity.profiles.id; no FK (D-103)
 
   -- The CODE, never the character. A stored '❤️' is a rendering decision frozen

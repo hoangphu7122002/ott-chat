@@ -47,35 +47,41 @@ anything there is reachable from the internet (AGENTS rule 15).
 ### `analytics`
 
 `daily_user_activity`, `daily_active_users`, `daily_conversation_activity`, `daily_reactions` —
-keyed by `(day, …)`. **No foreign keys anywhere, deliberately**: a rollup is a snapshot of what
-was true that day, and must survive the deletion of what it counted.
+keyed by `(day, …)`. No keys, like everything else (D-104) — but here it was always
+deliberate: a rollup is a snapshot of what was true that day, and must survive the deletion of
+what it counted.
 
 ---
 
 ## The two things that surprise people
 
-### A user id inside `chat` has no foreign key at all
+### There are no foreign keys. Anywhere.
 
-Not to `identity`, and not to a projection table either (D-103, which dropped D-102's
-`chat.user_refs`). `chat.messages.sender_id` is a plain `uuid` with a comment saying what it
-refers to. `analytics` references nothing either.
+Not across schemas, not inside one, not to `auth.users` (D-104). `pg_constraint` has no row with
+`contype = 'f'` in `identity`, `chat`, `analytics` or `public` — check it rather than trust this
+file.
 
-A cross-schema FK is the one thing that genuinely couples two services: with it, splitting a
-service out becomes a schema migration instead of a connection-string change. A projection table
-avoided that, but charged an upsert on every path that first mentions a user, forever, to catch a
-bug that soft deletes already make impossible to hit — nothing is ever hard-deleted, so a
-referenced row does not vanish.
+Every id column carries a comment naming what it refers to, and that is the whole mechanism:
 
-So: integrity **inside** a service is enforced by the database. Integrity **between** services is
-application logic plus soft deletes, and the report should say exactly that rather than claim
-referential integrity the schema does not have.
+```sql
+conversation_id uuid not null,   -- chat.conversations.id; no FK (D-104)
+```
 
-### No `ON DELETE CASCADE`, anywhere
+Integrity is the code that writes the row. What keeps a reference resolvable is that **nothing is
+ever hard-deleted** — every table has `deleted_at`, every query filters it (NFR-10) — so a
+reference cannot break *after* it was valid. It can only be written wrong to begin with, and that
+surfaces at read time as a join returning nothing.
 
-Every FK is `ON DELETE RESTRICT` (D-101). Deleting a user is a business process — ordered,
-auditable, reversible for a window, and it emits events. `CASCADE` performs that silently inside a
-transaction no application code can observe. `identity.account_deletions` is the record that the
-application-level version ran.
+Say that in the report in those words. Do not claim referential integrity this schema does not
+have.
+
+### Deletion is a business process, not a database effect
+
+There is no `CASCADE` — and now no key for one to hang off (D-101, then D-104). Deleting a user is
+ordered, auditable, reversible for a window, and emits events; `CASCADE` would perform it silently
+inside a transaction no application code can observe. `identity.account_deletions` is the record
+that the application-level sweep ran, and since D-104 that sweep is the *only* thing keeping
+`identity.profiles` in step with `auth.users`.
 
 ---
 

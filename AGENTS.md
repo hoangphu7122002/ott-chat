@@ -19,7 +19,7 @@ reads it automatically; any other agent that supports `AGENTS.md` picks it up di
 | Building a feature                 | [`docs/requirements.md`](docs/requirements.md) — every feature maps to an FR id                                                      |
 | Writing code                       | [`docs/ADR/`](docs/ADR/) — six records: layout · runtime · CI/CD · local dev · testing · packaging                                   |
 | Understanding the system           | [`docs/architecture.md`](docs/architecture.md)                                                                                       |
-| Asking _why_ a choice was made     | [`docs/decisions.md`](docs/decisions.md) — D-01…D-57, D-98…D-103                                                                           |
+| Asking _why_ a choice was made     | [`docs/decisions.md`](docs/decisions.md) — D-01…D-57, D-98…D-104                                                                           |
 | **Writing any part of the report** | [`docs/course/MAPPING.md`](docs/course/MAPPING.md) — this course grades Richards & Ford + Clean Architecture, **not** cloud patterns |
 | Planning                           | [`docs/roadmap.md`](docs/roadmap.md)                                                                                                 |
 | **Touching AWS**                   | [`docs/ops/aws-account.md`](docs/ops/aws-account.md)                                                                                 |
@@ -138,8 +138,9 @@ the hook is not wired: `core.hooksPath` is git configuration and does not surviv
    sign-in call. Every business call goes through `/api/v1/` → Lambda. Breaking this deletes
    the service layer and with it the architecture the report is about.
 6. **One shared PostgreSQL database, many schemas. A service writes ONLY its own schema**, but
-   may read and join across. Cross-schema foreign keys are expected — except in `analytics.*`,
-   which holds snapshots and references nothing.
+   may read and join across. **There are no foreign keys anywhere** (D-104) — an id column names
+   what it refers to in a comment. Integrity is the code that writes the row; soft deletes are
+   what keep a reference resolvable. A join needs no key, so cross-schema reads are unaffected.
 7. **Use `TEXT`, never `VARCHAR(n)`.** Every table has `deleted_at`, and every query filters it.
 8. **Lambda: initialise outside the handler.** DB pools, JWKS caches and SDK clients at module
    top level. **Bundle with esbuild, target node22, arm64; never ship `node_modules`.**

@@ -13,7 +13,7 @@ create table if not exists identity.profiles (
   -- from every conversation, taking other people's history with them. RESTRICT
   -- refuses it instead, which forces deletion through the flow that soft-deletes
   -- in a defined order (see identity.account_deletions).
-  id           uuid        primary key references auth.users (id) on delete restrict,
+  id           uuid        primary key,                      -- auth.users.id; no FK (D-104)
   email        text        not null,
   display_name text        not null,
   avatar_url   text,
