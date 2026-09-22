@@ -1,13 +1,13 @@
 import { err, invalid, ok, type AppError, type Result } from '@ott/kernel';
-import type { HttpDeps, HttpRequest, HttpResponse } from '@identity/adapters/inbound/http/types.js';
-import { errorResponse } from '@identity/adapters/inbound/http/translate/response.js';
-import { matchRoute, type HttpMethod } from '@identity/adapters/inbound/http/routes.js';
+import { errorResponse, handleRequest, type HttpResponse } from '@ott/platform/http';
+import { identityApp } from '@identity/adapters/inbound/http/routes.js';
+import type { IdentityDeps } from '@identity/adapters/inbound/http/types.js';
 
 /**
  * A minimal, hand-written slice of the API Gateway HTTP API v2 event/result
  * shape — just the fields this handler reads or writes. Not a dependency
- * (`@types/aws-lambda` is not in this service's manifest, and manifests are
- * out of this ticket's file scope), so this is the whole contract.
+ * (`@types/aws-lambda` is not in this service's manifest), so this is the whole
+ * contract.
  */
 export interface ApiGatewayHttpEvent {
   readonly rawPath: string;
@@ -22,14 +22,6 @@ export interface ApiGatewayHttpResult {
   readonly statusCode: number;
   readonly headers?: Readonly<Record<string, string>>;
   readonly body?: string;
-}
-
-const API_PREFIX = '/api/v1';
-
-function pathAfterPrefix(rawPath: string): string | undefined {
-  if (rawPath === API_PREFIX) return '/';
-  if (!rawPath.startsWith(`${API_PREFIX}/`)) return undefined;
-  return rawPath.slice(API_PREFIX.length);
 }
 
 function parseJsonBody(event: ApiGatewayHttpEvent): Result<unknown, AppError> {
@@ -47,66 +39,46 @@ function toResult(response: HttpResponse): ApiGatewayHttpResult {
   return response.body === undefined ? base : { ...base, body: JSON.stringify(response.body) };
 }
 
-const NOT_FOUND: HttpResponse = {
-  status: 404,
-  body: { error: { code: 'NOT_FOUND', message: 'no such route' } },
-};
-
-const INTERNAL_ERROR: HttpResponse = {
-  status: 500,
-  body: { error: { code: 'INTERNAL', message: 'internal error' } },
-};
-
 /**
- * `D-86: a handler is a function taking an event; the shim calls it
- * directly.` This factory is that function, minus the one thing this ticket
- * cannot supply: the real repositories (`internal/adapters/outbound`,
- * owned by ticket #5, not yet landed). Once it does, the deployed entrypoint
- * is:
+ * `D-86: a handler is a function taking an event; the shim calls it directly.`
  *
- *   import { createProfileRepository } from '@identity/adapters/outbound/store/profile-repository.js';
- *   import { createContactRepository } from '@identity/adapters/outbound/store/contact-repository.js';
- *   import { verifyAccessToken } from '@ott/platform';
- *   import { systemClock } from '@ott/kernel';
+ * Everything between "an event arrived" and "a handler ran" — base path, route
+ * match, params, the 500 envelope — is `handleRequest`, identical in every
+ * service. What is left here is the only part that is genuinely API
+ * Gateway's: its event shape, its base64 body, its result shape.
+ *
+ * The deployed entrypoint wires the real dependencies:
  *
  *   export const handler = createHandler({
- *     profiles: new PostgresProfileRepository(),
- *     contacts: new PostgresContactRepository(),
+ *     profiles: createProfileRepository(db),
+ *     contacts: createContactRepository(db),
  *     clock: systemClock,
  *     verifyAccessToken,
  *   });
  *
- * — a few lines, not a rewrite, and the pool/JWKS cache still initialise at
- * that module's top level (AGENTS rule 8), not inside this function.
+ * — with the pool and JWT verifier initialised at that module's top level
+ * (AGENTS rule 8), not inside this function.
  */
-export function createHandler(deps: HttpDeps) {
+export function createHandler(deps: IdentityDeps) {
   return async function handler(event: ApiGatewayHttpEvent): Promise<ApiGatewayHttpResult> {
-    const method = event.requestContext.http.method.toLowerCase() as HttpMethod;
-    const path = pathAfterPrefix(event.rawPath);
-    if (path === undefined) return toResult(NOT_FOUND);
-
-    const matched = matchRoute(method, path);
-    if (matched === undefined) return toResult(NOT_FOUND);
-
     const body = parseJsonBody(event);
     if (!body.ok) return toResult(errorResponse(body.error));
 
-    const request: HttpRequest = {
-      headers: event.headers,
-      params: matched.params,
-      query: event.queryStringParameters ?? {},
-      body: body.value,
-    };
+    const response = await handleRequest(
+      identityApp,
+      deps,
+      {
+        method: event.requestContext.http.method,
+        path: event.rawPath,
+        headers: event.headers,
+        query: event.queryStringParameters ?? {},
+        body: body.value,
+      },
+      (cause) => {
+        console.error('identity http entrypoint: unhandled error', cause);
+      },
+    );
 
-    try {
-      const response = await matched.route.handler(deps, request);
-      return toResult(response);
-    } catch (cause) {
-      // Parity with scripts/dev-server's error middleware: an unexpected throw
-      // (never a Result — every handler returns one) still answers with this
-      // API's error envelope, not whatever API Gateway/Lambda would default to.
-      console.error('identity http entrypoint: unhandled error', cause);
-      return toResult(INTERNAL_ERROR);
-    }
+    return toResult(response);
   };
 }

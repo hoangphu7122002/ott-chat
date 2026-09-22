@@ -37,7 +37,7 @@ probe "$S/domain/__probe.ts"      "import { Pool } from 'pg';
 export const p = new Pool();" 1
 probe "$S/application/__probe.ts" "export { toProfile } from '@identity/adapters/outbound/store/rows.js';" 2
 probe "$S/adapters/outbound/store/__probe.ts" \
-                                  "export { authenticate } from '@identity/adapters/inbound/http/translate/authenticate.js';" 3
+                                  "export { identityApp } from '@identity/adapters/inbound/http/routes.js';" 3
 probe "$S/application/__probe.ts" "import { createLogger } from '@ott/platform';
 export const l = createLogger;" 5
 

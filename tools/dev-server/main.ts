@@ -2,21 +2,38 @@ import express from 'express';
 import type { Express, NextFunction, Request, Response } from 'express';
 import { systemClock } from '@ott/kernel';
 import { verifyAccessToken } from '@ott/platform';
-import type { HttpDeps, HttpRequest, HttpResponse } from '@identity/adapters/inbound/http/types.js';
-import { identityRoutes, type Route } from '@identity/adapters/inbound/http/routes.js';
+import { handleRequest, type HttpApp, type HttpResponse, type RawRequest } from '@ott/platform/http';
+import { identityApp } from '@identity/adapters/inbound/http/routes.js';
+import type { IdentityDeps } from '@identity/adapters/inbound/http/types.js';
 
 /**
- * The whole system on the host, no AWS (ADR-004): each service's routes get
- * mounted straight onto one Express app, and each handler is called
- * directly — no emulated Lambda runtime (D-86). Adding a second service is
- * "load its repositories, push a `ServiceMount`, loop" — see `main()`.
+ * The whole system on the host, no AWS (ADR-004): every service's `HttpApp` is
+ * served by one Express app, and each handler is called directly — no emulated
+ * Lambda runtime (D-86).
+ *
+ * Express does no routing here beyond "give me every request": the match is
+ * `handleRequest`, the same code path the deployed Lambda entrypoint takes. A
+ * route that resolves in dev therefore resolves the same way in production,
+ * which was not true while each transport carried its own router.
  */
 const PORT = 3000;
 
+/**
+ * A service mounted on the dev server. `Deps` is closed over by `serve` rather
+ * than carried as a type parameter, so mounts of different services live in one
+ * list without a cast — the compiler still checks each `serviceMount` call.
+ */
 interface ServiceMount {
-  readonly prefix: string;
-  readonly routes: readonly Route[];
-  readonly deps: HttpDeps;
+  readonly basePath: string;
+  readonly serve: (raw: RawRequest) => Promise<HttpResponse>;
+}
+
+function serviceMount<Deps>(app: HttpApp<Deps>, deps: Deps): ServiceMount {
+  return {
+    basePath: app.basePath,
+    serve: (raw) =>
+      handleRequest(app, deps, raw, (cause) => console.error('[dev-server] unhandled error', cause)),
+  };
 }
 
 /** A repeated header/query value collapses to its first entry; anything else is absent. */
@@ -26,34 +43,10 @@ function collapseToString(value: unknown): string | undefined {
   return undefined;
 }
 
-function normalizeHeaders(headers: Request['headers']): Record<string, string | undefined> {
+function normalize(source: Record<string, unknown>): Record<string, string | undefined> {
   const result: Record<string, string | undefined> = {};
-  for (const [key, value] of Object.entries(headers)) result[key] = collapseToString(value);
+  for (const [key, value] of Object.entries(source)) result[key] = collapseToString(value);
   return result;
-}
-
-function normalizeQuery(query: Request['query']): Record<string, string | undefined> {
-  const result: Record<string, string | undefined> = {};
-  for (const [key, value] of Object.entries(query)) result[key] = collapseToString(value);
-  return result;
-}
-
-function normalizeParams(params: Request['params']): Record<string, string> {
-  const result: Record<string, string> = {};
-  for (const [key, value] of Object.entries(params)) {
-    const collapsed = collapseToString(value);
-    if (collapsed !== undefined) result[key] = collapsed;
-  }
-  return result;
-}
-
-function toHttpRequest(req: Request): HttpRequest {
-  return {
-    headers: normalizeHeaders(req.headers),
-    params: normalizeParams(req.params),
-    query: normalizeQuery(req.query),
-    body: req.body as unknown,
-  };
 }
 
 function sendResponse(res: Response, response: HttpResponse): void {
@@ -64,16 +57,25 @@ function sendResponse(res: Response, response: HttpResponse): void {
   res.status(response.status).json(response.body);
 }
 
-function mount(app: Express, { prefix, routes, deps }: ServiceMount): void {
-  for (const route of routes) {
-    const register = app[route.method].bind(app);
-    register(`${prefix}${route.path}`, (req: Request, res: Response, next: NextFunction) => {
-      route.handler(deps, toHttpRequest(req)).then(
-        (response) => sendResponse(res, response),
-        (cause: unknown) => next(cause),
-      );
-    });
-  }
+function mount(app: Express, mounts: readonly ServiceMount[]): void {
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    const path = req.path;
+    const owner = mounts.find((m) => path.startsWith(m.basePath));
+    if (owner === undefined) {
+      next();
+      return;
+    }
+
+    owner
+      .serve({
+        method: req.method,
+        path,
+        headers: normalize(req.headers),
+        query: normalize(req.query as Record<string, unknown>),
+        body: req.body as unknown,
+      })
+      .then((response) => sendResponse(res, response), next);
+  });
 }
 
 /**
@@ -81,14 +83,12 @@ function mount(app: Express, { prefix, routes, deps }: ServiceMount): void {
  *
  * This was written while ticket #5 was still in flight, so the shape of its
  * exports had to be guessed — and the guess was a no-argument constructor. The
- * repositories actually take the pool by constructor injection, which is the
- * correct design; what hid the mismatch was the `as { … }` cast below, which
- * told TypeScript to stop checking. Every test on both sides passed and the
- * seam between them was broken.
- *
- * The cast is gone, so the compiler checks the wiring.
+ * repositories actually take the database by constructor injection, which is the
+ * correct design; what hid the mismatch was an `as { … }` cast, which told
+ * TypeScript to stop checking. Every test on both sides passed and the seam
+ * between them was broken. The cast is gone, so the compiler checks the wiring.
  */
-async function loadIdentityRepositories(): Promise<Pick<HttpDeps, 'profiles' | 'contacts'> | undefined> {
+async function loadIdentityDeps(): Promise<IdentityDeps | undefined> {
   try {
     const [{ createProfileRepository }, { createContactRepository }, { db }] = await Promise.all([
       import('@identity/adapters/outbound/store/profile-repository.js'),
@@ -98,14 +98,11 @@ async function loadIdentityRepositories(): Promise<Pick<HttpDeps, 'profiles' | '
     return {
       profiles: createProfileRepository(db),
       contacts: createContactRepository(db),
+      clock: systemClock,
+      verifyAccessToken,
     };
   } catch (cause) {
-    console.warn(
-      '[dev-server] services/identity/internal/adapters/outbound/postgres/* not found — ' +
-        "identity routes will not be mounted. That directory is ticket #5's file scope; " +
-        'once it lands, `pnpm dev` will pick it up with no change here.',
-      cause,
-    );
+    console.warn('[dev-server] could not load identity repositories — its routes are not mounted.', cause);
     return undefined;
   }
 }
@@ -113,18 +110,11 @@ async function loadIdentityRepositories(): Promise<Pick<HttpDeps, 'profiles' | '
 async function buildMounts(): Promise<readonly ServiceMount[]> {
   const mounts: ServiceMount[] = [];
 
-  const identityRepositories = await loadIdentityRepositories();
-  if (identityRepositories !== undefined) {
-    mounts.push({
-      prefix: '/api/v1',
-      routes: identityRoutes,
-      deps: { ...identityRepositories, clock: systemClock, verifyAccessToken },
-    });
-  }
+  const identityDeps = await loadIdentityDeps();
+  if (identityDeps !== undefined) mounts.push(serviceMount(identityApp, identityDeps));
 
-  // A second service is exactly this, repeated:
-  //   const chatRepositories = await loadChatRepositories();
-  //   if (chatRepositories !== undefined) mounts.push({ prefix: '/api/v1', routes: chatRoutes, deps: {...} });
+  // A second service is exactly one more line:
+  //   mounts.push(serviceMount(chatApp, await loadChatDeps()));
 
   return mounts;
 }
@@ -137,7 +127,7 @@ async function main(): Promise<void> {
   if (mounts.length === 0) {
     console.warn('[dev-server] no service was mounted — check the warnings above.');
   }
-  for (const serviceMount of mounts) mount(app, serviceMount);
+  mount(app, mounts);
 
   app.use((_req: Request, res: Response) => {
     res.status(404).json({ error: { code: 'NOT_FOUND', message: 'no such route' } });

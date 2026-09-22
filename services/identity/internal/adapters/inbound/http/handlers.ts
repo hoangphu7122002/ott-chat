@@ -5,10 +5,17 @@ import { listContacts } from '@identity/application/list-contacts.js';
 import { removeContact } from '@identity/application/remove-contact.js';
 import { searchUsers } from '@identity/application/search-users.js';
 import { updateProfile } from '@identity/application/update-profile.js';
-import { authenticate } from './translate/authenticate.js';
-import type { HttpDeps, HttpRequest, HttpResponse, VerifiedCaller } from './types.js';
+import {
+  authenticate,
+  errorResponse,
+  noContentResponse,
+  okResponse,
+  type HttpRequest,
+  type HttpResponse,
+  type VerifiedCaller,
+} from '@ott/platform/http';
+import type { IdentityDeps } from './types.js';
 import { toContactDto, toProfileDto } from './translate/dto.js';
-import { errorResponse, noContentResponse, okResponse } from './translate/response.js';
 import { parseAddContactBody, parseSearchQuery, parseUpdateMeBody } from './translate/request.js';
 
 /**
@@ -16,7 +23,7 @@ import { parseAddContactBody, parseSearchQuery, parseUpdateMeBody } from './tran
  * this out is what keeps each handler below to "translate, call, respond".
  */
 async function withCaller(
-  deps: HttpDeps,
+  deps: IdentityDeps,
   request: HttpRequest,
   run: (caller: VerifiedCaller) => Promise<HttpResponse>,
 ): Promise<HttpResponse> {
@@ -29,14 +36,14 @@ function respondFrom<T>(result: Result<T, AppError>, onOk: (value: T) => HttpRes
   return result.ok ? onOk(result.value) : errorResponse(result.error);
 }
 
-export async function getMe(deps: HttpDeps, request: HttpRequest): Promise<HttpResponse> {
+export async function getMe(deps: IdentityDeps, request: HttpRequest): Promise<HttpResponse> {
   return withCaller(deps, request, async (caller) => {
     const result = await getProfile({ profiles: deps.profiles }, { id: caller.userId });
     return respondFrom(result, (profile) => okResponse(toProfileDto(profile)));
   });
 }
 
-export async function patchMe(deps: HttpDeps, request: HttpRequest): Promise<HttpResponse> {
+export async function patchMe(deps: IdentityDeps, request: HttpRequest): Promise<HttpResponse> {
   return withCaller(deps, request, async (caller) => {
     const parsed = parseUpdateMeBody(request.body);
     if (!parsed.ok) return errorResponse(parsed.error);
@@ -53,7 +60,7 @@ export async function patchMe(deps: HttpDeps, request: HttpRequest): Promise<Htt
   });
 }
 
-export async function getUsers(deps: HttpDeps, request: HttpRequest): Promise<HttpResponse> {
+export async function getUsers(deps: IdentityDeps, request: HttpRequest): Promise<HttpResponse> {
   return withCaller(deps, request, async (caller) => {
     const parsed = parseSearchQuery(request.query);
     if (!parsed.ok) return errorResponse(parsed.error);
@@ -66,14 +73,14 @@ export async function getUsers(deps: HttpDeps, request: HttpRequest): Promise<Ht
   });
 }
 
-export async function getContacts(deps: HttpDeps, request: HttpRequest): Promise<HttpResponse> {
+export async function getContacts(deps: IdentityDeps, request: HttpRequest): Promise<HttpResponse> {
   return withCaller(deps, request, async (caller) => {
     const result = await listContacts({ contacts: deps.contacts }, { ownerId: caller.userId });
     return respondFrom(result, (contacts) => okResponse(contacts.map(toContactDto)));
   });
 }
 
-export async function postContacts(deps: HttpDeps, request: HttpRequest): Promise<HttpResponse> {
+export async function postContacts(deps: IdentityDeps, request: HttpRequest): Promise<HttpResponse> {
   return withCaller(deps, request, async (caller) => {
     const parsed = parseAddContactBody(request.body);
     if (!parsed.ok) return errorResponse(parsed.error);
@@ -86,7 +93,7 @@ export async function postContacts(deps: HttpDeps, request: HttpRequest): Promis
   });
 }
 
-export async function deleteContact(deps: HttpDeps, request: HttpRequest): Promise<HttpResponse> {
+export async function deleteContact(deps: IdentityDeps, request: HttpRequest): Promise<HttpResponse> {
   return withCaller(deps, request, async (caller) => {
     const contactId = request.params['id'];
     if (contactId === undefined || contactId.length === 0) {

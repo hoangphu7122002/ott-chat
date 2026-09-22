@@ -1,7 +1,8 @@
 import { fixedClock, ok } from '@ott/kernel';
 import { describe, expect, it } from 'vitest';
 import { createHandler, type ApiGatewayHttpEvent } from '@identity/entrypoints/http/main.js';
-import type { HttpDeps, VerifyAccessToken } from '@identity/adapters/inbound/http/types.js';
+import type { VerifyAccessToken } from '@ott/platform/http';
+import type { IdentityDeps } from '@identity/adapters/inbound/http/types.js';
 import { createDisplayName } from '@identity/domain/display-name.js';
 import { createEmail } from '@identity/domain/email.js';
 import type { Profile } from '@identity/domain/profile.js';
@@ -21,7 +22,7 @@ const alice: Profile = {
 
 const verifyAsAlice: VerifyAccessToken = async () => ok({ userId: 'user-1', email: 'alice@example.com' });
 
-function makeDeps(): HttpDeps {
+function makeDeps(): IdentityDeps {
   return {
     profiles: new FakeProfileRepository([alice]),
     contacts: new FakeContactRepository(),
@@ -135,7 +136,7 @@ describe('createHandler', () => {
   });
 
   it("answers 500 in this API's error envelope when a dependency throws unexpectedly", async () => {
-    const deps: HttpDeps = {
+    const deps: IdentityDeps = {
       ...makeDeps(),
       profiles: {
         findById: () => {

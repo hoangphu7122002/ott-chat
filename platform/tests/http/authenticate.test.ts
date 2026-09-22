@@ -1,7 +1,7 @@
 import { ok, err, appError, ErrorCode } from '@ott/kernel';
 import { describe, expect, it, vi } from 'vitest';
-import { authenticate } from '@identity/adapters/inbound/http/translate/authenticate.js';
-import type { HttpRequest, VerifyAccessToken } from '@identity/adapters/inbound/http/types.js';
+import { authenticate } from '@ott/platform/http';
+import type { HttpRequest, VerifyAccessToken } from '@ott/platform/http';
 
 const request = (headers: Record<string, string | undefined>): HttpRequest => ({
   headers,
