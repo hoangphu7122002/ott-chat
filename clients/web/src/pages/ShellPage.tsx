@@ -1,4 +1,4 @@
-import type { AuthUser } from '../auth/useAuth';
+import type { AuthUser } from '@web/auth/useAuth';
 
 export interface ShellPageProps {
   user: AuthUser;

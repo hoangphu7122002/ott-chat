@@ -1,4 +1,8 @@
 {
-  "files": [],
-  "//": "Deliberately empty. Each package typechecks itself, so adding a package never edits this file \u2014 which is what keeps parallel tasks from colliding here."
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "baseUrl": "."
+  },
+  "//": "The TypeScript that is not part of any workspace package: tools/ and the root config files. Without this they belong to no project, so nothing typechecks them and the editor cannot resolve their imports. Packages still configure themselves \u2014 adding one never edits this file.",
+  "include": ["tools/**/*.ts", "*.config.ts", "drizzle.config.ts"]
 }

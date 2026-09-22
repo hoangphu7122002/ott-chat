@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LocalStorageTokenStorage } from '../src/auth/tokenStorage';
+import { LocalStorageTokenStorage } from '@web/auth/tokenStorage';
 
 /** A minimal in-memory stand-in for the browser's Storage — no jsdom needed. */
 function fakeLocalStorage(): Storage {

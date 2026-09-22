@@ -18,7 +18,12 @@
       "@identity/application/*": ["services/identity/internal/application/*"],
       "@identity/adapters/*": ["services/identity/internal/adapters/*"],
       "@identity/entrypoints/*": ["services/identity/internal/entrypoints/*"],
-      "@identity/contract/*": ["services/identity/contract/*"]
+      "@identity/contract/*": ["services/identity/contract/*"],
+      "@identity/*": ["services/identity/*"],
+      "@kernel/*": ["kernel/src/*"],
+      "@platform/*": ["platform/src/*"],
+      "@identity/tests/*": ["services/identity/tests/*"],
+      "@web/*": ["clients/web/src/*"]
     }
   }
 }

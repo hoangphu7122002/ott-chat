@@ -12,7 +12,7 @@ import type { HttpDeps, HttpRequest, VerifyAccessToken } from '@identity/adapter
 import { createDisplayName } from '@identity/domain/display-name.js';
 import { createEmail } from '@identity/domain/email.js';
 import type { Profile } from '@identity/domain/profile.js';
-import { FakeContactRepository, FakeProfileRepository } from '../../../fakes.js';
+import { FakeContactRepository, FakeProfileRepository } from '@identity/tests/unit/fakes.js';
 
 const email = createEmail('alice@example.com');
 const displayName = createDisplayName('Alice');

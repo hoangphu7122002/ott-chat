@@ -2,15 +2,8 @@ import express from 'express';
 import type { Express, NextFunction, Request, Response } from 'express';
 import { systemClock } from '@ott/kernel';
 import { verifyAccessToken } from '@ott/platform';
-import type {
-  HttpDeps,
-  HttpRequest,
-  HttpResponse,
-} from '../../src/services/identity/internal/adapters/inbound/http/contract.js';
-import {
-  identityRoutes,
-  type Route,
-} from '../../src/services/identity/internal/adapters/inbound/http/router.js';
+import type { HttpDeps, HttpRequest, HttpResponse } from '@identity/adapters/inbound/http/types.js';
+import { identityRoutes, type Route } from '@identity/adapters/inbound/http/routes.js';
 
 /**
  * The whole system on the host, no AWS (ADR-004): each service's routes get
@@ -73,7 +66,8 @@ function sendResponse(res: Response, response: HttpResponse): void {
 
 function mount(app: Express, { prefix, routes, deps }: ServiceMount): void {
   for (const route of routes) {
-    app[route.method](`${prefix}${route.path}`, (req: Request, res: Response, next: NextFunction) => {
+    const register = app[route.method].bind(app);
+    register(`${prefix}${route.path}`, (req: Request, res: Response, next: NextFunction) => {
       route.handler(deps, toHttpRequest(req)).then(
         (response) => sendResponse(res, response),
         (cause: unknown) => next(cause),
@@ -97,8 +91,8 @@ function mount(app: Express, { prefix, routes, deps }: ServiceMount): void {
 async function loadIdentityRepositories(): Promise<Pick<HttpDeps, 'profiles' | 'contacts'> | undefined> {
   try {
     const [{ createProfileRepository }, { createContactRepository }, { db }] = await Promise.all([
-      import('../../services/identity/internal/adapters/outbound/store/profile-repository.js'),
-      import('../../services/identity/internal/adapters/outbound/store/contact-repository.js'),
+      import('@identity/adapters/outbound/store/profile-repository.js'),
+      import('@identity/adapters/outbound/store/contact-repository.js'),
       import('@ott/platform/postgres'),
     ]);
     return {

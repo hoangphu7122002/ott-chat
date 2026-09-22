@@ -33,6 +33,21 @@ export default tseslint.config(
       '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/consistent-type-imports': 'error',
       'no-console': ['error', { allow: ['warn', 'error'] }],
+      // An import never climbs. `./x` for a sibling, an `@alias` for anything else.
+      // A relative path that climbs encodes how deep a file happens to sit, so moving
+      // one file rewrites imports in files that did not change — which is how a
+      // reorganisation turns into a day of path edits.
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['../*'],
+              message: 'Imports must not climb — use an @alias (see tsconfig.base.json paths).',
+            },
+          ],
+        },
+      ],
       eqeqeq: ['error', 'always'],
     },
   },

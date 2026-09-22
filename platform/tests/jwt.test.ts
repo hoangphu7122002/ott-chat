@@ -1,7 +1,7 @@
 import { SignJWT } from 'jose';
 import { isErr, isOk } from '@ott/kernel';
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { verifyAccessToken as VerifyAccessToken } from '../src/jwt.js';
+import type { verifyAccessToken as VerifyAccessToken } from '@platform/jwt.js';
 
 const ISSUER = 'http://127.0.0.1:54321/auth/v1';
 const SECRET = 'unit-test-hs256-secret-do-not-use-in-prod';

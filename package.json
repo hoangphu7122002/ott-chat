@@ -7,7 +7,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "typecheck": "pnpm -r typecheck",
+    "typecheck": "tsc --noEmit && pnpm -r typecheck",
     "lint": "eslint .",
     "lint:arch": "depcruise --config .dependency-cruiser.cjs kernel platform services clients",
     "format": "prettier --write .",

@@ -1,6 +1,6 @@
 import { Writable } from 'node:stream';
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { createLogger as CreateLogger } from '../src/logger.js';
+import type { createLogger as CreateLogger } from '@platform/logger.js';
 
 const REQUIRED_ENV = {
   DATABASE_URL: 'postgres://localhost/test',

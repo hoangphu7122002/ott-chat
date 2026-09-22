@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { err, isErr, isOk, map, ok, unwrapOr } from '../src/result.js';
-import { ErrorCode, forbidden, notFound } from '../src/errors.js';
-import { uuidv7, uuidv7Time } from '../src/id.js';
-import { fixedClock } from '../src/clock.js';
+import { err, isErr, isOk, map, ok, unwrapOr } from '@kernel/result.js';
+import { ErrorCode, forbidden, notFound } from '@kernel/errors.js';
+import { uuidv7, uuidv7Time } from '@kernel/id.js';
+import { fixedClock } from '@kernel/clock.js';
 
 describe('Result', () => {
   it('carries a value on success and an error on failure', () => {

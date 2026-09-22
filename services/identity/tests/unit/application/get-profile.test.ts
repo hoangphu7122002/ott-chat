@@ -4,7 +4,7 @@ import { getProfile } from '@identity/application/get-profile.js';
 import { createEmail } from '@identity/domain/email.js';
 import { createDisplayName } from '@identity/domain/display-name.js';
 import type { Profile } from '@identity/domain/profile.js';
-import { FakeProfileRepository } from '../fakes.js';
+import { FakeProfileRepository } from '@identity/tests/unit/fakes.js';
 
 const email = createEmail('alice@example.com');
 const displayName = createDisplayName('Alice');
