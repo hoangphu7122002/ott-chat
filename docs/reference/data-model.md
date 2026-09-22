@@ -17,7 +17,7 @@ across (AGENTS rule 6).
 | Schema | Owner | Holds |
 | --- | --- | --- |
 | `identity` | identity service | who a user is, who they know, and the record of their deletion |
-| `chat` | chat service | conversations, membership, messages, reactions — **and its own projection of users** |
+| `chat` | chat service | conversations, membership, messages, reactions |
 | `analytics` | analytics worker | daily rollups; snapshots, referencing nothing |
 | `public` | shared | `processed_events` only — the SQS idempotency ledger |
 | `auth` | Supabase GoTrue | not ours. Do not write to it. |
@@ -39,7 +39,6 @@ anything there is reachable from the internet (AGENTS rule 15).
 
 | Table | Key | Notes |
 | --- | --- | --- |
-| `user_refs` | `user_id` | chat's projection of identity's key space. **No FK to `identity`** — see below. |
 | `conversations` | `id` (UUID v7) | `kind in ('direct','group')`. `direct_key` is unique, so a direct conversation cannot be created twice. Carries a denormalised last-message summary, maintained by a trigger. |
 | `conversation_members` | `(conversation_id, user_id)` | `joined_at_seq` is why a new member cannot read history. `last_read_seq` / `last_delivered_seq` drive unread counts. |
 | `messages` | `id` (UUID v7) | **`seq` is `generated always as identity`** — the server assigns order; the client sorts by it, never by timestamp or arrival (AGENTS rule 11). `(conversation_id, client_msg_id)` unique makes a resend idempotent. |
@@ -55,18 +54,21 @@ was true that day, and must survive the deletion of what it counted.
 
 ## The two things that surprise people
 
-### No foreign key crosses a schema boundary
+### A user id inside `chat` has no foreign key at all
 
-Not `chat` → `identity`, not `analytics` → anything (D-102).
+Not to `identity`, and not to a projection table either (D-103, which dropped D-102's
+`chat.user_refs`). `chat.messages.sender_id` is a plain `uuid` with a comment saying what it
+refers to. `analytics` references nothing either.
 
 A cross-schema FK is the one thing that genuinely couples two services: with it, splitting a
-service out becomes a schema migration instead of a connection-string change. So `chat.user_refs`
-mirrors `identity.profiles.id` with no FK, populated at the boundary once identity has confirmed
-the user exists — an anti-corruption layer, in one table. Everything inside `chat` then references
-`chat.user_refs`.
+service out becomes a schema migration instead of a connection-string change. A projection table
+avoided that, but charged an upsert on every path that first mentions a user, forever, to catch a
+bug that soft deletes already make impossible to hit — nothing is ever hard-deleted, so a
+referenced row does not vanish.
 
-Integrity **inside** a service stays enforced by the database. The boundary **between** services is
-enforced by code, which can be tested and changed.
+So: integrity **inside** a service is enforced by the database. Integrity **between** services is
+application logic plus soft deletes, and the report should say exactly that rather than claim
+referential integrity the schema does not have.
 
 ### No `ON DELETE CASCADE`, anywhere
 

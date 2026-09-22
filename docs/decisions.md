@@ -305,7 +305,7 @@ with the sender flagged as deleted.
 
 ---
 
-## 7. D-102 — no cross-schema foreign keys; each service keeps its own key projection
+## 7. ~~D-102~~ — no cross-schema foreign keys; each service keeps its own key projection — **the projection is DROPPED, see D-103**
 
 *(2026-09-21 — amends D-06)*
 
@@ -362,3 +362,66 @@ sender is unknown to chat is refused by `messages_sender_id_fkey`; and joining
 ### What was rejected
 **Denormalising the display name into `chat`.** FR-1.3 requires a renamed user to appear renamed
 in every conversation, and a snapshot breaks exactly that. Store the id; join when reading.
+
+---
+
+## 8. D-103 — no key projection either; a foreign user id is a plain uuid
+
+*(2026-09-22 — amends D-102, which amended D-06)*
+
+### Context
+D-102 kept its principle — no foreign key crosses a schema boundary — by giving each service a
+local projection of the key space it references, `chat.user_refs`. Nine foreign keys inside
+`chat`, none of them naming another schema.
+
+The projection was never exercised. The chat service is not built, so the only thing that ever
+wrote to `user_refs` was the seed. What the design review found, before any code depended on it,
+was that the mechanism charges a **permanent** price for a **temporary** guarantee:
+
+1. Every path that first mentions a user must upsert the ref row before it can write anything
+   else. Not once — in every service, in every such path, forever.
+2. That ordering requirement is invisible in the type system. It is discovered when an insert
+   fails, at runtime, usually in the path that was written last.
+3. What it buys is refusal of a user id `chat` has not been told about. But **nothing here is ever
+   hard-deleted** (NFR-10, D-101): a referenced row does not vanish, so the failure mode the
+   projection guards against is a bug in the service that wrote the id, not a race the database
+   can catch.
+
+D-102 already said the guarantee was *"weaker than a real foreign key"*. Weighed against a tax on
+every future feature, weaker-than-real was not worth it.
+
+### Decision
+Drop `chat.user_refs`. A user id inside `chat` is a plain `uuid` column with a comment naming
+what it refers to.
+
+| | Foreign key? |
+|---|---|
+| **Within a schema** — `chat.messages` → `chat.conversations`, `chat.reactions` → `chat.messages` | ✅ **yes**, unchanged. One service's own data; the database is the right place to enforce it |
+| **Across services** — a user id inside `chat` | ❌ **no**, and no projection table either. Application logic and soft deletes |
+
+D-102's principle survives intact: **no foreign key names another schema.** Only its mechanism is
+gone.
+
+### What this guarantees, precisely
+Nothing, at the database level, about a user id in `chat`. The application is responsible for it
+being real, and soft deletes are what keep it resolvable afterwards.
+
+Say this in the report in those words. It is the honest version of a **Shared Database** with
+service-owned schemas, and the interesting trade-off is that we chose *portability of the schema*
+over *integrity enforced by the engine* — with the deletion design (D-101) as the reason we could
+afford to.
+
+### Consequences
+- **Positive:** no ordering dependency between services. A path that writes a message does not
+  first have to teach `chat` who the sender is
+- **Positive:** one fewer table, one fewer trigger-shaped rule to explain, and the seed loses a
+  step that existed only to satisfy it
+- **Positive:** the `chat` schema is still portable — it was already, and now there is less of it
+- **Negative:** a bad user id is accepted by the database and found later, by a join returning no
+  display name. Integration tests at the service boundary are now the only place this is caught
+- **Negative:** the ERD's cross-schema lines are logical, with nothing in the database to back
+  them. §9's dashed lines are now dashed everywhere
+
+Applied by rewriting `supabase/migrations/20260921160013_chat_conversations_and_messages.sql`
+rather than by a forward migration: these migrations have only ever run against a local database,
+and nothing reads the tables yet. Verified by `supabase db reset` from zero.

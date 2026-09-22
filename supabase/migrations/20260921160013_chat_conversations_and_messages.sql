@@ -12,35 +12,31 @@
 -- Deletion is a soft-delete sweep the identity service performs in a defined
 -- order, recorded in identity.account_deletions (NFR-10).
 --
--- No foreign key in this schema names `identity` either (D-102). Cross-schema
+-- No foreign key in this schema names `identity` either (D-103). Cross-schema
 -- keys are the one thing that genuinely ties two services together: they make
 -- splitting a service a schema migration rather than a connection-string change.
--- Instead, chat keeps its own projection of identity's key space — chat.user_refs
--- — and every reference inside chat points there. Integrity inside the service
--- stays enforced by the database; the boundary between services does not.
-
--- ─── chat's projection of identity ──────────────────────────────────────────
--- One row per user chat has been told about. Populated at the boundary, when a
--- user is first added to a conversation, after the identity service has confirmed
--- they exist — an anti-corruption layer, in one table.
 --
--- ⚠️ What this guarantees is "a user chat knows about", NOT "a user identity still
--- has". It is weaker than a real foreign key and stronger than a bare uuid column.
--- That is the trade-off, and the report should say it in those words.
-create table if not exists chat.user_refs (
-  user_id    uuid        primary key,          -- mirrors identity.profiles.id, no FK
-  created_at timestamptz not null default now()
-);
-
-comment on table chat.user_refs is
-  'chat''s local key projection. No foreign key to identity: that is what keeps this schema portable (D-102).';
+-- So a user id in chat is a plain uuid, and the application is responsible for it
+-- being real. There is no projection table mirroring identity's key space: that
+-- would tax every path that first mentions a user with an upsert, forever, in
+-- every service, to catch a class of bug the deletion design already handles —
+-- nothing here is ever hard-deleted (NFR-10), so a referenced row does not
+-- vanish.
+--
+-- ⚠️ Say this plainly in the report: integrity across the identity/chat boundary
+-- is application logic and soft deletes, not a database constraint. That is the
+-- trade-off, and it is the price of a schema that can be lifted out whole.
+--
+-- Foreign keys *inside* chat are a different question and stay: a message
+-- references its conversation, a reaction references its message. That is one
+-- service's own data, where the database is the right place to enforce it.
 
 create table if not exists chat.conversations (
   id           uuid        primary key,                      -- UUID v7, time-sortable
   kind         text        not null check (kind in ('direct', 'group')),
   name         text,                                          -- groups only
   avatar_url   text,
-  owner_id     uuid        references chat.user_refs (user_id) on delete restrict, -- FR-2.1, groups only
+  owner_id     uuid,                                          -- identity.profiles.id; no FK (D-103). FR-2.1, groups only
   created_at   timestamptz not null default now(),
   updated_at   timestamptz not null default now(),
   deleted_at   timestamptz,                                   -- NFR-10
@@ -68,7 +64,7 @@ comment on column chat.conversations.last_message_seq is
 -- ─── membership ─────────────────────────────────────────────────────────────
 create table if not exists chat.conversation_members (
   conversation_id uuid        not null references chat.conversations (id) on delete restrict,
-  user_id         uuid        not null references chat.user_refs (user_id) on delete restrict,
+  user_id         uuid        not null,                     -- identity.profiles.id; no FK (D-103)
   role            text        not null default 'member' check (role in ('owner', 'member')),
 
   -- FR-4.3: a new member sees nothing sent before they joined.
@@ -94,7 +90,7 @@ create index if not exists conversation_members_user_idx
 create table if not exists chat.messages (
   id              uuid        primary key,                    -- UUID v7
   conversation_id uuid        not null references chat.conversations (id) on delete restrict,
-  sender_id       uuid        not null references chat.user_refs (user_id) on delete restrict,
+  sender_id       uuid        not null,                     -- identity.profiles.id; no FK (D-103)
 
   kind            text        not null check (kind in ('text', 'image', 'video', 'document')),
   body            text,                                       -- text content, including emoji (FR-5.1)
@@ -113,7 +109,7 @@ create table if not exists chat.messages (
 
   -- FR-5.6 retract by the sender, FR-7.2 retract by moderation.
   retracted_at     timestamptz,
-  retracted_by     uuid references chat.user_refs (user_id) on delete restrict,
+  retracted_by     uuid,                                    -- identity.profiles.id; no FK (D-103)
   retracted_reason text,
 
   created_at      timestamptz not null default now(),
@@ -140,7 +136,7 @@ create index if not exists messages_seq_idx on chat.messages (seq) where deleted
 -- carries the rule rather than the application.
 create table if not exists chat.reactions (
   message_id uuid        not null references chat.messages (id) on delete restrict,
-  user_id    uuid        not null references chat.user_refs (user_id) on delete restrict,
+  user_id    uuid        not null,                          -- identity.profiles.id; no FK (D-103)
 
   -- The CODE, never the character. A stored '❤️' is a rendering decision frozen
   -- into the data, and it cannot be counted by type (FR-6.5).

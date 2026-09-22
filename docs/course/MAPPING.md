@@ -323,7 +323,7 @@ measure, how to compute it, and what the numbers should look like.
 > never reaches the database directly; every business call goes through the service layer.
 
 **Q2. "Six services share one database — where is database-per-service?"**
-> We use **Shared Database** knowingly, but **no foreign key crosses a schema** (D-102): each
+> We use **Shared Database** knowingly, but **no foreign key crosses a schema** (D-102, D-103): each
 > service keeps a local projection of the keys it references, so the coupling a shared database
 > normally creates is not there. Each service owns and writes only its own schema;
 > reads may join across. That ownership is a **convention enforced by review and by architecture

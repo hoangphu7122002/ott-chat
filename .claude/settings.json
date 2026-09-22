@@ -33,7 +33,9 @@
     ],
     "deny": [
       "Read(./.env)",
-      "Read(./.env.*)",
+      "Read(./.env.local)",
+      "Read(./.env.*.local)",
+      "Read(./**/.env)",
       "Bash(supabase db reset --linked:*)",
       "Bash(terraform destroy:*)"
     ]

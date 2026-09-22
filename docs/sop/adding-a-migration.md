@@ -42,25 +42,27 @@ So: the FK exists and is `ON DELETE RESTRICT`. The cascade is application logic,
 
 ### Why `*_refs`
 
-**No foreign key crosses a schema boundary at all** (D-102). A cross-schema key is the one thing
-that genuinely ties two services together: it turns "split this service out" from a
-connection-string change into a schema migration.
+**No foreign key crosses a service boundary** (D-103). A cross-schema key is the one thing that
+genuinely ties two services together: it turns "split this service out" from a connection-string
+change into a schema migration.
 
-So `chat` keeps its own projection of identity's key space, with **no FK to `identity`**:
+So a foreign user id is a plain column, with a comment naming what it refers to:
 
 ```sql
-create table chat.user_refs (
-  user_id    uuid primary key,          -- mirrors identity.profiles.id, deliberately no FK
-  created_at timestamptz not null default now()
-);
+sender_id uuid not null,   -- identity.profiles.id; no FK by design (D-103)
 ```
 
-A row is written at the boundary — when a user is first added to a conversation, after identity
-has confirmed they exist. An anti-corruption layer, in one table.
+There is no projection table mirroring the other service's keys either — that was tried
+(`chat.user_refs`) and dropped. It charged an upsert on every path that first mentions a user,
+forever, in every service, to catch something soft deletes already prevent: nothing is ever
+hard-deleted, so a referenced row does not vanish.
 
-Everything inside `chat` that needs a user references `chat.user_refs`. So integrity *inside* a
-service stays enforced by the database; the boundary *between* services is enforced by code that
-can be tested and changed.
+Foreign keys **inside** a schema stay, and should: a message references its conversation, a
+reaction references its message. That is one service's own data, and the database is the right
+place to enforce it.
+
+Integrity **between** services is application logic plus soft deletes. Write it that way in the
+code, and say it in those words in the report — do not claim integrity the schema does not have.
 
 `analytics.*` is the exception: it holds snapshots and references nothing (AGENTS rule 6).
 
