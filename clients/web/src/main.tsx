@@ -29,9 +29,7 @@ try {
   console.error(cause);
   root.render(
     <div style={{ font: '14px/1.6 ui-monospace, monospace', padding: '2rem', maxWidth: '44rem' }}>
-      <h1 style={{ font: '600 16px/1.4 system-ui', marginBottom: '0.75rem' }}>
-        The app could not start
-      </h1>
+      <h1 style={{ font: '600 16px/1.4 system-ui', marginBottom: '0.75rem' }}>The app could not start</h1>
       <pre style={{ whiteSpace: 'pre-wrap', color: '#b91c1c', margin: 0 }}>
         {cause instanceof Error ? cause.message : String(cause)}
       </pre>
