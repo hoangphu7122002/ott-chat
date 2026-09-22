@@ -14,6 +14,7 @@ the hard way.
 | Create a new service                          | [`adding-a-service.md`](adding-a-service.md)             |
 | Change the database                           | [`adding-a-migration.md`](adding-a-migration.md)         |
 | Work on the same repo as 2–3 other people     | [`working-in-parallel.md`](working-in-parallel.md)       |
+| Write anything in `clients/web`               | [`../ADR/ADR-007-frontend-architecture.md`](../ADR/ADR-007-frontend-architecture.md) |
 | Understand why something broke in a weird way | [`pitfalls.md`](pitfalls.md)                             |
 | Know which service owns which table           | [`../reference/data-model.md`](../reference/data-model.md) |
 
