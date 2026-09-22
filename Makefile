@@ -47,6 +47,11 @@ db-new: ## scaffold a migration: make db-new NAME=chat_create_messages
 	@test -n "$(NAME)" || { echo "NAME= is required, e.g. make db-new NAME=chat_create_messages"; exit 1; }
 	supabase migration new $(NAME)
 
+.PHONY: db-pull
+db-pull: ## regenerate the Drizzle schema from the local database (run after every migration)
+	npx drizzle-kit pull --config drizzle.config.ts
+	@echo "→ review services/*/internal/adapters/outbound/schema.ts and commit it"
+
 .PHONY: db-push-dev
 db-push-dev: ## apply migrations to the cloud dev project
 	supabase db push --linked
@@ -58,6 +63,10 @@ lint: ## types + eslint + formatting + the five architecture rules
 	pnpm lint
 	pnpm format:check
 	pnpm lint:arch
+
+.PHONY: lint-arch-verify
+lint-arch-verify: ## prove the five architecture rules still fire (run after ANY module-resolution change)
+	@scripts/verify-arch-rules.sh
 
 .PHONY: format
 format: ## rewrite files to the formatting rules

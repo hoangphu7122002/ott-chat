@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isDeleted, type Contact } from '../../../internal/domain/contact.js';
+import { isDeleted, type Contact } from '@identity/domain/contact.js';
 
 const makeContact = (deletedAt: Date | null): Contact => ({
   ownerId: 'user-1',

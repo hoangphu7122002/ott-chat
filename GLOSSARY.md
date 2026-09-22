@@ -1,0 +1,223 @@
+# GLOSSARY — ott-chat
+
+The ubiquitous language for this system. Code, tickets and conversation speak these
+terms; **when the code contradicts a definition here, the code is wrong.** This file
+is the source of truth — we change the code to follow the definition, not the reverse.
+
+This is vocabulary, not structure. How the codebase is laid out lives in
+[`ADR/ADR-001-codebase-architecture.md`](./ADR/ADR-001-codebase-architecture.md);
+*why* a rule exists lives in [`decisions.md`](./decisions.md) and is cited here, never
+repeated.
+
+## How this file grows
+
+**One feature at a time, leading the code by one step.** A ticket for a new feature
+*begins* by adding that feature's terms here; the implementation is then reviewed
+against them. Terms for work that is not being started yet do not belong here — this
+file describes the system, it is not the roadmap.
+
+## What earns a place
+
+> A term belongs here when **using the wrong word would cause a wrong decision.**
+
+*"Room" instead of "Conversation"* costs nothing — it is a different name for the same
+idea. *"Delete" instead of "Retract"* causes somebody to write `DELETE FROM messages`.
+The first stays out; the second is why this file exists.
+
+## Entry shape
+
+One sentence of definition, then the rules that follow from it. If a rule needs an
+argument rather than a statement, the argument is a decision and lives in
+`decisions.md`; the rule cites it.
+
+---
+
+## The system in one paragraph
+
+A **user** sends a **message** into a **conversation** they are a **member** of. The
+server assigns a **seq** and stores it; whoever holds an open **connection** receives
+it immediately, and whoever does not receives it on their next **sync**. Others may
+add a **reaction**; the sender or **moderation** may **retract** it. Nothing is ever
+removed — it is **soft-deleted**.
+
+---
+
+## People
+
+#### User
+Someone with an account. One account, one person.
+
+- Authentication is Supabase's (D-36); **authorisation is ours** — see *Authentication*
+  and *Authorisation* below, which are not the same word.
+- A user is identified everywhere by a UUID, never by an email address.
+
+#### Profile
+The user record this system owns: display name, avatar, email.
+
+- Created **in the same transaction as the account**, by a trigger on signup. An account
+  without a profile cannot exist (D-36).
+- A profile is the **only** place a display name lives. Nothing copies it — renaming
+  must appear everywhere at once (FR-1.3), which a copy would break.
+
+#### Display name
+What other people see. 1–50 characters after trimming.
+
+- Not unique. Two people may share one; the UUID is what distinguishes them.
+
+#### Contact
+A directed edge: *this user keeps that user in their list*.
+
+- **Not mutual.** An having Bình as a contact says nothing about the reverse, and there
+  is no acceptance step.
+- Adding twice is **idempotent**, not an error. Adding yourself is invalid.
+
+---
+
+## Where conversation happens
+
+#### Conversation
+A channel messages belong to. Either **direct** or a **group** — never both, and a
+conversation never changes kind.
+
+- Owned by the chat service, including its membership (D-49): a permission check must
+  never read replicated data.
+- Carries a **summary** — the last message's `seq`, a preview, and when — written in
+  the same transaction as the message (D-41). This is what the conversation-list screen
+  reads; it never aggregates over messages.
+
+#### Direct conversation
+A conversation between exactly two users.
+
+- **At most one per pair, ever.** Enforced by a normalised key built from both ids in
+  sorted order, so (An, Bình) and (Bình, An) are the same conversation.
+- Has no name and no owner; it is named by whoever the other person is.
+
+#### Group
+A conversation with a name, an owner, and any number of members.
+
+#### Member
+A user who is currently in a conversation.
+
+- Membership is the **authorisation input**: being a member is what permits sending and
+  receiving. Removing a member takes effect immediately, with no replication lag (FR-2.4).
+- Carries `joined_at_seq`: **a member sees nothing sent before they joined** (FR-4.3).
+  Set from the conversation's head at the moment of joining, so no call site can forget it.
+- Leaving is a soft delete. The messages they sent stay.
+
+#### Owner
+The member who may administer a group: rename it, add and remove members.
+
+- A group always has exactly one. An owner who wants to leave **must transfer ownership
+  first** (FR-2.5) — the deletion sweep blocks rather than guessing.
+
+---
+
+## What is said
+
+#### Message
+One unit of content a user sent. **Immutable once sent.**
+
+- Has exactly one **content type**: `text`, `image`, `video` or `document`.
+- Editing does not exist. Correcting means retracting and sending again.
+
+#### Content type
+Which of the four kinds a message is. A **reaction is not a content type** — it is
+attached to a message, not sent as one.
+
+#### Reaction
+An emotion attached to a message by one user.
+
+- **One per user per message.** Reacting again replaces; reacting with the same one
+  again removes. The primary key carries this rule, not the application.
+- Stored as a **code** (`heart`), never a character (`❤️`). A stored character is a
+  rendering decision frozen into data, and it cannot be counted by type (FR-6.5).
+
+#### Retract
+Hide a message from everyone while keeping a trace of it.
+
+- **Never a hard delete.** The row stays, keeps its `seq`, and is marked retracted with
+  who did it and why.
+- Either the sender (FR-5.6) or moderation (FR-7.2) may retract. The message is
+  already delivered by then — that is the accepted cost of moderating after the fact
+  rather than blocking before it.
+
+---
+
+## Order and state
+
+#### seq
+Where a message sits in the order of everything ever said.
+
+- **Assigned by the server at INSERT.** A client never generates one.
+- The **sole** authority on display order. Not send time, not arrival order, and
+  explicitly **not the event bus** (D-48).
+- Globally monotonic, which is what makes it double as the cursor for **pagination**
+  (page backwards from a `seq`, never `OFFSET`) and for **sync** (everything after a
+  `seq`).
+- A retracted message keeps its `seq`.
+
+#### client_msg_id
+A UUID the client generates *before* sending, so it can recognise its own message again.
+
+- Makes a retry **idempotent**: if the acknowledgement is lost and the client sends
+  again, the server returns the message it already has rather than creating a second
+  one (D-08).
+- Unique per conversation, not globally.
+
+#### Sent / Delivered / Read
+Three different claims, and they are not interchangeable.
+
+- **Sent** means *stored durably and given a `seq`*. It does **not** mean anyone
+  received it. The acknowledgement is sent before fan-out, so how long it takes does
+  not depend on how many members a conversation has (D-07).
+- **Delivered** means a recipient's device acknowledged receipt.
+- **Read** means a recipient saw it.
+- Delivered and read are recorded as **one number each per member** — how far they have
+  got — not as a row per message (D-09). They are per **user**, not per device: reading
+  on a phone clears the badge on a laptop.
+
+#### Connection
+One open WebSocket session.
+
+- A user may hold several at once, across several devices. Every one of them receives
+  every message.
+- A connection is transient and may vanish without notice. Durability comes from the
+  message being stored, never from the connection.
+
+#### Sync
+How a client catches up on everything it missed: *give me everything after this `seq`*.
+
+- The same mechanism covers being offline, a dropped packet, and a second device
+  (FR-9.3). There is one answer, not three.
+
+---
+
+## Lifecycle
+
+#### Soft delete
+Marking a row as gone instead of removing it. Every table has `deleted_at`, and
+**every query filters it** (NFR-10).
+
+- There is no hard delete anywhere in this system, and no `ON DELETE CASCADE` — a
+  cascade could only ever fire in the situation this rule forbids (D-101).
+
+#### Account deletion
+A recorded sweep, not a cascade.
+
+- Runs in a fixed order, is resumable, and **stops** rather than guessing when a group
+  would be left without an owner.
+- **What the account said is kept.** A group's history belongs to the group, not to
+  whoever is still a member of it.
+
+---
+
+## Two words that are not synonyms
+
+#### Authentication
+Proving who you are. **Supabase's job** (D-36).
+
+#### Authorisation
+Deciding what you may do. **Ours**, in every service, on every call.
+
+- Authorisation must never read eventually-consistent data (D-49). This is the reason
+  the chat service owns its own membership instead of learning about it from an event.

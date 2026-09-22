@@ -1,5 +1,5 @@
 import { type AppError, type Result, ok } from '@ott/kernel';
-import { isDeleted } from '../domain/profile.js';
+import { isDeleted } from '@identity/domain/profile.js';
 import type { ProfileRepository } from './ports.js';
 
 export interface SearchUsersInput {

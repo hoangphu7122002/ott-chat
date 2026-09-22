@@ -6,8 +6,11 @@ import type {
   HttpDeps,
   HttpRequest,
   HttpResponse,
-} from '../../services/identity/internal/adapters/inbound/http/contract.js';
-import { identityRoutes, type Route } from '../../services/identity/internal/adapters/inbound/http/router.js';
+} from '../../src/services/identity/internal/adapters/inbound/http/contract.js';
+import {
+  identityRoutes,
+  type Route,
+} from '../../src/services/identity/internal/adapters/inbound/http/router.js';
 
 /**
  * The whole system on the host, no AWS (ADR-004): each service's routes get
@@ -93,14 +96,14 @@ function mount(app: Express, { prefix, routes, deps }: ServiceMount): void {
  */
 async function loadIdentityRepositories(): Promise<Pick<HttpDeps, 'profiles' | 'contacts'> | undefined> {
   try {
-    const [{ PostgresProfileRepository }, { PostgresContactRepository }, { pool }] = await Promise.all([
-      import('../../services/identity/internal/adapters/outbound/postgres/profile-repository.js'),
-      import('../../services/identity/internal/adapters/outbound/postgres/contact-repository.js'),
-      import('../../services/identity/internal/adapters/outbound/postgres/pool.js'),
+    const [{ createProfileRepository }, { createContactRepository }, { db }] = await Promise.all([
+      import('../../services/identity/internal/adapters/outbound/store/profile-repository.js'),
+      import('../../services/identity/internal/adapters/outbound/store/contact-repository.js'),
+      import('@ott/platform/postgres'),
     ]);
     return {
-      profiles: new PostgresProfileRepository(pool),
-      contacts: new PostgresContactRepository(pool),
+      profiles: createProfileRepository(db),
+      contacts: createContactRepository(db),
     };
   } catch (cause) {
     console.warn(

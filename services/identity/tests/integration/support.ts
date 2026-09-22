@@ -1,7 +1,7 @@
 import { uuidv7 } from '@ott/kernel';
-import { pool } from '../../internal/adapters/outbound/postgres/pool.js';
+import { db, sql } from '@ott/platform/postgres';
 
-export { pool };
+export { db, sql };
 
 /**
  * A profile is created by a trigger on `auth.users` (see the profiles
@@ -18,19 +18,16 @@ export const createTestProfile = async (
 ): Promise<{ readonly id: string; readonly email: string; readonly displayName: string }> => {
   const id = uuidv7();
   const email = `test-${id}@example.test`;
+  // postgres.js will not encode a bare object into jsonb — it has to be a string
+  // (`sql.json()` does not help here either). Serialising explicitly is the fix.
   const rawUserMetaData = overrides.displayName === undefined ? {} : { display_name: overrides.displayName };
 
-  await pool.query(`insert into auth.users (id, email, raw_user_meta_data) values ($1, $2, $3)`, [
-    id,
-    email,
-    rawUserMetaData,
-  ]);
+  await sql`insert into auth.users (id, email, raw_user_meta_data)
+            values (${id}, ${email}, ${JSON.stringify(rawUserMetaData)})`;
 
-  const result = await pool.query<{ display_name: string }>(
-    `select display_name from identity.profiles where id = $1`,
-    [id],
-  );
-  const displayName = result.rows[0]?.display_name;
+  const rows = await sql<{ display_name: string }[]>`
+    select display_name from identity.profiles where id = ${id}`;
+  const displayName = rows[0]?.display_name;
   if (displayName === undefined) throw new Error(`profile for ${id} was not created by the trigger`);
 
   return { id, email, displayName };
@@ -38,5 +35,5 @@ export const createTestProfile = async (
 
 /** Soft-deletes the profile created by `createTestProfile`, filtered by its own id (D-90). */
 export const softDeleteProfile = async (id: string): Promise<void> => {
-  await pool.query(`update identity.profiles set deleted_at = now() where id = $1`, [id]);
+  await sql`update identity.profiles set deleted_at = now() where id = ${id}`;
 };

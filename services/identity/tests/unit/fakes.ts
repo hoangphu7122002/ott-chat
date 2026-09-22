@@ -1,7 +1,7 @@
 import { err, notFound, ok, type AppError, type Result } from '@ott/kernel';
-import type { Contact } from '../../internal/domain/contact.js';
-import type { Profile } from '../../internal/domain/profile.js';
-import type { ContactRepository, ProfileRepository } from '../../internal/application/ports.js';
+import type { Contact } from '@identity/domain/contact.js';
+import type { Profile } from '@identity/domain/profile.js';
+import type { ContactRepository, ProfileRepository } from '@identity/application/ports.js';
 
 /** Hand-written in-memory fake — no mocking library, no I/O. */
 export class FakeProfileRepository implements ProfileRepository {

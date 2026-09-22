@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { identityRoutes, matchRoute } from '../../../../../internal/adapters/inbound/http/router.js';
+import { identityRoutes, matchRoute } from '@identity/adapters/inbound/http/routes.js';
 
 describe('matchRoute', () => {
   it('matches each of the six documented routes', () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fixedClock, isErr, isOk } from '@ott/kernel';
-import { addContact } from '../../../internal/application/add-contact.js';
+import { addContact } from '@identity/application/add-contact.js';
 import { FakeContactRepository } from '../fakes.js';
 
 const clock = fixedClock(new Date('2026-01-01T00:00:00.000Z'));

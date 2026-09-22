@@ -1,5 +1,5 @@
 import { appError, err, ErrorCode, type AppError, type Result } from '@ott/kernel';
-import type { HttpRequest, VerifiedCaller, VerifyAccessToken } from './contract.js';
+import type { HttpRequest, VerifiedCaller, VerifyAccessToken } from '../types.js';
 
 const BEARER_PATTERN = /^Bearer\s+(.+)$/i;
 

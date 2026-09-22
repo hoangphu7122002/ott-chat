@@ -1,5 +1,5 @@
-import type { Contact } from '../../../domain/contact.js';
-import type { Profile } from '../../../domain/profile.js';
+import type { Contact } from '@identity/domain/contact.js';
+import type { Profile } from '@identity/domain/profile.js';
 
 /** What crosses the wire — never the domain shape itself (rule: hand-written client types). */
 export interface ProfileDto {

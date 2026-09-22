@@ -1,5 +1,5 @@
 import type { AppError, Clock, Result } from '@ott/kernel';
-import type { ContactRepository, ProfileRepository } from '../../../application/ports.js';
+import type { ContactRepository, ProfileRepository } from '@identity/application/ports.js';
 
 /**
  * The one caller identity fact every handler needs. Deliberately narrower than

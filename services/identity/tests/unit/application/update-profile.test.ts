@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { isErr, isOk } from '@ott/kernel';
-import { updateProfile } from '../../../internal/application/update-profile.js';
-import { createEmail } from '../../../internal/domain/email.js';
-import { createDisplayName } from '../../../internal/domain/display-name.js';
-import type { Profile } from '../../../internal/domain/profile.js';
+import { updateProfile } from '@identity/application/update-profile.js';
+import { createEmail } from '@identity/domain/email.js';
+import { createDisplayName } from '@identity/domain/display-name.js';
+import type { Profile } from '@identity/domain/profile.js';
 import { FakeProfileRepository } from '../fakes.js';
 
 const email = createEmail('alice@example.com');

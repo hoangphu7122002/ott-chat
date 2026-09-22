@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Proves the architecture rules actually fire, by writing a deliberate violation and
+# checking dependency-cruiser rejects it.
+#
+# This exists because the rules have silently stopped working twice:
+#   - `options.exclude` dropped node_modules from the graph, so rule 1 could never see
+#     `domain` importing a database driver;
+#   - adding `@` path aliases made every cross-ring import unresolvable, so ALL FIVE
+#     rules passed a repository that violated them.
+#
+# Neither failure produced a warning. Run this after any change to tsconfig paths,
+# dependency-cruiser options, or the folder layout.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+
+S=services/identity/internal
+fail=0
+
+probe() { # <file> <content> <rule-number>
+  printf '%s' "$2" > "$1"
+  # Capture first, then match. Piping directly would be wrong under `pipefail`: the
+  # linter exits non-zero precisely when it *does* catch the violation, so the
+  # pipeline's status reports failure even though grep matched.
+  local out
+  out=$(pnpm lint:arch 2>&1 || true)
+  if printf '%s' "$out" | grep -q "rule-$3-"; then
+    printf '  ✅ rule %s fires\n' "$3"
+  else
+    printf '  ❌ rule %s DID NOT FIRE — the rule is not enforcing anything\n' "$3"
+    fail=1
+  fi
+  rm -f "$1"
+}
+
+echo "verifying the architecture rules actually reject violations…"
+probe "$S/domain/__probe.ts"      "import { Pool } from 'pg';
+export const p = new Pool();" 1
+probe "$S/application/__probe.ts" "export { toProfile } from '@identity/adapters/outbound/store/rows.js';" 2
+probe "$S/adapters/outbound/store/__probe.ts" \
+                                  "export { authenticate } from '@identity/adapters/inbound/http/translate/authenticate.js';" 3
+probe "$S/application/__probe.ts" "import { createLogger } from '@ott/platform';
+export const l = createLogger;" 5
+
+echo "  ⏭  rule 4 (no service touches another service's internal/) needs a second service"
+
+if [ "$fail" -ne 0 ]; then
+  echo "one or more rules are not enforcing. The lint output being green means nothing until this passes."
+  exit 1
+fi
+echo "all testable rules enforce."

@@ -7,15 +7,11 @@ import {
   getUsers,
   patchMe,
   postContacts,
-} from '../../../../../internal/adapters/inbound/http/handlers.js';
-import type {
-  HttpDeps,
-  HttpRequest,
-  VerifyAccessToken,
-} from '../../../../../internal/adapters/inbound/http/contract.js';
-import { createDisplayName } from '../../../../../internal/domain/display-name.js';
-import { createEmail } from '../../../../../internal/domain/email.js';
-import type { Profile } from '../../../../../internal/domain/profile.js';
+} from '@identity/adapters/inbound/http/handlers.js';
+import type { HttpDeps, HttpRequest, VerifyAccessToken } from '@identity/adapters/inbound/http/types.js';
+import { createDisplayName } from '@identity/domain/display-name.js';
+import { createEmail } from '@identity/domain/email.js';
+import type { Profile } from '@identity/domain/profile.js';
 import { FakeContactRepository, FakeProfileRepository } from '../../../fakes.js';
 
 const email = createEmail('alice@example.com');

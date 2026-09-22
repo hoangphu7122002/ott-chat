@@ -1,10 +1,10 @@
 import { fixedClock, ok } from '@ott/kernel';
 import { describe, expect, it } from 'vitest';
-import { createHandler, type ApiGatewayHttpEvent } from '../../../../entrypoints/http/main.js';
-import type { HttpDeps, VerifyAccessToken } from '../../../../internal/adapters/inbound/http/contract.js';
-import { createDisplayName } from '../../../../internal/domain/display-name.js';
-import { createEmail } from '../../../../internal/domain/email.js';
-import type { Profile } from '../../../../internal/domain/profile.js';
+import { createHandler, type ApiGatewayHttpEvent } from '@identity/entrypoints/http/main.js';
+import type { HttpDeps, VerifyAccessToken } from '@identity/adapters/inbound/http/types.js';
+import { createDisplayName } from '@identity/domain/display-name.js';
+import { createEmail } from '@identity/domain/email.js';
+import type { Profile } from '@identity/domain/profile.js';
 import { FakeContactRepository, FakeProfileRepository } from '../../fakes.js';
 
 const email = createEmail('alice@example.com');

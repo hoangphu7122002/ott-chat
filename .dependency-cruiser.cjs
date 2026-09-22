@@ -13,7 +13,7 @@ module.exports = {
       severity: 'error',
       from: { path: 'services/[^/]+/internal/domain' },
       to: {
-        pathNot: ['services/[^/]+/internal/domain', '^shared/kernel', '^node_modules/@types'],
+        pathNot: ['services/[^/]+/internal/domain', '^kernel', '^node_modules/@types'],
         dependencyTypesNot: ['core'],
       },
     },
@@ -50,11 +50,11 @@ module.exports = {
     {
       name: 'rule-5-application-never-imports-shared-platform',
       comment:
-        'shared/platform touches the outside world — logger sinks, JWKS, config, AWS. A use case ' +
+        'platform/ touches the outside world — logger sinks, JWKS, config, AWS. A use case ' +
         'that needs to log declares a Logger port and has it injected (D-67).',
       severity: 'error',
       from: { path: 'services/[^/]+/internal/(?:domain|application)' },
-      to: { path: '^shared/platform' },
+      to: { path: '^platform' },
     },
     {
       name: 'no-circular',
@@ -75,7 +75,7 @@ module.exports = {
           // Scaffolding the first tickets will replace. Delete these two entries
           // once nothing matches them.
           'placeholder\\.ts$',
-          '^shared/platform/src/index\\.ts$',
+          '^platform/src/index\\.ts$',
         ],
       },
       to: {},
@@ -83,7 +83,11 @@ module.exports = {
   ],
   options: {
     doNotFollow: { path: 'node_modules' },
-    exclude: { path: '(^|/)(dist|tests|node_modules)/' },
+    // node_modules must stay IN the graph: excluding it removes every edge to a
+    // third-party package, which silently disabled rule 1 — `domain` could import a
+    // database driver and nothing complained. `doNotFollow` still stops the crawl at
+    // the boundary, so the cost is only the edge, not the whole tree.
+    exclude: { path: '(^|/)(dist|tests)/' },
     tsConfig: { fileName: 'tsconfig.base.json' },
     tsPreCompilationDeps: true,
     enhancedResolveOptions: {

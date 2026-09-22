@@ -1,5 +1,5 @@
 import type { AppError, ErrorCode } from '@ott/kernel';
-import type { HttpResponse } from './contract.js';
+import type { HttpResponse } from '../types.js';
 
 /** The one place an `AppError` code becomes a transport status (per the ticket's table). */
 const STATUS_BY_CODE: Record<ErrorCode, number> = {

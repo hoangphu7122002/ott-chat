@@ -1,7 +1,7 @@
 import type { AppError, Clock, Result } from '@ott/kernel';
-import type { Contact } from '../domain/contact.js';
-import type { DisplayName } from '../domain/display-name.js';
-import type { Profile } from '../domain/profile.js';
+import type { Contact } from '@identity/domain/contact.js';
+import type { DisplayName } from '@identity/domain/display-name.js';
+import type { Profile } from '@identity/domain/profile.js';
 
 export type { Clock };
 

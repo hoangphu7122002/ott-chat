@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isErr, isOk } from '@ott/kernel';
-import { createDisplayName } from '../../../internal/domain/display-name.js';
+import { createDisplayName } from '@identity/domain/display-name.js';
 
 describe('DisplayName', () => {
   it('trims surrounding whitespace', () => {

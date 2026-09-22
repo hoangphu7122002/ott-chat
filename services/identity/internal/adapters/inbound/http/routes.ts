@@ -1,5 +1,5 @@
 import { deleteContact, getContacts, getMe, getUsers, patchMe, postContacts } from './handlers.js';
-import type { HttpHandler } from './contract.js';
+import type { HttpHandler } from './types.js';
 
 export type HttpMethod = 'get' | 'patch' | 'post' | 'delete';
 

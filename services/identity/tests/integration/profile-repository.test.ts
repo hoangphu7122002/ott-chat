@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { uuidv7 } from '@ott/kernel';
-import { PostgresProfileRepository } from '../../internal/adapters/outbound/postgres/profile-repository.js';
-import { createTestProfile, pool, softDeleteProfile } from './support.js';
+import { createProfileRepository } from '@identity/adapters/outbound/store/profile-repository.js';
+import { createTestProfile, db, softDeleteProfile } from './support.js';
 
-const repository = new PostgresProfileRepository(pool);
+const repository = createProfileRepository(db);
 
-describe('PostgresProfileRepository.findById', () => {
+describe('the profile repository: findById', () => {
   it('finds a profile that exists', async () => {
     const profile = await createTestProfile();
 
@@ -39,7 +39,7 @@ describe('PostgresProfileRepository.findById', () => {
   });
 });
 
-describe('PostgresProfileRepository.findByEmailOrName', () => {
+describe('the profile repository: findByEmailOrName', () => {
   it('matches display name and email case-insensitively', async () => {
     const token = uuidv7();
     const profile = await createTestProfile({ displayName: `Zora-${token}` });
@@ -70,7 +70,7 @@ describe('PostgresProfileRepository.findByEmailOrName', () => {
   });
 });
 
-describe('PostgresProfileRepository.updateDisplayName', () => {
+describe('the profile repository: updateDisplayName', () => {
   it('updates the display name of a profile that exists', async () => {
     const profile = await createTestProfile();
 

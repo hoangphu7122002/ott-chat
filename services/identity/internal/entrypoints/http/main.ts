@@ -1,7 +1,7 @@
 import { err, invalid, ok, type AppError, type Result } from '@ott/kernel';
-import type { HttpDeps, HttpRequest, HttpResponse } from '../../internal/adapters/inbound/http/contract.js';
-import { errorResponse } from '../../internal/adapters/inbound/http/respond.js';
-import { matchRoute, type HttpMethod } from '../../internal/adapters/inbound/http/router.js';
+import type { HttpDeps, HttpRequest, HttpResponse } from '@identity/adapters/inbound/http/types.js';
+import { errorResponse } from '@identity/adapters/inbound/http/translate/response.js';
+import { matchRoute, type HttpMethod } from '@identity/adapters/inbound/http/routes.js';
 
 /**
  * A minimal, hand-written slice of the API Gateway HTTP API v2 event/result
@@ -60,12 +60,12 @@ const INTERNAL_ERROR: HttpResponse = {
 /**
  * `D-86: a handler is a function taking an event; the shim calls it
  * directly.` This factory is that function, minus the one thing this ticket
- * cannot supply: the real repositories (`internal/adapters/outbound/postgres`,
+ * cannot supply: the real repositories (`internal/adapters/outbound`,
  * owned by ticket #5, not yet landed). Once it does, the deployed entrypoint
  * is:
  *
- *   import { PostgresProfileRepository } from '../../internal/adapters/outbound/postgres/profile-repository.js';
- *   import { PostgresContactRepository } from '../../internal/adapters/outbound/postgres/contact-repository.js';
+ *   import { createProfileRepository } from '@identity/adapters/outbound/store/profile-repository.js';
+ *   import { createContactRepository } from '@identity/adapters/outbound/store/contact-repository.js';
  *   import { verifyAccessToken } from '@ott/platform';
  *   import { systemClock } from '@ott/kernel';
  *

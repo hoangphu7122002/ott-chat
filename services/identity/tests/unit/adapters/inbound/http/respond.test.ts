@@ -5,7 +5,7 @@ import {
   noContentResponse,
   okResponse,
   statusForError,
-} from '../../../../../internal/adapters/inbound/http/respond.js';
+} from '@identity/adapters/inbound/http/translate/response.js';
 
 describe('statusForError', () => {
   it.each([

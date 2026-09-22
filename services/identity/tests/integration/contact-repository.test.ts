@@ -1,18 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { PostgresContactRepository } from '../../internal/adapters/outbound/postgres/contact-repository.js';
-import { createTestProfile, pool } from './support.js';
+import { createContactRepository } from '@identity/adapters/outbound/store/contact-repository.js';
+import { createTestProfile, db, sql } from './support.js';
 
-const repository = new PostgresContactRepository(pool);
+const repository = createContactRepository(db);
 
 const countEdge = async (ownerId: string, contactId: string): Promise<number> => {
-  const result = await pool.query<{ count: string }>(
-    `select count(*)::text as count from identity.contacts where owner_id = $1 and contact_id = $2`,
-    [ownerId, contactId],
-  );
-  return Number(result.rows[0]?.count ?? '0');
+  const rows = await sql<{ count: string }[]>`
+    select count(*)::text as count from identity.contacts
+     where owner_id = ${ownerId} and contact_id = ${contactId}`;
+  return Number(rows[0]?.count ?? '0');
 };
 
-describe('PostgresContactRepository.add', () => {
+describe('the contact repository: add', () => {
   it('is idempotent: adding the same pair twice leaves one row', async () => {
     const owner = await createTestProfile();
     const contact = await createTestProfile();
@@ -26,7 +25,7 @@ describe('PostgresContactRepository.add', () => {
   });
 });
 
-describe('PostgresContactRepository.remove', () => {
+describe('the contact repository: remove', () => {
   it('soft-deletes the edge rather than removing the row', async () => {
     const owner = await createTestProfile();
     const contact = await createTestProfile();
@@ -35,15 +34,14 @@ describe('PostgresContactRepository.remove', () => {
     const result = await repository.remove(owner.id, contact.id);
 
     expect(result.ok).toBe(true);
-    const row = await pool.query<{ deleted_at: Date | null }>(
-      `select deleted_at from identity.contacts where owner_id = $1 and contact_id = $2`,
-      [owner.id, contact.id],
-    );
-    expect(row.rows[0]?.deleted_at).not.toBeNull();
+    const rows = await sql<{ deleted_at: Date | null }[]>`
+      select deleted_at from identity.contacts
+       where owner_id = ${owner.id} and contact_id = ${contact.id}`;
+    expect(rows[0]?.deleted_at).not.toBeNull();
   });
 });
 
-describe('PostgresContactRepository.list', () => {
+describe('the contact repository: list', () => {
   it('excludes removed contacts', async () => {
     const owner = await createTestProfile();
     const kept = await createTestProfile();

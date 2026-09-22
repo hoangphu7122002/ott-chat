@@ -1,15 +1,15 @@
 import { appError, ErrorCode, type AppError, type Result } from '@ott/kernel';
-import { addContact } from '../../../application/add-contact.js';
-import { getProfile } from '../../../application/get-profile.js';
-import { listContacts } from '../../../application/list-contacts.js';
-import { removeContact } from '../../../application/remove-contact.js';
-import { searchUsers } from '../../../application/search-users.js';
-import { updateProfile } from '../../../application/update-profile.js';
-import { authenticate } from './authenticate.js';
-import type { HttpDeps, HttpRequest, HttpResponse, VerifiedCaller } from './contract.js';
-import { toContactDto, toProfileDto } from './dto.js';
-import { errorResponse, noContentResponse, okResponse } from './respond.js';
-import { parseAddContactBody, parseSearchQuery, parseUpdateMeBody } from './schemas.js';
+import { addContact } from '@identity/application/add-contact.js';
+import { getProfile } from '@identity/application/get-profile.js';
+import { listContacts } from '@identity/application/list-contacts.js';
+import { removeContact } from '@identity/application/remove-contact.js';
+import { searchUsers } from '@identity/application/search-users.js';
+import { updateProfile } from '@identity/application/update-profile.js';
+import { authenticate } from './translate/authenticate.js';
+import type { HttpDeps, HttpRequest, HttpResponse, VerifiedCaller } from './types.js';
+import { toContactDto, toProfileDto } from './translate/dto.js';
+import { errorResponse, noContentResponse, okResponse } from './translate/response.js';
+import { parseAddContactBody, parseSearchQuery, parseUpdateMeBody } from './translate/request.js';
 
 /**
  * Every route starts the same way: verify the caller, or answer 401. DRY-ing

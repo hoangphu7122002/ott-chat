@@ -3,7 +3,7 @@ import {
   parseAddContactBody,
   parseSearchQuery,
   parseUpdateMeBody,
-} from '../../../../../internal/adapters/inbound/http/schemas.js';
+} from '@identity/adapters/inbound/http/translate/request.js';
 
 describe('parseUpdateMeBody', () => {
   it('accepts a displayName string', () => {

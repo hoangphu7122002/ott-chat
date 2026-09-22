@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { isDeleted, type Profile } from '../../../internal/domain/profile.js';
-import { createEmail } from '../../../internal/domain/email.js';
-import { createDisplayName } from '../../../internal/domain/display-name.js';
+import { isDeleted, type Profile } from '@identity/domain/profile.js';
+import { createEmail } from '@identity/domain/email.js';
+import { createDisplayName } from '@identity/domain/display-name.js';
 
 const email = createEmail('alice@example.com');
 const displayName = createDisplayName('Alice');

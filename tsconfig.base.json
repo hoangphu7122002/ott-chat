@@ -11,6 +11,14 @@
     "verbatimModuleSyntax": true,
     "isolatedModules": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    "baseUrl": ".",
+    "paths": {
+      "@identity/domain/*": ["services/identity/internal/domain/*"],
+      "@identity/application/*": ["services/identity/internal/application/*"],
+      "@identity/adapters/*": ["services/identity/internal/adapters/*"],
+      "@identity/entrypoints/*": ["services/identity/internal/entrypoints/*"],
+      "@identity/contract/*": ["services/identity/contract/*"]
+    }
   }
 }

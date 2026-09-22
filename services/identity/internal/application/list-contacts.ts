@@ -1,5 +1,5 @@
 import { ok, type AppError, type Result } from '@ott/kernel';
-import { isDeleted, type Contact } from '../domain/contact.js';
+import { isDeleted, type Contact } from '@identity/domain/contact.js';
 import type { ContactRepository } from './ports.js';
 
 export interface ListContactsInput {

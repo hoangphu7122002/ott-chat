@@ -1,7 +1,10 @@
 import { defineConfig } from 'vitest/config';
+import tsconfigPaths from 'vite-tsconfig-paths';
 
 /** Needs `make dev-up`: real Supabase and LocalStack. */
 export default defineConfig({
+  // Resolves the @domain / @application / @adapters aliases each service declares.
+  plugins: [tsconfigPaths()],
   test: {
     name: 'integration',
     include: ['services/*/tests/integration/**/*.test.ts'],

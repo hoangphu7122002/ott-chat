@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isErr, isOk } from '@ott/kernel';
-import { createEmail } from '../../../internal/domain/email.js';
+import { createEmail } from '@identity/domain/email.js';
 
 describe('Email', () => {
   it('normalises a valid address to lower case', () => {

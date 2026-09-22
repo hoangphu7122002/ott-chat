@@ -1,6 +1,6 @@
 import { err, forbidden, notFound, type AppError, type Result } from '@ott/kernel';
-import { createDisplayName } from '../domain/display-name.js';
-import { isDeleted } from '../domain/profile.js';
+import { createDisplayName } from '@identity/domain/display-name.js';
+import { isDeleted } from '@identity/domain/profile.js';
 import type { ProfileRepository } from './ports.js';
 
 export interface UpdateProfileInput {
