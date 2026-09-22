@@ -1,12 +1,14 @@
-import type { AuthUser } from '@web/auth/useAuth';
+import type { ReactNode } from 'react';
+import type { AuthUser } from '@web/modules/auth';
 
-export interface ShellPageProps {
+export interface ShellLayoutProps {
   user: AuthUser;
   onSignOut(): void;
+  children?: ReactNode;
 }
 
-/** The signed-in shell. No chat features yet — this ticket is the frame everything else hangs on. */
-export function ShellPage({ user, onSignOut }: ShellPageProps) {
+/** The frame every signed-in screen renders inside. Layout only — it owns no data. */
+export function ShellLayout({ user, onSignOut, children }: ShellLayoutProps) {
   return (
     <div className="min-h-screen bg-slate-100">
       <header className="flex items-center justify-between bg-white px-6 py-4 shadow-sm">
@@ -19,6 +21,7 @@ export function ShellPage({ user, onSignOut }: ShellPageProps) {
           Sign out
         </button>
       </header>
+      <main className="mx-auto max-w-4xl px-6 py-6">{children}</main>
     </div>
   );
 }

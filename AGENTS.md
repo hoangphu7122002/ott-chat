@@ -17,9 +17,9 @@ reads it automatically; any other agent that supports `AGENTS.md` picks it up di
 | Naming anything                    | [`GLOSSARY.md`](GLOSSARY.md) — the ubiquitous language; if code contradicts it, the code is wrong                                    |
 | Touching the database              | [`docs/reference/data-model.md`](docs/reference/data-model.md) — who owns what, and the two surprises                                |
 | Building a feature                 | [`docs/requirements.md`](docs/requirements.md) — every feature maps to an FR id                                                      |
-| Writing code                       | [`docs/ADR/`](docs/ADR/) — six records: layout · runtime · CI/CD · local dev · testing · packaging                                   |
+| Writing code                       | [`docs/ADR/`](docs/ADR/) — seven records: layout · runtime · CI/CD · local dev · testing · packaging · frontend                                   |
 | Understanding the system           | [`docs/architecture.md`](docs/architecture.md)                                                                                       |
-| Asking _why_ a choice was made     | [`docs/decisions.md`](docs/decisions.md) — D-01…D-57, D-98…D-105                                                                           |
+| Asking _why_ a choice was made     | [`docs/decisions.md`](docs/decisions.md) — D-01…D-57, D-98…D-109                                                                           |
 | **Writing any part of the report** | [`docs/course/MAPPING.md`](docs/course/MAPPING.md) — this course grades Richards & Ford + Clean Architecture, **not** cloud patterns |
 | Planning                           | [`docs/roadmap.md`](docs/roadmap.md)                                                                                                 |
 | **Touching AWS**                   | [`docs/ops/aws-account.md`](docs/ops/aws-account.md)                                                                                 |

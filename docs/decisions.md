@@ -549,3 +549,16 @@ identity: account-deletion status
 
 Verified: `pg_constraint` in `identity`, `chat` and `analytics` now holds only `p` (11 primary
 keys) and `u` (3 uniques) — no `c`, no `f`.
+
+---
+
+## 11. D-106 … D-109 — frontend, in four lines
+
+*(2026-09-22 — written up as [ADR-007](ADR/ADR-007-frontend-architecture.md))*
+
+| | | |
+|---|---|---|
+| **D-106** | **Thin view everywhere, plus a pure `model/` in `chat` only** | The requirements already mandate optimistic send, so the client owns a list the server has not acknowledged. Reconciling it — resend dedupe by `client_msg_id` (FR-3.8), ordering by `seq` (FR-3.3), the same message arriving over two transports — is logic that exists nowhere in the backend. Pure functions with unit tests, not behaviour found by throttling the network by hand. Profile and contacts have no such rules and get none of the machinery |
+| **D-107** | **TanStack Query for what we ask for · Zustand for what is pushed · Context for the session** | Query's model is request → cache → invalidate, which is a contact list exactly. A conversation is a stream: no query key describes it, and `setQueryData` per socket frame is Zustand with extra steps. Auth is Context because one Supabase subscription must be created once and torn down once, which a provider makes structural |
+| **D-108** | **Mock and real service implementations behind a feature flag** | Scheduling, concretely: without it a web ticket queues behind the backend ticket it calls; with it both run in the same Servant wave. Kept honest by one rule — both implementations satisfy a `T` built from the owning service's `contract/api`, so a server-side shape change fails the mock at compile time rather than at integration |
+| **D-109** | **axios, and React Context — chosen over `fetch` and a Zustand-only store** | Both were my recommendation the other way (one dependency fewer; three state tools is a lot for one app). Overruled for consistency with `service-poc`, which the team reads alongside this repo, and because Context is what a subscription lifecycle is for. Recorded because a decision taken against the analysis is exactly the one a reader will otherwise assume was an oversight |

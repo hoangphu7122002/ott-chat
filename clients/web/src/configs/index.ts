@@ -1,7 +1,7 @@
-import { readConfig } from './env';
-import type { AppConfig } from './env';
+import { readConfig } from './env.config';
+import type { AppConfig } from './env.config';
 
-export type { AppConfig } from './env';
+export type { AppConfig } from './env.config';
 
 let cached: AppConfig | undefined;
 

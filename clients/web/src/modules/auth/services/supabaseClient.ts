@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import { getConfig } from '@web/config';
+import { getConfig } from '@web/configs';
 
 /**
  * The one permitted direct Supabase call site (AGENTS.md rule 5): authentication
