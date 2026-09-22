@@ -92,6 +92,10 @@ wrote the system for.
 | Supabase stack will not come up, `analytics` container unhealthy | Logflare. `[analytics]` is disabled in `config.toml`                |
 | `make test:unit` — "No rule to make target"                      | A colon is not legal in a make target name. The targets are `test-unit`, `test-integration`, `test-e2e` |
 | 95 errors in the editor, none on the command line                | Files belonging to no TS project, or a VS Code TS version that is not the repo's. `.vscode/settings.json` pins `typescript.tsdk`; **reload the window** after changing it |
+| A blank white page at `localhost:5173`                           | A throw during the first render. Most often `readConfig` refusing to start without a `VITE_*` variable — `clients/web/.env.local` is gitignored, so a fresh clone has none. `main.tsx` now renders the failure instead of leaving the page white |
+| Every API call from the web app 404s, and Vite logs nothing wrong | No dev proxy. D-96 has the web build call the relative `/api/v1` — same origin, no CORS — which CloudFront makes true in production and nothing makes true on a laptop, where the API is a separate process on :3000. `vite.config.ts` proxies `/api` |
+| `make dev` starts, but only the web app                          | `pnpm -r` skips the root package, and the dev-server's script lives there. Needs `--include-workspace-root` |
+| `.env` edited, nothing changed                                   | `tsx watch` watches source, not `.env`. Restart `make dev` |
 
 ---
 

@@ -12,5 +12,12 @@ export default defineConfig({
   plugins: [react(), tailwindcss(), tsconfigPaths()],
   server: {
     port: 5173,
+    // D-96 says the web build calls the relative `/api/v1` — same origin, no CORS.
+    // In production CloudFront makes that true. On a laptop the API is a separate
+    // process on :3000, so without this proxy every call 404s against Vite and the
+    // "same origin" the design depends on is only true once deployed.
+    proxy: {
+      '/api': { target: 'http://127.0.0.1:3000', changeOrigin: true },
+    },
   },
 });
