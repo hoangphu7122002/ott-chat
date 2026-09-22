@@ -15,6 +15,7 @@ reads it automatically; any other agent that supports `AGENTS.md` picks it up di
 | **Anything**                       | this file                                                                                                                            |
 | **Doing a task for the first time** | [`docs/sop/`](docs/sop/) — endpoint · service · migration · parallel work · pitfalls                                                 |
 | Naming anything                    | [`GLOSSARY.md`](GLOSSARY.md) — the ubiquitous language; if code contradicts it, the code is wrong                                    |
+| Touching the database              | [`docs/reference/data-model.md`](docs/reference/data-model.md) — who owns what, and the two surprises                                |
 | Building a feature                 | [`docs/requirements.md`](docs/requirements.md) — every feature maps to an FR id                                                      |
 | Writing code                       | [`docs/ADR/`](docs/ADR/) — six records: layout · runtime · CI/CD · local dev · testing · packaging                                   |
 | Understanding the system           | [`docs/architecture.md`](docs/architecture.md)                                                                                       |
@@ -74,6 +75,21 @@ rejects it, and an import dependency-cruiser cannot resolve silently removes tha
 architecture graph.
 
 ---
+
+## Working as an agent in this repo
+
+`.claude/` is committed, so every agent in this repo starts with the same tools:
+
+| | |
+| --- | --- |
+| `/check` | the gates, in the order that catches the most with the least waiting |
+| `/glossary` | check a change against the ubiquitous language, while renaming is still cheap |
+| `/decision` | record a decision in the file that owns it, in the shape that file already uses |
+| `arch-reviewer` | reviews what `make ci` **cannot** see: checks that stopped checking, casts across seams, behaviour changed under a refactor's name |
+| `glossary-keeper` | reads a diff for business nouns used against their definition, or missing one |
+
+`settings.json` pre-approves the read-only and local commands, and asks before anything that
+leaves this machine — `git push`, `gh pr create`, `supabase db push`, `terraform apply`, `aws`.
 
 ## How this project is developed
 

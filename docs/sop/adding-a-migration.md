@@ -42,19 +42,25 @@ So: the FK exists and is `ON DELETE RESTRICT`. The cascade is application logic,
 
 ### Why `*_refs`
 
-A service writes only its own schema. `chat` needs to know a user exists, but must not write to
-`identity.profiles`. So `chat.user_refs` holds the reference, and `chat` owns it:
+**No foreign key crosses a schema boundary at all** (D-102). A cross-schema key is the one thing
+that genuinely ties two services together: it turns "split this service out" from a
+connection-string change into a schema migration.
+
+So `chat` keeps its own projection of identity's key space, with **no FK to `identity`**:
 
 ```sql
 create table chat.user_refs (
-  user_id    uuid primary key references identity.profiles (id) on delete restrict,
-  created_at timestamptz not null default now(),
-  deleted_at timestamptz
+  user_id    uuid primary key,          -- mirrors identity.profiles.id, deliberately no FK
+  created_at timestamptz not null default now()
 );
 ```
 
-Everything in `chat` that needs a user FKs to `chat.user_refs`, not across the schema boundary.
-One documented crossing point per pair of schemas, instead of a dozen.
+A row is written at the boundary — when a user is first added to a conversation, after identity
+has confirmed they exist. An anti-corruption layer, in one table.
+
+Everything inside `chat` that needs a user references `chat.user_refs`. So integrity *inside* a
+service stays enforced by the database; the boundary *between* services is enforced by code that
+can be tested and changed.
 
 `analytics.*` is the exception: it holds snapshots and references nothing (AGENTS rule 6).
 
