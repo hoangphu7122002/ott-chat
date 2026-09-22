@@ -13,10 +13,12 @@ reads it automatically; any other agent that supports `AGENTS.md` picks it up di
 | Doing what                         | Read                                                                                                                                 |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | **Anything**                       | this file                                                                                                                            |
+| **Doing a task for the first time** | [`docs/sop/`](docs/sop/) — endpoint · service · migration · parallel work · pitfalls                                                 |
+| Naming anything                    | [`GLOSSARY.md`](GLOSSARY.md) — the ubiquitous language; if code contradicts it, the code is wrong                                    |
 | Building a feature                 | [`docs/requirements.md`](docs/requirements.md) — every feature maps to an FR id                                                      |
 | Writing code                       | [`docs/ADR/`](docs/ADR/) — six records: layout · runtime · CI/CD · local dev · testing · packaging                                   |
 | Understanding the system           | [`docs/architecture.md`](docs/architecture.md)                                                                                       |
-| Asking _why_ a choice was made     | [`docs/decisions.md`](docs/decisions.md) — D-01…D-57, D-98                                                                           |
+| Asking _why_ a choice was made     | [`docs/decisions.md`](docs/decisions.md) — D-01…D-57, D-98…D-102                                                                           |
 | **Writing any part of the report** | [`docs/course/MAPPING.md`](docs/course/MAPPING.md) — this course grades Richards & Ford + Clean Architecture, **not** cloud patterns |
 | Planning                           | [`docs/roadmap.md`](docs/roadmap.md)                                                                                                 |
 | **Touching AWS**                   | [`docs/ops/aws-account.md`](docs/ops/aws-account.md)                                                                                 |
@@ -55,15 +57,21 @@ by Tauri · Supabase PostgreSQL + Auth · DynamoDB · SNS/SQS · CloudFront · A
 
 ```
 services/<name>/
-├─ contract/          PUBLIC — event schemas, api types, service.json
-├─ entrypoints/       one folder per deployed function
+├─ contract/          PUBLIC — event schemas, api types. The only thing another service may read.
 ├─ internal/          PRIVATE
 │   ├─ domain/          entities; standard library only
 │   ├─ application/     use cases + PORT interfaces
-│   └─ adapters/        inbound/ · outbound/
+│   ├─ adapters/        inbound/http/ · outbound/store/
+│   └─ entrypoints/     one folder per deployed function
 └─ tests/             unit/ · integration/
-shared/kernel|platform · clients/web|desktop · supabase/migrations · infra · docs · tests/e2e
+kernel/              pure; no I/O. Importable by domain and application.
+platform/            touches the outside world; adapters only.  src/http/ · src/postgres/
+clients/web · tools/dev-server · supabase/migrations · infra · docs · scripts (.sh only) · tests/e2e
 ```
+
+Every import uses an `@` alias declared in `tsconfig.base.json`. **Never `../..`** — eslint
+rejects it, and an import dependency-cruiser cannot resolve silently removes that edge from the
+architecture graph.
 
 ---
 
@@ -86,6 +94,7 @@ make install    # dependencies + git hooks   (Node 22 — see .nvmrc)
 make dev-up     # Supabase + LocalStack
 make ci         # the gate a pull request must pass
 make ci-full    # the whole pipeline: stack up, database from zero, every test
+make lint-arch-verify   # proves the architecture rules still REJECT violations
 ```
 
 ⚠️ **GitHub Actions is unavailable on this account (billing), so nothing downstream catches a red
@@ -127,9 +136,11 @@ the hook is not wired: `core.hooksPath` is git configuration and does not surviv
 12. **Authorisation never reads eventually-consistent data.** Membership checks read the chat
     service's own tables, never a replicated copy.
 13. **Every path is `/v1/`.** Packaged apps cannot be force-updated.
-14. **Client types are hand-written**, and a response-shape change and its frontend type change
-    go **in the same PR**. There is no code generation. Swagger UI is generated from handler
-    annotations for documentation and manual testing only (D-58, D-60).
+14. **API types are defined once, in the owning service's `contract/api/`, and imported by the
+    client** — not generated, and not written twice (D-68, superseding D-58). One language across
+    the repo is what makes this possible; a shape change then fails to compile on both sides
+    instead of drifting. Swagger UI is generated from handler annotations for documentation and
+    manual testing only (D-60). **Not yet implemented: `contract/` is still empty.**
 15. **Schema changes are SQL migration files in git**, in one timestamped folder
     `supabase/migrations/`. Never edit the Supabase dashboard. Tables go in a per-service
     schema, never in `public` — Supabase exposes `public` through PostgREST (D-64, D-65).
@@ -141,9 +152,11 @@ the hook is not wired: `core.hooksPath` is git configuration and does not surviv
 18. **Prefix every resource `ott-`**, and give Terraform its own state bucket
     `ott-tfstate-810412312423`. The account is shared with older projects, so unprefixed names
     collide. See [`docs/ops/aws-account.md`](docs/ops/aws-account.md).
-19. **`shared/` admits only what has no business meaning** — if a businessperson could have an
-    opinion about it, it does not belong. `shared/kernel` is pure and importable by
-    `application`; `shared/platform` touches the outside world and is for `adapters` only.
+19. **`kernel/` and `platform/` admit only what has no business meaning** — if a businessperson
+    could have an opinion about it, it does not belong. `kernel` is pure and importable by
+    `application`; `platform` touches the outside world and is for `adapters` only. Anything
+    every service's HTTP layer would otherwise copy — the router, the status map, the bearer-token
+    reader — belongs in `@ott/platform/http`, not in a service.
 
 ---
 
