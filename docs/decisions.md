@@ -489,3 +489,63 @@ Applied by rewriting the original migrations — allowed here and nowhere else, 
 only ever run against a local database and no service reads the chat tables yet. Verified from
 zero with `supabase db reset`, then by asking the database directly: `pg_constraint` has no row
 with `contype = 'f'` in `identity`, `chat`, `analytics` or `public`.
+
+---
+
+## 10. D-105 — the database stores; the code enforces. No CHECK constraints
+
+*(2026-09-22 — completes D-104)*
+
+### Context
+D-104 removed every foreign key on the grounds that integrity is the code that writes the row.
+Eleven `CHECK` constraints were left behind, of two kinds:
+
+| | Example | Problem |
+|---|---|---|
+| **Value lists** | `reaction in ('like','heart','haha','wow','sad','angry')` · `kind in ('direct','group')` · `role` · `status` | A vocabulary that grows. Adding one reaction is a migration — for a rule the domain already has to know |
+| **Cross-column invariants** | `check (kind <> 'group' or name is not null)` · `contacts_not_self` | Business rules, in the database. `contacts_not_self` was already implemented in `addContact` — two definitions of one rule, free to drift |
+
+And they had become incoherent: every cross-column check switches on `kind`, whose list the
+database no longer knew once the value lists were questioned.
+
+### Decision
+No `CHECK` constraints. A value list and a cross-column invariant are both business rules, and
+business rules live in `internal/domain/`, where they can be tested without a database.
+
+**The line is rule versus mechanism**, and it is not "constraints are bad":
+
+| | Kept | Why |
+|---|---|---|
+| **PRIMARY KEY** | ✅ | Identity of a row. `(message_id, user_id)` on `reactions` is *how* "one reaction per person" works — tapping again is an upsert, not a second row |
+| **UNIQUE** | ✅ | Mechanisms the code depends on: `(conversation_id, client_msg_id)` is what makes a resend safe (D-08), `seq` is the order clients sort by, `direct_key` is what makes opening a direct conversation idempotent |
+| **NOT NULL / defaults** | ✅ | Shape of a row, not a rule about its meaning |
+| **CHECK** | ❌ | A rule about what the values *mean*. That is the domain's |
+| **FOREIGN KEY** | ❌ | D-104 |
+
+A constraint stays when removing it would break how something works. It goes when it only
+restates something the code must already know.
+
+### Consequences
+- **Positive:** a new reaction, media kind or member role is a domain change and a deploy, not a
+  migration. This is the one most likely to happen, and it was the trigger for this decision
+- **Positive:** one definition of each rule. `contacts_not_self` lives in `addContact` and nowhere
+  else
+- **Positive:** the rules are unit-testable without Docker — which is where the fast tests are
+- **Negative:** a bad value reaches storage. `kind = 'grup'` is accepted, and shows up as a
+  conversation that renders as neither
+- **Negative:** a hand-written `INSERT` — a seed, a fix applied by hand, a support script — has
+  nothing checking it. Everything that writes must go through the service, and that is now a
+  convention rather than something the database enforces
+
+### Where the vocabularies live
+When each service is built, its value lists go in `internal/domain/` as the type *and* the
+parser — the pattern `createDisplayName` already uses: a branded type that cannot be constructed
+from an invalid string.
+
+```
+chat:     conversation kind · member role · message kind · reaction code
+identity: account-deletion status
+```
+
+Verified: `pg_constraint` in `identity`, `chat` and `analytics` now holds only `p` (11 primary
+keys) and `u` (3 uniques) — no `c`, no `f`.

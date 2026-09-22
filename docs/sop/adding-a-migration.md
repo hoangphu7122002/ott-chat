@@ -27,7 +27,7 @@ You do not need a `schema_migrations` table — Supabase tracks applied migratio
 | `TEXT`, never `VARCHAR(n)`                      | Postgres stores them identically; the length limit is a business rule that belongs in `domain/` |
 | Every table has `deleted_at timestamptz`        | and every query filters it                                          |
 | Tables go in a service schema, never `public`   | Supabase exposes `public` through PostgREST — a table there is on the internet |
-| **No foreign keys at all**                      | see below                                                           |
+| **No foreign keys, and no `CHECK`**             | see below                                                           |
 
 ### Why no CASCADE
 
@@ -60,6 +60,32 @@ So integrity is the code that writes the row, and soft deletes are what keep a r
 resolvable. **The cost is real**: a bad id is accepted and surfaces later as a join returning
 nothing. Your integration test at the service boundary is now the only place that is caught —
 write it.
+
+### What a constraint has to earn
+
+Primary keys, uniques, `NOT NULL` and defaults stay. `CHECK` and `FOREIGN KEY` do not (D-105).
+
+The test is **rule versus mechanism**: does the code *depend* on this constraint, or does it
+*repeat* it?
+
+```sql
+constraint messages_client_id_unique unique (conversation_id, client_msg_id)  -- ✅ mechanism:
+                                    -- a resend conflicts instead of duplicating (D-08)
+
+check (kind in ('direct', 'group'))                                           -- ❌ rule:
+                                    -- a vocabulary that grows; belongs in domain/
+```
+
+A value list in the schema means adding one reaction is a migration. A cross-column invariant in
+the schema means the same rule exists twice — `contacts_not_self` was already in `addContact`,
+free to drift from it.
+
+So the list, and the invariant, go in `internal/domain/` as a branded type with a parser, the way
+`createDisplayName` already works. Unit-testable, no Docker.
+
+**The cost**: `kind = 'grup'` is accepted by the database. Everything that writes must go through
+the service — a convention now, not something the engine enforces. A seed or a hand-applied fix
+has nothing checking it.
 
 ## 3. Triggers
 

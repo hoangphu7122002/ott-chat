@@ -19,7 +19,7 @@ reads it automatically; any other agent that supports `AGENTS.md` picks it up di
 | Building a feature                 | [`docs/requirements.md`](docs/requirements.md) — every feature maps to an FR id                                                      |
 | Writing code                       | [`docs/ADR/`](docs/ADR/) — six records: layout · runtime · CI/CD · local dev · testing · packaging                                   |
 | Understanding the system           | [`docs/architecture.md`](docs/architecture.md)                                                                                       |
-| Asking _why_ a choice was made     | [`docs/decisions.md`](docs/decisions.md) — D-01…D-57, D-98…D-104                                                                           |
+| Asking _why_ a choice was made     | [`docs/decisions.md`](docs/decisions.md) — D-01…D-57, D-98…D-105                                                                           |
 | **Writing any part of the report** | [`docs/course/MAPPING.md`](docs/course/MAPPING.md) — this course grades Richards & Ford + Clean Architecture, **not** cloud patterns |
 | Planning                           | [`docs/roadmap.md`](docs/roadmap.md)                                                                                                 |
 | **Touching AWS**                   | [`docs/ops/aws-account.md`](docs/ops/aws-account.md)                                                                                 |
@@ -142,6 +142,9 @@ the hook is not wired: `core.hooksPath` is git configuration and does not surviv
    what it refers to in a comment. Integrity is the code that writes the row; soft deletes are
    what keep a reference resolvable. A join needs no key, so cross-schema reads are unaffected.
 7. **Use `TEXT`, never `VARCHAR(n)`.** Every table has `deleted_at`, and every query filters it.
+   **No `CHECK` constraints** (D-105): a value list or a cross-column invariant is a business
+   rule, and belongs in `internal/domain/`. Primary keys and uniques stay — the code depends on
+   those rather than repeating them.
 8. **Lambda: initialise outside the handler.** DB pools, JWKS caches and SDK clients at module
    top level. **Bundle with esbuild, target node22, arm64; never ship `node_modules`.**
 9. **SQS consumers must be idempotent** and must return `batchItemFailures`. The idempotency key

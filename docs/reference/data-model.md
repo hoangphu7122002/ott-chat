@@ -32,17 +32,17 @@ anything there is reachable from the internet (AGENTS rule 15).
 | Table | Key | Notes |
 | --- | --- | --- |
 | `profiles` | `id` → `auth.users(id)` | created by the `handle_new_user` trigger on sign-up. Unique on `lower(email)` and `lower(display_name)`, among live rows only. |
-| `contacts` | `(owner_id, contact_id)` | `check (owner_id <> contact_id)`. Adding twice is idempotent — a soft-deleted edge is revived, not re-inserted. |
+| `contacts` | `(owner_id, contact_id)` | "cannot add yourself" is in `addContact`, not in the schema (D-105). Adding twice is idempotent — a soft-deleted edge is revived, not re-inserted. |
 | `account_deletions` | | the record that the application-level cascade ran (NFR-10). |
 
 ### `chat`
 
 | Table | Key | Notes |
 | --- | --- | --- |
-| `conversations` | `id` (UUID v7) | `kind in ('direct','group')`. `direct_key` is unique, so a direct conversation cannot be created twice. Carries a denormalised last-message summary, maintained by a trigger. |
+| `conversations` | `id` (UUID v7) | `kind` is `'direct'` or `'group'` — enforced in the domain, not by the schema. `direct_key` is unique, so a direct conversation cannot be opened twice. Carries a denormalised last-message summary, maintained by a trigger. |
 | `conversation_members` | `(conversation_id, user_id)` | `joined_at_seq` is why a new member cannot read history. `last_read_seq` / `last_delivered_seq` drive unread counts. |
 | `messages` | `id` (UUID v7) | **`seq` is `generated always as identity`** — the server assigns order; the client sorts by it, never by timestamp or arrival (AGENTS rule 11). `(conversation_id, client_msg_id)` unique makes a resend idempotent. |
-| `reactions` | `(message_id, user_id)` | one reaction per person per message; changing it is an update. |
+| `reactions` | `(message_id, user_id)` | the key *is* the rule: one per person per message, so tapping again is an update. `reaction` holds a **code** (`'heart'`), never the character — an emoji is a rendering choice and cannot be counted by type (FR-6.5). The list of codes is open, and lives in the domain. |
 
 ### `analytics`
 
@@ -55,11 +55,23 @@ what it counted.
 
 ## The two things that surprise people
 
-### There are no foreign keys. Anywhere.
+### The database stores; the code enforces
 
-Not across schemas, not inside one, not to `auth.users` (D-104). `pg_constraint` has no row with
-`contype = 'f'` in `identity`, `chat`, `analytics` or `public` — check it rather than trust this
-file.
+`pg_constraint` in our schemas holds **only primary keys and uniques**. No `CHECK`, no
+`FOREIGN KEY` (D-104, D-105). The line is *rule versus mechanism*: a constraint stays when
+removing it would break how something works, and goes when it only restates what the code must
+already know.
+
+So `(conversation_id, client_msg_id)` unique stays — it is what makes a resend safe. But
+`check (kind in ('direct','group'))` is gone: that list is a vocabulary, it grows, and it belongs
+in `internal/domain/` where it can be tested without a database.
+
+The cost: `kind = 'grup'` is accepted by the database. Anything that writes must go through the
+service — which is now a convention, not something the engine enforces.
+
+### No foreign keys, anywhere
+
+Not across schemas, not inside one, not to `auth.users` (D-104).
 
 Every id column carries a comment naming what it refers to, and that is the whole mechanism:
 

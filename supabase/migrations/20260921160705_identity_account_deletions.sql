@@ -23,8 +23,9 @@ create table if not exists identity.account_deletions (
   requested_by uuid        not null,                    -- identity.profiles.id; no FK (D-104)
   reason       text,
 
-  status       text        not null default 'pending'
-                           check (status in ('pending', 'in_progress', 'completed', 'blocked')),
+  -- 'pending' | 'in_progress' | 'completed' | 'blocked'. The list lives in
+  -- domain/, not here (D-105).
+  status       text        not null default 'pending',
 
   -- Which steps have run. The sweep is idempotent, so a retry resumes rather
   -- than repeating — the same reasoning as processed_events for SQS (D-56).

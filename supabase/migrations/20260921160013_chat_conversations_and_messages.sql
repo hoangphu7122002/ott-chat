@@ -38,7 +38,7 @@
 
 create table if not exists chat.conversations (
   id           uuid        primary key,                      -- UUID v7, time-sortable
-  kind         text        not null check (kind in ('direct', 'group')),
+  kind         text        not null,                         -- 'direct' | 'group'; the list lives in domain/ (D-105)
   name         text,                                          -- groups only
   avatar_url   text,
   owner_id     uuid,                                          -- identity.profiles.id; no FK (D-103). FR-2.1, groups only
@@ -56,11 +56,10 @@ create table if not exists chat.conversations (
 
   -- A direct conversation must be unique for a pair. Normalised as
   -- least(a,b) || ':' || greatest(a,b) so (An,Binh) and (Binh,An) collide.
-  direct_key   text unique,
-
-  constraint conversations_group_has_name  check (kind <> 'group'  or name is not null),
-  constraint conversations_direct_has_key  check (kind <> 'direct' or direct_key is not null),
-  constraint conversations_group_has_owner check (kind <> 'group'  or owner_id is not null)
+  -- UNIQUE stays: it is not a rule the code repeats, it is the mechanism that
+  -- makes "open a direct conversation" idempotent — a second attempt conflicts
+  -- instead of creating a duplicate. D-105 removes rules, not mechanisms.
+  direct_key   text unique
 );
 
 comment on column chat.conversations.last_message_seq is
@@ -70,7 +69,7 @@ comment on column chat.conversations.last_message_seq is
 create table if not exists chat.conversation_members (
   conversation_id uuid        not null,                     -- chat.conversations.id; no FK (D-104)
   user_id         uuid        not null,                     -- identity.profiles.id; no FK (D-104)
-  role            text        not null default 'member' check (role in ('owner', 'member')),
+  role            text        not null default 'member',    -- 'owner' | 'member'; the list lives in domain/ (D-105)
 
   -- FR-4.3: a new member sees nothing sent before they joined.
   joined_at_seq   bigint      not null default 0,
@@ -97,7 +96,7 @@ create table if not exists chat.messages (
   conversation_id uuid        not null,                     -- chat.conversations.id; no FK (D-104)
   sender_id       uuid        not null,                     -- identity.profiles.id; no FK (D-104)
 
-  kind            text        not null check (kind in ('text', 'image', 'video', 'document')),
+  kind            text        not null,                     -- 'text' | 'image' | 'video' | 'document'; grows in domain/ (D-105)
   body            text,                                       -- text content, including emoji (FR-5.1)
   media_key       text,                                       -- S3 object key (FR-5.2 … 5.4)
   media_meta      jsonb,                                      -- size, mime, duration, thumbnail key
@@ -120,10 +119,11 @@ create table if not exists chat.messages (
   created_at      timestamptz not null default now(),
   deleted_at      timestamptz,                                -- NFR-10
 
-  constraint messages_seq_unique   unique (seq),
-  constraint messages_client_id_unique unique (conversation_id, client_msg_id),
-  constraint messages_text_has_body  check (kind <> 'text' or body is not null),
-  constraint messages_media_has_key  check (kind = 'text' or media_key is not null)
+  -- Both UNIQUE, and both mechanisms the code depends on rather than rules it
+  -- repeats: seq is the order clients sort by, and (conversation_id,
+  -- client_msg_id) is what makes a resend safe. They stay (D-105).
+  constraint messages_seq_unique       unique (seq),
+  constraint messages_client_id_unique unique (conversation_id, client_msg_id)
 );
 
 comment on constraint messages_client_id_unique on chat.messages is
@@ -145,7 +145,10 @@ create table if not exists chat.reactions (
 
   -- The CODE, never the character. A stored '❤️' is a rendering decision frozen
   -- into the data, and it cannot be counted by type (FR-6.5).
-  reaction   text        not null check (reaction in ('like', 'heart', 'haha', 'wow', 'sad', 'angry')),
+  --
+  -- No list here: this is the vocabulary most likely to grow, and a new reaction
+  -- should be a domain change, not a migration (D-105).
+  reaction   text        not null,
 
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),

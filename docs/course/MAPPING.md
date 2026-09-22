@@ -40,7 +40,7 @@ The cloud patterns stay in the report — but as **architecture patterns inside 
 | **Deployability** | each function deploys independently; weekly releases | NFR-12, NFR-13 |
 | **Testability** | use-case logic runs with no AWS dependency | NFR-19 |
 | **Evolvability** | `/v1/` + `oasdiff` — packaged clients cannot be force-updated | NFR-17 |
-| **Data integrity** | application-enforced; no foreign keys, soft deletes keep references resolvable | D-104 |
+| **Data integrity** | application-enforced. No foreign keys and no CHECK constraints; the database keeps only what the code depends on (keys, uniques). Soft deletes keep references resolvable | D-104, D-105 |
 | **Cost** | $0 recurring | NFR-16 |
 
 **Explicitly *not* optimised for:** availability (single region, single database), security

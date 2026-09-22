@@ -14,8 +14,7 @@ create table if not exists identity.contacts (
   created_at timestamptz not null default now(),
   deleted_at timestamptz,                              -- NFR-10
 
-  primary key (owner_id, contact_id),
-  constraint contacts_not_self check (owner_id <> contact_id)
+  primary key (owner_id, contact_id)
 );
 
 -- The contact list, and "is this person already a contact?" during search (FR-1.5).
