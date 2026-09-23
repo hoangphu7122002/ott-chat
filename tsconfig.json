@@ -1,8 +1,13 @@
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
-    "baseUrl": "."
+    "baseUrl": ".",
+    // Only tests/e2e/** needs this override (Playwright's page.evaluate runs
+    // in-browser) — nothing else under this root project touches a DOM global,
+    // and no service tsconfig extends this file, so the four services stay on
+    // tsconfig.base.json's server-only ES2023 lib.
+    "lib": ["ES2023", "DOM"]
   },
-  "//": "The TypeScript that is not part of any workspace package: tools/ and the root config files. Without this they belong to no project, so nothing typechecks them and the editor cannot resolve their imports. Packages still configure themselves \u2014 adding one never edits this file.",
-  "include": ["tools/**/*.ts", "*.config.ts", "drizzle.config.ts"]
+  "//": "The TypeScript that is not part of any workspace package: tools/, tests/e2e/ (ADR-005 D-91 \u2014 Playwright lives at the repo root, not inside a service) and the root config files. Without this they belong to no project, so nothing typechecks them and the editor cannot resolve their imports. Packages still configure themselves \u2014 adding one never edits this file.",
+  "include": ["tools/**/*.ts", "tests/e2e/**/*.ts", "*.config.ts", "drizzle.config.ts"]
 }
