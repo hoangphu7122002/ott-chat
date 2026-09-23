@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createMembershipRepository } from '@chat/adapters/outbound/store/membership-repository.js';
-import { createTestGroupConversation, db, testUserId } from './support.js';
+import { createTestGroupConversation, createTestMessage, db, testUserId } from './support.js';
 
 const repository = createMembershipRepository(db);
 
@@ -37,6 +37,33 @@ describe('the membership repository: add + find', () => {
     expect(found.value?.deletedAt).toBeNull();
     expect(found.value?.role.value).toBe('owner');
     expect(found.value?.joinedAtSeq).toBe(5);
+  });
+
+  it('a rejoin with the sentinel (0) still starts from the conversation head, not from the beginning', async () => {
+    const { id: conversationId } = await createTestGroupConversation();
+    const userId = testUserId();
+    // Three messages exist before this user ever joins.
+    await createTestMessage(conversationId);
+    await createTestMessage(conversationId);
+    const m3 = await createTestMessage(conversationId);
+
+    // First join, with the sentinel: the trigger resolves it to the head (m3.seq).
+    await repository.add(conversationId, userId, { value: 'member' }, 0, new Date());
+    const firstJoin = await repository.find(conversationId, userId);
+    expect(firstJoin.ok).toBe(true);
+    if (!firstJoin.ok) return;
+    expect(firstJoin.value?.joinedAtSeq).toBe(m3.seq);
+
+    // Leave, then rejoin with the same sentinel — an ON CONFLICT revival,
+    // which never runs the before-insert trigger. It must resolve to the
+    // same head rather than silently reverting to 0.
+    await repository.remove(conversationId, userId, new Date());
+    await repository.add(conversationId, userId, { value: 'member' }, 0, new Date());
+    const rejoin = await repository.find(conversationId, userId);
+
+    expect(rejoin.ok).toBe(true);
+    if (!rejoin.ok) return;
+    expect(rejoin.value?.joinedAtSeq).toBe(m3.seq);
   });
 });
 

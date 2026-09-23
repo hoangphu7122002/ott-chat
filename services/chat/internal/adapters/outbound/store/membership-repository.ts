@@ -1,4 +1,4 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { err, ok, type AppError, type Result } from '@ott/kernel';
 import { toAppError, type Database } from '@ott/platform/postgres';
 import type { MemberRole } from '@chat/domain/member-role.js';
@@ -45,6 +45,17 @@ export const createMembershipRepository = (db: Database): MembershipRepository =
    * row (clears `deleted_at`, takes the new role and `joinedAtSeq`) rather
    * than erroring or duplicating — the same `ON CONFLICT` shape identity's
    * `contact-repository.ts` uses for its own idempotent `add`.
+   *
+   * `joinedAtSeq === 0` is the sentinel "use the conversation's current
+   * head", the same one `chat.set_joined_at_seq` (a `before insert` trigger,
+   * see the migration) resolves for a fresh insert. That trigger never fires
+   * for the row an `ON CONFLICT DO UPDATE` produces — Postgres discards the
+   * candidate row once the conflict path is taken — so a revival that wrote
+   * the sentinel straight through would silently reset `joinedAtSeq` to 0
+   * and hand a rejoining member the whole prior history (FR-2.3, FR-4.3).
+   * Resolving the sentinel here, identically on both the insert and the
+   * conflict path, keeps the two writes from disagreeing about what it
+   * means.
    */
   async add(
     conversationId: string,
@@ -54,18 +65,28 @@ export const createMembershipRepository = (db: Database): MembershipRepository =
     now: Date,
   ): Promise<Result<void, AppError>> {
     try {
+      const joinedAtSeqValue =
+        joinedAtSeq === 0
+          ? sql`coalesce((select last_message_seq from chat.conversations where id = ${conversationId}), 0)`
+          : sql`${joinedAtSeq}`;
+
       await db
         .insert(members)
         .values({
           conversationId,
           userId,
           role: role.value,
-          joinedAtSeq,
+          joinedAtSeq: joinedAtSeqValue,
           joinedAt: now.toISOString(),
         })
         .onConflictDoUpdate({
           target: [members.conversationId, members.userId],
-          set: { role: role.value, joinedAtSeq, joinedAt: now.toISOString(), deletedAt: null },
+          set: {
+            role: role.value,
+            joinedAtSeq: joinedAtSeqValue,
+            joinedAt: now.toISOString(),
+            deletedAt: null,
+          },
         });
       return ok(undefined);
     } catch (error) {
