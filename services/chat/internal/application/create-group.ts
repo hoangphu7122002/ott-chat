@@ -1,0 +1,32 @@
+import { type AppError, type Clock, type Result } from '@ott/kernel';
+import { uuidv7 } from '@ott/kernel';
+import { createGroupName } from '@chat/domain/group-name.js';
+import type { Conversation } from '@chat/domain/conversation.js';
+import type { ConversationRepository, MembershipRepository } from './ports.js';
+
+export interface CreateGroupInput {
+  readonly ownerId: string;
+  readonly name: string;
+}
+
+/**
+ * FR-2.1: create a group. The creator is its first member, with role
+ * `owner` (FR-2.7) and `joinedAtSeq` `1` — a brand-new group has no
+ * messages yet, so "one past the head" is `1`.
+ */
+export const createGroup = async (
+  ports: { conversations: ConversationRepository; memberships: MembershipRepository; clock: Clock },
+  input: CreateGroupInput,
+): Promise<Result<Conversation, AppError>> => {
+  const name = createGroupName(input.name);
+  if (!name.ok) return name;
+
+  const now = ports.clock.now();
+  const created = await ports.conversations.createGroup(uuidv7(), name.value, input.ownerId, now);
+  if (!created.ok) return created;
+
+  const membership = await ports.memberships.add(created.value.id, input.ownerId, { value: 'owner' }, 1, now);
+  if (!membership.ok) return membership;
+
+  return created;
+};
