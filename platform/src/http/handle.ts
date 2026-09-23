@@ -1,7 +1,13 @@
 import { appError, ErrorCode } from '@ott/kernel';
+import { checkOrigin, readOriginVerifyConfig } from './origin.js';
 import { errorResponse } from './respond.js';
 import { matchRoute, stripBasePath } from './router.js';
 import type { HttpApp, HttpMethod, HttpRequest, HttpResponse } from './types.js';
+
+// Read once, at module load — a cold start pays, a warm invocation must not
+// (AGENTS.md rule 8). `undefined` locally, where there is no CloudFront to add
+// the header and nothing sets the variables.
+const originVerify = readOriginVerifyConfig(process.env);
 
 /** What a transport hands over, before any of this kit has looked at it. */
 export interface RawRequest {
@@ -59,6 +65,12 @@ export async function handleRequest<Deps>(
     query: raw.query,
     body: raw.body,
   };
+
+  // Before authentication, and deliberately: verifying a token means a JWKS
+  // fetch or a signature check, and a request that did not come through the
+  // front door should not be worth that. D-99.
+  const wrongOrigin = checkOrigin(request, originVerify);
+  if (wrongOrigin !== undefined) return errorResponse(wrongOrigin);
 
   try {
     return await matched.route.handler(deps, request);
