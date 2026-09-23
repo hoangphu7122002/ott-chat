@@ -3,3 +3,4 @@ export type { ApiResult } from './httpClient';
 export { toApiError } from './errors';
 export type { ApiError } from './errors';
 export { createServiceAdapter } from './serviceAdapter';
+export { unwrapApiResult, ApiResultError } from './unwrapApiResult';
