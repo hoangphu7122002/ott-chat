@@ -100,6 +100,61 @@ turns a confusing conflict into a one-line rebase.
 
 ---
 
+### F-5 — A committed `ask` permission is a deadlock in a non-interactive Task
+
+**Evidence:** T0 built cleanly — 132 unit tests, 10 integration, `make lint-arch-verify` green, no
+file outside scope. It then could not open its PR:
+
+```
+git push -u origin t0-seam
+→ Claude requested permissions to use Bash, but you haven't granted it yet.
+```
+
+**Cause, and it was ours:** `.claude/settings.json` was committed to this repo the same day, with
+`Bash(git push:*)` and `Bash(gh pr create:*)` under `ask`. That is right for a human at a terminal
+and a deadlock for a Task: there is nobody to ask, so the request is refused rather than queued.
+T1–T8 pushed without trouble because the file did not exist yet.
+
+The agent's behaviour here was **correct and worth keeping**: it diagnosed the cause, tried a
+local `settings.local.json` override, found it had no effect, removed the file it had created,
+reported precisely what a human would need to do, and stopped. It did not fake success.
+
+**What would fix it in Servant:**
+
+1. **Refuse at launch, not at the last step.** A Task whose workflow ends in `git push` can read
+   the repo's `.claude/settings.json` before doing thirteen minutes of work and say *"this repo
+   will not let me push"*. The whole cost here was paid after the work was finished.
+2. Document that a target repo's committed permission config is part of the contract Servant
+   needs — alongside `CLAUDE.md` and a deterministic gate. It is a third prerequisite, and it is
+   currently invisible.
+
+**Fixed here** by moving `git push` and `gh pr create` to `allow`, and keeping `gh pr merge`,
+`supabase db push`, `terraform apply` and `aws` under `ask` — pushing a branch and opening a PR
+are the workflow; merging and deploying are decisions.
+
+### F-6 — A Task that could not finish its workflow still reports `done`
+
+**Evidence:** after F-5 blocked the push, `servant ps` showed:
+
+```
+469a5180   #9   develop   done
+```
+
+and the card stayed in **In progress** while every earlier ticket reached **In review**. The work
+was complete; the workflow was not. Nothing in the status says so, and `done` is exactly what a
+successful Task prints.
+
+**Mechanism:** `done` means "the Session ended", not "the Workflow completed". For a human
+watching `servant ps` those are the same word for two different outcomes, and the difference only
+surfaces by reading the log or noticing a missing PR.
+
+**Fix:** a terminal state per outcome — `done` · `blocked` · `failed` — set by whether the final
+Step's postcondition holds (here: does a PR exist for this head). `blocked` is the state F-1 also
+asked for, from the other direction: there, a Task had no way to stop and be right; here, one
+stopped correctly and had no way to say so.
+
+---
+
 ## Wave 4 — release #3, seven tickets
 
 Running now. Tickets are `docs/plan/release-3-chat-http.md`; specs were written to be scope-first,
@@ -114,7 +169,7 @@ Two things this wave tests that earlier waves could not:
 
 | Ticket | Outcome | Interventions | Gates on the agent's branch | Scope | Finding |
 |---|---|---|---|---|---|
-| T0 | *running* | | | | |
+| T0 | built clean, **PR blocked** | 1 — pushed the branch by hand after F-5 | ✅ `make ci-full`, ✅ `lint-arch-verify`, on its own branch before review | ✅ stayed in scope | **F-5**, **F-6**. Also: correctly spotted that `.env.example` already had the flags the spec told it to add, and said so instead of duplicating them — the opposite of F-2 |
 | T1 | | | | | |
 | T2 | | | | | |
 | T3 | | | | | |

@@ -21,11 +21,11 @@
       "Bash(git branch:*)",
       "Bash(gh pr view:*)",
       "Bash(gh pr diff:*)",
-      "Bash(gh run list:*)"
+      "Bash(gh run list:*)",
+      "Bash(git push:*)",
+      "Bash(gh pr create:*)"
     ],
     "ask": [
-      "Bash(git push:*)",
-      "Bash(gh pr create:*)",
       "Bash(gh pr merge:*)",
       "Bash(supabase db push:*)",
       "Bash(terraform apply:*)",
