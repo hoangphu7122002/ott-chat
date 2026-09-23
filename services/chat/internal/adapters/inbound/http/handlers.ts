@@ -1,0 +1,226 @@
+import { appError, err, ErrorCode, ok, type AppError, type Result } from '@ott/kernel';
+import { addMember } from '@chat/application/add-member.js';
+import { createGroup } from '@chat/application/create-group.js';
+import { leaveGroup } from '@chat/application/leave-group.js';
+import { listConversations } from '@chat/application/list-conversations.js';
+import { openDirectConversation } from '@chat/application/open-direct-conversation.js';
+import { readHistory } from '@chat/application/read-history.js';
+import { removeMember } from '@chat/application/remove-member.js';
+import { renameGroup } from '@chat/application/rename-group.js';
+import { sendMessage } from '@chat/application/send-message.js';
+import { transferOwnership } from '@chat/application/transfer-ownership.js';
+import {
+  authenticate,
+  errorResponse,
+  noContentResponse,
+  okResponse,
+  type HttpRequest,
+  type HttpResponse,
+  type VerifiedCaller,
+} from '@ott/platform/http';
+import type { ChatDeps } from './types.js';
+import { toConversationDto, toMessageDto, toMessagePageDto } from './translate/dto.js';
+import {
+  parseAddMemberBody,
+  parseCreateConversationBody,
+  parseHistoryQuery,
+  parseRenameGroupBody,
+  parseSendMessageBody,
+  parseTransferOwnershipBody,
+} from './translate/request.js';
+
+/**
+ * Every route starts the same way: verify the caller, or answer 401. DRY-ing
+ * this out is what keeps each handler below to "translate, call, respond".
+ */
+async function withCaller(
+  deps: ChatDeps,
+  request: HttpRequest,
+  run: (caller: VerifiedCaller) => Promise<HttpResponse>,
+): Promise<HttpResponse> {
+  const caller = await authenticate(request, deps.verifyAccessToken);
+  if (!caller.ok) return errorResponse(caller.error);
+  return run(caller.value);
+}
+
+function respondFrom<T>(result: Result<T, AppError>, onOk: (value: T) => HttpResponse): HttpResponse {
+  return result.ok ? onOk(result.value) : errorResponse(result.error);
+}
+
+function requireParam(request: HttpRequest, name: string): Result<string, AppError> {
+  const value = request.params[name];
+  return value === undefined || value.length === 0
+    ? err(appError(ErrorCode.Invalid, `missing ${name}`))
+    : ok(value);
+}
+
+/** `POST /conversations` — opens a direct conversation, or creates a group (FR-2.1). */
+export async function postConversations(deps: ChatDeps, request: HttpRequest): Promise<HttpResponse> {
+  return withCaller(deps, request, async (caller) => {
+    const parsed = parseCreateConversationBody(request.body);
+    if (!parsed.ok) return errorResponse(parsed.error);
+
+    if (parsed.value.kind === 'direct') {
+      const result = await openDirectConversation(
+        { conversations: deps.conversations, memberships: deps.memberships, clock: deps.clock },
+        { callerId: caller.userId, otherUserId: parsed.value.userId },
+      );
+      return respondFrom(result, (conversation) => okResponse(toConversationDto(conversation), 201));
+    }
+
+    // `createGroup` (T1) seeds only the owner's membership — inviting the rest
+    // of `memberIds` at creation time isn't a use case it exposes yet, so a
+    // request naming other members creates the group and adds nobody else.
+    const result = await createGroup(
+      { conversations: deps.conversations, memberships: deps.memberships, clock: deps.clock },
+      { ownerId: caller.userId, name: parsed.value.name },
+    );
+    return respondFrom(result, (conversation) => okResponse(toConversationDto(conversation), 201));
+  });
+}
+
+/** `GET /conversations` — every conversation the caller currently belongs to (FR-2.2, FR-4.1). */
+export async function getConversations(deps: ChatDeps, request: HttpRequest): Promise<HttpResponse> {
+  return withCaller(deps, request, async (caller) => {
+    const result = await listConversations({ conversations: deps.conversations }, { userId: caller.userId });
+    return respondFrom(result, (conversations) => okResponse(conversations.map(toConversationDto)));
+  });
+}
+
+/** `GET /conversations/:id/messages` — cursor-paginated history (FR-3.2). */
+export async function getMessages(deps: ChatDeps, request: HttpRequest): Promise<HttpResponse> {
+  return withCaller(deps, request, async (caller) => {
+    const conversationId = requireParam(request, 'id');
+    if (!conversationId.ok) return errorResponse(conversationId.error);
+
+    const parsed = parseHistoryQuery(request.query);
+    if (!parsed.ok) return errorResponse(parsed.error);
+
+    const result = await readHistory(
+      { messages: deps.messages, memberships: deps.memberships },
+      {
+        conversationId: conversationId.value,
+        callerId: caller.userId,
+        beforeSeq: parsed.value.before ?? null,
+        limit: parsed.value.limit,
+      },
+    );
+    return respondFrom(result, (messages) => okResponse(toMessagePageDto(messages, parsed.value.limit)));
+  });
+}
+
+/** `POST /conversations/:id/messages` — `clientMsgId` makes a retry idempotent (FR-3.8). */
+export async function postMessages(deps: ChatDeps, request: HttpRequest): Promise<HttpResponse> {
+  return withCaller(deps, request, async (caller) => {
+    const conversationId = requireParam(request, 'id');
+    if (!conversationId.ok) return errorResponse(conversationId.error);
+
+    const parsed = parseSendMessageBody(request.body);
+    if (!parsed.ok) return errorResponse(parsed.error);
+
+    const result = await sendMessage(
+      {
+        conversations: deps.conversations,
+        memberships: deps.memberships,
+        messages: deps.messages,
+        clock: deps.clock,
+      },
+      {
+        conversationId: conversationId.value,
+        senderId: caller.userId,
+        kind: parsed.value.kind,
+        body: parsed.value.body,
+        clientMsgId: parsed.value.clientMsgId,
+      },
+    );
+    return respondFrom(result, (message) => okResponse(toMessageDto(message), 201));
+  });
+}
+
+/** `PATCH /conversations/:id` — rename a group, owner only (FR-2.6). */
+export async function patchConversation(deps: ChatDeps, request: HttpRequest): Promise<HttpResponse> {
+  return withCaller(deps, request, async (caller) => {
+    const conversationId = requireParam(request, 'id');
+    if (!conversationId.ok) return errorResponse(conversationId.error);
+
+    const parsed = parseRenameGroupBody(request.body);
+    if (!parsed.ok) return errorResponse(parsed.error);
+
+    const result = await renameGroup(
+      { conversations: deps.conversations },
+      { conversationId: conversationId.value, callerId: caller.userId, name: parsed.value.name },
+    );
+    return respondFrom(result, noContentResponse);
+  });
+}
+
+/** `POST /conversations/:id/members` — owner only (FR-2.3). */
+export async function postMembers(deps: ChatDeps, request: HttpRequest): Promise<HttpResponse> {
+  return withCaller(deps, request, async (caller) => {
+    const conversationId = requireParam(request, 'id');
+    if (!conversationId.ok) return errorResponse(conversationId.error);
+
+    const parsed = parseAddMemberBody(request.body);
+    if (!parsed.ok) return errorResponse(parsed.error);
+
+    const result = await addMember(
+      {
+        conversations: deps.conversations,
+        memberships: deps.memberships,
+        messages: deps.messages,
+        clock: deps.clock,
+      },
+      { conversationId: conversationId.value, callerId: caller.userId, targetUserId: parsed.value.userId },
+    );
+    return respondFrom(result, () => okResponse({ userId: parsed.value.userId }, 201));
+  });
+}
+
+/**
+ * `DELETE /conversations/:id/members/:userId` — a caller removing themselves
+ * is leaving (FR-2.5, an owner must transfer first); removing anyone else is
+ * owner-only (FR-2.4). Both land on this one route; which use case answers is
+ * decided here, not duplicated in either use case.
+ */
+export async function deleteMember(deps: ChatDeps, request: HttpRequest): Promise<HttpResponse> {
+  return withCaller(deps, request, async (caller) => {
+    const conversationId = requireParam(request, 'id');
+    if (!conversationId.ok) return errorResponse(conversationId.error);
+    const targetUserId = requireParam(request, 'userId');
+    if (!targetUserId.ok) return errorResponse(targetUserId.error);
+
+    const result =
+      targetUserId.value === caller.userId
+        ? await leaveGroup(
+            { conversations: deps.conversations, memberships: deps.memberships, clock: deps.clock },
+            { conversationId: conversationId.value, userId: caller.userId },
+          )
+        : await removeMember(
+            { conversations: deps.conversations, memberships: deps.memberships, clock: deps.clock },
+            {
+              conversationId: conversationId.value,
+              callerId: caller.userId,
+              targetUserId: targetUserId.value,
+            },
+          );
+
+    return respondFrom(result, noContentResponse);
+  });
+}
+
+/** `POST /conversations/:id/owner` — current owner only (FR-2.5, FR-2.7). */
+export async function postOwner(deps: ChatDeps, request: HttpRequest): Promise<HttpResponse> {
+  return withCaller(deps, request, async (caller) => {
+    const conversationId = requireParam(request, 'id');
+    if (!conversationId.ok) return errorResponse(conversationId.error);
+
+    const parsed = parseTransferOwnershipBody(request.body);
+    if (!parsed.ok) return errorResponse(parsed.error);
+
+    const result = await transferOwnership(
+      { conversations: deps.conversations, memberships: deps.memberships },
+      { conversationId: conversationId.value, callerId: caller.userId, newOwnerId: parsed.value.userId },
+    );
+    return respondFrom(result, noContentResponse);
+  });
+}

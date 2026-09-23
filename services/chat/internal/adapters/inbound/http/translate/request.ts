@@ -1,0 +1,62 @@
+import { parseWith } from '@ott/platform/http';
+import type { AppError, Result } from '@ott/kernel';
+import { z } from 'zod';
+
+/**
+ * Shape only — is this the JSON the route expects at all. How long a group
+ * name may be, or whether a message kind is valid, is a business rule and
+ * lives in `domain/`, where T0 put it and where it can be tested without
+ * building a request.
+ */
+const createConversationBodySchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('direct'), userId: z.string().min(1) }),
+  z.object({
+    kind: z.literal('group'),
+    name: z.string(),
+    memberIds: z.array(z.string().min(1)),
+  }),
+]);
+
+const renameGroupBodySchema = z.object({ name: z.string() });
+
+const addMemberBodySchema = z.object({ userId: z.string().min(1) });
+
+const transferOwnershipBodySchema = z.object({ userId: z.string().min(1) });
+
+const messageKindSchema = z.enum(['text', 'image', 'video', 'document']);
+
+const sendMessageBodySchema = z.object({
+  kind: messageKindSchema,
+  body: z.string(),
+  clientMsgId: z.string().min(1),
+});
+
+const DEFAULT_HISTORY_LIMIT = 50;
+const MAX_HISTORY_LIMIT = 100;
+
+const historyQuerySchema = z.object({
+  before: z.coerce.number().int().positive().optional(),
+  limit: z.coerce.number().int().min(1).max(MAX_HISTORY_LIMIT).default(DEFAULT_HISTORY_LIMIT),
+});
+
+export type CreateConversationBody = z.infer<typeof createConversationBodySchema>;
+export type SendMessageBody = z.infer<typeof sendMessageBodySchema>;
+export type HistoryQuery = z.infer<typeof historyQuerySchema>;
+
+export const parseCreateConversationBody = (body: unknown): Result<CreateConversationBody, AppError> =>
+  parseWith(createConversationBodySchema, body);
+
+export const parseRenameGroupBody = (body: unknown): Result<{ name: string }, AppError> =>
+  parseWith(renameGroupBodySchema, body);
+
+export const parseAddMemberBody = (body: unknown): Result<{ userId: string }, AppError> =>
+  parseWith(addMemberBodySchema, body);
+
+export const parseTransferOwnershipBody = (body: unknown): Result<{ userId: string }, AppError> =>
+  parseWith(transferOwnershipBodySchema, body);
+
+export const parseSendMessageBody = (body: unknown): Result<SendMessageBody, AppError> =>
+  parseWith(sendMessageBodySchema, body);
+
+export const parseHistoryQuery = (query: unknown): Result<HistoryQuery, AppError> =>
+  parseWith(historyQuerySchema, query);
