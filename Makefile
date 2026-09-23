@@ -34,7 +34,10 @@ dev-down: ## stop the local stack
 	supabase stop
 
 .PHONY: dev
-dev: dev-up ## start the local stack, then the app
+env-local: ## write .env and clients/web/.env.local from the running stack (never overwrites)
+	./scripts/write-local-env.sh
+
+dev: dev-up env-local ## start the local stack, then the app
 	# --include-workspace-root, or the API never starts: `pnpm -r` skips the root
 	# package, and the dev-server's script lives there.
 	pnpm -r --parallel --include-workspace-root dev

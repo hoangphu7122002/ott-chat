@@ -153,6 +153,64 @@ Step's postcondition holds (here: does a PR exist for this head). `blocked` is t
 asked for, from the other direction: there, a Task had no way to stop and be right; here, one
 stopped correctly and had no way to say so.
 
+### F-7 — A clone cannot run the project, and nothing says so
+
+**Evidence:** `workdir.prepare()` does three things — `git clone`, write the run manifest above
+the clone, inject Servant's skills. Nothing else reaches the working directory.
+
+So a Task's clone has no `.env` and no `clients/web/.env.local`. Both are gitignored, correctly:
+they are per-machine. But that means **every clone is missing them**, and the failure is not
+self-describing — the API throws on five variables at once, and the web app renders a blank page
+with the reason only in a browser console the Task cannot open.
+
+T0 survived by luck. `platform/src/postgres/client.ts` falls back to a default local URL, so its
+integration tests passed. Had the ticket been T4, T5 or T6 — the web and end-to-end ones — it
+would have failed at the last step for a reason that looks like broken code.
+
+**The Project already has an `.env`** at `~/.servant/<project>/.env`. It is 0 bytes, and reading
+the source, it exists for `REPO_PAT_*` only; nothing copies it into a clone or exports it into the
+Task's shell. So the mechanism is half-built rather than absent, which is worse — it looks like it
+is handled.
+
+**What would fix it in Servant, in order of cost:**
+
+1. **Export the Project's `.env` into the Task's environment.** The file exists and is `0600`; the
+   step missing is one `env` merge at launch. This alone covers most repos.
+2. **A declared bootstrap command**, run after clone and before the first build Step, failing the
+   Task if it fails — the same hole as F-3, and one fix closes both.
+3. **Check at launch that the repo's declared gate can run**, rather than discovering it cannot at
+   the end.
+
+**Fixed here** by removing the need: `make env-local` writes both files from `supabase status`,
+never overwriting an existing one. Every value is a question asked of the running stack rather
+than a secret written down. `make dev` now depends on it, so a fresh clone is one command from
+working.
+
+### F-8 — File scopes are disjoint; local resources are not
+
+**Evidence:** T0's clone reached Docker and ran `supabase db reset` against the same local
+database the human's checkout uses. That is what made its integration tests meaningful — and it is
+a shared singleton.
+
+Five Tasks are about to run in parallel. `make ci-full` resets the database from zero. Five
+concurrent resets of one database is not a file conflict, which is the only kind of conflict the
+file-scope rule prevents.
+
+**Mechanism:** Servant isolates *the repository* per Task — a clone each, a branch each. It does
+not isolate anything the repository *talks to*. For a project whose gate needs a database, a
+message broker or a fixed port, parallelism is limited by a resource nothing is tracking.
+
+**What would fix it in Servant:**
+
+1. **A declared exclusive resource per ticket**, so Tasks claiming the same one are serialised
+   rather than raced. Cheap, and it makes the constraint visible instead of folkloric.
+2. Longer term: a per-Task compose project name, so each gets its own stack. Correct, and
+   expensive on a laptop — five Supabase stacks is not a thing a laptop does.
+
+**Worked around here** by ticket: only T2 and T5 run `make ci-full`; the other three run `make ci`,
+which uses the database without resetting it. The workaround is worth noting precisely because it
+had to be written into every ticket by hand — that is the cost of the missing feature.
+
 ---
 
 ## Wave 4 — release #3, seven tickets

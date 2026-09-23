@@ -29,12 +29,19 @@ error that does not say "wrong Node version".
 nvm use                # reads .nvmrc → 22
 make install           # dependencies + wires the git hooks
 make dev-up            # Supabase + LocalStack in Docker
+make env-local         # writes .env and clients/web/.env.local from the running stack
 make ci-full           # the whole pipeline; must be green before you write a line
 ```
 
 `make ci-full` takes about a minute and resets the local database from zero. If it is red on a
 fresh clone, stop and fix that first — you cannot tell your breakage from pre-existing breakage
 otherwise.
+
+`make env-local` is required in every clone too, and for the same reason it is easy to miss:
+`.env` and `clients/web/.env.local` are gitignored — correctly, they are per-machine — so a clone
+never has them. Without them the API throws on five variables at once and the web app renders a
+blank page with the reason only in a browser console. Every value it writes comes from
+`supabase status`; nothing is a secret, and an existing file is left alone.
 
 `make install` is required **in every clone**, including a Servant Task's clone. It sets
 `core.hooksPath`, which is git *configuration* and does not survive a clone. Skip it and the
