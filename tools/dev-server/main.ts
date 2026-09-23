@@ -2,9 +2,19 @@ import express from 'express';
 import type { Express, NextFunction, Request, Response } from 'express';
 import { systemClock } from '@ott/kernel';
 import { verifyAccessToken } from '@ott/platform';
-import { handleRequest, type HttpApp, type HttpResponse, type RawRequest } from '@ott/platform/http';
+import {
+  handleRequest,
+  matchRoute,
+  stripBasePath,
+  type HttpApp,
+  type HttpMethod,
+  type HttpResponse,
+  type RawRequest,
+} from '@ott/platform/http';
 import { identityApp } from '@identity/adapters/inbound/http/routes.js';
 import type { IdentityDeps } from '@identity/adapters/inbound/http/types.js';
+import { chatApp } from '@chat/adapters/inbound/http/routes.js';
+import type { ChatDeps } from '@chat/adapters/inbound/http/types.js';
 
 /**
  * The whole system on the host, no AWS (ADR-004): every service's `HttpApp` is
@@ -22,15 +32,24 @@ const PORT = 3000;
  * A service mounted on the dev server. `Deps` is closed over by `serve` rather
  * than carried as a type parameter, so mounts of different services live in one
  * list without a cast — the compiler still checks each `serviceMount` call.
+ *
+ * `owns` decides dispatch, not `basePath` alone: AGENTS rule 13 puts every
+ * service on the same `/v1/` (here `/api/v1`), so two mounts can share a
+ * `basePath` and differ only in their own route tables — API Gateway tells them
+ * apart in production because each route is its own Lambda; this process has to
+ * ask each app whether the path is actually one of its routes.
  */
 interface ServiceMount {
-  readonly basePath: string;
+  readonly owns: (method: HttpMethod, path: string) => boolean;
   readonly serve: (raw: RawRequest) => Promise<HttpResponse>;
 }
 
 function serviceMount<Deps>(app: HttpApp<Deps>, deps: Deps): ServiceMount {
   return {
-    basePath: app.basePath,
+    owns: (method, path) => {
+      const stripped = stripBasePath(app, path);
+      return stripped !== undefined && matchRoute(app.routes, method, stripped) !== undefined;
+    },
     serve: (raw) =>
       handleRequest(app, deps, raw, (cause) => console.error('[dev-server] unhandled error', cause)),
   };
@@ -60,7 +79,8 @@ function sendResponse(res: Response, response: HttpResponse): void {
 function mount(app: Express, mounts: readonly ServiceMount[]): void {
   app.use((req: Request, res: Response, next: NextFunction) => {
     const path = req.path;
-    const owner = mounts.find((m) => path.startsWith(m.basePath));
+    const method = req.method.toLowerCase() as HttpMethod;
+    const owner = mounts.find((m) => m.owns(method, path));
     if (owner === undefined) {
       next();
       return;
@@ -107,14 +127,41 @@ async function loadIdentityDeps(): Promise<IdentityDeps | undefined> {
   }
 }
 
+/** The chat repositories, wired to the pool they are built to receive — same shape as identity's. */
+async function loadChatDeps(): Promise<ChatDeps | undefined> {
+  try {
+    const [
+      { createConversationRepository },
+      { createMembershipRepository },
+      { createMessageRepository },
+      { db },
+    ] = await Promise.all([
+      import('@chat/adapters/outbound/store/conversation-repository.js'),
+      import('@chat/adapters/outbound/store/membership-repository.js'),
+      import('@chat/adapters/outbound/store/message-repository.js'),
+      import('@ott/platform/postgres'),
+    ]);
+    return {
+      conversations: createConversationRepository(db),
+      memberships: createMembershipRepository(db),
+      messages: createMessageRepository(db),
+      clock: systemClock,
+      verifyAccessToken,
+    };
+  } catch (cause) {
+    console.warn('[dev-server] could not load chat repositories — its routes are not mounted.', cause);
+    return undefined;
+  }
+}
+
 async function buildMounts(): Promise<readonly ServiceMount[]> {
   const mounts: ServiceMount[] = [];
 
   const identityDeps = await loadIdentityDeps();
   if (identityDeps !== undefined) mounts.push(serviceMount(identityApp, identityDeps));
 
-  // A second service is exactly one more line:
-  //   mounts.push(serviceMount(chatApp, await loadChatDeps()));
+  const chatDeps = await loadChatDeps();
+  if (chatDeps !== undefined) mounts.push(serviceMount(chatApp, chatDeps));
 
   return mounts;
 }
