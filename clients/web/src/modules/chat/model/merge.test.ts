@@ -1,0 +1,111 @@
+// Run just this file (no jsdom / testing-library are installed for @ott/web, and
+// clients/web/package.json + clients/web/vitest.config.ts are outside this
+// ticket's file scope): `pnpm exec vitest run clients/web/src/modules/chat/model`
+// from the repo root — no `--config` needed, `model/` has no aliases to resolve.
+import { describe, expect, it } from 'vitest';
+import { merge } from './merge';
+import type { PendingMessage, SentMessage } from './types';
+
+function sent(overrides: Partial<SentMessage> = {}): SentMessage {
+  return {
+    status: 'sent',
+    id: 'm1',
+    conversationId: 'c1',
+    senderId: 'u1',
+    kind: 'text',
+    body: 'hi',
+    clientMsgId: 'client-1',
+    seq: 1,
+    createdAt: '2026-09-23T00:00:00.000Z',
+    ...overrides,
+  };
+}
+
+function pending(overrides: Partial<PendingMessage> = {}): PendingMessage {
+  return {
+    status: 'pending',
+    clientMsgId: 'client-1',
+    conversationId: 'c1',
+    senderId: 'u1',
+    kind: 'text',
+    body: 'hi',
+    createdAt: '2026-09-23T00:00:00.000Z',
+    ...overrides,
+  };
+}
+
+describe('merge', () => {
+  it('adds a new message to an empty list', () => {
+    const result = merge([], [sent()]);
+
+    expect(result).toEqual([sent()]);
+  });
+
+  describe('order (FR-3.3): server-assigned seq, never arrival order', () => {
+    it('sorts sent messages by seq, not by the order they arrived in', () => {
+      const first = sent({ id: 'm1', clientMsgId: 'c1', seq: 5 });
+      const second = sent({ id: 'm2', clientMsgId: 'c2', seq: 2 });
+
+      // `first` (seq 5) arrives before `second` (seq 2) — e.g. someone else's
+      // message, sent earlier, reaches this client late.
+      const result = merge([], [first, second]);
+
+      expect(result.map((m) => m.status === 'sent' && m.seq)).toEqual([2, 5]);
+    });
+
+    it('sorts a pending message after every sent one — it has no seq yet', () => {
+      const optimistic = pending({ clientMsgId: 'c-mine' });
+      const olderFromSomeoneElse = sent({ id: 'm1', clientMsgId: 'c1', seq: 1 });
+
+      const result = merge([optimistic], [olderFromSomeoneElse]);
+
+      expect(result).toEqual([olderFromSomeoneElse, optimistic]);
+    });
+  });
+
+  describe('resend (FR-3.8): the server returns the existing message, the client must not show it twice', () => {
+    it('replaces the pending copy with the sent one that shares its clientMsgId', () => {
+      const optimistic = pending({ clientMsgId: 'client-1' });
+      const acked = sent({ id: 'm1', clientMsgId: 'client-1', seq: 3 });
+
+      const result = merge([optimistic], [acked]);
+
+      expect(result).toEqual([acked]);
+    });
+
+    it('stays a single copy if the same message is merged in again — e.g. a second resend after the first ack', () => {
+      const acked = sent({ id: 'm1', clientMsgId: 'client-1', seq: 3 });
+      const alreadySent = merge([], [acked]);
+
+      // The dropped connection never knew the first send worked, so the
+      // composer retries with the same clientMsgId. The server's reply is the
+      // same row it already returned once.
+      const result = merge(alreadySent, [acked]);
+
+      expect(result).toEqual([acked]);
+    });
+  });
+
+  describe('duplicate transport: the same message reaching the client twice', () => {
+    it('collapses to one copy when the same sent message is merged in twice — not by clientMsgId, by id', () => {
+      // Two already-sent messages, no pending copy involved at all: a history
+      // page fetched twice (e.g. once now, once again from release #4's socket
+      // sync) can hand the same row to `merge` a second time.
+      const message = sent({ id: 'm1', clientMsgId: 'client-1', seq: 3 });
+      const afterFirstArrival = merge([], [message]);
+
+      const result = merge(afterFirstArrival, [message]);
+
+      expect(result).toEqual([message]);
+    });
+
+    it('keeps two different messages apart even when they share a conversation and seq is not yet what disambiguates them', () => {
+      const first = sent({ id: 'm1', clientMsgId: 'client-1', seq: 1 });
+      const second = sent({ id: 'm2', clientMsgId: 'client-2', seq: 2 });
+
+      const result = merge([first], [second]);
+
+      expect(result).toEqual([first, second]);
+    });
+  });
+});
