@@ -16,7 +16,9 @@ document nobody follows.
 | Write anything in `clients/web` | `frontend` |
 | Change AWS infrastructure | `infrastructure` |
 | Ship to dev or prod | `deploying` |
-| Write or run tests | `testing` |
+| Decide where a test belongs | `testing` |
+| Test a service | `testing-backend` |
+| Test the web client | `testing-frontend` |
 | Work alongside other people or agents | `parallel-work` |
 | Understand why something broke strangely | `troubleshooting` |
 | Plan or run agent-driven work | `servant` |

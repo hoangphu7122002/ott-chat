@@ -118,6 +118,64 @@ infrastructure is a human action with an admin identity:
 That is D-70 expressed as permissions rather than as a convention — a convention
 is a thing people follow until a Friday.
 
+## Adding a kind of resource this project has never used
+
+Release #4 needs DynamoDB and an API Gateway WebSocket. #5 needs SNS and SQS. #6
+needs S3 for media. Each is the first of its kind here, and the first of a kind
+is where a shared account gets damaged.
+
+Work in this order. It is short, and each step exists because skipping it has a
+specific cost.
+
+**1. Check it against rule 1 before anything else.**
+
+> No NAT Gateway, no ALB, no VPC, no VPC endpoint.
+
+If the resource you are about to add *needs* a VPC to be reachable, stop: that is
+an architecture change, not an infrastructure change, and it costs $43/month
+before it does anything. Every service this design uses is reachable over the
+public internet with IAM and a token.
+
+**2. Find out what it costs, and write the number down.** This account is past
+its 12-month free tier, and two of the allowances that ran out — S3 and API
+Gateway — are ones this project uses. "Free tier" is not a thing to assume from
+memory; check the page and put the figure in the decision.
+
+**3. Decide whether it is a module.** A new `modules/<thing>/` is worth it when a
+second environment or a second service will declare one. A single DynamoDB table
+that only chat uses starts in `live/dev/` and moves to `modules/` when something
+else wants one. Premature modules are harder to remove than late ones.
+
+**4. Name it through `config/`.** No literal account id, region or project name
+in `live/`. The prefix is `ott-` (rule 18) and it comes from
+`module.config_general.resource_prefix` — a shared account is exactly where an
+unprefixed name collides with something that is not yours.
+
+**5. Tag it.** `provider "aws"`'s `default_tags` already applies
+`local.common_tags` to everything this root creates, so the bill stays readable.
+Do not hand-tag; if something is untagged, the provider block is the bug.
+
+**6. Give the service only what it needs.** `modules/service` builds one IAM role
+per function (D-43, layer 6). A new permission goes on the function that uses it,
+scoped to the resource it uses — never `Resource: "*"`, never shared across
+functions because it was convenient.
+
+**7. Plan, read the plan, then apply by hand.** CI cannot apply. Read the whole
+plan, not the summary line: `1 to add, 0 to change, 0 to destroy` and
+`1 to add, 0 to change, **3 to destroy**` both start with the same three words.
+
+**8. Record it.** A new system decision is a `D-nn` row in
+[`docs/decisions.md`](../../../docs/decisions.md) with the reason. A new
+construction decision extends the right ADR. Never only in the `.tf` file —
+someone reading the resource in six weeks needs to know what was rejected, not
+just what was chosen.
+
+**9. Prove it does what you think.** An SQS consumer must be idempotent and must
+return `batchItemFailures`, with `(event_id, handler)` as the key — never
+`event_id` alone, because three consumers see the same event (rule 9). A
+DynamoDB table used for WebSocket connections must survive a stale entry, because
+a client that vanished never told anyone. Neither of those is visible in a plan.
+
 ## Verifying a change
 
 The only answer that counts is `terraform plan`. A refactor that claims to change
