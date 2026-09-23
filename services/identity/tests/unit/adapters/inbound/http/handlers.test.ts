@@ -8,7 +8,8 @@ import {
   patchMe,
   postContacts,
 } from '@identity/adapters/inbound/http/handlers.js';
-import type { HttpDeps, HttpRequest, VerifyAccessToken } from '@identity/adapters/inbound/http/types.js';
+import type { HttpRequest, VerifyAccessToken } from '@ott/platform/http';
+import type { IdentityDeps } from '@identity/adapters/inbound/http/types.js';
 import { createDisplayName } from '@identity/domain/display-name.js';
 import { createEmail } from '@identity/domain/email.js';
 import type { Profile } from '@identity/domain/profile.js';
@@ -44,7 +45,7 @@ const verifyAsAlice: VerifyAccessToken = async (token) =>
     ? ok({ userId: 'user-1', email: 'alice@example.com' })
     : err(appError(ErrorCode.Unauthorised, 'unknown token'));
 
-function makeDeps(overrides: Partial<HttpDeps> = {}): HttpDeps {
+function makeDeps(overrides: Partial<IdentityDeps> = {}): IdentityDeps {
   return {
     profiles: new FakeProfileRepository([alice, bob]),
     contacts: new FakeContactRepository(),

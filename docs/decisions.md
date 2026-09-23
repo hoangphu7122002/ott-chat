@@ -28,7 +28,7 @@ All 52 decisions, grouped (ids are non-contiguous — some were merged or withdr
 | # | Decision | Reason |
 |---|---|---|
 | D-05 | **PostgreSQL**, not MySQL | Real `SCHEMA` per service inside one database; native UTF-8 (the `utf8mb4` trap disappears entirely); real `TIMESTAMPTZ`; partial indexes for `deleted_at`. |
-| D-06 | **One database, many schemas, foreign keys ALLOWED** | Reverses v1.0. Named pattern: **Shared Database**. Rule: *a service writes only its own schema, but may read and join across.* |
+| ~~D-06~~ | ~~One database, many schemas, foreign keys ALLOWED~~ — **REVERSED, see D-104** | Reverses v1.0. Named pattern: **Shared Database**. Rule: *a service writes only its own schema, but may read and join across.* |
 | D-36 | **Supabase** replaces RDS + Cognito — **database and auth only** | `auth.users` lives in the same Postgres, so a profile row is created by a trigger in the same transaction. No dual source of truth (which was the decisive flaw of Cognito). Supavisor removes the `max_connections` trap for free. |
 | D-37 | **Hard rule: the client never talks to Supabase directly**, except the login call | If React queries Postgres through RLS, there is no service layer left and no architecture to report. |
 | D-38 | Schema lives in **SQL migration files in git**, never edited on the dashboard | Preserves the IaC story for the part Terraform cannot reach. |
@@ -36,7 +36,7 @@ All 52 decisions, grouped (ids are non-contiguous — some were merged or withdr
 | D-40 | `pool max: 1` **removed** as a hard rule | Supavisor pools on Supabase's side. |
 | D-41 | **`read-model` consumer deleted** | It existed only because v1.0 forbade cross-service writes. With one database, `chat` updates the conversation summary in the same transaction: always correct, one service and one queue fewer. |
 | D-46 | **CQRS lives in `analytics`, not in a read-model** | Analytics is genuine CQRS: the read side has a *different shape* (aggregates), eventual consistency is *correct* there, and the live query would be genuinely expensive. Plus **materialized view + daily rollup**. |
-| D-47 | `analytics.*` is the **only schema with no foreign keys** to other schemas | It stores snapshots. Deleting a user must not erase last month's figures. |
+| ~~D-47~~ | ~~`analytics.*` is the **only schema with no foreign keys**~~ — **absorbed by D-104: no schema has any** | It stores snapshots. Deleting a user must not erase last month's figures. |
 
 ### 4.3 Realtime and messaging
 
@@ -299,13 +299,14 @@ rather than guessing.
   was free. Removing an account through the dashboard no longer works, which will surprise
   someone at least once
 
-Verified locally: `delete from auth.users` is refused by `profiles_id_fkey`; after the sweep,
+Verified locally (the `profiles_id_fkey` half of this no longer holds — see D-104, which removed
+every foreign key; the sweep is now the only thing keeping the two in step): after the sweep,
 Chi has zero active memberships and receives nothing, while `ok em` remains in the group history
 with the sender flagged as deleted.
 
 ---
 
-## 7. D-102 — no cross-schema foreign keys; each service keeps its own key projection
+## 7. ~~D-102~~ — no cross-schema foreign keys; each service keeps its own key projection — **the projection is DROPPED, see D-103**
 
 *(2026-09-21 — amends D-06)*
 
@@ -362,3 +363,202 @@ sender is unknown to chat is refused by `messages_sender_id_fkey`; and joining
 ### What was rejected
 **Denormalising the display name into `chat`.** FR-1.3 requires a renamed user to appear renamed
 in every conversation, and a snapshot breaks exactly that. Store the id; join when reading.
+
+---
+
+## 8. ~~D-103~~ — no key projection either; a foreign user id is a plain uuid — **generalised by D-104**
+
+*(2026-09-22 — amends D-102, which amended D-06)*
+
+### Context
+D-102 kept its principle — no foreign key crosses a schema boundary — by giving each service a
+local projection of the key space it references, `chat.user_refs`. Nine foreign keys inside
+`chat`, none of them naming another schema.
+
+The projection was never exercised. The chat service is not built, so the only thing that ever
+wrote to `user_refs` was the seed. What the design review found, before any code depended on it,
+was that the mechanism charges a **permanent** price for a **temporary** guarantee:
+
+1. Every path that first mentions a user must upsert the ref row before it can write anything
+   else. Not once — in every service, in every such path, forever.
+2. That ordering requirement is invisible in the type system. It is discovered when an insert
+   fails, at runtime, usually in the path that was written last.
+3. What it buys is refusal of a user id `chat` has not been told about. But **nothing here is ever
+   hard-deleted** (NFR-10, D-101): a referenced row does not vanish, so the failure mode the
+   projection guards against is a bug in the service that wrote the id, not a race the database
+   can catch.
+
+D-102 already said the guarantee was *"weaker than a real foreign key"*. Weighed against a tax on
+every future feature, weaker-than-real was not worth it.
+
+### Decision
+Drop `chat.user_refs`. A user id inside `chat` is a plain `uuid` column with a comment naming
+what it refers to.
+
+| | Foreign key? |
+|---|---|
+| **Within a schema** — `chat.messages` → `chat.conversations`, `chat.reactions` → `chat.messages` | ✅ **yes**, unchanged. One service's own data; the database is the right place to enforce it |
+| **Across services** — a user id inside `chat` | ❌ **no**, and no projection table either. Application logic and soft deletes |
+
+D-102's principle survives intact: **no foreign key names another schema.** Only its mechanism is
+gone.
+
+### What this guarantees, precisely
+Nothing, at the database level, about a user id in `chat`. The application is responsible for it
+being real, and soft deletes are what keep it resolvable afterwards.
+
+Say this in the report in those words. It is the honest version of a **Shared Database** with
+service-owned schemas, and the interesting trade-off is that we chose *portability of the schema*
+over *integrity enforced by the engine* — with the deletion design (D-101) as the reason we could
+afford to.
+
+### Consequences
+- **Positive:** no ordering dependency between services. A path that writes a message does not
+  first have to teach `chat` who the sender is
+- **Positive:** one fewer table, one fewer trigger-shaped rule to explain, and the seed loses a
+  step that existed only to satisfy it
+- **Positive:** the `chat` schema is still portable — it was already, and now there is less of it
+- **Negative:** a bad user id is accepted by the database and found later, by a join returning no
+  display name. Integration tests at the service boundary are now the only place this is caught
+- **Negative:** the ERD's cross-schema lines are logical, with nothing in the database to back
+  them. §9's dashed lines are now dashed everywhere
+
+Applied by rewriting `supabase/migrations/20260921160013_chat_conversations_and_messages.sql`
+rather than by a forward migration: these migrations have only ever run against a local database,
+and nothing reads the tables yet. Verified by `supabase db reset` from zero.
+
+---
+
+## 9. D-104 — no foreign keys anywhere; soft deletes are the integrity model
+
+*(2026-09-22 — reverses D-06, generalises D-101/D-102/D-103, absorbs D-47)*
+
+### Context
+Four decisions had been narrowing the same thing, one boundary at a time:
+
+| | |
+|---|---|
+| D-47 | `analytics.*` holds no foreign keys — a rollup must outlive what it counted |
+| D-101 | no `ON DELETE CASCADE` — deletion is an auditable business process, not a database effect |
+| D-102 | no foreign key crosses a schema — a cross-schema key is what couples two services |
+| D-103 | no key projection either — it taxed every write to catch what soft deletes prevent |
+
+What survived was nine `ON DELETE RESTRICT` keys inside single schemas. Restrict is the setting
+that does nothing while nothing is deleted — and **nothing here is ever deleted**: every table has
+`deleted_at`, every query filters it (NFR-10). The remaining keys were not an integrity model.
+They were the part of one that had not been removed yet.
+
+### Decision
+No foreign keys. Every id column names what it refers to in a comment, and nothing else.
+
+```sql
+conversation_id uuid not null,   -- chat.conversations.id; no FK (D-104)
+sender_id       uuid not null,   -- identity.profiles.id;  no FK (D-104)
+```
+
+Integrity is **the code that writes the row**, and what keeps a reference resolvable is that
+nothing is hard-deleted.
+
+### What this costs, precisely
+A row referring to something that does not exist is accepted by the database, and surfaces as a
+join returning nothing — at read time, far from the write that caused it.
+
+That is the trade, and the report should state it in those words rather than claim integrity the
+schema does not have. The compensating controls are real but they are controls, not guarantees:
+
+- nothing is hard-deleted, so a reference cannot be broken *after* it was valid — only written
+  wrong in the first place
+- ids are generated by the writing service in the same transaction as the row that uses them
+- integration tests at the service boundary are now the place a bad reference is caught, and are
+  load-bearing in a way they were not before
+
+### Consequences
+- **Positive:** every schema is portable. Lifting `chat` onto its own database drops no
+  constraint, and needs no plan for what to do about the ones it would drop
+- **Positive:** one integrity model instead of four rules about when a key is allowed. "Does this
+  need a foreign key" stops being a question anyone has to answer
+- **Positive:** no insert ordering imposed by the database, in any service
+- **Negative:** a class of bug moves from "refused at write" to "empty join at read". This is the
+  cost, and it is not small
+- **Negative:** the ERD's relationship lines are all logical now. Every one of them is a claim the
+  code makes, not one the engine enforces
+- **Negative:** `delete from auth.users` is no longer refused by the database. The application is
+  what keeps `identity.profiles` in step with it
+
+Applied by rewriting the original migrations — allowed here and nowhere else, because they have
+only ever run against a local database and no service reads the chat tables yet. Verified from
+zero with `supabase db reset`, then by asking the database directly: `pg_constraint` has no row
+with `contype = 'f'` in `identity`, `chat`, `analytics` or `public`.
+
+---
+
+## 10. D-105 — the database stores; the code enforces. No CHECK constraints
+
+*(2026-09-22 — completes D-104)*
+
+### Context
+D-104 removed every foreign key on the grounds that integrity is the code that writes the row.
+Eleven `CHECK` constraints were left behind, of two kinds:
+
+| | Example | Problem |
+|---|---|---|
+| **Value lists** | `reaction in ('like','heart','haha','wow','sad','angry')` · `kind in ('direct','group')` · `role` · `status` | A vocabulary that grows. Adding one reaction is a migration — for a rule the domain already has to know |
+| **Cross-column invariants** | `check (kind <> 'group' or name is not null)` · `contacts_not_self` | Business rules, in the database. `contacts_not_self` was already implemented in `addContact` — two definitions of one rule, free to drift |
+
+And they had become incoherent: every cross-column check switches on `kind`, whose list the
+database no longer knew once the value lists were questioned.
+
+### Decision
+No `CHECK` constraints. A value list and a cross-column invariant are both business rules, and
+business rules live in `internal/domain/`, where they can be tested without a database.
+
+**The line is rule versus mechanism**, and it is not "constraints are bad":
+
+| | Kept | Why |
+|---|---|---|
+| **PRIMARY KEY** | ✅ | Identity of a row. `(message_id, user_id)` on `reactions` is *how* "one reaction per person" works — tapping again is an upsert, not a second row |
+| **UNIQUE** | ✅ | Mechanisms the code depends on: `(conversation_id, client_msg_id)` is what makes a resend safe (D-08), `seq` is the order clients sort by, `direct_key` is what makes opening a direct conversation idempotent |
+| **NOT NULL / defaults** | ✅ | Shape of a row, not a rule about its meaning |
+| **CHECK** | ❌ | A rule about what the values *mean*. That is the domain's |
+| **FOREIGN KEY** | ❌ | D-104 |
+
+A constraint stays when removing it would break how something works. It goes when it only
+restates something the code must already know.
+
+### Consequences
+- **Positive:** a new reaction, media kind or member role is a domain change and a deploy, not a
+  migration. This is the one most likely to happen, and it was the trigger for this decision
+- **Positive:** one definition of each rule. `contacts_not_self` lives in `addContact` and nowhere
+  else
+- **Positive:** the rules are unit-testable without Docker — which is where the fast tests are
+- **Negative:** a bad value reaches storage. `kind = 'grup'` is accepted, and shows up as a
+  conversation that renders as neither
+- **Negative:** a hand-written `INSERT` — a seed, a fix applied by hand, a support script — has
+  nothing checking it. Everything that writes must go through the service, and that is now a
+  convention rather than something the database enforces
+
+### Where the vocabularies live
+When each service is built, its value lists go in `internal/domain/` as the type *and* the
+parser — the pattern `createDisplayName` already uses: a branded type that cannot be constructed
+from an invalid string.
+
+```
+chat:     conversation kind · member role · message kind · reaction code
+identity: account-deletion status
+```
+
+Verified: `pg_constraint` in `identity`, `chat` and `analytics` now holds only `p` (11 primary
+keys) and `u` (3 uniques) — no `c`, no `f`.
+
+---
+
+## 11. D-106 … D-109 — frontend, in four lines
+
+*(2026-09-22 — written up as [ADR-007](ADR/ADR-007-frontend-architecture.md))*
+
+| | | |
+|---|---|---|
+| **D-106** | **Thin view everywhere, plus a pure `model/` in `chat` only** | The requirements already mandate optimistic send, so the client owns a list the server has not acknowledged. Reconciling it — resend dedupe by `client_msg_id` (FR-3.8), ordering by `seq` (FR-3.3), the same message arriving over two transports — is logic that exists nowhere in the backend. Pure functions with unit tests, not behaviour found by throttling the network by hand. Profile and contacts have no such rules and get none of the machinery |
+| **D-107** | **TanStack Query for what we ask for · Zustand for what is pushed · Context for the session** | Query's model is request → cache → invalidate, which is a contact list exactly. A conversation is a stream: no query key describes it, and `setQueryData` per socket frame is Zustand with extra steps. Auth is Context because one Supabase subscription must be created once and torn down once, which a provider makes structural |
+| **D-108** | **Mock and real service implementations behind a feature flag** | Scheduling, concretely: without it a web ticket queues behind the backend ticket it calls; with it both run in the same Servant wave. Kept honest by one rule — both implementations satisfy a `T` built from the owning service's `contract/api`, so a server-side shape change fails the mock at compile time rather than at integration |
+| **D-109** | **axios, and React Context — chosen over `fetch` and a Zustand-only store** | Both were my recommendation the other way (one dependency fewer; three state tools is a lot for one app). Overruled for consistency with `service-poc`, which the team reads alongside this repo, and because Context is what a subscription lifecycle is for. Recorded because a decision taken against the analysis is exactly the one a reader will otherwise assume was an oversight |

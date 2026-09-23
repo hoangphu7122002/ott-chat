@@ -1,0 +1,107 @@
+# Reference — the data model, at a glance
+
+**Derived from `supabase/migrations/`, which is the source of truth.** This file exists so that
+"which service owns this table, and what may reference it" can be answered without reading six
+migration files. When they disagree, the migrations win — and this file needs updating.
+
+The *rules* for changing the database are in [`../sop/adding-a-migration.md`](../sop/adding-a-migration.md).
+This is the map, not the procedure.
+
+---
+
+## Who owns what
+
+One database, one schema per service. **A service writes only its own schema**, and may read
+across (AGENTS rule 6).
+
+| Schema | Owner | Holds |
+| --- | --- | --- |
+| `identity` | identity service | who a user is, who they know, and the record of their deletion |
+| `chat` | chat service | conversations, membership, messages, reactions |
+| `analytics` | analytics worker | daily rollups; snapshots, referencing nothing |
+| `public` | shared | `processed_events` only — the SQS idempotency ledger |
+| `auth` | Supabase GoTrue | not ours. Do not write to it. |
+
+`public` holds exactly one table on purpose: Supabase exposes `public` through PostgREST, so
+anything there is reachable from the internet (AGENTS rule 15).
+
+## Tables
+
+### `identity`
+
+| Table | Key | Notes |
+| --- | --- | --- |
+| `profiles` | `id` → `auth.users(id)` | created by the `handle_new_user` trigger on sign-up. Unique on `lower(email)` and `lower(display_name)`, among live rows only. |
+| `contacts` | `(owner_id, contact_id)` | "cannot add yourself" is in `addContact`, not in the schema (D-105). Adding twice is idempotent — a soft-deleted edge is revived, not re-inserted. |
+| `account_deletions` | | the record that the application-level cascade ran (NFR-10). |
+
+### `chat`
+
+| Table | Key | Notes |
+| --- | --- | --- |
+| `conversations` | `id` (UUID v7) | `kind` is `'direct'` or `'group'` — enforced in the domain, not by the schema. `direct_key` is unique, so a direct conversation cannot be opened twice. Carries a denormalised last-message summary, maintained by a trigger. |
+| `conversation_members` | `(conversation_id, user_id)` | `joined_at_seq` is why a new member cannot read history. `last_read_seq` / `last_delivered_seq` drive unread counts. |
+| `messages` | `id` (UUID v7) | **`seq` is `generated always as identity`** — the server assigns order; the client sorts by it, never by timestamp or arrival (AGENTS rule 11). `(conversation_id, client_msg_id)` unique makes a resend idempotent. |
+| `reactions` | `(message_id, user_id)` | the key *is* the rule: one per person per message, so tapping again is an update. `reaction` holds a **code** (`'heart'`), never the character — an emoji is a rendering choice and cannot be counted by type (FR-6.5). The list of codes is open, and lives in the domain. |
+
+### `analytics`
+
+`daily_user_activity`, `daily_active_users`, `daily_conversation_activity`, `daily_reactions` —
+keyed by `(day, …)`. No keys, like everything else (D-104) — but here it was always
+deliberate: a rollup is a snapshot of what was true that day, and must survive the deletion of
+what it counted.
+
+---
+
+## The two things that surprise people
+
+### The database stores; the code enforces
+
+`pg_constraint` in our schemas holds **only primary keys and uniques**. No `CHECK`, no
+`FOREIGN KEY` (D-104, D-105). The line is *rule versus mechanism*: a constraint stays when
+removing it would break how something works, and goes when it only restates what the code must
+already know.
+
+So `(conversation_id, client_msg_id)` unique stays — it is what makes a resend safe. But
+`check (kind in ('direct','group'))` is gone: that list is a vocabulary, it grows, and it belongs
+in `internal/domain/` where it can be tested without a database.
+
+The cost: `kind = 'grup'` is accepted by the database. Anything that writes must go through the
+service — which is now a convention, not something the engine enforces.
+
+### No foreign keys, anywhere
+
+Not across schemas, not inside one, not to `auth.users` (D-104).
+
+Every id column carries a comment naming what it refers to, and that is the whole mechanism:
+
+```sql
+conversation_id uuid not null,   -- chat.conversations.id; no FK (D-104)
+```
+
+Integrity is the code that writes the row. What keeps a reference resolvable is that **nothing is
+ever hard-deleted** — every table has `deleted_at`, every query filters it (NFR-10) — so a
+reference cannot break *after* it was valid. It can only be written wrong to begin with, and that
+surfaces at read time as a join returning nothing.
+
+Say that in the report in those words. Do not claim referential integrity this schema does not
+have.
+
+### Deletion is a business process, not a database effect
+
+There is no `CASCADE` — and now no key for one to hang off (D-101, then D-104). Deleting a user is
+ordered, auditable, reversible for a window, and emits events; `CASCADE` would perform it silently
+inside a transaction no application code can observe. `identity.account_deletions` is the record
+that the application-level sweep ran, and since D-104 that sweep is the *only* thing keeping
+`identity.profiles` in step with `auth.users`.
+
+---
+
+## Regenerating
+
+```bash
+supabase db reset     # rebuild from zero
+pnpm drizzle-kit pull # regenerate services/*/internal/adapters/outbound/store/schema.ts
+```
+
+`schema.ts` is generated and eslint-ignored. Never hand-edit it.

@@ -35,7 +35,9 @@ dev-down: ## stop the local stack
 
 .PHONY: dev
 dev: dev-up ## start the local stack, then the app
-	pnpm -r --parallel dev
+	# --include-workspace-root, or the API never starts: `pnpm -r` skips the root
+	# package, and the dev-server's script lives there.
+	pnpm -r --parallel --include-workspace-root dev
 
 # ─── database ───────────────────────────────────────────────────────────────
 .PHONY: db-reset

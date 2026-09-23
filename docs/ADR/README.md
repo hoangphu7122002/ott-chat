@@ -15,6 +15,7 @@ one is a **variance** and must be visible in a pull request.
 | [004](./ADR-004-local-development.md) | Local development | Dependencies in Docker, application on the host; real Supabase, scoped LocalStack | D-83…D-88 |
 | [005](./ADR-005-testing.md) | Testing | One Playwright suite, two targets; the smoke test *is* the e2e suite | D-89…D-92 |
 | [006](./ADR-006-app-packaging.md) | App packaging | Tauri desktop only, built locally first | D-94…D-97 |
+| [007](./ADR-007-frontend-architecture.md) | Frontend architecture | Thin view everywhere except `chat`, which gets a pure `model/`; Query for what we ask for, Zustand for what is pushed | D-106…D-109 |
 
 The system-level decisions that precede these — architectural style, compute, data, events,
 security — are recorded as **D-01 … D-57** and **D-98** in

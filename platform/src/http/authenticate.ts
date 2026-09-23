@@ -1,24 +1,20 @@
 import { appError, err, ErrorCode, type AppError, type Result } from '@ott/kernel';
-import type {
-  HttpRequest,
-  VerifiedCaller,
-  VerifyAccessToken,
-} from '@identity/adapters/inbound/http/types.js';
+import type { HttpRequest, VerifiedCaller, VerifyAccessToken } from './types.js';
 
 const BEARER_PATTERN = /^Bearer\s+(.+)$/i;
 
 /**
- * Every one of the six routes requires a caller (FR-1.9: every endpoint except
- * register/sign-in rejects a missing or invalid JWT). This is the one place
- * that extracts and verifies it.
+ * Extracts and verifies the bearer token. Every route in every service except
+ * sign-in requires a caller (FR-1.9), and this is the one place that decides what
+ * counts as one — six copies would be six chances for one of them to forget the
+ * trim, or to accept a lowercase `bearer`.
  */
 export async function authenticate(
   request: HttpRequest,
   verifyAccessToken: VerifyAccessToken,
 ): Promise<Result<VerifiedCaller, AppError>> {
-  // Both transports normalise header keys to lowercase before building an
-  // HttpRequest (Node/Express does this natively; the Lambda entrypoint takes
-  // API Gateway's event.headers as-is, which HTTP API v2 already lowercases).
+  // Both transports lowercase header keys before building an HttpRequest: Node
+  // and Express do it natively, and API Gateway HTTP API v2 already has.
   const header = request.headers['authorization'];
   const match = header === undefined ? null : BEARER_PATTERN.exec(header.trim());
   const token = match?.[1];

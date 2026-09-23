@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readConfig } from '@web/config/env';
+import { readConfig } from '@web/configs/env.config';
 
 describe('readConfig', () => {
   it('defaults apiBaseUrl to the relative /api/v1 (D-96)', () => {

@@ -15,7 +15,7 @@
     "test:unit": "vitest run --config vitest.unit.config.ts",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:e2e": "playwright test",
-    "dev": "tsx watch tools/dev-server/main.ts"
+    "dev": "tsx watch --env-file-if-exists=.env tools/dev-server/main.ts"
   },
   "devDependencies": {
     "@aws-sdk/client-apigatewaymanagementapi": "^3.716.0",

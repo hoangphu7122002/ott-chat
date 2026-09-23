@@ -1,11 +1,6 @@
 import { appError, ErrorCode } from '@ott/kernel';
 import { describe, expect, it } from 'vitest';
-import {
-  errorResponse,
-  noContentResponse,
-  okResponse,
-  statusForError,
-} from '@identity/adapters/inbound/http/translate/response.js';
+import { errorResponse, noContentResponse, okResponse, statusForError } from '@ott/platform/http';
 
 describe('statusForError', () => {
   it.each([

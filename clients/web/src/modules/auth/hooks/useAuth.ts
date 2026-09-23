@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { supabase } from './supabaseClient';
-import { LocalStorageTokenStorage } from './tokenStorage';
-import type { TokenStorage } from './tokenStorage';
+import { supabase } from '@web/modules/auth/services/supabaseClient';
+import { LocalStorageTokenStorage } from '@web/modules/auth/services/tokenStorage';
+import type { TokenStorage } from '@web/modules/auth/services/tokenStorage';
 
 export interface AuthUser {
   id: string;

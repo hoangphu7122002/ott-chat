@@ -50,7 +50,7 @@
 
 ┌─ DATA ─────────────────────────────────────────────────────────────────────┐
 │  Supabase PostgreSQL + Supavisor pooler                                    │
-│    auth.users (Supabase-managed) ──FK──► identity.*  chat.*  analytics.*   │
+│    auth.users (Supabase-managed)   ···►  identity.*  chat.*  analytics.*   │
 │  DynamoDB   connections   — WebSocket routing + presence, TTL              │
 │  S3         web + downloads · media                                        │
 └────────────────────────────────────────────────────────────────────────────┘

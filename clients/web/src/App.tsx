@@ -1,18 +1,33 @@
-import { useAuth } from './auth/useAuth';
-import { SignInPage } from './pages/SignInPage';
-import { ShellPage } from './pages/ShellPage';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { queryClient } from '@web/configs/tanstack-query.config';
+import { AuthProvider, SignInPage, useAuthContext } from '@web/modules/auth';
+import { ShellLayout } from '@web/shared/layouts/ShellLayout';
 
-/** Two routes only (T3): sign-in, or the signed-in shell. No router — auth state decides. */
-export function App() {
-  const auth = useAuth();
+/**
+ * Providers outermost, then the one decision this level makes: signed in or not.
+ *
+ * There is no router yet. Adding one before a second signed-in screen exists
+ * would be a route table with one route in it — `routes/` is where it goes when
+ * the conversation list arrives and a URL has to name which conversation is open.
+ */
+function Routes() {
+  const auth = useAuthContext();
 
-  if (auth.status === 'loading') {
-    return null;
-  }
+  if (auth.status === 'loading') return null;
 
   if (auth.status === 'signedIn') {
-    return <ShellPage user={auth.user} onSignOut={() => void auth.signOut()} />;
+    return <ShellLayout user={auth.user} onSignOut={() => void auth.signOut()} />;
   }
 
   return <SignInPage error={auth.error} onSignIn={auth.signIn} />;
+}
+
+export function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <Routes />
+      </AuthProvider>
+    </QueryClientProvider>
+  );
 }
