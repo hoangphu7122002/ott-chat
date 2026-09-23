@@ -1,14 +1,16 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from '@web/configs/tanstack-query.config';
 import { AuthProvider, SignInPage, useAuthContext } from '@web/modules/auth';
-import { ShellLayout } from '@web/shared/layouts/ShellLayout';
+import { ChatRouterProvider } from '@web/routes';
 
 /**
- * Providers outermost, then the one decision this level makes: signed in or not.
- *
- * There is no router yet. Adding one before a second signed-in screen exists
- * would be a route table with one route in it — `routes/` is where it goes when
- * the conversation list arrives and a URL has to name which conversation is open.
+ * Providers outermost, then the one decision this level makes: signed in or
+ * not. Signed in renders the one router (`ChatRouterProvider`) for the whole
+ * app — `/`, `/c/:conversationId`, `/profile`, `/contacts` — wired here (T5)
+ * because it is the one place that already knows both "signed in" and every
+ * screen a Servant wave built. `ShellLayout` itself now lives inside that
+ * router's root route (`routes/router.tsx`), not here — its nav needs the
+ * router's own `Link`.
  */
 function Routes() {
   const auth = useAuthContext();
@@ -16,7 +18,7 @@ function Routes() {
   if (auth.status === 'loading') return null;
 
   if (auth.status === 'signedIn') {
-    return <ShellLayout user={auth.user} onSignOut={() => void auth.signOut()} />;
+    return <ChatRouterProvider />;
   }
 
   return <SignInPage error={auth.error} onSignIn={auth.signIn} />;
