@@ -1,7 +1,9 @@
 import type { Conversation } from '@chat/domain/conversation.js';
 import type { ConversationKind } from '@chat/domain/conversation-kind.js';
 import type { GroupName } from '@chat/domain/group-name.js';
-import type { conversationsInChat } from './schema.js';
+import type { MemberRole } from '@chat/domain/member-role.js';
+import type { Membership } from '@chat/domain/membership.js';
+import type { conversationMembersInChat, conversationsInChat } from './schema.js';
 
 /**
  * Row shapes are inferred from the schema, never declared by hand. A hand-written
@@ -9,6 +11,7 @@ import type { conversationsInChat } from './schema.js';
  * nothing notices until a query returns undefined at runtime.
  */
 type ConversationRow = typeof conversationsInChat.$inferSelect;
+type MembershipRow = typeof conversationMembersInChat.$inferSelect;
 
 /** Timestamps arrive as ISO strings; the domain speaks `Date`. */
 const toDate = (value: string | null): Date | null => (value === null ? null : new Date(value));
@@ -26,5 +29,13 @@ export const toConversation = (row: ConversationRow): Conversation => ({
   groupName: row.name === null ? null : ({ value: row.name } satisfies GroupName),
   ownerId: row.ownerId,
   createdAt: new Date(row.createdAt),
+  deletedAt: toDate(row.deletedAt),
+});
+
+export const toMembership = (row: MembershipRow): Membership => ({
+  conversationId: row.conversationId,
+  userId: row.userId,
+  role: { value: row.role as MemberRole['value'] },
+  joinedAtSeq: row.joinedAtSeq,
   deletedAt: toDate(row.deletedAt),
 });
