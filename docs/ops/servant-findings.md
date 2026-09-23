@@ -211,6 +211,37 @@ message broker or a fixed port, parallelism is limited by a resource nothing is 
 which uses the database without resetting it. The workaround is worth noting precisely because it
 had to be written into every ticket by hand — that is the cost of the missing feature.
 
+### F-9 — A Task that runs out of turns leaves the clone in the worst possible state
+
+**Evidence:** T6 ended `failed: error_max_turns` after 290 tool calls. It left behind three good
+commits — services, stores, screens — and **eight modified files, uncommitted**, halfway through a
+rename refactor. Not clean, and not done.
+
+That is worse than either end. A clean branch three commits in is resumable by anyone. A
+half-applied rename is a state where `grep` disagrees with the compiler and a resumed Session's
+first job is to work out what the previous one intended.
+
+**Mechanism:** the turn budget is a hard stop, applied wherever the Session happens to be. Nothing
+treats "the working tree is dirty" as a reason to spend one of the last turns differently.
+
+**What would fix it in Servant, in order of cost:**
+
+1. **Commit or stash on the way out.** One turn, reserved, spent on `git add -A && git commit -m
+   "wip: out of turns"`. A resumed Session then starts from a state git can describe.
+2. **Warn on approach.** At 80% of the budget, a Step that says "finish what is open and commit".
+   The Session can then choose what to abandon, which it cannot do when the stop is unannounced.
+3. **Report progress in the failure.** `failed: error_max_turns` does not say three commits
+   exist — that had to be found by opening the clone. The count and the dirty-tree flag belong in
+   the status.
+
+`servant start --resume` exists and worked, so recovery is cheap. The gap is the state it resumes
+*into*, not the ability to resume.
+
+**Also our fault:** T6 was the largest ticket in the wave — a pure `model/` with tests, two Zustand
+stores, a service with two implementations, routing, and three screens. The other four were each
+about half that. A workflow cannot split a ticket that was written too big, but it could **say so
+before starting**: turns used per file in scope is a number Servant has and we do not.
+
 ---
 
 ## Wave 4 — release #3, seven tickets
@@ -228,9 +259,12 @@ Two things this wave tests that earlier waves could not:
 | Ticket | Outcome | Interventions | Gates on the agent's branch | Scope | Finding |
 |---|---|---|---|---|---|
 | T0 | built clean, **PR blocked** | 1 — pushed the branch by hand after F-5 | ✅ `make ci-full`, ✅ `lint-arch-verify`, on its own branch before review | ✅ stayed in scope | **F-5**, **F-6**. Also: correctly spotted that `.env.example` already had the flags the spec told it to add, and said so instead of duplicating them — the opposite of F-2 |
-| T1 | | | | | |
-| T2 | | | | | |
-| T3 | | | | | |
-| T4 | | | | | |
-| T5 | | | | | |
-| T6 | | | | | |
+| T1 | PR #11 open | 0 so far | | | |
+| T2 | PR #14 open | 0 so far | | | |
+| T3 | PR #13 open | 0 so far | | | |
+| T4 | PR #12 open | 0 so far | | | |
+| T5 | not started — needs T1·T2·T3·T6 | | | | |
+| T6 | **failed `error_max_turns`**, resumed | 1 — resumed by hand | | | **F-9** |
+
+**F-5 is fixed.** All four completed Tasks pushed their branch and opened a PR without help, which
+T0 could not do. The permission change was the whole difference.
