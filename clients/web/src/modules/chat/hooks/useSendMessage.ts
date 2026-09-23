@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { useAuthContext } from '@web/modules/auth';
 import { useMessagesStore } from '@web/stores/messagesStore';
 import type { SendMessageRequest } from '@chat/contract/api/message';
-import type { PendingMessage, SentMessage } from '@web/modules/chat/model/types';
+import type { SendingMessage, SentMessage } from '@web/modules/chat/model/types';
 import { useChatService } from './useChatService';
 
 interface FailedSend {
@@ -14,7 +14,7 @@ interface FailedSend {
  * Draws the message ⏳ sending before the server has seen it
  * (`requirements.md` UC step 2), then reconciles once the response — or a
  * failure — comes back. `retry` resends with the *same* `clientMsgId`
- * `send` first used, so `model.merge` replaces the pending copy instead of
+ * `send` first used, so `model.merge` replaces the sending copy instead of
  * showing two (FR-3.8) whichever attempt the server ends up keeping.
  */
 export function useSendMessage(conversationId: string) {
@@ -25,8 +25,8 @@ export function useSendMessage(conversationId: string) {
 
   const attempt = useCallback(
     async (request: SendMessageRequest, senderId: string) => {
-      const pending: PendingMessage = {
-        status: 'pending',
+      const sendingMessage: SendingMessage = {
+        status: 'sending',
         clientMsgId: request.clientMsgId,
         conversationId,
         senderId,
@@ -34,7 +34,7 @@ export function useSendMessage(conversationId: string) {
         body: request.body,
         createdAt: new Date().toISOString(),
       };
-      mergeMessages(conversationId, [pending]);
+      mergeMessages(conversationId, [sendingMessage]);
       setFailed(null);
 
       const result = await chatService.sendMessage(conversationId, request);

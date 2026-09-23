@@ -4,7 +4,7 @@
 // from the repo root — no `--config` needed, `model/` has no aliases to resolve.
 import { describe, expect, it } from 'vitest';
 import { merge } from './merge';
-import type { PendingMessage, SentMessage } from './types';
+import type { SendingMessage, SentMessage } from './types';
 
 function sent(overrides: Partial<SentMessage> = {}): SentMessage {
   return {
@@ -21,9 +21,9 @@ function sent(overrides: Partial<SentMessage> = {}): SentMessage {
   };
 }
 
-function pending(overrides: Partial<PendingMessage> = {}): PendingMessage {
+function sending(overrides: Partial<SendingMessage> = {}): SendingMessage {
   return {
-    status: 'pending',
+    status: 'sending',
     clientMsgId: 'client-1',
     conversationId: 'c1',
     senderId: 'u1',
@@ -53,8 +53,8 @@ describe('merge', () => {
       expect(result.map((m) => m.status === 'sent' && m.seq)).toEqual([2, 5]);
     });
 
-    it('sorts a pending message after every sent one — it has no seq yet', () => {
-      const optimistic = pending({ clientMsgId: 'c-mine' });
+    it('sorts a sending message after every sent one — it has no seq yet', () => {
+      const optimistic = sending({ clientMsgId: 'c-mine' });
       const olderFromSomeoneElse = sent({ id: 'm1', clientMsgId: 'c1', seq: 1 });
 
       const result = merge([optimistic], [olderFromSomeoneElse]);
@@ -64,8 +64,8 @@ describe('merge', () => {
   });
 
   describe('resend (FR-3.8): the server returns the existing message, the client must not show it twice', () => {
-    it('replaces the pending copy with the sent one that shares its clientMsgId', () => {
-      const optimistic = pending({ clientMsgId: 'client-1' });
+    it('replaces the sending copy with the sent one that shares its clientMsgId', () => {
+      const optimistic = sending({ clientMsgId: 'client-1' });
       const acked = sent({ id: 'm1', clientMsgId: 'client-1', seq: 3 });
 
       const result = merge([optimistic], [acked]);
@@ -88,7 +88,7 @@ describe('merge', () => {
 
   describe('duplicate transport: the same message reaching the client twice', () => {
     it('collapses to one copy when the same sent message is merged in twice — not by clientMsgId, by id', () => {
-      // Two already-sent messages, no pending copy involved at all: a history
+      // Two already-sent messages, no sending copy involved at all: a history
       // page fetched twice (e.g. once now, once again from release #4's socket
       // sync) can hand the same row to `merge` a second time.
       const message = sent({ id: 'm1', clientMsgId: 'client-1', seq: 3 });

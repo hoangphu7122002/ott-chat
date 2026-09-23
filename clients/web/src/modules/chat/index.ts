@@ -6,5 +6,5 @@ export { useChatService } from './hooks/useChatService';
 export { useConversations } from './hooks/useConversations';
 export { useMessages } from './hooks/useMessages';
 export { useSendMessage } from './hooks/useSendMessage';
-export type { ChatMessage, PendingMessage, SentMessage } from './model/types';
+export type { ChatMessage, SendingMessage, SentMessage } from './model/types';
 export { merge } from './model/merge';

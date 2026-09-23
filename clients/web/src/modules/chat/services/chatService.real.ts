@@ -1,23 +1,31 @@
 import { apiCall, httpClient } from '@web/api';
+import type { ConversationDto } from '@chat/contract/api/conversation';
+import type { MessageDto, MessagePageDto } from '@chat/contract/api/message';
 import type { ChatService } from './chatService';
 
 /**
  * The real `ChatService` (ADR-007 §4) — `httpClient` already attaches the
  * token and maps the error envelope (D-97), so this is translate-the-call and
  * nothing else. `USE_MOCK_CHAT=false` is what switches this in.
+ *
+ * Every call names its response type explicitly. Axios's own generic defaults
+ * to `any`, and `any` unifies with whatever `ChatService` declares with zero
+ * structural check — leave the type argument off and a real response
+ * drifting from `@chat/contract/api` would still compile clean, which is
+ * exactly the compile-time guard ADR-007 §4 claims for this seam.
  */
 export function createRealChatService(): ChatService {
   return {
-    listConversations: () => apiCall(() => httpClient.get('/conversations')),
+    listConversations: () => apiCall(() => httpClient.get<readonly ConversationDto[]>('/conversations')),
 
     getMessages: (conversationId, beforeSeq, limit) =>
       apiCall(() =>
-        httpClient.get(`/conversations/${conversationId}/messages`, {
+        httpClient.get<MessagePageDto>(`/conversations/${conversationId}/messages`, {
           params: { before: beforeSeq ?? undefined, limit },
         }),
       ),
 
     sendMessage: (conversationId, request) =>
-      apiCall(() => httpClient.post(`/conversations/${conversationId}/messages`, request)),
+      apiCall(() => httpClient.post<MessageDto>(`/conversations/${conversationId}/messages`, request)),
   };
 }

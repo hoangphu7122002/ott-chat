@@ -34,7 +34,7 @@ export function ConversationPage() {
         {messages.map((message) => {
           const key = message.status === 'sent' ? message.id : message.clientMsgId;
           const isMine = message.senderId === myUserId;
-          const failed = message.status === 'pending' && message.clientMsgId === failedClientMsgId;
+          const failed = message.status === 'sending' && message.clientMsgId === failedClientMsgId;
 
           return (
             <MessageBubble
