@@ -1,19 +1,45 @@
 import { Outlet, createRootRoute, createRoute, createRouter } from '@tanstack/react-router';
+import { useAuthContext } from '@web/modules/auth';
+import { ShellLayout } from '@web/shared/layouts/ShellLayout';
 import { ConversationListPage } from '@web/modules/chat/pages/ConversationListPage';
 import { ConversationPage } from '@web/modules/chat/pages/ConversationPage';
+import { ProfilePage } from '@web/modules/profile/pages/ProfilePage';
+import { ContactsPage } from '@web/modules/contacts/pages/ContactsPage';
 
 /**
  * `/c/:conversationId` is the first URL this app has that names something
  * (ADR-007 §6) — how a conversation is linked to, reopened, and restored after
- * a reload. Code-based routes rather than file-based generation: two routes
- * does not yet need a build-time route tree.
+ * a reload. Code-based routes rather than file-based generation: a handful of
+ * routes does not yet need a build-time route tree.
  *
- * Deliberately self-contained: nothing here reaches into `App.tsx` (out of
- * this ticket's file scope — T4 needs it too, so wiring it is T5's job, the
- * same seam discipline as the backend waves). Whoever mounts this renders
- * `<RouterProvider router={chatRouter} />` and nothing else.
+ * `/profile` and `/contacts` were added here by T5 ("wire it together"): T4
+ * built the screens but, same as chat, left mounting them to this ticket — one
+ * router for the whole signed-in app rather than a second one per module.
+ *
+ * Whoever mounts this renders `<RouterProvider router={chatRouter} />`
+ * (`ChatRouterProvider`, `App.tsx`) and nothing else.
  */
-const rootRoute = createRootRoute({ component: Outlet });
+
+/**
+ * `ShellLayout` moved here from `App.tsx` (T5): its nav uses this router's own
+ * `Link`, which only resolves for elements rendered inside `<RouterProvider>`.
+ * Reading the user from `AuthContext` rather than taking it as a prop is what
+ * lets `ShellLayout` sit inside the route tree instead of wrapping it.
+ * `App.tsx` only mounts this router once `auth.status === 'signedIn'`, so
+ * `auth.user` here is never absent.
+ */
+function RootLayout() {
+  const auth = useAuthContext();
+  if (auth.status !== 'signedIn') return null;
+
+  return (
+    <ShellLayout user={auth.user} onSignOut={() => void auth.signOut()}>
+      <Outlet />
+    </ShellLayout>
+  );
+}
+
+const rootRoute = createRootRoute({ component: RootLayout });
 
 const conversationListRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -27,7 +53,24 @@ const conversationRoute = createRoute({
   component: ConversationPage,
 });
 
-const routeTree = rootRoute.addChildren([conversationListRoute, conversationRoute]);
+const profileRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/profile',
+  component: ProfilePage,
+});
+
+const contactsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/contacts',
+  component: ContactsPage,
+});
+
+const routeTree = rootRoute.addChildren([
+  conversationListRoute,
+  conversationRoute,
+  profileRoute,
+  contactsRoute,
+]);
 
 export const chatRouter = createRouter({ routeTree });
 
