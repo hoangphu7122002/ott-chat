@@ -18,13 +18,11 @@ terraform {
 }
 
 provider "aws" {
-  region = var.aws_region
+  region = module.config_aws.region
 
+  # Applied to everything this root creates, so a resource cannot be untagged by
+  # forgetting — which is what makes a shared account's bill readable.
   default_tags {
-    tags = {
-      Project     = "ott-chat"
-      Environment = "dev"
-      ManagedBy   = "terraform"
-    }
+    tags = local.common_tags
   }
 }

@@ -67,7 +67,7 @@ services/<name>/
 └─ tests/             unit/ · integration/
 kernel/              pure; no I/O. Importable by domain and application.
 platform/            touches the outside world; adapters only.  src/http/ · src/postgres/
-clients/web · tools/dev-server · supabase/migrations · infra · docs · scripts (.sh only) · tests/e2e
+clients/web · tools/dev-server · supabase/migrations · terraform · docs · scripts (.sh only) · tests/e2e
 ```
 
 Every import uses an `@` alias declared in `tsconfig.base.json`. **Never `../..`** — eslint

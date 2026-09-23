@@ -1,0 +1,67 @@
+# Every Lambda behind the HTTP API, declared as data rather than as three
+# near-identical module blocks.
+#
+# What differs between them is two things: what they are called, and which
+# paths they own. Everything else — the API to attach to, the origin-verify
+# header, the Supabase connection — is the same for all of them and was being
+# written out once per service, which is three chances for one to drift.
+#
+# `route_keys` are the service's top-level nouns, never its individual routes:
+# the route table in its own `routes.ts` is the one definition of what it
+# serves. Adding a route under a noun listed here needs no Terraform change;
+# adding a noun does, and that is a boundary change worth seeing in a diff.
+locals {
+  services = {
+    # Release #1's proof that the module works end to end. Kept because a
+    # dependency-free route is the fastest way to tell "the edge is broken"
+    # from "a service is broken".
+    hello = {
+      route_keys     = ["ANY /api/v1/hello"]
+      needs_supabase = false
+    }
+
+    # FR-1 — profile, search, contacts.
+    identity = {
+      route_keys = [
+        "ANY /api/v1/me",
+        "ANY /api/v1/users",
+        "ANY /api/v1/contacts",
+        "ANY /api/v1/contacts/{proxy+}",
+      ]
+      needs_supabase = true
+    }
+
+    # FR-2, FR-3, FR-4 — conversations, groups, membership, history.
+    chat = {
+      route_keys = [
+        "ANY /api/v1/conversations",
+        "ANY /api/v1/conversations/{proxy+}",
+      ]
+      needs_supabase = true
+    }
+  }
+
+  # Every service is told how to prove a request came through CloudFront (D-99);
+  # only the ones that talk to Postgres are handed a connection string, so an
+  # unrelated function cannot leak one it never needed.
+  edge_environment = {
+    ORIGIN_VERIFY_HEADER_NAME  = local.origin_verify_header_name
+    ORIGIN_VERIFY_HEADER_VALUE = random_password.origin_verify.result
+  }
+}
+
+module "service" {
+  source   = "../../modules/service"
+  for_each = local.services
+
+  name       = "${each.key}-${local.environment}"
+  route_keys = each.value.route_keys
+
+  http_api_id            = module.http_api.api_id
+  http_api_execution_arn = module.http_api.execution_arn
+
+  environment = merge(
+    local.edge_environment,
+    each.value.needs_supabase ? local.supabase_environment : {},
+  )
+}

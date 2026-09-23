@@ -37,7 +37,7 @@ if [ -z "$supabase_url" ] || [ -z "$supabase_key" ]; then
 fi
 
 echo "── reading terraform outputs ──"
-tf() { terraform -chdir="infra/live/$ENV_NAME" output -raw "$1"; }
+tf() { terraform -chdir="terraform/live/$ENV_NAME" output -raw "$1"; }
 bucket=$(tf web_bucket_name)
 distribution=$(tf web_distribution_id)
 domain=$(tf cloudfront_domain_name)

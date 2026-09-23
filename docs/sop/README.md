@@ -83,7 +83,7 @@ services/<name>/
       outbound/store/  repositories (Drizzle), row mappers, schema
     entrypoints/http/  the Lambda handler
   tests/           unit/ (no I/O) · integration/ (real database)
-clients/web      tools/dev-server      supabase/migrations      infra/      docs/
+clients/web      tools/dev-server      supabase/migrations      terraform/      docs/
 ```
 
 The dependency rule points **inward**, and CI enforces five edges of it. See
