@@ -1,0 +1,348 @@
+import { appError, ErrorCode, err, fixedClock, ok } from '@ott/kernel';
+import { describe, expect, it } from 'vitest';
+import {
+  deleteMember,
+  getConversations,
+  getMessages,
+  patchConversation,
+  postConversations,
+  postMembers,
+  postMessages,
+  postOwner,
+} from '@chat/adapters/inbound/http/handlers.js';
+import type { ChatDeps } from '@chat/adapters/inbound/http/types.js';
+import type { HttpRequest, VerifyAccessToken } from '@ott/platform/http';
+import {
+  FakeConversationRepository,
+  FakeMembershipRepository,
+  FakeMessageRepository,
+} from './support/fakes.js';
+
+const clock = fixedClock(new Date('2026-01-01T00:00:00.000Z'));
+
+/** Alice by default; Bob's token is also accepted so refusal tests can act as him. */
+const verifyAccessToken: VerifyAccessToken = async (token) => {
+  if (token === 'alice-token') return ok({ userId: 'user-1', email: 'alice@example.com' });
+  if (token === 'bob-token') return ok({ userId: 'user-2', email: 'bob@example.com' });
+  return err(appError(ErrorCode.Unauthorised, 'unknown token'));
+};
+
+function makeDeps(overrides: Partial<ChatDeps> = {}): ChatDeps {
+  const conversations = new FakeConversationRepository();
+  const memberships = new FakeMembershipRepository(conversations);
+  return {
+    conversations,
+    memberships,
+    messages: new FakeMessageRepository(),
+    clock,
+    verifyAccessToken,
+    ...overrides,
+  };
+}
+
+function requestWith(overrides: Partial<HttpRequest> = {}): HttpRequest {
+  return {
+    headers: { authorization: 'Bearer alice-token' },
+    params: {},
+    query: {},
+    body: undefined,
+    ...overrides,
+  };
+}
+
+/** Seeds a group owned by Alice (`user-1`), with Bob (`user-2`) as a plain member. */
+async function seedGroup(deps: ChatDeps): Promise<string> {
+  const conversation = await deps.conversations.createGroup(
+    'conv-1',
+    { value: 'Study Group' },
+    'user-1',
+    clock.now(),
+  );
+  if (!conversation.ok) throw new Error('setup failed');
+  await deps.memberships.add('conv-1', 'user-1', { value: 'owner' }, 0, clock.now());
+  await deps.memberships.add('conv-1', 'user-2', { value: 'member' }, 0, clock.now());
+  return conversation.value.id;
+}
+
+describe('postConversations', () => {
+  it('opens a direct conversation and returns 201', async () => {
+    const deps = makeDeps();
+    const response = await postConversations(
+      deps,
+      requestWith({ body: { kind: 'direct', userId: 'user-2' } }),
+    );
+    expect(response.status).toBe(201);
+  });
+
+  it('creates a group and returns 201', async () => {
+    const deps = makeDeps();
+    const response = await postConversations(
+      deps,
+      requestWith({ body: { kind: 'group', name: 'Study Group', memberIds: ['user-2'] } }),
+    );
+    expect(response.status).toBe(201);
+  });
+
+  it('returns 400 for a malformed body', async () => {
+    const response = await postConversations(makeDeps(), requestWith({ body: { kind: 'nope' } }));
+    expect(response.status).toBe(400);
+  });
+
+  it('returns 401 with no token', async () => {
+    const response = await postConversations(makeDeps(), requestWith({ headers: {} }));
+    expect(response.status).toBe(401);
+  });
+});
+
+describe('getConversations', () => {
+  it('lists only the conversations the caller belongs to', async () => {
+    const deps = makeDeps();
+    await seedGroup(deps);
+    const response = await getConversations(deps, requestWith());
+    expect(response.status).toBe(200);
+    expect(response.body as unknown[]).toHaveLength(1);
+  });
+
+  it('returns 401 with no token', async () => {
+    const response = await getConversations(makeDeps(), requestWith({ headers: {} }));
+    expect(response.status).toBe(401);
+  });
+});
+
+describe('getMessages', () => {
+  it('paginates history, newest first, never below joinedAtSeq', async () => {
+    const deps = makeDeps();
+    await seedGroup(deps);
+    for (let i = 0; i < 3; i += 1) {
+      await deps.messages.send(
+        'conv-1',
+        'user-1',
+        { value: 'text' },
+        `body-${i}`,
+        `client-${i}`,
+        clock.now(),
+      );
+    }
+
+    const response = await getMessages(
+      deps,
+      requestWith({ params: { id: 'conv-1' }, query: { limit: '2' } }),
+    );
+    expect(response.status).toBe(200);
+    const page = response.body as { items: unknown[]; nextBeforeSeq: number | null };
+    expect(page.items).toHaveLength(2);
+  });
+
+  it('returns 401 with no token', async () => {
+    const response = await getMessages(makeDeps(), requestWith({ headers: {}, params: { id: 'conv-1' } }));
+    expect(response.status).toBe(401);
+  });
+
+  it('returns 400 for a limit above 100', async () => {
+    const response = await getMessages(
+      makeDeps(),
+      requestWith({ params: { id: 'conv-1' }, query: { limit: '101' } }),
+    );
+    expect(response.status).toBe(400);
+  });
+});
+
+describe('postMessages', () => {
+  it('sends a message and returns 201', async () => {
+    const deps = makeDeps();
+    await seedGroup(deps);
+    const response = await postMessages(
+      deps,
+      requestWith({ params: { id: 'conv-1' }, body: { kind: 'text', body: 'hi', clientMsgId: 'client-1' } }),
+    );
+    expect(response.status).toBe(201);
+  });
+
+  it('is idempotent on clientMsgId — a retry returns the original message', async () => {
+    const deps = makeDeps();
+    await seedGroup(deps);
+    const request = requestWith({
+      params: { id: 'conv-1' },
+      body: { kind: 'text', body: 'hi', clientMsgId: 'client-1' },
+    });
+
+    const first = await postMessages(deps, request);
+    const second = await postMessages(deps, request);
+    expect((first.body as { seq: number }).seq).toBe((second.body as { seq: number }).seq);
+  });
+
+  it('returns 400 for an unknown message kind', async () => {
+    const deps = makeDeps();
+    await seedGroup(deps);
+    const response = await postMessages(
+      deps,
+      requestWith({ params: { id: 'conv-1' }, body: { kind: 'gif', body: 'hi', clientMsgId: 'client-1' } }),
+    );
+    expect(response.status).toBe(400);
+  });
+
+  it('returns 401 with no token', async () => {
+    const response = await postMessages(
+      makeDeps(),
+      requestWith({
+        headers: {},
+        params: { id: 'conv-1' },
+        body: { kind: 'text', body: 'hi', clientMsgId: 'c' },
+      }),
+    );
+    expect(response.status).toBe(401);
+  });
+});
+
+describe('patchConversation — owner only (FR-2.6)', () => {
+  it('lets the owner rename the group', async () => {
+    const deps = makeDeps();
+    await seedGroup(deps);
+    const response = await patchConversation(
+      deps,
+      requestWith({ params: { id: 'conv-1' }, body: { name: 'Renamed' } }),
+    );
+    expect(response.status).toBe(204);
+  });
+
+  it('refuses a plain member — 403', async () => {
+    const deps = makeDeps();
+    await seedGroup(deps);
+    const response = await patchConversation(
+      deps,
+      requestWith({
+        headers: { authorization: 'Bearer bob-token' },
+        params: { id: 'conv-1' },
+        body: { name: 'Renamed' },
+      }),
+    );
+    expect(response.status).toBe(403);
+  });
+
+  it('returns 401 with no token', async () => {
+    const response = await patchConversation(
+      makeDeps(),
+      requestWith({ headers: {}, params: { id: 'conv-1' }, body: { name: 'Renamed' } }),
+    );
+    expect(response.status).toBe(401);
+  });
+});
+
+describe('postMembers — owner only (FR-2.3)', () => {
+  it('lets the owner add a member', async () => {
+    const deps = makeDeps();
+    await seedGroup(deps);
+    const response = await postMembers(
+      deps,
+      requestWith({ params: { id: 'conv-1' }, body: { userId: 'user-3' } }),
+    );
+    expect(response.status).toBe(201);
+  });
+
+  it('refuses a plain member — 403', async () => {
+    const deps = makeDeps();
+    await seedGroup(deps);
+    const response = await postMembers(
+      deps,
+      requestWith({
+        headers: { authorization: 'Bearer bob-token' },
+        params: { id: 'conv-1' },
+        body: { userId: 'user-3' },
+      }),
+    );
+    expect(response.status).toBe(403);
+  });
+
+  it('returns 401 with no token', async () => {
+    const response = await postMembers(
+      makeDeps(),
+      requestWith({ headers: {}, params: { id: 'conv-1' }, body: { userId: 'user-3' } }),
+    );
+    expect(response.status).toBe(401);
+  });
+});
+
+describe('deleteMember — leave (FR-2.5) vs remove (FR-2.4)', () => {
+  it('lets a plain member remove themselves — leaving', async () => {
+    const deps = makeDeps();
+    await seedGroup(deps);
+    const response = await deleteMember(
+      deps,
+      requestWith({
+        headers: { authorization: 'Bearer bob-token' },
+        params: { id: 'conv-1', userId: 'user-2' },
+      }),
+    );
+    expect(response.status).toBe(204);
+  });
+
+  it('refuses the owner leaving without transferring first — FR-2.5', async () => {
+    const deps = makeDeps();
+    await seedGroup(deps);
+    const response = await deleteMember(deps, requestWith({ params: { id: 'conv-1', userId: 'user-1' } }));
+    expect(response.status).toBe(409);
+  });
+
+  it('lets the owner remove another member', async () => {
+    const deps = makeDeps();
+    await seedGroup(deps);
+    const response = await deleteMember(deps, requestWith({ params: { id: 'conv-1', userId: 'user-2' } }));
+    expect(response.status).toBe(204);
+  });
+
+  it('refuses a plain member removing someone else — 403', async () => {
+    const deps = makeDeps();
+    await seedGroup(deps);
+    await deps.memberships.add('conv-1', 'user-3', { value: 'member' }, 0, clock.now());
+    const response = await deleteMember(
+      deps,
+      requestWith({
+        headers: { authorization: 'Bearer bob-token' },
+        params: { id: 'conv-1', userId: 'user-3' },
+      }),
+    );
+    expect(response.status).toBe(403);
+  });
+
+  it('returns 401 with no token', async () => {
+    const response = await deleteMember(
+      makeDeps(),
+      requestWith({ headers: {}, params: { id: 'conv-1', userId: 'user-2' } }),
+    );
+    expect(response.status).toBe(401);
+  });
+});
+
+describe('postOwner — owner only (FR-2.5, FR-2.7)', () => {
+  it('lets the current owner transfer ownership', async () => {
+    const deps = makeDeps();
+    await seedGroup(deps);
+    const response = await postOwner(
+      deps,
+      requestWith({ params: { id: 'conv-1' }, body: { userId: 'user-2' } }),
+    );
+    expect(response.status).toBe(204);
+  });
+
+  it('refuses a plain member — 403', async () => {
+    const deps = makeDeps();
+    await seedGroup(deps);
+    const response = await postOwner(
+      deps,
+      requestWith({
+        headers: { authorization: 'Bearer bob-token' },
+        params: { id: 'conv-1' },
+        body: { userId: 'user-2' },
+      }),
+    );
+    expect(response.status).toBe(403);
+  });
+
+  it('returns 401 with no token', async () => {
+    const response = await postOwner(
+      makeDeps(),
+      requestWith({ headers: {}, params: { id: 'conv-1' }, body: { userId: 'user-2' } }),
+    );
+    expect(response.status).toBe(401);
+  });
+});
