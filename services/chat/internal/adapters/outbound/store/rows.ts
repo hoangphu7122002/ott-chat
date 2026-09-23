@@ -3,7 +3,9 @@ import type { ConversationKind } from '@chat/domain/conversation-kind.js';
 import type { GroupName } from '@chat/domain/group-name.js';
 import type { MemberRole } from '@chat/domain/member-role.js';
 import type { Membership } from '@chat/domain/membership.js';
-import type { conversationMembersInChat, conversationsInChat } from './schema.js';
+import type { Message } from '@chat/domain/message.js';
+import type { MessageKind } from '@chat/domain/message-kind.js';
+import type { conversationMembersInChat, conversationsInChat, messagesInChat } from './schema.js';
 
 /**
  * Row shapes are inferred from the schema, never declared by hand. A hand-written
@@ -12,6 +14,7 @@ import type { conversationMembersInChat, conversationsInChat } from './schema.js
  */
 type ConversationRow = typeof conversationsInChat.$inferSelect;
 type MembershipRow = typeof conversationMembersInChat.$inferSelect;
+type MessageRow = typeof messagesInChat.$inferSelect;
 
 /** Timestamps arrive as ISO strings; the domain speaks `Date`. */
 const toDate = (value: string | null): Date | null => (value === null ? null : new Date(value));
@@ -37,5 +40,18 @@ export const toMembership = (row: MembershipRow): Membership => ({
   userId: row.userId,
   role: { value: row.role as MemberRole['value'] },
   joinedAtSeq: row.joinedAtSeq,
+  deletedAt: toDate(row.deletedAt),
+});
+
+/** `seq` is `bigint` in Postgres, read back as `number` — safe below 2^53, which a message counter never approaches. */
+export const toMessage = (row: MessageRow): Message => ({
+  id: row.id,
+  conversationId: row.conversationId,
+  senderId: row.senderId,
+  kind: { value: row.kind as MessageKind['value'] },
+  body: row.body ?? '',
+  clientMsgId: row.clientMsgId,
+  seq: Number(row.seq),
+  createdAt: new Date(row.createdAt),
   deletedAt: toDate(row.deletedAt),
 });
