@@ -1,0 +1,28 @@
+/** What crosses the wire — never the domain shape itself (rule: hand-written client types). */
+export interface ConversationDto {
+  readonly id: string;
+  readonly kind: 'direct' | 'group';
+  /** `null` for a direct conversation — it has no name (GLOSSARY.md "Direct conversation"). */
+  readonly name: string | null;
+  /** `null` for a direct conversation — it has no owner. */
+  readonly ownerId: string | null;
+  readonly createdAt: string;
+}
+
+/**
+ * `POST /api/v1/conversations` — opens a direct conversation with `userId`,
+ * or creates a named group with `memberIds`. FR-2.1, FR-2.2.
+ */
+export type CreateConversationRequest =
+  | { readonly kind: 'direct'; readonly userId: string }
+  | { readonly kind: 'group'; readonly name: string; readonly memberIds: readonly string[] };
+
+/** `PATCH /api/v1/conversations/:id` — owner only (FR-2.6). */
+export interface RenameGroupRequest {
+  readonly name: string;
+}
+
+/** `POST /api/v1/conversations/:id/owner` — current owner only (FR-2.5). */
+export interface TransferOwnershipRequest {
+  readonly userId: string;
+}
