@@ -113,7 +113,37 @@ not a warning to fix.
 
 ---
 
-## 4. Apply and regenerate
+## 4. Working on a branch, or beside other people
+
+`supabase db reset` rebuilds the `postgres` database — the one every other
+checkout and every parallel agent Task is also using. In a wave of five Tasks
+that is five processes resetting one database under each other. **File scopes
+are disjoint; local resources are not.**
+
+So take a database of your own:
+
+```bash
+make db-branch NAME=t2-chat-store
+# → DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/ott_t2_chat_store
+
+DATABASE_URL=postgresql://…/ott_t2_chat_store make test-integration
+make db-branch-drop NAME=t2-chat-store
+```
+
+One Postgres, many databases — the container count does not change. Supabase's
+own branching is a **hosted** feature (`supabase branches` needs a
+`--project-ref`); the old local `supabase db branch` command no longer exists,
+and this is the thing it was doing anyway.
+
+**What a branch is not:** a Supabase. There is no GoTrue, so nothing can sign in
+against it, and `auth.users` is a copy of the real table's *shape* so the profile
+trigger has something to attach to — not a working auth system. Anything that
+needs a token uses the one real local stack, or the deployed dev one.
+
+Use it for `make test-integration`. Use the shared stack for `make dev`, e2e, and
+anything with a browser in it.
+
+## 5. Apply and regenerate
 
 ```bash
 make dev-up

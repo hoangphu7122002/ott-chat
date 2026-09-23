@@ -65,7 +65,27 @@ rebase costs two minutes; a conflicting PR nobody expected costs an hour of read
 
 ---
 
-## 4. `make ci` is the gate, `make ci-full` is the merge gate
+## 4. Take your own database
+
+File scopes keep two branches from touching the same file. They do nothing about
+the **one local Postgres** every branch shares — and `make ci-full` resets it
+from zero, under whoever else is using it.
+
+```bash
+make db-branch NAME=<your-branch>
+DATABASE_URL=postgresql://…/ott_<your_branch> make test-integration
+make db-branch-drop NAME=<your-branch>
+```
+
+See the **change-database** skill. A branch database is for integration tests; it
+has no GoTrue, so anything that signs in still uses the shared stack.
+
+Without it, the rule is a convention written into every ticket by hand: only the
+ticket that owns a schema change runs `make ci-full`, everyone else runs
+`make ci`. That works, and having to write it into every ticket is what a missing
+feature costs.
+
+## 5. `make ci` is the gate, `make ci-full` is the merge gate
 
 GitHub Actions is dormant on this account (billing), so **nothing downstream catches a red
 branch**. The gates are local:

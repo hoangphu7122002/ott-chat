@@ -56,3 +56,4 @@ venv/
 
 # drizzle-kit scratch output; the schema it generates is committed, this is not
 .drizzle/
+services/*/.drizzle/

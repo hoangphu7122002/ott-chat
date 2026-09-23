@@ -2,105 +2,83 @@
 //
 // Drizzle READS the schema, it never owns it: migrations stay SQL files under
 // supabase/migrations (D-64), and this file is regenerated from whatever they
-// actually produced. That is the point — a hand-written row interface drifts from
-// the database silently, and this cannot.
+// actually produced. That is the point — a hand-written row interface drifts
+// from the database silently, and this cannot.
 //
-// This is the one file in a service that names the vendor (`drizzle-orm/pg-core`).
-// Nothing else under adapters/outbound/ does, and nobody reads this file.
+// eslint and prettier both ignore this file: a generated file must never fail a
+// lint over formatting nobody chose.
 
-import { pgTable, pgSchema, unique, uuid, text, timestamp, bigint, index, jsonb, primaryKey } from 'drizzle-orm/pg-core';
-import { sql } from 'drizzle-orm';
+import { pgTable, pgSchema, unique, uuid, text, timestamp, bigint, index, jsonb, primaryKey } from "drizzle-orm/pg-core"
+import { sql } from "drizzle-orm"
 
-export const chat = pgSchema('chat');
+export const chat = pgSchema("chat");
 
-export const conversationsInChat = chat.table(
-  'conversations',
-  {
-    id: uuid().primaryKey().notNull(),
-    kind: text().notNull(),
-    name: text(),
-    avatarUrl: text('avatar_url'),
-    ownerId: uuid('owner_id'),
-    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-    updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-    deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
-    // You can use { mode: "bigint" } if numbers are exceeding js number limitations
-    lastMessageSeq: bigint('last_message_seq', { mode: 'number' }),
-    lastMessagePreview: text('last_message_preview'),
-    lastMessageAt: timestamp('last_message_at', { withTimezone: true, mode: 'string' }),
-    directKey: text('direct_key'),
-  },
-  (table) => [unique('conversations_direct_key_key').on(table.directKey)],
-);
 
-export const messagesInChat = chat.table(
-  'messages',
-  {
-    id: uuid().primaryKey().notNull(),
-    conversationId: uuid('conversation_id').notNull(),
-    senderId: uuid('sender_id').notNull(),
-    kind: text().notNull(),
-    body: text(),
-    mediaKey: text('media_key'),
-    mediaMeta: jsonb('media_meta'),
-    // You can use { mode: "bigint" } if numbers are exceeding js number limitations
-    seq: bigint({ mode: 'number' }).generatedAlwaysAsIdentity({
-      name: 'chat.messages_seq_seq',
-      startWith: 1,
-      increment: 1,
-      minValue: 1,
-      maxValue: 9223372036854775807,
-      cache: 1,
-    }),
-    clientMsgId: uuid('client_msg_id').notNull(),
-    replyToId: uuid('reply_to_id'),
-    retractedAt: timestamp('retracted_at', { withTimezone: true, mode: 'string' }),
-    retractedBy: uuid('retracted_by'),
-    retractedReason: text('retracted_reason'),
-    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-    deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
-  },
-  (table) => [
-    index('messages_conversation_seq_idx')
-      .using('btree', table.conversationId.asc().nullsLast().op('int8_ops'), table.seq.desc().nullsFirst().op('int8_ops'))
-      .where(sql`(deleted_at IS NULL)`),
-    index('messages_seq_idx')
-      .using('btree', table.seq.asc().nullsLast().op('int8_ops'))
-      .where(sql`(deleted_at IS NULL)`),
-    unique('messages_client_id_unique').on(table.conversationId, table.clientMsgId),
-    unique('messages_seq_unique').on(table.seq),
-  ],
-);
+export const conversationsInChat = chat.table("conversations", {
+	id: uuid().primaryKey().notNull(),
+	kind: text().notNull(),
+	name: text(),
+	avatarUrl: text("avatar_url"),
+	ownerId: uuid("owner_id"),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	deletedAt: timestamp("deleted_at", { withTimezone: true, mode: 'string' }),
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	lastMessageSeq: bigint("last_message_seq", { mode: "number" }),
+	lastMessagePreview: text("last_message_preview"),
+	lastMessageAt: timestamp("last_message_at", { withTimezone: true, mode: 'string' }),
+	directKey: text("direct_key"),
+}, (table) => [
+	unique("conversations_direct_key_key").on(table.directKey),
+]);
 
-export const reactionsInChat = chat.table(
-  'reactions',
-  {
-    messageId: uuid('message_id').notNull(),
-    userId: uuid('user_id').notNull(),
-    reaction: text().notNull(),
-    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-    updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-  },
-  (table) => [primaryKey({ columns: [table.messageId, table.userId], name: 'reactions_pkey' })],
-);
+export const messagesInChat = chat.table("messages", {
+	id: uuid().primaryKey().notNull(),
+	conversationId: uuid("conversation_id").notNull(),
+	senderId: uuid("sender_id").notNull(),
+	kind: text().notNull(),
+	body: text(),
+	mediaKey: text("media_key"),
+	mediaMeta: jsonb("media_meta"),
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	seq: bigint({ mode: "number" }).generatedAlwaysAsIdentity({ name: "chat.messages_seq_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 9223372036854775807, cache: 1 }),
+	clientMsgId: uuid("client_msg_id").notNull(),
+	replyToId: uuid("reply_to_id"),
+	retractedAt: timestamp("retracted_at", { withTimezone: true, mode: 'string' }),
+	retractedBy: uuid("retracted_by"),
+	retractedReason: text("retracted_reason"),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	deletedAt: timestamp("deleted_at", { withTimezone: true, mode: 'string' }),
+}, (table) => [
+	index("messages_conversation_seq_idx").using("btree", table.conversationId.asc().nullsLast().op("int8_ops"), table.seq.desc().nullsFirst().op("int8_ops")).where(sql`(deleted_at IS NULL)`),
+	index("messages_seq_idx").using("btree", table.seq.asc().nullsLast().op("int8_ops")).where(sql`(deleted_at IS NULL)`),
+	unique("messages_client_id_unique").on(table.conversationId, table.clientMsgId),
+	unique("messages_seq_unique").on(table.seq),
+]);
 
-export const conversationMembersInChat = chat.table(
-  'conversation_members',
-  {
-    conversationId: uuid('conversation_id').notNull(),
-    userId: uuid('user_id').notNull(),
-    role: text().default('member').notNull(),
-    // You can use { mode: "bigint" } if numbers are exceeding js number limitations
-    joinedAtSeq: bigint('joined_at_seq', { mode: 'number' }).default(0).notNull(),
-    // You can use { mode: "bigint" } if numbers are exceeding js number limitations
-    lastDeliveredSeq: bigint('last_delivered_seq', { mode: 'number' }).default(0).notNull(),
-    // You can use { mode: "bigint" } if numbers are exceeding js number limitations
-    lastReadSeq: bigint('last_read_seq', { mode: 'number' }).default(0).notNull(),
-    joinedAt: timestamp('joined_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-    deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
-  },
-  (table) => [
-    index('conversation_members_user_idx').using('btree', table.userId.asc().nullsLast().op('uuid_ops')).where(sql`(deleted_at IS NULL)`),
-    primaryKey({ columns: [table.conversationId, table.userId], name: 'conversation_members_pkey' }),
-  ],
-);
+export const reactionsInChat = chat.table("reactions", {
+	messageId: uuid("message_id").notNull(),
+	userId: uuid("user_id").notNull(),
+	reaction: text().notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	primaryKey({ columns: [table.messageId, table.userId], name: "reactions_pkey"}),
+]);
+
+export const conversationMembersInChat = chat.table("conversation_members", {
+	conversationId: uuid("conversation_id").notNull(),
+	userId: uuid("user_id").notNull(),
+	role: text().default('member').notNull(),
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	joinedAtSeq: bigint("joined_at_seq", { mode: "number" }).default(0).notNull(),
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	lastDeliveredSeq: bigint("last_delivered_seq", { mode: "number" }).default(0).notNull(),
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	lastReadSeq: bigint("last_read_seq", { mode: "number" }).default(0).notNull(),
+	joinedAt: timestamp("joined_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	deletedAt: timestamp("deleted_at", { withTimezone: true, mode: 'string' }),
+}, (table) => [
+	index("conversation_members_user_idx").using("btree", table.userId.asc().nullsLast().op("uuid_ops")).where(sql`(deleted_at IS NULL)`),
+	primaryKey({ columns: [table.conversationId, table.userId], name: "conversation_members_pkey"}),
+]);

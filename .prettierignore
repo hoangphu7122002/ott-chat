@@ -10,4 +10,5 @@ docs
 
 # generated from the live schema
 .drizzle
+services/*/.drizzle
 **/adapters/outbound/store/schema.ts
