@@ -28,4 +28,4 @@
 - [ ] Any decision this bakes in is recorded — `docs/decisions.md` or `docs/ADR/`
 - [ ] Docs this made false are updated, `AGENTS.md` included
 
-<!-- The full checklists live in docs/sop/. This is the short form. -->
+<!-- The full checklists live in .claude/skills/. This is the short form. -->

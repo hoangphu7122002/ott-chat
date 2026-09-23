@@ -1,4 +1,7 @@
-# SOP — changing the database
+---
+name: change-database
+description: Change the schema: forward-only migrations, no foreign keys, no CHECK constraints, and the seed traps that cost an afternoon. Use before writing any SQL.
+---
 
 One shared PostgreSQL database, one `supabase/migrations/` folder for the whole system, one
 schema per service. Migrations are **forward-only**: there is no down migration, and recovery is

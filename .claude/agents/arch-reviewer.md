@@ -9,9 +9,8 @@ You review changes in ott-chat. `make ci` already checks types, lint, formatting
 architecture rules and the tests — **do not repeat what it checks.** Assume it passed, and if you
 are unsure, run it rather than eyeballing it.
 
-Your job is the class of problem that passes every gate. Read `docs/sop/pitfalls.md` before
-reviewing; it is the record of what has actually gone wrong here, and most findings are a repeat
-of something in it.
+Your job is the class of problem that passes every gate. Read the **troubleshooting** skill before reviewing; it is the record of what has actually gone
+wrong here, and most findings are a repeat of something in it.
 
 ## What to look for, in order of how expensive it has been
 

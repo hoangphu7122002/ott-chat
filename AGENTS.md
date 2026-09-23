@@ -13,7 +13,7 @@ reads it automatically; any other agent that supports `AGENTS.md` picks it up di
 | Doing what                         | Read                                                                                                                                 |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | **Anything**                       | this file                                                                                                                            |
-| **Doing a task for the first time** | [`docs/sop/`](docs/sop/) — endpoint · service · migration · parallel work · pitfalls                                                 |
+| **Doing a task for the first time** | [`.claude/skills/`](.claude/skills/) — getting started · endpoint · service · database · frontend · infra · deploy · testing · parallel work · troubleshooting |
 | Naming anything                    | [`GLOSSARY.md`](GLOSSARY.md) — the ubiquitous language; if code contradicts it, the code is wrong                                    |
 | Touching the database              | [`docs/reference/data-model.md`](docs/reference/data-model.md) — who owns what, and the two surprises                                |
 | Building a feature                 | [`docs/requirements.md`](docs/requirements.md) — every feature maps to an FR id                                                      |
@@ -23,7 +23,7 @@ reads it automatically; any other agent that supports `AGENTS.md` picks it up di
 | **Writing any part of the report** | [`docs/course/MAPPING.md`](docs/course/MAPPING.md) — this course grades Richards & Ford + Clean Architecture, **not** cloud patterns |
 | Planning                           | [`docs/roadmap.md`](docs/roadmap.md)                                                                                                 |
 | **Touching AWS**                   | [`docs/ops/aws-account.md`](docs/ops/aws-account.md)                                                                                 |
-| Driving work through tickets       | [`docs/ops/servant.md`](docs/ops/servant.md)                                                                                         |
+| Driving work through tickets       | the **servant** skill, and [`docs/ops/servant.md`](docs/ops/servant.md)                                                              |
 
 ---
 

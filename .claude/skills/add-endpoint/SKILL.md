@@ -1,4 +1,7 @@
-# SOP — adding an endpoint to an existing service
+---
+name: add-endpoint
+description: Add an HTTP endpoint to an existing service — domain, port, use case, repository, handler, route, in the order where each step is testable before the next exists. Use when building any feature that the API exposes.
+---
 
 The order matters. Every step below is written so the step before it is already testable. Going
 in a different order works, but you will write the test twice.
@@ -10,9 +13,9 @@ Worked example throughout: **`POST /api/v1/contacts` — add a contact** (FR-1.6
 
 ## 0. Before the first line of code
 
-1. **Find the FR id** in [`docs/requirements.md`](../requirements.md). Every endpoint maps to
+1. **Find the FR id** in [`docs/requirements.md`](../../../docs/requirements.md). Every endpoint maps to
    one. It goes in the use-case docstring, the commit message and the PR.
-2. **Check [`GLOSSARY.md`](../../GLOSSARY.md)** for the nouns you are about to type. If
+2. **Check [`GLOSSARY.md`](../../../GLOSSARY.md)** for the nouns you are about to type. If
    "contact" is not defined there, define it *before* naming a table after it. A term belongs in
    the glossary when using the wrong word would cause a wrong decision.
 

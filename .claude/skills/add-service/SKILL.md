@@ -1,11 +1,14 @@
-# SOP — adding a new service
+---
+name: add-service
+description: Create a new service: the folder shape, the seven path aliases, the dev-server mount, the Lambda entrypoint, and the rule-4 probe. Use when a boundary genuinely needs its own service.
+---
 
 Only `identity` exists today. `chat`, `media` and `analytics` are coming. This is the list of
 places a new service has to be registered, in an order where each step is verifiable.
 
 Budget roughly an hour. Most of it is configuration, and **the configuration is the part that
 fails silently** — a missing path alias does not break the build, it switches off architecture
-rules (see [`pitfalls.md`](pitfalls.md)).
+rules (see [`pitfalls.md`](../troubleshooting/SKILL.md)).
 
 ---
 
@@ -20,7 +23,7 @@ A service is a boundary, not a folder. Before creating it, answer:
 - **Why is it not part of an existing service?** "It is a different noun" is not a reason.
   A different *rate of change* or a different *owner* is.
 
-Record the answer as a `D-nn` row in [`docs/decisions.md`](../decisions.md). A service that
+Record the answer as a `D-nn` row in [`docs/decisions.md`](../../../docs/decisions.md). A service that
 appears with no recorded reason is the start of a distributed monolith.
 
 ---
@@ -107,7 +110,7 @@ globs `services/*/tests/integration/**`. Nothing to add — but **check** a test
 
 ## 6. Migrations
 
-The new schema is a migration like any other — see [`adding-a-migration.md`](adding-a-migration.md).
+The new schema is a migration like any other — see [`adding-a-migration.md`](../change-database/SKILL.md).
 One `supabase/migrations/` folder for the whole system, not one per service (D-64).
 
 ---

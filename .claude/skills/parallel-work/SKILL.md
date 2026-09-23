@@ -1,7 +1,10 @@
-# SOP — working in parallel
+---
+name: parallel-work
+description: Work on this repo alongside other people or Servant agents without conflicts — file scope, landing the seam first, and never casting across someone else boundary. Use before splitting work or opening a PR.
+---
 
 Three to four people, one repo, trunk-based. Work is driven through Servant
-([`docs/ops/servant.md`](../ops/servant.md)): a ticket opens a Task, which works in its own clone
+([`docs/ops/servant.md`](../../../docs/ops/servant.md)): a ticket opens a Task, which works in its own clone
 and opens a pull request.
 
 Eight tasks have run across three waves so far, in three parallel branches at a time, and merged

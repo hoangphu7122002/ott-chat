@@ -1,0 +1,147 @@
+---
+name: infrastructure
+description: Change AWS infrastructure — the terraform layout, the config layer, how services are declared, and what may never be created. Use before writing or applying any Terraform.
+---
+
+# Infrastructure
+
+Terraform manages **infrastructure only** (D-70). Function code is shipped by
+`scripts/deploy-service.sh` — see [deploying](../deploying/SKILL.md).
+
+## Layout
+
+```
+terraform/
+├─ bootstrap/     state bucket, GitHub OIDC provider and CI role, Actions variables.
+│                 Applied by hand, once, by an admin — it cannot be backed by the
+│                 bucket it creates.
+├─ config/        values, not resources. Modules that create nothing.
+│   ├─ general/     project name, resource prefix
+│   ├─ aws/         account, region, SSM prefix, per environment
+│   └─ github/      org and repo — names only, no GitHub provider
+├─ modules/       what this project builds: service · http-api · frontend
+└─ live/
+    └─ dev/       the environment. One root, one state key.
+```
+
+Modelled on `service-poc/terraform`.
+
+### Why a config layer
+
+In a shared AWS account the failure mode is an unprefixed or wrong-region
+resource (AGENTS.md rule 18), and a literal typed into fifteen files is fifteen
+chances to get one wrong. `live/` contains **no** account id, region or project
+name — it asks `config/` for all three.
+
+**`config/` modules have no `resource` blocks.** One that grows a resource has
+stopped being configuration.
+
+## Adding a service to an environment
+
+`live/dev/services.tf` declares every Lambda in one `for_each`, because what
+differs between them is two things — what they are called, and which paths they
+own:
+
+```hcl
+locals {
+  services = {
+    identity = {
+      route_keys     = ["ANY /api/v1/me", "ANY /api/v1/users",
+                        "ANY /api/v1/contacts", "ANY /api/v1/contacts/{proxy+}"]
+      needs_supabase = true
+    }
+  }
+}
+```
+
+**Route keys are a service's top-level nouns, never its individual routes.** Its
+`routes.ts` is the one definition of what it serves; repeating each route here
+would be a second one, free to drift, and nothing would notice until a request
+404'd in production. Adding a route under a listed noun needs no Terraform
+change — adding a noun does, and that is a boundary change worth seeing in a diff.
+
+`needs_supabase` decides whether a function is handed a connection string, so one
+that never needed it cannot leak one.
+
+## Running it
+
+```bash
+export AWS_PROFILE=workflow-agent-810           # docs/ops/aws-account.md
+terraform -chdir=terraform/live/dev init -backend-config=backend.hcl
+terraform -chdir=terraform/live/dev plan
+terraform -chdir=terraform/live/dev apply
+```
+
+`bootstrap` also needs a GitHub token, borrowed from your own session for the
+length of one apply — not stored anywhere:
+
+```bash
+GITHUB_TOKEN=$(gh auth token) AWS_PROFILE=workflow-agent-810 \
+  terraform -chdir=terraform/bootstrap apply
+```
+
+## Never create
+
+From AGENTS.md rule 1, and it is not negotiable:
+
+> **No NAT Gateway, no ALB, no VPC, no VPC endpoint.**
+
+Nothing in a serverless architecture listens on a port, so a VPC has nothing to
+close — and because Supabase is outside AWS, a VPC would force a NAT Gateway at
+$43/month. Security is IAM + JWT, in seven layers (D-43).
+
+Other hard rules: Terraform only, no SAM/CDK/CloudFormation · never commit
+tfstate · **secrets only in SSM**, never a `.tfvars`, never a GitHub secret ·
+prefix everything `ott-`.
+
+## Secrets
+
+Written out of band by `scripts/put-secrets.sh`, which reads `.env` so nothing
+lands in a shell history. Terraform reads them back with
+`data "aws_ssm_parameter"` — a data source is read-only, so Terraform can hand a
+value to a Lambda without being the thing that knows it first.
+
+⚠️ The value **does** land in Terraform state, which is why the bucket is
+private, versioned and encrypted. Reading SSM inside the handler at cold start
+would remove even that; it is a code change, and this note exists so the
+trade-off stays a decision rather than an oversight.
+
+## What CI may do
+
+CI can ship a Lambda zip, a web bundle and an invalidation, scoped to `ott-*` and
+this project's SSM tree. **It cannot apply Terraform.** Creating or destroying
+infrastructure is a human action with an admin identity:
+
+> A bad apply costs the environment. A bad code deploy costs one alias, rolled
+> back in one call.
+
+That is D-70 expressed as permissions rather than as a convention — a convention
+is a thing people follow until a Friday.
+
+## Verifying a change
+
+The only answer that counts is `terraform plan`. A refactor that claims to change
+nothing must print:
+
+```
+No changes. Your infrastructure matches the configuration.
+```
+
+When a resource moves address — a rename, or wrapping it in `for_each` — use
+`terraform state mv` rather than letting it be destroyed and recreated:
+
+```bash
+terraform -chdir=terraform/live/dev state mv 'module.identity' 'module.service["identity"]'
+```
+
+Skipping that has already produced a `ConflictException` mid-apply, because
+Terraform tried to create the new address before destroying the old one.
+
+## Things that have actually broken
+
+| Symptom | Cause |
+|---|---|
+| `NoSuchBucket` on the state bucket | bootstrap never applied. It is a two-step apply — see `terraform/bootstrap/README.md` |
+| `Module not installed` | a new `module` block needs `terraform init` again |
+| `ConflictException: Route with key … already exists` | a resource changed address; `state mv` first |
+| A resource created in the wrong account | `AWS_PROFILE` unset, so the default credentials were used. The documented profile is `workflow-agent-810` |

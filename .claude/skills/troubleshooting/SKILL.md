@@ -1,4 +1,7 @@
-# Pitfalls — things that broke here, and the signature they broke with
+---
+name: troubleshooting
+description: Diagnose a failure by its symptom. Every entry is something that actually broke here, grouped by how it failed — and four of the five classes fail green. Use when something behaves strangely, or after changing any configuration.
+---
 
 Every entry is real. They are grouped by how they fail, because the expensive ones all fail the
 same way: **green**.
@@ -55,7 +58,7 @@ const repos = (await import('…')) as { createProfileRepository: () => ProfileR
 
 The repositories take the database as an argument. The cast said otherwise, TypeScript believed
 it, every test passed, and every route returned 500 on the first real HTTP call. See
-[`working-in-parallel.md`](working-in-parallel.md) rule 2.
+[`working-in-parallel.md`](../parallel-work/SKILL.md) rule 2.
 
 ---
 
