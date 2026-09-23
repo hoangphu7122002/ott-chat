@@ -41,7 +41,8 @@ probe "$S/adapters/outbound/store/__probe.ts" \
 probe "$S/application/__probe.ts" "import { createLogger } from '@ott/platform';
 export const l = createLogger;" 5
 
-echo "  ⏭  rule 4 (no service touches another service's internal/) needs a second service"
+probe "services/chat/internal/application/__probe.ts" \
+      "export { createProfileRepository } from '@identity/adapters/outbound/store/profile-repository.js';" 4
 
 if [ "$fail" -ne 0 ]; then
   echo "one or more rules are not enforcing. The lint output being green means nothing until this passes."
