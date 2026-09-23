@@ -47,7 +47,8 @@ which works right up until someone needs one service to deploy differently.
 
 ## Variables
 
-Set by `scripts/setup-github.sh`, which reads them from `terraform/config/`:
+Owned by `terraform/bootstrap`, not by a script — `AWS_ROLE_ARN` is produced by
+the same apply that creates the role, so it cannot drift from it:
 
 | | |
 |---|---|
@@ -57,3 +58,6 @@ Set by `scripts/setup-github.sh`, which reads them from `terraform/config/`:
 
 Variables, not secrets — a region and a role ARN are not sensitive, and putting
 them in `secrets` only makes the logs unreadable.
+
+Changing one by hand is detected: `terraform plan` in `bootstrap` shows it as
+drift and the next apply puts it back.
