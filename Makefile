@@ -120,5 +120,8 @@ hooks: ## enable the git hooks in this clone (also done by make install)
 
 # ─── housekeeping ───────────────────────────────────────────────────────────
 .PHONY: clean
+deploy-web: ## build the web app and put it behind CloudFront (AWS_PROFILE required)
+	./scripts/deploy-web.sh dev
+
 clean: ## remove build output
 	rm -rf **/dist **/*.tsbuildinfo
