@@ -1,0 +1,24 @@
+import { systemClock } from '@ott/kernel';
+import { verifyAccessToken } from '@ott/platform';
+import { db } from '@ott/platform/postgres';
+import { createContactRepository } from '@identity/adapters/outbound/store/contact-repository.js';
+import { createProfileRepository } from '@identity/adapters/outbound/store/profile-repository.js';
+import { createHandler } from './main.js';
+
+/**
+ * What AWS actually invokes. Separate from `main.ts` so the handler factory
+ * stays unit-testable with fakes: importing this module opens a database
+ * connection and validates the environment, and a test should have to do
+ * neither.
+ *
+ * Everything below runs **once per container, at module load** — not per
+ * invocation (AGENTS rule 8). A pool created inside the handler would open a
+ * new one on every request and exhaust the database under exactly the load
+ * this system is built for.
+ */
+export const handler = createHandler({
+  profiles: createProfileRepository(db),
+  contacts: createContactRepository(db),
+  clock: systemClock,
+  verifyAccessToken,
+});

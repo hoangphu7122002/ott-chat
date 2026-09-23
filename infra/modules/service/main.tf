@@ -123,8 +123,10 @@ resource "aws_apigatewayv2_integration" "this" {
 }
 
 resource "aws_apigatewayv2_route" "this" {
+  for_each = var.route_keys
+
   api_id    = var.http_api_id
-  route_key = var.route_key
+  route_key = each.value
   target    = "integrations/${aws_apigatewayv2_integration.this.id}"
 }
 

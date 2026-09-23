@@ -13,9 +13,26 @@ variable "http_api_execution_arn" {
   type        = string
 }
 
-variable "route_key" {
-  description = "HTTP API route key for this service, e.g. \"ANY /api/v1/hello\""
-  type        = string
+variable "route_keys" {
+  description = <<-EOT
+    The HTTP API route keys this service answers, e.g.
+    ["ANY /api/v1/contacts", "ANY /api/v1/contacts/{proxy+}"].
+
+    Keyed on the service's top-level nouns, not on its individual routes. A
+    service's route table lives in its own `routes.ts` and is the one definition
+    of what it serves; repeating each route here would be a second one, free to
+    drift, and nothing would notice until a request 404'd in production.
+
+    So adding a route under a noun this service already owns needs no change
+    here — and adding a new top-level noun does, which is a boundary change and
+    worth being visible.
+  EOT
+  type        = set(string)
+
+  validation {
+    condition     = length(var.route_keys) > 0
+    error_message = "a service with no route keys is unreachable."
+  }
 }
 
 variable "environment" {

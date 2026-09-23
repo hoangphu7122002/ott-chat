@@ -5,7 +5,7 @@ module "hello" {
   source = "../../modules/service"
 
   name      = "hello-dev"
-  route_key = "ANY /api/v1/hello"
+  route_keys = ["ANY /api/v1/hello"]
 
   http_api_id            = module.http_api.api_id
   http_api_execution_arn = module.http_api.execution_arn
