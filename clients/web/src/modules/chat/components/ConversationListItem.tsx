@@ -1,0 +1,25 @@
+import { Link } from '@tanstack/react-router';
+import type { ConversationDto } from '@chat/contract/api/conversation';
+
+export interface ConversationListItemProps {
+  readonly conversation: ConversationDto;
+}
+
+/** A direct conversation has no name (GLOSSARY.md "Direct conversation") — the contract carries nothing else to label it with yet. */
+function labelFor(conversation: ConversationDto): string {
+  return conversation.kind === 'group' ? (conversation.name ?? 'Unnamed group') : 'Direct message';
+}
+
+export function ConversationListItem({ conversation }: ConversationListItemProps) {
+  return (
+    <Link
+      to="/c/$conversationId"
+      params={{ conversationId: conversation.id }}
+      className="flex items-center justify-between rounded-md px-4 py-3 hover:bg-slate-50"
+      activeProps={{ className: 'bg-slate-100' }}
+    >
+      <span className="text-sm font-medium text-slate-900">{labelFor(conversation)}</span>
+      <span className="text-xs text-slate-400">{conversation.kind}</span>
+    </Link>
+  );
+}

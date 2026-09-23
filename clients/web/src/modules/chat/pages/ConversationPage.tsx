@@ -1,0 +1,54 @@
+import { getRouteApi } from '@tanstack/react-router';
+import { Composer } from '@web/modules/chat/components/Composer';
+import { MessageBubble } from '@web/modules/chat/components/MessageBubble';
+import { useMessages } from '@web/modules/chat/hooks/useMessages';
+import { useSendMessage } from '@web/modules/chat/hooks/useSendMessage';
+import { useAuthContext } from '@web/modules/auth';
+
+// `getRouteApi` (rather than importing the route object from `routes/`) keeps
+// this page decoupled from the router — `routes/router.tsx` is what wires the
+// two together, and importing it back here would make them circular.
+const routeApi = getRouteApi('/c/$conversationId');
+
+export function ConversationPage() {
+  const { conversationId } = routeApi.useParams();
+  const auth = useAuthContext();
+  const { messages, hasMore, loadMore } = useMessages(conversationId);
+  const { send, retry, failedClientMsgId } = useSendMessage(conversationId);
+
+  const myUserId = auth.status === 'signedIn' ? auth.user.id : null;
+
+  return (
+    <div className="flex h-[70vh] flex-col rounded-md border border-slate-200 bg-white">
+      {hasMore && (
+        <button
+          type="button"
+          onClick={loadMore}
+          className="border-b border-slate-100 py-2 text-xs text-slate-500 hover:bg-slate-50"
+        >
+          Load older messages
+        </button>
+      )}
+
+      <div className="flex flex-1 flex-col gap-2 overflow-y-auto p-4">
+        {messages.map((message) => {
+          const key = message.status === 'sent' ? message.id : message.clientMsgId;
+          const isMine = message.senderId === myUserId;
+          const failed = message.status === 'sending' && message.clientMsgId === failedClientMsgId;
+
+          return (
+            <MessageBubble
+              key={key}
+              message={message}
+              isMine={isMine}
+              failed={failed}
+              {...(failed && { onRetry: retry })}
+            />
+          );
+        })}
+      </div>
+
+      <Composer onSend={send} />
+    </div>
+  );
+}

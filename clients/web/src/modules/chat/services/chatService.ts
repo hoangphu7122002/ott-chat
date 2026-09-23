@@ -1,0 +1,31 @@
+import type { ConversationDto } from '@chat/contract/api/conversation';
+import type { MessageDto, MessagePageDto, SendMessageRequest } from '@chat/contract/api/message';
+import type { ApiResult } from '@web/api';
+
+/**
+ * What the chat screens need (ADR-007 §4) — built from `@chat/contract/api`
+ * types, never hand-shaped, so a real implementation drifting from a mock's
+ * shape fails to compile instead of failing at T5 when the mock comes off.
+ *
+ * Deliberately narrow: only the three calls the conversation-list and
+ * message-view screens make. Membership/ownership endpoints belong to
+ * whichever ticket builds a screen that needs them.
+ */
+export interface ChatService {
+  /** `GET /api/v1/conversations` — every conversation the signed-in user belongs to (FR-2.2, FR-4.1). */
+  listConversations(): Promise<ApiResult<readonly ConversationDto[]>>;
+
+  /**
+   * `GET /api/v1/conversations/:id/messages?before=<seq>&limit=<limit>` — reads
+   * backwards from a cursor, `beforeSeq: null` for the newest page. Never an
+   * offset (FR-3.2, NFR-2).
+   */
+  getMessages(
+    conversationId: string,
+    beforeSeq: number | null,
+    limit: number,
+  ): Promise<ApiResult<MessagePageDto>>;
+
+  /** `POST /api/v1/conversations/:id/messages` — idempotent on `clientMsgId` (FR-3.8). */
+  sendMessage(conversationId: string, request: SendMessageRequest): Promise<ApiResult<MessageDto>>;
+}
