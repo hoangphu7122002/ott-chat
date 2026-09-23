@@ -68,9 +68,12 @@ export async function postConversations(deps: ChatDeps, request: HttpRequest): P
       return respondFrom(result, (conversation) => okResponse(toConversationDto(conversation), 201));
     }
 
+    // `createGroup` (T1) seeds only the owner's membership — inviting the rest
+    // of `memberIds` at creation time isn't a use case it exposes yet, so a
+    // request naming other members creates the group and adds nobody else.
     const result = await createGroup(
       { conversations: deps.conversations, memberships: deps.memberships, clock: deps.clock },
-      { ownerId: caller.userId, name: parsed.value.name, memberIds: parsed.value.memberIds },
+      { ownerId: caller.userId, name: parsed.value.name },
     );
     return respondFrom(result, (conversation) => okResponse(toConversationDto(conversation), 201));
   });
@@ -116,7 +119,12 @@ export async function postMessages(deps: ChatDeps, request: HttpRequest): Promis
     if (!parsed.ok) return errorResponse(parsed.error);
 
     const result = await sendMessage(
-      { messages: deps.messages, memberships: deps.memberships, clock: deps.clock },
+      {
+        conversations: deps.conversations,
+        memberships: deps.memberships,
+        messages: deps.messages,
+        clock: deps.clock,
+      },
       {
         conversationId: conversationId.value,
         senderId: caller.userId,
@@ -139,7 +147,7 @@ export async function patchConversation(deps: ChatDeps, request: HttpRequest): P
     if (!parsed.ok) return errorResponse(parsed.error);
 
     const result = await renameGroup(
-      { conversations: deps.conversations, memberships: deps.memberships },
+      { conversations: deps.conversations },
       { conversationId: conversationId.value, callerId: caller.userId, name: parsed.value.name },
     );
     return respondFrom(result, noContentResponse);
@@ -156,8 +164,13 @@ export async function postMembers(deps: ChatDeps, request: HttpRequest): Promise
     if (!parsed.ok) return errorResponse(parsed.error);
 
     const result = await addMember(
-      { conversations: deps.conversations, memberships: deps.memberships, clock: deps.clock },
-      { conversationId: conversationId.value, callerId: caller.userId, userId: parsed.value.userId },
+      {
+        conversations: deps.conversations,
+        memberships: deps.memberships,
+        messages: deps.messages,
+        clock: deps.clock,
+      },
+      { conversationId: conversationId.value, callerId: caller.userId, targetUserId: parsed.value.userId },
     );
     return respondFrom(result, () => okResponse({ userId: parsed.value.userId }, 201));
   });
@@ -179,12 +192,16 @@ export async function deleteMember(deps: ChatDeps, request: HttpRequest): Promis
     const result =
       targetUserId.value === caller.userId
         ? await leaveGroup(
-            { conversations: deps.conversations, memberships: deps.memberships },
-            { conversationId: conversationId.value, callerId: caller.userId },
+            { conversations: deps.conversations, memberships: deps.memberships, clock: deps.clock },
+            { conversationId: conversationId.value, userId: caller.userId },
           )
         : await removeMember(
-            { conversations: deps.conversations, memberships: deps.memberships },
-            { conversationId: conversationId.value, callerId: caller.userId, userId: targetUserId.value },
+            { conversations: deps.conversations, memberships: deps.memberships, clock: deps.clock },
+            {
+              conversationId: conversationId.value,
+              callerId: caller.userId,
+              targetUserId: targetUserId.value,
+            },
           );
 
     return respondFrom(result, noContentResponse);

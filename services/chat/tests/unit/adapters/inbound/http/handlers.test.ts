@@ -16,7 +16,7 @@ import {
   FakeConversationRepository,
   FakeMembershipRepository,
   FakeMessageRepository,
-} from './support/fakes.js';
+} from '@chat/tests/unit/fakes.js';
 
 const clock = fixedClock(new Date('2026-01-01T00:00:00.000Z'));
 
@@ -28,11 +28,9 @@ const verifyAccessToken: VerifyAccessToken = async (token) => {
 };
 
 function makeDeps(overrides: Partial<ChatDeps> = {}): ChatDeps {
-  const conversations = new FakeConversationRepository();
-  const memberships = new FakeMembershipRepository(conversations);
   return {
-    conversations,
-    memberships,
+    conversations: new FakeConversationRepository(),
+    memberships: new FakeMembershipRepository(),
     messages: new FakeMessageRepository(),
     clock,
     verifyAccessToken,
@@ -51,7 +49,7 @@ function requestWith(overrides: Partial<HttpRequest> = {}): HttpRequest {
 }
 
 /** Seeds a group owned by Alice (`user-1`), with Bob (`user-2`) as a plain member. */
-async function seedGroup(deps: ChatDeps): Promise<string> {
+async function seedGroup(deps: ChatDeps): Promise<void> {
   const conversation = await deps.conversations.createGroup(
     'conv-1',
     { value: 'Study Group' },
@@ -59,9 +57,16 @@ async function seedGroup(deps: ChatDeps): Promise<string> {
     clock.now(),
   );
   if (!conversation.ok) throw new Error('setup failed');
-  await deps.memberships.add('conv-1', 'user-1', { value: 'owner' }, 0, clock.now());
-  await deps.memberships.add('conv-1', 'user-2', { value: 'member' }, 0, clock.now());
-  return conversation.value.id;
+  await deps.memberships.add('conv-1', 'user-1', { value: 'owner' }, 1, clock.now());
+  await deps.memberships.add('conv-1', 'user-2', { value: 'member' }, 1, clock.now());
+
+  // `listForUser` (the real store: a join against `chat.membership`) is
+  // modelled here by the fake's own `seedMember` — not inferred from calls
+  // made to the *different* `FakeMembershipRepository` above.
+  if (deps.conversations instanceof FakeConversationRepository) {
+    deps.conversations.seedMember('conv-1', 'user-1');
+    deps.conversations.seedMember('conv-1', 'user-2');
+  }
 }
 
 describe('postConversations', () => {
@@ -144,6 +149,19 @@ describe('getMessages', () => {
       requestWith({ params: { id: 'conv-1' }, query: { limit: '101' } }),
     );
     expect(response.status).toBe(400);
+  });
+
+  it('refuses a non-member — 403', async () => {
+    const deps = makeDeps();
+    await seedGroup(deps);
+    const response = await getMessages(
+      deps,
+      requestWith({
+        headers: { authorization: 'Bearer bob-token' },
+        params: { id: 'no-such-conversation' },
+      }),
+    );
+    expect(response.status).toBe(403);
   });
 });
 
@@ -276,7 +294,7 @@ describe('deleteMember — leave (FR-2.5) vs remove (FR-2.4)', () => {
     expect(response.status).toBe(204);
   });
 
-  it('refuses the owner leaving without transferring first — FR-2.5', async () => {
+  it('refuses the owner leaving without transferring first — 409', async () => {
     const deps = makeDeps();
     await seedGroup(deps);
     const response = await deleteMember(deps, requestWith({ params: { id: 'conv-1', userId: 'user-1' } }));
@@ -293,7 +311,7 @@ describe('deleteMember — leave (FR-2.5) vs remove (FR-2.4)', () => {
   it('refuses a plain member removing someone else — 403', async () => {
     const deps = makeDeps();
     await seedGroup(deps);
-    await deps.memberships.add('conv-1', 'user-3', { value: 'member' }, 0, clock.now());
+    await deps.memberships.add('conv-1', 'user-3', { value: 'member' }, 1, clock.now());
     const response = await deleteMember(
       deps,
       requestWith({

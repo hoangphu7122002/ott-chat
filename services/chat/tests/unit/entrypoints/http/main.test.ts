@@ -7,22 +7,34 @@ import {
   FakeConversationRepository,
   FakeMembershipRepository,
   FakeMessageRepository,
-} from '@chat/tests/unit/adapters/inbound/http/support/fakes.js';
+} from '@chat/tests/unit/fakes.js';
 
 const clock = fixedClock(new Date('2026-01-01T00:00:00.000Z'));
 
 const verifyAsAlice: VerifyAccessToken = async () => ok({ userId: 'user-1', email: 'alice@example.com' });
 
 function makeDeps(): ChatDeps {
-  const conversations = new FakeConversationRepository();
-  const memberships = new FakeMembershipRepository(conversations);
   return {
-    conversations,
-    memberships,
+    conversations: new FakeConversationRepository(),
+    memberships: new FakeMembershipRepository(),
     messages: new FakeMessageRepository(),
     clock,
     verifyAccessToken: verifyAsAlice,
   };
+}
+
+async function seedGroupOwnedByAlice(deps: ChatDeps): Promise<void> {
+  const conversation = await deps.conversations.createGroup(
+    'conv-1',
+    { value: 'Study Group' },
+    'user-1',
+    clock.now(),
+  );
+  if (!conversation.ok) throw new Error('setup failed');
+  await deps.memberships.add('conv-1', 'user-1', { value: 'owner' }, 1, clock.now());
+  if (deps.conversations instanceof FakeConversationRepository) {
+    deps.conversations.seedMember('conv-1', 'user-1');
+  }
 }
 
 function event(overrides: Partial<ApiGatewayHttpEvent>): ApiGatewayHttpEvent {
@@ -61,14 +73,7 @@ describe('createHandler', () => {
 
   it('extracts path parameters for a nested dynamic route', async () => {
     const deps = makeDeps();
-    const conversation = await deps.conversations.createGroup(
-      'conv-1',
-      { value: 'Study Group' },
-      'user-1',
-      clock.now(),
-    );
-    if (!conversation.ok) throw new Error('setup failed');
-    await deps.memberships.add('conv-1', 'user-1', { value: 'owner' }, 0, clock.now());
+    await seedGroupOwnedByAlice(deps);
     const handler = createHandler(deps);
 
     const result = await handler(
@@ -82,14 +87,7 @@ describe('createHandler', () => {
 
   it('parses a JSON body for PATCH', async () => {
     const deps = makeDeps();
-    const conversation = await deps.conversations.createGroup(
-      'conv-1',
-      { value: 'Study Group' },
-      'user-1',
-      clock.now(),
-    );
-    if (!conversation.ok) throw new Error('setup failed');
-    await deps.memberships.add('conv-1', 'user-1', { value: 'owner' }, 0, clock.now());
+    await seedGroupOwnedByAlice(deps);
     const handler = createHandler(deps);
 
     const result = await handler(
