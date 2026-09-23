@@ -37,6 +37,7 @@ put() { # <ssm-suffix> <env-var-name>
 missing=0
 echo "── writing /ott-chat/$ENV_NAME/* ──"
 put database-url        "${prefix}_DATABASE_URL"
+put supabase-anon-key   "${prefix}_SUPABASE_ANON_KEY"
 put supabase-url        "${prefix}_SUPABASE_URL"
 put supabase-jwt-secret "${prefix}_SUPABASE_JWT_SECRET"
 

@@ -1,0 +1,131 @@
+# The gate a pull request must pass — the same one a developer runs as `make ci`.
+#
+# ⚠️ DORMANT: GitHub Actions is unavailable on this account (billing). Kept
+# correct, because the day billing is sorted this file is the pipeline unchanged.
+# Until then the gate is local: `make ci-full`, plus the pre-push hook that
+# `make install` wires.
+#
+# Repository variables this needs (Settings → Secrets and variables → Actions →
+# Variables). None of them are secrets — an account id and a role ARN are not
+# sensitive, and putting them in `secrets` only makes the logs harder to read:
+#
+#   AWS_REGION        ap-southeast-1
+#   AWS_ROLE_ARN      arn:aws:iam::<account>:role/ott-github-ci
+#   DEV_ENVIRONMENT   dev
+#
+# Everything that *is* sensitive stays in SSM and is read at deploy time
+# (AGENTS.md rule 4) — there are no GitHub secrets in this pipeline at all.
+
+name: Check Pull Request
+
+on:
+  pull_request:
+    branches: [main]
+
+# A second push to the same PR makes the first run's answer worthless.
+concurrency:
+  group: pr-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # What changed decides what runs. A docs-only PR should not spend four minutes
+  # building a database — but it must not be able to *skip* a check it would
+  # have failed, which is why the filter is by path and not by judgement.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+      database: ${{ steps.filter.outputs.database }}
+      terraform: ${{ steps.filter.outputs.terraform }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            code:
+              - 'kernel/**'
+              - 'platform/**'
+              - 'services/**'
+              - 'clients/**'
+              - 'tools/**'
+              - 'tests/**'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'tsconfig*.json'
+              - 'eslint.config.js'
+              - '.dependency-cruiser.cjs'
+              - '.github/workflows/**'
+            database:
+              - 'supabase/**'
+            terraform:
+              - 'terraform/**'
+
+  gate:
+    needs: changes
+    if: needs.changes.outputs.code == 'true' || needs.changes.outputs.database == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # Postgres from zero, the same way `make db-reset` does locally — a
+      # migration that only works against a database someone also touched by
+      # hand is the failure this catches (D-64).
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - run: supabase start
+      - run: supabase db reset
+
+      - name: types, lint, formatting, architecture rules
+        run: make lint
+
+      # Not redundant with `make lint`. It answers a different question: do the
+      # architecture rules still *reject* violations. They have silently stopped
+      # twice — see docs/sop/pitfalls.md, Class 1.
+      - name: prove the architecture rules still fire
+        run: make lint-arch-verify
+
+      - run: make test-unit
+      - run: make test-integration
+
+  # Infrastructure is reviewed as a plan, never applied from a pull request.
+  terraform-plan:
+    needs: changes
+    if: needs.changes.outputs.terraform == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - uses: hashicorp/setup-terraform@v3
+
+      - name: terraform plan
+        id: plan
+        run: |
+          terraform -chdir=terraform/live/dev init -input=false -backend-config=backend.hcl
+          terraform -chdir=terraform/live/dev plan -input=false -no-color 2>&1 | tail -80
+
+      # The CI role cannot apply — see terraform/bootstrap/oidc.tf. A plan is
+      # something to read before a human runs the apply.
+      - name: say so
+        run: echo "Plan only. Apply is a human action with an admin identity."

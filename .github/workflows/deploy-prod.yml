@@ -1,0 +1,105 @@
+# Production deploys from a tag, never from a branch (ADR-003, D-93).
+#
+# The difference from dev is not ceremony for its own sake. Packaged apps cannot
+# be force-updated (rule 13), and migrations are forward-only (D-93) — so a bad
+# production deploy is not undone, it is followed by another one. A tag makes
+# "what is in production" a thing you can name, and a confirmation makes a
+# manual deploy something you cannot do by muscle memory.
+#
+# Repository variables this needs:
+#   AWS_REGION        ap-southeast-1
+#   AWS_ROLE_ARN      arn:aws:iam::<account>:role/ott-github-ci
+#   PROD_ENVIRONMENT  prod
+#
+# ⚠️ DORMANT until GitHub Actions billing is sorted. Also: `terraform/live/prod`
+# does not exist yet, so this describes the intended shape rather than a path
+# that has been run.
+name: Deploy to Prod
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type "deploy" to confirm a production deployment'
+        required: true
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  # A manual production deploy should take one deliberate action, not one click.
+  confirm:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: check the confirmation
+        run: |
+          if [ "${{ github.event.inputs.confirm }}" != "deploy" ]; then
+            echo "confirmation was \"${{ github.event.inputs.confirm }}\", expected \"deploy\"" >&2
+            exit 1
+          fi
+
+  # Prod deploys everything the tag contains. No path filtering: a tag is a
+  # statement about the whole repository at one commit, and deploying half of it
+  # would make that statement false.
+  deploy:
+    needs: confirm
+    if: always() && needs.confirm.result != 'failure'
+    runs-on: ubuntu-latest
+    environment: production # so a required reviewer can be added without touching this file
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      # Schema first, and forward-only. Reverting a Lambda alias does not revert
+      # a migration (D-93), which is why every migration is written to survive
+      # running ahead of the code that uses it.
+      - name: push migrations
+        run: |
+          DB_URL=$(aws ssm get-parameter --name /ott-chat/${{ vars.PROD_ENVIRONMENT }}/database-url \
+            --with-decryption --query Parameter.Value --output text)
+          supabase db push --db-url "$DB_URL"
+
+      - name: deploy services
+        run: |
+          ./scripts/deploy-service.sh identity ${{ vars.PROD_ENVIRONMENT }}
+          ./scripts/deploy-service.sh chat ${{ vars.PROD_ENVIRONMENT }}
+
+      - name: deploy the web app
+        run: |
+          {
+            echo "PROD_SUPABASE_URL=$(aws ssm get-parameter --name /ott-chat/${{ vars.PROD_ENVIRONMENT }}/supabase-url \
+              --with-decryption --query Parameter.Value --output text)"
+            echo "PROD_SUPABASE_ANON_KEY=$(aws ssm get-parameter --name /ott-chat/${{ vars.PROD_ENVIRONMENT }}/supabase-anon-key \
+              --with-decryption --query Parameter.Value --output text)"
+          } > .env
+          ./scripts/deploy-web.sh ${{ vars.PROD_ENVIRONMENT }}
+
+      - name: the front door answers
+        run: |
+          URL=$(aws ssm get-parameter --name /ott-chat/${{ vars.PROD_ENVIRONMENT }}/public-url \
+            --query Parameter.Value --output text)
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$URL/")
+          [ "$code" = "200" ] || { echo "site returned $code"; exit 1; }
+          echo "$URL is up — released ${{ github.ref_name }}"

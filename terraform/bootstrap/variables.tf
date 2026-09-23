@@ -10,13 +10,3 @@ variable "aws_account_id" {
   default     = "810412312423"
 }
 
-variable "github_repository" {
-  description = "GitHub repo (owner/name) allowed to assume the CI role via OIDC"
-  type        = string
-  default     = "hoangphu7122002/ott-chat"
-
-  validation {
-    condition     = can(regex("^[^/]+/[^/]+$", var.github_repository))
-    error_message = "github_repository must be in \"owner/name\" form."
-  }
-}

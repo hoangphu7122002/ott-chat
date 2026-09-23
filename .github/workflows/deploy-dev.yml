@@ -1,0 +1,187 @@
+# Dev deploys itself from `main`. Nothing is tagged, nothing is approved — dev
+# is where a merge is supposed to become visible immediately (ADR-003).
+#
+# ⚠️ DORMANT while GitHub Actions is unavailable on this account (billing). The
+# same steps run locally: `make deploy-service SERVICE=…` and `make deploy-web`.
+#
+# Repository variables this needs (Settings → Secrets and variables → Actions →
+# Variables). None of them are secrets — an account id and a role ARN are not
+# sensitive, and putting them in `secrets` only makes the logs harder to read:
+#
+#   AWS_REGION        ap-southeast-1
+#   AWS_ROLE_ARN      arn:aws:iam::<account>:role/ott-github-ci
+#   DEV_ENVIRONMENT   dev
+#
+# Everything that *is* sensitive stays in SSM and is read at deploy time
+# (AGENTS.md rule 4) — there are no GitHub secrets in this pipeline at all.
+
+name: Deploy to Dev
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: false # a half-finished deploy is worse than a queued one
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  # Deploy what changed, not everything. Three services and a web bundle is four
+  # minutes when it is all four and forty seconds when it is one.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      identity: ${{ steps.filter.outputs.identity }}
+      chat: ${{ steps.filter.outputs.chat }}
+      web: ${{ steps.filter.outputs.web }}
+      database: ${{ steps.filter.outputs.database }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            # A service depends on its own tree *and* on everything it bundles.
+            # kernel and platform are compiled into every function, so a change
+            # there is a change to all of them — esbuild has no idea which
+            # service you were thinking about.
+            shared: &shared
+              - 'kernel/**'
+              - 'platform/**'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'scripts/bundle-service.sh'
+            identity:
+              - *shared
+              - 'services/identity/**'
+            chat:
+              - *shared
+              - 'services/chat/**'
+            web:
+              - 'clients/web/**'
+              - 'kernel/**'
+              - 'scripts/deploy-web.sh'
+            database:
+              - 'supabase/migrations/**'
+
+  # Schema first. A function deployed against a database that has not caught up
+  # fails on its first request; a database ahead of its functions is the state
+  # every migration here is written to survive (D-93, forward-only).
+  migrate:
+    needs: changes
+    if: needs.changes.outputs.database == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      # The connection string comes out of SSM, never a GitHub secret — that is
+      # AGENTS.md rule 4, and it is the one place this pipeline deliberately
+      # differs from the reference it was modelled on.
+      - name: push migrations
+        run: |
+          DB_URL=$(aws ssm get-parameter --name /ott-chat/${{ vars.DEV_ENVIRONMENT }}/database-url \
+            --with-decryption --query Parameter.Value --output text)
+          supabase db push --db-url "$DB_URL"
+
+  services:
+    needs: [changes, migrate]
+    # `always()` because migrate is skipped on a code-only change, and a skipped
+    # dependency would otherwise skip this too.
+    if: always() && needs.migrate.result != 'failure' && (needs.changes.outputs.identity == 'true' || needs.changes.outputs.chat == 'true')
+    runs-on: ubuntu-latest
+    strategy:
+      # One failing service must not leave the other un-deployed and unexplained.
+      fail-fast: false
+      matrix:
+        include:
+          - service: identity
+            changed: ${{ needs.changes.outputs.identity }}
+          - service: chat
+            changed: ${{ needs.changes.outputs.chat }}
+    steps:
+      - uses: actions/checkout@v4
+        if: matrix.changed == 'true'
+      - uses: pnpm/action-setup@v4
+        if: matrix.changed == 'true'
+      - uses: actions/setup-node@v4
+        if: matrix.changed == 'true'
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        if: matrix.changed == 'true'
+      - uses: aws-actions/configure-aws-credentials@v4
+        if: matrix.changed == 'true'
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      # Publishes a version and moves the `live` alias, so a rollback is one API
+      # call rather than a rebuild.
+      - run: ./scripts/deploy-service.sh ${{ matrix.service }} dev
+        if: matrix.changed == 'true'
+
+  web:
+    needs: [changes, services]
+    if: always() && needs.services.result != 'failure' && needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      # deploy-web.sh reads .env, which does not exist on a runner. The values it
+      # needs are public (the anon key ships inside the bundle) but they still
+      # come from SSM, so there is one source of truth rather than two.
+      - name: build and publish the web bundle
+        run: |
+          {
+            echo "DEV_SUPABASE_URL=$(aws ssm get-parameter --name /ott-chat/${{ vars.DEV_ENVIRONMENT }}/supabase-url \
+              --with-decryption --query Parameter.Value --output text)"
+            echo "DEV_SUPABASE_ANON_KEY=$(aws ssm get-parameter --name /ott-chat/${{ vars.DEV_ENVIRONMENT }}/supabase-anon-key \
+              --with-decryption --query Parameter.Value --output text)"
+          } > .env
+          ./scripts/deploy-web.sh dev
+
+  smoke:
+    needs: [services, web]
+    if: always() && needs.services.result != 'failure' && needs.web.result != 'failure'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      # The smallest useful question: is the edge answering at all. A green
+      # deploy that nobody called is a green deploy of nothing.
+      - name: the front door answers
+        run: |
+          URL=$(aws ssm get-parameter --name /ott-chat/${{ vars.DEV_ENVIRONMENT }}/public-url \
+            --query Parameter.Value --output text)
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$URL/")
+          [ "$code" = "200" ] || { echo "site returned $code"; exit 1; }
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$URL/api/v1/me")
+          [ "$code" = "401" ] || { echo "unauthenticated /me returned $code, expected 401"; exit 1; }
+          echo "site 200, unauthenticated API 401 — the chain is up"

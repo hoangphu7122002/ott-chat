@@ -20,3 +20,15 @@ module "frontend" {
   origin_secret_header_name  = local.origin_verify_header_name
   origin_secret_header_value = random_password.origin_verify.result
 }
+
+# The public address, published where anything that needs it can ask.
+#
+# A smoke test, a deploy script and a Swagger spec all need to know where this
+# stack answers. Hardcoding it in three places means three chances to be wrong
+# the day a distribution is replaced — and a distribution id is not something
+# anyone would think to grep for.
+resource "aws_ssm_parameter" "public_url" {
+  name  = "${module.config_aws.ssm_prefix}/public-url"
+  type  = "String"
+  value = "https://${module.frontend.distribution_domain_name}"
+}

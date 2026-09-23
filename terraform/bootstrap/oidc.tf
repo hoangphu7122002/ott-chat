@@ -39,14 +39,14 @@ data "aws_iam_policy_document" "github_ci_trust" {
     condition {
       test     = "StringLike"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_repository}:*"]
+      values   = ["repo:${module.config_github.full_name}:*"]
     }
   }
 }
 
 resource "aws_iam_role" "github_ci" {
   name               = "ott-github-ci"
-  description        = "Assumed by GitHub Actions in ${var.github_repository} via OIDC. No long-lived keys (D-78)."
+  description        = "Assumed by GitHub Actions in ${module.config_github.full_name} via OIDC. No long-lived keys (D-78)."
   assume_role_policy = data.aws_iam_policy_document.github_ci_trust.json
 }
 
@@ -74,4 +74,73 @@ resource "aws_iam_role_policy" "github_ci_tfstate" {
   name   = "ott-github-ci-tfstate"
   role   = aws_iam_role.github_ci.id
   policy = data.aws_iam_policy_document.github_ci_tfstate.json
+}
+
+# ─── what CI may do beyond touching state ───────────────────────────────────
+#
+# Deliberately narrow, and deliberately **not** enough to run `terraform apply`.
+#
+# CI ships *code*: a new Lambda zip, a new web bundle, a cache invalidation.
+# Creating or destroying infrastructure stays a human action with an admin
+# identity, because the blast radius of a bad apply is the whole environment and
+# the blast radius of a bad code deploy is one alias, rolled back in one call.
+#
+# That split is D-70 ("Terraform manages infrastructure only; CI deploys
+# function code") expressed as permissions rather than as a convention — a
+# convention is a thing people follow until a Friday.
+data "aws_iam_policy_document" "github_ci_deploy" {
+  statement {
+    sid    = "ShipFunctionCode"
+    effect = "Allow"
+    actions = [
+      "lambda:GetFunction",
+      "lambda:GetFunctionConfiguration",
+      "lambda:UpdateFunctionCode",
+      "lambda:PublishVersion",
+      "lambda:UpdateAlias",
+      "lambda:GetAlias",
+    ]
+    # Only this project's functions. The account is shared (rule 18), and a
+    # wildcard here would let a compromised workflow rewrite momos-servant.
+    resources = ["arn:aws:lambda:*:${var.aws_account_id}:function:ott-*"]
+  }
+
+  statement {
+    sid       = "PublishWebBundle"
+    effect    = "Allow"
+    actions   = ["s3:ListBucket"]
+    resources = ["arn:aws:s3:::ott-chat-web-*"]
+  }
+
+  statement {
+    sid       = "PublishWebObjects"
+    effect    = "Allow"
+    actions   = ["s3:PutObject", "s3:DeleteObject", "s3:GetObject"]
+    resources = ["arn:aws:s3:::ott-chat-web-*/*"]
+  }
+
+  statement {
+    sid    = "InvalidateCache"
+    effect = "Allow"
+    # CloudFront is global and its ARNs are not regional; scoping to a
+    # distribution id would mean bootstrap knowing about live/, which is the
+    # wrong direction for a dependency.
+    actions   = ["cloudfront:CreateInvalidation", "cloudfront:GetInvalidation"]
+    resources = ["*"]
+  }
+
+  statement {
+    sid    = "ReadOwnConfiguration"
+    effect = "Allow"
+    # Read-only, and only this project's tree: a deploy needs to know where to
+    # send things, never how to change them (rule 4).
+    actions   = ["ssm:GetParameter", "ssm:GetParameters", "ssm:GetParametersByPath"]
+    resources = ["arn:aws:ssm:*:${var.aws_account_id}:parameter/ott-chat/*"]
+  }
+}
+
+resource "aws_iam_role_policy" "github_ci_deploy" {
+  name   = "ott-github-ci-deploy"
+  role   = aws_iam_role.github_ci.id
+  policy = data.aws_iam_policy_document.github_ci_deploy.json
 }
