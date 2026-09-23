@@ -1,0 +1,46 @@
+import { useCallback, useEffect, useState } from 'react';
+import { selectMessages, selectNextBeforeSeq, useMessagesStore } from '@web/stores/messagesStore';
+import type { SentMessage } from '@web/modules/chat/model/types';
+import { useChatService } from './useChatService';
+
+const PAGE_SIZE = 50;
+
+/**
+ * Loads the newest page of a conversation's history on mount (and again if
+ * `conversationId` changes), and offers `loadMore` for the page before that —
+ * `?before=<seq>`, never an offset (FR-3.2). Every page goes through
+ * `mergeMessages` (`model.merge`), the same as an optimistic send and its ack.
+ */
+export function useMessages(conversationId: string) {
+  const chatService = useChatService();
+  const messages = useMessagesStore(selectMessages(conversationId));
+  const nextBeforeSeq = useMessagesStore(selectNextBeforeSeq(conversationId));
+  const mergeMessages = useMessagesStore((state) => state.mergeMessages);
+  const setNextBeforeSeq = useMessagesStore((state) => state.setNextBeforeSeq);
+  const [loadedOnce, setLoadedOnce] = useState(false);
+
+  const loadPage = useCallback(
+    async (beforeSeq: number | null) => {
+      const result = await chatService.getMessages(conversationId, beforeSeq, PAGE_SIZE);
+      if (!result.ok) return;
+
+      const sentMessages: SentMessage[] = result.value.items.map((item) => ({ ...item, status: 'sent' }));
+      mergeMessages(conversationId, sentMessages);
+      setNextBeforeSeq(conversationId, result.value.nextBeforeSeq);
+    },
+    [chatService, conversationId, mergeMessages, setNextBeforeSeq],
+  );
+
+  useEffect(() => {
+    setLoadedOnce(false);
+    void loadPage(null).then(() => {
+      setLoadedOnce(true);
+    });
+  }, [loadPage]);
+
+  const loadMore = useCallback(() => {
+    if (nextBeforeSeq !== null) void loadPage(nextBeforeSeq);
+  }, [loadPage, nextBeforeSeq]);
+
+  return { messages, hasMore: loadedOnce && nextBeforeSeq !== null, loadMore };
+}
