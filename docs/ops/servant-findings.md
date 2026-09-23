@@ -242,6 +242,44 @@ stores, a service with two implementations, routing, and three screens. The othe
 about half that. A workflow cannot split a ticket that was written too big, but it could **say so
 before starting**: turns used per file in scope is a number Servant has and we do not.
 
+### F-10 — A transient network error ends the Task, and the clone is dirty again
+
+**Evidence:** T5 ran for 92 minutes, made three good commits — including the rule-4 probe, the most
+valuable line in the wave — and then died:
+
+```
+API Error: Can't reach the API server — check your internet or DNS (ENOTFOUND)
+task 4260636c failed: API Error: … (ENOTFOUND)
+```
+
+Turn count at death: 169 of 290. It was not out of budget. The network blinked.
+
+**Two separate problems, and the second is the expensive one:**
+
+1. **No retry.** A DNS failure reaching the model API is the most transient class of error there
+   is, and it is treated identically to a Task that cannot do its job. One backoff-and-retry would
+   have cost seconds against 92 minutes of work.
+2. **The same dirty clone as F-9.** `tsconfig.json` modified, `playwright.config.ts` and `tests/`
+   untracked. Whatever kills a Session — turns, network, a crash — leaves the working tree
+   wherever it happened to be. F-9's fix (commit on the way out) does not help here, because there
+   is no "way out": the Session is simply gone.
+
+**What would fix it in Servant:**
+
+1. **Retry API-transport errors** with backoff, and only fail the Task when they persist. This is
+   a different category from "the agent could not complete the work" and should not share a
+   terminal state with it.
+2. **Distinguish the terminal states by cause** — `failed:infrastructure` against
+   `failed:agent`. The first is worth retrying automatically; the second is worth reading. Today
+   both print `failed`, which is the F-6 problem again from a third direction: *one word for
+   outcomes that need different responses.*
+3. **Checkpoint commits during the run**, not only at the end. A Step boundary is a natural place,
+   and it makes every failure mode — F-9's and this one — resumable from a state git can name.
+
+`servant start --resume` recovered it, again. Two of the three failures in this wave were
+recoverable by the same command, which says the resume machinery is the mature part and the
+failure handling is not.
+
 ---
 
 ## Wave 4 — release #3, seven tickets
@@ -263,7 +301,7 @@ Two things this wave tests that earlier waves could not:
 | T2 | PR #14 open | 0 so far | | | |
 | T3 | PR #13 open | 0 so far | | | |
 | T4 | PR #12 open | 0 so far | | | |
-| T5 | not started — needs T1·T2·T3·T6 | | | | |
+| T5 | **failed, network** at 92 min / 169 turns; resumed | 1 — resumed by hand | 3 commits landed, including the rule-4 probe | ✅ in scope | **F-10** |
 | T6 | **failed `error_max_turns`**, resumed | 1 — resumed by hand | | | **F-9** |
 
 **F-5 is fixed.** All four completed Tasks pushed their branch and opened a PR without help, which
