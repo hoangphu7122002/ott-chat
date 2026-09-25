@@ -1,0 +1,15 @@
+{
+  "name": "@ott/moderation",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@ott/kernel": "workspace:*",
+    "@ott/platform": "workspace:*",
+    "drizzle-orm": "^0.45.3"
+  },
+  "devDependencies": {}
+}
