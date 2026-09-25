@@ -86,6 +86,34 @@ describe('merge', () => {
     });
   });
 
+  describe('release #4: the socket re-announcing a send that is still in flight', () => {
+    it('drops a late sending frame whose clientMsgId already has a sent counterpart, rather than rendering both', () => {
+      // The exact condition `merge`'s own doc comment used to warn about: the
+      // ack (HTTP response) already landed, then a `sending` frame for the
+      // same clientMsgId is merged in — a stale local retry, or (this ticket)
+      // the socket re-announcing a send the client originated. Before this
+      // ticket the `sending` copy would sit under its own key and render
+      // twice; watch this fail without the fix in `merge`.
+      const acked = sent({ id: 'm1', clientMsgId: 'client-1', seq: 3 });
+      const current = merge([], [acked]);
+
+      const lateOptimistic = sending({ clientMsgId: 'client-1' });
+      const result = merge(current, [lateOptimistic]);
+
+      expect(result).toEqual([acked]);
+    });
+
+    it('still shows an unrelated sending message — only a clientMsgId that already has a sent copy is dropped', () => {
+      const acked = sent({ id: 'm1', clientMsgId: 'client-1', seq: 3 });
+      const current = merge([], [acked]);
+
+      const stillInFlight = sending({ clientMsgId: 'client-2' });
+      const result = merge(current, [stillInFlight]);
+
+      expect(result).toEqual([acked, stillInFlight]);
+    });
+  });
+
   describe('duplicate transport: the same message reaching the client twice', () => {
     it('collapses to one copy when the same sent message is merged in twice — not by clientMsgId, by id', () => {
       // Two already-sent messages, no sending copy involved at all: a history
