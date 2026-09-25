@@ -1,15 +1,49 @@
 import { describe, expect, it } from 'vitest';
-import { fixedClock, isErr, isOk } from '@ott/kernel';
+import { fixedClock, isErr, isOk, ok, type AppError, type Result } from '@ott/kernel';
 import { sendMessage } from '@chat/application/send-message.js';
 import {
   FakeConversationRepository,
   FakeMembershipRepository,
   FakeMessageRepository,
 } from '@chat/tests/unit/fakes.js';
+import type { ConnectionRepository, SocketPoster } from '@chat/application/ports.js';
+import type { Connection } from '@chat/domain/connection.js';
 import type { Conversation } from '@chat/domain/conversation.js';
 import type { Membership } from '@chat/domain/membership.js';
 
 const NOW = new Date('2026-01-01T00:00:00Z');
+
+/**
+ * Local, hand-written fakes — out of this ticket's file scope is
+ * `tests/unit/fakes.ts`, so these live only here (see `announce-message.test.ts`
+ * for the fuller set that exercises `announceMessage` itself).
+ */
+class FakeConnectionRepository implements ConnectionRepository {
+  constructor(private readonly connections: Connection[] = []) {}
+  async register(userId: string, connectionId: string, now: Date): Promise<Result<void, AppError>> {
+    this.connections.push({ userId, connectionId, connectedAt: now });
+    return ok(undefined);
+  }
+  async forget(): Promise<Result<void, AppError>> {
+    return ok(undefined);
+  }
+  async listForUsers(userIds: readonly string[]): Promise<Result<Connection[], AppError>> {
+    return ok(this.connections.filter((c) => userIds.includes(c.userId)));
+  }
+}
+
+/** Always throws — for proving `sendMessage` survives a broken poster. */
+class ThrowingSocketPoster implements SocketPoster {
+  async post(): Promise<Result<void, AppError>> {
+    throw new Error('poster threw');
+  }
+}
+
+class NoopSocketPoster implements SocketPoster {
+  async post(): Promise<Result<void, AppError>> {
+    return ok(undefined);
+  }
+}
 
 const group: Conversation = {
   id: 'convo-1',
@@ -73,5 +107,50 @@ describe('sendMessage', () => {
       clientMsgId: 'client-msg-1',
     });
     expect(isErr(result)).toBe(true);
+  });
+});
+
+describe('sendMessage — announcing (T3, wired into the send path)', () => {
+  /**
+   * The rule that matters most: a socket dying must not turn a committed
+   * message into a failed send. `ThrowingSocketPoster` stands in for a
+   * poster that is broken outright — not merely returning a failed
+   * `Result` (that path is `announceMessage`'s own contract, proven in
+   * `announce-message.test.ts`) — and `sendMessage`'s own `Result` must
+   * still come from the write, unaffected either way.
+   */
+  it('still returns ok, and the message is in the store, when the poster throws', async () => {
+    const ports = {
+      ...buildPorts(),
+      connections: new FakeConnectionRepository([
+        { userId: 'member-1', connectionId: 'conn-1', connectedAt: NOW },
+      ]),
+      poster: new ThrowingSocketPoster(),
+    };
+
+    const result = await send(ports, 'client-msg-1');
+
+    expect(isOk(result)).toBe(true);
+    const stored = await ports.messages.historyBefore('convo-1', null, 1, 10);
+    expect(stored.ok && stored.value.map((m) => m.clientMsgId)).toContain('client-msg-1');
+  });
+
+  it('sends normally when connections/poster are wired and the poster succeeds', async () => {
+    const ports = {
+      ...buildPorts(),
+      connections: new FakeConnectionRepository([
+        { userId: 'member-1', connectionId: 'conn-1', connectedAt: NOW },
+      ]),
+      poster: new NoopSocketPoster(),
+    };
+
+    const result = await send(ports, 'client-msg-1');
+
+    expect(isOk(result)).toBe(true);
+  });
+
+  it('sends normally when connections/poster are absent — no realtime deployed yet is not a send failure', async () => {
+    const result = await send(buildPorts(), 'client-msg-1');
+    expect(isOk(result)).toBe(true);
   });
 });

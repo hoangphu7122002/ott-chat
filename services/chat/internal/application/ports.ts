@@ -112,3 +112,23 @@ export interface ConnectionRepository {
    */
   listForUsers(userIds: readonly string[]): Promise<Result<Connection[], AppError>>;
 }
+
+/**
+ * What a use case needs to push one already-committed message down one open
+ * connection (release #4, T3 — fan-out). The wire envelope (`SocketFrame` in
+ * `contract/api/socket.ts`) is an adapter's concern, never a use case's: this
+ * port speaks in `Message`, the same domain type every other port here uses.
+ *
+ * Not defined by T0 — T3 adds it here because nothing before it needed to
+ * post anywhere. T2 (`chat-ws`) and any later ticket implementing this
+ * against API Gateway's Management API are building against this signature.
+ */
+export interface SocketPoster {
+  /**
+   * Best-effort, one connection. **A failed post is not an error** — see
+   * `ConnectionRepository.listForUsers` above. The caller (`announceMessage`)
+   * must forget the connection and carry on, never fail the send it is
+   * announcing.
+   */
+  post(connectionId: string, message: Message): Promise<Result<void, AppError>>;
+}
