@@ -123,7 +123,7 @@ everything after is plumbing.
 | **File scope** | `services/chat/internal/adapters/outbound/**` · `services/chat/tests/integration/**` |
 
 Drizzle, against the existing `chat.*` tables — **no migration is needed**, the schema is already
-there. Regenerate with `pnpm drizzle-kit pull` rather than hand-writing `schema.ts`.
+there. `store/schema.ts` is hand-written and checked against the live database by `tests/integration/schema.test.ts`.
 
 Four things this task has to get right, each of which has bitten before:
 

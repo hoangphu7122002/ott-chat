@@ -4,7 +4,7 @@ import { toAppError, type Database } from '@ott/platform/postgres';
 import type { Conversation } from '@chat/domain/conversation.js';
 import type { GroupName } from '@chat/domain/group-name.js';
 import type { ConversationRepository } from '@chat/application/ports.js';
-import { conversationMembersInChat as members, conversationsInChat as conversations } from './schema.js';
+import { conversationMembers as members, conversations } from './schema.js';
 import { toConversation } from './rows.js';
 
 /**

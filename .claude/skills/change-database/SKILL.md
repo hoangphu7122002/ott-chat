@@ -148,7 +148,7 @@ anything with a browser in it.
 ```bash
 make dev-up
 supabase db reset            # rebuilds from zero, then runs supabase/seed.sql
-pnpm drizzle-kit pull        # regenerates adapters/outbound/store/schema.ts
+# then hand-edit store/schema.ts if columns changed
 ```
 
 `schema.ts` is **generated**. Do not hand-edit it; it is eslint-ignored precisely so a generated
@@ -187,5 +187,5 @@ is the failure `make ci-full` exists to catch. It resets from zero every time fo
 - [ ] `TEXT`, `deleted_at`, service schema, not `public`
 - [ ] No `ON DELETE CASCADE`; cross-schema goes through `*_refs`
 - [ ] `security definer` functions have `set search_path = ''` and fully qualified names
-- [ ] `drizzle-kit pull` re-run, `schema.ts` committed, not hand-edited
+- [ ] `schema.ts` updated by hand and `tests/integration/schema.test.ts` passes
 - [ ] `make ci-full` green from a zero database

@@ -4,7 +4,7 @@ import { toAppError, type Database } from '@ott/platform/postgres';
 import type { MemberRole } from '@chat/domain/member-role.js';
 import type { Membership } from '@chat/domain/membership.js';
 import type { MembershipRepository } from '@chat/application/ports.js';
-import { conversationMembersInChat as members } from './schema.js';
+import { conversationMembers as members } from './schema.js';
 import { toMembership } from './rows.js';
 
 /** Takes `db` as a constructor argument — never a module singleton. */

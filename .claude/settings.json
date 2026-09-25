@@ -9,7 +9,6 @@
       "Bash(npx prettier:*)",
       "Bash(npx vitest:*)",
       "Bash(npx depcruise:*)",
-      "Bash(npx drizzle-kit:*)",
       "Bash(supabase migration:*)",
       "Bash(supabase db diff:*)",
       "Bash(supabase status:*)",

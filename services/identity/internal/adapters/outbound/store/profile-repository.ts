@@ -4,7 +4,7 @@ import { toAppError, type Database } from '@ott/platform/postgres';
 import type { DisplayName } from '@identity/domain/display-name.js';
 import type { Profile } from '@identity/domain/profile.js';
 import type { ProfileRepository } from '@identity/application/ports.js';
-import { profilesInIdentity as profiles } from './schema.js';
+import { profiles } from './schema.js';
 import { toProfile } from './rows.js';
 
 /**

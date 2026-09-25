@@ -4,7 +4,7 @@ import { toAppError, type Database } from '@ott/platform/postgres';
 import type { Message } from '@chat/domain/message.js';
 import type { MessageKind } from '@chat/domain/message-kind.js';
 import type { MessageRepository } from '@chat/application/ports.js';
-import { messagesInChat as messages } from './schema.js';
+import { messages } from './schema.js';
 import { toMessage } from './rows.js';
 
 /** Takes `db` as a constructor argument — never a module singleton. */

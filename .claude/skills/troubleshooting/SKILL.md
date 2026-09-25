@@ -106,8 +106,7 @@ wrote the system for.
 
 Prettier reformatted 900 lines of hand-written documentation on first run. `docs` and `*.md` are
 in `.prettierignore` for that reason. `adapters/outbound/store/schema.ts` is eslint-ignored
-because it is **generated** by `drizzle-kit pull` — a generated file must never fail lint over
-formatting.
+and is hand-written, kept honest by `tests/integration/schema.test.ts`.
 
 ---
 

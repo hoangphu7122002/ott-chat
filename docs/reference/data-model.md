@@ -101,7 +101,10 @@ that the application-level sweep ran, and since D-104 that sweep is the *only* t
 
 ```bash
 supabase db reset     # rebuild from zero
-pnpm drizzle-kit pull # regenerate services/*/internal/adapters/outbound/store/schema.ts
+# then update services/*/internal/adapters/outbound/store/schema.ts by hand
 ```
 
-`schema.ts` is generated and eslint-ignored. Never hand-edit it.
+`schema.ts` is **hand-written** — it describes what the migrations produce, in the shape Drizzle
+needs to build a query. `tests/integration/schema.test.ts` asks the live database for its columns
+and fails when the two disagree, in either direction. It was generated once; the generation
+promised the types could not drift and they drifted anyway, because nothing ran it.

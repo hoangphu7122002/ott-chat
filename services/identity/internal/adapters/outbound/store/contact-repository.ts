@@ -3,7 +3,7 @@ import { err, ok, type AppError, type Result } from '@ott/kernel';
 import { toAppError, type Database } from '@ott/platform/postgres';
 import type { Contact } from '@identity/domain/contact.js';
 import type { ContactRepository } from '@identity/application/ports.js';
-import { contactsInIdentity as contacts } from './schema.js';
+import { contacts } from './schema.js';
 import { toContact } from './rows.js';
 
 export const createContactRepository = (db: Database): ContactRepository => ({

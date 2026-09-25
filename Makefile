@@ -53,8 +53,6 @@ db-new: ## scaffold a migration: make db-new NAME=chat_create_messages
 	supabase migration new $(NAME)
 
 .PHONY: db-pull
-db-pull: ## regenerate every service's Drizzle schema from the local database (run after every migration)
-	./scripts/db-pull.sh
 
 db-branch: ## a private database for one branch or Task: make db-branch NAME=t2-chat-store
 	./scripts/db-branch.sh $(NAME)
