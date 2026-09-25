@@ -57,6 +57,24 @@ module.exports = {
       to: { path: '^platform' },
     },
     {
+      name: 'rule-6-aws-stays-at-the-edge',
+      comment:
+        'Only entrypoints/ and adapters/outbound/ may name a cloud vendor. Everything else runs ' +
+        'unchanged on ECS, a container, or a laptop — which is the whole of "switching compute is ' +
+        'an entrypoint change". tools/dev-server already proves it: the same handleRequest, the ' +
+        'same routes, the same repositories, no AWS. This rule is what keeps that true, because ' +
+        'one import of @aws-sdk into a use case closes that door quietly.',
+      severity: 'error',
+      from: {
+        path: 'services/[^/]+/internal/(?:domain|application|adapters/inbound)',
+      },
+      // Matched on the *resolved* path, not the import string: dependency-cruiser
+      // reports an npm package as `node_modules/…`, so `^@aws-sdk` matches nothing
+      // and the rule passes vacuously — which is how a rule ends up green and
+      // enforcing nothing (see the troubleshooting skill, Class 1).
+      to: { path: 'node_modules/(?:\\.pnpm/)?@aws-sdk|node_modules/@types/aws-lambda' },
+    },
+    {
       name: 'no-circular',
       comment: 'A cycle means the boundary is in the wrong place (Ch3 connascence).',
       severity: 'error',

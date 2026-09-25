@@ -94,7 +94,34 @@ than both editing it (see finding F-11 — the same file, a different collision)
 **Done when**: `make ci` green, `make lint-arch-verify` green, nothing
 implements the port yet.
 
-## T1 — chat publishes
+## T1 — chat publishes, and fan-out leaves the send path
+
+⚠️ **This ticket fixes a live FR violation**, found after #4 shipped.
+
+`sendMessage` currently **awaits** `announceMessage`, so the sender's response
+waits for every recipient's socket post. The posts run in parallel, so latency
+does not grow linearly — but it is still on the critical path, and:
+
+> **FR-4.4 — sender latency independent of group size — Must**
+
+It is not independent. A 1000-member group means 1000 concurrent DynamoDB
+queries and 1000 concurrent posts from one 128 MB function, against a **10-second
+timeout**. At some group size the sender gets a 502 **for a message that was
+saved successfully** — which is the one failure the whole design was arranged to
+prevent, arriving through a door nobody was watching: `announceMessage` cannot
+change the `Result`, but a timeout kills the process that would have returned it.
+
+**So the bus is the fix, not just the feature.** After this ticket, sending is:
+write, publish one message of fixed size, return. Fan-out becomes a consumer,
+and FR-4.4 becomes true rather than aspirational.
+
+Which means this ticket also **moves the `announceMessage` call out of
+`send-message.ts`** — reversing the "leave it where it is" line below, because
+that line was written before the violation was noticed. Realtime announcement
+becomes the notification consumer's job, or its own consumer; say which you chose
+and why in the PR.
+
+
 
 | | |
 |---|---|

@@ -48,7 +48,19 @@ variable "memory_size" {
 }
 
 variable "timeout" {
-  description = "Lambda timeout, seconds"
+  description = <<-EOT
+    Lambda timeout, seconds.
+
+    10 is right for a request/response handler: everything it does is one or two
+    round trips, and a handler still running after ten seconds is stuck rather
+    than slow. Raising it globally would hide that.
+
+    Two things coming will need their own, passed per service rather than by
+    moving this default: media processing in #6 (a 25 MB mp4 poster frame is
+    minutes, not seconds) and any analytics rollup in #8 that scans rather than
+    queries a day. Both are far below Lambda's 15-minute ceiling; neither fits
+    in ten seconds.
+  EOT
   type        = number
   default     = 10
 }

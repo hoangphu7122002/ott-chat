@@ -80,6 +80,32 @@ GITHUB_TOKEN=$(gh auth token) AWS_PROFILE=workflow-agent-810 \
   terraform -chdir=terraform/bootstrap apply
 ```
 
+## Keeping the door to ECS open
+
+Compute is an **entrypoint** decision here, not an architecture one, and it is
+worth keeping that true.
+
+`tools/dev-server` already runs identity and chat over Express with **no AWS at
+all** — the same `handleRequest`, the same route tables, the same repositories.
+That is not a toy: it is the ECS prototype, and it is exercised every day. **The
+day it stops working is the day the door closes quietly.**
+
+What makes the move cheap, and what each costs:
+
+| | Effort to move | Why |
+|---|---|---|
+| domain, application, inbound adapters | **none** | They cannot name a cloud vendor — rule 6 refuses it |
+| repositories | none | They take the client as an argument |
+| HTTP entrypoint | small | `lambda.ts` becomes `server.ts`; dev-server is already that |
+| connection pool | small | Lambda forces `max: 1` and `prepare: false` (Supavisor transaction mode). A container may use a real pool and session mode — faster, and a line to remember |
+| SQS consumers | medium | The handler ports; the event-source mapping becomes a poll loop |
+| **WebSocket** | **large** | API Gateway holds the connection for you. A container holds it in-process, so a message for a user connected to *another* container needs cross-instance routing — a new component, and a new failure mode when a container dies holding sockets. `ConnectionPoster` is a port, so the code changes in one file; the infrastructure does not |
+| infrastructure | medium | Fargate needs a VPC, which rule 1 currently forbids — and Supabase is outside AWS, so egress means a NAT (~$43/month) or a public subnet |
+
+**Rule 6 is what measures this.** `@aws-sdk` may appear only in `entrypoints/`
+and `adapters/outbound/`; an import into a use case fails `make ci` rather than
+being discovered years later.
+
 ## Never create
 
 From AGENTS.md rule 1, and it is not negotiable:

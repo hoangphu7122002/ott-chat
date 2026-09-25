@@ -41,6 +41,14 @@ probe "$S/adapters/outbound/store/__probe.ts" \
 probe "$S/application/__probe.ts" "import { createLogger } from '@ott/platform';
 export const l = createLogger;" 5
 
+# Probed in chat, not identity: dependency-cruiser can only see an edge to a
+# package that actually resolves, and only chat has an @aws-sdk dependency. A
+# probe importing something uninstalled proves nothing — it is the same
+# vanishing-edge that switched rule 1 off for weeks.
+probe "services/chat/internal/application/__probe.ts" \
+      "import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
+export const c = DynamoDBDocumentClient;" 6
+
 probe "services/chat/internal/application/__probe.ts" \
       "export { createProfileRepository } from '@identity/adapters/outbound/store/profile-repository.js';" 4
 
