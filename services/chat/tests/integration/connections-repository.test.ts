@@ -8,11 +8,23 @@ beforeAll(async () => {
   await ensureTableReady();
 });
 
+describe('the connections repository: register', () => {
+  it('records a connection so it is findable by its user afterwards', async () => {
+    const userId = testUserId();
+    const connectionId = testConnectionId();
+
+    const registered = await repository.register(userId, connectionId, new Date());
+
+    expect(registered.ok).toBe(true);
+  });
+});
+
 describe('the connections repository: forget', () => {
   it('is idempotent: forgetting a connection that is already gone still succeeds', async () => {
     const userId = testUserId();
     const connectionId = testConnectionId();
-    await repository.register(userId, connectionId, new Date());
+    const registered = await repository.register(userId, connectionId, new Date());
+    expect(registered.ok).toBe(true);
 
     const first = await repository.forget(connectionId);
     const second = await repository.forget(connectionId);
@@ -50,8 +62,8 @@ describe('the connections repository: listForUsers', () => {
     const userId = testUserId();
     const phone = testConnectionId();
     const laptop = testConnectionId();
-    await repository.register(userId, phone, new Date());
-    await repository.register(userId, laptop, new Date());
+    expect((await repository.register(userId, phone, new Date())).ok).toBe(true);
+    expect((await repository.register(userId, laptop, new Date())).ok).toBe(true);
 
     const result = await repository.listForUsers([userId]);
 
@@ -70,8 +82,10 @@ describe('the connections repository: listForUsers', () => {
     // Registered so long ago that whatever TTL window the adapter uses has
     // already elapsed — the port's docstring never names a duration, so the
     // test does not assume one.
-    await repository.register(userId, staleConnectionId, new Date('2000-01-01T00:00:00.000Z'));
-    await repository.register(userId, freshConnectionId, new Date());
+    expect(
+      (await repository.register(userId, staleConnectionId, new Date('2000-01-01T00:00:00.000Z'))).ok,
+    ).toBe(true);
+    expect((await repository.register(userId, freshConnectionId, new Date())).ok).toBe(true);
 
     const result = await repository.listForUsers([userId]);
 
