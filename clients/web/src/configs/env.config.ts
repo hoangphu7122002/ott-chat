@@ -7,6 +7,14 @@
  */
 export interface AppConfig {
   apiBaseUrl: string;
+  /**
+   * `undefined` unless `VITE_WS_URL` is set (release #4). Left as the raw
+   * override here rather than defaulted to a same-origin path: a relative
+   * path is not enough to open a `WebSocket` (unlike axios's `baseURL`), so
+   * turning this into an absolute `ws:`/`wss:` URL is `resolveWsUrl`'s job
+   * (`modules/chat/services/chatSocket.ts`), against the page's real origin.
+   */
+  wsUrl: string | undefined;
   supabaseUrl: string;
   supabaseAnonKey: string;
 }
@@ -26,9 +34,11 @@ function required(env: EnvSource, key: string): string {
 /** Pure — takes the env source as a parameter so it is testable without import.meta.env. */
 export function readConfig(env: EnvSource): AppConfig {
   const apiBaseUrl = typeof env.VITE_API_BASE_URL === 'string' ? env.VITE_API_BASE_URL : '/api/v1';
+  const wsUrl = typeof env.VITE_WS_URL === 'string' && env.VITE_WS_URL.length > 0 ? env.VITE_WS_URL : undefined;
 
   return {
     apiBaseUrl,
+    wsUrl,
     supabaseUrl: required(env, 'VITE_SUPABASE_URL'),
     supabaseAnonKey: required(env, 'VITE_SUPABASE_ANON_KEY'),
   };

@@ -3,6 +3,7 @@ export { ConversationPage } from './pages/ConversationPage';
 export type { ChatService } from './services';
 export { createChatService } from './services';
 export { useChatService } from './hooks/useChatService';
+export { useChatSocket } from './hooks/useChatSocket';
 export { useConversations } from './hooks/useConversations';
 export { useMessages } from './hooks/useMessages';
 export { useSendMessage } from './hooks/useSendMessage';

@@ -75,13 +75,10 @@ export function createChatSocket(deps: ChatSocketDeps): ChatSocket {
   let attempt = 0;
   let hasConnectedBefore = false;
   let stopped = true;
-  let opening = false;
   let cancelPendingReconnect: CancelReconnect | null = null;
 
   function open(): void {
-    opening = true;
     void deps.getAccessToken().then((token) => {
-      opening = false;
       if (stopped) return; // disconnect() ran while the token lookup was in flight
 
       // A browser WebSocket cannot set an Authorization header, so the token
@@ -127,7 +124,6 @@ export function createChatSocket(deps: ChatSocketDeps): ChatSocket {
       stopped = true;
       cancelPendingReconnect?.();
       cancelPendingReconnect = null;
-      opening = false;
       hasConnectedBefore = false;
       attempt = 0;
       socket?.close();

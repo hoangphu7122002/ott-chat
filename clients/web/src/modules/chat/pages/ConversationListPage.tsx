@@ -1,7 +1,12 @@
 import { ConversationListItem } from '@web/modules/chat/components/ConversationListItem';
+import { useChatSocket } from '@web/modules/chat/hooks/useChatSocket';
 import { useConversations } from '@web/modules/chat/hooks/useConversations';
 
 export function ConversationListPage() {
+  // One socket per signed-in session (release #4) — `connect`/`disconnect` are
+  // idempotent, so this and `ConversationPage` both calling it still holds
+  // exactly one connection, whichever screen is mounted.
+  useChatSocket();
   const { conversations, error } = useConversations();
 
   if (error) {
