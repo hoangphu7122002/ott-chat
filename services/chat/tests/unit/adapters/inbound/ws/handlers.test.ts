@@ -1,9 +1,9 @@
-import { fixedClock, ok, type AppError, type Result } from '@ott/kernel';
+import { appError, ErrorCode, err, fixedClock, ok, type AppError, type Result } from '@ott/kernel';
 import { describe, expect, it } from 'vitest';
 import type { VerifyAccessToken } from '@ott/platform/http';
 import type { Connection } from '@chat/domain/connection.js';
 import type { ConnectionRepository } from '@chat/application/ports.js';
-import { connect } from '@chat/adapters/inbound/ws/handlers.js';
+import { connect, defaultRoute, disconnect } from '@chat/adapters/inbound/ws/handlers.js';
 import type { ChatWsDeps } from '@chat/adapters/inbound/ws/types.js';
 
 /**
@@ -60,5 +60,43 @@ describe('connect', () => {
 
     expect(response.status).toBe(401);
     expect(connections.registered).toEqual([]);
+  });
+
+  it('answers 401 and registers nothing for an expired or wrong-signature token', async () => {
+    const rejectVerify: VerifyAccessToken = async () =>
+      err(appError(ErrorCode.Unauthorised, 'token verification failed'));
+    const { deps, connections } = makeDeps(rejectVerify);
+
+    const response = await connect(deps, 'conn-1', 'a-bad-token');
+
+    expect(response.status).toBe(401);
+    expect(connections.registered).toEqual([]);
+  });
+});
+
+describe('disconnect', () => {
+  it('forgets the connection and answers 200', async () => {
+    const { deps, connections } = makeDeps();
+
+    const response = await disconnect(deps, 'conn-1');
+
+    expect(response.status).toBe(200);
+    expect(connections.forgotten).toEqual(['conn-1']);
+  });
+
+  it('succeeds even for a connection that is already gone (best-effort, idempotent forget)', async () => {
+    const { deps } = makeDeps();
+
+    const response = await disconnect(deps, 'unknown-conn');
+
+    expect(response.status).toBe(200);
+  });
+});
+
+describe('defaultRoute', () => {
+  it('answers 200 and touches nothing — the socket is one-directional this release', () => {
+    const response = defaultRoute();
+
+    expect(response.status).toBe(200);
   });
 });

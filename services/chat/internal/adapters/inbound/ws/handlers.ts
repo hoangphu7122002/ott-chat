@@ -38,3 +38,23 @@ export async function connect(
   const registered = await deps.connections.register(verified.value.userId, connectionId, deps.clock.now());
   return registered.ok ? okResponse : errorResponse(registered.error);
 }
+
+/**
+ * `$disconnect` — best-effort. API Gateway does not promise to deliver this
+ * event, so it can fire twice, or never; `forget` is idempotent precisely so
+ * this always answers 200 regardless, and its `Result` is not inspected.
+ */
+export async function disconnect(deps: ChatWsDeps, connectionId: string): Promise<WsResponse> {
+  await deps.connections.forget(connectionId);
+  return okResponse;
+}
+
+/**
+ * `$default` — deliberately does nothing. The client sends over HTTP; the
+ * socket is one-directional this release (`POST /messages` stays the only
+ * writer — a socket that accepted writes would be a second one). Answer and
+ * drop, so API Gateway does not treat the frame as a failure.
+ */
+export function defaultRoute(): WsResponse {
+  return okResponse;
+}
