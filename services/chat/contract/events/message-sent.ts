@@ -14,6 +14,15 @@ import type { EventEnvelope } from './envelope.js';
  * `preview` is a rendering decision made once, by the publisher that still
  * has the full message body — never re-derived by a consumer, and never the
  * body itself (a document or video has none worth sending).
+ *
+ * **Not yet settled**: T4 (moderation, FR-7.1) scans the full text, which a
+ * truncated `preview` cannot serve. This event does not solve that — adding
+ * a `body` field here to satisfy a consumer that is not this release's
+ * concern would be guessing at T4's needs before T4 exists. Whoever picks up
+ * T4 decides then whether that means a field here (a compatible, additive
+ * change to this union member) or a call back into chat's own `contract/api/`
+ * to read the message it already has the id for; either is legal under
+ * rule 4, since neither reaches into `internal/`.
  */
 export interface MessageSentEvent extends EventEnvelope {
   readonly type: 'MessageSent';
