@@ -30,6 +30,13 @@
       "@chat/contract/*": ["services/chat/contract/*"],
       "@chat/tests/*": ["services/chat/tests/*"],
       "@chat/*": ["services/chat/*"],
+      "@moderation/domain/*": ["services/moderation/internal/domain/*"],
+      "@moderation/application/*": ["services/moderation/internal/application/*"],
+      "@moderation/adapters/*": ["services/moderation/internal/adapters/*"],
+      "@moderation/entrypoints/*": ["services/moderation/internal/entrypoints/*"],
+      "@moderation/contract/*": ["services/moderation/contract/*"],
+      "@moderation/tests/*": ["services/moderation/tests/*"],
+      "@moderation/*": ["services/moderation/*"],
       "@web/*": ["clients/web/src/*"]
     }
   }
