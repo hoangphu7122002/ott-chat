@@ -16,9 +16,10 @@ locals {
     # dependency-free route is the fastest way to tell "the edge is broken"
     # from "a service is broken".
     hello = {
-      route_keys     = ["ANY /api/v1/hello"]
-      needs_supabase = false
-      realtime       = false
+      route_keys       = ["ANY /api/v1/hello"]
+      needs_supabase   = false
+      realtime         = false
+      publishes_events = false
     }
 
     # FR-1 — profile, search, contacts.
@@ -29,8 +30,9 @@ locals {
         "ANY /api/v1/contacts",
         "ANY /api/v1/contacts/{proxy+}",
       ]
-      needs_supabase = true
-      realtime       = false
+      needs_supabase   = true
+      realtime         = false
+      publishes_events = false
     }
 
     # FR-2, FR-3, FR-4 — conversations, groups, membership, history.
@@ -43,6 +45,10 @@ locals {
       # chat announces a new message to whoever is connected (T3's fan-out), so
       # it alone reaches the connections table and the socket.
       realtime = true
+      # R5: chat is the event bus's only publisher (docs/plan/release-5-events.md)
+      # — notification, analytics and moderation subscribe to the topic
+      # (event-bus.tf) rather than chat calling any of them directly.
+      publishes_events = true
     }
   }
 
@@ -66,12 +72,16 @@ module "service" {
   http_api_execution_arn = module.http_api.execution_arn
 
   # Only the service that declares it gets extra permissions, so identity and
-  # hello cannot reach DynamoDB or a socket they have no business touching.
-  extra_policy_json = each.value.realtime ? data.aws_iam_policy_document.realtime.json : null
+  # hello cannot reach DynamoDB, a socket or the event topic they have no
+  # business touching. Today only chat sets either flag, so it is the only
+  # key present in local.extra_policy_json (event-bus.tf) — a service that
+  # sets neither gets null, same as before R5.
+  extra_policy_json = lookup(local.extra_policy_json, each.key, null)
 
   environment = merge(
     local.edge_environment,
     each.value.needs_supabase ? local.supabase_environment : {},
     each.value.realtime ? local.realtime_environment : {},
+    each.value.publishes_events ? local.events_environment : {},
   )
 }
