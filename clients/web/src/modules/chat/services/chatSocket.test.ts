@@ -1,0 +1,238 @@
+// Run: pnpm exec vitest run clients/web/src/modules/chat/services/chatSocket.test.ts
+// (only relative imports at runtime plus a type-only @chat/contract import, so —
+// same as model/merge.test.ts and chatService.mock.test.ts — no --config needed.)
+//
+// @ott/web has no jsdom (see clients/web/vitest.config.ts), so this exercises
+// `createChatSocket` against an injected fake `WebSocketLike` and a fake
+// `scheduleReconnect` rather than a real browser WebSocket or a real timer.
+import { describe, expect, it, vi } from 'vitest';
+import { backoffDelayMs, createChatSocket, resolveWsUrl } from './chatSocket';
+import type { CancelReconnect, WebSocketLike } from './chatSocket';
+
+/** Lets the microtask queue drain — `connect()` reads the token asynchronously before opening. */
+async function flush(): Promise<void> {
+  await Promise.resolve();
+  await Promise.resolve();
+}
+
+class FakeSocket implements WebSocketLike {
+  onopen: (() => void) | null = null;
+  onclose: (() => void) | null = null;
+  onmessage: ((event: { data: string }) => void) | null = null;
+  onerror: (() => void) | null = null;
+  closed = false;
+
+  close(): void {
+    this.closed = true;
+  }
+}
+
+interface Harness {
+  readonly urls: string[];
+  readonly sockets: FakeSocket[];
+  readonly onFrame: ReturnType<typeof vi.fn>;
+  readonly onReconnect: ReturnType<typeof vi.fn>;
+  readonly scheduled: Array<{ delayMs: number; run: () => void; cancel: ReturnType<typeof vi.fn> }>;
+  readonly socket: ReturnType<typeof createChatSocket>;
+}
+
+function buildHarness(token: string | null = 'test-token'): Harness {
+  const urls: string[] = [];
+  const sockets: FakeSocket[] = [];
+  const onFrame = vi.fn();
+  const onReconnect = vi.fn();
+  const scheduled: Harness['scheduled'] = [];
+
+  const socket = createChatSocket({
+    wsUrl: 'ws://localhost/ws',
+    getAccessToken: () => Promise.resolve(token),
+    onFrame,
+    onReconnect,
+    createSocket: (url) => {
+      urls.push(url);
+      const fake = new FakeSocket();
+      sockets.push(fake);
+      return fake;
+    },
+    scheduleReconnect: (delayMs, run) => {
+      const cancel = vi.fn();
+      scheduled.push({ delayMs, run, cancel });
+      return cancel as CancelReconnect;
+    },
+    backoffMs: (attempt) => attempt, // deterministic and easy to assert on
+  });
+
+  return { urls, sockets, onFrame, onReconnect, scheduled, socket };
+}
+
+describe('createChatSocket', () => {
+  it('opens with the access token as a query parameter — a browser WebSocket cannot set headers', async () => {
+    const h = buildHarness('secret-token');
+
+    h.socket.connect();
+    await flush();
+
+    expect(h.urls).toEqual(['ws://localhost/ws?token=secret-token']);
+  });
+
+  it('sends an empty token rather than the literal string "null" when signed out mid-flight', async () => {
+    const h = buildHarness(null);
+
+    h.socket.connect();
+    await flush();
+
+    expect(h.urls).toEqual(['ws://localhost/ws?token=']);
+  });
+
+  it('parses an incoming frame and hands it to onFrame, untouched', async () => {
+    const h = buildHarness();
+    h.socket.connect();
+    await flush();
+
+    const frame = { type: 'message', message: { id: 'm1', conversationId: 'c1' } };
+    h.sockets[0]!.onmessage?.({ data: JSON.stringify(frame) });
+
+    expect(h.onFrame).toHaveBeenCalledWith(frame);
+  });
+
+  it('does not call onReconnect for the first connection of a session', async () => {
+    const h = buildHarness();
+    h.socket.connect();
+    await flush();
+
+    h.sockets[0]!.onopen?.();
+
+    expect(h.onReconnect).not.toHaveBeenCalled();
+  });
+
+  it('calls onReconnect once a connection opens again after having been open before (FR-3.6: refetch history)', async () => {
+    const h = buildHarness();
+    h.socket.connect();
+    await flush();
+    h.sockets[0]!.onopen?.();
+
+    // The socket drops...
+    h.sockets[0]!.onclose?.();
+    expect(h.scheduled).toHaveLength(1);
+
+    // ...and the scheduled retry runs.
+    h.scheduled[0]!.run();
+    await flush();
+    h.sockets[1]!.onopen?.();
+
+    expect(h.onReconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('reconnects with the backoff delay for the current attempt, and resets it once open', async () => {
+    const h = buildHarness();
+    h.socket.connect();
+    await flush();
+
+    h.sockets[0]!.onclose?.();
+    expect(h.scheduled[0]!.delayMs).toBe(0); // attempt 0 — backoffMs is the identity here
+
+    h.scheduled[0]!.run();
+    await flush();
+    h.sockets[1]!.onclose?.();
+    expect(h.scheduled[1]!.delayMs).toBe(1); // attempt 1 — never opened in between, so it climbed
+
+    h.scheduled[1]!.run();
+    await flush();
+    h.sockets[2]!.onopen?.(); // opens: attempt resets to 0
+    h.sockets[2]!.onclose?.();
+    expect(h.scheduled[2]!.delayMs).toBe(0);
+  });
+
+  it('an error closes the socket, which is the one path reconnect-with-backoff has to handle', async () => {
+    const h = buildHarness();
+    h.socket.connect();
+    await flush();
+
+    h.sockets[0]!.onerror?.();
+
+    expect(h.sockets[0]!.closed).toBe(true);
+  });
+
+  it('is idempotent — a second connect() while already connecting does not open a second socket', async () => {
+    const h = buildHarness();
+    h.socket.connect();
+    h.socket.connect();
+    await flush();
+
+    expect(h.urls).toHaveLength(1);
+  });
+
+  it('disconnect() closes the socket and does not reconnect', async () => {
+    const h = buildHarness();
+    h.socket.connect();
+    await flush();
+
+    h.socket.disconnect();
+    expect(h.sockets[0]!.closed).toBe(true);
+
+    h.sockets[0]!.onclose?.();
+    expect(h.scheduled).toHaveLength(0);
+  });
+
+  it('disconnect() cancels a pending reconnect', async () => {
+    const h = buildHarness();
+    h.socket.connect();
+    await flush();
+    h.sockets[0]!.onclose?.();
+    expect(h.scheduled).toHaveLength(1);
+
+    h.socket.disconnect();
+
+    expect(h.scheduled[0]!.cancel).toHaveBeenCalledOnce();
+  });
+
+  it('connect() after disconnect() opens a fresh session — onReconnect stays session-scoped', async () => {
+    const h = buildHarness();
+    h.socket.connect();
+    await flush();
+    h.sockets[0]!.onopen?.();
+    h.socket.disconnect();
+
+    h.socket.connect();
+    await flush();
+    h.sockets[1]!.onopen?.();
+
+    expect(h.onReconnect).not.toHaveBeenCalled();
+  });
+});
+
+describe('backoffDelayMs', () => {
+  it('doubles from 500ms, capped at 30s', () => {
+    expect(backoffDelayMs(0)).toBe(500);
+    expect(backoffDelayMs(1)).toBe(1000);
+    expect(backoffDelayMs(2)).toBe(2000);
+    expect(backoffDelayMs(3)).toBe(4000);
+    expect(backoffDelayMs(20)).toBe(30_000);
+  });
+});
+
+describe('resolveWsUrl', () => {
+  it('defaults to /ws on the current origin, ws: for http:', () => {
+    expect(resolveWsUrl(undefined, { protocol: 'http:', host: 'localhost:5173' })).toBe(
+      'ws://localhost:5173/ws',
+    );
+  });
+
+  it('defaults to wss: for https: — same-origin, no CORS, mirrors apiBaseUrl (D-96)', () => {
+    expect(resolveWsUrl(undefined, { protocol: 'https:', host: 'app.ott-chat.example' })).toBe(
+      'wss://app.ott-chat.example/ws',
+    );
+  });
+
+  it('splices a configured relative path onto the current origin', () => {
+    expect(resolveWsUrl('/realtime', { protocol: 'https:', host: 'app.ott-chat.example' })).toBe(
+      'wss://app.ott-chat.example/realtime',
+    );
+  });
+
+  it('passes an already-absolute override through unchanged — the packaged desktop build (VITE_WS_URL)', () => {
+    expect(
+      resolveWsUrl('wss://ws.ott-chat.example/prod', { protocol: 'http:', host: 'localhost' }),
+    ).toBe('wss://ws.ott-chat.example/prod');
+  });
+});
