@@ -16,3 +16,13 @@ output "web_distribution_id" {
   description = "Needed to invalidate the cache after a sync — an upload nobody can see is not a deploy."
   value       = module.frontend.distribution_id
 }
+
+output "chat_ws_url" {
+  description = "wss:// address the web client (T5) connects to."
+  value       = module.chat_ws.ws_url
+}
+
+output "connections_table_name" {
+  description = "What T1's adapter and T2's handler read CONNECTIONS_TABLE_NAME as, spelled out for a human checking the console."
+  value       = module.chat_ws.table_name
+}

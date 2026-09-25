@@ -565,6 +565,7 @@ keys) and `u` (3 uniques) — no `c`, no `f`.
 
 ---
 
+<<<<<<< HEAD
 ## 12. D-110 — WebSocket rather than polling, for latency and not for correctness
 
 *(2026-09-25 — the decision release #4 rests on, and it had never been written down)*
@@ -633,3 +634,29 @@ That is what keeps polling available as a fallback: if the socket work turns out
 be more than release #4 can carry, the client can poll `?since=seq` and every other
 part of the system is unchanged. **This decision is reversible, and it was designed
 to be.**
+=======
+## 12. D-110 … D-112 — realtime infrastructure (R4 T4)
+
+*(2026-09-25)*
+
+No VPC, no NAT, no ALB (rule 1, D-42): API Gateway WebSocket and DynamoDB are
+both reachable over the public internet with IAM and a JWT, same as every
+other resource this project has.
+
+**Cost, at this account's dev traffic (a handful of test users, sporadic
+use):** API Gateway WebSocket bills per message and per connection-minute
+(no perpetual free tier, unlike DynamoDB). Referenceable published rate is
+$1.00 per million messages and $0.25 per million connection-minutes
+(us-east-1); Asia Pacific regions typically run 20–35% higher, so budget on
+the order of $1.25–$1.35 and $0.31–$0.34 respectively for ap-southeast-1 —
+confirm with the AWS Pricing Calculator before anything scales past a demo.
+At this ticket's traffic that is cents, not dollars, per month. DynamoDB
+on-demand is $0 here: the table's item count is one row per open socket, and
+25 GB storage is free in perpetuity regardless of billing mode.
+
+| | | |
+|---|---|---|
+| **D-110** | **A second, standalone WebSocket API — not a route on the shared HTTP API (D-99)** | `aws_apigatewayv2_api` with `protocol_type = "WEBSOCKET"` has its own route-selection expression, its own stage and its own deploy; bolting `$connect`/`$disconnect`/`$default` onto the HTTP API would mix a CloudFront-fronted request/response surface with a long-lived-connection one in the same resource |
+| **D-111** | **DynamoDB `ott-connections-<env>`: on-demand, TTL on `expiresAt`, GSI on `userId`** | On-demand because provisioned capacity is a decision nobody will revisit weekly, and 25 GB is free forever either way. TTL because a client that vanished never told anyone (`forget` is best-effort) — without it a stale row is one fan-out (T3) tries to post to forever. The GSI is what `listForUsers` reads; without it the query is a table scan |
+| **D-112** | **`chat-ws` is its own Lambda with its own `live` alias**, not a route added to an existing function | Rolls back independently of `chat`'s HTTP alias (D-70's reasoning applied a second time) — a bad chat-ws deploy should not force a rollback of message history/membership too. Its IAM role is scoped to `ott-connections-<env>` (+ its GSI) and `execute-api:ManageConnections` on this WebSocket API only, never `Resource: "*"` (D-43, layer 6) |
+>>>>>>> 920c696 (feat(infra): R4 T4 — WebSocket API + DynamoDB connections table (plan only))
