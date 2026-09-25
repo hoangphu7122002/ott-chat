@@ -34,7 +34,8 @@ function required(env: EnvSource, key: string): string {
 /** Pure — takes the env source as a parameter so it is testable without import.meta.env. */
 export function readConfig(env: EnvSource): AppConfig {
   const apiBaseUrl = typeof env.VITE_API_BASE_URL === 'string' ? env.VITE_API_BASE_URL : '/api/v1';
-  const wsUrl = typeof env.VITE_WS_URL === 'string' && env.VITE_WS_URL.length > 0 ? env.VITE_WS_URL : undefined;
+  const wsUrl =
+    typeof env.VITE_WS_URL === 'string' && env.VITE_WS_URL.length > 0 ? env.VITE_WS_URL : undefined;
 
   return {
     apiBaseUrl,

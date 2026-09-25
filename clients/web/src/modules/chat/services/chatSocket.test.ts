@@ -231,8 +231,8 @@ describe('resolveWsUrl', () => {
   });
 
   it('passes an already-absolute override through unchanged — the packaged desktop build (VITE_WS_URL)', () => {
-    expect(
-      resolveWsUrl('wss://ws.ott-chat.example/prod', { protocol: 'http:', host: 'localhost' }),
-    ).toBe('wss://ws.ott-chat.example/prod');
+    expect(resolveWsUrl('wss://ws.ott-chat.example/prod', { protocol: 'http:', host: 'localhost' })).toBe(
+      'wss://ws.ott-chat.example/prod',
+    );
   });
 });
