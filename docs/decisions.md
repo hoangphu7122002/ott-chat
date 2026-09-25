@@ -562,3 +562,74 @@ keys) and `u` (3 uniques) — no `c`, no `f`.
 | **D-107** | **TanStack Query for what we ask for · Zustand for what is pushed · Context for the session** | Query's model is request → cache → invalidate, which is a contact list exactly. A conversation is a stream: no query key describes it, and `setQueryData` per socket frame is Zustand with extra steps. Auth is Context because one Supabase subscription must be created once and torn down once, which a provider makes structural |
 | **D-108** | **Mock and real service implementations behind a feature flag** | Scheduling, concretely: without it a web ticket queues behind the backend ticket it calls; with it both run in the same Servant wave. Kept honest by one rule — both implementations satisfy a `T` built from the owning service's `contract/api`, so a server-side shape change fails the mock at compile time rather than at integration |
 | **D-109** | **axios, and React Context — chosen over `fetch` and a Zustand-only store** | Both were my recommendation the other way (one dependency fewer; three state tools is a lot for one app). Overruled for consistency with `service-poc`, which the team reads alongside this repo, and because Context is what a subscription lifecycle is for. Recorded because a decision taken against the analysis is exactly the one a reader will otherwise assume was an oversight |
+
+---
+
+## 12. D-110 — WebSocket rather than polling, for latency and not for correctness
+
+*(2026-09-25 — the decision release #4 rests on, and it had never been written down)*
+
+### Context
+Every design document here has assumed a WebSocket since v1.0 of the requirements,
+and **no record compared it to the alternative.** The question was asked while
+release #4 was already being ticketed, which is late, and the honest answer turned
+out to be more interesting than the assumption.
+
+**FR-3.1 does not require a socket.** It says:
+
+> An online recipient sees the message **without reloading** — *Must*
+
+"Without reloading" rules out the user pressing refresh. It does not rule out the
+client asking. And the endpoint a poller would ask is **already a Must**:
+
+> **FR-9.3** — `GET /v1/sync?since=<seq>` returns everything changed since
+
+That has to be built either way, for multi-device catch-up (UC-13). So a polling
+implementation of FR-3.1 is close to free: the endpoint exists, the client already
+sorts by `seq`, and `merge()` already reconciles a list from several sources.
+
+### What each actually buys
+
+| | Polling every 3s | WebSocket |
+|---|---|---|
+| Correctness | identical | identical |
+| Latency | 0–3 s | ~100 ms |
+| Catch-up after being offline | `?since=seq` | `?since=seq` — **still needed** |
+| New infrastructure | none | WebSocket API · DynamoDB `connections` · stale-connection cleanup · reconnect with backoff |
+| Cost at this scale | ≈ $0 | ≈ $0 |
+| Tickets | one | six |
+
+**A WebSocket buys no correctness. It buys latency**, and at four test users neither
+option costs anything.
+
+### Decision
+**WebSocket**, and for one reason stated plainly: in a chat application the delay
+between sending and appearing *is the product*. Three seconds in a message thread is
+not a technical detail a user tolerates — it is the difference between the thing
+feeling alive and feeling broken. FR-3.1's own wording ("sees the message") is about
+perception, and perception is what a socket serves.
+
+The secondary reason is honest too: this course grades trade-off analysis, and
+"we chose a stateful connection on stateless infrastructure, and here is what it
+cost" is a trade-off worth writing about. Polling would have been the safer answer
+and a duller one.
+
+### What this costs, and it is not small
+- **Six tickets instead of one**, with releases #5–#8 and a report still ahead
+- A connection registry that can go stale, because a client that vanished never told
+  anyone — so a failed post has to be *normal*, not an error
+- A second entry point to secure, and a token that must travel as a query parameter
+  because a browser `WebSocket` cannot set headers
+- Reconnect with backoff, and a history fetch on reconnect — without which a dropped
+  socket silently becomes a broken app
+
+### The constraint that keeps it honest
+**The socket must not become a second way for a message to exist.** `POST /messages`
+stays the only writer; the socket announces what that write already did, and
+`$default` accepts nothing. FR-3.6 — a message sent while you were away — is
+satisfied by the history endpoint, not by anything the socket does.
+
+That is what keeps polling available as a fallback: if the socket work turns out to
+be more than release #4 can carry, the client can poll `?since=seq` and every other
+part of the system is unchanged. **This decision is reversible, and it was designed
+to be.**

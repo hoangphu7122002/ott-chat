@@ -8,6 +8,9 @@ when they return (FR-3.6).
 FR-3.7 delivered/read state · FR-9.1 multi-device (a user may hold several
 connections).
 
+**Why a socket at all**: recorded as [D-110](../decisions.md) — it buys latency,
+not correctness, and the decision was built to be reversible.
+
 **Out of scope, deliberately**: FR-3.4 presence and FR-3.5 typing — both are
 *Should*/*Could*, both are noisy, and both are far easier once a socket exists
 than they are while designing one.
