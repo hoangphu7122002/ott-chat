@@ -280,6 +280,51 @@ Turn count at death: 169 of 290. It was not out of budget. The network blinked.
 recoverable by the same command, which says the resume machinery is the mature part and the
 failure handling is not.
 
+### F-11 — An append-only shared document is a shared resource, and file scope does not protect it
+
+**Evidence:** wave 5, ticket T4 appended three decisions to `docs/decisions.md`
+numbering them **D-110, D-111, D-112**. `D-110` was already taken — by a decision
+pushed to `main` while the wave was running. Both land at line 568 of the same
+file. `gh pr view 19` says `CONFLICTING`; the other four PRs in the wave are
+clean.
+
+**Two causes, and both are ours before they are Servant's:**
+
+1. **Nothing allocates `D-nn`.** Every ticket that records a decision picks the
+   next free number by reading the file *as it was when the Task cloned*. Two
+   Tasks reading the same file at the same time pick the same number, and neither
+   can know. It is the classic lost-update, in Markdown.
+2. **A human pushed to `main` mid-wave — again.** That is F-4, repeated by the
+   person who wrote F-4 down. The rule survived being written and did not survive
+   the next opportunity to break it.
+
+**Mechanism:** the file-scope rule prevents two Tasks *editing the same file*. It
+says nothing about two Tasks *appending to the same file*, which is a different
+operation with the same outcome. `docs/decisions.md`, `GLOSSARY.md`,
+`docs/roadmap.md` and this findings file are all append-mostly, all shared, and
+all carry an identifier someone has to allocate.
+
+This is F-8 in another costume: **file scopes are disjoint, shared resources are
+not.** There the resource was a database; here it is a numbering sequence.
+
+**What would fix it in Servant:**
+
+1. **Declare append-only files in the ticket**, and serialise Tasks that claim the
+   same one — the same mechanism F-8 asked for, applied to a path instead of a
+   service.
+2. **A "reserve an id" step** a Task can call, which is really just (1) with a
+   nicer name.
+
+**What fixes it here, and is cheaper:** stop putting a sequential number in the
+heading. A decision keyed by its slug (`websocket-over-polling`) instead of
+`D-110` cannot collide, and nothing about the document needs the number to be
+dense or ordered. That is a change worth making before there are forty of them —
+noted, not yet done.
+
+**Immediate repair:** T4's three decisions renumber to D-111…D-113. Trivial, and
+the cost was not the renumbering — it was that a clean five-branch wave produced
+one conflicting PR for a reason unrelated to any of the code in it.
+
 ---
 
 ## Wave 4 — release #3, seven tickets
