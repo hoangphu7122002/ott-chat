@@ -77,9 +77,24 @@ export function createChatSocket(deps: ChatSocketDeps): ChatSocket {
   let stopped = true;
   let cancelPendingReconnect: CancelReconnect | null = null;
 
+  // `getAccessToken()` is always at least one microtask away from resolving
+  // (`LocalStorageTokenStorage.get()` wraps a synchronous read in
+  // `Promise.resolve`), which leaves a window for `disconnect()` then
+  // `connect()` to both run before a stale `open()` call's lookup settles —
+  // React StrictMode's synchronous mount→cleanup→mount does exactly that on
+  // every dev render. Checking `stopped` alone in the `.then` is not enough:
+  // the second `connect()` has already flipped it back to `false` by the
+  // time the *first* `open()`'s lookup resolves, so it would go on to open a
+  // second, un-closeable socket. `generation` is bumped by every
+  // `disconnect()`, and each `open()` call is stamped with the generation it
+  // was started in — a lookup that resolves under a later generation than
+  // its own is stale and aborts instead.
+  let generation = 0;
+
   function open(): void {
+    const startedInGeneration = generation;
     void deps.getAccessToken().then((token) => {
-      if (stopped) return; // disconnect() ran while the token lookup was in flight
+      if (generation !== startedInGeneration) return; // superseded by a disconnect() since this attempt started
 
       // A browser WebSocket cannot set an Authorization header, so the token
       // travels as a query parameter instead (D-110) — the one place this
@@ -122,6 +137,7 @@ export function createChatSocket(deps: ChatSocketDeps): ChatSocket {
 
     disconnect() {
       stopped = true;
+      generation += 1; // invalidate any open() call still waiting on getAccessToken()
       cancelPendingReconnect?.();
       cancelPendingReconnect = null;
       hasConnectedBefore = false;

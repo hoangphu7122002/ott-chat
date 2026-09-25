@@ -186,6 +186,30 @@ describe('createChatSocket', () => {
     expect(h.scheduled[0]!.cancel).toHaveBeenCalledOnce();
   });
 
+  it("does not leak a second socket when disconnect() then connect() run before the first connect()'s token lookup settles", async () => {
+    // `getAccessToken()` never resolves synchronously (see the comment on
+    // `generation` in chatSocket.ts), so there is always a window between
+    // connect() and the socket actually opening. React StrictMode's
+    // synchronous mount→cleanup→mount (`useChatSocket.ts`'s effect) lands
+    // exactly in that window on every dev render: connect(); disconnect();
+    // connect(); — all before any microtask fires. Without the `generation`
+    // guard, the first (stale) connect()'s token lookup would go on to open a
+    // socket nothing ever closes, on every single dev mount of a chat page.
+    const h = buildHarness();
+
+    h.socket.connect();
+    h.socket.disconnect();
+    h.socket.connect();
+    await flush();
+
+    expect(h.sockets).toHaveLength(1);
+    expect(h.sockets[0]!.closed).toBe(false);
+
+    const frame = { type: 'message', message: { id: 'm1', conversationId: 'c1' } };
+    h.sockets[0]!.onmessage?.({ data: JSON.stringify(frame) });
+    expect(h.onFrame).toHaveBeenCalledTimes(1);
+  });
+
   it('connect() after disconnect() opens a fresh session — onReconnect stays session-scoped', async () => {
     const h = buildHarness();
     h.socket.connect();
