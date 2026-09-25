@@ -1,4 +1,5 @@
 import type { AppError, Result } from '@ott/kernel';
+import type { Connection } from '@chat/domain/connection.js';
 import type { Conversation } from '@chat/domain/conversation.js';
 import type { GroupName } from '@chat/domain/group-name.js';
 import type { MemberRole } from '@chat/domain/member-role.js';
@@ -82,4 +83,32 @@ export interface MessageRepository {
     joinedAtSeq: number,
     limit: number,
   ): Promise<Result<Message[], AppError>>;
+}
+
+/**
+ * What a use case needs from wherever open WebSocket connections are kept
+ * (GLOSSARY.md "Connection"). No vendor vocabulary: the port says
+ * "connection", never "item", "table" or "partition key" — a use case must
+ * not be able to tell what stores this.
+ */
+export interface ConnectionRepository {
+  /** Records that `userId` now holds `connectionId`, opened at `now`. */
+  register(userId: string, connectionId: string, now: Date): Promise<Result<void, AppError>>;
+
+  /**
+   * **Idempotent**: succeeds when the connection is already gone. API
+   * Gateway does not promise to deliver `$disconnect` — it can arrive
+   * twice, or never — so a caller must be able to call this any number of
+   * times without it ever being an error.
+   */
+  forget(connectionId: string): Promise<Result<void, AppError>>;
+
+  /**
+   * Every connection currently held by any of `userIds`. **May return a
+   * stale connection**: a client can vanish without telling anyone, so a
+   * post to one of these can fail. The caller must treat that failure as
+   * normal — forget the connection and carry on — never as an error worth
+   * failing the send for.
+   */
+  listForUsers(userIds: readonly string[]): Promise<Result<Connection[], AppError>>;
 }
