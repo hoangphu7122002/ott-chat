@@ -15,7 +15,11 @@ class FakeConnectionRepository implements ConnectionRepository {
   readonly registered: { userId: string; connectionId: string; at: Date }[] = [];
   readonly forgotten: string[] = [];
 
+  /** Set by a test that wants to model the store itself failing. */
+  registerResult: Result<void, AppError> = ok(undefined);
+
   async register(userId: string, connectionId: string, now: Date): Promise<Result<void, AppError>> {
+    if (!this.registerResult.ok) return this.registerResult;
     this.registered.push({ userId, connectionId, at: now });
     return ok(undefined);
   }
@@ -70,6 +74,16 @@ describe('connect', () => {
     const response = await connect(deps, 'conn-1', 'a-bad-token');
 
     expect(response.status).toBe(401);
+    expect(connections.registered).toEqual([]);
+  });
+
+  it("answers with the store's own error status when register itself fails, not a blanket 401", async () => {
+    const { deps, connections } = makeDeps();
+    connections.registerResult = err(appError(ErrorCode.Internal, 'table unavailable'));
+
+    const response = await connect(deps, 'conn-1', 'a-valid-token');
+
+    expect(response.status).toBe(500);
     expect(connections.registered).toEqual([]);
   });
 });
