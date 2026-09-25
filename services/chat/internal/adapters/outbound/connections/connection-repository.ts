@@ -72,6 +72,11 @@ export const createConnectionRepository = (client: DynamoDBDocumentClient): Conn
         ),
       );
 
+      // The document client returns each attribute as `NativeAttributeValue`
+      // (a broad union); the cast below is trusted, not re-validated,
+      // because `register` above is the only writer and always writes these
+      // three as plain strings — same trust boundary `store/rows.ts` uses
+      // for its own writer-trusted columns.
       const connections: Connection[] = pages.flatMap((page) =>
         (page.Items ?? []).map((item) => ({
           userId: item.userId as string,
