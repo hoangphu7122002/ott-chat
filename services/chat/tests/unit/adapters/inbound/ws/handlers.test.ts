@@ -1,0 +1,64 @@
+import { fixedClock, ok, type AppError, type Result } from '@ott/kernel';
+import { describe, expect, it } from 'vitest';
+import type { VerifyAccessToken } from '@ott/platform/http';
+import type { Connection } from '@chat/domain/connection.js';
+import type { ConnectionRepository } from '@chat/application/ports.js';
+import { connect } from '@chat/adapters/inbound/ws/handlers.js';
+import type { ChatWsDeps } from '@chat/adapters/inbound/ws/types.js';
+
+/**
+ * Hand-written in-memory fake, kept in this file rather than the shared
+ * `tests/unit/fakes.ts` — that file is outside this ticket's file scope
+ * (`tests/unit/adapters/inbound/ws/**` only).
+ */
+class FakeConnectionRepository implements ConnectionRepository {
+  readonly registered: { userId: string; connectionId: string; at: Date }[] = [];
+  readonly forgotten: string[] = [];
+
+  async register(userId: string, connectionId: string, now: Date): Promise<Result<void, AppError>> {
+    this.registered.push({ userId, connectionId, at: now });
+    return ok(undefined);
+  }
+
+  async forget(connectionId: string): Promise<Result<void, AppError>> {
+    this.forgotten.push(connectionId);
+    return ok(undefined);
+  }
+
+  async listForUsers(userIds: readonly string[]): Promise<Result<Connection[], AppError>> {
+    void userIds;
+    return ok([]);
+  }
+}
+
+const clock = fixedClock(new Date('2026-01-01T00:00:00.000Z'));
+
+const verifyAsAlice: VerifyAccessToken = async () => ok({ userId: 'user-1', email: 'alice@example.com' });
+
+function makeDeps(verifyAccessToken: VerifyAccessToken = verifyAsAlice): {
+  deps: ChatWsDeps;
+  connections: FakeConnectionRepository;
+} {
+  const connections = new FakeConnectionRepository();
+  return { deps: { connections, clock, verifyAccessToken }, connections };
+}
+
+describe('connect', () => {
+  it('registers the connection and answers 200 for a valid token', async () => {
+    const { deps, connections } = makeDeps();
+
+    const response = await connect(deps, 'conn-1', 'a-valid-token');
+
+    expect(response.status).toBe(200);
+    expect(connections.registered).toEqual([{ userId: 'user-1', connectionId: 'conn-1', at: clock.now() }]);
+  });
+
+  it('answers 401 and registers nothing when no token was sent', async () => {
+    const { deps, connections } = makeDeps();
+
+    const response = await connect(deps, 'conn-1', undefined);
+
+    expect(response.status).toBe(401);
+    expect(connections.registered).toEqual([]);
+  });
+});
