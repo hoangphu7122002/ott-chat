@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-apigatewaymanagementapi": "^3.716.0",
+    "@aws-sdk/client-sns": "^3.716.0",
     "@ott/kernel": "workspace:*",
     "@ott/platform": "workspace:*",
     "drizzle-orm": "^0.45.3",
