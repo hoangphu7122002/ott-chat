@@ -1,4 +1,5 @@
 import type { AppError, Result } from '@ott/kernel';
+import type { ChatEvent } from '@chat/contract/events/chat-event.js';
 import type { Connection } from '@chat/domain/connection.js';
 import type { Conversation } from '@chat/domain/conversation.js';
 import type { GroupName } from '@chat/domain/group-name.js';
@@ -131,4 +132,26 @@ export interface ConnectionPoster {
    * announcing.
    */
   post(connectionId: string, message: Message): Promise<Result<void, AppError>>;
+}
+
+/**
+ * What a use case needs to put one event on the bus (release #5, T0). Chat
+ * does not know who cares that a message was sent or reacted to — that is
+ * the coupling this port exists to remove: a use case publishes, and adding
+ * a fourth consumer later is a queue and a subscription, never an edit here.
+ *
+ * **Best-effort, same contract as `ConnectionPoster.post` above, for the
+ * same reason.** By the time a use case reaches this call, the fact being
+ * published is already committed — a message is in the store, a reaction is
+ * in the table. Publishing must never fail *that*: a caller must not let a
+ * `publish` failure reach its own `Result`, the same way `sendMessage`
+ * awaits `announceMessage` but never propagates what it returns. An event
+ * that was never published is a notification nobody got — recoverable. Data
+ * already lost by refusing to return `ok` for a write that already
+ * succeeded is not.
+ *
+ * Nothing implements this yet — T1 wires an SNS adapter into the send path.
+ */
+export interface EventPublisher {
+  publish(event: ChatEvent): Promise<Result<void, AppError>>;
 }

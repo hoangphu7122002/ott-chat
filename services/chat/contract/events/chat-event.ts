@@ -1,0 +1,11 @@
+import type { MessageSentEvent } from './message-sent.js';
+import type { ReactionAddedEvent } from './reaction-added.js';
+
+/**
+ * Every event chat publishes onto the bus (release #5, T0). Discriminated by
+ * `type`, the same pattern `contract/api/socket.ts` uses for `SocketFrame` —
+ * a consumer switches on it once and gets a narrowed payload, and a third
+ * event later is an addition to this union, never a breaking change to
+ * either arm.
+ */
+export type ChatEvent = MessageSentEvent | ReactionAddedEvent;
