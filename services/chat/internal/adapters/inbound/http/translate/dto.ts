@@ -1,3 +1,4 @@
+import { toMessageDto } from '@chat/adapters/translate/message-dto.js';
 import type { Conversation } from '@chat/domain/conversation.js';
 import type { Membership } from '@chat/domain/membership.js';
 import type { Message } from '@chat/domain/message.js';
@@ -21,17 +22,6 @@ export const toMemberDto = (membership: Membership): MemberDto => ({
   joinedAtSeq: membership.joinedAtSeq,
 });
 
-export const toMessageDto = (message: Message): MessageDto => ({
-  id: message.id,
-  conversationId: message.conversationId,
-  senderId: message.senderId,
-  kind: message.kind.value,
-  body: message.body,
-  clientMsgId: message.clientMsgId,
-  seq: message.seq,
-  createdAt: message.createdAt.toISOString(),
-});
-
 /**
  * `historyBefore` returns at most `limit` messages, newest first (see
  * `MessageRepository` in `application/ports.ts`). A full page means there may
@@ -43,3 +33,6 @@ export const toMessagePageDto = (messages: readonly Message[], limit: number): M
   const nextBeforeSeq = messages.length === limit && oldest !== undefined ? oldest.seq : null;
   return { items: messages.map(toMessageDto), nextBeforeSeq };
 };
+
+/** Re-exported: it lives in `adapters/translate/` so the socket poster may use it too. */
+export { toMessageDto };

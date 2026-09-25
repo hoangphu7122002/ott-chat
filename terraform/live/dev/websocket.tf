@@ -21,5 +21,43 @@ module "chat_ws" {
   # side uses (plan T2) — it needs Supabase's JWT issuer/secret, not the
   # CloudFront origin-verify header: a WebSocket client connects to this API
   # directly, never through CloudFront, so there is no origin header to check.
-  environment = local.supabase_environment
+  # The table name is per-environment, so the function is told rather than
+  # told to guess — the repository reads CONNECTIONS_TABLE and falls back to the
+  # unsuffixed name only so LocalStack integration tests need no wiring.
+  environment = merge(local.supabase_environment, {
+    CONNECTIONS_TABLE = local.connections_table
+  })
+}
+
+# What a service needs to announce a message over the socket: read the
+# connection registry, and post to a connection on this API. Nothing wider —
+# `Resource: "*"` here would let a compromised chat function reach every API
+# Gateway in a shared account (rule 18, D-43 layer 6).
+data "aws_iam_policy_document" "realtime" {
+  statement {
+    sid     = "ReadConnections"
+    effect  = "Allow"
+    actions = ["dynamodb:Query", "dynamodb:GetItem", "dynamodb:DeleteItem"]
+    resources = [
+      module.chat_ws.table_arn,
+      "${module.chat_ws.table_arn}/index/*",
+    ]
+  }
+
+  statement {
+    sid       = "PostToConnections"
+    effect    = "Allow"
+    actions   = ["execute-api:ManageConnections"]
+    resources = ["${module.chat_ws.execution_arn}/*"]
+  }
+}
+
+locals {
+  # The management endpoint is the wss:// URL with an https:// scheme — that is
+  # simply how API Gateway addresses it, and deriving it here means one place to
+  # be wrong instead of two.
+  realtime_environment = {
+    WS_ENDPOINT       = replace(module.chat_ws.ws_url, "wss://", "https://")
+    CONNECTIONS_TABLE = local.connections_table
+  }
 }

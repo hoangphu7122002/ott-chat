@@ -138,3 +138,11 @@ resource "aws_lambda_permission" "apigw" {
   principal     = "apigateway.amazonaws.com"
   source_arn    = "${var.http_api_execution_arn}/*/*"
 }
+
+resource "aws_iam_role_policy" "extra" {
+  count = var.extra_policy_json == null ? 0 : 1
+
+  name   = "${var.name}-extra"
+  role   = aws_iam_role.this.id
+  policy = var.extra_policy_json
+}

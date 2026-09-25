@@ -8,12 +8,15 @@
 # of stat() calls on every cold start.
 set -euo pipefail
 
-SERVICE="${1:?usage: bundle-service.sh <service>}"
+SERVICE="${1:?usage: bundle-service.sh <service> [entrypoint]}"
+# A service may deploy more than one function — chat serves HTTP and a
+# WebSocket, each its own Lambda with its own alias so they roll back apart.
+ENTRYPOINT="${2:-http}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-ENTRY="services/$SERVICE/internal/entrypoints/http/lambda.ts"
-OUT="dist/lambda/$SERVICE"
+ENTRY="services/$SERVICE/internal/entrypoints/$ENTRYPOINT/lambda.ts"
+OUT="dist/lambda/$SERVICE-$ENTRYPOINT"
 
 [ -f "$ENTRY" ] || { echo "no entrypoint at $ENTRY" >&2; exit 1; }
 

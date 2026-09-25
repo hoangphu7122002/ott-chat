@@ -64,3 +64,17 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "extra_policy_json" {
+  description = <<-EOT
+    An additional IAM policy for this function's role, or null.
+
+    Exists because a function occasionally needs something no other one does —
+    chat has to reach DynamoDB and post to WebSocket connections, and the two
+    other services must not. Passing the policy in keeps "one role per function,
+    scoped to what it uses" (D-43, layer 6) true without this module growing a
+    flag per AWS service.
+  EOT
+  type        = string
+  default     = null
+}

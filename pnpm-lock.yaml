@@ -162,6 +162,9 @@ importers:
 
   services/chat:
     dependencies:
+      '@aws-sdk/client-apigatewaymanagementapi':
+        specifier: ^3.716.0
+        version: 3.1136.0
       '@ott/kernel':
         specifier: workspace:*
         version: link:../../kernel

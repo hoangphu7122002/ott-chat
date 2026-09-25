@@ -4,7 +4,13 @@ import type { Connection } from '@chat/domain/connection.js';
 import type { ConnectionRepository } from '@chat/application/ports.js';
 import { toAppError } from './errors.js';
 
-const TABLE_NAME = 'ott-connections';
+/**
+ * From the environment, because the table is per-environment
+ * (`ott-connections-dev`, `ott-connections-prod`) and Terraform is what names
+ * it. The default keeps integration tests against LocalStack working without
+ * anything having to set it.
+ */
+const TABLE_NAME = process.env['CONNECTIONS_TABLE'] ?? 'ott-connections';
 const USER_INDEX = 'userId-index';
 const TTL_ATTRIBUTE = 'expiresAt';
 

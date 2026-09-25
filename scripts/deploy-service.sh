@@ -11,18 +11,25 @@
 # an alias is what makes a rollback one API call instead of a rebuild.
 set -euo pipefail
 
-SERVICE="${1:?usage: deploy-service.sh <service> [env]}"
+SERVICE="${1:?usage: deploy-service.sh <service> [env] [entrypoint]}"
 ENV_NAME="${2:-dev}"
+ENTRYPOINT="${3:-http}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 : "${AWS_PROFILE:?set AWS_PROFILE — see docs/ops/aws-account.md}"
 export AWS_REGION="${AWS_REGION:-ap-southeast-1}"
 
-FN="ott-${SERVICE}-${ENV_NAME}"
-ZIP="dist/lambda/$SERVICE/function.zip"
+# The HTTP function keeps the bare name it has always had; another entrypoint
+# gets a suffix, matching what Terraform names them.
+if [ "$ENTRYPOINT" = "http" ]; then
+  FN="ott-${SERVICE}-${ENV_NAME}"
+else
+  FN="ott-${SERVICE}-${ENTRYPOINT}-${ENV_NAME}"
+fi
+ZIP="dist/lambda/$SERVICE-$ENTRYPOINT/function.zip"
 
-./scripts/bundle-service.sh "$SERVICE"
+./scripts/bundle-service.sh "$SERVICE" "$ENTRYPOINT"
 
 echo "── uploading to $FN ──"
 aws lambda update-function-code \

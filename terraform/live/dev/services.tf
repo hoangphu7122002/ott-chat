@@ -18,6 +18,7 @@ locals {
     hello = {
       route_keys     = ["ANY /api/v1/hello"]
       needs_supabase = false
+      realtime       = false
     }
 
     # FR-1 — profile, search, contacts.
@@ -29,6 +30,7 @@ locals {
         "ANY /api/v1/contacts/{proxy+}",
       ]
       needs_supabase = true
+      realtime       = false
     }
 
     # FR-2, FR-3, FR-4 — conversations, groups, membership, history.
@@ -38,6 +40,9 @@ locals {
         "ANY /api/v1/conversations/{proxy+}",
       ]
       needs_supabase = true
+      # chat announces a new message to whoever is connected (T3's fan-out), so
+      # it alone reaches the connections table and the socket.
+      realtime = true
     }
   }
 
@@ -60,8 +65,13 @@ module "service" {
   http_api_id            = module.http_api.api_id
   http_api_execution_arn = module.http_api.execution_arn
 
+  # Only the service that declares it gets extra permissions, so identity and
+  # hello cannot reach DynamoDB or a socket they have no business touching.
+  extra_policy_json = each.value.realtime ? data.aws_iam_policy_document.realtime.json : null
+
   environment = merge(
     local.edge_environment,
     each.value.needs_supabase ? local.supabase_environment : {},
+    each.value.realtime ? local.realtime_environment : {},
   )
 }
