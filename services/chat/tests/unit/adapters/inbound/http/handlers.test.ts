@@ -1,4 +1,4 @@
-import { appError, ErrorCode, err, fixedClock, ok } from '@ott/kernel';
+import { appError, ErrorCode, err, fixedClock, ok, type AppError, type Result } from '@ott/kernel';
 import { describe, expect, it } from 'vitest';
 import {
   deleteMember,
@@ -11,12 +11,39 @@ import {
   postOwner,
 } from '@chat/adapters/inbound/http/handlers.js';
 import type { ChatDeps } from '@chat/adapters/inbound/http/types.js';
+import type { ConnectionPoster, ConnectionRepository } from '@chat/application/ports.js';
+import type { Connection } from '@chat/domain/connection.js';
 import type { HttpRequest, VerifyAccessToken } from '@ott/platform/http';
 import {
   FakeConversationRepository,
   FakeMembershipRepository,
   FakeMessageRepository,
 } from '@chat/tests/unit/fakes.js';
+
+/**
+ * Local, hand-written fakes — `tests/unit/fakes.ts` is out of this ticket's
+ * file scope (see the PR), so these live only here.
+ */
+class FakeConnectionRepository implements ConnectionRepository {
+  constructor(private readonly connections: Connection[] = []) {}
+  async register(userId: string, connectionId: string, now: Date): Promise<Result<void, AppError>> {
+    this.connections.push({ userId, connectionId, connectedAt: now });
+    return ok(undefined);
+  }
+  async forget(): Promise<Result<void, AppError>> {
+    return ok(undefined);
+  }
+  async listForUsers(userIds: readonly string[]): Promise<Result<Connection[], AppError>> {
+    return ok(this.connections.filter((c) => userIds.includes(c.userId)));
+  }
+}
+
+/** Always throws — proves the handler's response survives a broken poster too. */
+class ThrowingConnectionPoster implements ConnectionPoster {
+  async post(): Promise<Result<void, AppError>> {
+    throw new Error('poster threw');
+  }
+}
 
 const clock = fixedClock(new Date('2026-01-01T00:00:00.000Z'));
 
@@ -209,6 +236,21 @@ describe('postMessages', () => {
       }),
     );
     expect(response.status).toBe(401);
+  });
+
+  it('still returns 201 when a wired-up poster throws — a dead socket is not a send failure', async () => {
+    const deps = makeDeps({
+      connections: new FakeConnectionRepository([
+        { userId: 'user-1', connectionId: 'conn-1', connectedAt: clock.now() },
+      ]),
+      poster: new ThrowingConnectionPoster(),
+    });
+    await seedGroup(deps);
+    const response = await postMessages(
+      deps,
+      requestWith({ params: { id: 'conv-1' }, body: { kind: 'text', body: 'hi', clientMsgId: 'client-1' } }),
+    );
+    expect(response.status).toBe(201);
   });
 });
 
