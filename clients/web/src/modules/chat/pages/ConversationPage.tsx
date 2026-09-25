@@ -1,6 +1,7 @@
 import { getRouteApi } from '@tanstack/react-router';
 import { Composer } from '@web/modules/chat/components/Composer';
 import { MessageBubble } from '@web/modules/chat/components/MessageBubble';
+import { useChatSocket } from '@web/modules/chat/hooks/useChatSocket';
 import { useMessages } from '@web/modules/chat/hooks/useMessages';
 import { useSendMessage } from '@web/modules/chat/hooks/useSendMessage';
 import { useAuthContext } from '@web/modules/auth';
@@ -13,6 +14,9 @@ const routeApi = getRouteApi('/c/$conversationId');
 export function ConversationPage() {
   const { conversationId } = routeApi.useParams();
   const auth = useAuthContext();
+  // One socket per signed-in session (release #4) — see the comment in
+  // ConversationListPage, which calls the same hook.
+  useChatSocket();
   const { messages, hasMore, loadMore } = useMessages(conversationId);
   const { send, retry, failedClientMsgId } = useSendMessage(conversationId);
 

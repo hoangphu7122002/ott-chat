@@ -6,26 +6,34 @@ import type { ChatMessage } from './types';
  * and a server response — so there is exactly one answer to "what is the message
  * list right now" instead of three components each guessing.
  *
- * Precondition: a `sending` message for a given `clientMsgId` is only ever
- * merged in *before* the matching `sent` one has landed — every call site
- * today (`useSendMessage`) only draws the optimistic copy once, on the first
- * attempt or a retry after a failure, never after its own ack already arrived.
- * If that ever changes (release #4's socket re-announcing a send in flight,
- * say), a `sending` message merged in *after* its `sent` counterpart would
- * sit under a different key and render twice — `dropSendingCopy` only runs
- * the other direction, sent-clears-sending, on purpose (a `sent` message is
- * authoritative; a `sending` one merged in later never should be).
+ * Release #4 decision: a `sending` message merged in *after* its `sent`
+ * counterpart used to sit under a different key and render twice — the socket
+ * can re-announce a send that is still in flight, arriving after the HTTP
+ * response already resolved it (see `merge.test.ts`, "resend after ack"). Fixed
+ * here, in `merge`, rather than by having the socket path avoid producing a
+ * `sending` frame for a `clientMsgId` it already knows about: `merge` is the
+ * one function every source of a message goes through, so guarding the
+ * invariant here holds for every caller, present or future, not just today's
+ * socket client.
  */
 export function merge(current: readonly ChatMessage[], incoming: readonly ChatMessage[]): ChatMessage[] {
   const byKey = new Map<string, ChatMessage>();
   for (const message of current) byKey.set(key(message), message);
 
   for (const message of incoming) {
-    // A sent message replaces the sending copy that shares its clientMsgId —
-    // the ack for a first send or a resend both land here (FR-3.8) — and
-    // overwriting the same key below is what keeps a duplicate arrival (HTTP
-    // response, then later the socket) down to one copy.
-    if (message.status === 'sent') dropSendingCopy(byKey, message.clientMsgId);
+    if (message.status === 'sent') {
+      // A sent message replaces the sending copy that shares its clientMsgId —
+      // the ack for a first send or a resend both land here (FR-3.8) — and
+      // overwriting the same key below is what keeps a duplicate arrival (HTTP
+      // response, then later the socket) down to one copy.
+      dropSendingCopy(byKey, message.clientMsgId);
+    } else if (hasSentCopy(byKey, message.clientMsgId)) {
+      // The other direction: a `sending` frame arriving for a clientMsgId that
+      // already has a `sent` entry is stale — the ack landed first, and a
+      // `sent` message is authoritative — so it is dropped rather than added
+      // under its own key, which is what used to render the message twice.
+      continue;
+    }
     byKey.set(key(message), message);
   }
 
@@ -43,6 +51,13 @@ function dropSendingCopy(byKey: Map<string, ChatMessage>, clientMsgId: string): 
       byKey.delete(existingKey);
     }
   }
+}
+
+function hasSentCopy(byKey: Map<string, ChatMessage>, clientMsgId: string): boolean {
+  for (const existing of byKey.values()) {
+    if (existing.status === 'sent' && existing.clientMsgId === clientMsgId) return true;
+  }
+  return false;
 }
 
 function compare(a: ChatMessage, b: ChatMessage): number {
