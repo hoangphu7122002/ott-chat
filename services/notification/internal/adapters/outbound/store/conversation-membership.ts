@@ -10,7 +10,10 @@ import { chatConversationMembers } from './external-tables.js';
  * notify: every active (`deleted_at is null`) member except the sender.
  */
 export const createConversationMembership = (db: Database): ConversationMembership => ({
-  async listActiveRecipients(conversationId: string, excludingUserId: string): Promise<Result<string[], AppError>> {
+  async listActiveRecipients(
+    conversationId: string,
+    excludingUserId: string,
+  ): Promise<Result<string[], AppError>> {
     try {
       const rows = await db
         .select({ userId: chatConversationMembers.userId })

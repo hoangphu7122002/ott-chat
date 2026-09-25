@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { fixedClock } from '@ott/kernel';
 import { createHandler } from '@notification/entrypoints/sqs/main.js';
-import { FakeConversationMembership, FakeEventStore, FakeNotificationRepository } from '@notification/tests/unit/fakes.js';
+import {
+  FakeConversationMembership,
+  FakeEventStore,
+  FakeNotificationRepository,
+} from '@notification/tests/unit/fakes.js';
 
 function makeDeps() {
   return {
@@ -32,7 +36,7 @@ describe('createHandler (SQS entrypoint)', () => {
     expect(response).toEqual({ batchItemFailures: [] });
   });
 
-  it('reports only the bad record\'s messageId — the rest of the batch still succeeds', async () => {
+  it("reports only the bad record's messageId — the rest of the batch still succeeds", async () => {
     const deps = makeDeps();
     const handler = createHandler(deps);
 
@@ -40,7 +44,19 @@ describe('createHandler (SQS entrypoint)', () => {
       Records: [
         { messageId: 'good-1', body: goodBody },
         { messageId: 'bad-1', body: '{not json' },
-        { messageId: 'good-2', body: JSON.stringify({ type: 'MessageSent', eventId: 'e2', occurredAt: 'x', messageId: 'm2', conversationId: 'c1', senderId: 'sender', kind: 'text', preview: 'hi again' }) },
+        {
+          messageId: 'good-2',
+          body: JSON.stringify({
+            type: 'MessageSent',
+            eventId: 'e2',
+            occurredAt: 'x',
+            messageId: 'm2',
+            conversationId: 'c1',
+            senderId: 'sender',
+            kind: 'text',
+            preview: 'hi again',
+          }),
+        },
       ],
     });
 
@@ -59,7 +75,19 @@ describe('createHandler (SQS entrypoint)', () => {
     const response = await handler({
       Records: [
         { messageId: 'throws', body: goodBody },
-        { messageId: 'fine', body: JSON.stringify({ type: 'ReactionAdded', eventId: 'e3', occurredAt: 'x', messageId: 'm3', conversationId: 'c1', reactorId: 'r1', recipientId: 'sender', reaction: 'heart' }) },
+        {
+          messageId: 'fine',
+          body: JSON.stringify({
+            type: 'ReactionAdded',
+            eventId: 'e3',
+            occurredAt: 'x',
+            messageId: 'm3',
+            conversationId: 'c1',
+            reactorId: 'r1',
+            recipientId: 'sender',
+            reaction: 'heart',
+          }),
+        },
       ],
     });
 

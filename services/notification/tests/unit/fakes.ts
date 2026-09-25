@@ -29,7 +29,10 @@ export class FakeEventStore implements EventStore {
 export class FakeConversationMembership implements ConversationMembership {
   constructor(private readonly membersByConversation: Map<string, string[]> = new Map()) {}
 
-  async listActiveRecipients(conversationId: string, excludingUserId: string): Promise<Result<string[], AppError>> {
+  async listActiveRecipients(
+    conversationId: string,
+    excludingUserId: string,
+  ): Promise<Result<string[], AppError>> {
     const members = this.membersByConversation.get(conversationId) ?? [];
     return ok(members.filter((id) => id !== excludingUserId));
   }
@@ -37,9 +40,14 @@ export class FakeConversationMembership implements ConversationMembership {
 
 export class FakeNotificationRepository implements NotificationRepository {
   readonly messageNotifications: MessageNotification[] = [];
-  readonly reactionNotifications = new Map<string, ReactionNotificationRecord & { reactorId: string; reaction: string }>();
+  readonly reactionNotifications = new Map<
+    string,
+    ReactionNotificationRecord & { reactorId: string; reaction: string }
+  >();
 
-  async createMessageNotifications(notifications: readonly MessageNotification[]): Promise<Result<void, AppError>> {
+  async createMessageNotifications(
+    notifications: readonly MessageNotification[],
+  ): Promise<Result<void, AppError>> {
     this.messageNotifications.push(...notifications);
     return ok(undefined);
   }

@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { fixedClock } from '@ott/kernel';
 import { processRecord } from '@notification/adapters/inbound/sqs/handlers.js';
-import { FakeConversationMembership, FakeEventStore, FakeNotificationRepository } from '@notification/tests/unit/fakes.js';
+import {
+  FakeConversationMembership,
+  FakeEventStore,
+  FakeNotificationRepository,
+} from '@notification/tests/unit/fakes.js';
 
 function makeDeps() {
   return {
@@ -65,7 +69,10 @@ describe('processRecord', () => {
   it('succeeds without side effects on an event type it does not handle', async () => {
     const deps = makeDeps();
 
-    const result = await processRecord(deps, JSON.stringify({ type: 'Other', eventId: 'e9', occurredAt: 'x' }));
+    const result = await processRecord(
+      deps,
+      JSON.stringify({ type: 'Other', eventId: 'e9', occurredAt: 'x' }),
+    );
 
     expect(result.ok).toBe(true);
   });

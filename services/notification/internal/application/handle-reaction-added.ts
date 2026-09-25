@@ -24,11 +24,19 @@ export async function handleReactionAdded(
   if (!shouldNotifyReaction(event)) return { ok: true, value: undefined };
 
   const now = ports.clock.now();
-  const existing = await ports.notifications.findLatestReactionNotification(event.recipientId, event.messageId);
+  const existing = await ports.notifications.findLatestReactionNotification(
+    event.recipientId,
+    event.messageId,
+  );
   if (!existing.ok) return existing;
 
   if (existing.value !== undefined && withinCoalesceWindow(existing.value.updatedAt, now, windowMs)) {
-    return ports.notifications.mergeReactionNotification(existing.value.id, event.reactorId, event.reaction, now);
+    return ports.notifications.mergeReactionNotification(
+      existing.value.id,
+      event.reactorId,
+      event.reaction,
+      now,
+    );
   }
 
   return ports.notifications.createReactionNotification({

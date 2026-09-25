@@ -43,7 +43,10 @@ describe('handleReactionAdded', () => {
     await handleReactionAdded(deps, event({ eventId: 'e1' }));
 
     deps.clock = fixedClock(new Date('2026-09-25T10:01:00.000Z')); // 60s later, inside the 5-minute window
-    const result = await handleReactionAdded(deps, event({ eventId: 'e2', reactorId: 'reactor-2', reaction: 'like' }));
+    const result = await handleReactionAdded(
+      deps,
+      event({ eventId: 'e2', reactorId: 'reactor-2', reaction: 'like' }),
+    );
 
     expect(result.ok).toBe(true);
     expect(deps.notifications.reactionNotifications.size).toBe(1); // still one row, not two

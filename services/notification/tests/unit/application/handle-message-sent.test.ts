@@ -3,7 +3,11 @@ import { fixedClock } from '@ott/kernel';
 import type { MessageSentEvent } from '@chat/contract/events/message-sent.js';
 import { handleMessageSent } from '@notification/application/handle-message-sent.js';
 import { HANDLER_NAME } from '@notification/application/ports.js';
-import { FakeConversationMembership, FakeEventStore, FakeNotificationRepository } from '@notification/tests/unit/fakes.js';
+import {
+  FakeConversationMembership,
+  FakeEventStore,
+  FakeNotificationRepository,
+} from '@notification/tests/unit/fakes.js';
 
 const baseEvent: MessageSentEvent = {
   type: 'MessageSent',
@@ -47,7 +51,7 @@ describe('handleMessageSent', () => {
     expect(deps.notifications.messageNotifications).toHaveLength(2);
   });
 
-  it('claims under this consumer\'s own handler name', async () => {
+  it("claims under this consumer's own handler name", async () => {
     const deps = makeDeps();
 
     await handleMessageSent(deps, baseEvent);

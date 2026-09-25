@@ -16,7 +16,10 @@ describe('parseEventBody', () => {
 
     const result = parseEventBody(body);
 
-    expect(result).toEqual({ ok: true, value: expect.objectContaining({ type: 'MessageSent', eventId: 'e1' }) });
+    expect(result).toEqual({
+      ok: true,
+      value: expect.objectContaining({ type: 'MessageSent', eventId: 'e1' }),
+    });
   });
 
   it('parses a well-formed ReactionAdded event', () => {
@@ -33,7 +36,10 @@ describe('parseEventBody', () => {
 
     const result = parseEventBody(body);
 
-    expect(result).toEqual({ ok: true, value: expect.objectContaining({ type: 'ReactionAdded', eventId: 'e2' }) });
+    expect(result).toEqual({
+      ok: true,
+      value: expect.objectContaining({ type: 'ReactionAdded', eventId: 'e2' }),
+    });
   });
 
   it('fails on JSON that does not parse at all', () => {
@@ -50,7 +56,11 @@ describe('parseEventBody', () => {
 
   it('is ignored, not a failure, for an event type this consumer does not handle', () => {
     // Forward-compatible: a fourth event type arriving later must not poison the queue.
-    const body = JSON.stringify({ type: 'SomeFutureEvent', eventId: 'e3', occurredAt: '2026-09-25T10:00:00.000Z' });
+    const body = JSON.stringify({
+      type: 'SomeFutureEvent',
+      eventId: 'e3',
+      occurredAt: '2026-09-25T10:00:00.000Z',
+    });
 
     const result = parseEventBody(body);
 

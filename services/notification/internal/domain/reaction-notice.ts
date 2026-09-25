@@ -6,6 +6,9 @@
  * business rule about the vocabulary of "notify", so it lives here rather
  * than as a filter improvised inside the use case.
  */
-export function shouldNotifyReaction(input: { readonly reactorId: string; readonly recipientId: string }): boolean {
+export function shouldNotifyReaction(input: {
+  readonly reactorId: string;
+  readonly recipientId: string;
+}): boolean {
   return input.reactorId !== input.recipientId;
 }

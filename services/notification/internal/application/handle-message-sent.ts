@@ -1,6 +1,12 @@
 import { uuidv7, type AppError, type Result } from '@ott/kernel';
 import type { MessageSentEvent } from '@chat/contract/events/message-sent.js';
-import { HANDLER_NAME, type Clock, type ConversationMembership, type EventStore, type NotificationRepository } from './ports.js';
+import {
+  HANDLER_NAME,
+  type Clock,
+  type ConversationMembership,
+  type EventStore,
+  type NotificationRepository,
+} from './ports.js';
 
 /**
  * FR-8.1 — an in-app notification of a new message, one row per active
@@ -17,7 +23,12 @@ import { HANDLER_NAME, type Clock, type ConversationMembership, type EventStore,
  * scratch — never claim after acting.
  */
 export async function handleMessageSent(
-  ports: { events: EventStore; membership: ConversationMembership; notifications: NotificationRepository; clock: Clock },
+  ports: {
+    events: EventStore;
+    membership: ConversationMembership;
+    notifications: NotificationRepository;
+    clock: Clock;
+  },
   event: MessageSentEvent,
 ): Promise<Result<void, AppError>> {
   const claim = await ports.events.claim(event.eventId, HANDLER_NAME);
