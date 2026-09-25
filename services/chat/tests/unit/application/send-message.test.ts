@@ -1,13 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { fixedClock, isErr, isOk, ok, type AppError, type Result } from '@ott/kernel';
+import {
+  appError,
+  err,
+  ErrorCode,
+  fixedClock,
+  isErr,
+  isOk,
+  ok,
+  type AppError,
+  type Result,
+} from '@ott/kernel';
 import { sendMessage } from '@chat/application/send-message.js';
 import {
   FakeConversationRepository,
   FakeMembershipRepository,
   FakeMessageRepository,
 } from '@chat/tests/unit/fakes.js';
-import type { ConnectionPoster, ConnectionRepository } from '@chat/application/ports.js';
-import type { Connection } from '@chat/domain/connection.js';
+import type { EventPublisher } from '@chat/application/ports.js';
+import type { ChatEvent } from '@chat/contract/events/chat-event.js';
 import type { Conversation } from '@chat/domain/conversation.js';
 import type { Membership } from '@chat/domain/membership.js';
 
@@ -15,46 +25,27 @@ const NOW = new Date('2026-01-01T00:00:00Z');
 
 /**
  * Local, hand-written fakes — out of this ticket's file scope is
- * `tests/unit/fakes.ts`, so these live only here (see `announce-message.test.ts`
- * for the fuller set that exercises `announceMessage` itself).
+ * `tests/unit/fakes.ts`, so these live only here.
  */
-class FakeConnectionRepository implements ConnectionRepository {
-  constructor(private readonly connections: Connection[] = []) {}
-  async register(userId: string, connectionId: string, now: Date): Promise<Result<void, AppError>> {
-    this.connections.push({ userId, connectionId, connectedAt: now });
+class RecordingEventPublisher implements EventPublisher {
+  readonly published: ChatEvent[] = [];
+  async publish(event: ChatEvent): Promise<Result<void, AppError>> {
+    this.published.push(event);
     return ok(undefined);
-  }
-  async forget(): Promise<Result<void, AppError>> {
-    return ok(undefined);
-  }
-  async listForUsers(userIds: readonly string[]): Promise<Result<Connection[], AppError>> {
-    return ok(this.connections.filter((c) => userIds.includes(c.userId)));
   }
 }
 
-/** `listForUsers` always throws — the lookup itself is broken, not just a post. */
-class RejectingConnectionRepository implements ConnectionRepository {
-  async register(): Promise<Result<void, AppError>> {
-    return ok(undefined);
-  }
-  async forget(): Promise<Result<void, AppError>> {
-    return ok(undefined);
-  }
-  async listForUsers(): Promise<Result<Connection[], AppError>> {
-    throw new Error('connection lookup rejected');
+/** Returns a failed `Result` — the publisher's own contract (`ports.ts`) working as documented. */
+class FailingEventPublisher implements EventPublisher {
+  async publish(): Promise<Result<void, AppError>> {
+    return err(appError(ErrorCode.Internal, 'sns unavailable'));
   }
 }
 
-/** Always throws — for proving `sendMessage` survives a broken poster. */
-class ThrowingConnectionPoster implements ConnectionPoster {
-  async post(): Promise<Result<void, AppError>> {
-    throw new Error('poster threw');
-  }
-}
-
-class NoopConnectionPoster implements ConnectionPoster {
-  async post(): Promise<Result<void, AppError>> {
-    return ok(undefined);
+/** Always throws — for proving `sendMessage` survives a publisher broken outright, not just a failed `Result`. */
+class ThrowingEventPublisher implements EventPublisher {
+  async publish(): Promise<Result<void, AppError>> {
+    throw new Error('publisher threw');
   }
 }
 
@@ -123,23 +114,18 @@ describe('sendMessage', () => {
   });
 });
 
-describe('sendMessage — announcing (T3, wired into the send path)', () => {
+describe('sendMessage — publishing (R5 T1: fan-out leaves the send path, FR-4.4)', () => {
   /**
-   * The rule that matters most: a socket dying must not turn a committed
-   * message into a failed send. `ThrowingConnectionPoster` stands in for a
-   * poster that is broken outright — not merely returning a failed
-   * `Result` (that path is `announceMessage`'s own contract, proven in
-   * `announce-message.test.ts`) — and `sendMessage`'s own `Result` must
-   * still come from the write, unaffected either way.
+   * The rule that matters most, the second instance of it (the first is the
+   * socket poster, release #4 T3): the bus being briefly unavailable must
+   * not turn a committed message into a failed send. `ThrowingEventPublisher`
+   * stands in for an adapter broken outright — not merely returning a failed
+   * `Result` (that path is `EventPublisher`'s own contract, `ports.ts`) —
+   * and `sendMessage`'s own `Result` must still come from the write,
+   * unaffected either way.
    */
-  it('still returns ok, and the message is in the store, when the poster throws', async () => {
-    const ports = {
-      ...buildPorts(),
-      connections: new FakeConnectionRepository([
-        { userId: 'member-1', connectionId: 'conn-1', connectedAt: NOW },
-      ]),
-      poster: new ThrowingConnectionPoster(),
-    };
+  it('still returns ok, and the message is in the store, when the publisher throws', async () => {
+    const ports = { ...buildPorts(), events: new ThrowingEventPublisher() };
 
     const result = await send(ports, 'client-msg-1');
 
@@ -148,41 +134,55 @@ describe('sendMessage — announcing (T3, wired into the send path)', () => {
     expect(stored.ok && stored.value.map((m) => m.clientMsgId)).toContain('client-msg-1');
   });
 
-  it('sends normally when connections/poster are wired and the poster succeeds', async () => {
-    const ports = {
-      ...buildPorts(),
-      connections: new FakeConnectionRepository([
-        { userId: 'member-1', connectionId: 'conn-1', connectedAt: NOW },
-      ]),
-      poster: new NoopConnectionPoster(),
-    };
+  it('still returns ok when the publisher returns a failed Result, not just when it throws', async () => {
+    const ports = { ...buildPorts(), events: new FailingEventPublisher() };
 
     const result = await send(ports, 'client-msg-1');
 
     expect(isOk(result)).toBe(true);
   });
 
-  it('sends normally when connections/poster are absent — no realtime deployed yet is not a send failure', async () => {
+  it('sends normally when no publisher is wired — no bus deployed yet is not a send failure', async () => {
     const result = await send(buildPorts(), 'client-msg-1');
     expect(isOk(result)).toBe(true);
   });
 
-  /**
-   * Distinct from the poster-throws test above: this is a rejection from
-   * `announceMessage`'s own lookups (`connections.listForUsers`), which
-   * `announceMessage` does not catch itself (see `announce-message.test.ts`
-   * — that failure is meant to surface as `announceMessage`'s `Result`).
-   * The outer `.catch` in `sendMessage` exists precisely for this case.
-   */
-  it('still returns ok when the connection lookup itself rejects, not just a post', async () => {
-    const ports = {
-      ...buildPorts(),
-      connections: new RejectingConnectionRepository(),
-      poster: new NoopConnectionPoster(),
-    };
+  it('publishes one MessageSent event, after the write, carrying the stored message', async () => {
+    const events = new RecordingEventPublisher();
+    const ports = { ...buildPorts(), events };
 
     const result = await send(ports, 'client-msg-1');
+    if (!result.ok) throw new Error('expected ok');
 
-    expect(isOk(result)).toBe(true);
+    expect(events.published).toHaveLength(1);
+    const event = events.published[0];
+    if (event === undefined || event.type !== 'MessageSent') throw new Error('expected a MessageSent event');
+    expect(event.messageId).toBe(result.value.id);
+    expect(event.conversationId).toBe('convo-1');
+    expect(event.senderId).toBe('member-1');
+    expect(event.kind).toBe('text');
+    expect(event.preview).toBe('hi');
+    expect(event.occurredAt).toBe(NOW.toISOString());
+    expect(event.eventId.length).toBeGreaterThan(0);
+  });
+
+  it('truncates a long text body to a preview — never the body itself', async () => {
+    const events = new RecordingEventPublisher();
+    const ports = { ...buildPorts(), events };
+    const body = 'x'.repeat(200);
+
+    const result = await sendMessage(ports, {
+      conversationId: 'convo-1',
+      senderId: 'member-1',
+      kind: 'text',
+      body,
+      clientMsgId: 'client-msg-1',
+    });
+    if (!result.ok) throw new Error('expected ok');
+
+    const event = events.published[0];
+    if (event === undefined || event.type !== 'MessageSent') throw new Error('expected a MessageSent event');
+    expect(event.preview.length).toBeLessThan(body.length);
+    expect(body.startsWith(event.preview.replace('…', ''))).toBe(true);
   });
 });

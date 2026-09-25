@@ -4,6 +4,7 @@ import type {
   ConnectionPoster,
   ConnectionRepository,
   ConversationRepository,
+  EventPublisher,
   MembershipRepository,
   MessageRepository,
 } from '@chat/application/ports.js';
@@ -14,11 +15,13 @@ import type {
  * responder and the router all live in `@ott/platform/http`, identical in every
  * service.
  *
- * `connections`/`poster` are **optional** (release #4, T3): the real
- * `ConnectionRepository`/`ConnectionPoster` adapters are other tickets' work, not
- * yet wired into `entrypoints/http/lambda.ts`. `sendMessage` degrades to "no
- * realtime fan-out" when either is absent, which is exactly today's deployed
- * behaviour.
+ * `connections`/`poster` are **optional** (release #4, T3) and, as of release
+ * #5 T1, unused by `sendMessage` — fan-out moved off the send path (FR-4.4);
+ * they stay here only because removing them cascades into files outside T1's
+ * scope (see the PR). `events` is optional the same way `connections`/`poster`
+ * were: no topic ARN configured in `entrypoints/http/lambda.ts` means no
+ * publish, which is exactly today's deployed behaviour for an environment
+ * without a bus.
  */
 export interface ChatDeps {
   readonly conversations: ConversationRepository;
@@ -26,6 +29,7 @@ export interface ChatDeps {
   readonly messages: MessageRepository;
   readonly connections?: ConnectionRepository;
   readonly poster?: ConnectionPoster;
+  readonly events?: EventPublisher;
   readonly clock: Clock;
   readonly verifyAccessToken: VerifyAccessToken;
 }
