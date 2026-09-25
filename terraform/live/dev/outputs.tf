@@ -26,3 +26,13 @@ output "connections_table_name" {
   description = "What T1's adapter and T2's handler read CONNECTIONS_TABLE_NAME as, spelled out for a human checking the console."
   value       = module.chat_ws.table_name
 }
+
+output "events_topic_arn" {
+  description = "R5 T1's adapter reads this as EVENTS_TOPIC_ARN (event-bus.tf); spelled out here for a human checking the console."
+  value       = module.event_bus.topic_arn
+}
+
+output "events_dlq_arns" {
+  description = "One per consumer — where a message lands after 3 failed deliveries (NFR-15)."
+  value       = module.event_bus.dlq_arns
+}
