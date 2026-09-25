@@ -22,11 +22,15 @@ export AWS_REGION="${AWS_REGION:-ap-southeast-1}"
 
 # The HTTP function keeps the bare name it has always had; another entrypoint
 # gets a suffix, matching what Terraform names them.
-if [ "$ENTRYPOINT" = "http" ]; then
-  FN="ott-${SERVICE}-${ENV_NAME}"
-else
-  FN="ott-${SERVICE}-${ENTRYPOINT}-${ENV_NAME}"
-fi
+# Terraform names these three things three ways, and the script has to agree
+# with it rather than guess: an HTTP service keeps the bare name it has always
+# had, a second entrypoint on an existing service gets a suffix, and an event
+# consumer belongs to the bus rather than to a service of its own.
+case "$SERVICE:$ENTRYPOINT" in
+  *:http) FN="ott-${SERVICE}-${ENV_NAME}" ;;
+  *:sqs)  FN="ott-events-${ENV_NAME}-${SERVICE}" ;;
+  *)      FN="ott-${SERVICE}-${ENTRYPOINT}-${ENV_NAME}" ;;
+esac
 ZIP="dist/lambda/$SERVICE-$ENTRYPOINT/function.zip"
 
 ./scripts/bundle-service.sh "$SERVICE" "$ENTRYPOINT"

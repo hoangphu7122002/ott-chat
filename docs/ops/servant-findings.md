@@ -360,6 +360,68 @@ resolution is obvious, so the cost is small and the evidence is worth more: this
 is the second time, it was foreseen, and it still happened. A finding that only
 describes is a finding that repeats.
 
+### F-13 — F-2 reversed: an agent checked a premise instead of building on it
+
+**Evidence.** Release #5's T4 spec opened with *"Retraction already exists as a
+capability (FR-5.6)"*. It does not. Only the columns exist —
+`retracted_at`, `retracted_by`, `retracted_reason` — and FR-5.6 was never
+scheduled in releases #1 to #4. The spec author saw the columns and inferred the
+capability.
+
+The Task searched, found no use case, no port method and no route, and then did
+four things, none of which it was told to do:
+
+- built against the contract it **needed** (`RetractionClient`) rather than one
+  that does not exist
+- said plainly in the PR that the endpoint 404s today
+- filed a follow-up ticket for chat to build it — including a question the spec
+  never raised: **service-to-service auth does not exist in this repo**
+- and mapped the 404 to an `AppError` reported through `batchItemFailures`,
+  **never swallowed as a false success**
+
+It also caught the same shape a second time: FR-7.1 scans the event's `preview`,
+not the full body, because the event contract does not carry one — which T0's own
+docstring had flagged as unsettled and nothing had resolved.
+
+**This is F-2 inverted.** That finding reads: *an agent is faithful to a
+specification, including where the specification is wrong* — the JWKS/HS256 case,
+where the agent built exactly what was asked and it could not work. Here the
+agent verified the premise before building on it, and reported rather than
+inventing a way around.
+
+**What changed between the two, as far as can be told:** the repo now has
+`.claude/skills/` — eleven of them, including `servant` (which says a ticket that
+cannot finish its own job is a ticket that makes an agent guess) and
+`troubleshooting` (which is a catalogue of assumptions that turned out false
+here). The specs also now name which skills to read. Neither is proof, but the
+behaviour is different and the environment is the thing that changed.
+
+### F-14 — the reviewer agent found a real defect, in the spec's own advice
+
+**Evidence.** T3's spec said: *insert into `processed_events` first, then act.*
+The Task implemented that, and `arch-reviewer` — a subagent committed to this repo
+the same day — refused it:
+
+> `ReactionAdded` claimed `processed_events` once but wrote to two tables as
+> separate statements. A failure between the two writes left the claim taken and
+> the second write permanently skipped on retry — a silent, irrecoverable
+> undercount, the mirror image of the double-counting FR-6.7 exists to prevent.
+
+The advice was wrong, and wrong in a way that reads as correct: "claim before
+acting" is the right ordering **only if the claim and the act are one
+transaction**. Separated, it converts a retryable failure into permanent data
+loss.
+
+The Task collapsed two ports into one `AnalyticsWriter` whose single method wraps
+the claim and every increment in one `db.transaction`, and added an integration
+test for the two-table case specifically — *"since that's the shape the bug needed
+to exist"*.
+
+**Worth recording for two reasons.** It is the first time the reviewer agent
+found a defect rather than confirming an absence. And what it found was not in
+the agent's code — it was in the instruction the agent was given, which is the
+class of error no amount of care by the implementer would catch.
+
 ---
 
 ## Wave 4 — release #3, seven tickets
