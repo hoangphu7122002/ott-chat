@@ -3,9 +3,41 @@ import { getConfig } from '@web/configs';
 import { LocalStorageTokenStorage, useAuthContext } from '@web/modules/auth';
 import { useConversationsStore } from '@web/stores/conversationsStore';
 import { useMessagesStore } from '@web/stores/messagesStore';
+import { hasCaughtUpOnBackfill, highestKnownSeq } from '@web/modules/chat/model/backfill';
 import type { SentMessage } from '@web/modules/chat/model/types';
 import { createChatSocket, resolveWsUrl } from '@web/modules/chat/services/chatSocket';
+import type { ChatService } from '@web/modules/chat/services/chatService';
 import { useChatService } from './useChatService';
+
+const BACKFILL_PAGE_SIZE = 50;
+
+/**
+ * Paginates backwards from the newest message until it reaches one the
+ * client already had, or runs out of history — not just one page of it.
+ * `getMessages(id, null, limit)` only ever returns the newest `limit`
+ * messages (never an offset, FR-3.2), so stopping after a single page would
+ * leave a silent gap for any conversation that missed more than a page while
+ * the socket was down — exactly the "trust the gap is empty" outcome FR-3.6
+ * exists to rule out.
+ */
+async function backfillConversation(chatService: ChatService, conversationId: string): Promise<void> {
+  const alreadyKnownSeq = highestKnownSeq(
+    useMessagesStore.getState().byConversation[conversationId]?.messages ?? [],
+  );
+
+  let cursor: number | null = null;
+  for (;;) {
+    const result = await chatService.getMessages(conversationId, cursor, BACKFILL_PAGE_SIZE);
+    if (!result.ok) return;
+
+    const sentMessages: SentMessage[] = result.value.items.map((item) => ({ ...item, status: 'sent' }));
+    useMessagesStore.getState().mergeMessages(conversationId, sentMessages);
+
+    const oldestSeqInPage = sentMessages.at(-1)?.seq ?? null;
+    if (hasCaughtUpOnBackfill(result.value.nextBeforeSeq, oldestSeqInPage, alreadyKnownSeq)) return;
+    cursor = result.value.nextBeforeSeq;
+  }
+}
 
 /**
  * Connects the realtime socket for the whole signed-in session (release #4,
@@ -53,14 +85,7 @@ export function useChatSocket(): void {
 
         const loadedConversationIds = Object.keys(useMessagesStore.getState().byConversation);
         for (const conversationId of loadedConversationIds) {
-          void chatService.getMessages(conversationId, null, 50).then((result) => {
-            if (!result.ok) return;
-            const sentMessages: SentMessage[] = result.value.items.map((item) => ({
-              ...item,
-              status: 'sent',
-            }));
-            useMessagesStore.getState().mergeMessages(conversationId, sentMessages);
-          });
+          void backfillConversation(chatService, conversationId);
         }
       },
     });
