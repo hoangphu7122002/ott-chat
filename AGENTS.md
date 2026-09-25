@@ -16,6 +16,7 @@ reads it automatically; any other agent that supports `AGENTS.md` picks it up di
 | **Doing a task for the first time** | [`.claude/skills/`](.claude/skills/) — getting started · endpoint · service · database · frontend · infra · deploy · testing · parallel work · troubleshooting |
 | Naming anything                    | [`GLOSSARY.md`](GLOSSARY.md) — the ubiquitous language; if code contradicts it, the code is wrong                                    |
 | Touching the database              | [`docs/reference/data-model.md`](docs/reference/data-model.md) — who owns what, and the two surprises                                |
+| Asking "should we build X?"        | [`docs/reference/feature-gaps.md`](docs/reference/feature-gaps.md) — what a Zalo-class messenger has that this does not, and what it would cost |
 | Building a feature                 | [`docs/requirements.md`](docs/requirements.md) — every feature maps to an FR id                                                      |
 | Writing code                       | [`docs/ADR/`](docs/ADR/) — seven records: layout · runtime · CI/CD · local dev · testing · packaging · frontend                                   |
 | Understanding the system           | [`docs/architecture.md`](docs/architecture.md)                                                                                       |

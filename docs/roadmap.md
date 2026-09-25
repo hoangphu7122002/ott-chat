@@ -32,6 +32,17 @@ Tauri/Capacitor packaging is **not** on the critical path — build it after wee
 
 ---
 
+## 1b. Scope not taken
+
+What a Zalo-class messenger has that this does not, weighed by whether closing the
+gap changes the architecture: [`reference/feature-gaps.md`](reference/feature-gaps.md).
+
+The one that matters most is §7 — **end-to-end encryption is a fork in the road,
+not a feature.** Server-side moderation (FR-7) and content analytics (FR-6.3) are
+both graded requirements and both need the server to read message bodies, so this
+project chooses against E2EE. Building those components *is* that choice, whether
+or not anyone writes it down. This writes it down.
+
 ## 2. Open questions — ask the lecturer
 
 | # | Question | Why it matters | Answer |
