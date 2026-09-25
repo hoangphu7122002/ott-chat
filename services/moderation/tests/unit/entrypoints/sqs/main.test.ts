@@ -36,16 +36,20 @@ describe('moderation sqs handler', () => {
     const handler = createHandler({ processedEvents: new FakeProcessedEventsRepository(), retraction });
 
     const result = await handler({
-      Records: [record({ body: JSON.stringify({
-        eventId: 'evt-2',
-        occurredAt: '2026-09-25T00:00:00.000Z',
-        type: 'MessageSent',
-        messageId: 'msg-2',
-        conversationId: 'conv-1',
-        senderId: 'user-1',
-        kind: 'text',
-        preview: 'you are an idiot',
-      }) })],
+      Records: [
+        record({
+          body: JSON.stringify({
+            eventId: 'evt-2',
+            occurredAt: '2026-09-25T00:00:00.000Z',
+            type: 'MessageSent',
+            messageId: 'msg-2',
+            conversationId: 'conv-1',
+            senderId: 'user-1',
+            kind: 'text',
+            preview: 'you are an idiot',
+          }),
+        }),
+      ],
     });
 
     expect(result).toEqual({ batchItemFailures: [] });
@@ -59,11 +63,15 @@ describe('moderation sqs handler', () => {
     const handler = createHandler({ processedEvents: new FakeProcessedEventsRepository(), retraction });
 
     const result = await handler({
-      Records: [record({ body: JSON.stringify({
-        eventId: 'evt-3',
-        occurredAt: '2026-09-25T00:00:00.000Z',
-        type: 'ReactionAdded',
-      }) })],
+      Records: [
+        record({
+          body: JSON.stringify({
+            eventId: 'evt-3',
+            occurredAt: '2026-09-25T00:00:00.000Z',
+            type: 'ReactionAdded',
+          }),
+        }),
+      ],
     });
 
     expect(result).toEqual({ batchItemFailures: [] });
@@ -81,22 +89,56 @@ describe('moderation sqs handler', () => {
     expect(result).toEqual({ batchItemFailures: [{ itemIdentifier: 'bad' }] });
   });
 
+  it('reports a well-formed-but-incomplete MessageSent record as a failure, and does not throw', async () => {
+    const retraction = new FakeRetractionClient();
+    const handler = createHandler({ processedEvents: new FakeProcessedEventsRepository(), retraction });
+
+    // Valid JSON, narrows to `type: 'MessageSent'`, but missing `preview` —
+    // the field `findBannedTerm` would otherwise call `.toLowerCase()` on.
+    const result = await handler({
+      Records: [
+        record({
+          messageId: 'incomplete',
+          body: JSON.stringify({
+            eventId: 'evt-6',
+            occurredAt: '2026-09-25T00:00:00.000Z',
+            type: 'MessageSent',
+            messageId: 'msg-6',
+            conversationId: 'conv-1',
+            senderId: 'user-1',
+            kind: 'text',
+            // preview intentionally omitted
+          }),
+        }),
+        record({ messageId: 'good' }),
+      ],
+    });
+
+    expect(result).toEqual({ batchItemFailures: [{ itemIdentifier: 'incomplete' }] });
+    expect(retraction.calls).toHaveLength(0);
+  });
+
   it('reports a failed retraction as a batch item failure, keyed by the sqs messageId', async () => {
     const retraction = new FakeRetractionClient();
     retraction.setResult({ ok: false, error: { code: 'INTERNAL', message: 'chat unreachable' } });
     const handler = createHandler({ processedEvents: new FakeProcessedEventsRepository(), retraction });
 
     const result = await handler({
-      Records: [record({ messageId: 'sqs-1', body: JSON.stringify({
-        eventId: 'evt-4',
-        occurredAt: '2026-09-25T00:00:00.000Z',
-        type: 'MessageSent',
-        messageId: 'msg-4',
-        conversationId: 'conv-1',
-        senderId: 'user-1',
-        kind: 'text',
-        preview: 'you are an idiot',
-      }) })],
+      Records: [
+        record({
+          messageId: 'sqs-1',
+          body: JSON.stringify({
+            eventId: 'evt-4',
+            occurredAt: '2026-09-25T00:00:00.000Z',
+            type: 'MessageSent',
+            messageId: 'msg-4',
+            conversationId: 'conv-1',
+            senderId: 'user-1',
+            kind: 'text',
+            preview: 'you are an idiot',
+          }),
+        }),
+      ],
     });
 
     expect(result).toEqual({ batchItemFailures: [{ itemIdentifier: 'sqs-1' }] });
@@ -109,16 +151,19 @@ describe('moderation sqs handler', () => {
     const result = await handler({
       Records: [
         record({ messageId: 'bad', body: 'not json' }),
-        record({ messageId: 'good', body: JSON.stringify({
-          eventId: 'evt-5',
-          occurredAt: '2026-09-25T00:00:00.000Z',
-          type: 'MessageSent',
-          messageId: 'msg-5',
-          conversationId: 'conv-1',
-          senderId: 'user-1',
-          kind: 'text',
-          preview: 'you are an idiot',
-        }) }),
+        record({
+          messageId: 'good',
+          body: JSON.stringify({
+            eventId: 'evt-5',
+            occurredAt: '2026-09-25T00:00:00.000Z',
+            type: 'MessageSent',
+            messageId: 'msg-5',
+            conversationId: 'conv-1',
+            senderId: 'user-1',
+            kind: 'text',
+            preview: 'you are an idiot',
+          }),
+        }),
       ],
     });
 

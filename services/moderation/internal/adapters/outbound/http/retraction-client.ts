@@ -24,7 +24,11 @@ export const createHttpRetractionClient = (deps: {
   const fetchImpl = deps.fetchImpl ?? fetch;
 
   return {
-    async retract(conversationId: string, messageId: string, reason: string): Promise<Result<void, AppError>> {
+    async retract(
+      conversationId: string,
+      messageId: string,
+      reason: string,
+    ): Promise<Result<void, AppError>> {
       let response: Response;
       try {
         response = await fetchImpl(

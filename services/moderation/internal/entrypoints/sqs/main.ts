@@ -1,5 +1,4 @@
-import type { ChatEvent } from '@chat/contract/events/chat-event.js';
-import { moderateMessage } from '@moderation/application/moderate-message.js';
+import { moderateMessage, type ModerateMessageInput } from '@moderation/application/moderate-message.js';
 import type { ProcessedEventsRepository, RetractionClient } from '@moderation/application/ports.js';
 
 /**
@@ -22,13 +21,33 @@ export interface SqsBatchResponse {
   readonly batchItemFailures: readonly { readonly itemIdentifier: string }[];
 }
 
-function isChatEvent(value: unknown): value is ChatEvent {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'type' in value &&
-    (value as { type: unknown }).type !== undefined
-  );
+/**
+ * Validates every field `moderateMessage` reads, not just `type` — a value
+ * that merely narrows to `MessageSentEvent` at the type level can still be
+ * missing a field at runtime (a producer bug, an older/newer contract
+ * version on the wire during a rolling deploy, a hand-replayed DLQ message).
+ * `findBannedTerm` calls `.toLowerCase()` on `preview` unconditionally, so a
+ * record parsed as "fine" but missing that field would otherwise throw
+ * *inside* the loop below and reject the whole batch — exactly what
+ * `batchItemFailures` exists to prevent for one bad record.
+ */
+function parseMessageSentEvent(value: unknown): ModerateMessageInput | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const candidate = value as Record<string, unknown>;
+  if (candidate['type'] !== 'MessageSent') return null;
+
+  const { eventId, conversationId, messageId, senderId, preview } = candidate;
+  if (
+    typeof eventId !== 'string' ||
+    typeof conversationId !== 'string' ||
+    typeof messageId !== 'string' ||
+    typeof senderId !== 'string' ||
+    typeof preview !== 'string'
+  ) {
+    return null;
+  }
+
+  return { eventId, conversationId, messageId, senderId, text: preview };
 }
 
 /**
@@ -42,7 +61,10 @@ function isChatEvent(value: unknown): value is ChatEvent {
  * grows later) is acknowledged and ignored — this consumer has nothing to
  * say about a reaction.
  */
-export function createHandler(deps: { processedEvents: ProcessedEventsRepository; retraction: RetractionClient }) {
+export function createHandler(deps: {
+  processedEvents: ProcessedEventsRepository;
+  retraction: RetractionClient;
+}) {
   return async function handler(event: SqsEvent): Promise<SqsBatchResponse> {
     const failures: { itemIdentifier: string }[] = [];
 
@@ -55,16 +77,34 @@ export function createHandler(deps: { processedEvents: ProcessedEventsRepository
         continue;
       }
 
-      if (!isChatEvent(parsed) || parsed.type !== 'MessageSent') continue;
+      // Anything that isn't `MessageSent` (e.g. `ReactionAdded`, or a type
+      // this union grows later) is acknowledged and ignored — this consumer
+      // has nothing to say about it. That is different from a `MessageSent`
+      // that fails to parse below, which is reported, not ignored.
+      if (
+        typeof parsed !== 'object' ||
+        parsed === null ||
+        (parsed as { type?: unknown }).type !== 'MessageSent'
+      ) {
+        continue;
+      }
 
-      const result = await moderateMessage(deps, {
-        eventId: parsed.eventId,
-        conversationId: parsed.conversationId,
-        messageId: parsed.messageId,
-        senderId: parsed.senderId,
-        text: parsed.preview,
-      });
-      if (!result.ok) failures.push({ itemIdentifier: record.messageId });
+      const input = parseMessageSentEvent(parsed);
+      if (input === null) {
+        failures.push({ itemIdentifier: record.messageId });
+        continue;
+      }
+
+      try {
+        const result = await moderateMessage(deps, input);
+        if (!result.ok) failures.push({ itemIdentifier: record.messageId });
+      } catch {
+        // Belt and suspenders: `parseMessageSentEvent` above is what should
+        // prevent this, but a port throwing instead of returning a `Result`
+        // (a bug elsewhere) must still land on this one record, never
+        // escape the loop and fail records that already succeeded.
+        failures.push({ itemIdentifier: record.messageId });
+      }
     }
 
     return { batchItemFailures: failures };
