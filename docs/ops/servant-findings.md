@@ -325,6 +325,41 @@ noted, not yet done.
 the cost was not the renumbering — it was that a clean five-branch wave produced
 one conflicting PR for a reason unrelated to any of the code in it.
 
+### F-12 — F-11 again, predicted this time, and shipped anyway
+
+**Evidence, written before the merge rather than after:** release #5's T2, T3 and
+T4 each create a new service, and each therefore adds seven path aliases to
+`tsconfig.base.json`. All three tickets name that file in their scope. All three
+are running right now.
+
+They will conflict. Not on the aliases they add — those are different keys — but
+on the same region of the same file, which is what git actually merges.
+
+**This is F-11 with the serial numbers filed off**, written up two waves ago by
+the same person who then wrote three tickets that share an append-only file. The
+finding existed, was accurate, and did not change the next thing that was done.
+
+That is the honest observation, and it is about process rather than about
+Servant: **a finding is not a control.** Writing "an append-only shared file is a
+shared resource" changes nothing on its own; it has to become something that
+refuses — a check in the ticket template, or a rule that a file named in more
+than one open ticket is an error.
+
+**What would have avoided it, cheapest first:**
+
+1. **A pre-flight check when opening a wave:** collect every ticket's file scope,
+   fail if any path appears twice. Twenty lines of shell, and it would have
+   caught both F-11 and this.
+2. Give one ticket the config and have the others declare a dependency on it —
+   which is really just the seam rule applied to configuration.
+3. Per-service `tsconfig` files that the base merely references, so there is no
+   shared list to append to.
+
+**Left to happen on purpose.** It is a three-way conflict in a JSON file and the
+resolution is obvious, so the cost is small and the evidence is worth more: this
+is the second time, it was foreseen, and it still happened. A finding that only
+describes is a finding that repeats.
+
 ---
 
 ## Wave 4 — release #3, seven tickets
