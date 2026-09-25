@@ -123,7 +123,7 @@ export interface ConnectionRepository {
  * post anywhere. T2 (`chat-ws`) and any later ticket implementing this
  * against API Gateway's Management API are building against this signature.
  */
-export interface SocketPoster {
+export interface ConnectionPoster {
   /**
    * Best-effort, one connection. **A failed post is not an error** — see
    * `ConnectionRepository.listForUsers` above. The caller (`announceMessage`)

@@ -1,7 +1,7 @@
 import { appError, err, ErrorCode, ok, type AppError, type Result } from '@ott/kernel';
 import type { Connection } from '@chat/domain/connection.js';
 import type { Message } from '@chat/domain/message.js';
-import type { ConnectionRepository, MembershipRepository, SocketPoster } from './ports.js';
+import type { ConnectionPoster, ConnectionRepository, MembershipRepository } from './ports.js';
 
 export interface AnnounceMessageInput {
   readonly conversationId: string;
@@ -32,7 +32,7 @@ export const announceMessage = async (
   ports: {
     memberships: MembershipRepository;
     connections: ConnectionRepository;
-    poster: SocketPoster;
+    poster: ConnectionPoster;
   },
   input: AnnounceMessageInput,
 ): Promise<Result<void, AppError>> => {
@@ -49,13 +49,13 @@ export const announceMessage = async (
 };
 
 /**
- * A stale connection is expected, not exceptional (see `SocketPoster`). A
+ * A stale connection is expected, not exceptional (see `ConnectionPoster`). A
  * `post` may also throw outright — an adapter bug is still not this use
  * case's business to fail the fan-out over — so a throw is folded into the
  * same "forget and move on" path as a `Result` failure.
  */
 async function postOrForget(
-  ports: { connections: ConnectionRepository; poster: SocketPoster },
+  ports: { connections: ConnectionRepository; poster: ConnectionPoster },
   connection: Connection,
   message: Message,
 ): Promise<void> {

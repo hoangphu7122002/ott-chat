@@ -1,7 +1,11 @@
-import { appError, err, ErrorCode, isOk, ok, type AppError, type Result } from '@ott/kernel';
+import { appError, err, ErrorCode, isErr, isOk, ok, type AppError, type Result } from '@ott/kernel';
 import { describe, expect, it } from 'vitest';
 import { announceMessage } from '@chat/application/announce-message.js';
-import type { ConnectionRepository, MembershipRepository, SocketPoster } from '@chat/application/ports.js';
+import type {
+  ConnectionPoster,
+  ConnectionRepository,
+  MembershipRepository,
+} from '@chat/application/ports.js';
 import type { Connection } from '@chat/domain/connection.js';
 import type { MemberRole } from '@chat/domain/member-role.js';
 import type { Membership } from '@chat/domain/membership.js';
@@ -13,6 +17,7 @@ import type { Message } from '@chat/domain/message.js';
  */
 class FakeMembershipRepository implements MembershipRepository {
   private readonly memberships = new Map<string, Membership>();
+  private failing = false;
 
   constructor(seed: Membership[] = []) {
     for (const membership of seed)
@@ -29,11 +34,17 @@ class FakeMembershipRepository implements MembershipRepository {
 
   /** Mirrors the real store: a soft-deleted membership is invisible here too. */
   async listMembers(conversationId: string): Promise<Result<Membership[], AppError>> {
+    if (this.failing) return err(appError(ErrorCode.Internal, 'membership lookup failed'));
     return ok(
       [...this.memberships.values()].filter(
         (m) => m.conversationId === conversationId && m.deletedAt === null,
       ),
     );
+  }
+
+  /** Makes `listMembers` answer with a failed `Result` from here on. */
+  fail(): void {
+    this.failing = true;
   }
 
   async add(
@@ -62,10 +73,16 @@ class FakeMembershipRepository implements MembershipRepository {
 
 class FakeConnectionRepository implements ConnectionRepository {
   private readonly connections: Connection[] = [];
+  private failing = false;
   readonly forgotten: string[] = [];
 
   constructor(seed: Connection[] = []) {
     this.connections.push(...seed);
+  }
+
+  /** Makes `listForUsers` answer with a failed `Result` from here on. */
+  fail(): void {
+    this.failing = true;
   }
 
   async register(userId: string, connectionId: string, now: Date): Promise<Result<void, AppError>> {
@@ -81,12 +98,13 @@ class FakeConnectionRepository implements ConnectionRepository {
   }
 
   async listForUsers(userIds: readonly string[]): Promise<Result<Connection[], AppError>> {
+    if (this.failing) return err(appError(ErrorCode.Internal, 'connection lookup failed'));
     return ok(this.connections.filter((c) => userIds.includes(c.userId)));
   }
 }
 
 /** Posts to `failing`/`throwing` connection ids fail (as a `Result` or as a throw); everyone else succeeds. */
-class FakeSocketPoster implements SocketPoster {
+class FakeConnectionPoster implements ConnectionPoster {
   readonly posted: { connectionId: string; message: Message }[] = [];
 
   constructor(
@@ -125,7 +143,7 @@ describe('announceMessage', () => {
     const connections = new FakeConnectionRepository([
       { userId: 'late-joiner', connectionId: 'conn-late', connectedAt: NOW },
     ]);
-    const poster = new FakeSocketPoster();
+    const poster = new FakeConnectionPoster();
 
     const result = await announceMessage(
       { memberships, connections, poster },
@@ -143,7 +161,7 @@ describe('announceMessage', () => {
     const connections = new FakeConnectionRepository([
       { userId: 'removed-user', connectionId: 'conn-removed', connectedAt: NOW },
     ]);
-    const poster = new FakeSocketPoster();
+    const poster = new FakeConnectionPoster();
 
     await announceMessage({ memberships, connections, poster }, { conversationId: 'conv-1', message });
 
@@ -157,7 +175,7 @@ describe('announceMessage', () => {
       { userId: 'user-1', connectionId: 'conn-phone', connectedAt: NOW },
       { userId: 'user-1', connectionId: 'conn-laptop', connectedAt: NOW },
     ]);
-    const poster = new FakeSocketPoster();
+    const poster = new FakeConnectionPoster();
 
     await announceMessage({ memberships, connections, poster }, { conversationId: 'conv-1', message });
 
@@ -173,7 +191,7 @@ describe('announceMessage', () => {
       { userId: 'user-1', connectionId: 'conn-stale', connectedAt: NOW },
       { userId: 'user-2', connectionId: 'conn-live', connectedAt: NOW },
     ]);
-    const poster = new FakeSocketPoster(new Set(['conn-stale']));
+    const poster = new FakeConnectionPoster(new Set(['conn-stale']));
 
     const result = await announceMessage(
       { memberships, connections, poster },
@@ -191,7 +209,7 @@ describe('announceMessage', () => {
     const connections = new FakeConnectionRepository([
       { userId: 'user-1', connectionId: 'conn-broken', connectedAt: NOW },
     ]);
-    const poster = new FakeSocketPoster(new Set(), new Set(['conn-broken']));
+    const poster = new FakeConnectionPoster(new Set(), new Set(['conn-broken']));
 
     const result = await announceMessage(
       { memberships, connections, poster },
@@ -200,5 +218,36 @@ describe('announceMessage', () => {
 
     expect(isOk(result)).toBe(true);
     expect(connections.forgotten).toEqual(['conn-broken']);
+  });
+
+  it("propagates a failure to read who to tell — this function's own Result never masks a membership lookup failure", async () => {
+    const memberships = new FakeMembershipRepository();
+    memberships.fail();
+    const connections = new FakeConnectionRepository();
+    const poster = new FakeConnectionPoster();
+
+    const result = await announceMessage(
+      { memberships, connections, poster },
+      { conversationId: 'conv-1', message },
+    );
+
+    expect(isErr(result)).toBe(true);
+    expect(poster.posted).toHaveLength(0);
+  });
+
+  it("propagates a failure to read who to tell — this function's own Result never masks a connection lookup failure", async () => {
+    const memberships = new FakeMembershipRepository();
+    await memberships.add('conv-1', 'user-1', memberRole, 1);
+    const connections = new FakeConnectionRepository();
+    connections.fail();
+    const poster = new FakeConnectionPoster();
+
+    const result = await announceMessage(
+      { memberships, connections, poster },
+      { conversationId: 'conv-1', message },
+    );
+
+    expect(isErr(result)).toBe(true);
+    expect(poster.posted).toHaveLength(0);
   });
 });

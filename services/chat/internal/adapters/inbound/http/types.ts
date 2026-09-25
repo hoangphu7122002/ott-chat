@@ -1,11 +1,11 @@
 import type { Clock } from '@ott/kernel';
 import type { HttpHandler, VerifyAccessToken } from '@ott/platform/http';
 import type {
+  ConnectionPoster,
   ConnectionRepository,
   ConversationRepository,
   MembershipRepository,
   MessageRepository,
-  SocketPoster,
 } from '@chat/application/ports.js';
 
 /**
@@ -15,7 +15,7 @@ import type {
  * service.
  *
  * `connections`/`poster` are **optional** (release #4, T3): the real
- * `ConnectionRepository`/`SocketPoster` adapters are other tickets' work, not
+ * `ConnectionRepository`/`ConnectionPoster` adapters are other tickets' work, not
  * yet wired into `entrypoints/http/lambda.ts`. `sendMessage` degrades to "no
  * realtime fan-out" when either is absent, which is exactly today's deployed
  * behaviour.
@@ -25,7 +25,7 @@ export interface ChatDeps {
   readonly memberships: MembershipRepository;
   readonly messages: MessageRepository;
   readonly connections?: ConnectionRepository;
-  readonly poster?: SocketPoster;
+  readonly poster?: ConnectionPoster;
   readonly clock: Clock;
   readonly verifyAccessToken: VerifyAccessToken;
 }

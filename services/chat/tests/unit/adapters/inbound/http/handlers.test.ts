@@ -11,7 +11,7 @@ import {
   postOwner,
 } from '@chat/adapters/inbound/http/handlers.js';
 import type { ChatDeps } from '@chat/adapters/inbound/http/types.js';
-import type { ConnectionRepository, SocketPoster } from '@chat/application/ports.js';
+import type { ConnectionPoster, ConnectionRepository } from '@chat/application/ports.js';
 import type { Connection } from '@chat/domain/connection.js';
 import type { HttpRequest, VerifyAccessToken } from '@ott/platform/http';
 import {
@@ -39,7 +39,7 @@ class FakeConnectionRepository implements ConnectionRepository {
 }
 
 /** Always throws — proves the handler's response survives a broken poster too. */
-class ThrowingSocketPoster implements SocketPoster {
+class ThrowingConnectionPoster implements ConnectionPoster {
   async post(): Promise<Result<void, AppError>> {
     throw new Error('poster threw');
   }
@@ -243,7 +243,7 @@ describe('postMessages', () => {
       connections: new FakeConnectionRepository([
         { userId: 'user-1', connectionId: 'conn-1', connectedAt: clock.now() },
       ]),
-      poster: new ThrowingSocketPoster(),
+      poster: new ThrowingConnectionPoster(),
     });
     await seedGroup(deps);
     const response = await postMessages(

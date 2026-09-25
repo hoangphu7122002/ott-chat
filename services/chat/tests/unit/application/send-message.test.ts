@@ -6,7 +6,7 @@ import {
   FakeMembershipRepository,
   FakeMessageRepository,
 } from '@chat/tests/unit/fakes.js';
-import type { ConnectionRepository, SocketPoster } from '@chat/application/ports.js';
+import type { ConnectionPoster, ConnectionRepository } from '@chat/application/ports.js';
 import type { Connection } from '@chat/domain/connection.js';
 import type { Conversation } from '@chat/domain/conversation.js';
 import type { Membership } from '@chat/domain/membership.js';
@@ -32,14 +32,27 @@ class FakeConnectionRepository implements ConnectionRepository {
   }
 }
 
+/** `listForUsers` always throws — the lookup itself is broken, not just a post. */
+class RejectingConnectionRepository implements ConnectionRepository {
+  async register(): Promise<Result<void, AppError>> {
+    return ok(undefined);
+  }
+  async forget(): Promise<Result<void, AppError>> {
+    return ok(undefined);
+  }
+  async listForUsers(): Promise<Result<Connection[], AppError>> {
+    throw new Error('connection lookup rejected');
+  }
+}
+
 /** Always throws — for proving `sendMessage` survives a broken poster. */
-class ThrowingSocketPoster implements SocketPoster {
+class ThrowingConnectionPoster implements ConnectionPoster {
   async post(): Promise<Result<void, AppError>> {
     throw new Error('poster threw');
   }
 }
 
-class NoopSocketPoster implements SocketPoster {
+class NoopConnectionPoster implements ConnectionPoster {
   async post(): Promise<Result<void, AppError>> {
     return ok(undefined);
   }
@@ -113,7 +126,7 @@ describe('sendMessage', () => {
 describe('sendMessage — announcing (T3, wired into the send path)', () => {
   /**
    * The rule that matters most: a socket dying must not turn a committed
-   * message into a failed send. `ThrowingSocketPoster` stands in for a
+   * message into a failed send. `ThrowingConnectionPoster` stands in for a
    * poster that is broken outright — not merely returning a failed
    * `Result` (that path is `announceMessage`'s own contract, proven in
    * `announce-message.test.ts`) — and `sendMessage`'s own `Result` must
@@ -125,7 +138,7 @@ describe('sendMessage — announcing (T3, wired into the send path)', () => {
       connections: new FakeConnectionRepository([
         { userId: 'member-1', connectionId: 'conn-1', connectedAt: NOW },
       ]),
-      poster: new ThrowingSocketPoster(),
+      poster: new ThrowingConnectionPoster(),
     };
 
     const result = await send(ports, 'client-msg-1');
@@ -141,7 +154,7 @@ describe('sendMessage — announcing (T3, wired into the send path)', () => {
       connections: new FakeConnectionRepository([
         { userId: 'member-1', connectionId: 'conn-1', connectedAt: NOW },
       ]),
-      poster: new NoopSocketPoster(),
+      poster: new NoopConnectionPoster(),
     };
 
     const result = await send(ports, 'client-msg-1');
@@ -151,6 +164,25 @@ describe('sendMessage — announcing (T3, wired into the send path)', () => {
 
   it('sends normally when connections/poster are absent — no realtime deployed yet is not a send failure', async () => {
     const result = await send(buildPorts(), 'client-msg-1');
+    expect(isOk(result)).toBe(true);
+  });
+
+  /**
+   * Distinct from the poster-throws test above: this is a rejection from
+   * `announceMessage`'s own lookups (`connections.listForUsers`), which
+   * `announceMessage` does not catch itself (see `announce-message.test.ts`
+   * — that failure is meant to surface as `announceMessage`'s `Result`).
+   * The outer `.catch` in `sendMessage` exists precisely for this case.
+   */
+  it('still returns ok when the connection lookup itself rejects, not just a post', async () => {
+    const ports = {
+      ...buildPorts(),
+      connections: new RejectingConnectionRepository(),
+      poster: new NoopConnectionPoster(),
+    };
+
+    const result = await send(ports, 'client-msg-1');
+
     expect(isOk(result)).toBe(true);
   });
 });
