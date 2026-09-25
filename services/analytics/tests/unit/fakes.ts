@@ -20,14 +20,21 @@ export class FakeProcessedEvents implements ProcessedEvents {
 
 /** Hand-written in-memory fake — the "total" a unit test can read back directly. */
 export class FakeAnalyticsRepository implements AnalyticsRepository {
-  readonly userActivity = new Map<string, { messagesSent: number; reactionsGiven: number } & Record<ContentCountColumn, number>>();
+  readonly userActivity = new Map<
+    string,
+    { messagesSent: number; reactionsGiven: number } & Record<ContentCountColumn, number>
+  >();
   readonly reactionCounts = new Map<string, number>();
 
   private userKey(day: string, userId: string): string {
     return `${day}:${userId}`;
   }
 
-  async incrementUserActivity(day: string, userId: string, column: ContentCountColumn): Promise<Result<void, AppError>> {
+  async incrementUserActivity(
+    day: string,
+    userId: string,
+    column: ContentCountColumn,
+  ): Promise<Result<void, AppError>> {
     const key = this.userKey(day, userId);
     const row = this.userActivity.get(key) ?? {
       messagesSent: 0,
