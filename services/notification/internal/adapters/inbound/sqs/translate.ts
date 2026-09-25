@@ -1,0 +1,69 @@
+import { z } from 'zod';
+import { err, invalid, ok, type AppError, type Result } from '@ott/kernel';
+import { parseWith } from '@ott/platform/http';
+import type { ChatEvent } from '@chat/contract/events/chat-event.js';
+
+/**
+ * Shape only — the same split `identity`'s `translate/request.ts` makes:
+ * whether this is JSON this consumer's contract recognises at all. What a
+ * valid preview or reaction code looks like is a business rule and belongs
+ * in `domain/`, not here.
+ *
+ * Assumes the SQS message body is the event JSON directly — i.e. the SNS→SQS
+ * subscription has `RawMessageDelivery: true` (T5's job to configure; T6's
+ * end-to-end proof is what catches it if that assumption is wrong).
+ */
+const envelopeSchema = z.object({ eventId: z.string(), occurredAt: z.string() });
+
+const messageSentSchema = envelopeSchema.extend({
+  type: z.literal('MessageSent'),
+  messageId: z.string(),
+  conversationId: z.string(),
+  senderId: z.string(),
+  kind: z.enum(['text', 'image', 'video', 'document']),
+  preview: z.string(),
+});
+
+const reactionAddedSchema = envelopeSchema.extend({
+  type: z.literal('ReactionAdded'),
+  messageId: z.string(),
+  conversationId: z.string(),
+  reactorId: z.string(),
+  recipientId: z.string(),
+  reaction: z.string(),
+});
+
+const knownEventSchema = z.discriminatedUnion('type', [messageSentSchema, reactionAddedSchema]);
+
+/**
+ * Just enough to read `type` off anything that at least parses as an object
+ * with a string envelope — used to tell "malformed" apart from "a future
+ * event type this consumer doesn't handle yet". `ChatEvent` is a closed union
+ * today (`MessageSent` | `ReactionAdded`), but the contract's own docs say a
+ * third member is an additive change, never a breaking one — so an unknown
+ * `type` here is forward compatibility, not corruption.
+ */
+const looseEnvelopeSchema = z.object({ type: z.string() }).passthrough();
+
+/**
+ * Parses one SQS record's body into a `ChatEvent` this consumer acts on, or
+ * `'ignored'` for a recognisable-but-irrelevant event, or a failure for
+ * anything that doesn't parse at all. The failure path is what feeds
+ * `batchItemFailures` — a message that will never parse is retried until it
+ * lands in the DLQ (NFR-15), same as any other poisoned record.
+ */
+export function parseEventBody(body: string): Result<ChatEvent | 'ignored', AppError> {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(body);
+  } catch {
+    return err(invalid('event body is not valid JSON'));
+  }
+
+  const loose = looseEnvelopeSchema.safeParse(raw);
+  if (loose.success && loose.data.type !== 'MessageSent' && loose.data.type !== 'ReactionAdded') {
+    return ok('ignored');
+  }
+
+  return parseWith(knownEventSchema, raw);
+}

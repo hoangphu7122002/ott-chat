@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest';
+import { fixedClock } from '@ott/kernel';
+import { processRecord } from '@notification/adapters/inbound/sqs/handlers.js';
+import {
+  FakeConversationMembership,
+  FakeEventStore,
+  FakeNotificationRepository,
+} from '@notification/tests/unit/fakes.js';
+
+function makeDeps() {
+  return {
+    events: new FakeEventStore(),
+    membership: new FakeConversationMembership(new Map([['c1', ['sender', 'r1']]])),
+    notifications: new FakeNotificationRepository(),
+    clock: fixedClock(new Date('2026-09-25T10:00:00.000Z')),
+  };
+}
+
+const messageSentBody = JSON.stringify({
+  type: 'MessageSent',
+  eventId: 'e1',
+  occurredAt: '2026-09-25T10:00:00.000Z',
+  messageId: 'm1',
+  conversationId: 'c1',
+  senderId: 'sender',
+  kind: 'text',
+  preview: 'hi',
+});
+
+const reactionAddedBody = JSON.stringify({
+  type: 'ReactionAdded',
+  eventId: 'e2',
+  occurredAt: '2026-09-25T10:00:00.000Z',
+  messageId: 'm1',
+  conversationId: 'c1',
+  reactorId: 'r1',
+  recipientId: 'sender',
+  reaction: 'heart',
+});
+
+describe('processRecord', () => {
+  it('routes a MessageSent body to the message-sent use case', async () => {
+    const deps = makeDeps();
+
+    const result = await processRecord(deps, messageSentBody);
+
+    expect(result.ok).toBe(true);
+    expect(deps.notifications.messageNotifications).toHaveLength(1);
+  });
+
+  it('routes a ReactionAdded body to the reaction-added use case', async () => {
+    const deps = makeDeps();
+
+    const result = await processRecord(deps, reactionAddedBody);
+
+    expect(result.ok).toBe(true);
+    expect(deps.notifications.reactionNotifications.size).toBe(1);
+  });
+
+  it('fails on a malformed body without touching any port', async () => {
+    const deps = makeDeps();
+
+    const result = await processRecord(deps, '{not json');
+
+    expect(result.ok).toBe(false);
+    expect(deps.notifications.messageNotifications).toHaveLength(0);
+  });
+
+  it('succeeds without side effects on an event type it does not handle', async () => {
+    const deps = makeDeps();
+
+    const result = await processRecord(
+      deps,
+      JSON.stringify({ type: 'Other', eventId: 'e9', occurredAt: 'x' }),
+    );
+
+    expect(result.ok).toBe(true);
+  });
+});
