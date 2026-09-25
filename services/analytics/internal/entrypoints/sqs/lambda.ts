@@ -1,6 +1,5 @@
 import { db } from '@ott/platform/postgres';
-import { createAnalyticsRepository } from '@analytics/adapters/outbound/store/analytics-repository.js';
-import { createProcessedEventsRepository } from '@analytics/adapters/outbound/store/processed-events-repository.js';
+import { createAnalyticsWriter } from '@analytics/adapters/outbound/store/analytics-writer.js';
 import { createHandler } from './main.js';
 
 /**
@@ -13,6 +12,5 @@ import { createHandler } from './main.js';
  * invocation and exhaust the database under load.
  */
 export const handler = createHandler({
-  processedEvents: createProcessedEventsRepository(db),
-  analytics: createAnalyticsRepository(db),
+  analytics: createAnalyticsWriter(db),
 });

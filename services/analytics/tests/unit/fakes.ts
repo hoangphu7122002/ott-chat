@@ -1,73 +1,59 @@
 import { ok, type AppError, type Result } from '@ott/kernel';
-import type { ContentCountColumn } from '@analytics/domain/message-kind.js';
-import type { AnalyticsRepository, ProcessedEvents } from '@analytics/application/ports.js';
+import type { ChatEvent } from '@chat/contract/events/chat-event.js';
+import { dayOf } from '@analytics/domain/day.js';
+import { contentCountColumnFor, type ContentCountColumn } from '@analytics/domain/message-kind.js';
+import type { AnalyticsWriter } from '@analytics/application/ports.js';
 
-/**
- * Hand-written in-memory fake modelling the real `(event_id, handler)`
- * primary key: `claim` returns `true` only the first time a pair is seen,
- * exactly like the Postgres `ON CONFLICT DO NOTHING` it stands in for.
- */
-export class FakeProcessedEvents implements ProcessedEvents {
-  private readonly seen = new Set<string>();
-
-  async claim(eventId: string, handler: string): Promise<Result<boolean, AppError>> {
-    const key = `${eventId}:${handler}`;
-    if (this.seen.has(key)) return ok(false);
-    this.seen.add(key);
-    return ok(true);
-  }
+interface UserActivityRow extends Record<ContentCountColumn, number> {
+  messagesSent: number;
+  reactionsGiven: number;
 }
 
-/** Hand-written in-memory fake — the "total" a unit test can read back directly. */
-export class FakeAnalyticsRepository implements AnalyticsRepository {
-  readonly userActivity = new Map<
-    string,
-    { messagesSent: number; reactionsGiven: number } & Record<ContentCountColumn, number>
-  >();
+const emptyRow = (): UserActivityRow => ({
+  messagesSent: 0,
+  reactionsGiven: 0,
+  textCount: 0,
+  imageCount: 0,
+  videoCount: 0,
+  documentCount: 0,
+});
+
+/**
+ * Hand-written in-memory fake modelling the real contract: `apply` claims a
+ * `(eventId, handler)` pair and performs every increment the event implies as
+ * one atomic step — a replay claims nothing and touches no counter (FR-6.7).
+ */
+export class FakeAnalyticsWriter implements AnalyticsWriter {
+  private readonly claimed = new Set<string>();
+  readonly userActivity = new Map<string, UserActivityRow>();
   readonly reactionCounts = new Map<string, number>();
+
+  async apply(event: ChatEvent): Promise<Result<'applied' | 'duplicate', AppError>> {
+    const key = `${event.eventId}:analytics`;
+    if (this.claimed.has(key)) return ok('duplicate');
+    this.claimed.add(key);
+
+    const day = dayOf(event.occurredAt);
+
+    if (event.type === 'MessageSent') {
+      const column = contentCountColumnFor(event.kind);
+      const row = this.userActivity.get(this.userKey(day, event.senderId)) ?? emptyRow();
+      row.messagesSent += 1;
+      row[column] += 1;
+      this.userActivity.set(this.userKey(day, event.senderId), row);
+    } else {
+      const row = this.userActivity.get(this.userKey(day, event.reactorId)) ?? emptyRow();
+      row.reactionsGiven += 1;
+      this.userActivity.set(this.userKey(day, event.reactorId), row);
+
+      const reactionKey = `${day}:${event.reaction}`;
+      this.reactionCounts.set(reactionKey, (this.reactionCounts.get(reactionKey) ?? 0) + 1);
+    }
+
+    return ok('applied');
+  }
 
   private userKey(day: string, userId: string): string {
     return `${day}:${userId}`;
-  }
-
-  async incrementUserActivity(
-    day: string,
-    userId: string,
-    column: ContentCountColumn,
-  ): Promise<Result<void, AppError>> {
-    const key = this.userKey(day, userId);
-    const row = this.userActivity.get(key) ?? {
-      messagesSent: 0,
-      reactionsGiven: 0,
-      textCount: 0,
-      imageCount: 0,
-      videoCount: 0,
-      documentCount: 0,
-    };
-    row.messagesSent += 1;
-    row[column] += 1;
-    this.userActivity.set(key, row);
-    return ok(undefined);
-  }
-
-  async incrementReactionsGiven(day: string, userId: string): Promise<Result<void, AppError>> {
-    const key = this.userKey(day, userId);
-    const row = this.userActivity.get(key) ?? {
-      messagesSent: 0,
-      reactionsGiven: 0,
-      textCount: 0,
-      imageCount: 0,
-      videoCount: 0,
-      documentCount: 0,
-    };
-    row.reactionsGiven += 1;
-    this.userActivity.set(key, row);
-    return ok(undefined);
-  }
-
-  async incrementReactionCount(day: string, reaction: string): Promise<Result<void, AppError>> {
-    const key = `${day}:${reaction}`;
-    this.reactionCounts.set(key, (this.reactionCounts.get(key) ?? 0) + 1);
-    return ok(undefined);
   }
 }

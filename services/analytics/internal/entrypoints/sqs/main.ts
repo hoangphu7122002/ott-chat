@@ -53,14 +53,14 @@ async function processRecord(
 /**
  * AGENTS rule 9: idempotent, and never fails the whole batch for one bad
  * record — `batchItemFailures` names only the records that actually failed,
- * so SQS redelivers just those. Insert-before-act happens one layer down, in
- * `recordChatEvent` (D-56, FR-6.7); this layer's job is isolation per record.
+ * so SQS redelivers just those. Claim-and-increment happens atomically one
+ * layer down, in `AnalyticsWriter.apply` (D-56, FR-6.7); this layer's job is
+ * isolation per record.
  *
  * The deployed entrypoint wires the real dependencies:
  *
  *   export const handler = createHandler({
- *     processedEvents: createProcessedEventsRepository(db),
- *     analytics: createAnalyticsRepository(db),
+ *     analytics: createAnalyticsWriter(db),
  *   });
  *
  * — with the pool initialised at that module's top level (AGENTS rule 8).

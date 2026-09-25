@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createHandler, type SqsEvent, type SqsRecord } from '@analytics/entrypoints/sqs/main.js';
-import { FakeAnalyticsRepository, FakeProcessedEvents } from '@analytics/tests/unit/fakes.js';
+import { FakeAnalyticsWriter } from '@analytics/tests/unit/fakes.js';
 
 const messageSentBody = JSON.stringify({
   eventId: 'evt-1',
@@ -20,8 +20,7 @@ const record = (overrides: Partial<SqsRecord> = {}): SqsRecord => ({
 });
 
 const buildDeps = () => ({
-  processedEvents: new FakeProcessedEvents(),
-  analytics: new FakeAnalyticsRepository(),
+  analytics: new FakeAnalyticsWriter(),
 });
 
 describe('the analytics sqs handler', () => {
