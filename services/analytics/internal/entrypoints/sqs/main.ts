@@ -1,0 +1,81 @@
+import { err, invalid, type AppError, type Result } from '@ott/kernel';
+import { parseChatEvent } from '@analytics/adapters/inbound/sqs/translate.js';
+import { recordChatEvent, type RecordChatEventPorts } from '@analytics/application/record-chat-event.js';
+
+/**
+ * A minimal, hand-written slice of the SQS event/result shape — just the
+ * fields this handler reads or writes. Not a dependency (`@types/aws-lambda`
+ * is not in this service's manifest, and rule 6 forbids naming it outside
+ * `entrypoints/`/`adapters/outbound/` anyway), so this is the whole contract.
+ */
+export interface SqsRecord {
+  readonly messageId: string;
+  readonly body: string;
+}
+
+export interface SqsEvent {
+  readonly Records: readonly SqsRecord[];
+}
+
+export interface SqsBatchResponse {
+  readonly batchItemFailures: readonly { readonly itemIdentifier: string }[];
+}
+
+export type AnalyticsDeps = RecordChatEventPorts;
+
+function parseJsonBody(body: string): Result<unknown, AppError> {
+  try {
+    return { ok: true, value: JSON.parse(body) as unknown };
+  } catch {
+    return err(invalid('sqs record body is not valid JSON'));
+  }
+}
+
+async function processRecord(
+  deps: AnalyticsDeps,
+  record: SqsRecord,
+  onError: (cause: unknown) => void,
+): Promise<Result<'applied' | 'duplicate', AppError>> {
+  try {
+    const rawBody = parseJsonBody(record.body);
+    if (!rawBody.ok) return rawBody;
+
+    const event = parseChatEvent(rawBody.value);
+    if (!event.ok) return event;
+
+    return await recordChatEvent(deps, event.value);
+  } catch (cause) {
+    onError(cause);
+    return err(invalid('unexpected error processing sqs record'));
+  }
+}
+
+/**
+ * AGENTS rule 9: idempotent, and never fails the whole batch for one bad
+ * record — `batchItemFailures` names only the records that actually failed,
+ * so SQS redelivers just those. Claim-and-increment happens atomically one
+ * layer down, in `AnalyticsWriter.apply` (D-56, FR-6.7); this layer's job is
+ * isolation per record.
+ *
+ * The deployed entrypoint wires the real dependencies:
+ *
+ *   export const handler = createHandler({
+ *     analytics: createAnalyticsWriter(db),
+ *   });
+ *
+ * — with the pool initialised at that module's top level (AGENTS rule 8).
+ */
+export function createHandler(deps: AnalyticsDeps) {
+  return async function handler(event: SqsEvent): Promise<SqsBatchResponse> {
+    const failures: { itemIdentifier: string }[] = [];
+
+    for (const record of event.Records) {
+      const outcome = await processRecord(deps, record, (cause) => {
+        console.error('analytics sqs entrypoint: unhandled error', cause);
+      });
+      if (!outcome.ok) failures.push({ itemIdentifier: record.messageId });
+    }
+
+    return { batchItemFailures: failures };
+  };
+}

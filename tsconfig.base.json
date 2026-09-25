@@ -30,6 +30,13 @@
       "@chat/contract/*": ["services/chat/contract/*"],
       "@chat/tests/*": ["services/chat/tests/*"],
       "@chat/*": ["services/chat/*"],
+      "@analytics/domain/*": ["services/analytics/internal/domain/*"],
+      "@analytics/application/*": ["services/analytics/internal/application/*"],
+      "@analytics/adapters/*": ["services/analytics/internal/adapters/*"],
+      "@analytics/entrypoints/*": ["services/analytics/internal/entrypoints/*"],
+      "@analytics/contract/*": ["services/analytics/contract/*"],
+      "@analytics/tests/*": ["services/analytics/tests/*"],
+      "@analytics/*": ["services/analytics/*"],
       "@web/*": ["clients/web/src/*"]
     }
   }
