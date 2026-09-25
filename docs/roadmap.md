@@ -2,12 +2,15 @@
 
 ## 1. Weekly release schedule
 
+> **Live:** https://d1b74qyjybwwtc.cloudfront.net — releases #1–#3 are deployed
+> and tagged. `git tag -l -n1` is the evidence the brief asks for.
+
 | Week | Release | Content |
 |---|---|---|
-| 2–3 | **#1** | ✅ git repo · ✅ `make ci` gate · ✅ Supabase dev + prod · Terraform bootstrap · CloudFront + S3 + API Gateway HTTP API + one hello Lambda → **a live public URL** |
-| 4 | **#2** | Supabase Auth wired · `identity` service: profile, search, contacts · OpenAPI + codegen pipeline |
-| 5 | **#3** | `chat-http`: conversations, groups, membership, history — **planned: [`plan/release-3-chat-http.md`](plan/release-3-chat-http.md)** |
-| 6 | **#4** | `chat-ws` + DynamoDB `connections` → 1-to-1 `text` chat in realtime |
+| 2–3 | **#1** ✅ `v1.0.0` | ✅ git repo · ✅ `make ci` gate · ✅ Supabase dev + prod · Terraform bootstrap · CloudFront + S3 + API Gateway HTTP API + one hello Lambda → **a live public URL** |
+| 4 | **#2** ✅ `v2.0.0` | Supabase Auth wired · `identity` service: profile, search, contacts · OpenAPI + codegen pipeline |
+| 5 | **#3** ✅ `v3.0.0` | `chat-http`: conversations, groups, membership, history — **planned: [`plan/release-3-chat-http.md`](plan/release-3-chat-http.md)** |
+| 6 | **#4** ← next | `chat-ws` + DynamoDB `connections` → 1-to-1 `text` chat in realtime — **planned: [`plan/release-4-realtime.md`](plan/release-4-realtime.md)** |
 | 7 | **#5** | Group chat · SNS + 3 SQS + DLQs · `notification` |
 | 8 | **#6** | `media`: image/video/document via presigned POST + CloudFront signed viewing |
 | 9 | **#7** | `emotion`: reactions · delivery/read state · typing |
