@@ -1,11 +1,8 @@
-import { ApiGatewayManagementApiClient } from '@aws-sdk/client-apigatewaymanagementapi';
-import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
+import { SNSClient } from '@aws-sdk/client-sns';
 import { systemClock } from '@ott/kernel';
 import { verifyAccessToken } from '@ott/platform';
 import { db } from '@ott/platform/postgres';
-import { createConnectionPoster } from '@chat/adapters/outbound/connections/connection-poster.js';
-import { createConnectionRepository } from '@chat/adapters/outbound/connections/connection-repository.js';
+import { createEventPublisher } from '@chat/adapters/outbound/events/event-publisher.js';
 import { createConversationRepository } from '@chat/adapters/outbound/store/conversation-repository.js';
 import { createMembershipRepository } from '@chat/adapters/outbound/store/membership-repository.js';
 import { createMessageRepository } from '@chat/adapters/outbound/store/message-repository.js';
@@ -19,30 +16,31 @@ import { createHandler } from './main.js';
  *
  * Everything below runs **once per container, at module load** — not per
  * invocation (AGENTS rule 8).
+ *
+ * A `WS_ENDPOINT`-gated block used to live below, constructing
+ * `ConnectionRepository`/`ConnectionPoster` for the socket poster
+ * `sendMessage` awaited directly (release #4, T3). Release #5 T1 moved that
+ * fan-out off the send path (FR-4.4) — see `application/send-message.ts` —
+ * so this entrypoint no longer needs either; the `EVENTS_TOPIC_ARN` block
+ * below is that block's replacement, not an addition beside it.
  */
 
 /**
- * Realtime announcement is **optional at this seam, on purpose**.
+ * Publishing is **optional at this seam, on purpose**.
  *
- * `WS_ENDPOINT` is set by Terraform only where a WebSocket API exists. Where it
- * is absent — `make dev`, and any environment deployed before release #4 —
- * `announceMessage` receives nothing and does nothing, and `POST /messages`
- * behaves exactly as it did before. A recipient still gets the message on their
- * next history read (FR-3.6), because the socket was never the system of record.
- *
- * That is the whole shape of D-110 expressed in a wiring file: the socket is an
- * optimisation, and an optimisation that cannot be configured must not be able
- * to break the thing it optimises.
+ * `EVENTS_TOPIC_ARN` is set by Terraform only where the event bus exists
+ * (release #5, T5). Where it is absent — `make dev`, and any environment
+ * deployed before release #5 — `sendMessage` receives nothing and publishes
+ * nothing, and `POST /messages` behaves exactly as it did before. Same shape
+ * as `WS_ENDPOINT` above it used to be: an environment without a bus must not
+ * be able to break the thing publishing to the bus optimises.
  */
-const wsEndpoint = process.env['WS_ENDPOINT'];
+const eventsTopicArn = process.env['EVENTS_TOPIC_ARN'];
 
-const realtime =
-  wsEndpoint === undefined || wsEndpoint.length === 0
+const events =
+  eventsTopicArn === undefined || eventsTopicArn.length === 0
     ? {}
-    : {
-        connections: createConnectionRepository(DynamoDBDocumentClient.from(new DynamoDBClient({}))),
-        poster: createConnectionPoster(new ApiGatewayManagementApiClient({ endpoint: wsEndpoint })),
-      };
+    : { events: createEventPublisher(new SNSClient({}), eventsTopicArn) };
 
 export const handler = createHandler({
   conversations: createConversationRepository(db),
@@ -50,5 +48,5 @@ export const handler = createHandler({
   messages: createMessageRepository(db),
   clock: systemClock,
   verifyAccessToken,
-  ...realtime,
+  ...events,
 });
