@@ -1,13 +1,14 @@
-import { err, forbidden, notFound, type AppError, type Clock, type Result } from '@ott/kernel';
+import { err, forbidden, notFound, uuidv7, type AppError, type Clock, type Result } from '@ott/kernel';
 import { isDeleted } from '@chat/domain/conversation.js';
 import { isDeleted as isMembershipDeleted } from '@chat/domain/membership.js';
 import { createMessageKind } from '@chat/domain/message-kind.js';
 import type { Message } from '@chat/domain/message.js';
-import { announceMessage } from './announce-message.js';
+import type { ChatEvent } from '@chat/contract/events/chat-event.js';
 import type {
   ConnectionPoster,
   ConnectionRepository,
   ConversationRepository,
+  EventPublisher,
   MembershipRepository,
   MessageRepository,
 } from './ports.js';
@@ -20,29 +21,50 @@ export interface SendMessageInput {
   readonly clientMsgId: string;
 }
 
+/** Never re-derived by a consumer (contract/events/message-sent.ts): only `text` has a body worth previewing. */
+const PREVIEW_MAX_CHARS = 140;
+
+function buildPreview(message: Message): string {
+  if (message.kind.value !== 'text') return '';
+  return message.body.length > PREVIEW_MAX_CHARS
+    ? `${message.body.slice(0, PREVIEW_MAX_CHARS)}…`
+    : message.body;
+}
+
 /**
  * FR-3.8: send a message. Idempotent on `(conversationId, clientMsgId)` —
  * that contract lives in `MessageRepository.send`, this use case only picks
  * the arguments. A removed member's send is refused, reading chat's own
  * membership table (AGENTS rule 12).
  *
- * `connections`/`poster` are **optional**: nothing deploys a real
- * `ConnectionRepository`/`ConnectionPoster` yet (T1/T2 of release #4, not this
- * ticket), so any caller that omits them just gets no realtime fan-out —
- * still correct, since the socket is a delivery optimisation, never the
- * system of record (D-110).
+ * **`events` is optional**: an environment with no topic ARN configured
+ * (`entrypoints/http/lambda.ts`) just gets no publish — still correct, since
+ * publishing is best-effort by the port's own contract (`ports.ts`).
  *
- * **`sendMessage` must not fail when announcing fails.** The call below runs
+ * `connections`/`poster` stay declared here, unused, only because
+ * `adapters/inbound/http/handlers.ts` still passes them through (out of this
+ * ticket's file scope) — see the PR for why.
+ *
+ * **`sendMessage` must not fail when publishing fails.** The call below runs
  * *after* `messages.send` has already produced `sent`, with its own
  * `.catch` — never inside whatever produced `sent`, and nothing about it can
  * reach the `return`. It is still `await`ed, not fired and forgotten: a
  * Lambda execution environment can freeze the instant this function's
  * promise resolves, and un-awaited work in flight at that moment is not
  * guaranteed to run (AGENTS rule 8 territory) — so "fire and forget" here
- * would make fan-out silently unreliable rather than merely best-effort. A
- * message that is in the store but was not announced is FR-3.6 working as
- * designed (the next history read shows it); a message lost because a
- * socket died would not be.
+ * would make publishing silently unreliable rather than merely best-effort. A
+ * message that is in the store but was never published still shows up on the
+ * next history read (FR-3.6); a message lost because SNS was briefly
+ * unavailable would not be.
+ *
+ * **Fan-out is no longer on this path (release #5, T1).** `sendMessage` used
+ * to `await announceMessage` here directly — parallel across recipients, but
+ * still on the critical path, which broke FR-4.4 (sender latency independent
+ * of group size, Must) at group sizes near the Lambda timeout. Publishing one
+ * event of fixed size, instead of posting to every member's socket inline,
+ * is what makes FR-4.4 true rather than aspirational; fan-out becomes a
+ * consumer's job (`announce-message.ts` is left as-is for it, out of this
+ * ticket's file scope).
  */
 export const sendMessage = async (
   ports: {
@@ -51,6 +73,7 @@ export const sendMessage = async (
     messages: MessageRepository;
     connections?: ConnectionRepository | undefined;
     poster?: ConnectionPoster | undefined;
+    events?: EventPublisher | undefined;
     clock: Clock;
   },
   input: SendMessageInput,
@@ -78,15 +101,23 @@ export const sendMessage = async (
   );
   if (!sent.ok) return sent;
 
-  const { connections, poster } = ports;
-  if (connections !== undefined && poster !== undefined) {
-    await announceMessage(
-      { memberships: ports.memberships, connections, poster },
-      { conversationId: input.conversationId, message: sent.value },
-    ).catch(() => {
-      // `announceMessage` already turns a failed post into "forget and
-      // move on" — this only guards against something it did not: a
-      // rejection from the membership/connection lookups themselves.
+  const { events } = ports;
+  if (events !== undefined) {
+    const event: ChatEvent = {
+      type: 'MessageSent',
+      eventId: uuidv7(),
+      occurredAt: ports.clock.now().toISOString(),
+      messageId: sent.value.id,
+      conversationId: input.conversationId,
+      senderId: input.senderId,
+      kind: sent.value.kind.value,
+      preview: buildPreview(sent.value),
+    };
+    await events.publish(event).catch(() => {
+      // The port's own contract (`ports.ts`) already says a failed publish
+      // must never reach the caller's Result. This guards against the one
+      // thing that contract does not cover on its own: the adapter throwing
+      // outright rather than returning a failed `Result`.
     });
   }
 

@@ -141,6 +141,17 @@ Hide a message from everyone while keeping a trace of it.
   already delivered by then — that is the accepted cost of moderating after the fact
   rather than blocking before it.
 
+#### Moderation
+The automated consumer that may retract a message no user asked to retract (FR-7.1,
+FR-7.2) — not a person, and not a review queue.
+
+- Acts on a fixed list of **banned terms**, a business decision a moderator made, not
+  something this system computes or a value an operator configures per request.
+- Detect-and-retract is **one step, not two.** "Flagged" (FR-7.1's wording) is not a
+  state anything stores in between — there is no queue holding a message for a human
+  to confirm before it disappears. Reading "flagged" as a separate, persisted state
+  would be a wrong decision: it is not one.
+
 ---
 
 ## Order and state
