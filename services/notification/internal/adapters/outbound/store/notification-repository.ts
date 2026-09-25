@@ -1,11 +1,12 @@
 import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import { err, ok, type AppError, type Result } from '@ott/kernel';
 import { toAppError, type Database } from '@ott/platform/postgres';
+import { withinCoalesceWindow } from '@notification/domain/coalesce-window.js';
+import { NotificationType } from '@notification/domain/notification-type.js';
 import type {
   MessageNotification,
-  NewReactionNotification,
   NotificationRepository,
-  ReactionNotificationRecord,
+  ReactionNotificationUpsert,
 } from '@notification/application/ports.js';
 import { notifications } from './schema.js';
 
@@ -14,8 +15,8 @@ import { notifications } from './schema.js';
  *
  * `type` distinguishes the two shapes this table holds: a 'message' row is
  * written once per `MessageSent` fan-out; a 'reaction' row may be updated in
- * place while reactions keep coalescing into it (FR-8.2) — `mergeReactionNotification`
- * is that update, never a second insert.
+ * place while reactions keep coalescing into it (FR-8.2) — always through
+ * `upsertReactionNotification`, never a bare insert.
  */
 export const createNotificationRepository = (db: Database): NotificationRepository => ({
   async createMessageNotifications(rows: readonly MessageNotification[]): Promise<Result<void, AppError>> {
@@ -25,7 +26,7 @@ export const createNotificationRepository = (db: Database): NotificationReposito
         rows.map((row) => ({
           id: row.id,
           recipientId: row.recipientId,
-          type: 'message',
+          type: NotificationType.Message.value,
           conversationId: row.conversationId,
           messageId: row.messageId,
           actorId: row.senderId,
@@ -40,69 +41,71 @@ export const createNotificationRepository = (db: Database): NotificationReposito
     }
   },
 
-  async findLatestReactionNotification(
-    recipientId: string,
-    messageId: string,
-  ): Promise<Result<ReactionNotificationRecord | undefined, AppError>> {
+  async upsertReactionNotification(
+    input: ReactionNotificationUpsert,
+    windowMs: number,
+  ): Promise<Result<void, AppError>> {
     try {
-      const [row] = await db
-        .select({ id: notifications.id, updatedAt: notifications.updatedAt })
-        .from(notifications)
-        .where(
-          and(
-            eq(notifications.recipientId, recipientId),
-            eq(notifications.messageId, messageId),
-            eq(notifications.type, 'reaction'),
-            isNull(notifications.deletedAt),
-          ),
-        )
-        .orderBy(desc(notifications.updatedAt))
-        .limit(1);
-      return ok(row === undefined ? undefined : { id: row.id, updatedAt: new Date(row.updatedAt) });
-    } catch (error) {
-      return err(toAppError('findLatestReactionNotification', error));
-    }
-  },
+      await db.transaction(async (tx) => {
+        // SQS may deliver two `ReactionAdded` events for the same message to
+        // two concurrent Lambda invocations — different events, so
+        // processed_events' (event_id, handler) key does not dedupe them.
+        // An advisory lock scoped to (recipientId, messageId), released
+        // automatically at the end of this transaction (`_xact_`, not the
+        // session-scoped variant — required under Supavisor's transaction-mode
+        // pooling, see platform/src/postgres/client.ts), serialises the two
+        // invocations so the read-decide-write below is never split across
+        // two concurrent transactions for the same pair.
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtext(${input.recipientId}), hashtext(${input.messageId}))`,
+        );
 
-  async createReactionNotification(input: NewReactionNotification): Promise<Result<void, AppError>> {
-    try {
-      await db.insert(notifications).values({
-        id: input.id,
-        recipientId: input.recipientId,
-        type: 'reaction',
-        conversationId: input.conversationId,
-        messageId: input.messageId,
-        actorId: input.reactorId,
-        reaction: input.reaction,
-        coalesceCount: 1,
-        createdAt: input.now.toISOString(),
-        updatedAt: input.now.toISOString(),
+        const [existing] = await tx
+          .select({ id: notifications.id, updatedAt: notifications.updatedAt })
+          .from(notifications)
+          .where(
+            and(
+              eq(notifications.recipientId, input.recipientId),
+              eq(notifications.messageId, input.messageId),
+              eq(notifications.type, NotificationType.Reaction.value),
+              isNull(notifications.deletedAt),
+            ),
+          )
+          .orderBy(desc(notifications.updatedAt))
+          .limit(1);
+
+        if (
+          existing !== undefined &&
+          withinCoalesceWindow(new Date(existing.updatedAt), input.now, windowMs)
+        ) {
+          await tx
+            .update(notifications)
+            .set({
+              actorId: input.reactorId,
+              reaction: input.reaction,
+              coalesceCount: sql`${notifications.coalesceCount} + 1`,
+              updatedAt: input.now.toISOString(),
+            })
+            .where(eq(notifications.id, existing.id));
+          return;
+        }
+
+        await tx.insert(notifications).values({
+          id: input.id,
+          recipientId: input.recipientId,
+          type: NotificationType.Reaction.value,
+          conversationId: input.conversationId,
+          messageId: input.messageId,
+          actorId: input.reactorId,
+          reaction: input.reaction,
+          coalesceCount: 1,
+          createdAt: input.now.toISOString(),
+          updatedAt: input.now.toISOString(),
+        });
       });
       return ok(undefined);
     } catch (error) {
-      return err(toAppError('createReactionNotification', error));
-    }
-  },
-
-  async mergeReactionNotification(
-    id: string,
-    reactorId: string,
-    reaction: string,
-    now: Date,
-  ): Promise<Result<void, AppError>> {
-    try {
-      await db
-        .update(notifications)
-        .set({
-          actorId: reactorId,
-          reaction,
-          coalesceCount: sql`${notifications.coalesceCount} + 1`,
-          updatedAt: now.toISOString(),
-        })
-        .where(eq(notifications.id, id));
-      return ok(undefined);
-    } catch (error) {
-      return err(toAppError('mergeReactionNotification', error));
+      return err(toAppError('upsertReactionNotification', error));
     }
   },
 });

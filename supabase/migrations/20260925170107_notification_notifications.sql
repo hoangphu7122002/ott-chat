@@ -49,8 +49,14 @@ create index notifications_recipient_idx
   on notification.notifications (recipient_id, created_at desc)
   where deleted_at is null;
 
--- FR-8.2 coalescing lookup: the latest open reaction notification for a
--- (recipient, message) pair, so a new reaction can decide whether to merge.
-create index notifications_reaction_coalesce_idx
-  on notification.notifications (recipient_id, message_id, updated_at desc)
+-- FR-8.2 coalescing lookup AND the mechanism that makes coalescing
+-- concurrency-safe: at most one *open* reaction notification may exist per
+-- (recipient, message) pair. The application-level decision ("is this
+-- within the window") stays a business rule in domain/, not here — this
+-- constraint exists only so two concurrent reactions to the same message
+-- (two different events, so processed_events' (event_id, handler) key does
+-- not dedupe them) cannot each decide "no existing row" and both insert one.
+-- A mechanism the code genuinely depends on, not a repeated rule (D-105).
+create unique index notifications_reaction_open_unique
+  on notification.notifications (recipient_id, message_id)
   where deleted_at is null and type = 'reaction';

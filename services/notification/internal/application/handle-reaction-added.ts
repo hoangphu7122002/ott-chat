@@ -1,6 +1,6 @@
 import { uuidv7, type AppError, type Result } from '@ott/kernel';
 import type { ReactionAddedEvent } from '@chat/contract/events/reaction-added.js';
-import { COALESCE_WINDOW_MS, withinCoalesceWindow } from '@notification/domain/coalesce-window.js';
+import { COALESCE_WINDOW_MS } from '@notification/domain/coalesce-window.js';
 import { shouldNotifyReaction } from '@notification/domain/reaction-notice.js';
 import { HANDLER_NAME, type Clock, type EventStore, type NotificationRepository } from './ports.js';
 
@@ -9,8 +9,13 @@ import { HANDLER_NAME, type Clock, type EventStore, type NotificationRepository 
  * reactions close together into one row instead of one notification per tap.
  *
  * Insert-before-act (D-56), same as `handleMessageSent`: the event is
- * claimed first, and only a `'claimed'` result goes on to read or write a
- * notification.
+ * claimed first, and only a `'claimed'` result goes on to touch a
+ * notification. The coalesce-or-create decision and its atomicity both live
+ * behind `NotificationRepository.upsertReactionNotification` — two
+ * concurrent deliveries of two *different* `ReactionAdded` events for the
+ * same message must not each decide "nothing to merge into" and both
+ * create a row, and that can only be guaranteed inside one transaction at
+ * the storage layer, not by reading here and writing there.
  */
 export async function handleReactionAdded(
   ports: { events: EventStore; notifications: NotificationRepository; clock: Clock },
@@ -24,28 +29,16 @@ export async function handleReactionAdded(
   if (!shouldNotifyReaction(event)) return { ok: true, value: undefined };
 
   const now = ports.clock.now();
-  const existing = await ports.notifications.findLatestReactionNotification(
-    event.recipientId,
-    event.messageId,
-  );
-  if (!existing.ok) return existing;
-
-  if (existing.value !== undefined && withinCoalesceWindow(existing.value.updatedAt, now, windowMs)) {
-    return ports.notifications.mergeReactionNotification(
-      existing.value.id,
-      event.reactorId,
-      event.reaction,
+  return ports.notifications.upsertReactionNotification(
+    {
+      id: uuidv7(now.getTime()),
+      recipientId: event.recipientId,
+      conversationId: event.conversationId,
+      messageId: event.messageId,
+      reactorId: event.reactorId,
+      reaction: event.reaction,
       now,
-    );
-  }
-
-  return ports.notifications.createReactionNotification({
-    id: uuidv7(now.getTime()),
-    recipientId: event.recipientId,
-    conversationId: event.conversationId,
-    messageId: event.messageId,
-    reactorId: event.reactorId,
-    reaction: event.reaction,
-    now,
-  });
+    },
+    windowMs,
+  );
 }

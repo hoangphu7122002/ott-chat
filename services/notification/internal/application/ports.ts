@@ -46,13 +46,8 @@ export interface MessageNotification {
   readonly createdAt: Date;
 }
 
-/** The row a reaction notification reads back before deciding whether to coalesce. */
-export interface ReactionNotificationRecord {
-  readonly id: string;
-  readonly updatedAt: Date;
-}
-
-export interface NewReactionNotification {
+export interface ReactionNotificationUpsert {
+  /** Used only if this call ends up creating a new row, never on a merge. */
   readonly id: string;
   readonly recipientId: string;
   readonly conversationId: string;
@@ -66,19 +61,20 @@ export interface NewReactionNotification {
 export interface NotificationRepository {
   createMessageNotifications(notifications: readonly MessageNotification[]): Promise<Result<void, AppError>>;
 
-  /** The most recent, still-open reaction notification for this (recipient, message) pair, if any. */
-  findLatestReactionNotification(
-    recipientId: string,
-    messageId: string,
-  ): Promise<Result<ReactionNotificationRecord | undefined, AppError>>;
-
-  createReactionNotification(input: NewReactionNotification): Promise<Result<void, AppError>>;
-
-  /** FR-8.2 — merges a new reaction into an existing notification instead of creating a second one. */
-  mergeReactionNotification(
-    id: string,
-    reactorId: string,
-    reaction: string,
-    now: Date,
+  /**
+   * FR-8.2 — merges into the latest still-open reaction notification for
+   * this (recipient, message) pair if it is within `windowMs`, otherwise
+   * opens a new one. **One call, not a separate read-then-write**: SQS may
+   * deliver two `ReactionAdded` events for the same message to two
+   * concurrent Lambda invocations, and a read-decide-write split across
+   * two round trips from application code cannot be made atomic — this
+   * has to be the adapter's job, inside one transaction, serialised by an
+   * advisory lock scoped to (recipientId, messageId). The coalesce-or-not
+   * decision itself stays the pure, unit-tested `withinCoalesceWindow`
+   * predicate from `domain/`; only the atomicity is a storage concern.
+   */
+  upsertReactionNotification(
+    input: ReactionNotificationUpsert,
+    windowMs: number,
   ): Promise<Result<void, AppError>>;
 }

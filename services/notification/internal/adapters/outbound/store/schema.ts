@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { index, integer, pgSchema, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { index, integer, pgSchema, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 /**
  * notification's own table, as Drizzle sees it. **Hand-written, on
@@ -41,5 +41,15 @@ export const notifications = notification.table(
     index('notifications_recipient_idx')
       .using('btree', table.recipientId, table.createdAt.desc())
       .where(sql`deleted_at is null`),
+    // At most one *open* reaction notification per (recipient, message) — the
+    // mechanism `upsertReactionNotification` depends on to stay correct when
+    // two different `ReactionAdded` events for the same message race each
+    // other across two concurrent Lambda invocations (see
+    // notification-repository.ts). A real dependency, not a repeated rule
+    // (D-105) — the application-level "is this within the window" decision
+    // stays in domain/, this constraint only stops two rows existing at once.
+    uniqueIndex('notifications_reaction_open_unique')
+      .using('btree', table.recipientId, table.messageId)
+      .where(sql`deleted_at is null and type = 'reaction'`),
   ],
 );
