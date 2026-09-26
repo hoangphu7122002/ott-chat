@@ -3,8 +3,11 @@ import type { HttpHandler, VerifyAccessToken } from '@ott/platform/http';
 import type {
   ConversationRepository,
   EventPublisher,
+  MediaUrlSigner,
   MembershipRepository,
   MessageRepository,
+  ReactionRepository,
+  ReadStateRepository,
 } from '@chat/application/ports.js';
 
 /**
@@ -26,6 +29,22 @@ export interface ChatDeps {
   readonly memberships: MembershipRepository;
   readonly messages: MessageRepository;
   readonly events?: EventPublisher;
+
+  /**
+   * Release #6. Absent everywhere until the media service exists, and the
+   * handlers that need it answer 501 meanwhile — so an environment without
+   * media configured behaves exactly as it does today rather than failing at
+   * module load.
+   */
+  readonly media?: MediaUrlSigner;
+
+  /**
+   * Release #7. Same reasoning: reactions and read position are additions, and
+   * an environment that has not been given them must keep working.
+   */
+  readonly reactions?: ReactionRepository;
+  readonly readState?: ReadStateRepository;
+
   readonly clock: Clock;
   readonly verifyAccessToken: VerifyAccessToken;
 }

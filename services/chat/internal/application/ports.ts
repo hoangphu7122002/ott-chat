@@ -131,3 +131,68 @@ export interface ConnectionRepository {
 export interface EventPublisher {
   publish(event: ChatEvent): Promise<Result<void, AppError>>;
 }
+
+/**
+ * Release #6 — turns an object key into a URL a browser may use, in both
+ * directions. Named for what a use case needs, not for what implements it: this
+ * is S3 and CloudFront today and the port says neither.
+ *
+ * Bytes never pass through the application. `uploadUrl` returns a presigned POST
+ * the browser sends directly to storage (NFR-8: 5 minutes), and `viewUrl`
+ * returns a signed URL valid 1–2 hours, long enough for a browser to seek
+ * through a video with range requests across a whole viewing session (D-50).
+ */
+export interface MediaUrlSigner {
+  uploadUrl(
+    callerId: string,
+    contentType: string,
+    maxBytes: number,
+  ): Promise<Result<{ url: string; fields: Record<string, string>; key: string }, AppError>>;
+
+  viewUrl(key: string): Promise<Result<string, AppError>>;
+
+  /**
+   * FR-5.9, D-53 — confirm the object exists and its key belongs to the caller
+   * before a message is allowed to reference it. Without this a client can point
+   * at a key that does not exist, or at someone else's.
+   */
+  verify(
+    callerId: string,
+    key: string,
+  ): Promise<Result<{ contentType: string; sizeBytes: number }, AppError>>;
+}
+
+/**
+ * Release #7 — reactions (FR-5.5).
+ *
+ * `set` is an upsert because `(message_id, user_id)` is the primary key: one
+ * reaction per person per message, so a second tap replaces the first rather
+ * than adding a row. The schema already carries that rule (D-105 kept the key
+ * for exactly this), so the repository must not re-implement it with a read
+ * followed by a write.
+ */
+export interface ReactionRepository {
+  set(messageId: string, userId: string, code: string, now: Date): Promise<Result<void, AppError>>;
+  remove(messageId: string, userId: string): Promise<Result<void, AppError>>;
+
+  /** Aggregated per message, with the caller's own marked — what a client needs to render. */
+  summarise(
+    messageIds: readonly string[],
+    callerId: string,
+  ): Promise<Result<Map<string, { code: string; count: number; mine: boolean }[]>, AppError>>;
+}
+
+/**
+ * Release #7 — delivery and read position (FR-3.7, FR-9.2).
+ *
+ * **Monotonic.** Both methods move a high-water mark forward and must never move
+ * it back: a replayed or out-of-order request is expected, and enforcing that
+ * server-side is cheaper than trusting a client to be ordered.
+ *
+ * The state lives on the membership, not the device, which is what makes FR-9.2
+ * free — reading on a phone clears the badge on a desktop with nothing extra.
+ */
+export interface ReadStateRepository {
+  markRead(conversationId: string, userId: string, seq: number): Promise<Result<void, AppError>>;
+  markDelivered(conversationId: string, userId: string, seq: number): Promise<Result<void, AppError>>;
+}
