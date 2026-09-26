@@ -27,5 +27,13 @@ export function createRealChatService(): ChatService {
 
     sendMessage: (conversationId, request) =>
       apiCall(() => httpClient.post<MessageDto>(`/conversations/${conversationId}/messages`, request)),
+
+    setReaction: (conversationId, messageId, code) =>
+      apiCall(() =>
+        httpClient.put<void>(`/conversations/${conversationId}/messages/${messageId}/reactions`, { code }),
+      ),
+
+    removeReaction: (conversationId, messageId) =>
+      apiCall(() => httpClient.delete<void>(`/conversations/${conversationId}/messages/${messageId}/reactions`)),
   };
 }

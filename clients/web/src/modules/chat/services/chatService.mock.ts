@@ -1,6 +1,10 @@
 import type { ConversationDto } from '@chat/contract/api/conversation';
 import type { MessageDto } from '@chat/contract/api/message';
 import type { ApiResult } from '@web/api';
+// Relative, not `@web/...` — this file (unlike most of the module) is exercised by
+// a bare `vitest run` with no `--config`, so nothing it imports at runtime can lean
+// on the tsconfig-paths plugin that only `clients/web/vitest.config.ts` wires in.
+import { removeMyReaction, setMyReaction } from '../model/reactions';
 import type { ChatService } from './chatService';
 
 let nextMessageId = 1;
@@ -97,5 +101,42 @@ export function createMockChatService(currentUserId: string): ChatService {
 
       return { ok: true, value: message };
     },
+
+    setReaction: async (conversationId, messageId, code) => {
+      applyToMessage(messagesByConversation, conversationId, messageId, (message) => ({
+        ...message,
+        reactions: setMyReaction(message.reactions ?? [], code),
+      }));
+      return { ok: true, value: undefined };
+    },
+
+    removeReaction: async (conversationId, messageId) => {
+      applyToMessage(messagesByConversation, conversationId, messageId, (message) => ({
+        ...message,
+        reactions: removeMyReaction(message.reactions ?? []),
+      }));
+      return { ok: true, value: undefined };
+    },
   };
+}
+
+/**
+ * Rewrites one message in place, by id — used for both reaction endpoints,
+ * which is the point: they only ever touch one row, and a message not found
+ * (a stale id, a wrong conversation) is silently a no-op here exactly as it
+ * would be against Postgres with a `WHERE id = ...` that matched nothing.
+ */
+function applyToMessage(
+  messagesByConversation: Map<string, MessageDto[]>,
+  conversationId: string,
+  messageId: string,
+  update: (message: MessageDto) => MessageDto,
+): void {
+  const list = messagesByConversation.get(conversationId);
+  if (!list) return;
+
+  const index = list.findIndex((message) => message.id === messageId);
+  if (index === -1) return;
+
+  list[index] = update(list[index]!);
 }
