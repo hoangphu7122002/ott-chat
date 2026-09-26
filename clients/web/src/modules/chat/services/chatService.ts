@@ -28,4 +28,16 @@ export interface ChatService {
 
   /** `POST /api/v1/conversations/:id/messages` — idempotent on `clientMsgId` (FR-3.8). */
   sendMessage(conversationId: string, request: SendMessageRequest): Promise<ApiResult<MessageDto>>;
+
+  /**
+   * `PUT /api/v1/conversations/:id/messages/:messageId/reactions` — set the
+   * caller's own reaction (FR-5.5). PUT, not POST: `(message_id, user_id)` is
+   * the table's primary key, so a second call with a different `code` always
+   * replaces the first rather than adding a second row (D-105) — the caller
+   * shows this optimistically before awaiting it; see `MessageFooter`.
+   */
+  setReaction(conversationId: string, messageId: string, code: string): Promise<ApiResult<void>>;
+
+  /** `DELETE .../reactions` — remove the caller's own reaction, if any. */
+  removeReaction(conversationId: string, messageId: string): Promise<ApiResult<void>>;
 }
