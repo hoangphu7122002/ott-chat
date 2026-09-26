@@ -1,5 +1,21 @@
-import type { MessageDto } from '@chat/contract/api/message.js';
+import type { MediaDto, MessageDto } from '@chat/contract/api/message.js';
+import type { Attachment } from '@chat/domain/media.js';
 import type { Message } from '@chat/domain/message.js';
+
+/**
+ * `Attachment` (domain) → `MediaDto` (wire). Same fields; the optional ones
+ * (`filename`, `durationMs`, `posterKey`) are carried through exactly as
+ * present, never defaulted — a document's missing `filename` stays missing,
+ * not `''`.
+ */
+const toMediaDto = (attachment: Attachment): MediaDto => ({
+  key: attachment.key,
+  contentType: attachment.contentType,
+  sizeBytes: attachment.sizeBytes,
+  ...(attachment.filename === undefined ? {} : { filename: attachment.filename }),
+  ...(attachment.durationMs === undefined ? {} : { durationMs: attachment.durationMs }),
+  ...(attachment.posterKey === undefined ? {} : { posterKey: attachment.posterKey }),
+});
 
 /**
  * Domain message → the wire shape, in a module **both** adapters may import.
@@ -15,28 +31,45 @@ import type { Message } from '@chat/domain/message.js';
  * because translation is an adapter concern, and under neither `inbound/` nor
  * `outbound/` because it belongs to both.
  */
-export const toMessageDto = (message: Message): MessageDto => ({
-  id: message.id,
-  conversationId: message.conversationId,
-  senderId: message.senderId,
-  // The domain wraps the value (`MessageKind` is `{ value }`, so it cannot be
-  // confused with any other string); the wire carries the value itself, spelled
-  // literally in `contract/` because contract must not import domain.
-  kind: message.kind.value,
-  body: message.body,
-  clientMsgId: message.clientMsgId,
-  seq: message.seq,
-  createdAt: message.createdAt.toISOString(),
+export const toMessageDto = (message: Message): MessageDto => {
+  // A retracted message carries neither body nor media (FR-5.6, FR-7.2, D-116):
+  // the same argument that empties `body` below applies to the attachment,
+  // only more so — a retraction that removes the words and leaves the image
+  // has not retracted anything. Checked once, here, rather than trusted to
+  // every reader of `retractedAt`.
+  const media =
+    message.retractedAt === null && message.attachment !== undefined && message.attachment !== null
+      ? toMediaDto(message.attachment)
+      : undefined;
 
-  // FR-5.6 / FR-7.2. The body is dropped here, at the one place every message
-  // becomes a wire shape, rather than left to each caller to remember: a
-  // retracted body has no reason to leave the server, and "the client will
-  // check `retractedAt`" is a rule that holds until one client does not.
-  ...(message.retractedAt === null
-    ? {}
-    : {
-        body: '',
-        retractedAt: message.retractedAt.toISOString(),
-        ...(message.retractedReason === null ? {} : { retractedReason: message.retractedReason }),
-      }),
-});
+  return {
+    id: message.id,
+    conversationId: message.conversationId,
+    senderId: message.senderId,
+    // The domain wraps the value (`MessageKind` is `{ value }`, so it cannot be
+    // confused with any other string); the wire carries the value itself, spelled
+    // literally in `contract/` because contract must not import domain.
+    kind: message.kind.value,
+    body: message.body,
+    clientMsgId: message.clientMsgId,
+    seq: message.seq,
+    createdAt: message.createdAt.toISOString(),
+
+    // Omitted entirely when there is no attachment — the way `reactions` is
+    // omitted rather than sent empty — so a history page of fifty text
+    // messages does not carry fifty `media: null`.
+    ...(media === undefined ? {} : { media }),
+
+    // FR-5.6 / FR-7.2. The body is dropped here, at the one place every message
+    // becomes a wire shape, rather than left to each caller to remember: a
+    // retracted body has no reason to leave the server, and "the client will
+    // check `retractedAt`" is a rule that holds until one client does not.
+    ...(message.retractedAt === null
+      ? {}
+      : {
+          body: '',
+          retractedAt: message.retractedAt.toISOString(),
+          ...(message.retractedReason === null ? {} : { retractedReason: message.retractedReason }),
+        }),
+  };
+};

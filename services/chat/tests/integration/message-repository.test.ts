@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { uuidv7 } from '@ott/kernel';
+import { toMessageDto } from '@chat/adapters/translate/message-dto.js';
 import { createMessageRepository } from '@chat/adapters/outbound/store/message-repository.js';
 import { createTestGroupConversation, db, sql, testUserId } from './support.js';
 
@@ -282,6 +283,47 @@ describe('the message repository: attachment (release #6, FR-5.2…FR-5.4)', () 
     expect(second.value.id).toBe(first.value.id);
     expect(second.value.attachment).toEqual(first.value.attachment);
   });
+
+  it(
+    'a media message read back through the same path a client uses (store → toMessageDto) ' +
+      'still carries its attachment — the seam #52 found, not just the store',
+    async () => {
+      const { id: conversationId } = await createTestGroupConversation();
+      const senderId = testUserId();
+
+      const sent = await repository.send(
+        conversationId,
+        senderId,
+        { value: 'image' },
+        '',
+        uuidv7(),
+        new Date(),
+        {
+          key: `uploads/${senderId}/wire.png`,
+          contentType: 'image/png',
+          sizeBytes: 5_555,
+          filename: 'wire.png',
+        },
+      );
+      expect(sent.ok).toBe(true);
+      if (!sent.ok) return;
+
+      const history = await repository.historyBefore(conversationId, null, 0, 10);
+      expect(history.ok).toBe(true);
+      if (!history.ok) return;
+      const stored = history.value.find((m) => m.id === sent.value.id);
+      expect(stored).toBeDefined();
+      if (stored === undefined) return;
+
+      const dto = toMessageDto(stored);
+      expect(dto.media).toEqual({
+        key: `uploads/${senderId}/wire.png`,
+        contentType: 'image/png',
+        sizeBytes: 5_555,
+        filename: 'wire.png',
+      });
+    },
+  );
 });
 
 describe('the message repository: mediaBelongsToConversation (release #6, R6 T6)', () => {
