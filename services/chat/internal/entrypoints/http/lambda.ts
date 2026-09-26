@@ -1,9 +1,12 @@
+import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { SNSClient } from '@aws-sdk/client-sns';
 import { systemClock } from '@ott/kernel';
 import { verifyAccessToken } from '@ott/platform';
 import { readServiceTokenConfig } from '@ott/platform/http';
 import { findTier1Term } from '@moderation/contract/policy.js';
 import { db } from '@ott/platform/postgres';
+import { createConnectionRepository } from '@chat/adapters/outbound/connections/connection-repository.js';
 import { createEventPublisher } from '@chat/adapters/outbound/events/event-publisher.js';
 import { createMediaSignerFromEnv } from '@chat/adapters/outbound/media/media-signer.js';
 import { createConversationRepository } from '@chat/adapters/outbound/store/conversation-repository.js';
@@ -29,8 +32,19 @@ import { createHandler } from './main.js';
  * so this entrypoint no longer needs either; the `EVENTS_TOPIC_ARN` block
  * below is that block's replacement, not an addition beside it. Release #5
  * T7 finished the cleanup: `ConnectionPoster` and `announceMessage` moved to
- * `services/realtime`, so `ChatDeps` no longer even declares them.
+ * `services/realtime`, so `ChatDeps` no longer declared them — until release
+ * #7, T5 below, for presence rather than delivery.
  */
+
+/**
+ * Release #7, T5 — presence by pull (D-10, FR-3.4). The same `ott-connections`
+ * table `chat-ws`'s own copy of this adapter registers into
+ * (`entrypoints/ws/lambda.ts`), read here for `GET /users/:userId/presence`.
+ * Unconditional, not env-gated like `events` below: `CONNECTIONS_TABLE` has a
+ * working default (`ott-connections`) the same way `entrypoints/ws/lambda.ts`
+ * relies on, so there is no "environment without it" state to guard against.
+ */
+const dynamo = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 
 /**
  * Publishing is **optional at this seam, on purpose**.
@@ -124,6 +138,9 @@ export const handler = createHandler({
   // above this needs no env-var gate: it is always wired.
   reactions: createReactionRepository(db),
   readState: createReadStateRepository(db),
+  // T5, presence by pull (D-10): reads `lastHeartbeat` off the same
+  // `connections` table chat-ws writes. Not a poster — nothing here sends.
+  connections: createConnectionRepository(dynamo),
   clock: systemClock,
   verifyAccessToken,
   ...events,

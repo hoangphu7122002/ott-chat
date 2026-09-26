@@ -33,8 +33,12 @@ import {
 /**
  * Every route starts the same way: verify the caller, or answer 401. DRY-ing
  * this out is what keeps each handler below to "translate, call, respond".
+ *
+ * Exported (release #7, T5) so `handlers/presence.ts` — a separate file, the
+ * same way `handlers/reactions.ts` and `handlers/read-state.ts` already are —
+ * can reuse it rather than duplicating auth parsing. No behaviour change.
  */
-async function withCaller(
+export async function withCaller(
   deps: ChatDeps,
   request: HttpRequest,
   run: (caller: VerifiedCaller) => Promise<HttpResponse>,
@@ -44,11 +48,11 @@ async function withCaller(
   return run(caller.value);
 }
 
-function respondFrom<T>(result: Result<T, AppError>, onOk: (value: T) => HttpResponse): HttpResponse {
+export function respondFrom<T>(result: Result<T, AppError>, onOk: (value: T) => HttpResponse): HttpResponse {
   return result.ok ? onOk(result.value) : errorResponse(result.error);
 }
 
-function requireParam(request: HttpRequest, name: string): Result<string, AppError> {
+export function requireParam(request: HttpRequest, name: string): Result<string, AppError> {
   const value = request.params[name];
   return value === undefined || value.length === 0
     ? err(appError(ErrorCode.Invalid, `missing ${name}`))

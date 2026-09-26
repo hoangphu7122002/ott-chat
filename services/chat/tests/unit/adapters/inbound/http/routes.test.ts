@@ -21,6 +21,10 @@ describe('chatApp', () => {
         'post /conversations/:id/owner',
         'patch /conversations/:id/messages/:messageId',
 
+        // Release #7, T5 — presence by pull (FR-3.4, D-10). Owns its own
+        // implementation, unlike the 501 stubs below.
+        'get /users/:userId/presence',
+
         // Declared by the release #6/#7 seam and answering 501 until those
         // releases land. Listed here on purpose: this test exists so that a
         // route cannot appear without someone writing it down twice.
