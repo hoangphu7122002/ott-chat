@@ -128,6 +128,23 @@ The last one is worth remembering: a decision generalised from the local
 environment — "HS256, never JWKS" — was true locally and false in the cloud, and
 only deploying produced the evidence.
 
+## Packaging, and the question it will raise at release #6
+
+Functions here are **zips**, not container images: esbuild bundles each
+entrypoint to a single `index.mjs` of 59–127 KB and `node_modules` is never
+shipped. Cold start is ~450 ms, measured.
+
+A container image would make a later move to ECS shorter — the same image runs on
+both — and is **still not worth doing pre-emptively**: it costs 1–3 seconds of
+cold start on every function, every day, in a chat application, for an option
+that may never be exercised.
+
+**Release #6 decides this on its merits**, because FR-5.8 wants a video poster
+frame, which wants ffmpeg, which does not fit a zip. A Lambda layer, a container
+image for that one function (`PackageType` is per-function — they mix), or not
+extracting the frame server-side. See
+[`docs/plan/compute-migration.md`](../../../docs/plan/compute-migration.md).
+
 ## First deploy of a new environment
 
 1. `terraform/bootstrap` — once, by hand (two-step; see its README)

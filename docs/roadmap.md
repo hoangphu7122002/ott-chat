@@ -43,6 +43,18 @@ both graded requirements and both need the server to read message bodies, so thi
 project chooses against E2EE. Building those components *is* that choice, whether
 or not anyone writes it down. This writes it down.
 
+## 1c. Compute, later
+
+How the microservice structure survives a move off Lambda, what each option costs,
+and why the answer today is "do not move":
+[`plan/compute-migration.md`](plan/compute-migration.md).
+
+The short version: the service boundaries do not depend on compute — rule 6 and
+`tools/dev-server` are what keep that true rather than hoped for — so the move is
+an entrypoint change everywhere except the WebSocket, where a container holds the
+socket in its own memory and needs cross-instance routing that API Gateway does
+for free today.
+
 ## 2. Open questions — ask the lecturer
 
 | # | Question | Why it matters | Answer |
