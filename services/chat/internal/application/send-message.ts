@@ -1,12 +1,17 @@
-import { err, forbidden, notFound, uuidv7, type AppError, type Clock, type Result } from '@ott/kernel';
+import { err, forbidden, invalid, notFound, uuidv7, type AppError, type Clock, type Result } from '@ott/kernel';
 import { isDeleted } from '@chat/domain/conversation.js';
 import { isDeleted as isMembershipDeleted } from '@chat/domain/membership.js';
+import { validateAttachment, type Attachment } from '@chat/domain/media.js';
 import { createMessageKind } from '@chat/domain/message-kind.js';
+import type { MessageKind } from '@chat/domain/message-kind.js';
 import type { Message } from '@chat/domain/message.js';
 import type { ChatEvent } from '@chat/contract/events/chat-event.js';
+import { MEDIA_LIMITS } from '@chat/contract/api/media.js';
+import type { MediaDto } from '@chat/contract/api/message.js';
 import type {
   ConversationRepository,
   EventPublisher,
+  MediaUrlSigner,
   MembershipRepository,
   MessageRepository,
 } from './ports.js';
@@ -17,6 +22,32 @@ export interface SendMessageInput {
   readonly kind: string;
   readonly body: string;
   readonly clientMsgId: string;
+  /** Required when `kind` is not `text` — see `ports.media.verify` below (FR-5.9, D-53). */
+  readonly media?: MediaDto;
+}
+
+/**
+ * `MessageRepository.send` (`application/ports.ts`) is frozen for this
+ * ticket and does not grow an `attachment` parameter. This widens the type
+ * used *at this call site only*, with a trailing **optional** parameter —
+ * assignable both ways with the frozen 6-parameter signature (a caller happy
+ * with 6 args can still call something that accepts a 7th; a value that only
+ * has 6 can still be handed to something that might supply a 7th, since a
+ * JS function silently ignores an argument it never declared) — so nothing
+ * outside this file, and nothing in `ports.ts`, needs to change for the
+ * store (`adapters/outbound/store/message-repository.ts`, in this ticket's
+ * scope) to actually receive the attachment it writes.
+ */
+interface MessageRepositoryWithMedia extends MessageRepository {
+  send(
+    conversationId: string,
+    senderId: string,
+    kind: MessageKind,
+    body: string,
+    clientMsgId: string,
+    now: Date,
+    attachment?: Attachment | null,
+  ): Promise<Result<Message, AppError>>;
 }
 
 /** Never re-derived by a consumer (contract/events/message-sent.ts): only `text` has a body worth previewing. */
@@ -64,7 +95,14 @@ export const sendMessage = async (
   ports: {
     conversations: ConversationRepository;
     memberships: MembershipRepository;
-    messages: MessageRepository;
+    messages: MessageRepositoryWithMedia;
+    /**
+     * Release #6. Optional exactly like `events`: absent everywhere until the
+     * media service exists (`adapters/inbound/http/types.ts`'s `ChatDeps`), so
+     * an environment without media configured keeps serving `text` messages
+     * unchanged rather than failing at module load.
+     */
+    media?: MediaUrlSigner | undefined;
     events?: EventPublisher | undefined;
     clock: Clock;
   },
@@ -83,6 +121,53 @@ export const sendMessage = async (
   const kind = createMessageKind(input.kind);
   if (!kind.ok) return kind;
 
+  // FR-5.2 … FR-5.4, FR-5.9, D-53. `text` never reaches this block —
+  // `validateAttachment` refuses a `media` on a `text` send below regardless,
+  // but there is no signer to call and nothing to verify for one.
+  let attachment: Attachment | null = null;
+  if (kind.value.value !== 'text') {
+    const limit = MEDIA_LIMITS[kind.value.value];
+    const claimed = input.media;
+
+    // 1. The domain rule, against what the request *claims* — cheap, and
+    // catches a shape that is wrong regardless of what S3 says (no `media`
+    // at all, a body sent alongside one, a content type outside the kind's
+    // allow-list) before spending a call on `verify`.
+    const claimedOk = validateAttachment(kind.value, input.body, claimed, limit);
+    if (!claimedOk.ok) return claimedOk;
+    if (claimed === undefined) {
+      // Unreachable: `validateAttachment` already refused a non-text kind
+      // with no `media` above. Narrows `claimed` for TypeScript without a
+      // cast — the point of this call is to trust `verify`'s answer, and a
+      // cast here would be trusting the request in its place.
+      return err(invalid(`a ${kind.value.value} message requires an attachment`));
+    }
+
+    if (ports.media === undefined) {
+      return err(invalid('media is not configured; this deployment cannot verify an attachment'));
+    }
+
+    // 2. `verify` — FR-5.9, D-53. Confirms the object exists and that its key
+    // is the caller's own, and returns what S3 actually has.
+    const verified = await ports.media.verify(input.senderId, claimed.key);
+    if (!verified.ok) return verified;
+
+    // The authoritative check: a client that uploaded within the presign's
+    // limits and then claims a different kind is refused here, against the
+    // *verified* content type and size — never the request's.
+    const verifiedOk = validateAttachment(kind.value, input.body, verified.value, limit);
+    if (!verifiedOk.ok) return verifiedOk;
+
+    attachment = {
+      key: claimed.key,
+      contentType: verified.value.contentType,
+      sizeBytes: verified.value.sizeBytes,
+      ...(claimed.filename === undefined ? {} : { filename: claimed.filename }),
+      ...(claimed.durationMs === undefined ? {} : { durationMs: claimed.durationMs }),
+      ...(claimed.posterKey === undefined ? {} : { posterKey: claimed.posterKey }),
+    };
+  }
+
   const sent = await ports.messages.send(
     input.conversationId,
     input.senderId,
@@ -90,6 +175,7 @@ export const sendMessage = async (
     input.body,
     input.clientMsgId,
     ports.clock.now(),
+    attachment,
   );
   if (!sent.ok) return sent;
 

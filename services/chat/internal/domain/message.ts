@@ -1,3 +1,4 @@
+import type { Attachment } from './media.js';
 import type { MessageKind } from './message-kind.js';
 
 /**
@@ -19,6 +20,18 @@ export interface Message {
   readonly seq: number;
   readonly createdAt: Date;
   readonly deletedAt: Date | null;
+
+  /**
+   * Release #6 (FR-5.2 … FR-5.4). Optional, unlike `retractedAt` et al. below
+   * (those are required everywhere a `Message` is built; this is not, so the
+   * many call sites that build a `text`-only `Message` — every one that
+   * predates this release — do not all need a mechanical `attachment: null`
+   * added to keep compiling). Absent or `null` for a `text` message; present
+   * for `image`/`video`/`document`, where `body` is empty instead
+   * (`domain/media.ts`'s `validateAttachment` is what enforces that pairing
+   * before a `Message` is ever built).
+   */
+  readonly attachment?: Attachment | null;
 
   /**
    * FR-5.6 and FR-7.2 — set when the message has been retracted, by its sender
