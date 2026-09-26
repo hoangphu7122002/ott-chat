@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import { getRouteApi } from '@tanstack/react-router';
 import type { MessageKindDto, SendMessageRequest } from '@chat/contract/api/message';
@@ -69,6 +69,25 @@ export function Composer({ onSend }: ComposerProps) {
   // the message itself always goes through onSend, i.e. through that instance.
   const chatService = useChatService();
 
+  // TanStack Router does not remount ConversationPage/Composer across a
+  // `$conversationId` change — the same instance re-renders with new params.
+  // An attach started in conversation A is otherwise still "in flight" (the
+  // XHR keeps running) after the user switches to B, and its `.then` would
+  // land on whichever `attachment` state slot happens to be current. `attemptId`
+  // is bumped on every new attach *and* on every conversation switch, and every
+  // state update below checks it first — so a stale attempt from a different
+  // conversation (or a superseded attach in this same one) can never clobber
+  // what the user is currently looking at. It still finishes and calls `onSend`
+  // (captured at the time the attach started, so it correctly posts into the
+  // conversation the file was attached from) — only the *UI feedback* for it is
+  // dropped once it is no longer current.
+  const attemptId = useRef(0);
+
+  useEffect(() => {
+    attemptId.current += 1;
+    setAttachment({ status: 'idle' });
+  }, [conversationId]);
+
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const trimmed = body.trim();
@@ -85,17 +104,24 @@ export function Composer({ onSend }: ComposerProps) {
     event.target.value = '';
     if (!file) return;
 
+    const thisAttempt = ++attemptId.current;
     setAttachment({ status: 'uploading', fileName: file.name, progress: null });
 
     void attachMedia(chatService, conversationId, file, (progress) => {
+      if (attemptId.current !== thisAttempt) return;
       setAttachment({ status: 'uploading', fileName: file.name, progress });
     }).then((result) => {
       if (!result.ok) {
-        setAttachment({ status: 'error', fileName: file.name, message: describeAttachError(result.error) });
+        if (attemptId.current === thisAttempt) {
+          setAttachment({ status: 'error', fileName: file.name, message: describeAttachError(result.error) });
+        }
         return;
       }
 
-      setAttachment({ status: 'idle' });
+      if (attemptId.current === thisAttempt) setAttachment({ status: 'idle' });
+      // onSend/conversationId here are still the ones from this render — a
+      // media message correctly posts into the conversation it was attached
+      // from, even if the user has since navigated elsewhere.
       const kind: MessageKindDto = result.kind;
       onSend({ kind, body: '', clientMsgId: crypto.randomUUID(), media: result.media });
     });
