@@ -805,3 +805,98 @@ Not a service mesh, not mTLS, not per-service identities. One secret, one
 route, one caller. If a second service-to-service call appears, this decision
 should be revisited rather than copied — two callers sharing one secret means
 revoking either one revokes both.
+
+---
+
+## 16. D-116 — moderation in two tiers: refuse cheaply, retract expensively
+
+*(2026-09-26 — asked as "if A sends to B, B sees it, then it vanishes — is that right?")*
+
+### The question that produced this
+
+Post-hoc moderation has a window. A sends, `chat` stores and answers 201,
+publishes `MessageSent`, and two consumers pick it up **in parallel**:
+`realtime` posts to B's socket, `moderation` scans and retracts. Measured on
+dev: retraction ~3.5s, delivery ~4.0s. Half a second apart, from two
+independent cold starts — so **whether B sees the message at all was a race**,
+and it resolved differently on different runs.
+
+That is indefensible in either direction. If the purpose of FR-7.2 is that a
+recipient does not see a violating message, "usually, depending on which Lambda
+warms first" is not a property.
+
+### Why not just move the check before the send
+
+Considered, and rejected as the *whole* answer. `chat` calling moderation
+before storing would mean:
+
+- every message waits for moderation, which is FR-4.4 (sender latency
+  independent of everything) back at risk
+- moderation being down means **chat** is down. That is not hypothetical here:
+  moderation was dead for an entire release (#32) and no one sending a message
+  noticed, which is exactly the resilience the asynchronous design bought
+- `chat` would know a thing called "moderation" exists, undoing what release #5
+  was for
+
+### The decision — two tiers
+
+**Tier 1, synchronous, inside `chat`.** `services/moderation/contract/policy.ts`
+publishes the cheap exact terms and a pure matching function. `sendMessage`
+runs it **before the write**, behind a `ContentPolicy` port. A message caught
+here is never stored, never published, never delivered — the window does not
+exist, rather than being shortened.
+
+**Tier 2, asynchronous, unchanged.** The consumer keeps its own additional
+terms and keeps retracting after the fact. It is the net, and it stays the net
+for: messages sent before the policy was deployed, environments with no policy
+configured, DLQ replays, and anything a synchronous check is too cheap to
+detect. When expensive checks arrive — image scanning, context, an ML call —
+they go here, because here is where slowness is free.
+
+### What keeps this from undoing release #5
+
+Four things, and they are the reason this is a decision rather than a
+shortcut:
+
+1. **A port, not an import.** `sendMessage` depends on `ContentPolicy`. It does
+   not know who supplies one. Only `entrypoints/http/lambda.ts` names
+   moderation, and an entrypoint naming a collaborator is what an entrypoint is
+   for.
+2. **`contract/`, never `internal/`.** Rule 4 allows a service to read
+   another's published contract and nothing else, and dependency-cruiser
+   enforces it. Tier 1 is published deliberately; the rest of moderation stays
+   private.
+3. **Synchronous and total — no `Promise`, no `Result`.** The port's type
+   forbids an implementation that could be slow or could fail. That is what
+   makes it safe on the write path of every message ever sent. An
+   implementation needing I/O does not belong here; it belongs on the bus.
+4. **Optional at every seam.** Absent means no synchronous check, which is
+   `make dev`'s behaviour and every environment's behaviour before this
+   existed. Absent degrades the *window*, never the outcome.
+
+### The lists are disjoint, and a test says so
+
+Tier 1 holds `idiot`, `scam`, `stupid`; tier 2 adds `fraud`, `rubbish`. Not an
+accident of drift — `banned-terms.test.ts` asserts each tier does **not** match
+the other's terms, and `smoke-moderation.sh` sends one of each against the
+deployed stack, expecting 403 for the first and a retraction for the second.
+
+Copy a term into both and tier 2 stops being a net for it, silently. The test
+is what makes that loud.
+
+Rule 1 forced one detail worth keeping: `domain/` may not import even its own
+service's `contract/`, so the two tiers are joined in
+`application/moderate-message.ts`. That is right rather than a workaround —
+*which* tiers a consumer checks is a policy decision about its behaviour, not
+something a word list gets to know.
+
+### What is still open
+
+A message caught by **tier 2** still reaches open sockets before it is
+retracted, and no socket frame tells a connected client about the retraction —
+B sees it until the next history read. The client now renders "Message
+retracted" instead of an empty bubble (FR-5.6 asks for a marker), but the
+live update needs a new `SocketFrame`, which belongs to whoever owns
+`contract/api/socket.ts` next. Tier 1 is what makes that gap tolerable: the
+terms most likely to matter never get that far.
+

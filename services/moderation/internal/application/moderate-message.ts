@@ -1,5 +1,19 @@
 import { ErrorCode, ok, type AppError, type Result } from '@ott/kernel';
-import { findBannedTerm } from '@moderation/domain/banned-terms.js';
+import { findTier1Term } from '@moderation/contract/policy.js';
+import { findTier2Term } from '@moderation/domain/banned-terms.js';
+
+/**
+ * Both tiers, joined here rather than in `domain/` — rule 1 forbids the domain
+ * importing even this service's own `contract/`, and it is right to: which
+ * tiers this consumer checks is a policy decision about how it behaves, not
+ * something the word list gets to know.
+ *
+ * Tier 1 is checked first because `chat` already ran it inline (D-116), so a
+ * message reaching here containing a tier-1 term is *information*: it was sent
+ * before the policy was deployed, by an environment with no policy configured,
+ * or replayed from a DLQ. The net still has to catch it.
+ */
+const findBannedTerm = (text: string): string | null => findTier1Term(text) ?? findTier2Term(text);
 import type { ProcessedEventsRepository, RetractionClient } from './ports.js';
 
 /** This consumer's own key into the shared `(eventId, handler)` table (D-56). */

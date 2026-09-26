@@ -188,6 +188,76 @@ describe('sendMessage — publishing (R5 T1: fan-out leaves the send path, FR-4.
   });
 });
 
+describe('sendMessage — the synchronous content policy (D-116, tier 1)', () => {
+  const rejecting = { check: (text: string) => (text.includes('idiot') ? 'idiot' : null) };
+
+  const sendBanned = (
+    ports: ReturnType<typeof buildPorts> & {
+      policy?: { check(t: string): string | null };
+      events?: EventPublisher;
+    },
+    senderId = 'member-1',
+  ) =>
+    sendMessage(ports, {
+      conversationId: 'convo-1',
+      senderId,
+      kind: 'text',
+      body: 'you are an idiot',
+      clientMsgId: 'client-policy-1',
+    });
+
+  it('refuses a message the policy rejects', async () => {
+    const result = await sendBanned({ ...buildPorts(), policy: rejecting });
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error.code).toBe('FORBIDDEN');
+    // The term is quoted back. A rejection that does not say which rule fired
+    // is one the sender cannot act on, and FR-7.2's "told why" applies just as
+    // much when the answer arrives immediately.
+    expect(result.error.message).toContain('idiot');
+  });
+
+  it('stores nothing when the policy rejects', async () => {
+    const ports = { ...buildPorts(), policy: rejecting };
+
+    await sendBanned(ports);
+    const history = await ports.messages.historyBefore('convo-1', null, 0, 10);
+
+    expect(history.ok && history.value).toHaveLength(0);
+  });
+
+  it('publishes nothing when the policy rejects — the whole point of checking first', async () => {
+    // If an event went out, a consumer would fan it out to open sockets, and
+    // the window this tier exists to close would be open again.
+    const events = new RecordingEventPublisher();
+
+    await sendBanned({ ...buildPorts(), events, policy: rejecting });
+
+    expect(events.published).toHaveLength(0);
+  });
+
+  it('sends normally when no policy is configured at all', async () => {
+    // Absent means no synchronous check — `make dev`, and every environment
+    // before this existed. It must degrade the *window*, never the outcome:
+    // the asynchronous tier still catches this one.
+    const result = await sendBanned(buildPorts());
+
+    expect(result.ok).toBe(true);
+  });
+
+  it('checks membership before content — a stranger is told they are a stranger', async () => {
+    // Otherwise someone outside the conversation learns which of their words
+    // the policy objects to, which is a content oracle they should not have,
+    // and the wrong answer to their actual problem.
+    const result = await sendBanned({ ...buildPorts(), policy: rejecting }, 'not-a-member');
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error.message).toContain('not a member');
+  });
+});
+
 describe('sendMessage — media (release #6, FR-5.2…FR-5.4, FR-5.9, D-53)', () => {
   const sendImage = (
     ports: ReturnType<typeof buildPorts> & { media?: FakeMediaUrlSigner },
