@@ -5,6 +5,7 @@ import { readServiceTokenConfig } from '@ott/platform/http';
 import { findTier1Term } from '@moderation/contract/policy.js';
 import { db } from '@ott/platform/postgres';
 import { createEventPublisher } from '@chat/adapters/outbound/events/event-publisher.js';
+import { createMediaSignerFromEnv } from '@chat/adapters/outbound/media/media-signer.js';
 import { createConversationRepository } from '@chat/adapters/outbound/store/conversation-repository.js';
 import { createMembershipRepository } from '@chat/adapters/outbound/store/membership-repository.js';
 import { createMessageRepository } from '@chat/adapters/outbound/store/message-repository.js';
@@ -61,6 +62,41 @@ const events =
 const serviceTokenConfig = readServiceTokenConfig(process.env);
 const serviceToken = serviceTokenConfig === undefined ? {} : { serviceToken: serviceTokenConfig };
 
+// ─── release #6: media (FR-5.2 … FR-5.4, D-50, D-53, NFR-8) ────────────────
+//
+// Same shape as `EVENTS_TOPIC_ARN` above: all four variables are set only
+// where T4's Terraform has applied. Absent means `media` is simply not on
+// `ChatDeps`, and the two routes answer exactly as they do today (a 501
+// naming the release) — which is what lets this merge before T4 runs.
+//
+// `MEDIA_CF_PRIVATE_KEY_B64` is base64, never a raw PEM. An asymmetric
+// private key's `-----BEGIN…-----` form depends on its newlines, and an
+// environment variable is the least reliable carrier for exactly those
+// bytes: a shell, a `.env` file and SSM's own `put-parameter` each collapse
+// or escape them differently, and more than one of those turns a valid key
+// into one OpenSSL calls unsupported (`ERR_OSSL_UNSUPPORTED`) with nothing
+// in the message pointing at "count the newlines". Base64 has none of that —
+// it is one line, and it decodes back to the exact bytes that were encoded,
+// on every carrier above without exception.
+const mediaBucket = process.env['MEDIA_BUCKET'];
+const mediaCdnDomain = process.env['MEDIA_CDN_DOMAIN'];
+const mediaKeyPairId = process.env['MEDIA_CF_KEY_PAIR_ID'];
+const mediaPrivateKeyB64 = process.env['MEDIA_CF_PRIVATE_KEY_B64'];
+
+const media =
+  mediaBucket === undefined ||
+  mediaCdnDomain === undefined ||
+  mediaKeyPairId === undefined ||
+  mediaPrivateKeyB64 === undefined
+    ? {}
+    : {
+        media: createMediaSignerFromEnv({
+          bucket: mediaBucket,
+          cdnDomain: mediaCdnDomain,
+          keyPairId: mediaKeyPairId,
+          privateKey: Buffer.from(mediaPrivateKeyB64, 'base64').toString('utf8'),
+        }),
+      };
 /**
  * D-116 tier 1 — the synchronous content check, run before a message is
  * stored so a rejected one is never delivered at all.
@@ -90,5 +126,6 @@ export const handler = createHandler({
   verifyAccessToken,
   ...events,
   ...serviceToken,
+  ...media,
   policy,
 });

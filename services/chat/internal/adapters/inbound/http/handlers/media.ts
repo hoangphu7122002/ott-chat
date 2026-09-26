@@ -1,30 +1,148 @@
-import type { HttpResponse } from '@ott/platform/http';
-import { notImplemented } from './not-implemented.js';
+import { z } from 'zod';
+import { appError, err, ErrorCode, forbidden, invalid, type AppError, type Result } from '@ott/kernel';
+import {
+  authenticate,
+  errorResponse,
+  okResponse,
+  type HttpRequest,
+  type HttpResponse,
+} from '@ott/platform/http';
+import { isDeleted } from '@chat/domain/membership.js';
+import {
+  MEDIA_LIMITS,
+  MEDIA_URL_TTL_SECONDS,
+  mediaKindForContentType,
+  type MediaUploadUrlResponse,
+  type MediaViewUrlResponse,
+} from '@chat/contract/api/media.js';
+import type { ChatDeps } from '@chat/adapters/inbound/http/types.js';
 
 /**
- * Media upload and viewing URLs — **release #6 owns this file**.
- *
- * The routes are declared in `../routes.ts` already, so the contract is visible
- * and a client can be built against it before the server answers.
- *
- * What these will do (see `docs/plan/release-6-media.md`):
- *
- * - `POST /conversations/:id/media/upload-url` — a presigned POST, valid 5
- *   minutes (NFR-8), with a `content-length-range`, an allowed `Content-Type`,
- *   and a key under `uploads/<callerId>/` so D-53's prefix check can hold
- * - `GET /conversations/:id/media/:key/view-url` — a **CloudFront-signed** URL
- *   valid 1–2 hours (D-50). Not an S3 presigned GET: a browser plays video with
- *   range requests across the whole session, and a 5-minute URL 403s at minute
- *   six
- *
- * Neither ever streams bytes through this function. A 25 MB video through a
- * Lambda is minutes of billed time and a timeout waiting to happen, to move
- * bytes the browser could send to S3 itself.
+ * Media upload and viewing URLs (release #6, FR-5.2 … FR-5.4, D-50, D-53,
+ * NFR-8). Bytes never pass through either handler: both hand back a URL the
+ * browser talks to directly, one to S3 for an upload, one through CloudFront
+ * for viewing (`adapters/outbound/media/media-signer.ts` is where either
+ * actually gets signed — this file only translates, authorises and calls
+ * out).
  */
-export async function postMediaUploadUrl(): Promise<HttpResponse> {
-  return notImplemented('release #6', 'media upload URL');
+
+/**
+ * `deps.media` is absent wherever T4's Terraform has not applied yet (see
+ * `entrypoints/http/lambda.ts`'s gated block) — an environment mid-rollout,
+ * not a bug. Answered as `404`, never `notImplemented`'s `500`: that helper
+ * is for a route nobody has built at all (still true of `reactions.ts` and
+ * `read-state.ts`), and both of these routes are built now — `routes.ts`
+ * already asserts they exist. What is missing here is the capability behind
+ * them in *this* deployment, which is exactly what `NOT_FOUND` says.
+ */
+const mediaUnavailable = (): HttpResponse =>
+  errorResponse(appError(ErrorCode.NotFound, 'media is not available in this environment'));
+
+/** Shape only — content type and size, and nothing else the browser could not have supplied honestly before a signed answer exists. */
+const uploadUrlBodySchema = z.object({
+  contentType: z.string().min(1),
+  sizeBytes: z.number().int().positive(),
+});
+
+/**
+ * Both routes are `/conversations/:id/…` and both must refuse before signing
+ * anything: AGENTS rule 12 says authorisation reads chat's own tables, which
+ * `deps.memberships` already does, so a viewing (or upload) URL is never
+ * handed to someone who is not — or is no longer — a member.
+ *
+ * Not `handlers.ts`'s `withCaller`: that helper is module-private there, the
+ * same reason `retraction.ts` inlines its own caller check rather than
+ * reaching across a file boundary neither release shares work through.
+ */
+async function requireMember(
+  deps: ChatDeps,
+  request: HttpRequest,
+): Promise<Result<{ readonly callerId: string; readonly conversationId: string }, AppError>> {
+  const caller = await authenticate(request, deps.verifyAccessToken);
+  if (!caller.ok) return caller;
+
+  const conversationId = request.params['id'];
+  if (conversationId === undefined || conversationId.length === 0) {
+    return err(invalid('missing id'));
+  }
+
+  const membership = await deps.memberships.find(conversationId, caller.value.userId);
+  if (!membership.ok) return membership;
+  if (membership.value === null || isDeleted(membership.value)) {
+    return err(forbidden('not a member of this conversation'));
+  }
+
+  return { ok: true, value: { callerId: caller.value.userId, conversationId } };
 }
 
-export async function getMediaViewUrl(): Promise<HttpResponse> {
-  return notImplemented('release #6', 'media view URL');
+/**
+ * `POST /conversations/:id/media/upload-url` — a presigned POST, valid 5
+ * minutes (NFR-8). The request says only what the browser is about to send;
+ * everything else — the key, the expiry, the exact conditions — is the
+ * server's to decide. `sizeBytes` is checked against the **kind's** limit
+ * here so an oversized upload is refused before a client ever gets a signed
+ * answer, but the presign's own `content-length-range` (built in the
+ * adapter) is the enforcement that actually matters: it is what S3 checks
+ * against the bytes that show up, not what the request claimed in advance.
+ */
+export async function postMediaUploadUrl(deps: ChatDeps, request: HttpRequest): Promise<HttpResponse> {
+  const member = await requireMember(deps, request);
+  if (!member.ok) return errorResponse(member.error);
+
+  if (deps.media === undefined) return mediaUnavailable();
+
+  const parsed = uploadUrlBodySchema.safeParse(request.body);
+  if (!parsed.success) return errorResponse(invalid('the request did not match the expected shape'));
+
+  const kind = mediaKindForContentType(parsed.data.contentType);
+  if (kind === undefined) {
+    return errorResponse(invalid(`unsupported content type: ${parsed.data.contentType}`));
+  }
+
+  const limit = MEDIA_LIMITS[kind];
+  if (parsed.data.sizeBytes > limit.maxSizeBytes) {
+    return errorResponse(invalid(`${parsed.data.sizeBytes} bytes exceeds the ${kind} limit`));
+  }
+
+  const result = await deps.media.uploadUrl(
+    member.value.callerId,
+    parsed.data.contentType,
+    limit.maxSizeBytes,
+  );
+  if (!result.ok) return errorResponse(result.error);
+
+  const body: MediaUploadUrlResponse = result.value;
+  return okResponse(body, 201);
+}
+
+/**
+ * `GET /conversations/:id/media/:key/view-url` — a CloudFront-signed URL,
+ * valid 1–2 hours (D-50). `expiresAt` is computed here, from the same
+ * `MEDIA_URL_TTL_SECONDS.view` the adapter behind `deps.media` signs with, so
+ * the two agree by construction rather than by the handler copying a number
+ * the adapter also knows.
+ *
+ * No `verify` call here: that method exists for T1's `sendMessage`, which
+ * must confirm an attachment belongs to whoever is about to reference it. A
+ * *viewing* URL is for whoever is already in the conversation — any member
+ * may watch a video anyone else in the same conversation sent — so
+ * membership is the whole check.
+ */
+export async function getMediaViewUrl(deps: ChatDeps, request: HttpRequest): Promise<HttpResponse> {
+  const member = await requireMember(deps, request);
+  if (!member.ok) return errorResponse(member.error);
+
+  if (deps.media === undefined) return mediaUnavailable();
+
+  const key = request.params['key'];
+  if (key === undefined || key.length === 0) return errorResponse(invalid('missing key'));
+
+  const result = await deps.media.viewUrl(key);
+  if (!result.ok) return errorResponse(result.error);
+
+  const body: MediaViewUrlResponse = {
+    url: result.value,
+    expiresAt: new Date(deps.clock.now().getTime() + MEDIA_URL_TTL_SECONDS.view * 1000).toISOString(),
+  };
+  return okResponse(body);
 }

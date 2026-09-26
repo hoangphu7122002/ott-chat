@@ -41,6 +41,13 @@ put supabase-anon-key   "${prefix}_SUPABASE_ANON_KEY"
 put supabase-url        "${prefix}_SUPABASE_URL"
 put supabase-jwt-secret "${prefix}_SUPABASE_JWT_SECRET"
 
+# Release #6 — media (D-53, D-50). The CloudFront private key is the first
+# *asymmetric* secret this system carries: it is base64 in `.env` (never a raw
+# PEM — see the comment beside where `entrypoints/http/lambda.ts` decodes it
+# for why), so it is written to SSM exactly as it already is, no re-encoding
+# here to get subtly out of step with what the Lambda expects to decode.
+put media-cf-private-key "${prefix}_MEDIA_CF_PRIVATE_KEY_B64"
+
 if [ "$missing" -gt 0 ]; then
   echo
   echo "$missing parameter(s) not written. Add them to .env and re-run." >&2
