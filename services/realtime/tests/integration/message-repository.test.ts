@@ -53,4 +53,21 @@ describe('the message read: findById', () => {
       sizeBytes: 12345,
     });
   });
+
+  it('omits media for a retracted message — still found, but the attachment does not leak', async () => {
+    const { id } = await addMessage({
+      kind: 'image',
+      body: '',
+      mediaKey: 'uploads/user-1/retracted.jpg',
+      mediaMeta: { contentType: 'image/jpeg', sizeBytes: 999 },
+      retracted: true,
+    });
+
+    const result = await repository.findById(id);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value).not.toBeNull();
+    expect(result.value?.media).toBeUndefined();
+  });
 });
