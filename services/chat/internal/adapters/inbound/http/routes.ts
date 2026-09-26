@@ -1,3 +1,6 @@
+import { getMediaViewUrl, postMediaUploadUrl } from './handlers/media.js';
+import { deleteReaction, putReaction } from './handlers/reactions.js';
+import { putReadPosition } from './handlers/read-state.js';
 import { assertRoutesAreUnambiguous, type HttpApp, type Route } from '@ott/platform/http';
 import {
   deleteMember,
@@ -20,6 +23,26 @@ const routes: readonly Route<ChatDeps>[] = [
   { method: 'post', path: '/conversations/:id/members', handler: postMembers },
   { method: 'delete', path: '/conversations/:id/members/:userId', handler: deleteMember },
   { method: 'post', path: '/conversations/:id/owner', handler: postOwner },
+
+  // ─── declared by the seam ticket, implemented by later releases ───────────
+  //
+  // Here so that neither release has to edit this file, and so the route table
+  // is checked for ambiguity once, with every path in it. Each handler answers
+  // 501 and names its release until that release lands.
+  //
+  // Note the ordering these rely on: `matchRoute` tries static segments before
+  // dynamic ones, so `/conversations/:id/read` cannot be shadowed by
+  // `/conversations/:id/members/:userId` however they are declared. That is
+  // asserted, not assumed — `assertRoutesAreUnambiguous` runs below.
+
+  // release #6 — media (FR-5.2 … FR-5.4, NFR-8)
+  { method: 'post', path: '/conversations/:id/media/upload-url', handler: postMediaUploadUrl },
+  { method: 'get', path: '/conversations/:id/media/:key/view-url', handler: getMediaViewUrl },
+
+  // release #7 — reactions (FR-5.5) and read position (FR-3.7, FR-9.2)
+  { method: 'put', path: '/conversations/:id/messages/:messageId/reactions', handler: putReaction },
+  { method: 'delete', path: '/conversations/:id/messages/:messageId/reactions', handler: deleteReaction },
+  { method: 'put', path: '/conversations/:id/read', handler: putReadPosition },
 ];
 
 // Checked once, at load: `/conversations/:id/members/:userId` and

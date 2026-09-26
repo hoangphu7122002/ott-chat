@@ -6,7 +6,7 @@ describe('chatApp', () => {
     expect(chatApp.basePath).toBe('/api/v1');
   });
 
-  it('covers exactly the eight documented routes', () => {
+  it('covers exactly the documented routes, shipped and declared', () => {
     const signature = chatApp.routes.map((route) => `${route.method} ${route.path}`).sort();
     expect(signature).toEqual(
       [
@@ -18,6 +18,15 @@ describe('chatApp', () => {
         'post /conversations/:id/members',
         'delete /conversations/:id/members/:userId',
         'post /conversations/:id/owner',
+
+        // Declared by the release #6/#7 seam and answering 501 until those
+        // releases land. Listed here on purpose: this test exists so that a
+        // route cannot appear without someone writing it down twice.
+        'post /conversations/:id/media/upload-url',
+        'get /conversations/:id/media/:key/view-url',
+        'put /conversations/:id/messages/:messageId/reactions',
+        'delete /conversations/:id/messages/:messageId/reactions',
+        'put /conversations/:id/read',
       ].sort(),
     );
   });

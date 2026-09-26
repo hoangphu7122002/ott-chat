@@ -1,28 +1,88 @@
-/** What crosses the wire — never the domain shape itself (rule: hand-written client types). */
+/**
+ * The wire shape of a message. **Defined once and imported** (D-68) — the web
+ * client reads this file, and so does the socket poster, so a change here fails
+ * to compile on every side at once rather than drifting until someone notices
+ * in a browser.
+ */
+
+/** Anything that is not `text` carries a `media` block and no `body` (FR-5.2 … FR-5.4). */
+export type MessageKindDto = 'text' | 'image' | 'video' | 'document';
+
+/**
+ * What a client needs to render an attachment without asking a second question.
+ *
+ * `key` is the S3 object key, never a URL: a viewing URL is CloudFront-signed
+ * and expires in 1–2 hours (NFR-8, D-50), so it cannot live in a message row
+ * that is read for months. The client exchanges the key for a URL when it
+ * actually renders.
+ */
+export interface MediaDto {
+  readonly key: string;
+  readonly contentType: string;
+  readonly sizeBytes: number;
+  /** Original filename, so a document downloads under the name it was sent with (FR-5.4). */
+  readonly filename?: string;
+  /** Milliseconds, video only. */
+  readonly durationMs?: number;
+  /** Key of the poster frame, generated client-side with `<canvas>` before upload (FR-5.8, D-52). */
+  readonly posterKey?: string;
+}
+
+/**
+ * Reactions on a message, aggregated (FR-5.5).
+ *
+ * The **code** is carried, never the character: an emoji is a rendering decision,
+ * and one frozen into the data cannot be counted by type (FR-6.5). The list of
+ * codes is open and lives in the domain — adding one is a deploy, not a
+ * migration (D-105).
+ *
+ * `mine` is what the UI needs to show the caller's own reaction as selected, and
+ * it is the one field that differs per reader — which is why it is here rather
+ * than derived client-side from a list of user ids the client has no business
+ * seeing.
+ */
+export interface ReactionSummaryDto {
+  readonly code: string;
+  readonly count: number;
+  readonly mine: boolean;
+}
+
 export interface MessageDto {
   readonly id: string;
   readonly conversationId: string;
   readonly senderId: string;
-  readonly kind: 'text' | 'image' | 'video' | 'document';
+  readonly kind: MessageKindDto;
+  /** Empty for a media message; the caption, if a caption is ever added. */
   readonly body: string;
   readonly clientMsgId: string;
   readonly seq: number;
   readonly createdAt: string;
+
+  /** Present exactly when `kind` is not `text` (release #6). */
+  readonly media?: MediaDto;
+
+  /**
+   * Omitted entirely when there are none, rather than sent as `[]` (release #7).
+   * A message with no reactions is the overwhelmingly common case, and a history
+   * page of fifty carries fifty empty arrays otherwise.
+   */
+  readonly reactions?: readonly ReactionSummaryDto[];
 }
 
-/**
- * `GET /api/v1/conversations/:id/messages?before=<seq>&limit=50` (FR-3.2).
- * `nextBeforeSeq` is the cursor for the next page — `null` once there is no
- * more history. Never an offset (NFR-2).
- */
 export interface MessagePageDto {
   readonly items: readonly MessageDto[];
   readonly nextBeforeSeq: number | null;
 }
 
-/** `POST /api/v1/conversations/:id/messages` — `clientMsgId` makes a retry idempotent (FR-3.8). */
 export interface SendMessageRequest {
-  readonly kind: 'text' | 'image' | 'video' | 'document';
+  readonly kind: MessageKindDto;
   readonly body: string;
   readonly clientMsgId: string;
+  /**
+   * Required when `kind` is not `text`. The server verifies the key with
+   * `HeadObject` and checks its prefix belongs to the caller before storing it
+   * (FR-5.9, D-53) — otherwise a client can reference a key that does not
+   * exist, or someone else's.
+   */
+  readonly media?: MediaDto;
 }
