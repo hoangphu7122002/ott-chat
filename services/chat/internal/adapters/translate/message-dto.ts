@@ -1,4 +1,4 @@
-import type { MediaDto, MessageDto } from '@chat/contract/api/message.js';
+import type { MediaDto, MessageDto, ReactionSummaryDto } from '@chat/contract/api/message.js';
 import type { Attachment } from '@chat/domain/media.js';
 import type { Message } from '@chat/domain/message.js';
 
@@ -30,8 +30,17 @@ const toMediaDto = (attachment: Attachment): MediaDto => ({
  * adapter owns. `adapters/translate/` is that place: it is under `adapters/`
  * because translation is an adapter concern, and under neither `inbound/` nor
  * `outbound/` because it belongs to both.
+ *
+ * T1b: `reactions` is a second, optional parameter rather than a field read
+ * off `message` — the domain `Message` carries no reactions (they are a
+ * separate aggregate, `ReactionRepository.summarise`), and every existing
+ * single-argument caller must keep compiling unchanged.
+ *
+ * Omitted from the wire shape entirely when absent or empty — never `[]`
+ * (`contract/api/message.ts` says why: fifty history rows would otherwise
+ * carry fifty empty arrays for the common case of no reactions at all).
  */
-export const toMessageDto = (message: Message): MessageDto => {
+export const toMessageDto = (message: Message, reactions?: readonly ReactionSummaryDto[]): MessageDto => {
   // A retracted message carries neither body nor media (FR-5.6, FR-7.2, D-116):
   // the same argument that empties `body` below applies to the attachment,
   // only more so — a retraction that removes the words and leaves the image
@@ -59,6 +68,9 @@ export const toMessageDto = (message: Message): MessageDto => {
     // omitted rather than sent empty — so a history page of fifty text
     // messages does not carry fifty `media: null`.
     ...(media === undefined ? {} : { media }),
+
+    // Same omission rule as `media` above, and for the same reason.
+    ...(reactions === undefined || reactions.length === 0 ? {} : { reactions }),
 
     // FR-5.6 / FR-7.2. The body is dropped here, at the one place every message
     // becomes a wire shape, rather than left to each caller to remember: a

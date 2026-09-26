@@ -97,7 +97,11 @@ export async function getMessages(deps: ChatDeps, request: HttpRequest): Promise
     if (!parsed.ok) return errorResponse(parsed.error);
 
     const result = await readHistory(
-      { messages: deps.messages, memberships: deps.memberships },
+      {
+        messages: deps.messages,
+        memberships: deps.memberships,
+        ...(deps.reactions === undefined ? {} : { reactions: deps.reactions }),
+      },
       {
         conversationId: conversationId.value,
         callerId: caller.userId,
@@ -105,7 +109,9 @@ export async function getMessages(deps: ChatDeps, request: HttpRequest): Promise
         limit: parsed.value.limit,
       },
     );
-    return respondFrom(result, (messages) => okResponse(toMessagePageDto(messages, parsed.value.limit)));
+    return respondFrom(result, (history) =>
+      okResponse(toMessagePageDto(history.messages, parsed.value.limit, history.reactions)),
+    );
   });
 }
 

@@ -163,6 +163,16 @@ describe('toMessageDto', () => {
     expect('media' in dto).toBe(false);
     expect(dto.retractedAt).toBe('2026-01-02T00:00:00.000Z');
   });
+
+  it('has no `reactions` key at all when there are none (T1b — never `[]`)', () => {
+    expect(toMessageDto(messageAt(7))).not.toHaveProperty('reactions');
+    expect(toMessageDto(messageAt(7), [])).not.toHaveProperty('reactions');
+  });
+
+  it('carries the reaction summary when given one (T1b)', () => {
+    const dto = toMessageDto(messageAt(7), [{ code: 'like', count: 2, mine: true }]);
+    expect(dto.reactions).toEqual([{ code: 'like', count: 2, mine: true }]);
+  });
 });
 
 describe('toMessagePageDto', () => {
@@ -181,5 +191,20 @@ describe('toMessagePageDto', () => {
 
   it('sets nextBeforeSeq to null for an empty page', () => {
     expect(toMessagePageDto([], 50).nextBeforeSeq).toBeNull();
+  });
+
+  it('threads each message its own reactions by id, omitting the field for the rest (T1b)', () => {
+    const messages = [messageAt(10), messageAt(9)];
+    const reactionsByMessageId = new Map([['msg-10', [{ code: 'love', count: 1, mine: false }]]]);
+
+    const page = toMessagePageDto(messages, 3, reactionsByMessageId);
+
+    expect(page.items[0]?.reactions).toEqual([{ code: 'love', count: 1, mine: false }]);
+    expect(page.items[1]).not.toHaveProperty('reactions');
+  });
+
+  it('with no reactions map at all, no item has the field (T1b — partial deploy)', () => {
+    const page = toMessagePageDto([messageAt(10)], 3);
+    expect(page.items[0]).not.toHaveProperty('reactions');
   });
 });
