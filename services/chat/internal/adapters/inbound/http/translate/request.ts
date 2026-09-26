@@ -34,6 +34,14 @@ const sendMessageBodySchema = z.object({
 const DEFAULT_HISTORY_LIMIT = 50;
 const MAX_HISTORY_LIMIT = 100;
 
+/**
+ * Shape only, same split as `sendMessageBodySchema` — whether `reaction` is a
+ * non-empty string. Whether it is one of the codes `domain/reaction-code.ts`
+ * knows about is a business rule, checked there by `set-reaction.ts`, not
+ * repeated here.
+ */
+const setReactionBodySchema = z.object({ reaction: z.string().min(1) });
+
 const historyQuerySchema = z.object({
   before: z.coerce.number().int().positive().optional(),
   limit: z.coerce.number().int().min(1).max(MAX_HISTORY_LIMIT).default(DEFAULT_HISTORY_LIMIT),
@@ -60,3 +68,6 @@ export const parseSendMessageBody = (body: unknown): Result<SendMessageBody, App
 
 export const parseHistoryQuery = (query: unknown): Result<HistoryQuery, AppError> =>
   parseWith(historyQuerySchema, query);
+
+export const parseSetReactionBody = (body: unknown): Result<{ reaction: string }, AppError> =>
+  parseWith(setReactionBodySchema, body);

@@ -1,5 +1,6 @@
 import { appError, err, ErrorCode, ok, type AppError, type Result } from '@ott/kernel';
 import type { MessageDto } from '@chat/contract/api/message.js';
+import type { SocketFrame } from '@chat/contract/api/socket.js';
 import type {
   ConnectionPoster,
   ConnectionRepository,
@@ -7,6 +8,8 @@ import type {
   Member,
   MembershipRepository,
   MessageRepository,
+  ReactionRepository,
+  ReactionRow,
 } from '@realtime/application/ports.js';
 import type { Connection } from '@realtime/domain/connection.js';
 
@@ -111,17 +114,37 @@ export class FakeConnectionRepository implements ConnectionRepository {
 
 /** Posts to `failing`/`throwing` connection ids fail (as a `Result` or as a throw); everyone else succeeds. */
 export class FakeConnectionPoster implements ConnectionPoster {
-  readonly posted: { connectionId: string; message: MessageDto }[] = [];
+  readonly posted: { connectionId: string; frame: SocketFrame }[] = [];
 
   constructor(
     private readonly failing: ReadonlySet<string> = new Set(),
     private readonly throwing: ReadonlySet<string> = new Set(),
   ) {}
 
-  async post(connectionId: string, message: MessageDto): Promise<Result<void, AppError>> {
+  async post(connectionId: string, frame: SocketFrame): Promise<Result<void, AppError>> {
     if (this.throwing.has(connectionId)) throw new Error('poster threw');
-    this.posted.push({ connectionId, message });
+    this.posted.push({ connectionId, frame });
     if (this.failing.has(connectionId)) return err(appError(ErrorCode.Internal, 'stale connection'));
     return ok(undefined);
+  }
+}
+
+/** Hand-written in-memory fake of `chat.reactions`, read raw (release #7). */
+export class FakeReactionRepository implements ReactionRepository {
+  private readonly rows = new Map<string, ReactionRow[]>();
+  private failing = false;
+
+  constructor(seed: Record<string, ReactionRow[]> = {}) {
+    for (const [messageId, rows] of Object.entries(seed)) this.rows.set(messageId, [...rows]);
+  }
+
+  /** Makes `listForMessage` answer with a failed `Result` from here on. */
+  fail(): void {
+    this.failing = true;
+  }
+
+  async listForMessage(messageId: string): Promise<Result<ReactionRow[], AppError>> {
+    if (this.failing) return err(appError(ErrorCode.Internal, 'reaction lookup failed'));
+    return ok(this.rows.get(messageId) ?? []);
   }
 }
