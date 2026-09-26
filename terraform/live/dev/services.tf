@@ -16,11 +16,12 @@ locals {
     # dependency-free route is the fastest way to tell "the edge is broken"
     # from "a service is broken".
     hello = {
-      route_keys       = ["ANY /api/v1/hello"]
+      route_keys            = ["ANY /api/v1/hello"]
       needs_supabase        = false
       realtime              = false
       publishes_events      = false
       accepts_service_calls = false
+      needs_media           = false
     }
 
     # FR-1 — profile, search, contacts.
@@ -35,6 +36,7 @@ locals {
       realtime              = false
       publishes_events      = false
       accepts_service_calls = false
+      needs_media           = false
     }
 
     # FR-2, FR-3, FR-4 — conversations, groups, membership, history.
@@ -57,6 +59,11 @@ locals {
       # to all of them: a function that never expects a service caller should
       # not hold the secret that would let it accept one.
       accepts_service_calls = true
+      # Release #6, T4 (this ticket): chat's adapter presigns uploads and
+      # signs viewing URLs (T2), so it alone gets the media bucket, the
+      # CloudFront domain and the signing key. `local.media_lambda_environment`
+      # is declared in media.tf, this ticket's own file.
+      needs_media = true
     }
   }
 
@@ -92,5 +99,7 @@ module "service" {
     each.value.realtime ? local.realtime_environment : {},
     each.value.publishes_events ? local.events_environment : {},
     each.value.accepts_service_calls ? { SERVICE_TOKEN = aws_ssm_parameter.service_token.value } : {},
+    # Release #6, T4: local.media_lambda_environment is declared in media.tf.
+    each.value.needs_media ? local.media_lambda_environment : {},
   )
 }

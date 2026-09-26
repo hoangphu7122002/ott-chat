@@ -36,3 +36,13 @@ output "events_dlq_arns" {
   description = "One per consumer — where a message lands after 3 failed deliveries (NFR-15)."
   value       = module.event_bus.dlq_arns
 }
+
+output "media_bucket_name" {
+  description = "Release #6 — where T3's presigned POST uploads land, and what scripts/deploy tooling would target for a lifecycle rule (D-54, not yet built)."
+  value       = module.media.bucket_name
+}
+
+output "media_cloudfront_key_pair_id" {
+  description = "The CloudFront key-pair id spelled out for a human checking the console against MEDIA_CF_KEY_PAIR_ID (chat's Lambda environment, media.tf)."
+  value       = module.media.public_key_id
+}

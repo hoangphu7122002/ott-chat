@@ -80,6 +80,19 @@ resource "aws_cloudfront_distribution" "this" {
     }
   }
 
+  # origin 3 (release #6, D-50): the media bucket, only when media_origin is
+  # set. See var.media_origin's description for why this is optional and why
+  # it lives here rather than as a fourth near-identical resource.
+  dynamic "origin" {
+    for_each = var.media_origin == null ? [] : [var.media_origin]
+
+    content {
+      domain_name              = origin.value.bucket_regional_domain_name
+      origin_id                = "s3-media"
+      origin_access_control_id = origin.value.origin_access_control_id
+    }
+  }
+
   # behaviour 1: /* -> S3 (the SPA)
   default_cache_behavior {
     target_origin_id       = "s3-web"
@@ -108,6 +121,45 @@ resource "aws_cloudfront_distribution" "this" {
     cached_methods           = ["GET", "HEAD"]
     cache_policy_id          = data.aws_cloudfront_cache_policy.caching_disabled.id
     origin_request_policy_id = data.aws_cloudfront_origin_request_policy.all_viewer_except_host.id
+  }
+
+  # behaviour 4 (release #6, D-50, D-116): /media/* -> the media bucket,
+  # GET/HEAD only (uploads go straight from the browser to S3 via presigned
+  # POST — they never go through CloudFront), signed-URL-only via a trusted
+  # key group. An unsigned or expired request 403s before it reaches S3.
+  #
+  # Range and caching: CachingOptimized is an AWS managed policy that keys the
+  # cache on nothing but the URL path (no headers, cookies or query strings) —
+  # it does not, and cannot, strip or ignore the `Range` header. Honoring
+  # `Range` end to end is intrinsic to CloudFront (it forwards Range to the
+  # origin on a cache miss and serves partial content out of its own cache on
+  # a hit) and is not something any cache policy here turns on or off. That is
+  # what NFR-8 depends on: a browser seeking to minute 18 of a 20-minute video
+  # sends a fresh Range request against the same signed URL, long after the
+  # object first entered cache, and gets exactly those bytes back rather than
+  # a fresh full download or a 403. `compress = false` because video/image/PDF
+  # bytes are already compressed formats — recompressing them costs CPU for
+  # nothing and this behaviour would rather stay boring than save the
+  # occasional byte.
+  #
+  # The signed-URL query parameters (`Signature`, `Key-Pair-Id`, `Expires`)
+  # are not part of this — CloudFront validates them against
+  # `trusted_key_groups` as a distinct step before the cache policy's
+  # forwarding rules ever apply, the same way `trusted_signers` always has.
+  dynamic "ordered_cache_behavior" {
+    for_each = var.media_origin == null ? [] : [var.media_origin]
+
+    content {
+      path_pattern           = "/media/*"
+      target_origin_id       = "s3-media"
+      viewer_protocol_policy = "https-only"
+      allowed_methods        = ["GET", "HEAD"]
+      cached_methods         = ["GET", "HEAD"]
+      cache_policy_id        = data.aws_cloudfront_cache_policy.caching_optimized.id
+      compress               = false
+
+      trusted_key_groups = [ordered_cache_behavior.value.key_group_id]
+    }
   }
 
   restrictions {

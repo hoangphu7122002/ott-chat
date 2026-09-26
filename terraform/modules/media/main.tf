@@ -1,0 +1,103 @@
+# A private S3 bucket for uploaded media (release #6, NFR-8), plus the
+# CloudFront signing primitives (D-50, D-116) that let the existing
+# distribution (terraform/live/dev/edge.tf, D-98) serve it through a single
+# new behaviour rather than a second distribution.
+#
+# No `aws_cloudfront_distribution` here, on purpose: D-98's one distribution
+# is the only public entry (D-43 layer 1), and CloudFront has no standalone
+# "cache behaviour" resource — every behaviour lives inside the one
+# `aws_cloudfront_distribution` block that already exists in
+# `modules/frontend`. This module hands that block an origin, an OAC id and a
+# key group id (via its outputs); the behaviour itself is wired in
+# `modules/frontend` + `live/dev/edge.tf`.
+
+resource "aws_s3_bucket" "media" {
+  bucket = var.bucket_name
+
+  tags = var.tags
+}
+
+# Never public, no exceptions (NFR-8) — all four flags, not a policy that
+# merely avoids granting `*`.
+resource "aws_s3_bucket_public_access_block" "media" {
+  bucket = aws_s3_bucket.media.id
+
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "media" {
+  bucket = aws_s3_bucket.media.id
+
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm = "AES256"
+    }
+  }
+}
+
+# This bucket's own OAC (rather than reusing the frontend module's) so this
+# module's bucket policy is legible on its own — it never has to reach into
+# `modules/frontend` to know which OAC it means.
+resource "aws_cloudfront_origin_access_control" "media" {
+  name                              = "${var.name}-oac"
+  origin_access_control_origin_type = "s3"
+  signing_behavior                  = "always"
+  signing_protocol                  = "sigv4"
+}
+
+# Only CloudFront, through this OAC, from the one distribution named by
+# `distribution_arn`, may read an object — never a wider principal. Writing
+# (the presigned POST) and HeadObject (D-53) are both identity-based grants on
+# the chat function's own role (terraform/live/dev/media.tf), not here: a
+# bucket policy would have to widen to "any authenticated principal in this
+# account" to cover them, which is a bigger grant than "the one function that
+# needs it".
+data "aws_iam_policy_document" "media_bucket" {
+  statement {
+    sid = "AllowCloudFrontOAC"
+
+    principals {
+      type        = "Service"
+      identifiers = ["cloudfront.amazonaws.com"]
+    }
+
+    actions   = ["s3:GetObject"]
+    resources = ["${aws_s3_bucket.media.arn}/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "AWS:SourceArn"
+      values   = [var.distribution_arn]
+    }
+  }
+}
+
+resource "aws_s3_bucket_policy" "media" {
+  bucket = aws_s3_bucket.media.id
+  policy = data.aws_iam_policy_document.media_bucket.json
+}
+
+# --- CloudFront signed URLs (D-50) — the first asymmetric secret in this
+#     project (D-116). The public key and the key group are Terraform's; the
+#     private key never is — see `signing_public_key_pem`'s description and
+#     `live/dev/ssm.tf`. ---
+
+resource "aws_cloudfront_public_key" "media_signing" {
+  name        = "${var.name}-signing-key"
+  comment     = <<-EOT
+    Release #6 media viewing URLs (D-50, D-116). Rotate by writing a new PEM
+    to SSM (scripts/put-secrets.sh) and re-applying with an updated
+    `signing_public_key_pem` — do not delete this resource first, or every
+    URL already handed out 403s immediately instead of at its own expiry.
+  EOT
+  encoded_key = var.signing_public_key_pem
+}
+
+resource "aws_cloudfront_key_group" "media" {
+  name    = "${var.name}-signers"
+  comment = "Trusted signer for the /media/* behaviour (live/dev/edge.tf) — an unsigned request must 403 (D-50)."
+  items   = [aws_cloudfront_public_key.media_signing.id]
+}
