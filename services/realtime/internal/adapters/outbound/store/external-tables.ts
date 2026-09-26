@@ -1,0 +1,62 @@
+import { bigint, pgSchema, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+
+/**
+ * Read-only references to tables this service does not own. A cross-schema
+ * *read* is allowed (D-06: "a service writes only its own schema, but may
+ * read and join across") — this is a plain SQL read via Drizzle, never an
+ * import of another service's `internal/` code, so rule 4 stays intact.
+ * Same pattern `notification`'s `external-tables.ts` already established.
+ *
+ * `realtime` owns no Postgres schema of its own — everything here is a
+ * read of a table another service owns, so there is no `schema.ts` (nothing
+ * to hold to an exact column match; see `notification/adapters/outbound/store/external-tables.ts`
+ * for why that split exists).
+ */
+
+/**
+ * `public.processed_events` — shared by every consumer of the event bus
+ * (D-56), not owned by any one of them.
+ */
+export const processedEvents = pgTable(
+  'processed_events',
+  {
+    eventId: uuid('event_id').notNull(),
+    handler: text().notNull(),
+    processedAt: timestamp('processed_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.eventId, table.handler] })],
+);
+
+const chat = pgSchema('chat');
+
+/**
+ * `chat.conversation_members` — chat owns this table; this service only
+ * reads `conversationId`, `userId` and `deletedAt` to resolve who to fan a
+ * `MessageSent` out to. Unlike `notification`'s read of the same table,
+ * this one never excludes the sender (FR-9.1 — their other devices are
+ * members too).
+ */
+export const chatConversationMembers = chat.table('conversation_members', {
+  conversationId: uuid('conversation_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
+});
+
+/**
+ * `chat.messages` — chat owns this table; this service only reads the
+ * columns the socket's `MessageDto` needs. `MessageSentEvent` carries only a
+ * truncated `preview`, never the full body/seq/clientMsgId — this is how
+ * `realtime` gets the real row instead (see `application/ports.ts`'s
+ * `MessageRepository`).
+ */
+export const chatMessages = chat.table('messages', {
+  id: uuid().primaryKey().notNull(),
+  conversationId: uuid('conversation_id').notNull(),
+  senderId: uuid('sender_id').notNull(),
+  kind: text().notNull(),
+  body: text(),
+  clientMsgId: uuid('client_msg_id').notNull(),
+  seq: bigint({ mode: 'number' }),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull(),
+  deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
+});

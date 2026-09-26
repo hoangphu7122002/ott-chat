@@ -238,6 +238,24 @@ importers:
         specifier: ^3.24.1
         version: 3.25.76
 
+  services/realtime:
+    dependencies:
+      '@aws-sdk/client-apigatewaymanagementapi':
+        specifier: ^3.716.0
+        version: 3.1136.0
+      '@ott/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
+      '@ott/platform':
+        specifier: workspace:*
+        version: link:../../platform
+      drizzle-orm:
+        specifier: ^0.45.3
+        version: 0.45.3(@types/pg@8.23.1)(pg@8.23.0)(postgres@3.4.9)
+      zod:
+        specifier: ^3.24.1
+        version: 3.25.76
+
 packages:
 
   '@aws-sdk/checksums@3.1001.0':
