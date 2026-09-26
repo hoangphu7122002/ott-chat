@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { useAuthContext } from '@web/modules/auth';
 import { removeMyReaction, setMyReaction } from '@web/modules/chat/model/reactions';
-import type { ChatMessage } from '@web/modules/chat/model/types';
+import type { ChatMessage, SentMessage } from '@web/modules/chat/model/types';
 import { useMessagesStore } from '@web/stores/messagesStore';
 import { useChatService } from '@web/modules/chat/hooks/useChatService';
 
@@ -45,9 +45,13 @@ const TAP_CODES = Object.keys(REACTION_EMOJI);
  * path a `ReactionFrame` takes when it arrives back ~2.2s later
  * (`useChatSocket`'s `onFrame`, `model/reactions.ts`'s `reactionPatch`) —
  * rather than waiting on either the HTTP response or the frame to show
- * anything. If the HTTP call comes back rejected, the optimistic reaction is
- * rolled back to what it was before the tap (done-when: "server từ chối thì
- * nó biến mất").
+ * anything. If the HTTP call comes back rejected, this tap's own effect is
+ * undone (done-when: "server từ chối thì nó biến mất") — but against
+ * whatever the store holds *when the rejection arrives*, not a snapshot from
+ * before the tap: a `ReactionFrame` for this same message (someone else's
+ * reaction, or this one's own echo) can land in the gap between the
+ * optimistic write and the HTTP response settling, and restoring a stale
+ * snapshot would silently erase it.
  */
 export function MessageFooter({ message }: MessageFooterProps) {
   const auth = useAuthContext();
@@ -72,12 +76,23 @@ export function MessageFooter({ message }: MessageFooterProps) {
 
       void call.then((result) => {
         setPending(false);
-        if (!result.ok) {
-          // Rejected: the optimistic reaction disappears again — put back
-          // exactly what was there before the tap rather than guessing at
-          // the server's actual state.
-          mergeMessages(message.conversationId, [{ ...message, reactions: before }]);
-        }
+        if (result.ok) return;
+
+        // Rejected: undo only *this tap's own* effect, re-derived against the
+        // store's current reactions for this message — never the `before`
+        // snapshot, which an interleaved ReactionFrame may have already made
+        // stale (see this function's doc comment).
+        const liveMessages =
+          useMessagesStore.getState().byConversation[message.conversationId]?.messages ?? [];
+        const live = liveMessages.find(
+          (candidate): candidate is SentMessage => candidate.status === 'sent' && candidate.id === message.id,
+        );
+        if (!live) return;
+
+        const reverted = wasMine
+          ? setMyReaction(live.reactions ?? [], code)
+          : removeMyReaction(live.reactions ?? []);
+        mergeMessages(message.conversationId, [{ ...live, reactions: reverted }]);
       });
     },
     [auth.status, chatService, mergeMessages, message, pending],
