@@ -152,7 +152,7 @@ describe('putReadPosition', () => {
     expect(response.status).toBe(400);
   });
 
-  it('501s while readState is not configured, same as before this ticket', async () => {
+  it('answers not-implemented while readState is not configured, same as before this ticket', async () => {
     const deps = makeDeps();
 
     const response = await putReadPosition(deps, requestWith({ body: { seq: 5 } }));
