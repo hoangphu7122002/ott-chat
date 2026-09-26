@@ -7,7 +7,7 @@ R="--region ap-southeast-1 --endpoint-url http://localhost:4566"
 # shellcheck disable=SC2086
 awslocal sns create-topic $R --name ott-domain-events
 
-for q in notification analytics moderation; do
+for q in notification analytics moderation realtime; do
   # shellcheck disable=SC2086
   awslocal sqs create-queue $R --queue-name "ott-$q-dlq"
   # shellcheck disable=SC2086
