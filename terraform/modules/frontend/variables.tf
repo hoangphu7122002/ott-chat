@@ -48,7 +48,7 @@ variable "tags" {
 
 variable "media_origin" {
   description = <<-EOT
-    Release #6 (D-50, D-116) — the media bucket's origin + the /media/*
+    Release #6 (D-50, D-117) — the media bucket's origin + the /media/*
     behaviour, or null.
 
     Optional, and defaulted to null, for the same reason `modules/media`

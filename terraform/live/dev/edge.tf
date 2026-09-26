@@ -20,7 +20,7 @@ module "frontend" {
   origin_secret_header_name  = local.origin_verify_header_name
   origin_secret_header_value = random_password.origin_verify.result
 
-  # Release #6, D-50, D-116 — adds the /media/* behaviour to this same
+  # Release #6, D-50, D-117 — adds the /media/* behaviour to this same
   # distribution (see modules/frontend's media_origin variable for why a
   # bucket built in a different module has to be wired in this way). Declared
   # in media.tf, in this ticket's own file scope.

@@ -1,5 +1,5 @@
 # A private S3 bucket for uploaded media (release #6, NFR-8), plus the
-# CloudFront signing primitives (D-50, D-116) that let the existing
+# CloudFront signing primitives (D-50, D-117) that let the existing
 # distribution (terraform/live/dev/edge.tf, D-98) serve it through a single
 # new behaviour rather than a second distribution.
 #
@@ -81,14 +81,14 @@ resource "aws_s3_bucket_policy" "media" {
 }
 
 # --- CloudFront signed URLs (D-50) — the first asymmetric secret in this
-#     project (D-116). The public key and the key group are Terraform's; the
+#     project (D-117). The public key and the key group are Terraform's; the
 #     private key never is — see `signing_public_key_pem`'s description and
 #     `live/dev/ssm.tf`. ---
 
 resource "aws_cloudfront_public_key" "media_signing" {
   name        = "${var.name}-signing-key"
   comment     = <<-EOT
-    Release #6 media viewing URLs (D-50, D-116). Rotate by writing a new PEM
+    Release #6 media viewing URLs (D-50, D-117). Rotate by writing a new PEM
     to SSM (scripts/put-secrets.sh) and re-applying with an updated
     `signing_public_key_pem` — do not delete this resource first, or every
     URL already handed out 403s immediately instead of at its own expiry.

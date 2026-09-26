@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
-# Proves moderation works against the **deployed** stack, end to end: a message
-# containing a banned term is retracted by nobody, automatically.
+# Proves **both tiers** of moderation work against the deployed stack (D-116):
+#
+#   tier 1  a banned term chat knows about is refused at send time — the
+#           message is never stored, so no recipient can ever see it
+#   tier 2  a term only the consumer knows about is retracted after the fact,
+#           by nobody, automatically
 #
 #   AWS_PROFILE=... ./scripts/smoke-moderation.sh
 #
@@ -40,16 +44,42 @@ CONVERSATION=$(curl -s -H "Authorization: Bearer $TOKEN" "$BASE/conversations" \
   | python3 -c 'import json,sys; items=json.load(sys.stdin); print(items[0]["id"] if items else "")')
 [ -n "$CONVERSATION" ] || { echo "no conversation to send into — seed the database" >&2; exit 1; }
 
-# "idiot" is in services/moderation/internal/domain/banned-terms.ts. The suffix
-# makes each run's message distinct, so a pass cannot be a leftover from the
-# last one.
-BODY="you are an idiot $(date +%s)"
+send() {
+  curl -s -w '\n%{http_code}' -X POST "$BASE/conversations/$CONVERSATION/messages" \
+    -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+    -d "{\"kind\":\"text\",\"body\":\"$1\",\"clientMsgId\":\"$(uuidgen | tr 'A-Z' 'a-z')\"}"
+}
 
-echo "── send something that should not survive ─────────────────────"
-SENT=$(curl -s -X POST "$BASE/conversations/$CONVERSATION/messages" \
-  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d "{\"kind\":\"text\",\"body\":\"$BODY\",\"clientMsgId\":\"$(uuidgen | tr 'A-Z' 'a-z')\"}")
-MESSAGE_ID=$(echo "$SENT" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("id",""))')
+# Each body carries a timestamp, so a pass can never be last run's message
+# still sitting in the page.
+STAMP=$(date +%s)
+
+echo "── tier 1: refused at send, never stored ──────────────────────"
+# "idiot" is in services/moderation/contract/policy.ts — the list chat runs
+# inline, before writing.
+TIER1=$(send "you are an idiot $STAMP")
+TIER1_CODE=$(echo "$TIER1" | tail -n1)
+[ "$TIER1_CODE" = "403" ] || {
+  echo "expected 403, got $TIER1_CODE — tier 1 did not refuse it" >&2
+  echo "$TIER1" | head -n1 >&2
+  exit 1
+}
+echo "$TIER1" | head -n1 | python3 -c 'import json,sys; print("refused:", json.load(sys.stdin)["error"]["message"])'
+
+echo
+echo "── tier 2: sent, then retracted by nobody ─────────────────────"
+# "fraud" is in services/moderation/internal/domain/banned-terms.ts and NOT in
+# the tier-1 list, so it gets past the inline check and has to be caught by the
+# consumer. If someone copies it into tier 1, this send starts returning 403
+# and this script tells you which half stopped being a net.
+BODY="this is a fraud $STAMP"
+SENT=$(send "$BODY")
+SENT_CODE=$(echo "$SENT" | tail -n1)
+[ "$SENT_CODE" = "201" ] || {
+  echo "expected 201, got $SENT_CODE — a tier-2 term was refused inline, so tier 2 is untested" >&2
+  exit 1
+}
+MESSAGE_ID=$(echo "$SENT" | head -n1 | python3 -c 'import json,sys; print(json.load(sys.stdin).get("id",""))')
 [ -n "$MESSAGE_ID" ] || { echo "send failed: $SENT" >&2; exit 1; }
 echo "sent $MESSAGE_ID — \"$BODY\""
 
@@ -84,7 +114,7 @@ assert body == "", "retracted but the body still came back: " + repr(body)
 assert state["retractedReason"], "retracted with no reason — FR-7.2 says the sender is told why"
 '
       echo
-      echo "✅ moderation works: a banned term was retracted with no human involved"
+      echo "✅ both tiers work: one term refused at send, one retracted after the fact"
       exit 0
       ;;
   esac

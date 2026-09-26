@@ -1,6 +1,6 @@
 # The media signing key — generate once, rotate by repeating
 
-Release #6 (D-50, D-116). CloudFront's `/media/*` behaviour only serves a
+Release #6 (D-50, D-117). CloudFront's `/media/*` behaviour only serves a
 request that carries a valid signature from this key pair. Terraform builds
 the `aws_cloudfront_public_key` + `aws_cloudfront_key_group` resources from
 the public half; it never generates the pair itself (AGENTS rule 4 — a
@@ -56,7 +56,7 @@ every other value already under `/ott-chat/dev/`.
 `terraform/live/dev/ssm.tf` reads them with
 `data "aws_ssm_parameter"`, and a data source is evaluated at plan time, not
 apply time. This is the same bootstrapping order every other SSM-backed
-value in this project already requires (D-116); it is not specific to media.
+value in this project already requires (D-55, AGENTS rule 4); it is not specific to media.
 
 ## 3. Apply
 

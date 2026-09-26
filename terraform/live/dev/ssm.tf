@@ -79,7 +79,7 @@ data "aws_ssm_parameter" "supabase_jwt_secret" {
   name = "${module.config_aws.ssm_prefix}/supabase-jwt-secret"
 }
 
-# Release #6, D-50, D-116 — the first asymmetric secret in this project.
+# Release #6, D-50, D-117 — the first asymmetric secret in this project.
 #
 # A human generates the RSA key pair out of band (never in Terraform — a
 # `tls_private_key` resource would put the private half in state, which is

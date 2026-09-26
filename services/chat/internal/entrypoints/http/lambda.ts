@@ -2,6 +2,7 @@ import { SNSClient } from '@aws-sdk/client-sns';
 import { systemClock } from '@ott/kernel';
 import { verifyAccessToken } from '@ott/platform';
 import { readServiceTokenConfig } from '@ott/platform/http';
+import { findTier1Term } from '@moderation/contract/policy.js';
 import { db } from '@ott/platform/postgres';
 import { createEventPublisher } from '@chat/adapters/outbound/events/event-publisher.js';
 import { createConversationRepository } from '@chat/adapters/outbound/store/conversation-repository.js';
@@ -60,6 +61,23 @@ const events =
 const serviceTokenConfig = readServiceTokenConfig(process.env);
 const serviceToken = serviceTokenConfig === undefined ? {} : { serviceToken: serviceTokenConfig };
 
+/**
+ * D-116 tier 1 — the synchronous content check, run before a message is
+ * stored so a rejected one is never delivered at all.
+ *
+ * `@moderation/contract/policy.js`, never `@moderation/internal/...` — rule 4
+ * allows a service to read another's `contract/` and nothing else, and this is
+ * the one thing moderation publishes for others to run. It is a pure function:
+ * no I/O, no failure mode, nothing for `chat` to be unavailable because of.
+ *
+ * Note what is *not* imported: moderation's use case, its queue, its repository
+ * or its name in any use case. `sendMessage` sees a `ContentPolicy` port and
+ * does not know who supplies it. The asynchronous half is still entirely on the
+ * far side of the bus, which is the property release #5 bought and this must
+ * not spend.
+ */
+const policy = { check: findTier1Term };
+
 export const handler = createHandler({
   conversations: createConversationRepository(db),
   memberships: createMembershipRepository(db),
@@ -72,4 +90,5 @@ export const handler = createHandler({
   verifyAccessToken,
   ...events,
   ...serviceToken,
+  policy,
 });

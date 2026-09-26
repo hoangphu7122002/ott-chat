@@ -30,7 +30,7 @@ variable "distribution_arn" {
 
 variable "signing_public_key_pem" {
   description = <<-EOT
-    PEM-encoded RSA public key for CloudFront signed URLs (D-50, D-116).
+    PEM-encoded RSA public key for CloudFront signed URLs (D-50, D-117).
 
     Not generated here. A human generates the RSA key pair out of band and
     writes both halves to SSM with scripts/put-secrets.sh (AGENTS rule 4);

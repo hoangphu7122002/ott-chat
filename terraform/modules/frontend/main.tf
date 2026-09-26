@@ -123,7 +123,7 @@ resource "aws_cloudfront_distribution" "this" {
     origin_request_policy_id = data.aws_cloudfront_origin_request_policy.all_viewer_except_host.id
   }
 
-  # behaviour 4 (release #6, D-50, D-116): /media/* -> the media bucket,
+  # behaviour 4 (release #6, D-50, D-117): /media/* -> the media bucket,
   # GET/HEAD only (uploads go straight from the browser to S3 via presigned
   # POST — they never go through CloudFront), signed-URL-only via a trusted
   # key group. An unsigned or expired request 403s before it reaches S3.
