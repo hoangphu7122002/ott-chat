@@ -1,3 +1,9 @@
+import { MEDIA_URL_TTL_SECONDS, mediaKeyPrefix } from '@chat/contract/api/media';
+import type {
+  MediaUploadUrlRequest,
+  MediaUploadUrlResponse,
+  MediaViewUrlResponse,
+} from '@chat/contract/api/media';
 import type { ConversationDto } from '@chat/contract/api/conversation';
 import type { MessageDto, ReactionSummaryDto } from '@chat/contract/api/message';
 import type { ApiResult } from '@web/api';
@@ -113,6 +119,33 @@ export function createMockChatService(currentUserId: string): ChatService {
       }));
       return { ok: true, value: undefined };
     },
+
+    // --- release #6: media (ticket #45) ---
+
+    // Stateless on purpose — nothing here is stored in `messagesByConversation`,
+    // so a second `createMockChatService(...)` instance (Composer holds its own,
+    // via `useChatService()`, purely for these two calls — see Composer.tsx)
+    // answers identically rather than drifting from the one `useSendMessage`
+    // holds. A mock `url` under `mock://` so `media/upload.ts` never mistakes it
+    // for a real endpoint if it is ever called in mock mode by accident.
+    getMediaUploadUrl: async (
+      _conversationId,
+      request: MediaUploadUrlRequest,
+    ): Promise<ApiResult<MediaUploadUrlResponse>> => {
+      const key = `${mediaKeyPrefix(currentUserId)}${crypto.randomUUID()}`;
+      return {
+        ok: true,
+        value: { url: `mock://upload/${key}`, fields: { key, 'Content-Type': request.contentType }, key },
+      };
+    },
+
+    getMediaViewUrl: async (_conversationId, key): Promise<ApiResult<MediaViewUrlResponse>> => ({
+      ok: true,
+      value: {
+        url: `mock://view/${key}`,
+        expiresAt: new Date(Date.now() + MEDIA_URL_TTL_SECONDS.view * 1000).toISOString(),
+      },
+    }),
   };
 }
 

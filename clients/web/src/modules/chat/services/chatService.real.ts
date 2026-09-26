@@ -1,6 +1,11 @@
 import { apiCall, httpClient } from '@web/api';
 import type { ConversationDto } from '@chat/contract/api/conversation';
 import type { MessageDto, MessagePageDto } from '@chat/contract/api/message';
+import type {
+  MediaUploadUrlRequest,
+  MediaUploadUrlResponse,
+  MediaViewUrlResponse,
+} from '@chat/contract/api/media';
 import type { ChatService } from './chatService';
 
 /**
@@ -36,6 +41,25 @@ export function createRealChatService(): ChatService {
     removeReaction: (conversationId, messageId) =>
       apiCall(() =>
         httpClient.delete<void>(`/conversations/${conversationId}/messages/${messageId}/reactions`),
+      ),
+
+    // --- release #6: media (ticket #45) ---
+
+    getMediaUploadUrl: (conversationId, request: MediaUploadUrlRequest) =>
+      apiCall(() =>
+        httpClient.post<MediaUploadUrlResponse>(`/conversations/${conversationId}/media/upload-url`, request),
+      ),
+
+    // `key` is `uploads/<userId>/<uuid>` (mediaKeyPrefix) — it contains a `/`,
+    // and the router matches `:key` against exactly one path segment
+    // (platform/src/http/router.ts, one segment per slash), decoding with
+    // `decodeURIComponent`. Encode it here or the request 404s as a route with
+    // too many segments instead of hitting `:key` at all.
+    getMediaViewUrl: (conversationId, key) =>
+      apiCall(() =>
+        httpClient.get<MediaViewUrlResponse>(
+          `/conversations/${conversationId}/media/${encodeURIComponent(key)}/view-url`,
+        ),
       ),
   };
 }

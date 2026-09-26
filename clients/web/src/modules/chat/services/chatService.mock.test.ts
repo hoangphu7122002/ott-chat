@@ -1,6 +1,11 @@
-// Run: pnpm exec vitest run clients/web/src/modules/chat/services/chatService.mock.test.ts
-// (this file, unlike chatService.real.ts, imports nothing at runtime that needs
-// an alias resolved, so no --config is needed — see model/merge.test.ts).
+// Historically this file needed no --config: it imported nothing at runtime that
+// needed an alias resolved. Release #6 (ticket #45) changed that —
+// chatService.mock.ts now imports MEDIA_URL_TTL_SECONDS/mediaKeyPrefix as VALUES
+// from @chat/contract/api/media, so `vitest run` bare now fails with "Failed to
+// load url @chat/contract/api/media". Same as media/validateAttachment.test.ts:
+// no committed config both resolves that alias and includes this path (issue
+// #24) — run it by hand with a throwaway config that adds tsconfig-paths and
+// includes this glob. `make ci` does not reach this file either way.
 import { describe, expect, it } from 'vitest';
 import { createMockChatService } from './chatService.mock';
 
@@ -178,6 +183,67 @@ describe('createMockChatService', () => {
       expect(history.ok).toBe(true);
       if (!history.ok) return;
       expect(history.value.items.length).toBeGreaterThan(0);
+    });
+  });
+
+  // --- release #6: media (ticket #45) ---
+  describe('getMediaUploadUrl / getMediaViewUrl', () => {
+    it('returns a key under the caller’s own prefix, never someone else’s (mirrors D-53’s server-side check)', async () => {
+      const service = createMockChatService('me');
+
+      const result = await service.getMediaUploadUrl(CONVERSATION_ID, {
+        contentType: 'image/png',
+        sizeBytes: 1024,
+      });
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.value.key.startsWith('uploads/me/')).toBe(true);
+      expect(result.value.fields.key).toBe(result.value.key);
+    });
+
+    it('two calls return two different keys — never the same object twice', async () => {
+      const service = createMockChatService('me');
+
+      const first = await service.getMediaUploadUrl(CONVERSATION_ID, {
+        contentType: 'image/png',
+        sizeBytes: 1024,
+      });
+      const second = await service.getMediaUploadUrl(CONVERSATION_ID, {
+        contentType: 'image/png',
+        sizeBytes: 1024,
+      });
+
+      expect(first.ok && second.ok).toBe(true);
+      if (!first.ok || !second.ok) return;
+      expect(first.value.key).not.toBe(second.value.key);
+    });
+
+    it('getMediaViewUrl answers for whatever key it is asked about, with an expiry in the future', async () => {
+      const service = createMockChatService('me');
+
+      const result = await service.getMediaViewUrl(CONVERSATION_ID, 'uploads/me/some-key');
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(new Date(result.value.expiresAt).getTime()).toBeGreaterThan(Date.now());
+    });
+
+    it('is stateless — a second, independent mock instance answers the same shape rather than needing shared state', async () => {
+      // Composer holds its own ChatService instance (via useChatService()) purely
+      // for these two calls, separate from the one useSendMessage holds — see
+      // Composer.tsx and chatService.mock.ts's comment on these two methods. That
+      // is only safe because neither reads or writes messagesByConversation.
+      const a = createMockChatService('me');
+      const b = createMockChatService('me');
+
+      const fromA = await a.getMediaUploadUrl(CONVERSATION_ID, { contentType: 'image/png', sizeBytes: 1 });
+      const fromB = await b.getMediaUploadUrl(CONVERSATION_ID, { contentType: 'image/png', sizeBytes: 1 });
+
+      expect(fromA.ok && fromB.ok).toBe(true);
+      if (!fromA.ok || !fromB.ok) return;
+      expect(fromA.value.key.startsWith('uploads/me/')).toBe(true);
+      expect(fromB.value.key.startsWith('uploads/me/')).toBe(true);
     });
   });
 });
