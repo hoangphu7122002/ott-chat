@@ -81,10 +81,25 @@ jobs:
             --with-decryption --query Parameter.Value --output text)
           supabase db push --db-url "$DB_URL"
 
+      # Every function this repository builds code for. A function missing from
+      # this list keeps running the placeholder zip Terraform created it with,
+      # and nothing anywhere says so (ticket #34, finding F-15). Unlike dev
+      # there is no path filtering here, for the reason above: a tag is a
+      # statement about the whole repository.
+      #
+      # Sequential rather than parallel, and deliberately so — prod has no
+      # `fail-fast: false` to soften a half-finished deploy, so stopping at the
+      # first failure leaves the smallest mess to reason about.
       - name: deploy services
         run: |
-          ./scripts/deploy-service.sh identity ${{ vars.PROD_ENVIRONMENT }}
-          ./scripts/deploy-service.sh chat ${{ vars.PROD_ENVIRONMENT }}
+          set -euo pipefail
+          ./scripts/deploy-service.sh identity     ${{ vars.PROD_ENVIRONMENT }} http
+          ./scripts/deploy-service.sh chat         ${{ vars.PROD_ENVIRONMENT }} http
+          ./scripts/deploy-service.sh chat         ${{ vars.PROD_ENVIRONMENT }} ws
+          ./scripts/deploy-service.sh notification ${{ vars.PROD_ENVIRONMENT }} sqs
+          ./scripts/deploy-service.sh analytics    ${{ vars.PROD_ENVIRONMENT }} sqs
+          ./scripts/deploy-service.sh moderation   ${{ vars.PROD_ENVIRONMENT }} sqs
+          ./scripts/deploy-service.sh realtime     ${{ vars.PROD_ENVIRONMENT }} sqs
 
       - name: deploy the web app
         run: |

@@ -38,6 +38,11 @@ jobs:
     outputs:
       identity: ${{ steps.filter.outputs.identity }}
       chat: ${{ steps.filter.outputs.chat }}
+      notification: ${{ steps.filter.outputs.notification }}
+      analytics: ${{ steps.filter.outputs.analytics }}
+      moderation: ${{ steps.filter.outputs.moderation }}
+      realtime: ${{ steps.filter.outputs.realtime }}
+      services: ${{ steps.filter.outputs.services }}
       web: ${{ steps.filter.outputs.web }}
       database: ${{ steps.filter.outputs.database }}
     steps:
@@ -56,12 +61,31 @@ jobs:
               - 'package.json'
               - 'pnpm-lock.yaml'
               - 'scripts/bundle-service.sh'
+            # One key per *function*, not per service: `chat` ships twice, as an
+            # HTTP function and a WebSocket one, from the same tree.
             identity:
               - *shared
               - 'services/identity/**'
             chat:
               - *shared
               - 'services/chat/**'
+            notification:
+              - *shared
+              - 'services/notification/**'
+            analytics:
+              - *shared
+              - 'services/analytics/**'
+            moderation:
+              - *shared
+              - 'services/moderation/**'
+            realtime:
+              - *shared
+              - 'services/realtime/**'
+            # The job-level gate. Without it, a consumer-only change would skip
+            # the whole `services` job before any matrix leg got to decide.
+            services:
+              - *shared
+              - 'services/**'
             web:
               - 'clients/web/**'
               - 'kernel/**'
@@ -99,17 +123,43 @@ jobs:
     needs: [changes, migrate]
     # `always()` because migrate is skipped on a code-only change, and a skipped
     # dependency would otherwise skip this too.
-    if: always() && needs.migrate.result != 'failure' && (needs.changes.outputs.identity == 'true' || needs.changes.outputs.chat == 'true')
+    if: always() && needs.migrate.result != 'failure' && needs.changes.outputs.services == 'true'
     runs-on: ubuntu-latest
     strategy:
-      # One failing service must not leave the other un-deployed and unexplained.
+      # One failing service must not leave the others un-deployed and unexplained.
       fail-fast: false
+      # One leg per deployable **function**. Every function this repository
+      # builds code for belongs here: a function missing from this list is one
+      # whose only deployed code is the placeholder zip Terraform created it
+      # with, and nothing anywhere would say so (ticket #34, finding F-15).
+      #
+      # `entrypoint` is what `deploy-service.sh` turns into a function name —
+      # `http` keeps the bare name, `sqs` belongs to the event bus
+      # (`ott-events-<env>-<service>`), anything else is a suffixed second
+      # entrypoint on an existing service (`ott-chat-ws-<env>`).
       matrix:
         include:
           - service: identity
+            entrypoint: http
             changed: ${{ needs.changes.outputs.identity }}
           - service: chat
+            entrypoint: http
             changed: ${{ needs.changes.outputs.chat }}
+          - service: chat
+            entrypoint: ws
+            changed: ${{ needs.changes.outputs.chat }}
+          - service: notification
+            entrypoint: sqs
+            changed: ${{ needs.changes.outputs.notification }}
+          - service: analytics
+            entrypoint: sqs
+            changed: ${{ needs.changes.outputs.analytics }}
+          - service: moderation
+            entrypoint: sqs
+            changed: ${{ needs.changes.outputs.moderation }}
+          - service: realtime
+            entrypoint: sqs
+            changed: ${{ needs.changes.outputs.realtime }}
     steps:
       - uses: actions/checkout@v4
         if: matrix.changed == 'true'
@@ -130,7 +180,7 @@ jobs:
 
       # Publishes a version and moves the `live` alias, so a rollback is one API
       # call rather than a rebuild.
-      - run: ./scripts/deploy-service.sh ${{ matrix.service }} dev
+      - run: ./scripts/deploy-service.sh ${{ matrix.service }} dev ${{ matrix.entrypoint }}
         if: matrix.changed == 'true'
 
   web:
