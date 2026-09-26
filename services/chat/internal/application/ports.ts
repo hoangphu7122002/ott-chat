@@ -116,7 +116,11 @@ export interface MessageRepository {
    * not be able to tell those two apart from this result alone; conflating
    * them here is what makes the handler's response conflate them too.
    */
-  mediaBelongsToConversation(conversationId: string, key: string): Promise<Result<boolean, AppError>>;
+  mediaBelongsToConversation(
+    conversationId: string,
+    key: string,
+    joinedAtSeq: number,
+  ): Promise<Result<boolean, AppError>>;
 }
 
 /**

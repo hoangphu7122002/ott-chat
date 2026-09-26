@@ -57,7 +57,12 @@ const uploadUrlBodySchema = z.object({
 async function requireMember(
   deps: ChatDeps,
   request: HttpRequest,
-): Promise<Result<{ readonly callerId: string; readonly conversationId: string }, AppError>> {
+): Promise<
+  Result<
+    { readonly callerId: string; readonly conversationId: string; readonly joinedAtSeq: number },
+    AppError
+  >
+> {
   const caller = await authenticate(request, deps.verifyAccessToken);
   if (!caller.ok) return caller;
 
@@ -72,7 +77,18 @@ async function requireMember(
     return err(forbidden('not a member of this conversation'));
   }
 
-  return { ok: true, value: { callerId: caller.value.userId, conversationId } };
+  return {
+    ok: true,
+    value: {
+      callerId: caller.value.userId,
+      conversationId,
+      // Carried out of here because the membership is already loaded: the media
+      // check needs the same FR-2.3 cut-off `historyBefore` uses, and loading
+      // the membership a second time to get it would be the seam where the two
+      // could drift apart.
+      joinedAtSeq: membership.value.joinedAtSeq,
+    },
+  };
 }
 
 /**
@@ -149,7 +165,11 @@ export async function getMediaViewUrl(deps: ChatDeps, request: HttpRequest): Pro
   const key = request.query['key'];
   if (key === undefined || key.length === 0) return errorResponse(invalid('missing key'));
 
-  const belongs = await deps.messages.mediaBelongsToConversation(member.value.conversationId, key);
+  const belongs = await deps.messages.mediaBelongsToConversation(
+    member.value.conversationId,
+    key,
+    member.value.joinedAtSeq,
+  );
   if (!belongs.ok) return errorResponse(belongs.error);
   if (!belongs.value) return errorResponse(forbidden('not available in this conversation'));
 

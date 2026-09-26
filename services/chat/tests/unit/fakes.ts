@@ -261,10 +261,17 @@ export class FakeMessageRepository implements MessageRepository {
 
   // Additive, R6 T6: the rest of this class predates this ticket and is left
   // exactly as it was.
-  async mediaBelongsToConversation(conversationId: string, key: string): Promise<Result<boolean, AppError>> {
+  async mediaBelongsToConversation(
+    conversationId: string,
+    key: string,
+    joinedAtSeq: number,
+  ): Promise<Result<boolean, AppError>> {
     const found = this.messages.some(
       (m) =>
-        m.conversationId === conversationId && m.deletedAt === null && (m.attachment?.key ?? null) === key,
+        m.conversationId === conversationId &&
+        m.deletedAt === null &&
+        (m.attachment?.key ?? null) === key &&
+        m.seq > joinedAtSeq,
     );
     return ok(found);
   }

@@ -347,7 +347,7 @@ describe('the message repository: mediaBelongsToConversation (release #6, R6 T6)
     );
     expect(sent.ok).toBe(true);
 
-    const result = await repository.mediaBelongsToConversation(conversationId, key);
+    const result = await repository.mediaBelongsToConversation(conversationId, key, 0);
     expect(result).toEqual({ ok: true, value: true });
   });
 
@@ -368,7 +368,7 @@ describe('the message repository: mediaBelongsToConversation (release #6, R6 T6)
     );
     expect(sent.ok).toBe(true);
 
-    const result = await repository.mediaBelongsToConversation(conversationId, key);
+    const result = await repository.mediaBelongsToConversation(conversationId, key, 0);
     expect(result).toEqual({ ok: true, value: false });
   });
 
@@ -378,8 +378,42 @@ describe('the message repository: mediaBelongsToConversation (release #6, R6 T6)
     const result = await repository.mediaBelongsToConversation(
       conversationId,
       'uploads/nobody/never-uploaded.png',
+      0,
     );
     expect(result).toEqual({ ok: true, value: false });
+  });
+
+  it('is false for a message sent BEFORE the caller joined (FR-2.3, the same cut-off historyBefore uses)', async () => {
+    const { id: conversationId } = await createTestGroupConversation();
+    const senderId = testUserId();
+    const key = `uploads/${senderId}/photo.png`;
+
+    const sent = await repository.send(
+      conversationId,
+      senderId,
+      { value: 'image' },
+      '',
+      uuidv7(),
+      new Date(),
+      { key, contentType: 'image/png', sizeBytes: 1 },
+    );
+    expect(sent.ok).toBe(true);
+    if (!sent.ok) return;
+
+    // Joined at this message's own seq: `historyBefore` is strictly greater, so
+    // this message is not theirs to read — and the attachment on it is not
+    // theirs to view either. Before this filter existed, a member who joined a
+    // group could fetch every attachment ever posted in it while their own
+    // history read correctly returned nothing.
+    const asLateJoiner = await repository.mediaBelongsToConversation(conversationId, key, sent.value.seq);
+    expect(asLateJoiner).toEqual({ ok: true, value: false });
+
+    const asEarlierMember = await repository.mediaBelongsToConversation(
+      conversationId,
+      key,
+      sent.value.seq - 1,
+    );
+    expect(asEarlierMember).toEqual({ ok: true, value: true });
   });
 
   it('is false once the carrying message is soft-deleted (AGENTS rule 7 — every query filters deleted_at)', async () => {
@@ -404,7 +438,7 @@ describe('the message repository: mediaBelongsToConversation (release #6, R6 T6)
     if (!sent.ok) return;
     await sql`update chat.messages set deleted_at = now() where id = ${sent.value.id}`;
 
-    const result = await repository.mediaBelongsToConversation(conversationId, key);
+    const result = await repository.mediaBelongsToConversation(conversationId, key, 0);
     expect(result).toEqual({ ok: true, value: false });
   });
 });

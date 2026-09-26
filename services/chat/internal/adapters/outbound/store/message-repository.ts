@@ -191,6 +191,7 @@ export const createMessageRepository = (db: Database) => {
     async mediaBelongsToConversation(
       conversationId: string,
       key: string,
+      joinedAtSeq: number,
     ): Promise<Result<boolean, AppError>> {
       try {
         const rows = await db
@@ -201,6 +202,12 @@ export const createMessageRepository = (db: Database) => {
               eq(messages.conversationId, conversationId),
               eq(messages.mediaKey, key),
               isNull(messages.deletedAt),
+              // The same rule `historyBefore` applies above (FR-2.3). Without it
+              // this answers "is the key in this conversation", when the question
+              // the handler is asking is "may this caller see it" — and a member
+              // who joins a group could fetch every attachment ever posted in it,
+              // including the ones their own history read correctly hides.
+              gt(messages.seq, joinedAtSeq),
             ),
           )
           .limit(1);

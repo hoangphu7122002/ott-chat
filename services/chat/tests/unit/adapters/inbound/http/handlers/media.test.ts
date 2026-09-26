@@ -51,8 +51,14 @@ function requestWith(overrides: Partial<HttpRequest> = {}): HttpRequest {
   };
 }
 
+/**
+ * `joinedAtSeq: 0` — a member from before anything was said, which is what most
+ * of these tests mean by "a member". It is not a neutral default: the media
+ * check applies FR-2.3's cut-off, so seeding a later seq here makes every
+ * attachment in these fixtures invisible, exactly as it should.
+ */
 async function seedMembership(deps: ChatDeps): Promise<void> {
-  await deps.memberships.add('conv-1', 'user-1', { value: 'member' }, 1, clock.now());
+  await deps.memberships.add('conv-1', 'user-1', { value: 'member' }, 0, clock.now());
 }
 
 /**
@@ -197,6 +203,36 @@ describe('getMediaViewUrl', () => {
       url: 'https://cdn.example/uploads/user-1/x?Signature=abc',
       expiresAt: new Date(clock.now().getTime() + 2 * 60 * 60 * 1000).toISOString(),
     });
+  });
+
+  /**
+   * FR-2.3 at the media path. `historyBefore` already refuses to return a
+   * message sent before the caller joined; this proves the attachment on such a
+   * message is refused too. Found against the deployed stack: a user added to a
+   * group read zero messages from its history and could still fetch, byte for
+   * byte, an image posted before they arrived.
+   */
+  it('refuses a viewing URL for a message sent before the caller joined, and never signs it', async () => {
+    const messages = new FakeMessageRepository();
+    await seedMediaMessage(messages, 'conv-1', 'uploads/user-1/x'); // seq 1
+    let viewUrlCalls = 0;
+    const deps = makeDeps({
+      media: fakeMediaSigner({
+        viewUrl: async (key) => {
+          viewUrlCalls += 1;
+          return ok(`https://cdn.example/${key}`);
+        },
+      }),
+      messages,
+    });
+    // joined at the message's own seq: historyBefore is strictly greater, so it
+    // is not theirs to read, and the attachment is not theirs to view.
+    await deps.memberships.add('conv-1', 'user-1', { value: 'member' }, 1, clock.now());
+
+    const response = await getMediaViewUrl(deps, requestWith({ query: { key: 'uploads/user-1/x' } }));
+
+    expect(response.status).toBe(403);
+    expect(viewUrlCalls).toBe(0);
   });
 
   /**
