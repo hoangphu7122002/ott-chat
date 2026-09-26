@@ -100,6 +100,58 @@ describe('createMockChatService', () => {
     });
   });
 
+  describe('setReaction / removeReaction (FR-5.5)', () => {
+    async function sendOne(service: ReturnType<typeof createMockChatService>) {
+      const result = await service.sendMessage(CONVERSATION_ID, {
+        kind: 'text',
+        body: 'hi',
+        clientMsgId: 'client-1',
+      });
+      if (!result.ok) throw new Error('setup: sendMessage failed');
+      return result.value.id;
+    }
+
+    it('setReaction attaches the caller’s reaction to the message', async () => {
+      const service = createMockChatService('me');
+      const messageId = await sendOne(service);
+
+      const result = await service.setReaction(CONVERSATION_ID, messageId, 'heart');
+      expect(result.ok).toBe(true);
+
+      const page = await service.getMessages(CONVERSATION_ID, null, 10);
+      if (!page.ok) throw new Error('getMessages failed');
+      const message = page.value.items.find((m) => m.id === messageId);
+      expect(message?.reactions).toEqual([{ code: 'heart', count: 1, mine: true }]);
+    });
+
+    it('a second setReaction with a different code replaces the first — never two rows for one person (D-105)', async () => {
+      const service = createMockChatService('me');
+      const messageId = await sendOne(service);
+
+      await service.setReaction(CONVERSATION_ID, messageId, 'heart');
+      await service.setReaction(CONVERSATION_ID, messageId, 'haha');
+
+      const page = await service.getMessages(CONVERSATION_ID, null, 10);
+      if (!page.ok) throw new Error('getMessages failed');
+      const message = page.value.items.find((m) => m.id === messageId);
+      expect(message?.reactions).toEqual([{ code: 'haha', count: 1, mine: true }]);
+    });
+
+    it('removeReaction clears it', async () => {
+      const service = createMockChatService('me');
+      const messageId = await sendOne(service);
+      await service.setReaction(CONVERSATION_ID, messageId, 'heart');
+
+      const result = await service.removeReaction(CONVERSATION_ID, messageId);
+      expect(result.ok).toBe(true);
+
+      const page = await service.getMessages(CONVERSATION_ID, null, 10);
+      if (!page.ok) throw new Error('getMessages failed');
+      const message = page.value.items.find((m) => m.id === messageId);
+      expect(message?.reactions).toEqual([]);
+    });
+  });
+
   describe('listConversations', () => {
     it('returns the seeded conversations, so the list screen has something to show against the mock', async () => {
       const service = createMockChatService('me');

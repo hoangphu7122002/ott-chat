@@ -4,12 +4,38 @@ import { LocalStorageTokenStorage, useAuthContext } from '@web/modules/auth';
 import { useConversationsStore } from '@web/stores/conversationsStore';
 import { useMessagesStore } from '@web/stores/messagesStore';
 import { hasCaughtUpOnBackfill, highestKnownSeq } from '@web/modules/chat/model/backfill';
+import { reactionPatch } from '@web/modules/chat/model/reactions';
 import type { SentMessage } from '@web/modules/chat/model/types';
 import { createChatSocket, resolveWsUrl } from '@web/modules/chat/services/chatSocket';
+import type { ChatSocket } from '@web/modules/chat/services/chatSocket';
 import type { ChatService } from '@web/modules/chat/services/chatService';
+import type { SocketFrame } from '@chat/contract/api/socket';
 import { useChatService } from './useChatService';
 
 const BACKFILL_PAGE_SIZE = 50;
+
+/**
+ * The one live socket instance for the signed-in session (see `useChatSocket`
+ * below — one connection per session, D-110). Held at module scope, not in a
+ * store, so a later hook can send a frame over it without editing this file:
+ * release #7's T6 (typing, D-11) is the first caller `sendChatFrame` exists
+ * for, and it only needs to import this function, not touch `useChatSocket`.
+ * `null` whenever nothing is connected (signed out, or the effect below has
+ * not run yet).
+ */
+let activeSocket: ChatSocket | null = null;
+
+/**
+ * Sends a frame straight over the live socket, if there is one — a no-op
+ * otherwise (see `ChatSocket.send`'s doc comment for why that is the right
+ * behaviour for this class of frame). T6 (typing) is the first caller this
+ * exists for; T3 (reactions) sends nothing over the socket itself — a tap
+ * goes through `chatService`'s HTTP call, and the *other* side's reaction
+ * arrives back as a `ReactionFrame`, handled below.
+ */
+export function sendChatFrame(frame: SocketFrame): void {
+  activeSocket?.send(frame);
+}
 
 /**
  * Paginates backwards from the newest message until it reaches one the
@@ -66,9 +92,27 @@ export function useChatSocket(): void {
       getAccessToken: () => tokenStorage.get(),
 
       onFrame: (frame) => {
-        if (frame.type !== 'message') return;
-        const message: SentMessage = { ...frame.message, status: 'sent' };
-        useMessagesStore.getState().mergeMessages(message.conversationId, [message]);
+        if (frame.type === 'message') {
+          const message: SentMessage = { ...frame.message, status: 'sent' };
+          useMessagesStore.getState().mergeMessages(message.conversationId, [message]);
+          return;
+        }
+
+        if (frame.type === 'reaction') {
+          // Every new frame goes through the same merge() — a reaction is
+          // not a message, it modifies one (release #7 plan). reactionPatch
+          // hands mergeMessages the whole existing message with only
+          // `reactions` replaced; a message this view has not loaded yet
+          // (an older page) has nothing to patch, so it is skipped rather
+          // than inserting an incomplete row (see reactionPatch's doc
+          // comment, and merge.test.ts for the no-duplicate-render proof).
+          const current = useMessagesStore.getState().byConversation[frame.conversationId]?.messages ?? [];
+          const patched = reactionPatch(current, frame);
+          if (patched) useMessagesStore.getState().mergeMessages(frame.conversationId, [patched]);
+          return;
+        }
+
+        // presence, read, typing: release #7's other tickets (T4/T5/T6).
       },
 
       // FR-3.6: the socket is a delivery optimisation, not the system of
@@ -90,12 +134,19 @@ export function useChatSocket(): void {
       },
     });
 
+    activeSocket = socket;
     socket.connect();
 
     // Sign-out (or unmount) closes it — no subscription leaks across sessions,
     // the same lifecycle reasoning that makes auth a Context.
     return () => {
       socket.disconnect();
+      // Only clear the module-level handle if this effect's own instance is
+      // still the current one — StrictMode's synchronous mount→cleanup→mount
+      // (see chatSocket.ts's `generation` comment) can start a second
+      // instance before this cleanup runs, and that instance's own effect
+      // has already pointed `activeSocket` at itself by then.
+      if (activeSocket === socket) activeSocket = null;
     };
   }, [auth.status, chatService]);
 }

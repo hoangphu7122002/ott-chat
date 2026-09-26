@@ -4,6 +4,7 @@
 // from the repo root — no `--config` needed, `model/` has no aliases to resolve.
 import { describe, expect, it } from 'vitest';
 import { merge } from './merge';
+import { reactionPatch } from './reactions';
 import type { SendingMessage, SentMessage } from './types';
 
 function sent(overrides: Partial<SentMessage> = {}): SentMessage {
@@ -134,6 +135,45 @@ describe('merge', () => {
       const result = merge([first], [second]);
 
       expect(result).toEqual([first, second]);
+    });
+  });
+
+  describe('release #7: a ReactionFrame reconciles through this same merge() — it must not render the list twice', () => {
+    it('replaces the existing entry in place when a reaction update for the same id comes back through merge()', () => {
+      const original = sent({ id: 'm1', clientMsgId: 'client-1', seq: 3 });
+      const current = merge([], [original]);
+
+      // What `useChatSocket` actually feeds back into `mergeMessages` for an
+      // incoming `ReactionFrame`: `reactionPatch` finds the existing message
+      // and swaps in the frame's whole reaction summary — never a delta (T0's
+      // `contract/api/socket.ts`) — then it goes through `merge()` exactly
+      // like every other source of a message (a history page, a send, a
+      // socket `message` frame).
+      const patched = reactionPatch(current, {
+        messageId: 'm1',
+        reactions: [{ code: 'heart', count: 1, mine: true }],
+      });
+      expect(patched).toBeDefined();
+
+      const result = merge(current, [patched!]);
+
+      // One entry, not two — release #4's bug was exactly a second copy
+      // under a different key when a frame re-announced a message `merge()`
+      // already had.
+      expect(result).toHaveLength(1);
+      expect(result).toEqual([{ ...original, reactions: [{ code: 'heart', count: 1, mine: true }] }]);
+    });
+
+    it('leaves the list untouched when the reaction is for a message this page has not loaded', () => {
+      const current = merge([], [sent({ id: 'm1', clientMsgId: 'client-1', seq: 1 })]);
+
+      const patched = reactionPatch(current, { messageId: 'not-loaded', reactions: [] });
+      expect(patched).toBeUndefined();
+
+      // Nothing to merge — the socket handler skips the mergeMessages call
+      // entirely in this case (see useChatSocket.ts), so the list a second
+      // later is exactly what it was a moment before.
+      expect(current).toHaveLength(1);
     });
   });
 });

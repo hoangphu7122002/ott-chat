@@ -12,18 +12,6 @@
 # adding a noun does, and that is a boundary change worth seeing in a diff.
 locals {
   services = {
-    # Release #1's proof that the module works end to end. Kept because a
-    # dependency-free route is the fastest way to tell "the edge is broken"
-    # from "a service is broken".
-    hello = {
-      route_keys            = ["ANY /api/v1/hello"]
-      needs_supabase        = false
-      realtime              = false
-      publishes_events      = false
-      accepts_service_calls = false
-      needs_media           = false
-    }
-
     # FR-1 — profile, search, contacts.
     identity = {
       route_keys = [
@@ -86,9 +74,9 @@ module "service" {
   http_api_id            = module.http_api.api_id
   http_api_execution_arn = module.http_api.execution_arn
 
-  # Only the service that declares it gets extra permissions, so identity and
-  # hello cannot reach DynamoDB, a socket or the event topic they have no
-  # business touching. Today only chat sets either flag, so it is the only
+  # Only the service that declares it gets extra permissions, so identity
+  # cannot reach DynamoDB, a socket or the event topic it has no business
+  # touching. Today only chat sets either flag, so it is the only
   # key present in local.extra_policy_json (event-bus.tf) — a service that
   # sets neither gets null, same as before R5.
   extra_policy_json = lookup(local.extra_policy_json, each.key, null)

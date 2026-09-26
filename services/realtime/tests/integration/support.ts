@@ -58,3 +58,11 @@ export const addMessage = async (
 
 export const newConversationId = (): string => uuidv7();
 export const newUserId = (): string => uuidv7();
+
+/** A minimal row in `chat.reactions` — enough for `ReactionRepository.listForMessage` to read (release #7). */
+export const addReaction = async (messageId: string, userId: string, code = 'heart'): Promise<void> => {
+  await sql`
+    insert into chat.reactions (message_id, user_id, reaction)
+    values (${messageId}, ${userId}, ${code})
+  `;
+};

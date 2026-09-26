@@ -6,6 +6,7 @@ import {
   FakeEventStore,
   FakeMembershipRepository,
   FakeMessageRepository,
+  FakeReactionRepository,
 } from '@realtime/tests/unit/fakes.js';
 
 const NOW = new Date('2026-09-25T10:00:00.000Z');
@@ -25,6 +26,7 @@ function makeDeps() {
   return {
     events: new FakeEventStore(),
     messages: new FakeMessageRepository([storedMessage('m1'), storedMessage('m2')]),
+    reactions: new FakeReactionRepository(),
     memberships: new FakeMembershipRepository({ c1: ['sender', 'r1'] }),
     connections: new FakeConnectionRepository([
       { userId: 'sender', connectionId: 'conn-sender', connectedAt: NOW },
@@ -83,8 +85,11 @@ describe('createHandler (SQS entrypoint)', () => {
       Records: [
         { messageId: 'throws', body: goodBody('m1', 'e1') },
         {
+          // A type this consumer does not act on at all — not `ReactionAdded`,
+          // which release #7 now validates and would fail on a body this
+          // sparse (see `translate.test.ts`).
           messageId: 'fine',
-          body: JSON.stringify({ type: 'ReactionAdded', eventId: 'e9', occurredAt: 'x' }),
+          body: JSON.stringify({ type: 'SomeFutureEvent', eventId: 'e9', occurredAt: 'x' }),
         },
       ],
     });

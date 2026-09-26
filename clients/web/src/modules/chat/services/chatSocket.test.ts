@@ -21,6 +21,11 @@ class FakeSocket implements WebSocketLike {
   onmessage: ((event: { data: string }) => void) | null = null;
   onerror: (() => void) | null = null;
   closed = false;
+  sent: string[] = [];
+
+  send(data: string): void {
+    this.sent.push(data);
+  }
 
   close(): void {
     this.closed = true;
@@ -222,6 +227,26 @@ describe('createChatSocket', () => {
     h.sockets[1]!.onopen?.();
 
     expect(h.onReconnect).not.toHaveBeenCalled();
+  });
+});
+
+describe('send', () => {
+  it('serialises the frame as JSON and writes it to the live socket — T6 (typing) is the first caller', async () => {
+    const h = buildHarness();
+    h.socket.connect();
+    await flush();
+
+    h.socket.send({ type: 'typing', conversationId: 'c1', userId: 'u1' });
+
+    expect(h.sockets[0]!.sent).toEqual([
+      JSON.stringify({ type: 'typing', conversationId: 'c1', userId: 'u1' }),
+    ]);
+  });
+
+  it('drops the frame silently when nothing is connected — losing a typing ping is invisible, unlike a message send', async () => {
+    const h = buildHarness();
+
+    expect(() => h.socket.send({ type: 'typing', conversationId: 'c1', userId: 'u1' })).not.toThrow();
   });
 });
 
