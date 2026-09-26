@@ -1,5 +1,6 @@
 import type { AppError, Clock, Result } from '@ott/kernel';
 import type { MessageDto } from '@chat/contract/api/message.js';
+import type { SocketFrame } from '@chat/contract/api/socket.js';
 import type { Connection } from '@realtime/domain/connection.js';
 
 export type { Clock };
@@ -76,21 +77,45 @@ export interface ConnectionRepository {
 }
 
 /**
- * What a use case needs to push one already-committed message down one open
+ * What a use case needs to push one already-committed frame down one open
  * connection. Moved from `services/chat` (T7) — it was defined there but
- * never constructed in production; this is its first real caller.
+ * never constructed in production; `announceMessage` was its first real
+ * caller.
  *
- * Speaks `MessageDto` directly (the wire shape chat's own HTTP route
- * returns), not a domain type this service does not own — `realtime` has no
- * `Message` domain type of its own; the row read via `MessageRepository`
- * above already comes back in the shape the socket needs.
+ * **Speaks `SocketFrame` (release #7), not `MessageDto` directly.** It spoke
+ * `MessageDto` alone through release #6 because `message` was the only frame
+ * kind fan-out ever sent; `announceReaction` (this ticket) is a second
+ * caller that posts a `ReactionFrame` down the same connections, and a
+ * `ConnectionPoster` that only knew how to wrap a `MessageDto` would have had
+ * to grow a second method identical but for the envelope. One frame in, one
+ * frame out — the caller decides which kind, this adapter only ships bytes.
  */
 export interface ConnectionPoster {
   /**
    * Best-effort, one connection. **A failed post is not an error** — see
-   * `ConnectionRepository.listForUsers` above. The caller (`announceMessage`)
-   * must forget the connection and carry on, never fail the send it is
-   * announcing.
+   * `ConnectionRepository.listForUsers` above. The caller (`announceMessage`,
+   * `announceReaction`) must forget the connection and carry on, never fail
+   * the send it is announcing.
    */
-  post(connectionId: string, message: MessageDto): Promise<Result<void, AppError>>;
+  post(connectionId: string, frame: SocketFrame): Promise<Result<void, AppError>>;
+}
+
+/** One row of `chat.reactions` (release #7) — just enough to group and count. */
+export interface ReactionRow {
+  readonly userId: string;
+  readonly code: string;
+}
+
+/**
+ * What this consumer needs from chat's own `chat.reactions` table (D-06
+ * cross-schema read, same shape as `MessageRepository` above) to fan a
+ * `ReactionAdded` event out. Returns every reactor on the message, raw —
+ * never pre-aggregated — because `ReactionSummaryDto.mine` differs **per
+ * recipient** (whether *that* connection's own user is among the reactors),
+ * which a single aggregated query computed for one caller cannot serve to
+ * every connection at once. `announceReaction` groups these once and asks
+ * "mine?" per connection instead of re-querying per connection.
+ */
+export interface ReactionRepository {
+  listForMessage(messageId: string): Promise<Result<ReactionRow[], AppError>>;
 }

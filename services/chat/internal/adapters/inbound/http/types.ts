@@ -1,6 +1,7 @@
 import type { Clock } from '@ott/kernel';
 import type { HttpHandler, ServiceTokenConfig, VerifyAccessToken } from '@ott/platform/http';
 import type {
+  ContentPolicy,
   ConversationRepository,
   EventPublisher,
   MediaUrlSigner,
@@ -52,6 +53,14 @@ export interface ChatDeps {
    * how an optional security control becomes no control at all.
    */
   readonly serviceToken?: ServiceTokenConfig;
+
+  /**
+   * D-116 tier 1. Absent means no synchronous check — `make dev`'s behaviour,
+   * and every environment's behaviour before this existed. The asynchronous
+   * consumer still catches what it always did, so absent degrades the window,
+   * never the outcome.
+   */
+  readonly policy?: ContentPolicy;
 
   readonly clock: Clock;
   readonly verifyAccessToken: VerifyAccessToken;

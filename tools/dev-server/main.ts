@@ -177,17 +177,24 @@ async function loadChatDeps(): Promise<ChatDeps | undefined> {
       { createMessageRepository },
       { db },
       media,
+      { findTier1Term },
     ] = await Promise.all([
       import('@chat/adapters/outbound/store/conversation-repository.js'),
       import('@chat/adapters/outbound/store/membership-repository.js'),
       import('@chat/adapters/outbound/store/message-repository.js'),
       import('@ott/platform/postgres'),
       loadMediaDeps(),
+      import('@moderation/contract/policy.js'),
     ]);
     return {
       conversations: createConversationRepository(db),
       memberships: createMembershipRepository(db),
       messages: createMessageRepository(db),
+      // D-116 tier 1, wired here too. `make dev` rejecting a banned term where
+      // the deployed stack also rejects it is the point of this server: the
+      // day the two disagree, this file has stopped being the thing that
+      // proves the HTTP path ports cleanly.
+      policy: { check: findTier1Term },
       clock: systemClock,
       verifyAccessToken,
       ...media,

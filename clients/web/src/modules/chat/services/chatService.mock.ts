@@ -1,5 +1,5 @@
 import type { ConversationDto } from '@chat/contract/api/conversation';
-import type { MessageDto } from '@chat/contract/api/message';
+import type { MessageDto, ReactionSummaryDto } from '@chat/contract/api/message';
 import type { ApiResult } from '@web/api';
 import type { ChatService } from './chatService';
 
@@ -97,5 +97,79 @@ export function createMockChatService(currentUserId: string): ChatService {
 
       return { ok: true, value: message };
     },
+
+    setReaction: async (conversationId, messageId, code) => {
+      applyToMessage(messagesByConversation, conversationId, messageId, (message) => ({
+        ...message,
+        reactions: setMine(message.reactions ?? [], code),
+      }));
+      return { ok: true, value: undefined };
+    },
+
+    removeReaction: async (conversationId, messageId) => {
+      applyToMessage(messagesByConversation, conversationId, messageId, (message) => ({
+        ...message,
+        reactions: clearMine(message.reactions ?? []),
+      }));
+      return { ok: true, value: undefined };
+    },
   };
+}
+
+/**
+ * Rewrites one message in place, by id — used for both reaction endpoints,
+ * which is the point: they only ever touch one row, and a message not found
+ * (a stale id, a wrong conversation) is silently a no-op here exactly as it
+ * would be against Postgres with a `WHERE id = ...` that matched nothing.
+ */
+function applyToMessage(
+  messagesByConversation: Map<string, MessageDto[]>,
+  conversationId: string,
+  messageId: string,
+  update: (message: MessageDto) => MessageDto,
+): void {
+  const list = messagesByConversation.get(conversationId);
+  if (!list) return;
+
+  const index = list.findIndex((message) => message.id === messageId);
+  if (index === -1) return;
+
+  list[index] = update(list[index]!);
+}
+
+/**
+ * The same aggregate math as `model/reactions.ts`'s `setMyReaction` /
+ * `removeMyReaction` — the *server's* side of it, simulated here rather than
+ * imported from there. That file is reached from `chatService.mock.test.ts`,
+ * which this whole module runs under (a bare `vitest run`, no `--config`,
+ * same as `merge.test.ts`); a value import of `@web/modules/chat/model/...`
+ * cannot resolve in that mode (no tsconfig-paths plugin outside
+ * `clients/web/vitest.config.ts`, and that config's `include` does not cover
+ * this file either — issue #24, out of this ticket's scope), and a relative
+ * `../model/...` import is rejected by `no-restricted-imports` regardless.
+ * Small enough (upsert-by-code, one row per caller) that duplicating it here
+ * is cheaper than resolving that gap as part of this ticket.
+ */
+function setMine(current: readonly ReactionSummaryDto[], code: string): readonly ReactionSummaryDto[] {
+  const withoutMine = clearMine(current);
+  const existing = withoutMine.find((reaction) => reaction.code === code);
+
+  if (existing) {
+    return withoutMine.map((reaction) =>
+      reaction.code === code ? { ...reaction, count: reaction.count + 1, mine: true } : reaction,
+    );
+  }
+
+  return [...withoutMine, { code, count: 1, mine: true }];
+}
+
+function clearMine(current: readonly ReactionSummaryDto[]): readonly ReactionSummaryDto[] {
+  const mine = current.find((reaction) => reaction.mine);
+  if (!mine) return current;
+
+  return current
+    .map((reaction) =>
+      reaction.code === mine.code ? { ...reaction, count: reaction.count - 1, mine: false } : reaction,
+    )
+    .filter((reaction) => reaction.count > 0);
 }

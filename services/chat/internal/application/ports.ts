@@ -216,3 +216,27 @@ export interface ReadStateRepository {
   markRead(conversationId: string, userId: string, seq: number): Promise<Result<void, AppError>>;
   markDelivered(conversationId: string, userId: string, seq: number): Promise<Result<void, AppError>>;
 }
+
+/**
+ * The synchronous half of moderation, run by `sendMessage` **before** the
+ * message is stored (D-116, tier 1).
+ *
+ * A port, not an import, for the reason release #5 exists: `chat` must not
+ * know that a thing called "moderation" is what decides this. It knows it has
+ * a content policy; who supplies one is an entrypoint's business.
+ *
+ * **Synchronous and total.** No `Promise`, no `Result`. That is the whole
+ * reason this may sit on the write path of every message ever sent: an
+ * implementation that could be slow, or could fail, would put FR-4.4 back at
+ * risk — and the asynchronous consumer already exists for anything expensive.
+ * If an implementation ever needs I/O, it does not belong here; it belongs on
+ * the bus with the rest of moderation.
+ *
+ * Optional at every seam. Absent means no synchronous check, which is
+ * `make dev`'s behaviour and every environment's behaviour before this
+ * existed — the asynchronous tier still catches what it always did.
+ */
+export interface ContentPolicy {
+  /** The matched rule, quoted back to the sender, or `null` when the text is acceptable. */
+  check(text: string): string | null;
+}

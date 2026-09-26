@@ -34,7 +34,7 @@ describe('parseEventBody', () => {
     expect(result.ok).toBe(false);
   });
 
-  it('is ignored, not a failure, for ReactionAdded — realtime has nothing to announce for a reaction', () => {
+  it('parses a well-formed ReactionAdded event (release #7 — it used to be ignored)', () => {
     const body = JSON.stringify({
       type: 'ReactionAdded',
       eventId: 'e2',
@@ -48,7 +48,32 @@ describe('parseEventBody', () => {
 
     const result = parseEventBody(body);
 
-    expect(result).toEqual({ ok: true, value: 'ignored' });
+    expect(result).toEqual({
+      ok: true,
+      value: expect.objectContaining({ type: 'ReactionAdded', eventId: 'e2' }),
+    });
+  });
+
+  it('fails on a well-formed ReactionAdded event missing required fields', () => {
+    const result = parseEventBody(JSON.stringify({ type: 'ReactionAdded', eventId: 'e2' }));
+    expect(result.ok).toBe(false);
+  });
+
+  it('parses a ReactionAdded event whose reaction is empty — removeReaction publishes exactly this', () => {
+    const body = JSON.stringify({
+      type: 'ReactionAdded',
+      eventId: 'e4',
+      occurredAt: '2026-09-25T10:00:00.000Z',
+      messageId: 'm1',
+      conversationId: 'c1',
+      reactorId: 'r1',
+      recipientId: 'owner',
+      reaction: '',
+    });
+
+    const result = parseEventBody(body);
+
+    expect(result.ok).toBe(true);
   });
 
   it('is ignored, not a failure, for an event type this consumer does not handle at all', () => {

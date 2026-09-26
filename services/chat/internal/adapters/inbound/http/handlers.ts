@@ -124,6 +124,7 @@ export async function postMessages(deps: ChatDeps, request: HttpRequest): Promis
         memberships: deps.memberships,
         messages: deps.messages,
         events: deps.events,
+        policy: deps.policy,
         clock: deps.clock,
       },
       {
