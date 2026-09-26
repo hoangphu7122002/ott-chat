@@ -116,8 +116,11 @@ export async function postMediaUploadUrl(deps: ChatDeps, request: HttpRequest): 
 }
 
 /**
- * `GET /conversations/:id/media/:key/view-url` — a CloudFront-signed URL,
- * valid 1–2 hours (D-50). `expiresAt` is computed here, from the same
+ * `GET /conversations/:id/media/view-url?key=<key>` — a CloudFront-signed
+ * URL, valid 1–2 hours (D-50). `key` is a query parameter, not a path
+ * segment: a real key (`uploads/<userId>/<uuid>`, `mediaKeyPrefix`) contains
+ * slashes, and a query value is opaque to routing — no segment splitting,
+ * no `%2F` decoded out from under the router (#55). `expiresAt` is computed here, from the same
  * `MEDIA_URL_TTL_SECONDS.view` the adapter behind `deps.media` signs with, so
  * the two agree by construction rather than by the handler copying a number
  * the adapter also knows.
@@ -143,7 +146,7 @@ export async function getMediaViewUrl(deps: ChatDeps, request: HttpRequest): Pro
 
   if (deps.media === undefined) return mediaUnavailable();
 
-  const key = request.params['key'];
+  const key = request.query['key'];
   if (key === undefined || key.length === 0) return errorResponse(invalid('missing key'));
 
   const belongs = await deps.messages.mediaBelongsToConversation(member.value.conversationId, key);

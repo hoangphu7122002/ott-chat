@@ -24,7 +24,7 @@ describe('chatApp', () => {
         // releases land. Listed here on purpose: this test exists so that a
         // route cannot appear without someone writing it down twice.
         'post /conversations/:id/media/upload-url',
-        'get /conversations/:id/media/:key/view-url',
+        'get /conversations/:id/media/view-url',
         'put /conversations/:id/messages/:messageId/reactions',
         'delete /conversations/:id/messages/:messageId/reactions',
         'put /conversations/:id/read',

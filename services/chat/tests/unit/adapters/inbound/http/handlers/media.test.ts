@@ -147,7 +147,7 @@ describe('getMediaViewUrl', () => {
   it('returns 401 with no token', async () => {
     const response = await getMediaViewUrl(
       makeDeps(),
-      requestWith({ headers: {}, params: { id: 'conv-1', key: 'uploads/user-1/x' } }),
+      requestWith({ headers: {}, query: { key: 'uploads/user-1/x' } }),
     );
     expect(response.status).toBe(401);
   });
@@ -159,7 +159,7 @@ describe('getMediaViewUrl', () => {
       deps,
       requestWith({
         headers: { authorization: 'Bearer bob-token' },
-        params: { id: 'conv-1', key: 'uploads/user-1/x' },
+        query: { key: 'uploads/user-1/x' },
       }),
     );
     expect(response.status).toBe(403);
@@ -168,11 +168,22 @@ describe('getMediaViewUrl', () => {
   it('answers 404, not a 500 or a crash, when deps.media is absent', async () => {
     const deps = makeDeps();
     await seedMembership(deps);
-    const response = await getMediaViewUrl(
-      deps,
-      requestWith({ params: { id: 'conv-1', key: 'uploads/user-1/x' } }),
-    );
+    const response = await getMediaViewUrl(deps, requestWith({ query: { key: 'uploads/user-1/x' } }));
     expect(response.status).toBe(404);
+  });
+
+  it('returns 400 when the key query parameter is missing', async () => {
+    const deps = makeDeps({ media: fakeMediaSigner() });
+    await seedMembership(deps);
+    const response = await getMediaViewUrl(deps, requestWith());
+    expect(response.status).toBe(400);
+  });
+
+  it('returns 400 when the key query parameter is empty', async () => {
+    const deps = makeDeps({ media: fakeMediaSigner() });
+    await seedMembership(deps);
+    const response = await getMediaViewUrl(deps, requestWith({ query: { key: '' } }));
+    expect(response.status).toBe(400);
   });
 
   it('returns 200 with the signed url and its expiry for a member of the conversation the key was sent in', async () => {
@@ -180,10 +191,7 @@ describe('getMediaViewUrl', () => {
     const deps = makeDeps({ media: fakeMediaSigner(), messages });
     await seedMembership(deps);
     await seedMediaMessage(messages, 'conv-1', 'uploads/user-1/x');
-    const response = await getMediaViewUrl(
-      deps,
-      requestWith({ params: { id: 'conv-1', key: 'uploads/user-1/x' } }),
-    );
+    const response = await getMediaViewUrl(deps, requestWith({ query: { key: 'uploads/user-1/x' } }));
     expect(response.status).toBe(200);
     expect(response.body).toEqual({
       url: 'https://cdn.example/uploads/user-1/x?Signature=abc',
@@ -217,7 +225,8 @@ describe('getMediaViewUrl', () => {
       deps,
       requestWith({
         headers: { authorization: 'Bearer bob-token' },
-        params: { id: 'conv-2', key: 'uploads/user-1/x' },
+        params: { id: 'conv-2' },
+        query: { key: 'uploads/user-1/x' },
       }),
     );
 
@@ -233,11 +242,11 @@ describe('getMediaViewUrl', () => {
 
     const wrongConversation = await getMediaViewUrl(
       deps,
-      requestWith({ params: { id: 'conv-1', key: 'uploads/user-1/other' } }),
+      requestWith({ query: { key: 'uploads/user-1/other' } }),
     );
     const unknownKey = await getMediaViewUrl(
       deps,
-      requestWith({ params: { id: 'conv-1', key: 'uploads/user-1/never-existed' } }),
+      requestWith({ query: { key: 'uploads/user-1/never-existed' } }),
     );
 
     expect(wrongConversation.status).toBe(403);
