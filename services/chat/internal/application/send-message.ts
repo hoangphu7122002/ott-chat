@@ -5,6 +5,7 @@ import { createMessageKind } from '@chat/domain/message-kind.js';
 import type { Message } from '@chat/domain/message.js';
 import type { ChatEvent } from '@chat/contract/events/chat-event.js';
 import type {
+  ContentPolicy,
   ConversationRepository,
   EventPublisher,
   MembershipRepository,
@@ -66,6 +67,7 @@ export const sendMessage = async (
     memberships: MembershipRepository;
     messages: MessageRepository;
     events?: EventPublisher | undefined;
+    policy?: ContentPolicy | undefined;
     clock: Clock;
   },
   input: SendMessageInput,
@@ -82,6 +84,20 @@ export const sendMessage = async (
 
   const kind = createMessageKind(input.kind);
   if (!kind.ok) return kind;
+
+  // Tier 1 of two (D-116), and the order matters: **before** the write, so a
+  // rejected message is never stored, never published, and therefore never
+  // delivered. The asynchronous consumer retracts what gets past this, but a
+  // retraction is repair — by the time it lands the recipient may already have
+  // read the thing it is repairing. This is the only point at which that
+  // window can be closed rather than shortened.
+  //
+  // After membership, not before: someone who is not in the conversation
+  // should be told that, and not have the content of their message assessed.
+  const violation = ports.policy?.check(input.body) ?? null;
+  if (violation !== null) {
+    return err(forbidden(`this message was not sent: it contains a banned term — "${violation}"`));
+  }
 
   const sent = await ports.messages.send(
     input.conversationId,

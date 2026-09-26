@@ -27,7 +27,22 @@ export function MessageBubble({ message, isMine, failed = false, onRetry }: Mess
         }`}
       >
         <MessageAttachment message={message} isMine={isMine} />
-        <p>{message.body}</p>
+        {/*
+          FR-5.6: a retracted message "disappears for everyone, **leaving a
+          retracted marker**". The marker is the requirement, not a nicety —
+          the row keeps its `seq` precisely so history has no hole, and
+          rendering nothing would put the hole back in the one place it was
+          being avoided.
+
+          The server already sends `body: ''` for a retracted message, so this
+          is not what hides the text; it is what stops an empty bubble being
+          the only thing the reader gets.
+        */}
+        {message.status === 'sent' && message.retractedAt !== undefined ? (
+          <p className="italic opacity-60">Message retracted</p>
+        ) : (
+          <p>{message.body}</p>
+        )}
         <p className={`mt-1 text-xs ${isMine ? 'text-slate-300' : 'text-slate-500'}`}>
           {message.status === 'sending' ? (failed ? 'Failed to send' : 'Sending…') : `#${message.seq}`}
         </p>
