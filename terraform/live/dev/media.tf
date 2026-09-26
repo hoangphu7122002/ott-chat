@@ -89,21 +89,28 @@ resource "aws_iam_role_policy" "chat_media_access" {
 }
 
 locals {
-  # T2's adapter reads these four as the "media" capability is present
-  # (entrypoints/http/lambda.ts's gated block, modelled on the existing
-  # EVENTS_TOPIC_ARN one). Absent entirely until this is applied — which is
-  # exactly what lets T2 merge before a human runs `terraform apply` here
-  # (HANDOFF-release-6.md).
+  # T2's adapter reads these four, and their presence is what "the media
+  # capability exists here" means (entrypoints/http/lambda.ts's gated block,
+  # modelled on the existing EVENTS_TOPIC_ARN one). Absent entirely until this
+  # is applied — which is exactly what lets T2 merge before a human runs
+  # `terraform apply` (HANDOFF-release-6.md).
   #
-  # MEDIA_CF_PRIVATE_KEY_PEM is the SSM value, passed through unchanged: this
-  # root does not decide how a PEM survives an environment variable (T2 owns
-  # that decision and the comment explaining it, per ticket #44) — it only
-  # gets the value from SSM to the function that needs it, the same as every
-  # other secret in this file.
+  # ⚠️ These names and this encoding are NOT this file's to choose. They are a
+  # contract with `lambda.ts` and `tools/dev-server/main.ts`, and nothing fails
+  # when they disagree: the gate treats a missing variable as "this deployment
+  # has no media", which is a legitimate state, so the two routes answer 404
+  # and no error is raised anywhere. That is how the first apply of this file
+  # shipped media dead — three of the four names were wrong and the private key
+  # was raw instead of base64. If you rename one, grep for it in both files.
+  #
+  # base64, never a raw PEM: a PEM through an environment variable loses its
+  # newlines in more than one way, and `lambda.ts` decodes with
+  # `Buffer.from(..., 'base64')`. T2 owns that decision and documents it at the
+  # call site; this file's job is only to honour it.
   media_lambda_environment = {
-    MEDIA_BUCKET_NAME        = module.media.bucket_name
-    MEDIA_CLOUDFRONT_DOMAIN  = module.frontend.distribution_domain_name
+    MEDIA_BUCKET             = module.media.bucket_name
+    MEDIA_CDN_DOMAIN         = module.frontend.distribution_domain_name
     MEDIA_CF_KEY_PAIR_ID     = module.media.public_key_id
-    MEDIA_CF_PRIVATE_KEY_PEM = data.aws_ssm_parameter.media_signing_private_key.value
+    MEDIA_CF_PRIVATE_KEY_B64 = base64encode(data.aws_ssm_parameter.media_signing_private_key.value)
   }
 }

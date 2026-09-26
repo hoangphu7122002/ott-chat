@@ -85,15 +85,26 @@ resource "aws_s3_bucket_policy" "media" {
 #     private key never is — see `signing_public_key_pem`'s description and
 #     `live/dev/ssm.tf`. ---
 
+# Rotation: write a new PEM to SSM (docs/ops/media-signing-key.md) and re-apply
+# with an updated `signing_public_key_pem`. Do NOT delete this resource first —
+# a key group may hold several public keys at once, so leaving the old one in
+# place lets URLs already handed out expire on their own schedule instead of
+# 403ing the moment the new key lands.
+#
+# `comment` is capped at 128 characters by CloudFront's CreatePublicKey API, so
+# the reasoning lives here rather than in it. A longer string fails at apply
+# with `InvalidArgument: The parameter Comment is too big` — and only at apply,
+# since `terraform validate` does not know the limit.
 resource "aws_cloudfront_public_key" "media_signing" {
-  name        = "${var.name}-signing-key"
-  comment     = <<-EOT
-    Release #6 media viewing URLs (D-50, D-117). Rotate by writing a new PEM
-    to SSM (scripts/put-secrets.sh) and re-applying with an updated
-    `signing_public_key_pem` — do not delete this resource first, or every
-    URL already handed out 403s immediately instead of at its own expiry.
-  EOT
-  encoded_key = var.signing_public_key_pem
+  name    = "${var.name}-signing-key"
+  comment = "Release #6 media viewing URLs (D-50, D-117). Rotation: docs/ops/media-signing-key.md"
+  # `trimspace` + a single "\n" because CloudFront normalises the PEM it is
+  # given to end with exactly one newline, and then reports that back. Passing
+  # the SSM value through unchanged (it has no trailing newline) makes every
+  # subsequent `terraform plan` see `encoded_key` as changed and try to REPLACE
+  # this key — which then fails 409 `PublicKeyInUse`, because it is still in
+  # the key group below. A permanent apply loop from one byte.
+  encoded_key = "${trimspace(var.signing_public_key_pem)}\n"
 }
 
 resource "aws_cloudfront_key_group" "media" {
