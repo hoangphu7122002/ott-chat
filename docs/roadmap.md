@@ -13,7 +13,7 @@
 | 6 | **#4** ✅ `v4.0.0` | `chat-ws` + DynamoDB `connections` → 1-to-1 `text` chat in realtime — **planned: [`plan/release-4-realtime.md`](plan/release-4-realtime.md)** |
 | 7 | **#5** ✅ `v5.0.0` | SNS + 3 SQS + DLQs · `notification` · `analytics` intake · `moderation` — **planned: [`plan/release-5-events.md`](plan/release-5-events.md)** |
 | 8 | **#6** ← next — **handoff: [`plan/release-6-media.md`](plan/release-6-media.md)** | `media`: image/video/document via presigned POST + CloudFront signed viewing |
-| 9 | **#7** | `emotion`: reactions · delivery/read state · typing |
+| 9 | **#7** | `emotion`: reactions · delivery/read state · presence · typing — **planned: [`plan/release-7-signals.md`](plan/release-7-signals.md)** |
 | 10 | **#8** | `analytics` + `analytics-query` + `moderation` → **activity statistics** |
 | 11 | **#9** | Freeze · test · write the report · submit |
 
