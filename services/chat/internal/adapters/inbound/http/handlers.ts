@@ -123,6 +123,7 @@ export async function postMessages(deps: ChatDeps, request: HttpRequest): Promis
         conversations: deps.conversations,
         memberships: deps.memberships,
         messages: deps.messages,
+        media: deps.media,
         events: deps.events,
         policy: deps.policy,
         clock: deps.clock,
@@ -133,6 +134,7 @@ export async function postMessages(deps: ChatDeps, request: HttpRequest): Promis
         kind: parsed.value.kind,
         body: parsed.value.body,
         clientMsgId: parsed.value.clientMsgId,
+        media: parsed.value.media,
       },
     );
     return respondFrom(result, (message) => okResponse(toMessageDto(message), 201));
