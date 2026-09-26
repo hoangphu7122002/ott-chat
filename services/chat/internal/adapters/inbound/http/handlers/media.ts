@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { err, forbidden, invalid, type AppError, type Result } from '@ott/kernel';
+import { appError, err, ErrorCode, forbidden, invalid, type AppError, type Result } from '@ott/kernel';
 import {
   authenticate,
   errorResponse,
@@ -16,7 +16,6 @@ import {
   type MediaViewUrlResponse,
 } from '@chat/contract/api/media.js';
 import type { ChatDeps } from '@chat/adapters/inbound/http/types.js';
-import { notImplemented } from './not-implemented.js';
 
 /**
  * Media upload and viewing URLs (release #6, FR-5.2 … FR-5.4, D-50, D-53,
@@ -26,6 +25,18 @@ import { notImplemented } from './not-implemented.js';
  * actually gets signed — this file only translates, authorises and calls
  * out).
  */
+
+/**
+ * `deps.media` is absent wherever T4's Terraform has not applied yet (see
+ * `entrypoints/http/lambda.ts`'s gated block) — an environment mid-rollout,
+ * not a bug. Answered as `404`, never `notImplemented`'s `500`: that helper
+ * is for a route nobody has built at all (still true of `reactions.ts` and
+ * `read-state.ts`), and both of these routes are built now — `routes.ts`
+ * already asserts they exist. What is missing here is the capability behind
+ * them in *this* deployment, which is exactly what `NOT_FOUND` says.
+ */
+const mediaUnavailable = (): HttpResponse =>
+  errorResponse(appError(ErrorCode.NotFound, 'media is not available in this environment'));
 
 /** Shape only — content type and size, and nothing else the browser could not have supplied honestly before a signed answer exists. */
 const uploadUrlBodySchema = z.object({
@@ -78,7 +89,7 @@ export async function postMediaUploadUrl(deps: ChatDeps, request: HttpRequest): 
   const member = await requireMember(deps, request);
   if (!member.ok) return errorResponse(member.error);
 
-  if (deps.media === undefined) return notImplemented('release #6', 'media upload URL');
+  if (deps.media === undefined) return mediaUnavailable();
 
   const parsed = uploadUrlBodySchema.safeParse(request.body);
   if (!parsed.success) return errorResponse(invalid('the request did not match the expected shape'));
@@ -121,7 +132,7 @@ export async function getMediaViewUrl(deps: ChatDeps, request: HttpRequest): Pro
   const member = await requireMember(deps, request);
   if (!member.ok) return errorResponse(member.error);
 
-  if (deps.media === undefined) return notImplemented('release #6', 'media view URL');
+  if (deps.media === undefined) return mediaUnavailable();
 
   const key = request.params['key'];
   if (key === undefined || key.length === 0) return errorResponse(invalid('missing key'));
