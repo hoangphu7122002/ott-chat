@@ -10,6 +10,7 @@ import { createConversationRepository } from '@chat/adapters/outbound/store/conv
 import { createMembershipRepository } from '@chat/adapters/outbound/store/membership-repository.js';
 import { createMessageRepository } from '@chat/adapters/outbound/store/message-repository.js';
 import { createReactionRepository } from '@chat/adapters/outbound/store/reaction-repository.js';
+import { createReadStateRepository } from '@chat/adapters/outbound/store/read-state-repository.js';
 import { createHandler } from './main.js';
 
 /**
@@ -122,6 +123,7 @@ export const handler = createHandler({
   // (no migration this ticket, see the ticket body), so unlike `events`
   // above this needs no env-var gate: it is always wired.
   reactions: createReactionRepository(db),
+  readState: createReadStateRepository(db),
   clock: systemClock,
   verifyAccessToken,
   ...events,

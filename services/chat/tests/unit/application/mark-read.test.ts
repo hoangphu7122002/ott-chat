@@ -6,7 +6,13 @@ import { FakeMembershipRepository, FakeReadStateRepository } from '@chat/tests/u
 describe('markRead', () => {
   it("moves the caller's own read mark forward", async () => {
     const memberships = new FakeMembershipRepository([
-      { conversationId: 'convo-1', userId: 'member-1', role: { value: 'member' }, joinedAtSeq: 0, deletedAt: null },
+      {
+        conversationId: 'convo-1',
+        userId: 'member-1',
+        role: { value: 'member' },
+        joinedAtSeq: 0,
+        deletedAt: null,
+      },
     ]);
     const readState = new FakeReadStateRepository();
 
@@ -54,7 +60,13 @@ describe('markRead', () => {
 
   it('delegates the monotonic guarantee to the repository, never compares in the use case', async () => {
     const memberships = new FakeMembershipRepository([
-      { conversationId: 'convo-1', userId: 'member-1', role: { value: 'member' }, joinedAtSeq: 0, deletedAt: null },
+      {
+        conversationId: 'convo-1',
+        userId: 'member-1',
+        role: { value: 'member' },
+        joinedAtSeq: 0,
+        deletedAt: null,
+      },
     ]);
     const readState = new FakeReadStateRepository();
 

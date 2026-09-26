@@ -6,7 +6,13 @@ import { FakeMembershipRepository, FakeReadStateRepository } from '@chat/tests/u
 describe('markDelivered', () => {
   it("moves the caller's own delivered mark forward", async () => {
     const memberships = new FakeMembershipRepository([
-      { conversationId: 'convo-1', userId: 'member-1', role: { value: 'member' }, joinedAtSeq: 0, deletedAt: null },
+      {
+        conversationId: 'convo-1',
+        userId: 'member-1',
+        role: { value: 'member' },
+        joinedAtSeq: 0,
+        deletedAt: null,
+      },
     ]);
     const readState = new FakeReadStateRepository();
 
@@ -54,12 +60,24 @@ describe('markDelivered', () => {
 
   it('never moves backward when replayed out of order', async () => {
     const memberships = new FakeMembershipRepository([
-      { conversationId: 'convo-1', userId: 'member-1', role: { value: 'member' }, joinedAtSeq: 0, deletedAt: null },
+      {
+        conversationId: 'convo-1',
+        userId: 'member-1',
+        role: { value: 'member' },
+        joinedAtSeq: 0,
+        deletedAt: null,
+      },
     ]);
     const readState = new FakeReadStateRepository();
 
-    await markDelivered({ memberships, readState }, { conversationId: 'convo-1', callerId: 'member-1', seq: 10 });
-    await markDelivered({ memberships, readState }, { conversationId: 'convo-1', callerId: 'member-1', seq: 3 });
+    await markDelivered(
+      { memberships, readState },
+      { conversationId: 'convo-1', callerId: 'member-1', seq: 10 },
+    );
+    await markDelivered(
+      { memberships, readState },
+      { conversationId: 'convo-1', callerId: 'member-1', seq: 3 },
+    );
 
     expect(readState.deliveredMarks.get('convo-1:member-1')).toBe(10);
   });
