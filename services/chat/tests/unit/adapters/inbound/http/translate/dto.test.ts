@@ -124,18 +124,30 @@ describe('toMessageDto', () => {
   });
 
   it('an attachment with no optional parts carries none of them on the wire', () => {
-    const attachment: Attachment = { key: 'conv-1/msg-10/original.png', contentType: 'image/png', sizeBytes: 2048 };
+    const attachment: Attachment = {
+      key: 'conv-1/msg-10/original.png',
+      contentType: 'image/png',
+      sizeBytes: 2048,
+    };
     const message: Message = { ...messageAt(10), kind: { value: 'image' }, body: '', attachment };
 
     const dto = toMessageDto(message);
-    expect(dto.media).toEqual({ key: 'conv-1/msg-10/original.png', contentType: 'image/png', sizeBytes: 2048 });
+    expect(dto.media).toEqual({
+      key: 'conv-1/msg-10/original.png',
+      contentType: 'image/png',
+      sizeBytes: 2048,
+    });
     expect('filename' in (dto.media ?? {})).toBe(false);
     expect('durationMs' in (dto.media ?? {})).toBe(false);
     expect('posterKey' in (dto.media ?? {})).toBe(false);
   });
 
   it('a retracted message carries neither body nor media', () => {
-    const attachment: Attachment = { key: 'conv-1/msg-11/original.png', contentType: 'image/png', sizeBytes: 1024 };
+    const attachment: Attachment = {
+      key: 'conv-1/msg-11/original.png',
+      contentType: 'image/png',
+      sizeBytes: 1024,
+    };
     const message: Message = {
       ...messageAt(11),
       kind: { value: 'image' },

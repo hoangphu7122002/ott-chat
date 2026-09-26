@@ -38,7 +38,7 @@ export const toMessageDto = (message: Message): MessageDto => {
   // has not retracted anything. Checked once, here, rather than trusted to
   // every reader of `retractedAt`.
   const media =
-    message.retractedAt === null && message.attachment != null
+    message.retractedAt === null && message.attachment !== undefined && message.attachment !== null
       ? toMediaDto(message.attachment)
       : undefined;
 
