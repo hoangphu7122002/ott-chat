@@ -157,3 +157,129 @@ describe('the message repository: historyBefore', () => {
     expect(history.value.map((m) => m.id)).not.toContain(result.value.id);
   });
 });
+
+describe('the message repository: attachment (release #6, FR-5.2…FR-5.4)', () => {
+  it('round-trips an attachment through real Postgres, in send and in historyBefore', async () => {
+    const { id: conversationId } = await createTestGroupConversation();
+    const senderId = testUserId();
+
+    const sent = await repository.send(
+      conversationId,
+      senderId,
+      { value: 'image' },
+      '',
+      uuidv7(),
+      new Date(),
+      {
+        key: `uploads/${senderId}/photo.png`,
+        contentType: 'image/png',
+        sizeBytes: 12_345,
+        filename: 'photo.png',
+      },
+    );
+    expect(sent.ok).toBe(true);
+    if (!sent.ok) return;
+    expect(sent.value.attachment).toEqual({
+      key: `uploads/${senderId}/photo.png`,
+      contentType: 'image/png',
+      sizeBytes: 12_345,
+      filename: 'photo.png',
+    });
+    expect(sent.value.body).toBe('');
+
+    const history = await repository.historyBefore(conversationId, null, 0, 10);
+    expect(history.ok).toBe(true);
+    if (!history.ok) return;
+    const historyRow = history.value.find((m) => m.id === sent.value.id);
+    expect(historyRow?.attachment).toEqual(sent.value.attachment);
+  });
+
+  it('a video attachment round-trips its optional durationMs and posterKey too', async () => {
+    const { id: conversationId } = await createTestGroupConversation();
+    const senderId = testUserId();
+
+    const sent = await repository.send(
+      conversationId,
+      senderId,
+      { value: 'video' },
+      '',
+      uuidv7(),
+      new Date(),
+      {
+        key: `uploads/${senderId}/clip.mp4`,
+        contentType: 'video/mp4',
+        sizeBytes: 999_000,
+        durationMs: 15_000,
+        posterKey: `uploads/${senderId}/clip-poster.jpg`,
+      },
+    );
+    expect(sent.ok).toBe(true);
+    if (!sent.ok) return;
+    expect(sent.value.attachment).toEqual({
+      key: `uploads/${senderId}/clip.mp4`,
+      contentType: 'video/mp4',
+      sizeBytes: 999_000,
+      durationMs: 15_000,
+      posterKey: `uploads/${senderId}/clip-poster.jpg`,
+    });
+  });
+
+  it('a text message has no attachment — media_key/media_meta stay null', async () => {
+    const { id: conversationId } = await createTestGroupConversation();
+    const sent = await repository.send(
+      conversationId,
+      testUserId(),
+      { value: 'text' },
+      'hello',
+      uuidv7(),
+      new Date(),
+    );
+    expect(sent.ok).toBe(true);
+    if (!sent.ok) return;
+    expect(sent.value.attachment ?? null).toBe(null);
+
+    const rows = await sql<{ media_key: string | null; media_meta: unknown }[]>`
+      select media_key, media_meta from chat.messages where id = ${sent.value.id}`;
+    expect(rows[0]?.media_key ?? null).toBe(null);
+    expect(rows[0]?.media_meta ?? null).toBe(null);
+  });
+
+  it('a resend with the same clientMsgId keeps the original attachment, even if the retry claims a different one', async () => {
+    const { id: conversationId } = await createTestGroupConversation();
+    const senderId = testUserId();
+    const clientMsgId = uuidv7();
+
+    const first = await repository.send(
+      conversationId,
+      senderId,
+      { value: 'image' },
+      '',
+      clientMsgId,
+      new Date(),
+      {
+        key: `uploads/${senderId}/first.png`,
+        contentType: 'image/png',
+        sizeBytes: 111,
+      },
+    );
+    const second = await repository.send(
+      conversationId,
+      senderId,
+      { value: 'image' },
+      '',
+      clientMsgId,
+      new Date(),
+      {
+        key: `uploads/${senderId}/second.png`,
+        contentType: 'image/png',
+        sizeBytes: 222,
+      },
+    );
+
+    expect(first.ok).toBe(true);
+    expect(second.ok).toBe(true);
+    if (!first.ok || !second.ok) return;
+    expect(second.value.id).toBe(first.value.id);
+    expect(second.value.attachment).toEqual(first.value.attachment);
+  });
+});
