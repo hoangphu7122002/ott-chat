@@ -14,6 +14,7 @@ import type { ChatDeps } from '@chat/adapters/inbound/http/types.js';
 import type { HttpRequest, VerifyAccessToken } from '@ott/platform/http';
 import {
   FakeConversationRepository,
+  FakeMediaUrlSigner,
   FakeMembershipRepository,
   FakeMessageRepository,
 } from '@chat/tests/unit/fakes.js';
@@ -209,6 +210,74 @@ describe('postMessages', () => {
       }),
     );
     expect(response.status).toBe(401);
+  });
+
+  it('sends an image message with a media block and returns it on the response — the use case actually received it', async () => {
+    const media = new FakeMediaUrlSigner();
+    media.seed('uploads/user-1/pic', 'image/png', 2048);
+    const deps = makeDeps({ media });
+    await seedGroup(deps);
+
+    const response = await postMessages(
+      deps,
+      requestWith({
+        params: { id: 'conv-1' },
+        body: {
+          kind: 'image',
+          body: '',
+          clientMsgId: 'client-media-1',
+          media: { key: 'uploads/user-1/pic', contentType: 'image/png', sizeBytes: 2048 },
+        },
+      }),
+    );
+
+    expect(response.status).toBe(201);
+    expect((response.body as { media?: { key: string } }).media).toEqual({
+      key: 'uploads/user-1/pic',
+      contentType: 'image/png',
+      sizeBytes: 2048,
+    });
+  });
+
+  it('refuses a text message with a stray media block — 400 (domain rule, still reachable through handlers.ts)', async () => {
+    const deps = makeDeps();
+    await seedGroup(deps);
+
+    const response = await postMessages(
+      deps,
+      requestWith({
+        params: { id: 'conv-1' },
+        body: {
+          kind: 'text',
+          body: 'hi',
+          clientMsgId: 'client-media-2',
+          media: { key: 'uploads/user-1/pic', contentType: 'image/png', sizeBytes: 2048 },
+        },
+      }),
+    );
+
+    expect(response.status).toBe(400);
+  });
+
+  it('threads deps.media through to the use case — omitting it answers with the "not configured" error, not a false "missing attachment"', async () => {
+    const deps = makeDeps(); // no `media` in deps
+    await seedGroup(deps);
+
+    const response = await postMessages(
+      deps,
+      requestWith({
+        params: { id: 'conv-1' },
+        body: {
+          kind: 'image',
+          body: '',
+          clientMsgId: 'client-media-3',
+          media: { key: 'uploads/user-1/pic', contentType: 'image/png', sizeBytes: 2048 },
+        },
+      }),
+    );
+
+    expect(response.status).toBe(400);
+    expect(JSON.stringify(response.body)).toMatch(/not configured/);
   });
 });
 

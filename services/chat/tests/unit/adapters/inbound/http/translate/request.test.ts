@@ -82,6 +82,29 @@ describe('parseSendMessageBody', () => {
   it('rejects a missing clientMsgId', () => {
     expect(parseSendMessageBody({ kind: 'text', body: 'hi' }).ok).toBe(false);
   });
+
+  it('accepts a media block on an image message and carries it through — shape only, no business check here', () => {
+    const result = parseSendMessageBody({
+      kind: 'image',
+      body: '',
+      clientMsgId: 'client-1',
+      media: { key: 'uploads/user-1/abc', contentType: 'image/png', sizeBytes: 1024 },
+    });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.media).toEqual({
+        key: 'uploads/user-1/abc',
+        contentType: 'image/png',
+        sizeBytes: 1024,
+      });
+    }
+  });
+
+  it('leaves media undefined when the body has none — the existing text case must keep working', () => {
+    const result = parseSendMessageBody({ kind: 'text', body: 'hi', clientMsgId: 'client-1' });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.value.media).toBeUndefined();
+  });
 });
 
 describe('parseHistoryQuery', () => {
