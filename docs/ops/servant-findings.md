@@ -422,6 +422,67 @@ found a defect rather than confirming an absence. And what it found was not in
 the agent's code — it was in the instruction the agent was given, which is the
 class of error no amount of care by the implementer would catch.
 
+### F-15 — moving work out of a place, without creating the place it moves to
+
+**Evidence, verified rather than assumed.** After release #5 shipped and was
+tagged, a socket client connected to the deployed stack and a message was sent
+over HTTP:
+
+```
+socket open
+POST /api/v1/conversations/…/messages  → 201
+NO FRAME after 8s
+```
+
+Realtime — the whole of release #4 — was gone.
+
+**What happened.** Release #4 had `sendMessage` call `announceMessage` inline. It
+worked, and it broke FR-4.4 (sender latency independent of group size, a
+**Must**). Release #5's T1 correctly moved fan-out off the send path and onto the
+bus. Its spec said:
+
+> *fan-out becomes a consumer's job (`announce-message.ts` is left as-is for it,
+> out of this ticket's file scope)*
+
+**No ticket was that consumer.** T2 was notification, T3 analytics, T4
+moderation. The work was moved out of somewhere and the somewhere it moved to was
+described, not created.
+
+**This is the second instance of one mechanism.** Release #4 shipped with
+`ConnectionPoster` as a port nothing implemented and an HTTP entrypoint that
+never received it — same shape, caught by hand during deployment. This time it
+survived a tag.
+
+### Why every gate passed
+
+| Gate | Why it was silent |
+|---|---|
+| `make ci` | `announceMessage` still compiles, and its tests still pass. **It is simply never called** |
+| the six architecture rules | none of them says a function must have a caller — nor should they |
+| `arch-reviewer` | it reviews one PR at a time, and **no PR was wrong** |
+| T1's own tests | they assert publishing cannot fail the write. True, and unrelated |
+
+The defect was not inside any ticket. It was in the space between them, which is
+the one place a per-ticket review cannot look.
+
+### What would catch it
+
+1. **A release-level acceptance check**, separate from any ticket: the FR ids a
+   release claims must each have something exercising them **after the wave
+   merges**. Release #5 claimed FR-8.1, FR-6.x, FR-7.x and — implicitly — that
+   FR-3.1 still worked. Nobody re-checked the last one.
+2. **The T6 "prove it" ticket should run before the tag, not after.** It exists
+   in both plans and both times the tag went first because the feature "looked
+   done".
+3. Cheapest of all: **a smoke test that sends a message and asserts a socket
+   frame**, run after every deploy. The test already existed as a throwaway
+   script used to verify release #4 — it was never promoted into the repo.
+
+**Fixed by T7**, which adds the fourth consumer. Worth noting what that ticket
+also tests: release #5's plan claimed *"adding a fourth consumer is a queue and a
+subscription — chat does not change"*. T7 is the first real chance to find out
+whether that was true.
+
 ---
 
 ## Wave 4 — release #3, seven tickets
