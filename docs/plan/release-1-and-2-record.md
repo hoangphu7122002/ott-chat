@@ -42,6 +42,14 @@ CloudFront ──┬── S3 (web bundle)
 - `terraform/modules/{service,http-api,frontend}` and `terraform/live/dev`
 - `https://d1b74qyjybwwtc.cloudfront.net/api/v1/hello` → `200`
 
+> **`hello` was deleted on 26 Sep 2026** and that URL now answers `404`. It was
+> kept after release #1 as a dependency-free way to tell "the edge is broken"
+> from "a service is broken", which is a real thing to want — but it had no
+> `services/hello/` tree, so the only code it ever ran was the service module's
+> placeholder zip, which answered `{"service":"hello-dev","placeholder":true}`.
+> A probe that nothing can deploy to is not a probe. Left in this record
+> because it is a record: it did land, and it did prove the module worked.
+
 No NAT, no ALB, no VPC (AGENTS rule 1). Everything prefixed `ott-` because the
 account is shared with older projects (rule 18).
 

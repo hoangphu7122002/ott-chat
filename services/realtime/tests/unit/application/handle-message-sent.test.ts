@@ -58,7 +58,7 @@ describe('handleMessageSent', () => {
     expect(result.ok).toBe(true);
     const posted = deps.poster.posted;
     expect(posted.map((p) => p.connectionId).sort()).toEqual(['conn-r1', 'conn-sender']);
-    expect(posted[0]?.message.body).toBe(storedMessage.body);
+    expect(posted[0]?.frame).toEqual({ type: 'message', message: storedMessage });
   });
 
   it('skips a duplicate delivery of the same event', async () => {

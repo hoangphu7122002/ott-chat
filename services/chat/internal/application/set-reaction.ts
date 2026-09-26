@@ -1,0 +1,84 @@
+import { err, forbidden, notFound, ok, uuidv7, type AppError, type Clock, type Result } from '@ott/kernel';
+import { isDeleted as isMembershipDeleted } from '@chat/domain/membership.js';
+import { isDeleted as isMessageDeleted } from '@chat/domain/message.js';
+import { createReactionCode } from '@chat/domain/reaction-code.js';
+import type { ChatEvent } from '@chat/contract/events/chat-event.js';
+import type { EventPublisher, MembershipRepository, MessageRepository, ReactionRepository } from './ports.js';
+
+export interface SetReactionInput {
+  readonly conversationId: string;
+  readonly messageId: string;
+  readonly callerId: string;
+  readonly code: string;
+}
+
+/**
+ * FR-5.5: set the caller's reaction on a message. **PUT semantics** —
+ * `(message_id, user_id)` is `chat.reactions`'s primary key, so a second tap
+ * replaces the first rather than adding a row (D-105); `ReactionRepository.set`
+ * carries that as one upsert, never a read-then-write.
+ *
+ * Authorisation mirrors `sendMessage`: a removed (or never) member is refused,
+ * read from chat's own membership table (AGENTS rule 12). The message itself
+ * must exist, be undeleted, and belong to the conversation in the route —
+ * reacting to someone else's message via a mismatched `:id` is refused rather
+ * than silently reacting to the wrong row.
+ *
+ * **`events` is optional and best-effort**, same contract and same reasoning
+ * as `sendMessage`'s: by the time `publish` runs, the reaction is already
+ * committed, so a broken bus must never turn a successful write into a
+ * failed `Result` (`ports.ts`'s `EventPublisher` docstring).
+ */
+export const setReaction = async (
+  ports: {
+    memberships: MembershipRepository;
+    messages: MessageRepository;
+    reactions: ReactionRepository;
+    events?: EventPublisher | undefined;
+    clock: Clock;
+  },
+  input: SetReactionInput,
+): Promise<Result<void, AppError>> => {
+  const membership = await ports.memberships.find(input.conversationId, input.callerId);
+  if (!membership.ok) return membership;
+  if (membership.value === null || isMembershipDeleted(membership.value)) {
+    return err(forbidden('not a member of this conversation'));
+  }
+
+  const code = createReactionCode(input.code);
+  if (!code.ok) return code;
+
+  const message = await ports.messages.findById(input.messageId);
+  if (!message.ok) return message;
+  // `findById` answers NotFound for a row that is not there; soft-delete it
+  // deliberately does not filter, so the "gone" decision stays here.
+  if (isMessageDeleted(message.value) || message.value.conversationId !== input.conversationId) {
+    return err(notFound('message'));
+  }
+
+  const now = ports.clock.now();
+  const set = await ports.reactions.set(input.messageId, input.callerId, code.value.value, now);
+  if (!set.ok) return set;
+
+  const { events } = ports;
+  if (events !== undefined) {
+    const event: ChatEvent = {
+      type: 'ReactionAdded',
+      eventId: uuidv7(),
+      occurredAt: now.toISOString(),
+      messageId: input.messageId,
+      conversationId: input.conversationId,
+      reactorId: input.callerId,
+      recipientId: message.value.senderId,
+      reaction: code.value.value,
+    };
+    await events.publish(event).catch(() => {
+      // Same guard `sendMessage` uses: the port's own contract already says a
+      // failed publish must never reach this function's `Result` — this
+      // covers the adapter throwing outright rather than returning a failed
+      // one.
+    });
+  }
+
+  return ok(undefined);
+};

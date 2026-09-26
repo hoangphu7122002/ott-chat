@@ -10,6 +10,7 @@ export interface WebSocketLike {
   onclose: (() => void) | null;
   onmessage: ((event: { data: string }) => void) | null;
   onerror: (() => void) | null;
+  send(data: string): void;
   close(): void;
 }
 
@@ -44,6 +45,15 @@ export interface ChatSocket {
   connect(): void;
   /** Idempotent, and stops any pending reconnect. Safe to call whether or not a connect ever happened. */
   disconnect(): void;
+  /**
+   * Serialises `frame` and writes it to the live socket — release #7's T6
+   * (typing, D-11: "directly over the socket, never through SNS") is the
+   * first caller. A no-op when nothing is connected: unlike a message send
+   * (`chatService`/HTTP, retried by hand on failure, FR-3.8), a frame sent
+   * this way is cheap and disposable, and silently dropping one is the
+   * correct behaviour rather than queuing or throwing.
+   */
+  send(frame: SocketFrame): void;
 }
 
 /** 0.5s, 1s, 2s, 4s, ... capped at 30s — enough spread that a dropped socket does not hammer the endpoint. */
@@ -144,6 +154,10 @@ export function createChatSocket(deps: ChatSocketDeps): ChatSocket {
       attempt = 0;
       socket?.close();
       socket = null;
+    },
+
+    send(frame) {
+      socket?.send(JSON.stringify(frame));
     },
   };
 }

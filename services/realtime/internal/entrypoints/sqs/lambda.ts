@@ -7,6 +7,7 @@ import { createConnectionRepository } from '@realtime/adapters/outbound/connecti
 import { createEventStore } from '@realtime/adapters/outbound/store/event-store.js';
 import { createMembershipRepository } from '@realtime/adapters/outbound/store/membership-repository.js';
 import { createMessageRepository } from '@realtime/adapters/outbound/store/message-repository.js';
+import { createReactionRepository } from '@realtime/adapters/outbound/store/reaction-repository.js';
 import { createHandler } from './main.js';
 
 /**
@@ -38,6 +39,7 @@ const apiGateway = new ApiGatewayManagementApiClient(
 export const handler = createHandler({
   events: createEventStore(db),
   messages: createMessageRepository(db),
+  reactions: createReactionRepository(db),
   memberships: createMembershipRepository(db),
   connections: createConnectionRepository(dynamo),
   poster: createConnectionPoster(apiGateway),

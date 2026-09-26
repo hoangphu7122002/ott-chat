@@ -6,6 +6,7 @@ import {
   FakeEventStore,
   FakeMembershipRepository,
   FakeMessageRepository,
+  FakeReactionRepository,
 } from '@realtime/tests/unit/fakes.js';
 
 const NOW = new Date('2026-09-25T10:00:00.000Z');
@@ -25,6 +26,7 @@ function makeDeps() {
   return {
     events: new FakeEventStore(),
     messages: new FakeMessageRepository([storedMessage]),
+    reactions: new FakeReactionRepository({ m1: [{ userId: 'r1', code: 'heart' }] }),
     memberships: new FakeMembershipRepository({ c1: ['sender', 'r1'] }),
     connections: new FakeConnectionRepository([
       { userId: 'sender', connectionId: 'conn-sender', connectedAt: NOW },
@@ -66,13 +68,15 @@ describe('processRecord', () => {
     expect(deps.poster.posted).toHaveLength(2);
   });
 
-  it('is a no-op for a ReactionAdded body — nothing to announce for a reaction', async () => {
+  it('routes a ReactionAdded body to the reaction fan-out (release #7 — it used to be a no-op)', async () => {
     const deps = makeDeps();
 
     const result = await processRecord(deps, reactionAddedBody);
 
     expect(result.ok).toBe(true);
-    expect(deps.poster.posted).toHaveLength(0);
+    expect(deps.poster.posted).toHaveLength(2);
+    const frame = deps.poster.posted[0]?.frame;
+    expect(frame?.type).toBe('reaction');
   });
 
   it('fails on a malformed body without touching any port', async () => {

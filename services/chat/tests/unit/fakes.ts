@@ -10,6 +10,7 @@ import type {
   MediaUrlSigner,
   MembershipRepository,
   MessageRepository,
+  ReactionRepository,
 } from '@chat/application/ports.js';
 // Additive, release #6: `forbidden` and `Attachment` are new to this file;
 // everything above this line predates this ticket and is left exactly as it was.
@@ -256,6 +257,60 @@ export class FakeMessageRepository implements MessageRepository {
       .sort((a, b) => b.seq - a.seq)
       .slice(0, limit);
     return ok(page);
+  }
+}
+
+/**
+ * Hand-written in-memory fake modelling the one contract that matters:
+ * `(messageId, userId)` is the key, so `set` twice for the same pair is an
+ * update, never a second row (D-105) — the same thing the real repository's
+ * integration test proves against Postgres with one `upsert` statement.
+ */
+export class FakeReactionRepository implements ReactionRepository {
+  /** Keyed on `${messageId}:${userId}` — one entry per person per message. */
+  private readonly rows = new Map<string, { code: string }>();
+
+  private key(messageId: string, userId: string): string {
+    return `${messageId}:${userId}`;
+  }
+
+  async set(messageId: string, userId: string, code: string, now: Date): Promise<Result<void, AppError>> {
+    void now; // nowhere to go: this fake keeps no timestamp, same as `MembershipRepository.add` above
+    this.rows.set(this.key(messageId, userId), { code });
+    return ok(undefined);
+  }
+
+  async remove(messageId: string, userId: string): Promise<Result<void, AppError>> {
+    this.rows.delete(this.key(messageId, userId));
+    return ok(undefined);
+  }
+
+  async summarise(
+    messageIds: readonly string[],
+    callerId: string,
+  ): Promise<Result<Map<string, { code: string; count: number; mine: boolean }[]>, AppError>> {
+    const result = new Map<string, { code: string; count: number; mine: boolean }[]>();
+
+    for (const messageId of messageIds) {
+      const prefix = `${messageId}:`;
+      const byCode = new Map<string, { count: number; mine: boolean }>();
+
+      for (const [key, { code }] of this.rows.entries()) {
+        if (!key.startsWith(prefix)) continue;
+        const userId = key.slice(prefix.length);
+        const existing = byCode.get(code) ?? { count: 0, mine: false };
+        byCode.set(code, { count: existing.count + 1, mine: existing.mine || userId === callerId });
+      }
+
+      if (byCode.size > 0) {
+        result.set(
+          messageId,
+          [...byCode.entries()].map(([code, { count, mine }]) => ({ code, count, mine })),
+        );
+      }
+    }
+
+    return ok(result);
   }
 }
 
