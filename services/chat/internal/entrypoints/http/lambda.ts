@@ -6,6 +6,7 @@ import { createEventPublisher } from '@chat/adapters/outbound/events/event-publi
 import { createConversationRepository } from '@chat/adapters/outbound/store/conversation-repository.js';
 import { createMembershipRepository } from '@chat/adapters/outbound/store/membership-repository.js';
 import { createMessageRepository } from '@chat/adapters/outbound/store/message-repository.js';
+import { createReadStateRepository } from '@chat/adapters/outbound/store/read-state-repository.js';
 import { createHandler } from './main.js';
 
 /**
@@ -48,6 +49,7 @@ export const handler = createHandler({
   conversations: createConversationRepository(db),
   memberships: createMembershipRepository(db),
   messages: createMessageRepository(db),
+  readState: createReadStateRepository(db),
   clock: systemClock,
   verifyAccessToken,
   ...events,
