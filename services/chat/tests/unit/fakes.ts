@@ -6,6 +6,7 @@ import type { Membership } from '@chat/domain/membership.js';
 import type { Message } from '@chat/domain/message.js';
 import type { MessageKind } from '@chat/domain/message-kind.js';
 import type {
+  ConnectionRepository,
   ConversationRepository,
   MediaUrlSigner,
   MembershipRepository,
@@ -417,5 +418,42 @@ export class FakeReadStateRepository implements ReadStateRepository {
     const key = this.key(conversationId, userId);
     this.deliveredMarks.set(key, Math.max(this.deliveredMarks.get(key) ?? 0, seq));
     return ok(undefined);
+  }
+}
+
+/**
+ * Hand-written in-memory fake for `record-heartbeat`/`read-presence` tests
+ * (release #7, T5). `register` is idempotent-on-heartbeat-shape only in the
+ * sense every real adapter is: a second `register` for the same
+ * `connectionId` just overwrites, same as `PutCommand` would.
+ */
+export class FakeConnectionRepository implements ConnectionRepository {
+  private readonly connections = new Map<
+    string,
+    { userId: string; connectedAt: Date; lastHeartbeat: Date }
+  >();
+
+  async register(userId: string, connectionId: string, now: Date): Promise<Result<void, AppError>> {
+    this.connections.set(connectionId, { userId, connectedAt: now, lastHeartbeat: now });
+    return ok(undefined);
+  }
+
+  async forget(connectionId: string): Promise<Result<void, AppError>> {
+    this.connections.delete(connectionId);
+    return ok(undefined);
+  }
+
+  async recordHeartbeat(connectionId: string, now: Date): Promise<Result<void, AppError>> {
+    const existing = this.connections.get(connectionId);
+    if (existing === undefined) return ok(undefined); // idempotent: already gone is not an error
+    this.connections.set(connectionId, { ...existing, lastHeartbeat: now });
+    return ok(undefined);
+  }
+
+  async lastHeartbeatFor(userId: string): Promise<Result<Date | null, AppError>> {
+    const heartbeats = [...this.connections.values()]
+      .filter((connection) => connection.userId === userId)
+      .map((connection) => connection.lastHeartbeat.getTime());
+    return ok(heartbeats.length === 0 ? null : new Date(Math.max(...heartbeats)));
   }
 }
