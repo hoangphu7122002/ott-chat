@@ -1,14 +1,26 @@
 import { and, desc, eq, gt, isNull, lt } from 'drizzle-orm';
 import { err, notFound, ok, uuidv7, type AppError, type Result } from '@ott/kernel';
 import { toAppError, type Database } from '@ott/platform/postgres';
+import type { Attachment } from '@chat/domain/media.js';
 import type { Message } from '@chat/domain/message.js';
 import type { MessageKind } from '@chat/domain/message-kind.js';
-import type { MessageRepository } from '@chat/application/ports.js';
 import { messages } from './schema.js';
 import { toMessage } from './rows.js';
 
-/** Takes `db` as a constructor argument — never a module singleton. */
-export const createMessageRepository = (db: Database): MessageRepository => {
+/**
+ * `send`'s return type is left to infer (no `: MessageRepository`
+ * annotation) rather than declared: the object literal below has a `send`
+ * with a trailing optional `attachment` parameter the frozen `MessageRepository`
+ * interface (`application/ports.ts`) does not, and an explicit annotation
+ * would erase it — every caller would go back to seeing only 6 parameters.
+ * Leaving it inferred keeps this assignable to `MessageRepository` wherever
+ * that is what is wanted (an extra optional trailing parameter is always
+ * safe to drop) while `application/send-message.ts`'s
+ * `MessageRepositoryWithMedia` can still see the 7th.
+ *
+ * Takes `db` as a constructor argument — never a module singleton.
+ */
+export const createMessageRepository = (db: Database) => {
   // A local binding rather than `this.findById`: `retract` needs it, and these
   // are object-literal methods, so `this` is whatever the caller invoked them
   // on. Ports get destructured (`const { retract } = repo`) and handed around
@@ -44,6 +56,14 @@ export const createMessageRepository = (db: Database): MessageRepository => {
       body: string,
       clientMsgId: string,
       now: Date,
+      /**
+       * Not on `MessageRepository` (`application/ports.ts`, frozen for this
+       * ticket) — `send-message.ts`'s `MessageRepositoryWithMedia` is what
+       * actually calls this with a 7th argument. Optional and defaulted to
+       * `null` so every existing caller (and every existing test) that only
+       * ever knew about 6 keeps compiling and keeps working unchanged.
+       */
+      attachment: Attachment | null = null,
     ): Promise<Result<Message, AppError>> {
       try {
         const [row] = await db
@@ -54,6 +74,24 @@ export const createMessageRepository = (db: Database): MessageRepository => {
             senderId,
             kind: kind.value,
             body,
+            // `media_meta` is `jsonb`; Drizzle's own column mapper
+            // (`PgJsonb.mapToDriverValue`) runs `JSON.stringify` on whatever is
+            // passed here before it reaches `postgres.js` — a bare object is
+            // correct through the query builder. The trap the troubleshooting
+            // skill warns about (`postgres.js` will not encode a bare object;
+            // pass `JSON.stringify(...)`) is for a *raw* `sql` tagged-template
+            // query, which bypasses this mapper entirely — not this call.
+            mediaKey: attachment === null ? null : attachment.key,
+            mediaMeta:
+              attachment === null
+                ? null
+                : {
+                    contentType: attachment.contentType,
+                    sizeBytes: attachment.sizeBytes,
+                    ...(attachment.filename === undefined ? {} : { filename: attachment.filename }),
+                    ...(attachment.durationMs === undefined ? {} : { durationMs: attachment.durationMs }),
+                    ...(attachment.posterKey === undefined ? {} : { posterKey: attachment.posterKey }),
+                  },
             clientMsgId,
             createdAt: now.toISOString(),
           })
