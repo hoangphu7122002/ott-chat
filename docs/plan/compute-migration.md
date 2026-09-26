@@ -45,7 +45,7 @@ Two things keep that true rather than hoped for:
   **The day it stops working is the day this document stops being true.**
 
   Worth being precise about what it does *not* cover, because that is where the
-  migration effort actually is: it mounts **two of the eight functions**. There
+  migration effort actually is: it mounts **two of the seven functions**. There
   is no Express equivalent of `chat-ws`, and none of the four SQS consumers — a
   consumer is *called* by Lambda today and would have to poll in a container
   (see Option B's table). The prototype proves the HTTP path ports cleanly; it
@@ -56,27 +56,27 @@ Two things keep that true rather than hoped for:
 ## Option A — stay on Lambda *(current, and the default)*
 
 ```
-              CloudFront
-                   │
-        ┌──────────┴──────────┐
-        ▼                     ▼
-  API Gateway HTTP      API Gateway WS
-        │                     │
-   ┌────┼────┐                ▼
-   ▼    ▼    ▼             λ chat-ws      ← $connect / $disconnect ONLY
-  λ    λ    λ                  │
- hello ident chat              ▼
-         ▲    │            DynamoDB
-         │    ▼ SNS        connections
-         │  ┌─────┼──────┬───────┐            ▲
-         │  ▼     ▼      ▼       ▼            │ posts to open sockets
-         │ λ     λ      λ       λ ────────────┘
-         │notif anal  moder  realtime
-         │              │
-         └──────────────┘  PATCH /messages/:id  (D-115, through CloudFront)
+             CloudFront
+                  │
+       ┌──────────┴──────────┐
+       ▼                     ▼
+ API Gateway HTTP      API Gateway WS
+       │                     │
+   ┌───┴───┐                 ▼
+   ▼       ▼            λ chat-ws     ← $connect / $disconnect only
+   λ       λ                 │
+ ident   chat                ▼
+   ▲       │             DynamoDB
+   │       ▼ SNS         connections
+   │  ┌────┼────┬──────┐      ▲
+   │  ▼    ▼    ▼      ▼      │ posts to open sockets
+   │  λ    λ    λ      λ ─────┘
+   │ notif anal moder realtime
+   │             │
+   └─────────────┘  PATCH /messages/:id  (D-115, via CloudFront)
 ```
 
-**Eight functions**, each deployed and rolled back independently. **Nothing runs
+**Seven functions**, each deployed and rolled back independently. **Nothing runs
 when nobody is using it.**
 
 Two things in that diagram are newer than the rest of this document, and both
@@ -91,9 +91,13 @@ change the migration story below:
   the only such call in the system and it did not exist when this document was
   written.
 
-`hello` is a Terraform-authored placeholder from release #1, not built from a
-service tree — it is in the count because it is a function AWS bills for, not
-because anything deploys code to it.
+There used to be an eighth, `hello`: release #1's proof that the service module
+worked end to end, kept afterwards as a dependency-free way to tell "the edge is
+broken" from "a service is broken". It was **deleted on 26 Sep 2026**, because
+it had no `services/hello/` tree — the only thing it ever ran was the module's
+own placeholder zip, whose response literally said `"placeholder": true`. A
+health probe that cannot be deployed to is not a health probe, and it was the
+one exception the deploy matrix had to explain (#34).
 
 | | |
 |---|---|
@@ -200,7 +204,7 @@ Three consequences, and the first is the one that matters:
 
 | | /month |
 |---|---|
-| Fargate, 7 services × 0.25 vCPU / 0.5 GB | ~$53 |
+| Fargate, 7 containers × 0.25 vCPU / 0.5 GB | ~$53 |
 | NAT Gateway | **$43** |
 | ALB | $16 |
 | ElastiCache Redis, smallest | $12 |
@@ -226,23 +230,23 @@ something this design does not have yet.
 ## Option C — hybrid *(recommended, if anything moves at all)*
 
 ```
-              CloudFront
-                   │
-        ┌──────────┴──────────┐
-        ▼                     ▼
-  API Gateway HTTP      ALB (sticky)
-        │                     │
-   ┌────┼────┐                ▼
-   ▼    ▼    ▼          ╔══════════╗
-  λ    λ    λ           ║ chat-ws  ║ ← holds the sockets
- hello ident chat       ║ ×2 task  ║   (public subnet, public IP)
-              │         ╚═════▲════╝
-              ▼ SNS           │ POST /deliver  (task's own address,
-        ┌─────┼────┬──────┐   │                read from ott-connections)
-        ▼     ▼    ▼      ▼   │
-       λ     λ    λ      ╔═════════╗
-     notif  anal moder   ║realtime ║ ← moves too, and this is why
-                         ╚═════════╝
+             CloudFront
+                  │
+       ┌──────────┴──────────┐
+       ▼                     ▼
+ API Gateway HTTP      ALB (sticky)
+       │                     │
+   ┌───┴───┐                 ▼
+   ▼       ▼           ╔══════════╗
+   λ       λ           ║ chat-ws  ║ ← holds the sockets
+ ident   chat          ║ ×2 task  ║   (public subnet, public IP)
+           │           ╚═════▲════╝
+           ▼ SNS             │ POST /deliver — the task's own address,
+   ┌────┬──┴─┬──────┐        │              read from ott-connections
+   ▼    ▼    ▼      ▼        │
+   λ    λ    λ   ╔═════════╗ │
+ notif anal moder║realtime ║─┘  ← moves too, and this is why
+                 ╚═════════╝
 ```
 
 Move **only what genuinely needs a long-lived connection**, plus whatever has to
@@ -311,9 +315,9 @@ build-image-and-roll path, two sets of logs, two ways to roll back. That is a
 real cost and it should be named rather than discovered.
 
 It is a **larger** cost than this document originally implied, for a reason
-that has nothing to do with ECS. `deploy-dev.yml` shipped two of eight
+that has nothing to do with ECS. `deploy-dev.yml` shipped two of seven
 functions for five releases — every consumer went out by hand, and nothing said
-so (ticket #34, finding F-15). The deploy matrix now covers all eight. A split
+so (ticket #34, finding F-15). The deploy matrix now covers all seven. A split
 compute model would add a *second* such list, and the lesson from #34 is that
 the failure mode of a deployment list is silence: the thing keeps running its
 last good version, and the only evidence is behaviour nobody is watching for.

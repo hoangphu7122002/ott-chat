@@ -1,5 +1,5 @@
 variable "name" {
-  description = "Short service/function name, e.g. \"identity\" or \"hello-dev\". Prefixed ott- for every resource (rule 18)."
+  description = "Short service/function name, e.g. \"identity\" or \"chat\". Prefixed ott- for every resource (rule 18)."
   type        = string
 }
 
