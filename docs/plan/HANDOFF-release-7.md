@@ -57,6 +57,24 @@ to prevent.
 `PresenceFrame` is declared and **may never be sent**. D-10 chose pull over push
 for presence. Do not take the frame's existence as a decision to use it.
 
+### One thing changed after this list was written
+
+Ticket **#32** added a retraction route (`PATCH
+/conversations/:id/messages/:messageId`, FR-5.6 + FR-7.2) and two optional
+fields to `MessageDto` — `retractedAt` and `retractedReason`. So
+`routes.ts`, `message.ts`, `ports.ts` and `types.ts` each have one more thing
+in them than they did when the seam landed.
+
+**This changes nothing for you.** It was done deliberately *before* either
+session started, for exactly the reason this whole handoff exists, and those
+files are still frozen. It is written down here only so that finding a route
+you were not expecting does not read as someone having broken the rule.
+
+Worth knowing for release #7 in particular: a retracted message comes back with
+`body: ''` and `retractedAt` set. The body is dropped at the DTO boundary
+rather than left to the client to hide, so a footer rendering reactions under a
+retracted message is rendering under an empty bubble, not under withdrawn text.
+
 ### The routes already exist and answer 501
 
 ```

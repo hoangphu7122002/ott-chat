@@ -1,4 +1,4 @@
-import { err, appError, ErrorCode } from '@ott/kernel';
+import { err, ok, appError, ErrorCode } from '@ott/kernel';
 import { describe, expect, it } from 'vitest';
 import { moderateMessage, HANDLER_NAME } from '@moderation/application/moderate-message.js';
 import { FakeProcessedEventsRepository, FakeRetractionClient } from '@moderation/tests/unit/fakes.js';
@@ -69,5 +69,61 @@ describe('moderateMessage', () => {
     );
 
     expect(result).toEqual({ ok: false, error: appError(ErrorCode.Internal, 'chat unreachable') });
+  });
+});
+
+describe('moderateMessage — act, then mark', () => {
+  it('retries the retraction on a redelivery when the first attempt failed', async () => {
+    // The regression this file exists to hold shut. The consumer used to mark
+    // the event processed *before* retracting: a failed retraction was
+    // reported as a batch item failure, SQS redelivered it, the redelivery
+    // found the event already marked and returned success, and the message was
+    // deleted from the queue. The violating message stayed up, and nothing
+    // reached the DLQ for anyone to notice.
+    const processedEvents = new FakeProcessedEventsRepository();
+    const retraction = new FakeRetractionClient();
+    const input = {
+      eventId: 'event-1',
+      conversationId: 'conv-1',
+      messageId: 'msg-1',
+      senderId: 'user-1',
+      text: 'you idiot',
+    };
+
+    retraction.setResult(err(appError(ErrorCode.Internal, 'chat responded 503')));
+    const first = await moderateMessage({ processedEvents, retraction }, input);
+    expect(first.ok).toBe(false);
+
+    retraction.setResult(ok(undefined));
+    const second = await moderateMessage({ processedEvents, retraction }, input);
+
+    expect(second.ok).toBe(true);
+    expect(retraction.calls).toHaveLength(2);
+  });
+
+  it('treats a message that is already gone as done rather than retrying to the DLQ', async () => {
+    const processedEvents = new FakeProcessedEventsRepository();
+    const retraction = new FakeRetractionClient();
+    retraction.setResult(err(appError(ErrorCode.NotFound, 'message not found')));
+
+    const result = await moderateMessage(
+      { processedEvents, retraction },
+      {
+        eventId: 'event-2',
+        conversationId: 'conv-1',
+        messageId: 'msg-gone',
+        senderId: 'user-1',
+        text: 'you idiot',
+      },
+    );
+
+    // The outcome this consumer wanted — that message not being readable —
+    // already holds. Retrying would spend all four deliveries and park the
+    // record in the DLQ for a human to look at and find nothing wrong.
+    expect(result.ok).toBe(true);
+    expect(await processedEvents.hasProcessed('event-2', 'moderation')).toEqual({
+      ok: true,
+      value: true,
+    });
   });
 });

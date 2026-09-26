@@ -16,6 +16,9 @@ const message = (seq: number): Message => ({
   seq,
   createdAt: NOW,
   deletedAt: null,
+  retractedAt: null,
+  retractedBy: null,
+  retractedReason: null,
 });
 
 describe('readHistory', () => {

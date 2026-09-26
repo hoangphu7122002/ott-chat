@@ -18,6 +18,7 @@ describe('chatApp', () => {
         'post /conversations/:id/members',
         'delete /conversations/:id/members/:userId',
         'post /conversations/:id/owner',
+        'patch /conversations/:id/messages/:messageId',
 
         // Declared by the release #6/#7 seam and answering 501 until those
         // releases land. Listed here on purpose: this test exists so that a

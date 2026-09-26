@@ -1,6 +1,7 @@
 import { SNSClient } from '@aws-sdk/client-sns';
 import { systemClock } from '@ott/kernel';
 import { verifyAccessToken } from '@ott/platform';
+import { readServiceTokenConfig } from '@ott/platform/http';
 import { db } from '@ott/platform/postgres';
 import { createEventPublisher } from '@chat/adapters/outbound/events/event-publisher.js';
 import { createConversationRepository } from '@chat/adapters/outbound/store/conversation-repository.js';
@@ -44,6 +45,20 @@ const events =
     ? {}
     : { events: createEventPublisher(new SNSClient({}), eventsTopicArn) };
 
+/**
+ * D-115 — the secret `moderation` presents when it asks chat to retract a
+ * violating message (FR-7.2). Optional at this seam for the same reason
+ * `EVENTS_TOPIC_ARN` is: `make dev` has no service callers and must keep
+ * working without it.
+ *
+ * Absent does **not** mean "skip the check" — `checkServiceToken` treats a
+ * presented token under an unconfigured environment as invalid, so an
+ * environment that was never given the secret rejects a caller claiming to be
+ * a service rather than believing it.
+ */
+const serviceTokenConfig = readServiceTokenConfig(process.env);
+const serviceToken = serviceTokenConfig === undefined ? {} : { serviceToken: serviceTokenConfig };
+
 export const handler = createHandler({
   conversations: createConversationRepository(db),
   memberships: createMembershipRepository(db),
@@ -51,4 +66,5 @@ export const handler = createHandler({
   clock: systemClock,
   verifyAccessToken,
   ...events,
+  ...serviceToken,
 });

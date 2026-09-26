@@ -38,6 +38,26 @@ locals {
   origin_verify_header_name = "X-Ott-Origin-Verify"
 }
 
+# D-115 — how one service proves to another that it is a service, on the one
+# route where that is a different thing from being a user (`moderation` asking
+# `chat` to retract a violating message, FR-7.2).
+#
+# Deliberately a *second* secret rather than reusing `origin_verify`. That one
+# answers "did this request come through our CloudFront"; this one answers "who
+# is calling". Sharing one value would mean anything that reached the origin
+# could retract anyone's message — a far larger grant than FR-7.2 asks for,
+# handed out by accident rather than by decision.
+resource "random_password" "service_token" {
+  length  = 48
+  special = false
+}
+
+resource "aws_ssm_parameter" "service_token" {
+  name  = "${module.config_aws.ssm_prefix}/service-token"
+  type  = "SecureString"
+  value = random_password.service_token.result
+}
+
 # Supabase connection details, read back out of SSM. Written out of band by
 # `scripts/put-secrets.sh` — Terraform does not generate these and must not
 # carry them in a variable, because a variable's value has to come from

@@ -1,5 +1,5 @@
 import type { Clock } from '@ott/kernel';
-import type { HttpHandler, VerifyAccessToken } from '@ott/platform/http';
+import type { HttpHandler, ServiceTokenConfig, VerifyAccessToken } from '@ott/platform/http';
 import type {
   ConversationRepository,
   EventPublisher,
@@ -44,6 +44,14 @@ export interface ChatDeps {
    */
   readonly reactions?: ReactionRepository;
   readonly readState?: ReadStateRepository;
+
+  /**
+   * Set only where another service is expected to call in (D-115). Absent in
+   * `make dev` and in any environment not given the secret, and absent means
+   * *no caller may claim to be a service* — never "skip the check", which is
+   * how an optional security control becomes no control at all.
+   */
+  readonly serviceToken?: ServiceTokenConfig;
 
   readonly clock: Clock;
   readonly verifyAccessToken: VerifyAccessToken;

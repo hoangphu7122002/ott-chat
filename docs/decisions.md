@@ -565,7 +565,6 @@ keys) and `u` (3 uniques) — no `c`, no `f`.
 
 ---
 
-<<<<<<< HEAD
 ## 12. D-110 — WebSocket rather than polling, for latency and not for correctness
 
 *(2026-09-25 — the decision release #4 rests on, and it had never been written down)*
@@ -634,8 +633,7 @@ That is what keeps polling available as a fallback: if the socket work turns out
 be more than release #4 can carry, the client can poll `?since=seq` and every other
 part of the system is unchanged. **This decision is reversible, and it was designed
 to be.**
-=======
-## 12. D-110 … D-112 — realtime infrastructure (R4 T4)
+## 12b. D-111, D-112, D-114 — realtime infrastructure (R4 T4)
 
 *(2026-09-25)*
 
@@ -656,10 +654,9 @@ on-demand is $0 here: the table's item count is one row per open socket, and
 
 | | | |
 |---|---|---|
-| **D-110** | **A second, standalone WebSocket API — not a route on the shared HTTP API (D-99)** | `aws_apigatewayv2_api` with `protocol_type = "WEBSOCKET"` has its own route-selection expression, its own stage and its own deploy; bolting `$connect`/`$disconnect`/`$default` onto the HTTP API would mix a CloudFront-fronted request/response surface with a long-lived-connection one in the same resource |
-| **D-111** | **DynamoDB `ott-connections-<env>`: on-demand, TTL on `expiresAt`, GSI on `userId`** | On-demand because provisioned capacity is a decision nobody will revisit weekly, and 25 GB is free forever either way. TTL because a client that vanished never told anyone (`forget` is best-effort) — without it a stale row is one fan-out (T3) tries to post to forever. The GSI is what `listForUsers` reads; without it the query is a table scan |
-| **D-112** | **`chat-ws` is its own Lambda with its own `live` alias**, not a route added to an existing function | Rolls back independently of `chat`'s HTTP alias (D-70's reasoning applied a second time) — a bad chat-ws deploy should not force a rollback of message history/membership too. Its IAM role is scoped to `ott-connections-<env>` (+ its GSI) and `execute-api:ManageConnections` on this WebSocket API only, never `Resource: "*"` (D-43, layer 6) |
->>>>>>> 920c696 (feat(infra): R4 T4 — WebSocket API + DynamoDB connections table (plan only))
+| **D-111** | **A second, standalone WebSocket API — not a route on the shared HTTP API (D-99)** | `aws_apigatewayv2_api` with `protocol_type = "WEBSOCKET"` has its own route-selection expression, its own stage and its own deploy; bolting `$connect`/`$disconnect`/`$default` onto the HTTP API would mix a CloudFront-fronted request/response surface with a long-lived-connection one in the same resource |
+| **D-112** | **DynamoDB `ott-connections-<env>`: on-demand, TTL on `expiresAt`, GSI on `userId`** | On-demand because provisioned capacity is a decision nobody will revisit weekly, and 25 GB is free forever either way. TTL because a client that vanished never told anyone (`forget` is best-effort) — without it a stale row is one fan-out (T3) tries to post to forever. The GSI is what `listForUsers` reads; without it the query is a table scan |
+| **D-114** | **`chat-ws` is its own Lambda with its own `live` alias**, not a route added to an existing function | Rolls back independently of `chat`'s HTTP alias (D-70's reasoning applied a second time) — a bad chat-ws deploy should not force a rollback of message history/membership too. Its IAM role is scoped to `ott-connections-<env>` (+ its GSI) and `execute-api:ManageConnections` on this WebSocket API only, never `Resource: "*"` (D-43, layer 6) |
 
 ---
 
@@ -720,9 +717,91 @@ HTTP route returns, never a variant).
   shared by a second consumer of the same table.
 
 ### Note for whoever reads this section next
-The two `## 12.` sections directly above this one are an **unresolved git merge
-conflict already present on `main`** before this ticket touched the file (`<<<<<<<
-HEAD` / `=======` / `>>>>>>> 920c696`, both sides numbered `D-110`…`D-112` with
-different content). This ticket did not introduce it and its scope does not cover
-resolving it — flagged on the ticket instead, so a future one can pick the correct
-merge without guessing which side was meant to win.
+### How §12 and §12b came to be numbered that way
+
+These two sections were, for three releases, an **unresolved git merge conflict
+committed to `main`** — literal conflict markers, with both sides numbering
+their decisions `D-110` through `D-112` and meaning entirely different things.
+Finding F-11 is about the mechanism: two parallel tickets each allocating the
+next free number from the same starting point, neither wrong on its own branch.
+
+Resolved on 26 Sep 2026 by keeping **both** sides, which were both correct and
+neither redundant. Which one kept `D-110` was not a judgement call:
+`release-4-realtime.md`, `chatSocket.ts`, `useChatSocket.ts` and
+`announce-message.ts` all cite `D-110` meaning *why a socket at all*. A number
+referenced from four places is the number that does not move.
+
+So T4's three infrastructure decisions renumbered around what was already
+taken: `D-111`, `D-112`, and then `D-114`, because `D-113` had meanwhile been
+given to fan-out's new home. A set of three split across `111, 112, 114` reads
+oddly, and that is the better trade — the alternatives were two permanent gaps
+in the log, or moving a number four files depend on.
+
+---
+
+## 15. D-115 — one service may call another, over HTTP, with a shared secret
+
+*(2026-09-26 — ticket #32, the first service-to-service call this system has)*
+
+### Context
+
+For five releases nothing needed this. Services own their own tables (D-06) and
+speak to each other through the bus (release #5) — a publisher does not know who
+is listening, and a consumer writes only its own schema. That held until FR-7.2:
+moderation must retract a violating message, and only `chat` may write `chat`'s
+tables.
+
+Three ways to do it, and the first two are worse than they look.
+
+**Moderation writes `chat.messages` directly.** Fastest, and it deletes D-06.
+Two services owning one table is how a schema change becomes a cross-team
+negotiation, and it puts a business rule — *only the sender may retract* — in
+two places that will disagree.
+
+**Chat consumes a `RetractionRequested` event.** Architecturally tidy: no new
+mechanism, the bus already exists. But chat is the bus's only *publisher*, and
+making it a consumer too means a second entrypoint, a fourth queue, and a
+round trip for something that is a request with an answer, not an announcement.
+It also inverts the failure mode: moderation would no longer know whether the
+retraction happened.
+
+**Moderation calls chat's own use case over HTTP.** Chosen.
+
+### The decision
+
+`PATCH /conversations/:id/messages/:messageId` serves both callers. A user
+retracting their own message (FR-5.6) and moderation retracting a violating one
+(FR-7.2) are the same write with a different permission check, so they are one
+use case rather than two that drift.
+
+Moderation authenticates with a **shared secret** in SSM, presented as
+`X-Ott-Service-Token`. Not a user token: moderation has no Supabase account,
+and giving it one means either a password in SSM that something signs in with,
+or minting a JWT chat would accept — which it would not, because cloud tokens
+are verified against Supabase's JWKS with a private key Supabase holds and we
+do not.
+
+**A second secret, not the origin-verify header.** `checkOrigin` (D-99) answers
+*did this come through our CloudFront*. This answers *who is calling*. Sharing
+one value would mean anything that reached the origin could retract anyone's
+message — a far larger grant than FR-7.2 asks for, handed out by accident.
+
+**Moderation calls CloudFront, not chat's API Gateway** (D-98). Chat rejects
+anything without the origin-verify header, and CloudFront adds it; going
+through the front door means moderation holds one secret instead of two. The
+extra hop costs milliseconds on a consumer nobody is waiting for.
+
+**Absent configuration means "nobody may be a service", never "skip the
+check".** `checkServiceToken` returns `'invalid'` for a token presented to an
+environment that has none, so `make dev` cannot be talked into accepting a
+caller claiming to be a service. It is also three-valued rather than boolean:
+an *invalid* token must not fall through to bearer authentication, or a caller
+that failed service authentication gets a 401 about a bearer token it never
+offered, and whoever is debugging it looks in the wrong system.
+
+### What this is not
+
+Not a service mesh, not mTLS, not per-service identities. One secret, one
+route, one caller. If a second service-to-service call appears, this decision
+should be revisited rather than copied — two callers sharing one secret means
+revoking either one revokes both.

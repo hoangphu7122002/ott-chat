@@ -67,6 +67,21 @@ export interface MessageDto {
    * page of fifty carries fifty empty arrays otherwise.
    */
   readonly reactions?: readonly ReactionSummaryDto[];
+
+  /**
+   * FR-5.6 / FR-7.2 — set when this message has been retracted. **`body` is
+   * empty whenever this is present**, and that is done at the boundary rather
+   * than left to the client: a client that forgot to check would otherwise
+   * render text the sender has asked to withdraw, and there is no reason for
+   * the retracted text to leave the server at all.
+   *
+   * The message itself stays in history, with its `seq`, because removing it
+   * would leave a gap a client sorting by `seq` cannot distinguish from a
+   * message it failed to receive.
+   */
+  readonly retractedAt?: string;
+  /** Why, when moderation retracted it (FR-7.2 — "the sender is told why"). Absent when a user retracted their own. */
+  readonly retractedReason?: string;
 }
 
 export interface MessagePageDto {

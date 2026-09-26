@@ -13,7 +13,11 @@ function fakeFetch(response: { status: number; body?: unknown }) {
 describe('createHttpRetractionClient', () => {
   it('PATCHes the message with the reason, against the configured chat base URL', async () => {
     const fetchImpl = fakeFetch({ status: 204 });
-    const client = createHttpRetractionClient({ baseUrl: 'https://chat.internal', fetchImpl });
+    const client = createHttpRetractionClient({
+      serviceToken: 'test-service-token',
+      baseUrl: 'https://chat.internal',
+      fetchImpl,
+    });
 
     await client.retract('conv-1', 'msg-1', 'contains a banned term: "idiot"');
 
@@ -29,6 +33,7 @@ describe('createHttpRetractionClient', () => {
 
   it('resolves ok on a 2xx response', async () => {
     const client = createHttpRetractionClient({
+      serviceToken: 'test-service-token',
       baseUrl: 'https://chat.internal',
       fetchImpl: fakeFetch({ status: 204 }),
     });
@@ -40,6 +45,7 @@ describe('createHttpRetractionClient', () => {
 
   it('maps a 404 to a NotFound AppError — the endpoint chat has not built yet lands here', async () => {
     const client = createHttpRetractionClient({
+      serviceToken: 'test-service-token',
       baseUrl: 'https://chat.internal',
       fetchImpl: fakeFetch({ status: 404 }),
     });
@@ -52,6 +58,7 @@ describe('createHttpRetractionClient', () => {
 
   it('maps any other non-2xx response to an Internal AppError', async () => {
     const client = createHttpRetractionClient({
+      serviceToken: 'test-service-token',
       baseUrl: 'https://chat.internal',
       fetchImpl: fakeFetch({ status: 500 }),
     });
@@ -66,7 +73,11 @@ describe('createHttpRetractionClient', () => {
     const fetchImpl = vi.fn(async () => {
       throw new Error('ECONNREFUSED');
     });
-    const client = createHttpRetractionClient({ baseUrl: 'https://chat.internal', fetchImpl });
+    const client = createHttpRetractionClient({
+      serviceToken: 'test-service-token',
+      baseUrl: 'https://chat.internal',
+      fetchImpl,
+    });
 
     const result = await client.retract('conv-1', 'msg-1', 'reason');
 

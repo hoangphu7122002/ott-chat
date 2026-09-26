@@ -192,9 +192,44 @@ export class FakeMessageRepository implements MessageRepository {
       seq: this.headSeq(conversationId) + 1,
       createdAt: now,
       deletedAt: null,
+      retractedAt: null,
+      retractedBy: null,
+      retractedReason: null,
     };
     this.messages.push(message);
     return ok(message);
+  }
+
+  async findById(messageId: string): Promise<Result<Message, AppError>> {
+    const message = this.messages.find((m) => m.id === messageId);
+    return message === undefined ? err(notFound('message')) : ok(message);
+  }
+
+  /**
+   * Models the real repository's idempotency, which is the part a test can get
+   * wrong by accident: a second retraction leaves the first one's `retractedBy`
+   * and reason alone rather than overwriting them.
+   */
+  async retract(
+    messageId: string,
+    retractedBy: string | null,
+    reason: string | null,
+    now: Date,
+  ): Promise<Result<Message, AppError>> {
+    const index = this.messages.findIndex((m) => m.id === messageId);
+    if (index === -1) return err(notFound('message'));
+
+    const existing = this.messages[index] as Message;
+    if (existing.retractedAt !== null) return ok(existing);
+
+    const retracted: Message = {
+      ...existing,
+      retractedAt: now,
+      retractedBy,
+      retractedReason: reason,
+    };
+    this.messages[index] = retracted;
+    return ok(retracted);
   }
 
   async historyBefore(

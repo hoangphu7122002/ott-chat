@@ -83,6 +83,26 @@ export interface MessageRepository {
     joinedAtSeq: number,
     limit: number,
   ): Promise<Result<Message[], AppError>>;
+
+  /** One message by id, or `NotFound`. Used by retraction, which must know who sent it before deciding who may withdraw it. */
+  findById(messageId: string): Promise<Result<Message, AppError>>;
+
+  /**
+   * FR-5.6 / FR-7.2. Sets `retracted_at`, and never deletes: the row keeps its
+   * `seq` and its place in history.
+   *
+   * **Idempotent.** Retracting an already-retracted message succeeds and
+   * leaves the first retraction's `retractedBy` and reason in place. Moderation
+   * delivers at least once (SQS), so the second delivery of the same event must
+   * not be an error — and the first retraction is the true one: a later call
+   * overwriting the reason would rewrite why a message was withdrawn.
+   */
+  retract(
+    messageId: string,
+    retractedBy: string | null,
+    reason: string | null,
+    now: Date,
+  ): Promise<Result<Message, AppError>>;
 }
 
 /**

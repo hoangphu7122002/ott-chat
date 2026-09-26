@@ -19,6 +19,21 @@ export interface Message {
   readonly seq: number;
   readonly createdAt: Date;
   readonly deletedAt: Date | null;
+
+  /**
+   * FR-5.6 and FR-7.2 — set when the message has been retracted, by its sender
+   * or by moderation. **Soft, never a delete:** the row stays, keeps its `seq`,
+   * and keeps its place in history, because removing it would renumber nothing
+   * but would leave a hole a client sorting by `seq` cannot explain. What
+   * changes is that the body stops being shown.
+   */
+  readonly retractedAt: Date | null;
+  /** Who retracted it — the sender's own id (FR-5.6), or null when a service did (FR-7.2). */
+  readonly retractedBy: string | null;
+  /** Why. Set by moderation; empty when a user retracted their own message, who owes no reason. */
+  readonly retractedReason: string | null;
 }
 
 export const isDeleted = (message: Message): boolean => message.deletedAt !== null;
+
+export const isRetracted = (message: Message): boolean => message.retractedAt !== null;

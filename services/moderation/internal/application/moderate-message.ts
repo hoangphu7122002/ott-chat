@@ -1,4 +1,4 @@
-import { ok, type AppError, type Result } from '@ott/kernel';
+import { ErrorCode, ok, type AppError, type Result } from '@ott/kernel';
 import { findBannedTerm } from '@moderation/domain/banned-terms.js';
 import type { ProcessedEventsRepository, RetractionClient } from './ports.js';
 
@@ -29,12 +29,41 @@ export const moderateMessage = async (
   ports: { processedEvents: ProcessedEventsRepository; retraction: RetractionClient },
   input: ModerateMessageInput,
 ): Promise<Result<void, AppError>> => {
-  const seen = await ports.processedEvents.markProcessed(input.eventId, HANDLER_NAME);
+  // A read, not an insert. The insert moved to the end of this function; doing
+  // both here is what used to make a failed retraction unrecoverable.
+  const seen = await ports.processedEvents.hasProcessed(input.eventId, HANDLER_NAME);
   if (!seen.ok) return seen;
-  if (!seen.value) return ok(undefined);
+  if (seen.value) return ok(undefined);
 
   const term = findBannedTerm(input.text);
-  if (term === null) return ok(undefined);
 
-  return ports.retraction.retract(input.conversationId, input.messageId, `contains a banned term: "${term}"`);
+  if (term !== null) {
+    const retracted = await ports.retraction.retract(
+      input.conversationId,
+      input.messageId,
+      `contains a banned term: "${term}"`,
+    );
+
+    // A message that is already gone is not a failure. The outcome this
+    // consumer wanted — that message not being readable — already holds, and
+    // retrying would spend all four deliveries and park the record in the DLQ
+    // for a human to look at and find nothing wrong.
+    if (!retracted.ok && retracted.error.code !== ErrorCode.NotFound) return retracted;
+  }
+
+  // **Marked last, not first.** It used to be first, and that was a silent
+  // hole rather than a trade-off: a retraction that failed afterwards left the
+  // event marked, so SQS's redelivery found it already processed and returned
+  // success — the message was deleted from the queue, the violating message
+  // stayed up, and nothing ever reached the DLQ.
+  //
+  // Marking after the effect makes at-least-once delivery safe instead of
+  // merely quiet. Two deliveries racing past the read above both retract, and
+  // both are idempotent — the scan is a string search, and chat keeps the
+  // first retraction's reason. The row now means "fully handled" rather than
+  // "seen once".
+  const marked = await ports.processedEvents.markProcessed(input.eventId, HANDLER_NAME);
+  if (!marked.ok) return marked;
+
+  return ok(undefined);
 };

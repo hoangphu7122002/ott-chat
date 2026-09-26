@@ -6,12 +6,20 @@ import type { RetractionClient } from '@moderation/application/ports.js';
  * the same cross-service shape rule 4 pushes any inter-service call into.
  *
  * `PATCH /api/v1/conversations/:id/messages/:messageId` mirrors chat's own
- * `PATCH /conversations/:id` convention (`patchConversation`, rename). It
- * does **not exist on chat yet** — FR-5.6 (retract your own message) was
- * never built; see the follow-up ticket linked from this PR. Every non-2xx
- * response here, including the 404 a real call gets today, becomes an
- * `AppError` rather than a silently swallowed success — `moderateMessage`
- * needs that to report the record as a batch item failure.
+ * `PATCH /conversations/:id` convention (`patchConversation`, rename). Every
+ * non-2xx response becomes an `AppError` rather than a silently swallowed
+ * success — `moderateMessage` needs that to report the record as a batch item
+ * failure.
+ *
+ * **`baseUrl` is CloudFront, not chat's API Gateway** (D-98). Chat rejects any
+ * request that did not come through the edge (D-99), and CloudFront adds that
+ * header itself — so going through the front door means moderation needs one
+ * secret rather than two. The extra hop costs a few milliseconds on a
+ * background consumer that nobody is waiting for.
+ *
+ * The service token (D-115) says *who* is calling, which the origin-verify
+ * header does not: without it, anything that reached the origin could retract
+ * anyone's message.
  *
  * `fetchImpl` is constructor-injected, never `globalThis.fetch` read
  * directly, so this adapter is testable without a network (same reason
@@ -19,6 +27,7 @@ import type { RetractionClient } from '@moderation/application/ports.js';
  */
 export const createHttpRetractionClient = (deps: {
   readonly baseUrl: string;
+  readonly serviceToken: string;
   readonly fetchImpl?: typeof fetch;
 }): RetractionClient => {
   const fetchImpl = deps.fetchImpl ?? fetch;
@@ -35,7 +44,10 @@ export const createHttpRetractionClient = (deps: {
           `${deps.baseUrl}/api/v1/conversations/${conversationId}/messages/${messageId}`,
           {
             method: 'PATCH',
-            headers: { 'content-type': 'application/json' },
+            headers: {
+              'content-type': 'application/json',
+              'x-ott-service-token': deps.serviceToken,
+            },
             body: JSON.stringify({ reason }),
           },
         );
@@ -45,7 +57,17 @@ export const createHttpRetractionClient = (deps: {
       }
 
       if (response.status >= 200 && response.status < 300) return ok(undefined);
+
+      // Distinguished from every other failure so the *use case* can decide
+      // what it means, rather than this adapter deciding for it — see
+      // `moderateMessage`, which treats it as done rather than as a retry.
       if (response.status === 404) return err(appError(ErrorCode.NotFound, 'message not found'));
+
+      // 401/403 is a misconfiguration, not a transient fault, and it will
+      // still be one on the fourth delivery — so these four deliveries are
+      // spent for nothing. Surfaced as an error anyway, because the DLQ is the
+      // only thing that makes a broken consumer visible at all, and a wrong
+      // service token should be loud rather than quietly dropping moderation.
       return err(appError(ErrorCode.Internal, `retract: chat responded ${response.status}`));
     },
   };

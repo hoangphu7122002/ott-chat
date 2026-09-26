@@ -1,5 +1,6 @@
 import { getMediaViewUrl, postMediaUploadUrl } from './handlers/media.js';
 import { deleteReaction, putReaction } from './handlers/reactions.js';
+import { patchMessage } from './handlers/retraction.js';
 import { putReadPosition } from './handlers/read-state.js';
 import { assertRoutesAreUnambiguous, type HttpApp, type Route } from '@ott/platform/http';
 import {
@@ -20,6 +21,8 @@ const routes: readonly Route<ChatDeps>[] = [
   { method: 'get', path: '/conversations/:id/messages', handler: getMessages },
   { method: 'post', path: '/conversations/:id/messages', handler: postMessages },
   { method: 'patch', path: '/conversations/:id', handler: patchConversation },
+  // FR-5.6 (retract your own) and FR-7.2 (moderation retracts a violating one) — one route, two kinds of caller.
+  { method: 'patch', path: '/conversations/:id/messages/:messageId', handler: patchMessage },
   { method: 'post', path: '/conversations/:id/members', handler: postMembers },
   { method: 'delete', path: '/conversations/:id/members/:userId', handler: deleteMember },
   { method: 'post', path: '/conversations/:id/owner', handler: postOwner },

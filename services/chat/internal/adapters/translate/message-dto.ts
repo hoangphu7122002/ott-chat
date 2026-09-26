@@ -27,4 +27,16 @@ export const toMessageDto = (message: Message): MessageDto => ({
   clientMsgId: message.clientMsgId,
   seq: message.seq,
   createdAt: message.createdAt.toISOString(),
+
+  // FR-5.6 / FR-7.2. The body is dropped here, at the one place every message
+  // becomes a wire shape, rather than left to each caller to remember: a
+  // retracted body has no reason to leave the server, and "the client will
+  // check `retractedAt`" is a rule that holds until one client does not.
+  ...(message.retractedAt === null
+    ? {}
+    : {
+        body: '',
+        retractedAt: message.retractedAt.toISOString(),
+        ...(message.retractedReason === null ? {} : { retractedReason: message.retractedReason }),
+      }),
 });

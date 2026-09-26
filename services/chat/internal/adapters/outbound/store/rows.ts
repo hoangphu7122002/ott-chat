@@ -54,4 +54,7 @@ export const toMessage = (row: MessageRow): Message => ({
   seq: Number(row.seq),
   createdAt: new Date(row.createdAt),
   deletedAt: toDate(row.deletedAt),
+  retractedAt: toDate(row.retractedAt),
+  retractedBy: row.retractedBy,
+  retractedReason: row.retractedReason,
 });

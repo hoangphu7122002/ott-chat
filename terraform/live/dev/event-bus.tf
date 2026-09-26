@@ -37,8 +37,22 @@ module "event_bus" {
       environment = local.supabase_environment
     }
     # FR-7.1/7.2 — scans and retracts via chat's own use case (T4).
+    #
+    # ⚠️ This entry carried only `supabase_environment` for a whole release,
+    # and `entrypoints/sqs/lambda.ts` throws at module load without
+    # `CHAT_API_BASE_URL`. So every invocation failed before it ran a line,
+    # every message exhausted its four deliveries, and the sole evidence was a
+    # DLQ nobody read — 31 invocations, 0 successes, 7 messages parked.
+    # Moderation has never scanned anything. Ticket #32.
+    #
+    # `CHAT_API_BASE_URL` is CloudFront, not chat's API Gateway: chat rejects
+    # anything that did not come through the edge (D-99), and CloudFront adds
+    # that header itself, so moderation needs one secret instead of two.
     moderation = {
-      environment = local.supabase_environment
+      environment = merge(local.supabase_environment, {
+        CHAT_API_BASE_URL = "https://${module.frontend.distribution_domain_name}"
+        SERVICE_TOKEN     = aws_ssm_parameter.service_token.value
+      })
     }
     # Fan-out's new home (T7) — chat-ws's $connect/$disconnect stays chat's,
     # this consumer only reads the same connections table to deliver.

@@ -5,6 +5,10 @@ import type { ProcessedEventsRepository, RetractionClient } from '@moderation/ap
 export class FakeProcessedEventsRepository implements ProcessedEventsRepository {
   private readonly seen = new Set<string>();
 
+  async hasProcessed(eventId: string, handler: string): Promise<Result<boolean, AppError>> {
+    return ok(this.seen.has(`${eventId}:${handler}`));
+  }
+
   async markProcessed(eventId: string, handler: string): Promise<Result<boolean, AppError>> {
     const key = `${eventId}:${handler}`;
     if (this.seen.has(key)) return ok(false);

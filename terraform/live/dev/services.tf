@@ -17,9 +17,10 @@ locals {
     # from "a service is broken".
     hello = {
       route_keys       = ["ANY /api/v1/hello"]
-      needs_supabase   = false
-      realtime         = false
-      publishes_events = false
+      needs_supabase        = false
+      realtime              = false
+      publishes_events      = false
+      accepts_service_calls = false
     }
 
     # FR-1 — profile, search, contacts.
@@ -30,9 +31,10 @@ locals {
         "ANY /api/v1/contacts",
         "ANY /api/v1/contacts/{proxy+}",
       ]
-      needs_supabase   = true
-      realtime         = false
-      publishes_events = false
+      needs_supabase        = true
+      realtime              = false
+      publishes_events      = false
+      accepts_service_calls = false
     }
 
     # FR-2, FR-3, FR-4 — conversations, groups, membership, history.
@@ -49,6 +51,12 @@ locals {
       # — notification, analytics and moderation subscribe to the topic
       # (event-bus.tf) rather than chat calling any of them directly.
       publishes_events = true
+      # #32 / D-115: chat is the only service another service calls, because it
+      # owns the only table another service needs written (FR-7.2, moderation
+      # retracting a violating message). Opt-in per service rather than handed
+      # to all of them: a function that never expects a service caller should
+      # not hold the secret that would let it accept one.
+      accepts_service_calls = true
     }
   }
 
@@ -83,5 +91,6 @@ module "service" {
     each.value.needs_supabase ? local.supabase_environment : {},
     each.value.realtime ? local.realtime_environment : {},
     each.value.publishes_events ? local.events_environment : {},
+    each.value.accepts_service_calls ? { SERVICE_TOKEN = aws_ssm_parameter.service_token.value } : {},
   )
 }
