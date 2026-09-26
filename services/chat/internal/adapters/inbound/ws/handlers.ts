@@ -1,5 +1,6 @@
 import { appError, ErrorCode, type AppError } from '@ott/kernel';
 import { statusForError } from '@ott/platform/http';
+import { recordHeartbeat } from '@chat/application/record-heartbeat.js';
 import type { ChatWsDeps, WsResponse } from './types.js';
 
 const okResponse: WsResponse = { status: 200 };
@@ -50,11 +51,19 @@ export async function disconnect(deps: ChatWsDeps, connectionId: string): Promis
 }
 
 /**
- * `$default` — deliberately does nothing. The client sends over HTTP; the
- * socket is one-directional this release (`POST /messages` stays the only
- * writer — a socket that accepted writes would be a second one). Answer and
- * drop, so API Gateway does not treat the frame as a failure.
+ * `$default` — release #7, T5: the client's 60-second presence heartbeat
+ * (FR-3.4, D-10) arrives here. `POST /messages` stays the only writer for
+ * messages themselves — a frame here still never creates or changes one —
+ * but a heartbeat is not a message, and D-10 already decided it travels over
+ * this existing branch rather than a new Lambda.
+ *
+ * The frame's content is never parsed: arriving at all, from an already
+ * `$connect`-registered connection, is the whole signal. Best-effort, same
+ * as `disconnect` — a heartbeat for a connection that just closed is not an
+ * error, `recordHeartbeat`'s own idempotency covers it, and its `Result` is
+ * not inspected here for the same reason `disconnect`'s is not.
  */
-export function defaultRoute(): WsResponse {
+export async function defaultRoute(deps: ChatWsDeps, connectionId: string): Promise<WsResponse> {
+  await recordHeartbeat({ connections: deps.connections, clock: deps.clock }, { connectionId });
   return okResponse;
 }
