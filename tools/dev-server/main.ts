@@ -127,6 +127,47 @@ async function loadIdentityDeps(): Promise<IdentityDeps | undefined> {
   }
 }
 
+/**
+ * Release #6 — media, gated on the same four variables `entrypoints/http/lambda.ts`
+ * reads (absent means `media` is simply not on `ChatDeps`, same as there). The one
+ * difference: the S3 client points at LocalStack (`make dev-up`) rather than real
+ * AWS, since nothing deployed this environment's bucket for the SDK to find on
+ * its own — `createMediaSignerFromEnv`'s `endpoint` option is exactly this
+ * override, and building the client *inside* that call (rather than importing
+ * `@aws-sdk/client-s3` here to build one) is deliberate: this file is part of
+ * the workspace root package, which resolves that dependency on its own, and a
+ * second copy of the same package is not guaranteed to be the same version as
+ * the one `@ott/chat` resolves — see the comment on `createMediaSignerFromEnv`
+ * itself for the type error that follows from getting this wrong.
+ */
+async function loadMediaDeps() {
+  const bucket = process.env['MEDIA_BUCKET'];
+  const cdnDomain = process.env['MEDIA_CDN_DOMAIN'];
+  const keyPairId = process.env['MEDIA_CF_KEY_PAIR_ID'];
+  const privateKeyB64 = process.env['MEDIA_CF_PRIVATE_KEY_B64'];
+  if (
+    bucket === undefined ||
+    cdnDomain === undefined ||
+    keyPairId === undefined ||
+    privateKeyB64 === undefined
+  ) {
+    return {};
+  }
+
+  const { createMediaSignerFromEnv } = await import('@chat/adapters/outbound/media/media-signer.js');
+  return {
+    media: createMediaSignerFromEnv(
+      {
+        bucket,
+        cdnDomain,
+        keyPairId,
+        privateKey: Buffer.from(privateKeyB64, 'base64').toString('utf8'),
+      },
+      { endpoint: 'http://127.0.0.1:4566' },
+    ),
+  };
+}
+
 /** The chat repositories, wired to the pool they are built to receive — same shape as identity's. */
 async function loadChatDeps(): Promise<ChatDeps | undefined> {
   try {
@@ -135,11 +176,13 @@ async function loadChatDeps(): Promise<ChatDeps | undefined> {
       { createMembershipRepository },
       { createMessageRepository },
       { db },
+      media,
     ] = await Promise.all([
       import('@chat/adapters/outbound/store/conversation-repository.js'),
       import('@chat/adapters/outbound/store/membership-repository.js'),
       import('@chat/adapters/outbound/store/message-repository.js'),
       import('@ott/platform/postgres'),
+      loadMediaDeps(),
     ]);
     return {
       conversations: createConversationRepository(db),
@@ -147,6 +190,7 @@ async function loadChatDeps(): Promise<ChatDeps | undefined> {
       messages: createMessageRepository(db),
       clock: systemClock,
       verifyAccessToken,
+      ...media,
     };
   } catch (cause) {
     console.warn('[dev-server] could not load chat repositories — its routes are not mounted.', cause);
