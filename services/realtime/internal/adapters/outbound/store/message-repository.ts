@@ -36,15 +36,12 @@ const parseMediaMeta = (value: unknown): MediaMetaShape | null => {
 };
 
 /**
- * `media_key`/`media_meta` → `MediaDto`, gated the same way chat's own
- * `translate/message-dto.ts` gates it: a retracted message carries no media
- * (FR-5.6, FR-7.2, D-116) — the socket push must not leak it any more than
- * the history read does. `deletedAt` is a different, already-handled case
- * (the row is excluded from the query below entirely); `retractedAt` is a
- * live row that must still be found, just without its attachment.
+ * `media_key`/`media_meta` → `MediaDto`. Never called for a retracted row
+ * (the caller only reaches this when `retractedAt === null`) — kept as a
+ * separate function anyway so "how to parse media" and "when media is
+ * allowed to leave the server" stay two different questions.
  */
 const toMedia = (row: typeof chatMessages.$inferSelect): MediaDto | undefined => {
-  if (row.retractedAt !== null) return undefined;
   if (row.mediaKey === null) return undefined;
   const meta = parseMediaMeta(row.mediaMeta);
   if (meta === null) return undefined;
@@ -58,8 +55,19 @@ const toMedia = (row: typeof chatMessages.$inferSelect): MediaDto | undefined =>
  * (`deleted_at is not null`) reads back as `null`, the same as one that
  * never existed — nothing left to announce (chat's own `domain/message.ts`'s
  * `isDeleted`, mirrored here for the one column this service reads it from).
+ *
  * A retracted row (`retracted_at` set, `deleted_at` still null) is a
- * different case — it stays findable, only its media is withheld (`toMedia`).
+ * different case — it stays findable, but neither its body nor its media may
+ * leave the server (FR-5.6, FR-7.2, D-116), the same rule chat's own
+ * `translate/message-dto.ts` enforces for the HTTP/history path. Release #6
+ * T9 found this repository mirroring only the `deletedAt` half of that rule
+ * and never the `retractedAt` half — a message retracted between publish and
+ * this consumer running would have gone out over the socket with its
+ * original body and no `retractedAt` marker, the same "correct at both ends,
+ * dropped by the link between them" defect this release's audit named (D-68:
+ * this file rebuilds `MessageDto` instead of importing chat's own
+ * `toMessageDto`, so the two paths drift independently unless each is
+ * checked by hand).
  */
 export const createMessageRepository = (db: Database): MessageRepository => ({
   async findById(messageId: string): Promise<Result<MessageDto | null, AppError>> {
@@ -73,7 +81,8 @@ export const createMessageRepository = (db: Database): MessageRepository => ({
       const row = rows[0];
       if (row === undefined) return ok(null);
 
-      const media = toMedia(row);
+      const retracted = row.retractedAt !== null;
+      const media = retracted ? undefined : toMedia(row);
 
       return ok({
         id: row.id,
@@ -84,14 +93,22 @@ export const createMessageRepository = (db: Database): MessageRepository => ({
         // `domain/message-kind.ts` parses — same trust boundary
         // `notification`'s reads of this event union already rely on.
         kind: row.kind as MessageDto['kind'],
-        body: row.body ?? '',
+        // Empty for a retracted message — the words the sender (or a
+        // moderator) withdrew have no reason to leave the server, same as
+        // chat's own boundary rule.
+        body: retracted ? '' : (row.body ?? ''),
         clientMsgId: row.clientMsgId,
         seq: row.seq ?? 0,
         createdAt: row.createdAt,
-        // Omitted entirely when there is none — `MessageDto.media` is
-        // optional, and `exactOptionalPropertyTypes` means `media: undefined`
-        // is not the same thing as leaving the key off.
+        // Omitted entirely when there is none — `MessageDto.media`/`retractedAt`/
+        // `retractedReason` are all optional, and `exactOptionalPropertyTypes`
+        // means assigning `undefined` explicitly is not the same as leaving
+        // the key off.
         ...(media === undefined ? {} : { media }),
+        ...(row.retractedAt === null ? {} : { retractedAt: row.retractedAt }),
+        ...(row.retractedReason === null || row.retractedReason === undefined
+          ? {}
+          : { retractedReason: row.retractedReason }),
       });
     } catch (error) {
       return err(toAppError('findById', error));

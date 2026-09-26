@@ -67,6 +67,7 @@ export const chatMessages = chat.table('messages', {
   seq: bigint({ mode: 'number' }),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull(),
   retractedAt: timestamp('retracted_at', { withTimezone: true, mode: 'string' }),
+  retractedReason: text('retracted_reason'),
   deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
 });
 

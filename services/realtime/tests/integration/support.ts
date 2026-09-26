@@ -38,6 +38,7 @@ export const addMessage = async (
     readonly body?: string;
     readonly deleted?: boolean;
     readonly retracted?: boolean;
+    readonly retractedReason?: string;
     readonly mediaKey?: string;
     readonly mediaMeta?: Record<string, unknown>;
   } = {},
@@ -46,7 +47,8 @@ export const addMessage = async (
   const conversationId = overrides.conversationId ?? newConversationId();
   await sql`
     insert into chat.messages (
-      id, conversation_id, sender_id, kind, body, client_msg_id, deleted_at, retracted_at, media_key, media_meta
+      id, conversation_id, sender_id, kind, body, client_msg_id,
+      deleted_at, retracted_at, retracted_reason, media_key, media_meta
     )
     values (
       ${id},
@@ -57,6 +59,7 @@ export const addMessage = async (
       ${uuidv7()},
       ${overrides.deleted === true ? sql`now()` : null},
       ${overrides.retracted === true ? sql`now()` : null},
+      ${overrides.retractedReason ?? null},
       ${overrides.mediaKey ?? null},
       ${overrides.mediaMeta === undefined ? null : sql`${JSON.stringify(overrides.mediaMeta)}::jsonb`}
     )
