@@ -483,6 +483,39 @@ also tests: release #5's plan claimed *"adding a fourth consumer is a queue and 
 subscription — chat does not change"*. T7 is the first real chance to find out
 whether that was true.
 
+### Closed — 26 Sep 2026
+
+**T7 shipped** (PR #29) and the claim held: `services/chat` was changed only to
+*remove* the fan-out it no longer does. The consumer itself was ten lines of
+Terraform — one entry in `modules/event-bus`'s `consumers` map, expanding to
+fourteen resources — plus a full service tree, because the map entry buys the
+infrastructure and never the logic.
+
+**Remediation 3 is done**, and it is the one that mattered.
+[`scripts/smoke-realtime.sh`](../../scripts/smoke-realtime.sh) sends a message
+over HTTP and asserts the frame carrying *that body* reaches another user's open
+socket. Against dev, after deploying:
+
+```
+POST /messages -> 201 in 1775ms
+frame arrived 3993ms after the send
+```
+
+Read those two numbers rather than skimming them. Before release #5 the frame
+arrived *before* the 201, because the sender waited for fan-out. Now it lands
+~2.2s after. That is FR-4.4 delivered and paid for: send latency stopped
+depending on group size, and delivery became eventual. **A gate asserting the
+frame arrives before the response would now fail on a correct system** — which
+is why this script asserts arrival, not order.
+
+Remediations 1 and 2 — a release-level acceptance check, and running the "prove
+it" ticket before the tag — are **not** done. They are process, not code, and
+this finding stays open against them. The mechanism has now produced three
+instances (release #4's unimplemented `ConnectionPoster`, release #5's homeless
+fan-out, and — found while writing this — CI deploying two of six functions,
+ticket #34). A smoke test catches the third instance of a mechanism; it does not
+stop the fourth.
+
 ---
 
 ## Wave 4 — release #3, seven tickets
