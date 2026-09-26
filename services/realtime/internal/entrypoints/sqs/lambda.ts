@@ -31,7 +31,9 @@ import { createHandler } from './main.js';
  */
 const dynamo = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const wsEndpoint = process.env['WS_ENDPOINT'];
-const apiGateway = new ApiGatewayManagementApiClient(wsEndpoint === undefined ? {} : { endpoint: wsEndpoint });
+const apiGateway = new ApiGatewayManagementApiClient(
+  wsEndpoint === undefined ? {} : { endpoint: wsEndpoint },
+);
 
 export const handler = createHandler({
   events: createEventStore(db),

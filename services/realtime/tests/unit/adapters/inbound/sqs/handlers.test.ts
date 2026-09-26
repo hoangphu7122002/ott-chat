@@ -1,0 +1,97 @@
+import { describe, expect, it } from 'vitest';
+import { processRecord } from '@realtime/adapters/inbound/sqs/handlers.js';
+import {
+  FakeConnectionPoster,
+  FakeConnectionRepository,
+  FakeEventStore,
+  FakeMembershipRepository,
+  FakeMessageRepository,
+} from '@realtime/tests/unit/fakes.js';
+
+const NOW = new Date('2026-09-25T10:00:00.000Z');
+
+const storedMessage = {
+  id: 'm1',
+  conversationId: 'c1',
+  senderId: 'sender',
+  kind: 'text' as const,
+  body: 'hi',
+  clientMsgId: 'client-1',
+  seq: 1,
+  createdAt: NOW.toISOString(),
+};
+
+function makeDeps() {
+  return {
+    events: new FakeEventStore(),
+    messages: new FakeMessageRepository([storedMessage]),
+    memberships: new FakeMembershipRepository({ c1: ['sender', 'r1'] }),
+    connections: new FakeConnectionRepository([
+      { userId: 'sender', connectionId: 'conn-sender', connectedAt: NOW },
+      { userId: 'r1', connectionId: 'conn-r1', connectedAt: NOW },
+    ]),
+    poster: new FakeConnectionPoster(),
+  };
+}
+
+const messageSentBody = JSON.stringify({
+  type: 'MessageSent',
+  eventId: 'e1',
+  occurredAt: NOW.toISOString(),
+  messageId: 'm1',
+  conversationId: 'c1',
+  senderId: 'sender',
+  kind: 'text',
+  preview: 'hi',
+});
+
+const reactionAddedBody = JSON.stringify({
+  type: 'ReactionAdded',
+  eventId: 'e2',
+  occurredAt: NOW.toISOString(),
+  messageId: 'm1',
+  conversationId: 'c1',
+  reactorId: 'r1',
+  recipientId: 'sender',
+  reaction: 'heart',
+});
+
+describe('processRecord', () => {
+  it('routes a MessageSent body to fan-out', async () => {
+    const deps = makeDeps();
+
+    const result = await processRecord(deps, messageSentBody);
+
+    expect(result.ok).toBe(true);
+    expect(deps.poster.posted).toHaveLength(2);
+  });
+
+  it('is a no-op for a ReactionAdded body — nothing to announce for a reaction', async () => {
+    const deps = makeDeps();
+
+    const result = await processRecord(deps, reactionAddedBody);
+
+    expect(result.ok).toBe(true);
+    expect(deps.poster.posted).toHaveLength(0);
+  });
+
+  it('fails on a malformed body without touching any port', async () => {
+    const deps = makeDeps();
+
+    const result = await processRecord(deps, '{not json');
+
+    expect(result.ok).toBe(false);
+    expect(deps.poster.posted).toHaveLength(0);
+  });
+
+  it('succeeds without side effects on an event type it does not handle', async () => {
+    const deps = makeDeps();
+
+    const result = await processRecord(
+      deps,
+      JSON.stringify({ type: 'Other', eventId: 'e9', occurredAt: 'x' }),
+    );
+
+    expect(result.ok).toBe(true);
+  });
+});

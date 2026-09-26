@@ -18,7 +18,10 @@ export const createMembershipRepository = (db: Database): MembershipRepository =
         .select({ userId: chatConversationMembers.userId })
         .from(chatConversationMembers)
         .where(
-          and(eq(chatConversationMembers.conversationId, conversationId), isNull(chatConversationMembers.deletedAt)),
+          and(
+            eq(chatConversationMembers.conversationId, conversationId),
+            isNull(chatConversationMembers.deletedAt),
+          ),
         );
       return ok(rows.map((row) => ({ userId: row.userId })));
     } catch (error) {
