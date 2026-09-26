@@ -79,6 +79,37 @@ data "aws_ssm_parameter" "supabase_jwt_secret" {
   name = "${module.config_aws.ssm_prefix}/supabase-jwt-secret"
 }
 
+# Release #6, D-50, D-117 — the first asymmetric secret in this project.
+#
+# A human generates the RSA key pair out of band (never in Terraform — a
+# `tls_private_key` resource would put the private half in state, which is
+# the one thing this whole design keeps out of Terraform's hands) and writes
+# both halves to SSM with `scripts/put-secrets.sh`, alongside the Supabase
+# values above:
+#
+#   /ott-chat/dev/media-signing-public-key   (the PEM Terraform reads below,
+#                                              to create the CloudFront public
+#                                              key + key group in media.tf)
+#   /ott-chat/dev/media-signing-private-key  (SecureString; never read by any
+#                                              Terraform resource — only
+#                                              handed to the chat function as
+#                                              an environment variable, the
+#                                              same way supabase_jwt_secret is
+#                                              above, for T2's adapter to sign
+#                                              viewing URLs with)
+#
+# The public key is not itself secret, but it is still sourced from SSM
+# rather than a variable/.tfvars: it has exactly one legitimate origin (the
+# same key-generation step that produced the private half) and reading both
+# from the same place means there is only one procedure to document, not two.
+data "aws_ssm_parameter" "media_signing_public_key" {
+  name = "${module.config_aws.ssm_prefix}/media-signing-public-key"
+}
+
+data "aws_ssm_parameter" "media_signing_private_key" {
+  name = "${module.config_aws.ssm_prefix}/media-signing-private-key"
+}
+
 locals {
   # Every Supabase-backed function needs the same four. `SUPABASE_JWT_ISSUER`
   # is derived rather than stored: it is always the project URL plus

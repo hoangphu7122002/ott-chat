@@ -45,3 +45,25 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "media_origin" {
+  description = <<-EOT
+    Release #6 (D-50, D-117) — the media bucket's origin + the /media/*
+    behaviour, or null.
+
+    Optional, and defaulted to null, for the same reason `modules/media`
+    exists as its own module rather than resources inlined here: CloudFront
+    has no standalone "cache behaviour" resource — every behaviour lives
+    inside this one `aws_cloudfront_distribution` block, so a bucket built by
+    a different module can only be attached by handing this module its
+    origin, its OAC id and its key group id. null keeps this module usable
+    on its own (e.g. a future second environment that has not stood up media
+    yet) without every caller having to know about a release-#6 concept.
+  EOT
+  type = object({
+    bucket_regional_domain_name = string
+    origin_access_control_id    = string
+    key_group_id                = string
+  })
+  default = null
+}

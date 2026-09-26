@@ -19,6 +19,16 @@ module "frontend" {
   api_domain_name            = module.http_api.domain_name
   origin_secret_header_name  = local.origin_verify_header_name
   origin_secret_header_value = random_password.origin_verify.result
+
+  # Release #6, D-50, D-117 — adds the /media/* behaviour to this same
+  # distribution (see modules/frontend's media_origin variable for why a
+  # bucket built in a different module has to be wired in this way). Declared
+  # in media.tf, in this ticket's own file scope.
+  media_origin = {
+    bucket_regional_domain_name = module.media.bucket_regional_domain_name
+    origin_access_control_id    = module.media.origin_access_control_id
+    key_group_id                = module.media.key_group_id
+  }
 }
 
 # The public address, published where anything that needs it can ask.
