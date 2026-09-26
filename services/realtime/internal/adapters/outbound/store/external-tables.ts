@@ -60,3 +60,17 @@ export const chatMessages = chat.table('messages', {
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull(),
   deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
 });
+
+/**
+ * `chat.reactions` — chat owns this table (`(message_id, user_id)` primary
+ * key, D-105); this service only reads `user_id` and `reaction` (release
+ * #7). `ReactionAdded` carries only who reacted and with what code, never
+ * the message's *current whole* summary — `announceReaction` reads every
+ * row for the message fresh, the same reason `chatMessages` above exists for
+ * `MessageSentEvent`'s truncated `preview`.
+ */
+export const chatReactions = chat.table('reactions', {
+  messageId: uuid('message_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  reaction: text().notNull(),
+});

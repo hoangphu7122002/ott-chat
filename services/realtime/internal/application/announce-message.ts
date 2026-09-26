@@ -1,5 +1,6 @@
 import { appError, err, ErrorCode, ok, type AppError, type Result } from '@ott/kernel';
 import type { MessageDto } from '@chat/contract/api/message.js';
+import type { SocketFrame } from '@chat/contract/api/socket.js';
 import type { Connection } from '@realtime/domain/connection.js';
 import type { ConnectionPoster, ConnectionRepository, MembershipRepository } from './ports.js';
 
@@ -45,7 +46,8 @@ export const announceMessage = async (
   const connections = await ports.connections.listForUsers(memberIds);
   if (!connections.ok) return connections;
 
-  await Promise.all(connections.value.map((connection) => postOrForget(ports, connection, input.message)));
+  const frame: SocketFrame = { type: 'message', message: input.message };
+  await Promise.all(connections.value.map((connection) => postOrForget(ports, connection, frame)));
 
   return ok(undefined);
 };
@@ -54,15 +56,17 @@ export const announceMessage = async (
  * A stale connection is expected, not exceptional (see `ConnectionPoster`). A
  * `post` may also throw outright — an adapter bug is still not this use
  * case's business to fail the fan-out over — so a throw is folded into the
- * same "forget and move on" path as a `Result` failure.
+ * same "forget and move on" path as a `Result` failure. Shared with
+ * `announceReaction` in spirit, not in code: each builds its own frame, this
+ * is the last step both take with it.
  */
 async function postOrForget(
   ports: { connections: ConnectionRepository; poster: ConnectionPoster },
   connection: Connection,
-  message: MessageDto,
+  frame: SocketFrame,
 ): Promise<void> {
   const posted = await ports.poster
-    .post(connection.connectionId, message)
+    .post(connection.connectionId, frame)
     .catch((): Result<void, AppError> => err(appError(ErrorCode.Internal, 'poster threw')));
 
   if (!posted.ok) {
