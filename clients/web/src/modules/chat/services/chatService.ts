@@ -1,5 +1,6 @@
 import type { ConversationDto } from '@chat/contract/api/conversation';
 import type { MessageDto, MessagePageDto, SendMessageRequest } from '@chat/contract/api/message';
+import type { MediaUploadUrlRequest, MediaUploadUrlResponse, MediaViewUrlResponse } from '@chat/contract/api/media';
 import type { ApiResult } from '@web/api';
 
 /**
@@ -40,4 +41,26 @@ export interface ChatService {
 
   /** `DELETE .../reactions` — remove the caller's own reaction, if any. */
   removeReaction(conversationId: string, messageId: string): Promise<ApiResult<void>>;
+
+  // --- release #6: media (ticket #45) ---
+
+  /**
+   * `POST /api/v1/conversations/:id/media/upload-url` — asks for a presigned
+   * POST for a file about to be uploaded straight to S3, never through this
+   * API (FR-5.2 … FR-5.4, NFR-8). The caller builds a `FormData` from
+   * `fields` and posts it to `url` itself; bytes never pass through here.
+   */
+  getMediaUploadUrl(
+    conversationId: string,
+    request: MediaUploadUrlRequest,
+  ): Promise<ApiResult<MediaUploadUrlResponse>>;
+
+  /**
+   * `GET /api/v1/conversations/:id/media/:key/view-url` — exchanges a stored
+   * key for a CloudFront-signed viewing URL (D-50). Called when an attachment
+   * actually renders, not when the message arrives — a viewing URL lives 1–2
+   * hours and a message row is read for months (`MediaDto` carries a key,
+   * never a URL, for exactly this reason).
+   */
+  getMediaViewUrl(conversationId: string, key: string): Promise<ApiResult<MediaViewUrlResponse>>;
 }
