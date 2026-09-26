@@ -25,10 +25,28 @@ const transferOwnershipBodySchema = z.object({ userId: z.string().min(1) });
 
 const messageKindSchema = z.enum(['text', 'image', 'video', 'document']);
 
+/**
+ * Shape only, same split as `messageKindSchema` above — whether a `media`
+ * block belongs on this `kind`, whether its content type suits the kind, and
+ * whether its size is within limit are business rules and already live in
+ * `domain/media.ts` and `sendMessage` (FR-5.9, D-53). Optional here because a
+ * `text` message never carries one; a `text` message that does is refused by
+ * `validateAttachment`, not here.
+ */
+const mediaBodySchema = z.object({
+  key: z.string().min(1),
+  contentType: z.string().min(1),
+  sizeBytes: z.number(),
+  filename: z.string().optional(),
+  durationMs: z.number().optional(),
+  posterKey: z.string().optional(),
+});
+
 const sendMessageBodySchema = z.object({
   kind: messageKindSchema,
   body: z.string(),
   clientMsgId: z.string().min(1),
+  media: mediaBodySchema.optional(),
 });
 
 const DEFAULT_HISTORY_LIMIT = 50;
