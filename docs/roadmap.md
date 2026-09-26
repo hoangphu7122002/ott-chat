@@ -7,8 +7,8 @@
 
 | Week | Release | Content |
 |---|---|---|
-| 2–3 | **#1** ✅ `v1.0.0` | ✅ git repo · ✅ `make ci` gate · ✅ Supabase dev + prod · Terraform bootstrap · CloudFront + S3 + API Gateway HTTP API + one hello Lambda → **a live public URL** |
-| 4 | **#2** ✅ `v2.0.0` | Supabase Auth wired · `identity` service: profile, search, contacts · OpenAPI + codegen pipeline |
+| 2–3 | **#1** ✅ `v1.0.0` — [record](plan/release-1-and-2-record.md) | ✅ git repo · ✅ `make ci` gate · ✅ Supabase dev + prod · Terraform bootstrap · CloudFront + S3 + API Gateway HTTP API + one hello Lambda → **a live public URL** |
+| 4 | **#2** ✅ `v2.0.0` — [record](plan/release-1-and-2-record.md) | Supabase Auth wired · `identity` service: profile, search, contacts · OpenAPI + codegen pipeline |
 | 5 | **#3** ✅ `v3.0.0` | `chat-http`: conversations, groups, membership, history — **planned: [`plan/release-3-chat-http.md`](plan/release-3-chat-http.md)** |
 | 6 | **#4** ✅ `v4.0.0` | `chat-ws` + DynamoDB `connections` → 1-to-1 `text` chat in realtime — **planned: [`plan/release-4-realtime.md`](plan/release-4-realtime.md)** |
 | 7 | **#5** ✅ `v5.0.0` | SNS + 3 SQS + DLQs · `notification` · `analytics` intake · `moderation` — **planned: [`plan/release-5-events.md`](plan/release-5-events.md)** |
