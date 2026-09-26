@@ -7,9 +7,14 @@ import type { Message } from '@chat/domain/message.js';
 import type { MessageKind } from '@chat/domain/message-kind.js';
 import type {
   ConversationRepository,
+  MediaUrlSigner,
   MembershipRepository,
   MessageRepository,
 } from '@chat/application/ports.js';
+// Additive, release #6: `forbidden` and `Attachment` are new to this file;
+// everything above this line predates this ticket and is left exactly as it was.
+import { forbidden } from '@ott/kernel';
+import type { Attachment } from '@chat/domain/media.js';
 
 const notFoundResult = <T>(): Result<T, AppError> => err(notFound('conversation'));
 
@@ -176,6 +181,11 @@ export class FakeMessageRepository implements MessageRepository {
     body: string,
     clientMsgId: string,
     now: Date,
+    // Additive, release #6: not on `MessageRepository` (`application/ports.ts`,
+    // frozen) — see `send-message.ts`'s `MessageRepositoryWithMedia`. Optional
+    // and defaulted so every call site that only ever knew about 6 arguments
+    // keeps working.
+    attachment: Attachment | null = null,
   ): Promise<Result<Message, AppError>> {
     const existing = this.messages.find(
       (m) => m.conversationId === conversationId && m.clientMsgId === clientMsgId,
@@ -192,6 +202,7 @@ export class FakeMessageRepository implements MessageRepository {
       seq: this.headSeq(conversationId) + 1,
       createdAt: now,
       deletedAt: null,
+      attachment,
       retractedAt: null,
       retractedBy: null,
       retractedReason: null,
@@ -245,5 +256,59 @@ export class FakeMessageRepository implements MessageRepository {
       .sort((a, b) => b.seq - a.seq)
       .slice(0, limit);
     return ok(page);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Release #6 (R6 T1) — added below. Nothing above this line is touched by
+// this ticket; append here, do not reorder or reformat what already exists.
+// ---------------------------------------------------------------------------
+
+/**
+ * Hand-written in-memory fake for `MediaUrlSigner` (`application/ports.ts`).
+ * Only `verify` is exercised by `sendMessage` today — `uploadUrl`/`viewUrl`
+ * belong to T2's HTTP handler, not this ticket's use case — but both are
+ * implemented so this fake is a complete `MediaUrlSigner` rather than one a
+ * future caller discovers is half-real.
+ */
+export class FakeMediaUrlSigner implements MediaUrlSigner {
+  private readonly objects = new Map<string, { contentType: string; sizeBytes: number }>();
+
+  /** Registers `key` as if it were already uploaded to storage with this content type and size. */
+  seed(key: string, contentType: string, sizeBytes: number): void {
+    this.objects.set(key, { contentType, sizeBytes });
+  }
+
+  async uploadUrl(
+    callerId: string,
+    contentType: string,
+    maxBytes: number,
+  ): Promise<Result<{ url: string; fields: Record<string, string>; key: string }, AppError>> {
+    const key = `uploads/${callerId}/${uuidv7()}`;
+    this.objects.set(key, { contentType, sizeBytes: 0 });
+    void maxBytes; // the real adapter turns this into a presign condition; this fake has no upload to condition.
+    return ok({ url: 'https://fake-upload.example/post', fields: {}, key });
+  }
+
+  async viewUrl(key: string): Promise<Result<string, AppError>> {
+    if (!this.objects.has(key)) return err(notFound('object'));
+    return ok(`https://fake-view.example/${key}`);
+  }
+
+  /**
+   * FR-5.9, D-53: refuses a key outside `uploads/<callerId>/` before even
+   * checking whether the object exists — mirrors the real adapter checking
+   * the caller's own prefix ahead of a `HeadObject`.
+   */
+  async verify(
+    callerId: string,
+    key: string,
+  ): Promise<Result<{ contentType: string; sizeBytes: number }, AppError>> {
+    if (!key.startsWith(`uploads/${callerId}/`)) {
+      return err(forbidden('key does not belong to the caller'));
+    }
+    const object = this.objects.get(key);
+    if (object === undefined) return err(notFound('object'));
+    return ok(object);
   }
 }

@@ -13,6 +13,7 @@ import {
 import { sendMessage } from '@chat/application/send-message.js';
 import {
   FakeConversationRepository,
+  FakeMediaUrlSigner,
   FakeMembershipRepository,
   FakeMessageRepository,
 } from '@chat/tests/unit/fakes.js';
@@ -184,5 +185,136 @@ describe('sendMessage — publishing (R5 T1: fan-out leaves the send path, FR-4.
     if (event === undefined || event.type !== 'MessageSent') throw new Error('expected a MessageSent event');
     expect(event.preview.length).toBeLessThan(body.length);
     expect(body.startsWith(event.preview.replace('…', ''))).toBe(true);
+  });
+});
+
+describe('sendMessage — media (release #6, FR-5.2…FR-5.4, FR-5.9, D-53)', () => {
+  const sendImage = (
+    ports: ReturnType<typeof buildPorts> & { media?: FakeMediaUrlSigner },
+    media: { key: string; contentType: string; sizeBytes: number },
+  ) =>
+    sendMessage(ports, {
+      conversationId: 'convo-1',
+      senderId: 'member-1',
+      kind: 'image',
+      body: '',
+      clientMsgId: 'client-msg-1',
+      media,
+    });
+
+  it('a text message still carries no attachment', async () => {
+    const result = await send(buildPorts(), 'client-msg-1');
+    expect(result.ok && result.value.attachment).toBe(null);
+  });
+
+  it('stores the content type and size verify returns, never what the request claimed', async () => {
+    const media = new FakeMediaUrlSigner();
+    // Both numbers are within the image limit — the pre-`verify` domain check
+    // (against the *claimed* shape) has no reason to refuse either one. What
+    // proves this is which number ends up in the stored attachment.
+    media.seed('uploads/member-1/photo.png', 'image/png', 500);
+    const ports = { ...buildPorts(), media };
+
+    const result = await sendImage(ports, {
+      key: 'uploads/member-1/photo.png',
+      contentType: 'image/png',
+      sizeBytes: 100, // the request's claim — must not be what gets stored
+    });
+
+    expect(isOk(result)).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.attachment).toEqual({
+      key: 'uploads/member-1/photo.png',
+      contentType: 'image/png',
+      sizeBytes: 500,
+    });
+    expect(result.value.body).toBe('');
+  });
+
+  it('refuses when verify says the key does not belong to the caller', async () => {
+    const media = new FakeMediaUrlSigner();
+    media.seed('uploads/someone-else/photo.png', 'image/png', 500);
+    const ports = { ...buildPorts(), media };
+
+    const result = await sendImage(ports, {
+      key: 'uploads/someone-else/photo.png',
+      contentType: 'image/png',
+      sizeBytes: 500,
+    });
+
+    expect(isErr(result)).toBe(true);
+  });
+
+  it('refuses an image send with no media at all, without calling verify', async () => {
+    const media = new FakeMediaUrlSigner();
+    const ports = { ...buildPorts(), media };
+
+    const result = await sendMessage(ports, {
+      conversationId: 'convo-1',
+      senderId: 'member-1',
+      kind: 'image',
+      body: '',
+      clientMsgId: 'client-msg-1',
+    });
+
+    expect(isErr(result)).toBe(true);
+  });
+
+  it('refuses a non-text send when no media signer is configured — a clean refusal, not a crash', async () => {
+    const ports = buildPorts(); // no `media` port at all, same as an environment without one wired
+
+    const result = await sendImage(ports, {
+      key: 'uploads/member-1/photo.png',
+      contentType: 'image/png',
+      sizeBytes: 500,
+    });
+
+    expect(isErr(result)).toBe(true);
+  });
+
+  it('refuses a verified content type outside the image allow-list, even though the presign already let it upload', async () => {
+    const media = new FakeMediaUrlSigner();
+    // Uploaded fine under the video presign's own limits — but the request claims `image`.
+    media.seed('uploads/member-1/clip.mp4', 'video/mp4', 500);
+    const ports = { ...buildPorts(), media };
+
+    const result = await sendImage(ports, {
+      key: 'uploads/member-1/clip.mp4',
+      contentType: 'video/mp4',
+      sizeBytes: 500,
+    });
+
+    expect(isErr(result)).toBe(true);
+  });
+
+  it("refuses a verified size over the kind's limit, even when the request claimed a size within it", async () => {
+    const media = new FakeMediaUrlSigner();
+    const overLimit = 10 * 1024 * 1024 + 1; // image limit is 10 MiB
+    media.seed('uploads/member-1/huge.png', 'image/png', overLimit);
+    const ports = { ...buildPorts(), media };
+
+    const result = await sendImage(ports, {
+      key: 'uploads/member-1/huge.png',
+      contentType: 'image/png',
+      sizeBytes: 10, // what the request claims — irrelevant
+    });
+
+    expect(isErr(result)).toBe(true);
+  });
+
+  it('a resend with the same clientMsgId returns the original attachment, not a new verify result', async () => {
+    const media = new FakeMediaUrlSigner();
+    media.seed('uploads/member-1/photo.png', 'image/png', 500);
+    const ports = { ...buildPorts(), media };
+    const request = {
+      key: 'uploads/member-1/photo.png',
+      contentType: 'image/png',
+      sizeBytes: 500,
+    };
+
+    const first = await sendImage(ports, request);
+    const second = await sendImage(ports, request);
+
+    expect(first.ok && second.ok && first.value.id === second.value.id).toBe(true);
   });
 });

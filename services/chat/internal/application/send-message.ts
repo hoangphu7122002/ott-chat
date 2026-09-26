@@ -1,4 +1,13 @@
-import { err, forbidden, invalid, notFound, uuidv7, type AppError, type Clock, type Result } from '@ott/kernel';
+import {
+  err,
+  forbidden,
+  invalid,
+  notFound,
+  uuidv7,
+  type AppError,
+  type Clock,
+  type Result,
+} from '@ott/kernel';
 import { isDeleted } from '@chat/domain/conversation.js';
 import { isDeleted as isMembershipDeleted } from '@chat/domain/membership.js';
 import { validateAttachment, type Attachment } from '@chat/domain/media.js';

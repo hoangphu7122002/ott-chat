@@ -44,7 +44,7 @@ describe('validateAttachment', () => {
     expect(result.ok).toBe(true);
   });
 
-  it('refuses a content type not on the kind\'s allow-list — e.g. a video claiming to be an image', () => {
+  it("refuses a content type not on the kind's allow-list — e.g. a video claiming to be an image", () => {
     const result = validateAttachment(
       { value: 'image' },
       '',
@@ -54,7 +54,7 @@ describe('validateAttachment', () => {
     expect(result.ok).toBe(false);
   });
 
-  it('refuses an attachment over the kind\'s size limit', () => {
+  it("refuses an attachment over the kind's size limit", () => {
     const result = validateAttachment(
       { value: 'image' },
       '',
