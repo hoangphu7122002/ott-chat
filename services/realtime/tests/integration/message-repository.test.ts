@@ -34,4 +34,23 @@ describe('the message read: findById', () => {
 
     expect(result).toEqual({ ok: true, value: null });
   });
+
+  it('carries media for an image message — the socket push, not just the history read', async () => {
+    const { id } = await addMessage({
+      kind: 'image',
+      body: '',
+      mediaKey: 'uploads/user-1/abc.jpg',
+      mediaMeta: { contentType: 'image/jpeg', sizeBytes: 12345 },
+    });
+
+    const result = await repository.findById(id);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value?.media).toEqual({
+      key: 'uploads/user-1/abc.jpg',
+      contentType: 'image/jpeg',
+      sizeBytes: 12345,
+    });
+  });
 });

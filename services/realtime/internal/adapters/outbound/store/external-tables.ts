@@ -1,4 +1,4 @@
-import { bigint, pgSchema, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { bigint, jsonb, pgSchema, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 /**
  * Read-only references to tables this service does not own. A cross-schema
@@ -48,6 +48,12 @@ export const chatConversationMembers = chat.table('conversation_members', {
  * truncated `preview`, never the full body/seq/clientMsgId — this is how
  * `realtime` gets the real row instead (see `application/ports.ts`'s
  * `MessageRepository`).
+ *
+ * `mediaKey`/`mediaMeta` and `retractedAt` mirror chat's own `schema.ts`
+ * columns (release #6 T9) — the socket push needs both: the first to build
+ * `MessageDto.media`, the second to gate it the same way chat's
+ * `translate/message-dto.ts` does (a retracted message must not leak media
+ * through the socket either).
  */
 export const chatMessages = chat.table('messages', {
   id: uuid().primaryKey().notNull(),
@@ -55,9 +61,12 @@ export const chatMessages = chat.table('messages', {
   senderId: uuid('sender_id').notNull(),
   kind: text().notNull(),
   body: text(),
+  mediaKey: text('media_key'),
+  mediaMeta: jsonb('media_meta'),
   clientMsgId: uuid('client_msg_id').notNull(),
   seq: bigint({ mode: 'number' }),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull(),
+  retractedAt: timestamp('retracted_at', { withTimezone: true, mode: 'string' }),
   deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
 });
 
