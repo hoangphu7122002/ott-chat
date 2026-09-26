@@ -1,6 +1,12 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createConnectionRepository } from '@realtime/adapters/outbound/connections/connection-repository.js';
-import { client, ensureTableReady, registerConnection, testConnectionId, testUserId } from './connections-support.js';
+import {
+  client,
+  ensureTableReady,
+  registerConnection,
+  testConnectionId,
+  testUserId,
+} from './connections-support.js';
 
 const repository = createConnectionRepository(client);
 

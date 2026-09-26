@@ -1,8 +1,6 @@
 import type { Clock } from '@ott/kernel';
 import type { HttpHandler, VerifyAccessToken } from '@ott/platform/http';
 import type {
-  ConnectionPoster,
-  ConnectionRepository,
   ConversationRepository,
   EventPublisher,
   MembershipRepository,
@@ -15,20 +13,18 @@ import type {
  * responder and the router all live in `@ott/platform/http`, identical in every
  * service.
  *
- * `connections`/`poster` are **optional** (release #4, T3) and, as of release
- * #5 T1, unused by `sendMessage` — fan-out moved off the send path (FR-4.4);
- * they stay here only because removing them cascades into files outside T1's
- * scope (see the PR). `events` is optional the same way `connections`/`poster`
- * were: no topic ARN configured in `entrypoints/http/lambda.ts` means no
- * publish, which is exactly today's deployed behaviour for an environment
- * without a bus.
+ * `connections`/`poster` (release #4, T3) are gone as of release #5 T7: they
+ * were already unused by `sendMessage` since T1 moved fan-out off the send
+ * path (FR-4.4), and T7 gave `announceMessage` its new home in
+ * `services/realtime` — nothing left in `services/chat` to carry them for.
+ * `events` stays optional the same way they were: no topic ARN configured in
+ * `entrypoints/http/lambda.ts` means no publish, which is exactly today's
+ * deployed behaviour for an environment without a bus.
  */
 export interface ChatDeps {
   readonly conversations: ConversationRepository;
   readonly memberships: MembershipRepository;
   readonly messages: MessageRepository;
-  readonly connections?: ConnectionRepository;
-  readonly poster?: ConnectionPoster;
   readonly events?: EventPublisher;
   readonly clock: Clock;
   readonly verifyAccessToken: VerifyAccessToken;

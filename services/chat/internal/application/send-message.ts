@@ -5,8 +5,6 @@ import { createMessageKind } from '@chat/domain/message-kind.js';
 import type { Message } from '@chat/domain/message.js';
 import type { ChatEvent } from '@chat/contract/events/chat-event.js';
 import type {
-  ConnectionPoster,
-  ConnectionRepository,
   ConversationRepository,
   EventPublisher,
   MembershipRepository,
@@ -41,10 +39,6 @@ function buildPreview(message: Message): string {
  * (`entrypoints/http/lambda.ts`) just gets no publish — still correct, since
  * publishing is best-effort by the port's own contract (`ports.ts`).
  *
- * `connections`/`poster` stay declared here, unused, only because
- * `adapters/inbound/http/handlers.ts` still passes them through (out of this
- * ticket's file scope) — see the PR for why.
- *
  * **`sendMessage` must not fail when publishing fails.** The call below runs
  * *after* `messages.send` has already produced `sent`, with its own
  * `.catch` — never inside whatever produced `sent`, and nothing about it can
@@ -62,17 +56,15 @@ function buildPreview(message: Message): string {
  * still on the critical path, which broke FR-4.4 (sender latency independent
  * of group size, Must) at group sizes near the Lambda timeout. Publishing one
  * event of fixed size, instead of posting to every member's socket inline,
- * is what makes FR-4.4 true rather than aspirational; fan-out becomes a
- * consumer's job (`announce-message.ts` is left as-is for it, out of this
- * ticket's file scope).
+ * is what makes FR-4.4 true rather than aspirational; fan-out is a
+ * consumer's job now — `services/realtime`'s `announceMessage` (release #5,
+ * T7), moved there from this service's own `announce-message.ts`.
  */
 export const sendMessage = async (
   ports: {
     conversations: ConversationRepository;
     memberships: MembershipRepository;
     messages: MessageRepository;
-    connections?: ConnectionRepository | undefined;
-    poster?: ConnectionPoster | undefined;
     events?: EventPublisher | undefined;
     clock: Clock;
   },
