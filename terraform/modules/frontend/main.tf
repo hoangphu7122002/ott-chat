@@ -150,7 +150,19 @@ resource "aws_cloudfront_distribution" "this" {
     for_each = var.media_origin == null ? [] : [var.media_origin]
 
     content {
-      path_pattern           = "/media/*"
+      # `/uploads/*`, not `/media/*`: an object's CloudFront path IS its S3 key,
+      # and every key is `uploads/<userId>/<uuid>` (`mediaKeyPrefix` in
+      # `chat/contract/api/media.ts`, which D-53's prefix check, the presign
+      # condition and this bucket's IAM policy all read back). CloudFront has no
+      # way to strip a prefix before asking the origin, so a `/media/*` pattern
+      # would have to be signed as `/media/uploads/...` and then fetch an object
+      # of that name, which does not exist.
+      #
+      # This was `/media/*` when first applied, and the failure taught nothing:
+      # a signed URL under `/uploads/` simply missed this behaviour, fell through
+      # to the default one (the web bucket) and came back as S3 `AccessDenied` —
+      # indistinguishable, without reading the XML, from a rejected signature.
+      path_pattern           = "/uploads/*"
       target_origin_id       = "s3-media"
       viewer_protocol_policy = "https-only"
       allowed_methods        = ["GET", "HEAD"]
