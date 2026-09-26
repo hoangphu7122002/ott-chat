@@ -6,6 +6,7 @@ import {
   toMessagePageDto,
 } from '@chat/adapters/inbound/http/translate/dto.js';
 import type { Conversation } from '@chat/domain/conversation.js';
+import type { Attachment } from '@chat/domain/media.js';
 import type { Membership } from '@chat/domain/membership.js';
 import type { Message } from '@chat/domain/message.js';
 
@@ -94,6 +95,61 @@ describe('toMessageDto', () => {
       seq: 7,
       createdAt: '2026-01-01T00:00:00.000Z',
     });
+  });
+
+  it('a message without an attachment omits media entirely', () => {
+    const dto = toMessageDto(messageAt(8));
+    expect('media' in dto).toBe(false);
+  });
+
+  it('a message with an attachment produces media, with every optional field carried through', () => {
+    const attachment: Attachment = {
+      key: 'conv-1/msg-9/original.mp4',
+      contentType: 'video/mp4',
+      sizeBytes: 4096,
+      filename: 'vacation.mp4',
+      durationMs: 12_345,
+      posterKey: 'conv-1/msg-9/poster.jpg',
+    };
+    const message: Message = { ...messageAt(9), kind: { value: 'video' }, body: '', attachment };
+
+    expect(toMessageDto(message).media).toEqual({
+      key: 'conv-1/msg-9/original.mp4',
+      contentType: 'video/mp4',
+      sizeBytes: 4096,
+      filename: 'vacation.mp4',
+      durationMs: 12_345,
+      posterKey: 'conv-1/msg-9/poster.jpg',
+    });
+  });
+
+  it('an attachment with no optional parts carries none of them on the wire', () => {
+    const attachment: Attachment = { key: 'conv-1/msg-10/original.png', contentType: 'image/png', sizeBytes: 2048 };
+    const message: Message = { ...messageAt(10), kind: { value: 'image' }, body: '', attachment };
+
+    const dto = toMessageDto(message);
+    expect(dto.media).toEqual({ key: 'conv-1/msg-10/original.png', contentType: 'image/png', sizeBytes: 2048 });
+    expect('filename' in (dto.media ?? {})).toBe(false);
+    expect('durationMs' in (dto.media ?? {})).toBe(false);
+    expect('posterKey' in (dto.media ?? {})).toBe(false);
+  });
+
+  it('a retracted message carries neither body nor media', () => {
+    const attachment: Attachment = { key: 'conv-1/msg-11/original.png', contentType: 'image/png', sizeBytes: 1024 };
+    const message: Message = {
+      ...messageAt(11),
+      kind: { value: 'image' },
+      body: '',
+      attachment,
+      retractedAt: new Date('2026-01-02T00:00:00.000Z'),
+      retractedBy: 'user-1',
+      retractedReason: null,
+    };
+
+    const dto = toMessageDto(message);
+    expect(dto.body).toBe('');
+    expect('media' in dto).toBe(false);
+    expect(dto.retractedAt).toBe('2026-01-02T00:00:00.000Z');
   });
 });
 
