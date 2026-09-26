@@ -55,6 +55,29 @@ async function seedMembership(deps: ChatDeps): Promise<void> {
   await deps.memberships.add('conv-1', 'user-1', { value: 'member' }, 1, clock.now());
 }
 
+/**
+ * Sends a live image message carrying `key` in `conversationId`, so
+ * `mediaBelongsToConversation` finds it. Takes the concrete
+ * `FakeMessageRepository`, not `ChatDeps['messages']` (`MessageRepository`,
+ * frozen this ticket): the attachment parameter is additive, the same reason
+ * `send-message.ts` has its own `MessageRepositoryWithMedia`.
+ */
+async function seedMediaMessage(
+  messages: FakeMessageRepository,
+  conversationId: string,
+  key: string,
+): Promise<void> {
+  await messages.send(
+    conversationId,
+    'user-1',
+    { value: 'image' },
+    '',
+    `client-${conversationId}-${key}`,
+    clock.now(),
+    { key, contentType: 'image/png', sizeBytes: 1 },
+  );
+}
+
 describe('postMediaUploadUrl', () => {
   it('returns 401 with no token', async () => {
     const response = await postMediaUploadUrl(makeDeps(), requestWith({ headers: {} }));
@@ -152,9 +175,11 @@ describe('getMediaViewUrl', () => {
     expect(response.status).toBe(404);
   });
 
-  it('returns 200 with the signed url and its expiry for a member', async () => {
-    const deps = makeDeps({ media: fakeMediaSigner() });
+  it('returns 200 with the signed url and its expiry for a member of the conversation the key was sent in', async () => {
+    const messages = new FakeMessageRepository();
+    const deps = makeDeps({ media: fakeMediaSigner(), messages });
     await seedMembership(deps);
+    await seedMediaMessage(messages, 'conv-1', 'uploads/user-1/x');
     const response = await getMediaViewUrl(
       deps,
       requestWith({ params: { id: 'conv-1', key: 'uploads/user-1/x' } }),
@@ -164,5 +189,59 @@ describe('getMediaViewUrl', () => {
       url: 'https://cdn.example/uploads/user-1/x?Signature=abc',
       expiresAt: new Date(clock.now().getTime() + 2 * 60 * 60 * 1000).toISOString(),
     });
+  });
+
+  /**
+   * R6 T6 — the defect this ticket closes. Bob (`user-2`) is a member of
+   * `conv-2`; Alice's photo was sent in `conv-1`, and Bob learned its key by
+   * reading `conv-1`'s history before being removed (or, as simplified here,
+   * by any means at all — the point is he now knows a key he has no route
+   * from). Membership on `conv-2` must not be enough to sign it.
+   */
+  it('refuses a viewing URL when the key belongs to a message in a different conversation, and never signs it', async () => {
+    const messages = new FakeMessageRepository();
+    await seedMediaMessage(messages, 'conv-1', 'uploads/user-1/x'); // sent in conv-1
+    let viewUrlCalls = 0;
+    const deps = makeDeps({
+      media: fakeMediaSigner({
+        viewUrl: async (key) => {
+          viewUrlCalls += 1;
+          return ok(`https://cdn.example/${key}?Signature=abc`);
+        },
+      }),
+      messages,
+    });
+    await deps.memberships.add('conv-2', 'user-2', { value: 'member' }, 1, clock.now()); // Bob, member of conv-2 only
+
+    const response = await getMediaViewUrl(
+      deps,
+      requestWith({
+        headers: { authorization: 'Bearer bob-token' },
+        params: { id: 'conv-2', key: 'uploads/user-1/x' },
+      }),
+    );
+
+    expect(response.status).toBe(403);
+    expect(viewUrlCalls).toBe(0); // not called and its result discarded — never called at all
+  });
+
+  it('answers the same forbidden response for a key that exists but belongs to another conversation as for a key that does not exist at all', async () => {
+    const messages = new FakeMessageRepository();
+    await seedMediaMessage(messages, 'conv-other', 'uploads/user-1/other'); // a real key, but sent in a different conversation
+    const deps = makeDeps({ media: fakeMediaSigner(), messages });
+    await seedMembership(deps); // Alice is a member of conv-1
+
+    const wrongConversation = await getMediaViewUrl(
+      deps,
+      requestWith({ params: { id: 'conv-1', key: 'uploads/user-1/other' } }),
+    );
+    const unknownKey = await getMediaViewUrl(
+      deps,
+      requestWith({ params: { id: 'conv-1', key: 'uploads/user-1/never-existed' } }),
+    );
+
+    expect(wrongConversation.status).toBe(403);
+    expect(unknownKey.status).toBe(403);
+    expect(wrongConversation.body).toEqual(unknownKey.body);
   });
 });

@@ -258,6 +258,16 @@ export class FakeMessageRepository implements MessageRepository {
       .slice(0, limit);
     return ok(page);
   }
+
+  // Additive, R6 T6: the rest of this class predates this ticket and is left
+  // exactly as it was.
+  async mediaBelongsToConversation(conversationId: string, key: string): Promise<Result<boolean, AppError>> {
+    const found = this.messages.some(
+      (m) =>
+        m.conversationId === conversationId && m.deletedAt === null && (m.attachment?.key ?? null) === key,
+    );
+    return ok(found);
+  }
 }
 
 /**
