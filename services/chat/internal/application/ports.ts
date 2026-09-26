@@ -83,6 +83,14 @@ export interface MessageRepository {
     joinedAtSeq: number,
     limit: number,
   ): Promise<Result<Message[], AppError>>;
+
+  /**
+   * One message by id, or `null` for a missing or soft-deleted one — release
+   * #7's `set-reaction`/`remove-reaction` need the message's own `senderId`
+   * to fill `ReactionAddedEvent.recipientId` (`contract/events/reaction-added.ts`),
+   * and neither `send` nor `historyBefore` reads a single row by id.
+   */
+  findById(messageId: string): Promise<Result<Message | null, AppError>>;
 }
 
 /**

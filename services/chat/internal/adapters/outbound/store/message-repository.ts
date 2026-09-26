@@ -80,4 +80,19 @@ export const createMessageRepository = (db: Database): MessageRepository => ({
       return err(toAppError('historyBefore', error));
     }
   },
+
+  /** Release #7 — a soft-deleted row reads back as `null`, same as one that never existed. */
+  async findById(messageId: string): Promise<Result<Message | null, AppError>> {
+    try {
+      const rows = await db
+        .select()
+        .from(messages)
+        .where(and(eq(messages.id, messageId), isNull(messages.deletedAt)))
+        .limit(1);
+      const row = rows[0];
+      return ok(row === undefined ? null : toMessage(row));
+    } catch (error) {
+      return err(toAppError('findById', error));
+    }
+  },
 });
