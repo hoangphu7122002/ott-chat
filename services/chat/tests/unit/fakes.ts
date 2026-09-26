@@ -9,6 +9,7 @@ import type {
   ConversationRepository,
   MembershipRepository,
   MessageRepository,
+  ReadStateRepository,
 } from '@chat/application/ports.js';
 
 const notFoundResult = <T>(): Result<T, AppError> => err(notFound('conversation'));
@@ -210,5 +211,31 @@ export class FakeMessageRepository implements MessageRepository {
       .sort((a, b) => b.seq - a.seq)
       .slice(0, limit);
     return ok(page);
+  }
+}
+
+/**
+ * Hand-written in-memory fake modelling the real repository's one hard
+ * contract: **monotonic**. `Math.max` here is the fake's equivalent of the
+ * real adapter's `greatest()` in SQL — same guarantee, in-memory.
+ */
+export class FakeReadStateRepository implements ReadStateRepository {
+  readonly readMarks = new Map<string, number>();
+  readonly deliveredMarks = new Map<string, number>();
+
+  private key(conversationId: string, userId: string): string {
+    return `${conversationId}:${userId}`;
+  }
+
+  async markRead(conversationId: string, userId: string, seq: number): Promise<Result<void, AppError>> {
+    const key = this.key(conversationId, userId);
+    this.readMarks.set(key, Math.max(this.readMarks.get(key) ?? 0, seq));
+    return ok(undefined);
+  }
+
+  async markDelivered(conversationId: string, userId: string, seq: number): Promise<Result<void, AppError>> {
+    const key = this.key(conversationId, userId);
+    this.deliveredMarks.set(key, Math.max(this.deliveredMarks.get(key) ?? 0, seq));
+    return ok(undefined);
   }
 }
