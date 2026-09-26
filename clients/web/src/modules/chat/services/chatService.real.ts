@@ -51,15 +51,14 @@ export function createRealChatService(): ChatService {
       ),
 
     // `key` is `uploads/<userId>/<uuid>` (mediaKeyPrefix) — it contains a `/`,
-    // and the router matches `:key` against exactly one path segment
-    // (platform/src/http/router.ts, one segment per slash), decoding with
-    // `decodeURIComponent`. Encode it here or the request 404s as a route with
-    // too many segments instead of hitting `:key` at all.
+    // and a path segment cannot: API Gateway decodes `%2F` in the raw path
+    // before the router ever sees it, so an encoded segment still 404s (#55).
+    // A query value is opaque to routing, so the key travels as `?key=`.
     getMediaViewUrl: (conversationId, key) =>
       apiCall(() =>
-        httpClient.get<MediaViewUrlResponse>(
-          `/conversations/${conversationId}/media/${encodeURIComponent(key)}/view-url`,
-        ),
+        httpClient.get<MediaViewUrlResponse>(`/conversations/${conversationId}/media/view-url`, {
+          params: { key },
+        }),
       ),
   };
 }

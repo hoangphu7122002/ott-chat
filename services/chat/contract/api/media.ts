@@ -14,9 +14,10 @@
  *
  * ⚠️ The routes these DTOs answer are `POST
  * /api/v1/conversations/:id/media/upload-url` and `GET
- * /api/v1/conversations/:id/media/:key/view-url` — what `routes.ts` actually
- * declares. The handoff's §1 summary names two different paths; the handoff
- * is wrong.
+ * /api/v1/conversations/:id/media/view-url?key=<key>` — what `routes.ts`
+ * actually declares. `key` is a query parameter, not a path segment: it
+ * contains slashes (`mediaKeyPrefix`), and a path segment cannot (#55). The
+ * handoff's §1 summary names two different paths; the handoff is wrong.
  */
 
 /**
