@@ -207,6 +207,23 @@ describe('sendMessage — media (release #6, FR-5.2…FR-5.4, FR-5.9, D-53)', ()
     expect(result.ok && result.value.attachment).toBe(null);
   });
 
+  it('refuses a text message that also claims a media block, rather than silently dropping it', async () => {
+    const media = new FakeMediaUrlSigner();
+    media.seed('uploads/member-1/photo.png', 'image/png', 500);
+    const ports = { ...buildPorts(), media };
+
+    const result = await sendMessage(ports, {
+      conversationId: 'convo-1',
+      senderId: 'member-1',
+      kind: 'text',
+      body: 'hi',
+      clientMsgId: 'client-msg-1',
+      media: { key: 'uploads/member-1/photo.png', contentType: 'image/png', sizeBytes: 500 },
+    });
+
+    expect(isErr(result)).toBe(true);
+  });
+
   it('stores the content type and size verify returns, never what the request claimed', async () => {
     const media = new FakeMediaUrlSigner();
     // Both numbers are within the image limit — the pre-`verify` domain check

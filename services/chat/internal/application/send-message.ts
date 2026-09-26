@@ -130,20 +130,21 @@ export const sendMessage = async (
   const kind = createMessageKind(input.kind);
   if (!kind.ok) return kind;
 
-  // FR-5.2 … FR-5.4, FR-5.9, D-53. `text` never reaches this block —
-  // `validateAttachment` refuses a `media` on a `text` send below regardless,
-  // but there is no signer to call and nothing to verify for one.
+  // FR-5.2 … FR-5.4, FR-5.9, D-53.
+  const limit = kind.value.value === 'text' ? undefined : MEDIA_LIMITS[kind.value.value];
+
+  // 1. The domain rule, against what the request *claims* — for EVERY kind,
+  // `text` included: a text send with a stray `media` block must be refused
+  // here, not silently dropped. Cheap, and for a non-text kind it also
+  // catches a shape that is wrong regardless of what S3 says (no `media` at
+  // all, a body sent alongside one, a content type outside the kind's
+  // allow-list) before spending a call on `verify`.
+  const claimedOk = validateAttachment(kind.value, input.body, input.media, limit);
+  if (!claimedOk.ok) return claimedOk;
+
   let attachment: Attachment | null = null;
   if (kind.value.value !== 'text') {
-    const limit = MEDIA_LIMITS[kind.value.value];
     const claimed = input.media;
-
-    // 1. The domain rule, against what the request *claims* — cheap, and
-    // catches a shape that is wrong regardless of what S3 says (no `media`
-    // at all, a body sent alongside one, a content type outside the kind's
-    // allow-list) before spending a call on `verify`.
-    const claimedOk = validateAttachment(kind.value, input.body, claimed, limit);
-    if (!claimedOk.ok) return claimedOk;
     if (claimed === undefined) {
       // Unreachable: `validateAttachment` already refused a non-text kind
       // with no `media` above. Narrows `claimed` for TypeScript without a
