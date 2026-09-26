@@ -1,4 +1,6 @@
 import type { ChatMessage } from '@web/modules/chat/model/types';
+import { MessageAttachment } from './MessageAttachment';
+import { MessageFooter } from './MessageFooter';
 
 export interface MessageBubbleProps {
   readonly message: ChatMessage;
@@ -9,6 +11,13 @@ export interface MessageBubbleProps {
   readonly onRetry?: () => void;
 }
 
+/**
+ * Releases #6 and #7 both change what a message looks like — attachments for
+ * one, reactions and read state for the other. Rather than have both edit this
+ * file, it mounts two components that render nothing today and that each
+ * release owns outright: `MessageAttachment` (#6) above the text,
+ * `MessageFooter` (#7) below it. Neither release opens this file.
+ */
 export function MessageBubble({ message, isMine, failed = false, onRetry }: MessageBubbleProps) {
   return (
     <div className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}>
@@ -17,6 +26,7 @@ export function MessageBubble({ message, isMine, failed = false, onRetry }: Mess
           isMine ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-900'
         }`}
       >
+        <MessageAttachment message={message} isMine={isMine} />
         <p>{message.body}</p>
         <p className={`mt-1 text-xs ${isMine ? 'text-slate-300' : 'text-slate-500'}`}>
           {message.status === 'sending' ? (failed ? 'Failed to send' : 'Sending…') : `#${message.seq}`}
@@ -26,6 +36,7 @@ export function MessageBubble({ message, isMine, failed = false, onRetry }: Mess
             Retry
           </button>
         )}
+        <MessageFooter message={message} isMine={isMine} />
       </div>
     </div>
   );
