@@ -249,13 +249,19 @@ both. It is **still not worth doing pre-emptively**: it costs 1–3 seconds of c
 start on every function, every day, in a chat application, to buy an option that
 may never be exercised.
 
-**Release #6 is where this gets decided on its merits.** FR-5.8 wants a video
-poster frame, which wants ffmpeg, which does not fit a zip. Three answers then:
+**Correction.** An earlier version of this section said release #6 would force
+this decision, because a video poster frame needs ffmpeg. **It does not** — that
+was written without reading FR-5.8, which already says the opposite:
 
-1. **A Lambda layer** carrying ffmpeg — stays on zips, simplest
-2. **A container image for that one function** — Lambda supports mixing
-   `PackageType` per function
-3. **Do not extract the frame server-side**
+> FR-5.8 — *generated client-side with `<canvas>` before upload and stored as a
+> separate image* (D-52)
 
-Option 2 is the one that also shortens the ECS path, and by then there will be a
-real reason for it rather than a speculative one.
+And D-51 had already closed the door explicitly: *"no transcoding — ffmpeg needs
+>15 min and CPU, the one door Lambda closes"*. The design avoided server-side
+media processing on purpose, a release before anyone asked.
+
+So **nothing currently planned needs a container image.** The trigger, if it ever
+comes, would be a genuinely new requirement — server-side transcoding, virus
+scanning an upload, or a binary dependency nothing has asked for yet. Until then
+zips are not a compromise, they are the right answer, and the 450 ms cold start
+is a benefit rather than a cost deferred.

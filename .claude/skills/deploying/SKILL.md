@@ -139,10 +139,12 @@ both — and is **still not worth doing pre-emptively**: it costs 1–3 seconds 
 cold start on every function, every day, in a chat application, for an option
 that may never be exercised.
 
-**Release #6 decides this on its merits**, because FR-5.8 wants a video poster
-frame, which wants ffmpeg, which does not fit a zip. A Lambda layer, a container
-image for that one function (`PackageType` is per-function — they mix), or not
-extracting the frame server-side. See
+**Nothing currently planned needs a container image.** Release #6's video poster
+frame is generated **client-side with `<canvas>`** (FR-5.8, D-52), and D-51
+already rules out transcoding: *"ffmpeg needs >15 min and CPU — the one door
+Lambda closes"*. Server-side media processing was designed out deliberately.
+
+The trigger would be a new requirement, not one of the existing ones. See
 [`docs/plan/compute-migration.md`](../../../docs/plan/compute-migration.md).
 
 ## First deploy of a new environment
