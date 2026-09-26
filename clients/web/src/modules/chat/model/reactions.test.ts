@@ -60,7 +60,10 @@ describe('setMyReaction', () => {
     const result = setMyReaction(current, 'haha');
 
     expect(result).toEqual(
-      expect.arrayContaining([{ code: 'heart', count: 1, mine: false }, { code: 'haha', count: 4, mine: true }]),
+      expect.arrayContaining([
+        { code: 'heart', count: 1, mine: false },
+        { code: 'haha', count: 4, mine: true },
+      ]),
     );
   });
 

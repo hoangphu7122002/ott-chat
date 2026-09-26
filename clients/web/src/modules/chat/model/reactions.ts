@@ -73,6 +73,8 @@ export function removeMyReaction(current: readonly ReactionSummaryDto[]): readon
   if (!mine) return current;
 
   return current
-    .map((reaction) => (reaction.code === mine.code ? { ...reaction, count: reaction.count - 1, mine: false } : reaction))
+    .map((reaction) =>
+      reaction.code === mine.code ? { ...reaction, count: reaction.count - 1, mine: false } : reaction,
+    )
     .filter((reaction) => reaction.count > 0);
 }

@@ -34,6 +34,8 @@ export function createRealChatService(): ChatService {
       ),
 
     removeReaction: (conversationId, messageId) =>
-      apiCall(() => httpClient.delete<void>(`/conversations/${conversationId}/messages/${messageId}/reactions`)),
+      apiCall(() =>
+        httpClient.delete<void>(`/conversations/${conversationId}/messages/${messageId}/reactions`),
+      ),
   };
 }

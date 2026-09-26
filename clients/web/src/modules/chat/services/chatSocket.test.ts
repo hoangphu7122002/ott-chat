@@ -238,7 +238,9 @@ describe('send', () => {
 
     h.socket.send({ type: 'typing', conversationId: 'c1', userId: 'u1' });
 
-    expect(h.sockets[0]!.sent).toEqual([JSON.stringify({ type: 'typing', conversationId: 'c1', userId: 'u1' })]);
+    expect(h.sockets[0]!.sent).toEqual([
+      JSON.stringify({ type: 'typing', conversationId: 'c1', userId: 'u1' }),
+    ]);
   });
 
   it('drops the frame silently when nothing is connected — losing a typing ping is invisible, unlike a message send', async () => {
