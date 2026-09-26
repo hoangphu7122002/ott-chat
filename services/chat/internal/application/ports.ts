@@ -1,6 +1,5 @@
 import type { AppError, Result } from '@ott/kernel';
 import type { ChatEvent } from '@chat/contract/events/chat-event.js';
-import type { Connection } from '@chat/domain/connection.js';
 import type { Conversation } from '@chat/domain/conversation.js';
 import type { GroupName } from '@chat/domain/group-name.js';
 import type { MemberRole } from '@chat/domain/member-role.js';
@@ -87,10 +86,16 @@ export interface MessageRepository {
 }
 
 /**
- * What a use case needs from wherever open WebSocket connections are kept
- * (GLOSSARY.md "Connection"). No vendor vocabulary: the port says
- * "connection", never "item", "table" or "partition key" — a use case must
- * not be able to tell what stores this.
+ * What chat-ws's `$connect`/`$disconnect` lifecycle needs from wherever open
+ * WebSocket connections are kept (GLOSSARY.md "Connection"). No vendor
+ * vocabulary: the port says "connection", never "item", "table" or
+ * "partition key" — a use case must not be able to tell what stores this.
+ *
+ * Trimmed to registration only (release #5, T7): `listForUsers` and posting
+ * to a connection are fan-out concerns, moved to `services/realtime` along
+ * with `announceMessage` — chat-ws keeps owning the connection's lifecycle,
+ * `realtime` reads the same table with its own adapter (D-06 territory,
+ * applied to a shared DynamoDB table rather than a Postgres schema).
  */
 export interface ConnectionRepository {
   /** Records that `userId` now holds `connectionId`, opened at `now`. */
@@ -103,35 +108,6 @@ export interface ConnectionRepository {
    * times without it ever being an error.
    */
   forget(connectionId: string): Promise<Result<void, AppError>>;
-
-  /**
-   * Every connection currently held by any of `userIds`. **May return a
-   * stale connection**: a client can vanish without telling anyone, so a
-   * post to one of these can fail. The caller must treat that failure as
-   * normal — forget the connection and carry on — never as an error worth
-   * failing the send for.
-   */
-  listForUsers(userIds: readonly string[]): Promise<Result<Connection[], AppError>>;
-}
-
-/**
- * What a use case needs to push one already-committed message down one open
- * connection (release #4, T3 — fan-out). The wire envelope (`SocketFrame` in
- * `contract/api/socket.ts`) is an adapter's concern, never a use case's: this
- * port speaks in `Message`, the same domain type every other port here uses.
- *
- * Not defined by T0 — T3 adds it here because nothing before it needed to
- * post anywhere. T2 (`chat-ws`) and any later ticket implementing this
- * against API Gateway's Management API are building against this signature.
- */
-export interface ConnectionPoster {
-  /**
-   * Best-effort, one connection. **A failed post is not an error** — see
-   * `ConnectionRepository.listForUsers` above. The caller (`announceMessage`)
-   * must forget the connection and carry on, never fail the send it is
-   * announcing.
-   */
-  post(connectionId: string, message: Message): Promise<Result<void, AppError>>;
 }
 
 /**

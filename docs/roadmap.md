@@ -11,7 +11,7 @@
 | 4 | **#2** ✅ `v2.0.0` — [record](plan/release-1-and-2-record.md) | Supabase Auth wired · `identity` service: profile, search, contacts · OpenAPI + codegen pipeline |
 | 5 | **#3** ✅ `v3.0.0` | `chat-http`: conversations, groups, membership, history — **planned: [`plan/release-3-chat-http.md`](plan/release-3-chat-http.md)** |
 | 6 | **#4** ✅ `v4.0.0` | `chat-ws` + DynamoDB `connections` → 1-to-1 `text` chat in realtime — **planned: [`plan/release-4-realtime.md`](plan/release-4-realtime.md)** |
-| 7 | **#5** ✅ `v5.0.0` | SNS + 3 SQS + DLQs · `notification` · `analytics` intake · `moderation` — **planned: [`plan/release-5-events.md`](plan/release-5-events.md)** |
+| 7 | **#5** ✅ `v5.0.0` | SNS + 4 SQS + DLQs · `notification` · `analytics` intake · `moderation` · `realtime` (fan-out's new home, T7 — restores what T1 took off the send path) — **planned: [`plan/release-5-events.md`](plan/release-5-events.md)** |
 | 8 | **#6** ← next — **handoff: [`plan/release-6-media.md`](plan/release-6-media.md)** | `media`: image/video/document via presigned POST + CloudFront signed viewing |
 | 9 | **#7** | `emotion`: reactions · delivery/read state · presence · typing — **planned: [`plan/release-7-signals.md`](plan/release-7-signals.md)** |
 | 10 | **#8** | `analytics` + `analytics-query` + `moderation` → **activity statistics** |

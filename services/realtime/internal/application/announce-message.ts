@@ -1,32 +1,34 @@
 import { appError, err, ErrorCode, ok, type AppError, type Result } from '@ott/kernel';
-import type { Connection } from '@chat/domain/connection.js';
-import type { Message } from '@chat/domain/message.js';
+import type { MessageDto } from '@chat/contract/api/message.js';
+import type { Connection } from '@realtime/domain/connection.js';
 import type { ConnectionPoster, ConnectionRepository, MembershipRepository } from './ports.js';
 
 export interface AnnounceMessageInput {
   readonly conversationId: string;
-  readonly message: Message;
+  readonly message: MessageDto;
 }
 
 /**
- * Fan-out for a message already committed by `sendMessage` (release #4, T3).
- * The socket is a delivery optimisation, never the system of record (D-110):
- * this function's own `Result` only ever reflects a failure to *read* who to
- * tell — membership or connection lookup — never a failure to push a frame.
+ * Fan-out for a message already committed by chat's `sendMessage` (release
+ * #4, T3 — moved here in T7 once T1 gave publishing a queue instead of an
+ * inline call). The socket is a delivery optimisation, never the system of
+ * record (D-110): this function's own `Result` only ever reflects a failure
+ * to *read* who to tell — membership or connection lookup — never a failure
+ * to push a frame.
  *
  * ```
- * memberships.listMembers(conversationId)   ← chat's own table, never a copy
+ * memberships.listMembers(conversationId)   ← chat's own table, cross-schema read
  *   → connections.listForUsers(memberIds)
  *   → post to each; forget the ones that fail
  * ```
  *
  * Membership is read fresh, right now — not filtered by this message's
  * `seq` — so a member who joined *after* `seq` still receives it (they are a
- * member now; `joinedAtSeq` governs history, never live delivery) and a
- * removed member receives nothing (FR-2.4, AGENTS rule 12: never a
- * replicated copy). Because the sender is themselves a member, every
- * connection `listForUsers` returns for them — their other devices included
- * — receives the announcement too (FR-9.1).
+ * member now; history is a different concern) and a removed member receives
+ * nothing (FR-2.4, AGENTS rule 12: never a replicated copy). Because the
+ * sender is themselves a member, every connection `listForUsers` returns for
+ * them — their other devices included — receives the announcement too
+ * (FR-9.1).
  */
 export const announceMessage = async (
   ports: {
@@ -57,7 +59,7 @@ export const announceMessage = async (
 async function postOrForget(
   ports: { connections: ConnectionRepository; poster: ConnectionPoster },
   connection: Connection,
-  message: Message,
+  message: MessageDto,
 ): Promise<void> {
   const posted = await ports.poster
     .post(connection.connectionId, message)

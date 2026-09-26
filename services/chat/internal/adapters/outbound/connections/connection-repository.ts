@@ -1,6 +1,5 @@
-import { DeleteCommand, PutCommand, QueryCommand, type DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
+import { DeleteCommand, PutCommand, type DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { err, ok, type AppError, type Result } from '@ott/kernel';
-import type { Connection } from '@chat/domain/connection.js';
 import type { ConnectionRepository } from '@chat/application/ports.js';
 import { toAppError } from './errors.js';
 
@@ -9,9 +8,13 @@ import { toAppError } from './errors.js';
  * (`ott-connections-dev`, `ott-connections-prod`) and Terraform is what names
  * it. The default keeps integration tests against LocalStack working without
  * anything having to set it.
+ *
+ * Trimmed to `register`/`forget` (release #5, T7): `listForUsers` moved to
+ * `services/realtime`'s own copy of this adapter, which reads the same table
+ * to fan a message out. This one stays chat-ws's — connection lifecycle,
+ * never delivery.
  */
 const TABLE_NAME = process.env['CONNECTIONS_TABLE'] ?? 'ott-connections';
-const USER_INDEX = 'userId-index';
 const TTL_ATTRIBUTE = 'expiresAt';
 
 /** How long a registered connection is kept before it is treated as stale and excluded from reads. */
@@ -53,46 +56,6 @@ export const createConnectionRepository = (client: DynamoDBDocumentClient): Conn
       return ok(undefined);
     } catch (error) {
       return err(toAppError('forget', error));
-    }
-  },
-
-  async listForUsers(userIds: readonly string[]): Promise<Result<Connection[], AppError>> {
-    if (userIds.length === 0) return ok([]); // no round trip for an empty list
-
-    try {
-      const nowSeconds = epochSeconds(new Date());
-      const pages = await Promise.all(
-        userIds.map((userId) =>
-          client.send(
-            new QueryCommand({
-              TableName: TABLE_NAME,
-              IndexName: USER_INDEX,
-              KeyConditionExpression: 'userId = :userId',
-              // The table's own TTL sweep is best-effort and can lag for
-              // hours — a stale row must not be handed back before then.
-              FilterExpression: 'attribute_not_exists(#ttl) OR #ttl > :now',
-              ExpressionAttributeNames: { '#ttl': TTL_ATTRIBUTE },
-              ExpressionAttributeValues: { ':userId': userId, ':now': nowSeconds },
-            }),
-          ),
-        ),
-      );
-
-      // The document client returns each attribute as `NativeAttributeValue`
-      // (a broad union); the cast below is trusted, not re-validated,
-      // because `register` above is the only writer and always writes these
-      // three as plain strings — same trust boundary `store/rows.ts` uses
-      // for its own writer-trusted columns.
-      const connections: Connection[] = pages.flatMap((page) =>
-        (page.Items ?? []).map((item) => ({
-          userId: item.userId as string,
-          connectionId: item.connectionId as string,
-          connectedAt: new Date(item.connectedAt as string),
-        })),
-      );
-      return ok(connections);
-    } catch (error) {
-      return err(toAppError('listForUsers', error));
     }
   },
 });

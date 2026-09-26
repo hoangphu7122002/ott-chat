@@ -22,7 +22,9 @@ import { createHandler } from './main.js';
  * `sendMessage` awaited directly (release #4, T3). Release #5 T1 moved that
  * fan-out off the send path (FR-4.4) — see `application/send-message.ts` —
  * so this entrypoint no longer needs either; the `EVENTS_TOPIC_ARN` block
- * below is that block's replacement, not an addition beside it.
+ * below is that block's replacement, not an addition beside it. Release #5
+ * T7 finished the cleanup: `ConnectionPoster` and `announceMessage` moved to
+ * `services/realtime`, so `ChatDeps` no longer even declares them.
  */
 
 /**

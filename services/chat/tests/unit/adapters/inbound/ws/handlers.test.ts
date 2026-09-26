@@ -1,7 +1,6 @@
 import { appError, ErrorCode, err, fixedClock, ok, type AppError, type Result } from '@ott/kernel';
 import { describe, expect, it } from 'vitest';
 import type { VerifyAccessToken } from '@ott/platform/http';
-import type { Connection } from '@chat/domain/connection.js';
 import type { ConnectionRepository } from '@chat/application/ports.js';
 import { connect, defaultRoute, disconnect } from '@chat/adapters/inbound/ws/handlers.js';
 import type { ChatWsDeps } from '@chat/adapters/inbound/ws/types.js';
@@ -27,11 +26,6 @@ class FakeConnectionRepository implements ConnectionRepository {
   async forget(connectionId: string): Promise<Result<void, AppError>> {
     this.forgotten.push(connectionId);
     return ok(undefined);
-  }
-
-  async listForUsers(userIds: readonly string[]): Promise<Result<Connection[], AppError>> {
-    void userIds;
-    return ok([]);
   }
 }
 

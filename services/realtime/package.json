@@ -1,0 +1,16 @@
+{
+  "name": "@ott/realtime",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@aws-sdk/client-apigatewaymanagementapi": "^3.716.0",
+    "@ott/kernel": "workspace:*",
+    "@ott/platform": "workspace:*",
+    "drizzle-orm": "^0.45.3",
+    "zod": "^3.24.1"
+  }
+}

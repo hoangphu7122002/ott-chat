@@ -3,9 +3,10 @@
  * user may hold several at once, across devices — every one receives every
  * message.
  *
- * Transient: it may vanish without notice (a browser tab closes, a network
- * blinks). Durability comes from the message being stored, never from the
- * connection — see `ConnectionRepository` in `application/ports.ts`.
+ * Moved from `services/chat` (release #5, T7): fan-out's delivery mechanics
+ * live here now, chat-ws's own registration lifecycle stays in `chat` (see
+ * `docs/decisions.md` for the boundary this ticket drew). Unchanged from
+ * chat's copy — same shape, same reasoning.
  *
  * `connectionId` is an opaque string handed out by API Gateway. It carries
  * no rule of its own, so it stays a plain `string` here rather than a

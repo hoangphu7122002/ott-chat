@@ -660,3 +660,69 @@ on-demand is $0 here: the table's item count is one row per open socket, and
 | **D-111** | **DynamoDB `ott-connections-<env>`: on-demand, TTL on `expiresAt`, GSI on `userId`** | On-demand because provisioned capacity is a decision nobody will revisit weekly, and 25 GB is free forever either way. TTL because a client that vanished never told anyone (`forget` is best-effort) — without it a stale row is one fan-out (T3) tries to post to forever. The GSI is what `listForUsers` reads; without it the query is a table scan |
 | **D-112** | **`chat-ws` is its own Lambda with its own `live` alias**, not a route added to an existing function | Rolls back independently of `chat`'s HTTP alias (D-70's reasoning applied a second time) — a bad chat-ws deploy should not force a rollback of message history/membership too. Its IAM role is scoped to `ott-connections-<env>` (+ its GSI) and `execute-api:ManageConnections` on this WebSocket API only, never `Resource: "*"` (D-43, layer 6) |
 >>>>>>> 920c696 (feat(infra): R4 T4 — WebSocket API + DynamoDB connections table (plan only))
+
+---
+
+## 13. D-113 — fan-out's new home is `services/realtime`, not `chat`, `platform`, or an HTTP call
+
+*(2026-09-26 — R5 T7, the ticket that gave `announceMessage` a caller again)*
+
+### Context
+Release #5 T1 moved chat's publish onto the event bus and dropped the inline
+`await announceMessage` call from `sendMessage` (FR-4.4) — correctly, but it left
+`announceMessage`, `ConnectionRepository` and `ConnectionPoster` sitting in
+`services/chat/internal/` with no caller. T7's job is a fourth SQS consumer that
+gives them one. Rule 4 (no service reaches into another's `internal/`) means
+`services/realtime` cannot simply import chat's copies — so where does the code,
+and the DynamoDB connections table it reads, actually live?
+
+Three options, all legal under rule 4:
+1. `realtime` owns fan-out outright — move the code, read the same table with a new adapter.
+2. Promote `ConnectionRepository`/`ConnectionPoster` into `platform/` — but "who is connected" is
+   business meaning, and `platform/` is for things that have none (rule 5's whole point).
+3. `chat` exposes fan-out over HTTP, `realtime` calls it — a network hop added to something that
+   was in-process, for no gain this ticket could find.
+
+### Decision
+**Option 1.** `announceMessage`, the `Connection` domain type and `ConnectionPoster`
+(interface + adapter) moved into `services/realtime` unchanged in behaviour —
+neither had a production caller in `chat` (T1 already stopped calling
+`announceMessage`; nothing had ever constructed `ConnectionPoster`), so nothing
+deployed today changes. `chat` keeps `ConnectionRepository`, trimmed to
+`register`/`forget` — the only two methods `chat-ws`'s own `$connect`/`$disconnect`
+lifecycle ever called.
+
+`realtime` gets its **own** adapter for `listForUsers`/`forget` against the same
+physical `ott-connections` DynamoDB table `chat-ws` registers into. This is
+deliberately the same shape as the Postgres cross-schema read D-06 already allows
+(`notification`'s `external-tables.ts` reading `chat.conversation_members`) —
+applied to a shared DynamoDB table instead of a shared Postgres schema: two
+services, two independent adapters, one physical resource, never a code import.
+`realtime` also reads `chat.messages` directly the same way, because the
+`MessageSentEvent` on the bus carries only a truncated `preview` — never enough to
+rebuild the socket's `MessageDto` (release #4 T0's contract: the same shape the
+HTTP route returns, never a variant).
+
+### Consequences
+- **Positive:** the four behaviours `announceMessage`'s tests already proved (late
+  joiner still receives, removed member does not, sender's other devices do, a
+  failed post is not an error) needed no re-derivation — only new tests against
+  the same logic, adapted to speak `MessageDto` instead of chat's domain `Message`.
+- **Positive:** `chat`'s `services.tf` entry, its HTTP/WS runtime code and its
+  deployed behaviour are all unchanged — this ticket's Terraform diff is the one
+  line the plan predicted (`docs/plan/release-5-events.md`): a queue and a
+  subscription, not an edit to chat.
+- **Negative, accepted:** the DynamoDB table name (`ott-connections`) and its GSI
+  name (`userId-index`) are now hand-typed literals in two services' adapters
+  (and their LocalStack test fixtures) instead of one. Nothing currently enforces
+  they stay in sync if `chat-ws`'s table definition changes — the same shape of
+  risk chat's own test fixture already carried alone before this ticket, now
+  shared by a second consumer of the same table.
+
+### Note for whoever reads this section next
+The two `## 12.` sections directly above this one are an **unresolved git merge
+conflict already present on `main`** before this ticket touched the file (`<<<<<<<
+HEAD` / `=======` / `>>>>>>> 920c696`, both sides numbered `D-110`…`D-112` with
+different content). This ticket did not introduce it and its scope does not cover
+resolving it — flagged on the ticket instead, so a future one can pick the correct
+merge without guessing which side was meant to win.

@@ -40,6 +40,16 @@ module "event_bus" {
     moderation = {
       environment = local.supabase_environment
     }
+    # Fan-out's new home (T7) — chat-ws's $connect/$disconnect stays chat's,
+    # this consumer only reads the same connections table to deliver.
+    # `data.aws_iam_policy_document.realtime` (websocket.tf) already
+    # describes exactly the DynamoDB + execute-api access it needs — the
+    # same policy `chat`'s HTTP function was granted (unused) for this,
+    # reused here rather than duplicated.
+    realtime = {
+      environment       = merge(local.supabase_environment, local.realtime_environment)
+      extra_policy_json = data.aws_iam_policy_document.realtime.json
+    }
   }
 
   tags = local.common_tags
