@@ -27,6 +27,16 @@ export interface AttachmentLike {
   readonly size: number;
 }
 
+/**
+ * Every content type any kind accepts, derived once from `MEDIA_LIMITS` —
+ * `Composer`'s file-picker `accept` attribute reads this rather than
+ * inventing its own MIME list, the same reason `validateAttachment` reads
+ * `MEDIA_LIMITS` instead of a client-side copy of the numbers.
+ */
+export const ACCEPTED_CONTENT_TYPES: readonly string[] = Object.values(MEDIA_LIMITS).flatMap(
+  (limit) => limit.allowedContentTypes,
+);
+
 export function validateAttachment(file: AttachmentLike): AttachmentValidationResult {
   const kind = mediaKindForContentType(file.type);
   if (kind === undefined) return { ok: false, error: { reason: 'unsupported-type' } };

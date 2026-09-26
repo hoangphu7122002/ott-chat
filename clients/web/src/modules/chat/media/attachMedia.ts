@@ -1,5 +1,5 @@
 import type { MediaDto } from '@chat/contract/api/message';
-import type { MediaUploadUrlResponse } from '@chat/contract/api/media';
+import type { MediaKind, MediaUploadUrlResponse } from '@chat/contract/api/media';
 import type { ApiError } from '@web/api';
 import type { ChatService } from '@web/modules/chat/services';
 import type { AttachmentValidationError } from './validateAttachment';
@@ -23,7 +23,11 @@ export type AttachMediaError =
   | { readonly step: 'upload'; readonly error: UploadError };
 
 export type AttachMediaResult =
-  | { readonly ok: true; readonly media: MediaDto }
+  // `kind` rides along so the caller (Composer) can build a SendMessageRequest
+  // without re-deriving it from the content type a second time — `validate`
+  // already worked it out once, from the same MEDIA_LIMITS this whole ticket
+  // reads everywhere else.
+  | { readonly ok: true; readonly media: MediaDto; readonly kind: MediaKind }
   | { readonly ok: false; readonly error: AttachMediaError };
 
 export interface AttachMediaDeps {
@@ -73,7 +77,10 @@ export async function attachMedia(
       // cheap even for a video right at the size limit.
       poster = await deps.capturePoster(file, 1);
     } catch (cause) {
-      return { ok: false, error: { step: 'poster', error: cause instanceof Error ? cause : new Error(String(cause)) } };
+      return {
+        ok: false,
+        error: { step: 'poster', error: cause instanceof Error ? cause : new Error(String(cause)) },
+      };
     }
   }
 
@@ -108,10 +115,11 @@ export async function attachMedia(
     ...posterInfo,
   };
 
-  return { ok: true, media };
+  return { ok: true, media, kind: validation.kind };
 }
 
-type UploadOneResult = { readonly ok: true; readonly key: string } | { readonly ok: false; readonly error: AttachMediaError };
+type UploadOneResult =
+  { readonly ok: true; readonly key: string } | { readonly ok: false; readonly error: AttachMediaError };
 
 /**
  * Ask for one upload URL, upload one blob, retry once on an expired presign

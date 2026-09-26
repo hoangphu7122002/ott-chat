@@ -12,9 +12,9 @@ import { attachMedia } from './attachMedia';
 
 const CONVERSATION_ID = 'conv-1';
 
-function fakeChatService(
-  responses: ReadonlyArray<ApiResult<MediaUploadUrlResponse>>,
-): { getMediaUploadUrl: (...args: unknown[]) => Promise<ApiResult<MediaUploadUrlResponse>> } {
+function fakeChatService(responses: ReadonlyArray<ApiResult<MediaUploadUrlResponse>>): {
+  getMediaUploadUrl: (...args: unknown[]) => Promise<ApiResult<MediaUploadUrlResponse>>;
+} {
   const queue = [...responses];
   return {
     getMediaUploadUrl: vi.fn(async () => {
@@ -55,6 +55,7 @@ describe('attachMedia', () => {
 
     expect(result).toEqual({
       ok: true,
+      kind: 'image',
       media: {
         key: 'uploads/me/image-1',
         contentType: 'image/png',
@@ -80,13 +81,19 @@ describe('attachMedia', () => {
     );
     const onProgress = vi.fn();
 
-    await attachMedia(chatService, CONVERSATION_ID, IMAGE_FILE, onProgress, { upload, capturePoster: vi.fn() });
+    await attachMedia(chatService, CONVERSATION_ID, IMAGE_FILE, onProgress, {
+      upload,
+      capturePoster: vi.fn(),
+    });
 
     expect(onProgress).toHaveBeenCalledWith({ loadedBytes: 5, totalBytes: 5 });
   });
 
   it('for a video: captures the poster first, uploads poster then file, and carries both keys plus duration', async () => {
-    const chatService = fakeChatService([uploadUrlOk('uploads/me/poster-1'), uploadUrlOk('uploads/me/video-1')]);
+    const chatService = fakeChatService([
+      uploadUrlOk('uploads/me/poster-1'),
+      uploadUrlOk('uploads/me/video-1'),
+    ]);
     const uploadCalls: string[] = [];
     const upload = vi.fn(async (target: MediaUploadUrlResponse) => {
       uploadCalls.push(target.key);
@@ -103,6 +110,7 @@ describe('attachMedia', () => {
     expect(uploadCalls).toEqual(['uploads/me/poster-1', 'uploads/me/video-1']);
     expect(result).toEqual({
       ok: true,
+      kind: 'video',
       media: {
         key: 'uploads/me/video-1',
         contentType: 'video/mp4',
@@ -115,7 +123,10 @@ describe('attachMedia', () => {
   });
 
   it('a poster capture failure stops before any upload URL is requested', async () => {
-    const chatService = fakeChatService([uploadUrlOk('uploads/me/poster-1'), uploadUrlOk('uploads/me/video-1')]);
+    const chatService = fakeChatService([
+      uploadUrlOk('uploads/me/poster-1'),
+      uploadUrlOk('uploads/me/video-1'),
+    ]);
     const capturePoster = vi.fn().mockRejectedValue(new Error('no frame'));
 
     const result = await attachMedia(chatService, CONVERSATION_ID, VIDEO_FILE, undefined, {
@@ -160,10 +171,7 @@ describe('attachMedia', () => {
 
   it('a 403 (expired presign) is retried once, with a freshly-asked-for URL — NFR-8', async () => {
     const chatService = fakeChatService([uploadUrlOk('uploads/me/first'), uploadUrlOk('uploads/me/second')]);
-    const upload = vi
-      .fn()
-      .mockRejectedValueOnce(new UploadError(403))
-      .mockResolvedValueOnce(undefined);
+    const upload = vi.fn().mockRejectedValueOnce(new UploadError(403)).mockResolvedValueOnce(undefined);
 
     const result = await attachMedia(chatService, CONVERSATION_ID, IMAGE_FILE, undefined, {
       upload,
@@ -174,6 +182,7 @@ describe('attachMedia', () => {
     expect(upload).toHaveBeenCalledTimes(2);
     expect(result).toEqual({
       ok: true,
+      kind: 'image',
       media: {
         key: 'uploads/me/second',
         contentType: 'image/png',

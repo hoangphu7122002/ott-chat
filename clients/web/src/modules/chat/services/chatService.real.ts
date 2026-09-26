@@ -1,7 +1,11 @@
 import { apiCall, httpClient } from '@web/api';
 import type { ConversationDto } from '@chat/contract/api/conversation';
 import type { MessageDto, MessagePageDto } from '@chat/contract/api/message';
-import type { MediaUploadUrlRequest, MediaUploadUrlResponse, MediaViewUrlResponse } from '@chat/contract/api/media';
+import type {
+  MediaUploadUrlRequest,
+  MediaUploadUrlResponse,
+  MediaViewUrlResponse,
+} from '@chat/contract/api/media';
 import type { ChatService } from './chatService';
 
 /**

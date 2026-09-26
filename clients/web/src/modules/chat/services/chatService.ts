@@ -1,6 +1,10 @@
 import type { ConversationDto } from '@chat/contract/api/conversation';
 import type { MessageDto, MessagePageDto, SendMessageRequest } from '@chat/contract/api/message';
-import type { MediaUploadUrlRequest, MediaUploadUrlResponse, MediaViewUrlResponse } from '@chat/contract/api/media';
+import type {
+  MediaUploadUrlRequest,
+  MediaUploadUrlResponse,
+  MediaViewUrlResponse,
+} from '@chat/contract/api/media';
 import type { ApiResult } from '@web/api';
 
 /**

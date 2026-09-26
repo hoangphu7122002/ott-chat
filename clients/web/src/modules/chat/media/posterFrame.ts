@@ -161,7 +161,9 @@ export function capturePosterFrame(
           cleanup();
           resolve({ blob, durationMs });
         })
-        .catch((error: unknown) => fail(error instanceof Error ? error : new PosterFrameError(String(error))));
+        .catch((error: unknown) =>
+          fail(error instanceof Error ? error : new PosterFrameError(String(error))),
+        );
     };
 
     video.src = objectUrl;

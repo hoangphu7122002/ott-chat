@@ -1,5 +1,9 @@
 import { MEDIA_URL_TTL_SECONDS, mediaKeyPrefix } from '@chat/contract/api/media';
-import type { MediaUploadUrlRequest, MediaUploadUrlResponse, MediaViewUrlResponse } from '@chat/contract/api/media';
+import type {
+  MediaUploadUrlRequest,
+  MediaUploadUrlResponse,
+  MediaViewUrlResponse,
+} from '@chat/contract/api/media';
 import type { ConversationDto } from '@chat/contract/api/conversation';
 import type { MessageDto, ReactionSummaryDto } from '@chat/contract/api/message';
 import type { ApiResult } from '@web/api';
