@@ -134,7 +134,12 @@ export async function postMessages(deps: ChatDeps, request: HttpRequest): Promis
         kind: parsed.value.kind,
         body: parsed.value.body,
         clientMsgId: parsed.value.clientMsgId,
-        media: parsed.value.media,
+        // Spread rather than assigned directly: zod's `.optional()` types a
+        // missing `media` as `media?: T | undefined` (key optional, value
+        // widened), while `SendMessageInput.media` is `media?: MediaDto` (key
+        // optional only) — with `exactOptionalPropertyTypes` those are not
+        // the same type, and a direct assignment does not compile.
+        ...(parsed.value.media === undefined ? {} : { media: parsed.value.media }),
       },
     );
     return respondFrom(result, (message) => okResponse(toMessageDto(message), 201));
