@@ -26,9 +26,14 @@ services/<name>/
     entrypoints/     ← the ONLY layer that names a compute platform
 ```
 
-Six services, their boundaries, `contract/` as the sole shared surface, "a
+Six services — `identity`, `chat`, `notification`, `analytics`, `moderation`,
+`realtime` — their boundaries, `contract/` as the sole shared surface, "a
 service writes only its own schema", dependencies pointing inward — **none of it
 depends on Lambda**, and none of it would change.
+
+Release #5 T7 proved that rather than asserted it: `realtime` was added as a
+sixth service and a fourth event consumer, and `chat` changed only to *remove*
+the fan-out it no longer does. Ten lines of Terraform, one entry in a map.
 
 Two things keep that true rather than hoped for:
 
@@ -38,6 +43,13 @@ Two things keep that true rather than hoped for:
   at all — the same `handleRequest`, the same route tables, the same
   repositories. It is the container prototype, and it is exercised every day.
   **The day it stops working is the day this document stops being true.**
+
+  Worth being precise about what it does *not* cover, because that is where the
+  migration effort actually is: it mounts **two of the eight functions**. There
+  is no Express equivalent of `chat-ws`, and none of the four SQS consumers — a
+  consumer is *called* by Lambda today and would have to poll in a container
+  (see Option B's table). The prototype proves the HTTP path ports cleanly; it
+  says nothing about the two shapes that are hard.
 
 ---
 
@@ -51,19 +63,37 @@ Two things keep that true rather than hoped for:
   API Gateway HTTP      API Gateway WS
         │                     │
    ┌────┼────┐                ▼
-   ▼    ▼    ▼             λ chat-ws
+   ▼    ▼    ▼             λ chat-ws      ← $connect / $disconnect ONLY
   λ    λ    λ                  │
  hello ident chat              ▼
-              │            DynamoDB
-              ▼ SNS        connections
-        ┌─────┼─────┐
-        ▼     ▼     ▼
-       λ     λ     λ
-     notif  anal  moder
+         ▲    │            DynamoDB
+         │    ▼ SNS        connections
+         │  ┌─────┼──────┬───────┐            ▲
+         │  ▼     ▼      ▼       ▼            │ posts to open sockets
+         │ λ     λ      λ       λ ────────────┘
+         │notif anal  moder  realtime
+         │              │
+         └──────────────┘  PATCH /messages/:id  (D-115, through CloudFront)
 ```
 
-Seven functions, each deployed and rolled back independently. **Nothing runs when
-nobody is using it.**
+**Eight functions**, each deployed and rolled back independently. **Nothing runs
+when nobody is using it.**
+
+Two things in that diagram are newer than the rest of this document, and both
+change the migration story below:
+
+- **`chat-ws` no longer fans out.** Release #5 moved delivery off the send path
+  (FR-4.4) and release #5 T7 gave it a home: `realtime`, an SQS consumer, is
+  what posts a message to open sockets. `chat-ws` is now only a connection
+  lifecycle — `$connect` and `$disconnect`.
+- **One service calls another over HTTP** (D-115): `moderation` asks `chat` to
+  retract a violating message, through CloudFront, with a shared secret. It is
+  the only such call in the system and it did not exist when this document was
+  written.
+
+`hello` is a Terraform-authored placeholder from release #1, not built from a
+service tree — it is in the count because it is a function AWS bills for, not
+because anything deploys code to it.
 
 | | |
 |---|---|
@@ -99,15 +129,16 @@ nobody is using it.**
    ║ ×2     ║  ║ ×2     ║      ║ ×2       ║
    ╚════════╝  ╚═══╤════╝      ╚═════╤════╝
                    │ publish          │  sockets live IN the process
-                   ▼                  ▼
-                 SNS              ┌─────────┐
-        ┌──────────┼──────────┐   │ Redis   │ ← new component
-        ▼          ▼          ▼   │ pub/sub │
-      SQS        SQS        SQS   └─────────┘
-        ▼          ▼          ▼
-   ╔════════╗ ╔════════╗ ╔════════╗
-   ║ notif  ║ ║analytic║ ║ moder  ║  ← each polls its queue
-   ╚════════╝ ╚════════╝ ╚════════╝
+                   ▼                  ▲
+                 SNS                  │ "which task holds B?"
+        ┌──────────┼─────┬────────┐   │
+        ▼          ▼     ▼        ▼   │
+      SQS        SQS   SQS      SQS   │
+        ▼          ▼     ▼        ▼   │
+   ╔════════╗ ╔═══════╗ ╔══════╗ ╔═════════╗   ┌─────────┐
+   ║ notif  ║ ║analytc║ ║moder ║ ║ realtime║──▶│ Redis   │ ← new component
+   ╚════════╝ ╚═══════╝ ╚══════╝ ╚═════════╝   │ pub/sub │
+        ▲ each polls its own queue              └─────────┘
 
         ╔═══════════════════════════════════╗
         ║   VPC + NAT Gateway — REQUIRED     ║  Supabase is outside AWS
@@ -132,7 +163,7 @@ Today API Gateway holds the connection and hands `chat-ws` an event. A container
 holds the socket **in its own memory**, so:
 
 - user A connects to task 1, user B to task 3
-- chat publishes a message for B — **which task is holding B's socket?**
+- `realtime` picks up a message for B — **which task is holding B's socket?**
 - `ott-connections` still exists, but `connectionId` is no longer enough: it has
   to record *which instance*
 - and a container that dies takes its sockets with it, which is a failure mode
@@ -143,19 +174,43 @@ code it is one file**, because `ConnectionPoster` is a port and `announceMessage
 never learns what changed. In infrastructure it is a new component with its own
 availability story.
 
+#### Release #5 made this smaller, and moved where it lands
+
+When this document was first written, the thing that needed to reach a socket
+was `chat` itself — `sendMessage` called `announceMessage` inline. It no longer
+does. Fan-out is `services/realtime`, a consumer, and `chat-ws` is only a
+connection lifecycle.
+
+Three consequences, and the first is the one that matters:
+
+- **The cross-instance hop is now between two services that already talk
+  asynchronously**, not inside the request path of a user's send. If Redis is
+  slow, a message is delivered late; before, a user's `POST /messages` was
+  waiting on it. FR-4.4 bought that, and it happens to also be what makes this
+  migration tolerable.
+- **`ConnectionPoster` lives in `realtime`, not `chat`.** The one file that
+  changes is `services/realtime/internal/adapters/outbound/`, and `chat` is not
+  touched at all — which is the claim this whole document rests on, now tested
+  once for real.
+- **`chat-ws` becomes almost trivial to move**, because it no longer sends
+  anything. It accepts a connection, writes a row, deletes it on disconnect.
+  What is hard is not `chat-ws`; it is *reaching* `chat-ws` from elsewhere.
+
 ### Cost
 
 | | /month |
 |---|---|
-| Fargate, 6 services × 0.25 vCPU / 0.5 GB | ~$45 |
+| Fargate, 7 services × 0.25 vCPU / 0.5 GB | ~$53 |
 | NAT Gateway | **$43** |
 | ALB | $16 |
 | ElastiCache Redis, smallest | $12 |
-| **Total** | **~$115** |
+| **Total** | **~$124** |
 
 **Paid whether or not anyone uses it**, against under $0.50 today. That is the
 number that decides this, and it breaks NFR-16 ($0 recurring) by two orders of
-magnitude.
+magnitude. Note that it went *up* since this document was written, because a
+sixth service was added — Option B's cost scales with the number of services,
+and Option A's does not scale with anything but use.
 
 ### When B is right
 
@@ -179,39 +234,94 @@ something this design does not have yet.
         │                     │
    ┌────┼────┐                ▼
    ▼    ▼    ▼          ╔══════════╗
-  λ    λ    λ           ║ chat-ws  ║ ← only this moves
- hello ident chat       ║ ×2 task  ║
-              │         ╚═════╤════╝
-              ▼ SNS            │
-        ┌─────┼─────┐          ▼
-        ▼     ▼     ▼      ┌───────┐
-       λ     λ     λ       │ Redis │
-     notif  anal  moder    └───────┘
+  λ    λ    λ           ║ chat-ws  ║ ← holds the sockets
+ hello ident chat       ║ ×2 task  ║   (public subnet, public IP)
+              │         ╚═════▲════╝
+              ▼ SNS           │ POST /deliver  (task's own address,
+        ┌─────┼────┬──────┐   │                read from ott-connections)
+        ▼     ▼    ▼      ▼   │
+       λ     λ    λ      ╔═════════╗
+     notif  anal moder   ║realtime ║ ← moves too, and this is why
+                         ╚═════════╝
 ```
 
-Move **only what genuinely needs a long-lived connection**. Everything else stays
-where it already fits.
+Move **only what genuinely needs a long-lived connection**, plus whatever has to
+reach it. Everything else stays where it already fits.
 
 | Workload | Shape | Right home |
 |---|---|---|
 | HTTP services | bursty, idle most of the time | **Lambda** |
-| Event consumers | tens of messages a day, spiky | **Lambda** — this is what Lambda is *for* |
-| WebSocket | holds a connection for hours | **ECS** |
+| `notification`, `analytics`, `moderation` | tens of messages a day, spiky | **Lambda** — this is what Lambda is *for* |
+| `chat-ws` | holds a connection for hours | **ECS** |
+| `realtime` | must reach whichever task holds a socket | **ECS**, and see below |
+
+### Why `realtime` has to come along — a correction
+
+An earlier version of this section said "**only `chat-ws` moves**" and quoted
+"**No NAT**". Release #5 made both of those wrong, and the reason is worth
+reading rather than skimming, because it is the kind of thing that gets
+discovered at apply time.
+
+Fan-out now lives in `realtime`, not `chat-ws`. If `realtime` stayed on Lambda
+it would have to reach ECS tasks holding sockets. The obvious mechanism is
+Redis pub/sub — and **ElastiCache is VPC-only**. A Lambda that talks to it must
+be VPC-attached; a VPC-attached Lambda loses its default route to the internet,
+so reaching Supabase, DynamoDB and SNS then needs either a NAT gateway ($43/mo)
+or VPC endpoints. **AGENTS rule 1 forbids creating any of the three.**
+
+So either the rule goes, or `realtime` goes to ECS with `chat-ws`. The second is
+obviously right: they are the two halves of one delivery path, and splitting a
+delivery path across two compute models to save one container is how a system
+acquires a failure mode nobody can draw.
+
+### And then Redis may not be needed at all
+
+With both on ECS in a public subnet, there is a simpler mechanism than pub/sub:
+`ott-connections` already records every open connection. Have `$connect` record
+**the task's own address** alongside `connectionId`, and have `realtime` POST
+directly to the task that holds the socket.
+
+| | Redis pub/sub | Address in `ott-connections` |
+|---|---|---|
+| New components | ElastiCache | none |
+| Cost | +$12/mo | $0 |
+| Failure when a task dies | the row is stale; publish is a no-op | the row is stale; the POST fails and is retried or dropped |
+| VPC required | yes | no |
+
+The table already exists, the TTL sweep that handles a vanished client already
+exists, and `ConnectionPoster` is a port — so which of the two is used is one
+adapter, decided later, not now. **This is only available because release #5
+made fan-out asynchronous**: a direct POST that fails is a late message, not a
+user's send hanging.
 
 ### Cost
 
-~$45–60/month: one small Fargate service, an ALB, and Redis. **No NAT** if the
-task runs in a public subnet with a public IP — `chat-ws` reaches DynamoDB and
-Supabase over the internet exactly as the Lambda does today.
+~$45–55/month: two small Fargate services and an ALB. **No NAT** — the tasks run
+in a public subnet with public IPs and reach DynamoDB, Supabase and SQS over the
+internet exactly as the Lambdas do today. **No Redis**, if the address-in-the-
+table mechanism above is taken.
 
-Roughly half of Option B, and it isolates the one genuinely hard migration
-instead of doing six at once.
+Still roughly half of Option B, and it isolates the one genuinely hard migration
+instead of doing seven at once.
 
 ### What it costs in complexity
 
 Two deployment models in one system: a zip-and-alias path and a
 build-image-and-roll path, two sets of logs, two ways to roll back. That is a
 real cost and it should be named rather than discovered.
+
+It is a **larger** cost than this document originally implied, for a reason
+that has nothing to do with ECS. `deploy-dev.yml` shipped two of eight
+functions for five releases — every consumer went out by hand, and nothing said
+so (ticket #34, finding F-15). The deploy matrix now covers all eight. A split
+compute model would add a *second* such list, and the lesson from #34 is that
+the failure mode of a deployment list is silence: the thing keeps running its
+last good version, and the only evidence is behaviour nobody is watching for.
+
+Whoever takes Option C should write the smoke test *first* —
+`scripts/smoke-realtime.sh` already asserts a message reaches an open socket,
+and it is transport-agnostic. It would fail the day chat-ws moved and the
+delivery path did not follow. That is exactly what it is for.
 
 ---
 
@@ -224,9 +334,16 @@ real cost and it should be named rather than discovered.
   solve it
 - a workload appears that genuinely needs to run continuously
 
-If anything moves, **move `chat-ws` alone (Option C)**. It is the only service
-whose shape actually disagrees with Lambda's, and moving it does not require
-moving anything else.
+If anything moves, **move `chat-ws` and `realtime` together (Option C)** — they
+are the two halves of one delivery path, and Option C explains why separating
+them drags a VPC and a NAT in behind them. Nothing else moves. `chat-ws` is the
+only service whose *shape* disagrees with Lambda's; `realtime` comes along
+because of where it has to reach, not because of what it is.
+
+The thing to keep true in the meantime is cheaper than any of this: **keep
+`tools/dev-server` working, and keep `ConnectionPoster` a port.** Those two
+facts are what make the migration a day rather than a quarter, and both are
+free today.
 
 ---
 
