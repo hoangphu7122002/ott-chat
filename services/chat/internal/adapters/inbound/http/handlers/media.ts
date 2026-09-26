@@ -127,6 +127,15 @@ export async function postMediaUploadUrl(deps: ChatDeps, request: HttpRequest): 
  * *viewing* URL is for whoever is already in the conversation — any member
  * may watch a video anyone else in the same conversation sent — so
  * membership is the whole check.
+ *
+ * Membership is not, however, the whole check on **this** key: `:id` proves
+ * only that the caller belongs to *some* conversation. R6 T6 —
+ * `deps.messages.mediaBelongsToConversation` proves the key was sent in
+ * *this one*, before `deps.media.viewUrl` ever signs anything. A key nothing
+ * in this conversation carries answers the same `forbidden` a non-member
+ * gets, whether the key belongs to another conversation or does not exist at
+ * all — the two must be indistinguishable, or this route becomes an oracle
+ * for which keys exist.
  */
 export async function getMediaViewUrl(deps: ChatDeps, request: HttpRequest): Promise<HttpResponse> {
   const member = await requireMember(deps, request);
@@ -136,6 +145,10 @@ export async function getMediaViewUrl(deps: ChatDeps, request: HttpRequest): Pro
 
   const key = request.params['key'];
   if (key === undefined || key.length === 0) return errorResponse(invalid('missing key'));
+
+  const belongs = await deps.messages.mediaBelongsToConversation(member.value.conversationId, key);
+  if (!belongs.ok) return errorResponse(belongs.error);
+  if (!belongs.value) return errorResponse(forbidden('not available in this conversation'));
 
   const result = await deps.media.viewUrl(key);
   if (!result.ok) return errorResponse(result.error);

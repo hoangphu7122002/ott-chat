@@ -103,6 +103,20 @@ export interface MessageRepository {
     reason: string | null,
     now: Date,
   ): Promise<Result<Message, AppError>>;
+
+  /**
+   * Release #6, R6 T6 — is `key` carried by a **live** (not soft-deleted)
+   * message in `conversationId`? The single fact `getMediaViewUrl` (media.ts)
+   * must establish before signing anything: `requireMember` there proves only
+   * that the caller belongs to *some* conversation, never that the key
+   * belongs to *this one* — this is the other half.
+   *
+   * Answers `false`, never `NotFound`, for a key nothing in this conversation
+   * carries — including a key that does not exist anywhere. The caller must
+   * not be able to tell those two apart from this result alone; conflating
+   * them here is what makes the handler's response conflate them too.
+   */
+  mediaBelongsToConversation(conversationId: string, key: string): Promise<Result<boolean, AppError>>;
 }
 
 /**

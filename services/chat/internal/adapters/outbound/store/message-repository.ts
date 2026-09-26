@@ -180,5 +180,34 @@ export const createMessageRepository = (db: Database) => {
         return err(toAppError('retract', error));
       }
     },
+
+    /**
+     * R6 T6 — the query `getMediaViewUrl` (media.ts) must run before it signs
+     * anything: does a live message in `conversationId` carry `key`.
+     * `isNull(messages.deletedAt)` is AGENTS rule 7 — a soft-deleted message's
+     * key must stop being viewable through this conversation the same way its
+     * body stops being viewable through `historyBefore`.
+     */
+    async mediaBelongsToConversation(
+      conversationId: string,
+      key: string,
+    ): Promise<Result<boolean, AppError>> {
+      try {
+        const rows = await db
+          .select({ id: messages.id })
+          .from(messages)
+          .where(
+            and(
+              eq(messages.conversationId, conversationId),
+              eq(messages.mediaKey, key),
+              isNull(messages.deletedAt),
+            ),
+          )
+          .limit(1);
+        return ok(rows.length > 0);
+      } catch (error) {
+        return err(toAppError('mediaBelongsToConversation', error));
+      }
+    },
   };
 };

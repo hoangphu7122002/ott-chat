@@ -283,3 +283,86 @@ describe('the message repository: attachment (release #6, FR-5.2…FR-5.4)', () 
     expect(second.value.attachment).toEqual(first.value.attachment);
   });
 });
+
+describe('the message repository: mediaBelongsToConversation (release #6, R6 T6)', () => {
+  it('is true for a key a live message in this conversation carries', async () => {
+    const { id: conversationId } = await createTestGroupConversation();
+    const senderId = testUserId();
+    const key = `uploads/${senderId}/photo.png`;
+
+    const sent = await repository.send(
+      conversationId,
+      senderId,
+      { value: 'image' },
+      '',
+      uuidv7(),
+      new Date(),
+      {
+        key,
+        contentType: 'image/png',
+        sizeBytes: 1,
+      },
+    );
+    expect(sent.ok).toBe(true);
+
+    const result = await repository.mediaBelongsToConversation(conversationId, key);
+    expect(result).toEqual({ ok: true, value: true });
+  });
+
+  it('is false for a key that belongs to a message in a different conversation', async () => {
+    const { id: conversationId } = await createTestGroupConversation();
+    const { id: otherConversationId } = await createTestGroupConversation();
+    const senderId = testUserId();
+    const key = `uploads/${senderId}/photo.png`;
+
+    const sent = await repository.send(
+      otherConversationId,
+      senderId,
+      { value: 'image' },
+      '',
+      uuidv7(),
+      new Date(),
+      { key, contentType: 'image/png', sizeBytes: 1 },
+    );
+    expect(sent.ok).toBe(true);
+
+    const result = await repository.mediaBelongsToConversation(conversationId, key);
+    expect(result).toEqual({ ok: true, value: false });
+  });
+
+  it('is false for a key nothing anywhere carries', async () => {
+    const { id: conversationId } = await createTestGroupConversation();
+
+    const result = await repository.mediaBelongsToConversation(
+      conversationId,
+      'uploads/nobody/never-uploaded.png',
+    );
+    expect(result).toEqual({ ok: true, value: false });
+  });
+
+  it('is false once the carrying message is soft-deleted (AGENTS rule 7 — every query filters deleted_at)', async () => {
+    const { id: conversationId } = await createTestGroupConversation();
+    const senderId = testUserId();
+    const key = `uploads/${senderId}/photo.png`;
+
+    const sent = await repository.send(
+      conversationId,
+      senderId,
+      { value: 'image' },
+      '',
+      uuidv7(),
+      new Date(),
+      {
+        key,
+        contentType: 'image/png',
+        sizeBytes: 1,
+      },
+    );
+    expect(sent.ok).toBe(true);
+    if (!sent.ok) return;
+    await sql`update chat.messages set deleted_at = now() where id = ${sent.value.id}`;
+
+    const result = await repository.mediaBelongsToConversation(conversationId, key);
+    expect(result).toEqual({ ok: true, value: false });
+  });
+});
