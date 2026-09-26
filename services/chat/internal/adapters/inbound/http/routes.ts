@@ -40,7 +40,10 @@ const routes: readonly Route<ChatDeps>[] = [
 
   // release #6 — media (FR-5.2 … FR-5.4, NFR-8)
   { method: 'post', path: '/conversations/:id/media/upload-url', handler: postMediaUploadUrl },
-  { method: 'get', path: '/conversations/:id/media/:key/view-url', handler: getMediaViewUrl },
+  // `key` is a query parameter, not a path segment — a real key
+  // (`uploads/<userId>/<uuid>`) contains slashes, and API Gateway decodes
+  // `%2F` in the raw path before this router ever sees it (#55).
+  { method: 'get', path: '/conversations/:id/media/view-url', handler: getMediaViewUrl },
 
   // release #7 — reactions (FR-5.5) and read position (FR-3.7, FR-9.2)
   { method: 'put', path: '/conversations/:id/messages/:messageId/reactions', handler: putReaction },
