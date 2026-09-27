@@ -7,7 +7,9 @@ import type { Message } from '@chat/domain/message.js';
 import type { MessageKind } from '@chat/domain/message-kind.js';
 import type {
   ConnectionRepository,
+  ConversationListEntry,
   ConversationRepository,
+  LastMessageSummary,
   MediaUrlSigner,
   MembershipRepository,
   MessageRepository,
@@ -32,6 +34,10 @@ const notFoundResult = <T>(): Result<T, AppError> => err(notFound('conversation'
 export class FakeConversationRepository implements ConversationRepository {
   private readonly conversations = new Map<string, Conversation>();
   private readonly membersByConversation = new Map<string, Set<string>>();
+  private readonly summaries = new Map<
+    string,
+    { lastMessage: LastMessageSummary | null; unreadCount: number }
+  >();
 
   constructor(seed: Conversation[] = []) {
     for (const conversation of seed) this.conversations.set(conversation.id, conversation);
@@ -100,18 +106,44 @@ export class FakeConversationRepository implements ConversationRepository {
     return ok(undefined);
   }
 
-  async listForUser(userId: string): Promise<Result<Conversation[], AppError>> {
+  /**
+   * Release #8, T6 — a summary this fake will hand back for `conversationId`.
+   *
+   * Seeded rather than derived: computing "the newest message above this
+   * member's joinedAtSeq" from a *different* fake's messages is the join this
+   * class has always refused to invent (see `seedMember`). What the real
+   * adapter derives, an integration test proves; what a use case does with it
+   * is what these fakes are for.
+   */
+  seedSummary(conversationId: string, lastMessage: LastMessageSummary | null, unreadCount = 0): void {
+    this.summaries.set(conversationId, { lastMessage, unreadCount });
+  }
+
+  async listForUser(userId: string): Promise<Result<ConversationListEntry[], AppError>> {
     const ids = [...this.membersByConversation.entries()]
       .filter(([, members]) => members.has(userId))
       .map(([conversationId]) => conversationId);
-    const conversations = ids
+    const entries = ids
       .map((id) => this.conversations.get(id))
       .filter((c): c is Conversation => c !== undefined)
       // The real query inner-joins and filters `isNull(conversations.deletedAt)`
       // as well as the membership's — a deleted conversation is not listed even
       // for a member who never left.
-      .filter((c) => c.deletedAt === null);
-    return ok(conversations);
+      .filter((c) => c.deletedAt === null)
+      .map((conversation) => ({
+        conversation,
+        lastMessage: this.summaries.get(conversation.id)?.lastMessage ?? null,
+        unreadCount: this.summaries.get(conversation.id)?.unreadCount ?? 0,
+      }));
+    // The real statement orders by the last message, newest first, with the
+    // conversations that have none last.
+    return ok(
+      [...entries].sort(
+        (a, b) =>
+          (b.lastMessage?.createdAt.getTime() ?? -Infinity) -
+          (a.lastMessage?.createdAt.getTime() ?? -Infinity),
+      ),
+    );
   }
 }
 

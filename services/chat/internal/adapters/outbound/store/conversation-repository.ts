@@ -1,11 +1,68 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { err, notFound, ok, type AppError, type Result } from '@ott/kernel';
 import { toAppError, type Database } from '@ott/platform/postgres';
 import type { Conversation } from '@chat/domain/conversation.js';
+import type { ConversationKind } from '@chat/domain/conversation-kind.js';
 import type { GroupName } from '@chat/domain/group-name.js';
-import type { ConversationRepository } from '@chat/application/ports.js';
-import { conversationMembers as members, conversations } from './schema.js';
+import type { MessageKind } from '@chat/domain/message-kind.js';
+import type { ConversationListEntry, ConversationRepository } from '@chat/application/ports.js';
+import { conversations } from './schema.js';
 import { toConversation } from './rows.js';
+
+/**
+ * What the conversation-list statement below returns, one row per conversation.
+ *
+ * Declared by hand rather than inferred from `schema.ts`, because this is the
+ * one query in this file that Drizzle's builder does not shape: `db.execute`
+ * hands back whatever `postgres.js` parsed, so `timestamptz` arrives as a
+ * `Date` (not the `mode: 'string'` the schema declares for the builder), and
+ * the three `last_*` columns are expressions rather than columns at all.
+ */
+interface ConversationListRow {
+  /** `db.execute` is generic over `Record<string, unknown>`; the named columns below are what this query actually selects. */
+  readonly [column: string]: unknown;
+  readonly id: string;
+  readonly kind: string;
+  readonly name: string | null;
+  readonly owner_id: string | null;
+  readonly direct_key: string | null;
+  readonly created_at: Date;
+  readonly last_sender_id: string | null;
+  readonly last_kind: string | null;
+  readonly last_body: string | null;
+  readonly last_retracted: boolean | null;
+  readonly last_created_at: Date | null;
+  readonly unread_count: number;
+}
+
+const toListEntry = (row: ConversationListRow): ConversationListEntry => ({
+  // Not `rows.ts`'s `toConversation`: that is typed to the Drizzle row, whose
+  // timestamps are strings. Same trust, same reasoning — `kind` was written by
+  // `createDirect` or `createGroup`, so it is wrapped rather than re-validated.
+  conversation: {
+    id: row.id,
+    kind: { value: row.kind as ConversationKind['value'] },
+    directKey: row.direct_key,
+    groupName: row.name === null ? null : ({ value: row.name } satisfies GroupName),
+    ownerId: row.owner_id,
+    createdAt: new Date(row.created_at),
+    // The statement filters `c.deleted_at is null`, so every row it returns is live.
+    deletedAt: null,
+  },
+  lastMessage:
+    row.last_created_at === null || row.last_sender_id === null || row.last_kind === null
+      ? null
+      : {
+          senderId: row.last_sender_id,
+          kind: { value: row.last_kind as MessageKind['value'] },
+          // Already `null` from the statement for a retracted message, and
+          // `null` in the column for anything that is not `text`.
+          body: row.last_body ?? '',
+          retracted: row.last_retracted === true,
+          createdAt: new Date(row.last_created_at),
+        },
+  unreadCount: Number(row.unread_count),
+});
 
 /**
  * A factory, not a class — takes `db` as a constructor argument rather than
@@ -103,14 +160,89 @@ export const createConversationRepository = (db: Database): ConversationReposito
     }
   },
 
-  async listForUser(userId: string): Promise<Result<Conversation[], AppError>> {
+  /**
+   * The conversation list, in **one statement** (release #8, T6).
+   *
+   * Two `left join lateral`s rather than a second round trip per row: the naive
+   * fix is "list the conversations, then for each one ask for its newest
+   * message and its unread count", which is 1 + 2n queries for a user with n
+   * conversations. Postgres does the same work either way — the same index on
+   * `chat.messages`, once per conversation, since `limit 1` inside a lateral
+   * stops at the first row. The difference is n round trips over the network to
+   * Supabase, on the screen a user opens first.
+   *
+   * `explain (verbose, costs off)` over this text returns **one plan with one
+   * `Query Identifier`**: a `Nested Loop Left Join` feeding each lateral, not
+   * two statements. The integration test proves the other half — that the
+   * adapter issues exactly one `execute` however many conversations come back.
+   *
+   * Written as raw SQL rather than through Drizzle's `leftJoinLateral` so that
+   * what runs is exactly what is written here: `explain` over this text is the
+   * proof that it is one statement, and a builder that decided to emit two
+   * would not change this comment.
+   *
+   * Three rules are in the `where` clauses, not in the caller:
+   * 1. `m.seq > cm.joined_at_seq` — strictly greater, matching
+   *    `message-repository.ts`'s `historyBefore` exactly (FR-2.3, and #56 is
+   *    what a mismatch here looks like). A member sees nothing said before they
+   *    joined, so neither the preview nor the badge may come from it.
+   * 2. `m.deleted_at is null` on every read of `chat.messages`, and
+   *    `c.deleted_at` / `cm.deleted_at` on the other two tables (AGENTS rule 7).
+   * 3. A retracted message's `body` never leaves the database — the `case`
+   *    returns `null` for one, and `last_retracted` is what the adapter renders
+   *    from instead (FR-5.6, FR-7.2).
+   *
+   * The denormalised `chat.conversations.last_message_*` columns are
+   * deliberately unused. Their trigger fires on INSERT only, so they still name
+   * a message that has since been soft-deleted or retracted, and they are the
+   * same for every member however late they joined.
+   */
+  async listForUser(userId: string): Promise<Result<ConversationListEntry[], AppError>> {
     try {
-      const rows = await db
-        .select({ conversation: conversations })
-        .from(conversations)
-        .innerJoin(members, eq(members.conversationId, conversations.id))
-        .where(and(isNull(conversations.deletedAt), isNull(members.deletedAt), eq(members.userId, userId)));
-      return ok(rows.map((r) => toConversation(r.conversation)));
+      const rows = await db.execute<ConversationListRow>(sql`
+        select
+          c.id,
+          c.kind,
+          c.name,
+          c.owner_id,
+          c.direct_key,
+          c.created_at,
+          last.sender_id  as last_sender_id,
+          last.kind       as last_kind,
+          last.body       as last_body,
+          last.retracted  as last_retracted,
+          last.created_at as last_created_at,
+          unread.unread_count
+        from chat.conversations c
+        join chat.conversation_members cm
+          on cm.conversation_id = c.id
+         and cm.user_id = ${userId}
+         and cm.deleted_at is null
+        left join lateral (
+          select m.sender_id,
+                 m.kind,
+                 case when m.retracted_at is null then m.body end as body,
+                 (m.retracted_at is not null) as retracted,
+                 m.created_at
+            from chat.messages m
+           where m.conversation_id = c.id
+             and m.deleted_at is null
+             and m.seq > cm.joined_at_seq
+           order by m.seq desc
+           limit 1
+        ) last on true
+        left join lateral (
+          select count(*)::int as unread_count
+            from chat.messages m
+           where m.conversation_id = c.id
+             and m.deleted_at is null
+             and m.seq > cm.joined_at_seq
+             and m.seq > cm.last_read_seq
+        ) unread on true
+        where c.deleted_at is null
+        order by last.created_at desc nulls last, c.created_at desc, c.id desc
+      `);
+      return ok([...rows].map(toListEntry));
     } catch (error) {
       return err(toAppError('listForUser', error));
     }

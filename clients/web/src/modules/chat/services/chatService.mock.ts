@@ -16,9 +16,35 @@ const SEED_OTHER_USER_ID = 'seed-alice';
 
 function seedConversations(): ConversationDto[] {
   const createdAt = new Date().toISOString();
+  // The list summary the real `GET /conversations` now carries (release #8, T6).
+  // `seedMessages` below builds three turns a minute apart ending with one from
+  // the other side, so the preview, its timestamp and its sender are that turn —
+  // the mock has to agree with itself or the list and the thread disagree on
+  // screen. Newest first, which is the order the real statement returns.
+  const lastTurnAt = new Date(Date.now() - 60_000).toISOString();
   return [
-    { id: 'seed-direct-1', kind: 'direct', name: null, ownerId: null, createdAt },
-    { id: 'seed-group-1', kind: 'group', name: 'Study group', ownerId: SEED_OTHER_USER_ID, createdAt },
+    {
+      id: 'seed-direct-1',
+      kind: 'direct',
+      name: null,
+      ownerId: null,
+      createdAt,
+      lastMessageAt: lastTurnAt,
+      lastMessagePreview: 'Wanted to go over the architecture doc before the report is due.',
+      lastMessageSenderId: SEED_OTHER_USER_ID,
+      unreadCount: 2,
+    },
+    {
+      id: 'seed-group-1',
+      kind: 'group',
+      name: 'Study group',
+      ownerId: SEED_OTHER_USER_ID,
+      createdAt,
+      lastMessageAt: lastTurnAt,
+      lastMessagePreview: 'Wanted to go over the architecture doc before the report is due.',
+      lastMessageSenderId: SEED_OTHER_USER_ID,
+      unreadCount: 0,
+    },
   ];
 }
 

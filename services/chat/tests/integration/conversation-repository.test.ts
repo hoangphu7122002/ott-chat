@@ -8,6 +8,7 @@ import {
   db,
   softDeleteTestConversation,
   softDeleteTestMember,
+  sql,
   testUserId,
 } from './support.js';
 
@@ -136,6 +137,50 @@ describe('the conversation repository: transferOwnership', () => {
   });
 });
 
+/**
+ * Inserts a message row directly, with the columns `support.ts`'s
+ * `createTestMessage` does not expose — `kind`, and the retraction and
+ * soft-delete marks. Local to this file: `support.ts` is shared with four other
+ * test files and is outside this ticket's scope.
+ */
+const insertMessage = async (
+  conversationId: string,
+  overrides: {
+    readonly senderId?: string;
+    readonly kind?: string;
+    readonly body?: string | null;
+    readonly retracted?: boolean;
+    readonly deleted?: boolean;
+  } = {},
+): Promise<number> => {
+  const id = uuidv7();
+  const rows = await sql<{ seq: string }[]>`
+    insert into chat.messages (id, conversation_id, sender_id, kind, body, client_msg_id, retracted_at, deleted_at)
+    values (
+      ${id},
+      ${conversationId},
+      ${overrides.senderId ?? testUserId()},
+      ${overrides.kind ?? 'text'},
+      ${overrides.body === undefined ? `body-${id}` : overrides.body},
+      ${uuidv7()},
+      ${overrides.retracted === true ? sql`now()` : null},
+      ${overrides.deleted === true ? sql`now()` : null}
+    )
+    returning seq`;
+  const seq = rows[0]?.seq;
+  if (seq === undefined) throw new Error(`message ${id} was not assigned a seq`);
+  return Number(seq);
+};
+
+const setReadMark = async (conversationId: string, userId: string, seq: number): Promise<void> => {
+  await sql`
+    update chat.conversation_members set last_read_seq = ${seq}
+     where conversation_id = ${conversationId} and user_id = ${userId}`;
+};
+
+const entryFor = (result: Awaited<ReturnType<typeof repository.listForUser>>, conversationId: string) =>
+  result.ok ? result.value.find((e) => e.conversation.id === conversationId) : undefined;
+
 describe('the conversation repository: listForUser', () => {
   it('lists only conversations the user currently belongs to', async () => {
     const userId = testUserId();
@@ -148,7 +193,7 @@ describe('the conversation repository: listForUser', () => {
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    const ids = result.value.map((c) => c.id);
+    const ids = result.value.map((entry) => entry.conversation.id);
     expect(ids).toContain(belongs.id);
     expect(ids).not.toContain(doesNotBelong.id);
   });
@@ -163,6 +208,180 @@ describe('the conversation repository: listForUser', () => {
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.value.map((c) => c.id)).not.toContain(id);
+    expect(result.value.map((entry) => entry.conversation.id)).not.toContain(id);
+  });
+
+  it('has no summary for a conversation nobody has spoken in', async () => {
+    const userId = testUserId();
+    const { id } = await createTestGroupConversation();
+    await addTestMember(id, userId);
+
+    const entry = entryFor(await repository.listForUser(userId), id);
+
+    expect(entry?.lastMessage).toBeNull();
+    expect(entry?.unreadCount).toBe(0);
+  });
+
+  it('summarises the newest live message, and counts what is unread', async () => {
+    const userId = testUserId();
+    const sender = testUserId();
+    const { id } = await createTestGroupConversation();
+    await addTestMember(id, userId);
+    await insertMessage(id, { senderId: sender, body: 'first' });
+    await insertMessage(id, { senderId: sender, body: 'newest' });
+
+    const entry = entryFor(await repository.listForUser(userId), id);
+
+    expect(entry?.lastMessage?.body).toBe('newest');
+    expect(entry?.lastMessage?.senderId).toBe(sender);
+    expect(entry?.lastMessage?.kind.value).toBe('text');
+    expect(entry?.lastMessage?.retracted).toBe(false);
+    expect(entry?.lastMessage?.createdAt).toBeInstanceOf(Date);
+    expect(entry?.unreadCount).toBe(2);
+  });
+
+  it('counts nothing once the read mark has caught up', async () => {
+    const userId = testUserId();
+    const { id } = await createTestGroupConversation();
+    await addTestMember(id, userId);
+    await insertMessage(id);
+    const newest = await insertMessage(id);
+    await setReadMark(id, userId, newest);
+
+    const entry = entryFor(await repository.listForUser(userId), id);
+
+    expect(entry?.unreadCount).toBe(0);
+    // Read is not gone: the preview still shows the last thing anyone said.
+    expect(entry?.lastMessage).not.toBeNull();
+  });
+
+  it('never previews or counts below joinedAtSeq — strictly greater, like historyBefore', async () => {
+    // FR-2.3. `joinedAtSeq` is the seq of whatever was newest when the member
+    // joined, and that message was sent BEFORE they joined — so a member whose
+    // `joinedAtSeq` is that message's own seq must not see it. `>=` here is the
+    // bug #56 describes on the other side of this repository.
+    const userId = testUserId();
+    const { id } = await createTestGroupConversation();
+    await insertMessage(id, { body: 'said before they joined' });
+    const joinedAtSeq = await insertMessage(id, { body: 'the message they joined on' });
+    await addTestMember(id, userId, { joinedAtSeq });
+
+    const before = entryFor(await repository.listForUser(userId), id);
+    expect(before?.lastMessage).toBeNull();
+    expect(before?.unreadCount).toBe(0);
+
+    await insertMessage(id, { body: 'said after they joined' });
+
+    const after = entryFor(await repository.listForUser(userId), id);
+    expect(after?.lastMessage?.body).toBe('said after they joined');
+    expect(after?.unreadCount).toBe(1);
+  });
+
+  it('does not preview or count a soft-deleted message', async () => {
+    const userId = testUserId();
+    const { id } = await createTestGroupConversation();
+    await addTestMember(id, userId);
+    await insertMessage(id, { body: 'still here' });
+    await insertMessage(id, { body: 'gone', deleted: true });
+
+    const entry = entryFor(await repository.listForUser(userId), id);
+
+    expect(entry?.lastMessage?.body).toBe('still here');
+    expect(entry?.unreadCount).toBe(1);
+  });
+
+  it('does not let a retracted message leak its body', async () => {
+    // FR-5.6, FR-7.2: a retracted message keeps its seq and its place, so it is
+    // still the newest thing — but its words must not leave the database.
+    const userId = testUserId();
+    const { id } = await createTestGroupConversation();
+    await addTestMember(id, userId);
+    await insertMessage(id, { body: 'the secret', retracted: true });
+
+    const entry = entryFor(await repository.listForUser(userId), id);
+
+    expect(entry?.lastMessage?.retracted).toBe(true);
+    expect(entry?.lastMessage?.body).toBe('');
+  });
+
+  it('summarises a media message with its kind and an empty body', async () => {
+    const userId = testUserId();
+    const { id } = await createTestGroupConversation();
+    await addTestMember(id, userId);
+    await insertMessage(id, { kind: 'image', body: null });
+
+    const entry = entryFor(await repository.listForUser(userId), id);
+
+    expect(entry?.lastMessage?.kind.value).toBe('image');
+    expect(entry?.lastMessage?.body).toBe('');
+  });
+
+  it('puts the most recently spoken-in conversation first, and the silent one last', async () => {
+    const userId = testUserId();
+    const quiet = await createTestGroupConversation();
+    const older = await createTestGroupConversation();
+    const newer = await createTestGroupConversation();
+    for (const conversation of [quiet, older, newer]) await addTestMember(conversation.id, userId);
+
+    await insertMessage(older.id);
+    // `created_at` defaults to now() and these run in the same millisecond on a
+    // fast machine, so the older conversation is pushed explicitly into the past.
+    await sql`update chat.messages set created_at = now() - interval '1 hour' where conversation_id = ${older.id}`;
+    await insertMessage(newer.id);
+
+    const result = await repository.listForUser(userId);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const ordered = result.value
+      .map((entry) => entry.conversation.id)
+      .filter((id) => id === quiet.id || id === older.id || id === newer.id);
+    expect(ordered).toEqual([newer.id, older.id, quiet.id]);
+  });
+
+  it('gives two members of one group different answers', async () => {
+    // The whole reason this cannot be a column on the conversation.
+    const early = testUserId();
+    const late = testUserId();
+    const { id } = await createTestGroupConversation();
+    await addTestMember(id, early);
+    await insertMessage(id, { body: 'before the second member joined' });
+    const joinedAtSeq = await insertMessage(id, { body: 'also before' });
+    await addTestMember(id, late, { joinedAtSeq });
+    await insertMessage(id, { body: 'after' });
+
+    expect(entryFor(await repository.listForUser(early), id)?.unreadCount).toBe(3);
+    expect(entryFor(await repository.listForUser(late), id)?.unreadCount).toBe(1);
+  });
+
+  it('reads the whole list in one round trip, whatever its length', async () => {
+    // The requirement this ticket exists for: not N+1. `pg_stat_statements` is
+    // not guaranteed to be installed, so this counts what postgres.js is asked
+    // to run, which is what "one statement" means from this side of the wire.
+    const userId = testUserId();
+    for (let i = 0; i < 4; i += 1) {
+      const { id } = await createTestGroupConversation();
+      await addTestMember(id, userId);
+      await insertMessage(id);
+    }
+
+    let queries = 0;
+    const counting = new Proxy(db, {
+      get(target, property, receiver) {
+        if (property === 'execute') {
+          return (...args: unknown[]) => {
+            queries += 1;
+            return (target.execute as (...a: unknown[]) => unknown)(...args);
+          };
+        }
+        return Reflect.get(target, property, receiver) as unknown;
+      },
+    });
+
+    const result = await createConversationRepository(counting).listForUser(userId);
+
+    expect(result.ok).toBe(true);
+    expect(result.ok && result.value.length).toBeGreaterThanOrEqual(4);
+    expect(queries).toBe(1);
   });
 });

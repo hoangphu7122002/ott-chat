@@ -5,6 +5,7 @@ import {
   toMessageDto,
   toMessagePageDto,
 } from '@chat/adapters/inbound/http/translate/dto.js';
+import type { ConversationListEntry, LastMessageSummary } from '@chat/application/ports.js';
 import type { Conversation } from '@chat/domain/conversation.js';
 import type { Attachment } from '@chat/domain/media.js';
 import type { Membership } from '@chat/domain/membership.js';
@@ -57,6 +58,23 @@ function messageAt(seq: number): Message {
   };
 }
 
+const SENT_AT = new Date('2026-01-02T08:30:00.000Z');
+
+const lastMessage = (overrides: Partial<LastMessageSummary> = {}): LastMessageSummary => ({
+  senderId: 'user-2',
+  kind: { value: 'text' },
+  body: 'see you at four',
+  retracted: false,
+  createdAt: SENT_AT,
+  ...overrides,
+});
+
+const entry = (
+  conversation: Conversation,
+  last: LastMessageSummary | null,
+  unreadCount = 0,
+): ConversationListEntry => ({ conversation, lastMessage: last, unreadCount });
+
 describe('toConversationDto', () => {
   it('carries a group name and owner for a group', () => {
     expect(toConversationDto(groupConversation)).toEqual({
@@ -65,6 +83,10 @@ describe('toConversationDto', () => {
       name: 'Study Group',
       ownerId: 'user-1',
       createdAt: '2026-01-01T00:00:00.000Z',
+      lastMessageAt: null,
+      lastMessagePreview: null,
+      lastMessageSenderId: null,
+      unreadCount: 0,
     });
   });
 
@@ -75,7 +97,76 @@ describe('toConversationDto', () => {
       name: null,
       ownerId: null,
       createdAt: '2026-01-01T00:00:00.000Z',
+      lastMessageAt: null,
+      lastMessagePreview: null,
+      lastMessageSenderId: null,
+      unreadCount: 0,
     });
+  });
+
+  it('carries the last message, its sender and the unread count', () => {
+    const dto = toConversationDto(entry(groupConversation, lastMessage(), 3));
+
+    expect(dto.lastMessageAt).toBe('2026-01-02T08:30:00.000Z');
+    expect(dto.lastMessagePreview).toBe('see you at four');
+    expect(dto.lastMessageSenderId).toBe('user-2');
+    expect(dto.unreadCount).toBe(3);
+  });
+
+  it('never leaks the body of a retracted message', () => {
+    const dto = toConversationDto(
+      entry(groupConversation, lastMessage({ retracted: true, body: 'the secret' })),
+    );
+
+    expect(dto.lastMessagePreview).toBe('Message retracted');
+    expect(dto.lastMessagePreview).not.toContain('secret');
+  });
+
+  it('says a retracted media message is retracted, not what it was', () => {
+    const dto = toConversationDto(
+      entry(groupConversation, lastMessage({ kind: { value: 'image' }, retracted: true, body: '' })),
+    );
+
+    expect(dto.lastMessagePreview).toBe('Message retracted');
+  });
+
+  it.each([
+    ['image', 'Photo'],
+    ['video', 'Video'],
+    ['document', 'File'],
+  ] as const)('describes a %s instead of previewing its empty body', (kind, expected) => {
+    // A message that is not `text` carries its content in `media` and has no
+    // body at all (FR-5.2 … FR-5.4) — previewing the body would render nothing.
+    const dto = toConversationDto(entry(groupConversation, lastMessage({ kind: { value: kind }, body: '' })));
+
+    expect(dto.lastMessagePreview).toBe(expected);
+  });
+
+  it('collapses whitespace so a pasted message cannot make the row taller', () => {
+    const dto = toConversationDto(entry(groupConversation, lastMessage({ body: '  one\n\ntwo\t\tthree  ' })));
+
+    expect(dto.lastMessagePreview).toBe('one two three');
+  });
+
+  it('truncates a long body to 120 characters with an ellipsis', () => {
+    const dto = toConversationDto(entry(groupConversation, lastMessage({ body: 'a'.repeat(400) })));
+
+    expect(dto.lastMessagePreview).toHaveLength(120);
+    expect(dto.lastMessagePreview?.endsWith('…')).toBe(true);
+  });
+
+  it('leaves a body of exactly 120 characters alone', () => {
+    const dto = toConversationDto(entry(groupConversation, lastMessage({ body: 'b'.repeat(120) })));
+
+    expect(dto.lastMessagePreview).toBe('b'.repeat(120));
+  });
+
+  it('keeps a Vietnamese body intact rather than counting bytes', () => {
+    const dto = toConversationDto(
+      entry(groupConversation, lastMessage({ body: 'Nguyễn Hoàng Phú đã gửi báo cáo' })),
+    );
+
+    expect(dto.lastMessagePreview).toBe('Nguyễn Hoàng Phú đã gửi báo cáo');
   });
 });
 

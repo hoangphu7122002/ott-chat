@@ -8,6 +8,39 @@ import type { Membership } from '@chat/domain/membership.js';
 import type { Message } from '@chat/domain/message.js';
 import type { MessageKind } from '@chat/domain/message-kind.js';
 
+/**
+ * Release #8, T6 — the newest message a **particular member** may see, as the
+ * conversation list needs it.
+ *
+ * Not a `Message`: the list must never carry one. A retracted message's body
+ * has no reason to leave the store at all (FR-5.6, FR-7.2), so `body` arrives
+ * already empty for one and `retracted` is what says so — the adapter chooses
+ * the wording, and there is nothing for it to leak.
+ */
+export interface LastMessageSummary {
+  readonly senderId: string;
+  readonly kind: MessageKind;
+  /** `''` for a retracted message, and for anything that is not `text` (which carries media, never a body). */
+  readonly body: string;
+  readonly retracted: boolean;
+  readonly createdAt: Date;
+}
+
+/**
+ * Release #8, T6 — one row of the conversation list (FR-4.1).
+ *
+ * The summary is per caller, not per conversation: `lastMessage` is the newest
+ * message **above the caller's `joinedAtSeq`** (FR-2.3), and `unreadCount`
+ * counts from their own `lastReadSeq` (FR-3.7). Two members of one group get
+ * different answers, which is why this cannot be a column on the conversation.
+ */
+export interface ConversationListEntry {
+  readonly conversation: Conversation;
+  /** `null` when the caller can see no live message in this conversation. */
+  readonly lastMessage: LastMessageSummary | null;
+  readonly unreadCount: number;
+}
+
 /** What a use case needs from wherever conversations are stored. */
 export interface ConversationRepository {
   findById(id: string): Promise<Result<Conversation, AppError>>;
@@ -28,8 +61,18 @@ export interface ConversationRepository {
 
   transferOwnership(id: string, newOwnerId: string): Promise<Result<void, AppError>>;
 
-  /** Every conversation the given user currently belongs to (FR-2.2, FR-4.1). */
-  listForUser(userId: string): Promise<Result<Conversation[], AppError>>;
+  /**
+   * Every conversation the given user currently belongs to (FR-2.2, FR-4.1),
+   * each with the summary its list row needs, **newest activity first**
+   * (`lastMessage` absent sorts last).
+   *
+   * Widened in release #8, T6, from `Conversation[]`. The ordering and the
+   * summary belong here rather than above because both are one SQL statement's
+   * work and N+1 queries any other way: an implementation reads the newest
+   * visible message and the unread count for every conversation in the list at
+   * once, never one call per row.
+   */
+  listForUser(userId: string): Promise<Result<ConversationListEntry[], AppError>>;
 }
 
 /**

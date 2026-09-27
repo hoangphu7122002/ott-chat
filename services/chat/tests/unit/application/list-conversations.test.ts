@@ -15,6 +15,14 @@ const group = (id: string, deletedAt: Date | null = null): Conversation => ({
   deletedAt,
 });
 
+const spokeAt = (iso: string) => ({
+  senderId: 'user-2',
+  kind: { value: 'text' } as const,
+  body: 'hello',
+  retracted: false,
+  createdAt: new Date(iso),
+});
+
 describe('listConversations', () => {
   it('lists only conversations the user belongs to', async () => {
     const conversations = new FakeConversationRepository([group('a'), group('b')]);
@@ -22,7 +30,7 @@ describe('listConversations', () => {
 
     const result = await listConversations({ conversations }, { userId: 'user-1' });
 
-    expect(result.ok && result.value.map((c) => c.id)).toEqual(['a']);
+    expect(result.ok && result.value.map((entry) => entry.conversation.id)).toEqual(['a']);
   });
 
   it('excludes soft-deleted conversations', async () => {
@@ -32,5 +40,29 @@ describe('listConversations', () => {
     const result = await listConversations({ conversations }, { userId: 'user-1' });
 
     expect(result.ok && result.value).toEqual([]);
+  });
+
+  it('carries the summary the repository computed for this caller', async () => {
+    const conversations = new FakeConversationRepository([group('a')]);
+    conversations.seedMember('a', 'user-1');
+    conversations.seedSummary('a', spokeAt('2026-02-01T09:00:00Z'), 4);
+
+    const result = await listConversations({ conversations }, { userId: 'user-1' });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value[0]?.unreadCount).toBe(4);
+    expect(result.value[0]?.lastMessage?.createdAt.toISOString()).toBe('2026-02-01T09:00:00.000Z');
+  });
+
+  it('keeps the repository order — a conversation nobody has spoken in sorts last', async () => {
+    const conversations = new FakeConversationRepository([group('quiet'), group('busy')]);
+    conversations.seedMember('quiet', 'user-1');
+    conversations.seedMember('busy', 'user-1');
+    conversations.seedSummary('busy', spokeAt('2026-02-01T09:00:00Z'));
+
+    const result = await listConversations({ conversations }, { userId: 'user-1' });
+
+    expect(result.ok && result.value.map((entry) => entry.conversation.id)).toEqual(['busy', 'quiet']);
   });
 });
