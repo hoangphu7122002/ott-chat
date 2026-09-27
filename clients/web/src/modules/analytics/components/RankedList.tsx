@@ -20,15 +20,15 @@ export function RankedList({ items }: RankedListProps) {
   return (
     <ol className="space-y-2">
       {items.map((item, index) => (
-        <li key={item.id} className="text-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-slate-700">
+        <li key={item.id} className="min-w-0 text-sm">
+          <div className="flex min-w-0 items-center justify-between gap-3">
+            <span className="ellipsis min-w-0 flex-1 text-text-primary">
               {index + 1}. {item.label}
             </span>
-            <span className="tabular-nums text-slate-500">{item.count}</span>
+            <span className="shrink-0 tabular-nums text-text-secondary">{item.count}</span>
           </div>
-          <div className="mt-1 h-1.5 rounded-full bg-slate-100">
-            <div className="h-1.5 rounded-full bg-slate-700" style={{ width: `${widths[index] ?? 0}%` }} />
+          <div className="mt-1.5 h-1.5 rounded-pill bg-surface-hover">
+            <div className="h-1.5 rounded-pill bg-accent" style={{ width: `${widths[index] ?? 0}%` }} />
           </div>
         </li>
       ))}

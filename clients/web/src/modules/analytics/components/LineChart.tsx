@@ -29,12 +29,27 @@ export function LineChart({ points }: LineChartProps) {
   const last = points.at(-1);
 
   return (
-    <div>
-      <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="h-28 w-full" role="img" aria-label="line chart">
-        <path d={d} fill="none" stroke="currentColor" strokeWidth={2} className="text-slate-700" />
+    <div className="min-w-0">
+      <svg
+        viewBox={`-2 -2 ${WIDTH + 4} ${HEIGHT + 4}`}
+        className="h-28 w-full"
+        preserveAspectRatio="none"
+        role="img"
+        aria-label="line chart"
+      >
+        <path
+          d={d}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={2}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          vectorEffect="non-scaling-stroke"
+          className="text-accent"
+        />
       </svg>
       {first && last && (
-        <p className="mt-1 text-xs text-slate-500">
+        <p className="mt-2 text-xs text-text-muted">
           {first.day} – {last.day} (UTC)
         </p>
       )}

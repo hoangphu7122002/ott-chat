@@ -15,6 +15,11 @@ import {
  * and one of the three hand-rolled chart shapes. No `model/` here beyond
  * what the hooks already applied (`fillGaps`) — this page has no rule of its
  * own to get wrong.
+ *
+ * Layout: renders into the shell's non-chat column (T1's contract), which already
+ * supplies the "Statistics" heading, the gutter, the scroll pane and a `max-w-3xl`
+ * cap — full-bleed charts at 1440px read worse than a column. One card per figure
+ * below 640px, two above; each `ChartCard` is the card, so this is only the grid.
  */
 export function StatisticsPage() {
   const messagesPerDay = useMessagesPerDayQuery();
@@ -25,76 +30,72 @@ export function StatisticsPage() {
   const registrations = useRegistrationsPerDayQuery();
 
   return (
-    <section className="space-y-6">
-      <h2 className="text-lg font-semibold text-slate-900">Statistics</h2>
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <ChartCard
+        title="Messages per day"
+        isLoading={messagesPerDay.isPending}
+        isError={messagesPerDay.isError}
+        isEmpty={(messagesPerDay.data?.length ?? 0) === 0}
+      >
+        <LineChart points={messagesPerDay.data ?? []} />
+      </ChartCard>
 
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-        <ChartCard
-          title="Messages per day"
-          isLoading={messagesPerDay.isPending}
-          isError={messagesPerDay.isError}
-          isEmpty={(messagesPerDay.data?.length ?? 0) === 0}
-        >
-          <LineChart points={messagesPerDay.data ?? []} />
-        </ChartCard>
+      <ChartCard
+        title="Daily active users"
+        isLoading={dau.isPending}
+        isError={dau.isError}
+        isEmpty={(dau.data?.length ?? 0) === 0}
+      >
+        <LineChart points={dau.data ?? []} />
+      </ChartCard>
 
-        <ChartCard
-          title="Daily active users"
-          isLoading={dau.isPending}
-          isError={dau.isError}
-          isEmpty={(dau.data?.length ?? 0) === 0}
-        >
-          <LineChart points={dau.data ?? []} />
-        </ChartCard>
+      <ChartCard
+        title="Distribution by content type"
+        isLoading={byKind.isPending}
+        isError={byKind.isError}
+        isEmpty={(byKind.data?.kinds.length ?? 0) === 0}
+      >
+        <BarChart categories={(byKind.data?.kinds ?? []).map((k) => ({ label: k.kind, count: k.count }))} />
+      </ChartCard>
 
-        <ChartCard
-          title="Distribution by content type"
-          isLoading={byKind.isPending}
-          isError={byKind.isError}
-          isEmpty={(byKind.data?.kinds.length ?? 0) === 0}
-        >
-          <BarChart categories={(byKind.data?.kinds ?? []).map((k) => ({ label: k.kind, count: k.count }))} />
-        </ChartCard>
+      <ChartCard
+        title="Reaction counts by type"
+        isLoading={reactions.isPending}
+        isError={reactions.isError}
+        isEmpty={(reactions.data?.reactions.length ?? 0) === 0}
+      >
+        <BarChart
+          categories={(reactions.data?.reactions ?? []).map((r) => ({ label: r.code, count: r.count }))}
+        />
+      </ChartCard>
 
-        <ChartCard
-          title="Reaction counts by type"
-          isLoading={reactions.isPending}
-          isError={reactions.isError}
-          isEmpty={(reactions.data?.reactions.length ?? 0) === 0}
-        >
-          <BarChart
-            categories={(reactions.data?.reactions ?? []).map((r) => ({ label: r.code, count: r.count }))}
-          />
-        </ChartCard>
+      <ChartCard
+        title="Most active groups"
+        isLoading={topGroups.isPending}
+        isError={topGroups.isError}
+        isEmpty={(topGroups.data?.groups.length ?? 0) === 0}
+        // T2 (#59) writes analytics.daily_conversation_activity from deploy time
+        // forward and cannot backfill — this is the state during a demo if T2
+        // lands late (#61, "Watch out").
+        emptyMessage="No data yet — this figure starts counting once release #8's conversation tracking deploys."
+      >
+        <RankedList
+          items={(topGroups.data?.groups ?? []).map((g) => ({
+            id: g.conversationId,
+            label: g.name,
+            count: g.messageCount,
+          }))}
+        />
+      </ChartCard>
 
-        <ChartCard
-          title="Most active groups"
-          isLoading={topGroups.isPending}
-          isError={topGroups.isError}
-          isEmpty={(topGroups.data?.groups.length ?? 0) === 0}
-          // T2 (#59) writes analytics.daily_conversation_activity from deploy time
-          // forward and cannot backfill — this is the state during a demo if T2
-          // lands late (#61, "Watch out").
-          emptyMessage="No data yet — this figure starts counting once release #8's conversation tracking deploys."
-        >
-          <RankedList
-            items={(topGroups.data?.groups ?? []).map((g) => ({
-              id: g.conversationId,
-              label: g.name,
-              count: g.messageCount,
-            }))}
-          />
-        </ChartCard>
-
-        <ChartCard
-          title="New registrations per day"
-          isLoading={registrations.isPending}
-          isError={registrations.isError}
-          isEmpty={(registrations.data?.length ?? 0) === 0}
-        >
-          <LineChart points={registrations.data ?? []} />
-        </ChartCard>
-      </div>
-    </section>
+      <ChartCard
+        title="New registrations per day"
+        isLoading={registrations.isPending}
+        isError={registrations.isError}
+        isEmpty={(registrations.data?.length ?? 0) === 0}
+      >
+        <LineChart points={registrations.data ?? []} />
+      </ChartCard>
+    </div>
   );
 }
