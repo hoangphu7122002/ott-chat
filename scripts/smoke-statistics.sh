@@ -72,10 +72,26 @@ print(json.loads(base64.urlsafe_b64decode(payload))["sub"])
 ' "$TOKEN")
 echo "signed in as $EMAIL ($USER_ID)"
 
+# A **group**, not merely the first conversation. `top-groups` excludes a
+# direct conversation on purpose (`top-groups-reader.ts`: "most active groups"
+# has no honest meaning for one, and a direct conversation has no name), so
+# sending into a direct conversation makes the figure correctly refuse to move
+# and the check fail for a reason that has nothing to do with the system.
+#
+# This script's first run did exactly that: the writer had recorded the row,
+# `top-groups` had filtered it correctly, and the output read "still wrong
+# after 60s".
 CONVERSATION=$(curl -s -H "Authorization: Bearer $TOKEN" "$BASE/conversations" \
-  | python3 -c 'import json,sys; items=json.load(sys.stdin); print(items[0]["id"] if items else "")')
-[ -n "$CONVERSATION" ] || { echo "no conversation to send into — seed the database" >&2; exit 1; }
-echo "conversation: $CONVERSATION"
+  | python3 -c '
+import json, sys
+items = json.load(sys.stdin)
+groups = [c for c in items if c.get("kind") == "group"]
+print(groups[0]["id"] if groups else "")')
+[ -n "$CONVERSATION" ] || {
+  echo "no group conversation to send into — top-groups only counts groups; seed the database" >&2
+  exit 1
+}
+echo "conversation: $CONVERSATION (group)"
 
 analytics_get() { # <path-with-query>
   curl -s -H "Authorization: Bearer $TOKEN" "$BASE/analytics/$1"
