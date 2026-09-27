@@ -124,7 +124,7 @@ hooks: ## enable the git hooks in this clone (also done by make install)
 # ─── housekeeping ───────────────────────────────────────────────────────────
 .PHONY: clean
 api-dev: ## sign in to the dev stack and call it — prints the URL and a token (AWS_PROFILE required)
-	./scripts/api-dev.sh $(PATH)
+	./scripts/api-dev.sh $(PATH_SUFFIX)
 
 deploy-service: ## ship one service's code: make deploy-service SERVICE=identity
 	./scripts/deploy-service.sh $(SERVICE) dev
