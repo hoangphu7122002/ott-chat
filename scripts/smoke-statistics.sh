@@ -176,10 +176,11 @@ BASELINE_REACT=$(reaction_count_for heart)
 BASELINE_BYKIND=$(bykind_count_for reaction)
 echo "before: reactions[heart]=$BASELINE_REACT  by-kind[reaction]=$BASELINE_BYKIND"
 
+# Body is `SetReactionRequest` (services/chat/contract/api/message.ts): `code`, not `reaction`.
 PUT_CODE=$(curl -s -o /dev/null -w '%{http_code}' -X PUT \
   "$BASE/conversations/$CONVERSATION/messages/$MESSAGE_ID/reactions" \
   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d '{"reaction":"heart"}')
+  -d '{"code":"heart"}')
 [ "$PUT_CODE" = "204" ] || { echo "PUT reaction expected 204, got $PUT_CODE" >&2; exit 1; }
 
 wait_for_value "reactions[heart]" "$((BASELINE_REACT + 1))" reaction_count_for heart
