@@ -13,6 +13,7 @@
 export interface FeatureFlags {
   readonly USE_MOCK_IDENTITY: boolean;
   readonly USE_MOCK_CHAT: boolean;
+  readonly USE_MOCK_ANALYTICS: boolean;
 }
 
 const asFlag = (value: unknown): boolean => value === 'true' || value === true;
@@ -21,6 +22,7 @@ export function readFeatureFlags(env: Record<string, unknown>): FeatureFlags {
   return {
     USE_MOCK_IDENTITY: asFlag(env.VITE_USE_MOCK_IDENTITY),
     USE_MOCK_CHAT: asFlag(env.VITE_USE_MOCK_CHAT),
+    USE_MOCK_ANALYTICS: asFlag(env.VITE_USE_MOCK_ANALYTICS),
   };
 }
 
