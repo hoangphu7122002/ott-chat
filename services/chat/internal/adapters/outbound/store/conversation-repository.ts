@@ -2,6 +2,7 @@ import { and, eq, isNull, or, sql } from 'drizzle-orm';
 import { err, notFound, ok, type AppError, type Result } from '@ott/kernel';
 import { toAppError, type Database } from '@ott/platform/postgres';
 import type { Conversation } from '@chat/domain/conversation.js';
+import type { GroupAvatar } from '@chat/domain/group-avatar.js';
 import type { GroupName } from '@chat/domain/group-name.js';
 import type { ConversationRepository } from '@chat/application/ports.js';
 import { conversationMembers as members, conversations } from './schema.js';
@@ -87,6 +88,19 @@ export const createConversationRepository = (db: Database): ConversationReposito
       return updated.length === 0 ? err(notFound('conversation')) : ok(undefined);
     } catch (error) {
       return err(toAppError('renameGroup', error));
+    }
+  },
+
+  async changeGroupAvatar(id: string, avatar: GroupAvatar): Promise<Result<void, AppError>> {
+    try {
+      const updated = await db
+        .update(conversations)
+        .set({ avatarUrl: avatar.url })
+        .where(and(eq(conversations.id, id), isNull(conversations.deletedAt)))
+        .returning({ id: conversations.id });
+      return updated.length === 0 ? err(notFound('conversation')) : ok(undefined);
+    } catch (error) {
+      return err(toAppError('changeGroupAvatar', error));
     }
   },
 

@@ -4,6 +4,8 @@ export interface ConversationDto {
   readonly kind: 'direct' | 'group';
   /** `null` for a direct conversation — it has no name (GLOSSARY.md "Direct conversation"). */
   readonly name: string | null;
+  /** FR-2.6. `null` when the group has none, and always for a direct conversation. */
+  readonly avatarUrl: string | null;
   /** `null` for a direct conversation — it has no owner. */
   readonly ownerId: string | null;
   readonly createdAt: string;
@@ -17,9 +19,13 @@ export type CreateConversationRequest =
   | { readonly kind: 'direct'; readonly userId: string }
   | { readonly kind: 'group'; readonly name: string; readonly memberIds: readonly string[] };
 
-/** `PATCH /api/v1/conversations/:id` — owner only (FR-2.6). */
-export interface RenameGroupRequest {
-  readonly name: string;
+/**
+ * `PATCH /api/v1/conversations/:id` — owner only (FR-2.6). Rename, change the
+ * avatar, or both; at least one field. `avatarUrl: null` clears it.
+ */
+export interface UpdateGroupRequest {
+  readonly name?: string | undefined;
+  readonly avatarUrl?: string | null | undefined;
 }
 
 /** `POST /api/v1/conversations/:id/owner` — current owner only (FR-2.5). */

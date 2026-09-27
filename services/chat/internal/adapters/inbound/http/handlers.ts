@@ -8,6 +8,7 @@ import { openDirectConversation } from '@chat/application/open-direct-conversati
 import { readHistory } from '@chat/application/read-history.js';
 import { removeMember } from '@chat/application/remove-member.js';
 import { renameGroup } from '@chat/application/rename-group.js';
+import { changeGroupAvatar } from '@chat/application/change-group-avatar.js';
 import { sendMessage } from '@chat/application/send-message.js';
 import { transferOwnership } from '@chat/application/transfer-ownership.js';
 import {
@@ -25,7 +26,7 @@ import {
   parseAddMemberBody,
   parseCreateConversationBody,
   parseHistoryQuery,
-  parseRenameGroupBody,
+  parseUpdateGroupBody,
   parseSendMessageBody,
   parseTransferOwnershipBody,
 } from './translate/request.js';
@@ -154,20 +155,29 @@ export async function postMessages(deps: ChatDeps, request: HttpRequest): Promis
   });
 }
 
-/** `PATCH /conversations/:id` — rename a group, owner only (FR-2.6). */
+/** `PATCH /conversations/:id` — rename a group and/or change its avatar, owner only (FR-2.6). */
 export async function patchConversation(deps: ChatDeps, request: HttpRequest): Promise<HttpResponse> {
   return withCaller(deps, request, async (caller) => {
     const conversationId = requireParam(request, 'id');
     if (!conversationId.ok) return errorResponse(conversationId.error);
 
-    const parsed = parseRenameGroupBody(request.body);
+    const parsed = parseUpdateGroupBody(request.body);
     if (!parsed.ok) return errorResponse(parsed.error);
+    const { name, avatarUrl } = parsed.value;
+    const target = { conversationId: conversationId.value, callerId: caller.userId };
 
-    const result = await renameGroup(
-      { conversations: deps.conversations },
-      { conversationId: conversationId.value, callerId: caller.userId, name: parsed.value.name },
-    );
-    return respondFrom(result, noContentResponse);
+    if (name !== undefined) {
+      const renamed = await renameGroup({ conversations: deps.conversations }, { ...target, name });
+      if (!renamed.ok) return errorResponse(renamed.error);
+    }
+    if (avatarUrl !== undefined) {
+      const changed = await changeGroupAvatar(
+        { conversations: deps.conversations },
+        { ...target, avatarUrl },
+      );
+      if (!changed.ok) return errorResponse(changed.error);
+    }
+    return noContentResponse();
   });
 }
 

@@ -3,9 +3,9 @@ import {
   parseAddMemberBody,
   parseCreateConversationBody,
   parseHistoryQuery,
-  parseRenameGroupBody,
   parseSendMessageBody,
   parseTransferOwnershipBody,
+  parseUpdateGroupBody,
 } from '@chat/adapters/inbound/http/translate/request.js';
 
 describe('parseCreateConversationBody', () => {
@@ -39,13 +39,18 @@ describe('parseCreateConversationBody', () => {
   });
 });
 
-describe('parseRenameGroupBody', () => {
+describe('parseUpdateGroupBody', () => {
   it('accepts a name string', () => {
-    expect(parseRenameGroupBody({ name: 'New name' }).ok).toBe(true);
+    expect(parseUpdateGroupBody({ name: 'New name' }).ok).toBe(true);
   });
 
-  it('rejects a missing name', () => {
-    expect(parseRenameGroupBody({}).ok).toBe(false);
+  it('accepts an avatarUrl alone, including null to clear it', () => {
+    expect(parseUpdateGroupBody({ avatarUrl: 'https://example.com/a.png' }).ok).toBe(true);
+    expect(parseUpdateGroupBody({ avatarUrl: null }).ok).toBe(true);
+  });
+
+  it('rejects a body with neither field', () => {
+    expect(parseUpdateGroupBody({}).ok).toBe(false);
   });
 });
 

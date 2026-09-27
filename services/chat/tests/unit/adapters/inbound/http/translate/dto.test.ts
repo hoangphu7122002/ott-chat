@@ -15,6 +15,7 @@ const groupConversation: Conversation = {
   kind: { value: 'group' },
   directKey: null,
   groupName: { value: 'Study Group' },
+  avatarUrl: null,
   ownerId: 'user-1',
   createdAt: new Date('2026-01-01T00:00:00.000Z'),
   deletedAt: null,
@@ -25,6 +26,7 @@ const directConversation: Conversation = {
   kind: { value: 'direct' },
   directKey: 'user-1:user-2',
   groupName: null,
+  avatarUrl: null,
   ownerId: null,
   createdAt: new Date('2026-01-01T00:00:00.000Z'),
   deletedAt: null,
@@ -63,6 +65,7 @@ describe('toConversationDto', () => {
       id: 'conv-1',
       kind: 'group',
       name: 'Study Group',
+      avatarUrl: null,
       ownerId: 'user-1',
       createdAt: '2026-01-01T00:00:00.000Z',
     });
@@ -73,6 +76,7 @@ describe('toConversationDto', () => {
       id: 'conv-2',
       kind: 'direct',
       name: null,
+      avatarUrl: null,
       ownerId: null,
       createdAt: '2026-01-01T00:00:00.000Z',
     });

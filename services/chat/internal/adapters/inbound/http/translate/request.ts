@@ -1,6 +1,7 @@
 import { parseWith } from '@ott/platform/http';
 import type { AppError, Result } from '@ott/kernel';
 import { z } from 'zod';
+import type { UpdateGroupRequest } from '@chat/contract/api/conversation.js';
 import type { MediaDto } from '@chat/contract/api/message.js';
 
 /**
@@ -18,7 +19,9 @@ const createConversationBodySchema = z.discriminatedUnion('kind', [
   }),
 ]);
 
-const renameGroupBodySchema = z.object({ name: z.string() });
+const updateGroupBodySchema = z
+  .object({ name: z.string().optional(), avatarUrl: z.string().nullable().optional() })
+  .refine((body) => body.name !== undefined || body.avatarUrl !== undefined);
 
 const addMemberBodySchema = z.object({ userId: z.string().min(1) });
 
@@ -88,8 +91,8 @@ export type HistoryQuery = z.infer<typeof historyQuerySchema>;
 export const parseCreateConversationBody = (body: unknown): Result<CreateConversationBody, AppError> =>
   parseWith(createConversationBodySchema, body);
 
-export const parseRenameGroupBody = (body: unknown): Result<{ name: string }, AppError> =>
-  parseWith(renameGroupBodySchema, body);
+export const parseUpdateGroupBody = (body: unknown): Result<UpdateGroupRequest, AppError> =>
+  parseWith(updateGroupBodySchema, body);
 
 export const parseAddMemberBody = (body: unknown): Result<{ userId: string }, AppError> =>
   parseWith(addMemberBodySchema, body);

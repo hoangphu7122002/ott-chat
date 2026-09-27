@@ -306,6 +306,32 @@ describe('patchConversation — owner only (FR-2.6)', () => {
     expect(response.status).toBe(403);
   });
 
+  it('lets the owner change the avatar, and the listed group carries it', async () => {
+    const deps = makeDeps();
+    await seedGroup(deps);
+    const response = await patchConversation(
+      deps,
+      requestWith({ params: { id: 'conv-1' }, body: { avatarUrl: 'https://example.com/a.png' } }),
+    );
+    expect(response.status).toBe(204);
+    const listed = await getConversations(deps, requestWith({}));
+    expect(JSON.stringify(listed.body)).toContain('https://example.com/a.png');
+  });
+
+  it('refuses a plain member changing the avatar — 403', async () => {
+    const deps = makeDeps();
+    await seedGroup(deps);
+    const response = await patchConversation(
+      deps,
+      requestWith({
+        headers: { authorization: 'Bearer bob-token' },
+        params: { id: 'conv-1' },
+        body: { avatarUrl: 'https://example.com/a.png' },
+      }),
+    );
+    expect(response.status).toBe(403);
+  });
+
   it('returns 401 with no token', async () => {
     const response = await patchConversation(
       makeDeps(),

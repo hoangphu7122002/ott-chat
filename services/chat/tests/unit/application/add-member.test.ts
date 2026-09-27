@@ -16,6 +16,7 @@ const group: Conversation = {
   kind: { value: 'group' },
   directKey: null,
   groupName: { value: 'Book club' },
+  avatarUrl: null,
   ownerId: 'owner-1',
   createdAt: NOW,
   deletedAt: null,

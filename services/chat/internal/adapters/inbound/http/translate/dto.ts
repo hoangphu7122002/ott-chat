@@ -12,6 +12,7 @@ export const toConversationDto = (conversation: Conversation): ConversationDto =
   id: conversation.id,
   kind: conversation.kind.value,
   name: conversation.groupName?.value ?? null,
+  avatarUrl: conversation.avatarUrl,
   ownerId: conversation.ownerId,
   createdAt: conversation.createdAt.toISOString(),
 });

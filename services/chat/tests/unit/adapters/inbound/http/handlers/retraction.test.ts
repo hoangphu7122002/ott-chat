@@ -16,6 +16,7 @@ const conversation: Conversation = {
   kind: { value: 'direct' },
   directKey: 'a:b',
   groupName: null,
+  avatarUrl: null,
   ownerId: null,
   createdAt: new Date('2026-09-01T00:00:00.000Z'),
   deletedAt: null,

@@ -1,6 +1,7 @@
 import { err, notFound, ok, uuidv7, type AppError, type Result } from '@ott/kernel';
 import type { Conversation } from '@chat/domain/conversation.js';
 import type { GroupName } from '@chat/domain/group-name.js';
+import type { GroupAvatar } from '@chat/domain/group-avatar.js';
 import type { MemberRole } from '@chat/domain/member-role.js';
 import type { Membership } from '@chat/domain/membership.js';
 import type { Message } from '@chat/domain/message.js';
@@ -59,6 +60,7 @@ export class FakeConversationRepository implements ConversationRepository {
       kind: { value: 'direct' },
       directKey,
       groupName: null,
+      avatarUrl: null,
       ownerId: null,
       createdAt: now,
       deletedAt: null,
@@ -78,6 +80,7 @@ export class FakeConversationRepository implements ConversationRepository {
       kind: { value: 'group' },
       directKey: null,
       groupName: name,
+      avatarUrl: null,
       ownerId,
       createdAt: now,
       deletedAt: null,
@@ -90,6 +93,13 @@ export class FakeConversationRepository implements ConversationRepository {
     const conversation = this.conversations.get(id);
     if (conversation === undefined) return notFoundResult();
     this.conversations.set(id, { ...conversation, groupName: name });
+    return ok(undefined);
+  }
+
+  async changeGroupAvatar(id: string, avatar: GroupAvatar): Promise<Result<void, AppError>> {
+    const conversation = this.conversations.get(id);
+    if (conversation === undefined) return notFoundResult();
+    this.conversations.set(id, { ...conversation, avatarUrl: avatar.url });
     return ok(undefined);
   }
 
