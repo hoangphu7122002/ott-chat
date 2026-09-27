@@ -3,6 +3,7 @@ import { addMember } from '@chat/application/add-member.js';
 import { createGroup } from '@chat/application/create-group.js';
 import { leaveGroup } from '@chat/application/leave-group.js';
 import { listConversations } from '@chat/application/list-conversations.js';
+import { listMembers } from '@chat/application/list-members.js';
 import { openDirectConversation } from '@chat/application/open-direct-conversation.js';
 import { readHistory } from '@chat/application/read-history.js';
 import { removeMember } from '@chat/application/remove-member.js';
@@ -19,7 +20,7 @@ import {
   type VerifiedCaller,
 } from '@ott/platform/http';
 import type { ChatDeps } from './types.js';
-import { toConversationDto, toMessageDto, toMessagePageDto } from './translate/dto.js';
+import { toConversationDto, toMemberDto, toMessageDto, toMessagePageDto } from './translate/dto.js';
 import {
   parseAddMemberBody,
   parseCreateConversationBody,
@@ -170,6 +171,26 @@ export async function patchConversation(deps: ChatDeps, request: HttpRequest): P
 }
 
 /** `POST /conversations/:id/members` — owner only (FR-2.3). */
+/**
+ * `GET /conversations/:id/members` — who is here, and how far each has read
+ * (FR-3.7, FR-9.2). The read side of `PUT /conversations/:id/read`.
+ *
+ * This is also how a client gets its **own** mark back after a reconnect,
+ * rather than assuming the gap was empty (FR-3.6).
+ */
+export async function getMembers(deps: ChatDeps, request: HttpRequest): Promise<HttpResponse> {
+  return withCaller(deps, request, async (caller) => {
+    const conversationId = requireParam(request, 'id');
+    if (!conversationId.ok) return errorResponse(conversationId.error);
+
+    const result = await listMembers(
+      { memberships: deps.memberships },
+      { conversationId: conversationId.value, callerId: caller.userId },
+    );
+    return respondFrom(result, (members) => okResponse({ items: members.map(toMemberDto) }));
+  });
+}
+
 export async function postMembers(deps: ChatDeps, request: HttpRequest): Promise<HttpResponse> {
   return withCaller(deps, request, async (caller) => {
     const conversationId = requireParam(request, 'id');

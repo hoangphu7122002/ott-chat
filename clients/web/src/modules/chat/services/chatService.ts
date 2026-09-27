@@ -1,4 +1,5 @@
 import type { ConversationDto } from '@chat/contract/api/conversation';
+import type { MemberPageDto } from '@chat/contract/api/member';
 import type { MessageDto, MessagePageDto, SendMessageRequest } from '@chat/contract/api/message';
 import type {
   MediaUploadUrlRequest,
@@ -67,4 +68,23 @@ export interface ChatService {
    * never a URL, for exactly this reason).
    */
   getMediaViewUrl(conversationId: string, key: string): Promise<ApiResult<MediaViewUrlResponse>>;
+
+  // --- release #7: read state (FR-3.7, FR-9.2) ---
+
+  /**
+   * `PUT /api/v1/conversations/:id/read` — moves the caller's read mark to
+   * `seq`. A **high-water mark**: the caller sends the highest `seq` it has
+   * seen, debounced, never one call per message. The server only ever moves
+   * the mark forward, so a replayed or out-of-order call is harmless.
+   */
+  markRead(conversationId: string, seq: number): Promise<ApiResult<void>>;
+
+  /**
+   * `GET /api/v1/conversations/:id/members` — who is here and how far each
+   * has read. "Seen by N" is a count over `lastReadSeq`, not a second table.
+   *
+   * Also how the client gets its **own** mark back after a reconnect rather
+   * than assuming the gap was empty (FR-3.6).
+   */
+  listMembers(conversationId: string): Promise<ApiResult<MemberPageDto>>;
 }

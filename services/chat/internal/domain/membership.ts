@@ -15,6 +15,18 @@ export interface Membership {
   readonly userId: string;
   readonly role: MemberRole;
   readonly joinedAtSeq: number;
+
+  /**
+   * FR-3.7, FR-9.2 — high-water marks, one row per member that moves, never a
+   * field on each message. They live here rather than on the device, which is
+   * what makes FR-9.2 free: reading on a phone clears the badge on a desktop.
+   *
+   * Both only ever move forward; the store enforces that with `greatest()` so
+   * a replayed or out-of-order request is expected rather than an error.
+   */
+  readonly lastReadSeq: number;
+  readonly lastDeliveredSeq: number;
+
   readonly deletedAt: Date | null;
 }
 

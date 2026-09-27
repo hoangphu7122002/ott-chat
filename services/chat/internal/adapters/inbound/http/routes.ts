@@ -6,6 +6,7 @@ import { assertRoutesAreUnambiguous, type HttpApp, type Route } from '@ott/platf
 import {
   deleteMember,
   getConversations,
+  getMembers,
   getMessages,
   patchConversation,
   postConversations,
@@ -23,6 +24,7 @@ const routes: readonly Route<ChatDeps>[] = [
   { method: 'patch', path: '/conversations/:id', handler: patchConversation },
   // FR-5.6 (retract your own) and FR-7.2 (moderation retracts a violating one) — one route, two kinds of caller.
   { method: 'patch', path: '/conversations/:id/messages/:messageId', handler: patchMessage },
+  { method: 'get', path: '/conversations/:id/members', handler: getMembers },
   { method: 'post', path: '/conversations/:id/members', handler: postMembers },
   { method: 'delete', path: '/conversations/:id/members/:userId', handler: deleteMember },
   { method: 'post', path: '/conversations/:id/owner', handler: postOwner },

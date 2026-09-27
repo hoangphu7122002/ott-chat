@@ -15,6 +15,7 @@ describe('chatApp', () => {
         'get /conversations/:id/messages',
         'post /conversations/:id/messages',
         'patch /conversations/:id',
+        'get /conversations/:id/members',
         'post /conversations/:id/members',
         'delete /conversations/:id/members/:userId',
         'post /conversations/:id/owner',

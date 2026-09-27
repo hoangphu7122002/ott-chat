@@ -145,7 +145,15 @@ export class FakeMembershipRepository implements MembershipRepository {
     const key = this.key(conversationId, userId);
     const existing = this.memberships.get(key);
     if (existing === undefined) {
-      this.memberships.set(key, { conversationId, userId, role, joinedAtSeq, deletedAt: null });
+      this.memberships.set(key, {
+        conversationId,
+        userId,
+        role,
+        joinedAtSeq,
+        lastReadSeq: 0,
+        lastDeliveredSeq: 0,
+        deletedAt: null,
+      });
     } else if (existing.deletedAt !== null) {
       this.memberships.set(key, { ...existing, role, joinedAtSeq, deletedAt: null });
     }

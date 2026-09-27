@@ -1,4 +1,5 @@
 import { apiCall, httpClient } from '@web/api';
+import type { MemberPageDto } from '@chat/contract/api/member';
 import type { ConversationDto } from '@chat/contract/api/conversation';
 import type { MessageDto, MessagePageDto } from '@chat/contract/api/message';
 import type {
@@ -60,5 +61,13 @@ export function createRealChatService(): ChatService {
           params: { key },
         }),
       ),
+
+    // --- release #7: read state (FR-3.7, FR-9.2) ---
+
+    markRead: (conversationId, seq) =>
+      apiCall(() => httpClient.put<void>(`/conversations/${conversationId}/read`, { seq })),
+
+    listMembers: (conversationId) =>
+      apiCall(() => httpClient.get<MemberPageDto>(`/conversations/${conversationId}/members`)),
   };
 }

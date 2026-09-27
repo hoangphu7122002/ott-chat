@@ -1,0 +1,69 @@
+import type { MemberDto } from '@chat/contract/api/member';
+import type { ChatMessage } from './types';
+
+/**
+ * What "read" means, in one place (release #7, T4).
+ *
+ * The honest difficulty in read receipts is not the request — it is deciding
+ * what counts as having read something, and then not letting that decision
+ * drift into three different answers in three components. So it is decided
+ * here, in pure functions a test can pin down, and the hook and the indicator
+ * both call these rather than each having an opinion.
+ *
+ * **The decision: a message counts as read once it has been on screen at all.**
+ * Not "dwelt on for N milliseconds" — a dwell rule needs a timer per message,
+ * and the cost of being slightly generous is that someone sees a read receipt
+ * for a message the reader scrolled past quickly. The cost of being stingy is
+ * a receipt that never arrives, which reads as a bug. FR-3.7 asks for read
+ * state, not for proof of attention.
+ */
+
+/**
+ * The mark to send for a set of messages currently on screen: the highest
+ * `seq` among them, or `null` when there is nothing to report.
+ *
+ * `sending` messages have no `seq` yet and are the caller's own anyway, so
+ * they cannot move a read mark. Returning the **highest** is what keeps this
+ * to one request per scroll pause instead of one per message — the server
+ * only moves the mark forward, so the ones below are implied.
+ */
+export function highestVisibleSeq(visible: readonly ChatMessage[]): number | null {
+  let highest: number | null = null;
+  for (const message of visible) {
+    if (message.status !== 'sent') continue;
+    if (highest === null || message.seq > highest) highest = message.seq;
+  }
+  return highest;
+}
+
+/**
+ * Whether a mark is worth sending: only when it moves the caller's own mark
+ * forward. Anything else is a write that changes nothing, on the one endpoint
+ * this release worried about generating real write load.
+ */
+export function shouldSendRead(candidate: number | null, alreadySent: number): candidate is number {
+  return candidate !== null && candidate > alreadySent;
+}
+
+/**
+ * How many *other* members have read up to `seq` — the number behind
+ * "seen by N" (FR-3.7).
+ *
+ * A count, never a list: the FR asks how many, and who-read-what is more than
+ * a client needs to know about the other people in a conversation.
+ *
+ * The caller is excluded because "seen by 1" meaning yourself is not
+ * information. A member whose mark is at or past `seq` has read it — the mark
+ * is a high-water mark, so `>=` is the whole test.
+ */
+export function seenByCount(members: readonly MemberDto[], seq: number, callerId: string): number {
+  return members.filter((member) => member.userId !== callerId && member.lastReadSeq >= seq).length;
+}
+
+/**
+ * The caller's own mark as the server currently has it — what a client reads
+ * back after a reconnect rather than assuming the gap was empty (FR-3.6).
+ */
+export function ownReadSeq(members: readonly MemberDto[], callerId: string): number {
+  return members.find((member) => member.userId === callerId)?.lastReadSeq ?? 0;
+}

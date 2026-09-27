@@ -47,6 +47,8 @@ describe('putReadPosition', () => {
         userId: 'user-1',
         role: { value: 'member' },
         joinedAtSeq: 0,
+        lastReadSeq: 0,
+        lastDeliveredSeq: 0,
         deletedAt: null,
       },
     ]);
@@ -67,6 +69,8 @@ describe('putReadPosition', () => {
         userId: 'user-1',
         role: { value: 'member' },
         joinedAtSeq: 0,
+        lastReadSeq: 0,
+        lastDeliveredSeq: 0,
         deletedAt: null,
       },
     ]);
@@ -88,6 +92,8 @@ describe('putReadPosition', () => {
         userId: 'user-1',
         role: { value: 'member' },
         joinedAtSeq: 0,
+        lastReadSeq: 0,
+        lastDeliveredSeq: 0,
         deletedAt: null,
       },
     ]);
@@ -108,6 +114,8 @@ describe('putReadPosition', () => {
         userId: 'user-1',
         role: { value: 'member' },
         joinedAtSeq: 0,
+        lastReadSeq: 0,
+        lastDeliveredSeq: 0,
         deletedAt: null,
       },
       {
@@ -115,6 +123,8 @@ describe('putReadPosition', () => {
         userId: 'user-2',
         role: { value: 'member' },
         joinedAtSeq: 0,
+        lastReadSeq: 0,
+        lastDeliveredSeq: 0,
         deletedAt: null,
       },
     ]);

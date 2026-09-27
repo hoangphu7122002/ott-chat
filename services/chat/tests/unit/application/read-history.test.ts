@@ -34,6 +34,8 @@ describe('readHistory', () => {
         userId: 'late-joiner',
         role: { value: 'member' },
         joinedAtSeq: 3,
+        lastReadSeq: 0,
+        lastDeliveredSeq: 0,
         deletedAt: null,
       },
     ]);
@@ -54,6 +56,8 @@ describe('readHistory', () => {
         userId: 'removed',
         role: { value: 'member' },
         joinedAtSeq: 1,
+        lastReadSeq: 0,
+        lastDeliveredSeq: 0,
         deletedAt: NOW,
       },
     ]);
@@ -86,6 +90,8 @@ describe('readHistory', () => {
         userId: 'member-1',
         role: { value: 'member' },
         joinedAtSeq: 1,
+        lastReadSeq: 0,
+        lastDeliveredSeq: 0,
         deletedAt: null,
       },
     ]);
@@ -107,6 +113,8 @@ describe('readHistory', () => {
         userId: 'user-a',
         role: { value: 'member' },
         joinedAtSeq: 1,
+        lastReadSeq: 0,
+        lastDeliveredSeq: 0,
         deletedAt: null,
       },
       {
@@ -114,6 +122,8 @@ describe('readHistory', () => {
         userId: 'user-b',
         role: { value: 'member' },
         joinedAtSeq: 1,
+        lastReadSeq: 0,
+        lastDeliveredSeq: 0,
         deletedAt: null,
       },
     ]);
@@ -141,6 +151,8 @@ describe('readHistory', () => {
         userId: 'member-1',
         role: { value: 'member' },
         joinedAtSeq: 1,
+        lastReadSeq: 0,
+        lastDeliveredSeq: 0,
         deletedAt: null,
       },
     ]);
@@ -172,6 +184,8 @@ describe('readHistory', () => {
         userId: 'member-1',
         role: { value: 'member' },
         joinedAtSeq: 1,
+        lastReadSeq: 0,
+        lastDeliveredSeq: 0,
         deletedAt: null,
       },
     ]);

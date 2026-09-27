@@ -20,6 +20,7 @@ export const toMemberDto = (membership: Membership): MemberDto => ({
   userId: membership.userId,
   role: membership.role.value,
   joinedAtSeq: membership.joinedAtSeq,
+  lastReadSeq: membership.lastReadSeq,
 });
 
 /**

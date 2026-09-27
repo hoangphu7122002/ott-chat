@@ -1,8 +1,10 @@
+import { useEffect } from 'react';
 import { getRouteApi } from '@tanstack/react-router';
 import { Composer } from '@web/modules/chat/components/Composer';
 import { MessageBubble } from '@web/modules/chat/components/MessageBubble';
 import { useChatSocket } from '@web/modules/chat/hooks/useChatSocket';
 import { useMessages } from '@web/modules/chat/hooks/useMessages';
+import { useReadReceipts } from '@web/modules/chat/hooks/useReadReceipts';
 import { useSendMessage } from '@web/modules/chat/hooks/useSendMessage';
 import { useAuthContext } from '@web/modules/auth';
 
@@ -21,6 +23,17 @@ export function ConversationPage() {
   const { send, retry, failedClientMsgId } = useSendMessage(conversationId);
 
   const myUserId = auth.status === 'signedIn' ? auth.user.id : null;
+
+  // Read receipts (FR-3.7, FR-9.2). The pane scrolls as one, so "what is on
+  // screen" is reported for the whole loaded page rather than per row: the
+  // hook keeps only the highest `seq` anyway, and an IntersectionObserver per
+  // bubble would be fifty observers to compute one number. It is debounced and
+  // only ever moves forward, so re-reporting on every render costs nothing —
+  // see `useReadReceipts`, where all three guards live.
+  const { reportVisible } = useReadReceipts(conversationId, myUserId ?? '');
+  useEffect(() => {
+    reportVisible(messages);
+  }, [reportVisible, messages]);
 
   return (
     <div className="flex h-[70vh] flex-col rounded-md border border-slate-200 bg-white">
