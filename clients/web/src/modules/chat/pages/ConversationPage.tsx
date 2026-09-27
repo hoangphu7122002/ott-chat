@@ -29,7 +29,7 @@ export function ConversationPage() {
   // demand. See `usePresence` for why push was ruled out.
   usePresenceHeartbeat(myUserId !== null);
   const { messages, hasMore, loadMore } = useMessages(conversationId);
-  const { send, retry, failedClientMsgId } = useSendMessage(conversationId);
+  const { send, retry, failedClientMsgId, failure } = useSendMessage(conversationId);
   // FR-3.5, D-11. The 3-second interval is inside the hook, and the server
   // holds the same limit — a rate limit only the client applies is not one.
   const { onKeystroke, typists } = useTyping(conversationId);
@@ -69,7 +69,8 @@ export function ConversationPage() {
               message={message}
               isMine={isMine}
               failed={failed}
-              {...(failed && { onRetry: retry })}
+              {...(failed && failure !== null && { failedReason: failure.reason })}
+              {...(failed && failure?.retryable === true && { onRetry: retry })}
             />
           );
         })}

@@ -8,6 +8,9 @@ export interface MessageBubbleProps {
   readonly isMine: boolean;
   /** Set only for a `sending` message this hook already knows failed — lets the composer offer a retry with the same clientMsgId (FR-3.8). */
   readonly failed?: boolean;
+  /** Why the send failed — the server's own words when it refused the message (FR-7.2). */
+  readonly failedReason?: string;
+  /** Absent when retrying cannot help, e.g. the server refused the content. */
   readonly onRetry?: () => void;
 }
 
@@ -18,7 +21,13 @@ export interface MessageBubbleProps {
  * release owns outright: `MessageAttachment` (#6) above the text,
  * `MessageFooter` (#7) below it. Neither release opens this file.
  */
-export function MessageBubble({ message, isMine, failed = false, onRetry }: MessageBubbleProps) {
+export function MessageBubble({
+  message,
+  isMine,
+  failed = false,
+  failedReason,
+  onRetry,
+}: MessageBubbleProps) {
   return (
     <div className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}>
       <div
@@ -44,7 +53,11 @@ export function MessageBubble({ message, isMine, failed = false, onRetry }: Mess
           <p>{message.body}</p>
         )}
         <p className={`mt-1 text-xs ${isMine ? 'text-slate-300' : 'text-slate-500'}`}>
-          {message.status === 'sending' ? (failed ? 'Failed to send' : 'Sending…') : `#${message.seq}`}
+          {message.status === 'sending'
+            ? failed
+              ? (failedReason ?? 'Failed to send')
+              : 'Sending…'
+            : `#${message.seq}`}
         </p>
         {failed && onRetry && (
           <button type="button" onClick={onRetry} className="mt-1 text-xs font-medium underline">

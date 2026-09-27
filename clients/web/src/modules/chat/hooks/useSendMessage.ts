@@ -3,11 +3,14 @@ import { useAuthContext } from '@web/modules/auth';
 import { useMessagesStore } from '@web/stores/messagesStore';
 import type { SendMessageRequest } from '@chat/contract/api/message';
 import type { SendingMessage, SentMessage } from '@web/modules/chat/model/types';
+import { describeSendFailure } from '@web/modules/chat/model/send-failure';
+import type { SendFailure } from '@web/modules/chat/model/send-failure';
 import { useChatService } from './useChatService';
 
 interface FailedSend {
   readonly request: SendMessageRequest;
   readonly senderId: string;
+  readonly failure: SendFailure;
 }
 
 /**
@@ -44,7 +47,7 @@ export function useSendMessage(conversationId: string) {
         return;
       }
 
-      setFailed({ request, senderId });
+      setFailed({ request, senderId, failure: describeSendFailure(result.error) });
     },
     [chatService, conversationId, mergeMessages],
   );
@@ -58,9 +61,14 @@ export function useSendMessage(conversationId: string) {
   );
 
   const retry = useCallback(() => {
-    if (!failed) return;
+    if (!failed?.failure.retryable) return;
     void attempt(failed.request, failed.senderId);
   }, [attempt, failed]);
 
-  return { send, retry, failedClientMsgId: failed?.request.clientMsgId ?? null };
+  return {
+    send,
+    retry,
+    failedClientMsgId: failed?.request.clientMsgId ?? null,
+    failure: failed?.failure ?? null,
+  };
 }
