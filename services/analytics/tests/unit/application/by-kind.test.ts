@@ -6,7 +6,7 @@ import { appError, ErrorCode } from '@ott/kernel';
 const range = { from: '2026-09-25', to: '2026-09-27' };
 
 describe('byKind', () => {
-  it('passes the reader\'s totals through unchanged — a distribution, not a day series, so no gap-fill', async () => {
+  it("passes the reader's totals through unchanged — a distribution, not a day series, so no gap-fill", async () => {
     const statistics = new FakeStatisticsReader();
     statistics.byKindRows = [
       { kind: 'text', count: 2 },
