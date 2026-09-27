@@ -816,3 +816,67 @@ correct about the goal and still pin the bug.
 2. **No `''` as a sentinel in an event.** A field that is sometimes meaningful
    and sometimes empty is a second event type wearing the first one's name.
 
+
+---
+
+### F-18 — two ways to be wrong about infrastructure, and neither fails
+
+Release #7 cut typing (FR-3.5) and gave two reasons in its report. Both were
+wrong, and the feature landed a day later with **one environment variable** and
+no IAM change at all.
+
+#### Reading one grant and concluding about another
+
+The report said *"`execute-api:ManageConnections` belongs to the realtime role,
+not chat-ws"*. chat-ws has had it since release #4 — granted **inside**
+`terraform/modules/websocket-api`, next to the function it belongs to. What was
+read instead was realtime's separate grant in `live/dev/websocket.tf`, and the
+conclusion drawn was about a role that file does not describe.
+
+The same report said chat-ws had no Postgres client. It is handed
+`DATABASE_URL` through `local.supabase_environment`, like every other function.
+
+*Ours, and specifically a habit rather than a slip:* the evidence for "this
+role cannot do X" is the role's own policy documents, and a `live/` file that
+mentions the resource is not one of them. A module grants what its own resource
+needs; the root grants what *other* things need from it. Reading only the root
+gives a systematically incomplete answer, and it gives it confidently.
+
+**The cost was a feature cut from a release, with the reasoning written into
+the plan, the report and the `v7.0.0` tag annotation.** Nothing failed. The
+release shipped and was tagged with a section explaining, in detail, why
+something that worked could not be built.
+
+#### A Terraform change that applies cleanly and does nothing
+
+Then, having fixed the reading, the fix itself did not take:
+
+```
+terraform apply   → Apply complete! 0 added, 1 changed, 0 destroyed
+                    $LATEST gets WS_ENDPOINT, a new version is published
+alias `live`      → still the previous version, which has no WS_ENDPOINT
+the function      → keeps running the old configuration
+```
+
+A Lambda **version snapshots the configuration, not only the code**, and
+`terraform` does not move the `live` alias — `deploy-service.sh` owns that, by
+the same separation that stops the two fighting over who owns the code.
+
+The trap is the verification: `aws lambda get-function-configuration` reads
+`$LATEST` and reports the new value. The variable is *there*, and the running
+function still cannot see it. The invocations that proved it were 1.3 ms —
+short enough to have returned before touching DynamoDB — and the CloudWatch
+logs were clean, because nothing had gone wrong.
+
+*Ours:* the deploying skill described the alias move as a property of
+`deploy-service.sh` without saying what follows for anything *else* that
+changes a function. Now recorded there, with the command that asks the alias
+rather than `$LATEST`.
+
+#### What connects them
+
+Both are the shape F-15 and F-16 already named: **a check that passes while
+answering a different question than the one asked.** `terraform plan` showed
+the variable being added and was right. `get-function-configuration` showed it
+present and was right. Neither was asked "does the running function see it",
+and neither volunteered that it had not been.

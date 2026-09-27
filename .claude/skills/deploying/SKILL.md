@@ -28,6 +28,37 @@ make deploy-web
 make api-dev
 ```
 
+### A Terraform change to a function does nothing until the next code deploy
+
+Found the hard way in release #7, T6. A Lambda **version is an immutable
+snapshot of the configuration too**, not just the code — environment variables
+included. `terraform apply` updates `$LATEST` and publishes a new version, but
+it does not move the `live` alias, because `deploy-service.sh` owns that.
+
+So:
+
+```
+terraform apply          → $LATEST gets WS_ENDPOINT, publishes v8
+alias live               → still v7, which has no WS_ENDPOINT
+the function keeps running the old configuration, silently
+```
+
+`aws lambda get-function-configuration --function-name F` reads `$LATEST` and
+shows the new value, which is the trap: the variable is *there*, and the
+running function still cannot see it. Ask the alias instead:
+
+```bash
+V=$(aws lambda get-alias --function-name F --name live --query FunctionVersion --output text)
+aws lambda get-function-configuration --function-name F --qualifier "$V" \
+  --query 'Environment.Variables'
+```
+
+**After any Terraform change to a function's environment, redeploy the
+service.** `make deploy-service SERVICE=…` publishes a fresh version from
+`$LATEST`'s configuration and moves the alias onto it. The separation that
+makes Terraform and the deploy script stop fighting over the code is the same
+separation that lets configuration and code drift apart.
+
 ### Order matters
 
 Schema first. A function deployed against a database that has not caught up
