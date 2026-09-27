@@ -1,8 +1,9 @@
 import axios from 'axios';
-import type { AxiosInstance } from 'axios';
+import type { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from 'axios';
 import { getConfig } from '@web/configs';
 import { LocalStorageTokenStorage } from '@web/modules/auth/services/tokenStorage';
 import type { TokenStorage } from '@web/modules/auth/services/tokenStorage';
+import { refreshAccessToken } from '@web/modules/auth/services/refreshAccessToken';
 import { toApiError } from './errors';
 import type { ApiError } from './errors';
 
@@ -20,7 +21,16 @@ import type { ApiError } from './errors';
  * production because CloudFront makes it so, and same-origin in development
  * because Vite proxies it — D-96, and the reason no CORS configuration exists.
  */
-export function createHttpClient(tokenStorage: TokenStorage = new LocalStorageTokenStorage()): AxiosInstance {
+/** Returns a fresh access token, or `null` when the session cannot be refreshed. */
+export type RefreshAccessToken = () => Promise<string | null>;
+
+/** Marks a request already retried after a refresh, so a second 401 is final rather than a loop. */
+type RetriableConfig = InternalAxiosRequestConfig & { _retriedAfterRefresh?: boolean };
+
+export function createHttpClient(
+  tokenStorage: TokenStorage = new LocalStorageTokenStorage(),
+  refresh: RefreshAccessToken = refreshAccessToken,
+): AxiosInstance {
   const client = axios.create({
     baseURL: getConfig().apiBaseUrl,
     headers: { 'Content-Type': 'application/json' },
@@ -32,11 +42,45 @@ export function createHttpClient(tokenStorage: TokenStorage = new LocalStorageTo
     return request;
   });
 
+  // FR-1.8 / UC-01 3a: a 401 means the access token is expired (or otherwise
+  // no longer accepted). Refresh it once, store it, and replay the request
+  // with it — so the user never sees a failure for what is routine token
+  // rotation. Concurrent 401s share one refresh rather than racing several.
+  let refreshing: Promise<string | null> | null = null;
+  const refreshOnce = (): Promise<string | null> => {
+    refreshing ??= refresh()
+      .then(async (token) => {
+        if (token !== null) await tokenStorage.set(token);
+        return token;
+      })
+      .catch(() => null)
+      .finally(() => {
+        refreshing = null;
+      });
+    return refreshing;
+  };
+
   // Rejects with an ApiError, never an AxiosError: nothing downstream should
   // have to know which HTTP library this is.
   client.interceptors.response.use(
     (response) => response,
-    (cause: unknown) => Promise.reject(toApiError(cause)),
+    async (cause: unknown) => {
+      const axiosError = cause as Partial<AxiosError>;
+      const config = axiosError.config as RetriableConfig | undefined;
+      if (
+        axiosError.response?.status === 401 &&
+        config !== undefined &&
+        config._retriedAfterRefresh !== true
+      ) {
+        const token = await refreshOnce();
+        if (token !== null) {
+          config._retriedAfterRefresh = true;
+          config.headers.Authorization = `Bearer ${token}`;
+          return client.request(config);
+        }
+      }
+      return Promise.reject(toApiError(cause));
+    },
   );
 
   return client;
