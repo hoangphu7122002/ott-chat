@@ -25,15 +25,21 @@ function makeDeps(): ChatDeps {
 
 async function seedGroupOwnedByAlice(deps: ChatDeps): Promise<void> {
   const conversation = await deps.conversations.createGroup(
-    'conv-1',
+    '0192f1a4-7b3c-7d2e-8f00-00000000c001',
     { value: 'Study Group' },
     'user-1',
     clock.now(),
   );
   if (!conversation.ok) throw new Error('setup failed');
-  await deps.memberships.add('conv-1', 'user-1', { value: 'owner' }, 1, clock.now());
+  await deps.memberships.add(
+    '0192f1a4-7b3c-7d2e-8f00-00000000c001',
+    'user-1',
+    { value: 'owner' },
+    1,
+    clock.now(),
+  );
   if (deps.conversations instanceof FakeConversationRepository) {
-    deps.conversations.seedMember('conv-1', 'user-1');
+    deps.conversations.seedMember('0192f1a4-7b3c-7d2e-8f00-00000000c001', 'user-1');
   }
 }
 
@@ -78,7 +84,7 @@ describe('createHandler', () => {
 
     const result = await handler(
       event({
-        rawPath: '/api/v1/conversations/conv-1/messages',
+        rawPath: '/api/v1/conversations/0192f1a4-7b3c-7d2e-8f00-00000000c001/messages',
         requestContext: { http: { method: 'GET' } },
       }),
     );
@@ -92,7 +98,7 @@ describe('createHandler', () => {
 
     const result = await handler(
       event({
-        rawPath: '/api/v1/conversations/conv-1',
+        rawPath: '/api/v1/conversations/0192f1a4-7b3c-7d2e-8f00-00000000c001',
         requestContext: { http: { method: 'PATCH' } },
         body: JSON.stringify({ name: 'Renamed' }),
       }),

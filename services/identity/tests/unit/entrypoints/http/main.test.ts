@@ -73,11 +73,13 @@ describe('createHandler', () => {
 
   it('extracts a path parameter and dispatches DELETE /api/v1/contacts/:id', async () => {
     const deps = makeDeps();
-    await deps.contacts.add('user-1', 'user-2', new Date());
+    // A path id must be a UUID — anything else is a 400 before the handler runs.
+    const contactId = '0192f1a4-7b3c-7d2e-8f00-00000000a002';
+    await deps.contacts.add('user-1', contactId, new Date());
     const handler = createHandler(deps);
 
     const result = await handler(
-      event({ rawPath: '/api/v1/contacts/user-2', requestContext: { http: { method: 'DELETE' } } }),
+      event({ rawPath: `/api/v1/contacts/${contactId}`, requestContext: { http: { method: 'DELETE' } } }),
     );
     expect(result.statusCode).toBe(204);
 

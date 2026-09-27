@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   assertRoutesAreUnambiguous,
   matchRoute,
+  requireUuidParams,
   stripBasePath,
   type HttpApp,
   type HttpResponse,
@@ -102,5 +103,25 @@ describe('stripBasePath', () => {
 
   it('does not strip a prefix that only looks like the base path', () => {
     expect(stripBasePath(app, '/api/v1x/me')).toBeUndefined();
+  });
+});
+
+describe('requireUuidParams', () => {
+  const ok = async (): Promise<HttpResponse> => ({ status: 200 });
+  const [guarded] = requireUuidParams<unknown>([{ method: 'get', path: '/conversations/:id', handler: ok }]);
+  const call = (id: string) =>
+    guarded!.handler(undefined, { headers: {}, params: { id }, query: {}, body: undefined });
+
+  it('passes a UUID through to the handler', async () => {
+    expect((await call('0192f1a4-7b3c-7d2e-8f00-123456789abc')).status).toBe(200);
+  });
+
+  it('answers 400 for a segment that cannot be an id, before the handler runs', async () => {
+    const response = await call('not-a-uuid');
+    expect(response.status).toBe(400);
+  });
+
+  it('keeps method and path, so the table is still checked for ambiguity', () => {
+    expect(guarded).toMatchObject({ method: 'get', path: '/conversations/:id' });
   });
 });

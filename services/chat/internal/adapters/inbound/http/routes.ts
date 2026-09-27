@@ -3,7 +3,7 @@ import { getPresence } from './handlers/presence.js';
 import { deleteReaction, putReaction } from './handlers/reactions.js';
 import { patchMessage } from './handlers/retraction.js';
 import { putReadPosition } from './handlers/read-state.js';
-import { assertRoutesAreUnambiguous, type HttpApp, type Route } from '@ott/platform/http';
+import { assertRoutesAreUnambiguous, requireUuidParams, type HttpApp, type Route } from '@ott/platform/http';
 import {
   deleteMember,
   getConversations,
@@ -17,7 +17,7 @@ import {
 } from './handlers.js';
 import type { ChatDeps } from './types.js';
 
-const routes: readonly Route<ChatDeps>[] = [
+const routes: readonly Route<ChatDeps>[] = requireUuidParams([
   { method: 'post', path: '/conversations', handler: postConversations },
   { method: 'get', path: '/conversations', handler: getConversations },
   { method: 'get', path: '/conversations/:id/messages', handler: getMessages },
@@ -58,7 +58,7 @@ const routes: readonly Route<ChatDeps>[] = [
   { method: 'put', path: '/conversations/:id/messages/:messageId/reactions', handler: putReaction },
   { method: 'delete', path: '/conversations/:id/messages/:messageId/reactions', handler: deleteReaction },
   { method: 'put', path: '/conversations/:id/read', handler: putReadPosition },
-];
+]);
 
 // Checked once, at load: `/conversations/:id/members/:userId` and
 // `/conversations/:id/owner` coexist because static segments beat dynamic ones —
