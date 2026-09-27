@@ -618,3 +618,86 @@ Two things this wave tests that earlier waves could not:
 
 **F-5 is fixed.** All four completed Tasks pushed their branch and opened a PR without help, which
 T0 could not do. The permission change was the whole difference.
+
+---
+
+### F-17 — the board is write-only from the agent's side, and the file scope is prose
+
+Release #7 ran seven Tasks. Nothing below is about an agent being careless;
+each is a mechanism that produces the same outcome every time it is met.
+
+#### The board cannot learn that a pull request merged
+
+`docs/claude_workflow_agent.md` sets the lifecycle as `Backlog` (the one
+trigger) → `In progress` → `In review` → `Done`, and `skills/develop/SKILL.md`
+ends a Task by moving the card to **In review** "for a human". Nothing in
+Servant watches GitHub. So **nothing can ever move a card to `Done`** — the
+column exists in `board.py`'s `COLUMNS` and no code and no skill writes it.
+
+The visible effect, measured mid-release: 31 cards sat in `In review`, of which
+**28 had merged PRs** — some for four releases. `#33` (release #5) had been
+merged for days. A separate failure mode produces the mirror image: a Task that
+dies before its `open-pr` step leaves its card in `In progress` forever —
+`#39` read `In progress` while `servant ps` read `failed`.
+
+**The board is an input, not a status.** It is accurate only between the moment
+a Task starts and the moment a human touches GitHub, and drifts permanently
+after that. Anyone reading it to answer "what is done" gets a wrong answer that
+looks authoritative.
+
+*Ours or Servant's:* Servant's, and cheap to fix — the write-back that exists
+for `In review` simply has no counterpart. Until it does, `gh pr list --state
+merged` and `servant ps` are the only true answers, and the board needs a
+manual sweep at the end of every release. 28 cards were swept by hand this time.
+
+#### A file scope is a paragraph, and nothing reads it
+
+Every release #7 ticket carried an explicit file scope and the sentence *"if
+you believe you need to change one of these, stop and comment"*. Two Tasks
+edited files outside their scope anyway:
+
+| Task | what it opened | load-bearing? |
+|---|---|---|
+| #35 | `application/ports.ts` — frozen, and assigned exclusively to #39 | yes — it genuinely needed `findById` |
+| #39 | six files owned by #37, plus `http/types.ts` | no — it could have used what #37 exported |
+
+Neither was stopped by anything, because **nothing reads a file scope**. It is
+not a gate, not a lint rule, not a pre-commit hook; it is a paragraph in a
+ticket. The only place the boundary is enforced is the merge, which a Task
+never reaches — #39 died at `error_max_turns` having already conflicted with
+#37 in six files nobody would discover until someone tried to land it.
+
+*Ours:* the ticket asked for something it gave the agent no way to verify. A
+scope that mattered would be checked — `git diff --name-only` against a list,
+in the `open-pr` step, refusing to open a PR that escaped it. That check is
+four lines and would have caught both.
+
+#### Two PRs were closed by a script, and nothing noticed
+
+`#32` and `#34` were closed **unmerged** at `08:00:32` and `08:00:33` — the
+same second, neither with a comment. Both contained finished, reviewed work;
+both had to be re-landed as new PRs days later, one of them after resolving a
+signature collision that only appeared because of the delay.
+
+*Ours.* But worth recording as a mechanism: with the board unable to reflect
+merge state (above), a closed-unmerged PR is invisible from every surface the
+workflow offers. The ticket still read `In review`. Nothing anywhere said the
+work had stopped.
+
+#### What went right
+
+Three of the seven Tasks stopped and said so rather than guessing, which is the
+behaviour every finding from F-11 onward has been asking for:
+
+- **#35** did not wire reactions into the history read, because that needed
+  `handlers.ts` and `handlers.ts` was not in its scope. It said so on the
+  ticket. The gap was real and became #49 — a feature that worked over the
+  socket and vanished on reload, found because the Task refused to guess.
+- **#37** found that its own new tests ran under no gate (#24), said so in the
+  PR, and did **not** fix it out of scope.
+- **#50** rebased a stale branch and resolved two conflicts without inventing
+  anything, having been told which resolutions were "keep both" and which was
+  not.
+
+The pattern in all three: the ticket named the boundary *and* named what to do
+on reaching it. Where a ticket only named the boundary, the agent crossed it.

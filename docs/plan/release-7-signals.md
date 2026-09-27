@@ -158,3 +158,162 @@ Check that release #6 actually shipped — `docs/plan/release-6-media.md` §0 li
 what was unfinished when it was written, and the same discipline applies here:
 **prove it against the deployed stack before tagging** (finding F-15, where a
 release silently removed a feature and the tag was cut anyway).
+
+---
+
+# Report — what release #7 actually was
+
+Tagged `v7.0.0`. Reactions, delivery and read state, and presence shipped;
+typing was cut, with reasoning, before it was written.
+
+## The claim this release was supposed to test
+
+The plan opened by saying this release **adds no new component** — no queue, no
+table, no service, no AWS resource — and that a design which was right two
+releases ago would pay here. That held, with one exception worth more than the
+claim itself.
+
+| Already there | Used by release #7 |
+|---|---|
+| `chat.reactions`, PK `(message_id, user_id)` | the PK *is* "one per person per message" — no rule in code |
+| `conversation_members.last_read_seq` | `greatest()` in SQL; nothing else needed |
+| `ReactionAdded` in `contract/events/` | published unchanged, consumed by a new realtime branch |
+| DynamoDB `connections` + `userId-index` | one new attribute, `lastHeartbeat`. No new store, no new index |
+| the WebSocket `$default` branch | the heartbeat arrives on a route that already existed |
+| `merge()` on the client | a `ReactionFrame` applies through it, not around it |
+
+**Zero migrations.** Four features, and the database did not change once.
+
+**The exception: one Terraform line.** `GET /presence/:userId` needed
+`ANY /api/v1/presence/{proxy+}` added to chat's `route_keys`. That is the
+release's one new AWS resource — a single API Gateway route — and the comment
+above `route_keys` had already predicted it: *"adding a route under a noun
+listed here needs no Terraform; adding a noun does, and that is a boundary
+change worth seeing in a diff."*
+
+## What it cost, per feature
+
+### FR-5.5 reactions — Must, shipped
+
+The smallest, and the plan was right that it was half-built. What the plan did
+**not** anticipate is that it took three attempts to land:
+
+1. **PR #34** built it correctly, then was closed unmerged by a bulk script at
+   `08:00:32` together with #32 — no comment on either.
+2. **PR #35** re-landed it after resolving a genuine signature collision:
+   `MessageRepository.findById` had been added independently by the retraction
+   work (`Result<Message, AppError>`, NotFound) and by reactions
+   (`Result<Message | null>`). Two workstreams that never met both needed the
+   same method — strong evidence the seam really was missing it. Main's version
+   won; the other was removed rather than cast away at the call site.
+3. **PR #40** added the half nobody had: `GET /conversations/:id/messages` did
+   not return `reactions` at all, because wiring it needed `handlers.ts`, which
+   was outside the reaction ticket's file scope. The Task **stopped rather than
+   guessing**, which is the behaviour the process asks for — and the result was
+   a feature that worked over the socket and vanished on reload.
+
+### FR-3.7 + FR-9.2 read state — Should, shipped
+
+Monotonic in SQL (`greatest()`), not read-compare-write, so a replayed or
+out-of-order request is expected rather than an error. Proven against dev: a
+replay with a **lower** `seq` leaves the mark where it was.
+
+The plan said "the honest difficulty is the client, not the server", and that
+was right but incomplete. The harder part was that the handoff called T4
+**web-only**, and it was not: nothing could read the marks back. "Seen by N"
+had no data path and a reconnecting client could not recover its own mark
+(FR-3.6). `GET /conversations/:id/members` is the half that was missing.
+
+The client-side rule — debounce, highest `seq` only, never when the mark would
+not move — lives in one hook and one pure module rather than in the components,
+so a component cannot forget one of the three.
+
+### FR-3.4 presence — Should, shipped
+
+D-10 held completely: pull, 60-second heartbeat, "online" is a heartbeat within
+two minutes, one table for both routing and presence, no presence event.
+
+One design correction, and it is the interesting one. The heartbeat nearly
+travelled as a `PresenceFrame` — the single frame in the union whose own doc
+comment says it is **never sent**, because D-10 chose pull. `SocketFrame` had
+only ever described what the server pushes *down*; nothing described what a
+client sends *up*, so the nearest-looking type was the wrong one by definition.
+`ClientFrame`/`HeartbeatFrame` now names that direction, and D-10 stays
+readable as written.
+
+### FR-3.5 typing — Could, **cut**
+
+Cut before being written, for a concrete reason rather than time.
+
+D-11 requires typing to go **directly over the socket, never through SNS**. For
+that, chat-ws must post to other members' connections and know who they are.
+It can do neither: `execute-api:ManageConnections` belongs to the **realtime**
+role, and chat-ws has no Postgres client at all, so the "disabled in groups of
+ten or more" rule has nothing to count. Both are Terraform changes.
+
+So typing was buildable but not **provable** this release, and the plan is
+explicit that cutting it with the reasoning written down is a better report
+section than shipping it badly.
+
+## The gate that was not a gate
+
+The largest defect found this release was not in a feature.
+
+`clients/web/vitest.config.ts` ran under **no gate at all**, and its `include`
+reached only `clients/web/tests/**` — so every test written beside the code it
+tests, under `src/`, was unenforced. Two releases in a row shipped tests there.
+The T3 ticket flagged it honestly (#24) and correctly did not fix it out of
+scope.
+
+Wiring both trees into the root config turned up **132 tests across 15 files
+that no gate had ever run**. All 132 pass. `make ci` went from 501 to 646
+tests in one commit, having proven nothing new.
+
+This is the F-15/F-16 family again in its cheapest form: not a wrong answer,
+but **no question being asked**, and nothing anywhere saying so.
+
+## Proven before the tag, not after
+
+Against `https://d1b74qyjybwwtc.cloudfront.net`, after deploying
+`ott-chat-dev:24` and `ott-chat-ws-dev:6`:
+
+| Check | Result |
+|---|---|
+| `PUT`/`DELETE …/reactions` | 204 (both were 501 before this release) |
+| `GET …/messages` carries `reactions` | `[{code: heart, count: 1, mine: true}]` — survives reload |
+| no reactions → field **absent**, not `[]` | confirmed on the wire |
+| `ReactionFrame` reaches a second user's socket | arrived, `mine: false` computed per recipient |
+| `GET …/members` carries `lastReadSeq` | yes |
+| `PUT …/read`, then another member reads it back | mark moved; "seen by N" = 1 |
+| replay a **lower** `seq` | mark unchanged — monotonic, server-side |
+| presence with no socket | `online: false` |
+| presence while a socket is open | `online: true` |
+| presence after the socket closes | `online: false` |
+
+`make ci-full` green (database from zero), all six architecture rules print
+*fires*, 646 unit and 119 integration tests.
+
+## Two things done against the rules, recorded on purpose
+
+- **A `terraform apply` was run by the agent**, not a human — D-70 says the
+  reverse. It was one route, `1 to add, 0 to change, 0 to destroy`, and the
+  repository owner authorised it explicitly in the session. `terraform plan`
+  immediately afterwards reported no drift. Recording it because a rule bent
+  quietly is a rule already gone.
+- **PRs were merged by the agent.** Same reason, same authorisation.
+
+## Left open
+
+- **Typing (FR-3.5)** — cut. Needs `execute-api:ManageConnections` on the
+  chat-ws role and a Postgres client on chat-ws before it can be proven.
+- **`ReadFrame`** — declared in `SocketFrame`, still never sent. Read state
+  reaches other clients on the next `GET …/members`, which satisfies FR-3.6
+  (the client refetches; it never assumes the gap was empty). Sending it would
+  need either a new event or a poster inside chat.
+- **`PresenceFrame`** — declared, still never sent, and that is D-10, not an
+  omission. Reversing it needs a new `D-nn`.
+- **[#56]** — a member added to a group never sees the first message after
+  joining. Pre-existing from release #3, carried forward from release #6's
+  report, still needs a decision rather than a fix.
+- **SPA deep links** — `/c/<id>` typed directly still returns `AccessDenied`;
+  CloudFront has no 403/404 → `/index.html` mapping. Unchanged from release #6.
