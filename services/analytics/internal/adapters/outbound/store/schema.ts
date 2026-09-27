@@ -31,6 +31,20 @@ export const dailyUserActivity = analytics.table(
   (table) => [primaryKey({ columns: [table.day, table.userId], name: 'daily_user_activity_pkey' })],
 );
 
+/** FR-6.4 — one conversation's message total for a day (T2 #59). */
+export const dailyConversationActivity = analytics.table(
+  'daily_conversation_activity',
+  {
+    day: date({ mode: 'string' }).notNull(),
+    conversationId: uuid('conversation_id').notNull(), // chat.conversations.id; no FK (D-104)
+    messagesSent: bigint('messages_sent', { mode: 'number' }).notNull().default(0),
+    updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.day, table.conversationId], name: 'daily_conversation_activity_pkey' }),
+  ],
+);
+
 /** FR-6.5 — the reaction *code*, never the character (GLOSSARY.md "Reaction"). */
 export const dailyReactions = analytics.table(
   'daily_reactions',

@@ -1,8 +1,8 @@
 import { err, ok, type AppError, type Result } from '@ott/kernel';
 import type { ChatEvent } from '@chat/contract/events/chat-event.js';
 import { dayOf } from '@analytics/domain/day.js';
-import type { DailyCount } from '@analytics/domain/daily-series.js';
 import { contentCountColumnFor, type ContentCountColumn } from '@analytics/domain/message-kind.js';
+import type { DailyCount, StatisticsRange } from '@analytics/domain/daily-series.js';
 import type {
   AnalyticsWriter,
   ContentKindCount,
@@ -66,20 +66,31 @@ export class FakeAnalyticsWriter implements AnalyticsWriter {
 }
 
 /**
- * Hand-written in-memory fake for `StatisticsReader` (T1). Each figure's
- * canned rows are set directly on the instance before a test calls the use
- * case under it — no query logic lives here, that is
- * `statistics-repository.ts`'s job, proven separately against a real
- * database (`tests/integration/statistics-repository.test.ts`). Setting
- * `error` makes every method fail, to prove a reader error propagates as a
+ * Hand-written in-memory fake for the whole `StatisticsReader` (ports.ts).
+ * Each figure's canned rows are set on the instance before a test calls the
+ * use case above it — no query logic lives here, that is the repositories'
+ * job, proven separately against a real database. Setting `error` makes every
+ * method fail, which is how a test proves a reader error propagates as a
  * `Result` failure rather than being swallowed.
+ *
+ * **Every method is implemented, including the ones a given ticket does not
+ * exercise.** T1 and T2 each shipped a fake covering only their own figures —
+ * T1's threw from `topGroups`, T2's returned an empty series from the other
+ * five — and the two collided on merge. A fake for a six-method port that
+ * models three of them is a fake that has to be rewritten by whoever lands
+ * second, so this one models all six and nobody owns it.
  */
 export class FakeStatisticsReader implements StatisticsReader {
   messagesPerDayRows: readonly DailyCount[] = [];
   dailyActiveUsersRows: readonly DailyCount[] = [];
   byKindRows: readonly ContentKindCount[] = [];
   reactionCountsRows: readonly ReactionCount[] = [];
+  registrationsPerDayRows: readonly DailyCount[] = [];
+  groups: readonly TopGroup[] = [];
   error: AppError | undefined;
+
+  /** What `topGroups` was last asked for — the range and limit reach the reader unchanged (FR-6.4). */
+  lastTopGroupsCall: { range: StatisticsRange; limit: number } | undefined;
 
   async messagesPerDay(): Promise<Result<readonly DailyCount[], AppError>> {
     return this.error === undefined ? ok(this.messagesPerDayRows) : err(this.error);
@@ -97,13 +108,12 @@ export class FakeStatisticsReader implements StatisticsReader {
     return this.error === undefined ? ok(this.reactionCountsRows) : err(this.error);
   }
 
-  /** Not this ticket's method (#59) — this fake is never exercised through it. */
-  async topGroups(): Promise<Result<readonly TopGroup[], AppError>> {
-    throw new Error('FakeStatisticsReader.topGroups is ticket #59, not exercised by T1');
+  async registrationsPerDay(): Promise<Result<readonly DailyCount[], AppError>> {
+    return this.error === undefined ? ok(this.registrationsPerDayRows) : err(this.error);
   }
 
-  /** Not this ticket's method (#60) — this fake is never exercised through it. */
-  async registrationsPerDay(): Promise<Result<readonly DailyCount[], AppError>> {
-    throw new Error('FakeStatisticsReader.registrationsPerDay is ticket #60, not exercised by T1');
+  async topGroups(range: StatisticsRange, limit: number): Promise<Result<readonly TopGroup[], AppError>> {
+    this.lastTopGroupsCall = { range, limit };
+    return this.error === undefined ? ok(this.groups) : err(this.error);
   }
 }
