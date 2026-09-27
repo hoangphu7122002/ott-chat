@@ -14,7 +14,9 @@ import {
 import { identityApp } from '@identity/adapters/inbound/http/routes.js';
 import type { IdentityDeps } from '@identity/adapters/inbound/http/types.js';
 import { chatApp } from '@chat/adapters/inbound/http/routes.js';
+import { analyticsApp } from '@analytics/adapters/inbound/http/routes.js';
 import type { ChatDeps } from '@chat/adapters/inbound/http/types.js';
+import type { AnalyticsDeps } from '@analytics/adapters/inbound/http/types.js';
 
 /**
  * The whole system on the host, no AWS (ADR-004): every service's `HttpApp` is
@@ -220,6 +222,40 @@ async function loadChatDeps(): Promise<ChatDeps | undefined> {
   }
 }
 
+/**
+ * `analytics`'s read side (release #8). It reads its own rollup tables plus
+ * two it does not own (`chat.conversations`, `identity.profiles` — D-06
+ * allows a cross-schema read), so the one pool is all it needs.
+ *
+ * This was missing for a day: release #8 gave `analytics` an HTTP entrypoint
+ * and wired it into API Gateway and the deploy matrix, and nobody wired it
+ * here — so `/api/v1/analytics/*` answered 404 locally and every figure on
+ * the statistics page rendered "Could not load this figure." That is F-18's
+ * mechanism again: a new thing added, and a place that consumes it not
+ * updated, with no gate between them.
+ *
+ * Worth keeping in mind what this file is *for*: `docs/plan/compute-migration.md`
+ * calls it the container prototype, the thing that demonstrates this code runs
+ * outside Lambda. A service missing here is a service that claim has never
+ * been tested for.
+ */
+async function loadAnalyticsDeps(): Promise<AnalyticsDeps | undefined> {
+  try {
+    const [{ createStatisticsReader }, { db }] = await Promise.all([
+      import('@analytics/adapters/outbound/store/statistics.js'),
+      import('@ott/platform/postgres'),
+    ]);
+    return {
+      statistics: createStatisticsReader(db),
+      clock: systemClock,
+      verifyAccessToken,
+    };
+  } catch (cause) {
+    console.warn('[dev-server] could not load analytics — its routes are not mounted.', cause);
+    return undefined;
+  }
+}
+
 async function buildMounts(): Promise<readonly ServiceMount[]> {
   const mounts: ServiceMount[] = [];
 
@@ -228,6 +264,9 @@ async function buildMounts(): Promise<readonly ServiceMount[]> {
 
   const chatDeps = await loadChatDeps();
   if (chatDeps !== undefined) mounts.push(serviceMount(chatApp, chatDeps));
+
+  const analyticsDeps = await loadAnalyticsDeps();
+  if (analyticsDeps !== undefined) mounts.push(serviceMount(analyticsApp, analyticsDeps));
 
   return mounts;
 }
