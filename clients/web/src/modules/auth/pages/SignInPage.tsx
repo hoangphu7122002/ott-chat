@@ -1,6 +1,58 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 
+/**
+ * The first screen anyone sees (T12). It had been the one page the redesign
+ * missed — a flat grey page behind a white shadowed card — so it advertised a
+ * different product from the one behind it. It now uses the same T0 tokens as
+ * the shell: `--color-app-bg` under it, `--color-panel-bg` for the card,
+ * `--color-accent` on the one primary action, `--radius-panel` / `--radius-field`,
+ * and the base layer's Vietnamese line-height (never re-declared here).
+ *
+ * Shape follows Zalo and Messenger: a small mark, the product name, one line of
+ * orientation, then two fields and one button. There is nothing else to do on
+ * this screen, so there is nothing else on it.
+ *
+ * ### Three things here are load-bearing for the browser gate
+ * `tests/e2e/support/fixtures.ts` drives every other spec through this form:
+ * 1. the inputs are reachable as `getByLabel('Email')` / `getByLabel('Password')`,
+ *    which is why each `<label>` wraps its input and carries no other text —
+ *    anything else inside a label joins the accessible name;
+ * 2. the button's accessible name matches `/sign in/i` at rest and must *not*
+ *    while submitting, hence `Signing in…` (`shell-sign-in.spec.ts`);
+ * 3. the error is in a live region.
+ *
+ * A show/hide password toggle is deliberately absent: any honest name for it
+ * ("Show password") contains "Password", and `getByLabel` matches on a
+ * substring, so the toggle would make `getByLabel('Password')` ambiguous and
+ * hang the whole suite on its first line.
+ */
+
+/** 16px text on the inputs, not 14: below 16 iOS Safari zooms the page on focus. */
+const fieldClass =
+  'mt-1.5 block h-tap w-full rounded-field border border-hairline bg-panel-bg px-4 text-base ' +
+  'text-text-primary placeholder:text-text-muted';
+
+/** The mark. Inline SVG — the brief forbids an icon package. */
+function AppMark() {
+  return (
+    <span
+      aria-hidden="true"
+      className="flex h-14 w-14 items-center justify-center rounded-panel bg-accent shadow-panel"
+    >
+      <svg viewBox="0 0 24 24" fill="none" className="h-7 w-7 text-accent-contrast">
+        <path
+          d="M21 11.5a8.38 8.38 0 0 1-8.5 8.5 8.6 8.6 0 0 1-3.8-.9L3 21l1.9-5.4A8.6 8.6 0 0 1 4 11.5 8.38 8.38 0 0 1 12.5 3 8.38 8.38 0 0 1 21 11.5Z"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </span>
+  );
+}
+
 export interface SignInPageProps {
   error: string | null;
   onSignIn(email: string, password: string): Promise<void>;
@@ -18,48 +70,62 @@ export function SignInPage({ error, onSignIn }: SignInPageProps) {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-100">
-      <form onSubmit={handleSubmit} className="w-full max-w-sm space-y-4 rounded-xl bg-white p-8 shadow-md">
-        <h1 className="text-xl font-semibold text-slate-900">Sign in</h1>
+    <main className="flex min-h-full w-full flex-col items-center justify-center bg-app-bg px-5 py-10">
+      <div className="w-full max-w-sm">
+        <div className="mb-6 flex flex-col items-center gap-3 text-center">
+          <AppMark />
+          <div>
+            <h1 className="text-2xl font-semibold text-text-primary">ott chat</h1>
+            <p className="mt-1 text-sm text-text-secondary">Sign in to pick up your conversations.</p>
+          </div>
+        </div>
 
-        <label className="block text-sm font-medium text-slate-700">
-          Email
-          <input
-            type="email"
-            required
-            autoComplete="email"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-          />
-        </label>
-
-        <label className="block text-sm font-medium text-slate-700">
-          Password
-          <input
-            type="password"
-            required
-            autoComplete="current-password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-          />
-        </label>
-
-        {error && (
-          <p role="alert" className="text-sm text-red-600">
-            {error}
-          </p>
-        )}
-
-        <button
-          type="submit"
-          disabled={submitting}
-          className="w-full rounded-md bg-slate-900 px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
+        <form
+          onSubmit={handleSubmit}
+          className="space-y-4 rounded-panel border border-hairline bg-panel-bg p-5 shadow-panel sm:p-6"
         >
-          {submitting ? 'Signing in…' : 'Sign in'}
-        </button>
-      </form>
-    </div>
+          <label className="block text-sm font-medium text-text-secondary">
+            Email
+            <input
+              type="email"
+              required
+              autoComplete="email"
+              placeholder="you@example.com"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              className={fieldClass}
+            />
+          </label>
+
+          <label className="block text-sm font-medium text-text-secondary">
+            Password
+            <input
+              type="password"
+              required
+              autoComplete="current-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              className={fieldClass}
+            />
+          </label>
+
+          {/* Always mounted, so a screen reader announces an error that arrives
+              after the form is already on screen rather than missing the
+              insertion of the region itself. */}
+          <div role="alert" aria-live="assertive">
+            {error !== null && error !== '' && <p className="text-sm font-medium text-danger">{error}</p>}
+          </div>
+
+          <button
+            type="submit"
+            disabled={submitting}
+            aria-busy={submitting}
+            className="h-tap w-full rounded-field bg-accent px-4 text-base font-semibold text-accent-contrast transition-colors hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-accent"
+          >
+            {submitting ? 'Signing in…' : 'Sign in'}
+          </button>
+        </form>
+      </div>
+    </main>
   );
 }
