@@ -92,7 +92,7 @@ export interface ChatService {
   // --- release #7: presence (FR-3.4, D-10) ---
 
   /**
-   * `GET /api/v1/users/:userId/presence` — **pull, not push** (D-10): push
+   * `GET /api/v1/presence/:userId` — **pull, not push** (D-10): push
    * presence is N×M, and FR-3.4 only asks for accuracy within two minutes.
    * `online` is a verdict the server computes, never a raw timestamp the
    * client has to threshold itself.

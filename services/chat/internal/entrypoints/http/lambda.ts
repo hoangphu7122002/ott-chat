@@ -39,7 +39,7 @@ import { createHandler } from './main.js';
 /**
  * Release #7, T5 — presence by pull (D-10, FR-3.4). The same `ott-connections`
  * table `chat-ws`'s own copy of this adapter registers into
- * (`entrypoints/ws/lambda.ts`), read here for `GET /users/:userId/presence`.
+ * (`entrypoints/ws/lambda.ts`), read here for `GET /presence/:userId`.
  * Unconditional, not env-gated like `events` below: `CONNECTIONS_TABLE` has a
  * working default (`ott-connections`) the same way `entrypoints/ws/lambda.ts`
  * relies on, so there is no "environment without it" state to guard against.
