@@ -85,8 +85,13 @@ export async function postConversations(deps: ChatDeps, request: HttpRequest): P
 /** `GET /conversations` — every conversation the caller currently belongs to (FR-2.2, FR-4.1). */
 export async function getConversations(deps: ChatDeps, request: HttpRequest): Promise<HttpResponse> {
   return withCaller(deps, request, async (caller) => {
-    const result = await listConversations({ conversations: deps.conversations }, { userId: caller.userId });
-    return respondFrom(result, (conversations) => okResponse(conversations.map(toConversationDto)));
+    const result = await listConversations(
+      { conversations: deps.conversations, ...(deps.unread === undefined ? {} : { unread: deps.unread }) },
+      { userId: caller.userId },
+    );
+    return respondFrom(result, (listings) =>
+      okResponse(listings.map((listing) => toConversationDto(listing.conversation, listing.unreadCount))),
+    );
   });
 }
 

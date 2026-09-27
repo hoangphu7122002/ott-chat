@@ -8,13 +8,14 @@ import type { MessageDto, MessagePageDto, ReactionSummaryDto } from '@chat/contr
 
 export type { ConversationDto, MemberDto, MessageDto, MessagePageDto };
 
-export const toConversationDto = (conversation: Conversation): ConversationDto => ({
+export const toConversationDto = (conversation: Conversation, unreadCount = 0): ConversationDto => ({
   id: conversation.id,
   kind: conversation.kind.value,
   name: conversation.groupName?.value ?? null,
   avatarUrl: conversation.avatarUrl,
   ownerId: conversation.ownerId,
   createdAt: conversation.createdAt.toISOString(),
+  unreadCount,
 });
 
 export const toMemberDto = (

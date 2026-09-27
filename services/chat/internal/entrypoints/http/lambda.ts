@@ -16,6 +16,7 @@ import { createReactionRepository } from '@chat/adapters/outbound/store/reaction
 import { createReadStateRepository } from '@chat/adapters/outbound/store/read-state-repository.js';
 import { createUserDirectory } from '@chat/adapters/outbound/store/user-directory.js';
 import { createSyncReader } from '@chat/adapters/outbound/store/sync-reader.js';
+import { createUnreadCounter } from '@chat/adapters/outbound/store/unread-counter.js';
 import { createHandler } from './main.js';
 
 /**
@@ -143,6 +144,7 @@ export const handler = createHandler({
   // FR-1.3 — member names, read from identity.profiles (a cross-schema read, D-06).
   directory: createUserDirectory(db),
   sync: createSyncReader(db),
+  unread: createUnreadCounter(db),
   // T5, presence by pull (D-10): reads `lastHeartbeat` off the same
   // `connections` table chat-ws writes. Not a poster — nothing here sends.
   connections: createConnectionRepository(dynamo),

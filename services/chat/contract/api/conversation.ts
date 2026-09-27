@@ -9,6 +9,12 @@ export interface ConversationDto {
   /** `null` for a direct conversation — it has no owner. */
   readonly ownerId: string | null;
   readonly createdAt: string;
+  /**
+   * FR-8.1 — how many messages from others the *caller* has not read yet. Per
+   * reader, so it is only on the list the caller asked for, and exact the
+   * moment a message is stored (D-41). `0` wherever this is not a list read.
+   */
+  readonly unreadCount: number;
 }
 
 /**

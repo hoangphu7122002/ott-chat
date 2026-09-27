@@ -19,7 +19,19 @@ export function ConversationListItem({ conversation }: ConversationListItemProps
       activeProps={{ className: 'bg-slate-100' }}
     >
       <span className="text-sm font-medium text-slate-900">{labelFor(conversation)}</span>
-      <span className="text-xs text-slate-400">{conversation.kind}</span>
+      <span className="flex items-center gap-2">
+        {/* FR-8.1 — the caller's own unread count, computed by the server with the list. */}
+        {conversation.unreadCount > 0 && (
+          <span
+            aria-label={`${conversation.unreadCount} unread`}
+            data-testid="unread-badge"
+            className="min-w-5 rounded-full bg-red-600 px-1.5 py-0.5 text-center text-xs font-semibold text-white"
+          >
+            {conversation.unreadCount > 99 ? '99+' : conversation.unreadCount}
+          </span>
+        )}
+        <span className="text-xs text-slate-400">{conversation.kind}</span>
+      </span>
     </Link>
   );
 }

@@ -17,7 +17,15 @@ const SEED_OTHER_USER_ID = 'seed-alice';
 function seedConversations(): ConversationDto[] {
   const createdAt = new Date().toISOString();
   return [
-    { id: 'seed-direct-1', kind: 'direct', name: null, avatarUrl: null, ownerId: null, createdAt },
+    {
+      id: 'seed-direct-1',
+      kind: 'direct',
+      name: null,
+      avatarUrl: null,
+      ownerId: null,
+      createdAt,
+      unreadCount: 0,
+    },
     {
       id: 'seed-group-1',
       kind: 'group',
@@ -25,6 +33,7 @@ function seedConversations(): ConversationDto[] {
       avatarUrl: null,
       ownerId: SEED_OTHER_USER_ID,
       createdAt,
+      unreadCount: 1,
     },
   ];
 }

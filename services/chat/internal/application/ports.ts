@@ -322,6 +322,15 @@ export interface SyncReader {
   messagesSince(userId: string, since: number, limit: number): Promise<Result<Message[], AppError>>;
 }
 
+/**
+ * FR-8.1 — per conversation, how many messages from *other* members sit above
+ * `userId`'s read mark (and their `joinedAtSeq`), excluding deleted and
+ * retracted ones. Conversations with none may be absent from the map.
+ */
+export interface UnreadCounter {
+  unreadCounts(userId: string): Promise<Result<ReadonlyMap<string, number>, AppError>>;
+}
+
 export interface ReadStateRepository {
   markRead(conversationId: string, userId: string, seq: number): Promise<Result<void, AppError>>;
   markDelivered(conversationId: string, userId: string, seq: number): Promise<Result<void, AppError>>;

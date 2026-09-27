@@ -11,6 +11,7 @@ import type {
   ReactionRepository,
   ReadStateRepository,
   SyncReader,
+  UnreadCounter,
   UserDirectory,
 } from '@chat/application/ports.js';
 
@@ -51,6 +52,9 @@ export interface ChatDeps {
 
   /** FR-9.3 delta sync. Optional like the other later-release ports: absent answers 500 on `/sync` only. */
   readonly sync?: SyncReader;
+
+  /** FR-8.1 unread badge. Absent, every conversation lists with `unreadCount: 0`. */
+  readonly unread?: UnreadCounter;
 
   /**
    * Set only where another service is expected to call in (D-115). Absent in
