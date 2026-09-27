@@ -235,6 +235,7 @@ describe('send', () => {
     const h = buildHarness();
     h.socket.connect();
     await flush();
+    h.sockets[0]!.onopen?.();
 
     h.socket.send({ type: 'typing', conversationId: 'c1', userId: 'u1' });
 
@@ -247,6 +248,27 @@ describe('send', () => {
     const h = buildHarness();
 
     expect(() => h.socket.send({ type: 'typing', conversationId: 'c1', userId: 'u1' })).not.toThrow();
+  });
+
+  it('drops the frame while the socket is still CONNECTING — a browser WebSocket throws there (W-6)', async () => {
+    const h = buildHarness();
+    h.socket.connect();
+    await flush();
+
+    expect(() => h.socket.send({ type: 'typing', conversationId: 'c1', userId: 'u1' })).not.toThrow();
+    expect(h.sockets[0]!.sent).toEqual([]);
+  });
+
+  it('drops the frame once the socket has closed and before a reconnect opens', async () => {
+    const h = buildHarness();
+    h.socket.connect();
+    await flush();
+    h.sockets[0]!.onopen?.();
+    h.sockets[0]!.onclose?.();
+
+    h.socket.send({ type: 'typing', conversationId: 'c1', userId: 'u1' });
+
+    expect(h.sockets[0]!.sent).toEqual([]);
   });
 });
 
