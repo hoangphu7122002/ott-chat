@@ -189,12 +189,18 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
         <div className="px-pane-x pt-2">
           <div
             className={`flex items-center gap-2 rounded-panel px-3 py-2 text-xs ${
-              attachment.status === 'error' ? 'bg-surface-hover text-danger' : 'bg-surface-hover text-text-secondary'
+              attachment.status === 'error'
+                ? 'bg-surface-hover text-danger'
+                : 'bg-surface-hover text-text-secondary'
             }`}
           >
             {/* Paperclip, matching the attach button — this strip is that
                 button's output, not an unrelated notice. */}
-            <svg viewBox="0 0 24 24" aria-hidden="true" className="size-4 shrink-0 fill-none stroke-current stroke-2">
+            <svg
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              className="size-4 shrink-0 fill-none stroke-current stroke-2"
+            >
               <path d="M21 11.5 12.5 20a5 5 0 0 1-7-7l8-8a3.5 3.5 0 0 1 5 5l-8 8a2 2 0 0 1-3-3l7.5-7.5" />
             </svg>
 
@@ -210,7 +216,9 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
                     style={{ width: percent === null ? '10%' : `${percent}%` }}
                   />
                 </span>
-                <span className="shrink-0 tabular-nums">{percent === null ? 'starting…' : `${percent}%`}</span>
+                <span className="shrink-0 tabular-nums">
+                  {percent === null ? 'starting…' : `${percent}%`}
+                </span>
               </>
             )}
 

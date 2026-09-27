@@ -115,7 +115,13 @@ export function MessageBubble({
   // `#{seq}` used to live here. It was an internal ordering number printed
   // where every messenger prints a time; the seq stays in the model and never
   // reaches the DOM again. The time shows once per run, on its last message.
-  const meta = sending ? (failed ? 'Failed to send' : 'Sending…') : endsRun ? timeLabel(message.createdAt) : '';
+  const meta = sending
+    ? failed
+      ? 'Failed to send'
+      : 'Sending…'
+    : endsRun
+      ? timeLabel(message.createdAt)
+      : '';
 
   // The time sits at the corner the reaction pills do NOT use: `MessageFooter`
   // tucks them against the bubble's bottom edge on the outgoing side for your
@@ -133,9 +139,13 @@ export function MessageBubble({
           <span aria-hidden="true" className="w-avatar shrink-0" />
         ))}
 
-      <div className={`flex min-w-0 max-w-[min(75%,var(--spacing-bubble-max))] flex-col ${isMine ? 'items-end' : 'items-start'}`}>
+      <div
+        className={`flex min-w-0 max-w-[min(75%,var(--spacing-bubble-max))] flex-col ${isMine ? 'items-end' : 'items-start'}`}
+      >
         {senderName !== undefined && startsRun && !isMine && (
-          <span className="ellipsis max-w-full px-bubble-x pb-0.5 text-xs text-text-secondary">{senderName}</span>
+          <span className="ellipsis max-w-full px-bubble-x pb-0.5 text-xs text-text-secondary">
+            {senderName}
+          </span>
         )}
 
         <div
@@ -159,7 +169,9 @@ export function MessageBubble({
             message.body !== '' && <p className="whitespace-pre-wrap break-words">{message.body}</p>
           )}
           {meta !== '' && (
-            <p className={`mt-0.5 text-[11px] leading-none ${isMine ? 'text-left' : 'text-right'} ${metaTone}`}>
+            <p
+              className={`mt-0.5 text-[11px] leading-none ${isMine ? 'text-left' : 'text-right'} ${metaTone}`}
+            >
               {meta}
             </p>
           )}

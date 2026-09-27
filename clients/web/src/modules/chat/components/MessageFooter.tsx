@@ -205,9 +205,7 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
     : `top-0 -translate-y-[75%] ${isMine ? 'right-0' : 'left-0'}`;
 
   const triggerVisibility =
-    pickerOpen || pressing
-      ? 'opacity-100'
-      : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100';
+    pickerOpen || pressing ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100';
 
   return (
     <div ref={rootRef} className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}>
@@ -290,7 +288,14 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
 /** Inline, because the brief forbids an icon package. */
 function SmileyIcon() {
   return (
-    <svg viewBox="0 0 20 20" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+    <svg
+      viewBox="0 0 20 20"
+      className="size-4"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      aria-hidden="true"
+    >
       <circle cx="10" cy="10" r="7.25" />
       <path d="M7 11.5c.8 1 1.8 1.5 3 1.5s2.2-.5 3-1.5" strokeLinecap="round" />
       <circle cx="7.4" cy="8.2" r=".9" fill="currentColor" stroke="none" />

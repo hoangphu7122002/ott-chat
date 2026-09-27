@@ -58,7 +58,15 @@ function continuesRun(previous: ChatMessage, next: ChatMessage): boolean {
   return new Date(next.createdAt).getTime() - new Date(previous.createdAt).getTime() < RUN_BREAK_MS;
 }
 
-const HEADER_AVATAR_COLORS = ['#0068ff', '#e4572e', '#17a398', '#7b53c1', '#c9184a', '#2d6a4f', '#b26700'] as const;
+const HEADER_AVATAR_COLORS = [
+  '#0068ff',
+  '#e4572e',
+  '#17a398',
+  '#7b53c1',
+  '#c9184a',
+  '#2d6a4f',
+  '#b26700',
+] as const;
 
 function headerAvatarColor(seed: string): string {
   let hash = 0;

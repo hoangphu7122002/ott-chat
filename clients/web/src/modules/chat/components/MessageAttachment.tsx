@@ -98,7 +98,11 @@ export function MessageAttachment({ message, isMine }: MessageAttachmentProps) {
       // It degrades to a readable row — never the browser's broken-image glyph.
       return (
         <div className={`${frame} flex items-center gap-2 bg-bubble-other-bg px-3 py-2`}>
-          <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5 shrink-0 fill-none stroke-current stroke-[1.75] text-text-muted">
+          <svg
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            className="size-5 shrink-0 fill-none stroke-current stroke-[1.75] text-text-muted"
+          >
             <path strokeLinejoin="round" d="M3.5 5.5h17v13h-17z" />
             <path strokeLinejoin="round" d="m5 16 4.5-5 3.5 4 2.5-2.5 3.5 3.5" />
           </svg>
@@ -212,7 +216,11 @@ export function MessageAttachment({ message, isMine }: MessageAttachmentProps) {
             isMine ? 'bg-accent-contrast/20 text-accent-contrast' : 'bg-panel-bg text-text-secondary'
           }`}
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5 fill-none stroke-current stroke-[1.75]">
+          <svg
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            className="size-5 fill-none stroke-current stroke-[1.75]"
+          >
             <path strokeLinejoin="round" d="M13.5 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5Z" />
             <path strokeLinejoin="round" d="M13.5 3v5.5H19" />
           </svg>

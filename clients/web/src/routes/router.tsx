@@ -44,11 +44,7 @@ function RootLayout() {
   if (auth.status !== 'signedIn') return null;
 
   return (
-    <ShellLayout
-      user={auth.user}
-      onSignOut={() => void auth.signOut()}
-      listPane={<ConversationListPage />}
-    >
+    <ShellLayout user={auth.user} onSignOut={() => void auth.signOut()} listPane={<ConversationListPage />}>
       <Outlet />
     </ShellLayout>
   );

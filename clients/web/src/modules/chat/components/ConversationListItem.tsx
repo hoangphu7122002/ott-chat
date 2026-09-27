@@ -3,14 +3,16 @@ import type { ConversationDto } from '@chat/contract/api/conversation';
 
 export interface ConversationListItemProps {
   readonly conversation: ConversationDto;
+  /** The signed-in user, so a preview they sent can read `You: …`. `null` while unknown. */
+  readonly currentUserId?: string | null;
   /** "Now" is injected so every row in one render agrees on what "today" is. */
   readonly now?: Date;
 }
 
 /**
  * A direct conversation has no name (GLOSSARY.md "Direct conversation") and
- * `ConversationDto` carries nothing else to label it with — no counterpart id,
- * no display name. Until the contract grows one, a direct row is labelled
+ * `ConversationDto` still carries nothing else to label it with — no counterpart
+ * id, no display name. Until identity closes that, a direct row is labelled
  * generically and drawn with a person glyph instead of initials.
  */
 function labelFor(conversation: ConversationDto): string {
@@ -35,7 +37,8 @@ function initialsFor(label: string): string {
  * Avatar tones. There are no avatar images anywhere in this system, so the
  * colour has to come from the data: same conversation, same colour, forever,
  * on every device — hence a hash of the id rather than an index in the list,
- * which would reshuffle whenever the list is reordered.
+ * which would reshuffle whenever the list is reordered (and it now reorders on
+ * every message, since the API sorts by last activity).
  *
  * Written out as whole class strings because Tailwind scans source text: a
  * composed `bg-${hue}-500` would never be generated.
@@ -74,10 +77,6 @@ const DAY_MS = 86_400_000;
  * The short form a conversation list uses: `14:32` today, `Hôm qua` yesterday,
  * `12/09` before that. Formatted by hand rather than through `Intl`, so the row
  * reads the same whatever locale the browser happens to be set to.
- *
- * NOTE: the only timestamp `ConversationDto` carries is `createdAt`. There is no
- * `lastMessageAt`, so this is the age of the conversation, not of its last
- * message. See the note at the bottom of `.uiteam/tasks/done/T2.md`.
  */
 export function formatRowTime(iso: string, now: Date): string {
   const at = new Date(iso);
@@ -93,6 +92,11 @@ export function formatRowTime(iso: string, now: Date): string {
   return `${String(at.getDate()).padStart(2, '0')}/${String(at.getMonth() + 1).padStart(2, '0')}`;
 }
 
+/** Three digits would widen the badge past the avatar it sits opposite. */
+function formatUnread(count: number): string {
+  return count > 99 ? '99+' : String(count);
+}
+
 /** Stands in for a face on a direct conversation, where there is no name to take initials from. */
 function PersonGlyph() {
   return (
@@ -102,10 +106,30 @@ function PersonGlyph() {
   );
 }
 
-export function ConversationListItem({ conversation, now }: ConversationListItemProps) {
+export function ConversationListItem({ conversation, currentUserId, now }: ConversationListItemProps) {
   const label = labelFor(conversation);
   const isGroup = conversation.kind === 'group';
-  const time = formatRowTime(conversation.createdAt, now ?? new Date());
+
+  // `lastMessageAt`, `lastMessagePreview` and `lastMessageSenderId` are null
+  // together, exactly when the caller can see no live message — so one branch
+  // decides the whole second line.
+  const lastMessageAt = conversation.lastMessageAt;
+  const hasActivity = lastMessageAt !== null;
+  const time = hasActivity ? formatRowTime(lastMessageAt, now ?? new Date()) : '';
+
+  // The preview arrives ready to render: whitespace collapsed, capped at 120
+  // characters, a retracted message already reduced to the same wording
+  // `MessageBubble` shows. Nothing here reaches into the body.
+  const sentByMe =
+    currentUserId !== null &&
+    currentUserId !== undefined &&
+    conversation.lastMessageSenderId === currentUserId;
+  const preview = hasActivity
+    ? `${sentByMe ? 'You: ' : ''}${conversation.lastMessagePreview ?? ''}`
+    : 'No messages yet';
+
+  const unread = conversation.unreadCount;
+  const isUnread = unread > 0;
 
   return (
     <Link
@@ -135,17 +159,48 @@ export function ConversationListItem({ conversation, now }: ConversationListItem
         {isGroup ? initialsFor(label) : <PersonGlyph />}
       </span>
 
-      <span className="flex min-w-0 flex-1 items-baseline gap-2">
-        {/* `ellipsis` carries the min-width:0 that makes "Nguyễn Hoàng Phú"
-            truncate instead of pushing the time off the row. */}
-        <span className="ellipsis flex-1 text-[15px] font-semibold text-text-primary" title={label}>
-          {label}
+      <span className="flex min-w-0 flex-1 flex-col justify-center">
+        <span className="flex items-baseline gap-2">
+          {/* `ellipsis` carries the min-width:0 that makes "Nguyễn Hoàng Phú"
+              truncate instead of pushing the time off the row. */}
+          <span className="ellipsis flex-1 text-[15px] font-semibold text-text-primary" title={label}>
+            {label}
+          </span>
+          {time ? (
+            <time
+              dateTime={lastMessageAt ?? undefined}
+              className={`shrink-0 text-xs ${isUnread ? 'font-semibold text-accent' : 'text-text-secondary'}`}
+            >
+              {time}
+            </time>
+          ) : null}
         </span>
-        {time ? (
-          <time dateTime={conversation.createdAt} className="shrink-0 text-xs text-text-secondary">
-            {time}
-          </time>
-        ) : null}
+
+        <span className="flex items-center gap-2">
+          <span
+            className={[
+              'ellipsis flex-1 text-[13px] leading-snug',
+              // Unread pulls the preview up to full-strength text — the weight
+              // difference is what makes the badge legible at a glance rather
+              // than something you have to hunt for.
+              isUnread
+                ? 'font-semibold text-text-primary'
+                : hasActivity
+                  ? 'text-text-secondary'
+                  : 'text-text-muted italic',
+            ].join(' ')}
+          >
+            {preview}
+          </span>
+          {isUnread ? (
+            <span
+              className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-pill bg-badge-bg px-1.5 text-[11px] leading-none font-semibold text-badge-text tabular-nums"
+              aria-label={`${unread} unread`}
+            >
+              {formatUnread(unread)}
+            </span>
+          ) : null}
+        </span>
       </span>
     </Link>
   );

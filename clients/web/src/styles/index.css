@@ -38,8 +38,8 @@
   /* App-wide stack. Every family here ships Vietnamese diacritics, so `ề` and
      `ặ` never fall back to a substitute font mid-word. */
   --font-sans:
-    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue',
-    Arial, 'Noto Sans', sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji';
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif,
+    'Apple Color Emoji', 'Segoe UI Emoji';
 
   /* --- Line heights ------------------------------------------------------- */
 

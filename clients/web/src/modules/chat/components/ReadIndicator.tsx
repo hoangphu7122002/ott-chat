@@ -62,10 +62,7 @@ export function ReadIndicator({ message, isMine }: ReadIndicatorProps) {
   if (carriedByANewerMessage) return null;
 
   return (
-    <span
-      className="mt-0.5 px-1 text-[11px] leading-snug text-text-muted"
-      aria-label={`seen by ${count}`}
-    >
+    <span className="mt-0.5 px-1 text-[11px] leading-snug text-text-muted" aria-label={`seen by ${count}`}>
       Seen by {count}
     </span>
   );
