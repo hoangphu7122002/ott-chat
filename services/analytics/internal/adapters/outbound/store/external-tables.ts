@@ -2,17 +2,23 @@ import { pgSchema, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 /**
  * Read-only references to tables this service does not own. A cross-schema
- * *read* is allowed (D-06: "a service writes only its own schema, but may
- * read and join across") — this is a plain SQL read via Drizzle, never an
+ * *read* is allowed (D-06: "a service writes only its own schema, **but may
+ * read and join across**") — this is a plain SQL read via Drizzle, never an
  * import of another service's `internal/` code, so rule 4 stays intact.
  *
  * Deliberately **not** in `schema.ts`: `tests/integration/schema.test.ts`
  * holds that file to an exact column match against the database, which is
- * right for a table this service owns and wrong for one it doesn't. Only the
- * columns actually queried are declared here, and `external-tables.test.ts`
- * checks only that they still exist. Copied from
- * `services/notification/internal/adapters/outbound/store/external-tables.ts`
- * — same rationale, same shape, a different table.
+ * right for a table this service owns and wrong for one it doesn't — this
+ * service has no business asserting the *complete* shape of a table another
+ * service is free to change. Only the columns actually queried are declared
+ * here, and `external-tables.test.ts` checks only that they still exist. Same
+ * rationale and shape as
+ * `services/notification/internal/adapters/outbound/store/external-tables.ts`.
+ *
+ * Two tables, added by two tickets that each wrote this file believing it was
+ * theirs (#59 and #60). They belong together: this is the one place that says
+ * what `analytics` reads from outside its own schema, and that list being in
+ * one file is what makes it reviewable.
  */
 
 /**
@@ -31,4 +37,27 @@ export const chatConversations = chat.table('conversations', {
   kind: text().notNull(),
   name: text(),
   deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
+});
+
+/**
+ * `identity.profiles` (FR-6.6, ticket #60). Only `id` and `created_at` —
+ * `identity`'s own `services/identity/internal/adapters/outbound/store/schema.ts`
+ * is the source of truth for the rest, including `deleted_at`.
+ *
+ * `deleted_at` is deliberately never declared, let alone filtered on, here:
+ * `identity` soft-deletes (NFR-10), but a deleted account still registered on
+ * the day it registered — that is history, and FR-6.6 counts it. Filtering by
+ * `deleted_at is null` would be a judgement about what "new registrations"
+ * means, made silently in a `WHERE` clause nobody reads instead of in the PR.
+ *
+ * Note this differs from `chatConversations` above, which *does* declare and
+ * filter `deletedAt`. The two are not inconsistent: a deleted conversation
+ * should not appear in a ranking of active groups *now*, while a deleted
+ * account's registration is a fact about a day in the past.
+ */
+const identity = pgSchema('identity');
+
+export const profiles = identity.table('profiles', {
+  id: uuid().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull(),
 });

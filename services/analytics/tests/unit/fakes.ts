@@ -89,31 +89,52 @@ export class FakeStatisticsReader implements StatisticsReader {
   groups: readonly TopGroup[] = [];
   error: AppError | undefined;
 
-  /** What `topGroups` was last asked for — the range and limit reach the reader unchanged (FR-6.4). */
-  lastTopGroupsCall: { range: StatisticsRange; limit: number } | undefined;
+  /**
+   * Every call this fake received, in order. A test asserting that the range
+   * reached the reader unchanged reads it here rather than wrapping the method
+   * — three tickets each invented a different fake for this port, and two of
+   * them did it because they needed to see an argument.
+   */
+  readonly calls: { method: string; range: StatisticsRange; limit?: number }[] = [];
 
-  async messagesPerDay(): Promise<Result<readonly DailyCount[], AppError>> {
+  /** Kept as a named convenience because `topGroups` is the only method with a second argument. */
+  get lastTopGroupsCall(): { range: StatisticsRange; limit: number } | undefined {
+    const call = [...this.calls].reverse().find((c) => c.method === 'topGroups');
+    return call === undefined ? undefined : { range: call.range, limit: call.limit as number };
+  }
+
+  /** The range the named method was last given, or `undefined` if it was never called. */
+  lastRange(method: string): StatisticsRange | undefined {
+    return [...this.calls].reverse().find((c) => c.method === method)?.range;
+  }
+
+  async messagesPerDay(range: StatisticsRange): Promise<Result<readonly DailyCount[], AppError>> {
+    this.calls.push({ method: 'messagesPerDay', range });
     return this.error === undefined ? ok(this.messagesPerDayRows) : err(this.error);
   }
 
-  async dailyActiveUsers(): Promise<Result<readonly DailyCount[], AppError>> {
+  async dailyActiveUsers(range: StatisticsRange): Promise<Result<readonly DailyCount[], AppError>> {
+    this.calls.push({ method: 'dailyActiveUsers', range });
     return this.error === undefined ? ok(this.dailyActiveUsersRows) : err(this.error);
   }
 
-  async byKind(): Promise<Result<readonly ContentKindCount[], AppError>> {
+  async byKind(range: StatisticsRange): Promise<Result<readonly ContentKindCount[], AppError>> {
+    this.calls.push({ method: 'byKind', range });
     return this.error === undefined ? ok(this.byKindRows) : err(this.error);
   }
 
-  async reactionCounts(): Promise<Result<readonly ReactionCount[], AppError>> {
+  async reactionCounts(range: StatisticsRange): Promise<Result<readonly ReactionCount[], AppError>> {
+    this.calls.push({ method: 'reactionCounts', range });
     return this.error === undefined ? ok(this.reactionCountsRows) : err(this.error);
   }
 
-  async registrationsPerDay(): Promise<Result<readonly DailyCount[], AppError>> {
+  async registrationsPerDay(range: StatisticsRange): Promise<Result<readonly DailyCount[], AppError>> {
+    this.calls.push({ method: 'registrationsPerDay', range });
     return this.error === undefined ? ok(this.registrationsPerDayRows) : err(this.error);
   }
 
   async topGroups(range: StatisticsRange, limit: number): Promise<Result<readonly TopGroup[], AppError>> {
-    this.lastTopGroupsCall = { range, limit };
+    this.calls.push({ method: 'topGroups', range, limit });
     return this.error === undefined ? ok(this.groups) : err(this.error);
   }
 }
