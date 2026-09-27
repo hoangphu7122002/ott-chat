@@ -9,23 +9,28 @@ export function ConversationListPage() {
   useChatSocket();
   const { conversations, error } = useConversations();
 
-  if (error) {
-    return (
-      <p role="alert" className="text-sm text-red-600">
-        {error}
-      </p>
-    );
-  }
-
-  if (conversations.length === 0) {
-    return <p className="text-sm text-slate-500">No conversations yet.</p>;
-  }
+  // Every row in one render agrees on what "today" means, and the list does not
+  // re-derive it per row.
+  const now = new Date();
 
   return (
-    <div className="divide-y divide-slate-100 rounded-md border border-slate-200 bg-white">
-      {conversations.map((conversation) => (
-        <ConversationListItem key={conversation.id} conversation={conversation} />
-      ))}
+    // The pane fills whatever box the shell hands it and scrolls on its own —
+    // `scroll-pane` carries the min-height:0 that makes that work inside a flex
+    // column. No bg-slate-* here: the list is chrome, so it is panel-bg.
+    <div className="scroll-pane h-full bg-panel-bg">
+      {error ? (
+        <p role="alert" className="px-pane-x py-4 text-sm text-danger">
+          {error}
+        </p>
+      ) : conversations.length === 0 ? (
+        <p className="px-pane-x py-8 text-center text-sm text-text-muted">No conversations yet.</p>
+      ) : (
+        <nav aria-label="Conversations" className="py-1">
+          {conversations.map((conversation) => (
+            <ConversationListItem key={conversation.id} conversation={conversation} now={now} />
+          ))}
+        </nav>
+      )}
     </div>
   );
 }

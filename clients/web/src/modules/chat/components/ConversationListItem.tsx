@@ -3,23 +3,150 @@ import type { ConversationDto } from '@chat/contract/api/conversation';
 
 export interface ConversationListItemProps {
   readonly conversation: ConversationDto;
+  /** "Now" is injected so every row in one render agrees on what "today" is. */
+  readonly now?: Date;
 }
 
-/** A direct conversation has no name (GLOSSARY.md "Direct conversation") — the contract carries nothing else to label it with yet. */
+/**
+ * A direct conversation has no name (GLOSSARY.md "Direct conversation") and
+ * `ConversationDto` carries nothing else to label it with — no counterpart id,
+ * no display name. Until the contract grows one, a direct row is labelled
+ * generically and drawn with a person glyph instead of initials.
+ */
 function labelFor(conversation: ConversationDto): string {
-  return conversation.kind === 'group' ? (conversation.name ?? 'Unnamed group') : 'Direct message';
+  if (conversation.kind !== 'group') return 'Direct message';
+  const name = conversation.name?.trim();
+  return name && name.length > 0 ? name : 'Unnamed group';
 }
 
-export function ConversationListItem({ conversation }: ConversationListItemProps) {
+/**
+ * Up to two initials, from the first and last word of the name. Uppercased
+ * with the Vietnamese locale so `đ` → `Đ` rather than falling back to `D`.
+ */
+function initialsFor(label: string): string {
+  const words = label.split(/\s+/u).filter((word) => word.length > 0);
+  if (words.length === 0) return '?';
+  const first = words[0] ?? '';
+  const last = words.length > 1 ? (words[words.length - 1] ?? '') : '';
+  return `${first.slice(0, 1)}${last.slice(0, 1)}`.toLocaleUpperCase('vi-VN');
+}
+
+/**
+ * Avatar tones. There are no avatar images anywhere in this system, so the
+ * colour has to come from the data: same conversation, same colour, forever,
+ * on every device — hence a hash of the id rather than an index in the list,
+ * which would reshuffle whenever the list is reordered.
+ *
+ * Written out as whole class strings because Tailwind scans source text: a
+ * composed `bg-${hue}-500` would never be generated.
+ */
+const AVATAR_TONES = [
+  'bg-rose-500',
+  'bg-orange-500',
+  'bg-amber-500',
+  'bg-emerald-500',
+  'bg-teal-500',
+  'bg-sky-500',
+  'bg-indigo-500',
+  'bg-fuchsia-500',
+] as const;
+
+function toneFor(id: string): string {
+  // FNV-1a with a final xor-fold. A plain sum-of-char-codes would hand every
+  // UUIDv7 in one seeded batch the same tone or two adjacent ones, because they
+  // differ only in their last character.
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < id.length; index += 1) {
+    hash = Math.imul(hash ^ id.charCodeAt(index), 0x01000193);
+  }
+  hash = (hash ^ (hash >>> 15)) >>> 0;
+  const tone = AVATAR_TONES[hash % AVATAR_TONES.length];
+  return tone ?? AVATAR_TONES[0];
+}
+
+function startOfDay(date: Date): number {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+}
+
+const DAY_MS = 86_400_000;
+
+/**
+ * The short form a conversation list uses: `14:32` today, `Hôm qua` yesterday,
+ * `12/09` before that. Formatted by hand rather than through `Intl`, so the row
+ * reads the same whatever locale the browser happens to be set to.
+ *
+ * NOTE: the only timestamp `ConversationDto` carries is `createdAt`. There is no
+ * `lastMessageAt`, so this is the age of the conversation, not of its last
+ * message. See the note at the bottom of `.uiteam/tasks/done/T2.md`.
+ */
+export function formatRowTime(iso: string, now: Date): string {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return '';
+
+  const today = startOfDay(now);
+  const day = startOfDay(at);
+
+  if (day === today) {
+    return `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+  }
+  if (day === today - DAY_MS) return 'Hôm qua';
+  return `${String(at.getDate()).padStart(2, '0')}/${String(at.getMonth() + 1).padStart(2, '0')}`;
+}
+
+/** Stands in for a face on a direct conversation, where there is no name to take initials from. */
+function PersonGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="h-6 w-6 fill-current">
+      <path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10Zm0 2c-4.42 0-8 2.24-8 5v1h16v-1c0-2.76-3.58-5-8-5Z" />
+    </svg>
+  );
+}
+
+export function ConversationListItem({ conversation, now }: ConversationListItemProps) {
+  const label = labelFor(conversation);
+  const isGroup = conversation.kind === 'group';
+  const time = formatRowTime(conversation.createdAt, now ?? new Date());
+
   return (
     <Link
       to="/c/$conversationId"
       params={{ conversationId: conversation.id }}
-      className="flex items-center justify-between rounded-md px-4 py-3 hover:bg-slate-50"
-      activeProps={{ className: 'bg-slate-100' }}
+      // min-h-tap is the 44px floor from T0; the 48px avatar plus padding puts a
+      // real row well above it, but an avatar that fails to paint must not take
+      // the touch target down with it.
+      className="flex min-h-tap items-center gap-3 px-pane-x py-2.5 hover:bg-surface-hover"
+      // Selected state only where the list stays on screen beside the thread —
+      // below --breakpoint-panes the list is replaced by the thread, so a
+      // highlighted row would only ever be seen flashing on the way out.
+      activeProps={{ className: 'panes:bg-surface-selected' }}
     >
-      <span className="text-sm font-medium text-slate-900">{labelFor(conversation)}</span>
-      <span className="text-xs text-slate-400">{conversation.kind}</span>
+      <span
+        aria-hidden="true"
+        className={[
+          'flex h-avatar-lg w-avatar-lg shrink-0 items-center justify-center',
+          'text-base font-semibold text-white select-none',
+          // A group is a soft square, a direct chat a circle: the shape carries
+          // what the literal word "group" used to, without shipping a database
+          // field to the user.
+          isGroup ? 'rounded-panel' : 'rounded-pill',
+          toneFor(conversation.id),
+        ].join(' ')}
+      >
+        {isGroup ? initialsFor(label) : <PersonGlyph />}
+      </span>
+
+      <span className="flex min-w-0 flex-1 items-baseline gap-2">
+        {/* `ellipsis` carries the min-width:0 that makes "Nguyễn Hoàng Phú"
+            truncate instead of pushing the time off the row. */}
+        <span className="ellipsis flex-1 text-[15px] font-semibold text-text-primary" title={label}>
+          {label}
+        </span>
+        {time ? (
+          <time dateTime={conversation.createdAt} className="shrink-0 text-xs text-text-secondary">
+            {time}
+          </time>
+        ) : null}
+      </span>
     </Link>
   );
 }
