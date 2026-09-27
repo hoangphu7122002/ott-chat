@@ -79,6 +79,10 @@ function seedMessages(conversationId: string, currentUserId: string): MessageDto
     id: `seed-${conversationId}-${index + 1}`,
     conversationId,
     senderId: turn.senderId,
+    // T13 put the sender's name on the message itself, off the same join T10
+    // built. The mock has to agree with `listMembers` below, or the thread
+    // labels a run one way and the members page another.
+    senderDisplayName: turn.senderId === currentUserId ? SEED_CURRENT_USER_NAME : SEED_OTHER_USER_NAME,
     kind: 'text',
     body: turn.body,
     clientMsgId: `seed-${conversationId}-${index + 1}`,
@@ -136,6 +140,7 @@ export function createMockChatService(currentUserId: string): ChatService {
         id: `mock-${nextMessageId++}`,
         conversationId,
         senderId: currentUserId,
+        senderDisplayName: SEED_CURRENT_USER_NAME,
         kind: request.kind,
         body: request.body,
         clientMsgId: request.clientMsgId,

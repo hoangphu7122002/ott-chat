@@ -13,6 +13,7 @@ function sent(seq: number): SentMessage {
     senderId: 'u1',
     kind: 'text',
     body: 'hi',
+    senderDisplayName: null,
     clientMsgId: `client-${seq}`,
     seq,
     createdAt: '2026-09-23T00:00:00.000Z',

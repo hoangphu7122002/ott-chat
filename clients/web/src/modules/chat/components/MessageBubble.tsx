@@ -29,6 +29,19 @@ export interface MessageBubbleProps {
    * is not known; a UUID is not a name.
    */
   readonly senderName?: string;
+  /**
+   * The name the run's avatar draws its initials from (T14). Separate from
+   * `senderName` because the two answer different questions: a **direct**
+   * thread must not label its runs — there are only two people in it and the
+   * header already says who — but its avatar should still be initials rather
+   * than the "we cannot name this person" silhouette, because by T10 we can.
+   *
+   * Omitted means the silhouette, even when `senderName` is set: a group run
+   * from somebody identity has no profile row for is *labelled* with the one
+   * fallback wording, and initials of that wording ("UU") would be a worse lie
+   * than the glyph that says "we cannot name this person".
+   */
+  readonly avatarName?: string;
 }
 
 /** Enough spread that two people in a thread rarely collide, all AA against white text. */
@@ -64,8 +77,9 @@ function RunAvatar({ seed, name }: { readonly seed: string; readonly name?: stri
       style={{ backgroundColor: avatarColor(seed) }}
     >
       {label === '' ? (
-        // No display name anywhere in the message contract — a silhouette says
-        // "a person we cannot name" where initials would be a guess.
+        // Identity has no profile row for this sender (T10's `null`) — a
+        // silhouette says "a person we cannot name" where initials would be a
+        // guess. It is the fallback now, not the default it used to be.
         <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor">
           <path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm0 1.8c-3.6 0-7.2 1.8-7.2 4.2V21h14.4v-3c0-2.4-3.6-4.2-7.2-4.2Z" />
         </svg>
@@ -91,6 +105,7 @@ export function MessageBubble({
   startsRun = true,
   endsRun = true,
   senderName,
+  avatarName,
 }: MessageBubbleProps) {
   const retracted = message.status === 'sent' && message.retractedAt !== undefined;
   const sending = message.status === 'sending';
@@ -132,7 +147,7 @@ export function MessageBubble({
     <div className={`flex items-end gap-1.5 ${isMine ? 'justify-end' : 'justify-start'}`}>
       {!isMine &&
         (endsRun ? (
-          <RunAvatar seed={message.senderId} {...(senderName !== undefined && { name: senderName })} />
+          <RunAvatar seed={message.senderId} {...(avatarName !== undefined && { name: avatarName })} />
         ) : (
           // Keeps every bubble in a run on the same left edge without a second
           // avatar being drawn for each one.

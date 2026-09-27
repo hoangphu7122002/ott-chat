@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router';
 import type { ConversationDto } from '@chat/contract/api/conversation';
+import { initialsOf, personName } from '@web/modules/chat/model/display-name';
 
 export interface ConversationListItemProps {
   readonly conversation: ConversationDto;
@@ -10,27 +11,37 @@ export interface ConversationListItemProps {
 }
 
 /**
- * A direct conversation has no name (GLOSSARY.md "Direct conversation") and
- * `ConversationDto` still carries nothing else to label it with — no counterpart
- * id, no display name. Until identity closes that, a direct row is labelled
- * generically and drawn with a person glyph instead of initials.
+ * A direct conversation has no name (GLOSSARY.md "Direct conversation") — it is
+ * "named by whoever the other person is", which T10 made renderable as
+ * `directPeerDisplayName`. Three cases, in the order they are tested:
+ *
+ * - a group: its `name`, or `Unnamed group` when it has none;
+ * - a direct conversation with a peer: that peer's name, falling back to the
+ *   one `UNKNOWN_PERSON` wording when identity has no profile row for them;
+ * - a direct conversation with **no peer at all** (`directPeerUserId === null`
+ *   — nobody else has joined yet): `Direct message`, because there is no person
+ *   to be unnamed. This is the only surviving use of the old literal.
  */
 function labelFor(conversation: ConversationDto): string {
-  if (conversation.kind !== 'group') return 'Direct message';
-  const name = conversation.name?.trim();
-  return name && name.length > 0 ? name : 'Unnamed group';
+  if (conversation.kind === 'group') {
+    const name = conversation.name?.trim();
+    return name !== undefined && name.length > 0 ? name : 'Unnamed group';
+  }
+  if (conversation.directPeerUserId === null) return 'Direct message';
+  return personName(conversation.directPeerDisplayName);
 }
 
 /**
- * Up to two initials, from the first and last word of the name. Uppercased
- * with the Vietnamese locale so `đ` → `Đ` rather than falling back to `D`.
+ * Whether the avatar can take initials. A group always can — `Unnamed group`
+ * is still a label, and it is the same two letters for every unnamed group,
+ * which is fine because the shape already says "group". A direct row can only
+ * when identity gave the peer a name; without one there is nobody to initial
+ * and the glyph is the honest answer.
  */
-function initialsFor(label: string): string {
-  const words = label.split(/\s+/u).filter((word) => word.length > 0);
-  if (words.length === 0) return '?';
-  const first = words[0] ?? '';
-  const last = words.length > 1 ? (words[words.length - 1] ?? '') : '';
-  return `${first.slice(0, 1)}${last.slice(0, 1)}`.toLocaleUpperCase('vi-VN');
+function hasInitials(conversation: ConversationDto): boolean {
+  if (conversation.kind === 'group') return true;
+  const peer = conversation.directPeerDisplayName?.trim();
+  return peer !== undefined && peer.length > 0;
 }
 
 /**
@@ -97,7 +108,7 @@ function formatUnread(count: number): string {
   return count > 99 ? '99+' : String(count);
 }
 
-/** Stands in for a face on a direct conversation, where there is no name to take initials from. */
+/** Stands in for a face where there is no name to take initials from at all. */
 function PersonGlyph() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" className="h-6 w-6 fill-current">
@@ -109,6 +120,10 @@ function PersonGlyph() {
 export function ConversationListItem({ conversation, currentUserId, now }: ConversationListItemProps) {
   const label = labelFor(conversation);
   const isGroup = conversation.kind === 'group';
+  // The glyph exists because a direct row used to have no name to take initials
+  // from. It has one now, so it takes initials like a group does and the glyph
+  // falls back to what it was built for: nobody we can name.
+  const named = hasInitials(conversation);
 
   // `lastMessageAt`, `lastMessagePreview` and `lastMessageSenderId` are null
   // together, exactly when the caller can see no live message — so one branch
@@ -124,9 +139,17 @@ export function ConversationListItem({ conversation, currentUserId, now }: Conve
     currentUserId !== null &&
     currentUserId !== undefined &&
     conversation.lastMessageSenderId === currentUserId;
-  const preview = hasActivity
-    ? `${sentByMe ? 'You: ' : ''}${conversation.lastMessagePreview ?? ''}`
-    : 'No messages yet';
+  //
+  // A group's second line names the sender — `Bình: đã gửi ảnh` — because a
+  // group row otherwise gives no clue who is talking. A **direct** row gets no
+  // prefix: there are only two people in it and the title already says which.
+  // `You: ` wins over both whenever the caller sent it.
+  const senderPrefix = sentByMe
+    ? 'You: '
+    : isGroup && conversation.lastMessageSenderId !== null
+      ? `${personName(conversation.lastMessageSenderDisplayName)}: `
+      : '';
+  const preview = hasActivity ? `${senderPrefix}${conversation.lastMessagePreview ?? ''}` : 'No messages yet';
 
   const unread = conversation.unreadCount;
   const isUnread = unread > 0;
@@ -156,7 +179,7 @@ export function ConversationListItem({ conversation, currentUserId, now }: Conve
           toneFor(conversation.id),
         ].join(' ')}
       >
-        {isGroup ? initialsFor(label) : <PersonGlyph />}
+        {named ? initialsOf(label) : <PersonGlyph />}
       </span>
 
       <span className="flex min-w-0 flex-1 flex-col justify-center">

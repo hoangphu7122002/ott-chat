@@ -16,16 +16,39 @@ import type { MemberDto } from '@chat/contract/api/member';
 interface ReadStateStore {
   /** Keyed by conversation id; a conversation nobody has opened has no entry. */
   readonly membersByConversation: Readonly<Record<string, readonly MemberDto[]>>;
-  setMembers(conversationId: string, members: readonly MemberDto[]): void;
+  /**
+   * Who has **left** each conversation (T10's `MemberPageDto.formerMembers`,
+   * drawn by T14). It arrives in the same response as `items` and is kept
+   * beside it for one reason: a message from somebody who has since left still
+   * has to carry their name, and `items` no longer holds it.
+   *
+   * Deliberately a second record rather than a field merged into the first —
+   * everything that *counts* people ("N members", "seen by N") reads
+   * `membersByConversation`, and a single list would make miscounting the
+   * default rather than something you have to write out.
+   */
+  readonly formerMembersByConversation: Readonly<Record<string, readonly MemberDto[]>>;
+  setMembers(
+    conversationId: string,
+    members: readonly MemberDto[],
+    formerMembers?: readonly MemberDto[],
+  ): void;
   clear(conversationId: string): void;
 }
 
+const EMPTY: readonly MemberDto[] = [];
+
 export const useReadStateStore = create<ReadStateStore>((set) => ({
   membersByConversation: {},
+  formerMembersByConversation: {},
 
-  setMembers: (conversationId, members) => {
+  setMembers: (conversationId, members, formerMembers = EMPTY) => {
     set((state) => ({
       membersByConversation: { ...state.membersByConversation, [conversationId]: members },
+      formerMembersByConversation: {
+        ...state.formerMembersByConversation,
+        [conversationId]: formerMembers,
+      },
     }));
   },
 
@@ -33,6 +56,9 @@ export const useReadStateStore = create<ReadStateStore>((set) => ({
     set((state) => ({
       membersByConversation: Object.fromEntries(
         Object.entries(state.membersByConversation).filter(([id]) => id !== conversationId),
+      ),
+      formerMembersByConversation: Object.fromEntries(
+        Object.entries(state.formerMembersByConversation).filter(([id]) => id !== conversationId),
       ),
     }));
   },

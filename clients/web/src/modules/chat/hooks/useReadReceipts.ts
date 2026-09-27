@@ -20,6 +20,12 @@ export interface UseReadReceipts {
   readonly reportVisible: (visible: readonly ChatMessage[]) => void;
   /** Everyone in the conversation, with how far each has read. Drives "seen by N". */
   readonly members: readonly MemberDto[];
+  /**
+   * Everyone who has left it, names only (T10's `MemberPageDto.formerMembers`).
+   * Never counted and never a reader — it exists so a message from somebody who
+   * has since left still resolves to a name rather than to a UUID.
+   */
+  readonly formerMembers: readonly MemberDto[];
 }
 
 /**
@@ -48,6 +54,9 @@ export function useReadReceipts(conversationId: string | null, callerId: string)
   const members = useReadStateStore((state) =>
     conversationId === null ? EMPTY : (state.membersByConversation[conversationId] ?? EMPTY),
   );
+  const formerMembers = useReadStateStore((state) =>
+    conversationId === null ? EMPTY : (state.formerMembersByConversation[conversationId] ?? EMPTY),
+  );
 
   // Not state: changing it must never re-render, and a stale closure reading
   // it would re-send a mark that has already gone.
@@ -59,7 +68,9 @@ export function useReadReceipts(conversationId: string | null, callerId: string)
     if (conversationId === null) return;
     const result = await chatService.listMembers(conversationId);
     if (!result.ok) return;
-    setMembers(conversationId, result.value.items);
+    // Both lists off the one response — no second request. `items` is still
+    // the only thing anything counts; `formerMembers` is names for history.
+    setMembers(conversationId, result.value.items, result.value.formerMembers);
     // FR-3.6: take the server's word for our own mark, rather than assuming
     // the gap while this tab was away was empty.
     sentUpTo.current = Math.max(sentUpTo.current, ownReadSeq(result.value.items, callerId));
@@ -115,5 +126,5 @@ export function useReadReceipts(conversationId: string | null, callerId: string)
     [chatService, conversationId, refreshMembers],
   );
 
-  return { reportVisible, members };
+  return { reportVisible, members, formerMembers };
 }

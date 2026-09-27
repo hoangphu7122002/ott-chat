@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Link, getRouteApi } from '@tanstack/react-router';
 import { Composer } from '@web/modules/chat/components/Composer';
 import { TypingIndicator } from '@web/modules/chat/components/TypingIndicator';
@@ -11,6 +11,7 @@ import { useTyping } from '@web/modules/chat/hooks/useTyping';
 import { useSendMessage } from '@web/modules/chat/hooks/useSendMessage';
 import { useAuthContext } from '@web/modules/auth';
 import { useConversationsStore } from '@web/stores/conversationsStore';
+import { initialsOf, nameByUserId, personName } from '@web/modules/chat/model/display-name';
 import type { ChatMessage } from '@web/modules/chat/model/types';
 
 // `getRouteApi` (rather than importing the route object from `routes/`) keeps
@@ -86,7 +87,21 @@ export function ConversationPage() {
     state.conversations.find((candidate) => candidate.id === conversationId),
   );
   const isGroup = conversation?.kind === 'group';
-  const title = isGroup ? (conversation.name ?? 'Unnamed group') : 'Direct message';
+
+  // T10 put the peer's name on the conversation, so a direct thread is titled
+  // by the person it is with. `Direct message` survives only for a direct
+  // conversation with no second member yet — and for a conversation the list
+  // has not loaded, where there is no row to read a peer off at all. Both are
+  // "there is nobody to name", not "we failed to name somebody".
+  const title = isGroup
+    ? (conversation.name ?? 'Unnamed group')
+    : conversation === undefined || conversation.directPeerUserId === null
+      ? 'Direct message'
+      : personName(conversation.directPeerDisplayName);
+  /** Initials where there is a name behind them; the glyph is the fallback, as in the list. */
+  const titleIsAName = isGroup
+    ? (conversation.name?.trim().length ?? 0) > 0
+    : (conversation?.directPeerDisplayName?.trim().length ?? 0) > 0;
 
   // One socket per signed-in session (release #4) — see the comment in
   // ConversationListPage, which calls the same hook.
@@ -107,7 +122,19 @@ export function ConversationPage() {
   // bubble would be fifty observers to compute one number. It is debounced and
   // only ever moves forward, so re-reporting on every render costs nothing —
   // see `useReadReceipts`, where all three guards live.
-  const { reportVisible, members } = useReadReceipts(conversationId, myUserId ?? '');
+  const { reportVisible, members, formerMembers } = useReadReceipts(conversationId, myUserId ?? '');
+
+  // One `userId -> displayName` lookup for the whole thread, over the members
+  // page that `useReadReceipts` already fetched — no extra request. It spans
+  // `items` **and** `formerMembers` so a message from somebody who has since
+  // left keeps its name; everything that counts people still counts `items`.
+  //
+  // T13 is adding `senderDisplayName` to `MessageDto` off the same join. When
+  // it lands, the `senderName` below can read `message.senderDisplayName`
+  // directly and stop waiting on the members request — that is the only line
+  // that changes. The lookup itself stays: `ReadIndicator` names readers from
+  // `lastReadSeq`, which is member state and will never be on a message.
+  const namesByUserId = useMemo(() => nameByUserId(members, formerMembers), [members, formerMembers]);
   useEffect(() => {
     reportVisible(messages);
   }, [reportVisible, messages]);
@@ -182,7 +209,9 @@ export function ConversationPage() {
           className="flex h-10 w-10 shrink-0 select-none items-center justify-center rounded-pill text-sm font-semibold text-accent-contrast"
           style={{ backgroundColor: headerAvatarColor(conversationId) }}
         >
-          {isGroup ? (
+          {titleIsAName ? (
+            initialsOf(title)
+          ) : isGroup ? (
             <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor">
               <path d="M8.5 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7.5 0a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Zm0 1.6c-1.2 0-2.3.3-3.1.8 1.1.9 1.8 2 1.8 3.2V19H22v-2.4c0-2.2-3.3-4-6-4Zm-7.5.4c-2.8 0-5.5 1.4-5.5 3.6V19h11v-2.4c0-2.2-2.7-3.6-5.5-3.6Z" />
             </svg>
@@ -236,6 +265,16 @@ export function ConversationPage() {
 
             const gap = opensDay ? '' : startsRun ? 'mt-msg-gap' : 'mt-msg-gap-run';
 
+            // The run *label* only in a group, and only on somebody else's
+            // run: a direct thread has exactly one other person in it and
+            // repeating their name over every run is noise the header already
+            // carries. The **avatar** takes the name either way — it draws
+            // initials, not a label, and a silhouette beside a named header
+            // would be the identity gap T10 closed, still on screen.
+            const resolvedName = isMine ? undefined : namesByUserId.get(message.senderId);
+            const senderName = isGroup && !isMine ? personName(resolvedName) : undefined;
+            const avatarName = resolvedName;
+
             return (
               <div key={key} className="flex flex-col">
                 {opensDay && (
@@ -250,6 +289,8 @@ export function ConversationPage() {
                     failed={failed}
                     startsRun={startsRun}
                     endsRun={endsRun}
+                    {...(senderName !== undefined && { senderName })}
+                    {...(avatarName !== undefined && { avatarName })}
                     {...(failed && { onRetry: retry })}
                   />
                 </div>

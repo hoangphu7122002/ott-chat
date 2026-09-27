@@ -46,18 +46,35 @@ export function shouldSendRead(candidate: number | null, alreadySent: number): c
 }
 
 /**
- * How many *other* members have read up to `seq` — the number behind
- * "seen by N" (FR-3.7).
- *
- * A count, never a list: the FR asks how many, and who-read-what is more than
- * a client needs to know about the other people in a conversation.
+ * Which *other* members have read up to `seq` — the rows behind "seen by N"
+ * (FR-3.7), so one definition of "has read this" serves both the number and
+ * the names.
  *
  * The caller is excluded because "seen by 1" meaning yourself is not
  * information. A member whose mark is at or past `seq` has read it — the mark
  * is a high-water mark, so `>=` is the whole test.
+ *
+ * **Pass `items` and only `items`** (T10): somebody who has left has a
+ * `lastReadSeq` frozen at whatever it was when they left, and counting it would
+ * report a reader who is not in the room.
+ *
+ * T14 added this beside `seenByCount` rather than replacing it. FR-3.7 asks
+ * how many, and that stays the answer once more than a couple of people have
+ * read a message — a list of eight names under a bubble is not a receipt. The
+ * names are a rendering choice `ReadIndicator` makes at small N, from the same
+ * rows the count comes from, so the two can never disagree.
  */
+export function seenByMembers(
+  members: readonly MemberDto[],
+  seq: number,
+  callerId: string,
+): readonly MemberDto[] {
+  return members.filter((member) => member.userId !== callerId && member.lastReadSeq >= seq);
+}
+
+/** How many of them there are — the number "seen by N" states. */
 export function seenByCount(members: readonly MemberDto[], seq: number, callerId: string): number {
-  return members.filter((member) => member.userId !== callerId && member.lastReadSeq >= seq).length;
+  return seenByMembers(members, seq, callerId).length;
 }
 
 /**

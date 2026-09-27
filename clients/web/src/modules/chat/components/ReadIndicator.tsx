@@ -1,5 +1,6 @@
 import { useAuthContext } from '@web/modules/auth';
-import { seenByCount } from '@web/modules/chat/model/read-position';
+import { personName } from '@web/modules/chat/model/display-name';
+import { seenByCount, seenByMembers } from '@web/modules/chat/model/read-position';
 import type { ChatMessage } from '@web/modules/chat/model/types';
 import { useMessagesStore } from '@web/stores/messagesStore';
 import { useReadStateStore } from '@web/stores/readStateStore';
@@ -16,10 +17,18 @@ export interface ReadIndicatorProps {
  * many people have read a message you did not send, which is not what the FR
  * asks for and is a small privacy leak besides.
  *
- * **A count, never a list.** FR-3.7 asks how many; who-read-what is more than
- * a client needs about the other people in a room. The arithmetic is in
- * `model/read-position.ts` so there is one definition of "has read this"
- * rather than one per component.
+ * **A count, and — when it is one or two people — their names (T14).** FR-3.7
+ * asks how many, and how many is still what this says as soon as a third
+ * person reads it: a list of eight names under a bubble stops being a receipt
+ * and starts being a paragraph, and at 390px it would wrap the bubble. One or
+ * two names is what both reference apps show and is the case that actually
+ * tells you something — "Seen by Bình" answers *who*, which "Seen by 1" in a
+ * group of six does not. Long names are truncated by the row, not by cutting
+ * the list short, so the rule is only ever about how many people there are.
+ *
+ * Both the number and the names come from the same rows in
+ * `model/read-position.ts`, so there is one definition of "has read this"
+ * rather than one per component, and the two can never disagree.
  *
  * Renders nothing rather than "seen by 0": an absent receipt already says
  * nobody has read it, and a row of zeroes down the pane is noise.
@@ -36,6 +45,9 @@ export interface ReadIndicatorProps {
  * and `MessageBubble` (which mounts this, and which another task owns) has no
  * business learning about read state to pass it down.
  */
+/** Above this many readers, "Seen by N" is the more useful sentence. */
+const NAMED_READER_LIMIT = 2;
+
 export function ReadIndicator({ message, isMine }: ReadIndicatorProps) {
   const auth = useAuthContext();
   const members = useReadStateStore((state) =>
@@ -47,7 +59,8 @@ export function ReadIndicator({ message, isMine }: ReadIndicatorProps) {
   if (!isMine || message.status !== 'sent') return null;
   if (auth.status !== 'signedIn' || members === undefined) return null;
 
-  const count = seenByCount(members, message.seq, auth.user.id);
+  const readers = seenByMembers(members, message.seq, auth.user.id);
+  const count = readers.length;
   if (count === 0) return null;
 
   const callerId = auth.user.id;
@@ -61,9 +74,33 @@ export function ReadIndicator({ message, isMine }: ReadIndicatorProps) {
   );
   if (carriedByANewerMessage) return null;
 
+  // One or two readers are named; past that the number is the message. The
+  // `personName` fallback keeps a member identity has no profile row for from
+  // printing a UUID here — the whole point of T10's fields.
+  const label =
+    count <= NAMED_READER_LIMIT
+      ? readers.map((reader) => personName(reader.displayName)).join(', ')
+      : String(count);
+
+  // This renders *inside* the bubble (`MessageBubble` mounts `MessageFooter` as
+  // its last child), and the bubble is only ever the caller's own — so the tone
+  // is the one meant for metadata on a blue fill. `text-text-muted` was grey on
+  // that blue: legible enough at "Seen by 1", a contrast failure at "Seen by
+  // Nguyễn Hoàng An". A retracted own message has no fill, so it takes the
+  // retracted tone, exactly as `MessageBubble` does for the time.
+  const tone = message.retractedAt !== undefined ? 'text-bubble-retracted-text' : 'text-bubble-self-meta';
+
   return (
-    <span className="mt-0.5 px-1 text-[11px] leading-snug text-text-muted" aria-label={`seen by ${count}`}>
-      Seen by {count}
+    // `ellipsis` carries the min-width:0 that makes "Nguyễn Hoàng Phú" truncate
+    // inside the bubble's column instead of widening it; `max-w-full` holds it
+    // to the bubble. The aria-label always states the number, so a screen
+    // reader gets the fact even when the text is a truncated name.
+    <span
+      className={`ellipsis mt-0.5 max-w-full px-1 text-[11px] leading-snug ${tone}`}
+      title={label}
+      aria-label={`seen by ${count}`}
+    >
+      Seen by {label}
     </span>
   );
 }

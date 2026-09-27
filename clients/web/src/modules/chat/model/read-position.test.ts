@@ -10,6 +10,7 @@ const sent = (seq: number): ChatMessage => ({
   senderId: 'u-other',
   kind: 'text',
   body: `message ${seq}`,
+  senderDisplayName: null,
   clientMsgId: `client-${seq}`,
   seq,
   createdAt: '2026-01-01T00:00:00.000Z',

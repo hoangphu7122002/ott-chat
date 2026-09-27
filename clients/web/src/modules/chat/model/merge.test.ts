@@ -15,6 +15,7 @@ function sent(overrides: Partial<SentMessage> = {}): SentMessage {
     senderId: 'u1',
     kind: 'text',
     body: 'hi',
+    senderDisplayName: null,
     clientMsgId: 'client-1',
     seq: 1,
     createdAt: '2026-09-23T00:00:00.000Z',
