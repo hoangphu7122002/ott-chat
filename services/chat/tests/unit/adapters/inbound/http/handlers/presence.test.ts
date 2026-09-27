@@ -62,10 +62,7 @@ describe('getPresence', () => {
   it('answers 401 for a caller with no valid token — presence is not public', async () => {
     const deps = makeDeps({ connections: new FakeConnectionRepository() });
 
-    const response = await getPresence(
-      deps,
-      requestWith({ headers: {}, params: { userId: 'user-2' } }),
-    );
+    const response = await getPresence(deps, requestWith({ headers: {}, params: { userId: 'user-2' } }));
 
     expect(response.status).toBe(401);
   });

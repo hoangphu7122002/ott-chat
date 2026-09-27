@@ -2,8 +2,8 @@ import { appError, ErrorCode } from '@ott/kernel';
 import { errorResponse, okResponse, type HttpRequest, type HttpResponse } from '@ott/platform/http';
 import { readPresence } from '@chat/application/read-presence.js';
 import type { PresenceDto } from '@chat/contract/api/presence';
-import { requireParam, withCaller } from '../handlers.js';
-import type { ChatDeps } from '../types.js';
+import { requireParam, withCaller } from '@chat/adapters/inbound/http/handlers.js';
+import type { ChatDeps } from '@chat/adapters/inbound/http/types.js';
 
 const notConfiguredError = appError(ErrorCode.Internal, 'presence is not configured in this environment');
 

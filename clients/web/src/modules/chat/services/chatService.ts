@@ -1,5 +1,6 @@
 import type { ConversationDto } from '@chat/contract/api/conversation';
 import type { MemberPageDto } from '@chat/contract/api/member';
+import type { PresenceDto } from '@chat/contract/api/presence';
 import type { MessageDto, MessagePageDto, SendMessageRequest } from '@chat/contract/api/message';
 import type {
   MediaUploadUrlRequest,
@@ -87,4 +88,14 @@ export interface ChatService {
    * than assuming the gap was empty (FR-3.6).
    */
   listMembers(conversationId: string): Promise<ApiResult<MemberPageDto>>;
+
+  // --- release #7: presence (FR-3.4, D-10) ---
+
+  /**
+   * `GET /api/v1/users/:userId/presence` — **pull, not push** (D-10): push
+   * presence is N×M, and FR-3.4 only asks for accuracy within two minutes.
+   * `online` is a verdict the server computes, never a raw timestamp the
+   * client has to threshold itself.
+   */
+  getPresence(userId: string): Promise<ApiResult<PresenceDto>>;
 }

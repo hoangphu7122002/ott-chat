@@ -18,4 +18,5 @@ export interface RecordHeartbeatInput {
 export const recordHeartbeat = async (
   ports: { connections: ConnectionRepository; clock: Clock },
   input: RecordHeartbeatInput,
-): Promise<Result<void, AppError>> => ports.connections.recordHeartbeat(input.connectionId, ports.clock.now());
+): Promise<Result<void, AppError>> =>
+  ports.connections.recordHeartbeat(input.connectionId, ports.clock.now());

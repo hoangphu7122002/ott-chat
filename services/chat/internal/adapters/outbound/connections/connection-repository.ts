@@ -122,7 +122,9 @@ export const createConnectionRepository = (client: DynamoDBDocumentClient): Conn
       // A user can hold more than one open connection (a phone and a laptop
       // tab) — "online" is the newest heartbeat among them, not any one
       // connection's alone.
-      const heartbeats = (page.Items ?? []).map((item) => new Date(item[HEARTBEAT_ATTRIBUTE] as string).getTime());
+      const heartbeats = (page.Items ?? []).map((item) =>
+        new Date(item[HEARTBEAT_ATTRIBUTE] as string).getTime(),
+      );
       return ok(heartbeats.length === 0 ? null : new Date(Math.max(...heartbeats)));
     } catch (error) {
       return err(toAppError('lastHeartbeatFor', error));

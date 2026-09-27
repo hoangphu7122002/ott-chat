@@ -173,6 +173,16 @@ export function createMockChatService(currentUserId: string): ChatService {
         ],
       },
     }),
+
+    // --- release #7: presence (FR-3.4, D-10) ---
+
+    // The seeded other user is always online so the dot has something to show;
+    // anyone else is offline. A mock that returned `true` for everyone would
+    // hide a wrong id being passed in.
+    getPresence: async (userId) => ({
+      ok: true,
+      value: { userId, online: userId === SEED_OTHER_USER_ID },
+    }),
   };
 }
 

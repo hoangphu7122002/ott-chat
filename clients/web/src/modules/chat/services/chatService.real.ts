@@ -1,5 +1,6 @@
 import { apiCall, httpClient } from '@web/api';
 import type { MemberPageDto } from '@chat/contract/api/member';
+import type { PresenceDto } from '@chat/contract/api/presence';
 import type { ConversationDto } from '@chat/contract/api/conversation';
 import type { MessageDto, MessagePageDto } from '@chat/contract/api/message';
 import type {
@@ -69,5 +70,11 @@ export function createRealChatService(): ChatService {
 
     listMembers: (conversationId) =>
       apiCall(() => httpClient.get<MemberPageDto>(`/conversations/${conversationId}/members`)),
+
+    // --- release #7: presence (FR-3.4, D-10) ---
+
+    // Not conversation-scoped: presence is a property of a person, not of a
+    // room they happen to be in.
+    getPresence: (userId) => apiCall(() => httpClient.get<PresenceDto>(`/users/${userId}/presence`)),
   };
 }

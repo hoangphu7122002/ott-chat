@@ -79,3 +79,27 @@ export interface TypingFrame {
   readonly conversationId: string;
   readonly userId: string;
 }
+
+/**
+ * What the **client** sends *up* the socket. A separate union from
+ * `SocketFrame` on purpose: that one is what the server pushes down, and
+ * conflating the two is how `PresenceFrame` — declared, deliberately never
+ * sent (D-10 chose pull) — would end up travelling in the one direction its
+ * own doc comment rules out.
+ *
+ * Release #7, T5.
+ */
+export type ClientFrame = HeartbeatFrame;
+
+/**
+ * "I am still here" (FR-3.4, D-10). Sent every 60 seconds while the tab is
+ * visible; "online" is a heartbeat within two minutes, decided server-side.
+ *
+ * It carries nothing. Arriving at all, from a connection `$connect` already
+ * authenticated and registered, is the whole signal — the server reads the
+ * connection id off the request context and never parses this body. Adding a
+ * `userId` here would be a field the server must not trust anyway.
+ */
+export interface HeartbeatFrame {
+  readonly type: 'heartbeat';
+}
