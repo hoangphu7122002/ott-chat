@@ -1,7 +1,6 @@
 import { err, ok, type AppError, type Result } from '@ott/kernel';
 import type { ChatEvent } from '@chat/contract/events/chat-event.js';
 import { dayOf } from '@analytics/domain/day.js';
-import type { DailyCount } from '@analytics/domain/daily-series.js';
 import { contentCountColumnFor, type ContentCountColumn } from '@analytics/domain/message-kind.js';
 import type { DailyCount, StatisticsRange } from '@analytics/domain/daily-series.js';
 import type {

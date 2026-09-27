@@ -12,15 +12,22 @@ export { db, sql };
 export const randomId = (): string => uuidv7();
 
 /**
- * A random UTC calendar day, spread across ~100 years — so a test that
- * aggregates *everything on a day* (unlike `randomId`'s per-row isolation)
- * does not collide with rows a previous run, or a parallel file, left behind
- * on the same real date. No FK, no cleanup between runs (D-90), so the day
- * itself has to be the isolation key here.
+ * A random UTC calendar day, spread across ~270 years.
+ *
+ * Some of these tests aggregate *everything on a day* rather than reading one
+ * keyed row, so — unlike `randomId`'s per-row isolation — a fixed day would
+ * let a previous run, or a file running in parallel (`fileParallelism`, D-90),
+ * see rows it did not write and throw the totals off. There is no FK and no
+ * cleanup between runs (D-90), so the day itself is the isolation key.
+ *
+ * T1 and T2 each wrote this helper, with the same intent and different
+ * constants (100 years and 270). Kept the wider spread: a collision here is a
+ * flaky test that fails somewhere unrelated to its cause, which is the
+ * expensive kind.
  */
 export const randomDay = (): string => {
-  const day = new Date('2000-01-01T00:00:00.000Z');
-  day.setUTCDate(day.getUTCDate() + Math.floor(Math.random() * 36_500));
+  const day = new Date(Date.UTC(2000, 0, 1));
+  day.setUTCDate(day.getUTCDate() + Math.floor(Math.random() * 100_000));
   return day.toISOString().slice(0, 10);
 };
 
@@ -62,19 +69,6 @@ export const countConversationActivityRow = async (
     select day, conversation_id, messages_sent::int as messages_sent
       from analytics.daily_conversation_activity where day = ${day} and conversation_id = ${conversationId}`;
   return rows[0];
-};
-
-/**
- * A day nobody else's test picked. `topGroups` ranks **everything** for a
- * day, not one keyed row, so — unlike `countConversationActivityRow` above —
- * a fixed constant day would let concurrent tests (this suite runs with
- * `fileParallelism`, D-90) see each other's rows and throw the ranking off.
- * Spread across ~270 years so a collision is not a realistic risk.
- */
-export const randomDay = (): string => {
-  const day = new Date(Date.UTC(2000, 0, 1));
-  day.setUTCDate(day.getUTCDate() + Math.floor(Math.random() * 100_000));
-  return day.toISOString().slice(0, 10);
 };
 
 /**
