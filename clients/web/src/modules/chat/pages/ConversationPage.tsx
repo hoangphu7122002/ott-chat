@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { getRouteApi } from '@tanstack/react-router';
+import { getRouteApi, Link } from '@tanstack/react-router';
 import { Composer } from '@web/modules/chat/components/Composer';
 import { TypingIndicator } from '@web/modules/chat/components/TypingIndicator';
 import { MessageBubble } from '@web/modules/chat/components/MessageBubble';
@@ -28,7 +28,7 @@ export function ConversationPage() {
   // visible, and nothing else. Nobody is notified; who is online is read on
   // demand. See `usePresence` for why push was ruled out.
   usePresenceHeartbeat(myUserId !== null);
-  const { messages, hasMore, loadMore } = useMessages(conversationId);
+  const { messages, hasMore, loadMore, loadError } = useMessages(conversationId);
   const { send, retry, failedClientMsgId, failure } = useSendMessage(conversationId);
   // FR-3.5, D-11. The 3-second interval is inside the hook, and the server
   // holds the same limit — a rate limit only the client applies is not one.
@@ -44,6 +44,20 @@ export function ConversationPage() {
   useEffect(() => {
     reportVisible(messages);
   }, [reportVisible, messages]);
+
+  if (loadError !== null) {
+    return (
+      <div
+        role="alert"
+        className="flex h-[70vh] flex-col items-center justify-center gap-3 rounded-md border border-slate-200 bg-white p-6 text-center"
+      >
+        <p className="text-sm text-slate-700">{loadError}</p>
+        <Link to="/" className="text-sm font-medium text-slate-900 underline">
+          Back to conversations
+        </Link>
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-[70vh] flex-col rounded-md border border-slate-200 bg-white">
