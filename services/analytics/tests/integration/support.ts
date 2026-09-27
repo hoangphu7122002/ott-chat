@@ -40,3 +40,13 @@ export const countReactionRow = async (
       from analytics.daily_reactions where day = ${day} and reaction = ${reaction}`;
   return rows[0];
 };
+
+export const countConversationActivityRow = async (
+  day: string,
+  conversationId: string,
+): Promise<Record<string, unknown> | undefined> => {
+  const rows = await sql`
+    select day, conversation_id, messages_sent::int as messages_sent
+      from analytics.daily_conversation_activity where day = ${day} and conversation_id = ${conversationId}`;
+  return rows[0];
+};
