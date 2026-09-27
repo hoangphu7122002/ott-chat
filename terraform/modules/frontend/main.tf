@@ -174,6 +174,34 @@ resource "aws_cloudfront_distribution" "this" {
     }
   }
 
+  # A single-page app has one real file. `/c/<id>` is a route the router
+  # invents *after* `index.html` has loaded, so S3 is asked for an object of
+  # that name, does not have it, and — because the bucket is private behind OAC
+  # — answers 403 rather than 404. Either way the viewer gets an XML error page
+  # instead of the app.
+  #
+  # In-app navigation never hits this, which is why it went unnoticed through
+  # release #6: only a typed URL, a bookmark or a refresh mid-route does. Both
+  # codes are mapped, not just 404, because which one S3 returns depends on the
+  # bucket policy rather than on anything the app controls.
+  #
+  # `response_code = 200` is deliberate: returning 404 with the app's HTML
+  # would render correctly and still tell crawlers the page does not exist.
+  # `/uploads/*` is a separate behaviour and a real 403 there (an expired or
+  # forged signature) must stay a 403 — these responses are distribution-wide,
+  # so that is worth knowing: a genuinely missing asset now also answers 200
+  # with HTML, which is the accepted cost of the pattern.
+  dynamic "custom_error_response" {
+    for_each = toset([403, 404])
+
+    content {
+      error_code            = custom_error_response.value
+      response_code         = 200
+      response_page_path    = "/index.html"
+      error_caching_min_ttl = 0
+    }
+  }
+
   restrictions {
     geo_restriction {
       restriction_type = "none"

@@ -123,6 +123,62 @@ describe('the message repository: historyBefore', () => {
     expect(ids).not.toContain(before.value.id);
   });
 
+  /**
+   * #56, release #7. The bug this pins: `seq` is `generated always as
+   * identity` — one counter for the **whole table**, not one per
+   * conversation. `add-member` used to set `joinedAtSeq = head + 1`, betting
+   * that the next message *in this conversation* would be the next `seq` in
+   * the system. It is, exactly when no other conversation sends anything in
+   * between — which is why this hid the first message after a join on a quiet
+   * system and behaved on a busy one.
+   *
+   * The invariant that does not depend on that bet: `joinedAtSeq` is the head
+   * **at the moment of joining**, and the filter is strictly greater. Then
+   * whatever `seq` the next message gets — `head + 1` or `head + 40` — it is
+   * above the mark, and every message sent before the join is at or below it.
+   */
+  it('#56: the first message after a join is visible, whatever seq it lands on', async () => {
+    const { id: conversationId } = await createTestGroupConversation();
+
+    const before = await send(conversationId, 'before-join');
+    expect(before.ok).toBe(true);
+    if (!before.ok) return;
+
+    const next = await send(conversationId, 'first-after-join');
+    expect(next.ok).toBe(true);
+    if (!next.ok) return;
+
+    // The join scenario: the mark is the head at the moment of joining, which
+    // is what `add-member` now writes. The message sent straight after must be
+    // readable, and everything before it must not.
+    const joined = await repository.historyBefore(conversationId, null, before.value.seq, 10);
+    expect(joined.ok).toBe(true);
+    if (!joined.ok) return;
+    const ids = joined.value.map((m) => m.id);
+    expect(ids).toContain(next.value.id);
+    expect(ids).not.toContain(before.value.id);
+
+    // The boundary itself, pinned without depending on how seqs fall: a
+    // message sitting at exactly `mark + 1` is above the mark and visible.
+    // `add-member` used to write `head + 1`, which put the mark *on* this
+    // message and hid it — but only when no other conversation had taken a
+    // seq in between, which is why it survived four releases. Deriving the
+    // mark from the message makes the case deterministic; asserting
+    // `next.seq === before.seq + 1` would not be, because every integration
+    // file shares one database and one `seq` counter.
+    const atBoundary = await repository.historyBefore(conversationId, null, next.value.seq - 1, 10);
+    expect(atBoundary.ok).toBe(true);
+    if (!atBoundary.ok) return;
+    expect(atBoundary.value.map((m) => m.id)).toContain(next.value.id);
+
+    // And the mark set *on* a message still hides that message — the strictness
+    // the port's contract promises.
+    const onIt = await repository.historyBefore(conversationId, null, next.value.seq, 10);
+    expect(onIt.ok).toBe(true);
+    if (!onIt.ok) return;
+    expect(onIt.value.map((m) => m.id)).not.toContain(next.value.id);
+  });
+
   it('reads backwards from the cursor, newest first, never using OFFSET semantics that would skip a delete', async () => {
     const { id: conversationId } = await createTestGroupConversation();
     const sent = [];

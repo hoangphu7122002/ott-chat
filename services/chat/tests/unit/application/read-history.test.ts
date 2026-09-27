@@ -27,13 +27,13 @@ const message = (seq: number): Message => ({
 });
 
 describe('readHistory', () => {
-  it('a member reads history only from their joinedAtSeq onward', async () => {
+  it('a member reads history strictly above their joinedAtSeq, never at it (#56)', async () => {
     const memberships = new FakeMembershipRepository([
       {
         conversationId: 'convo-1',
         userId: 'late-joiner',
         role: { value: 'member' },
-        joinedAtSeq: 3,
+        joinedAtSeq: 2,
         lastReadSeq: 0,
         lastDeliveredSeq: 0,
         deletedAt: null,
@@ -55,7 +55,7 @@ describe('readHistory', () => {
         conversationId: 'convo-1',
         userId: 'removed',
         role: { value: 'member' },
-        joinedAtSeq: 1,
+        joinedAtSeq: 0,
         lastReadSeq: 0,
         lastDeliveredSeq: 0,
         deletedAt: NOW,
@@ -89,7 +89,7 @@ describe('readHistory', () => {
         conversationId: 'convo-1',
         userId: 'member-1',
         role: { value: 'member' },
-        joinedAtSeq: 1,
+        joinedAtSeq: 0,
         lastReadSeq: 0,
         lastDeliveredSeq: 0,
         deletedAt: null,
@@ -112,7 +112,7 @@ describe('readHistory', () => {
         conversationId: 'convo-1',
         userId: 'user-a',
         role: { value: 'member' },
-        joinedAtSeq: 1,
+        joinedAtSeq: 0,
         lastReadSeq: 0,
         lastDeliveredSeq: 0,
         deletedAt: null,
@@ -121,7 +121,7 @@ describe('readHistory', () => {
         conversationId: 'convo-1',
         userId: 'user-b',
         role: { value: 'member' },
-        joinedAtSeq: 1,
+        joinedAtSeq: 0,
         lastReadSeq: 0,
         lastDeliveredSeq: 0,
         deletedAt: null,
@@ -150,7 +150,7 @@ describe('readHistory', () => {
         conversationId: 'convo-1',
         userId: 'member-1',
         role: { value: 'member' },
-        joinedAtSeq: 1,
+        joinedAtSeq: 0,
         lastReadSeq: 0,
         lastDeliveredSeq: 0,
         deletedAt: null,
@@ -183,7 +183,7 @@ describe('readHistory', () => {
         conversationId: 'convo-1',
         userId: 'member-1',
         role: { value: 'member' },
-        joinedAtSeq: 1,
+        joinedAtSeq: 0,
         lastReadSeq: 0,
         lastDeliveredSeq: 0,
         deletedAt: null,

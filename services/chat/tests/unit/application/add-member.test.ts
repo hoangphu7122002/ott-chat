@@ -62,7 +62,7 @@ describe('addMember', () => {
     expect(isErr(result)).toBe(true);
   });
 
-  it('sets joinedAtSeq one past the current head, not the start', async () => {
+  it('sets joinedAtSeq to the head at the moment of joining, not the start and not one past it (#56)', async () => {
     const ports = buildPorts();
     await ports.messages.send('convo-1', 'owner-1', { value: 'text' }, 'hi', 'msg-1', NOW);
     await ports.messages.send('convo-1', 'owner-1', { value: 'text' }, 'again', 'msg-2', NOW);
@@ -70,6 +70,6 @@ describe('addMember', () => {
     await addMember(ports, { conversationId: 'convo-1', callerId: 'owner-1', targetUserId: 'member-1' });
 
     const membership = await ports.memberships.find('convo-1', 'member-1');
-    expect(membership.ok && membership.value?.joinedAtSeq).toBe(3);
+    expect(membership.ok && membership.value?.joinedAtSeq).toBe(2);
   });
 });

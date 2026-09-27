@@ -106,7 +106,11 @@ export class FakeConversationRepository implements ConversationRepository {
       .map(([conversationId]) => conversationId);
     const conversations = ids
       .map((id) => this.conversations.get(id))
-      .filter((c): c is Conversation => c !== undefined);
+      .filter((c): c is Conversation => c !== undefined)
+      // The real query inner-joins and filters `isNull(conversations.deletedAt)`
+      // as well as the membership's — a deleted conversation is not listed even
+      // for a member who never left.
+      .filter((c) => c.deletedAt === null);
     return ok(conversations);
   }
 }
@@ -126,11 +130,25 @@ export class FakeMembershipRepository implements MembershipRepository {
   }
 
   async find(conversationId: string, userId: string): Promise<Result<Membership | null, AppError>> {
-    return ok(this.memberships.get(this.key(conversationId, userId)) ?? null);
+    // The real adapter's WHERE carries `isNull(members.deletedAt)`, so a
+    // removed member reads back as **absent**, never as a row with a
+    // `deletedAt` on it. This fake returned the tombstone until the #56 audit,
+    // which meant every `isDeleted(membership.value)` branch in the use cases
+    // was exercised only here and is unreachable in production. The outcome
+    // agreed — both branches answer `forbidden` — so nothing failed, which is
+    // exactly why it went unnoticed.
+    const found = this.memberships.get(this.key(conversationId, userId));
+    return ok(found === undefined || found.deletedAt !== null ? null : found);
   }
 
   async listMembers(conversationId: string): Promise<Result<Membership[], AppError>> {
-    return ok([...this.memberships.values()].filter((m) => m.conversationId === conversationId));
+    // `isNull(members.deletedAt)` in the real query — a removed member is not
+    // in the list, and fan-out must not post to them (FR-2.4).
+    return ok(
+      [...this.memberships.values()].filter(
+        (m) => m.conversationId === conversationId && m.deletedAt === null,
+      ),
+    );
   }
 
   async add(
@@ -262,7 +280,10 @@ export class FakeMessageRepository implements MessageRepository {
   ): Promise<Result<Message[], AppError>> {
     const page = this.messages
       .filter((m) => m.conversationId === conversationId)
-      .filter((m) => m.seq >= joinedAtSeq)
+      // Strictly greater, exactly as the real adapter's `gt(messages.seq,
+      // joinedAtSeq)` — this read `>=` until #56, so every unit test here
+      // asserted a cut-off one message wider than production's.
+      .filter((m) => m.seq > joinedAtSeq)
       .filter((m) => beforeSeq === null || m.seq < beforeSeq)
       .sort((a, b) => b.seq - a.seq)
       .slice(0, limit);

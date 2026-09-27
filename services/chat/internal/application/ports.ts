@@ -74,8 +74,10 @@ export interface MessageRepository {
    * `historyBefore` reads backwards from a cursor: the page of messages with
    * `seq < beforeSeq` (or the newest page, when `beforeSeq` is `null`),
    * ordered newest first, at most `limit` items — never an offset (FR-3.2,
-   * NFR-2). Never returns a message with `seq` below `joinedAtSeq`: a member
-   * does not see what was said before they joined (FR-2.3).
+   * NFR-2). Never returns a message with `seq` **at or below** `joinedAtSeq` —
+   * strictly greater, which is what the adapter does and what the fake did
+   * not until #56. A member does not see what was said before they joined
+   * (FR-2.3), and `joinedAtSeq` is the head at the moment they did.
    */
   historyBefore(
     conversationId: string,

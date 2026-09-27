@@ -3,9 +3,14 @@ import type { MessageRepository } from './ports.js';
 
 /**
  * The seq of the newest message in a conversation, or `0` when there are
- * none yet. A joining member's `joinedAtSeq` is one past this, so
- * `historyBefore`'s "never below `joinedAtSeq`" contract hides everything
- * sent before they joined (FR-2.3) while still showing the very next message.
+ * none yet. A joining member's `joinedAtSeq` **is** this value, and
+ * `historyBefore` filters strictly greater — so everything sent before the
+ * join is at or below the mark and hidden (FR-2.3), and the next message,
+ * whatever `seq` it lands on, is above it and shown.
+ *
+ * #56: this said "one past this", which assumed the next message in *this*
+ * conversation would be the next `seq` in the system. `seq` counts the whole
+ * table, so that only held when nothing else was being said anywhere.
  */
 export const currentHeadSeq = async (
   messages: MessageRepository,
