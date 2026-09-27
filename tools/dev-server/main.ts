@@ -185,6 +185,8 @@ async function loadChatDeps(): Promise<ChatDeps | undefined> {
       { createMembershipRepository },
       { createMessageRepository },
       { createConnectionRepository },
+      { createReactionRepository },
+      { createReadStateRepository },
       { DynamoDBClient },
       { DynamoDBDocumentClient },
       { db },
@@ -195,6 +197,8 @@ async function loadChatDeps(): Promise<ChatDeps | undefined> {
       import('@chat/adapters/outbound/store/membership-repository.js'),
       import('@chat/adapters/outbound/store/message-repository.js'),
       import('@chat/adapters/outbound/connections/connection-repository.js'),
+      import('@chat/adapters/outbound/store/reaction-repository.js'),
+      import('@chat/adapters/outbound/store/read-state-repository.js'),
       import('@aws-sdk/client-dynamodb'),
       import('@aws-sdk/lib-dynamodb'),
       import('@ott/platform/postgres'),
@@ -211,6 +215,14 @@ async function loadChatDeps(): Promise<ChatDeps | undefined> {
       // day the two disagree, this file has stopped being the thing that
       // proves the HTTP path ports cleanly.
       policy: { check: findTier1Term },
+      // Release #7. Both were missing until a click on a reaction answered
+      // 500 "reactions store not configured" — the ports are optional on
+      // `ChatDeps` so the handlers degrade instead of crashing, and locally
+      // they degraded all the way to unusable while the deployed stack was
+      // fine. Same shape as the analytics gap above it, and the sixth time
+      // this file has been the place nobody updated (F-18).
+      reactions: createReactionRepository(db),
+      readState: createReadStateRepository(db),
       connections: createConnectionRepository(dynamo),
       clock: systemClock,
       verifyAccessToken,
