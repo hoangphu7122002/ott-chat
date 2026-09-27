@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest';
 import type { MessageSentEvent } from '@chat/contract/events/message-sent.js';
 import type { ReactionAddedEvent } from '@chat/contract/events/reaction-added.js';
 import { createAnalyticsWriter } from '@analytics/adapters/outbound/store/analytics-writer.js';
-import { countConversationActivityRow, countReactionRow, countUserActivityRow, db, randomId, sql } from './support.js';
+import {
+  countConversationActivityRow,
+  countReactionRow,
+  countUserActivityRow,
+  db,
+  randomId,
+  sql,
+} from './support.js';
 
 const writer = createAnalyticsWriter(db);
 const day = '2026-09-25';

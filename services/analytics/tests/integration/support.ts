@@ -71,7 +71,11 @@ export const randomDay = (): string => {
  */
 export const addConversation = async (
   id: string,
-  options: { readonly kind?: 'group' | 'direct'; readonly name?: string | null; readonly deleted?: boolean } = {},
+  options: {
+    readonly kind?: 'group' | 'direct';
+    readonly name?: string | null;
+    readonly deleted?: boolean;
+  } = {},
 ): Promise<void> => {
   await sql`
     insert into chat.conversations (id, kind, name, deleted_at)

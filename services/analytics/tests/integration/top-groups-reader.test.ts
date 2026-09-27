@@ -33,7 +33,9 @@ describe('topGroups (FR-6.4)', () => {
 
   it('sums across every day in the range, not just one', async () => {
     const day1 = randomDay();
-    const day2 = new Date(new Date(`${day1}T00:00:00.000Z`).getTime() + 86_400_000).toISOString().slice(0, 10);
+    const day2 = new Date(new Date(`${day1}T00:00:00.000Z`).getTime() + 86_400_000)
+      .toISOString()
+      .slice(0, 10);
     const conversationId = randomId();
     await addConversation(conversationId, { name: 'Spread Out' });
     await bumpConversationActivity(day1, conversationId, 3);
