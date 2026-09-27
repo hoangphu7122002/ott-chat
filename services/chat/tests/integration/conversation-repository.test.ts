@@ -8,6 +8,7 @@ import {
   db,
   softDeleteTestConversation,
   softDeleteTestMember,
+  sql,
   testUserId,
 } from './support.js';
 
@@ -125,6 +126,24 @@ describe('the conversation repository: transferOwnership', () => {
     expect(found.ok).toBe(true);
     if (!found.ok) return;
     expect(found.value.ownerId).toBe(newOwnerId);
+  });
+
+  it('moves the owner role on the membership rows with it (FR-2.7)', async () => {
+    const { id, ownerId } = await createTestGroupConversation();
+    const newOwnerId = testUserId();
+    const bystanderId = testUserId();
+    await addTestMember(id, ownerId, { role: 'owner' });
+    await addTestMember(id, newOwnerId);
+    await addTestMember(id, bystanderId);
+
+    await repository.transferOwnership(id, newOwnerId);
+    const rows = await sql<{ user_id: string; role: string }[]>`
+      select user_id, role from chat.conversation_members where conversation_id = ${id}`;
+
+    const roleOf = (userId: string) => rows.find((r) => r.user_id === userId)?.role;
+    expect(roleOf(newOwnerId)).toBe('owner');
+    expect(roleOf(ownerId)).toBe('member');
+    expect(roleOf(bystanderId)).toBe('member');
   });
 
   it('reports not found when the conversation does not exist', async () => {

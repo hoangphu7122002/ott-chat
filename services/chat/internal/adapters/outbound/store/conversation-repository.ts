@@ -1,4 +1,4 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, or, sql } from 'drizzle-orm';
 import { err, notFound, ok, type AppError, type Result } from '@ott/kernel';
 import { toAppError, type Database } from '@ott/platform/postgres';
 import type { Conversation } from '@chat/domain/conversation.js';
@@ -90,14 +90,32 @@ export const createConversationRepository = (db: Database): ConversationReposito
     }
   },
 
+  /**
+   * FR-2.5, FR-2.7. `owner_id` is what authorises; `role` on the membership
+   * row is what `GET …/members` reports. Both move in one transaction, or the
+   * group reports one owner while obeying another.
+   */
   async transferOwnership(id: string, newOwnerId: string): Promise<Result<void, AppError>> {
     try {
-      const updated = await db
-        .update(conversations)
-        .set({ ownerId: newOwnerId })
-        .where(and(eq(conversations.id, id), isNull(conversations.deletedAt)))
-        .returning({ id: conversations.id });
-      return updated.length === 0 ? err(notFound('conversation')) : ok(undefined);
+      return await db.transaction(async (tx) => {
+        const updated = await tx
+          .update(conversations)
+          .set({ ownerId: newOwnerId })
+          .where(and(eq(conversations.id, id), isNull(conversations.deletedAt)))
+          .returning({ id: conversations.id });
+        if (updated.length === 0) return err(notFound('conversation'));
+
+        await tx
+          .update(members)
+          .set({ role: sql`case when ${members.userId} = ${newOwnerId} then 'owner' else 'member' end` })
+          .where(
+            and(
+              eq(members.conversationId, id),
+              or(eq(members.userId, newOwnerId), eq(members.role, 'owner')),
+            ),
+          );
+        return ok(undefined);
+      });
     } catch (error) {
       return err(toAppError('transferOwnership', error));
     }
