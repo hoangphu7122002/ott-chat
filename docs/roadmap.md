@@ -2,7 +2,7 @@
 
 ## 1. Weekly release schedule
 
-> **Live:** https://d1b74qyjybwwtc.cloudfront.net — releases #1–#6 are deployed
+> **Live:** https://d1b74qyjybwwtc.cloudfront.net — releases #1–#7 are deployed
 > and tagged. `git tag -l -n1` is the evidence the brief asks for.
 
 | Week | Release | Content |
@@ -13,8 +13,8 @@
 | 6 | **#4** ✅ `v4.0.0` | `chat-ws` + DynamoDB `connections` → 1-to-1 `text` chat in realtime — **planned: [`plan/release-4-realtime.md`](plan/release-4-realtime.md)** |
 | 7 | **#5** ✅ `v5.0.0` | SNS + 4 SQS + DLQs · `notification` · `analytics` intake · `moderation` · `realtime` (fan-out's new home, T7 — restores what T1 took off the send path) — **planned: [`plan/release-5-events.md`](plan/release-5-events.md)** |
 | 8 | **#6** ✅ `v6.0.0` | `media`: image/video/document · presigned POST straight to S3 · CloudFront signed viewing (D-50, D-117) · client-side `<canvas>` poster — **planned: [`plan/release-6-media.md`](plan/release-6-media.md)** · eleven defects, all of them between layers: **[F-16](ops/servant-findings.md)** |
-| 9 | **#7** ← next | `emotion`: reactions · delivery/read state · presence · typing — **planned: [`plan/release-7-signals.md`](plan/release-7-signals.md)** |
-| 10 | **#8** | `analytics` + `analytics-query` + `moderation` → **activity statistics** |
+| 9 | **#7** ✅ `v7.0.0` | `emotion`: reactions · delivery/read state · presence — **planned + report: [`plan/release-7-signals.md`](plan/release-7-signals.md)** · typing **cut** (D-11 needs chat-ws to post and to read membership; it can do neither) · zero migrations, one Terraform line · found **132 tests no gate had ever run** (#24) |
+| 10 | **#8** ← next | `analytics` + `analytics-query` + `moderation` → **activity statistics** |
 | 11 | **#9** | Freeze · test · write the report · submit |
 
 Tauri/Capacitor packaging is **not** on the critical path — build it after week 8 if time allows. The web app is the weekly-release evidence.
