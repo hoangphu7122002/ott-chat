@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import { getRouteApi } from '@tanstack/react-router';
+import { useCallback, useEffect, useRef } from 'react';
+import { Link, getRouteApi } from '@tanstack/react-router';
 import { Composer } from '@web/modules/chat/components/Composer';
 import { TypingIndicator } from '@web/modules/chat/components/TypingIndicator';
 import { MessageBubble } from '@web/modules/chat/components/MessageBubble';
@@ -10,16 +10,75 @@ import { useReadReceipts } from '@web/modules/chat/hooks/useReadReceipts';
 import { useTyping } from '@web/modules/chat/hooks/useTyping';
 import { useSendMessage } from '@web/modules/chat/hooks/useSendMessage';
 import { useAuthContext } from '@web/modules/auth';
+import { useConversationsStore } from '@web/stores/conversationsStore';
+import type { ChatMessage } from '@web/modules/chat/model/types';
 
 // `getRouteApi` (rather than importing the route object from `routes/`) keeps
 // this page decoupled from the router — `routes/router.tsx` is what wires the
 // two together, and importing it back here would make them circular.
 const routeApi = getRouteApi('/c/$conversationId');
 
+/**
+ * How far apart two messages from the same sender may be and still read as one
+ * run. Five minutes is what both reference apps use; past it the second message
+ * is a new thought and deserves its own timestamp.
+ */
+const RUN_BREAK_MS = 5 * 60 * 1000;
+
+/** Anything closer than this to the bottom counts as "following the conversation". */
+const STICK_THRESHOLD_PX = 80;
+
+function startOfDay(at: Date): number {
+  return new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime();
+}
+
+function sameDay(a: string, b: string): boolean {
+  return startOfDay(new Date(a)) === startOfDay(new Date(b));
+}
+
+/** `Hôm nay` / `Hôm qua` / `12/09` / `12/09/2024`. */
+function dayLabel(iso: string): string {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return '';
+
+  const now = new Date();
+  const daysAgo = Math.round((startOfDay(now) - startOfDay(at)) / 86_400_000);
+  if (daysAgo === 0) return 'Hôm nay';
+  if (daysAgo === 1) return 'Hôm qua';
+
+  const day = String(at.getDate()).padStart(2, '0');
+  const month = String(at.getMonth() + 1).padStart(2, '0');
+  return at.getFullYear() === now.getFullYear() ? `${day}/${month}` : `${day}/${month}/${at.getFullYear()}`;
+}
+
+/** Same sender, same day, close in time — the three things that make a run. */
+function continuesRun(previous: ChatMessage, next: ChatMessage): boolean {
+  if (previous.senderId !== next.senderId) return false;
+  if (!sameDay(previous.createdAt, next.createdAt)) return false;
+  return new Date(next.createdAt).getTime() - new Date(previous.createdAt).getTime() < RUN_BREAK_MS;
+}
+
+const HEADER_AVATAR_COLORS = ['#0068ff', '#e4572e', '#17a398', '#7b53c1', '#c9184a', '#2d6a4f', '#b26700'] as const;
+
+function headerAvatarColor(seed: string): string {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i += 1) hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+  return HEADER_AVATAR_COLORS[hash % HEADER_AVATAR_COLORS.length] ?? HEADER_AVATAR_COLORS[0];
+}
+
 export function ConversationPage() {
   const { conversationId } = routeApi.useParams();
   const auth = useAuthContext();
   const myUserId = auth.status === 'signedIn' ? auth.user.id : null;
+
+  // Read, never fetched: whatever the conversation list already loaded. A
+  // header that had to ask the API for its own title would be a new request on
+  // a page that makes none today, so it degrades to a generic label instead.
+  const conversation = useConversationsStore((state) =>
+    state.conversations.find((candidate) => candidate.id === conversationId),
+  );
+  const isGroup = conversation?.kind === 'group';
+  const title = isGroup ? (conversation.name ?? 'Unnamed group') : 'Direct message';
 
   // One socket per signed-in session (release #4) — see the comment in
   // ConversationListPage, which calls the same hook.
@@ -40,44 +99,162 @@ export function ConversationPage() {
   // bubble would be fifty observers to compute one number. It is debounced and
   // only ever moves forward, so re-reporting on every render costs nothing —
   // see `useReadReceipts`, where all three guards live.
-  const { reportVisible } = useReadReceipts(conversationId, myUserId ?? '');
+  const { reportVisible, members } = useReadReceipts(conversationId, myUserId ?? '');
   useEffect(() => {
     reportVisible(messages);
   }, [reportVisible, messages]);
 
+  // Scroll (T3). A thread opens at its newest message — the pane used to open
+  // at the top with the newest message clipped under the composer. After that
+  // it only auto-scrolls while the reader is already at the bottom, so reading
+  // back through history is not yanked forward by an arriving message.
+  const paneRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const stickToBottom = useRef(true);
+
+  const pinToBottom = useCallback(() => {
+    const pane = paneRef.current;
+    if (pane === null || !stickToBottom.current) return;
+    pane.scrollTop = pane.scrollHeight;
+  }, []);
+
+  useEffect(() => {
+    stickToBottom.current = true;
+  }, [conversationId]);
+
+  useEffect(() => {
+    pinToBottom();
+  }, [pinToBottom, messages]);
+
+  // An image or a video poster finishing its load makes the thread taller
+  // after React is done rendering; without this the newest message slides back
+  // under the fold exactly when an attachment is what you wanted to see.
+  useEffect(() => {
+    const list = listRef.current;
+    if (list === null || typeof ResizeObserver === 'undefined') return undefined;
+
+    const observer = new ResizeObserver(() => {
+      pinToBottom();
+    });
+    observer.observe(list);
+
+    return () => {
+      observer.disconnect();
+    };
+  }, [pinToBottom]);
+
+  const handleScroll = useCallback(() => {
+    const pane = paneRef.current;
+    if (pane === null) return;
+    stickToBottom.current = pane.scrollHeight - pane.scrollTop - pane.clientHeight < STICK_THRESHOLD_PX;
+  }, []);
+
   return (
-    <div className="flex h-[70vh] flex-col rounded-md border border-slate-200 bg-white">
-      {hasMore && (
-        <button
-          type="button"
-          onClick={loadMore}
-          className="border-b border-slate-100 py-2 text-xs text-slate-500 hover:bg-slate-50"
+    // No height, no border, no background: the shell (T1) hands this page a
+    // pane that is already exactly the right size and already painted
+    // `--color-thread-bg`. All this adds is the column — header, the one
+    // scrolling child, composer — and `min-h-0` so the child may actually
+    // scroll instead of pushing the composer off the bottom.
+    <div className="flex h-full min-h-0 flex-col">
+      <header className="flex h-header shrink-0 items-center gap-3 border-b border-hairline bg-panel-bg px-pane-x">
+        {/* Mobile only: at two-pane widths the list is still on screen, so there
+            is nothing to go back to. */}
+        <Link
+          to="/"
+          aria-label="Back to conversations"
+          className="tap-target -ml-3 flex items-center justify-center rounded-pill text-text-secondary hover:bg-surface-hover panes:hidden"
         >
-          Load older messages
-        </button>
-      )}
+          <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="M15 5l-7 7 7 7" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </Link>
 
-      <div className="flex flex-1 flex-col gap-2 overflow-y-auto p-4">
-        {messages.map((message) => {
-          const key = message.status === 'sent' ? message.id : message.clientMsgId;
-          const isMine = message.senderId === myUserId;
-          const failed = message.status === 'sending' && message.clientMsgId === failedClientMsgId;
+        <span
+          aria-hidden="true"
+          className="flex h-10 w-10 shrink-0 select-none items-center justify-center rounded-pill text-sm font-semibold text-accent-contrast"
+          style={{ backgroundColor: headerAvatarColor(conversationId) }}
+        >
+          {isGroup ? (
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor">
+              <path d="M8.5 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7.5 0a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Zm0 1.6c-1.2 0-2.3.3-3.1.8 1.1.9 1.8 2 1.8 3.2V19H22v-2.4c0-2.2-3.3-4-6-4Zm-7.5.4c-2.8 0-5.5 1.4-5.5 3.6V19h11v-2.4c0-2.2-2.7-3.6-5.5-3.6Z" />
+            </svg>
+          ) : (
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor">
+              <path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm0 1.8c-3.6 0-7.2 1.8-7.2 4.2V21h14.4v-3c0-2.4-3.6-4.2-7.2-4.2Z" />
+            </svg>
+          )}
+        </span>
 
-          return (
-            <MessageBubble
-              key={key}
-              message={message}
-              isMine={isMine}
-              failed={failed}
-              {...(failed && { onRetry: retry })}
-            />
-          );
-        })}
+        <div className="min-w-0 flex-1">
+          <p className="ellipsis text-sm font-semibold text-text-primary">{title}</p>
+          {isGroup && members.length > 0 && (
+            <p className="ellipsis text-xs text-text-secondary">{members.length} members</p>
+          )}
+        </div>
+      </header>
+
+      <div
+        ref={paneRef}
+        onScroll={handleScroll}
+        className="scroll-pane flex flex-1 flex-col px-pane-x py-3"
+        data-testid="thread-scroll"
+      >
+        {/* `mt-auto`: a thread with three messages in it sits at the bottom of
+            the pane, next to the composer, rather than stranded at the top —
+            the same way both reference apps behave. Once the content is taller
+            than the pane the auto margin resolves to zero and does nothing. */}
+        <div ref={listRef} className="mt-auto flex flex-col">
+          {hasMore && (
+            <button
+              type="button"
+              onClick={loadMore}
+              className="mx-auto mb-2 rounded-pill bg-surface-hover px-3 py-1.5 text-xs text-text-secondary hover:bg-surface-selected"
+            >
+              Load older messages
+            </button>
+          )}
+
+          {messages.map((message, index) => {
+            const key = message.status === 'sent' ? message.id : message.clientMsgId;
+            const isMine = message.senderId === myUserId;
+            const failed = message.status === 'sending' && message.clientMsgId === failedClientMsgId;
+
+            const previous = index > 0 ? messages[index - 1] : undefined;
+            const next = index + 1 < messages.length ? messages[index + 1] : undefined;
+
+            const opensDay = previous === undefined || !sameDay(previous.createdAt, message.createdAt);
+            const startsRun = opensDay || previous === undefined || !continuesRun(previous, message);
+            const endsRun = next === undefined || !continuesRun(message, next);
+
+            const gap = opensDay ? '' : startsRun ? 'mt-msg-gap' : 'mt-msg-gap-run';
+
+            return (
+              <div key={key} className="flex flex-col">
+                {opensDay && (
+                  <div className="my-day-gap flex justify-center">
+                    <span className="text-xs text-text-muted">{dayLabel(message.createdAt)}</span>
+                  </div>
+                )}
+                <div className={gap}>
+                  <MessageBubble
+                    message={message}
+                    isMine={isMine}
+                    failed={failed}
+                    startsRun={startsRun}
+                    endsRun={endsRun}
+                    {...(failed && { onRetry: retry })}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
-      <TypingIndicator typists={typists} />
-
-      <Composer onSend={send} onTyping={onKeystroke} />
+      <div className="shrink-0">
+        <TypingIndicator typists={typists} />
+        <Composer onSend={send} onTyping={onKeystroke} />
+      </div>
     </div>
   );
 }

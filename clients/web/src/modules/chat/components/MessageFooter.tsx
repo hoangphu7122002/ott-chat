@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuthContext } from '@web/modules/auth';
 import { removeMyReaction, setMyReaction } from '@web/modules/chat/model/reactions';
 import type { ChatMessage, SentMessage } from '@web/modules/chat/model/types';
@@ -26,12 +26,22 @@ const REACTION_EMOJI: Readonly<Record<string, string>> = {
   like: '👍',
   heart: '❤️',
   haha: '😂',
+  /* The chat domain's own name for the same reaction (`reaction-code.ts` lists
+     heart | like | laugh | wow | sad | angry). It is in this table purely so a
+     summary that arrives carrying `laugh` draws an emoji instead of falling
+     through to the raw code — a rendering fallback, not a seventh button: the
+     picker below offers the same six codes it always has. */
+  laugh: '😂',
   wow: '😮',
   sad: '😢',
   angry: '😡',
 };
 
-const TAP_CODES = Object.keys(REACTION_EMOJI);
+/** The six the picker offers — unchanged; `REACTION_EMOJI` may render more. */
+const TAP_CODES = ['like', 'heart', 'haha', 'wow', 'sad', 'angry'] as const;
+
+/** How long a press has to last before it counts as "open the picker" rather than a tap. */
+const LONG_PRESS_MS = 400;
 
 /**
  * The row under a message: reactions, and how far the other side has read —
@@ -43,6 +53,19 @@ const TAP_CODES = Object.keys(REACTION_EMOJI);
  * Read state itself is deliberately *not* on the message — it is one row
  * per member per conversation that moves, not a field that would have to be
  * rewritten on every message in the pane each time someone scrolls (FR-9.2).
+ *
+ * **A summary, not a picker (UI redesign T4).** This row used to draw all six
+ * quick-tap emoji under *every* message, which meant six characters of noise
+ * on a message nobody had reacted to — the single biggest reason a thread was
+ * unreadable. It now renders **nothing at all** until someone reacts, then
+ * only the codes actually used, each with its count, as a pill tucked against
+ * the bubble's bottom edge the way Messenger draws it. The caller's own
+ * reaction is the one washed in `--color-accent-soft`.
+ *
+ * The six emoji moved into a popover behind an interaction: hover (or keyboard
+ * focus) on desktop, long-press on mobile, both on the same 44px target that
+ * sits at the bubble's bottom corner. Nothing about *what* a tap does changed —
+ * same props, same `tap`, same optimistic write.
  *
  * **Optimistic, then let the frame reconcile.** A tap updates
  * `messagesStore` immediately, through `mergeMessages` → `merge()` — the same
@@ -62,6 +85,11 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
   const chatService = useChatService();
   const mergeMessages = useMessagesStore((state) => state.mergeMessages);
   const [pending, setPending] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pressing, setPressing] = useState(false);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const longPressTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const longPressFired = useRef(false);
 
   const tap = useCallback(
     (code: string) => {
@@ -102,34 +130,171 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
     [auth.status, chatService, mergeMessages, message, pending],
   );
 
+  // A popover over the thread has to close the way every other popover does:
+  // a press anywhere else, or Escape. Both are listened for only while it is
+  // open, so a thread of a hundred messages adds no listeners at rest.
+  useEffect(() => {
+    if (!pickerOpen) return;
+
+    const closeOnOutside = (event: PointerEvent) => {
+      const root = rootRef.current;
+      if (root && event.target instanceof Node && !root.contains(event.target)) setPickerOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPickerOpen(false);
+    };
+
+    document.addEventListener('pointerdown', closeOnOutside);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutside);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [pickerOpen]);
+
+  useEffect(() => () => clearTimeout(longPressTimer.current), []);
+
+  const cancelLongPress = useCallback(() => {
+    clearTimeout(longPressTimer.current);
+    setPressing(false);
+  }, []);
+
+  // Touch has no hover, so the same target opens the picker on a long press.
+  // The trigger fades in on pointerdown so the press has visible feedback
+  // instead of being a gamble on an invisible control.
+  const startLongPress = useCallback(() => {
+    longPressFired.current = false;
+    setPressing(true);
+    longPressTimer.current = setTimeout(() => {
+      longPressFired.current = true;
+      setPressing(false);
+      setPickerOpen(true);
+    }, LONG_PRESS_MS);
+  }, []);
+
+  const togglePicker = useCallback(() => {
+    // A long press has already opened it; the click that follows the release
+    // must not immediately close it again.
+    if (longPressFired.current) {
+      longPressFired.current = false;
+      return;
+    }
+    setPickerOpen((open) => !open);
+  }, []);
+
+  const choose = useCallback(
+    (code: string) => {
+      setPickerOpen(false);
+      tap(code);
+    },
+    [tap],
+  );
+
   if (message.status !== 'sent') return null;
 
   const reactions = message.reactions ?? [];
+  const hasReactions = reactions.length > 0;
+  const myCode = reactions.find((reaction) => reaction.mine)?.code;
+
+  // With no reactions the row is an empty, zero-height box, so the trigger is
+  // positioned off it rather than in it — nothing is added to the layout of a
+  // message nobody has reacted to. With reactions, it sits just inboard of the
+  // pills, which is where Messenger puts it.
+  const triggerPlacement = hasReactions
+    ? `top-1/2 -translate-y-1/2 ${isMine ? 'right-full mr-1' : 'left-full ml-1'}`
+    : `top-0 -translate-y-[75%] ${isMine ? 'right-0' : 'left-0'}`;
+
+  const triggerVisibility =
+    pickerOpen || pressing
+      ? 'opacity-100'
+      : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100';
 
   return (
-    <div className="mt-1 flex flex-wrap items-center gap-1">
-      {reactions.map((reaction) => (
-        <span
-          key={reaction.code}
-          className={`rounded-full px-1.5 py-0.5 text-xs ${
-            reaction.mine ? 'bg-slate-700 text-white' : 'bg-slate-200 text-slate-700'
-          }`}
-        >
-          {REACTION_EMOJI[reaction.code] ?? reaction.code} {reaction.count}
-        </span>
-      ))}
-      {TAP_CODES.map((code) => (
+    <div ref={rootRef} className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}>
+      <div
+        className={`group relative flex items-center ${
+          hasReactions ? 'mt-0.5 flex-wrap gap-1' : ''
+        } ${isMine ? 'justify-end' : 'justify-start'}`}
+      >
+        {reactions.map((reaction) => (
+          <button
+            key={reaction.code}
+            type="button"
+            onClick={() => tap(reaction.code)}
+            aria-pressed={reaction.mine}
+            aria-label={`${reaction.code} ${reaction.count}${reaction.mine ? ', your reaction' : ''}`}
+            className={`inline-flex items-center gap-0.5 rounded-pill px-1.5 py-0.5 text-[11px] leading-none shadow-panel ring-1 transition-colors ${
+              reaction.mine
+                ? 'bg-accent-soft text-accent ring-accent'
+                : 'bg-panel-bg text-text-secondary ring-hairline hover:bg-surface-hover'
+            }`}
+          >
+            <span aria-hidden="true" className="text-xs leading-none">
+              {REACTION_EMOJI[reaction.code] ?? reaction.code}
+            </span>
+            <span aria-hidden="true" className="tabular-nums">
+              {reaction.count}
+            </span>
+          </button>
+        ))}
+
         <button
-          key={code}
           type="button"
-          onClick={() => tap(code)}
-          aria-label={`react ${code}`}
-          className="text-xs leading-none opacity-50 hover:opacity-100"
+          onClick={togglePicker}
+          onPointerDown={startLongPress}
+          onPointerUp={cancelLongPress}
+          onPointerLeave={cancelLongPress}
+          onPointerCancel={cancelLongPress}
+          onContextMenu={(event) => event.preventDefault()}
+          aria-haspopup="true"
+          aria-expanded={pickerOpen}
+          aria-label="Add reaction"
+          className={`tap-target absolute z-10 inline-flex touch-none items-center justify-center transition-opacity ${triggerPlacement} ${triggerVisibility}`}
         >
-          {REACTION_EMOJI[code]}
+          <span className="inline-flex size-7 items-center justify-center rounded-pill bg-panel-bg text-text-muted shadow-popover ring-1 ring-hairline">
+            <SmileyIcon />
+          </span>
         </button>
-      ))}
+
+        {pickerOpen ? (
+          <div
+            role="group"
+            aria-label="React to this message"
+            className={`absolute bottom-full z-20 mb-2 flex items-center gap-0.5 rounded-panel bg-panel-bg p-1 shadow-popover ring-1 ring-hairline ${
+              isMine ? 'right-0' : 'left-0'
+            }`}
+          >
+            {TAP_CODES.map((code) => (
+              <button
+                key={code}
+                type="button"
+                onClick={() => choose(code)}
+                aria-label={`react ${code}`}
+                aria-pressed={myCode === code}
+                className={`inline-flex size-tap items-center justify-center rounded-pill text-xl leading-none transition-transform hover:scale-110 panes:size-9 ${
+                  myCode === code ? 'bg-accent-soft ring-1 ring-accent' : 'hover:bg-surface-hover'
+                }`}
+              >
+                <span aria-hidden="true">{REACTION_EMOJI[code]}</span>
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
+
       <ReadIndicator message={message} isMine={isMine} />
     </div>
+  );
+}
+
+/** Inline, because the brief forbids an icon package. */
+function SmileyIcon() {
+  return (
+    <svg viewBox="0 0 20 20" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+      <circle cx="10" cy="10" r="7.25" />
+      <path d="M7 11.5c.8 1 1.8 1.5 3 1.5s2.2-.5 3-1.5" strokeLinecap="round" />
+      <circle cx="7.4" cy="8.2" r=".9" fill="currentColor" stroke="none" />
+      <circle cx="12.6" cy="8.2" r=".9" fill="currentColor" stroke="none" />
+    </svg>
   );
 }
