@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import type { ChangeEvent, FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { ChangeEvent, FormEvent, KeyboardEvent } from 'react';
 import { getRouteApi } from '@tanstack/react-router';
 import type { MessageKindDto, SendMessageRequest } from '@chat/contract/api/message';
 import { ACCEPTED_CONTENT_TYPES } from '@web/modules/chat/media/validateAttachment';
@@ -52,6 +52,14 @@ function describeAttachError(error: AttachMediaError): string {
 }
 
 /**
+ * The text area grows with the message and then scrolls, the way every
+ * messenger does. `max-height` cannot do this on its own: a textarea keeps
+ * whatever explicit height it was last given, so the height is reset to `auto`
+ * before `scrollHeight` is read, or the box can only ever get taller.
+ */
+const COMPOSER_MAX_HEIGHT = 120; // px — roughly five lines at --leading-vn.
+
+/**
  * Generates `clientMsgId` here, before the request ever leaves the browser —
  * `requirements.md` UC step 2 — so the caller can draw the message ⏳ sending
  * immediately, ahead of any server round-trip. A media send keeps that: the
@@ -67,11 +75,19 @@ function describeAttachError(error: AttachMediaError): string {
  * `sending` bubble to put an upload progress bar without giving that message
  * a shape release #7 does not expect either. This is the "optimistic local
  * preview" ticket #45 leaves to this file's design.
+ *
+ * **UI note (T5).** This renders as one rounded field (`--radius-field`) on the
+ * panel surface, with the attach control inside it and the send button only
+ * painted accent once there is something to send. It is a plain in-flow block
+ * with `shrink-0` — never fixed or absolute — so the thread's scroll pane above
+ * it keeps its own height and the composer cannot cover the newest message.
  */
 export function Composer({ onSend, onTyping }: ComposerProps) {
   const [body, setBody] = useState('');
   const [attachment, setAttachment] = useState<AttachmentState>({ status: 'idle' });
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const textRef = useRef<HTMLTextAreaElement>(null);
 
   const { conversationId } = routeApi.useParams();
   // Used only for the two release #6 media calls (getMediaUploadUrl below,
@@ -99,6 +115,15 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
     setAttachment({ status: 'idle' });
   }, [conversationId]);
 
+  // Resize before paint, so a pasted paragraph never shows at one line first.
+  useLayoutEffect(() => {
+    const el = textRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, COMPOSER_MAX_HEIGHT)}px`;
+    el.style.overflowY = el.scrollHeight > COMPOSER_MAX_HEIGHT ? 'auto' : 'hidden';
+  }, [body]);
+
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const trimmed = body.trim();
@@ -106,6 +131,14 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
 
     onSend({ kind: 'text', body: trimmed, clientMsgId: crypto.randomUUID() });
     setBody('');
+  };
+
+  // Enter sends, Shift+Enter makes a newline. `isComposing` guards an IME:
+  // picking a Vietnamese candidate with Enter must not post the message.
+  const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    formRef.current?.requestSubmit();
   };
 
   const handleAttach = (event: ChangeEvent<HTMLInputElement>) => {
@@ -139,41 +172,71 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
   };
 
   const uploading = attachment.status === 'uploading';
+  const canSend = body.trim().length > 0;
+  const percent =
+    attachment.status === 'uploading' && attachment.progress
+      ? Math.round((attachment.progress.loadedBytes / Math.max(attachment.progress.totalBytes, 1)) * 100)
+      : null;
 
   return (
-    <div className="border-t border-slate-200">
+    <div
+      className="shrink-0 border-t border-hairline bg-panel-bg"
+      // The iPhone home indicator sits under the bar; without this the send
+      // button's bottom third is not tappable in standalone mode.
+      style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
+    >
       {attachment.status !== 'idle' && (
-        <div className="flex items-center gap-2 px-3 pt-2 text-xs text-slate-600">
-          <span className="truncate">{attachment.fileName}</span>
-          {attachment.status === 'uploading' &&
-            (attachment.progress ? (
-              <span>
-                {Math.round(
-                  (attachment.progress.loadedBytes / Math.max(attachment.progress.totalBytes, 1)) * 100,
-                )}
-                %
-              </span>
-            ) : (
-              <span>starting…</span>
-            ))}
-          {attachment.status === 'error' && (
-            <>
-              <span role="alert" className="text-red-600">
-                {attachment.message}
-              </span>
-              <button
-                type="button"
-                onClick={() => setAttachment({ status: 'idle' })}
-                className="ml-auto text-slate-400 hover:text-slate-600"
-              >
-                Dismiss
-              </button>
-            </>
-          )}
+        <div className="px-pane-x pt-2">
+          <div
+            className={`flex items-center gap-2 rounded-panel px-3 py-2 text-xs ${
+              attachment.status === 'error' ? 'bg-surface-hover text-danger' : 'bg-surface-hover text-text-secondary'
+            }`}
+          >
+            {/* Paperclip, matching the attach button — this strip is that
+                button's output, not an unrelated notice. */}
+            <svg viewBox="0 0 24 24" aria-hidden="true" className="size-4 shrink-0 fill-none stroke-current stroke-2">
+              <path d="M21 11.5 12.5 20a5 5 0 0 1-7-7l8-8a3.5 3.5 0 0 1 5 5l-8 8a2 2 0 0 1-3-3l7.5-7.5" />
+            </svg>
+
+            <span className="ellipsis text-text-primary">{attachment.fileName}</span>
+
+            {attachment.status === 'uploading' && (
+              <>
+                {/* A real bar rather than a bare percentage: the upload is the
+                    slow part of a media send and this is its only feedback. */}
+                <span className="h-1 w-16 shrink-0 overflow-hidden rounded-pill bg-hairline">
+                  <span
+                    className="block h-full rounded-pill bg-accent transition-[width] duration-200"
+                    style={{ width: percent === null ? '10%' : `${percent}%` }}
+                  />
+                </span>
+                <span className="shrink-0 tabular-nums">{percent === null ? 'starting…' : `${percent}%`}</span>
+              </>
+            )}
+
+            {attachment.status === 'error' && (
+              <>
+                <span role="alert" className="text-danger">
+                  {attachment.message}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setAttachment({ status: 'idle' })}
+                  className="ml-auto shrink-0 rounded-pill px-2 py-1 font-medium text-text-secondary hover:bg-hairline hover:text-text-primary"
+                >
+                  Dismiss
+                </button>
+              </>
+            )}
+          </div>
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="flex gap-2 p-3">
+      <form
+        ref={formRef}
+        onSubmit={handleSubmit}
+        className="flex min-h-header items-end gap-2 px-pane-x py-2"
+      >
         <input
           ref={fileInputRef}
           type="file"
@@ -181,32 +244,59 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
           onChange={handleAttach}
           className="hidden"
         />
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          disabled={uploading}
-          aria-label="Attach a file"
-          title="Attach a file"
-          className="rounded-md border border-slate-300 px-3 py-2 text-sm disabled:opacity-50"
-        >
-          📎
-        </button>
-        <input
-          type="text"
-          value={body}
-          onChange={(event) => {
-            setBody(event.target.value);
-            onTyping?.();
-          }}
-          placeholder="Message"
-          className="flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm"
-        />
+
+        {/* One rounded field holding the attach control and the text. */}
+        <div className="flex min-w-0 flex-1 items-end gap-1 rounded-field bg-surface-hover py-1 pr-2 pl-1">
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={uploading}
+            aria-label="Attach a file"
+            title="Attach a file"
+            className="tap-target flex shrink-0 items-center justify-center rounded-pill text-text-secondary hover:bg-hairline hover:text-text-primary disabled:opacity-40"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5 fill-none stroke-current stroke-2">
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M21 11.5 12.5 20a5 5 0 0 1-7-7l8-8a3.5 3.5 0 0 1 5 5l-8 8a2 2 0 0 1-3-3l7.5-7.5"
+              />
+            </svg>
+          </button>
+
+          <textarea
+            ref={textRef}
+            rows={1}
+            value={body}
+            onChange={(event) => {
+              setBody(event.target.value);
+              onTyping?.();
+            }}
+            onKeyDown={handleKeyDown}
+            placeholder="Message"
+            aria-label="Message"
+            className="max-h-[120px] min-w-0 flex-1 resize-none self-center bg-transparent py-2 text-sm leading-vn text-text-primary placeholder:text-text-muted focus:outline-none"
+          />
+        </div>
+
+        {/* Accent only once there is something to send — until then it is a
+            quiet glyph, not a grey slab competing with the field. */}
         <button
           type="submit"
-          disabled={body.trim().length === 0}
-          className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+          disabled={!canSend}
+          aria-label="Send"
+          title="Send"
+          className={`tap-target flex shrink-0 items-center justify-center rounded-pill transition-colors ${
+            canSend
+              ? 'bg-accent text-accent-contrast hover:bg-accent-strong'
+              : 'bg-transparent text-text-muted opacity-60'
+          }`}
         >
-          Send
+          {/* Paper plane. `aria-label` above carries the name; the e2e suite
+              and every screen reader read the button as "Send". */}
+          <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5 fill-current">
+            <path d="M3.4 20.4 21 12 3.4 3.6a.6.6 0 0 0-.85.72L4.6 10.6a.6.6 0 0 0 .48.42l8 1.1-8 1.1a.6.6 0 0 0-.48.42l-2.05 6.04a.6.6 0 0 0 .85.72Z" />
+          </svg>
         </button>
       </form>
     </div>
