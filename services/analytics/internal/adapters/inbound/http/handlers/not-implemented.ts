@@ -8,9 +8,15 @@ import { errorResponse, type HttpResponse } from '@ott/platform/http';
  * `contract/`. This is nine lines with nothing service-specific in it, so
  * copying it costs less than inventing a shared home for nine lines.
  *
- * 501 rather than 404: 404 says "there is no such thing here", which is false
- * and sends a client looking for a typo. 501 says "this exists and does not
- * work yet", which is true and names the ticket that will change it.
+ * The intent is a 501, not a 404: 404 says "there is no such thing here",
+ * which is false and sends a client looking for a typo, where this says "this
+ * exists and does not work yet" and names the ticket that will change it.
+ * `ErrorCode.Internal` is what actually reaches the wire, though — `respond.ts`
+ * has no `ErrorCode` that maps to 501, so this answers **500** today
+ * (`routes.test.ts` asserts that, not 501). Inherited from chat's copy of this
+ * file rather than fixed here: correcting the status-code table is a platform
+ * change with its own blast radius across every service, not this seam
+ * ticket's to make.
  */
 export const notImplemented = (release: string, ticket: string): HttpResponse =>
   errorResponse(appError(ErrorCode.Internal, `not implemented yet — ${release}, ${ticket}`));
