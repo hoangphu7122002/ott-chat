@@ -4,7 +4,7 @@ import type { Membership } from '@chat/domain/membership.js';
 import type { Message } from '@chat/domain/message.js';
 import type { ConversationDto } from '@chat/contract/api/conversation.js';
 import type { MemberDto } from '@chat/contract/api/member.js';
-import type { MessageDto, MessagePageDto } from '@chat/contract/api/message.js';
+import type { MessageDto, MessagePageDto, ReactionSummaryDto } from '@chat/contract/api/message.js';
 
 export type { ConversationDto, MemberDto, MessageDto, MessagePageDto };
 
@@ -28,10 +28,17 @@ export const toMemberDto = (membership: Membership): MemberDto => ({
  * be more before it — the cursor for the next page is the oldest item's
  * `seq`. A short page is the end of history: `nextBeforeSeq` is `null`.
  */
-export const toMessagePageDto = (messages: readonly Message[], limit: number): MessagePageDto => {
+export const toMessagePageDto = (
+  messages: readonly Message[],
+  limit: number,
+  reactionsByMessageId?: ReadonlyMap<string, readonly ReactionSummaryDto[]>,
+): MessagePageDto => {
   const oldest = messages[messages.length - 1];
   const nextBeforeSeq = messages.length === limit && oldest !== undefined ? oldest.seq : null;
-  return { items: messages.map(toMessageDto), nextBeforeSeq };
+  return {
+    items: messages.map((message) => toMessageDto(message, reactionsByMessageId?.get(message.id))),
+    nextBeforeSeq,
+  };
 };
 
 /** Re-exported: it lives in `adapters/translate/` so the socket poster may use it too. */

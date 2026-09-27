@@ -1,7 +1,7 @@
-import { err, forbidden, type AppError, type Result } from '@ott/kernel';
+import { err, forbidden, ok, type AppError, type Result } from '@ott/kernel';
 import { isDeleted } from '@chat/domain/membership.js';
 import type { Message } from '@chat/domain/message.js';
-import type { MembershipRepository, MessageRepository } from './ports.js';
+import type { MembershipRepository, MessageRepository, ReactionRepository } from './ports.js';
 
 export interface ReadHistoryInput {
   readonly conversationId: string;
@@ -10,27 +10,67 @@ export interface ReadHistoryInput {
   readonly limit: number;
 }
 
+export interface ReactionSummary {
+  readonly code: string;
+  readonly count: number;
+  readonly mine: boolean;
+}
+
+export interface ReadHistoryOutput {
+  readonly messages: readonly Message[];
+  /**
+   * Empty when `reactions` port is absent (T1b, deploy-partial: an
+   * environment not yet given `ChatDeps.reactions` must keep working, not
+   * crash), or when the page itself is empty — never absent as a whole, so
+   * callers do not need to guard a second optional layer on top of the map.
+   */
+  readonly reactions: ReadonlyMap<string, readonly ReactionSummary[]>;
+}
+
 /**
  * FR-3.2: a page of history, newest-first, before a cursor. FR-2.3: a
  * member sees history only from their own `joinedAtSeq` onward — read from
  * the caller's own membership row, never trusted from the request, so a
  * removed member (deleted membership) is refused rather than floored at 0
  * (AGENTS rule 12).
+ *
+ * T1b: reactions are joined here, not in the handler — `summarise` needs
+ * `callerId` to compute `mine`, the same per-caller data this use case
+ * already holds to check membership, and the handler has no business
+ * joining two read models itself. One `summarise` call for the whole page,
+ * never one per message (N+1 on the hottest read path in the app).
  */
 export const readHistory = async (
-  ports: { memberships: MembershipRepository; messages: MessageRepository },
+  ports: {
+    memberships: MembershipRepository;
+    messages: MessageRepository;
+    reactions?: ReactionRepository;
+  },
   input: ReadHistoryInput,
-): Promise<Result<Message[], AppError>> => {
+): Promise<Result<ReadHistoryOutput, AppError>> => {
   const membership = await ports.memberships.find(input.conversationId, input.callerId);
   if (!membership.ok) return membership;
   if (membership.value === null || isDeleted(membership.value)) {
     return err(forbidden('not a member of this conversation'));
   }
 
-  return ports.messages.historyBefore(
+  const page = await ports.messages.historyBefore(
     input.conversationId,
     input.beforeSeq,
     membership.value.joinedAtSeq,
     input.limit,
   );
+  if (!page.ok) return page;
+
+  if (ports.reactions === undefined || page.value.length === 0) {
+    return ok({ messages: page.value, reactions: new Map() });
+  }
+
+  const summary = await ports.reactions.summarise(
+    page.value.map((message) => message.id),
+    input.callerId,
+  );
+  if (!summary.ok) return summary;
+
+  return ok({ messages: page.value, reactions: summary.value });
 };
