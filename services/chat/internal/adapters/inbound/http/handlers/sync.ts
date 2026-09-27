@@ -33,13 +33,15 @@ export async function getSync(deps: ChatDeps, request: HttpRequest): Promise<Htt
     if (!query.ok) return errorResponse(query.error);
 
     const result = await syncSince(
-      { sync: deps.sync },
+      { sync: deps.sync, ...(deps.reactions === undefined ? {} : { reactions: deps.reactions }) },
       { userId: caller.userId, since: query.value.since, limit: query.value.limit },
     );
     if (!result.ok) return errorResponse(result.error);
 
     const dto: SyncPageDto = {
-      items: result.value.items.map((message) => toMessageDto(message)),
+      items: result.value.items.map((message) =>
+        toMessageDto(message, result.value.reactions.get(message.id)),
+      ),
       nextSince: result.value.nextSince,
       hasMore: result.value.hasMore,
     };

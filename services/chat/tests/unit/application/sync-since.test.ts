@@ -23,7 +23,13 @@ const message = (seq: number): Message => ({
 
 /** A reader over a fixed list: what the adapter's WHERE/ORDER/LIMIT does, and nothing else. */
 const readerOver = (all: Message[]): SyncReader => ({
-  messagesSince: async (_userId, since, limit) => ok(all.filter((m) => m.seq > since).slice(0, limit)),
+  messagesSince: async (_userId, since, limit) =>
+    ok(
+      all
+        .filter((m) => m.seq > since)
+        .slice(0, limit)
+        .map((message) => ({ message, syncSeq: message.seq })),
+    ),
 });
 
 describe('syncSince (FR-9.3)', () => {
@@ -61,5 +67,14 @@ describe('syncSince (FR-9.3)', () => {
   ])('rejects since=%s limit=%s', async (since, limit) => {
     const result = await syncSince({ sync: readerOver([]) }, { userId: 'u', since, limit });
     expect(result.ok).toBe(false);
+  });
+
+  it('the cursor follows syncSeq, so a changed older message moves it past every seq (FR-9.3)', async () => {
+    const sync: SyncReader = {
+      messagesSince: async () => ok([{ message: message(2), syncSeq: 50 }]),
+    };
+    const result = await syncSince({ sync }, { userId: 'u', since: 10, limit: 10 });
+    expect(result.ok && result.value.items.map((m) => m.seq)).toEqual([2]);
+    expect(result.ok && result.value.nextSince).toBe(50);
   });
 });

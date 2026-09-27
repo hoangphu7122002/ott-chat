@@ -313,13 +313,23 @@ export interface ReactionRepository {
  */
 /**
  * FR-9.3, D-19 — the delta a device asks for after being offline: messages
- * with `seq > since` across every conversation `userId` is currently a member
- * of, never at or below that member's `joinedAtSeq`, oldest first, at most
+ * new *or changed* after `since` (`greatest(seq, changed_seq) > since`)
+ * across every conversation `userId` is currently a member of, never at or below that member's `joinedAtSeq`, oldest first, at most
  * `limit`. Authorisation is the membership join inside the query itself, read
  * from chat's own table (D-49, AGENTS rule 12).
  */
 export interface SyncReader {
-  messagesSince(userId: string, since: number, limit: number): Promise<Result<Message[], AppError>>;
+  messagesSince(userId: string, since: number, limit: number): Promise<Result<SyncEntry[], AppError>>;
+}
+
+/**
+ * A message in a delta, and the cursor value that put it there: its `seq` if
+ * it is new, or the later `changed_seq` if it changed since (a retraction, a
+ * reaction). Ordered by `syncSeq`.
+ */
+export interface SyncEntry {
+  readonly message: Message;
+  readonly syncSeq: number;
 }
 
 /**

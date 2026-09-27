@@ -106,6 +106,13 @@ export const messages = chat.table(
     retractedBy: uuid('retracted_by'),
     retractedReason: text('retracted_reason'),
 
+    /**
+     * FR-9.3 — bumped from the `seq` sequence by triggers whenever a reader-
+     * visible part of the message changes (retraction, a reaction), so
+     * `greatest(seq, changed_seq)` is one sync cursor for new and changed.
+     */
+    changedSeq: bigint('changed_seq', { mode: 'number' }),
+
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
     deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
   },
