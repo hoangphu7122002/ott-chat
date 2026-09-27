@@ -101,3 +101,29 @@ export interface SendMessageRequest {
    */
   readonly media?: MediaDto;
 }
+
+/**
+ * `PUT /api/v1/conversations/:id/messages/:messageId/reactions` — set the
+ * caller's own reaction (FR-5.5). **Defined here and imported by both sides**
+ * (D-68, AGENTS rule 14): this shape was previously written twice, once as a
+ * zod schema in the chat service and once as an object literal in the web
+ * client, and the two names never matched. Every `PUT …/reactions` sent from
+ * a browser between release #7 and now answered 400 — the read path was
+ * correct, so reactions already in the database rendered and nobody noticed
+ * (T9; `docs/ops/servant-findings.md` F-16, a value correct at both ends with
+ * nothing carrying it across).
+ *
+ * The field is **`code`**, not `reaction`, so that the name a client writes is
+ * the name it reads back in `ReactionSummaryDto.code`. It is the same noun the
+ * domain uses (`ReactionCode`), and the asymmetry of writing one word and
+ * reading another was itself what made the mismatch easy to miss.
+ *
+ * Typed `string` on purpose, not a union of the six known codes: which codes
+ * exist is a business rule, it lives in `internal/domain/reaction-code.ts`,
+ * and it is deliberately open (D-105) — adding `care` must stay a one-line
+ * change in one file rather than a change to the wire contract. The boundary
+ * checks the shape; the domain checks the vocabulary.
+ */
+export interface SetReactionRequest {
+  readonly code: string;
+}

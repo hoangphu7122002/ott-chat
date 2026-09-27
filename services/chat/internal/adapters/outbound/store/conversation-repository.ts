@@ -181,7 +181,7 @@ export const createConversationRepository = (db: Database): ConversationReposito
    * proof that it is one statement, and a builder that decided to emit two
    * would not change this comment.
    *
-   * Three rules are in the `where` clauses, not in the caller:
+   * Four rules are in the `where` clauses, not in the caller:
    * 1. `m.seq > cm.joined_at_seq` — strictly greater, matching
    *    `message-repository.ts`'s `historyBefore` exactly (FR-2.3, and #56 is
    *    what a mismatch here looks like). A member sees nothing said before they
@@ -191,6 +191,14 @@ export const createConversationRepository = (db: Database): ConversationReposito
    * 3. A retracted message's `body` never leaves the database — the `case`
    *    returns `null` for one, and `last_retracted` is what the adapter renders
    *    from instead (FR-5.6, FR-7.2).
+   * 4. `m.sender_id <> $userId`, on the **count only**. Nothing moves a
+   *    sender's own `last_read_seq` when they send — and nothing should:
+   *    release #5 took work off the send path to keep FR-4.4 (sender latency
+   *    independent of group size) true, so buying a read-side count with a
+   *    write there would trade the same thing back for less. The statement
+   *    already knows who is asking, so the exclusion costs nothing and lives
+   *    where the count is. The **preview** deliberately keeps the caller's own
+   *    messages: the row must show the last thing anyone said, including you.
    *
    * The denormalised `chat.conversations.last_message_*` columns are
    * deliberately unused. Their trigger fires on INSERT only, so they still name
@@ -238,6 +246,7 @@ export const createConversationRepository = (db: Database): ConversationReposito
              and m.deleted_at is null
              and m.seq > cm.joined_at_seq
              and m.seq > cm.last_read_seq
+             and m.sender_id <> ${userId}
         ) unread on true
         where c.deleted_at is null
         order by last.created_at desc nulls last, c.created_at desc, c.id desc

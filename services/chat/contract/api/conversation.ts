@@ -41,8 +41,17 @@ export interface ConversationDto {
 
   /**
    * How many messages the caller has not read: live messages with `seq` above
-   * both their `lastReadSeq` (FR-3.7, FR-9.2) and their `joinedAtSeq`. `0`,
-   * never `null` — "no unread" is a number, not an absence.
+   * both their `lastReadSeq` (FR-3.7, FR-9.2) and their `joinedAtSeq`, **sent
+   * by somebody else**. `0`, never `null` — "no unread" is a number, not an
+   * absence.
+   *
+   * Your own messages never count, and that is a property of the count rather
+   * than of the read mark: nothing advances a sender's `lastReadSeq` when they
+   * send, and nothing should — release #5 took work off the send path to keep
+   * FR-4.4 true, and a write there to fix a read would trade it back.
+   *
+   * A retracted message still counts. It keeps its `seq` and its place in
+   * history with a marker (FR-5.6), so it is something the caller has not seen.
    */
   readonly unreadCount: number;
 }

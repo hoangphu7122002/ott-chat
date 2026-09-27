@@ -1,7 +1,7 @@
 import { parseWith } from '@ott/platform/http';
 import type { AppError, Result } from '@ott/kernel';
 import { z } from 'zod';
-import type { MediaDto } from '@chat/contract/api/message.js';
+import type { MediaDto, SetReactionRequest } from '@chat/contract/api/message.js';
 
 /**
  * Shape only — is this the JSON the route expects at all. How long a group
@@ -69,12 +69,20 @@ const DEFAULT_HISTORY_LIMIT = 50;
 const MAX_HISTORY_LIMIT = 100;
 
 /**
- * Shape only, same split as `sendMessageBodySchema` — whether `reaction` is a
+ * Shape only, same split as `sendMessageBodySchema` — whether `code` is a
  * non-empty string. Whether it is one of the codes `domain/reaction-code.ts`
  * knows about is a business rule, checked there by `set-reaction.ts`, not
  * repeated here.
+ *
+ * **Annotated with the contract type rather than inferred from zod** (D-68,
+ * AGENTS rule 14). This schema used to say `reaction` while the web client
+ * sent `code`, and both sides compiled and tested green for a whole release
+ * because nothing made them agree. Naming `SetReactionRequest` here is what
+ * makes them agree: rename the field in `contract/api/message.ts` and this
+ * line stops compiling, as does `chatService.real.ts`, which builds the same
+ * type. See `docs/ops/servant-findings.md` F-16.
  */
-const setReactionBodySchema = z.object({ reaction: z.string().min(1) });
+const setReactionBodySchema: z.ZodType<SetReactionRequest> = z.object({ code: z.string().min(1) });
 
 const historyQuerySchema = z.object({
   before: z.coerce.number().int().positive().optional(),
@@ -103,5 +111,5 @@ export const parseSendMessageBody = (body: unknown): Result<SendMessageBody, App
 export const parseHistoryQuery = (query: unknown): Result<HistoryQuery, AppError> =>
   parseWith(historyQuerySchema, query);
 
-export const parseSetReactionBody = (body: unknown): Result<{ reaction: string }, AppError> =>
+export const parseSetReactionBody = (body: unknown): Result<SetReactionRequest, AppError> =>
   parseWith(setReactionBodySchema, body);

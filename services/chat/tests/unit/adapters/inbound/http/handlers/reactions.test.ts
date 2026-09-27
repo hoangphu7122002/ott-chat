@@ -75,7 +75,7 @@ describe('putReaction', () => {
       requestWith({
         headers: { authorization: 'Bearer bob-token' },
         params: { id: 'conv-1', messageId },
-        body: { reaction: 'heart' },
+        body: { code: 'heart' },
       }),
     );
     expect(response.status).toBe(204);
@@ -91,12 +91,33 @@ describe('putReaction', () => {
     expect(response.status).toBe(400);
   });
 
+  /**
+   * T9. The body field is `code` — the same word `ReactionSummaryDto.code`
+   * uses on the way back. `reaction` was the old server-only spelling that no
+   * client ever sent; this asserts there is now exactly one name, so a body in
+   * the old shape is a malformed body like any other.
+   *
+   * Note what this test cannot prove on its own: that the *client* sends
+   * `code`. That is the whole shape of F-16, and it is why the proof for this
+   * defect is `tests/e2e/reactions.spec.ts`, which carries one value from a
+   * click to a stored row. This pair of unit tests only pins the server end.
+   */
+  it('returns 400 for the old `reaction` field — one name for the field, and it is `code`', async () => {
+    const deps = makeDeps();
+    const { messageId } = await seedGroupWithMessage(deps);
+    const response = await putReaction(
+      deps,
+      requestWith({ params: { id: 'conv-1', messageId }, body: { reaction: 'heart' } }),
+    );
+    expect(response.status).toBe(400);
+  });
+
   it('returns 400 for a reaction code that is not on the list', async () => {
     const deps = makeDeps();
     const { messageId } = await seedGroupWithMessage(deps);
     const response = await putReaction(
       deps,
-      requestWith({ params: { id: 'conv-1', messageId }, body: { reaction: 'sparkles' } }),
+      requestWith({ params: { id: 'conv-1', messageId }, body: { code: 'sparkles' } }),
     );
     expect(response.status).toBe(400);
   });
@@ -106,7 +127,7 @@ describe('putReaction', () => {
     const { messageId } = await seedGroupWithMessage(deps);
     const response = await putReaction(
       deps,
-      requestWith({ headers: {}, params: { id: 'conv-1', messageId }, body: { reaction: 'heart' } }),
+      requestWith({ headers: {}, params: { id: 'conv-1', messageId }, body: { code: 'heart' } }),
     );
     expect(response.status).toBe(401);
   });
@@ -119,7 +140,7 @@ describe('putReaction', () => {
       requestWith({
         headers: { authorization: 'Bearer bob-token' },
         params: { id: 'no-such-conversation', messageId },
-        body: { reaction: 'heart' },
+        body: { code: 'heart' },
       }),
     );
     expect(response.status).toBe(403);
@@ -129,7 +150,7 @@ describe('putReaction', () => {
     const deps = makeDepsWithoutReactions();
     const response = await putReaction(
       deps,
-      requestWith({ params: { id: 'conv-1', messageId: 'message-1' }, body: { reaction: 'heart' } }),
+      requestWith({ params: { id: 'conv-1', messageId: 'message-1' }, body: { code: 'heart' } }),
     );
     expect(response.status).toBe(500);
   });
@@ -144,7 +165,7 @@ describe('deleteReaction', () => {
       requestWith({
         headers: { authorization: 'Bearer bob-token' },
         params: { id: 'conv-1', messageId },
-        body: { reaction: 'heart' },
+        body: { code: 'heart' },
       }),
     );
 

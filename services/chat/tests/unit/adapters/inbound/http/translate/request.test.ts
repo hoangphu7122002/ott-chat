@@ -5,8 +5,10 @@ import {
   parseHistoryQuery,
   parseRenameGroupBody,
   parseSendMessageBody,
+  parseSetReactionBody,
   parseTransferOwnershipBody,
 } from '@chat/adapters/inbound/http/translate/request.js';
+import type { SetReactionRequest } from '@chat/contract/api/message.js';
 
 describe('parseCreateConversationBody', () => {
   it('accepts a direct request', () => {
@@ -134,5 +136,44 @@ describe('parseHistoryQuery', () => {
   it('rejects a non-positive before — never an offset', () => {
     expect(parseHistoryQuery({ before: '0' }).ok).toBe(false);
     expect(parseHistoryQuery({ before: '-1' }).ok).toBe(false);
+  });
+});
+
+/**
+ * T9 — the shape of `PUT …/reactions`. The field is `code`, and it is
+ * `SetReactionRequest` in `contract/api/message.ts` that says so: this file
+ * only checks that the schema still parses what that type describes.
+ *
+ * These are *shape* tests, matching the split the header of `request.ts`
+ * explains — `sparkles` parses fine here and is refused by
+ * `domain/reaction-code.ts`, which is where the vocabulary lives (D-105).
+ */
+describe('parseSetReactionBody', () => {
+  it('accepts a body carrying `code`', () => {
+    const result = parseSetReactionBody({ code: 'heart' });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.value.code).toBe('heart');
+  });
+
+  it('rejects the old `reaction` spelling — the two sides now agree on one name', () => {
+    expect(parseSetReactionBody({ reaction: 'heart' }).ok).toBe(false);
+  });
+
+  it('rejects an empty code, and a missing one', () => {
+    expect(parseSetReactionBody({ code: '' }).ok).toBe(false);
+    expect(parseSetReactionBody({}).ok).toBe(false);
+  });
+
+  it('leaves the vocabulary to the domain — an unknown code is a valid shape', () => {
+    expect(parseSetReactionBody({ code: 'sparkles' }).ok).toBe(true);
+  });
+
+  it('parses to exactly the contract type the client builds', () => {
+    const result = parseSetReactionBody({ code: 'laugh' });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      const request: SetReactionRequest = result.value;
+      expect(request).toEqual({ code: 'laugh' });
+    }
   });
 });

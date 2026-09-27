@@ -240,6 +240,39 @@ describe('the conversation repository: listForUser', () => {
     expect(entry?.unreadCount).toBe(2);
   });
 
+  it("does not count the caller's own messages, however far behind their read mark is", async () => {
+    // Nothing advances a sender's `last_read_seq` when they send, and release
+    // #5's whole point was to keep work off the send path (FR-4.4) rather than
+    // add a write there — so the exclusion lives in the count.
+    const userId = testUserId();
+    const { id } = await createTestGroupConversation();
+    await addTestMember(id, userId);
+    await insertMessage(id, { senderId: userId, body: 'mine, and never read by me' });
+    await insertMessage(id, { senderId: userId, body: 'also mine, and the newest' });
+
+    const entry = entryFor(await repository.listForUser(userId), id);
+
+    expect(entry?.unreadCount).toBe(0);
+    // The preview is the other half of the rule: the row still shows the last
+    // thing anyone said, including the caller — that is what `You: ` renders from.
+    expect(entry?.lastMessage?.body).toBe('also mine, and the newest');
+    expect(entry?.lastMessage?.senderId).toBe(userId);
+  });
+
+  it('counts only what somebody else sent', async () => {
+    const userId = testUserId();
+    const other = testUserId();
+    const { id } = await createTestGroupConversation();
+    await addTestMember(id, userId);
+    await insertMessage(id, { senderId: other });
+    await insertMessage(id, { senderId: userId });
+    await insertMessage(id, { senderId: other });
+
+    const entry = entryFor(await repository.listForUser(userId), id);
+
+    expect(entry?.unreadCount).toBe(2);
+  });
+
   it('counts nothing once the read mark has caught up', async () => {
     const userId = testUserId();
     const { id } = await createTestGroupConversation();

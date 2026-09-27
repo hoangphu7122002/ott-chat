@@ -31,8 +31,13 @@ export interface LastMessageSummary {
  *
  * The summary is per caller, not per conversation: `lastMessage` is the newest
  * message **above the caller's `joinedAtSeq`** (FR-2.3), and `unreadCount`
- * counts from their own `lastReadSeq` (FR-3.7). Two members of one group get
- * different answers, which is why this cannot be a column on the conversation.
+ * counts from their own `lastReadSeq` (FR-3.7), over messages somebody else
+ * sent. Two members of one group get different answers, which is why this
+ * cannot be a column on the conversation.
+ *
+ * The two disagree on purpose about the caller's own messages: the count leaves
+ * them out — nothing moves a sender's read mark when they send — while the
+ * preview keeps them, because the row must show the last thing anyone said.
  */
 export interface ConversationListEntry {
   readonly conversation: Conversation;

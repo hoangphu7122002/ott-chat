@@ -39,10 +39,34 @@ anything there is reachable from the internet (AGENTS rule 15).
 
 | Table | Key | Notes |
 | --- | --- | --- |
-| `conversations` | `id` (UUID v7) | `kind` is `'direct'` or `'group'` — enforced in the domain, not by the schema. `direct_key` is unique, so a direct conversation cannot be opened twice. Carries a denormalised last-message summary, maintained by a trigger. |
+| `conversations` | `id` (UUID v7) | `kind` is `'direct'` or `'group'` — enforced in the domain, not by the schema. `direct_key` is unique, so a direct conversation cannot be opened twice. Carries a denormalised last-message summary, maintained by a trigger — **do not read it; see below**. |
 | `conversation_members` | `(conversation_id, user_id)` | `joined_at_seq` is why a new member cannot read history. `last_read_seq` / `last_delivered_seq` drive unread counts. |
 | `messages` | `id` (UUID v7) | **`seq` is `generated always as identity`** — the server assigns order; the client sorts by it, never by timestamp or arrival (AGENTS rule 11). `(conversation_id, client_msg_id)` unique makes a resend idempotent. |
 | `reactions` | `(message_id, user_id)` | the key *is* the rule: one per person per message, so tapping again is an update. `reaction` holds a **code** (`'heart'`), never the character — an emoji is a rendering choice and cannot be counted by type (FR-6.5). The list of codes is open, and lives in the domain. |
+
+#### `conversations.last_message_seq` / `_preview` / `_at` are stale by construction
+
+They exist, they are populated, and they are **not the answer to "what was said last here".**
+`chat.touch_conversation_summary()` fires `after insert on chat.messages` and nothing else — no
+update trigger, no revision anywhere. So:
+
+- a message that has since been **soft-deleted** is still named by them;
+- a message that has since been **retracted** still has its body sitting in `last_message_preview`,
+  which is the one place FR-5.6 and FR-7.2 say it must not be;
+- they are the **same for every member**, so they know nothing about `joined_at_seq` and would show
+  a member something said before they joined (FR-2.3).
+
+`GET /v1/conversations` therefore computes its preview, its timestamp and its unread count from
+`chat.messages` directly, per caller, in one statement with two lateral joins
+(`chat/internal/adapters/outbound/store/conversation-repository.ts`). Nothing else reads these
+three columns.
+
+**One thing still does depend on `last_message_seq`, correctly:**
+`chat.set_joined_at_seq()` reads it to seed a new member's `joined_at_seq`. That wants the head of
+the conversation at the moment of joining, which is exactly what an insert-only trigger gives — so
+the column is right for that one use and wrong for every other. Dropping the other two is a
+migration with a dependency to think about first, and migrations here are forward-only (D-93,
+AGENTS rule 16); it needs its own ticket.
 
 ### `analytics`
 
