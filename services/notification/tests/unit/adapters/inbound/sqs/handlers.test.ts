@@ -77,3 +77,30 @@ describe('processRecord', () => {
     expect(result.ok).toBe(true);
   });
 });
+
+describe('processRecord — a reaction taken back', () => {
+  it('sends no notification for ReactionRemoved (FR-8.2 is "someone reacts")', async () => {
+    // Until release #8 gave removal its own event type, taking a reaction
+    // back arrived here as a `ReactionAdded` with an empty code and told the
+    // message's owner that someone had reacted — the opposite of what
+    // happened. `shouldNotifyReaction` did not catch it: it only filters a
+    // self-reaction.
+    const deps = makeDeps();
+
+    const result = await processRecord(
+      deps,
+      JSON.stringify({
+        type: 'ReactionRemoved',
+        eventId: '01a0dd00-0000-7000-8000-000000000002',
+        occurredAt: '2026-09-27T10:00:00.000Z',
+        messageId: 'msg-1',
+        conversationId: 'conv-1',
+        reactorId: 'user-1',
+        recipientId: 'user-2',
+      }),
+    );
+
+    expect(result.ok).toBe(true);
+    expect(deps.notifications.reactionNotifications.size).toBe(0);
+  });
+});

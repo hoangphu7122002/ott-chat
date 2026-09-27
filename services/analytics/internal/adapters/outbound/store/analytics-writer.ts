@@ -116,7 +116,11 @@ export const createAnalyticsWriter = (db: Database): AnalyticsWriter => ({
                 updatedAt: sql`now()`,
               },
             });
-        } else {
+        } else if (event.type === 'ReactionAdded') {
+          // `ReactionRemoved` deliberately falls through both branches and
+          // touches nothing. FR-6.5 counts reactions given; taking one back
+          // is not one, and counting it produced a `daily_reactions` row keyed
+          // on the empty string in dev (release #8 found three).
           await bumpUserActivity(event.reactorId, undefined);
           await tx
             .insert(dailyReactions)

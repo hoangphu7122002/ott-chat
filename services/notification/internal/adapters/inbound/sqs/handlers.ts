@@ -29,5 +29,17 @@ export async function processRecord(deps: NotificationDeps, body: string): Promi
 
   const event = parsed.value;
   if (event.type === 'MessageSent') return handleMessageSent(deps, event);
-  return handleReactionAdded(deps, event);
+  if (event.type === 'ReactionAdded') return handleReactionAdded(deps, event);
+
+  // Everything else is acknowledged and ignored — `ReactionRemoved` in
+  // particular. FR-8.2 is "notify when someone reacts to your message";
+  // taking a reaction back is the opposite, and until release #8 gave it its
+  // own event type this branch did not exist: a removal arrived as a
+  // `ReactionAdded` with an empty code and sent the owner a notification
+  // saying the opposite of what happened.
+  //
+  // Written as an explicit check rather than a trailing `return
+  // handleReactionAdded(...)`, which is what silently made "anything that is
+  // not MessageSent" mean "a reaction".
+  return { ok: true, value: undefined };
 }

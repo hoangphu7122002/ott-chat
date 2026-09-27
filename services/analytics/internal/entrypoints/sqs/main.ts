@@ -1,4 +1,4 @@
-import { err, invalid, type AppError, type Result } from '@ott/kernel';
+import { err, invalid, ok, type AppError, type Result } from '@ott/kernel';
 import { parseChatEvent } from '@analytics/adapters/inbound/sqs/translate.js';
 import { recordChatEvent, type RecordChatEventPorts } from '@analytics/application/record-chat-event.js';
 
@@ -42,6 +42,11 @@ async function processRecord(
 
     const event = parseChatEvent(rawBody.value);
     if (!event.ok) return event;
+
+    // An event type this consumer does not roll up — acknowledged, not
+    // failed. Reporting it as a batch item failure would redeliver it four
+    // times and park it in the DLQ for a human to find nothing wrong with.
+    if (event.value === 'ignored') return ok('duplicate' as const);
 
     return await recordChatEvent(deps, event.value);
   } catch (cause) {

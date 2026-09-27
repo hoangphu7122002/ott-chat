@@ -48,7 +48,7 @@ export class FakeAnalyticsWriter implements AnalyticsWriter {
       row.messagesSent += 1;
       row[column] += 1;
       this.userActivity.set(this.userKey(day, event.senderId), row);
-    } else {
+    } else if (event.type === 'ReactionAdded') {
       const row = this.userActivity.get(this.userKey(day, event.reactorId)) ?? emptyRow();
       row.reactionsGiven += 1;
       this.userActivity.set(this.userKey(day, event.reactorId), row);
@@ -56,6 +56,8 @@ export class FakeAnalyticsWriter implements AnalyticsWriter {
       const reactionKey = `${day}:${event.reaction}`;
       this.reactionCounts.set(reactionKey, (this.reactionCounts.get(reactionKey) ?? 0) + 1);
     }
+    // `ReactionRemoved` touches nothing, same as the real writer — the fake
+    // modelling that is what a test asserting it can hold onto.
 
     return ok('applied');
   }

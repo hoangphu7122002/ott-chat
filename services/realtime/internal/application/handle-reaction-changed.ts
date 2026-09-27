@@ -1,5 +1,6 @@
 import type { AppError, Result } from '@ott/kernel';
 import type { ReactionAddedEvent } from '@chat/contract/events/reaction-added.js';
+import type { ReactionRemovedEvent } from '@chat/contract/events/reaction-removed.js';
 import { announceReaction } from './announce-reaction.js';
 import {
   HANDLER_NAME,
@@ -11,7 +12,8 @@ import {
 } from './ports.js';
 
 /**
- * The realtime consumer's job for `ReactionAdded` (release #7, T1): give
+ * The realtime consumer's job for a reaction changing in either direction
+ * — `ReactionAdded` or `ReactionRemoved` (release #7 T1, widened in #8): give
  * `announceReaction` a caller, same shape `handleMessageSent` gives
  * `announceMessage`. Insert-before-act (D-56): the event is claimed before
  * anything else, so a crash between claiming and announcing is retried from
@@ -25,7 +27,7 @@ import {
  * contract and for other consumers (`notification`'s FR-8.2 coalescing);
  * this one only needs to know *which* message changed.
  */
-export async function handleReactionAdded(
+export async function handleReactionChanged(
   ports: {
     events: EventStore;
     reactions: ReactionRepository;
@@ -33,7 +35,7 @@ export async function handleReactionAdded(
     connections: ConnectionRepository;
     poster: ConnectionPoster;
   },
-  event: ReactionAddedEvent,
+  event: ReactionAddedEvent | ReactionRemovedEvent,
 ): Promise<Result<void, AppError>> {
   const claim = await ports.events.claim(event.eventId, HANDLER_NAME);
   if (!claim.ok) return claim;

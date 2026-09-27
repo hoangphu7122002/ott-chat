@@ -16,13 +16,12 @@ export interface RemoveReactionInput {
  * (`ReactionRepository.remove`'s own contract, `ports.ts`): a client that
  * retries a `DELETE` must never see an error for "already gone".
  *
- * Publishes the **same** `ReactionAdded` event `setReaction` does. There is
- * no `ReactionRemoved` in `contract/events/` and this ticket does not add
- * one: the fan-out this event drives (`services/realtime`) rebroadcasts the
- * message's **whole** current summary regardless of which field caused the
- * change (`ReactionFrame` carries a summary, never a delta — `contract/api/socket.ts`),
- * so the event's only job here is "something changed, and here is who to
- * tell" — `reaction` carries `''` rather than a code, because none was added.
+ * Publishes `ReactionRemoved`. This used to publish a `ReactionAdded` with
+ * `reaction: ''`, which was right for `realtime` — it rebroadcasts the whole
+ * summary and never reads the code — and wrong for the two consumers that do
+ * read it: `analytics` counted removals as reactions, and `notification` told
+ * the message's owner someone had reacted when they had un-reacted. See
+ * `contract/events/reaction-removed.ts` for the whole of it.
  */
 export const removeReaction = async (
   ports: {
@@ -55,14 +54,13 @@ export const removeReaction = async (
   const { events } = ports;
   if (events !== undefined) {
     const event: ChatEvent = {
-      type: 'ReactionAdded',
+      type: 'ReactionRemoved',
       eventId: uuidv7(),
       occurredAt: now.toISOString(),
       messageId: input.messageId,
       conversationId: input.conversationId,
       reactorId: input.callerId,
       recipientId: message.value.senderId,
-      reaction: '',
     };
     await events.publish(event).catch(() => {
       // Best-effort, same guard as `setReaction`/`sendMessage`.

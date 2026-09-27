@@ -1,5 +1,6 @@
 import type { MessageSentEvent } from './message-sent.js';
 import type { ReactionAddedEvent } from './reaction-added.js';
+import type { ReactionRemovedEvent } from './reaction-removed.js';
 
 /**
  * Every event chat publishes onto the bus (release #5, T0). Discriminated by
@@ -8,4 +9,4 @@ import type { ReactionAddedEvent } from './reaction-added.js';
  * event later is an addition to this union, never a breaking change to
  * either arm.
  */
-export type ChatEvent = MessageSentEvent | ReactionAddedEvent;
+export type ChatEvent = MessageSentEvent | ReactionAddedEvent | ReactionRemovedEvent;

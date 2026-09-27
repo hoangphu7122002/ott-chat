@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ok } from '@ott/kernel';
 import { parseWith } from '@ott/platform/http';
 import type { AppError, Result } from '@ott/kernel';
 import type { ChatEvent } from '@chat/contract/events/chat-event.js';
@@ -35,4 +36,31 @@ const reactionAddedSchema = z.object({
 
 const chatEventSchema = z.discriminatedUnion('type', [messageSentSchema, reactionAddedSchema]);
 
-export const parseChatEvent = (raw: unknown): Result<ChatEvent, AppError> => parseWith(chatEventSchema, raw);
+/**
+ * Just enough to read `type` off anything that parses as an object, so
+ * "malformed" can be told apart from "an event this consumer does not roll
+ * up". Same shape `notification` and `realtime` already use.
+ */
+const looseEnvelopeSchema = z.object({ type: z.string() }).passthrough();
+
+const ROLLED_UP_TYPES = new Set(['MessageSent', 'ReactionAdded']);
+
+/**
+ * One record's body as an event this consumer rolls up, or `'ignored'`.
+ *
+ * **`'ignored'` is new, and it was a latent defect before it existed.** This
+ * parser enumerated exactly two arms and failed on anything else, so the
+ * first event type added to `ChatEvent` would have been reported as a batch
+ * item failure, redelivered four times and parked in the DLQ — with nothing
+ * about analytics wrong. `ReactionRemoved` (release #8) is that event, and
+ * `notification` and `realtime` both already handled the case.
+ *
+ * Release #5's T0 wrote that "a third event later is an addition to this
+ * union, never a breaking change to either arm". True of the type. It was
+ * not true of this file.
+ */
+export const parseChatEvent = (raw: unknown): Result<ChatEvent | 'ignored', AppError> => {
+  const loose = looseEnvelopeSchema.safeParse(raw);
+  if (loose.success && !ROLLED_UP_TYPES.has(loose.data.type)) return ok('ignored');
+  return parseWith(chatEventSchema, raw);
+};

@@ -1,6 +1,6 @@
 import type { AppError, Result } from '@ott/kernel';
 import { handleMessageSent } from '@realtime/application/handle-message-sent.js';
-import { handleReactionAdded } from '@realtime/application/handle-reaction-added.js';
+import { handleReactionChanged } from '@realtime/application/handle-reaction-changed.js';
 import type {
   ConnectionPoster,
   ConnectionRepository,
@@ -33,6 +33,11 @@ export async function processRecord(deps: RealtimeDeps, body: string): Promise<R
   if (!parsed.ok) return parsed;
   if (parsed.value === 'ignored') return { ok: true, value: undefined };
 
-  if (parsed.value.type === 'ReactionAdded') return handleReactionAdded(deps, parsed.value);
+  // Both directions land here: `handleReactionChanged` re-reads the message's
+  // whole summary, so "added" and "removed" are the same job for this
+  // consumer (contract/events/reaction-removed.ts).
+  if (parsed.value.type === 'ReactionAdded' || parsed.value.type === 'ReactionRemoved') {
+    return handleReactionChanged(deps, parsed.value);
+  }
   return handleMessageSent(deps, parsed.value);
 }

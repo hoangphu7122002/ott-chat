@@ -70,3 +70,30 @@ describe('recordChatEvent', () => {
     expect(analytics.reactionCounts.get('2026-09-25:heart')).toBe(1);
   });
 });
+
+describe('recordChatEvent — a reaction taken back is not a reaction given', () => {
+  it('counts nothing for ReactionRemoved (FR-6.5, FR-6.3)', async () => {
+    // Release #8 found three rows in dev keyed on the empty string, because
+    // `removeReaction` published a `ReactionAdded` with `reaction: ''` and
+    // this writer incremented blindly. "Distribution by content type" read
+    // 6 reactions where there were 3.
+    const analytics = new FakeAnalyticsWriter();
+
+    const result = await recordChatEvent(
+      { analytics },
+      {
+        type: 'ReactionRemoved',
+        eventId: '01a0dd00-0000-7000-8000-000000000001',
+        occurredAt: '2026-09-27T10:00:00.000Z',
+        messageId: 'msg-1',
+        conversationId: 'conv-1',
+        reactorId: 'user-1',
+        recipientId: 'user-2',
+      },
+    );
+
+    expect(result.ok).toBe(true);
+    expect(analytics.reactionCounts.size).toBe(0);
+    expect(analytics.userActivity.size).toBe(0);
+  });
+});

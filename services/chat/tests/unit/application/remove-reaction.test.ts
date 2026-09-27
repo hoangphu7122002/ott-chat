@@ -98,7 +98,7 @@ describe('removeReaction', () => {
     expect(isErr(result)).toBe(true);
   });
 
-  it('publishes a ReactionAdded event (the change-notification the fan-out recomputes from)', async () => {
+  it('publishes ReactionRemoved — not a ReactionAdded with an empty code', async () => {
     const events = new RecordingEventPublisher();
     const ports = { ...buildPorts(), events };
     await setReaction(ports, {
@@ -114,12 +114,19 @@ describe('removeReaction', () => {
 
     expect(events.published).toHaveLength(1);
     const event = events.published[0];
-    if (event === undefined || event.type !== 'ReactionAdded')
-      throw new Error('expected a ReactionAdded event');
+    // This used to be `ReactionAdded` with `reaction: ''`, and the assertion
+    // said so. It was right for `realtime`, which rebroadcasts the whole
+    // summary, and wrong for the two consumers that read the code: analytics
+    // counted removals as reactions given, and notification told the
+    // message's owner someone had reacted when they had un-reacted.
+    if (event === undefined || event.type !== 'ReactionRemoved')
+      throw new Error(`expected a ReactionRemoved event, got ${String(event?.type)}`);
     expect(event.messageId).toBe('message-1');
     expect(event.conversationId).toBe('convo-1');
     expect(event.reactorId).toBe('member-1');
     expect(event.recipientId).toBe('sender-1');
+    // No `reaction` field at all — see contract/events/reaction-removed.ts.
+    expect('reaction' in event).toBe(false);
   });
 
   it('still returns ok when no publisher is wired', async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ReactionAddedEvent } from '@chat/contract/events/reaction-added.js';
-import { handleReactionAdded } from '@realtime/application/handle-reaction-added.js';
+import { handleReactionChanged } from '@realtime/application/handle-reaction-changed.js';
 import {
   FakeConnectionPoster,
   FakeConnectionRepository,
@@ -39,11 +39,11 @@ function makeDeps() {
   };
 }
 
-describe('handleReactionAdded', () => {
+describe('handleReactionChanged', () => {
   it('announces the reaction to every member of the conversation', async () => {
     const deps = makeDeps();
 
-    const result = await handleReactionAdded(deps, baseEvent);
+    const result = await handleReactionChanged(deps, baseEvent);
 
     expect(result.ok).toBe(true);
     expect(deps.poster.posted.map((p) => p.connectionId).sort()).toEqual(['conn-1', 'conn-2']);
@@ -52,8 +52,8 @@ describe('handleReactionAdded', () => {
   it('skips a duplicate delivery of the same event', async () => {
     const deps = makeDeps();
 
-    await handleReactionAdded(deps, baseEvent);
-    const second = await handleReactionAdded(deps, baseEvent);
+    await handleReactionChanged(deps, baseEvent);
+    const second = await handleReactionChanged(deps, baseEvent);
 
     expect(second.ok).toBe(true);
     expect(deps.poster.posted).toHaveLength(2); // not 4 — the second delivery was a no-op
@@ -61,13 +61,13 @@ describe('handleReactionAdded', () => {
 
   it("claims under this consumer's own handler name", async () => {
     const deps = makeDeps();
-    await handleReactionAdded(deps, baseEvent);
+    await handleReactionChanged(deps, baseEvent);
     expect(deps.events.size).toBe(1);
   });
 
   it('an empty conversation (no members) still succeeds, posting nothing', async () => {
     const deps = { ...makeDeps(), memberships: new FakeMembershipRepository() };
-    const result = await handleReactionAdded(deps, baseEvent);
+    const result = await handleReactionChanged(deps, baseEvent);
     expect(result.ok).toBe(true);
     expect(deps.poster.posted).toHaveLength(0);
   });
