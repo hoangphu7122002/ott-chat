@@ -45,7 +45,10 @@ const SEED_GROUPS: ReadonlyArray<Omit<TopGroupDto, 'messageCount'> & { readonly 
 export function createMockAnalyticsService(): AnalyticsService {
   return {
     getMessagesPerDay: (days) =>
-      Promise.resolve({ ok: true, value: { points: seededDailySeries(days, 1) } satisfies MessagesPerDayDto }),
+      Promise.resolve({
+        ok: true,
+        value: { points: seededDailySeries(days, 1) } satisfies MessagesPerDayDto,
+      }),
 
     getDau: (days) =>
       Promise.resolve({ ok: true, value: { points: seededDailySeries(days, 2) } satisfies DauDto }),

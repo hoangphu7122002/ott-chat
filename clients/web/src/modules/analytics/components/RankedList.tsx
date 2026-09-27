@@ -28,10 +28,7 @@ export function RankedList({ items }: RankedListProps) {
             <span className="tabular-nums text-slate-500">{item.count}</span>
           </div>
           <div className="mt-1 h-1.5 rounded-full bg-slate-100">
-            <div
-              className="h-1.5 rounded-full bg-slate-700"
-              style={{ width: `${widths[index] ?? 0}%` }}
-            />
+            <div className="h-1.5 rounded-full bg-slate-700" style={{ width: `${widths[index] ?? 0}%` }} />
           </div>
         </li>
       ))}

@@ -32,14 +32,13 @@ export function BarChart({ categories }: BarChartProps) {
         const x = index * (BAR_WIDTH + GAP);
         return (
           <g key={category.label}>
-            <rect
-              x={x}
-              y={HEIGHT - height}
-              width={BAR_WIDTH}
-              height={height}
-              className="fill-slate-700"
-            />
-            <text x={x + BAR_WIDTH / 2} y={HEIGHT + 14} textAnchor="middle" className="fill-slate-500 text-[10px]">
+            <rect x={x} y={HEIGHT - height} width={BAR_WIDTH} height={height} className="fill-slate-700" />
+            <text
+              x={x + BAR_WIDTH / 2}
+              y={HEIGHT + 14}
+              textAnchor="middle"
+              className="fill-slate-500 text-[10px]"
+            >
               {category.label}
             </text>
           </g>

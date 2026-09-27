@@ -18,10 +18,7 @@ describe('createMockAnalyticsService', () => {
     it('dau and registrations-per-day honour the same `days` length', async () => {
       const service = createMockAnalyticsService();
 
-      const [dau, registrations] = await Promise.all([
-        service.getDau(5),
-        service.getRegistrationsPerDay(5),
-      ]);
+      const [dau, registrations] = await Promise.all([service.getDau(5), service.getRegistrationsPerDay(5)]);
 
       expect(dau.ok && dau.value.points).toHaveLength(5);
       expect(registrations.ok && registrations.value.points).toHaveLength(5);
