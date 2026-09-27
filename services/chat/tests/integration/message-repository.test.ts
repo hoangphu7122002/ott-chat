@@ -416,6 +416,36 @@ describe('the message repository: mediaBelongsToConversation (release #6, R6 T6)
     expect(asEarlierMember).toEqual({ ok: true, value: true });
   });
 
+  it("is true for a video's poster key, which lives in media_meta and not media_key", async () => {
+    const { id: conversationId } = await createTestGroupConversation();
+    const senderId = testUserId();
+    const key = `uploads/${senderId}/clip.mp4`;
+    const posterKey = `uploads/${senderId}/clip-poster.png`;
+
+    const sent = await repository.send(
+      conversationId,
+      senderId,
+      { value: 'video' },
+      '',
+      uuidv7(),
+      new Date(),
+      { key, contentType: 'video/mp4', sizeBytes: 1, posterKey },
+    );
+    expect(sent.ok).toBe(true);
+
+    // The client asks for the poster through the same route as the video, so
+    // refusing it renders a <video> with no still — which is how FR-5.8 came
+    // to look unimplemented while the poster was being uploaded correctly.
+    expect(await repository.mediaBelongsToConversation(conversationId, posterKey, 0)).toEqual({
+      ok: true,
+      value: true,
+    });
+    expect(await repository.mediaBelongsToConversation(conversationId, key, 0)).toEqual({
+      ok: true,
+      value: true,
+    });
+  });
+
   it('is false once the carrying message is soft-deleted (AGENTS rule 7 — every query filters deleted_at)', async () => {
     const { id: conversationId } = await createTestGroupConversation();
     const senderId = testUserId();

@@ -42,6 +42,9 @@ module "media" {
 
   signing_public_key_pem = data.aws_ssm_parameter.media_signing_public_key.value
 
+  # The page is served from the distribution; the upload goes straight to S3.
+  upload_origins = ["https://${module.frontend.distribution_domain_name}"]
+
   tags = local.common_tags
 }
 

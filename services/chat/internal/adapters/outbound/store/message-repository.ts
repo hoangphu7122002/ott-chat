@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, isNull, lt } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
 import { err, notFound, ok, uuidv7, type AppError, type Result } from '@ott/kernel';
 import { toAppError, type Database } from '@ott/platform/postgres';
 import type { Attachment } from '@chat/domain/media.js';
@@ -200,7 +200,13 @@ export const createMessageRepository = (db: Database) => {
           .where(
             and(
               eq(messages.conversationId, conversationId),
-              eq(messages.mediaKey, key),
+              // Either the attachment itself or its poster frame. A video's
+              // poster is a second object with its own key, and it lives in
+              // `media_meta` rather than `media_key` — so matching only the
+              // latter refuses every poster, and a `<video>` renders with no
+              // still. The client asks for both through the same route, so
+              // both have to be answerable by it.
+              or(eq(messages.mediaKey, key), sql`${messages.mediaMeta}->>'posterKey' = ${key}`),
               isNull(messages.deletedAt),
               // The same rule `historyBefore` applies above (FR-2.3). Without it
               // this answers "is the key in this conversation", when the question

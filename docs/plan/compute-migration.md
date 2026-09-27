@@ -38,18 +38,17 @@ the fan-out it no longer does. Ten lines of Terraform, one entry in a map.
 Two things keep that true rather than hoped for:
 
 - **Rule 6** (`make lint-arch-verify`): `@aws-sdk` may appear only in
-  `entrypoints/` and `adapters/outbound/`. An import into a use case fails CI.
-- **`tools/dev-server`** already runs identity and chat over Express with no AWS
-  at all — the same `handleRequest`, the same route tables, the same
-  repositories. It is the container prototype, and it is exercised every day.
-  **The day it stops working is the day this document stops being true.**
-
-  Worth being precise about what it does *not* cover, because that is where the
-  migration effort actually is: it mounts **two of the seven functions**. There
-  is no Express equivalent of `chat-ws`, and none of the four SQS consumers — a
-  consumer is *called* by Lambda today and would have to poll in a container
-  (see Option B's table). The prototype proves the HTTP path ports cleanly; it
-  says nothing about the two shapes that are hard.
+`entrypoints/` and `adapters/outbound/`. An import into a use case fails CI.
+- `tools/dev-server` already runs identity and chat over Express with no AWS
+at all — the same `handleRequest`, the same route tables, the same
+repositories. It is the container prototype, and it is exercised every day.
+**The day it stops working is the day this document stops being true.**
+Worth being precise about what it does *not* cover, because that is where the
+migration effort actually is: it mounts **two of the seven functions**. There
+is no Express equivalent of `chat-ws`, and none of the four SQS consumers — a
+consumer is *called* by Lambda today and would have to poll in a container
+(see Option B's table). The prototype proves the HTTP path ports cleanly; it
+says nothing about the two shapes that are hard.
 
 ---
 
@@ -82,14 +81,14 @@ when nobody is using it.**
 Two things in that diagram are newer than the rest of this document, and both
 change the migration story below:
 
-- **`chat-ws` no longer fans out.** Release #5 moved delivery off the send path
-  (FR-4.4) and release #5 T7 gave it a home: `realtime`, an SQS consumer, is
-  what posts a message to open sockets. `chat-ws` is now only a connection
-  lifecycle — `$connect` and `$disconnect`.
+- `chat-ws` **no longer fans out.** Release #5 moved delivery off the send path
+(FR-4.4) and release #5 T7 gave it a home: `realtime`, an SQS consumer, is
+what posts a message to open sockets. `chat-ws` is now only a connection
+lifecycle — `$connect` and `$disconnect`.
 - **One service calls another over HTTP** (D-115): `moderation` asks `chat` to
-  retract a violating message, through CloudFront, with a shared secret. It is
-  the only such call in the system and it did not exist when this document was
-  written.
+retract a violating message, through CloudFront, with a shared secret. It is
+the only such call in the system and it did not exist when this document was
+written.
 
 There used to be an eighth, `hello`: release #1's proof that the service module
 worked end to end, kept afterwards as a dependency-free way to tell "the edge is
@@ -99,23 +98,27 @@ own placeholder zip, whose response literally said `"placeholder": true`. A
 health probe that cannot be deployed to is not a health probe, and it was the
 one exception the deploy matrix had to explain (#34).
 
-| | |
-|---|---|
-| Cost | **< $0.50/month**, and ~$0 when idle |
-| Cold start | ~450 ms measured |
-| Scaling | automatic, per function |
-| Limits | 15 min execution, 50 MB zipped, 250 MB unzipped |
+
+|            |                                                 |
+| ---------- | ----------------------------------------------- |
+| Cost       | **< $0.50/month**, and ~$0 when idle            |
+| Cold start | ~450 ms measured                                |
+| Scaling    | automatic, per function                         |
+| Limits     | 15 min execution, 50 MB zipped, 250 MB unzipped |
+
 
 **Change this only when something forces it.** Two things might:
 
 1. **WebSocket cost at scale** — API Gateway charges per connection-minute. At a
-   few hundred concurrent users this is cents; at tens of thousands it is the
+  few hundred concurrent users this is cents; at tens of thousands it is the
    line item that decides.
 2. **A dependency that will not fit in a zip** — ffmpeg for FR-5.8's video poster
-   frame (release #6) is the first real candidate. That is a *packaging* change,
+  frame (release #6) is the first real candidate. That is a *packaging* change,
    not a compute one — see the note at the end.
 
 ---
+
+
 
 ## Option B — everything on ECS
 
@@ -142,24 +145,30 @@ one exception the deploy matrix had to explain (#34).
    ╔════════╗ ╔═══════╗ ╔══════╗ ╔═════════╗   ┌─────────┐
    ║ notif  ║ ║analytc║ ║moder ║ ║ realtime║──▶│ Redis   │ ← new component
    ╚════════╝ ╚═══════╝ ╚══════╝ ╚═════════╝   │ pub/sub │
-        ▲ each polls its own queue              └─────────┘
+        ▲ each polls its own queue             └─────────┘
 
         ╔═══════════════════════════════════╗
-        ║   VPC + NAT Gateway — REQUIRED     ║  Supabase is outside AWS
+        ║   VPC + NAT Gateway — REQUIRED    ║  Supabase is outside AWS
         ╚═══════════════════════════════════╝
 ```
 
+
+
 ### What actually has to be built
 
-| | Effort | Why |
-|---|---|---|
-| domain, application, inbound adapters | **none** | Rule 6 already forbids them naming a vendor |
-| repositories | none | They take the client as an argument |
-| HTTP entrypoints | **small** | `lambda.ts` → `server.ts`. `tools/dev-server` is already exactly this |
-| connection pool | small | Lambda forces `max: 1` and `prepare: false` (Supavisor transaction mode). A container may use a real pool and session mode — **faster**, and a line to remember |
-| SQS consumers | **medium** | Lambda is *called* when a message arrives. A container must `ReceiveMessage` in a loop, with its own visibility-timeout and shutdown handling. **The handler ports unchanged; the wrapper does not exist yet** |
-| **WebSocket** | **large** | See below |
-| infrastructure | medium | VPC, subnets, ALB, task definitions, service discovery, a NAT for Supabase egress |
+
+|                                       | Effort     | Why                                                                                                                                                                                                            |
+| ------------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| domain, application, inbound adapters | **none**   | Rule 6 already forbids them naming a vendor                                                                                                                                                                    |
+| repositories                          | none       | They take the client as an argument                                                                                                                                                                            |
+| HTTP entrypoints                      | **small**  | `lambda.ts` → `server.ts`. `tools/dev-server` is already exactly this                                                                                                                                          |
+| connection pool                       | small      | Lambda forces `max: 1` and `prepare: false` (Supavisor transaction mode). A container may use a real pool and session mode — **faster**, and a line to remember                                                |
+| SQS consumers                         | **medium** | Lambda is *called* when a message arrives. A container must `ReceiveMessage` in a loop, with its own visibility-timeout and shutdown handling. **The handler ports unchanged; the wrapper does not exist yet** |
+| **WebSocket**                         | **large**  | See below                                                                                                                                                                                                      |
+| infrastructure                        | medium     | VPC, subnets, ALB, task definitions, service discovery, a NAT for Supabase egress                                                                                                                              |
+
+
+
 
 ### Why WebSocket is the hard part
 
@@ -169,9 +178,9 @@ holds the socket **in its own memory**, so:
 - user A connects to task 1, user B to task 3
 - `realtime` picks up a message for B — **which task is holding B's socket?**
 - `ott-connections` still exists, but `connectionId` is no longer enough: it has
-  to record *which instance*
+to record *which instance*
 - and a container that dies takes its sockets with it, which is a failure mode
-  API Gateway absorbs today
+API Gateway absorbs today
 
 That needs cross-instance routing — Redis pub/sub, or ECS Service Connect. **In
 code it is one file**, because `ConnectionPoster` is a port and `announceMessage`
@@ -188,27 +197,31 @@ connection lifecycle.
 Three consequences, and the first is the one that matters:
 
 - **The cross-instance hop is now between two services that already talk
-  asynchronously**, not inside the request path of a user's send. If Redis is
-  slow, a message is delivered late; before, a user's `POST /messages` was
-  waiting on it. FR-4.4 bought that, and it happens to also be what makes this
-  migration tolerable.
-- **`ConnectionPoster` lives in `realtime`, not `chat`.** The one file that
-  changes is `services/realtime/internal/adapters/outbound/`, and `chat` is not
-  touched at all — which is the claim this whole document rests on, now tested
-  once for real.
-- **`chat-ws` becomes almost trivial to move**, because it no longer sends
-  anything. It accepts a connection, writes a row, deletes it on disconnect.
-  What is hard is not `chat-ws`; it is *reaching* `chat-ws` from elsewhere.
+asynchronously**, not inside the request path of a user's send. If Redis is
+slow, a message is delivered late; before, a user's `POST /messages` was
+waiting on it. FR-4.4 bought that, and it happens to also be what makes this
+migration tolerable.
+- `ConnectionPoster` **lives in** `realtime`**, not** `chat`**.** The one file that
+changes is `services/realtime/internal/adapters/outbound/`, and `chat` is not
+touched at all — which is the claim this whole document rests on, now tested
+once for real.
+- `chat-ws` **becomes almost trivial to move**, because it no longer sends
+anything. It accepts a connection, writes a row, deletes it on disconnect.
+What is hard is not `chat-ws`; it is *reaching* `chat-ws` from elsewhere.
+
+
 
 ### Cost
 
-| | /month |
-|---|---|
-| Fargate, 7 containers × 0.25 vCPU / 0.5 GB | ~$53 |
-| NAT Gateway | **$43** |
-| ALB | $16 |
-| ElastiCache Redis, smallest | $12 |
-| **Total** | **~$124** |
+
+|                                          | /month    |
+| ---------------------------------------- | --------- |
+| Fargate, 7 services × 0.25 vCPU / 0.5 GB | ~$53      |
+| NAT Gateway                              | **$43**   |
+| ALB                                      | $16       |
+| ElastiCache Redis, smallest              | $12       |
+| **Total**                                | **~$124** |
+
 
 **Paid whether or not anyone uses it**, against under $0.50 today. That is the
 number that decides this, and it breaks NFR-16 ($0 recurring) by two orders of
@@ -227,41 +240,47 @@ something this design does not have yet.
 
 ---
 
+
+
 ## Option C — hybrid *(recommended, if anything moves at all)*
 
 ```
-             CloudFront
-                  │
-       ┌──────────┴──────────┐
-       ▼                     ▼
- API Gateway HTTP      ALB (sticky)
-       │                     │
-   ┌───┴───┐                 ▼
-   ▼       ▼           ╔══════════╗
-   λ       λ           ║ chat-ws  ║ ← holds the sockets
- ident   chat          ║ ×2 task  ║   (public subnet, public IP)
-           │           ╚═════▲════╝
-           ▼ SNS             │ POST /deliver — the task's own address,
-   ┌────┬──┴─┬──────┐        │              read from ott-connections
-   ▼    ▼    ▼      ▼        │
-   λ    λ    λ   ╔═════════╗ │
- notif anal moder║realtime ║─┘  ← moves too, and this is why
-                 ╚═════════╝
+              CloudFront
+                   │
+        ┌──────────┴──────────┐
+        ▼                     ▼
+  API Gateway HTTP      ALB (sticky)
+        │                     │
+      ┌────┴────┐                ▼
+      ▼         ▼          ╔══════════╗
+     λ          λ          ║ chat-ws  ║ ← holds the sockets
+   ident      chat         ║ ×2 task  ║   (public subnet, public IP)
+                │          ╚═════▲════╝
+                ▼ SNS            │ POST /deliver  (task's own address,
+        ┌─────┼────┬──────┐      │              read from ott-connections)
+        ▼     ▼    ▼      ▼      │
+       λ     λ    λ      ╔═════════╗
+     notif  anal moder   ║realtime ║ ← moves too, and this is why
+                         ╚═════════╝
 ```
 
 Move **only what genuinely needs a long-lived connection**, plus whatever has to
 reach it. Everything else stays where it already fits.
 
-| Workload | Shape | Right home |
-|---|---|---|
-| HTTP services | bursty, idle most of the time | **Lambda** |
-| `notification`, `analytics`, `moderation` | tens of messages a day, spiky | **Lambda** — this is what Lambda is *for* |
-| `chat-ws` | holds a connection for hours | **ECS** |
-| `realtime` | must reach whichever task holds a socket | **ECS**, and see below |
+
+| Workload                                  | Shape                                    | Right home                                |
+| ----------------------------------------- | ---------------------------------------- | ----------------------------------------- |
+| HTTP services                             | bursty, idle most of the time            | **Lambda**                                |
+| `notification`, `analytics`, `moderation` | tens of messages a day, spiky            | **Lambda** — this is what Lambda is *for* |
+| `chat-ws`                                 | holds a connection for hours             | **ECS**                                   |
+| `realtime`                                | must reach whichever task holds a socket | **ECS**, and see below                    |
+
+
+
 
 ### Why `realtime` has to come along — a correction
 
-An earlier version of this section said "**only `chat-ws` moves**" and quoted
+An earlier version of this section said "**only** `chat-ws` **moves**" and quoted
 "**No NAT**". Release #5 made both of those wrong, and the reason is worth
 reading rather than skimming, because it is the kind of thing that gets
 discovered at apply time.
@@ -285,12 +304,14 @@ With both on ECS in a public subnet, there is a simpler mechanism than pub/sub:
 **the task's own address** alongside `connectionId`, and have `realtime` POST
 directly to the task that holds the socket.
 
-| | Redis pub/sub | Address in `ott-connections` |
-|---|---|---|
-| New components | ElastiCache | none |
-| Cost | +$12/mo | $0 |
+
+|                          | Redis pub/sub                        | Address in `ott-connections`                               |
+| ------------------------ | ------------------------------------ | ---------------------------------------------------------- |
+| New components           | ElastiCache                          | none                                                       |
+| Cost                     | +$12/mo                              | $0                                                         |
 | Failure when a task dies | the row is stale; publish is a no-op | the row is stale; the POST fails and is retried or dropped |
-| VPC required | yes | no |
+| VPC required             | yes                                  | no                                                         |
+
 
 The table already exists, the TTL sweep that handles a vanished client already
 exists, and `ConnectionPoster` is a port — so which of the two is used is one
@@ -329,27 +350,31 @@ delivery path did not follow. That is exactly what it is for.
 
 ---
 
+
+
 ## Recommendation
 
 **Stay on A.** Revisit when one of these is true, and not before:
 
 - concurrent WebSocket connections reach the low tens of thousands
 - a function needs something a zip cannot carry **and** a Lambda layer will not
-  solve it
+solve it
 - a workload appears that genuinely needs to run continuously
 
-If anything moves, **move `chat-ws` and `realtime` together (Option C)** — they
+If anything moves, **move** `chat-ws` **and** `realtime` **together (Option C)** — they
 are the two halves of one delivery path, and Option C explains why separating
 them drags a VPC and a NAT in behind them. Nothing else moves. `chat-ws` is the
 only service whose *shape* disagrees with Lambda's; `realtime` comes along
 because of where it has to reach, not because of what it is.
 
-The thing to keep true in the meantime is cheaper than any of this: **keep
-`tools/dev-server` working, and keep `ConnectionPoster` a port.** Those two
+The thing to keep true in the meantime is cheaper than any of this: **keep**
+`tools/dev-server` **working, and keep** `ConnectionPoster` **a port.** Those two
 facts are what make the migration a day rather than a quarter, and both are
 free today.
 
 ---
+
+
 
 ## Packaging is a separate question from compute
 
@@ -357,13 +382,15 @@ Lambda functions here are **zips**, not container images: esbuild bundles each
 entrypoint to a single `index.mjs` of 59–127 KB, and `node_modules` is never
 shipped (AGENTS rule 8).
 
-| | Zip *(current)* | Container image |
-|---|---|---|
-| Cold start | **~450 ms** | 1–3 s |
-| Size limit | 50 MB zipped | 10 GB |
-| Deploy | seconds | minutes |
-| System binaries | ✗ | ✓ |
-| Needs ECR | no | yes |
+
+|                 | Zip *(current)* | Container image |
+| --------------- | --------------- | --------------- |
+| Cold start      | **~450 ms**     | 1–3 s           |
+| Size limit      | 50 MB zipped    | 10 GB           |
+| Deploy          | seconds         | minutes         |
+| System binaries | ✗               | ✓               |
+| Needs ECR       | no              | yes             |
+
 
 A container image would make a later ECS move shorter — the same image runs on
 both. It is **still not worth doing pre-emptively**: it costs 1–3 seconds of cold
@@ -374,12 +401,13 @@ may never be exercised.
 this decision, because a video poster frame needs ffmpeg. **It does not** — that
 was written without reading FR-5.8, which already says the opposite:
 
-> FR-5.8 — *generated client-side with `<canvas>` before upload and stored as a
+> FR-5.8 — *generated client-side with* `<canvas>` *before upload and stored as a
 > separate image* (D-52)
 
 And D-51 had already closed the door explicitly: *"no transcoding — ffmpeg needs
->15 min and CPU, the one door Lambda closes"*. The design avoided server-side
-media processing on purpose, a release before anyone asked.
+
+> 15 min and CPU, the one door Lambda closes"*. The design avoided server-side
+> media processing on purpose, a release before anyone asked.
 
 So **nothing currently planned needs a container image.** The trigger, if it ever
 comes, would be a genuinely new requirement — server-side transcoding, virus

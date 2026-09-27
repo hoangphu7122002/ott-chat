@@ -112,3 +112,22 @@ resource "aws_cloudfront_key_group" "media" {
   comment = "Trusted signer for the /media/* behaviour (live/dev/edge.tf) — an unsigned request must 403 (D-50)."
   items   = [aws_cloudfront_public_key.media_signing.id]
 }
+
+# See `upload_origins` for why this is required and how its absence presents.
+# POST only: the browser uploads with a presigned POST and reads nothing back
+# from this bucket — viewing goes through CloudFront (D-50), which is
+# same-origin as the page and needs no CORS entry of its own.
+resource "aws_s3_bucket_cors_configuration" "media" {
+  bucket = aws_s3_bucket.media.id
+
+  cors_rule {
+    allowed_methods = ["POST"]
+    allowed_origins = var.upload_origins
+    # The presigned POST's own fields are form data, not headers, but the
+    # browser still sends `content-type` on the multipart body.
+    allowed_headers = ["content-type"]
+    # So a client can correlate the stored object with what it sent.
+    expose_headers  = ["ETag"]
+    max_age_seconds = 3600
+  }
+}

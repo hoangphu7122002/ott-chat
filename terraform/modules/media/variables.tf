@@ -47,3 +47,21 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "upload_origins" {
+  type        = list(string)
+  description = <<-EOT
+    Browser origins allowed to POST an upload straight to this bucket.
+
+    The upload is the one request in this system that goes from the page to
+    storage without passing through the API (AGENTS rule 10), which makes it
+    cross-origin — the page is served from the CloudFront distribution, the
+    presigned POST targets `*.s3.amazonaws.com` — and therefore subject to CORS.
+    Without this, the browser blocks the POST before it is sent and the only
+    symptom is an upload that never starts: the presign is issued, nothing
+    follows it, and no error reaches the server.
+
+    `curl` is not subject to CORS, so every command-line test of the upload path
+    passes while every real browser fails. That is how this was missed.
+  EOT
+}

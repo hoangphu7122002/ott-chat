@@ -270,7 +270,7 @@ export class FakeMessageRepository implements MessageRepository {
       (m) =>
         m.conversationId === conversationId &&
         m.deletedAt === null &&
-        (m.attachment?.key ?? null) === key &&
+        (m.attachment?.key === key || m.attachment?.posterKey === key) &&
         m.seq > joinedAtSeq,
     );
     return ok(found);
