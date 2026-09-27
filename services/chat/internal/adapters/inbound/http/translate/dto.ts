@@ -17,8 +17,11 @@ export const toConversationDto = (conversation: Conversation): ConversationDto =
   createdAt: conversation.createdAt.toISOString(),
 });
 
-export const toMemberDto = (membership: Membership): MemberDto => ({
+export const toMemberDto = (
+  membership: Membership & { readonly displayName?: string | null },
+): MemberDto => ({
   userId: membership.userId,
+  displayName: membership.displayName ?? null,
   role: membership.role.value,
   joinedAtSeq: membership.joinedAtSeq,
   lastReadSeq: membership.lastReadSeq,

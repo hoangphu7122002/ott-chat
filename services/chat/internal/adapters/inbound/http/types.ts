@@ -11,6 +11,7 @@ import type {
   ReactionRepository,
   ReadStateRepository,
   SyncReader,
+  UserDirectory,
 } from '@chat/application/ports.js';
 
 /**
@@ -76,6 +77,13 @@ export interface ChatDeps {
    * not been given a DynamoDB client yet must keep working without it.
    */
   readonly connections?: ConnectionRepository;
+
+  /**
+   * Who a member is, by name (FR-1.3), read from `identity.profiles` at read
+   * time. Optional like the other read-side additions: absent, members are
+   * listed without names rather than not at all.
+   */
+  readonly directory?: UserDirectory;
 
   readonly clock: Clock;
   readonly verifyAccessToken: VerifyAccessToken;

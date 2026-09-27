@@ -188,11 +188,18 @@ export function createMockChatService(currentUserId: string): ChatService {
         items: [
           {
             userId: currentUserId,
+            displayName: 'You',
             role: 'owner',
             joinedAtSeq: 0,
             lastReadSeq: readMarks.get(conversationId) ?? 0,
           },
-          { userId: SEED_OTHER_USER_ID, role: 'member', joinedAtSeq: 0, lastReadSeq: 1 },
+          {
+            userId: SEED_OTHER_USER_ID,
+            displayName: 'Alice',
+            role: 'member',
+            joinedAtSeq: 0,
+            lastReadSeq: 1,
+          },
         ],
       },
     }),

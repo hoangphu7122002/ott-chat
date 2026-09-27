@@ -87,10 +87,15 @@ describe('toMemberDto', () => {
   it('carries the joinedAtSeq floor', () => {
     expect(toMemberDto(membership)).toEqual({
       userId: 'user-2',
+      displayName: null,
       role: 'member',
       joinedAtSeq: 3,
       lastReadSeq: 0,
     });
+  });
+
+  it('carries the name the member goes by (FR-1.3)', () => {
+    expect(toMemberDto({ ...membership, displayName: 'Bob' }).displayName).toBe('Bob');
   });
 
   it('carries how far the member has read, which is what "seen by N" counts', () => {

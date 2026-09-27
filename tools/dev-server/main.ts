@@ -187,6 +187,7 @@ async function loadChatDeps(): Promise<ChatDeps | undefined> {
       { createConnectionRepository },
       { createReactionRepository },
       { createReadStateRepository },
+      { createUserDirectory },
       { createSyncReader },
       { DynamoDBClient },
       { DynamoDBDocumentClient },
@@ -200,6 +201,7 @@ async function loadChatDeps(): Promise<ChatDeps | undefined> {
       import('@chat/adapters/outbound/connections/connection-repository.js'),
       import('@chat/adapters/outbound/store/reaction-repository.js'),
       import('@chat/adapters/outbound/store/read-state-repository.js'),
+      import('@chat/adapters/outbound/store/user-directory.js'),
       import('@chat/adapters/outbound/store/sync-reader.js'),
       import('@aws-sdk/client-dynamodb'),
       import('@aws-sdk/lib-dynamodb'),
@@ -225,6 +227,7 @@ async function loadChatDeps(): Promise<ChatDeps | undefined> {
       // this file has been the place nobody updated (F-18).
       reactions: createReactionRepository(db),
       readState: createReadStateRepository(db),
+      directory: createUserDirectory(db),
       sync: createSyncReader(db),
       connections: createConnectionRepository(dynamo),
       clock: systemClock,

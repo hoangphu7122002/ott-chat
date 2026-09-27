@@ -1,4 +1,6 @@
 import type { ChatMessage } from '@web/modules/chat/model/types';
+import { senderName } from '@web/modules/chat/model/sender';
+import { useReadStateStore } from '@web/stores/readStateStore';
 import { MessageAttachment } from './MessageAttachment';
 import { MessageFooter } from './MessageFooter';
 
@@ -35,6 +37,7 @@ export function MessageBubble({
           isMine ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-900'
         }`}
       >
+        {!isMine && <SenderName conversationId={message.conversationId} senderId={message.senderId} />}
         <MessageAttachment message={message} isMine={isMine} />
         {/*
           FR-5.6: a retracted message "disappears for everyone, **leaving a
@@ -68,4 +71,17 @@ export function MessageBubble({
       </div>
     </div>
   );
+}
+
+/**
+ * Who sent it (FR-1.3: "the new name appears in every conversation"). Reads
+ * the members `useReadReceipts` already loads, from the same store the footer
+ * reads, so naming a bubble costs no request of its own.
+ */
+function SenderName({ conversationId, senderId }: { conversationId: string; senderId: string }) {
+  const name = useReadStateStore((state) =>
+    senderName(state.membersByConversation[conversationId] ?? [], senderId),
+  );
+  if (name === null) return null;
+  return <p className="mb-0.5 text-xs font-semibold text-slate-600">{name}</p>;
 }

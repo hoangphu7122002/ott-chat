@@ -350,3 +350,13 @@ export interface ContentPolicy {
   /** The matched rule, quoted back to the sender, or `null` when the text is acceptable. */
   check(text: string): string | null;
 }
+
+/**
+ * Who a user id is, for display (FR-1.3). Read from the owning schema at read
+ * time rather than copied into `chat` — D-102 rejected denormalising the
+ * display name because a snapshot is exactly what stops a rename appearing
+ * everywhere. One call per list, never one per member.
+ */
+export interface UserDirectory {
+  displayNames(userIds: readonly string[]): Promise<Result<ReadonlyMap<string, string>, AppError>>;
+}

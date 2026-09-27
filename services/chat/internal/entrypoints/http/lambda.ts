@@ -14,6 +14,7 @@ import { createMembershipRepository } from '@chat/adapters/outbound/store/member
 import { createMessageRepository } from '@chat/adapters/outbound/store/message-repository.js';
 import { createReactionRepository } from '@chat/adapters/outbound/store/reaction-repository.js';
 import { createReadStateRepository } from '@chat/adapters/outbound/store/read-state-repository.js';
+import { createUserDirectory } from '@chat/adapters/outbound/store/user-directory.js';
 import { createSyncReader } from '@chat/adapters/outbound/store/sync-reader.js';
 import { createHandler } from './main.js';
 
@@ -139,6 +140,8 @@ export const handler = createHandler({
   // above this needs no env-var gate: it is always wired.
   reactions: createReactionRepository(db),
   readState: createReadStateRepository(db),
+  // FR-1.3 — member names, read from identity.profiles (a cross-schema read, D-06).
+  directory: createUserDirectory(db),
   sync: createSyncReader(db),
   // T5, presence by pull (D-10): reads `lastHeartbeat` off the same
   // `connections` table chat-ws writes. Not a poster — nothing here sends.

@@ -1,6 +1,12 @@
 /** What crosses the wire — never the domain shape itself (rule: hand-written client types). */
 export interface MemberDto {
   readonly userId: string;
+  /**
+   * The name this member goes by now (FR-1.3), read from their profile at
+   * request time — so a rename shows in every conversation at once. `null`
+   * when their profile is gone.
+   */
+  readonly displayName: string | null;
   readonly role: 'owner' | 'member';
   /** The `seq` this member's history starts from (FR-2.3, FR-4.3). */
   readonly joinedAtSeq: number;

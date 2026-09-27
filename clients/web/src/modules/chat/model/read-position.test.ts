@@ -27,6 +27,7 @@ const sending = (clientMsgId: string): ChatMessage => ({
 
 const member = (userId: string, lastReadSeq: number): MemberDto => ({
   userId,
+  displayName: null,
   role: 'member',
   joinedAtSeq: 0,
   lastReadSeq,

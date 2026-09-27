@@ -195,7 +195,7 @@ export async function getMembers(deps: ChatDeps, request: HttpRequest): Promise<
     if (!conversationId.ok) return errorResponse(conversationId.error);
 
     const result = await listMembers(
-      { memberships: deps.memberships },
+      { memberships: deps.memberships, ...(deps.directory !== undefined && { directory: deps.directory }) },
       { conversationId: conversationId.value, callerId: caller.userId },
     );
     return respondFrom(result, (members) => okResponse({ items: members.map(toMemberDto) }));
