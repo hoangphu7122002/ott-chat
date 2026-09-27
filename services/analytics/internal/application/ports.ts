@@ -1,5 +1,7 @@
 import type { AppError, Result } from '@ott/kernel';
 import type { ChatEvent } from '@chat/contract/events/chat-event.js';
+import type { DailyCount, StatisticsRange } from '@analytics/domain/daily-series.js';
+import type { MessageKind } from '@analytics/domain/message-kind.js';
 
 /** This consumer's own name in `public.processed_events` (D-56, FR-6.7). */
 export const HANDLER = 'analytics';
@@ -25,4 +27,69 @@ export const HANDLER = 'analytics';
  */
 export interface AnalyticsWriter {
   apply(event: ChatEvent): Promise<Result<'applied' | 'duplicate', AppError>>;
+}
+
+/** One content-count column's kind, plus the fifth bucket `daily_user_activity.reactions_given` covers (FR-6.3). */
+export type ContentKind = MessageKind | 'reaction';
+
+export interface ContentKindCount {
+  readonly kind: ContentKind;
+  readonly count: number;
+}
+
+/** A reaction **code** (never the emoji character, GLOSSARY.md "Reaction") and its total (FR-6.5). */
+export interface ReactionCount {
+  readonly code: string;
+  readonly count: number;
+}
+
+/** One conversation's rank for FR-6.4. `name` is a cross-schema read of `chat.conversations` (D-06). */
+export interface TopGroup {
+  readonly conversationId: string;
+  readonly name: string;
+  readonly messageCount: number;
+}
+
+/**
+ * Release #8 (FR-6.1 … FR-6.6) — the read side of the six `/analytics/*`
+ * routes `contract/api/statistics.ts` declares. One method per figure,
+ * because the use cases behind them are thin enough that this interface
+ * *is* the design (T0's own framing): get the shape of each method right and
+ * T1/T2/T3 are "translate the row, call this, respond".
+ *
+ * Every method takes the range as `StatisticsRange` (`internal/domain/`) —
+ * inclusive UTC calendar days, decided once by the seam ticket
+ * (`contract/api/statistics.ts`, decision 2) — and returns exactly what its
+ * table can answer with a `GROUP BY day` (or, for `topGroups`, `ORDER BY …
+ * LIMIT`): no joins, no windowing (`docs/plan/release-8-statistics.md` §0).
+ *
+ * Day-series methods (`messagesPerDay`, `dailyActiveUsers`,
+ * `registrationsPerDay`) return **only the days a row exists for** — a day
+ * with no activity is absent, not zero, exactly like the tables they read
+ * from. Filling the gap is `internal/domain/daily-series.ts#fillGaps`'s job,
+ * called once by each use case, never duplicated here per adapter.
+ *
+ * `messagesPerDay` is system-wide (contract decision 3): it sums
+ * `daily_user_activity.messages_sent` across every user for the day, and
+ * never returns a per-user row — an adapter implementing this must not add
+ * a `GROUP BY user_id` "for completeness".
+ */
+export interface StatisticsReader {
+  /** FR-6.1. System-wide daily message total — see the interface doc above. */
+  messagesPerDay(range: StatisticsRange): Promise<Result<readonly DailyCount[], AppError>>;
+
+  /** FR-6.2. Distinct users with at least one row in `daily_user_activity` that day. */
+  dailyActiveUsers(range: StatisticsRange): Promise<Result<readonly DailyCount[], AppError>>;
+
+  /** FR-6.3. Totals over the whole range, not a daily series — one distribution, not thirty. */
+  byKind(range: StatisticsRange): Promise<Result<readonly ContentKindCount[], AppError>>;
+
+  /** FR-6.5. Totals by reaction code over the whole range, from `daily_reactions`. */
+  reactionCounts(range: StatisticsRange): Promise<Result<readonly ReactionCount[], AppError>>;
+
+  /** FR-6.4. Ranked descending by message count; `limit` bounds how many groups come back. */
+  topGroups(range: StatisticsRange, limit: number): Promise<Result<readonly TopGroup[], AppError>>;
+
+  /** FR-6.6. Cross-schema read of `identity.profiles.created_at` (D-06); same gap rule as the other day-series methods. */
+  registrationsPerDay(range: StatisticsRange): Promise<Result<readonly DailyCount[], AppError>>;
 }

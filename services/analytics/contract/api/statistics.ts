@@ -1,0 +1,114 @@
+/**
+ * The wire shape of every `/analytics/*` route (FR-6). **Defined once and
+ * imported** (D-68) — the web client (T4) reads this file rather than
+ * hand-shaping the same object twice.
+ *
+ * This is release #8's seam ticket: every route below is declared and answers
+ * 501 until the ticket named in its handler lands (T1 #58, T2 #59, T3 #60).
+ * The contract exists now, before any of them, so a client can be written
+ * against it and so the three decisions below are made once, here, instead of
+ * once per implementing ticket:
+ *
+ * **1. A gap is not a zero.** `analytics.daily_*` writes no row for a day with
+ * no activity, so every day-series endpoint below (`MessagesPerDayDto`,
+ * `DauDto`, `RegistrationsPerDayDto`) is filled server-side —
+ * `internal/domain/daily-series.ts#fillGaps` — before it reaches here. A
+ * `days`-long range always returns exactly `days` points, none of them
+ * missing. Deciding this once means T1 and T3 call the same function rather
+ * than each re-deciding whether a hole in the data is a hole in the chart.
+ *
+ * **2. `day` is UTC.** `internal/domain/day.ts` mints it from
+ * `occurredAt.toISOString()`, which cannot be re-bucketed into a reader's
+ * timezone after the fact — the hour within the day is gone by the time this
+ * reads it. Every `day` field below is a UTC calendar day, `YYYY-MM-DD`, and
+ * T4's charts label their axis "UTC" rather than implying local time.
+ *
+ * **3. `/messages-per-day` counts everyone's, not the caller's own.** FR-6.1
+ * says "per user", and the feature exists for UC-11 (`docs/requirements.md`),
+ * an **Admin** viewing *system-wide* activity — not a user checking their own
+ * history. Returning one row per user would let any signed-in caller read
+ * every other user's message volume, which is why `MessagesPerDayDto` below
+ * carries a **system-wide daily total**, summed across users, never a
+ * per-user breakdown. No route in this file exposes one user's count to
+ * another. This repository has no admin/role gate yet (`feature-gaps.md`) —
+ * today every route here is reachable by any authenticated caller, same as
+ * every other endpoint before an RBAC layer exists — but the aggregate-only
+ * shape means that gap does not leak individual activity in the meantime.
+ * Recorded as D-118 (`docs/decisions.md`).
+ */
+
+/** One UTC calendar day and the count that day rolled up to (decisions 1 and 2 above). */
+export interface DailyCountDto {
+  readonly day: string;
+  readonly count: number;
+}
+
+/** `GET /analytics/messages-per-day` (FR-6.1). System-wide total messages sent per day — decision 3 above. */
+export interface MessagesPerDayDto {
+  readonly points: readonly DailyCountDto[];
+}
+
+/** `GET /analytics/dau` (FR-6.2). Distinct users with at least one activity that day. */
+export interface DauDto {
+  readonly points: readonly DailyCountDto[];
+}
+
+/**
+ * The five buckets `FR-6.3`'s acceptance criterion asks for. `reaction` sits
+ * alongside the four message kinds even though a reaction is not a content
+ * type (`GLOSSARY.md`) — `daily_user_activity.reactions_given` is exactly as
+ * available as the four `*_count` columns, and the requirement groups it with
+ * them as one distribution.
+ */
+export type ContentKindDto = 'text' | 'image' | 'video' | 'document' | 'reaction';
+
+export interface ContentKindCountDto {
+  readonly kind: ContentKindDto;
+  readonly count: number;
+}
+
+/** `GET /analytics/by-kind` (FR-6.3). Totals over the requested range, not a daily series — one pie, not thirty. */
+export interface ByKindDto {
+  readonly kinds: readonly ContentKindCountDto[];
+}
+
+/** One reaction **code** (GLOSSARY.md "Reaction" — never the character) and how many times it was given. */
+export interface ReactionCountDto {
+  readonly code: string;
+  readonly count: number;
+}
+
+/** `GET /analytics/reactions` (FR-6.5). Totals by code over the requested range. */
+export interface ReactionsDto {
+  readonly reactions: readonly ReactionCountDto[];
+}
+
+/**
+ * One group and its message count for the requested range (FR-6.4, T2 #59).
+ * `name` is `chat.conversations`' — a cross-schema read (D-06), same pattern
+ * T3 uses for `identity.profiles`.
+ */
+export interface TopGroupDto {
+  readonly conversationId: string;
+  readonly name: string;
+  readonly messageCount: number;
+}
+
+/**
+ * `GET /analytics/top-groups` (FR-6.4). Ranked, not paginated — a fixed
+ * top-N (T2 decides N), because "most active groups" has no honest meaning
+ * for a list long enough to need a cursor.
+ */
+export interface TopGroupsDto {
+  readonly groups: readonly TopGroupDto[];
+}
+
+/**
+ * `GET /analytics/registrations-per-day` (FR-6.6, T3 #60). Read from
+ * `identity.profiles.created_at` (a cross-schema read, D-06) — no event, no
+ * new publisher. Same day-series shape and same gap-fill decision as
+ * `MessagesPerDayDto` and `DauDto` above.
+ */
+export interface RegistrationsPerDayDto {
+  readonly points: readonly DailyCountDto[];
+}

@@ -14,7 +14,7 @@
 | 7 | **#5** ✅ `v5.0.0` | SNS + 4 SQS + DLQs · `notification` · `analytics` intake · `moderation` · `realtime` (fan-out's new home, T7 — restores what T1 took off the send path) — **planned: [`plan/release-5-events.md`](plan/release-5-events.md)** |
 | 8 | **#6** ✅ `v6.0.0` | `media`: image/video/document · presigned POST straight to S3 · CloudFront signed viewing (D-50, D-117) · client-side `<canvas>` poster — **planned: [`plan/release-6-media.md`](plan/release-6-media.md)** · eleven defects, all of them between layers: **[F-16](ops/servant-findings.md)** |
 | 9 | **#7** ✅ `v7.0.0` | `emotion`: reactions · delivery/read state · presence — **planned + report: [`plan/release-7-signals.md`](plan/release-7-signals.md)** · typing **cut** (D-11 needs chat-ws to post and to read membership; it can do neither) · zero migrations, one Terraform line · found **132 tests no gate had ever run** (#24) |
-| 10 | **#8** ← next | `analytics` + `analytics-query` + `moderation` → **activity statistics** |
+| 10 | **#8** ← next | `analytics` gets an HTTP entrypoint beside its SQS one (not a second `analytics-query` service — [`plan/release-8-statistics.md`](plan/release-8-statistics.md) §1) → **activity statistics** — **planned: [`plan/release-8-statistics.md`](plan/release-8-statistics.md)** |
 | 11 | **#9** | Freeze · test · write the report · submit |
 
 Tauri/Capacitor packaging is **not** on the critical path — build it after week 8 if time allows. The web app is the weekly-release evidence.
