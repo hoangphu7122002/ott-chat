@@ -155,3 +155,56 @@ with a real long video, not a 10-second clip.
 **`media_meta` is `jsonb`.** `postgres.js` will not encode a bare object into a
 jsonb column — pass `JSON.stringify(...)`. `sql.json()` does not help. This has
 already cost an afternoon once; it is in the troubleshooting skill.
+
+---
+
+## 4. What actually happened — closed 27 Sep 2026, `v6.0.0`
+
+Shipped as planned in shape: a seam ticket, four tickets in parallel, then
+prove-it. The substance landed on the first try almost everywhere — the presign
+carries its three conditions, `verify` overrides what the client claims, viewing
+is CloudFront-signed, the poster frame is `<canvas>` in the browser, and no byte
+of media ever passed through a Lambda.
+
+**Then eleven defects, all of the same shape**, written up as
+[F-16](../ops/servant-findings.md): a value correct at both ends with nothing to
+carry it between them. `make ci-full` was green for every one of them.
+
+### The ones worth remembering
+
+| | |
+|---|---|
+| The bucket had **no CORS rule** | The upload is the only request that goes from the page straight to storage, so it is cross-origin. The browser blocked it before sending: presign issued, nothing after, no error anywhere. Fifteen assertions in `scripts/smoke-media.sh` passed against a feature no browser could use — `curl` is not subject to CORS |
+| The CloudFront behaviour was `/media/*` | Every key is `uploads/<userId>/<uuid>`, and CloudFront cannot strip a prefix before asking the origin. A signed URL missed the behaviour, fell through to the **web** bucket, and came back `AccessDenied` — indistinguishable from a rejected signature without reading the XML |
+| Three of four Lambda env var names disagreed with the code | And a missing one means "this deployment has no media", a legitimate state — so the routes answered 404 and **nothing failed** |
+| `toMessageDto` never mapped the attachment | One file, in no ticket's scope, and therefore no attachment could render anywhere |
+| The key has slashes; the route had a segment | `encodeURIComponent` does not survive API Gateway, which decodes `%2F` before routing |
+
+### What the release is worth as evidence
+
+This is the release to cite in the report for **the limits of layered testing**.
+Every layer had tests. Every layer's tests passed. Eleven defects lived in the
+spaces between them, and each was found by exactly one thing: applying the
+infrastructure and calling it, opening a real browser, or signing in as a second
+user. That is a concrete, measured argument about coupling and about where a
+test's evidence actually ends — worth more than any of the code below it.
+
+### Proven before the tag, not after
+
+All eight checks in the plan ran against the deployed stack, including the one
+that matters: a **20-minute** H.264 video, seeked to **minute 18** in Chromium,
+which then kept playing. The signature lives 1.98h — 5.9× the video's own length
+— an expired one is 403 and a live one mid-file is 206. `v5.0.0` was tagged
+while a whole feature was silently missing ([F-15](../ops/servant-findings.md));
+this time the tag went last.
+
+### Left open
+
+- **[#56]** a member added to a group never sees the first message after they
+  join — `add-member` writes `head + 1` while `historyBefore` filters strictly
+  greater. Pre-existing from release #3, and a test asserts the current
+  behaviour deliberately, so it needs a decision rather than a one-word fix.
+- SPA deep links are broken: navigating directly to `/c/<id>` returns S3
+  `AccessDenied`, because CloudFront has no custom error response mapping
+  403/404 to `/index.html`. In-app navigation works, which is why it went
+  unnoticed.

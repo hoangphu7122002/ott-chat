@@ -518,6 +518,82 @@ stop the fourth.
 
 ---
 
+### F-16 — a value correct at both ends, and no way to travel between them
+
+Release #6 shipped **eleven** defects of one shape. Every one of them was a field
+that existed, correctly, on both sides of a boundary, with nothing carrying it
+across. `make ci-full` was green for all eleven — 108 integration tests, six
+architecture rules firing — before, during and after.
+
+| # | where the value stopped | how it presented |
+|---|---|---|
+| #51 | the viewing route checked membership of *some* conversation | any member could sign any key |
+| #52 | `toMessageDto` never mapped `Message.attachment` | **no attachment could render anywhere** |
+| #53 | `postMessages`: the zod schema, the input, and the ports — three at once | a media message could not be sent |
+| #54 | `services/realtime` rebuilt `MessageDto` itself | the socket push carried no media |
+| #55 | the route took the key as a path **segment**; every key has slashes | `unknown route` for every real key |
+| `f93c70c` | three of four Lambda env var names disagreed with the code reading them | a missing var means "no media here" — **silence** |
+| `f93c70c` | the CloudFront behaviour was `/media/*`; keys are `uploads/…` | signed URL fell through to the web bucket, `AccessDenied` |
+| `87cab6e` | the media check applied membership but not FR-2.3's cut-off | a late joiner downloaded what their history correctly hid |
+| `4d55954` | **the media bucket had no CORS rule** | the browser blocked the upload before sending it |
+| `4d55954` | the poster key lives in `media_meta`, the check read `media_key` | every `<video>` rendered with no still |
+| #56 | `add-member` writes `head+1`; `historyBefore` filters strictly greater | a new member never sees the first message after joining |
+
+### Why every gate passed, again
+
+| Gate | Why it was silent |
+|---|---|
+| `make ci-full` | each layer's tests stop at that layer's boundary. The defect is **between** two layers, and no test owns the space between them |
+| the six architecture rules | they constrain which direction imports point. None says a field must survive a mapping |
+| `arch-reviewer` | it verified every check the ticket listed. **None of them was the missing one** — a review of a spec cannot find what the spec forgot |
+| the web client's tests | they run against `chatService.mock.ts`, whose fixtures were hand-written from the contract and therefore always carry `media` |
+| `scripts/smoke-media.sh` | fifteen assertions, all green, against a feature no browser could use. **`curl` is not subject to CORS** |
+
+### The three that only one specific thing could find
+
+- **The env var names and the CloudFront path** were found by *applying the
+  Terraform and then calling the result*. A plan is not evidence; neither is an
+  apply. Only the call is.
+- **The CORS rule and the poster key** were found by *a real browser*. Both were
+  invisible to every command-line test in the repo, and the CORS one was
+  invisible while fifteen assertions said otherwise.
+- **The FR-2.3 cut-off** was found by *asking a second user*. Every test used one
+  account.
+
+### What would catch it
+
+1. **One test that carries a value the whole way.** Not per layer — end to end,
+   through the real wire: send with an attachment, read it back, exchange its key
+   for a URL, fetch the bytes, compare. That single path would have caught #52,
+   #53, #54, #55 and both `f93c70c` defects. It is now
+   [`scripts/smoke-media.sh`](../../scripts/smoke-media.sh).
+2. **A browser in the loop before the tag.** Headless Chromium found two defects
+   in ten minutes that the whole suite had missed. Nothing else can see CORS, an
+   `<img>` that never loads, or a `download` attribute that a cross-origin URL
+   would have made inert.
+3. **Two accounts in every access-control test.** Membership, FR-2.3 and the
+   removed-member case are all invisible with one.
+
+### Our fault, not Servant's
+
+Three ticket scopes were written in one sitting and **none of them contained
+`services/chat/internal/adapters/translate/message-dto.ts`** — the one file where
+a domain message becomes a wire message. T1 owned domain/application/store; T2
+owned `adapters/inbound/http/translate/**`, a *different directory*, because
+rule 3 had already forced `message-dto.ts` out of it; T3 consumed
+`MessageDto.media` and reasonably assumed the server filled it.
+
+**A file that moves for a good architectural reason leaves the scope that named
+it, and nothing re-derives who owns it afterwards.** F-15 was work moved out of a
+place without creating the place it moved to. This is the same mechanism one
+level down: the place existed, and no ticket's scope pointed at it.
+
+Two of the eleven were also introduced *by a fix for another one* — the poster
+key arrived with the FR-2.3 cut-off, which narrowed a check without asking what
+else travelled through it. Narrowing an authorisation check is exactly when to
+ask that.
+---
+
 ## Wave 4 — release #3, seven tickets
 
 Running now. Tickets are `docs/plan/release-3-chat-http.md`; specs were written to be scope-first,
