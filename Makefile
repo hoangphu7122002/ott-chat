@@ -115,10 +115,23 @@ test-e2e: ## Playwright against the local stack
 # a private bucket returns 403 for a missing key. In-app navigation never hits
 # that path, so a typed URL, a bookmark or a refresh mid-route was broken from
 # release #1 until it was found by running this.
+#
+# `PLAYWRIGHT_BASE_URL` is resolved here and the target **fails** if it cannot
+# be. The first version substituted a `terraform output` inline, and without
+# AWS credentials that produced an empty string — which `playwright.config.ts`
+# then replaced with its `localhost:5173` default. A smoke test silently
+# pointed at a dev server that was not running, and reported the deployed
+# stack as broken. Deriving the URL and asserting it is the whole difference.
 .PHONY: test-e2e-dev
-test-e2e-dev: ## the @smoke e2e against the deployed dev stack
-	PLAYWRIGHT_BASE_URL=$${PLAYWRIGHT_BASE_URL:-https://$$(terraform -chdir=terraform/live/dev output -raw cloudfront_domain_name)} \
-		pnpm test:e2e --grep @smoke
+test-e2e-dev: ## the @smoke e2e against the deployed dev stack (needs AWS_PROFILE)
+	@url="$${PLAYWRIGHT_BASE_URL:-}"; \
+	if [ -z "$$url" ]; then \
+		host=$$(terraform -chdir=terraform/live/dev output -raw cloudfront_domain_name 2>/dev/null); \
+		[ -n "$$host" ] || { echo "cannot resolve the dev URL — set AWS_PROFILE, or pass PLAYWRIGHT_BASE_URL=https://…" >&2; exit 1; }; \
+		url="https://$$host"; \
+	fi; \
+	echo "── @smoke against $$url ──"; \
+	PLAYWRIGHT_BASE_URL="$$url" pnpm test:e2e --grep @smoke
 
 .PHONY: test
 test: test-unit test-integration ## the tests a pull request must pass
