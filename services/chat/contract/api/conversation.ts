@@ -15,6 +15,13 @@ export interface ConversationDto {
    * moment a message is stored (D-41). `0` wherever this is not a list read.
    */
   readonly unreadCount: number;
+  /**
+   * A direct conversation's other person, as the caller sees it — what the
+   * list labels it with (UC-01). `null` for a group. `peerDisplayName` is
+   * their current name (FR-1.3), `null` when it could not be read.
+   */
+  readonly peerUserId: string | null;
+  readonly peerDisplayName: string | null;
 }
 
 /**

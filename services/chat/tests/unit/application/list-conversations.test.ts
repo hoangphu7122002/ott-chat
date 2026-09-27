@@ -49,4 +49,28 @@ describe('listConversations', () => {
       : {};
     expect(counts).toEqual({ a: 3, b: 0 });
   });
+
+  it('labels a direct conversation with the other person and their current name (W-13)', async () => {
+    const direct: Conversation = {
+      id: 'd',
+      kind: { value: 'direct' },
+      directKey: 'user-1:user-2',
+      groupName: null,
+      avatarUrl: null,
+      ownerId: null,
+      createdAt: NOW,
+      deletedAt: null,
+    };
+    const conversations = new FakeConversationRepository([direct, group('g')]);
+    conversations.seedMember('d', 'user-2');
+    conversations.seedMember('g', 'user-2');
+    const directory = { displayNames: async () => ok(new Map([['user-1', 'An']])) };
+
+    const result = await listConversations({ conversations, directory }, { userId: 'user-2' });
+
+    const byId = result.ok ? Object.fromEntries(result.value.map((c) => [c.conversation.id, c])) : {};
+    expect(byId['d']?.peerUserId).toBe('user-1');
+    expect(byId['d']?.peerDisplayName).toBe('An');
+    expect(byId['g']?.peerUserId).toBeNull();
+  });
 });

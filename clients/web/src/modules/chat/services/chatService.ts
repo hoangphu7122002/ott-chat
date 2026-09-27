@@ -33,6 +33,13 @@ export interface ChatService {
     limit: number,
   ): Promise<ApiResult<MessagePageDto>>;
 
+  /**
+   * `POST /api/v1/conversations` `{ kind: 'direct', userId }` — opens the
+   * one direct conversation with `userId`, creating it the first time
+   * (UC-01's precondition). Idempotent: the pair has one conversation ever.
+   */
+  openDirectConversation(userId: string): Promise<ApiResult<ConversationDto>>;
+
   /** `POST /api/v1/conversations/:id/messages` — idempotent on `clientMsgId` (FR-3.8). */
   sendMessage(conversationId: string, request: SendMessageRequest): Promise<ApiResult<MessageDto>>;
 

@@ -69,6 +69,8 @@ describe('toConversationDto', () => {
       ownerId: 'user-1',
       createdAt: '2026-01-01T00:00:00.000Z',
       unreadCount: 0,
+      peerUserId: null,
+      peerDisplayName: null,
     });
   });
 
@@ -81,6 +83,8 @@ describe('toConversationDto', () => {
       ownerId: null,
       createdAt: '2026-01-01T00:00:00.000Z',
       unreadCount: 0,
+      peerUserId: null,
+      peerDisplayName: null,
     });
   });
 });

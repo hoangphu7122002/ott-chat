@@ -259,4 +259,14 @@ describe('createMockChatService', () => {
       expect(fromB.value.key.startsWith('uploads/me/')).toBe(true);
     });
   });
+
+  describe('openDirectConversation (UC-01)', () => {
+    it('opens one conversation per person, however many times it is asked', async () => {
+      const service = createMockChatService('me');
+      const first = await service.openDirectConversation('user-9');
+      const second = await service.openDirectConversation('user-9');
+      expect(first.ok && second.ok && first.value.id === second.value.id).toBe(true);
+      expect(first.ok && first.value.peerUserId).toBe('user-9');
+    });
+  });
 });

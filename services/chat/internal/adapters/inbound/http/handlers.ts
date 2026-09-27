@@ -71,7 +71,13 @@ export async function postConversations(deps: ChatDeps, request: HttpRequest): P
         { conversations: deps.conversations, memberships: deps.memberships, clock: deps.clock },
         { callerId: caller.userId, otherUserId: parsed.value.userId },
       );
-      return respondFrom(result, (conversation) => okResponse(toConversationDto(conversation), 201));
+      const peerUserId = parsed.value.userId;
+      return respondFrom(result, (conversation) =>
+        okResponse(
+          toConversationDto(conversation, { unreadCount: 0, peerUserId, peerDisplayName: null }),
+          201,
+        ),
+      );
     }
 
     const result = await createGroup(
@@ -86,11 +92,15 @@ export async function postConversations(deps: ChatDeps, request: HttpRequest): P
 export async function getConversations(deps: ChatDeps, request: HttpRequest): Promise<HttpResponse> {
   return withCaller(deps, request, async (caller) => {
     const result = await listConversations(
-      { conversations: deps.conversations, ...(deps.unread === undefined ? {} : { unread: deps.unread }) },
+      {
+        conversations: deps.conversations,
+        ...(deps.unread === undefined ? {} : { unread: deps.unread }),
+        ...(deps.directory === undefined ? {} : { directory: deps.directory }),
+      },
       { userId: caller.userId },
     );
     return respondFrom(result, (listings) =>
-      okResponse(listings.map((listing) => toConversationDto(listing.conversation, listing.unreadCount))),
+      okResponse(listings.map((listing) => toConversationDto(listing.conversation, listing))),
     );
   });
 }

@@ -25,6 +25,8 @@ function seedConversations(): ConversationDto[] {
       ownerId: null,
       createdAt,
       unreadCount: 0,
+      peerUserId: SEED_OTHER_USER_ID,
+      peerDisplayName: 'Alice',
     },
     {
       id: 'seed-group-1',
@@ -34,6 +36,8 @@ function seedConversations(): ConversationDto[] {
       ownerId: SEED_OTHER_USER_ID,
       createdAt,
       unreadCount: 1,
+      peerUserId: null,
+      peerDisplayName: null,
     },
   ];
 }
@@ -98,6 +102,25 @@ export function createMockChatService(currentUserId: string): ChatService {
       const nextBeforeSeq = eligible.length > limit ? (items.at(-1)?.seq ?? null) : null;
 
       return { ok: true, value: { items, nextBeforeSeq } };
+    },
+
+    openDirectConversation: async (userId) => {
+      const existing = conversations.find((c) => c.kind === 'direct' && c.peerUserId === userId);
+      if (existing) return { ok: true, value: existing };
+      const opened: ConversationDto = {
+        id: `mock-direct-${userId}`,
+        kind: 'direct',
+        name: null,
+        avatarUrl: null,
+        ownerId: null,
+        createdAt: new Date().toISOString(),
+        unreadCount: 0,
+        peerUserId: userId,
+        peerDisplayName: null,
+      };
+      conversations.push(opened);
+      messagesByConversation.set(opened.id, []);
+      return { ok: true, value: opened };
     },
 
     sendMessage: async (conversationId, request) => {

@@ -5,6 +5,7 @@ import {
   useRemoveContactMutation,
   useUserSearchQuery,
 } from '@web/modules/contacts/hooks/useContacts';
+import { useOpenDirectConversation } from '@web/modules/chat';
 
 /**
  * Thin view (ADR-007 §1): request, render, done. Contacts has no client-side rule
@@ -17,6 +18,8 @@ export function ContactsPage() {
   const search = useUserSearchQuery(query);
   const addContact = useAddContactMutation();
   const removeContact = useRemoveContactMutation();
+  // UC-01: a 1:1 conversation starts from a person — a contact or a search result.
+  const directMessage = useOpenDirectConversation();
 
   return (
     <section className="max-w-md space-y-6 rounded-xl bg-white p-6 shadow-sm">
@@ -36,14 +39,25 @@ export function ContactsPage() {
             {contacts.data.map((contact) => (
               <li key={contact.contactId} className="flex items-center justify-between py-2 text-sm">
                 <span className="text-slate-700">{contact.displayName ?? 'Deleted account'}</span>
-                <button
-                  type="button"
-                  onClick={() => removeContact.mutate(contact.contactId)}
-                  disabled={removeContact.isPending}
-                  className="text-xs text-red-600 hover:underline disabled:opacity-50"
-                >
-                  Remove
-                </button>
+                <span className="flex gap-3">
+                  <button
+                    type="button"
+                    onClick={() => directMessage.open(contact.contactId)}
+                    disabled={directMessage.pendingUserId !== null}
+                    aria-label={`message ${contact.displayName ?? 'contact'}`}
+                    className="text-xs text-slate-900 hover:underline disabled:opacity-50"
+                  >
+                    Message
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => removeContact.mutate(contact.contactId)}
+                    disabled={removeContact.isPending}
+                    className="text-xs text-red-600 hover:underline disabled:opacity-50"
+                  >
+                    Remove
+                  </button>
+                </span>
               </li>
             ))}
           </ul>
@@ -77,19 +91,36 @@ export function ContactsPage() {
                   {user.displayName}
                   {user.email ? ` (${user.email})` : ''}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => addContact.mutate(user.id)}
-                  disabled={addContact.isPending}
-                  className="text-xs text-slate-900 hover:underline disabled:opacity-50"
-                >
-                  Add
-                </button>
+                <span className="flex gap-3">
+                  <button
+                    type="button"
+                    onClick={() => directMessage.open(user.id)}
+                    disabled={directMessage.pendingUserId !== null}
+                    aria-label={`message ${user.displayName}`}
+                    className="text-xs text-slate-900 hover:underline disabled:opacity-50"
+                  >
+                    Message
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => addContact.mutate(user.id)}
+                    disabled={addContact.isPending}
+                    className="text-xs text-slate-900 hover:underline disabled:opacity-50"
+                  >
+                    Add
+                  </button>
+                </span>
               </li>
             ))}
           </ul>
         )}
       </div>
+
+      {directMessage.error !== null && (
+        <p role="alert" className="text-sm text-red-600">
+          Could not open the conversation: {directMessage.error}
+        </p>
+      )}
 
       {(addContact.isError || removeContact.isError) && (
         <p role="alert" className="text-sm text-red-600">

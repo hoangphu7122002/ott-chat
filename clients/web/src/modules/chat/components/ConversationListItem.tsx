@@ -5,9 +5,14 @@ export interface ConversationListItemProps {
   readonly conversation: ConversationDto;
 }
 
-/** A direct conversation has no name (GLOSSARY.md "Direct conversation") — the contract carries nothing else to label it with yet. */
+/**
+ * A direct conversation has no name (GLOSSARY.md "Direct conversation"), so it
+ * is labelled with the other person's current name (FR-1.3) — two direct
+ * conversations must never look the same (W-13).
+ */
 function labelFor(conversation: ConversationDto): string {
-  return conversation.kind === 'group' ? (conversation.name ?? 'Unnamed group') : 'Direct message';
+  if (conversation.kind === 'group') return conversation.name ?? 'Unnamed group';
+  return conversation.peerDisplayName ?? 'Direct message';
 }
 
 export function ConversationListItem({ conversation }: ConversationListItemProps) {

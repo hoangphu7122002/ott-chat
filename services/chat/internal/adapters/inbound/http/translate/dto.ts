@@ -8,14 +8,28 @@ import type { MessageDto, MessagePageDto, ReactionSummaryDto } from '@chat/contr
 
 export type { ConversationDto, MemberDto, MessageDto, MessagePageDto };
 
-export const toConversationDto = (conversation: Conversation, unreadCount = 0): ConversationDto => ({
+/** What only a per-caller read knows. Defaults are what a create/open response can say. */
+export interface ConversationView {
+  readonly unreadCount: number;
+  readonly peerUserId: string | null;
+  readonly peerDisplayName: string | null;
+}
+
+const NO_VIEW: ConversationView = { unreadCount: 0, peerUserId: null, peerDisplayName: null };
+
+export const toConversationDto = (
+  conversation: Conversation,
+  view: ConversationView = NO_VIEW,
+): ConversationDto => ({
   id: conversation.id,
   kind: conversation.kind.value,
   name: conversation.groupName?.value ?? null,
   avatarUrl: conversation.avatarUrl,
   ownerId: conversation.ownerId,
   createdAt: conversation.createdAt.toISOString(),
-  unreadCount,
+  unreadCount: view.unreadCount,
+  peerUserId: view.peerUserId,
+  peerDisplayName: view.peerDisplayName,
 });
 
 export const toMemberDto = (
