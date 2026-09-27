@@ -13,6 +13,7 @@ import type { ChatWsDeps } from '@chat/adapters/inbound/ws/types.js';
 class FakeConnectionRepository implements ConnectionRepository {
   readonly registered: { userId: string; connectionId: string; at: Date }[] = [];
   readonly forgotten: string[] = [];
+  readonly heartbeats: { connectionId: string; at: Date }[] = [];
 
   /** Set by a test that wants to model the store itself failing. */
   registerResult: Result<void, AppError> = ok(undefined);
@@ -26,6 +27,15 @@ class FakeConnectionRepository implements ConnectionRepository {
   async forget(connectionId: string): Promise<Result<void, AppError>> {
     this.forgotten.push(connectionId);
     return ok(undefined);
+  }
+
+  async recordHeartbeat(connectionId: string, now: Date): Promise<Result<void, AppError>> {
+    this.heartbeats.push({ connectionId, at: now });
+    return ok(undefined);
+  }
+
+  async lastHeartbeatFor(): Promise<Result<Date | null, AppError>> {
+    return ok(null); // unused here — covered by read-presence.test.ts and record-heartbeat.test.ts
   }
 }
 
@@ -102,8 +112,19 @@ describe('disconnect', () => {
 });
 
 describe('defaultRoute', () => {
-  it('answers 200 and touches nothing — the socket is one-directional this release', () => {
-    const response = defaultRoute();
+  it('records a heartbeat for the connection and answers 200 (FR-3.4, D-10)', async () => {
+    const { deps, connections } = makeDeps();
+
+    const response = await defaultRoute(deps, 'conn-1');
+
+    expect(response.status).toBe(200);
+    expect(connections.heartbeats).toEqual([{ connectionId: 'conn-1', at: clock.now() }]);
+  });
+
+  it('answers 200 even for a connection that already closed — best-effort, like disconnect', async () => {
+    const { deps } = makeDeps();
+
+    const response = await defaultRoute(deps, 'unknown-conn');
 
     expect(response.status).toBe(200);
   });

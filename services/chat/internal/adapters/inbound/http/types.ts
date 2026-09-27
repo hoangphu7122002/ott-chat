@@ -1,6 +1,7 @@
 import type { Clock } from '@ott/kernel';
 import type { HttpHandler, ServiceTokenConfig, VerifyAccessToken } from '@ott/platform/http';
 import type {
+  ConnectionRepository,
   ContentPolicy,
   ConversationRepository,
   EventPublisher,
@@ -17,13 +18,13 @@ import type {
  * responder and the router all live in `@ott/platform/http`, identical in every
  * service.
  *
- * `connections`/`poster` (release #4, T3) are gone as of release #5 T7: they
- * were already unused by `sendMessage` since T1 moved fan-out off the send
- * path (FR-4.4), and T7 gave `announceMessage` its new home in
- * `services/realtime` — nothing left in `services/chat` to carry them for.
- * `events` stays optional the same way they were: no topic ARN configured in
- * `entrypoints/http/lambda.ts` means no publish, which is exactly today's
- * deployed behaviour for an environment without a bus.
+ * `poster` (release #4, T3) stayed gone as of release #5 T7: it was already
+ * unused by `sendMessage` since T1 moved fan-out off the send path (FR-4.4),
+ * and T7 gave `announceMessage` its new home in `services/realtime`.
+ * `connections` comes back below for a different reason (release #7, T5) —
+ * see there. `events` stays optional the same way it always has: no topic ARN
+ * configured in `entrypoints/http/lambda.ts` means no publish, which is
+ * exactly today's deployed behaviour for an environment without a bus.
  */
 export interface ChatDeps {
   readonly conversations: ConversationRepository;
@@ -61,6 +62,16 @@ export interface ChatDeps {
    * never the outcome.
    */
   readonly policy?: ContentPolicy;
+
+  /**
+   * Release #7, T5 — presence by pull (D-10, FR-3.4). A different concern
+   * from the `connections`/`poster` pair T7 removed above: those posted a
+   * message frame down an open socket (delivery); this only reads
+   * `lastHeartbeat` back for `GET /users/:userId/presence`. Optional for the
+   * same reason `media`/`reactions`/`readState` are — an environment that has
+   * not been given a DynamoDB client yet must keep working without it.
+   */
+  readonly connections?: ConnectionRepository;
 
   readonly clock: Clock;
   readonly verifyAccessToken: VerifyAccessToken;

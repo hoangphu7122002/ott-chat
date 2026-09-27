@@ -61,8 +61,10 @@ export function createHandler(deps: ChatWsDeps) {
         return { statusCode: response.status };
       }
 
-      // `$default`, and anything else API Gateway might ever route here.
-      return { statusCode: defaultRoute().status };
+      // `$default`, and anything else API Gateway might ever route here —
+      // release #7, T5's presence heartbeat (FR-3.4) lands on this branch.
+      const response = await defaultRoute(deps, connectionId);
+      return { statusCode: response.status };
     } catch (cause) {
       console.error('chat ws entrypoint: unhandled error', cause);
       return { statusCode: 500 };

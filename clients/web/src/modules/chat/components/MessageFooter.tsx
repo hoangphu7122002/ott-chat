@@ -4,6 +4,7 @@ import { removeMyReaction, setMyReaction } from '@web/modules/chat/model/reactio
 import type { ChatMessage, SentMessage } from '@web/modules/chat/model/types';
 import { useMessagesStore } from '@web/stores/messagesStore';
 import { useChatService } from '@web/modules/chat/hooks/useChatService';
+import { ReadIndicator } from './ReadIndicator';
 
 export interface MessageFooterProps {
   readonly message: ChatMessage;
@@ -38,7 +39,10 @@ const TAP_CODES = Object.keys(REACTION_EMOJI);
  *
  * `MessageBubble` already mounts it; see `MessageAttachment` for why both
  * extension points exist before either release needed them. Read state is
- * not built here yet (T4) — this file only owns reactions (FR-5.5).
+ * T4 added the read receipt: `ReadIndicator` sits at the end of this row.
+ * Read state itself is deliberately *not* on the message — it is one row
+ * per member per conversation that moves, not a field that would have to be
+ * rewritten on every message in the pane each time someone scrolls (FR-9.2).
  *
  * **Optimistic, then let the frame reconcile.** A tap updates
  * `messagesStore` immediately, through `mergeMessages` → `merge()` — the same
@@ -53,7 +57,7 @@ const TAP_CODES = Object.keys(REACTION_EMOJI);
  * optimistic write and the HTTP response settling, and restoring a stale
  * snapshot would silently erase it.
  */
-export function MessageFooter({ message }: MessageFooterProps) {
+export function MessageFooter({ message, isMine }: MessageFooterProps) {
   const auth = useAuthContext();
   const chatService = useChatService();
   const mergeMessages = useMessagesStore((state) => state.mergeMessages);
@@ -125,6 +129,7 @@ export function MessageFooter({ message }: MessageFooterProps) {
           {REACTION_EMOJI[code]}
         </button>
       ))}
+      <ReadIndicator message={message} isMine={isMine} />
     </div>
   );
 }

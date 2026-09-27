@@ -9,7 +9,7 @@ import type { SentMessage } from '@web/modules/chat/model/types';
 import { createChatSocket, resolveWsUrl } from '@web/modules/chat/services/chatSocket';
 import type { ChatSocket } from '@web/modules/chat/services/chatSocket';
 import type { ChatService } from '@web/modules/chat/services/chatService';
-import type { SocketFrame } from '@chat/contract/api/socket';
+import type { ClientFrame, SocketFrame } from '@chat/contract/api/socket';
 import { useChatService } from './useChatService';
 
 const BACKFILL_PAGE_SIZE = 50;
@@ -33,7 +33,7 @@ let activeSocket: ChatSocket | null = null;
  * goes through `chatService`'s HTTP call, and the *other* side's reaction
  * arrives back as a `ReactionFrame`, handled below.
  */
-export function sendChatFrame(frame: SocketFrame): void {
+export function sendChatFrame(frame: SocketFrame | ClientFrame): void {
   activeSocket?.send(frame);
 }
 

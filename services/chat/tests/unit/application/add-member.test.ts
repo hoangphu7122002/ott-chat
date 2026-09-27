@@ -26,6 +26,8 @@ const ownerMembership: Membership = {
   userId: 'owner-1',
   role: { value: 'owner' },
   joinedAtSeq: 1,
+  lastReadSeq: 0,
+  lastDeliveredSeq: 0,
   deletedAt: null,
 };
 

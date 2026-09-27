@@ -1,4 +1,6 @@
 import type { ConversationDto } from '@chat/contract/api/conversation';
+import type { MemberPageDto } from '@chat/contract/api/member';
+import type { PresenceDto } from '@chat/contract/api/presence';
 import type { MessageDto, MessagePageDto, SendMessageRequest } from '@chat/contract/api/message';
 import type {
   MediaUploadUrlRequest,
@@ -67,4 +69,33 @@ export interface ChatService {
    * never a URL, for exactly this reason).
    */
   getMediaViewUrl(conversationId: string, key: string): Promise<ApiResult<MediaViewUrlResponse>>;
+
+  // --- release #7: read state (FR-3.7, FR-9.2) ---
+
+  /**
+   * `PUT /api/v1/conversations/:id/read` — moves the caller's read mark to
+   * `seq`. A **high-water mark**: the caller sends the highest `seq` it has
+   * seen, debounced, never one call per message. The server only ever moves
+   * the mark forward, so a replayed or out-of-order call is harmless.
+   */
+  markRead(conversationId: string, seq: number): Promise<ApiResult<void>>;
+
+  /**
+   * `GET /api/v1/conversations/:id/members` — who is here and how far each
+   * has read. "Seen by N" is a count over `lastReadSeq`, not a second table.
+   *
+   * Also how the client gets its **own** mark back after a reconnect rather
+   * than assuming the gap was empty (FR-3.6).
+   */
+  listMembers(conversationId: string): Promise<ApiResult<MemberPageDto>>;
+
+  // --- release #7: presence (FR-3.4, D-10) ---
+
+  /**
+   * `GET /api/v1/users/:userId/presence` — **pull, not push** (D-10): push
+   * presence is N×M, and FR-3.4 only asks for accuracy within two minutes.
+   * `online` is a verdict the server computes, never a raw timestamp the
+   * client has to threshold itself.
+   */
+  getPresence(userId: string): Promise<ApiResult<PresenceDto>>;
 }

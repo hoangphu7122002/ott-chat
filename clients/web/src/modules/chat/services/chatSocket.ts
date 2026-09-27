@@ -1,4 +1,4 @@
-import type { SocketFrame } from '@chat/contract/api/socket';
+import type { ClientFrame, SocketFrame } from '@chat/contract/api/socket';
 
 /**
  * The subset of the browser `WebSocket` this client actually uses — an
@@ -53,7 +53,7 @@ export interface ChatSocket {
    * this way is cheap and disposable, and silently dropping one is the
    * correct behaviour rather than queuing or throwing.
    */
-  send(frame: SocketFrame): void;
+  send(frame: SocketFrame | ClientFrame): void;
 }
 
 /** 0.5s, 1s, 2s, 4s, ... capped at 30s — enough spread that a dropped socket does not hammer the endpoint. */

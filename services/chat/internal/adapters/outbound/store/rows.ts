@@ -41,6 +41,8 @@ export const toMembership = (row: MembershipRow): Membership => ({
   userId: row.userId,
   role: { value: row.role as MemberRole['value'] },
   joinedAtSeq: row.joinedAtSeq,
+  lastReadSeq: row.lastReadSeq,
+  lastDeliveredSeq: row.lastDeliveredSeq,
   deletedAt: toDate(row.deletedAt),
 });
 

@@ -1,4 +1,5 @@
 import { getMediaViewUrl, postMediaUploadUrl } from './handlers/media.js';
+import { getPresence } from './handlers/presence.js';
 import { deleteReaction, putReaction } from './handlers/reactions.js';
 import { patchMessage } from './handlers/retraction.js';
 import { putReadPosition } from './handlers/read-state.js';
@@ -6,6 +7,7 @@ import { assertRoutesAreUnambiguous, type HttpApp, type Route } from '@ott/platf
 import {
   deleteMember,
   getConversations,
+  getMembers,
   getMessages,
   patchConversation,
   postConversations,
@@ -23,9 +25,16 @@ const routes: readonly Route<ChatDeps>[] = [
   { method: 'patch', path: '/conversations/:id', handler: patchConversation },
   // FR-5.6 (retract your own) and FR-7.2 (moderation retracts a violating one) — one route, two kinds of caller.
   { method: 'patch', path: '/conversations/:id/messages/:messageId', handler: patchMessage },
+  { method: 'get', path: '/conversations/:id/members', handler: getMembers },
   { method: 'post', path: '/conversations/:id/members', handler: postMembers },
   { method: 'delete', path: '/conversations/:id/members/:userId', handler: deleteMember },
   { method: 'post', path: '/conversations/:id/owner', handler: postOwner },
+
+  // release #7, T5 — presence by pull (FR-3.4, D-10). Not declared by the seam
+  // ticket like the block below: T5 owns both the route and its
+  // implementation, so there is no 501 stub for another release to fill in.
+  // Not conversation-scoped — see `handlers/presence.ts`.
+  { method: 'get', path: '/users/:userId/presence', handler: getPresence },
 
   // ─── declared by the seam ticket, implemented by later releases ───────────
   //

@@ -65,6 +65,8 @@ const memberMembership: Membership = {
   userId: 'member-1',
   role: { value: 'member' },
   joinedAtSeq: 1,
+  lastReadSeq: 0,
+  lastDeliveredSeq: 0,
   deletedAt: null,
 };
 

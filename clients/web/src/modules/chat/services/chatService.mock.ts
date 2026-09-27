@@ -61,6 +61,8 @@ export function createMockChatService(currentUserId: string): ChatService {
   const messagesByConversation = new Map<string, MessageDto[]>(
     conversations.map((conversation) => [conversation.id, seedMessages(conversation.id, currentUserId)]),
   );
+  /** The caller's own read mark, per conversation — monotonic, like the real store. */
+  const readMarks = new Map<string, number>();
 
   return {
     listConversations: async (): Promise<ApiResult<readonly ConversationDto[]>> => ({
@@ -145,6 +147,41 @@ export function createMockChatService(currentUserId: string): ChatService {
         url: `mock://view/${key}`,
         expiresAt: new Date(Date.now() + MEDIA_URL_TTL_SECONDS.view * 1000).toISOString(),
       },
+    }),
+
+    // --- release #7: read state (FR-3.7, FR-9.2) ---
+
+    // Monotonic, the same guarantee the real store gives with `greatest()` —
+    // a mock that let the mark go backwards would make a debounce bug in the
+    // caller look correct here and fail only against the deployed stack.
+    markRead: async (conversationId, seq) => {
+      readMarks.set(conversationId, Math.max(readMarks.get(conversationId) ?? 0, seq));
+      return { ok: true, value: undefined };
+    },
+
+    listMembers: async (conversationId) => ({
+      ok: true,
+      value: {
+        items: [
+          {
+            userId: currentUserId,
+            role: 'owner',
+            joinedAtSeq: 0,
+            lastReadSeq: readMarks.get(conversationId) ?? 0,
+          },
+          { userId: SEED_OTHER_USER_ID, role: 'member', joinedAtSeq: 0, lastReadSeq: 1 },
+        ],
+      },
+    }),
+
+    // --- release #7: presence (FR-3.4, D-10) ---
+
+    // The seeded other user is always online so the dot has something to show;
+    // anyone else is offline. A mock that returned `true` for everyone would
+    // hide a wrong id being passed in.
+    getPresence: async (userId) => ({
+      ok: true,
+      value: { userId, online: userId === SEED_OTHER_USER_ID },
     }),
   };
 }

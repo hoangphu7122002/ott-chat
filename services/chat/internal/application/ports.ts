@@ -146,6 +146,26 @@ export interface ConnectionRepository {
    * times without it ever being an error.
    */
   forget(connectionId: string): Promise<Result<void, AppError>>;
+
+  /**
+   * Release #7, T5 — presence by pull (D-10, FR-3.4). Moves `lastHeartbeat`
+   * forward for an already-registered connection; called every time the
+   * client's 60-second heartbeat arrives over the socket's `$default` route.
+   *
+   * **Idempotent, same reasoning as `forget`**: a connection that closed
+   * between the client's timer firing and the frame arriving is not an
+   * error — there is nothing left to move forward.
+   */
+  recordHeartbeat(connectionId: string, now: Date): Promise<Result<void, AppError>>;
+
+  /**
+   * The most recent heartbeat across any connection open for `userId`, or
+   * `null` if none is open. A user can hold more than one connection (a
+   * phone and a laptop tab); "online" is the newest of them, not any one
+   * connection's alone. Hands back a fact, not a verdict — `read-presence.ts`
+   * is what compares this against the 2-minute window FR-3.4 asks for.
+   */
+  lastHeartbeatFor(userId: string): Promise<Result<Date | null, AppError>>;
 }
 
 /**

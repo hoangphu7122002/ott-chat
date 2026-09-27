@@ -1,8 +1,11 @@
+import { useEffect } from 'react';
 import { getRouteApi } from '@tanstack/react-router';
 import { Composer } from '@web/modules/chat/components/Composer';
 import { MessageBubble } from '@web/modules/chat/components/MessageBubble';
 import { useChatSocket } from '@web/modules/chat/hooks/useChatSocket';
 import { useMessages } from '@web/modules/chat/hooks/useMessages';
+import { usePresenceHeartbeat } from '@web/modules/chat/hooks/usePresence';
+import { useReadReceipts } from '@web/modules/chat/hooks/useReadReceipts';
 import { useSendMessage } from '@web/modules/chat/hooks/useSendMessage';
 import { useAuthContext } from '@web/modules/auth';
 
@@ -14,13 +17,28 @@ const routeApi = getRouteApi('/c/$conversationId');
 export function ConversationPage() {
   const { conversationId } = routeApi.useParams();
   const auth = useAuthContext();
+  const myUserId = auth.status === 'signedIn' ? auth.user.id : null;
+
   // One socket per signed-in session (release #4) — see the comment in
   // ConversationListPage, which calls the same hook.
   useChatSocket();
+  // Presence by pull (FR-3.4, D-10): a beat every 60s while this tab is
+  // visible, and nothing else. Nobody is notified; who is online is read on
+  // demand. See `usePresence` for why push was ruled out.
+  usePresenceHeartbeat(myUserId !== null);
   const { messages, hasMore, loadMore } = useMessages(conversationId);
   const { send, retry, failedClientMsgId } = useSendMessage(conversationId);
 
-  const myUserId = auth.status === 'signedIn' ? auth.user.id : null;
+  // Read receipts (FR-3.7, FR-9.2). The pane scrolls as one, so "what is on
+  // screen" is reported for the whole loaded page rather than per row: the
+  // hook keeps only the highest `seq` anyway, and an IntersectionObserver per
+  // bubble would be fifty observers to compute one number. It is debounced and
+  // only ever moves forward, so re-reporting on every render costs nothing —
+  // see `useReadReceipts`, where all three guards live.
+  const { reportVisible } = useReadReceipts(conversationId, myUserId ?? '');
+  useEffect(() => {
+    reportVisible(messages);
+  }, [reportVisible, messages]);
 
   return (
     <div className="flex h-[70vh] flex-col rounded-md border border-slate-200 bg-white">

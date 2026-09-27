@@ -11,6 +11,8 @@ describe('markRead', () => {
         userId: 'member-1',
         role: { value: 'member' },
         joinedAtSeq: 0,
+        lastReadSeq: 0,
+        lastDeliveredSeq: 0,
         deletedAt: null,
       },
     ]);
@@ -45,6 +47,8 @@ describe('markRead', () => {
         userId: 'left',
         role: { value: 'member' },
         joinedAtSeq: 0,
+        lastReadSeq: 0,
+        lastDeliveredSeq: 0,
         deletedAt: new Date('2026-01-01T00:00:00Z'),
       },
     ]);
@@ -65,6 +69,8 @@ describe('markRead', () => {
         userId: 'member-1',
         role: { value: 'member' },
         joinedAtSeq: 0,
+        lastReadSeq: 0,
+        lastDeliveredSeq: 0,
         deletedAt: null,
       },
     ]);

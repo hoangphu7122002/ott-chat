@@ -168,13 +168,23 @@ async function loadMediaDeps() {
   };
 }
 
-/** The chat repositories, wired to the pool they are built to receive — same shape as identity's. */
+/**
+ * The chat repositories, wired to the pool they are built to receive — same
+ * shape as identity's. `connections` (release #7, T5, presence by pull)
+ * points at the same LocalStack DynamoDB `make dev-up` already starts —
+ * `entrypoints/ws/lambda.ts`'s own client construction is the model this
+ * follows, and `CONNECTIONS_TABLE`'s default (`ott-connections`) is what
+ * `scripts/localstack-init` provisions.
+ */
 async function loadChatDeps(): Promise<ChatDeps | undefined> {
   try {
     const [
       { createConversationRepository },
       { createMembershipRepository },
       { createMessageRepository },
+      { createConnectionRepository },
+      { DynamoDBClient },
+      { DynamoDBDocumentClient },
       { db },
       media,
       { findTier1Term },
@@ -182,10 +192,14 @@ async function loadChatDeps(): Promise<ChatDeps | undefined> {
       import('@chat/adapters/outbound/store/conversation-repository.js'),
       import('@chat/adapters/outbound/store/membership-repository.js'),
       import('@chat/adapters/outbound/store/message-repository.js'),
+      import('@chat/adapters/outbound/connections/connection-repository.js'),
+      import('@aws-sdk/client-dynamodb'),
+      import('@aws-sdk/lib-dynamodb'),
       import('@ott/platform/postgres'),
       loadMediaDeps(),
       import('@moderation/contract/policy.js'),
     ]);
+    const dynamo = DynamoDBDocumentClient.from(new DynamoDBClient({}));
     return {
       conversations: createConversationRepository(db),
       memberships: createMembershipRepository(db),
@@ -195,6 +209,7 @@ async function loadChatDeps(): Promise<ChatDeps | undefined> {
       // day the two disagree, this file has stopped being the thing that
       // proves the HTTP path ports cleanly.
       policy: { check: findTier1Term },
+      connections: createConnectionRepository(dynamo),
       clock: systemClock,
       verifyAccessToken,
       ...media,

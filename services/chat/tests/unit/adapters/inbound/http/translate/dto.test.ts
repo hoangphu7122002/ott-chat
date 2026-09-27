@@ -35,6 +35,8 @@ const membership: Membership = {
   userId: 'user-2',
   role: { value: 'member' },
   joinedAtSeq: 3,
+  lastReadSeq: 0,
+  lastDeliveredSeq: 0,
   deletedAt: null,
 };
 
@@ -79,7 +81,16 @@ describe('toConversationDto', () => {
 
 describe('toMemberDto', () => {
   it('carries the joinedAtSeq floor', () => {
-    expect(toMemberDto(membership)).toEqual({ userId: 'user-2', role: 'member', joinedAtSeq: 3 });
+    expect(toMemberDto(membership)).toEqual({
+      userId: 'user-2',
+      role: 'member',
+      joinedAtSeq: 3,
+      lastReadSeq: 0,
+    });
+  });
+
+  it('carries how far the member has read, which is what "seen by N" counts', () => {
+    expect(toMemberDto({ ...membership, lastReadSeq: 12 }).lastReadSeq).toBe(12);
   });
 });
 
