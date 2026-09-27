@@ -7,6 +7,8 @@ import type { ConversationRepository, MembershipRepository } from './ports.js';
 export interface CreateGroupInput {
   readonly ownerId: string;
   readonly name: string;
+  /** UC-05: the people added at creation, as members. The owner and repeats are ignored. */
+  readonly memberIds?: readonly string[];
 }
 
 /**
@@ -35,6 +37,14 @@ export const createGroup = async (
   // is exactly why nobody met it.
   const membership = await ports.memberships.add(created.value.id, input.ownerId, { value: 'owner' }, 0, now);
   if (!membership.ok) return membership;
+
+  // UC-05, FR-2.3: the founders join a group with no messages, so floor 0 is
+  // "from the moment they joined" for them exactly as it is for the owner.
+  const founders = new Set((input.memberIds ?? []).filter((id) => id !== input.ownerId));
+  for (const userId of founders) {
+    const added = await ports.memberships.add(created.value.id, userId, { value: 'member' }, 0, now);
+    if (!added.ok) return added;
+  }
 
   return created;
 };

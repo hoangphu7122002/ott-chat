@@ -73,12 +73,9 @@ export async function postConversations(deps: ChatDeps, request: HttpRequest): P
       return respondFrom(result, (conversation) => okResponse(toConversationDto(conversation), 201));
     }
 
-    // `createGroup` (T1) seeds only the owner's membership — inviting the rest
-    // of `memberIds` at creation time isn't a use case it exposes yet, so a
-    // request naming other members creates the group and adds nobody else.
     const result = await createGroup(
       { conversations: deps.conversations, memberships: deps.memberships, clock: deps.clock },
-      { ownerId: caller.userId, name: parsed.value.name },
+      { ownerId: caller.userId, name: parsed.value.name, memberIds: parsed.value.memberIds },
     );
     return respondFrom(result, (conversation) => okResponse(toConversationDto(conversation), 201));
   });
