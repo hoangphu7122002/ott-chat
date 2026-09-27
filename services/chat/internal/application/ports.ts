@@ -311,6 +311,17 @@ export interface ReactionRepository {
  * The state lives on the membership, not the device, which is what makes FR-9.2
  * free — reading on a phone clears the badge on a desktop with nothing extra.
  */
+/**
+ * FR-9.3, D-19 — the delta a device asks for after being offline: messages
+ * with `seq > since` across every conversation `userId` is currently a member
+ * of, never at or below that member's `joinedAtSeq`, oldest first, at most
+ * `limit`. Authorisation is the membership join inside the query itself, read
+ * from chat's own table (D-49, AGENTS rule 12).
+ */
+export interface SyncReader {
+  messagesSince(userId: string, since: number, limit: number): Promise<Result<Message[], AppError>>;
+}
+
 export interface ReadStateRepository {
   markRead(conversationId: string, userId: string, seq: number): Promise<Result<void, AppError>>;
   markDelivered(conversationId: string, userId: string, seq: number): Promise<Result<void, AppError>>;

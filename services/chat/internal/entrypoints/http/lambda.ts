@@ -14,6 +14,7 @@ import { createMembershipRepository } from '@chat/adapters/outbound/store/member
 import { createMessageRepository } from '@chat/adapters/outbound/store/message-repository.js';
 import { createReactionRepository } from '@chat/adapters/outbound/store/reaction-repository.js';
 import { createReadStateRepository } from '@chat/adapters/outbound/store/read-state-repository.js';
+import { createSyncReader } from '@chat/adapters/outbound/store/sync-reader.js';
 import { createHandler } from './main.js';
 
 /**
@@ -138,6 +139,7 @@ export const handler = createHandler({
   // above this needs no env-var gate: it is always wired.
   reactions: createReactionRepository(db),
   readState: createReadStateRepository(db),
+  sync: createSyncReader(db),
   // T5, presence by pull (D-10): reads `lastHeartbeat` off the same
   // `connections` table chat-ws writes. Not a poster — nothing here sends.
   connections: createConnectionRepository(dynamo),
