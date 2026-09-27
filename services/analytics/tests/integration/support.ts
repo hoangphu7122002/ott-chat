@@ -11,6 +11,19 @@ export { db, sql };
  */
 export const randomId = (): string => uuidv7();
 
+/**
+ * A random UTC calendar day, spread across ~100 years — so a test that
+ * aggregates *everything on a day* (unlike `randomId`'s per-row isolation)
+ * does not collide with rows a previous run, or a parallel file, left behind
+ * on the same real date. No FK, no cleanup between runs (D-90), so the day
+ * itself has to be the isolation key here.
+ */
+export const randomDay = (): string => {
+  const day = new Date('2000-01-01T00:00:00.000Z');
+  day.setUTCDate(day.getUTCDate() + Math.floor(Math.random() * 36_500));
+  return day.toISOString().slice(0, 10);
+};
+
 // postgres.js returns `bigint` columns as strings by default (a `bigint` does
 // not fit a JS `number` without precision loss), so every count column is
 // cast to `int` here — a day's activity never approaches that limit, and the

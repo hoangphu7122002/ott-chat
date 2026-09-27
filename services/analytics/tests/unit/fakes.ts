@@ -1,8 +1,15 @@
-import { ok, type AppError, type Result } from '@ott/kernel';
+import { err, ok, type AppError, type Result } from '@ott/kernel';
 import type { ChatEvent } from '@chat/contract/events/chat-event.js';
 import { dayOf } from '@analytics/domain/day.js';
+import type { DailyCount } from '@analytics/domain/daily-series.js';
 import { contentCountColumnFor, type ContentCountColumn } from '@analytics/domain/message-kind.js';
-import type { AnalyticsWriter } from '@analytics/application/ports.js';
+import type {
+  AnalyticsWriter,
+  ContentKindCount,
+  ReactionCount,
+  StatisticsReader,
+  TopGroup,
+} from '@analytics/application/ports.js';
 
 interface UserActivityRow extends Record<ContentCountColumn, number> {
   messagesSent: number;
@@ -55,5 +62,48 @@ export class FakeAnalyticsWriter implements AnalyticsWriter {
 
   private userKey(day: string, userId: string): string {
     return `${day}:${userId}`;
+  }
+}
+
+/**
+ * Hand-written in-memory fake for `StatisticsReader` (T1). Each figure's
+ * canned rows are set directly on the instance before a test calls the use
+ * case under it — no query logic lives here, that is
+ * `statistics-repository.ts`'s job, proven separately against a real
+ * database (`tests/integration/statistics-repository.test.ts`). Setting
+ * `error` makes every method fail, to prove a reader error propagates as a
+ * `Result` failure rather than being swallowed.
+ */
+export class FakeStatisticsReader implements StatisticsReader {
+  messagesPerDayRows: readonly DailyCount[] = [];
+  dailyActiveUsersRows: readonly DailyCount[] = [];
+  byKindRows: readonly ContentKindCount[] = [];
+  reactionCountsRows: readonly ReactionCount[] = [];
+  error: AppError | undefined;
+
+  async messagesPerDay(): Promise<Result<readonly DailyCount[], AppError>> {
+    return this.error === undefined ? ok(this.messagesPerDayRows) : err(this.error);
+  }
+
+  async dailyActiveUsers(): Promise<Result<readonly DailyCount[], AppError>> {
+    return this.error === undefined ? ok(this.dailyActiveUsersRows) : err(this.error);
+  }
+
+  async byKind(): Promise<Result<readonly ContentKindCount[], AppError>> {
+    return this.error === undefined ? ok(this.byKindRows) : err(this.error);
+  }
+
+  async reactionCounts(): Promise<Result<readonly ReactionCount[], AppError>> {
+    return this.error === undefined ? ok(this.reactionCountsRows) : err(this.error);
+  }
+
+  /** Not this ticket's method (#59) — this fake is never exercised through it. */
+  async topGroups(): Promise<Result<readonly TopGroup[], AppError>> {
+    throw new Error('FakeStatisticsReader.topGroups is ticket #59, not exercised by T1');
+  }
+
+  /** Not this ticket's method (#60) — this fake is never exercised through it. */
+  async registrationsPerDay(): Promise<Result<readonly DailyCount[], AppError>> {
+    throw new Error('FakeStatisticsReader.registrationsPerDay is ticket #60, not exercised by T1');
   }
 }
