@@ -46,9 +46,23 @@ export function useMessages(conversationId: string) {
     });
   }, [loadPage]);
 
+  // One older page at a time: a scroll handler fires many events while the
+  // reader is at the top, and each one must not become another request.
+  const [loadingMore, setLoadingMore] = useState(false);
   const loadMore = useCallback(() => {
-    if (nextBeforeSeq !== null) void loadPage(nextBeforeSeq);
-  }, [loadPage, nextBeforeSeq]);
+    if (nextBeforeSeq === null || loadingMore) return;
+    setLoadingMore(true);
+    void loadPage(nextBeforeSeq).finally(() => {
+      setLoadingMore(false);
+    });
+  }, [loadPage, loadingMore, nextBeforeSeq]);
 
-  return { messages, hasMore: loadedOnce && nextBeforeSeq !== null, loadMore, loadError };
+  return {
+    messages,
+    hasMore: loadedOnce && nextBeforeSeq !== null,
+    loadedOnce,
+    loadingMore,
+    loadMore,
+    loadError,
+  };
 }
