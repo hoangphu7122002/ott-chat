@@ -8,7 +8,7 @@ export function ConversationListPage() {
   // idempotent, so this and `ConversationPage` both calling it still holds
   // exactly one connection, whichever screen is mounted.
   useChatSocket();
-  const { conversations, error } = useConversations();
+  const { conversations, loading, error } = useConversations();
 
   if (error) {
     return (
@@ -24,6 +24,16 @@ export function ConversationListPage() {
       New message
     </Link>
   );
+
+  // Never the empty state before the list has arrived: "No conversations yet"
+  // is a claim about the user's data, not about the network (W-15).
+  if (loading) {
+    return (
+      <p role="status" aria-busy="true" className="text-sm text-slate-500">
+        Loading conversations…
+      </p>
+    );
+  }
 
   if (conversations.length === 0) {
     return (
