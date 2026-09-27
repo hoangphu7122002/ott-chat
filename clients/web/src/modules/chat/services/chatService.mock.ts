@@ -129,6 +129,22 @@ export function createMockChatService(currentUserId: string): ChatService {
       return { ok: true, value: undefined };
     },
 
+    // Same rules as the server: sender only, idempotent, the row and its `seq` stay.
+    retractMessage: async (conversationId, messageId): Promise<ApiResult<MessageDto>> => {
+      const message = messagesByConversation.get(conversationId)?.find((m) => m.id === messageId);
+      if (!message) return { ok: false, error: { code: 'NOT_FOUND', message: 'message not found' } };
+      if (message.senderId !== currentUserId) {
+        return { ok: false, error: { code: 'FORBIDDEN', message: 'only the sender may retract' } };
+      }
+      const retractedAt = message.retractedAt ?? new Date().toISOString();
+      applyToMessage(messagesByConversation, conversationId, messageId, (m) => ({
+        ...m,
+        body: '',
+        retractedAt,
+      }));
+      return { ok: true, value: { ...message, body: '', retractedAt } };
+    },
+
     // --- release #6: media (ticket #45) ---
 
     // Stateless on purpose — nothing here is stored in `messagesByConversation`,

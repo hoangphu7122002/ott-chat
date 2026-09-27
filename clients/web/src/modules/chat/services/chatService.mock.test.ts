@@ -142,6 +142,19 @@ describe('createMockChatService', () => {
       expect(message?.reactions).toEqual([{ code: 'haha', count: 1, mine: true }]);
     });
 
+    it('retractMessage clears the body and marks it, for the sender only (FR-5.6)', async () => {
+      const service = createMockChatService('me');
+      const messageId = await sendOne(service);
+
+      const result = await service.retractMessage(CONVERSATION_ID, messageId);
+      expect(result.ok && result.value.retractedAt).toBeTruthy();
+      expect(result.ok && result.value.body).toBe('');
+
+      // `seed-direct-1-1` is seeded as sent by the other user.
+      const refused = await service.retractMessage('seed-direct-1', 'seed-direct-1-1');
+      expect(refused.ok).toBe(false);
+    });
+
     it('removeReaction clears it', async () => {
       const service = createMockChatService('me');
       const messageId = await sendOne(service);

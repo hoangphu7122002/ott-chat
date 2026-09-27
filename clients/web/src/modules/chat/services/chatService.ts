@@ -48,6 +48,14 @@ export interface ChatService {
   /** `DELETE .../reactions` — remove the caller's own reaction, if any. */
   removeReaction(conversationId: string, messageId: string): Promise<ApiResult<void>>;
 
+  /**
+   * `PATCH /api/v1/conversations/:id/messages/:messageId` — retract the
+   * caller's own message (FR-5.6, UC-09). The server keeps the row and its
+   * `seq`, clears the body, and returns the message with `retractedAt` set.
+   * Sender only; anyone else gets 403.
+   */
+  retractMessage(conversationId: string, messageId: string): Promise<ApiResult<MessageDto>>;
+
   // --- release #6: media (ticket #45) ---
 
   /**

@@ -47,6 +47,12 @@ export function createRealChatService(): ChatService {
         httpClient.delete<void>(`/conversations/${conversationId}/messages/${messageId}/reactions`),
       ),
 
+    // A user retraction carries no body: only moderation gives a reason (FR-7.2).
+    retractMessage: (conversationId, messageId) =>
+      apiCall(() =>
+        httpClient.patch<MessageDto>(`/conversations/${conversationId}/messages/${messageId}`, {}),
+      ),
+
     // --- release #6: media (ticket #45) ---
 
     getMediaUploadUrl: (conversationId, request: MediaUploadUrlRequest) =>

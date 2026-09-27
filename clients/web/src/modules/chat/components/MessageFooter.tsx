@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { useAuthContext } from '@web/modules/auth';
 import { removeMyReaction, setMyReaction } from '@web/modules/chat/model/reactions';
+import { canRetract } from '@web/modules/chat/model/retraction';
 import type { ChatMessage, SentMessage } from '@web/modules/chat/model/types';
 import { useMessagesStore } from '@web/stores/messagesStore';
 import { useChatService } from '@web/modules/chat/hooks/useChatService';
@@ -102,9 +103,29 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
     [auth.status, chatService, mergeMessages, message, pending],
   );
 
+  const [retracting, setRetracting] = useState(false);
+  const [retractError, setRetractError] = useState<string | null>(null);
+
+  // FR-5.6, UC-09. Not optimistic: the marker replaces the text, and showing
+  // it before the server agrees would hide a message that may still be there.
+  const retract = useCallback(() => {
+    if (!canRetract(message, isMine) || retracting) return;
+    setRetracting(true);
+    setRetractError(null);
+    void chatService.retractMessage(message.conversationId, message.id).then((result) => {
+      setRetracting(false);
+      if (!result.ok) {
+        setRetractError(result.error.message);
+        return;
+      }
+      mergeMessages(message.conversationId, [{ ...message, ...result.value, status: 'sent' }]);
+    });
+  }, [chatService, isMine, mergeMessages, message, retracting]);
+
   if (message.status !== 'sent') return null;
 
   const reactions = message.reactions ?? [];
+  const retracted = message.retractedAt !== undefined;
 
   return (
     <div className="mt-1 flex flex-wrap items-center gap-1">
@@ -118,17 +139,30 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
           {REACTION_EMOJI[reaction.code] ?? reaction.code} {reaction.count}
         </span>
       ))}
-      {TAP_CODES.map((code) => (
+      {!retracted &&
+        TAP_CODES.map((code) => (
+          <button
+            key={code}
+            type="button"
+            onClick={() => tap(code)}
+            aria-label={`react ${code}`}
+            className="text-xs leading-none opacity-50 hover:opacity-100"
+          >
+            {REACTION_EMOJI[code]}
+          </button>
+        ))}
+      {canRetract(message, isMine) && (
         <button
-          key={code}
           type="button"
-          onClick={() => tap(code)}
-          aria-label={`react ${code}`}
-          className="text-xs leading-none opacity-50 hover:opacity-100"
+          onClick={retract}
+          disabled={retracting}
+          aria-label="retract message"
+          className="text-xs leading-none underline opacity-50 hover:opacity-100"
         >
-          {REACTION_EMOJI[code]}
+          Retract
         </button>
-      ))}
+      )}
+      {retractError !== null && <span className="text-xs text-red-400">{retractError}</span>}
       <ReadIndicator message={message} isMine={isMine} />
     </div>
   );
