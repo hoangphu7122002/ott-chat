@@ -5,9 +5,22 @@ import type {
   MessagesPerDayDto,
   ReactionsDto,
   RegistrationsPerDayDto,
+  StatisticsRangeQuery,
   TopGroupsDto,
 } from '@web/modules/analytics/types';
+import { utcDayRange } from '@web/modules/analytics/model';
 import type { AnalyticsService } from './analyticsService';
+
+/**
+ * The `days` UTC days ending today, as the `from`/`to` every range route
+ * reads (`StatisticsRangeQuery`). The routes never read `?days=`: four of
+ * them ignored it and answered their 30-day default by coincidence, and
+ * `registrations-per-day` refused it (FR-6.6).
+ */
+function rangeOf(days: number): StatisticsRangeQuery {
+  const range = utcDayRange(days);
+  return { from: range[0], to: range[range.length - 1] };
+}
 
 /**
  * The real `AnalyticsService` (ADR-007 §4, D-108) — `httpClient` already
@@ -27,21 +40,24 @@ import type { AnalyticsService } from './analyticsService';
 export function createRealAnalyticsService(): AnalyticsService {
   return {
     getMessagesPerDay: (days) =>
-      apiCall(() => httpClient.get<MessagesPerDayDto>('/analytics/messages-per-day', { params: { days } })),
+      apiCall(() =>
+        httpClient.get<MessagesPerDayDto>('/analytics/messages-per-day', { params: rangeOf(days) }),
+      ),
 
-    getDau: (days) => apiCall(() => httpClient.get<DauDto>('/analytics/dau', { params: { days } })),
+    getDau: (days) => apiCall(() => httpClient.get<DauDto>('/analytics/dau', { params: rangeOf(days) })),
 
-    getByKind: (days) => apiCall(() => httpClient.get<ByKindDto>('/analytics/by-kind', { params: { days } })),
+    getByKind: (days) =>
+      apiCall(() => httpClient.get<ByKindDto>('/analytics/by-kind', { params: rangeOf(days) })),
 
     getReactions: (days) =>
-      apiCall(() => httpClient.get<ReactionsDto>('/analytics/reactions', { params: { days } })),
+      apiCall(() => httpClient.get<ReactionsDto>('/analytics/reactions', { params: rangeOf(days) })),
 
     getTopGroups: (limit) =>
       apiCall(() => httpClient.get<TopGroupsDto>('/analytics/top-groups', { params: { limit } })),
 
     getRegistrationsPerDay: (days) =>
       apiCall(() =>
-        httpClient.get<RegistrationsPerDayDto>('/analytics/registrations-per-day', { params: { days } }),
+        httpClient.get<RegistrationsPerDayDto>('/analytics/registrations-per-day', { params: rangeOf(days) }),
       ),
   };
 }
