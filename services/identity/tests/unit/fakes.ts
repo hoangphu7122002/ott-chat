@@ -24,6 +24,15 @@ export class FakeProfileRepository implements ProfileRepository {
     return ok(matches.slice(0, limit));
   }
 
+  async findByIds(ids: readonly string[]): Promise<Result<Profile[], AppError>> {
+    return ok(
+      ids.flatMap((id) => {
+        const profile = this.profiles.get(id);
+        return profile === undefined || profile.deletedAt !== null ? [] : [profile];
+      }),
+    );
+  }
+
   async updateDisplayName(id: string, name: Profile['displayName']): Promise<Result<void, AppError>> {
     const profile = this.profiles.get(id);
     if (profile === undefined) return notFoundResult();

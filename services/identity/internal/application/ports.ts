@@ -9,6 +9,8 @@ export type { Clock };
 export interface ProfileRepository {
   findById(id: string): Promise<Result<Profile, AppError>>;
   findByEmailOrName(query: string, limit: number): Promise<Result<Profile[], AppError>>;
+  /** Every active profile among `ids`, in no particular order; an id with none is simply absent. */
+  findByIds(ids: readonly string[]): Promise<Result<Profile[], AppError>>;
   updateDisplayName(id: string, name: DisplayName): Promise<Result<void, AppError>>;
 }
 

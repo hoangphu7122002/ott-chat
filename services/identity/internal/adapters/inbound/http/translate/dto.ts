@@ -1,4 +1,4 @@
-import type { Contact } from '@identity/domain/contact.js';
+import type { ListedContact } from '@identity/application/list-contacts.js';
 import type { Profile } from '@identity/domain/profile.js';
 import type { ContactDto } from '@identity/contract/api/contact.js';
 import type { ProfileDto } from '@identity/contract/api/profile.js';
@@ -12,7 +12,9 @@ export const toProfileDto = (profile: Profile): ProfileDto => ({
   avatarUrl: profile.avatarUrl,
 });
 
-export const toContactDto = (contact: Contact): ContactDto => ({
+export const toContactDto = ({ contact, profile }: ListedContact): ContactDto => ({
   contactId: contact.contactId,
+  displayName: profile?.displayName.value ?? null,
+  avatarUrl: profile?.avatarUrl ?? null,
   createdAt: contact.createdAt.toISOString(),
 });

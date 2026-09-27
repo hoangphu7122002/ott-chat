@@ -145,6 +145,7 @@ describe('createHandler', () => {
           throw new Error('connection reset');
         },
         findByEmailOrName: async () => ok([]),
+        findByIds: async () => ok([]),
         updateDisplayName: async () => ok(undefined),
       },
     };

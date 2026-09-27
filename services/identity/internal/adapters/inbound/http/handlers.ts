@@ -75,7 +75,10 @@ export async function getUsers(deps: IdentityDeps, request: HttpRequest): Promis
 
 export async function getContacts(deps: IdentityDeps, request: HttpRequest): Promise<HttpResponse> {
   return withCaller(deps, request, async (caller) => {
-    const result = await listContacts({ contacts: deps.contacts }, { ownerId: caller.userId });
+    const result = await listContacts(
+      { contacts: deps.contacts, profiles: deps.profiles },
+      { ownerId: caller.userId },
+    );
     return respondFrom(result, (contacts) => okResponse(contacts.map(toContactDto)));
   });
 }

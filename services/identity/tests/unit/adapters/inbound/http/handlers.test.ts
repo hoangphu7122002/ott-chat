@@ -149,7 +149,10 @@ describe('contacts', () => {
 
     const listed = await getContacts(deps, requestWith());
     expect(listed.status).toBe(200);
-    expect(listed.body).toEqual([{ contactId: 'user-2', createdAt: '2026-01-01T00:00:00.000Z' }]);
+    // FR-1.6: the person appears, not only their id.
+    expect(listed.body).toEqual([
+      { contactId: 'user-2', displayName: 'Bob', avatarUrl: null, createdAt: '2026-01-01T00:00:00.000Z' },
+    ]);
   });
 
   it('adding the same contact twice is idempotent', async () => {

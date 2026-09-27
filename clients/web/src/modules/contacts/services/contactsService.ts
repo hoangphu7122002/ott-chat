@@ -23,7 +23,14 @@ export interface ContactsService {
   searchUsers(query: string): Promise<ApiResult<UserSearchResultDto[]>>;
 }
 
-const SEEDED_CONTACTS: ContactDto[] = [{ contactId: 'mock-user-2', createdAt: '2026-01-01T00:00:00.000Z' }];
+const SEEDED_CONTACTS: ContactDto[] = [
+  {
+    contactId: 'mock-user-2',
+    displayName: 'Mock User 2',
+    avatarUrl: null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+  },
+];
 
 /**
  * ADR-007 §4: a mock never appears in a test that claims to exercise the system —
@@ -36,7 +43,12 @@ export function createMockContactsService(seed: ContactDto[] = SEEDED_CONTACTS):
   return {
     getContacts: () => Promise.resolve({ ok: true, value: [...contacts] }),
     addContact: (request) => {
-      contacts.push({ contactId: request.contactId, createdAt: new Date().toISOString() });
+      contacts.push({
+        contactId: request.contactId,
+        displayName: `Mock ${request.contactId}`,
+        avatarUrl: null,
+        createdAt: new Date().toISOString(),
+      });
       return Promise.resolve({ ok: true, value: { contactId: request.contactId } });
     },
     removeContact: (contactId) => {

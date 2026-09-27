@@ -35,7 +35,7 @@ export function ContactsPage() {
             {contacts.data.length === 0 && <li className="py-2 text-sm text-slate-500">No contacts yet.</li>}
             {contacts.data.map((contact) => (
               <li key={contact.contactId} className="flex items-center justify-between py-2 text-sm">
-                <span className="text-slate-700">{contact.contactId}</span>
+                <span className="text-slate-700">{contact.displayName ?? 'Deleted account'}</span>
                 <button
                   type="button"
                   onClick={() => removeContact.mutate(contact.contactId)}

@@ -70,6 +70,25 @@ describe('the profile repository: findByEmailOrName', () => {
   });
 });
 
+describe('the profile repository: findByIds', () => {
+  it('returns every active profile among the ids, and skips a soft-deleted or unknown one', async () => {
+    const alive = await createTestProfile();
+    const gone = await createTestProfile();
+    await softDeleteProfile(gone.id);
+
+    const result = await repository.findByIds([alive.id, gone.id, uuidv7()]);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.map((p) => p.id)).toEqual([alive.id]);
+  });
+
+  it('returns nothing for no ids, without a query', async () => {
+    const result = await repository.findByIds([]);
+    expect(result.ok && result.value).toEqual([]);
+  });
+});
+
 describe('the profile repository: updateDisplayName', () => {
   it('updates the display name of a profile that exists', async () => {
     const profile = await createTestProfile();

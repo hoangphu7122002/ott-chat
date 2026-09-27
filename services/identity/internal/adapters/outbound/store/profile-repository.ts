@@ -1,4 +1,4 @@
-import { and, eq, isNull, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { err, notFound, ok, type AppError, type Result } from '@ott/kernel';
 import { toAppError, type Database } from '@ott/platform/postgres';
 import type { DisplayName } from '@identity/domain/display-name.js';
@@ -46,6 +46,19 @@ export const createProfileRepository = (db: Database): ProfileRepository => ({
       return ok(rows.map(toProfile));
     } catch (error) {
       return err(toAppError('findByEmailOrName', error));
+    }
+  },
+
+  async findByIds(ids: readonly string[]): Promise<Result<Profile[], AppError>> {
+    if (ids.length === 0) return ok([]);
+    try {
+      const rows = await db
+        .select()
+        .from(profiles)
+        .where(and(inArray(profiles.id, [...ids]), isNull(profiles.deletedAt)));
+      return ok(rows.map(toProfile));
+    } catch (error) {
+      return err(toAppError('findByIds', error));
     }
   },
 
