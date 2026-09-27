@@ -1,6 +1,13 @@
 import { appError, ErrorCode } from '@ott/kernel';
 import { describe, expect, it } from 'vitest';
-import { errorResponse, noContentResponse, okResponse, statusForError } from '@ott/platform/http';
+import {
+  errorResponse,
+  noContentResponse,
+  okResponse,
+  setInternalErrorReporter,
+  statusForError,
+} from '@ott/platform/http';
+import type { AppError } from '@ott/kernel';
 
 describe('statusForError', () => {
   it.each([
@@ -22,6 +29,29 @@ describe('errorResponse', () => {
     expect(response.body).toEqual({
       error: { code: 'INVALID', message: 'bad input', detail: { field: 'displayName' } },
     });
+  });
+});
+
+describe('errorResponse — INTERNAL (W-14)', () => {
+  it('never puts the internal message or detail in the body, and reports it instead', () => {
+    const reported: AppError[] = [];
+    setInternalErrorReporter((error) => reported.push(error));
+    const leaky = appError(
+      ErrorCode.Internal,
+      'find: Failed query: select * from chat.x where id = $1 params: nope',
+      {
+        pgCode: '22P02',
+      },
+    );
+
+    const response = errorResponse(leaky);
+
+    expect(response).toEqual({
+      status: 500,
+      body: { error: { code: 'INTERNAL', message: 'internal error' } },
+    });
+    expect(JSON.stringify(response.body)).not.toContain('select');
+    expect(reported).toEqual([leaky]);
   });
 });
 

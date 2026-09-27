@@ -1,4 +1,4 @@
-import { parseWith } from '@ott/platform/http';
+import { idSchema, parseWith } from '@ott/platform/http';
 import type { AppError, Result } from '@ott/kernel';
 import { z } from 'zod';
 import type { UpdateGroupRequest } from '@chat/contract/api/conversation.js';
@@ -11,11 +11,11 @@ import type { MediaDto, SetReactionRequest } from '@chat/contract/api/message.js
  * building a request.
  */
 const createConversationBodySchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('direct'), userId: z.string().min(1) }),
+  z.object({ kind: z.literal('direct'), userId: idSchema }),
   z.object({
     kind: z.literal('group'),
     name: z.string(),
-    memberIds: z.array(z.string().min(1)),
+    memberIds: z.array(idSchema),
   }),
 ]);
 
@@ -23,9 +23,9 @@ const updateGroupBodySchema = z
   .object({ name: z.string().optional(), avatarUrl: z.string().nullable().optional() })
   .refine((body) => body.name !== undefined || body.avatarUrl !== undefined);
 
-const addMemberBodySchema = z.object({ userId: z.string().min(1) });
+const addMemberBodySchema = z.object({ userId: idSchema });
 
-const transferOwnershipBodySchema = z.object({ userId: z.string().min(1) });
+const transferOwnershipBodySchema = z.object({ userId: idSchema });
 
 const messageKindSchema = z.enum(['text', 'image', 'video', 'document']);
 
@@ -64,7 +64,7 @@ const mediaBodySchema = z
 const sendMessageBodySchema = z.object({
   kind: messageKindSchema,
   body: z.string(),
-  clientMsgId: z.string().min(1),
+  clientMsgId: idSchema,
   media: mediaBodySchema.optional(),
 });
 
@@ -80,7 +80,7 @@ const MAX_HISTORY_LIMIT = 100;
 const setReactionBodySchema = z.object({ code: z.string().min(1) });
 
 const historyQuerySchema = z.object({
-  before: z.coerce.number().int().positive().optional(),
+  before: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
   limit: z.coerce.number().int().min(1).max(MAX_HISTORY_LIMIT).default(DEFAULT_HISTORY_LIMIT),
 });
 

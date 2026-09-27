@@ -1,5 +1,6 @@
 import { invalid } from '@ott/kernel';
 import { errorResponse } from './respond.js';
+import { UUID_PATTERN } from './validate.js';
 import type { HttpApp, HttpMethod, Route } from './types.js';
 
 export interface MatchedRoute<Deps> {
@@ -94,8 +95,6 @@ export function stripBasePath<Deps>(app: HttpApp<Deps>, path: string): string | 
   return rest.startsWith('/') || rest.length === 0 ? rest || '/' : undefined;
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 /**
  * Every path parameter in this API names a row by its id, and every id is a
  * UUID. A segment that is not one cannot name anything, so it is a 400 here —
@@ -108,7 +107,7 @@ export function requireUuidParams<Deps>(routes: readonly Route<Deps>[]): readonl
     ...route,
     handler: async (deps, request) => {
       for (const [name, value] of Object.entries(request.params)) {
-        if (!UUID.test(value)) return errorResponse(invalid(`${name} is not a valid id`));
+        if (!UUID_PATTERN.test(value)) return errorResponse(invalid(`${name} is not a valid id`));
       }
       return route.handler(deps, request);
     },

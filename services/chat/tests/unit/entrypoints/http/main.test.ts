@@ -11,7 +11,8 @@ import {
 
 const clock = fixedClock(new Date('2026-01-01T00:00:00.000Z'));
 
-const verifyAsAlice: VerifyAccessToken = async () => ok({ userId: 'user-1', email: 'alice@example.com' });
+const verifyAsAlice: VerifyAccessToken = async () =>
+  ok({ userId: '00000000-0000-7000-8000-000000000001', email: 'alice@example.com' });
 
 function makeDeps(): ChatDeps {
   return {
@@ -27,19 +28,22 @@ async function seedGroupOwnedByAlice(deps: ChatDeps): Promise<void> {
   const conversation = await deps.conversations.createGroup(
     '0192f1a4-7b3c-7d2e-8f00-00000000c001',
     { value: 'Study Group' },
-    'user-1',
+    '00000000-0000-7000-8000-000000000001',
     clock.now(),
   );
   if (!conversation.ok) throw new Error('setup failed');
   await deps.memberships.add(
     '0192f1a4-7b3c-7d2e-8f00-00000000c001',
-    'user-1',
+    '00000000-0000-7000-8000-000000000001',
     { value: 'owner' },
     1,
     clock.now(),
   );
   if (deps.conversations instanceof FakeConversationRepository) {
-    deps.conversations.seedMember('0192f1a4-7b3c-7d2e-8f00-00000000c001', 'user-1');
+    deps.conversations.seedMember(
+      '0192f1a4-7b3c-7d2e-8f00-00000000c001',
+      '00000000-0000-7000-8000-000000000001',
+    );
   }
 }
 
@@ -120,7 +124,9 @@ describe('createHandler', () => {
 
   it('decodes a base64-encoded body', async () => {
     const handler = createHandler(makeDeps());
-    const body = Buffer.from(JSON.stringify({ kind: 'direct', userId: 'user-2' })).toString('base64');
+    const body = Buffer.from(
+      JSON.stringify({ kind: 'direct', userId: '00000000-0000-7000-8000-000000000002' }),
+    ).toString('base64');
 
     const result = await handler(
       event({

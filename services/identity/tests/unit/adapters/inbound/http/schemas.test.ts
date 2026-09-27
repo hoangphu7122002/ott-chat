@@ -36,7 +36,7 @@ describe('parseUpdateMeBody', () => {
 
 describe('parseAddContactBody', () => {
   it('accepts a non-empty contactId', () => {
-    const result = parseAddContactBody({ contactId: 'user-2' });
+    const result = parseAddContactBody({ contactId: '00000000-0000-7000-8000-000000000002' });
     expect(result.ok).toBe(true);
   });
 

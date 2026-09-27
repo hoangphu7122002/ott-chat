@@ -20,7 +20,7 @@ const displayName = createDisplayName('Alice');
 if (!email.ok || !displayName.ok) throw new Error('setup failed');
 
 const alice: Profile = {
-  id: 'user-1',
+  id: '00000000-0000-7000-8000-000000000001',
   email: email.value,
   displayName: displayName.value,
   avatarUrl: null,
@@ -32,17 +32,17 @@ const otherName = createDisplayName('Bob');
 if (!otherEmail.ok || !otherName.ok) throw new Error('setup failed');
 
 const bob: Profile = {
-  id: 'user-2',
+  id: '00000000-0000-7000-8000-000000000002',
   email: otherEmail.value,
   displayName: otherName.value,
   avatarUrl: null,
   deletedAt: null,
 };
 
-/** Always succeeds as `user-1` — most tests authenticate as Alice. */
+/** Always succeeds as `00000000-0000-7000-8000-000000000001` — most tests authenticate as Alice. */
 const verifyAsAlice: VerifyAccessToken = async (token) =>
   token === 'alice-token'
-    ? ok({ userId: 'user-1', email: 'alice@example.com' })
+    ? ok({ userId: '00000000-0000-7000-8000-000000000001', email: 'alice@example.com' })
     : err(appError(ErrorCode.Unauthorised, 'unknown token'));
 
 function makeDeps(overrides: Partial<IdentityDeps> = {}): IdentityDeps {
@@ -70,7 +70,7 @@ describe('getMe', () => {
     const response = await getMe(makeDeps(), requestWith());
     expect(response.status).toBe(200);
     expect(response.body).toEqual({
-      id: 'user-1',
+      id: '00000000-0000-7000-8000-000000000001',
       email: 'alice@example.com',
       displayName: 'Alice',
       avatarUrl: null,
@@ -94,7 +94,7 @@ describe('patchMe', () => {
     const response = await patchMe(deps, requestWith({ body: { displayName: 'Alicia' } }));
     expect(response.status).toBe(204);
 
-    const after = await deps.profiles.findById('user-1');
+    const after = await deps.profiles.findById('00000000-0000-7000-8000-000000000001');
     expect(after.ok && after.value.displayName.value).toBe('Alicia');
   });
 
@@ -103,7 +103,7 @@ describe('patchMe', () => {
     await patchMe(deps, requestWith({ body: { displayName: 'Mallory' } }));
 
     // Bob (user-2) is untouched no matter what Alice's token authorises her to rename.
-    const bobAfter = await deps.profiles.findById('user-2');
+    const bobAfter = await deps.profiles.findById('00000000-0000-7000-8000-000000000002');
     expect(bobAfter.ok && bobAfter.value.displayName.value).toBe('Bob');
   });
 
@@ -127,12 +127,14 @@ describe('getUsers', () => {
   it('returns matches without another users email', async () => {
     const response = await getUsers(makeDeps(), requestWith({ query: { q: 'bob' } }));
     expect(response.status).toBe(200);
-    expect(response.body).toEqual([{ id: 'user-2', displayName: 'Bob' }]);
+    expect(response.body).toEqual([{ id: '00000000-0000-7000-8000-000000000002', displayName: 'Bob' }]);
   });
 
   it('includes the callers own email in their own match', async () => {
     const response = await getUsers(makeDeps(), requestWith({ query: { q: 'alice' } }));
-    expect(response.body).toEqual([{ id: 'user-1', displayName: 'Alice', email: 'alice@example.com' }]);
+    expect(response.body).toEqual([
+      { id: '00000000-0000-7000-8000-000000000001', displayName: 'Alice', email: 'alice@example.com' },
+    ]);
   });
 
   it('rejects a limit outside range with 400', async () => {
@@ -144,21 +146,29 @@ describe('getUsers', () => {
 describe('contacts', () => {
   it('adds then lists a contact', async () => {
     const deps = makeDeps();
-    const added = await postContacts(deps, requestWith({ body: { contactId: 'user-2' } }));
+    const added = await postContacts(
+      deps,
+      requestWith({ body: { contactId: '00000000-0000-7000-8000-000000000002' } }),
+    );
     expect(added.status).toBe(201);
 
     const listed = await getContacts(deps, requestWith());
     expect(listed.status).toBe(200);
     // FR-1.6: the person appears, not only their id.
     expect(listed.body).toEqual([
-      { contactId: 'user-2', displayName: 'Bob', avatarUrl: null, createdAt: '2026-01-01T00:00:00.000Z' },
+      {
+        contactId: '00000000-0000-7000-8000-000000000002',
+        displayName: 'Bob',
+        avatarUrl: null,
+        createdAt: '2026-01-01T00:00:00.000Z',
+      },
     ]);
   });
 
   it('adding the same contact twice is idempotent', async () => {
     const deps = makeDeps();
-    await postContacts(deps, requestWith({ body: { contactId: 'user-2' } }));
-    await postContacts(deps, requestWith({ body: { contactId: 'user-2' } }));
+    await postContacts(deps, requestWith({ body: { contactId: '00000000-0000-7000-8000-000000000002' } }));
+    await postContacts(deps, requestWith({ body: { contactId: '00000000-0000-7000-8000-000000000002' } }));
 
     const listed = await getContacts(deps, requestWith());
     expect((listed.body as unknown[]).length).toBe(1);
@@ -166,9 +176,12 @@ describe('contacts', () => {
 
   it('removes a contact', async () => {
     const deps = makeDeps();
-    await postContacts(deps, requestWith({ body: { contactId: 'user-2' } }));
+    await postContacts(deps, requestWith({ body: { contactId: '00000000-0000-7000-8000-000000000002' } }));
 
-    const removed = await deleteContact(deps, requestWith({ params: { id: 'user-2' } }));
+    const removed = await deleteContact(
+      deps,
+      requestWith({ params: { id: '00000000-0000-7000-8000-000000000002' } }),
+    );
     expect(removed.status).toBe(204);
 
     const listed = await getContacts(deps, requestWith());
@@ -184,7 +197,13 @@ describe('contacts', () => {
     const deps = makeDeps();
     const noAuth = requestWith({ headers: {} });
     expect((await getContacts(deps, noAuth)).status).toBe(401);
-    expect((await postContacts(deps, { ...noAuth, body: { contactId: 'user-2' } })).status).toBe(401);
-    expect((await deleteContact(deps, { ...noAuth, params: { id: 'user-2' } })).status).toBe(401);
+    expect(
+      (await postContacts(deps, { ...noAuth, body: { contactId: '00000000-0000-7000-8000-000000000002' } }))
+        .status,
+    ).toBe(401);
+    expect(
+      (await deleteContact(deps, { ...noAuth, params: { id: '00000000-0000-7000-8000-000000000002' } }))
+        .status,
+    ).toBe(401);
   });
 });

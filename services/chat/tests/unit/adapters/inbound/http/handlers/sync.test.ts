@@ -53,6 +53,11 @@ describe('GET /sync (FR-9.3)', () => {
     expect(response.status).toBe(400);
   });
 
+  it('answers 400 for a since past the safe-integer range, not a store 500 (W-14)', async () => {
+    const response = await getSync(deps, requestWith({ query: { since: '1e40' } }));
+    expect(response.status).toBe(400);
+  });
+
   it('answers 401 with no token', async () => {
     const response = await getSync(deps, requestWith({ headers: {}, query: { since: '0' } }));
     expect(response.status).toBe(401);

@@ -11,20 +11,27 @@ import {
 
 describe('parseCreateConversationBody', () => {
   it('accepts a direct request', () => {
-    const result = parseCreateConversationBody({ kind: 'direct', userId: 'user-2' });
+    const result = parseCreateConversationBody({
+      kind: 'direct',
+      userId: '00000000-0000-7000-8000-000000000002',
+    });
     expect(result.ok).toBe(true);
-    if (result.ok && result.value.kind === 'direct') expect(result.value.userId).toBe('user-2');
+    if (result.ok && result.value.kind === 'direct')
+      expect(result.value.userId).toBe('00000000-0000-7000-8000-000000000002');
   });
 
   it('accepts a group request', () => {
     const result = parseCreateConversationBody({
       kind: 'group',
       name: 'Study Group',
-      memberIds: ['user-2', 'user-3'],
+      memberIds: ['00000000-0000-7000-8000-000000000002', '00000000-0000-7000-8000-000000000003'],
     });
     expect(result.ok).toBe(true);
     if (result.ok && result.value.kind === 'group')
-      expect(result.value.memberIds).toEqual(['user-2', 'user-3']);
+      expect(result.value.memberIds).toEqual([
+        '00000000-0000-7000-8000-000000000002',
+        '00000000-0000-7000-8000-000000000003',
+      ]);
   });
 
   it('rejects a direct request missing userId', () => {
@@ -57,7 +64,7 @@ describe('parseUpdateGroupBody', () => {
 
 describe('parseAddMemberBody', () => {
   it('accepts a non-empty userId', () => {
-    expect(parseAddMemberBody({ userId: 'user-2' }).ok).toBe(true);
+    expect(parseAddMemberBody({ userId: '00000000-0000-7000-8000-000000000002' }).ok).toBe(true);
   });
 
   it('rejects an empty userId', () => {
@@ -67,7 +74,7 @@ describe('parseAddMemberBody', () => {
 
 describe('parseTransferOwnershipBody', () => {
   it('accepts a non-empty userId', () => {
-    expect(parseTransferOwnershipBody({ userId: 'user-2' }).ok).toBe(true);
+    expect(parseTransferOwnershipBody({ userId: '00000000-0000-7000-8000-000000000002' }).ok).toBe(true);
   });
 
   it('rejects a missing userId', () => {
@@ -77,12 +84,19 @@ describe('parseTransferOwnershipBody', () => {
 
 describe('parseSendMessageBody', () => {
   it('accepts a text message with a clientMsgId', () => {
-    const result = parseSendMessageBody({ kind: 'text', body: 'hi', clientMsgId: 'client-1' });
+    const result = parseSendMessageBody({
+      kind: 'text',
+      body: 'hi',
+      clientMsgId: '00000000-0000-7000-8000-0000000000c1',
+    });
     expect(result.ok).toBe(true);
   });
 
   it('rejects an unknown kind', () => {
-    expect(parseSendMessageBody({ kind: 'gif', body: 'hi', clientMsgId: 'client-1' }).ok).toBe(false);
+    expect(
+      parseSendMessageBody({ kind: 'gif', body: 'hi', clientMsgId: '00000000-0000-7000-8000-0000000000c1' })
+        .ok,
+    ).toBe(false);
   });
 
   it('rejects a missing clientMsgId', () => {
@@ -93,7 +107,7 @@ describe('parseSendMessageBody', () => {
     const result = parseSendMessageBody({
       kind: 'image',
       body: '',
-      clientMsgId: 'client-1',
+      clientMsgId: '00000000-0000-7000-8000-0000000000c1',
       media: { key: 'uploads/user-1/abc', contentType: 'image/png', sizeBytes: 1024 },
     });
     expect(result.ok).toBe(true);
@@ -107,7 +121,11 @@ describe('parseSendMessageBody', () => {
   });
 
   it('leaves media undefined when the body has none — the existing text case must keep working', () => {
-    const result = parseSendMessageBody({ kind: 'text', body: 'hi', clientMsgId: 'client-1' });
+    const result = parseSendMessageBody({
+      kind: 'text',
+      body: 'hi',
+      clientMsgId: '00000000-0000-7000-8000-0000000000c1',
+    });
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.value.media).toBeUndefined();
   });
@@ -151,5 +169,19 @@ describe('parseSetReactionBody (FR-5.5)', () => {
 
   it('rejects a body without code', () => {
     expect(parseSetReactionBody({ reaction: 'heart' }).ok).toBe(false);
+  });
+});
+
+describe('ids and positions are shape-checked before any store sees them (W-14)', () => {
+  it('rejects a non-UUID userId, memberId or clientMsgId as INVALID', () => {
+    expect(parseCreateConversationBody({ kind: 'direct', userId: 'not-a-uuid' }).ok).toBe(false);
+    expect(parseCreateConversationBody({ kind: 'group', name: 'G', memberIds: ['nope'] }).ok).toBe(false);
+    expect(parseAddMemberBody({ userId: 'nope' }).ok).toBe(false);
+    expect(parseTransferOwnershipBody({ userId: 'nope' }).ok).toBe(false);
+    expect(parseSendMessageBody({ kind: 'text', body: 'hi', clientMsgId: 'nope' }).ok).toBe(false);
+  });
+
+  it('rejects a history cursor past the safe-integer range', () => {
+    expect(parseHistoryQuery({ before: '1e30' }).ok).toBe(false);
   });
 });

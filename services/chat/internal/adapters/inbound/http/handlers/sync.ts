@@ -15,9 +15,13 @@ import type { ChatDeps } from '@chat/adapters/inbound/http/types.js';
 
 const notConfiguredError = appError(ErrorCode.Internal, 'sync is not configured in this environment');
 
-/** Shape only; the ranges are the use case's rule. */
+/**
+ * Shape only; the ranges are the use case's rule. The one bound here is
+ * representability: past 2^53 a number is not the integer the caller wrote,
+ * and past 2^63 the `bigint` comparison fails as a 500 (W-14).
+ */
 const syncQuerySchema = z.object({
-  since: z.coerce.number(),
+  since: z.coerce.number().max(Number.MAX_SAFE_INTEGER),
   limit: z.coerce.number().default(DEFAULT_SYNC_LIMIT),
 });
 
