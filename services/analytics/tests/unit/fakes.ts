@@ -2,7 +2,7 @@ import { ok, type AppError, type Result } from '@ott/kernel';
 import type { ChatEvent } from '@chat/contract/events/chat-event.js';
 import { dayOf } from '@analytics/domain/day.js';
 import { contentCountColumnFor, type ContentCountColumn } from '@analytics/domain/message-kind.js';
-import type { AnalyticsWriter } from '@analytics/application/ports.js';
+import type { AnalyticsWriter, StatisticsReader } from '@analytics/application/ports.js';
 
 interface UserActivityRow extends Record<ContentCountColumn, number> {
   messagesSent: number;
@@ -57,3 +57,30 @@ export class FakeAnalyticsWriter implements AnalyticsWriter {
     return `${day}:${userId}`;
   }
 }
+
+/**
+ * A `StatisticsReader` (release #8) with every method but `registrationsPerDay`
+ * (ticket #60's own) wired to throw — a test that reaches one of the other
+ * five is exercising #58/#59's not-yet-written work, not this ticket's, and
+ * should fail loudly rather than silently return an empty result.
+ */
+export const fakeStatisticsReader = (
+  registrationsPerDay: StatisticsReader['registrationsPerDay'],
+): StatisticsReader => ({
+  messagesPerDay: () => {
+    throw new Error('not called — out of scope for ticket #60');
+  },
+  dailyActiveUsers: () => {
+    throw new Error('not called — out of scope for ticket #60');
+  },
+  byKind: () => {
+    throw new Error('not called — out of scope for ticket #60');
+  },
+  reactionCounts: () => {
+    throw new Error('not called — out of scope for ticket #60');
+  },
+  topGroups: () => {
+    throw new Error('not called — out of scope for ticket #60');
+  },
+  registrationsPerDay,
+});

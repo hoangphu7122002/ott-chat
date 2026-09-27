@@ -40,3 +40,29 @@ export const countReactionRow = async (
       from analytics.daily_reactions where day = ${day} and reaction = ${reaction}`;
   return rows[0];
 };
+
+/**
+ * A minimal row in `identity.profiles` (ticket #60, FR-6.6) — enough for
+ * `statistics-reader.ts#registrationsPerDay` to read. No FK (D-104), so this
+ * does not need a real Supabase Auth user first; a random id and an explicit
+ * `createdAt` (a full UTC ISO timestamp) are enough, and every assertion
+ * filters by the range the test asks for, which keeps tests safe to run in
+ * parallel (D-90) as long as they use distinct days or ids.
+ */
+export const insertProfile = async (
+  id: string,
+  createdAt: string,
+  options: { readonly deleted?: boolean } = {},
+): Promise<void> => {
+  await sql`
+    insert into identity.profiles (id, email, display_name, created_at, deleted_at)
+    values (
+      ${id}, ${`${id}@example.test`}, ${'test profile'}, ${createdAt},
+      ${options.deleted === true ? sql`now()` : null}
+    )
+  `;
+};
+
+export const deleteProfile = async (id: string): Promise<void> => {
+  await sql`delete from identity.profiles where id = ${id}`;
+};
