@@ -64,7 +64,7 @@ const memberMembership: Membership = {
   conversationId: 'convo-1',
   userId: 'member-1',
   role: { value: 'member' },
-  joinedAtSeq: 1,
+  joinedAtSeq: 0,
   lastReadSeq: 0,
   lastDeliveredSeq: 0,
   deletedAt: null,
@@ -133,7 +133,8 @@ describe('sendMessage — publishing (R5 T1: fan-out leaves the send path, FR-4.
     const result = await send(ports, 'client-msg-1');
 
     expect(isOk(result)).toBe(true);
-    const stored = await ports.messages.historyBefore('convo-1', null, 1, 10);
+    // 0, not 1: the mark is exclusive, and this message is seq 1.
+    const stored = await ports.messages.historyBefore('convo-1', null, 0, 10);
     expect(stored.ok && stored.value.map((m) => m.clientMsgId)).toContain('client-msg-1');
   });
 

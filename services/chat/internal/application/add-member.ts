@@ -11,8 +11,17 @@ export interface AddMemberInput {
 
 /**
  * FR-2.3: only the owner of a group may add a member. The new member's
- * `joinedAtSeq` is set from the conversation's current head, so they see
- * nothing sent before they joined.
+ * `joinedAtSeq` is the conversation's head **at the moment of joining**, and
+ * `historyBefore` filters strictly greater — so everything sent before the
+ * join is at or below the mark and hidden, and the very next message, whatever
+ * `seq` it lands on, is above it and visible.
+ *
+ * #56: this used to write `head + 1`, which bet that the next message *in this
+ * conversation* would be the next `seq` in the system. `seq` is
+ * `generated always as identity` — one counter for the whole table — so that
+ * bet held only while no other conversation sent anything in between. On a
+ * quiet system it lost every time, and the first message after a join
+ * vanished; on a busy one it won by luck. The mark now needs no bet.
  */
 export const addMember = async (
   ports: {
@@ -38,7 +47,7 @@ export const addMember = async (
     input.conversationId,
     input.targetUserId,
     { value: 'member' },
-    head.value + 1,
+    head.value,
     ports.clock.now(),
   );
 };

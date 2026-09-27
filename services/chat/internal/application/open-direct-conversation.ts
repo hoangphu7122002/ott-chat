@@ -30,13 +30,23 @@ export const openDirectConversation = async (
   const created = await ports.conversations.createDirect(uuidv7(), directKey, now);
   if (!created.ok) return created;
 
-  const first = await ports.memberships.add(created.value.id, input.callerId, { value: 'member' }, 1, now);
+  // The head of a conversation that does not exist yet is 0, and the filter is
+  // strictly greater — so 0 means "everything in it", which is right: there is
+  // nothing here that predates the founders. This read `1` until #56, which on
+  // a database with no messages at all (a fresh environment, or `make ci-full`
+  // rebuilding from zero) hid `seq` 1 — the first message ever sent — from the
+  // very people who created the conversation. `seq` is one counter for the
+  // whole table, so that is the only message it could ever have hidden, which
+  // is exactly why nobody met it.
+  const first = await ports.memberships.add(created.value.id, input.callerId, { value: 'member' }, 0, now);
   if (!first.ok) return first;
+  // Same 0 as above, and for the same reason — both sides of a direct
+  // conversation join it before it has said anything.
   const second = await ports.memberships.add(
     created.value.id,
     input.otherUserId,
     { value: 'member' },
-    1,
+    0,
     now,
   );
   if (!second.ok) return second;

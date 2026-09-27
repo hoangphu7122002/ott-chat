@@ -262,7 +262,10 @@ export class FakeMessageRepository implements MessageRepository {
   ): Promise<Result<Message[], AppError>> {
     const page = this.messages
       .filter((m) => m.conversationId === conversationId)
-      .filter((m) => m.seq >= joinedAtSeq)
+      // Strictly greater, exactly as the real adapter's `gt(messages.seq,
+      // joinedAtSeq)` — this read `>=` until #56, so every unit test here
+      // asserted a cut-off one message wider than production's.
+      .filter((m) => m.seq > joinedAtSeq)
       .filter((m) => beforeSeq === null || m.seq < beforeSeq)
       .sort((a, b) => b.seq - a.seq)
       .slice(0, limit);
