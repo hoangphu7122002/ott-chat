@@ -1,13 +1,8 @@
 import { and, gte, lte, sql } from 'drizzle-orm';
-import { appError, err, ErrorCode, ok, type AppError, type Result } from '@ott/kernel';
+import { err, ok, type AppError, type Result } from '@ott/kernel';
 import { toAppError, type Database } from '@ott/platform/postgres';
 import type { DailyCount, StatisticsRange } from '@analytics/domain/daily-series.js';
-import type {
-  ContentKindCount,
-  ReactionCount,
-  StatisticsReader,
-  TopGroup,
-} from '@analytics/application/ports.js';
+import type { ContentKindCount, ReactionCount, StatisticsReader } from '@analytics/application/ports.js';
 import { dailyReactions, dailyUserActivity } from './schema.js';
 
 /** `day BETWEEN range.from AND range.to`, inclusive both ends (`StatisticsRange`'s own contract). */
@@ -31,7 +26,9 @@ const inRange = (day: typeof dailyUserActivity.day | typeof dailyReactions.day, 
  * answer `notImplemented` unconditionally, without ever touching
  * `deps.statistics` (`types.ts`).
  */
-export const createStatisticsRepository = (db: Database): StatisticsReader => ({
+export const createStatisticsRepository = (
+  db: Database,
+): Pick<StatisticsReader, 'messagesPerDay' | 'dailyActiveUsers' | 'byKind' | 'reactionCounts'> => ({
   /** FR-6.1. System-wide — `SUM(messages_sent)`, never `GROUP BY user_id` (D-118). */
   async messagesPerDay(range: StatisticsRange): Promise<Result<readonly DailyCount[], AppError>> {
     try {
@@ -108,22 +105,5 @@ export const createStatisticsRepository = (db: Database): StatisticsReader => ({
     } catch (error) {
       return err(toAppError('reactionCounts', error));
     }
-  },
-
-  /** FR-6.4 — ticket #59's method, not this ticket's. See the class doc above. */
-  async topGroups(): Promise<Result<readonly TopGroup[], AppError>> {
-    return err(
-      appError(ErrorCode.Internal, 'not implemented yet — release #8, ticket #59 — most active groups'),
-    );
-  },
-
-  /** FR-6.6 — ticket #60's method, not this ticket's. See the class doc above. */
-  async registrationsPerDay(): Promise<Result<readonly DailyCount[], AppError>> {
-    return err(
-      appError(
-        ErrorCode.Internal,
-        'not implemented yet — release #8, ticket #60 — new registrations per day',
-      ),
-    );
   },
 });

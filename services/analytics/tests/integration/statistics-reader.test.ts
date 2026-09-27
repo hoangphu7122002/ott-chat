@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { createStatisticsReader } from '@analytics/adapters/outbound/store/statistics-reader.js';
+import { createRegistrationsReader } from '@analytics/adapters/outbound/store/statistics-reader.js';
 import { db, deleteProfile, insertProfile, randomId } from './support.js';
 
 /**
@@ -9,7 +9,7 @@ import { db, deleteProfile, insertProfile, randomId } from './support.js';
  * inserted, and every id is deleted afterward so a re-run starts clean
  * (D-90, same reasoning as `support.ts#insertProfile`'s docstring).
  */
-const reader = createStatisticsReader(db);
+const reader = createRegistrationsReader(db);
 
 describe('the statistics reader: registrationsPerDay', () => {
   const insertedIds: string[] = [];
