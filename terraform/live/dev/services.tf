@@ -60,6 +60,21 @@ locals {
       # is declared in media.tf, this ticket's own file.
       needs_media = true
     }
+
+    # FR-6 — activity statistics. Second entrypoint on the same service tree as
+    # the SQS consumer (event-bus.tf) that has fed analytics.* since release #5;
+    # this is the read side, exactly as chat has http and ws (R8 T5, ticket 62,
+    # docs/plan/release-8-statistics.md §1 — deliberately not a second service).
+    analytics = {
+      route_keys = [
+        "ANY /api/v1/analytics/{proxy+}",
+      ]
+      needs_supabase        = true
+      realtime              = false
+      publishes_events      = false
+      accepts_service_calls = false
+      needs_media           = false
+    }
   }
 
   # Every service is told how to prove a request came through CloudFront (D-99);
