@@ -10,7 +10,7 @@ describe('reactionCounts', () => {
     const statistics = new FakeStatisticsReader();
     statistics.reactionCountsRows = [
       { code: 'heart', count: 3 },
-      { code: 'laugh', count: 1 },
+      { code: 'haha', count: 1 },
     ];
 
     const result = await reactionCounts({ statistics }, range);

@@ -18,7 +18,7 @@ describe('the reaction repository: set is one upsert (D-105)', () => {
     const userId = testUserId();
 
     const first = await repository.set(messageId, userId, 'heart', new Date());
-    const second = await repository.set(messageId, userId, 'laugh', new Date());
+    const second = await repository.set(messageId, userId, 'haha', new Date());
 
     expect(first.ok).toBe(true);
     expect(second.ok).toBe(true);
@@ -26,7 +26,7 @@ describe('the reaction repository: set is one upsert (D-105)', () => {
 
     const rows = await sql<{ reaction: string }[]>`
       select reaction from chat.reactions where message_id = ${messageId} and user_id = ${userId}`;
-    expect(rows[0]?.reaction).toBe('laugh');
+    expect(rows[0]?.reaction).toBe('haha');
   });
 
   it('two different users on the same message both count', async () => {
@@ -71,7 +71,7 @@ describe('the reaction repository: summarise', () => {
 
     await repository.set(messageId, alice, 'heart', new Date());
     await repository.set(messageId, bob, 'heart', new Date());
-    await repository.set(messageId, carol, 'laugh', new Date());
+    await repository.set(messageId, carol, 'haha', new Date());
 
     const summary = await repository.summarise([messageId], carol);
     expect(summary.ok).toBe(true);
@@ -82,7 +82,7 @@ describe('the reaction repository: summarise', () => {
     expect(forMessage).toEqual(
       expect.arrayContaining([
         { code: 'heart', count: 2, mine: false },
-        { code: 'laugh', count: 1, mine: true },
+        { code: 'haha', count: 1, mine: true },
       ]),
     );
   });

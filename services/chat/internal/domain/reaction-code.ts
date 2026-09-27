@@ -13,10 +13,10 @@ import { type AppError, type Result, invalid, ok, err } from '@ott/kernel';
  * plain array for exactly that reason: growing it must stay a one-line diff.
  */
 export interface ReactionCode {
-  readonly value: 'heart' | 'like' | 'laugh' | 'wow' | 'sad' | 'angry';
+  readonly value: 'heart' | 'like' | 'haha' | 'wow' | 'sad' | 'angry';
 }
 
-const VALUES = ['heart', 'like', 'laugh', 'wow', 'sad', 'angry'] as const;
+const VALUES = ['heart', 'like', 'haha', 'wow', 'sad', 'angry'] as const;
 type Value = (typeof VALUES)[number];
 
 const isValue = (input: string): input is Value => (VALUES as readonly string[]).includes(input);
