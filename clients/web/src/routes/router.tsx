@@ -1,6 +1,6 @@
 import { Outlet, createRootRoute, createRoute, createRouter } from '@tanstack/react-router';
 import { useAuthContext } from '@web/modules/auth';
-import { ShellLayout } from '@web/shared/layouts/ShellLayout';
+import { NoConversationSelected, ShellLayout } from '@web/shared/layouts/ShellLayout';
 import { ConversationListPage } from '@web/modules/chat/pages/ConversationListPage';
 import { ConversationPage } from '@web/modules/chat/pages/ConversationPage';
 import { ProfilePage } from '@web/modules/profile/pages/ProfilePage';
@@ -28,13 +28,27 @@ import { StatisticsPage } from '@web/modules/analytics/pages/StatisticsPage';
  * lets `ShellLayout` sit inside the route tree instead of wrapping it.
  * `App.tsx` only mounts this router once `auth.status === 'signedIn'`, so
  * `auth.user` here is never absent.
+ *
+ * The UI redesign (T1) made the shell two-paned at >=768px, and a pane that
+ * outlives the route it started on cannot be the route's own component: at
+ * `/c/:conversationId` the conversation list must still be on screen, beside
+ * the thread. So the list is handed to `ShellLayout` as `listPane` and the
+ * `<Outlet />` is only ever the thread (or a non-chat screen). Mounting it here
+ * rather than importing it inside `ShellLayout` keeps `shared/` from depending
+ * on `modules/chat` — this file is already the one place that knows both.
+ *
+ * Nothing about the URLs changed: the same five paths, no route added.
  */
 function RootLayout() {
   const auth = useAuthContext();
   if (auth.status !== 'signedIn') return null;
 
   return (
-    <ShellLayout user={auth.user} onSignOut={() => void auth.signOut()}>
+    <ShellLayout
+      user={auth.user}
+      onSignOut={() => void auth.signOut()}
+      listPane={<ConversationListPage />}
+    >
       <Outlet />
     </ShellLayout>
   );
@@ -42,10 +56,16 @@ function RootLayout() {
 
 const rootRoute = createRootRoute({ component: RootLayout });
 
-const conversationListRoute = createRoute({
+/**
+ * `/` is still the conversation list — but the list is now the shell's left
+ * pane at every width, so what this route contributes is the *other* pane:
+ * below 768px nothing (the thread pane is hidden until a conversation is
+ * opened), at 768px and up the "pick a conversation" empty state.
+ */
+const homeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
-  component: ConversationListPage,
+  component: NoConversationSelected,
 });
 
 const conversationRoute = createRoute({
@@ -74,7 +94,7 @@ const statisticsRoute = createRoute({
 });
 
 const routeTree = rootRoute.addChildren([
-  conversationListRoute,
+  homeRoute,
   conversationRoute,
   profileRoute,
   contactsRoute,
