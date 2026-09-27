@@ -47,6 +47,7 @@ VITE_SUPABASE_URL="$supabase_url" \
 VITE_SUPABASE_ANON_KEY="$supabase_key" \
 VITE_USE_MOCK_IDENTITY=false \
 VITE_USE_MOCK_CHAT=false \
+VITE_USE_MOCK_ANALYTICS=false \
   pnpm --filter @ott/web build
 
 echo "── syncing to s3://$bucket ──"

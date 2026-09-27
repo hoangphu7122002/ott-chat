@@ -51,6 +51,10 @@ VITE_SUPABASE_URL=$api_url
 VITE_SUPABASE_ANON_KEY=$anon_key
 VITE_USE_MOCK_IDENTITY=false
 VITE_USE_MOCK_CHAT=false
+# R8 T1-T3 (#58-60) are not built yet — every /analytics/* route but the seam
+# still answers 501. true here so \`make dev\` shows the statistics page
+# instead of six failed requests; flip to false once those tickets land.
+VITE_USE_MOCK_ANALYTICS=true
 ENV
   echo "· clients/web/.env.local written"
 fi
