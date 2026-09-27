@@ -28,7 +28,10 @@ import type { AnalyticsDeps } from '@analytics/adapters/inbound/http/types.js';
  * route that resolves in dev therefore resolves the same way in production,
  * which was not true while each transport carried its own router.
  */
-const PORT = 3000;
+// Env-overridable so a second checkout can run its own API alongside the usual
+// one — the same reason `clients/web/vite.config.ts` takes its proxy target and
+// port from the environment.
+const PORT = Number(process.env['PORT'] ?? 3000);
 
 /**
  * A service mounted on the dev server. `Deps` is closed over by `serve` rather
