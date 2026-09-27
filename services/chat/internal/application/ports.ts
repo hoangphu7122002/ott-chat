@@ -1,4 +1,5 @@
 import type { AppError, Result } from '@ott/kernel';
+import type { SocketFrame } from '@chat/contract/api/socket.js';
 import type { ChatEvent } from '@chat/contract/events/chat-event.js';
 import type { Conversation } from '@chat/domain/conversation.js';
 import type { GroupName } from '@chat/domain/group-name.js';
@@ -168,6 +169,61 @@ export interface ConnectionRepository {
    * is what compares this against the 2-minute window FR-3.4 asks for.
    */
   lastHeartbeatFor(userId: string): Promise<Result<Date | null, AppError>>;
+
+  /**
+   * Release #7, T6 — the connection ids these users currently hold, for
+   * relaying a typing frame (FR-3.5, D-11).
+   *
+   * Ids only, never a `Connection`: chat-ws needs somewhere to post and
+   * nothing else, and a domain type here would be a second copy of the one
+   * `services/realtime` owns (R5 T7 drew that line). Fan-out for *messages*
+   * stays there; typing cannot, because D-11 forbids it the bus and the bus
+   * is the only way into realtime.
+   */
+  listConnectionIdsFor(userIds: readonly string[]): Promise<Result<string[], AppError>>;
+
+  /**
+   * Release #7, T6 — who holds this connection, or `null` if it is gone.
+   *
+   * This is what makes a typing frame trustworthy: the identity comes from
+   * what `$connect` registered after verifying a token, never from the frame
+   * the client just sent. It is also why `TypingIntentFrame` carries no
+   * `userId` — a field the server must ignore is worse than one that is not
+   * there.
+   */
+  ownerOf(connectionId: string): Promise<Result<string | null, AppError>>;
+
+  /**
+   * Release #7, T6 — D-11's "max 1 event per 3 s", enforced where it cannot
+   * be bypassed.
+   *
+   * Answers **`false` when the caller is still inside the window** and the
+   * frame must be dropped, `true` when it may be relayed. A rate limit only
+   * the client applies is not a rate limit: typing is the one signal here
+   * that can inflate the API Gateway bill on its own, and the client is the
+   * part an attacker controls.
+   *
+   * The mark lives on the connection item, so the check and the write are one
+   * conditional update — no second store, and no read-then-write to race.
+   */
+  tryRecordTyping(connectionId: string, now: Date, minIntervalMs: number): Promise<Result<boolean, AppError>>;
+}
+
+/**
+ * Release #7, T6 — push one frame down one open socket.
+ *
+ * chat had this in release #4 and lost it in R5 T7, when message fan-out moved
+ * to `services/realtime`. It is back for typing alone, and the reason is D-11
+ * rather than a change of mind: typing must **never go on the bus**, and the
+ * bus is the only way to reach realtime. The relay has to happen where the
+ * frame arrives.
+ *
+ * **Best-effort.** A closed connection answers `410 Gone`, which is normal — a
+ * client that vanished told nobody. The caller drops it and carries on;
+ * nothing upstream may fail because a socket was not there.
+ */
+export interface ConnectionPoster {
+  post(connectionId: string, frame: SocketFrame): Promise<Result<void, AppError>>;
 }
 
 /**

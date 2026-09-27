@@ -1,6 +1,10 @@
 import type { Clock } from '@ott/kernel';
 import type { VerifyAccessToken } from '@ott/platform/http';
-import type { ConnectionRepository } from '@chat/application/ports.js';
+import type {
+  ConnectionPoster,
+  ConnectionRepository,
+  MembershipRepository,
+} from '@chat/application/ports.js';
 
 /**
  * What every chat WebSocket route needs. The socket's counterpart to
@@ -10,6 +14,21 @@ import type { ConnectionRepository } from '@chat/application/ports.js';
  */
 export interface ChatWsDeps {
   readonly connections: ConnectionRepository;
+
+  /**
+   * Release #7, T6 — typing (FR-3.5, D-11). Both optional: an environment not
+   * given them relays nothing and every other route behaves exactly as before,
+   * the same partial-deploy rule `ChatDeps.media`/`reactions`/`readState`
+   * follow. Absent means "no typing here", never "skip the checks".
+   *
+   * `memberships` is how the socket learns who to relay to and how large the
+   * group is; `poster` is how it reaches them. chat had a poster in release #4
+   * and lost it in R5 T7 when message fan-out moved to `services/realtime` —
+   * it is back for typing alone, because D-11 forbids typing the bus and the
+   * bus is the only way into realtime.
+   */
+  readonly memberships?: MembershipRepository;
+  readonly poster?: ConnectionPoster;
   readonly clock: Clock;
   readonly verifyAccessToken: VerifyAccessToken;
 }

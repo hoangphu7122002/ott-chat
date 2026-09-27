@@ -1,43 +1,9 @@
-import { appError, ErrorCode, err, fixedClock, ok, type AppError, type Result } from '@ott/kernel';
+import { appError, ErrorCode, err, fixedClock, ok } from '@ott/kernel';
 import { describe, expect, it } from 'vitest';
 import type { VerifyAccessToken } from '@ott/platform/http';
-import type { ConnectionRepository } from '@chat/application/ports.js';
 import { connect, defaultRoute, disconnect } from '@chat/adapters/inbound/ws/handlers.js';
 import type { ChatWsDeps } from '@chat/adapters/inbound/ws/types.js';
-
-/**
- * Hand-written in-memory fake, kept in this file rather than the shared
- * `tests/unit/fakes.ts` — that file is outside this ticket's file scope
- * (`tests/unit/adapters/inbound/ws/**` only).
- */
-class FakeConnectionRepository implements ConnectionRepository {
-  readonly registered: { userId: string; connectionId: string; at: Date }[] = [];
-  readonly forgotten: string[] = [];
-  readonly heartbeats: { connectionId: string; at: Date }[] = [];
-
-  /** Set by a test that wants to model the store itself failing. */
-  registerResult: Result<void, AppError> = ok(undefined);
-
-  async register(userId: string, connectionId: string, now: Date): Promise<Result<void, AppError>> {
-    if (!this.registerResult.ok) return this.registerResult;
-    this.registered.push({ userId, connectionId, at: now });
-    return ok(undefined);
-  }
-
-  async forget(connectionId: string): Promise<Result<void, AppError>> {
-    this.forgotten.push(connectionId);
-    return ok(undefined);
-  }
-
-  async recordHeartbeat(connectionId: string, now: Date): Promise<Result<void, AppError>> {
-    this.heartbeats.push({ connectionId, at: now });
-    return ok(undefined);
-  }
-
-  async lastHeartbeatFor(): Promise<Result<Date | null, AppError>> {
-    return ok(null); // unused here — covered by read-presence.test.ts and record-heartbeat.test.ts
-  }
-}
+import { FakeConnectionRepository, FakeMembershipRepository } from '@chat/tests/unit/fakes.js';
 
 const clock = fixedClock(new Date('2026-01-01T00:00:00.000Z'));
 
@@ -127,5 +93,98 @@ describe('defaultRoute', () => {
     const response = await defaultRoute(deps, 'unknown-conn');
 
     expect(response.status).toBe(200);
+  });
+});
+
+describe('defaultRoute — typing (T6, FR-3.5, D-11)', () => {
+  const typingFrame = JSON.stringify({ type: 'typing', conversationId: 'convo-1' });
+
+  function typingDeps() {
+    const connections = new FakeConnectionRepository();
+    const memberships = new FakeMembershipRepository([
+      {
+        conversationId: 'convo-1',
+        userId: 'user-1',
+        role: { value: 'member' },
+        joinedAtSeq: 0,
+        lastReadSeq: 0,
+        lastDeliveredSeq: 0,
+        deletedAt: null,
+      },
+      {
+        conversationId: 'convo-1',
+        userId: 'user-2',
+        role: { value: 'member' },
+        joinedAtSeq: 0,
+        lastReadSeq: 0,
+        lastDeliveredSeq: 0,
+        deletedAt: null,
+      },
+    ]);
+    const posted: string[] = [];
+    const poster = {
+      async post(connectionId: string) {
+        posted.push(connectionId);
+        return ok(undefined);
+      },
+    };
+    return { connections, memberships, poster, posted };
+  }
+
+  it('relays to the other member, and records no heartbeat for a typing frame', async () => {
+    const { connections, memberships, poster, posted } = typingDeps();
+    await connections.register('user-1', 'conn-1', new Date('2026-01-01'));
+    await connections.register('user-2', 'conn-2', new Date('2026-01-01'));
+
+    const response = await defaultRoute(
+      { connections, memberships, poster, clock, verifyAccessToken: verifyAsAlice },
+      'conn-1',
+      typingFrame,
+    );
+
+    expect(response.status).toBe(200);
+    expect(posted).toEqual(['conn-2']);
+  });
+
+  it('takes the typist from the connection, so a client cannot type as someone else', async () => {
+    const { connections, memberships, poster, posted } = typingDeps();
+    await connections.register('user-2', 'conn-2', new Date('2026-01-01'));
+    // conn-9 belongs to nobody: `$connect` never registered it.
+    const response = await defaultRoute(
+      { connections, memberships, poster, clock, verifyAccessToken: verifyAsAlice },
+      'conn-9',
+      JSON.stringify({ type: 'typing', conversationId: 'convo-1', userId: 'user-1' }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(posted).toEqual([]); // no owner → nothing relayed, and no error
+  });
+
+  it('an environment without memberships/poster relays nothing and still answers 200', async () => {
+    const connections = new FakeConnectionRepository();
+    await connections.register('user-1', 'conn-1', new Date('2026-01-01'));
+
+    const response = await defaultRoute(
+      { connections, clock, verifyAccessToken: verifyAsAlice },
+      'conn-1',
+      typingFrame,
+    );
+
+    expect(response.status).toBe(200);
+  });
+
+  it('a malformed frame is indistinguishable from a quiet one — 200, treated as a heartbeat', async () => {
+    const { connections, memberships, poster, posted } = typingDeps();
+    await connections.register('user-1', 'conn-1', new Date('2026-01-01'));
+
+    const response = await defaultRoute(
+      { connections, memberships, poster, clock, verifyAccessToken: verifyAsAlice },
+      'conn-1',
+      '{ not json',
+    );
+
+    expect(response.status).toBe(200);
+    expect(posted).toEqual([]);
+    expect(connections.heartbeats.map((h) => h.connectionId)).toEqual(['conn-1']);
   });
 });

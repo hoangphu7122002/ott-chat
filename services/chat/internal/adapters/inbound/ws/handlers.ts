@@ -1,6 +1,8 @@
 import { appError, ErrorCode, type AppError } from '@ott/kernel';
 import { statusForError } from '@ott/platform/http';
 import { recordHeartbeat } from '@chat/application/record-heartbeat.js';
+import { relayTyping } from '@chat/application/relay-typing.js';
+import type { ClientFrame } from '@chat/contract/api/socket.js';
 import type { ChatWsDeps, WsResponse } from './types.js';
 
 const okResponse: WsResponse = { status: 200 };
@@ -51,19 +53,77 @@ export async function disconnect(deps: ChatWsDeps, connectionId: string): Promis
 }
 
 /**
- * `$default` — release #7, T5: the client's 60-second presence heartbeat
- * (FR-3.4, D-10) arrives here. `POST /messages` stays the only writer for
- * messages themselves — a frame here still never creates or changes one —
- * but a heartbeat is not a message, and D-10 already decided it travels over
- * this existing branch rather than a new Lambda.
+ * `$default` — everything the client sends *up* this socket.
  *
- * The frame's content is never parsed: arriving at all, from an already
- * `$connect`-registered connection, is the whole signal. Best-effort, same
- * as `disconnect` — a heartbeat for a connection that just closed is not an
- * error, `recordHeartbeat`'s own idempotency covers it, and its `Result` is
- * not inspected here for the same reason `disconnect`'s is not.
+ * Two kinds arrive here, and the routing between them is the only thing this
+ * function decides:
+ *
+ * - **`heartbeat`** (T5, FR-3.4, D-10) — presence. Content is irrelevant;
+ *   arriving at all from a `$connect`-authenticated connection is the signal.
+ * - **`typing`** (T6, FR-3.5, D-11) — relayed to the rest of the conversation
+ *   **straight over the socket, never through the bus**. That constraint is
+ *   why this lives here: message fan-out moved to `services/realtime` in
+ *   R5 T7, and the only way into realtime is the bus.
+ *
+ * `POST /messages` stays the only writer for messages themselves — nothing on
+ * this route creates or changes one.
+ *
+ * **The connection's identity is the server's, never the frame's.** `userId`
+ * comes from what `$connect` registered, so a client cannot type as someone
+ * else — which is why `TypingIntentFrame` carries no `userId` at all.
+ *
+ * Best-effort throughout, like `disconnect`: an unparseable frame, a heartbeat
+ * for a connection that just closed, or a typing frame in an environment with
+ * no `memberships`/`poster` wired all answer 200 having done nothing. There is
+ * no client-visible error channel on a WebSocket route, and a typing indicator
+ * is the last thing in this system worth inventing one for.
  */
-export async function defaultRoute(deps: ChatWsDeps, connectionId: string): Promise<WsResponse> {
+export async function defaultRoute(
+  deps: ChatWsDeps,
+  connectionId: string,
+  body?: string,
+): Promise<WsResponse> {
+  const frame = parseClientFrame(body);
+
+  if (frame?.type === 'typing') {
+    const { memberships, poster, connections } = deps;
+    if (memberships === undefined || poster === undefined) return okResponse;
+
+    const owner = await connections.ownerOf(connectionId);
+    if (!owner.ok || owner.value === null) return okResponse;
+
+    await relayTyping(
+      { memberships, connections, poster },
+      { conversationId: frame.conversationId, typistId: owner.value, connectionId },
+    );
+    return okResponse;
+  }
+
+  // Anything else — a `heartbeat`, or a frame this server does not recognise —
+  // still counts as the client being alive on this connection. T5's rule, and
+  // it costs one conditional write.
   await recordHeartbeat({ connections: deps.connections, clock: deps.clock }, { connectionId });
   return okResponse;
+}
+
+/**
+ * Shape only, and never throwing: a client can send anything at all up a
+ * socket, and a malformed frame must be indistinguishable from a quiet one.
+ */
+function parseClientFrame(body: string | undefined): ClientFrame | null {
+  if (body === undefined || body.length === 0) return null;
+  try {
+    const raw: unknown = JSON.parse(body);
+    if (typeof raw !== 'object' || raw === null) return null;
+    const type = (raw as { type?: unknown }).type;
+    if (type === 'heartbeat') return { type: 'heartbeat' };
+    if (type === 'typing') {
+      const conversationId = (raw as { conversationId?: unknown }).conversationId;
+      if (typeof conversationId !== 'string' || conversationId.length === 0) return null;
+      return { type: 'typing', conversationId };
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }

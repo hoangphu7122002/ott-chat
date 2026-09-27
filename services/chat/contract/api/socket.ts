@@ -89,7 +89,7 @@ export interface TypingFrame {
  *
  * Release #7, T5.
  */
-export type ClientFrame = HeartbeatFrame;
+export type ClientFrame = HeartbeatFrame | TypingIntentFrame;
 
 /**
  * "I am still here" (FR-3.4, D-10). Sent every 60 seconds while the tab is
@@ -102,4 +102,23 @@ export type ClientFrame = HeartbeatFrame;
  */
 export interface HeartbeatFrame {
   readonly type: 'heartbeat';
+}
+
+/**
+ * "I am typing in this conversation" (FR-3.5, D-11) — release #7, T6.
+ *
+ * Distinct from `TypingFrame`, which is what the **server** relays back out.
+ * The two carry different fields on purpose: a client says only *where*, and
+ * the server adds *who* from the authenticated connection rather than taking
+ * the client's word for it. A `userId` on this frame would be a field the
+ * server must ignore, which is worse than one that is not there.
+ *
+ * D-11's four constraints all apply, and three of them are enforced server
+ * side because the client is not something to be trusted with a rate limit:
+ * at most one per three seconds, never stored, never on the bus, and not at
+ * all in groups of ten or more.
+ */
+export interface TypingIntentFrame {
+  readonly type: 'typing';
+  readonly conversationId: string;
 }

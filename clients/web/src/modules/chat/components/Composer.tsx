@@ -10,6 +10,17 @@ import { useChatService } from '@web/modules/chat/hooks/useChatService';
 
 export interface ComposerProps {
   onSend(request: SendMessageRequest): void;
+
+  /**
+   * Release #7, T6 — called on every keystroke (FR-3.5). **Not** debounced
+   * here: the 3-second interval D-11 sets lives in `useTyping`, so there is
+   * one place that knows the rule rather than one per caller, and the server
+   * holds the same limit because the client is the part that can be edited.
+   *
+   * Optional so a `Composer` rendered anywhere without a socket — a test, a
+   * future screen — needs no stub.
+   */
+  onTyping?(): void;
 }
 
 // Not passed as a prop: `ConversationPage` (out of this ticket's file scope)
@@ -57,7 +68,7 @@ function describeAttachError(error: AttachMediaError): string {
  * a shape release #7 does not expect either. This is the "optimistic local
  * preview" ticket #45 leaves to this file's design.
  */
-export function Composer({ onSend }: ComposerProps) {
+export function Composer({ onSend, onTyping }: ComposerProps) {
   const [body, setBody] = useState('');
   const [attachment, setAttachment] = useState<AttachmentState>({ status: 'idle' });
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -183,7 +194,10 @@ export function Composer({ onSend }: ComposerProps) {
         <input
           type="text"
           value={body}
-          onChange={(event) => setBody(event.target.value)}
+          onChange={(event) => {
+            setBody(event.target.value);
+            onTyping?.();
+          }}
           placeholder="Message"
           className="flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm"
         />

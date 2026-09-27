@@ -1,11 +1,13 @@
 import { useEffect } from 'react';
 import { getRouteApi } from '@tanstack/react-router';
 import { Composer } from '@web/modules/chat/components/Composer';
+import { TypingIndicator } from '@web/modules/chat/components/TypingIndicator';
 import { MessageBubble } from '@web/modules/chat/components/MessageBubble';
 import { useChatSocket } from '@web/modules/chat/hooks/useChatSocket';
 import { useMessages } from '@web/modules/chat/hooks/useMessages';
 import { usePresenceHeartbeat } from '@web/modules/chat/hooks/usePresence';
 import { useReadReceipts } from '@web/modules/chat/hooks/useReadReceipts';
+import { useTyping } from '@web/modules/chat/hooks/useTyping';
 import { useSendMessage } from '@web/modules/chat/hooks/useSendMessage';
 import { useAuthContext } from '@web/modules/auth';
 
@@ -28,6 +30,9 @@ export function ConversationPage() {
   usePresenceHeartbeat(myUserId !== null);
   const { messages, hasMore, loadMore } = useMessages(conversationId);
   const { send, retry, failedClientMsgId } = useSendMessage(conversationId);
+  // FR-3.5, D-11. The 3-second interval is inside the hook, and the server
+  // holds the same limit — a rate limit only the client applies is not one.
+  const { onKeystroke, typists } = useTyping(conversationId);
 
   // Read receipts (FR-3.7, FR-9.2). The pane scrolls as one, so "what is on
   // screen" is reported for the whole loaded page rather than per row: the
@@ -70,7 +75,9 @@ export function ConversationPage() {
         })}
       </div>
 
-      <Composer onSend={send} />
+      <TypingIndicator typists={typists} />
+
+      <Composer onSend={send} onTyping={onKeystroke} />
     </div>
   );
 }
