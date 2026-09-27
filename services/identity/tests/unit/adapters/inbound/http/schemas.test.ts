@@ -12,8 +12,18 @@ describe('parseUpdateMeBody', () => {
     if (result.ok) expect(result.value.displayName).toBe('Alice');
   });
 
-  it('rejects a missing displayName', () => {
-    const result = parseUpdateMeBody({});
+  it('accepts an avatarUrl alone — each field is optional; "nothing to update" is the use case\'s rule', () => {
+    const result = parseUpdateMeBody({ avatarUrl: 'https://cdn.example.com/a.png' });
+    expect(result.ok && result.value).toEqual({ avatarUrl: 'https://cdn.example.com/a.png' });
+  });
+
+  it('accepts a null avatarUrl — clearing it', () => {
+    const result = parseUpdateMeBody({ avatarUrl: null });
+    expect(result.ok && result.value.avatarUrl).toBeNull();
+  });
+
+  it('rejects a non-string avatarUrl', () => {
+    const result = parseUpdateMeBody({ avatarUrl: 42 });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error.code).toBe('INVALID');
   });

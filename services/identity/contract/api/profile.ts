@@ -8,5 +8,8 @@ export interface ProfileDto {
 
 /** `PATCH /me`. */
 export interface UpdateProfileRequest {
-  readonly displayName: string;
+  /** Absent: unchanged. */
+  readonly displayName?: string;
+  /** FR-1.3. An absolute http(s) URL; `null` clears it; absent: unchanged. */
+  readonly avatarUrl?: string | null;
 }

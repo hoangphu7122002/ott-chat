@@ -54,7 +54,12 @@ export async function patchMe(deps: IdentityDeps, request: HttpRequest): Promise
     // structurally unreachable, which is the point.
     const result = await updateProfile(
       { profiles: deps.profiles },
-      { callerId: caller.userId, targetId: caller.userId, displayName: parsed.value.displayName },
+      {
+        callerId: caller.userId,
+        targetId: caller.userId,
+        ...(parsed.value.displayName !== undefined && { displayName: parsed.value.displayName }),
+        ...(parsed.value.avatarUrl !== undefined && { avatarUrl: parsed.value.avatarUrl }),
+      },
     );
     return respondFrom(result, noContentResponse);
   });

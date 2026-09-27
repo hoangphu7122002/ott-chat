@@ -89,6 +89,30 @@ describe('the profile repository: findByIds', () => {
   });
 });
 
+describe('the profile repository: updateAvatar', () => {
+  it('sets, then clears, the avatar of a profile that exists', async () => {
+    const profile = await createTestProfile();
+
+    const set = await repository.updateAvatar(profile.id, { url: 'https://cdn.example.com/a.png' });
+    const afterSet = await repository.findById(profile.id);
+    const cleared = await repository.updateAvatar(profile.id, { url: null });
+    const afterClear = await repository.findById(profile.id);
+
+    expect(set.ok && cleared.ok).toBe(true);
+    expect(afterSet.ok && afterSet.value.avatarUrl).toBe('https://cdn.example.com/a.png');
+    expect(afterClear.ok && afterClear.value.avatarUrl).toBeNull();
+  });
+
+  it('reports not found for a soft-deleted profile', async () => {
+    const profile = await createTestProfile();
+    await softDeleteProfile(profile.id);
+
+    const result = await repository.updateAvatar(profile.id, { url: 'https://cdn.example.com/a.png' });
+
+    expect(result.ok).toBe(false);
+  });
+});
+
 describe('the profile repository: updateDisplayName', () => {
   it('updates the display name of a profile that exists', async () => {
     const profile = await createTestProfile();

@@ -1,5 +1,6 @@
 import type { AppError, Clock, Result } from '@ott/kernel';
 import type { Contact } from '@identity/domain/contact.js';
+import type { AvatarUrl } from '@identity/domain/avatar-url.js';
 import type { DisplayName } from '@identity/domain/display-name.js';
 import type { Profile } from '@identity/domain/profile.js';
 
@@ -12,6 +13,7 @@ export interface ProfileRepository {
   /** Every active profile among `ids`, in no particular order; an id with none is simply absent. */
   findByIds(ids: readonly string[]): Promise<Result<Profile[], AppError>>;
   updateDisplayName(id: string, name: DisplayName): Promise<Result<void, AppError>>;
+  updateAvatar(id: string, avatar: AvatarUrl): Promise<Result<void, AppError>>;
 }
 
 /**

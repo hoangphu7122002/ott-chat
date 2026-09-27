@@ -147,6 +147,7 @@ describe('createHandler', () => {
         findByEmailOrName: async () => ok([]),
         findByIds: async () => ok([]),
         updateDisplayName: async () => ok(undefined),
+        updateAvatar: async () => ok(undefined),
       },
     };
     const handler = createHandler(deps);

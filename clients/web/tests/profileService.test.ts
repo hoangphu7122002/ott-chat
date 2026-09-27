@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  applyProfileUpdate,
   createMockProfileService,
   createRealProfileService,
 } from '@web/modules/profile/services/profileService';
@@ -51,6 +52,31 @@ describe('createMockProfileService', () => {
 
     expect(after.ok && after.value.email).toBe('an@example.com');
     expect(after.ok && after.value.id).toBe('mock-user-1');
+  });
+});
+
+describe('applyProfileUpdate', () => {
+  const base = { id: 'u1', email: 'a@example.com', displayName: 'A', avatarUrl: null };
+
+  it('sets the avatar and leaves the name when only avatarUrl is sent (FR-1.3)', () => {
+    expect(applyProfileUpdate(base, { avatarUrl: 'https://x/a.png' })).toEqual({
+      ...base,
+      avatarUrl: 'https://x/a.png',
+    });
+  });
+
+  it('clears the avatar with null', () => {
+    expect(
+      applyProfileUpdate({ ...base, avatarUrl: 'https://x/a.png' }, { avatarUrl: null }).avatarUrl,
+    ).toBeNull();
+  });
+
+  it('leaves the avatar when only the name is sent', () => {
+    expect(applyProfileUpdate({ ...base, avatarUrl: 'https://x/a.png' }, { displayName: 'B' })).toEqual({
+      ...base,
+      displayName: 'B',
+      avatarUrl: 'https://x/a.png',
+    });
   });
 });
 

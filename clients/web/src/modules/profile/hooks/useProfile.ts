@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { unwrapApiResult } from '@web/api';
 import { profileService } from '@web/modules/profile/services';
+import { applyProfileUpdate } from '@web/modules/profile/services/profileService';
 import type { ProfileDto, UpdateProfileRequest } from '@web/modules/profile/types';
 
 /** Server state the app goes and asks for (ADR-007 §5) — one key, this screen's whole cache. */
@@ -20,7 +21,7 @@ export function useUpdateProfileMutation() {
     mutationFn: (request: UpdateProfileRequest) => profileService.updateMe(request).then(unwrapApiResult),
     onSuccess: (_data, request) => {
       queryClient.setQueryData<ProfileDto>(profileQueryKey, (current) =>
-        current ? { ...current, displayName: request.displayName } : current,
+        current ? applyProfileUpdate(current, request) : current,
       );
     },
   });

@@ -34,7 +34,7 @@ export function createMockProfileService(seed: ProfileDto = SEEDED_PROFILE): Pro
   return {
     getMe: () => Promise.resolve({ ok: true, value: profile }),
     updateMe: (request) => {
-      profile = { ...profile, displayName: request.displayName };
+      profile = applyProfileUpdate(profile, request);
       return Promise.resolve({ ok: true, value: undefined });
     },
   };
@@ -56,5 +56,14 @@ export function createRealProfileService(client: HttpClientLike = httpClient): P
   return {
     getMe: () => apiCall(() => client.get<ProfileDto>('/me')),
     updateMe: (request) => apiCall(() => client.patch<void>('/me', request)),
+  };
+}
+
+/** What `PATCH /me` does to a profile — absent fields stay as they were. Shared by the mock and the cache update. */
+export function applyProfileUpdate(profile: ProfileDto, request: UpdateProfileRequest): ProfileDto {
+  return {
+    ...profile,
+    ...(request.displayName !== undefined && { displayName: request.displayName.trim() }),
+    ...(request.avatarUrl !== undefined && { avatarUrl: request.avatarUrl }),
   };
 }
