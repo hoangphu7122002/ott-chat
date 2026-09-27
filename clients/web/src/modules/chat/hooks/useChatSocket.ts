@@ -38,6 +38,29 @@ export function sendChatFrame(frame: SocketFrame | ClientFrame): void {
 }
 
 /**
+ * Subscribers for frames this module does not itself apply to a store.
+ *
+ * `message` and `reaction` belong in `messagesStore` — they are the system of
+ * record's shadow, and every reader wants the same answer. `typing` (T6) does
+ * not: it is deliberately **never stored** (D-11), so it goes straight to
+ * whichever component is looking at that conversation right now and expires
+ * there. A store would be a place for it to survive a reload, which is the
+ * one thing a typing indicator must not do.
+ *
+ * Returns its own unsubscribe, so a component that unmounts stops listening
+ * without this module knowing anything about React.
+ */
+type FrameListener = (frame: SocketFrame) => void;
+const frameListeners = new Set<FrameListener>();
+
+export function onChatFrame(listener: FrameListener): () => void {
+  frameListeners.add(listener);
+  return () => {
+    frameListeners.delete(listener);
+  };
+}
+
+/**
  * Paginates backwards from the newest message until it reaches one the
  * client already had, or runs out of history — not just one page of it.
  * `getMessages(id, null, limit)` only ever returns the newest `limit`
@@ -112,7 +135,12 @@ export function useChatSocket(): void {
           return;
         }
 
-        // presence, read, typing: release #7's other tickets (T4/T5/T6).
+        // Everything else — `typing` (T6) today — goes to whoever is
+        // subscribed. Nothing here writes it to a store: D-11 says typing is
+        // never stored, and a store is exactly where it would survive a
+        // reload. `presence` is not handled and never will be: D-10 chose
+        // pull, and `PresenceFrame` is declared but never sent.
+        for (const listener of frameListeners) listener(frame);
       },
 
       // FR-3.6: the socket is a delivery optimisation, not the system of

@@ -449,22 +449,72 @@ export class FakeReadStateRepository implements ReadStateRepository {
  * `connectionId` just overwrites, same as `PutCommand` would.
  */
 export class FakeConnectionRepository implements ConnectionRepository {
+  // Observability a test asserts on. These replace a second, near-identical
+  // FakeConnectionRepository that lived in `ws/handlers.test.ts` because that
+  // ticket's file scope did not include this file — a scope that expired
+  // several releases ago, leaving two fakes for one port and two chances for
+  // them to disagree, which is the exact failure the #56 audit was about.
+  readonly registered: { userId: string; connectionId: string; at: Date }[] = [];
+  readonly forgotten: string[] = [];
+  readonly heartbeats: { connectionId: string; at: Date }[] = [];
+  /** Set by a test that wants to model the store itself failing. */
+  registerResult: Result<void, AppError> = ok(undefined);
+
+  /** Set by `tryRecordTyping`; a test reads it to prove the rate limit fired. */
+  readonly typingAttempts: string[] = [];
+  private readonly lastTypingAt = new Map<string, number>();
+
+  async ownerOf(connectionId: string): Promise<Result<string | null, AppError>> {
+    return ok(this.connections.get(connectionId)?.userId ?? null);
+  }
+
+  /** Derived from what `register` actually recorded, never seeded separately. */
+  async listConnectionIdsFor(userIds: readonly string[]): Promise<Result<string[], AppError>> {
+    const wanted = new Set(userIds);
+    return ok(
+      [...this.connections.entries()]
+        .filter(([, c]) => wanted.has(c.userId))
+        .map(([connectionId]) => connectionId),
+    );
+  }
+
+  /**
+   * Models the adapter's conditional update: one call inside the window
+   * answers `false` and leaves the mark where it was, so a caller cannot
+   * "reset" the limit by trying harder.
+   */
+  async tryRecordTyping(
+    connectionId: string,
+    now: Date,
+    minIntervalMs: number,
+  ): Promise<Result<boolean, AppError>> {
+    this.typingAttempts.push(connectionId);
+    const last = this.lastTypingAt.get(connectionId);
+    if (last !== undefined && now.getTime() - last < minIntervalMs) return ok(false);
+    this.lastTypingAt.set(connectionId, now.getTime());
+    return ok(true);
+  }
+
   private readonly connections = new Map<
     string,
     { userId: string; connectedAt: Date; lastHeartbeat: Date }
   >();
 
   async register(userId: string, connectionId: string, now: Date): Promise<Result<void, AppError>> {
+    if (!this.registerResult.ok) return this.registerResult;
     this.connections.set(connectionId, { userId, connectedAt: now, lastHeartbeat: now });
+    this.registered.push({ userId, connectionId, at: now });
     return ok(undefined);
   }
 
   async forget(connectionId: string): Promise<Result<void, AppError>> {
     this.connections.delete(connectionId);
+    this.forgotten.push(connectionId);
     return ok(undefined);
   }
 
   async recordHeartbeat(connectionId: string, now: Date): Promise<Result<void, AppError>> {
+    this.heartbeats.push({ connectionId, at: now });
     const existing = this.connections.get(connectionId);
     if (existing === undefined) return ok(undefined); // idempotent: already gone is not an error
     this.connections.set(connectionId, { ...existing, lastHeartbeat: now });

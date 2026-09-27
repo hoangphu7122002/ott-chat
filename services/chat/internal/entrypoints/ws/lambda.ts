@@ -1,8 +1,12 @@
+import { ApiGatewayManagementApiClient } from '@aws-sdk/client-apigatewaymanagementapi';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { systemClock } from '@ott/kernel';
 import { verifyAccessToken } from '@ott/platform';
+import { db } from '@ott/platform/postgres';
+import { createConnectionPoster } from '@chat/adapters/outbound/connections/connection-poster.js';
 import { createConnectionRepository } from '@chat/adapters/outbound/connections/connection-repository.js';
+import { createMembershipRepository } from '@chat/adapters/outbound/store/membership-repository.js';
 import { createHandler } from './main.js';
 
 /**
@@ -21,8 +25,26 @@ import { createHandler } from './main.js';
  */
 const client = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 
+/**
+ * Release #7, T6. The management endpoint is the socket's own `wss://` URL
+ * with an `https://` scheme — the client cannot infer it, because unlike every
+ * other AWS service this one is addressed per-API rather than per-region.
+ * Absent means no typing relay: `memberships`/`poster` stay off `ChatWsDeps`
+ * and `$default` answers 200 having done nothing, which is this environment's
+ * behaviour before T6 existed.
+ */
+const wsEndpoint = process.env['WS_ENDPOINT'];
+const typingDeps =
+  wsEndpoint === undefined
+    ? {}
+    : {
+        memberships: createMembershipRepository(db),
+        poster: createConnectionPoster(new ApiGatewayManagementApiClient({ endpoint: wsEndpoint })),
+      };
+
 export const handler = createHandler({
   connections: createConnectionRepository(client),
+  ...typingDeps,
   clock: systemClock,
   verifyAccessToken,
 });

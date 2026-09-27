@@ -22,6 +22,15 @@ export interface ApiGatewayWsEvent {
    * `adapters/inbound/ws/handlers.ts`).
    */
   readonly queryStringParameters?: Readonly<Record<string, string | undefined>>;
+
+  /**
+   * What the client sent up the socket (release #7). `$connect` and
+   * `$disconnect` never carry one; `$default` does — a `heartbeat` (T5) or a
+   * `typing` intent (T6). Optional because API Gateway omits it entirely for
+   * an empty frame, and `defaultRoute` must read that as "nothing to do"
+   * rather than as an error.
+   */
+  readonly body?: string;
 }
 
 export interface ApiGatewayWsResult {
@@ -63,7 +72,7 @@ export function createHandler(deps: ChatWsDeps) {
 
       // `$default`, and anything else API Gateway might ever route here —
       // release #7, T5's presence heartbeat (FR-3.4) lands on this branch.
-      const response = await defaultRoute(deps, connectionId);
+      const response = await defaultRoute(deps, connectionId, event.body);
       return { statusCode: response.status };
     } catch (cause) {
       console.error('chat ws entrypoint: unhandled error', cause);

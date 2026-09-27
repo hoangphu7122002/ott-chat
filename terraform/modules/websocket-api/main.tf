@@ -180,6 +180,22 @@ resource "aws_lambda_function" "this" {
   environment {
     variables = merge(var.environment, {
       CONNECTIONS_TABLE_NAME = aws_dynamodb_table.connections.name
+
+      # Release #7, T6 — typing (FR-3.5, D-11). The management endpoint is this
+      # API's own URL with an `https://` scheme; the SDK cannot infer it,
+      # because unlike every other AWS service this one is addressed per-API
+      # rather than per-region.
+      #
+      # Set here rather than passed in from `live/`, which would be circular:
+      # the caller would need this module's own output to build its input.
+      # `realtime` derives the same value from `module.chat_ws.ws_url` because
+      # it is a different function in a different module — from outside, the
+      # output is the right source.
+      #
+      # This is what lets chat-ws relay a typing frame itself. It must, because
+      # D-11 forbids typing the event bus, and the bus is the only way into
+      # `services/realtime`, where message fan-out lives (R5 T7).
+      WS_ENDPOINT = replace(aws_apigatewayv2_stage.this.invoke_url, "wss://", "https://")
     })
   }
 
