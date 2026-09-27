@@ -1,5 +1,6 @@
-import { err, forbidden, invalid, notFound, type AppError, type Clock, type Result } from '@ott/kernel';
+import { err, forbidden, invalid, notFound, ok, type AppError, type Clock, type Result } from '@ott/kernel';
 import { isDeleted } from '@chat/domain/conversation.js';
+import { isDeleted as isMembershipDeleted } from '@chat/domain/membership.js';
 import { currentHeadSeq } from './head-seq.js';
 import type { ConversationRepository, MembershipRepository, MessageRepository } from './ports.js';
 
@@ -39,6 +40,14 @@ export const addMember = async (
   if (conversation.value.ownerId !== input.callerId) {
     return err(forbidden('only the owner may add a member'));
   }
+
+  // Re-adding someone who is already in the group is a no-op, not a re-join:
+  // moving their `joinedAtSeq` up to today's head would hide everything they
+  // were already entitled to (FR-2.3, FR-4.3), and taking the `member` role
+  // would demote an owner who adds themself.
+  const existing = await ports.memberships.find(input.conversationId, input.targetUserId);
+  if (!existing.ok) return existing;
+  if (existing.value !== null && !isMembershipDeleted(existing.value)) return ok(undefined);
 
   const head = await currentHeadSeq(ports.messages, input.conversationId);
   if (!head.ok) return head;

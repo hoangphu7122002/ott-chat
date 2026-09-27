@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { err, ok, type AppError, type Result } from '@ott/kernel';
 import { toAppError, type Database } from '@ott/platform/postgres';
 import type { MemberRole } from '@chat/domain/member-role.js';
@@ -87,6 +87,9 @@ export const createMembershipRepository = (db: Database): MembershipRepository =
             joinedAt: now.toISOString(),
             deletedAt: null,
           },
+          // Only a removed member is revived. A live row is left alone, so a
+          // repeated add can never move an existing member's history floor.
+          setWhere: isNotNull(members.deletedAt),
         });
       return ok(undefined);
     } catch (error) {

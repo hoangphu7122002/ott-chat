@@ -72,4 +72,34 @@ describe('addMember', () => {
     const membership = await ports.memberships.find('convo-1', 'member-1');
     expect(membership.ok && membership.value?.joinedAtSeq).toBe(2);
   });
+
+  it('re-adding an existing member is a no-op: their history floor does not move (FR-2.3)', async () => {
+    const ports = buildPorts();
+    await addMember(ports, { conversationId: 'convo-1', callerId: 'owner-1', targetUserId: 'member-1' });
+    const before = await ports.memberships.find('convo-1', 'member-1');
+    await ports.messages.send('convo-1', 'owner-1', { value: 'text' }, 'hi', 'c-1', NOW);
+
+    const again = await addMember(ports, {
+      conversationId: 'convo-1',
+      callerId: 'owner-1',
+      targetUserId: 'member-1',
+    });
+
+    expect(isOk(again)).toBe(true);
+    const after = await ports.memberships.find('convo-1', 'member-1');
+    expect(after.ok && after.value?.joinedAtSeq).toBe(before.ok && before.value?.joinedAtSeq);
+  });
+
+  it('the owner re-adding themself stays the owner', async () => {
+    const ports = buildPorts();
+    const result = await addMember(ports, {
+      conversationId: 'convo-1',
+      callerId: 'owner-1',
+      targetUserId: 'owner-1',
+    });
+
+    expect(isOk(result)).toBe(true);
+    const owner = await ports.memberships.find('convo-1', 'owner-1');
+    expect(owner.ok && owner.value?.role.value).toBe('owner');
+  });
 });

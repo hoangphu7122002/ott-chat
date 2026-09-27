@@ -65,6 +65,23 @@ describe('the membership repository: add + find', () => {
     if (!rejoin.ok) return;
     expect(rejoin.value?.joinedAtSeq).toBe(m3.seq);
   });
+
+  it('re-adding a live member leaves their role and history floor untouched', async () => {
+    const { id: conversationId } = await createTestGroupConversation();
+    const userId = testUserId();
+    await repository.add(conversationId, userId, { value: 'owner' }, 0, new Date());
+    const before = await repository.find(conversationId, userId);
+    await createTestMessage(conversationId);
+    const later = await createTestMessage(conversationId);
+
+    await repository.add(conversationId, userId, { value: 'member' }, later.seq, new Date());
+    const after = await repository.find(conversationId, userId);
+
+    expect(before.ok && after.ok).toBe(true);
+    if (!before.ok || !after.ok) return;
+    expect(after.value?.joinedAtSeq).toBe(before.value?.joinedAtSeq);
+    expect(after.value?.role.value).toBe('owner');
+  });
 });
 
 describe('the membership repository: find', () => {
