@@ -166,13 +166,26 @@ describe('getMessages', () => {
   });
 });
 
+/**
+ * Real uuids, because `translate/request.ts` now requires one and
+ * `chat.messages.client_msg_id` always did (T13). These read `'client-1'`
+ * until the boundary was tightened — and every one of them passed while the
+ * request it describes answered 500 against real Postgres, because the fake
+ * repository stored whatever string it was given.
+ * `tests/integration/send-message-http.test.ts` is what covers that seam now.
+ */
+const CLIENT_MSG_ID = '5d1c2d5a-6b7e-4f2a-9c3d-2f6b8a1e4c70';
+const CLIENT_MSG_ID_MEDIA_1 = 'b1a4f0c2-3d5e-4a6b-8c7d-9e0f1a2b3c4d';
+const CLIENT_MSG_ID_MEDIA_2 = 'c2b5a1d3-4e6f-4b7c-9d8e-0f1a2b3c4d5e';
+const CLIENT_MSG_ID_MEDIA_3 = 'd3c6b2e4-5f70-4c8d-8e9f-1a2b3c4d5e6f';
+
 describe('postMessages', () => {
   it('sends a message and returns 201', async () => {
     const deps = makeDeps();
     await seedGroup(deps);
     const response = await postMessages(
       deps,
-      requestWith({ params: { id: 'conv-1' }, body: { kind: 'text', body: 'hi', clientMsgId: 'client-1' } }),
+      requestWith({ params: { id: 'conv-1' }, body: { kind: 'text', body: 'hi', clientMsgId: CLIENT_MSG_ID } }),
     );
     expect(response.status).toBe(201);
   });
@@ -182,7 +195,7 @@ describe('postMessages', () => {
     await seedGroup(deps);
     const request = requestWith({
       params: { id: 'conv-1' },
-      body: { kind: 'text', body: 'hi', clientMsgId: 'client-1' },
+      body: { kind: 'text', body: 'hi', clientMsgId: CLIENT_MSG_ID },
     });
 
     const first = await postMessages(deps, request);
@@ -195,7 +208,7 @@ describe('postMessages', () => {
     await seedGroup(deps);
     const response = await postMessages(
       deps,
-      requestWith({ params: { id: 'conv-1' }, body: { kind: 'gif', body: 'hi', clientMsgId: 'client-1' } }),
+      requestWith({ params: { id: 'conv-1' }, body: { kind: 'gif', body: 'hi', clientMsgId: CLIENT_MSG_ID } }),
     );
     expect(response.status).toBe(400);
   });
@@ -206,7 +219,7 @@ describe('postMessages', () => {
       requestWith({
         headers: {},
         params: { id: 'conv-1' },
-        body: { kind: 'text', body: 'hi', clientMsgId: 'c' },
+        body: { kind: 'text', body: 'hi', clientMsgId: CLIENT_MSG_ID },
       }),
     );
     expect(response.status).toBe(401);
@@ -225,7 +238,7 @@ describe('postMessages', () => {
         body: {
           kind: 'image',
           body: '',
-          clientMsgId: 'client-media-1',
+          clientMsgId: CLIENT_MSG_ID_MEDIA_1,
           media: { key: 'uploads/user-1/pic', contentType: 'image/png', sizeBytes: 2048 },
         },
       }),
@@ -250,7 +263,7 @@ describe('postMessages', () => {
         body: {
           kind: 'text',
           body: 'hi',
-          clientMsgId: 'client-media-2',
+          clientMsgId: CLIENT_MSG_ID_MEDIA_2,
           media: { key: 'uploads/user-1/pic', contentType: 'image/png', sizeBytes: 2048 },
         },
       }),
@@ -270,7 +283,7 @@ describe('postMessages', () => {
         body: {
           kind: 'image',
           body: '',
-          clientMsgId: 'client-media-3',
+          clientMsgId: CLIENT_MSG_ID_MEDIA_3,
           media: { key: 'uploads/user-1/pic', contentType: 'image/png', sizeBytes: 2048 },
         },
       }),

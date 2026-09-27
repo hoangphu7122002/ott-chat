@@ -71,25 +71,40 @@ describe('parseTransferOwnershipBody', () => {
   });
 });
 
+/**
+ * A real uuid, because `chat.messages.client_msg_id` is `uuid not null` and the
+ * schema now says so (T13). These literals used to read `'client-1'`, which the
+ * boundary accepted and Postgres refused — every one of these tests passed
+ * while the request they describe answered 500.
+ */
+const CLIENT_MSG_ID = '5d1c2d5a-6b7e-4f2a-9c3d-2f6b8a1e4c70';
+
 describe('parseSendMessageBody', () => {
   it('accepts a text message with a clientMsgId', () => {
-    const result = parseSendMessageBody({ kind: 'text', body: 'hi', clientMsgId: 'client-1' });
+    const result = parseSendMessageBody({ kind: 'text', body: 'hi', clientMsgId: CLIENT_MSG_ID });
     expect(result.ok).toBe(true);
   });
 
   it('rejects an unknown kind', () => {
-    expect(parseSendMessageBody({ kind: 'gif', body: 'hi', clientMsgId: 'client-1' }).ok).toBe(false);
+    expect(parseSendMessageBody({ kind: 'gif', body: 'hi', clientMsgId: CLIENT_MSG_ID }).ok).toBe(false);
   });
 
   it('rejects a missing clientMsgId', () => {
     expect(parseSendMessageBody({ kind: 'text', body: 'hi' }).ok).toBe(false);
   });
 
+  it('rejects a clientMsgId that is not a uuid — the column is `uuid not null` (T13)', () => {
+    // The whole point of the change: this used to parse, and the 400 it should
+    // have been arrived as a 500 from the driver instead, carrying the INSERT.
+    expect(parseSendMessageBody({ kind: 'text', body: 'hi', clientMsgId: 'client-1' }).ok).toBe(false);
+    expect(parseSendMessageBody({ kind: 'text', body: 'hi', clientMsgId: 'conv-1-7' }).ok).toBe(false);
+  });
+
   it('accepts a media block on an image message and carries it through — shape only, no business check here', () => {
     const result = parseSendMessageBody({
       kind: 'image',
       body: '',
-      clientMsgId: 'client-1',
+      clientMsgId: CLIENT_MSG_ID,
       media: { key: 'uploads/user-1/abc', contentType: 'image/png', sizeBytes: 1024 },
     });
     expect(result.ok).toBe(true);
@@ -103,7 +118,7 @@ describe('parseSendMessageBody', () => {
   });
 
   it('leaves media undefined when the body has none — the existing text case must keep working', () => {
-    const result = parseSendMessageBody({ kind: 'text', body: 'hi', clientMsgId: 'client-1' });
+    const result = parseSendMessageBody({ kind: 'text', body: 'hi', clientMsgId: CLIENT_MSG_ID });
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.value.media).toBeUndefined();
   });

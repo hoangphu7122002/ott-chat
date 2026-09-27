@@ -1,11 +1,40 @@
-import { and, desc, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, desc, eq, getTableColumns, gt, isNull, lt, or, sql } from 'drizzle-orm';
 import { err, notFound, ok, uuidv7, type AppError, type Result } from '@ott/kernel';
 import { toAppError, type Database } from '@ott/platform/postgres';
 import type { Attachment } from '@chat/domain/media.js';
 import type { Message } from '@chat/domain/message.js';
 import type { MessageKind } from '@chat/domain/message-kind.js';
+import { profiles } from './external-tables.js';
 import { messages } from './schema.js';
 import { toMessage } from './rows.js';
+
+/**
+ * The sender's name, from `identity.profiles`, **inside the statement that
+ * already touches the row** (T13). A service writes only its own schema but may
+ * read and join across (AGENTS rule 6, D-06), and with no foreign keys anywhere
+ * (D-104) a join needs none — the same read `conversation-repository.ts`'s
+ * `listForUser` and `membership-repository.ts`'s `listMembersWithNames` do, from
+ * the same one declaration in `external-tables.ts`.
+ *
+ * A correlated scalar subquery rather than a `left join`, because the two
+ * places it is used are an `insert … returning` and an `update … returning`,
+ * and neither may carry a join. It is still one statement, which is the whole
+ * point: `send` is the hot write path (FR-4.4 — sender latency independent of
+ * group size), and a name resolved with a second round trip would put back
+ * exactly the cost release #5 took off it.
+ *
+ * The two read paths below (`findById`, `historyBefore`) use a `left join`
+ * instead — same read, same one statement, and the idiomatic shape for a
+ * `select`. Both are `left`/outer on purpose: an id with no profile row must
+ * read back as a message with no name, never as no message.
+ *
+ * `identity.profiles.deleted_at` is not filtered, and is not even declared —
+ * see `external-tables.ts`. A soft-deleted sender keeps their name on the
+ * messages they already sent.
+ */
+const senderDisplayNameSql = sql<
+  string | null
+>`(select ${profiles.displayName} from ${profiles} where ${profiles.id} = ${messages.senderId})`;
 
 /**
  * `send`'s return type is left to infer (no `: MessageRepository`
@@ -29,13 +58,19 @@ export const createMessageRepository = (db: Database) => {
   // so.
   const findById = async (messageId: string): Promise<Result<Message, AppError>> => {
     try {
-      const rows = await db.select().from(messages).where(eq(messages.id, messageId)).limit(1);
+      const rows = await db
+        .select()
+        .from(messages)
+        // One statement, not two: the name comes back with the row (T13).
+        .leftJoin(profiles, eq(profiles.id, messages.senderId))
+        .where(eq(messages.id, messageId))
+        .limit(1);
       const row = rows[0];
       // `deleted_at` is not filtered here. The use case checks it and answers
       // NotFound itself, so that "gone" and "you may not touch it" stay one
       // decision made in one place rather than two that can disagree.
       if (row === undefined) return err(notFound('message'));
-      return ok(toMessage(row));
+      return ok(toMessage(row.messages, row.profiles?.displayName ?? null));
     } catch (error) {
       return err(toAppError('findById', error));
     }
@@ -99,9 +134,14 @@ export const createMessageRepository = (db: Database) => {
             target: [messages.conversationId, messages.clientMsgId],
             set: { deletedAt: messages.deletedAt },
           })
-          .returning();
+          // Still one statement — see `senderDisplayNameSql` above. The echo a
+          // sender gets back carries the same `senderDisplayName` the same
+          // message will carry when anyone else reads it, so a client that
+          // merges its own send into the thread does not have to special-case
+          // the one message it put there itself.
+          .returning({ ...getTableColumns(messages), senderDisplayName: senderDisplayNameSql });
         if (row === undefined) return err(toAppError('send', new Error('insert returned no row')));
-        return ok(toMessage(row));
+        return ok(toMessage(row, row.senderDisplayName));
       } catch (error) {
         return err(toAppError('send', error));
       }
@@ -124,6 +164,11 @@ export const createMessageRepository = (db: Database) => {
         const rows = await db
           .select()
           .from(messages)
+          // One statement for the page **and** every sender's name (T13). The
+          // alternative — a page, then one lookup per distinct sender — is the
+          // N+1 on the hottest read path in the app, and the page is already
+          // capped at `limit`, so the join costs one index probe per row.
+          .leftJoin(profiles, eq(profiles.id, messages.senderId))
           .where(
             and(
               eq(messages.conversationId, conversationId),
@@ -134,7 +179,7 @@ export const createMessageRepository = (db: Database) => {
           )
           .orderBy(desc(messages.seq))
           .limit(limit);
-        return ok(rows.map(toMessage));
+        return ok(rows.map((row) => toMessage(row.messages, row.profiles?.displayName ?? null)));
       } catch (error) {
         return err(toAppError('historyBefore', error));
       }
@@ -171,10 +216,13 @@ export const createMessageRepository = (db: Database) => {
             retractedReason: reason,
           })
           .where(and(eq(messages.id, messageId), isNull(messages.retractedAt)))
-          .returning();
+          // The name travels with the retraction too — still one statement
+          // (see `senderDisplayNameSql`). A retracted message keeps its sender
+          // name on purpose; `contract/api/message.ts` says why.
+          .returning({ ...getTableColumns(messages), senderDisplayName: senderDisplayNameSql });
 
         const row = rows[0];
-        if (row !== undefined) return ok(toMessage(row));
+        if (row !== undefined) return ok(toMessage(row, row.senderDisplayName));
         return findById(messageId);
       } catch (error) {
         return err(toAppError('retract', error));

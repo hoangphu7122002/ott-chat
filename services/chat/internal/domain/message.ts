@@ -22,6 +22,29 @@ export interface Message {
   readonly deletedAt: Date | null;
 
   /**
+   * What identity calls `senderId` (T13) — read across schemas by whoever
+   * loaded this message (AGENTS rule 6, D-06), never stored in `chat`.
+   *
+   * Optional for exactly the reason `attachment` below is: every call site
+   * that builds a `Message` predates it, and a required field would mean a
+   * mechanical `senderDisplayName: null` added to each of them without any of
+   * them having an answer. A loader that resolved the name sets it; one that
+   * had no statement to resolve it in leaves it off, and the boundary reads
+   * that as `null`.
+   *
+   * `null` (or absent) means `identity.profiles` holds no row for the id —
+   * never "deleted". A soft-deleted profile resolves, with its name.
+   *
+   * This sits on `Message` rather than in a `{ message, displayName }` pair
+   * the way `NamedMembership` does, and the difference is what the two values
+   * are *for*: `Membership` is the authorisation input (D-49), so a name has
+   * no business travelling with it, while a `Message` is already content on its
+   * way to a screen — the same read model `LastMessageSummary.senderDisplayName`
+   * is. No rule in the domain reads this field.
+   */
+  readonly senderDisplayName?: string | null;
+
+  /**
    * Release #6 (FR-5.2 … FR-5.4). Optional, unlike `retractedAt` et al. below
    * (those are required everywhere a `Message` is built; this is not, so the
    * many call sites that build a `text`-only `Message` — every one that

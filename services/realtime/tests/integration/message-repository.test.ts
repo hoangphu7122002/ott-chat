@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { uuidv7 } from '@ott/kernel';
 import { createMessageRepository } from '@realtime/adapters/outbound/store/message-repository.js';
-import { addMessage, db } from './support.js';
+import { addMessage, addProfile, db, newUserId, softDeleteProfile } from './support.js';
 
 const repository = createMessageRepository(db);
 
@@ -96,5 +96,72 @@ describe('the message read: findById', () => {
     if (!result.ok) return;
     expect(typeof result.value?.retractedAt).toBe('string');
     expect(result.value?.retractedReason).toBeUndefined();
+  });
+});
+
+/**
+ * T13 — the socket frame and the HTTP response must carry the **same**
+ * `MessageDto`, `senderDisplayName` included.
+ *
+ * `chat/contract/api/socket.ts` says every frame carries the same DTO the HTTP
+ * route returns, "never a variant, never a subset". Nothing enforces that: this
+ * service rebuilds `MessageDto` by hand because it may not import chat's
+ * `toMessageDto` (rule 4), so the two drift independently and only a test on
+ * each side notices — which is exactly how release #6 T9 found this repository
+ * mirroring the `deletedAt` half of the retraction rule and not the
+ * `retractedAt` half.
+ *
+ * So the field is asserted here, against real Postgres, the same way chat
+ * asserts it in `services/chat/tests/integration/message-repository.test.ts`.
+ * Without it, a message would show a name when fetched and none when pushed.
+ */
+describe('the message read: senderDisplayName (T13)', () => {
+  it('resolves the sender name, so the pushed frame matches what the HTTP route returns', async () => {
+    const sender = await addProfile({ displayName: 'Nguyễn Hoàng Phú' });
+    const { id } = await addMessage({ senderId: sender.id });
+
+    const result = await repository.findById(id);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value?.senderDisplayName).toBe('Nguyễn Hoàng Phú');
+  });
+
+  it('is null — not a missing message — when identity has no profile row for the sender', async () => {
+    // Possible because there is no foreign key (D-104), which is why the join
+    // is `left`. An `inner` one would drop the message out of the push.
+    const { id } = await addMessage({ senderId: newUserId() });
+
+    const result = await repository.findById(id);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value).not.toBeNull();
+    expect(result.value?.senderDisplayName).toBeNull();
+  });
+
+  it('still resolves for a soft-deleted profile — that is what the soft delete is for', async () => {
+    const sender = await addProfile({ displayName: 'Võ Thị Lan' });
+    const { id } = await addMessage({ senderId: sender.id });
+    await softDeleteProfile(sender.id);
+
+    const result = await repository.findById(id);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value?.senderDisplayName).toBe('Võ Thị Lan');
+  });
+
+  it('keeps the name on a retracted message, the same as chat (FR-5.6, FR-7.2)', async () => {
+    const sender = await addProfile({ displayName: 'Phạm Minh Đức' });
+    const { id } = await addMessage({ senderId: sender.id, body: 'thu hồi', retracted: true });
+
+    const result = await repository.findById(id);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    // The words are withdrawn; who said it is not.
+    expect(result.value?.body).toBe('');
+    expect(result.value?.senderDisplayName).toBe('Phạm Minh Đức');
   });
 });

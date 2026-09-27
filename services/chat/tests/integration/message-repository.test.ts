@@ -2,9 +2,50 @@ import { describe, expect, it } from 'vitest';
 import { uuidv7 } from '@ott/kernel';
 import { toMessageDto } from '@chat/adapters/translate/message-dto.js';
 import { createMessageRepository } from '@chat/adapters/outbound/store/message-repository.js';
-import { createTestGroupConversation, db, sql, testUserId } from './support.js';
+import type { Database } from '@ott/platform/postgres';
+import {
+  createTestGroupConversation,
+  createTestMessage,
+  createTestProfile,
+  db,
+  softDeleteTestProfile,
+  sql,
+  testUserId,
+} from './support.js';
 
 const repository = createMessageRepository(db);
+
+/**
+ * A `Database` that counts the statements an adapter actually issues (T13).
+ *
+ * `conversation-repository.test.ts` counts calls to `db.execute`, which is
+ * right for `listForUser` — that one is raw SQL. This repository never calls
+ * `execute`: it goes through drizzle's query builder, and every builder reads
+ * `this.session` off the database object and asks it to prepare exactly one
+ * statement per execution. So the session is the seam, and proxying it counts
+ * the same thing one layer down.
+ *
+ * It is deliberately a *count*, not an assertion about SQL text: what must not
+ * regress is the number of round trips to Postgres, and a join "fixed" with a
+ * lookup per distinct sender would pass any text-matching check.
+ */
+const countingStatements = (target: Database, onStatement: () => void): Database =>
+  new Proxy(target, {
+    get(database, property, receiver) {
+      if (property !== 'session') return Reflect.get(database, property, receiver) as unknown;
+      const session = Reflect.get(database, property, receiver) as object;
+      return new Proxy(session, {
+        get(inner, name, innerReceiver) {
+          const value = Reflect.get(inner, name, innerReceiver) as unknown;
+          if (name !== 'prepareQuery' || typeof value !== 'function') return value;
+          return (...args: unknown[]) => {
+            onStatement();
+            return (value as (...a: unknown[]) => unknown).apply(inner, args);
+          };
+        },
+      });
+    },
+  }) as Database;
 
 const countRows = async (conversationId: string, clientMsgId: string): Promise<number> => {
   const rows = await sql<{ count: string }[]>`
@@ -526,5 +567,245 @@ describe('the message repository: mediaBelongsToConversation (release #6, R6 T6)
 
     const result = await repository.mediaBelongsToConversation(conversationId, key, 0);
     expect(result).toEqual({ ok: true, value: false });
+  });
+});
+
+/**
+ * T13 — `MessageDto.senderDisplayName`, and the gate the defect that produced
+ * it slipped through.
+ *
+ * ### What went wrong, and why nothing caught it
+ *
+ * Every statement in this repository grew a read of `identity.profiles`. Two
+ * of them are `select`s with a `left join`; the other two are an
+ * `insert … returning` and an `update … returning`, which may not carry a
+ * join at all and use a correlated scalar subquery instead. That subquery is
+ * **new SQL that no test in this repository had ever asked Postgres to run**:
+ * `retract` and `findById` had no integration coverage whatsoever, and the
+ * two that did (`send`, `historyBefore`) asserted ids, bodies and seqs and
+ * never the name — so drizzle could emit anything at all for the new
+ * expression and every gate stayed green. The first thing to actually execute
+ * it was a human sending a message through the running app, which answered
+ * 500.
+ *
+ * That is the shape of `docs/ops/servant-findings.md`'s recurring failure: a
+ * value correct at both ends with nothing exercising the link between them.
+ * Unit tests cannot close it, because the thing under test is what Postgres
+ * does with generated SQL, and a fake has no opinion about that.
+ *
+ * So this block calls **all four** methods against real Postgres and asserts
+ * the resolved name on each, including the two branches that only exist at
+ * runtime: `on conflict do update` (a resend, which returns the *existing*
+ * row) and the `update … where retracted_at is null` miss that falls back to
+ * `findById`. If the emitted SQL is invalid, these fail with the driver's own
+ * error rather than passing on a shape nobody ran.
+ */
+describe('the message repository: the sender name travels with the message (T13)', () => {
+  it('send resolves the sender name, and historyBefore returns the same one', async () => {
+    const { id: conversationId } = await createTestGroupConversation();
+    const sender = await createTestProfile({ displayName: 'Nguyễn Hoàng Phú' });
+
+    const sent = await repository.send(
+      conversationId,
+      sender.id,
+      { value: 'text' },
+      'xin chào',
+      uuidv7(),
+      new Date(),
+    );
+    const history = await repository.historyBefore(conversationId, null, 0, 10);
+
+    expect(sent.ok).toBe(true);
+    expect(history.ok).toBe(true);
+    if (!sent.ok || !history.ok) return;
+    // The insert's `returning` subquery — the statement the 500 came from.
+    expect(sent.value.senderDisplayName).toBe('Nguyễn Hoàng Phú');
+    // The select's `left join`. The two must agree, or one message reads two
+    // ways depending on which route fetched it.
+    expect(history.value.find((m) => m.id === sent.value.id)?.senderDisplayName).toBe('Nguyễn Hoàng Phú');
+  });
+
+  it('a resend returns the existing row WITH its name — the on-conflict branch, which a first insert never reaches', async () => {
+    const { id: conversationId } = await createTestGroupConversation();
+    const sender = await createTestProfile({ displayName: 'Trần Thị Bình' });
+    const clientMsgId = uuidv7();
+
+    const first = await repository.send(
+      conversationId,
+      sender.id,
+      { value: 'text' },
+      'một',
+      clientMsgId,
+      new Date(),
+    );
+    const again = await repository.send(
+      conversationId,
+      sender.id,
+      { value: 'text' },
+      'một',
+      clientMsgId,
+      new Date(),
+    );
+
+    expect(first.ok && again.ok).toBe(true);
+    if (!first.ok || !again.ok) return;
+    expect(again.value.seq).toBe(first.value.seq);
+    expect(again.value.senderDisplayName).toBe('Trần Thị Bình');
+  });
+
+  it('findById resolves the name — this method had no integration coverage at all before T13', async () => {
+    const { id: conversationId } = await createTestGroupConversation();
+    const sender = await createTestProfile({ displayName: 'Lê Văn Cường' });
+    const { id: messageId } = await createTestMessage(conversationId, { senderId: sender.id });
+
+    const found = await repository.findById(messageId);
+
+    expect(found.ok).toBe(true);
+    if (!found.ok) return;
+    expect(found.value.senderDisplayName).toBe('Lê Văn Cường');
+  });
+
+  it('retract keeps the name and drops the body (FR-5.6, FR-7.2) — asserted through toMessageDto, the boundary a client actually sees', async () => {
+    const { id: conversationId } = await createTestGroupConversation();
+    const sender = await createTestProfile({ displayName: 'Phạm Minh Đức' });
+    const { id: messageId } = await createTestMessage(conversationId, {
+      senderId: sender.id,
+      body: 'tin nhắn sẽ bị thu hồi',
+    });
+
+    const retracted = await repository.retract(messageId, sender.id, null, new Date());
+
+    expect(retracted.ok).toBe(true);
+    if (!retracted.ok) return;
+    const dto = toMessageDto(retracted.value);
+    // The words are gone…
+    expect(dto.body).toBe('');
+    expect(dto.retractedAt).toBeDefined();
+    // …and the name is not. It is the same fact `senderId` already carries,
+    // and `listForUser` has named the sender of a retracted last message since
+    // T10 — dropping it here would make the list and the thread disagree.
+    expect(dto.senderDisplayName).toBe('Phạm Minh Đức');
+    expect(dto.senderId).toBe(sender.id);
+  });
+
+  it('retracting twice still returns the name — the update matches no row and falls back to findById', async () => {
+    const { id: conversationId } = await createTestGroupConversation();
+    const sender = await createTestProfile({ displayName: 'Đỗ Thu Hà' });
+    const { id: messageId } = await createTestMessage(conversationId, { senderId: sender.id });
+
+    await repository.retract(messageId, sender.id, null, new Date());
+    const second = await repository.retract(messageId, sender.id, null, new Date());
+
+    expect(second.ok).toBe(true);
+    if (!second.ok) return;
+    expect(second.value.senderDisplayName).toBe('Đỗ Thu Hà');
+  });
+
+  it('a sender identity has no profile row for reads back as null, never as a missing message', async () => {
+    // Possible because there is no foreign key to `identity.profiles` (D-104).
+    // The join has to be `left`, or this message would vanish from history.
+    const { id: conversationId } = await createTestGroupConversation();
+    const stranger = testUserId();
+
+    const sent = await repository.send(
+      conversationId,
+      stranger,
+      { value: 'text' },
+      'ai đó',
+      uuidv7(),
+      new Date(),
+    );
+    const history = await repository.historyBefore(conversationId, null, 0, 10);
+
+    expect(sent.ok && history.ok).toBe(true);
+    if (!sent.ok || !history.ok) return;
+    expect(sent.value.senderDisplayName).toBeNull();
+    expect(history.value.map((m) => m.id)).toContain(sent.value.id);
+    expect(history.value.find((m) => m.id === sent.value.id)?.senderDisplayName).toBeNull();
+  });
+
+  it('a soft-deleted profile still resolves, with its real name — that is what the soft delete is for', async () => {
+    // AGENTS rule 6 / NFR-10: nothing is ever hard-deleted so that a reference
+    // stays resolvable. `external-tables.ts` does not even declare
+    // `deleted_at`, so no query here can accidentally start filtering on it.
+    const { id: conversationId } = await createTestGroupConversation();
+    const sender = await createTestProfile({ displayName: 'Võ Thị Lan' });
+    const { id: messageId } = await createTestMessage(conversationId, { senderId: sender.id });
+
+    await softDeleteTestProfile(sender.id);
+
+    const history = await repository.historyBefore(conversationId, null, 0, 10);
+    const found = await repository.findById(messageId);
+
+    expect(history.ok && found.ok).toBe(true);
+    if (!history.ok || !found.ok) return;
+    expect(found.value.senderDisplayName).toBe('Võ Thị Lan');
+    expect(history.value.find((m) => m.id === messageId)?.senderDisplayName).toBe('Võ Thị Lan');
+  });
+
+  it('historyBefore reads a page of many senders in ONE statement — the name must never become an N+1', async () => {
+    // The counting seam is drizzle's session rather than `db.execute`, because
+    // this repository goes through the query builder (`select`/`insert`/
+    // `update`) and never `execute` — the proxy `conversation-repository.test.ts`
+    // uses for `listForUser`'s raw statement would count zero here and pass
+    // however many queries ran.
+    const { id: conversationId } = await createTestGroupConversation();
+    for (let i = 0; i < 4; i += 1) {
+      const sender = await createTestProfile({ displayName: `Người ${i}` });
+      await createTestMessage(conversationId, { senderId: sender.id });
+    }
+
+    let statements = 0;
+    const result = await createMessageRepository(
+      countingStatements(db, () => {
+        statements += 1;
+      }),
+    ).historyBefore(conversationId, null, 0, 10);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.length).toBe(4);
+    expect(result.value.map((m) => m.senderDisplayName).sort()).toEqual([
+      'Người 0',
+      'Người 1',
+      'Người 2',
+      'Người 3',
+    ]);
+    expect(statements).toBe(1);
+  });
+
+  it('send is ONE statement, and the counter is not vacuous — a second retraction is two', async () => {
+    // The negative control. A counter that silently never fired would report
+    // one everywhere, including here, so this pins a case whose answer is
+    // known to be two: `retract` misses its `where retracted_at is null`
+    // guard the second time and falls back to `findById`. If both numbers
+    // below were produced by the same broken proxy they could not differ.
+    const { id: conversationId } = await createTestGroupConversation();
+    const sender = await createTestProfile({ displayName: 'Bùi Anh Khoa' });
+
+    let sends = 0;
+    const sent = await createMessageRepository(
+      countingStatements(db, () => {
+        sends += 1;
+      }),
+    ).send(conversationId, sender.id, { value: 'text' }, 'hai', uuidv7(), new Date());
+
+    expect(sent.ok).toBe(true);
+    if (!sent.ok) return;
+    expect(sent.value.senderDisplayName).toBe('Bùi Anh Khoa');
+    // The insert and the name it returns: one round trip. `send` is the hot
+    // write path (FR-4.4), and a name bought with a second one would put back
+    // exactly the cost release #5 took off it.
+    expect(sends).toBe(1);
+
+    await repository.retract(sent.value.id, sender.id, null, new Date());
+    let secondRetraction = 0;
+    await createMessageRepository(
+      countingStatements(db, () => {
+        secondRetraction += 1;
+      }),
+    ).retract(sent.value.id, sender.id, null, new Date());
+
+    expect(secondRetraction).toBe(2);
   });
 });

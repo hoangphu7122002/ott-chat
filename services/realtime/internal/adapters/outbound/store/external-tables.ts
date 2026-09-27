@@ -84,3 +84,30 @@ export const chatReactions = chat.table('reactions', {
   userId: uuid('user_id').notNull(),
   reaction: text().notNull(),
 });
+
+/**
+ * `identity.profiles` — identity owns this table; this service reads
+ * `display_name` only, for `MessageDto.senderDisplayName` (T13).
+ *
+ * The socket frame carries the **same DTO the HTTP route returns**
+ * (`chat/contract/api/socket.ts` — "never a variant, never a subset"), and
+ * `chat` fills that field by joining this table in the statement that reads
+ * the message. This service rebuilds `MessageDto` by hand rather than
+ * importing chat's `toMessageDto` (rule 4), so the same join has to exist
+ * here or a message would show a name when fetched and none when pushed —
+ * exactly the "correct at both ends, dropped by the link between them"
+ * defect D-68 and `docs/ops/servant-findings.md` F-16 name.
+ *
+ * **`deleted_at` is deliberately not declared, and therefore never filtered
+ * on**, the same as `chat`'s own copy of this declaration: nothing is ever
+ * hard-deleted (AGENTS rule 6, NFR-10) so that a reference stays resolvable,
+ * and a sender whose profile was deleted still sent what they sent.
+ * `services/identity/internal/adapters/outbound/store/schema.ts` is the
+ * source of truth for the rest of this table's shape.
+ */
+const identity = pgSchema('identity');
+
+export const identityProfiles = identity.table('profiles', {
+  id: uuid().notNull(),
+  displayName: text('display_name').notNull(),
+});

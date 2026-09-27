@@ -51,6 +51,32 @@ export interface MessageDto {
   readonly id: string;
   readonly conversationId: string;
   readonly senderId: string;
+  /**
+   * What identity calls `senderId` (T13) — so a group thread can label a run
+   * the moment its first page arrives, rather than after a second request for
+   * the member list.
+   *
+   * Resolved by the **same cross-schema read** T10 built for
+   * `ConversationDto.lastMessageSenderDisplayName` and `MemberDto.displayName`
+   * (`chat/internal/adapters/outbound/store/external-tables.ts`, AGENTS rule 6,
+   * D-06), in the statement that reads the message — never a second query and
+   * never a call to identity over HTTP.
+   *
+   * `null` means exactly one thing: **`identity.profiles` holds no row for
+   * that id**, which is possible because there are no foreign keys anywhere
+   * (D-104). It never means "deleted" and never means "former member" — a
+   * soft-deleted profile resolves normally and carries its real name, which is
+   * the whole point of the soft delete (AGENTS rule 6, NFR-10): a person who
+   * left, or whose account is gone, still sent the messages they sent. A client
+   * may draw whatever it likes for `null`; it may not read anything else into it.
+   *
+   * Kept on a **retracted** message, unlike `body` and `media` below. Those are
+   * content the sender withdrew; this is the same fact `senderId` on the line
+   * above already carries, only legible — and `listForUser` has named the sender
+   * of a retracted last message since T10, so dropping it here would make the
+   * conversation list and the thread disagree about one message.
+   */
+  readonly senderDisplayName: string | null;
   readonly kind: MessageKindDto;
   /** Empty for a media message; the caption, if a caption is ever added. */
   readonly body: string;

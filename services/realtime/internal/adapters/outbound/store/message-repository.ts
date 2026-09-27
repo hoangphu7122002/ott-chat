@@ -3,7 +3,7 @@ import { err, ok, type AppError, type Result } from '@ott/kernel';
 import { toAppError, type Database } from '@ott/platform/postgres';
 import type { MediaDto, MessageDto } from '@chat/contract/api/message.js';
 import type { MessageRepository } from '@realtime/application/ports.js';
-import { chatMessages } from './external-tables.js';
+import { chatMessages, identityProfiles } from './external-tables.js';
 
 /**
  * `media_meta` is `jsonb`, read back through `external-tables.ts`'s untyped
@@ -75,11 +75,18 @@ export const createMessageRepository = (db: Database): MessageRepository => ({
       const rows = await db
         .select()
         .from(chatMessages)
+        // T13 — the sender's name, in the same statement, so the frame this
+        // pushes carries the same `senderDisplayName` the HTTP route returns.
+        // `left join`, never `inner`: with no foreign key (D-104) an id with
+        // no profile row is possible, and it must read back as a message with
+        // no name rather than as no message at all.
+        .leftJoin(identityProfiles, eq(identityProfiles.id, chatMessages.senderId))
         .where(and(eq(chatMessages.id, messageId), isNull(chatMessages.deletedAt)))
         .limit(1);
 
-      const row = rows[0];
-      if (row === undefined) return ok(null);
+      const joined = rows[0];
+      if (joined === undefined) return ok(null);
+      const row = joined.messages;
 
       const retracted = row.retractedAt !== null;
       const media = retracted ? undefined : toMedia(row);
@@ -88,6 +95,10 @@ export const createMessageRepository = (db: Database): MessageRepository => ({
         id: row.id,
         conversationId: row.conversationId,
         senderId: row.senderId,
+        // `null` only when `identity.profiles` holds no row for the id — never
+        // "deleted", and never dropped for a retracted message (chat's
+        // `contract/api/message.ts` says why).
+        senderDisplayName: joined.profiles?.displayName ?? null,
         // Cast, not re-validated: chat's own `send-message.ts` is the only
         // writer, and it only ever writes one of the four kinds its own
         // `domain/message-kind.ts` parses — same trust boundary

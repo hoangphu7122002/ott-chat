@@ -27,6 +27,11 @@ const storedMessage = {
   id: 'm1',
   conversationId: 'c1',
   senderId: 'sender',
+  // T13 — the frame carries the same `senderDisplayName` the HTTP route does.
+  // `expect(posted[0]?.frame).toEqual({ type: 'message', message: storedMessage })`
+  // below is what holds the two shapes together: a repository that stopped
+  // resolving the name would push a frame that no longer equals this.
+  senderDisplayName: 'Nguyễn Hoàng Phú',
   kind: 'text' as const,
   body: 'hi there, this is the full body the preview truncated',
   clientMsgId: 'client-1',

@@ -58,10 +58,32 @@ const mediaBodySchema = z
     ...(value.posterKey === undefined ? {} : { posterKey: value.posterKey }),
   }));
 
+/**
+ * `clientMsgId` is `.uuid()`, not `.min(1)` — and that is a shape rule, not a
+ * business one, which is why it belongs here (T13).
+ *
+ * `chat.messages.client_msg_id` is `uuid not null` and always has been. The
+ * schema accepted any non-empty string, so `"client-1"` passed the boundary,
+ * reached Postgres, and came back `22P02 invalid input syntax for type uuid` —
+ * which `toAppError` maps to **INTERNAL**. So a caller who sent the wrong kind
+ * of string was told the server was broken, and was handed the whole failing
+ * INSERT to read while being told it (the defect `f591b59` names: "a 500 never
+ * carries the driver's message; malformed input is a 400").
+ *
+ * Nothing that works today changes: `Composer.tsx` sends `crypto.randomUUID()`,
+ * and every `scripts/smoke-*.sh` sends a real uuid. What changes is that a
+ * caller who does not gets 400 and a sentence about the shape, instead of 500
+ * and a page of SQL.
+ *
+ * Found while adding `senderDisplayName` (T13): the new `returning` expression
+ * made the echoed statement longer, which made a pre-existing failure look like
+ * a new one. It reproduces identically with the `returning` clause this release
+ * replaced — see the report on T13 for the two-line proof.
+ */
 const sendMessageBodySchema = z.object({
   kind: messageKindSchema,
   body: z.string(),
-  clientMsgId: z.string().min(1),
+  clientMsgId: z.string().uuid(),
   media: mediaBodySchema.optional(),
 });
 

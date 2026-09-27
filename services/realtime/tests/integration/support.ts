@@ -77,3 +77,35 @@ export const addReaction = async (messageId: string, userId: string, code = 'hea
     values (${messageId}, ${userId}, ${code})
   `;
 };
+
+/**
+ * A real `identity.profiles` row, for the one thing the socket push reads
+ * across the schema boundary: a display name (T13, AGENTS rule 6).
+ *
+ * It goes through `auth.users` and the `handle_new_user` trigger rather than
+ * inserting the profile directly, because there is no direct insert by design
+ * — an account can never exist without a profile. Same helper, same reasoning,
+ * as `chat`'s own `tests/integration/support.ts`; a copy rather than an import,
+ * for the reason `addConversationMember` above gives.
+ */
+export const addProfile = async (
+  overrides: { readonly displayName?: string } = {},
+): Promise<{ readonly id: string; readonly displayName: string }> => {
+  const id = uuidv7();
+  const displayName = overrides.displayName ?? `Người dùng ${id.slice(0, 8)}`;
+  // postgres.js will not encode a bare object into jsonb — it has to be a string.
+  await sql`insert into auth.users (id, email, raw_user_meta_data)
+            values (${id}, ${`realtime-test-${id}@example.test`}, ${JSON.stringify({ display_name: displayName })})`;
+
+  const rows = await sql<{ display_name: string }[]>`
+    select display_name from identity.profiles where id = ${id}`;
+  const written = rows[0]?.display_name;
+  if (written === undefined) throw new Error(`profile for ${id} was not created by the trigger`);
+
+  return { id, displayName: written };
+};
+
+/** Soft-deletes a profile, filtered by its own id (D-90) — it must still resolve. */
+export const softDeleteProfile = async (id: string): Promise<void> => {
+  await sql`update identity.profiles set deleted_at = now() where id = ${id}`;
+};

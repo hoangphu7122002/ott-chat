@@ -14,6 +14,7 @@ const message: MessageDto = {
   id: 'msg-1',
   conversationId: 'conv-1',
   senderId: 'user-1',
+  senderDisplayName: 'Nguyễn Hoàng Phú',
   kind: 'text',
   body: 'hi',
   clientMsgId: 'client-1',

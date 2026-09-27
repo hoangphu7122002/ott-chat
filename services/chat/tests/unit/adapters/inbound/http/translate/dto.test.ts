@@ -294,7 +294,16 @@ describe('toMessageDto', () => {
       clientMsgId: 'client-7',
       seq: 7,
       createdAt: '2026-01-01T00:00:00.000Z',
+      // Required on the wire, optional on the domain `Message` (T13): a loader
+      // that resolved no name and a sender identity has no profile row for are
+      // the same answer to a client.
+      senderDisplayName: null,
     });
+  });
+
+  it('carries the sender name a loader resolved (T13)', () => {
+    const named: Message = { ...messageAt(7), senderDisplayName: 'Nguyễn Hoàng Phú' };
+    expect(toMessageDto(named).senderDisplayName).toBe('Nguyễn Hoàng Phú');
   });
 
   it('a message without an attachment omits media entirely', () => {
@@ -362,6 +371,26 @@ describe('toMessageDto', () => {
     expect(dto.body).toBe('');
     expect('media' in dto).toBe(false);
     expect(dto.retractedAt).toBe('2026-01-02T00:00:00.000Z');
+  });
+
+  it('a retracted message KEEPS its sender name (T13)', () => {
+    // Deliberate, and the opposite of `body`/`media` above. Those are what the
+    // sender withdrew; a name is the same fact `senderId` already carries, and
+    // `ConversationDto.lastMessageSenderDisplayName` has named the sender of a
+    // retracted last message since T10 — dropping it here would make the list
+    // and the thread disagree about one message.
+    const message: Message = {
+      ...messageAt(11),
+      senderDisplayName: 'Trần Thị Bình',
+      retractedAt: new Date('2026-01-02T00:00:00.000Z'),
+      retractedBy: 'user-1',
+      retractedReason: null,
+    };
+
+    const dto = toMessageDto(message);
+    expect(dto.body).toBe('');
+    expect(dto.senderDisplayName).toBe('Trần Thị Bình');
+    expect(dto.senderId).toBe('user-1');
   });
 
   it('has no `reactions` key at all when there are none (T1b — never `[]`)', () => {

@@ -15,6 +15,7 @@ const storedMessage = (id: string) => ({
   id,
   conversationId: 'c1',
   senderId: 'sender',
+  senderDisplayName: 'Nguyễn Hoàng Phú',
   kind: 'text' as const,
   body: 'hi',
   clientMsgId: `client-${id}`,

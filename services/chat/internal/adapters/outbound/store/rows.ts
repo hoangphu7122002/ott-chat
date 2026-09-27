@@ -88,11 +88,21 @@ const toAttachment = (row: MessageRow): Attachment | null => {
   return { key: row.mediaKey, ...meta };
 };
 
-/** `seq` is `bigint` in Postgres, read back as `number` — safe below 2^53, which a message counter never approaches. */
-export const toMessage = (row: MessageRow): Message => ({
+/**
+ * `seq` is `bigint` in Postgres, read back as `number` — safe below 2^53, which a message counter never approaches.
+ *
+ * `senderDisplayName` is a **required second argument**, not an optional one
+ * defaulted to `null` (T13): it comes from `identity.profiles`, which is a
+ * different schema and therefore a different `select` list, and a default here
+ * would let a query that simply forgot to ask for the name produce a message
+ * indistinguishable from one whose sender has no profile row. Every caller has
+ * to say which it is.
+ */
+export const toMessage = (row: MessageRow, senderDisplayName: string | null): Message => ({
   id: row.id,
   conversationId: row.conversationId,
   senderId: row.senderId,
+  senderDisplayName,
   kind: { value: row.kind as MessageKind['value'] },
   body: row.body ?? '',
   clientMsgId: row.clientMsgId,

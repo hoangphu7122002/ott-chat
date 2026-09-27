@@ -55,6 +55,16 @@ export const toMessageDto = (message: Message, reactions?: readonly ReactionSumm
     id: message.id,
     conversationId: message.conversationId,
     senderId: message.senderId,
+    // T13. Deliberately **outside** the retraction block below: `body` and
+    // `media` are dropped there because they are what the sender withdrew,
+    // and a name is not content — it is the same fact `senderId` on the line
+    // above already carries, only legible. Dropping it would also split the
+    // thread from the conversation list, which has named the sender of a
+    // retracted last message since T10 (`listForUser` nulls `body`, never the
+    // name). `?? null` because the field is optional on the domain `Message`
+    // and required on the wire: a loader that could not resolve a name and one
+    // whose sender has no profile row are the same answer to a client.
+    senderDisplayName: message.senderDisplayName ?? null,
     // The domain wraps the value (`MessageKind` is `{ value }`, so it cannot be
     // confused with any other string); the wire carries the value itself, spelled
     // literally in `contract/` because contract must not import domain.
