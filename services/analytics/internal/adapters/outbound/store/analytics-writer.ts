@@ -6,7 +6,7 @@ import { dayOf } from '@analytics/domain/day.js';
 import { contentCountColumnFor, type ContentCountColumn } from '@analytics/domain/message-kind.js';
 import type { AnalyticsWriter } from '@analytics/application/ports.js';
 import { HANDLER } from '@analytics/application/ports.js';
-import { dailyReactions, dailyUserActivity, processedEvents } from './schema.js';
+import { dailyConversationActivity, dailyReactions, dailyUserActivity, processedEvents } from './schema.js';
 
 /**
  * The claim and every increment an event implies run inside **one**
@@ -103,6 +103,19 @@ export const createAnalyticsWriter = (db: Database): AnalyticsWriter => ({
 
         if (event.type === 'MessageSent') {
           await bumpUserActivity(event.senderId, contentCountColumnFor(event.kind));
+          // FR-6.4, same transaction as the bump above — the claim already
+          // taken this call covers this write too, so a replay leaves this
+          // table unchanged exactly the way ports.ts requires (FR-6.7).
+          await tx
+            .insert(dailyConversationActivity)
+            .values({ day, conversationId: event.conversationId, messagesSent: 1 })
+            .onConflictDoUpdate({
+              target: [dailyConversationActivity.day, dailyConversationActivity.conversationId],
+              set: {
+                messagesSent: sql`${dailyConversationActivity.messagesSent} + 1`,
+                updatedAt: sql`now()`,
+              },
+            });
         } else {
           await bumpUserActivity(event.reactorId, undefined);
           await tx

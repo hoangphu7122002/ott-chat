@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest';
 import type { MessageSentEvent } from '@chat/contract/events/message-sent.js';
 import type { ReactionAddedEvent } from '@chat/contract/events/reaction-added.js';
 import { createAnalyticsWriter } from '@analytics/adapters/outbound/store/analytics-writer.js';
-import { countReactionRow, countUserActivityRow, db, randomId, sql } from './support.js';
+import {
+  countConversationActivityRow,
+  countReactionRow,
+  countUserActivityRow,
+  db,
+  randomId,
+  sql,
+} from './support.js';
 
 const writer = createAnalyticsWriter(db);
 const day = '2026-09-25';
@@ -41,6 +48,35 @@ describe('the analytics writer, end to end', () => {
     const ledger = await sql`
       select handler from public.processed_events where event_id = ${event.eventId}`;
     expect(ledger.map((row) => row.handler)).toEqual(['analytics']);
+  });
+
+  it('FR-6.4/FR-6.7 — a MessageSent replay does not change the conversation total either', async () => {
+    // Same claim as the daily_user_activity row above (one `processed_events`
+    // insert covers both tables) — this proves the conversation dimension
+    // did not slip outside that transaction and become replay-unsafe on its
+    // own, the exact "partial correctness nobody notices" ports.ts warns
+    // against.
+    const conversationId = randomId();
+    const event: MessageSentEvent = {
+      eventId: randomId(),
+      occurredAt: `${day}T11:00:00.000Z`,
+      type: 'MessageSent',
+      messageId: randomId(),
+      conversationId,
+      senderId: randomId(),
+      kind: 'text',
+      preview: 'hi group',
+    };
+
+    const first = await writer.apply(event);
+    const totalAfterFirst = await countConversationActivityRow(day, conversationId);
+    const replay = await writer.apply(event);
+    const totalAfterReplay = await countConversationActivityRow(day, conversationId);
+
+    expect(first).toEqual({ ok: true, value: 'applied' });
+    expect(replay).toEqual({ ok: true, value: 'duplicate' });
+    expect(totalAfterFirst).toMatchObject({ messages_sent: 1 });
+    expect(totalAfterReplay).toEqual(totalAfterFirst);
   });
 
   it('FR-6.5/FR-6.7 — a ReactionAdded replay leaves BOTH tables it touches unchanged', async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { daysInRange, fillGaps } from '@analytics/domain/daily-series.js';
+import { daysInRange, defaultRange, fillGaps } from '@analytics/domain/daily-series.js';
 
 describe('daysInRange', () => {
   it('lists every UTC day from `from` to `to`, inclusive', () => {
@@ -57,5 +57,18 @@ describe('fillGaps', () => {
     const result = fillGaps(range, [{ day: '2026-10-01', count: 9 }]);
     expect(result).toHaveLength(3);
     expect(result.every((point) => point.count === 0)).toBe(true);
+  });
+});
+
+describe('defaultRange', () => {
+  it('spans the last 30 UTC days, inclusive of today (FR-6.1: "a chart over the last 30 days")', () => {
+    const range = defaultRange(new Date('2026-09-27T15:30:00.000Z'));
+    expect(range).toEqual({ from: '2026-08-29', to: '2026-09-27' });
+    expect(daysInRange(range)).toHaveLength(30);
+  });
+
+  it('accepts a different window length', () => {
+    const range = defaultRange(new Date('2026-09-27T00:00:00.000Z'), 7);
+    expect(range).toEqual({ from: '2026-09-21', to: '2026-09-27' });
   });
 });

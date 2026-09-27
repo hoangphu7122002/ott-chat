@@ -1,8 +1,15 @@
-import { ok, type AppError, type Result } from '@ott/kernel';
+import { err, ok, type AppError, type Result } from '@ott/kernel';
 import type { ChatEvent } from '@chat/contract/events/chat-event.js';
 import { dayOf } from '@analytics/domain/day.js';
 import { contentCountColumnFor, type ContentCountColumn } from '@analytics/domain/message-kind.js';
-import type { AnalyticsWriter, StatisticsReader } from '@analytics/application/ports.js';
+import type { DailyCount, StatisticsRange } from '@analytics/domain/daily-series.js';
+import type {
+  AnalyticsWriter,
+  ContentKindCount,
+  ReactionCount,
+  StatisticsReader,
+  TopGroup,
+} from '@analytics/application/ports.js';
 
 interface UserActivityRow extends Record<ContentCountColumn, number> {
   messagesSent: number;
@@ -59,28 +66,75 @@ export class FakeAnalyticsWriter implements AnalyticsWriter {
 }
 
 /**
- * A `StatisticsReader` (release #8) with every method but `registrationsPerDay`
- * (ticket #60's own) wired to throw — a test that reaches one of the other
- * five is exercising #58/#59's not-yet-written work, not this ticket's, and
- * should fail loudly rather than silently return an empty result.
+ * Hand-written in-memory fake for the whole `StatisticsReader` (ports.ts).
+ * Each figure's canned rows are set on the instance before a test calls the
+ * use case above it — no query logic lives here, that is the repositories'
+ * job, proven separately against a real database. Setting `error` makes every
+ * method fail, which is how a test proves a reader error propagates as a
+ * `Result` failure rather than being swallowed.
+ *
+ * **Every method is implemented, including the ones a given ticket does not
+ * exercise.** T1 and T2 each shipped a fake covering only their own figures —
+ * T1's threw from `topGroups`, T2's returned an empty series from the other
+ * five — and the two collided on merge. A fake for a six-method port that
+ * models three of them is a fake that has to be rewritten by whoever lands
+ * second, so this one models all six and nobody owns it.
  */
-export const fakeStatisticsReader = (
-  registrationsPerDay: StatisticsReader['registrationsPerDay'],
-): StatisticsReader => ({
-  messagesPerDay: () => {
-    throw new Error('not called — out of scope for ticket #60');
-  },
-  dailyActiveUsers: () => {
-    throw new Error('not called — out of scope for ticket #60');
-  },
-  byKind: () => {
-    throw new Error('not called — out of scope for ticket #60');
-  },
-  reactionCounts: () => {
-    throw new Error('not called — out of scope for ticket #60');
-  },
-  topGroups: () => {
-    throw new Error('not called — out of scope for ticket #60');
-  },
-  registrationsPerDay,
-});
+export class FakeStatisticsReader implements StatisticsReader {
+  messagesPerDayRows: readonly DailyCount[] = [];
+  dailyActiveUsersRows: readonly DailyCount[] = [];
+  byKindRows: readonly ContentKindCount[] = [];
+  reactionCountsRows: readonly ReactionCount[] = [];
+  registrationsPerDayRows: readonly DailyCount[] = [];
+  groups: readonly TopGroup[] = [];
+  error: AppError | undefined;
+
+  /**
+   * Every call this fake received, in order. A test asserting that the range
+   * reached the reader unchanged reads it here rather than wrapping the method
+   * — three tickets each invented a different fake for this port, and two of
+   * them did it because they needed to see an argument.
+   */
+  readonly calls: { method: string; range: StatisticsRange; limit?: number }[] = [];
+
+  /** Kept as a named convenience because `topGroups` is the only method with a second argument. */
+  get lastTopGroupsCall(): { range: StatisticsRange; limit: number } | undefined {
+    const call = [...this.calls].reverse().find((c) => c.method === 'topGroups');
+    return call === undefined ? undefined : { range: call.range, limit: call.limit as number };
+  }
+
+  /** The range the named method was last given, or `undefined` if it was never called. */
+  lastRange(method: string): StatisticsRange | undefined {
+    return [...this.calls].reverse().find((c) => c.method === method)?.range;
+  }
+
+  async messagesPerDay(range: StatisticsRange): Promise<Result<readonly DailyCount[], AppError>> {
+    this.calls.push({ method: 'messagesPerDay', range });
+    return this.error === undefined ? ok(this.messagesPerDayRows) : err(this.error);
+  }
+
+  async dailyActiveUsers(range: StatisticsRange): Promise<Result<readonly DailyCount[], AppError>> {
+    this.calls.push({ method: 'dailyActiveUsers', range });
+    return this.error === undefined ? ok(this.dailyActiveUsersRows) : err(this.error);
+  }
+
+  async byKind(range: StatisticsRange): Promise<Result<readonly ContentKindCount[], AppError>> {
+    this.calls.push({ method: 'byKind', range });
+    return this.error === undefined ? ok(this.byKindRows) : err(this.error);
+  }
+
+  async reactionCounts(range: StatisticsRange): Promise<Result<readonly ReactionCount[], AppError>> {
+    this.calls.push({ method: 'reactionCounts', range });
+    return this.error === undefined ? ok(this.reactionCountsRows) : err(this.error);
+  }
+
+  async registrationsPerDay(range: StatisticsRange): Promise<Result<readonly DailyCount[], AppError>> {
+    this.calls.push({ method: 'registrationsPerDay', range });
+    return this.error === undefined ? ok(this.registrationsPerDayRows) : err(this.error);
+  }
+
+  async topGroups(range: StatisticsRange, limit: number): Promise<Result<readonly TopGroup[], AppError>> {
+    this.calls.push({ method: 'topGroups', range, limit });
+    return this.error === undefined ? ok(this.groups) : err(this.error);
+  }
+}

@@ -74,3 +74,16 @@ export function fillGaps(range: StatisticsRange, points: readonly DailyCount[]):
   const countByDay = new Map(points.map((point) => [point.day, point.count]));
   return daysInRange(range).map((day) => ({ day, count: countByDay.get(day) ?? 0 }));
 }
+
+/**
+ * The last `days` UTC calendar days ending on `now`'s UTC day, inclusive —
+ * FR-6.1's acceptance criterion, "a chart over the last 30 days". `now`
+ * always comes from a `Clock` port, never `Date.now()` directly, so a test
+ * can fix "today" instead of racing the real clock.
+ */
+export function defaultRange(now: Date, days = 30): StatisticsRange {
+  const to = now.toISOString().slice(0, 10);
+  const from = new Date(`${to}T00:00:00.000Z`);
+  from.setUTCDate(from.getUTCDate() - (days - 1));
+  return { from: from.toISOString().slice(0, 10), to };
+}

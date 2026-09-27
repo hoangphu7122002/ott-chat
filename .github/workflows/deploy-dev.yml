@@ -152,6 +152,9 @@ jobs:
             entrypoint: sqs
             changed: ${{ needs.changes.outputs.notification }}
           - service: analytics
+            entrypoint: http
+            changed: ${{ needs.changes.outputs.analytics }}
+          - service: analytics
             entrypoint: sqs
             changed: ${{ needs.changes.outputs.analytics }}
           - service: moderation

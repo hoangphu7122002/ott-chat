@@ -3,7 +3,7 @@ import { ok } from '@ott/kernel';
 import type { HttpRequest } from '@ott/platform/http';
 import { getRegistrationsPerDay } from '@analytics/adapters/inbound/http/handlers/registrations.js';
 import type { AnalyticsDeps } from '@analytics/adapters/inbound/http/types.js';
-import { fakeStatisticsReader } from '@analytics/tests/unit/fakes.js';
+import { FakeStatisticsReader } from '@analytics/tests/unit/fakes.js';
 
 const CALLER = { userId: 'u1', email: 'u1@example.test' };
 
@@ -35,7 +35,7 @@ describe('GET /registrations-per-day', () => {
   });
 
   it('answers 401 when the caller has no bearer token', async () => {
-    const statistics = fakeStatisticsReader(async () => ok([]));
+    const statistics = new FakeStatisticsReader();
 
     const response = await getRegistrationsPerDay(
       baseDeps(statistics),
@@ -46,7 +46,7 @@ describe('GET /registrations-per-day', () => {
   });
 
   it('answers 400 for a malformed range', async () => {
-    const statistics = fakeStatisticsReader(async () => ok([]));
+    const statistics = new FakeStatisticsReader();
 
     const response = await getRegistrationsPerDay(
       baseDeps(statistics),
@@ -57,7 +57,7 @@ describe('GET /registrations-per-day', () => {
   });
 
   it('answers 400 when the range is missing entirely', async () => {
-    const statistics = fakeStatisticsReader(async () => ok([]));
+    const statistics = new FakeStatisticsReader();
 
     const response = await getRegistrationsPerDay(baseDeps(statistics), request({}));
 
@@ -65,10 +65,8 @@ describe('GET /registrations-per-day', () => {
   });
 
   it('returns the gap-filled series for a valid, authorised request', async () => {
-    const statistics = fakeStatisticsReader(async (range) => {
-      expect(range).toEqual({ from: '2030-01-01', to: '2030-01-03' });
-      return ok([{ day: '2030-01-02', count: 5 }]);
-    });
+    const statistics = new FakeStatisticsReader();
+    statistics.registrationsPerDayRows = [{ day: '2030-01-02', count: 5 }];
 
     const response = await getRegistrationsPerDay(
       baseDeps(statistics),
@@ -82,6 +80,13 @@ describe('GET /registrations-per-day', () => {
         { day: '2030-01-02', count: 5 },
         { day: '2030-01-03', count: 0 },
       ],
+    });
+    // The query parameters reach the reader unchanged. Without this the test
+    // would still pass if the handler ignored the range and the gap-filler
+    // happened to produce the right three days anyway.
+    expect(statistics.lastRange('registrationsPerDay')).toEqual({
+      from: '2030-01-01',
+      to: '2030-01-03',
     });
   });
 });
