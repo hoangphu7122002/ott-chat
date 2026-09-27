@@ -1,6 +1,15 @@
 import { expect, test } from '@playwright/test';
-import type { Browser, Page } from '@playwright/test';
-import { AN, PASSWORD, apiFor, groupWith, history, runId, tokenOf } from './support/fixtures';
+import {
+  AN,
+  apiFor,
+  groupWith,
+  history,
+  messageIn,
+  runId,
+  signedInPage,
+  thread,
+  tokenOf,
+} from './support/fixtures';
 
 /**
  * T9 — **the proof that a reaction survives the trip**, not that either end of
@@ -34,32 +43,20 @@ import { AN, PASSWORD, apiFor, groupWith, history, runId, tokenOf } from './supp
 const REACTION_PILL = /^like 1/;
 
 /**
- * Sign-in, local to this file rather than `support/fixtures.ts`'s `signIn`.
+ * Sign-in is `support/fixtures.ts`'s again (T11).
  *
- * That helper waits for a `Sign out` button in the app shell, and the redesign
- * has moved Sign out behind the Profile entry (`ShellLayout.tsx`) — so it no
- * longer resolves and every test built on it fails before it starts. Fixing
- * the shared fixture is not this task's to do (T9's scope is the reaction
- * contract), and quietly editing a file four other specs depend on is the
- * mistake `.uiteam/README.md` rule 1 is about. Flagged on the board instead.
- *
- * What this waits for is the redesigned shell's own landmark: the conversation
- * list only mounts once `AuthContext` has a signed-in user, same as before.
+ * T9 had to keep a local copy: the shared helper waited for a `Sign out` button
+ * that T1 had moved behind the Profile entry, and editing a file four other
+ * specs depend on was outside a reaction-contract ticket. The local copy already
+ * waited for the right thing — the shell's conversation-list landmark — so T11
+ * did not invent that wait so much as promote it, and this file goes back to the
+ * shared fixture. One sign-in, one selector, one place to fix it next time.
  */
-async function signedIn(browser: Browser): Promise<Page> {
-  const page = await (await browser.newContext()).newPage();
-  await page.goto('/');
-  await page.getByLabel('Email').fill(AN);
-  await page.getByLabel('Password').fill(PASSWORD);
-  await page.getByRole('button', { name: /sign in/i }).click();
-  await expect(page.getByRole('complementary', { name: 'Conversations' })).toBeVisible();
-  return page;
-}
 
 test('a reaction tapped in the browser reaches the database and is still there after a reload', async ({
   browser,
 }) => {
-  const page = await signedIn(browser);
+  const page = await signedInPage(browser, AN);
   const api = apiFor(page.request, await tokenOf(page));
   const id = runId();
 
@@ -70,10 +67,12 @@ test('a reaction tapped in the browser reaches the database and is still there a
     await page.goto(`/c/${conversationId}`);
     await page.getByPlaceholder('Message').fill(body);
     await page.getByRole('button', { name: 'Send' }).click();
-    await expect(page.getByText(body)).toBeVisible();
+    // Scoped to the thread pane — the list pane beside it previews the same
+    // body, so an unscoped `getByText` matches twice (T11).
+    await expect(messageIn(page, body)).toBeVisible();
     // Confirmed by the server, not merely optimistic — a message with no real
     // id cannot be reacted to, and `MessageFooter` refuses to try.
-    await expect(page.getByText('Sending…')).toHaveCount(0);
+    await expect(thread(page).getByText('Sending…')).toHaveCount(0);
   });
 
   const status = await test.step('tap a reaction, and read the status off the wire', async () => {
@@ -103,7 +102,7 @@ test('a reaction tapped in the browser reaches the database and is still there a
 
   await test.step('and it is still there after a reload, drawn from the server', async () => {
     await page.reload();
-    await expect(page.getByText(body)).toBeVisible();
+    await expect(messageIn(page, body)).toBeVisible();
     // The reverting pill of the old defect was gone well inside 100ms. A pill
     // that is still here after a full reload is one the database holds.
     await expect(page.getByRole('button', { name: REACTION_PILL })).toBeVisible();
@@ -121,7 +120,7 @@ test('a reaction tapped in the browser reaches the database and is still there a
  * way out; this is what says so through the real wire.
  */
 test('the picker’s legacy `haha` is carried to the domain’s `laugh`, not refused', async ({ browser }) => {
-  const page = await signedIn(browser);
+  const page = await signedInPage(browser, AN);
   const api = apiFor(page.request, await tokenOf(page));
   const id = runId();
 
@@ -131,8 +130,8 @@ test('the picker’s legacy `haha` is carried to the domain’s `laugh`, not ref
   await page.goto(`/c/${conversationId}`);
   await page.getByPlaceholder('Message').fill(body);
   await page.getByRole('button', { name: 'Send' }).click();
-  await expect(page.getByText(body)).toBeVisible();
-  await expect(page.getByText('Sending…')).toHaveCount(0);
+  await expect(messageIn(page, body)).toBeVisible();
+  await expect(thread(page).getByText('Sending…')).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Add reaction' }).last().click();
   const [response] = await Promise.all([

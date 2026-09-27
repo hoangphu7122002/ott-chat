@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import type { Page } from '@playwright/test';
+import { messageIn, signIn, thread, tokenOf } from './support/fixtures';
 
 /**
  * T5's e2e proof (ADR-005, D-89, D-91): sign in → create a group → add a
@@ -21,7 +21,6 @@ import type { Page } from '@playwright/test';
  * collide on state a previous run left behind.
  */
 
-const PASSWORD = 'correct-horse-8';
 const OWNER_EMAIL = 'an@example.com';
 const MEMBER_EMAIL = 'binh@example.com';
 const MEMBER_SEARCH_QUERY = 'binh';
@@ -35,27 +34,20 @@ interface UserSearchResultDto {
   readonly displayName: string;
 }
 
-async function signIn(page: Page, email: string): Promise<void> {
-  await page.goto('/');
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(PASSWORD);
-  await page.getByRole('button', { name: /sign in/i }).click();
-  // The shell only renders once AuthContext has a signed-in user (App.tsx) —
-  // this is the wait, not an arbitrary timeout.
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
-}
-
-/**
- * `ott.auth.token` (`tokenStorage.ts`, D-97) is the same token `httpClient`
- * attaches to every `/api/v1` call this page makes — reading it back is what
- * lets this test call the two routes with no screen yet as the signed-in
- * owner, rather than re-deriving a session a second way.
+/*
+ * Sign-in and the token read are `support/fixtures.ts`'s, not this file's.
+ *
+ * They used to be copied here, and the copy is why the redesign cost two files
+ * instead of one: both waited for a `Sign out` button that T1 moved behind the
+ * Profile entry, and both had to be found before the gate could go green. A
+ * helper duplicated into the spec that uses it is a selector written twice —
+ * the same shape as `docs/ops/servant-findings.md` F-16, one layer up.
+ *
+ * `tokenOf` reads `ott.auth.token` (`tokenStorage.ts`, D-97), the same token
+ * `httpClient` attaches to every `/api/v1` call this page makes — which is what
+ * lets the two steps with no screen yet run as the signed-in owner rather than
+ * re-deriving a session a second way.
  */
-async function accessToken(page: Page): Promise<string> {
-  const token = await page.evaluate(() => window.localStorage.getItem('ott.auth.token'));
-  if (token === null) throw new Error('expected an access token in localStorage after sign-in');
-  return token;
-}
 
 test('@smoke sign in, create a group, add a member, send a message, the member reads it', async ({
   browser,
@@ -65,7 +57,7 @@ test('@smoke sign in, create a group, add a member, send a message, the member r
 
   await test.step('owner signs in', () => signIn(ownerPage, OWNER_EMAIL));
 
-  const token = await accessToken(ownerPage);
+  const token = await tokenOf(ownerPage);
   const runId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
   const conversation = await test.step('create a group (API — no screen for this yet)', async () => {
@@ -102,10 +94,18 @@ test('@smoke sign in, create a group, add a member, send a message, the member r
     await ownerPage.getByPlaceholder('Message').fill(messageBody);
     await ownerPage.getByRole('button', { name: 'Send' }).click();
 
-    await expect(ownerPage.getByText(messageBody)).toBeVisible();
+    // Scoped to the thread pane: since T1 the conversation list stays on screen
+    // beside the thread at >=768px and previews the last message, so the body
+    // this test sent is on the page twice and an unscoped `getByText` is a
+    // strict-mode violation. The pane, not the preview, is what "sent" means.
+    await expect(messageIn(ownerPage, messageBody)).toBeVisible();
     // Confirmed by the server, not just drawn optimistically (FR-3.3): the
-    // bubble's status line stops reading "Sending…" once a real seq lands.
-    await expect(ownerPage.getByText('Sending…')).toHaveCount(0);
+    // bubble's status line stops reading "Sending…" once the send is
+    // acknowledged. (`#{seq}` no longer reaches the DOM at all — the redesign
+    // replaced it with a time, which is what every messenger prints there, and
+    // the seq stays in the model. Nothing here asserted on it, and nothing
+    // should: it was an internal ordering number on screen, i.e. the defect.)
+    await expect(thread(ownerPage).getByText('Sending…')).toHaveCount(0);
   });
 
   await test.step('the member reads it', async () => {
@@ -116,7 +116,7 @@ test('@smoke sign in, create a group, add a member, send a message, the member r
       // No realtime yet (release #4) — a fresh navigation is what "reads it"
       // means at this layer: `useMessages` loads history once, on mount.
       await memberPage.goto(`/c/${conversation.id}`);
-      await expect(memberPage.getByText(messageBody)).toBeVisible();
+      await expect(messageIn(memberPage, messageBody)).toBeVisible();
     } finally {
       await memberContext.close();
     }
