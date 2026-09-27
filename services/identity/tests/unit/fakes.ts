@@ -63,6 +63,9 @@ export class FakeContactRepository implements ContactRepository {
   }
 
   async list(ownerId: string): Promise<Result<Contact[], AppError>> {
-    return ok([...this.contacts.values()].filter((c) => c.ownerId === ownerId));
+    // `isNull(contacts.deletedAt)` in the real query — a removed contact is
+    // gone from the list, not returned with a tombstone for the caller to
+    // check.
+    return ok([...this.contacts.values()].filter((c) => c.ownerId === ownerId && c.deletedAt === null));
   }
 }

@@ -99,6 +99,20 @@ export class FakeConnectionRepository implements ConnectionRepository {
     this.failing = true;
   }
 
+  /**
+   * ⚠️ **This fake cannot model one rule the adapter enforces**, and no
+   * version of it can: the real query filters expired rows
+   * (`attribute_not_exists(ttl) OR ttl > now`) because DynamoDB's own TTL
+   * sweep is best-effort and lags for hours — but `Connection` (domain)
+   * carries `userId`, `connectionId` and `connectedAt`, and no expiry. The
+   * field the query filters on does not cross the port.
+   *
+   * So "a stale connection is not handed back" is provable **only** in
+   * `tests/integration/connection-repository.test.ts`, never here. Noted
+   * rather than silently missing — the #56 audit found three fakes that
+   * disagreed with their adapter and were fixed; this is the one that cannot
+   * be, and knowing which is which is the point of the audit.
+   */
   async listForUsers(userIds: readonly string[]): Promise<Result<Connection[], AppError>> {
     if (this.failing) return err(appError(ErrorCode.Internal, 'connection lookup failed'));
     return ok(this.connections.filter((c) => userIds.includes(c.userId)));

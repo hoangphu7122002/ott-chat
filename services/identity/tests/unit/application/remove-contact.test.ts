@@ -14,13 +14,19 @@ describe('removeContact', () => {
     const result = await removeContact({ contacts }, { ownerId: 'user-1', contactId: 'user-2' });
     expect(isOk(result)).toBe(true);
 
-    // Soft delete (NFR-10): the repository still holds the edge, but marked deleted.
-    // `listContacts` (a separate use case) is what filters it out of a read.
+    // The observable contract: the edge is gone from a read. It is a *soft*
+    // delete (NFR-10) — the row survives with `deleted_at` set — but that is a
+    // storage fact, and the only honest place to assert it is against the real
+    // table: `tests/integration/contact-repository.test.ts`, "soft-deletes the
+    // edge rather than removing the row".
+    //
+    // This used to assert the tombstone came back from `list`, which was true
+    // of the fake and false of the adapter — the real query carries
+    // `isNull(contacts.deletedAt)`. Found by the #56 audit.
     const list = await contacts.list('user-1');
     expect(isOk(list)).toBe(true);
     if (isOk(list)) {
-      expect(list.value).toHaveLength(1);
-      expect(list.value[0]?.deletedAt).not.toBeNull();
+      expect(list.value).toHaveLength(0);
     }
   });
 
