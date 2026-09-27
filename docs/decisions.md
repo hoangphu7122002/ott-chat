@@ -37,6 +37,7 @@ All 52 decisions, grouped (ids are non-contiguous — some were merged or withdr
 | D-41 | **`read-model` consumer deleted** | It existed only because v1.0 forbade cross-service writes. With one database, `chat` updates the conversation summary in the same transaction: always correct, one service and one queue fewer. |
 | D-46 | **CQRS lives in `analytics`, not in a read-model** | Analytics is genuine CQRS: the read side has a *different shape* (aggregates), eventual consistency is *correct* there, and the live query would be genuinely expensive. Plus **materialized view + daily rollup**. |
 | ~~D-47~~ | ~~`analytics.*` is the **only schema with no foreign keys**~~ — **absorbed by D-104: no schema has any** | It stores snapshots. Deleting a user must not erase last month's figures. |
+| D-118 | **`/analytics/messages-per-day` returns a system-wide total, never a per-user row** | FR-6.1 says "per user", but no admin/role gate exists yet — see §18 below. |
 
 ### 4.3 Realtime and messaging
 
@@ -966,3 +967,66 @@ than an infrastructure one.
   escapes, or base64 — is T2's decision to make and document at the call
   site (ticket #44), because it is a runtime parsing concern, not an
   infrastructure one.
+
+---
+
+## 18. D-118 — `/analytics/messages-per-day` answers system-wide, not per-user
+
+Release #8 (T0, the statistics seam, ticket #57). FR-6.1 reads "Messages sent
+per day, per user" — but `analytics.daily_user_activity` is already keyed
+`(day, user_id)` (release #5 T3), so answering the requirement literally is
+one row per user per day. Whether that row may leave the server to any
+signed-in caller is not a query question, and T0 exists precisely so a later
+ticket does not answer it by accident while writing a handler.
+
+### Why "per user" does not mean "expose every user's row"
+
+`docs/requirements.md`'s own use case for this feature, UC-11 ("View activity
+reports"), names its actor as **A4, Admin** — "views system-wide activity
+reports". Nothing in FR-6 describes a user checking their own send count; the
+feature this release builds is a dashboard for someone overseeing the whole
+system, not a personal statistics page. Read that way, "per user" describes
+how the source table is shaped, not what the API is required to return: a
+system-wide total *is* the figure UC-11 asks for, and it is also the only
+shape of this figure that carries no risk of one user reading another's
+activity.
+
+**That risk is real today, not hypothetical.** This project has no
+admin/role concept at all — `docs/reference/feature-gaps.md` lists "group
+roles beyond owner/member" as a gap, and that is a *group*-scoped role;
+nothing system-wide exists. Every route this ticket declares is reachable by
+any authenticated caller, the same as every other endpoint before an RBAC
+layer exists (D-43's layer 4, business authorisation, has nothing to check
+here yet). Returning `{ userId, day, count }` rows under that condition would
+let any signed-in user enumerate every other user's message volume, on
+purpose, through an endpoint whose own requirement never asked for that.
+
+### The decision
+
+`MessagesPerDayDto` (`services/analytics/contract/api/statistics.ts`) carries
+`{ day, count }` — a single system-wide total per day, summed across every
+user's row in `daily_user_activity` — and no route in `contract/api/statistics.ts`
+returns a per-user breakdown of anyone's activity to anyone but that user.
+`StatisticsReader.messagesPerDay` (`services/analytics/internal/application/ports.ts`)
+is specified the same way, so an adapter implementing it in ticket #58 has no
+`GROUP BY user_id` to reach for.
+
+This is deliberately **not** "wait for RBAC and gate the route": building a
+system-wide role for one read-only endpoint is out of this ticket's scope
+(`docs/plan/release-8-statistics.md`'s T0 is a seam, not a feature), and an
+aggregate that structurally cannot name an individual needs no gate to be
+safe. When a real Admin role exists, a per-user breakdown can be added as a
+second, gated route (`/analytics/messages-per-day/by-user` or similar) — it
+is additive, not a breaking change to this one.
+
+### What this means downstream
+
+- FR-6.2 (DAU) and FR-6.6 (registrations per day) were never per-user in the
+  first place — a count of distinct users, and a count of new rows — so this
+  decision does not extend to them by analogy; it applies only where the
+  requirement's own wording raised the question.
+- FR-6.4 (most active groups, ticket #59) names a **conversation**, not a
+  user, in its ranked list. A conversation's total message count is not one
+  member's individual activity, so the same privacy concern does not apply
+  there in the same way — though a reader should note a two-person direct
+  conversation's count is, in effect, mostly one person's.
