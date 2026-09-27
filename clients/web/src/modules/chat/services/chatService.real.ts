@@ -2,7 +2,7 @@ import { apiCall, httpClient } from '@web/api';
 import type { MemberPageDto } from '@chat/contract/api/member';
 import type { PresenceDto } from '@chat/contract/api/presence';
 import type { ConversationDto } from '@chat/contract/api/conversation';
-import type { MessageDto, MessagePageDto } from '@chat/contract/api/message';
+import type { MessageDto, MessagePageDto, SetReactionRequest } from '@chat/contract/api/message';
 import type {
   MediaUploadUrlRequest,
   MediaUploadUrlResponse,
@@ -37,7 +37,9 @@ export function createRealChatService(): ChatService {
 
     setReaction: (conversationId, messageId, code) =>
       apiCall(() =>
-        httpClient.put<void>(`/conversations/${conversationId}/messages/${messageId}/reactions`, { code }),
+        httpClient.put<void>(`/conversations/${conversationId}/messages/${messageId}/reactions`, {
+          code,
+        } satisfies SetReactionRequest),
       ),
 
     removeReaction: (conversationId, messageId) =>

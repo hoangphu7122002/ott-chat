@@ -4,6 +4,7 @@ import {
   parseCreateConversationBody,
   parseHistoryQuery,
   parseSendMessageBody,
+  parseSetReactionBody,
   parseTransferOwnershipBody,
   parseUpdateGroupBody,
 } from '@chat/adapters/inbound/http/translate/request.js';
@@ -139,5 +140,16 @@ describe('parseHistoryQuery', () => {
   it('rejects a non-positive before — never an offset', () => {
     expect(parseHistoryQuery({ before: '0' }).ok).toBe(false);
     expect(parseHistoryQuery({ before: '-1' }).ok).toBe(false);
+  });
+});
+
+describe('parseSetReactionBody (FR-5.5)', () => {
+  it('accepts the SetReactionRequest shape the client sends', () => {
+    const result = parseSetReactionBody({ code: 'heart' });
+    expect(result.ok && result.value.code).toBe('heart');
+  });
+
+  it('rejects a body without code', () => {
+    expect(parseSetReactionBody({ reaction: 'heart' }).ok).toBe(false);
   });
 });

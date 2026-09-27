@@ -92,7 +92,7 @@ export async function putReaction(deps: ChatDeps, request: HttpRequest): Promise
         conversationId: conversationId.value,
         messageId: messageId.value,
         callerId: caller.userId,
-        code: parsed.value.reaction,
+        code: parsed.value.code,
       },
     );
     return result.ok ? noContentResponse() : errorResponse(result.error);

@@ -47,6 +47,15 @@ export interface ReactionSummaryDto {
   readonly mine: boolean;
 }
 
+/**
+ * `PUT /api/v1/conversations/:id/messages/:messageId/reactions` (FR-5.5). The
+ * same `code` a `ReactionSummaryDto` carries back. Declared here, once, so the
+ * client and the server parser cannot disagree about the field name again.
+ */
+export interface SetReactionRequest {
+  readonly code: string;
+}
+
 export interface MessageDto {
   readonly id: string;
   readonly conversationId: string;

@@ -2,7 +2,7 @@ import { parseWith } from '@ott/platform/http';
 import type { AppError, Result } from '@ott/kernel';
 import { z } from 'zod';
 import type { UpdateGroupRequest } from '@chat/contract/api/conversation.js';
-import type { MediaDto } from '@chat/contract/api/message.js';
+import type { MediaDto, SetReactionRequest } from '@chat/contract/api/message.js';
 
 /**
  * Shape only — is this the JSON the route expects at all. How long a group
@@ -72,12 +72,12 @@ const DEFAULT_HISTORY_LIMIT = 50;
 const MAX_HISTORY_LIMIT = 100;
 
 /**
- * Shape only, same split as `sendMessageBodySchema` — whether `reaction` is a
+ * Shape only, same split as `sendMessageBodySchema` — whether `code` is a
  * non-empty string. Whether it is one of the codes `domain/reaction-code.ts`
  * knows about is a business rule, checked there by `set-reaction.ts`, not
  * repeated here.
  */
-const setReactionBodySchema = z.object({ reaction: z.string().min(1) });
+const setReactionBodySchema = z.object({ code: z.string().min(1) });
 
 const historyQuerySchema = z.object({
   before: z.coerce.number().int().positive().optional(),
@@ -106,5 +106,5 @@ export const parseSendMessageBody = (body: unknown): Result<SendMessageBody, App
 export const parseHistoryQuery = (query: unknown): Result<HistoryQuery, AppError> =>
   parseWith(historyQuerySchema, query);
 
-export const parseSetReactionBody = (body: unknown): Result<{ reaction: string }, AppError> =>
+export const parseSetReactionBody = (body: unknown): Result<SetReactionRequest, AppError> =>
   parseWith(setReactionBodySchema, body);

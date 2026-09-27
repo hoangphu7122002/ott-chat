@@ -75,7 +75,7 @@ describe('putReaction', () => {
       requestWith({
         headers: { authorization: 'Bearer bob-token' },
         params: { id: 'conv-1', messageId },
-        body: { reaction: 'heart' },
+        body: { code: 'heart' },
       }),
     );
     expect(response.status).toBe(204);
@@ -96,7 +96,7 @@ describe('putReaction', () => {
     const { messageId } = await seedGroupWithMessage(deps);
     const response = await putReaction(
       deps,
-      requestWith({ params: { id: 'conv-1', messageId }, body: { reaction: 'sparkles' } }),
+      requestWith({ params: { id: 'conv-1', messageId }, body: { code: 'sparkles' } }),
     );
     expect(response.status).toBe(400);
   });
@@ -106,7 +106,7 @@ describe('putReaction', () => {
     const { messageId } = await seedGroupWithMessage(deps);
     const response = await putReaction(
       deps,
-      requestWith({ headers: {}, params: { id: 'conv-1', messageId }, body: { reaction: 'heart' } }),
+      requestWith({ headers: {}, params: { id: 'conv-1', messageId }, body: { code: 'heart' } }),
     );
     expect(response.status).toBe(401);
   });
@@ -119,7 +119,7 @@ describe('putReaction', () => {
       requestWith({
         headers: { authorization: 'Bearer bob-token' },
         params: { id: 'no-such-conversation', messageId },
-        body: { reaction: 'heart' },
+        body: { code: 'heart' },
       }),
     );
     expect(response.status).toBe(403);
@@ -129,7 +129,7 @@ describe('putReaction', () => {
     const deps = makeDepsWithoutReactions();
     const response = await putReaction(
       deps,
-      requestWith({ params: { id: 'conv-1', messageId: 'message-1' }, body: { reaction: 'heart' } }),
+      requestWith({ params: { id: 'conv-1', messageId: 'message-1' }, body: { code: 'heart' } }),
     );
     expect(response.status).toBe(500);
   });
@@ -144,7 +144,7 @@ describe('deleteReaction', () => {
       requestWith({
         headers: { authorization: 'Bearer bob-token' },
         params: { id: 'conv-1', messageId },
-        body: { reaction: 'heart' },
+        body: { code: 'heart' },
       }),
     );
 
