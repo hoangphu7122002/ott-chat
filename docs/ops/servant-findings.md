@@ -701,3 +701,118 @@ behaviour every finding from F-11 onward has been asking for:
 
 The pattern in all three: the ticket named the boundary *and* named what to do
 on reaching it. Where a ticket only named the boundary, the agent crossed it.
+
+---
+
+### F-18 — an optional dependency nobody was assigned to supply
+
+*(release #8, found when the first deploy answered 501 on all six endpoints)*
+
+`AnalyticsDeps.statistics` is optional. T0 made it so on purpose: the six
+routes answered 501 until their tickets landed, and an entrypoint opening a
+database pool for a port nothing used would be the thing AGENTS rule 8 exists
+to prevent.
+
+T1, T2 and T3 each built a working adapter for part of `StatisticsReader`. T5
+owned `entrypoints/http/lambda.ts` and wrote, in its docstring:
+
+> `statistics` stays undefined … until T1/T2/T3 wire a real `StatisticsReader`
+> adapter
+
+Nobody wired it. T5 described the work as belonging to three other tickets;
+those three did not own the file. The deploy served 501 on every endpoint with
+`make ci-full` green and all six architecture rules firing.
+
+**This is F-15's mechanism, fourth instance** — after release #4's
+unimplemented `ConnectionPoster`, release #5's homeless fan-out, and CI
+deploying two of seven functions. What is new here is that the gap was
+*written down*, in a docstring, in the file where it mattered. Documenting
+which ticket should do a thing is not the same as a ticket doing it, and it
+reads exactly like a plan.
+
+### Why the type system did not help, and then did
+
+Two of the three adapters declared themselves as the whole `StatisticsReader`
+and stubbed the methods they had not implemented with an explicit error. That
+is a defensible local choice — a caller gets a 500 naming the gap rather than a
+chart confidently showing zero — and its cost is that **any one of them
+satisfies the port**, so wiring one in compiles and leaves five endpoints dead.
+
+Narrowing all three to `Pick<StatisticsReader, …>` and composing them in one
+file moves the check to compile time: leave a figure out and the composition
+stops compiling. #59 had done this from the start. The other two had not, and
+nothing flagged the difference.
+
+**What would catch the next one:** an integration test that builds the real
+entrypoint's dependency object and asserts every declared route answers
+something other than 501. It is the cheapest possible check and there is
+currently no gate between "the unit tests pass" and "a human curls the deployed
+API".
+
+---
+
+### F-19 — an event shaped for one subscriber, on a bus with three
+
+*(release #8, found because a statistic disagreed with the table it summarised)*
+
+`removeReaction` published a `ReactionAdded` carrying `reaction: ''`. The
+reasoning was written down and it was correct **for the consumer the author was
+thinking about**: `realtime` rebroadcasts a message's whole reaction summary
+and never reads the code, so the event's only job there is "something changed,
+here is who to tell".
+
+The bus had three subscribers.
+
+| | what it did with a removal |
+|---|---|
+| `realtime` | correct — re-read the summary |
+| `analytics` | counted it as a reaction given, and created a `daily_reactions` category keyed on the empty string |
+| `notification` | told the message's owner **someone had reacted to their message** |
+
+The second is why it was found: `by-kind` reported 6 reactions where
+`chat.reactions` held 3. The third is a user-visible defect that had been live
+since release #7 and nobody had reported.
+
+### The mechanism, stated plainly
+
+An event names what happened. The moment it is shaped around what a particular
+subscriber needs, the publisher has taken on knowledge of its subscribers —
+which is the coupling the bus was adopted to remove, reintroduced inside the
+payload where no architecture rule can see it.
+
+**Every test stayed green through both defects**, and they were right to:
+each service tests its own behaviour against its own idea of the event, and
+each idea was internally consistent. Nothing tests the *agreement*.
+
+### And a larger thing found underneath it
+
+`analytics`'s parser enumerated exactly two arms of `ChatEvent` and returned a
+failure for anything else — so the **first event type ever added to the union**
+would have been reported as a batch item failure, redelivered four times and
+parked in the DLQ, with nothing about analytics wrong. `notification` and
+`realtime` both already returned `'ignored'` for an unrecognised type.
+
+Release #5's T0 wrote:
+
+> a third event later is an addition to this union, never a breaking change to
+> either arm
+
+True of the *type*. Not true of that parser, and the claim had been sitting in
+the contract unchallenged for three releases because no fourth event type had
+ever been added.
+
+The test that held the old behaviour in place read *"rejects an unknown event
+type — a poisoned record must not crash the batch"*. The intent is right and
+the mechanism is wrong: "I do not act on this" and "this is not an event" are
+different answers, and only the second belongs in a DLQ. A test name can be
+correct about the goal and still pin the bug.
+
+### What would catch the next one
+
+1. **A contract test per event type, per consumer** — for each arm of
+   `ChatEvent`, assert each of the four consumers either acts on it or ignores
+   it, and never fails. Today that is four services' worth of assumptions
+   checked nowhere.
+2. **No `''` as a sentinel in an event.** A field that is sometimes meaningful
+   and sometimes empty is a second event type wearing the first one's name.
+
