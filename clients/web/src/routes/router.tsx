@@ -5,6 +5,7 @@ import { ConversationListPage } from '@web/modules/chat/pages/ConversationListPa
 import { ConversationPage } from '@web/modules/chat/pages/ConversationPage';
 import { ProfilePage } from '@web/modules/profile/pages/ProfilePage';
 import { ContactsPage } from '@web/modules/contacts/pages/ContactsPage';
+import { StatisticsPage } from '@web/modules/analytics/pages/StatisticsPage';
 
 /**
  * `/c/:conversationId` is the first URL this app has that names something
@@ -65,11 +66,19 @@ const contactsRoute = createRoute({
   component: ContactsPage,
 });
 
+// R8 T4 (#61): the first page in this app that is not about a conversation.
+const statisticsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/statistics',
+  component: StatisticsPage,
+});
+
 const routeTree = rootRoute.addChildren([
   conversationListRoute,
   conversationRoute,
   profileRoute,
   contactsRoute,
+  statisticsRoute,
 ]);
 
 export const chatRouter = createRouter({ routeTree });

@@ -1,6 +1,7 @@
-import { ok, type AppError, type Result } from '@ott/kernel';
+import { err, ok, type AppError, type Result } from '@ott/kernel';
 import type { ChatEvent } from '@chat/contract/events/chat-event.js';
 import { dayOf } from '@analytics/domain/day.js';
+import type { DailyCount } from '@analytics/domain/daily-series.js';
 import { contentCountColumnFor, type ContentCountColumn } from '@analytics/domain/message-kind.js';
 import type { DailyCount, StatisticsRange } from '@analytics/domain/daily-series.js';
 import type {
@@ -66,38 +67,54 @@ export class FakeAnalyticsWriter implements AnalyticsWriter {
 }
 
 /**
- * A hand-written fake for the whole `StatisticsReader` interface (ports.ts).
- * Only `topGroups` (FR-6.4, ticket #59) does anything a test would assert on
- * — the other five belong to #58 and #60, which have not implemented them
- * yet, so they answer an empty series/distribution, never called by any
- * handler this ticket owns.
+ * Hand-written in-memory fake for the whole `StatisticsReader` (ports.ts).
+ * Each figure's canned rows are set on the instance before a test calls the
+ * use case above it — no query logic lives here, that is the repositories'
+ * job, proven separately against a real database. Setting `error` makes every
+ * method fail, which is how a test proves a reader error propagates as a
+ * `Result` failure rather than being swallowed.
+ *
+ * **Every method is implemented, including the ones a given ticket does not
+ * exercise.** T1 and T2 each shipped a fake covering only their own figures —
+ * T1's threw from `topGroups`, T2's returned an empty series from the other
+ * five — and the two collided on merge. A fake for a six-method port that
+ * models three of them is a fake that has to be rewritten by whoever lands
+ * second, so this one models all six and nobody owns it.
  */
 export class FakeStatisticsReader implements StatisticsReader {
+  messagesPerDayRows: readonly DailyCount[] = [];
+  dailyActiveUsersRows: readonly DailyCount[] = [];
+  byKindRows: readonly ContentKindCount[] = [];
+  reactionCountsRows: readonly ReactionCount[] = [];
+  registrationsPerDayRows: readonly DailyCount[] = [];
   groups: readonly TopGroup[] = [];
+  error: AppError | undefined;
+
+  /** What `topGroups` was last asked for — the range and limit reach the reader unchanged (FR-6.4). */
   lastTopGroupsCall: { range: StatisticsRange; limit: number } | undefined;
 
   async messagesPerDay(): Promise<Result<readonly DailyCount[], AppError>> {
-    return ok([]);
+    return this.error === undefined ? ok(this.messagesPerDayRows) : err(this.error);
   }
 
   async dailyActiveUsers(): Promise<Result<readonly DailyCount[], AppError>> {
-    return ok([]);
+    return this.error === undefined ? ok(this.dailyActiveUsersRows) : err(this.error);
   }
 
   async byKind(): Promise<Result<readonly ContentKindCount[], AppError>> {
-    return ok([]);
+    return this.error === undefined ? ok(this.byKindRows) : err(this.error);
   }
 
   async reactionCounts(): Promise<Result<readonly ReactionCount[], AppError>> {
-    return ok([]);
+    return this.error === undefined ? ok(this.reactionCountsRows) : err(this.error);
   }
 
   async registrationsPerDay(): Promise<Result<readonly DailyCount[], AppError>> {
-    return ok([]);
+    return this.error === undefined ? ok(this.registrationsPerDayRows) : err(this.error);
   }
 
   async topGroups(range: StatisticsRange, limit: number): Promise<Result<readonly TopGroup[], AppError>> {
     this.lastTopGroupsCall = { range, limit };
-    return ok(this.groups);
+    return this.error === undefined ? ok(this.groups) : err(this.error);
   }
 }
