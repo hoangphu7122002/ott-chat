@@ -26,6 +26,9 @@ export function ShellLayout({ user, onSignOut, children }: ShellLayoutProps) {
           <Link to="/profile" className={navLinkClassName}>
             Profile
           </Link>
+          <Link to="/statistics" className={navLinkClassName}>
+            Statistics
+          </Link>
         </nav>
         <div className="flex items-center gap-4">
           <span className="text-sm font-medium text-slate-900">{user.displayName}</span>
