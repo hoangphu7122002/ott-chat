@@ -32,6 +32,13 @@ locals {
       route_keys = [
         "ANY /api/v1/conversations",
         "ANY /api/v1/conversations/{proxy+}",
+        # R7 T5 — presence by pull (FR-3.4, D-10). A noun of its own, and this
+        # diff is the point of the rule above: presence is a property of a
+        # *person*, but the data is `lastHeartbeat` on the connections table
+        # chat-ws owns, so chat serves it. `/users` belongs to identity, which
+        # is why the first attempt at this route answered 404 — the route table
+        # said one thing and the boundary said another.
+        "ANY /api/v1/presence/{proxy+}",
       ]
       needs_supabase = true
       # chat announces a new message to whoever is connected (T3's fan-out), so

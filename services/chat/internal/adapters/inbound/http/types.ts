@@ -67,7 +67,7 @@ export interface ChatDeps {
    * Release #7, T5 — presence by pull (D-10, FR-3.4). A different concern
    * from the `connections`/`poster` pair T7 removed above: those posted a
    * message frame down an open socket (delivery); this only reads
-   * `lastHeartbeat` back for `GET /users/:userId/presence`. Optional for the
+   * `lastHeartbeat` back for `GET /presence/:userId`. Optional for the
    * same reason `media`/`reactions`/`readState` are — an environment that has
    * not been given a DynamoDB client yet must keep working without it.
    */

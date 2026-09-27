@@ -34,7 +34,7 @@ const routes: readonly Route<ChatDeps>[] = [
   // ticket like the block below: T5 owns both the route and its
   // implementation, so there is no 501 stub for another release to fill in.
   // Not conversation-scoped — see `handlers/presence.ts`.
-  { method: 'get', path: '/users/:userId/presence', handler: getPresence },
+  { method: 'get', path: '/presence/:userId', handler: getPresence },
 
   // ─── declared by the seam ticket, implemented by later releases ───────────
   //

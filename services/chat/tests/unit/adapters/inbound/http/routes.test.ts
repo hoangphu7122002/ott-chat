@@ -23,7 +23,7 @@ describe('chatApp', () => {
 
         // Release #7, T5 — presence by pull (FR-3.4, D-10). Owns its own
         // implementation, unlike the 501 stubs below.
-        'get /users/:userId/presence',
+        'get /presence/:userId',
 
         // Declared by the release #6/#7 seam and answering 501 until those
         // releases land. Listed here on purpose: this test exists so that a

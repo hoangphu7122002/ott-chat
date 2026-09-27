@@ -75,6 +75,6 @@ export function createRealChatService(): ChatService {
 
     // Not conversation-scoped: presence is a property of a person, not of a
     // room they happen to be in.
-    getPresence: (userId) => apiCall(() => httpClient.get<PresenceDto>(`/users/${userId}/presence`)),
+    getPresence: (userId) => apiCall(() => httpClient.get<PresenceDto>(`/presence/${userId}`)),
   };
 }

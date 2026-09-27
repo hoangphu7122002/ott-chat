@@ -8,7 +8,7 @@ import type { ChatDeps } from '@chat/adapters/inbound/http/types.js';
 const notConfiguredError = appError(ErrorCode.Internal, 'presence is not configured in this environment');
 
 /**
- * `GET /users/:userId/presence` — presence by pull (FR-3.4, D-10), release
+ * `GET /presence/:userId` — presence by pull (FR-3.4, D-10), release
  * #7, T5.
  *
  * Not conversation-scoped: presence is a fact about a user, not a membership,
