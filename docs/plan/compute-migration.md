@@ -66,17 +66,38 @@ says nothing about the two shapes that are hard.
    λ       λ                 │
  ident   chat                ▼
    ▲       │             DynamoDB
-   │       ▼ SNS         connections
-   │  ┌────┼────┬──────┐      ▲
-   │  ▼    ▼    ▼      ▼      │ posts to open sockets
-   │  λ    λ    λ      λ ─────┘
-   │ notif anal moder realtime
-   │             │
-   └─────────────┘  PATCH /messages/:id  (D-115, via CloudFront)
+   │       ▼ SNS  ott-events-dev-topic      connections
+   │  ┌────┴────┬────────┬─────────┐            ▲
+   │  ▼         ▼        ▼         ▼            │
+   │ SQS       SQS      SQS       SQS           │ posts to open sockets
+   │ +DLQ      +DLQ     +DLQ      +DLQ          │
+   │  ▼         ▼        ▼         ▼            │
+   │  λ         λ        λ         λ ───────────┘
+   │ notif     anal    moder    realtime
+   │                     │
+   └─────────────────────┘  PATCH /messages/:id  (D-115, via CloudFront)
 ```
 
 **Seven functions**, each deployed and rolled back independently. **Nothing runs
 when nobody is using it.**
+
+**SNS does not invoke a Lambda here — it fills a queue, and the queue invokes
+the Lambda.** An earlier version of this diagram drew the fan-out going
+straight from the topic to four functions, which is a shape AWS supports and
+this system deliberately does not use. Each consumer gets its own `SQS + DLQ`
+pair, and the three things that buys are the whole reason the release that
+introduced them exists:
+
+- **A failure is retried and then kept.** A Lambda subscribed directly to SNS
+  gets two retries over a few minutes and then the message is gone. Behind a
+  queue it gets `maxReceiveCount` deliveries and then sits in a DLQ where
+  someone can look at it. Release #8 redrove seven of them.
+- **A slow consumer does not lose anything.** The queue absorbs a burst, and
+  `visibility_timeout` is set to six times the function's timeout so a message
+  is never handed to a second worker while the first is still inside its own.
+- **One consumer's failure is its own.** Four queues, four DLQs, four alarms:
+  `moderation` being dead for a release did not cost `analytics` a single
+  event.
 
 Two things in that diagram are newer than the rest of this document, and both
 change the migration story below:

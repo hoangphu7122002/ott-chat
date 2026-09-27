@@ -40,11 +40,13 @@
 │                                                                            │
 │                   chat-ws   send · reactions · typing · presence           │
 └──────────────────────────────┬─────────────────────────────────────────────┘
-                               │ SNS "domain-events"  + FilterPolicy
-             ┌─────────────────┼─────────────────┐
-             ▼                 ▼                 ▼
-       notification        analytics        moderation
-        SQS + DLQ           SQS + DLQ        SQS + DLQ
+                               │ SNS "domain-events"  — every consumer
+                               │ gets every event; filtering is in code
+          ┌────────────┬───────┴───────┬────────────┐
+          ▼            ▼               ▼            ▼
+     notification   analytics      moderation    realtime
+      SQS + DLQ     SQS + DLQ      SQS + DLQ     SQS + DLQ
+                                                 fan-out to sockets
 
        maintenance  ◄── EventBridge, daily: rollup + Supabase keep-alive (both projects)
 
@@ -126,10 +128,20 @@ The brief grades all five stages. Four of six test surfaces only fail in the clo
 |---|---|
 | Use-case logic | ✅ unit tests, no AWS |
 | Repository | ✅ integration tests against Docker Postgres |
-| WebSocket end-to-end | ❌ |
-| SNS FilterPolicy routing | ❌ |
+| WebSocket end-to-end | ❌ — `scripts/smoke-realtime.sh`, against the deployed stack |
+| SNS → SQS → Lambda delivery | ❌ — `scripts/smoke-moderation.sh` and `smoke-statistics.sh` |
 | IAM least-privilege sufficiency | ❌ |
 | CloudFront path behaviors | ❌ |
+
+> This table originally read "SNS FilterPolicy routing". There is no filter
+> policy — `grep filter_policy terraform/` finds nothing. **Every consumer
+> receives every event and decides for itself**, which is why
+> `moderation` ignores everything that is not `MessageSent` and `analytics`
+> returns `'ignored'` for `ReactionRemoved`. That is a real decision with a
+> real cost (four invocations per event instead of one, and one consumer's
+> parser failing on an unknown type sent messages to a DLQ for three
+> releases — F-19), and a row naming a mechanism this system does not have
+> was hiding it.
 
 **The answer, and it is architectural:**
 1. Handlers stay thin — parse the event, call `usecase(input) → Result`. The use case knows nothing about AWS. This is what makes the top two rows testable at all.
