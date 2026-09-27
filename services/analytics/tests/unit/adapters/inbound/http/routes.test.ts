@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { analyticsApp } from '@analytics/adapters/inbound/http/routes.js';
+import { FakeStatisticsReader } from '@analytics/tests/unit/fakes.js';
 
 describe('analyticsApp', () => {
   it('is mounted under the versioned api prefix, beside analytics/', () => {
@@ -20,7 +21,12 @@ describe('analyticsApp', () => {
     );
   });
 
-  it('answers with the not-implemented shape, naming its ticket, for every route today', async () => {
+  // FR-6.4 (#59) and FR-6.6 (#60) still answer 501 unconditionally today —
+  // neither handler reads `deps` or `request` at all yet, so this reuses the
+  // same "never called" deps every route here used to share.
+  const STILL_UNBUILT = new Set(['get /top-groups', 'get /registrations-per-day']);
+
+  it('answers with the not-implemented shape, naming its ticket, for the two routes #58 does not own', async () => {
     // `notImplemented` carries `ErrorCode.Internal`, which `errorResponse` maps
     // to 500 (`platform/src/http/respond.ts`) — the same status chat's
     // declared-but-unbuilt routes answer with today
@@ -28,13 +34,39 @@ describe('analyticsApp', () => {
     const deps = {
       clock: { now: () => new Date() },
       verifyAccessToken: async () => {
-        throw new Error('not called — every route here answers before touching a caller');
+        throw new Error('not called — neither stub handler touches a caller');
       },
     };
-    for (const route of analyticsApp.routes) {
+    const stillUnbuilt = analyticsApp.routes.filter((route) =>
+      STILL_UNBUILT.has(`${route.method} ${route.path}`),
+    );
+    expect(stillUnbuilt).toHaveLength(2);
+    for (const route of stillUnbuilt) {
       const response = await route.handler(deps, { headers: {}, params: {}, query: {}, body: undefined });
       expect(response.status).toBe(500);
       expect(response.body).toMatchObject({ error: { message: expect.stringContaining('ticket #') } });
+    }
+  });
+
+  it('answers for real, past the not-implemented shape, for the four routes #58 built', async () => {
+    const deps = {
+      statistics: new FakeStatisticsReader(),
+      clock: { now: () => new Date('2026-09-27T00:00:00.000Z') },
+      verifyAccessToken: async () => ({
+        ok: true as const,
+        value: { userId: 'user-1', email: 'alice@example.com' },
+      }),
+    };
+    const built = analyticsApp.routes.filter((route) => !STILL_UNBUILT.has(`${route.method} ${route.path}`));
+    expect(built).toHaveLength(4);
+    for (const route of built) {
+      const response = await route.handler(deps, {
+        headers: { authorization: 'Bearer x' },
+        params: {},
+        query: {},
+        body: undefined,
+      });
+      expect(response.status).toBe(200);
     }
   });
 });
