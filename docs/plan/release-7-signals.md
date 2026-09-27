@@ -241,19 +241,45 @@ client sends *up*, so the nearest-looking type was the wrong one by definition.
 `ClientFrame`/`HeartbeatFrame` now names that direction, and D-10 stays
 readable as written.
 
-### FR-3.5 typing — Could, **cut**
+### FR-3.5 typing — Could, cut and then **shipped the next day**
 
-Cut before being written, for a concrete reason rather than time.
+> ⚠️ **The paragraph this section used to contain was wrong, and is kept below
+> struck through rather than deleted.** It is the most useful thing in this
+> report.
 
-D-11 requires typing to go **directly over the socket, never through SNS**. For
-that, chat-ws must post to other members' connections and know who they are.
-It can do neither: `execute-api:ManageConnections` belongs to the **realtime**
-role, and chat-ws has no Postgres client at all, so the "disabled in groups of
-ten or more" rule has nothing to count. Both are Terraform changes.
+> ~~D-11 requires typing to go directly over the socket, never through SNS. For
+> that, chat-ws must post to other members' connections and know who they are.
+> It can do neither: `execute-api:ManageConnections` belongs to the **realtime**
+> role, and chat-ws has no Postgres client at all. Both are Terraform changes,
+> so typing was buildable but not provable this release.~~
 
-So typing was buildable but not **provable** this release, and the plan is
-explicit that cutting it with the reasoning written down is a better report
-section than shipping it badly.
+Both claims were false:
+
+- chat-ws has had `execute-api:ManageConnections` since release #4, granted
+  **inside** `terraform/modules/websocket-api` — next to the function it
+  belongs to. What was read instead was realtime's *separate* grant in
+  `live/dev/websocket.tf`, and a conclusion was drawn about a role that file
+  does not describe.
+- chat-ws is handed `DATABASE_URL` through `local.supabase_environment`, like
+  every other function.
+
+The whole feature needed **one environment variable**. It shipped the day after
+the tag, and D-11 is enforced rather than quoted: the 3-second limit is a
+conditional `UpdateItem` on the caller's own connection item, the group cap is
+counted over live memberships, nothing is stored, and nothing goes near the
+bus — which is exactly why the relay lives in chat-ws, since the bus is the
+only way into `services/realtime`.
+
+Proven on the deployed stack: three frames in one second relay **one**, a
+fourth after three seconds relays again, the `userId` comes from the
+authenticated connection rather than the frame, and the typist gets no echo.
+
+**`v7.0.0` is not being re-cut.** The tag records what was proven when it was
+made, which is the discipline F-15 exists to enforce; rewriting it to hide a
+wrong call would spend that discipline to look better. See
+[F-18](../ops/servant-findings.md) — the mechanism was reading a root module's
+grant and concluding about a child module's role, which is a habit rather than
+a slip.
 
 ## The gate that was not a gate
 
@@ -304,8 +330,8 @@ Against `https://d1b74qyjybwwtc.cloudfront.net`, after deploying
 
 ## Left open
 
-- **Typing (FR-3.5)** — cut. Needs `execute-api:ManageConnections` on the
-  chat-ws role and a Postgres client on chat-ws before it can be proven.
+- ~~**Typing (FR-3.5)** — cut.~~ **Shipped**, the day after the tag. See
+  above; the reason it was cut did not exist.
 - **`ReadFrame`** — declared in `SocketFrame`, still never sent. Read state
   reaches other clients on the next `GET …/members`, which satisfies FR-3.6
   (the client refetches; it never assumes the gap was empty). Sending it would
