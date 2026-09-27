@@ -5,9 +5,11 @@ import {
   addTestMember,
   createTestDirectConversation,
   createTestGroupConversation,
+  createTestProfile,
   db,
   softDeleteTestConversation,
   softDeleteTestMember,
+  softDeleteTestProfile,
   sql,
   testUserId,
 } from './support.js';
@@ -415,6 +417,165 @@ describe('the conversation repository: listForUser', () => {
 
     expect(result.ok).toBe(true);
     expect(result.ok && result.value.length).toBeGreaterThanOrEqual(4);
+    expect(queries).toBe(1);
+  });
+});
+
+/**
+ * T10 — the title of a direct conversation, and the name beside a group row's
+ * preview. Both are resolved by the **same one statement** as the preview and
+ * the unread count, with a join into `identity.profiles`: a service writes only
+ * its own schema but may read and join across (AGENTS rule 6), and with no
+ * foreign keys anywhere (D-104) a join needs none.
+ *
+ * `listForUser` is still exactly one `execute` — the test at the end of the
+ * previous block is what holds that, and it counts calls rather than trusting
+ * anything written here.
+ */
+describe('the conversation repository: listForUser resolves names', () => {
+  it('names a direct conversation after the OTHER person, per caller', async () => {
+    // The whole reason this cannot be a column: one row, two callers, two
+    // different titles. A direct conversation "is named by whoever the other
+    // person is" (GLOSSARY "Direct conversation").
+    const an = await createTestProfile({ displayName: 'Nguyễn Hoàng An' });
+    const binh = await createTestProfile({ displayName: 'Trần Thị Bình' });
+    const { id } = await createTestDirectConversation();
+    await addTestMember(id, an.id);
+    await addTestMember(id, binh.id);
+
+    const forAn = entryFor(await repository.listForUser(an.id), id);
+    const forBinh = entryFor(await repository.listForUser(binh.id), id);
+
+    expect(forAn?.directPeer).toEqual({ userId: binh.id, displayName: 'Trần Thị Bình' });
+    expect(forBinh?.directPeer).toEqual({ userId: an.id, displayName: 'Nguyễn Hoàng An' });
+  });
+
+  it('gives a group no peer — it has a name of its own', async () => {
+    const member = await createTestProfile();
+    const other = await createTestProfile();
+    const { id } = await createTestGroupConversation();
+    await addTestMember(id, member.id);
+    await addTestMember(id, other.id);
+
+    const entry = entryFor(await repository.listForUser(member.id), id);
+
+    expect(entry?.directPeer).toBeNull();
+  });
+
+  it('still names a direct conversation whose peer has a SOFT-DELETED profile', async () => {
+    // Nothing is ever hard-deleted so that a reference stays resolvable
+    // (AGENTS rule 6, NFR-10). A conversation with a deleted account is still
+    // a conversation with that person, and must not fall back to a UUID.
+    const caller = await createTestProfile();
+    const gone = await createTestProfile({ displayName: 'Lê Văn Cường' });
+    const { id } = await createTestDirectConversation();
+    await addTestMember(id, caller.id);
+    await addTestMember(id, gone.id);
+
+    await softDeleteTestProfile(gone.id);
+    const entry = entryFor(await repository.listForUser(caller.id), id);
+
+    expect(entry?.directPeer).toEqual({ userId: gone.id, displayName: 'Lê Văn Cường' });
+  });
+
+  it('still names a direct conversation whose peer LEFT it', async () => {
+    const caller = await createTestProfile();
+    const left = await createTestProfile({ displayName: 'Phạm Minh Dũng' });
+    const { id } = await createTestDirectConversation();
+    await addTestMember(id, caller.id);
+    await addTestMember(id, left.id);
+
+    await softDeleteTestMember(id, left.id);
+    const entry = entryFor(await repository.listForUser(caller.id), id);
+
+    expect(entry?.directPeer?.userId).toBe(left.id);
+    expect(entry?.directPeer?.displayName).toBe('Phạm Minh Dũng');
+  });
+
+  it('reports a peer with no profile row as an id without a name', async () => {
+    // No foreign key to `identity.profiles` (D-104). The peer is still the
+    // peer, and the client decides what to draw for a name it does not have.
+    const caller = await createTestProfile();
+    const ghost = testUserId();
+    const { id } = await createTestDirectConversation();
+    await addTestMember(id, caller.id);
+    await addTestMember(id, ghost);
+
+    const entry = entryFor(await repository.listForUser(caller.id), id);
+
+    expect(entry?.directPeer).toEqual({ userId: ghost, displayName: null });
+  });
+
+  it('names the sender of the last message, so a group row is not just "You:"', async () => {
+    const caller = await createTestProfile();
+    const sender = await createTestProfile({ displayName: 'Võ Thị Em' });
+    const { id } = await createTestGroupConversation();
+    await addTestMember(id, caller.id);
+    await addTestMember(id, sender.id);
+    await insertMessage(id, { senderId: sender.id, body: 'đã gửi báo cáo' });
+
+    const entry = entryFor(await repository.listForUser(caller.id), id);
+
+    expect(entry?.lastMessage?.senderId).toBe(sender.id);
+    expect(entry?.lastMessage?.senderDisplayName).toBe('Võ Thị Em');
+  });
+
+  it('keeps the sender name on a message whose sender has since left, and been deleted', async () => {
+    // The messages a member sent stay when they leave (GLOSSARY "Member"), and
+    // the soft delete is what keeps their name resolvable.
+    const caller = await createTestProfile();
+    const sender = await createTestProfile({ displayName: 'Đỗ Quang Huy' });
+    const { id } = await createTestGroupConversation();
+    await addTestMember(id, caller.id);
+    await addTestMember(id, sender.id);
+    await insertMessage(id, { senderId: sender.id, body: 'trước khi rời nhóm' });
+
+    await softDeleteTestMember(id, sender.id);
+    await softDeleteTestProfile(sender.id);
+    const entry = entryFor(await repository.listForUser(caller.id), id);
+
+    expect(entry?.lastMessage?.body).toBe('trước khi rời nhóm');
+    expect(entry?.lastMessage?.senderDisplayName).toBe('Đỗ Quang Huy');
+  });
+
+  it('is still ONE statement with the names in it', async () => {
+    // The same proxy as the round-trip test above, re-run over a list that
+    // actually exercises all three laterals: a direct conversation with a named
+    // peer and a group with a named sender. A join that had been "fixed" with a
+    // second query per row would show up here as more than one `execute`.
+    const caller = await createTestProfile();
+    const peer = await createTestProfile({ displayName: 'Bùi Thị Giang' });
+    const direct = await createTestDirectConversation();
+    await addTestMember(direct.id, caller.id);
+    await addTestMember(direct.id, peer.id);
+    for (let i = 0; i < 3; i += 1) {
+      const group = await createTestGroupConversation();
+      await addTestMember(group.id, caller.id);
+      await addTestMember(group.id, peer.id);
+      await insertMessage(group.id, { senderId: peer.id });
+    }
+
+    let queries = 0;
+    const counting = new Proxy(db, {
+      get(target, property, receiver) {
+        if (property === 'execute') {
+          return (...args: unknown[]) => {
+            queries += 1;
+            return (target.execute as (...a: unknown[]) => unknown)(...args);
+          };
+        }
+        return Reflect.get(target, property, receiver) as unknown;
+      },
+    });
+
+    const result = await createConversationRepository(counting).listForUser(caller.id);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(entryFor(result, direct.id)?.directPeer?.displayName).toBe('Bùi Thị Giang');
+    expect(
+      result.value.filter((e) => e.lastMessage?.senderDisplayName === 'Bùi Thị Giang').length,
+    ).toBeGreaterThanOrEqual(3);
     expect(queries).toBe(1);
   });
 });

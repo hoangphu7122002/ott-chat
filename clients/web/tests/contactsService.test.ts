@@ -25,7 +25,7 @@ describe('createMockContactsService', () => {
 
     expect(result.ok).toBe(true);
     expect(result.ok && result.value).toEqual([
-      { contactId: 'mock-user-2', createdAt: '2026-01-01T00:00:00.000Z' },
+      { contactId: 'mock-user-2', createdAt: '2026-01-01T00:00:00.000Z', displayName: 'Nguyễn Hoàng An' },
     ]);
   });
 
@@ -42,8 +42,8 @@ describe('createMockContactsService', () => {
 
   it('removeContact drops exactly that contact', async () => {
     const service = createMockContactsService([
-      { contactId: 'keep', createdAt: '2026-01-01T00:00:00.000Z' },
-      { contactId: 'drop', createdAt: '2026-01-01T00:00:00.000Z' },
+      { contactId: 'keep', createdAt: '2026-01-01T00:00:00.000Z', displayName: 'An' },
+      { contactId: 'drop', createdAt: '2026-01-01T00:00:00.000Z', displayName: 'Bình' },
     ]);
 
     const removed = await service.removeContact('drop');
@@ -54,7 +54,9 @@ describe('createMockContactsService', () => {
   });
 
   it('removing a contact that is not there is a no-op, not an error', async () => {
-    const service = createMockContactsService([{ contactId: 'keep', createdAt: '2026-01-01T00:00:00.000Z' }]);
+    const service = createMockContactsService([
+      { contactId: 'keep', createdAt: '2026-01-01T00:00:00.000Z', displayName: 'An' },
+    ]);
 
     const removed = await service.removeContact('missing');
     const after = await service.getContacts();

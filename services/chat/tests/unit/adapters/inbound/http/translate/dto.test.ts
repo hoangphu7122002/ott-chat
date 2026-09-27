@@ -2,10 +2,16 @@ import { describe, expect, it } from 'vitest';
 import {
   toConversationDto,
   toMemberDto,
+  toMemberPageDto,
   toMessageDto,
   toMessagePageDto,
 } from '@chat/adapters/inbound/http/translate/dto.js';
-import type { ConversationListEntry, LastMessageSummary } from '@chat/application/ports.js';
+import type {
+  ConversationListEntry,
+  DirectPeer,
+  LastMessageSummary,
+  NamedMembership,
+} from '@chat/application/ports.js';
 import type { Conversation } from '@chat/domain/conversation.js';
 import type { Attachment } from '@chat/domain/media.js';
 import type { Membership } from '@chat/domain/membership.js';
@@ -62,6 +68,7 @@ const SENT_AT = new Date('2026-01-02T08:30:00.000Z');
 
 const lastMessage = (overrides: Partial<LastMessageSummary> = {}): LastMessageSummary => ({
   senderId: 'user-2',
+  senderDisplayName: 'Bình',
   kind: { value: 'text' },
   body: 'see you at four',
   retracted: false,
@@ -73,7 +80,14 @@ const entry = (
   conversation: Conversation,
   last: LastMessageSummary | null,
   unreadCount = 0,
-): ConversationListEntry => ({ conversation, lastMessage: last, unreadCount });
+  directPeer: DirectPeer | null = null,
+): ConversationListEntry => ({ conversation, lastMessage: last, unreadCount, directPeer });
+
+const named = (overrides: Partial<NamedMembership> = {}): NamedMembership => ({
+  membership,
+  displayName: 'Bình',
+  ...overrides,
+});
 
 describe('toConversationDto', () => {
   it('carries a group name and owner for a group', () => {
@@ -86,7 +100,10 @@ describe('toConversationDto', () => {
       lastMessageAt: null,
       lastMessagePreview: null,
       lastMessageSenderId: null,
+      lastMessageSenderDisplayName: null,
       unreadCount: 0,
+      directPeerUserId: null,
+      directPeerDisplayName: null,
     });
   });
 
@@ -100,7 +117,12 @@ describe('toConversationDto', () => {
       lastMessageAt: null,
       lastMessagePreview: null,
       lastMessageSenderId: null,
+      lastMessageSenderDisplayName: null,
       unreadCount: 0,
+      // A conversation that has just been created has no members written yet,
+      // so there is nobody to name it after — `null`, not a guess (T10).
+      directPeerUserId: null,
+      directPeerDisplayName: null,
     });
   });
 
@@ -110,7 +132,46 @@ describe('toConversationDto', () => {
     expect(dto.lastMessageAt).toBe('2026-01-02T08:30:00.000Z');
     expect(dto.lastMessagePreview).toBe('see you at four');
     expect(dto.lastMessageSenderId).toBe('user-2');
+    expect(dto.lastMessageSenderDisplayName).toBe('Bình');
     expect(dto.unreadCount).toBe(3);
+  });
+
+  it('names a direct conversation after the other person (T10)', () => {
+    const dto = toConversationDto(
+      entry(directConversation, null, 0, { userId: 'user-2', displayName: 'Bình' }),
+    );
+
+    expect(dto.name).toBeNull();
+    expect(dto.directPeerUserId).toBe('user-2');
+    expect(dto.directPeerDisplayName).toBe('Bình');
+  });
+
+  it('carries the peer id even when identity has no name for them', () => {
+    // There is no foreign key to `identity.profiles` (D-104), so a member id
+    // with no profile row is possible. The peer is still the peer.
+    const dto = toConversationDto(
+      entry(directConversation, null, 0, {
+        userId: 'user-2',
+        displayName: null,
+      }),
+    );
+
+    expect(dto.directPeerUserId).toBe('user-2');
+    expect(dto.directPeerDisplayName).toBeNull();
+  });
+
+  it('gives a group no peer, however its row is built', () => {
+    const dto = toConversationDto(entry(groupConversation, lastMessage(), 1));
+
+    expect(dto.directPeerUserId).toBeNull();
+    expect(dto.directPeerDisplayName).toBeNull();
+  });
+
+  it('passes a missing sender name through as null rather than inventing one', () => {
+    const dto = toConversationDto(entry(groupConversation, lastMessage({ senderDisplayName: null })));
+
+    expect(dto.lastMessageSenderId).toBe('user-2');
+    expect(dto.lastMessageSenderDisplayName).toBeNull();
   });
 
   it('never leaks the body of a retracted message', () => {
@@ -171,17 +232,54 @@ describe('toConversationDto', () => {
 });
 
 describe('toMemberDto', () => {
-  it('carries the joinedAtSeq floor', () => {
-    expect(toMemberDto(membership)).toEqual({
+  it('carries the joinedAtSeq floor and the name identity has for the member', () => {
+    expect(toMemberDto(named())).toEqual({
       userId: 'user-2',
       role: 'member',
       joinedAtSeq: 3,
       lastReadSeq: 0,
+      displayName: 'Bình',
     });
   });
 
   it('carries how far the member has read, which is what "seen by N" counts', () => {
-    expect(toMemberDto({ ...membership, lastReadSeq: 12 }).lastReadSeq).toBe(12);
+    expect(toMemberDto(named({ membership: { ...membership, lastReadSeq: 12 } })).lastReadSeq).toBe(12);
+  });
+
+  it('passes a missing name through as null rather than inventing one', () => {
+    // `null` has to stay distinguishable from a real name: the client decides
+    // what to draw for a member identity has never heard of (T10).
+    expect(toMemberDto(named({ displayName: null })).displayName).toBeNull();
+  });
+});
+
+describe('toMemberPageDto', () => {
+  const departed: NamedMembership = {
+    membership: { ...membership, userId: 'user-9', deletedAt: new Date('2026-02-01T00:00:00Z') },
+    displayName: 'An',
+  };
+
+  it('keeps departed members out of the list anything counts', () => {
+    // "N members" and "seen by N" are counts over `items`. A member who left is
+    // not one of them (FR-2.4).
+    const page = toMemberPageDto({ members: [named()], formerMembers: [departed] });
+
+    expect(page.items.map((m) => m.userId)).toEqual(['user-2']);
+  });
+
+  it('still carries a departed member, with their name, so their messages keep it', () => {
+    // Leaving is a soft delete and the messages they sent stay (GLOSSARY
+    // "Member"), so the thread still has to label them (T10).
+    const page = toMemberPageDto({ members: [named()], formerMembers: [departed] });
+
+    expect(page.formerMembers.map((m) => [m.userId, m.displayName])).toEqual([['user-9', 'An']]);
+  });
+
+  it('is two empty lists, not an absence, for a conversation with neither', () => {
+    expect(toMemberPageDto({ members: [], formerMembers: [] })).toEqual({
+      items: [],
+      formerMembers: [],
+    });
   });
 });
 

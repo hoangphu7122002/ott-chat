@@ -37,6 +37,18 @@ const notFoundResult = <T>(): Result<T, AppError> => err(notFound('profile'));
 /** Hand-written in-memory fake modelling the add-is-idempotent contract. */
 export class FakeContactRepository implements ContactRepository {
   private readonly contacts = new Map<string, Contact>();
+  private readonly names: ReadonlyMap<string, string>;
+
+  /**
+   * `names` is what `identity.profiles` would answer for a contact id (T10).
+   * The real `list` resolves it with a `leftJoin`, so an id with no profile row
+   * reads back as `displayName: null` — which is what this fake does by
+   * default, deliberately: the production edge case is the one a test should
+   * have to opt out of, not into.
+   */
+  constructor(names: Readonly<Record<string, string>> = {}) {
+    this.names = new Map(Object.entries(names));
+  }
 
   private key(ownerId: string, contactId: string): string {
     return `${ownerId}:${contactId}`;
@@ -46,7 +58,13 @@ export class FakeContactRepository implements ContactRepository {
     const key = this.key(ownerId, contactId);
     const existing = this.contacts.get(key);
     if (existing === undefined) {
-      this.contacts.set(key, { ownerId, contactId, createdAt: now, deletedAt: null });
+      this.contacts.set(key, {
+        ownerId,
+        contactId,
+        createdAt: now,
+        deletedAt: null,
+        displayName: this.names.get(contactId) ?? null,
+      });
     } else if (existing.deletedAt !== null) {
       this.contacts.set(key, { ...existing, deletedAt: null });
     }

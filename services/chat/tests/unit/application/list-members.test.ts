@@ -21,12 +21,12 @@ describe('listMembers', () => {
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.value.map((m) => [m.userId, m.lastReadSeq])).toEqual([
+    expect(result.value.members.map((m) => [m.membership.userId, m.membership.lastReadSeq])).toEqual([
       ['a', 5],
       ['b', 2],
     ]);
     // "seen by N up to seq 4" is a count over the rows, not a second table.
-    expect(result.value.filter((m) => m.lastReadSeq >= 4)).toHaveLength(1);
+    expect(result.value.members.filter((m) => m.membership.lastReadSeq >= 4)).toHaveLength(1);
   });
 
   it('refuses a caller who is not a member — who is here is not public', async () => {
@@ -45,7 +45,7 @@ describe('listMembers', () => {
     expect(result.ok).toBe(false);
   });
 
-  it('leaves removed members out of the list a caller sees', async () => {
+  it('leaves removed members out of the list a caller counts', async () => {
     const memberships = new FakeMembershipRepository([
       member('a', 3),
       member('gone', 9, new Date('2026-01-01')),
@@ -55,6 +55,55 @@ describe('listMembers', () => {
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.value.map((m) => m.userId)).toEqual(['a']);
+    expect(result.value.members.map((m) => m.membership.userId)).toEqual(['a']);
+  });
+
+  it('still carries a removed member separately, so their messages keep a name', async () => {
+    // T10. Leaving is a soft delete and the messages a member sent stay
+    // (GLOSSARY "Member") — a thread that resolved names from the live list
+    // alone would drop back to a UUID the moment somebody left.
+    const memberships = new FakeMembershipRepository(
+      [member('a', 3), member('gone', 9, new Date('2026-01-01'))],
+      { a: 'An', gone: 'Bình' },
+    );
+
+    const result = await listMembers({ memberships }, { conversationId: 'convo-1', callerId: 'a' });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.formerMembers.map((m) => [m.membership.userId, m.displayName])).toEqual([
+      ['gone', 'Bình'],
+    ]);
+  });
+
+  it('carries the name identity has for each live member', async () => {
+    const memberships = new FakeMembershipRepository([member('a', 1), member('b', 1)], {
+      a: 'An',
+      b: 'Bình',
+    });
+
+    const result = await listMembers({ memberships }, { conversationId: 'convo-1', callerId: 'a' });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.members.map((m) => m.displayName)).toEqual(['An', 'Bình']);
+  });
+
+  it('reports no name as null for an id identity has never heard of', async () => {
+    // No foreign key to `identity.profiles` (D-104): a membership can name an
+    // id with no profile row, and it must read back as a member without a name
+    // rather than vanish from a list a permission check depends on.
+    const memberships = new FakeMembershipRepository([member('a', 1), member('ghost', 1)], {
+      a: 'An',
+    });
+
+    const result = await listMembers({ memberships }, { conversationId: 'convo-1', callerId: 'a' });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.members.map((m) => [m.membership.userId, m.displayName])).toEqual([
+      ['a', 'An'],
+      ['ghost', null],
+    ]);
   });
 });

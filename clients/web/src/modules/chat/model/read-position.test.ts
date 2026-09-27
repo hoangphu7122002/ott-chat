@@ -30,6 +30,7 @@ const member = (userId: string, lastReadSeq: number): MemberDto => ({
   role: 'member',
   joinedAtSeq: 0,
   lastReadSeq,
+  displayName: null,
 });
 
 describe('highestVisibleSeq', () => {

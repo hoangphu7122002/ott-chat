@@ -15,4 +15,9 @@ export const toProfileDto = (profile: Profile): ProfileDto => ({
 export const toContactDto = (contact: Contact): ContactDto => ({
   contactId: contact.contactId,
   createdAt: contact.createdAt.toISOString(),
+  // Passed straight through, `null` and all (T10). The decision about what to
+  // draw for a contact identity has no name for belongs to the client, which
+  // knows how much room it has; inventing a placeholder here would take that
+  // choice away and make "unknown" indistinguishable from a real name.
+  displayName: contact.displayName,
 });

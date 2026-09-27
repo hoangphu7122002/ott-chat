@@ -28,11 +28,14 @@ interface ConversationListRow {
   readonly direct_key: string | null;
   readonly created_at: Date;
   readonly last_sender_id: string | null;
+  readonly last_sender_display_name: string | null;
   readonly last_kind: string | null;
   readonly last_body: string | null;
   readonly last_retracted: boolean | null;
   readonly last_created_at: Date | null;
   readonly unread_count: number;
+  readonly peer_user_id: string | null;
+  readonly peer_display_name: string | null;
 }
 
 const toListEntry = (row: ConversationListRow): ConversationListEntry => ({
@@ -54,6 +57,7 @@ const toListEntry = (row: ConversationListRow): ConversationListEntry => ({
       ? null
       : {
           senderId: row.last_sender_id,
+          senderDisplayName: row.last_sender_display_name,
           kind: { value: row.last_kind as MessageKind['value'] },
           // Already `null` from the statement for a retracted message, and
           // `null` in the column for anything that is not `text`.
@@ -62,6 +66,10 @@ const toListEntry = (row: ConversationListRow): ConversationListEntry => ({
           createdAt: new Date(row.last_created_at),
         },
   unreadCount: Number(row.unread_count),
+  // A group is named by `c.name`; only a direct conversation has a peer, and
+  // the statement's `c.kind = 'direct'` guard is what makes this null for one.
+  directPeer:
+    row.peer_user_id === null ? null : { userId: row.peer_user_id, displayName: row.peer_display_name },
 });
 
 /**
@@ -161,9 +169,10 @@ export const createConversationRepository = (db: Database): ConversationReposito
   },
 
   /**
-   * The conversation list, in **one statement** (release #8, T6).
+   * The conversation list, in **one statement** (release #8, T6; extended by
+   * T10).
    *
-   * Two `left join lateral`s rather than a second round trip per row: the naive
+   * Three `left join lateral`s rather than a second round trip per row: the naive
    * fix is "list the conversations, then for each one ask for its newest
    * message and its unread count", which is 1 + 2n queries for a user with n
    * conversations. Postgres does the same work either way — the same index on
@@ -200,6 +209,38 @@ export const createConversationRepository = (db: Database): ConversationReposito
    *    where the count is. The **preview** deliberately keeps the caller's own
    *    messages: the row must show the last thing anyone said, including you.
    *
+   * **Names come from `identity.profiles`, in this same statement** (T10). A
+   * service writes only its own schema but may read and join across (AGENTS
+   * rule 6, D-06), and there are no foreign keys anywhere (D-104), so a join
+   * needs none — the same thing `services/analytics` does for `topGroups` and
+   * `registrationsPerDay`, and the reason this is a join and not a call to
+   * identity over HTTP. The declarations live in `external-tables.ts`, which is
+   * where this service says what it reads from outside its own schema.
+   *
+   * Two names, for two different reasons:
+   *
+   * 1. `last.sender_display_name`, so a group row can read `Bình: đã gửi ảnh`
+   *    rather than only `You: ` or nothing.
+   * 2. The third lateral, `peer` — the **title of a direct conversation**. It
+   *    has no `name` and is "named by whoever the other person is" (GLOSSARY),
+   *    which is per caller in exactly the way `unread_count` and the preview
+   *    already are, so it belongs here and nowhere else. `c.kind = 'direct'`
+   *    inside the lateral is what keeps it null for a group, and what stops
+   *    Postgres doing the work for one.
+   *
+   * Neither join filters `identity.profiles.deleted_at`, and the `peer` lateral
+   * does not filter `other.deleted_at` either. That is the point of a soft
+   * delete here: nothing is ever hard-deleted so that a reference stays
+   * resolvable (AGENTS rule 6, NFR-10). Someone who left a direct conversation
+   * is still who it is with, and a deleted account still sent what it sent.
+   * `order by other.deleted_at nulls first` only decides which row wins if a
+   * direct conversation somehow holds more than one other member — a live one,
+   * then the earliest to join, then by id so the answer is stable.
+   *
+   * `left join`, never `inner`: with no foreign key to `identity.profiles`, an
+   * id with no profile row is possible, and it must read back as a row with no
+   * name rather than disappear out of somebody's conversation list.
+   *
    * The denormalised `chat.conversations.last_message_*` columns are
    * deliberately unused. Their trigger fires on INSERT only, so they still name
    * a message that has since been soft-deleted or retracted, and they are the
@@ -215,12 +256,15 @@ export const createConversationRepository = (db: Database): ConversationReposito
           c.owner_id,
           c.direct_key,
           c.created_at,
-          last.sender_id  as last_sender_id,
-          last.kind       as last_kind,
-          last.body       as last_body,
-          last.retracted  as last_retracted,
-          last.created_at as last_created_at,
-          unread.unread_count
+          last.sender_id           as last_sender_id,
+          last.sender_display_name as last_sender_display_name,
+          last.kind                as last_kind,
+          last.body                as last_body,
+          last.retracted           as last_retracted,
+          last.created_at          as last_created_at,
+          unread.unread_count,
+          peer.user_id             as peer_user_id,
+          peer.display_name        as peer_display_name
         from chat.conversations c
         join chat.conversation_members cm
           on cm.conversation_id = c.id
@@ -228,11 +272,13 @@ export const createConversationRepository = (db: Database): ConversationReposito
          and cm.deleted_at is null
         left join lateral (
           select m.sender_id,
+                 sp.display_name as sender_display_name,
                  m.kind,
                  case when m.retracted_at is null then m.body end as body,
                  (m.retracted_at is not null) as retracted,
                  m.created_at
             from chat.messages m
+            left join identity.profiles sp on sp.id = m.sender_id
            where m.conversation_id = c.id
              and m.deleted_at is null
              and m.seq > cm.joined_at_seq
@@ -248,6 +294,16 @@ export const createConversationRepository = (db: Database): ConversationReposito
              and m.seq > cm.last_read_seq
              and m.sender_id <> ${userId}
         ) unread on true
+        left join lateral (
+          select other.user_id, pp.display_name
+            from chat.conversation_members other
+            left join identity.profiles pp on pp.id = other.user_id
+           where c.kind = 'direct'
+             and other.conversation_id = c.id
+             and other.user_id <> ${userId}
+           order by other.deleted_at nulls first, other.joined_at, other.user_id
+           limit 1
+        ) peer on true
         where c.deleted_at is null
         order by last.created_at desc nulls last, c.created_at desc, c.id desc
       `);

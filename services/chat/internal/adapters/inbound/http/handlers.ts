@@ -20,7 +20,7 @@ import {
   type VerifiedCaller,
 } from '@ott/platform/http';
 import type { ChatDeps } from './types.js';
-import { toConversationDto, toMemberDto, toMessageDto, toMessagePageDto } from './translate/dto.js';
+import { toConversationDto, toMemberPageDto, toMessageDto, toMessagePageDto } from './translate/dto.js';
 import {
   parseAddMemberBody,
   parseCreateConversationBody,
@@ -191,7 +191,7 @@ export async function getMembers(deps: ChatDeps, request: HttpRequest): Promise<
       { memberships: deps.memberships },
       { conversationId: conversationId.value, callerId: caller.userId },
     );
-    return respondFrom(result, (members) => okResponse({ items: members.map(toMemberDto) }));
+    return respondFrom(result, (members) => okResponse(toMemberPageDto(members)));
   });
 }
 

@@ -3,8 +3,9 @@ import { err, ok, type AppError, type Result } from '@ott/kernel';
 import { toAppError, type Database } from '@ott/platform/postgres';
 import type { MemberRole } from '@chat/domain/member-role.js';
 import type { Membership } from '@chat/domain/membership.js';
-import type { MembershipRepository } from '@chat/application/ports.js';
+import type { MembershipRepository, NamedMembership } from '@chat/application/ports.js';
 import { conversationMembers as members } from './schema.js';
+import { profiles } from './external-tables.js';
 import { toMembership } from './rows.js';
 
 /** Takes `db` as a constructor argument — never a module singleton. */
@@ -37,6 +38,35 @@ export const createMembershipRepository = (db: Database): MembershipRepository =
       return ok(rows.map(toMembership));
     } catch (error) {
       return err(toAppError('listMembers', error));
+    }
+  },
+
+  /**
+   * T10. One statement, and **no `deleted_at` filter on either side**:
+   *
+   * - `chat.conversation_members.deleted_at` is not filtered, because the point
+   *   is to return departed members too. The caller splits them out; doing it
+   *   here would give back exactly what `listMembers` already gives.
+   * - `identity.profiles.deleted_at` is not filtered, and is not even declared
+   *   in `external-tables.ts`. Nothing is hard-deleted in this system precisely
+   *   so a reference still resolves (AGENTS rule 6, NFR-10) — a deleted account
+   *   still sent the messages it sent, and they must not lose their name.
+   *
+   * `leftJoin`, not `innerJoin`: there is no foreign key to `identity.profiles`
+   * (D-104), so an id with no profile row is possible, and it must read back as
+   * a member with no name rather than vanish from a list a permission check has
+   * nothing to do with.
+   */
+  async listMembersWithNames(conversationId: string): Promise<Result<NamedMembership[], AppError>> {
+    try {
+      const rows = await db
+        .select({ member: members, displayName: profiles.displayName })
+        .from(members)
+        .leftJoin(profiles, eq(profiles.id, members.userId))
+        .where(eq(members.conversationId, conversationId));
+      return ok(rows.map((row) => ({ membership: toMembership(row.member), displayName: row.displayName })));
+    } catch (error) {
+      return err(toAppError('listMembersWithNames', error));
     }
   },
 

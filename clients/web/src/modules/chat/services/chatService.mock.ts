@@ -13,6 +13,14 @@ let nextMessageId = 1;
 
 /** A fixed id for every seeded "other side" of a conversation — never the real signed-in user. */
 const SEED_OTHER_USER_ID = 'seed-alice';
+/**
+ * What identity would answer for `SEED_OTHER_USER_ID` (T10). A direct
+ * conversation is named by whoever the other person is, and a group thread
+ * labels each run with its sender — so the mock has to know one name, or the
+ * screens it exists to build show a UUID and prove nothing.
+ */
+const SEED_OTHER_USER_NAME = 'Nguyễn Hoàng An';
+const SEED_CURRENT_USER_NAME = 'Bạn';
 
 function seedConversations(): ConversationDto[] {
   const createdAt = new Date().toISOString();
@@ -32,7 +40,11 @@ function seedConversations(): ConversationDto[] {
       lastMessageAt: lastTurnAt,
       lastMessagePreview: 'Wanted to go over the architecture doc before the report is due.',
       lastMessageSenderId: SEED_OTHER_USER_ID,
+      lastMessageSenderDisplayName: SEED_OTHER_USER_NAME,
       unreadCount: 2,
+      // A direct conversation has no name; its title is the other member (T10).
+      directPeerUserId: SEED_OTHER_USER_ID,
+      directPeerDisplayName: SEED_OTHER_USER_NAME,
     },
     {
       id: 'seed-group-1',
@@ -43,7 +55,11 @@ function seedConversations(): ConversationDto[] {
       lastMessageAt: lastTurnAt,
       lastMessagePreview: 'Wanted to go over the architecture doc before the report is due.',
       lastMessageSenderId: SEED_OTHER_USER_ID,
+      lastMessageSenderDisplayName: SEED_OTHER_USER_NAME,
       unreadCount: 0,
+      // A group is named by `name`, so it has no peer — both `null`, always.
+      directPeerUserId: null,
+      directPeerDisplayName: null,
     },
   ];
 }
@@ -194,8 +210,27 @@ export function createMockChatService(currentUserId: string): ChatService {
             role: 'owner',
             joinedAtSeq: 0,
             lastReadSeq: readMarks.get(conversationId) ?? 0,
+            displayName: SEED_CURRENT_USER_NAME,
           },
-          { userId: SEED_OTHER_USER_ID, role: 'member', joinedAtSeq: 0, lastReadSeq: 1 },
+          {
+            userId: SEED_OTHER_USER_ID,
+            role: 'member',
+            joinedAtSeq: 0,
+            lastReadSeq: 1,
+            displayName: SEED_OTHER_USER_NAME,
+          },
+        ],
+        // Somebody who left: their messages are still in the thread and still
+        // need a name (T10). Never counted — "N members" and "seen by N" come
+        // from `items` alone.
+        formerMembers: [
+          {
+            userId: 'seed-departed',
+            role: 'member',
+            joinedAtSeq: 0,
+            lastReadSeq: 0,
+            displayName: 'Trần Thị Bình',
+          },
         ],
       },
     }),

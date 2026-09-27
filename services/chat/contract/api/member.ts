@@ -15,11 +15,45 @@ export interface MemberDto {
    * assuming the gap was empty (FR-3.6).
    */
   readonly lastReadSeq: number;
+
+  /**
+   * The name identity has for this user, read from `identity.profiles` in the
+   * same statement (T10). This is what a group thread labels a run of messages
+   * with, and what an avatar draws its initials from — `userId` is a UUID, and
+   * a UUID on screen is the defect, not the fallback.
+   *
+   * `null` only when no profile row exists for the id at all, which in
+   * production means a membership was written for a user identity never knew.
+   * A **soft-deleted** profile still resolves and still carries its name: the
+   * soft delete is what keeps the reference resolvable (AGENTS rule 6), so a
+   * client must treat `null` as "genuinely unknown", not as "deleted".
+   */
+  readonly displayName: string | null;
 }
 
 /** `GET /api/v1/conversations/:id/members` — members only. */
 export interface MemberPageDto {
+  /**
+   * Who is in this conversation **now**. Count from this and nothing else:
+   * "N members" and "seen by N" are both counts over these rows (FR-3.7).
+   */
   readonly items: readonly MemberDto[];
+
+  /**
+   * Everyone who has left or been removed, carried **only so that a message
+   * they sent still has a name** (T10). Leaving is a soft delete and the
+   * messages a member sent stay (GLOSSARY "Member"), so a thread that resolves
+   * sender names from `items` alone would drop back to a UUID — or to nothing —
+   * the moment somebody leaves.
+   *
+   * Never counted, never in "seen by N", never offered as somebody to message.
+   * A client builds one `userId -> displayName` lookup from `items` and this
+   * together, and everything else from `items`.
+   *
+   * `lastReadSeq` and `joinedAtSeq` are whatever they were when the member
+   * left; they are history, not live read state.
+   */
+  readonly formerMembers: readonly MemberDto[];
 }
 
 /** `POST /api/v1/conversations/:id/members` — owner only (FR-2.3). */

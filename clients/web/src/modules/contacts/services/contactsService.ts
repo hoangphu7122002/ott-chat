@@ -23,7 +23,16 @@ export interface ContactsService {
   searchUsers(query: string): Promise<ApiResult<UserSearchResultDto[]>>;
 }
 
-const SEEDED_CONTACTS: ContactDto[] = [{ contactId: 'mock-user-2', createdAt: '2026-01-01T00:00:00.000Z' }];
+const SEEDED_CONTACTS: ContactDto[] = [
+  {
+    contactId: 'mock-user-2',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    // T10 — the real `GET /contacts` now joins `identity.profiles` for this.
+    // Without it a saved contact can only be drawn as its UUID, which is the
+    // defect the search results beside it never had.
+    displayName: 'Nguyễn Hoàng An',
+  },
+];
 
 /**
  * ADR-007 §4: a mock never appears in a test that claims to exercise the system —
@@ -36,7 +45,14 @@ export function createMockContactsService(seed: ContactDto[] = SEEDED_CONTACTS):
   return {
     getContacts: () => Promise.resolve({ ok: true, value: [...contacts] }),
     addContact: (request) => {
-      contacts.push({ contactId: request.contactId, createdAt: new Date().toISOString() });
+      // `null`, not a placeholder: this mock has no profile to resolve, and
+      // that is exactly what the real endpoint answers for an id identity has
+      // no row for. A screen that reads well here reads well there.
+      contacts.push({
+        contactId: request.contactId,
+        createdAt: new Date().toISOString(),
+        displayName: null,
+      });
       return Promise.resolve({ ok: true, value: { contactId: request.contactId } });
     },
     removeContact: (contactId) => {

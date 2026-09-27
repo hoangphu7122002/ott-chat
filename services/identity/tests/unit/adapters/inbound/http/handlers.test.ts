@@ -48,7 +48,8 @@ const verifyAsAlice: VerifyAccessToken = async (token) =>
 function makeDeps(overrides: Partial<IdentityDeps> = {}): IdentityDeps {
   return {
     profiles: new FakeProfileRepository([alice, bob]),
-    contacts: new FakeContactRepository(),
+    // T10 — what `identity.profiles` answers for the ids these tests save.
+    contacts: new FakeContactRepository({ 'user-2': 'Bob' }),
     clock: fixedClock(new Date('2026-01-01T00:00:00.000Z')),
     verifyAccessToken: verifyAsAlice,
     ...overrides,
@@ -149,7 +150,11 @@ describe('contacts', () => {
 
     const listed = await getContacts(deps, requestWith());
     expect(listed.status).toBe(200);
-    expect(listed.body).toEqual([{ contactId: 'user-2', createdAt: '2026-01-01T00:00:00.000Z' }]);
+    expect(listed.body).toEqual([
+      // T10 — the saved contact carries the name identity has for them, so the
+      // list is not a column of UUIDs beside a search result that reads right.
+      { contactId: 'user-2', createdAt: '2026-01-01T00:00:00.000Z', displayName: 'Bob' },
+    ]);
   });
 
   it('adding the same contact twice is idempotent', async () => {

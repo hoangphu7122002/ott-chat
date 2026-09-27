@@ -40,6 +40,17 @@ export interface ConversationDto {
   readonly lastMessageSenderId: string | null;
 
   /**
+   * That sender's name, from `identity.profiles`, resolved in the same
+   * statement (T10). A group row that wants `Bình: đã gửi ảnh` has it without a
+   * second request; a client that only wants `You: ` compares
+   * `lastMessageSenderId` against the signed-in id and ignores this.
+   *
+   * `null` when there is no message, or when no profile row exists for the
+   * sender. A soft-deleted profile still resolves — see `MemberDto.displayName`.
+   */
+  readonly lastMessageSenderDisplayName: string | null;
+
+  /**
    * How many messages the caller has not read: live messages with `seq` above
    * both their `lastReadSeq` (FR-3.7, FR-9.2) and their `joinedAtSeq`, **sent
    * by somebody else**. `0`, never `null` — "no unread" is a number, not an
@@ -54,6 +65,30 @@ export interface ConversationDto {
    * history with a marker (FR-5.6), so it is something the caller has not seen.
    */
   readonly unreadCount: number;
+
+  // T10 — a direct conversation is "named by whoever the other person is"
+  // (GLOSSARY "Direct conversation"). That is **per caller**, exactly like the
+  // four fields above: the same row is "Bình" to An and "An" to Bình, so it can
+  // never be a column on the conversation. Both are `null` for a group, which
+  // has a `name` of its own.
+
+  /**
+   * The other member of a direct conversation — the one who is not the caller.
+   *
+   * Resolved without regard to whether that membership is soft-deleted: a
+   * direct conversation is still with the person it was always with, even after
+   * they leave, and a row that fell back to "Direct message" at that moment
+   * would be the same defect this field exists to remove.
+   */
+  readonly directPeerUserId: string | null;
+
+  /**
+   * That person's name, from `identity.profiles` — the **title** of a direct
+   * conversation, in the list and in the thread header. `null` for a group, and
+   * `null` when no profile row exists for the peer; a client falls back to its
+   * own wording only then, never by default.
+   */
+  readonly directPeerDisplayName: string | null;
 }
 
 /**

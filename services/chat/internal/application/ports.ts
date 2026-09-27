@@ -19,11 +19,38 @@ import type { MessageKind } from '@chat/domain/message-kind.js';
  */
 export interface LastMessageSummary {
   readonly senderId: string;
+  /**
+   * What identity calls that sender (T10) — resolved in the same statement, by
+   * the same cross-schema read as everything else here (AGENTS rule 6).
+   * `null` only when `identity.profiles` holds no row for the id; a
+   * soft-deleted profile still resolves, with its name.
+   */
+  readonly senderDisplayName: string | null;
   readonly kind: MessageKind;
   /** `''` for a retracted message, and for anything that is not `text` (which carries media, never a body). */
   readonly body: string;
   readonly retracted: boolean;
   readonly createdAt: Date;
+}
+
+/**
+ * T10 — the other member of a **direct** conversation, from the point of view
+ * of whoever is asking.
+ *
+ * A direct conversation has no name; it "is named by whoever the other person
+ * is" (GLOSSARY "Direct conversation"). That makes its title per caller in
+ * exactly the way `lastMessage` and `unreadCount` already are — the same row is
+ * one name to one member and the other name to the other — so it is resolved
+ * where those are, in the one statement, and can never be a column.
+ *
+ * `displayName` is `null` when `identity.profiles` holds no row for the peer
+ * (there is no foreign key to it, D-104). The peer is resolved whether or not
+ * their membership was soft-deleted: a direct conversation is still with the
+ * person it was always with after they leave.
+ */
+export interface DirectPeer {
+  readonly userId: string;
+  readonly displayName: string | null;
 }
 
 /**
@@ -44,6 +71,12 @@ export interface ConversationListEntry {
   /** `null` when the caller can see no live message in this conversation. */
   readonly lastMessage: LastMessageSummary | null;
   readonly unreadCount: number;
+  /**
+   * `null` for a group — which has a name of its own — and for a direct
+   * conversation with no second member, which is what one looks like between
+   * being created and its members being written (T10).
+   */
+  readonly directPeer: DirectPeer | null;
 }
 
 /** What a use case needs from wherever conversations are stored. */
@@ -81,6 +114,24 @@ export interface ConversationRepository {
 }
 
 /**
+ * A membership with the display name identity has for that user (T10).
+ *
+ * A pair, not a field on `Membership`: `Membership` is the **authorisation
+ * input** (D-49), and what a user is called has no business being carried by
+ * the value a permission check reads. The name is presentation, resolved by a
+ * cross-schema read (AGENTS rule 6), and this is the seam that keeps the two
+ * apart.
+ *
+ * `displayName` is `null` only when `identity.profiles` holds no row for the
+ * id at all. A soft-deleted profile still resolves, with its name — that is
+ * what the soft delete is for.
+ */
+export interface NamedMembership {
+  readonly membership: Membership;
+  readonly displayName: string | null;
+}
+
+/**
  * What a use case needs from wherever membership is stored. Chat owns this
  * table itself rather than learning about it from an event (D-49):
  * authorisation must never read eventually-consistent data.
@@ -88,7 +139,27 @@ export interface ConversationRepository {
 export interface MembershipRepository {
   find(conversationId: string, userId: string): Promise<Result<Membership | null, AppError>>;
 
+  /**
+   * **Live memberships only** — who should still receive what happens here.
+   * This is the fan-out list (`relay-typing.ts`) and the group-size cap counts
+   * over it, so a removed member must not be in it (FR-2.4).
+   */
   listMembers(conversationId: string): Promise<Result<Membership[], AppError>>;
+
+  /**
+   * Everyone who has **ever** been in this conversation, live and removed,
+   * each with the name `identity.profiles` has for them (T10).
+   *
+   * A second method rather than a flag on `listMembers`, because the two answer
+   * different questions and `list-members.ts` already says so: "who should
+   * still receive this" and "whose name does the UI need" have been the same
+   * question only because nothing had needed them to differ. They differ now —
+   * leaving is a soft delete and the messages a member sent stay (GLOSSARY
+   * "Member"), so a thread that resolved names from live members alone would
+   * drop a departed sender's name off their messages. Fan-out keeps the narrow
+   * list; the caller of this one splits the two apart itself.
+   */
+  listMembersWithNames(conversationId: string): Promise<Result<NamedMembership[], AppError>>;
 
   add(
     conversationId: string,

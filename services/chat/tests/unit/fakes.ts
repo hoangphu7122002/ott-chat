@@ -9,10 +9,12 @@ import type {
   ConnectionRepository,
   ConversationListEntry,
   ConversationRepository,
+  DirectPeer,
   LastMessageSummary,
   MediaUrlSigner,
   MembershipRepository,
   MessageRepository,
+  NamedMembership,
   ReactionRepository,
   ReadStateRepository,
 } from '@chat/application/ports.js';
@@ -38,6 +40,7 @@ export class FakeConversationRepository implements ConversationRepository {
     string,
     { lastMessage: LastMessageSummary | null; unreadCount: number }
   >();
+  private readonly peers = new Map<string, DirectPeer>();
 
   constructor(seed: Conversation[] = []) {
     for (const conversation of seed) this.conversations.set(conversation.id, conversation);
@@ -119,6 +122,18 @@ export class FakeConversationRepository implements ConversationRepository {
     this.summaries.set(conversationId, { lastMessage, unreadCount });
   }
 
+  /**
+   * T10 — the peer this fake hands back for a **direct** conversation, per
+   * caller. Seeded for the same reason `seedSummary` is: the real answer is a
+   * cross-schema join against `identity.profiles`, and a fake that invented one
+   * would be asserting the join rather than the use case. An unseeded direct
+   * conversation reports no peer, which is what one with no second member
+   * looks like.
+   */
+  seedDirectPeer(conversationId: string, peer: DirectPeer): void {
+    this.peers.set(conversationId, peer);
+  }
+
   async listForUser(userId: string): Promise<Result<ConversationListEntry[], AppError>> {
     const ids = [...this.membersByConversation.entries()]
       .filter(([, members]) => members.has(userId))
@@ -134,6 +149,8 @@ export class FakeConversationRepository implements ConversationRepository {
         conversation,
         lastMessage: this.summaries.get(conversation.id)?.lastMessage ?? null,
         unreadCount: this.summaries.get(conversation.id)?.unreadCount ?? 0,
+        // Only a direct conversation has one — a group is named by `groupName`.
+        directPeer: conversation.kind.value === 'direct' ? (this.peers.get(conversation.id) ?? null) : null,
       }));
     // The real statement orders by the last message, newest first, with the
     // conversations that have none last.
@@ -150,11 +167,21 @@ export class FakeConversationRepository implements ConversationRepository {
 /** Hand-written in-memory fake modelling the soft-delete-is-immediate contract. */
 export class FakeMembershipRepository implements MembershipRepository {
   private readonly memberships = new Map<string, Membership>();
+  private readonly names: ReadonlyMap<string, string>;
 
-  constructor(seed: Membership[] = []) {
+  /**
+   * `names` is what `identity.profiles` would answer for a user id (T10). It is
+   * a second argument rather than a field on `Membership` for the reason the
+   * port gives: a name is presentation and `Membership` is the authorisation
+   * input. A user missing from the map reads back as `displayName: null`,
+   * which is exactly what the real `leftJoin` does for an id with no profile
+   * row — so the default here is the production edge case, not a convenience.
+   */
+  constructor(seed: Membership[] = [], names: Readonly<Record<string, string>> = {}) {
     for (const membership of seed) {
       this.memberships.set(this.key(membership.conversationId, membership.userId), membership);
     }
+    this.names = new Map(Object.entries(names));
   }
 
   private key(conversationId: string, userId: string): string {
@@ -180,6 +207,20 @@ export class FakeMembershipRepository implements MembershipRepository {
       [...this.memberships.values()].filter(
         (m) => m.conversationId === conversationId && m.deletedAt === null,
       ),
+    );
+  }
+
+  async listMembersWithNames(conversationId: string): Promise<Result<NamedMembership[], AppError>> {
+    // No `deleted_at` filter on either side, matching the real query: this is
+    // the list that still has to name a member who left, because the messages
+    // they sent stay (T10).
+    return ok(
+      [...this.memberships.values()]
+        .filter((m) => m.conversationId === conversationId)
+        .map((membership) => ({
+          membership,
+          displayName: this.names.get(membership.userId) ?? null,
+        })),
     );
   }
 

@@ -17,10 +17,21 @@ const group = (id: string, deletedAt: Date | null = null): Conversation => ({
 
 const spokeAt = (iso: string) => ({
   senderId: 'user-2',
+  senderDisplayName: 'Bình',
   kind: { value: 'text' } as const,
   body: 'hello',
   retracted: false,
   createdAt: new Date(iso),
+});
+
+const direct = (id: string): Conversation => ({
+  id,
+  kind: { value: 'direct' },
+  directKey: `user-1:${id}`,
+  groupName: null,
+  ownerId: null,
+  createdAt: NOW,
+  deletedAt: null,
 });
 
 describe('listConversations', () => {
@@ -53,6 +64,24 @@ describe('listConversations', () => {
     if (!result.ok) return;
     expect(result.value[0]?.unreadCount).toBe(4);
     expect(result.value[0]?.lastMessage?.createdAt.toISOString()).toBe('2026-02-01T09:00:00.000Z');
+  });
+
+  it('carries the direct peer the repository resolved, and none for a group', async () => {
+    // T10. A direct conversation is named by whoever the other person is, which
+    // the store resolves per caller; the use case must pass it through
+    // untouched rather than deciding anything about it here.
+    const conversations = new FakeConversationRepository([direct('d'), group('g')]);
+    conversations.seedMember('d', 'user-1');
+    conversations.seedMember('g', 'user-1');
+    conversations.seedDirectPeer('d', { userId: 'user-2', displayName: 'Bình' });
+
+    const result = await listConversations({ conversations }, { userId: 'user-1' });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const byId = new Map(result.value.map((entry) => [entry.conversation.id, entry.directPeer]));
+    expect(byId.get('d')).toEqual({ userId: 'user-2', displayName: 'Bình' });
+    expect(byId.get('g')).toBeNull();
   });
 
   it('keeps the repository order — a conversation nobody has spoken in sorts last', async () => {

@@ -1,13 +1,13 @@
 import { toMessageDto } from '@chat/adapters/translate/message-dto.js';
 import type { Conversation } from '@chat/domain/conversation.js';
-import type { Membership } from '@chat/domain/membership.js';
 import type { Message } from '@chat/domain/message.js';
-import type { ConversationListEntry, LastMessageSummary } from '@chat/application/ports.js';
+import type { ConversationMembers } from '@chat/application/list-members.js';
+import type { ConversationListEntry, LastMessageSummary, NamedMembership } from '@chat/application/ports.js';
 import type { ConversationDto } from '@chat/contract/api/conversation.js';
-import type { MemberDto } from '@chat/contract/api/member.js';
+import type { MemberDto, MemberPageDto } from '@chat/contract/api/member.js';
 import type { MessageDto, MessagePageDto, ReactionSummaryDto } from '@chat/contract/api/message.js';
 
-export type { ConversationDto, MemberDto, MessageDto, MessagePageDto };
+export type { ConversationDto, MemberDto, MemberPageDto, MessageDto, MessagePageDto };
 
 /**
  * At most this many characters of a body reach a list row. The row itself is one
@@ -71,7 +71,9 @@ const toPreview = (last: LastMessageSummary): string => {
  */
 export const toConversationDto = (input: Conversation | ConversationListEntry): ConversationDto => {
   const entry: ConversationListEntry =
-    'conversation' in input ? input : { conversation: input, lastMessage: null, unreadCount: 0 };
+    'conversation' in input
+      ? input
+      : { conversation: input, lastMessage: null, unreadCount: 0, directPeer: null };
   const { conversation, lastMessage } = entry;
 
   return {
@@ -84,15 +86,42 @@ export const toConversationDto = (input: Conversation | ConversationListEntry): 
     lastMessageAt: lastMessage === null ? null : lastMessage.createdAt.toISOString(),
     lastMessagePreview: lastMessage === null ? null : toPreview(lastMessage),
     lastMessageSenderId: lastMessage === null ? null : lastMessage.senderId,
+    lastMessageSenderDisplayName: lastMessage === null ? null : lastMessage.senderDisplayName,
     unreadCount: entry.unreadCount,
+
+    // `null` for a group, and for the bare-`Conversation` form above: a
+    // conversation that has just been created has no members written yet, so
+    // there is no other person to name and no honest answer but nothing (T10).
+    directPeerUserId: entry.directPeer?.userId ?? null,
+    directPeerDisplayName: entry.directPeer?.displayName ?? null,
   };
 };
 
-export const toMemberDto = (membership: Membership): MemberDto => ({
+/**
+ * Takes the pair, not a bare `Membership`: the name is a cross-schema read
+ * (AGENTS rule 6) that the store resolves, and a signature that accepted a
+ * membership on its own would need somewhere to invent `displayName` from
+ * (T10). `null` travels as `null` — what to draw for a member identity has no
+ * name for is the client's decision, and a placeholder here would make
+ * "unknown" indistinguishable from a real name.
+ */
+export const toMemberDto = ({ membership, displayName }: NamedMembership): MemberDto => ({
   userId: membership.userId,
   role: membership.role.value,
   joinedAtSeq: membership.joinedAtSeq,
   lastReadSeq: membership.lastReadSeq,
+  displayName,
+});
+
+/**
+ * Two lists, never one (T10). `items` is who is in the conversation now and is
+ * the only thing a count may come from; `formerMembers` carries departed
+ * members so that a message they sent still resolves to a name. See
+ * `MemberPageDto`.
+ */
+export const toMemberPageDto = (members: ConversationMembers): MemberPageDto => ({
+  items: members.members.map(toMemberDto),
+  formerMembers: members.formerMembers.map(toMemberDto),
 });
 
 /**

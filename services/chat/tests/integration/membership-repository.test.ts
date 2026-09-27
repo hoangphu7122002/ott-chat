@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { createMembershipRepository } from '@chat/adapters/outbound/store/membership-repository.js';
-import { createTestGroupConversation, createTestMessage, db, testUserId } from './support.js';
+import {
+  createTestGroupConversation,
+  createTestMessage,
+  createTestProfile,
+  db,
+  softDeleteTestProfile,
+  testUserId,
+} from './support.js';
 
 const repository = createMembershipRepository(db);
 
@@ -126,5 +133,80 @@ describe('the membership repository: remove + find/listMembers', () => {
     const userIds = result.value.map((m) => m.userId);
     expect(userIds).toContain(kept);
     expect(userIds).not.toContain(removed);
+  });
+});
+
+/**
+ * T10. The name a group thread labels a run of messages with, read straight out
+ * of `identity.profiles` in the same statement — a cross-schema *read*, which
+ * AGENTS rule 6 allows, needing no foreign key because there are none (D-104).
+ */
+describe('the membership repository: listMembersWithNames', () => {
+  it('resolves a group member to the name identity has for them', async () => {
+    const { id: conversationId } = await createTestGroupConversation();
+    const profile = await createTestProfile({ displayName: 'Nguyễn Hoàng An' });
+    await repository.add(conversationId, profile.id, { value: 'member' }, 0, new Date());
+
+    const result = await repository.listMembersWithNames(conversationId);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const found = result.value.find((entry) => entry.membership.userId === profile.id);
+    expect(found?.displayName).toBe('Nguyễn Hoàng An');
+  });
+
+  it('still resolves a SOFT-DELETED profile, with its name', async () => {
+    // The point of a soft delete here: nothing is ever hard-deleted so that a
+    // reference stays resolvable (AGENTS rule 6, NFR-10). A deleted account
+    // still sent the messages it sent, and they must not lose their name.
+    const { id: conversationId } = await createTestGroupConversation();
+    const profile = await createTestProfile({ displayName: 'Trần Thị Bình' });
+    await repository.add(conversationId, profile.id, { value: 'member' }, 0, new Date());
+
+    await softDeleteTestProfile(profile.id);
+    const result = await repository.listMembersWithNames(conversationId);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const found = result.value.find((entry) => entry.membership.userId === profile.id);
+    expect(found, 'a soft-deleted profile must still resolve, not disappear').toBeDefined();
+    expect(found?.displayName).toBe('Trần Thị Bình');
+  });
+
+  it('still carries a member who LEFT, with their name and their tombstone', async () => {
+    // Leaving is a soft delete and the messages a member sent stay (GLOSSARY
+    // "Member"). `listMembers` drops them, correctly — fan-out must not post to
+    // someone who left. This one keeps them, so the thread can still name them.
+    const { id: conversationId } = await createTestGroupConversation();
+    const profile = await createTestProfile({ displayName: 'Lê Văn Cường' });
+    await repository.add(conversationId, profile.id, { value: 'member' }, 0, new Date());
+    await repository.remove(conversationId, profile.id, new Date());
+
+    const live = await repository.listMembers(conversationId);
+    const all = await repository.listMembersWithNames(conversationId);
+
+    expect(live.ok && live.value.map((m) => m.userId)).not.toContain(profile.id);
+    expect(all.ok).toBe(true);
+    if (!all.ok) return;
+    const found = all.value.find((entry) => entry.membership.userId === profile.id);
+    expect(found?.displayName).toBe('Lê Văn Cường');
+    expect(found?.membership.deletedAt).not.toBeNull();
+  });
+
+  it('reports no name rather than dropping a member identity never knew', async () => {
+    // There is no foreign key to `identity.profiles` (D-104), so a membership
+    // can name an id with no profile row. An inner join would delete that
+    // member from a list authorisation depends on.
+    const { id: conversationId } = await createTestGroupConversation();
+    const ghost = testUserId();
+    await repository.add(conversationId, ghost, { value: 'member' }, 0, new Date());
+
+    const result = await repository.listMembersWithNames(conversationId);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const found = result.value.find((entry) => entry.membership.userId === ghost);
+    expect(found).toBeDefined();
+    expect(found?.displayName).toBeNull();
   });
 });
