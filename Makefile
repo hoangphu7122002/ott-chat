@@ -57,6 +57,19 @@ db-new: ## scaffold a migration: make db-new NAME=chat_create_messages
 db-branch: ## a private database for one branch or Task: make db-branch NAME=t2-chat-store
 	./scripts/db-branch.sh $(NAME)
 
+# A gate run that cannot be disturbed by, and cannot disturb, anything else
+# working in this repository — a detached worktree at origin/main plus its own
+# database. Use it when a second session or a Servant task is active here.
+#
+# Without it, every result is suspect: a `make ci-full` run alongside another
+# session produced five unit failures (files mid-edit), 113 integration
+# failures (its `supabase db reset` racing the other run) and a prettier
+# ENOENT on `__probe.ts` (the other session's `lint-arch-verify` creating and
+# deleting it). None of the three was a defect.
+.PHONY: verify-clean
+verify-clean: ## run the gate isolated: own worktree at origin/main, own database
+	./scripts/verify-clean.sh
+
 db-branch-drop: ## remove one: make db-branch-drop NAME=t2-chat-store
 	./scripts/db-branch-drop.sh $(NAME)
 
@@ -91,6 +104,21 @@ test-integration: ## adapters against real Postgres and LocalStack (needs make d
 .PHONY: test-e2e
 test-e2e: ## Playwright against the local stack
 	pnpm test:e2e
+
+# The `@smoke` subset against a deployed environment — the mechanism
+# playwright.config.ts was built for (ADR-005, D-89): one suite, a different
+# baseURL, no second tool.
+#
+# This is the only check that exercises the **browser's** view of the deployed
+# system. It found a defect no other gate could: every client-side route
+# answered S3's `AccessDenied` XML, because CloudFront had no error mapping and
+# a private bucket returns 403 for a missing key. In-app navigation never hits
+# that path, so a typed URL, a bookmark or a refresh mid-route was broken from
+# release #1 until it was found by running this.
+.PHONY: test-e2e-dev
+test-e2e-dev: ## the @smoke e2e against the deployed dev stack
+	PLAYWRIGHT_BASE_URL=$${PLAYWRIGHT_BASE_URL:-https://$$(terraform -chdir=terraform/live/dev output -raw cloudfront_domain_name)} \
+		pnpm test:e2e --grep @smoke
 
 .PHONY: test
 test: test-unit test-integration ## the tests a pull request must pass
