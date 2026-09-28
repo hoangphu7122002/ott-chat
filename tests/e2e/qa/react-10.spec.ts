@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { apiFor, groupWith, runId, signedInPage, tokenOf, AN, BINH } from '@e2e/support/fixtures';
+import { apiFor, groupWith, runId, signedInPage, tokenOf, AN, BINH, messageIn } from '@e2e/support/fixtures';
+import { chipsOf } from './ui-support';
 
 /** Does a live channel exist locally? Logs WebSocket opens/frames/closes on the reader while the other user reacts. */
 test('probe · websocket traffic on a reader while a reaction lands', async ({ browser, request }) => {
@@ -29,7 +30,9 @@ test('probe · websocket traffic on a reader while a reaction lands', async ({ b
   const { signIn } = await import('@e2e/support/fixtures');
   await signIn(binh, BINH);
   await binh.goto(`/c/${conversationId}`);
-  await expect(binh.getByText(text)).toBeVisible({ timeout: 20000 });
+  // Scoped to the thread pane and exact: since T1 the list pane stays beside
+  // the thread and previews the same body, so a bare getByText matches both.
+  await expect(messageIn(binh, text)).toBeVisible({ timeout: 20000 });
   await binh.waitForTimeout(3000);
   log.push(`+${Date.now() - t0} --- an reacts`);
   expect(
@@ -43,10 +46,7 @@ test('probe · websocket traffic on a reader while a reaction lands', async ({ b
   let seen = -1;
   const tR = Date.now();
   try {
-    await expect(binh.locator('div.max-w-xs', { hasText: text }).locator('span.rounded-full')).toHaveCount(
-      1,
-      { timeout: 40000 },
-    );
+    await expect(chipsOf(binh, text)).toHaveCount(1, { timeout: 40000 });
     seen = Date.now() - tR;
   } catch {
     /* */

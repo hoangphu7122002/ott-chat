@@ -1,6 +1,26 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { apiFor, groupWith, history, runId, signedInPage, tokenOf, AN, BINH } from '@e2e/support/fixtures';
+import {
+  apiFor,
+  groupWith,
+  history,
+  runId,
+  signedInPage,
+  tokenOf,
+  AN,
+  BINH,
+  messageIn,
+  thread,
+} from '@e2e/support/fixtures';
+import { bubble, chipsOf } from './ui-support';
+
+/*
+ * `messageIn(page, body)` rather than `page.getByText(body)`: since T1 the
+ * conversation list stays beside the thread and previews the last message, so
+ * a bare getByText matches the preview AND the bubble and fails strict mode —
+ * a failure that reads like a missing message and is not one (T11's reason 3;
+ * repaired across the qa suite by T24). It scopes to the thread landmark.
+ */
 
 /**
  * Isolates the *rendering* path from the broken client request:
@@ -8,12 +28,9 @@ import { apiFor, groupWith, history, runId, signedInPage, tokenOf, AN, BINH } fr
  * each open browser shows — live, and after a reload.
  */
 
-function bubble(page: Page, text: string) {
-  return page.locator('div.max-w-xs', { hasText: text }).last();
-}
-function chipsOf(page: Page, text: string) {
-  return bubble(page, text).locator('span.rounded-full');
-}
+/* The bubble and the reaction chips moved into `./ui-support` when the
+   redesign restyled them: `div.max-w-xs` is gone and the chips are now
+   `<button>`s with accessible names. One definition, one place to fix (T24). */
 
 test('FR-5.5 · reaction written server-side: live propagation and reload rendering', async ({
   browser,
@@ -186,12 +203,12 @@ test('FR-5.6 · does a reader see the retraction without reloading', async ({ br
 
   let liveMs = -1;
   try {
-    await expect(binh.getByText('Message retracted')).toBeVisible({ timeout: 20000 });
+    await expect(thread(binh).getByText('Message retracted')).toBeVisible({ timeout: 20000 });
     liveMs = Date.now() - t0;
   } catch {
     liveMs = -1;
   }
-  const bodyStillThere = await binh.getByText(text).count();
+  const bodyStillThere = await messageIn(binh, text).count();
 
   console.log(
     `[FR-5.6 live] reader saw the marker live after ${liveMs}ms | original body still on screen: ${bodyStillThere}`,
@@ -199,8 +216,11 @@ test('FR-5.6 · does a reader see the retraction without reloading', async ({ br
 
   await binh.reload();
   await expect(binh.getByPlaceholder('Message')).toBeVisible();
-  await expect(binh.getByText('Message retracted')).toBeVisible({ timeout: 20000 });
-  const bodyAfter = await binh.getByText(text).count();
+  // Scoped to the thread: "Message retracted" is also what the list pane
+  // previews for that conversation, and the pane holds a row per group this
+  // suite has made — two rows, one strict-mode failure (T24).
+  await expect(thread(binh).getByText('Message retracted')).toBeVisible({ timeout: 20000 });
+  const bodyAfter = await messageIn(binh, text).count();
 
   console.log(`[FR-5.6 live] after reload: marker visible, body count = ${bodyAfter} MESSAGE_ID=${sent.id}`);
 

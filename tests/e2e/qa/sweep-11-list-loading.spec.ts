@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { register, signInAs, apiFor, direct, send } from './sweep-support';
+import { screenText } from './ui-support';
 
 test('W-15 list never claims "No conversations yet" while loading (slow API)', async ({
   browser,
@@ -18,7 +19,7 @@ test('W-15 list never claims "No conversations yet" while loading (slow API)', a
   const seen: string[] = [];
   await page.goto('/');
   for (let i = 0; i < 10; i++) {
-    seen.push((await page.locator('main').innerText()).replace(/\s+/g, ' '));
+    seen.push((await screenText(page)).replace(/\s+/g, ' '));
     await page.waitForTimeout(300);
   }
   // also a user with genuinely zero conversations still gets the empty state

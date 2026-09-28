@@ -1,5 +1,14 @@
 import { test, expect } from '@playwright/test';
 import { register, signInAs, apiFor, direct, send } from './sweep-support';
+import { messageIn } from '@e2e/support/fixtures';
+
+/*
+ * `messageIn(page, body)` rather than `page.getByText(body)`: since T1 the
+ * conversation list stays beside the thread and previews the last message, so
+ * a bare getByText matches the preview AND the bubble and fails strict mode —
+ * a failure that reads like a missing message and is not one (T11's reason 3;
+ * repaired across the qa suite by T24). It scopes to the thread landmark.
+ */
 
 test('FR-8.1/FR-9.2 unread: exact, not counting own, cleared by reading on another device', async ({
   browser,
@@ -25,7 +34,7 @@ test('FR-8.1/FR-9.2 unread: exact, not counting own, cleared by reading on anoth
   const badge = await d2.getByTestId('unread-badge').innerText();
   const d1 = await signInAs(browser, b.email, errors); // "phone"
   await d1.goto(`/c/${conv}`);
-  await expect(d1.getByText('u4')).toBeVisible();
+  await expect(messageIn(d1, 'u4')).toBeVisible();
   await expect.poll(() => count(apiB), { timeout: 8000 }).toBe(0);
   let liveCleared = true;
   try {

@@ -2,6 +2,7 @@ import { tmpdir } from 'node:os';
 import { test, expect } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
 import { signedInPage, tokenOf, apiFor, groupWith, runId, AN, BINH } from '@e2e/support/fixtures';
+import { threadScroll } from './ui-support';
 
 const OUT = tmpdir();
 
@@ -47,8 +48,13 @@ test('FR-3.2 in the UI: scrolling up loads the previous 50', async ({ browser, r
   }
   await an.waitForTimeout(1500);
 
+  // Counted inside the scrolling thread pane, not over the whole body: the
+  // conversation list beside it carries group names built from a `runId`
+  // (`…-1790560…`), and `m-179` inside one of those matches this pattern. The
+  // count was one-to-four too high for a reason that has nothing to do with
+  // paging (T24).
   const afterScrollOnly = new Set(
-    [...(await an.locator('body').innerText()).matchAll(/s-(\d{3})/g)].map((m) => m[1]),
+    [...(await threadScroll(an).innerText()).matchAll(/s-(\d{3})/g)].map((m) => m[1]),
   ).size;
   console.log('after scrolling alone, distinct rendered:', afterScrollOnly);
 
@@ -59,13 +65,13 @@ test('FR-3.2 in the UI: scrolling up loads the previous 50', async ({ browser, r
     await an.waitForTimeout(800);
     console.log(
       `after "Load older" click ${i + 1}: distinct=`,
-      new Set([...(await an.locator('body').innerText()).matchAll(/s-(\d{3})/g)].map((m) => m[1])).size,
+      new Set([...(await threadScroll(an).innerText()).matchAll(/s-(\d{3})/g)].map((m) => m[1])).size,
       'button still present=',
       await older.count(),
     );
   }
 
-  const body = await an.locator('body').innerText();
+  const body = await threadScroll(an).innerText();
   writeFileSync(`${OUT}/scrollback.txt`, body);
   console.log('--- /api/v1/conversations requests ---\n' + calls.join('\n'));
 

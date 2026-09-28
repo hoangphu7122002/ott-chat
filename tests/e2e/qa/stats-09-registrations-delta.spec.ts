@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { signedInPage, AN, apiFor, tokenOf, runId, PASSWORD } from '@e2e/support/fixtures';
+import { mirrorProfileRow } from './sweep-support';
 
 const SUPABASE = 'http://127.0.0.1:54321';
 const ANON =
@@ -25,6 +26,13 @@ test("FR-6.6: a registration I make shows up in today's registrations count", as
   });
   console.log('signup', signup.status());
   expect(signup.ok(), await signup.text()).toBeTruthy();
+  // `registrations-per-day` counts `identity.profiles`, which the
+  // `on_auth_user_created` trigger fills — in the auth stack's database. On a
+  // worktree whose API reads its own `db-branch` copy the row never arrives,
+  // so the delta this test measures is always zero for a reason that has
+  // nothing to do with FR-6.6. See `mirrorProfileRow` in sweep-support.ts.
+  const registered = (await signup.json()) as { user: { id: string } };
+  mirrorProfileRow(registered.user.id, email);
   const after = await count();
   console.log(`registrations today before=${before} after=${after}`);
   expect(after - before).toBeGreaterThanOrEqual(1);

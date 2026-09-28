@@ -1,5 +1,15 @@
 import { test, expect } from '@playwright/test';
 import { register, signInAs, apiFor, runId } from './sweep-support';
+import { messageIn, conversationList } from '@e2e/support/fixtures';
+import { screenText, bubble } from './ui-support';
+
+/*
+ * `messageIn(page, body)` rather than `page.getByText(body)`: since T1 the
+ * conversation list stays beside the thread and previews the last message, so
+ * a bare getByText matches the preview AND the bubble and fails strict mode —
+ * a failure that reads like a missing message and is not one (T11's reason 3;
+ * repaired across the qa suite by T24). It scopes to the thread landmark.
+ */
 
 test('W-13 start a 1:1 purely from the UI; rows name the peer; same DM reused', async ({
   browser,
@@ -22,7 +32,14 @@ test('W-13 start a 1:1 purely from the UI; rows name the peer; same DM reused', 
   const pageA = await signInAs(browser, a.email, errors);
 
   // from / via "New message" -> search result -> Message
-  await pageA.getByRole('link', { name: /new message/i }).click();
+  // `.first()`: the pane's header carries *New message* and so does the empty
+  // state below it, and this user's list is empty on the first visit — two
+  // links with one accessible name. The header one is the one a user with
+  // conversations would also have (EVAL D4), so it is the one to click.
+  await conversationList(pageA)
+    .getByRole('link', { name: /new message/i })
+    .first()
+    .click();
   await pageA.getByPlaceholder('Search by name or email').fill(bName);
   await pageA.getByRole('button', { name: `message ${bName}` }).click();
   await expect(pageA).toHaveURL(/\/c\//);
@@ -30,7 +47,9 @@ test('W-13 start a 1:1 purely from the UI; rows name the peer; same DM reused', 
   const body = `hi from ui ${runId()}`;
   await pageA.getByPlaceholder('Message').fill(body);
   await pageA.getByRole('button', { name: 'Send' }).click();
-  await expect(pageA.locator('div.max-w-xs', { hasText: body })).toContainText(/#\d+/);
+  // `#<seq>` is out of the DOM by design (see sweep-02); the send has landed
+  // when the optimistic `Sending…` has cleared.
+  await expect(bubble(pageA, body).getByText('Sending…')).toHaveCount(0, { timeout: 10000 });
 
   // second DM via contact list "Message"
   await pageA.goto('/contacts');
@@ -50,20 +69,20 @@ test('W-13 start a 1:1 purely from the UI; rows name the peer; same DM reused', 
   await pageA.getByPlaceholder('Search by name or email').fill(bName);
   await pageA.getByRole('button', { name: `message ${bName}` }).click();
   await expect(pageA).toHaveURL(new RegExp(convB));
-  await expect(pageA.getByText(body)).toBeVisible();
+  await expect(messageIn(pageA, body)).toBeVisible();
 
   // list rows distinguish the two DMs; B sees A's name and the message
   await pageA.goto('/');
-  const early = await pageA.locator('main').innerText();
+  const early = await screenText(pageA);
   await pageA.waitForTimeout(2000);
   console.log('A list immediately after goto:', JSON.stringify(early));
-  const listA = await pageA.locator('main').innerText();
+  const listA = await screenText(pageA);
   const pageB = await signInAs(browser, b.email, errors);
   await pageB.waitForTimeout(2000);
-  const listB = await pageB.locator('main').innerText();
+  const listB = await screenText(pageB);
   const meA = (await apiFor(request, a.token).get('/me')) as { displayName: string };
   await pageB.getByRole('link', { name: new RegExp(meA.displayName) }).click();
-  await expect(pageB.getByText(body)).toBeVisible();
+  await expect(messageIn(pageB, body)).toBeVisible();
   console.log('A list:', JSON.stringify(listA), '\nB list:', JSON.stringify(listB));
   console.log('console errors:', [...new Set(errors)]);
   expect(listA).toContain(bName);

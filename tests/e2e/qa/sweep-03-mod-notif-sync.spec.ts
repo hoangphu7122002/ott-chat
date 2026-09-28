@@ -1,5 +1,15 @@
 import { test, expect } from '@playwright/test';
 import { register, signInAs, apiFor, runId, direct, send } from './sweep-support';
+import { messageIn } from '@e2e/support/fixtures';
+import { ASYNC_CONSUMER, react, screenText } from './ui-support';
+
+/*
+ * `messageIn(page, body)` rather than `page.getByText(body)`: since T1 the
+ * conversation list stays beside the thread and previews the last message, so
+ * a bare getByText matches the preview AND the bubble and fails strict mode —
+ * a failure that reads like a missing message and is not one (T11's reason 3;
+ * repaired across the qa suite by T24). It scopes to the thread landmark.
+ */
 
 type Msg = { id: string; body: string; seq: number; retractedAt?: string; retractedReason?: string };
 const page50 = async (api: ReturnType<typeof apiFor>, c: string) =>
@@ -32,7 +42,7 @@ test('FR-7 tier 1 via UI: sender told why', async ({ browser, request }) => {
   await pageA.getByPlaceholder('Message').fill(`you idiot ${runId()}`);
   await pageA.getByRole('button', { name: 'Send' }).click();
   await pageA.waitForTimeout(3000);
-  const pane = await pageA.locator('main').innerText();
+  const pane = await screenText(pageA);
   console.log('A pane after banned send:', JSON.stringify(pane));
   console.log('console errors:', [...new Set(errors)]);
   expect(pane, 'sender should be told why (policy / not allowed)').toMatch(
@@ -41,6 +51,13 @@ test('FR-7 tier 1 via UI: sender told why', async ({ browser, request }) => {
 });
 
 test('FR-7 tier 2: later retracted with reason (needs async consumer)', async ({ request }) => {
+  // The title always said so. Tier 2 is retracted by a consumer behind
+  // SNS → SQS → Lambda, none of which `make dev-up` starts (ADR-004), so the
+  // fifteen-second poll below can only ever time out here.
+  test.skip(
+    !ASYNC_CONSUMER,
+    'tier-2 moderation is an asynchronous SNS/SQS consumer that does not run locally; set E2E_ASYNC_CONSUMER=1 against a deployed stack',
+  );
   const a = await register(request, 'mod2A');
   const b = await register(request, 'mod2B');
   const apiA = apiFor(request, a.token);
@@ -83,10 +100,14 @@ test('FR-8.2 notified when someone reacts to your message', async ({ browser, re
   const b = await register(request, 'rnB');
   const apiA = apiFor(request, a.token);
   const conv = await direct(apiA, b.id);
-  const m = await send(apiA, conv, `react to me ${runId()}`);
+  const target = `react to me ${runId()}`;
+  const m = await send(apiA, conv, target);
   const pageB = await signInAs(browser, b.email, errors);
   await pageB.goto(`/c/${conv}`);
-  await pageB.getByRole('button', { name: 'react heart' }).click();
+  // The six emoji are behind an "Add reaction" trigger now rather than an
+  // always-on row under every bubble — a tap is open-then-choose (T24).
+  await expect(messageIn(pageB, target)).toBeVisible({ timeout: 15000 });
+  await react(pageB, target, 'heart');
   await expect
     .poll(async () => JSON.stringify((await page50(apiA, conv)).find((x) => x.id === m.id)))
     .toContain('heart');
@@ -131,12 +152,12 @@ test('FR-9.1/9.2 two devices for B: both get history; read on one reflected for 
   const m = await send(apiA, conv, body);
   let d1Live = true;
   try {
-    await expect(d1.getByText(body)).toBeVisible({ timeout: 8000 });
+    await expect(messageIn(d1, body)).toBeVisible({ timeout: 8000 });
   } catch {
     d1Live = false;
   }
   await d1.reload();
-  await expect(d1.getByText(body)).toBeVisible();
+  await expect(messageIn(d1, body)).toBeVisible();
   // d1 read it; server read state is per user
   const members = async () =>
     (

@@ -1,13 +1,28 @@
 import { expect, test } from '@playwright/test';
-import type { Page } from '@playwright/test';
-import { apiFor, groupWith, history, runId, signedInPage, tokenOf, AN, BINH } from '@e2e/support/fixtures';
+import {
+  apiFor,
+  groupWith,
+  history,
+  runId,
+  signedInPage,
+  tokenOf,
+  AN,
+  BINH,
+  messageIn,
+} from '@e2e/support/fixtures';
+import { bubble, chipsOf } from './ui-support';
 
-function bubble(page: Page, text: string) {
-  return page.locator('div.max-w-xs', { hasText: text }).last();
-}
-function chipsOf(page: Page, text: string) {
-  return bubble(page, text).locator('span.rounded-full');
-}
+/*
+ * `messageIn(page, body)` rather than `page.getByText(body)`: since T1 the
+ * conversation list stays beside the thread and previews the last message, so
+ * a bare getByText matches the preview AND the bubble and fails strict mode —
+ * a failure that reads like a missing message and is not one (T11's reason 3;
+ * repaired across the qa suite by T24). It scopes to the thread landmark.
+ */
+
+/* The bubble and the reaction chips moved into `./ui-support` when the
+   redesign restyled them: `div.max-w-xs` is gone and the chips are now
+   `<button>`s with accessible names. One definition, one place to fix (T24). */
 
 test('FR-5.5 · count shown matches the rows stored, both readers', async ({ browser, request }) => {
   test.setTimeout(120000);
@@ -83,7 +98,7 @@ test("FR-5.6 · the sender's own view of their retracted message", async ({ brow
   await expect(an.getByPlaceholder('Message')).toBeVisible();
   await an.waitForTimeout(2000);
   const marker = await an.getByText('Message retracted').count();
-  const body = await an.getByText(text).count();
+  const body = await messageIn(an, text).count();
 
   console.log(`[FR-5.6 self] sender sees marker=${marker} body=${body} MESSAGE_ID=${sent.id}`);
 

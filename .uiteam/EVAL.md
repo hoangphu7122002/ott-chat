@@ -325,3 +325,87 @@ task (T17).
 
 T18 and T19 were deleted, not moved to `done/`: nobody on this board did that
 work, main did.
+
+---
+
+## 6. What main's evaluator suite found (T24)
+
+`tests/e2e/qa/**` now runs on this branch: **112 passed, 6 skipped, 0 failed**
+(from **56 passed / 62 failed** before). Four of these are defects the suite
+found that no earlier pass had, and none of them is in `tests/e2e/**`.
+
+### D17 — the statistics screen shows invented numbers, and the API behind it works
+
+`scripts/write-local-env.sh` writes `VITE_USE_MOCK_ANALYTICS=true` into
+`clients/web/.env.local`, with a comment saying every `/analytics/*` route
+"still answers 501". **That is no longer true.** `GET /analytics/top-groups`
+answers real, correctly ranked data — `tests/e2e/qa/stats-06-topgroups.spec.ts`
+seeds one rollup row for its own group, the API ranks it first with the right
+count, and `/statistics` shows *"1. Study group 50, 2. Alice 30, 3. Course
+project 10"* — `analyticsService.mock.ts`'s fiction, on every local run, for
+every developer.
+
+Worse than a stale flag: it means nothing anyone has seen on that screen since
+the flag was written has been real, and no UI assertion about it can mean
+anything. Scope: `scripts/write-local-env.sh` line 69 (flip to `false`), then
+re-run `./scripts/write-local-env.sh` — it does not overwrite an existing
+`.env.local`, so every worktree needs the line edited or the file removed.
+Spec: `stats-06-topgroups.spec.ts`, whose page assertion is now behind
+`E2E_REAL_ANALYTICS=1` with the reason written next to it.
+
+### D18 — the signed-in shell has no `<main>` landmark
+
+`ShellLayout.tsx` renders `nav[aria-label="Main"]`, `aside[aria-label=
+"Conversations"]` and `section[aria-label="Conversation"]`, and nothing else.
+The only `<main>` left in the app is on `SignInPage`, i.e. the screen you see
+before you are signed in. So a screen reader user who is signed in has no
+"skip to main content" target and no main region at all, and the one-column
+routes (`/contacts`, `/profile`, `/statistics`) sit in no landmark whatsoever.
+
+Fourteen call sites in the qa suite read `page.locator('main')`; every one of
+them timed out at 30s against an element that does not exist. They now go
+through `screenText()` in `tests/e2e/qa/ui-support.ts`, which says to swap it
+for `getByRole('main')` the day the shell has one. This belongs with **T21**
+(the thread's accessibility) or T17's owner — it is a one-element change in
+`ShellLayout.tsx` and it was missed by every pass so far.
+
+### D19 — a user who registers has no profile until the auth stack and the API share a database
+
+Not a code defect; an environment one, and it costs an hour to find. The
+profile row is created by `identity.handle_new_user()` on `auth.users`, inside
+the signup transaction — the design leans on both tables living in one database
+(D-36). On this worktree they do not: Supabase's GoTrue writes into the shared
+`postgres`, and this branch's API reads `ott_ui_redesign`, a `db-branch` copy.
+A user who registers can therefore send and read messages (the JWT is verified
+against a secret, not a table) but `GET /api/v1/me` answers 404, `/profile`
+renders its error state instead of the form, and everyone else sees them as
+**"Unknown user"**.
+
+Eleven tests failed on this and none of them was about it. `register()` in
+`tests/e2e/qa/sweep-support.ts` now mirrors the trigger — same three columns,
+same lower-cased display-name fallback — into the database the API is using.
+**Anyone running a branch database against the shared auth stack will hit
+this**, not only this suite.
+
+### D20 — two links called "New message" in one pane
+
+`ConversationListPage` renders `newMessage` in the pane header *and* in the
+empty state, so a user with no conversations gets two links with one accessible
+name, one above the other. Harmless to look at, ambiguous to a screen reader,
+and a strict-mode failure for anything that asks for it by name. The header one
+is the one that survives a non-empty list, so that is the one the suite clicks.
+Minor; belongs to T20, which owns that file.
+
+### Not a defect, written down so nobody re-finds it
+
+- **Live WebSocket push does not run locally**, so "B sees it without
+  reloading" cannot be answered here. The client opens `ws://<origin>/ws`,
+  `vite.config.ts` proxies `/api` and nothing else, and the dev server is
+  HTTP-only — the handler is an API Gateway WebSocket Lambda. Measured, not
+  assumed: `react-10.spec.ts` logs the reader's frames and sees only Vite's own
+  HMR `{"type":"connected"}`. `docs/architecture.md` already marks WebSocket
+  end-to-end ❌ locally. Six live assertions are behind `E2E_LIVE_PUSH=1`.
+- **Media routes answer 404 locally** (four `MEDIA_*` variables `make
+  env-local` does not write) — three tests behind `E2E_MEDIA=1`.
+- **Tier-2 moderation is an SNS/SQS consumer** that does not run locally — one
+  test behind `E2E_ASYNC_CONSUMER=1`.

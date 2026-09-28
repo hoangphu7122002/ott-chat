@@ -1,5 +1,27 @@
 import { test, expect } from '@playwright/test';
-import { register, signInAs, watchConsole, apiFor, runId, PASSWORD, SUPABASE, ANON } from './sweep-support';
+import { conversationList, messageIn } from '@e2e/support/fixtures';
+import { screenText } from './ui-support';
+import {
+  register,
+  signInAs,
+  signOut,
+  signOutButton,
+  mirrorProfileForPage,
+  watchConsole,
+  apiFor,
+  runId,
+  PASSWORD,
+  SUPABASE,
+  ANON,
+} from './sweep-support';
+
+/*
+ * `messageIn(page, body)` rather than `page.getByText(body)`: since T1 the
+ * conversation list stays beside the thread and previews the last message, so
+ * a bare getByText matches the preview AND the bubble and fails strict mode —
+ * a failure that reads like a missing message and is not one (T11's reason 3;
+ * repaired across the qa suite by T24). It scopes to the thread landmark.
+ */
 
 test('FR-1.1 register: new email -> profile row exists; duplicate -> clear error', async ({ request }) => {
   const u = await register(request, 'reg');
@@ -63,15 +85,15 @@ test('FR-1.2 wrong password and unknown email give the same error; correct signs
   await page.getByLabel('Email').fill(u.email);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: /sign in/i }).click();
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await expect(conversationList(page)).toBeVisible();
   const token = await page.evaluate(() => localStorage.getItem('ott.auth.token'));
   expect(token, 'JWT issued').toBeTruthy();
   expect(token!.split('.').length).toBe(3);
 
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Sign out' }), 'FR-1.8 reload keeps session').toBeVisible();
+  await expect(conversationList(page), 'FR-1.8 reload keeps session').toBeVisible();
 
-  await page.getByRole('button', { name: 'Sign out' }).click();
+  await signOut(page);
   await expect(page.getByLabel('Email')).toBeVisible();
   await page.reload();
   await expect(page.getByLabel('Email'), 'still signed out after reload').toBeVisible();
@@ -125,7 +147,11 @@ test('FR-1.3 avatar can be changed', async ({ browser, request }) => {
   await expect(page.getByRole('button', { name: 'Save' })).toBeEnabled();
   await page.reload();
   await expect(page.getByLabel('Avatar URL')).toHaveValue(url);
-  await expect(page.getByAltText('Your avatar')).toHaveAttribute('src', url);
+  // The picture is a decorative `<img alt="">` inside a `<span
+  // aria-label="Your avatar">` that also draws the initials fallback beneath
+  // it, so a typo shows initials rather than a broken-image icon. The name is
+  // on the wrapper now, not on the image (T24).
+  await expect(page.getByLabel('Your avatar').locator('img')).toHaveAttribute('src', url);
   const me = (await apiFor(request, u.token).get('/me')) as { avatarUrl: string | null };
   expect(me.avatarUrl).toBe(url);
   // bad value rejected, clearing works
@@ -165,15 +191,15 @@ test('FR-1.3 the new name appears in the conversation the peer is looking at', a
   });
   const pageB = await signInAs(browser, b.email, errors);
   await pageB.goto(`/c/${conv.id}`);
-  await expect(pageB.getByText('hello')).toBeVisible();
+  await expect(messageIn(pageB, 'hello')).toBeVisible();
   const listText = await (async () => {
     await pageB.goto('/');
     await pageB.waitForTimeout(1000);
-    return pageB.locator('main').innerText();
+    return screenText(pageB);
   })();
   await pageB.goto(`/c/${conv.id}`);
-  await expect(pageB.getByText('hello')).toBeVisible();
-  const convText = await pageB.locator('main').innerText();
+  await expect(messageIn(pageB, 'hello')).toBeVisible();
+  const convText = await screenText(pageB);
   console.log('B conversation list:', JSON.stringify(listText));
   console.log('B conversation pane:', JSON.stringify(convText));
   console.log('console errors:', errors);
@@ -228,7 +254,7 @@ test('FR-1.8/UC-01 3a an expired/invalid access token is refreshed, not a dead s
   await page.getByPlaceholder('Message').fill(body);
   await page.getByRole('button', { name: 'Send' }).click();
   await page.waitForTimeout(4000);
-  const pane = await page.locator('main').innerText();
+  const pane = await screenText(page);
   console.log('pane after send with bad token:', JSON.stringify(pane.slice(-300)));
   const items = (
     (await apiFor(request, a.token).get(`/conversations/${conv.id}/messages?limit=50`)) as {
@@ -263,10 +289,15 @@ test('FR-1.1/UC-02 register through the UI end to end; duplicate shows clear err
   if (await confirm.count()) await confirm.fill(PASSWORD);
   console.log('register form text:', JSON.stringify(await page.locator('body').innerText()));
   await page.getByRole('button', { name: /sign up|register|create (an )?account/i }).click();
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible({ timeout: 10000 });
+  await expect(conversationList(page)).toBeVisible({ timeout: 10000 });
+  // Registering through the UI is `supabase.auth.signUp`, so the profile row
+  // lands in the auth stack's database and not in this worktree's — see
+  // `mirrorProfileForPage` in sweep-support.ts. Without this the Profile screen
+  // shows its error state and the field below does not exist.
+  await mirrorProfileForPage(page);
   await page.getByRole('link', { name: 'Profile' }).click();
   await expect(page.getByLabel('Email', { exact: true })).toHaveValue(email);
-  await page.getByRole('button', { name: 'Sign out' }).click();
+  await signOutButton(page).click();
   await page
     .getByRole('button', { name: /sign up|register|create (an )?account/i })
     .or(page.getByRole('link', { name: /sign up|register|create (an )?account/i }))
@@ -301,17 +332,17 @@ test('FR-1.3 rename AFTER messages were sent: old messages show the new name too
   });
   const pageB = await signInAs(browser, b.email, errors);
   await pageB.goto(`/c/${conv.id}`);
-  await expect(pageB.getByText('early')).toBeVisible();
-  const before = await pageB.locator('main').innerText();
+  await expect(messageIn(pageB, 'early')).toBeVisible();
+  const before = await screenText(pageB);
   const name = `Late ${runId()}`;
   await request.patch('/api/v1/me', {
     headers: { Authorization: `Bearer ${a.token}` },
     data: { displayName: name },
   });
   await pageB.reload();
-  await expect(pageB.getByText('early')).toBeVisible();
+  await expect(messageIn(pageB, 'early')).toBeVisible();
   await pageB.waitForTimeout(1000);
-  const after = await pageB.locator('main').innerText();
+  const after = await screenText(pageB);
   console.log('before rename:', JSON.stringify(before), '\nafter rename:', JSON.stringify(after));
   console.log('console errors:', [...new Set(errors)]);
   expect(after).toContain(name);

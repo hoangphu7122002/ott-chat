@@ -1,5 +1,15 @@
 import { test, expect } from '@playwright/test';
+import { thread, messageIn } from '@e2e/support/fixtures';
 import { register, signInAs, watchConsole, apiFor, direct, send, runId, PASSWORD } from './sweep-support';
+import { screenText } from './ui-support';
+
+/*
+ * `messageIn(page, body)` rather than `page.getByText(body)`: since T1 the
+ * conversation list stays beside the thread and previews the last message, so
+ * a bare getByText matches the preview AND the bubble and fails strict mode —
+ * a failure that reads like a missing message and is not one (T11's reason 3;
+ * repaired across the qa suite by T24). It scopes to the thread landmark.
+ */
 
 test('deep links + reload on every route; bad ids; unknown route', async ({ browser, request }) => {
   const errors: string[] = [];
@@ -14,15 +24,13 @@ test('deep links + reload on every route; bad ids; unknown route', async ({ brow
     await page.goto(path);
     await page.reload();
     await page.waitForTimeout(2000);
-    const text = (
-      await page
-        .locator('main')
-        .innerText()
-        .catch(() => '<no main>')
-    ).replace(/\s+/g, ' ');
+    const text = (await screenText(page).catch(() => '<no screen>')).replace(/\s+/g, ' ');
     const alerts = await page.getByRole('alert').allInnerTexts();
     results[path] =
-      `url=${new URL(page.url()).pathname} alerts=${JSON.stringify(alerts)} text=${text.slice(0, 120)}`;
+      // 400, not 120: `screenText` reads the whole shell rather than the old
+      // `<main>` the redesign removed, so the icon rail and the conversation
+      // list now come first and the thread's own text starts past 120 chars.
+      `url=${new URL(page.url()).pathname} alerts=${JSON.stringify(alerts)} text=${text.slice(0, 400)}`;
   }
   const bad: Record<string, string> = {};
   for (const path of ['/c/00000000-0000-0000-0000-000000000000', '/c/not-a-uuid', '/nope/nothing']) {
@@ -58,11 +66,13 @@ test('signed-out deep link to a conversation lands there after sign-in', async (
   await page.getByLabel('Email').fill(a.email);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: /sign in/i }).click();
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  // The deep link is a conversation: wait on the thread pane, which is the one
+  // landmark on screen at every width on /c/:id (T24, after T11).
+  await expect(thread(page)).toBeVisible();
   await page.waitForTimeout(1500);
   console.log('url after sign-in:', page.url());
   console.log('console errors:', [...new Set(errors)]);
-  await expect(page.getByText(body)).toBeVisible();
+  await expect(messageIn(page, body)).toBeVisible();
 });
 
 test('empty states for a brand-new user', async ({ browser, request }) => {
@@ -73,7 +83,7 @@ test('empty states for a brand-new user', async ({ browser, request }) => {
   for (const path of ['/', '/contacts']) {
     await page.goto(path);
     await page.waitForTimeout(1500);
-    out[path] = (await page.locator('main').innerText()).replace(/\s+/g, ' ');
+    out[path] = (await screenText(page)).replace(/\s+/g, ' ');
   }
   console.log(JSON.stringify(out));
   console.log('console errors:', [...new Set(errors)]);

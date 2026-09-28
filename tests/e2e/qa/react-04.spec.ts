@@ -1,13 +1,10 @@
 import { expect, test } from '@playwright/test';
-import type { Page } from '@playwright/test';
 import { apiFor, groupWith, runId, signedInPage, tokenOf, AN, BINH } from '@e2e/support/fixtures';
+import { LIVE_PUSH, bubble, chipsOf } from './ui-support';
 
-function bubble(page: Page, text: string) {
-  return page.locator('div.max-w-xs', { hasText: text }).last();
-}
-function chipsOf(page: Page, text: string) {
-  return bubble(page, text).locator('span.rounded-full');
-}
+/* The bubble and the reaction chips moved into `./ui-support` when the
+   redesign restyled them: `div.max-w-xs` is gone and the chips are now
+   `<button>`s with accessible names. One definition, one place to fix (T24). */
 
 test('FR-5.5 · exact lifetime of the optimistic chip after a UI tap', async ({ browser, request }) => {
   test.setTimeout(120000);
@@ -34,8 +31,12 @@ test('FR-5.5 · exact lifetime of the optimistic chip after a UI tap', async ({ 
   await an.goto(`/c/${conversationId}`);
   await expect(bubble(an, text)).toBeVisible({ timeout: 20000 });
 
+  // Open the picker, then choose — the six emoji are no longer an always-on
+  // row under the bubble (T24). The clock starts at the *choice*, which is the
+  // tap whose optimistic lifetime this test measures.
+  await bubble(an, text).getByRole('button', { name: 'Add reaction' }).click();
   const t0 = Date.now();
-  await bubble(an, text).locator('button[aria-label="react heart"]').click();
+  await bubble(an, text).getByRole('button', { name: 'react heart', exact: true }).click();
 
   const samples: string[] = [];
   for (let i = 0; i < 60; i++) {
@@ -59,6 +60,16 @@ test('baseline · does a brand new message reach an already-open second browser 
   browser,
   request,
 }) => {
+  // Live delivery, not history: the assertion below is about a frame arriving
+  // over the chat WebSocket. Vite proxies `/api` only and the dev server is
+  // HTTP-only, so the browser's `/ws` resolves to Vite's HMR endpoint and no
+  // chat frame is ever delivered locally (ADR-004; `docs/architecture.md`
+  // marks WebSocket end-to-end ❌ locally). Set E2E_LIVE_PUSH=1 against a
+  // stack that has it — the assertion is unchanged.
+  test.skip(
+    !LIVE_PUSH,
+    'live WebSocket push does not run locally (ADR-004); set E2E_LIVE_PUSH=1 against a deployed stack',
+  );
   test.setTimeout(120000);
   const id = runId();
   const an = await signedInPage(browser, AN);

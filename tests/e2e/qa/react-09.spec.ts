@@ -1,12 +1,43 @@
 import { expect, test } from '@playwright/test';
-import type { Page } from '@playwright/test';
-import { apiFor, groupWith, history, runId, signedInPage, tokenOf, AN, BINH } from '@e2e/support/fixtures';
+import {
+  apiFor,
+  groupWith,
+  history,
+  runId,
+  signedInPage,
+  tokenOf,
+  AN,
+  BINH,
+  messageIn,
+  thread,
+} from '@e2e/support/fixtures';
+import { bubble } from './ui-support';
 
-/** FR-5.6 through the UI: sender retracts from the bubble; reader sees marker, body gone; soft delete. */
+/*
+ * `messageIn(page, body)` rather than `page.getByText(body)`: since T1 the
+ * conversation list stays beside the thread and previews the last message, so
+ * a bare getByText matches the preview AND the bubble and fails strict mode —
+ * a failure that reads like a missing message and is not one (T11's reason 3;
+ * repaired across the qa suite by T24). It scopes to the thread landmark.
+ */
 
-function bubble(page: Page, text: string) {
-  return page.locator('div.max-w-xs', { hasText: text }).last();
-}
+/**
+ * FR-5.6 through the UI: sender retracts from the bubble; reader sees marker,
+ * body gone; soft delete.
+ *
+ * ### What the redesign changed (T24)
+ *
+ * The bubble anchor moved into `./ui-support` — `div.max-w-xs` is gone.
+ *
+ * The behaviour change is *Retract*'s place. main had it as a seventh control
+ * sitting on every bubble; T23 put it inside the same popover as the reaction
+ * picker, because six always-on affordances on a message nobody has touched is
+ * the brief's loudest complaint. So "does this message offer a retract" is now
+ * a question about the popover, not about the bubble's resting state, and the
+ * "not on someone else's message" check has to open the popover to be worth
+ * anything — a `count() === 0` against a closed popover would pass even if the
+ * control were there.
+ */
 
 test('FR-5.6 · sender retracts from the UI; both sides see the marker, body gone', async ({
   browser,
@@ -38,39 +69,51 @@ test('FR-5.6 · sender retracts from the UI; both sides see the marker, body gon
   await expect(bubble(an, theirs)).toBeVisible({ timeout: 20000 });
   await expect(bubble(binh, mine)).toBeVisible({ timeout: 20000 });
 
-  // Only own messages carry the control.
+  // Only own messages carry the control — checked with the popover OPEN, or
+  // the assertion proves nothing (see the note at the top).
+  await bubble(an, theirs).getByRole('button', { name: 'Add reaction' }).click();
   expect(
     await bubble(an, theirs)
       .getByRole('button', { name: /retract/i })
       .count(),
     'no retract on others',
   ).toBe(0);
+  await an.keyboard.press('Escape');
+
+  await bubble(an, mine).getByRole('button', { name: 'Add reaction' }).click();
   const ctl = bubble(an, mine).getByRole('button', { name: /retract/i });
   await expect(ctl).toHaveCount(1);
 
   an.on('dialog', (d) => void d.accept());
   const t0 = Date.now();
   await ctl.click();
-  await expect(an.getByText(/retracted/i)).toBeVisible({ timeout: 10000 });
+  // Scoped to the thread: "Message retracted" is also what the list pane
+  // previews for that conversation, and the pane holds a row per group this
+  // suite has made — two rows, one strict-mode failure (T24).
+  await expect(thread(an).getByText(/retracted/i)).toBeVisible({ timeout: 10000 });
   const senderMs = Date.now() - t0;
-  await expect(an.getByText(mine)).toHaveCount(0);
+  await expect(messageIn(an, mine)).toHaveCount(0);
 
   let readerLive = -1;
   try {
-    await expect(binh.getByText(/retracted/i)).toBeVisible({ timeout: 60000 });
+    await expect(thread(binh).getByText(/retracted/i)).toBeVisible({ timeout: 60000 });
     readerLive = Date.now() - t0;
   } catch {
     readerLive = -1;
   }
-  const readerBodyLive = await binh.getByText(mine).count();
+  const readerBodyLive = await messageIn(binh, mine).count();
 
   await binh.reload();
   await expect(bubble(binh, theirs)).toBeVisible({ timeout: 20000 });
-  const markerAfterReload = await binh.getByText(/retracted/i).count();
-  const bodyAfterReload = await binh.getByText(mine).count();
+  const markerAfterReload = await thread(binh)
+    .getByText(/retracted/i)
+    .count();
+  const bodyAfterReload = await messageIn(binh, mine).count();
   await an.reload();
   await expect(bubble(an, theirs)).toBeVisible({ timeout: 20000 });
-  const senderMarkerReload = await an.getByText(/retracted/i).count();
+  const senderMarkerReload = await thread(an)
+    .getByText(/retracted/i)
+    .count();
 
   const row = (await history(binhApi, conversationId)).find((m) => m.retractedAt !== undefined);
 

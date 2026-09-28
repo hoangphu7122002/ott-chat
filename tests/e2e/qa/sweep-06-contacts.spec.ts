@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { register, signInAs, apiFor } from './sweep-support';
+import { screenText } from './ui-support';
 
 test('FR-1.5 search hides full email; FR-1.6 add/remove contact via UI', async ({ browser, request }) => {
   const errors: string[] = [];
@@ -16,12 +17,12 @@ test('FR-1.5 search hides full email; FR-1.6 add/remove contact via UI', async (
   const row = page.locator('li', { hasText: b.email.split('@')[0]! });
   await expect(row).toBeVisible();
   console.log('search row UI:', await row.innerText());
-  expect(await page.locator('main').innerText()).not.toContain(b.email);
+  expect(await screenText(page)).not.toContain(b.email);
   await row.getByRole('button', { name: 'Add' }).click();
   await page.reload();
   await expect(page.getByText('Loading contacts…')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Remove' })).toBeVisible();
-  const list = await page.locator('main').innerText();
+  const list = await screenText(page);
   console.log('contacts after add:', JSON.stringify(list));
   const contacts = JSON.stringify(await apiFor(request, a.token).get('/contacts'));
   console.log('/contacts ->', contacts);

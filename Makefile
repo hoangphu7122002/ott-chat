@@ -105,9 +105,18 @@ test-integration: ## adapters against real Postgres and LocalStack (needs make d
 test-e2e: ## Playwright against the local stack
 	pnpm test:e2e
 
+# `DATABASE_URL` is exported because the groups and stats specs read Postgres
+# directly with `psql` to check what the API actually wrote. Their URL used to
+# be hardcoded to the local stack's shared `postgres` database while their HTTP
+# went to whatever `PLAYWRIGHT_BASE_URL` names — so on a worktree with its own
+# database they asserted about one database and wrote to another, and reached
+# into a database another checkout may be live against (T24). The suite now
+# takes it from here; `tests/e2e/qa/groups-support.ts` guards it and falls back
+# to reading `.env` itself if this target is bypassed.
 .PHONY: test-e2e-qa
 test-e2e-qa: ## the evaluator suite (tests/e2e/qa) against the local stack; live-push checks fail by design
-	E2E_QA=1 pnpm exec playwright test tests/e2e/qa
+	set -a; [ -f .env ] && . ./.env; set +a; \
+	E2E_QA=1 DATABASE_URL="$$DATABASE_URL" pnpm exec playwright test tests/e2e/qa
 
 # The `@smoke` subset against a deployed environment — the mechanism
 # playwright.config.ts was built for (ADR-005, D-89): one suite, a different

@@ -1,7 +1,15 @@
 import { expect, test } from '@playwright/test';
-import { AN, BINH, apiFor, findUser, runId, signedInPage, tokenOf } from '@e2e/support/fixtures';
+import { AN, BINH, apiFor, findUser, runId, signedInPage, tokenOf, messageIn } from '@e2e/support/fixtures';
 import type { Api } from '@e2e/support/fixtures';
 import { BINH_ID, rawFor, rows, sql } from './groups-support';
+
+/*
+ * `messageIn(page, body)` rather than `page.getByText(body)`: since T1 the
+ * conversation list stays beside the thread and previews the last message, so
+ * a bare getByText matches the preview AND the bubble and fails strict mode —
+ * a failure that reads like a missing message and is not one (T11's reason 3;
+ * repaired across the qa suite by T24). It scopes to the thread landmark.
+ */
 
 interface Conv {
   readonly id: string;
@@ -41,7 +49,7 @@ test('FR-2.4 a removed member receives no further messages, immediately', async 
   // Binh is watching the conversation with a live socket.
   await binh.goto(`/c/${conv.id}`);
   await send(anApi, conv.id, `pre-removal-${id}`);
-  await expect(binh.getByText(`pre-removal-${id}`), 'sanity: Binh is receiving').toBeVisible({
+  await expect(messageIn(binh, `pre-removal-${id}`), 'sanity: Binh is receiving').toBeVisible({
     timeout: 10_000,
   });
 
@@ -72,7 +80,7 @@ test('FR-2.4 a removed member receives no further messages, immediately', async 
   //    if it arrives at all, "immediately" has been missed.
   await binh.waitForTimeout(3000);
   await expect(
-    binh.getByText(`post-removal-${id}`),
+    messageIn(binh, `post-removal-${id}`),
     'a removed member must not receive a message over the socket',
   ).toHaveCount(0);
 

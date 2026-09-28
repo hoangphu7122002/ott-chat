@@ -1,34 +1,33 @@
 import { expect, test } from '@playwright/test';
-import type { Page } from '@playwright/test';
-import { apiFor, groupWith, history, runId, signedInPage, tokenOf, AN, BINH } from '@e2e/support/fixtures';
+import {
+  apiFor,
+  groupWith,
+  history,
+  runId,
+  signedInPage,
+  tokenOf,
+  AN,
+  BINH,
+  messageIn,
+} from '@e2e/support/fixtures';
+import { LIVE_PUSH, bubble, chipsOf, openConversation, react, sendViaUi } from './ui-support';
+
+/*
+ * `messageIn(page, body)` rather than `page.getByText(body)`: since T1 the
+ * conversation list stays beside the thread and previews the last message, so
+ * a bare getByText matches the preview AND the bubble and fails strict mode —
+ * a failure that reads like a missing message and is not one (T11's reason 3;
+ * repaired across the qa suite by T24). It scopes to the thread landmark.
+ */
 
 /**
  * QA probe — FR-5.5 (reactions), FR-5.6 (retraction), FR-5.1 (emoji).
  * Every test builds its own group, its own message, keyed by a unique run id.
+ *
+ * The bubble, the chips, the send-and-wait and the reaction tap all moved into
+ * `./ui-support` when the redesign restyled them — see that file for what each
+ * one is anchored to now and why (T24).
  */
-
-const REACT = (code: string) => `button[aria-label="react ${code}"]`;
-
-/** The chip row under a bubble: chips are spans, tap buttons are buttons. */
-function chipsOf(page: Page, bubbleText: string) {
-  return page.locator('div.max-w-xs', { hasText: bubbleText }).last().locator('span.rounded-full');
-}
-
-function bubble(page: Page, text: string) {
-  return page.locator('div.max-w-xs', { hasText: text }).last();
-}
-
-async function openConversation(page: Page, conversationId: string) {
-  await page.goto(`/c/${conversationId}`);
-  await expect(page.getByPlaceholder('Message')).toBeVisible();
-}
-
-async function sendViaUi(page: Page, text: string) {
-  await page.getByPlaceholder('Message').fill(text);
-  await page.getByRole('button', { name: 'Send' }).click();
-  // wait for it to leave 'Sending…'
-  await expect(bubble(page, text).locator('p', { hasText: /^#\d+$/ })).toBeVisible({ timeout: 15000 });
-}
 
 test('FR-5.5 · tap heart on a freshly sent message — latency, toggle, replace', async ({
   browser,
@@ -66,7 +65,7 @@ test('FR-5.5 · tap heart on a freshly sent message — latency, toggle, replace
 
   // --- tap ❤️ ---
   const t0 = Date.now();
-  await bubble(an, text).locator(REACT('heart')).click();
+  await react(an, text, 'heart');
 
   let firstPaint = -1;
   try {
@@ -118,11 +117,11 @@ test('FR-5.5 · tap the same reaction again removes it', async ({ browser, reque
   await sendViaUi(an, text);
 
   const chips = chipsOf(an, text);
-  await bubble(an, text).locator(REACT('heart')).click();
+  await react(an, text, 'heart');
   await expect(chips).toHaveCount(1, { timeout: 10000 });
   const serverAfterFirst = (await history(anApi, conversationId)).find((m) => m.body === text);
 
-  await bubble(an, text).locator(REACT('heart')).click();
+  await react(an, text, 'heart');
   let uiRemoved = true;
   try {
     await expect(chips).toHaveCount(0, { timeout: 10000 });
@@ -156,11 +155,23 @@ test('FR-5.5 · tapping a different reaction replaces, never adds a second', asy
   await openConversation(an, conversationId);
   await sendViaUi(an, text);
 
+  // The wire, because "the chip vanished" and "the request was refused" look
+  // identical on screen: `tap()` reverts its own optimistic change when the
+  // call fails, so a rejected replace ends with no chip at all.
+  const wire: string[] = [];
+  an.on('requestfinished', async (req) => {
+    if (!/\/reactions$/.test(new URL(req.url()).pathname)) return;
+    const res = await req.response();
+    wire.push(
+      `${req.method()} ${req.postData() ?? ''} -> ${res?.status()} ${await res?.text().catch(() => '')}`,
+    );
+  });
+
   const chips = chipsOf(an, text);
-  await bubble(an, text).locator(REACT('heart')).click();
+  await react(an, text, 'heart');
   await expect(chips).toHaveCount(1, { timeout: 10000 });
 
-  await bubble(an, text).locator(REACT('haha')).click();
+  await react(an, text, 'haha');
   await an.waitForTimeout(3000);
 
   const uiChips = await chips.allInnerTexts();
@@ -171,6 +182,8 @@ test('FR-5.5 · tapping a different reaction replaces, never adds a second', asy
     JSON.stringify(uiChips),
     '| server:',
     JSON.stringify(server?.reactions),
+    '| wire:',
+    JSON.stringify(wire),
   );
 
   expect(uiChips.length, 'one reaction per user — the UI must show exactly one chip').toBe(1);
@@ -190,7 +203,7 @@ test('FR-5.5 · a reaction loaded from history after a reload', async ({ browser
   const text = `reload-${id}`;
   await openConversation(an, conversationId);
   await sendViaUi(an, text);
-  await bubble(an, text).locator(REACT('heart')).click();
+  await react(an, text, 'heart');
   await an.waitForTimeout(4000);
 
   const beforeReload = await chipsOf(an, text).allInnerTexts();
@@ -242,7 +255,7 @@ test('FR-5.5 · what the other user sees — live, after reload, or never', asyn
   await expect(bubble(binh, text)).toBeVisible({ timeout: 20000 });
   await expect(chipsOf(binh, text)).toHaveCount(0);
 
-  await bubble(an, text).locator(REACT('heart')).click();
+  await react(an, text, 'heart');
   await expect(chipsOf(an, text)).toHaveCount(1, { timeout: 10000 });
 
   const t0 = Date.now();
@@ -273,7 +286,18 @@ test('FR-5.5 · what the other user sees — live, after reload, or never', asyn
   );
 
   expect(afterReloadSeen, 'the other user must see the reaction at least after a reload').toBeTruthy();
-  expect(live, 'the other user should see the reaction without reloading').toBeGreaterThanOrEqual(0);
+  // The live half needs a WebSocket the local stack does not run (ADR-004).
+  // The reload half above is the part this machine can answer, and it is the
+  // stronger of the two — it proves the reaction was stored and is rendered
+  // from history. Set E2E_LIVE_PUSH=1 to assert the live half as well.
+  if (LIVE_PUSH) {
+    expect(live, 'the other user should see the reaction without reloading').toBeGreaterThanOrEqual(0);
+  } else {
+    test.info().annotations.push({
+      type: 'not-asserted',
+      description: `live propagation not checked: no WebSocket push locally (ADR-004). Observed ${live}ms.`,
+    });
+  }
 
   await an.context().close();
   await binh.context().close();
@@ -294,9 +318,9 @@ test('FR-5.5 · both users react — count matches rows stored', async ({ browse
   await openConversation(binh, conversationId);
   await expect(bubble(binh, text)).toBeVisible({ timeout: 20000 });
 
-  await bubble(an, text).locator(REACT('heart')).click();
+  await react(an, text, 'heart');
   await an.waitForTimeout(1500);
-  await bubble(binh, text).locator(REACT('heart')).click();
+  await react(binh, text, 'heart');
   await an.waitForTimeout(4000);
 
   await an.reload();
@@ -368,7 +392,12 @@ test('FR-5.6 · retract — what a reader sees', async ({ browser, request }) =>
   await expect(binh.getByPlaceholder('Message')).toBeVisible();
   await binh.waitForTimeout(3000);
   const reloadMarker = await binh.getByText('Message retracted').count();
-  const bodyStillVisible = await binh.getByText(text, { exact: false }).count();
+  // Exact, and inside the thread: the header above the bubbles carries the
+  // conversation title, and this test names the group `qa-retract-<id>` and the
+  // message `retract-<id>` — the title contains the body as a substring, so a
+  // loose match reports the retracted body as still on screen when it is the
+  // title that is (T11's reason 3, second half).
+  const bodyStillVisible = await messageIn(binh, text).count();
 
   const readerHistory = (await history(binhApi, conversationId)).find((m) => m.id === sent.id);
 

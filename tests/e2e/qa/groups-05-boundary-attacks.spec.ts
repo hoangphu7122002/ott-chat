@@ -1,7 +1,16 @@
 import { expect, test } from '@playwright/test';
-import { AN, BINH, apiFor, findUser, runId, signedInPage, tokenOf } from '@e2e/support/fixtures';
+import { AN, BINH, apiFor, findUser, runId, signedInPage, tokenOf, messageIn } from '@e2e/support/fixtures';
 import type { Api } from '@e2e/support/fixtures';
 import { BINH_ID, rawFor, sql } from './groups-support';
+import { LIVE_PUSH } from './ui-support';
+
+/*
+ * `messageIn(page, body)` rather than `page.getByText(body)`: since T1 the
+ * conversation list stays beside the thread and previews the last message, so
+ * a bare getByText matches the preview AND the bubble and fails strict mode —
+ * a failure that reads like a missing message and is not one (T11's reason 3;
+ * repaired across the qa suite by T24). It scopes to the thread landmark.
+ */
 
 interface Conv {
   readonly id: string;
@@ -151,6 +160,16 @@ test('FR-2.3 a message sent right after the join reaches the new member live', a
   browser,
   request,
 }) => {
+  // Live delivery, not history: the assertion below is about a frame arriving
+  // over the chat WebSocket. Vite proxies `/api` only and the dev server is
+  // HTTP-only, so the browser's `/ws` resolves to Vite's HMR endpoint and no
+  // chat frame is ever delivered locally (ADR-004; `docs/architecture.md`
+  // marks WebSocket end-to-end ❌ locally). Set E2E_LIVE_PUSH=1 against a
+  // stack that has it — the assertion is unchanged.
+  test.skip(
+    !LIVE_PUSH,
+    'live WebSocket push does not run locally (ADR-004); set E2E_LIVE_PUSH=1 against a deployed stack',
+  );
   const id = runId();
   const an = await signedInPage(browser, AN);
   const binh = await signedInPage(browser, BINH);
@@ -171,10 +190,10 @@ test('FR-2.3 a message sent right after the join reaches the new member live', a
   await binh.waitForTimeout(1500);
   await send(anApi, conv.id, `live-${id}`);
 
-  await expect(binh.getByText(`live-${id}`), 'live delivery to a new member').toBeVisible({
+  await expect(messageIn(binh, `live-${id}`), 'live delivery to a new member').toBeVisible({
     timeout: 10_000,
   });
-  await expect(binh.getByText(`pre-${id}`), 'the pre-join message must never appear').toHaveCount(0);
+  await expect(messageIn(binh, `pre-${id}`), 'the pre-join message must never appear').toHaveCount(0);
 });
 
 /**

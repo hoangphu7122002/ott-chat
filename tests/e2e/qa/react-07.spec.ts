@@ -3,8 +3,23 @@ import type { Page } from '@playwright/test';
 import { execSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { apiFor, groupWith, history, runId, signedInPage, tokenOf, AN, BINH } from '@e2e/support/fixtures';
+import { MEDIA } from './ui-support';
 
 /** FR-5.2 / 5.3 / 5.4 / 5.9 — media content types through the real UI. */
+
+/**
+ * Three of these five need the media routes and two do not. The dev server
+ * gates `…/media/upload-url` and `…/media/view-url` on four `MEDIA_*`
+ * variables `make env-local` does not write, so anything that actually uploads
+ * fails at the upload step, before its assertion. The two *refusal* tests are
+ * client-side validation that never reaches the network, so they stay on.
+ * Opt in with `E2E_MEDIA=1` against a stack that has them (see ui-support.ts).
+ */
+const needsMediaRoutes = () =>
+  test.skip(
+    !MEDIA,
+    'media routes need MEDIA_BUCKET / MEDIA_CDN_DOMAIN / MEDIA_KEY_PAIR_ID / MEDIA_PRIVATE_KEY, which the local dev server does not have (ADR-004); set E2E_MEDIA=1 where they exist',
+  );
 
 const PNG_1PX = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
@@ -34,6 +49,7 @@ test('FR-5.2 · image upload shows a thumbnail, also after reload and for the ot
   browser,
   request,
 }) => {
+  needsMediaRoutes();
   test.setTimeout(90000);
   const id = runId();
   const an = await signedInPage(browser, AN);
@@ -95,6 +111,7 @@ test('FR-5.2 · image over 10 MB is refused before upload', async ({ browser, re
 });
 
 test('FR-5.4 · PDF downloads under its original filename', async ({ browser, request }) => {
+  needsMediaRoutes();
   test.setTimeout(90000);
   const id = runId();
   const an = await signedInPage(browser, AN);
@@ -135,6 +152,7 @@ test('FR-5.4 · PDF downloads under its original filename', async ({ browser, re
 });
 
 test('FR-5.3 / FR-5.8 · mp4 plays and seeks; poster generated', async ({ browser, request }, info) => {
+  needsMediaRoutes();
   test.setTimeout(120000);
   const id = runId();
   const file = info.outputPath(`clip-${id}.mp4`);

@@ -1,7 +1,15 @@
 import { expect, test } from '@playwright/test';
-import { AN, BINH, apiFor, findUser, runId, signedInPage, tokenOf } from '@e2e/support/fixtures';
+import { AN, BINH, apiFor, findUser, runId, signedInPage, tokenOf, messageIn } from '@e2e/support/fixtures';
 import { BINH_ID, type MemberRow, rows, sql } from './groups-support';
 import type { Api } from '@e2e/support/fixtures';
+
+/*
+ * `messageIn(page, body)` rather than `page.getByText(body)`: since T1 the
+ * conversation list stays beside the thread and previews the last message, so
+ * a bare getByText matches the preview AND the bubble and fails strict mode —
+ * a failure that reads like a missing message and is not one (T11's reason 3;
+ * repaired across the qa suite by T24). It scopes to the thread landmark.
+ */
 
 interface Conv {
   readonly id: string;
@@ -105,8 +113,8 @@ test('FR-2.3 the boundary the UI shows matches the boundary the API allows', asy
   await send(anApi, conv.id, `after-first-${id}`);
 
   await binh.goto(`/c/${conv.id}`);
-  await expect(binh.getByText(`after-first-${id}`)).toBeVisible({ timeout: 10_000 });
-  await expect(binh.getByText(`before-last-${id}`), 'pre-join message must not render').toHaveCount(0);
+  await expect(messageIn(binh, `after-first-${id}`)).toBeVisible({ timeout: 10_000 });
+  await expect(messageIn(binh, `before-last-${id}`), 'pre-join message must not render').toHaveCount(0);
 });
 
 /**

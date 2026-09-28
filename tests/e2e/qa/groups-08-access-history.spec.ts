@@ -1,7 +1,25 @@
 import { expect, test } from '@playwright/test';
-import { AN, BINH, apiFor, findUser, runId, signedInPage, tokenOf } from '@e2e/support/fixtures';
+import {
+  AN,
+  BINH,
+  apiFor,
+  findUser,
+  runId,
+  signedInPage,
+  tokenOf,
+  messageIn,
+  thread,
+} from '@e2e/support/fixtures';
 import type { Api } from '@e2e/support/fixtures';
 import { CHI, rawFor, sql } from './groups-support';
+
+/*
+ * `messageIn(page, body)` rather than `page.getByText(body)`: since T1 the
+ * conversation list stays beside the thread and previews the last message, so
+ * a bare getByText matches the preview AND the bubble and fails strict mode —
+ * a failure that reads like a missing message and is not one (T11's reason 3;
+ * repaired across the qa suite by T24). It scopes to the thread landmark.
+ */
 
 interface Conv {
   readonly id: string;
@@ -59,7 +77,7 @@ test('FR-1.9 a non-member cannot read, post to, or list members of a group', asy
   // UI: navigating straight to the group must not render its messages.
   await chi.goto(`/c/${conv.id}`);
   await chi.waitForTimeout(2000);
-  await expect(chi.getByText(`secret-${id}`), 'stranger UI must not render group content').toHaveCount(0);
+  await expect(messageIn(chi, `secret-${id}`), 'stranger UI must not render group content').toHaveCount(0);
   await chi.goto('/');
   await expect(chi.getByRole('link', { name: `qa8-private-${id}` })).toHaveCount(0);
 });
@@ -130,15 +148,17 @@ test('FR-4.2 group history pages 50 at a time and loads older through the UI', a
 
   // UI: Binh opens the group, sees m60 but not m01 until "Load older messages".
   await binh.goto(`/c/${conv.id}`);
-  await expect(binh.getByText(`m60-${id}`)).toBeVisible({ timeout: 10_000 });
-  await expect(binh.getByText(`m11-${id}`)).toBeVisible();
-  await expect(binh.getByText(`m10-${id}`), 'older than one page must not be loaded yet').toHaveCount(0);
+  await expect(messageIn(binh, `m60-${id}`)).toBeVisible({ timeout: 10_000 });
+  await expect(messageIn(binh, `m11-${id}`)).toBeVisible();
+  await expect(messageIn(binh, `m10-${id}`), 'older than one page must not be loaded yet').toHaveCount(0);
   await binh.getByRole('button', { name: 'Load older messages' }).click();
-  await expect(binh.getByText(`m01-${id}`)).toBeVisible({ timeout: 10_000 });
+  await expect(messageIn(binh, `m01-${id}`)).toBeVisible({ timeout: 10_000 });
   await expect(binh.getByRole('button', { name: 'Load older messages' })).toHaveCount(0);
 
   // Displayed order is seq order.
-  const texts = await binh.getByText(new RegExp(`^m\\d\\d-${id}$`)).allTextContents();
+  const texts = await thread(binh)
+    .getByText(new RegExp(`^m\\d\\d-${id}$`))
+    .allTextContents();
   expect(texts).toEqual(all);
 });
 
@@ -160,11 +180,11 @@ test('FR-4.1 a message sent from the UI is readable by every member', async ({ b
   await an.goto(`/c/${conv.id}`);
   await an.getByPlaceholder('Message').fill(`hello-all-${id}`);
   await an.getByRole('button', { name: 'Send' }).click();
-  await expect(an.getByText(`hello-all-${id}`)).toBeVisible();
+  await expect(messageIn(an, `hello-all-${id}`)).toBeVisible();
 
   for (const p of [binh, chi]) {
     await p.goto(`/c/${conv.id}`);
-    await expect(p.getByText(`hello-all-${id}`)).toBeVisible({ timeout: 10_000 });
+    await expect(messageIn(p, `hello-all-${id}`)).toBeVisible({ timeout: 10_000 });
   }
 });
 

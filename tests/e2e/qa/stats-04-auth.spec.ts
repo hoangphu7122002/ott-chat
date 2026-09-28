@@ -1,13 +1,28 @@
 import { tmpdir } from 'node:os';
 import { test, expect } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
-import { signedInPage, tokenOf, apiFor, groupWith, runId, PASSWORD, AN, BINH } from '@e2e/support/fixtures';
+import {
+  signedInPage,
+  tokenOf,
+  apiFor,
+  groupWith,
+  runId,
+  PASSWORD,
+  AN,
+  BINH,
+  conversationList,
+  thread,
+  messageIn,
+} from '@e2e/support/fixtures';
+import { signOut } from './sweep-support';
 
 const OUT = tmpdir();
 
 test('FR-1.2: sign in, then sign out', async ({ browser }) => {
   const page = await signedInPage(browser, AN);
-  await page.getByRole('button', { name: 'Sign out' }).click();
+  // Two steps now: `Sign out` is no longer in the primary nav, it is in the
+  // shell header on /profile. See `signOut` in sweep-support.ts (T24).
+  await signOut(page);
   await expect(page.getByLabel('Password')).toBeVisible({ timeout: 10000 });
   const left = await page.evaluate(() => JSON.stringify(Object.fromEntries(Object.entries(localStorage))));
   console.log('localStorage after sign out:', left);
@@ -45,7 +60,9 @@ test('FR-1.2: a wrong password gives an error that does not reveal whether the e
 test('FR-1.8: a page reload keeps the session', async ({ browser }) => {
   const page = await signedInPage(browser, AN);
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible({ timeout: 10000 });
+  // "still signed in" is the shell being mounted, not one button being on
+  // screen — the landmark the whole suite waits on (T11/T24).
+  await expect(conversationList(page)).toBeVisible({ timeout: 10000 });
   expect(await tokenOf(page)).toBeTruthy();
 });
 
@@ -79,8 +96,19 @@ test('FR-1: a deep link while signed out lands somewhere sensible and comes back
   await fresh.getByLabel('Email').fill(AN);
   await fresh.getByLabel('Password').fill(PASSWORD);
   await fresh.getByRole('button', { name: /sign in/i }).click();
-  await expect(fresh.getByRole('button', { name: 'Sign out' })).toBeVisible({ timeout: 10000 });
+  // The deep link is a conversation, so the readiness signal is the thread
+  // pane, not the list: below 768px the shell shows one pane at a time and the
+  // list is the one that is hidden inside a thread (T1's contract).
+  await expect(thread(fresh)).toBeVisible({ timeout: 10000 });
   await fresh.waitForLoadState('networkidle');
+  // The landmark is the shell, and the shell mounts before the history call
+  // answers — reading the screen at that moment reported an empty thread and
+  // read as "the deep link does not render", which it is not. Wait for the
+  // message, but do not assert here: the assertion at the bottom is the test,
+  // and swallowing the timeout keeps its failure message the informative one.
+  await messageIn(fresh, `deeplink-${id}`)
+    .waitFor({ state: 'visible', timeout: 15000 })
+    .catch(() => undefined);
   console.log('URL after signing in from the deep link:', fresh.url());
   const after = await fresh.locator('body').innerText();
   writeFileSync(`${OUT}/deeplink-after-signin.txt`, after);
