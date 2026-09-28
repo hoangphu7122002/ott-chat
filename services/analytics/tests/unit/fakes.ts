@@ -6,6 +6,7 @@ import type { DailyCount, StatisticsRange } from '@analytics/domain/daily-series
 import type {
   AnalyticsWriter,
   ContentKindCount,
+  MyActivity,
   ReactionCount,
   StatisticsReader,
   TopGroup,
@@ -89,7 +90,15 @@ export class FakeStatisticsReader implements StatisticsReader {
   reactionCountsRows: readonly ReactionCount[] = [];
   registrationsPerDayRows: readonly DailyCount[] = [];
   groups: readonly TopGroup[] = [];
+  myActivityResult: MyActivity = {
+    messagesPerDay: [],
+    kinds: [],
+    totals: { messagesSent: 0, reactionsGiven: 0, activeDays: 0 },
+  };
   error: AppError | undefined;
+
+  /** The `userId` `myActivity` was last given, or `undefined` if it was never called. */
+  lastMyActivityUserId: string | undefined;
 
   /**
    * Every call this fake received, in order. A test asserting that the range
@@ -138,5 +147,11 @@ export class FakeStatisticsReader implements StatisticsReader {
   async topGroups(range: StatisticsRange, limit: number): Promise<Result<readonly TopGroup[], AppError>> {
     this.calls.push({ method: 'topGroups', range, limit });
     return this.error === undefined ? ok(this.groups) : err(this.error);
+  }
+
+  async myActivity(userId: string, range: StatisticsRange): Promise<Result<MyActivity, AppError>> {
+    this.calls.push({ method: 'myActivity', range });
+    this.lastMyActivityUserId = userId;
+    return this.error === undefined ? ok(this.myActivityResult) : err(this.error);
   }
 }

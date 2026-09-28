@@ -26,8 +26,6 @@ describe('analyticsApp', () => {
   // neither handler reads `deps` or `request` at all yet, so this reuses the
   // same "never called" deps every route here used to share.
   const STILL_UNBUILT = new Set(['get /top-groups', 'get /registrations-per-day']);
-  // Release #12's seam: S1 fills it in and moves it into `built` below.
-  const SEAM_ONLY = new Set(['get /me']);
 
   it('answers with the not-implemented shape, naming its ticket, for the two routes #58 does not own', async () => {
     // `notImplemented` carries `ErrorCode.Internal`, which `errorResponse` maps
@@ -60,12 +58,8 @@ describe('analyticsApp', () => {
         value: { userId: 'user-1', email: 'alice@example.com' },
       }),
     };
-    const built = analyticsApp.routes.filter(
-      (route) =>
-        !STILL_UNBUILT.has(`${route.method} ${route.path}`) &&
-        !SEAM_ONLY.has(`${route.method} ${route.path}`),
-    );
-    expect(built).toHaveLength(4);
+    const built = analyticsApp.routes.filter((route) => !STILL_UNBUILT.has(`${route.method} ${route.path}`));
+    expect(built).toHaveLength(5);
     for (const route of built) {
       const response = await route.handler(deps, {
         headers: { authorization: 'Bearer x' },

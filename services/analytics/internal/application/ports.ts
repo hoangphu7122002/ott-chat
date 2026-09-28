@@ -63,6 +63,24 @@ export interface TopGroup {
 }
 
 /**
+ * The caller's own activity (D-124, release #12 ticket S1) — read from the
+ * one `daily_user_activity` row per day that `user_id` owns, never a
+ * parameter. See `contract/api/statistics.ts#MyActivityDto` for what each
+ * field means; this is that shape before gap-filling (`messagesPerDay` here
+ * is the caller's own days-with-a-row, same "absent means no activity" rule
+ * as every other day-series method on this port).
+ */
+export interface MyActivity {
+  readonly messagesPerDay: readonly DailyCount[];
+  readonly kinds: readonly ContentKindCount[];
+  readonly totals: {
+    readonly messagesSent: number;
+    readonly reactionsGiven: number;
+    readonly activeDays: number;
+  };
+}
+
+/**
  * Release #8 (FR-6.1 … FR-6.6) — the read side of the six `/analytics/*`
  * routes `contract/api/statistics.ts` declares. One method per figure,
  * because the use cases behind them are thin enough that this interface
@@ -104,4 +122,7 @@ export interface StatisticsReader {
 
   /** FR-6.6. Cross-schema read of `identity.profiles.created_at` (D-06); same gap rule as the other day-series methods. */
   registrationsPerDay(range: StatisticsRange): Promise<Result<readonly DailyCount[], AppError>>;
+
+  /** D-124 (release #12, ticket S1). `userId` is the verified caller's — the one method on this port keyed by user. */
+  myActivity(userId: string, range: StatisticsRange): Promise<Result<MyActivity, AppError>>;
 }
