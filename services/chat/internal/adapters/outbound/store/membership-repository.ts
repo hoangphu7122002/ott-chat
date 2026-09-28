@@ -1,6 +1,7 @@
 import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { err, ok, type AppError, type Result } from '@ott/kernel';
-import { toAppError, type Database } from '@ott/platform/postgres';
+import { toAppError } from '@ott/platform/postgres';
+import type { Executor } from './executor.js';
 import type { MemberRole } from '@chat/domain/member-role.js';
 import type { Membership } from '@chat/domain/membership.js';
 import type { MembershipRepository, NamedMembership } from '@chat/application/ports.js';
@@ -9,7 +10,7 @@ import { profiles } from './external-tables.js';
 import { toMembership } from './rows.js';
 
 /** Takes `db` as a constructor argument — never a module singleton. */
-export const createMembershipRepository = (db: Database): MembershipRepository => ({
+export const createMembershipRepository = (db: Executor): MembershipRepository => ({
   async find(conversationId: string, userId: string): Promise<Result<Membership | null, AppError>> {
     try {
       const [row] = await db

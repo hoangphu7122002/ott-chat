@@ -8,6 +8,7 @@ import {
   FakeConversationRepository,
   FakeMembershipRepository,
   FakeMessageRepository,
+  withTransaction,
 } from '@chat/tests/unit/fakes.js';
 
 const verifyAccessToken: VerifyAccessToken = async (token) =>
@@ -32,13 +33,13 @@ const memberships = new FakeMembershipRepository([
   },
 ]);
 
-const base: ChatDeps = {
+const base: ChatDeps = withTransaction({
   conversations: new FakeConversationRepository(),
   memberships,
   messages: new FakeMessageRepository(),
   clock: fixedClock(new Date('2026-01-01T00:00:00.000Z')),
   verifyAccessToken,
-};
+});
 const deps: ChatDeps = { ...base, browse };
 
 const requestWith = (query: Record<string, string>, overrides: Partial<HttpRequest> = {}): HttpRequest => ({

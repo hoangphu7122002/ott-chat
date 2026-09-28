@@ -136,4 +136,19 @@ describe('retractMessage — moderation (FR-7.2)', () => {
     if (!second.ok) return;
     expect(second.value.retractedReason).toBe('the real reason');
   });
+
+  describe('retractMessage — a system message (D-121)', () => {
+    it('refuses, even for its actor: it is the group history, not something they said', async () => {
+      const p = ports([
+        message({ kind: { value: 'system' }, body: '', system: { type: 'member_left', actorId: SENDER } }),
+      ]);
+      const result = await retractMessage(p, {
+        conversationId: CONVERSATION,
+        messageId: 'msg-1',
+        by: { kind: 'user', userId: SENDER },
+      });
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.error.code).toBe('INVALID');
+    });
+  });
 });

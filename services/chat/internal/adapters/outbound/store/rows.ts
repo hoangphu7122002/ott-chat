@@ -6,6 +6,8 @@ import type { MemberRole } from '@chat/domain/member-role.js';
 import type { Membership } from '@chat/domain/membership.js';
 import type { Message } from '@chat/domain/message.js';
 import type { MessageKind } from '@chat/domain/message-kind.js';
+import type { SystemEvent } from '@chat/domain/system-event.js';
+import { parseSystemEventDto } from '@chat/contract/api/system-event.js';
 import type { conversationMembers, conversations, messages } from './schema.js';
 
 /**
@@ -90,6 +92,13 @@ const toAttachment = (row: MessageRow): Attachment | null => {
 };
 
 /**
+ * `system_event` (D-121) through the contract's one parser, so this store
+ * and `realtime`'s socket push cannot read the column two ways. The DTO and
+ * the domain's `SystemEvent` are the same shape by construction.
+ */
+const toSystemEvent = (row: MessageRow): SystemEvent | null => parseSystemEventDto(row.systemEvent);
+
+/**
  * `seq` is `bigint` in Postgres, read back as `number` — safe below 2^53, which a message counter never approaches.
  *
  * `senderDisplayName` is a **required second argument**, not an optional one
@@ -111,6 +120,7 @@ export const toMessage = (row: MessageRow, senderDisplayName: string | null): Me
   createdAt: new Date(row.createdAt),
   deletedAt: toDate(row.deletedAt),
   attachment: toAttachment(row),
+  system: toSystemEvent(row),
   retractedAt: toDate(row.retractedAt),
   retractedBy: row.retractedBy,
   retractedReason: row.retractedReason,

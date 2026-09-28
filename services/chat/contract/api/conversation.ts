@@ -1,3 +1,5 @@
+import type { SystemEventDto } from './system-event.js';
+
 /** What crosses the wire — never the domain shape itself (rule: hand-written client types). */
 export interface ConversationDto {
   readonly id: string;
@@ -51,6 +53,15 @@ export interface ConversationDto {
    * sender. A soft-deleted profile still resolves — see `MemberDto.displayName`.
    */
   readonly lastMessageSenderDisplayName: string | null;
+
+  /**
+   * D-121 — present exactly when the newest message the caller may see is a
+   * system message (a group change); `lastMessagePreview` is then `''`. The
+   * server never renders the sentence, because the UI is bilingual: the
+   * client formats this with its own strings and current names, and skips the
+   * `<sender>:` / `You:` prefix for it.
+   */
+  readonly lastMessageSystem?: SystemEventDto;
 
   /**
    * FR-8.1 — how many messages from *others* the caller has not read yet: live,

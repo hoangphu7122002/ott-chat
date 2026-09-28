@@ -2,6 +2,7 @@ import { and, eq, isNull } from 'drizzle-orm';
 import { err, ok, type AppError, type Result } from '@ott/kernel';
 import { toAppError, type Database } from '@ott/platform/postgres';
 import type { MediaDto, MessageDto } from '@chat/contract/api/message.js';
+import { parseSystemEventDto } from '@chat/contract/api/system-event.js';
 import type { MessageRepository } from '@realtime/application/ports.js';
 import { chatMessages, identityProfiles } from './external-tables.js';
 
@@ -90,6 +91,9 @@ export const createMessageRepository = (db: Database): MessageRepository => ({
 
       const retracted = row.retractedAt !== null;
       const media = retracted ? undefined : toMedia(row);
+      // D-121 — through chat's own contract parser, so the socket and the
+      // HTTP history cannot read `system_event` two ways.
+      const system = parseSystemEventDto(row.systemEvent);
 
       return ok({
         id: row.id,
@@ -116,6 +120,7 @@ export const createMessageRepository = (db: Database): MessageRepository => ({
         // means assigning `undefined` explicitly is not the same as leaving
         // the key off.
         ...(media === undefined ? {} : { media }),
+        ...(system === null ? {} : { system }),
         ...(row.retractedAt === null ? {} : { retractedAt: row.retractedAt }),
         ...(row.retractedReason === null || row.retractedReason === undefined
           ? {}

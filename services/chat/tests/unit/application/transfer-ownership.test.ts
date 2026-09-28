@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { isErr, isOk } from '@ott/kernel';
 import { transferOwnership } from '@chat/application/transfer-ownership.js';
-import { FakeConversationRepository, FakeMembershipRepository } from '@chat/tests/unit/fakes.js';
+import {
+  FakeConversationRepository,
+  FakeMembershipRepository,
+  groupChangePorts,
+  systemMessages,
+} from '@chat/tests/unit/fakes.js';
 import type { Conversation } from '@chat/domain/conversation.js';
 import type { Membership } from '@chat/domain/membership.js';
 
@@ -39,10 +44,14 @@ const memberships = (): Membership[] => [
   },
 ];
 
-const buildPorts = () => ({
-  conversations: new FakeConversationRepository([group]),
-  memberships: new FakeMembershipRepository(memberships()),
-});
+const buildPorts = () =>
+  groupChangePorts(
+    {
+      conversations: new FakeConversationRepository([group]),
+      memberships: new FakeMembershipRepository(memberships()),
+    },
+    NOW,
+  );
 
 describe('transferOwnership', () => {
   it('lets the owner transfer to an existing member', async () => {
@@ -76,5 +85,29 @@ describe('transferOwnership', () => {
       newOwnerId: 'stranger',
     });
     expect(isErr(result)).toBe(true);
+  });
+
+  it('D-121 — writes owner_transferred naming the new owner', async () => {
+    const ports = buildPorts();
+    await transferOwnership(ports, {
+      conversationId: 'convo-1',
+      callerId: 'owner-1',
+      newOwnerId: 'member-1',
+    });
+
+    expect(systemMessages(ports.messages).map((m) => m.system)).toEqual([
+      { type: 'owner_transferred', actorId: 'owner-1', userId: 'member-1' },
+    ]);
+    expect(ports.events.published).toEqual([expect.objectContaining({ kind: 'system' })]);
+  });
+
+  it('D-121 — a refused transfer writes no line', async () => {
+    const ports = buildPorts();
+    await transferOwnership(ports, {
+      conversationId: 'convo-1',
+      callerId: 'member-1',
+      newOwnerId: 'member-1',
+    });
+    expect(systemMessages(ports.messages)).toHaveLength(0);
   });
 });

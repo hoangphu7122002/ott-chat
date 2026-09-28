@@ -93,4 +93,18 @@ describe('parseChatEvent', () => {
     expect(parseChatEvent('not an object').ok).toBe(false);
     expect(parseChatEvent(null).ok).toBe(false);
   });
+
+  it('D-121 — parses a system MessageSent, so it is acknowledged, never sent to the DLQ', () => {
+    const raw = {
+      eventId: 'evt-sys',
+      occurredAt: '2026-09-25T10:00:00.000Z',
+      type: 'MessageSent',
+      messageId: 'msg-sys',
+      conversationId: 'conv-1',
+      senderId: 'user-1',
+      kind: 'system',
+      preview: '',
+    };
+    expect(parseChatEvent(raw)).toEqual({ ok: true, value: raw });
+  });
 });

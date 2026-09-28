@@ -59,4 +59,14 @@ describe('handleMessageSent', () => {
     const duplicate = await deps.events.claim(baseEvent.eventId, HANDLER_NAME);
     expect(duplicate).toEqual({ ok: true, value: 'duplicate' });
   });
+
+  it('D-121 — ignores a system message explicitly: no notification, nothing claimed', async () => {
+    const deps = makeDeps();
+
+    const result = await handleMessageSent(deps, { ...baseEvent, kind: 'system', preview: '' });
+
+    expect(result.ok).toBe(true);
+    expect(deps.notifications.messageNotifications).toHaveLength(0);
+    expect(deps.events.size).toBe(0);
+  });
 });

@@ -103,4 +103,23 @@ describe('processRecord — a reaction taken back', () => {
     expect(result.ok).toBe(true);
     expect(deps.notifications.reactionNotifications.size).toBe(0);
   });
+
+  it('D-121 — a system MessageSent end to end: acknowledged, and nobody is notified', async () => {
+    const deps = makeDeps();
+    const result = await processRecord(
+      deps,
+      JSON.stringify({
+        type: 'MessageSent',
+        eventId: 'e-sys',
+        occurredAt: '2026-09-25T10:00:00.000Z',
+        messageId: 'm-sys',
+        conversationId: 'c1',
+        senderId: 'sender',
+        kind: 'system',
+        preview: '',
+      }),
+    );
+    expect(result.ok).toBe(true);
+    expect(deps.notifications.messageNotifications).toHaveLength(0);
+  });
 });

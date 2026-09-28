@@ -8,6 +8,7 @@ import {
   FakeMembershipRepository,
   FakeMessageRepository,
   FakeReactionRepository,
+  withTransaction,
 } from '@chat/tests/unit/fakes.js';
 
 const clock = fixedClock(new Date('2026-01-01T00:00:00.000Z'));
@@ -19,7 +20,7 @@ const verifyAccessToken: VerifyAccessToken = async (token) => {
 };
 
 function makeDeps(overrides: Partial<ChatDeps> = {}): ChatDeps {
-  return {
+  return withTransaction({
     conversations: new FakeConversationRepository(),
     memberships: new FakeMembershipRepository(),
     messages: new FakeMessageRepository(),
@@ -27,7 +28,7 @@ function makeDeps(overrides: Partial<ChatDeps> = {}): ChatDeps {
     clock,
     verifyAccessToken,
     ...overrides,
-  };
+  });
 }
 
 /**
@@ -37,13 +38,13 @@ function makeDeps(overrides: Partial<ChatDeps> = {}): ChatDeps {
  * all (`entrypoints/http/lambda.ts` only spreads it in when wired).
  */
 function makeDepsWithoutReactions(): ChatDeps {
-  return {
+  return withTransaction({
     conversations: new FakeConversationRepository(),
     memberships: new FakeMembershipRepository(),
     messages: new FakeMessageRepository(),
     clock,
     verifyAccessToken,
-  };
+  });
 }
 
 function requestWith(overrides: Partial<HttpRequest> = {}): HttpRequest {

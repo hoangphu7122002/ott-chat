@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { fixedClock, isErr, isOk } from '@ott/kernel';
+import { isErr, isOk } from '@ott/kernel';
 import { removeMember } from '@chat/application/remove-member.js';
-import { FakeConversationRepository, FakeMembershipRepository } from '@chat/tests/unit/fakes.js';
+import {
+  FakeConversationRepository,
+  FakeMembershipRepository,
+  groupChangePorts,
+  systemMessages,
+} from '@chat/tests/unit/fakes.js';
 import type { Conversation } from '@chat/domain/conversation.js';
 import type { Membership } from '@chat/domain/membership.js';
 
@@ -39,11 +44,14 @@ const memberships = (): Membership[] => [
   },
 ];
 
-const buildPorts = () => ({
-  conversations: new FakeConversationRepository([group]),
-  memberships: new FakeMembershipRepository(memberships()),
-  clock: fixedClock(NOW),
-});
+const buildPorts = () =>
+  groupChangePorts(
+    {
+      conversations: new FakeConversationRepository([group]),
+      memberships: new FakeMembershipRepository(memberships()),
+    },
+    NOW,
+  );
 
 describe('removeMember', () => {
   it('lets the owner remove a member, immediately', async () => {
@@ -77,5 +85,24 @@ describe('removeMember', () => {
       targetUserId: 'owner-1',
     });
     expect(isErr(result)).toBe(true);
+  });
+
+  it('D-121 — writes member_removed naming who was removed and by whom', async () => {
+    const ports = buildPorts();
+    await removeMember(ports, { conversationId: 'convo-1', callerId: 'owner-1', targetUserId: 'member-1' });
+
+    expect(systemMessages(ports.messages).map((m) => m.system)).toEqual([
+      { type: 'member_removed', actorId: 'owner-1', userId: 'member-1' },
+    ]);
+    expect(ports.events.published).toEqual([
+      expect.objectContaining({ kind: 'system', senderId: 'owner-1' }),
+    ]);
+  });
+
+  it('D-121 — a refused removal writes no line', async () => {
+    const ports = buildPorts();
+    await removeMember(ports, { conversationId: 'convo-1', callerId: 'member-1', targetUserId: 'owner-1' });
+    expect(systemMessages(ports.messages)).toHaveLength(0);
+    expect(ports.events.published).toHaveLength(0);
   });
 });

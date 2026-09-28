@@ -1,6 +1,17 @@
-import { err, forbidden, notFound, ok, uuidv7, type AppError, type Clock, type Result } from '@ott/kernel';
+import {
+  err,
+  forbidden,
+  invalid,
+  notFound,
+  ok,
+  uuidv7,
+  type AppError,
+  type Clock,
+  type Result,
+} from '@ott/kernel';
 import { isDeleted as isMembershipDeleted } from '@chat/domain/membership.js';
 import { isDeleted as isMessageDeleted } from '@chat/domain/message.js';
+import { isSystemKind } from '@chat/domain/message-kind.js';
 import { createReactionCode } from '@chat/domain/reaction-code.js';
 import type { ChatEvent } from '@chat/contract/events/chat-event.js';
 import type { EventPublisher, MembershipRepository, MessageRepository, ReactionRepository } from './ports.js';
@@ -55,6 +66,9 @@ export const setReaction = async (
   if (isMessageDeleted(message.value) || message.value.conversationId !== input.conversationId) {
     return err(notFound('message'));
   }
+
+  // D-121: a group change is not a message anyone sent, so nothing to react to.
+  if (isSystemKind(message.value.kind)) return err(invalid('a system message cannot be reacted to'));
 
   const now = ports.clock.now();
   const set = await ports.reactions.set(input.messageId, input.callerId, code.value.value, now);

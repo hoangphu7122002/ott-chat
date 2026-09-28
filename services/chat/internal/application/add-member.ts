@@ -1,8 +1,8 @@
-import { err, forbidden, invalid, notFound, ok, type AppError, type Clock, type Result } from '@ott/kernel';
+import { err, forbidden, invalid, notFound, ok, type AppError, type Result } from '@ott/kernel';
 import { isDeleted } from '@chat/domain/conversation.js';
 import { isDeleted as isMembershipDeleted } from '@chat/domain/membership.js';
 import { currentHeadSeq } from './head-seq.js';
-import type { ConversationRepository, MembershipRepository, MessageRepository } from './ports.js';
+import { commitGroupChange, type GroupChangePorts } from './commit-group-change.js';
 
 export interface AddMemberInput {
   readonly conversationId: string;
@@ -25,38 +25,46 @@ export interface AddMemberInput {
  * vanished; on a busy one it won by luck. The mark now needs no bet.
  */
 export const addMember = async (
-  ports: {
-    conversations: ConversationRepository;
-    memberships: MembershipRepository;
-    messages: MessageRepository;
-    clock: Clock;
-  },
+  ports: GroupChangePorts,
   input: AddMemberInput,
-): Promise<Result<void, AppError>> => {
-  const conversation = await ports.conversations.findById(input.conversationId);
-  if (!conversation.ok) return conversation;
-  if (isDeleted(conversation.value)) return err(notFound('conversation'));
-  if (conversation.value.kind.value !== 'group') return err(invalid('only a group has members added'));
-  if (conversation.value.ownerId !== input.callerId) {
-    return err(forbidden('only the owner may add a member'));
-  }
+): Promise<Result<void, AppError>> =>
+  commitGroupChange(ports, async (stores, now) => {
+    const noChange = ok({ value: undefined, conversationId: input.conversationId, event: null });
 
-  // Re-adding someone who is already in the group is a no-op, not a re-join:
-  // moving their `joinedAtSeq` up to today's head would hide everything they
-  // were already entitled to (FR-2.3, FR-4.3), and taking the `member` role
-  // would demote an owner who adds themself.
-  const existing = await ports.memberships.find(input.conversationId, input.targetUserId);
-  if (!existing.ok) return existing;
-  if (existing.value !== null && !isMembershipDeleted(existing.value)) return ok(undefined);
+    const conversation = await stores.conversations.findById(input.conversationId);
+    if (!conversation.ok) return conversation;
+    if (isDeleted(conversation.value)) return err(notFound('conversation'));
+    if (conversation.value.kind.value !== 'group') return err(invalid('only a group has members added'));
+    if (conversation.value.ownerId !== input.callerId) {
+      return err(forbidden('only the owner may add a member'));
+    }
 
-  const head = await currentHeadSeq(ports.messages, input.conversationId);
-  if (!head.ok) return head;
+    // Re-adding someone who is already in the group is a no-op, not a re-join:
+    // moving their `joinedAtSeq` up to today's head would hide everything they
+    // were already entitled to (FR-2.3, FR-4.3), and taking the `member` role
+    // would demote an owner who adds themself. Nothing changed, so no system
+    // message either (D-121).
+    const existing = await stores.memberships.find(input.conversationId, input.targetUserId);
+    if (!existing.ok) return existing;
+    if (existing.value !== null && !isMembershipDeleted(existing.value)) return noChange;
 
-  return ports.memberships.add(
-    input.conversationId,
-    input.targetUserId,
-    { value: 'member' },
-    head.value,
-    ports.clock.now(),
-  );
-};
+    const head = await currentHeadSeq(stores.messages, input.conversationId);
+    if (!head.ok) return head;
+
+    const added = await stores.memberships.add(
+      input.conversationId,
+      input.targetUserId,
+      { value: 'member' },
+      head.value,
+      now,
+    );
+    if (!added.ok) return added;
+
+    // Written after the membership, so its `seq` is above `head.value` and the
+    // new member sees the line about themself (`commitGroupChange`).
+    return ok({
+      value: undefined,
+      conversationId: input.conversationId,
+      event: { type: 'members_added', actorId: input.callerId, userIds: [input.targetUserId] },
+    });
+  });

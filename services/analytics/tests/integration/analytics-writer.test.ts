@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { MessageSentEvent } from '@chat/contract/events/message-sent.js';
+import type { ContentMessageSent } from '@analytics/application/ports.js';
 import type { ReactionAddedEvent } from '@chat/contract/events/reaction-added.js';
 import { createAnalyticsWriter } from '@analytics/adapters/outbound/store/analytics-writer.js';
 import {
@@ -24,7 +24,7 @@ const day = '2026-09-25';
 describe('the analytics writer, end to end', () => {
   it('FR-6.7 — a MessageSent replay does not change the total, and claims the ledger', async () => {
     const senderId = randomId();
-    const event: MessageSentEvent = {
+    const event: ContentMessageSent = {
       eventId: randomId(),
       occurredAt: `${day}T10:00:00.000Z`,
       type: 'MessageSent',
@@ -57,7 +57,7 @@ describe('the analytics writer, end to end', () => {
     // own, the exact "partial correctness nobody notices" ports.ts warns
     // against.
     const conversationId = randomId();
-    const event: MessageSentEvent = {
+    const event: ContentMessageSent = {
       eventId: randomId(),
       occurredAt: `${day}T11:00:00.000Z`,
       type: 'MessageSent',

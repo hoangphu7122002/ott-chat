@@ -1143,6 +1143,22 @@ breaks the others): analytics does not count it as content, moderation does
 not scan it, notification does not notify about it, and it is not counted as
 unread. It stores ids, never names; a client shows current names (FR-1.3).
 
+- **Floor rule.** The system message is the **last write** in the
+  transaction. `seq` is one identity counter that only moves forward, so a
+  member added by the change (whose `joinedAtSeq` was taken before it) always
+  sees the line about themself; founders of a new group have floor 0.
+- **Stored** in `chat.messages.system_event` (`jsonb`, NULL for user
+  messages) with `body = ''`, so the summary trigger's preview is `''`.
+- **No client can send one** (`kind: 'system'` → 400), retract one, or react
+  to one.
+- **`formerMembers`** (`MemberPageDto`) means everyone who was ever a member
+  and is not now: removed as well as left, including added-then-removed —
+  otherwise a `member_removed` line resolves to a bare id.
+- **`ConversationDto.lastMessageSystem?: SystemEventDto`** is set when the
+  newest message is a system one (preview stays `''`). The UI is bilingual,
+  so the server never renders the sentence; the client formats it (and skips
+  the sender prefix).
+
 ## 22. D-122 — avatars: resized in the browser, one object, a public path
 
 **Problem.** An avatar was a URL pasted into a text box. Attachments already

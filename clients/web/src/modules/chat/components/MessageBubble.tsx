@@ -122,6 +122,9 @@ export function MessageBubble({
   avatarName,
 }: MessageBubbleProps) {
   const { t, text, locale } = useI18n();
+  // D-121, release #11 B1: a system message is not a bubble. C1 draws it as a
+  // centred line; until then it draws nothing (after the hook, never before).
+  if (message.kind === 'system') return null;
   const retracted = message.status === 'sent' && message.retractedAt !== undefined;
   const sending = message.status === 'sending';
 

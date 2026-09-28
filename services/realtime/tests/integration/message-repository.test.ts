@@ -97,6 +97,30 @@ describe('the message read: findById', () => {
     expect(typeof result.value?.retractedAt).toBe('string');
     expect(result.value?.retractedReason).toBeUndefined();
   });
+
+  it('D-121 — carries a system message payload on the socket push, the same shape history returns', async () => {
+    const actorId = uuidv7();
+    const { id } = await addMessage({
+      kind: 'system',
+      body: '',
+      senderId: actorId,
+      systemEvent: { type: 'renamed', actorId, name: 'Film club' },
+    });
+
+    const result = await repository.findById(id);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value?.kind).toBe('system');
+    expect(result.value?.body).toBe('');
+    expect(result.value?.system).toEqual({ type: 'renamed', actorId, name: 'Film club' });
+  });
+
+  it('D-121 — omits system on a message a user sent', async () => {
+    const { id } = await addMessage();
+    const result = await repository.findById(id);
+    expect(result.ok && result.value).not.toHaveProperty('system');
+  });
 });
 
 /**

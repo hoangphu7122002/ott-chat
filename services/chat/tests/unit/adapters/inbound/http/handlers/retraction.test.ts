@@ -5,7 +5,11 @@ import { patchMessage } from '@chat/adapters/inbound/http/handlers/retraction.js
 import type { ChatDeps } from '@chat/adapters/inbound/http/types.js';
 import type { Conversation } from '@chat/domain/conversation.js';
 import type { Message } from '@chat/domain/message.js';
-import { FakeConversationRepository, FakeMessageRepository } from '@chat/tests/unit/fakes.js';
+import {
+  FakeConversationRepository,
+  FakeMessageRepository,
+  withTransaction,
+} from '@chat/tests/unit/fakes.js';
 
 const NOW = new Date('2026-09-26T00:00:00.000Z');
 const CONVERSATION = '01900000-0000-7000-8000-000000000001';
@@ -44,7 +48,7 @@ const message: Message = {
  * environment that was never given the secret.
  */
 const deps = ({ withServiceToken = true } = {}): ChatDeps =>
-  ({
+  withTransaction({
     conversations: new FakeConversationRepository([conversation]),
     memberships: undefined as never, // this route never reads memberships
     messages: new FakeMessageRepository([message]),
@@ -54,7 +58,7 @@ const deps = ({ withServiceToken = true } = {}): ChatDeps =>
     ...(withServiceToken
       ? { serviceToken: { headerName: SERVICE_TOKEN_HEADER, token: 'the-real-token' } }
       : {}),
-  }) as ChatDeps;
+  }) as unknown as ChatDeps;
 
 const request = (over: Partial<HttpRequest> = {}): HttpRequest => ({
   headers: {},

@@ -31,6 +31,11 @@ export async function handleMessageSent(
   },
   event: MessageSentEvent,
 ): Promise<Result<void, AppError>> {
+  // D-121: a system message is a group change, not something anyone sent to
+  // you — nobody is notified about it. Ignored explicitly, before the claim:
+  // there is nothing to do, so nothing to make idempotent.
+  if (event.kind === 'system') return { ok: true, value: undefined };
+
   const claim = await ports.events.claim(event.eventId, HANDLER_NAME);
   if (!claim.ok) return claim;
   if (claim.value === 'duplicate') return { ok: true, value: undefined };

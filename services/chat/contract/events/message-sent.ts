@@ -29,6 +29,13 @@ export interface MessageSentEvent extends EventEnvelope {
   readonly messageId: string;
   readonly conversationId: string;
   readonly senderId: string;
-  readonly kind: 'text' | 'image' | 'video' | 'document';
+  /**
+   * `system` (D-121, release #11) is a group change written as a message. It
+   * is published like any message so `realtime` fans it out, and **every
+   * other consumer must ignore it explicitly**: it is not content (analytics),
+   * has no text to scan (moderation), and nobody is notified about it
+   * (notification). Its `preview` is always `''`.
+   */
+  readonly kind: 'text' | 'image' | 'video' | 'document' | 'system';
   readonly preview: string;
 }

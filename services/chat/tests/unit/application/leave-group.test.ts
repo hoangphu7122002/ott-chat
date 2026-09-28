@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { fixedClock, isErr, isOk } from '@ott/kernel';
+import { isErr, isOk } from '@ott/kernel';
 import { leaveGroup } from '@chat/application/leave-group.js';
-import { FakeConversationRepository, FakeMembershipRepository } from '@chat/tests/unit/fakes.js';
+import {
+  FakeConversationRepository,
+  FakeMembershipRepository,
+  groupChangePorts,
+  systemMessages,
+} from '@chat/tests/unit/fakes.js';
 import type { Conversation } from '@chat/domain/conversation.js';
 import type { Membership } from '@chat/domain/membership.js';
 
@@ -39,11 +44,14 @@ const memberships = (): Membership[] => [
   },
 ];
 
-const buildPorts = () => ({
-  conversations: new FakeConversationRepository([group]),
-  memberships: new FakeMembershipRepository(memberships()),
-  clock: fixedClock(NOW),
-});
+const buildPorts = () =>
+  groupChangePorts(
+    {
+      conversations: new FakeConversationRepository([group]),
+      memberships: new FakeMembershipRepository(memberships()),
+    },
+    NOW,
+  );
 
 describe('leaveGroup', () => {
   it('lets a plain member leave', async () => {
@@ -59,5 +67,21 @@ describe('leaveGroup', () => {
 
     const membership = await ports.memberships.find('convo-1', 'owner-1');
     expect(membership.ok && membership.value?.deletedAt).toBeNull();
+  });
+
+  it('D-121 — writes member_left with the leaver as actor, and publishes it', async () => {
+    const ports = buildPorts();
+    await leaveGroup(ports, { conversationId: 'convo-1', userId: 'member-1' });
+
+    const lines = systemMessages(ports.messages);
+    expect(lines.map((m) => m.system)).toEqual([{ type: 'member_left', actorId: 'member-1' }]);
+    expect(lines[0]?.senderId).toBe('member-1');
+    expect(ports.events.published).toEqual([expect.objectContaining({ kind: 'system' })]);
+  });
+
+  it('D-121 — the owner refused: no line', async () => {
+    const ports = buildPorts();
+    await leaveGroup(ports, { conversationId: 'convo-1', userId: 'owner-1' });
+    expect(systemMessages(ports.messages)).toHaveLength(0);
   });
 });

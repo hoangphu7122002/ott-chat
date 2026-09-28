@@ -1,23 +1,14 @@
-import {
-  err,
-  forbidden,
-  invalid,
-  notFound,
-  uuidv7,
-  type AppError,
-  type Clock,
-  type Result,
-} from '@ott/kernel';
+import { err, forbidden, invalid, notFound, type AppError, type Clock, type Result } from '@ott/kernel';
 import { isDeleted } from '@chat/domain/conversation.js';
 import { isDeleted as isMembershipDeleted } from '@chat/domain/membership.js';
 import { validateAttachment, type Attachment } from '@chat/domain/media.js';
 import { createMessageKind } from '@chat/domain/message-kind.js';
 import type { MessageKind } from '@chat/domain/message-kind.js';
 import type { Message } from '@chat/domain/message.js';
-import type { ChatEvent } from '@chat/contract/events/chat-event.js';
 import { MEDIA_LIMITS } from '@chat/contract/api/media.js';
 import type { MediaDto } from '@chat/contract/api/message.js';
 import { refuseAcrossBlock } from './refuse-across-block.js';
+import { publishMessageSent } from './publish-message-sent.js';
 import type {
   BlockChecker,
   ContentPolicy,
@@ -60,16 +51,6 @@ interface MessageRepositoryWithMedia extends MessageRepository {
     now: Date,
     attachment?: Attachment | null,
   ): Promise<Result<Message, AppError>>;
-}
-
-/** Never re-derived by a consumer (contract/events/message-sent.ts): only `text` has a body worth previewing. */
-const PREVIEW_MAX_CHARS = 140;
-
-function buildPreview(message: Message): string {
-  if (message.kind.value !== 'text') return '';
-  return message.body.length > PREVIEW_MAX_CHARS
-    ? `${message.body.slice(0, PREVIEW_MAX_CHARS)}…`
-    : message.body;
 }
 
 /**
@@ -157,7 +138,10 @@ export const sendMessage = async (
   }
 
   // FR-5.2 … FR-5.4, FR-5.9, D-53.
-  const limit = kind.value.value === 'text' ? undefined : MEDIA_LIMITS[kind.value.value];
+  // `system` never gets here — `createMessageKind` refuses it (D-121) — and is
+  // spelled out only so the index below is a media kind by type, not by luck.
+  const kindValue = kind.value.value;
+  const limit = kindValue === 'text' || kindValue === 'system' ? undefined : MEDIA_LIMITS[kindValue];
 
   // 1. The domain rule, against what the request *claims* — for EVERY kind,
   // `text` included: a text send with a stray `media` block must be refused
@@ -215,25 +199,7 @@ export const sendMessage = async (
   );
   if (!sent.ok) return sent;
 
-  const { events } = ports;
-  if (events !== undefined) {
-    const event: ChatEvent = {
-      type: 'MessageSent',
-      eventId: uuidv7(),
-      occurredAt: ports.clock.now().toISOString(),
-      messageId: sent.value.id,
-      conversationId: input.conversationId,
-      senderId: input.senderId,
-      kind: sent.value.kind.value,
-      preview: buildPreview(sent.value),
-    };
-    await events.publish(event).catch(() => {
-      // The port's own contract (`ports.ts`) already says a failed publish
-      // must never reach the caller's Result. This guards against the one
-      // thing that contract does not cover on its own: the adapter throwing
-      // outright rather than returning a failed `Result`.
-    });
-  }
+  await publishMessageSent(ports.events, ports.clock, sent.value);
 
   return sent;
 };

@@ -142,6 +142,14 @@ One unit of content a user sent. **Immutable once sent.**
 Which of the four kinds a message is. A **reaction is not a content type** — it is
 attached to a message, not sent as one.
 
+#### System message
+A message the server writes into a group's history when the group changes — created,
+members added or removed, a member left, renamed, avatar changed, owner transferred
+(D-121). Kind `system`, **not a content type**: no user can send one, it is never
+unread, never notified, never moderated and never counted as content. Written in the
+same transaction as the change, so it takes a **seq** like any message. Carries ids,
+never names.
+
 #### Reaction
 An emotion attached to a message by one user.
 

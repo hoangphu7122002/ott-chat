@@ -22,7 +22,9 @@ const messageSentSchema = envelopeSchema.extend({
   messageId: z.string(),
   conversationId: z.string(),
   senderId: z.string(),
-  kind: z.enum(['text', 'image', 'video', 'document']),
+  // `system` (D-121) included: a group change reaches every member's open
+  // sockets like any message. Realtime is the one consumer that acts on it.
+  kind: z.enum(['text', 'image', 'video', 'document', 'system']),
   preview: z.string(),
 });
 

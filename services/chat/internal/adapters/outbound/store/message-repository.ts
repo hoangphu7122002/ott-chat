@@ -1,9 +1,11 @@
 import { and, desc, eq, getTableColumns, gt, isNull, lt, or, sql } from 'drizzle-orm';
 import { err, notFound, ok, uuidv7, type AppError, type Result } from '@ott/kernel';
-import { toAppError, type Database } from '@ott/platform/postgres';
+import { toAppError } from '@ott/platform/postgres';
+import type { Executor } from './executor.js';
 import type { Attachment } from '@chat/domain/media.js';
 import type { Message } from '@chat/domain/message.js';
-import type { MessageKind } from '@chat/domain/message-kind.js';
+import { SYSTEM_KIND, type MessageKind } from '@chat/domain/message-kind.js';
+import type { SystemEvent } from '@chat/domain/system-event.js';
 import { profiles } from './external-tables.js';
 import { messages } from './schema.js';
 import { toMessage } from './rows.js';
@@ -49,7 +51,7 @@ const senderDisplayNameSql = sql<
  *
  * Takes `db` as a constructor argument — never a module singleton.
  */
-export const createMessageRepository = (db: Database) => {
+export const createMessageRepository = (db: Executor) => {
   // A local binding rather than `this.findById`: `retract` needs it, and these
   // are object-literal methods, so `this` is whatever the caller invoked them
   // on. Ports get destructured (`const { retract } = repo`) and handed around
@@ -144,6 +146,42 @@ export const createMessageRepository = (db: Database) => {
         return ok(toMessage(row, row.senderDisplayName));
       } catch (error) {
         return err(toAppError('send', error));
+      }
+    },
+
+    /**
+     * D-121 — a group change as a message. `sender_id` is the actor, `body`
+     * is `''` (so the conversation summary trigger's preview is `''`, never a
+     * name the server would have to localise), and `system_event` carries
+     * what happened. A fresh `client_msg_id` each time: two identical renames
+     * are two changes, never one retried request.
+     *
+     * `system_event` goes through the Drizzle query builder, whose `jsonb`
+     * mapper stringifies it — the bare-object trap is raw `sql` only.
+     */
+    async appendSystem(
+      conversationId: string,
+      event: SystemEvent,
+      now: Date,
+    ): Promise<Result<Message, AppError>> {
+      try {
+        const [row] = await db
+          .insert(messages)
+          .values({
+            id: uuidv7(now.getTime()),
+            conversationId,
+            senderId: event.actorId,
+            kind: SYSTEM_KIND.value,
+            body: '',
+            systemEvent: event,
+            clientMsgId: uuidv7(now.getTime()),
+            createdAt: now.toISOString(),
+          })
+          .returning({ ...getTableColumns(messages), senderDisplayName: senderDisplayNameSql });
+        if (row === undefined) return err(toAppError('appendSystem', new Error('insert returned no row')));
+        return ok(toMessage(row, row.senderDisplayName));
+      } catch (error) {
+        return err(toAppError('appendSystem', error));
       }
     },
 

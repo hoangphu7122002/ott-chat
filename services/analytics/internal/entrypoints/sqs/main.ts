@@ -35,7 +35,7 @@ async function processRecord(
   deps: AnalyticsDeps,
   record: SqsRecord,
   onError: (cause: unknown) => void,
-): Promise<Result<'applied' | 'duplicate', AppError>> {
+): Promise<Result<'applied' | 'duplicate' | 'ignored', AppError>> {
   try {
     const rawBody = parseJsonBody(record.body);
     if (!rawBody.ok) return rawBody;
@@ -46,7 +46,7 @@ async function processRecord(
     // An event type this consumer does not roll up — acknowledged, not
     // failed. Reporting it as a batch item failure would redeliver it four
     // times and park it in the DLQ for a human to find nothing wrong with.
-    if (event.value === 'ignored') return ok('duplicate' as const);
+    if (event.value === 'ignored') return ok('ignored' as const);
 
     return await recordChatEvent(deps, event.value);
   } catch (cause) {

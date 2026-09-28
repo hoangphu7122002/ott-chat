@@ -63,6 +63,8 @@ export const chatMessages = chat.table('messages', {
   body: text(),
   mediaKey: text('media_key'),
   mediaMeta: jsonb('media_meta'),
+  /** D-121 — a system message's `SystemEventDto`; null for anything a user sent. */
+  systemEvent: jsonb('system_event'),
   clientMsgId: uuid('client_msg_id').notNull(),
   seq: bigint({ mode: 'number' }),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull(),

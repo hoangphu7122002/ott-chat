@@ -89,6 +89,11 @@ export function createHandler(deps: {
         continue;
       }
 
+      // A system message (D-121) is a group change the server wrote: it has
+      // no text to scan, and nobody may retract it. Acknowledged and ignored,
+      // explicitly — never scanned, never marked processed, never failed.
+      if ((parsed as { kind?: unknown }).kind === 'system') continue;
+
       const input = parseMessageSentEvent(parsed);
       if (input === null) {
         failures.push({ itemIdentifier: record.messageId });

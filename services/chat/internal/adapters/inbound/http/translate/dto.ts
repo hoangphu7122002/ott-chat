@@ -39,6 +39,10 @@ const toPreview = (last: LastMessageSummary): string => {
   if (last.retracted) return 'Message retracted';
 
   switch (last.kind.value) {
+    // D-121: the server never renders a system sentence — the UI is
+    // bilingual. `lastMessageSystem` carries the event; the preview is empty.
+    case 'system':
+      return '';
     case 'image':
       return 'Photo';
     case 'video':
@@ -88,6 +92,10 @@ export const toConversationDto = (input: Conversation | ConversationListEntry): 
     lastMessagePreview: lastMessage === null ? null : toPreview(lastMessage),
     lastMessageSenderId: lastMessage === null ? null : lastMessage.senderId,
     lastMessageSenderDisplayName: lastMessage === null ? null : lastMessage.senderDisplayName,
+    // D-121. Omitted, not `null`, when the newest message is not a system one.
+    ...(lastMessage?.system === undefined || lastMessage.system === null
+      ? {}
+      : { lastMessageSystem: lastMessage.system }),
     unreadCount: entry.unreadCount,
 
     // `null` for a group, and for the bare-`Conversation` form above: a

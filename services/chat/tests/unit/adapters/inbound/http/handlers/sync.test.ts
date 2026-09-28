@@ -8,6 +8,7 @@ import {
   FakeConversationRepository,
   FakeMembershipRepository,
   FakeMessageRepository,
+  withTransaction,
 } from '@chat/tests/unit/fakes.js';
 
 const verifyAccessToken: VerifyAccessToken = async (token) =>
@@ -23,14 +24,14 @@ const sync: SyncReader = {
   },
 };
 
-const deps: ChatDeps = {
+const deps: ChatDeps = withTransaction({
   conversations: new FakeConversationRepository(),
   memberships: new FakeMembershipRepository(),
   messages: new FakeMessageRepository(),
   sync,
   clock: fixedClock(new Date('2026-01-01T00:00:00.000Z')),
   verifyAccessToken,
-};
+});
 
 const requestWith = (overrides: Partial<HttpRequest> = {}): HttpRequest => ({
   headers: { authorization: 'Bearer alice-token' },

@@ -91,6 +91,8 @@ export const messages = chat.table(
     body: text(),
     mediaKey: text('media_key'), // S3 object key (FR-5.2 … 5.4)
     mediaMeta: jsonb('media_meta'),
+    /** D-121 — what happened to the group, set exactly when `kind` is `system`. */
+    systemEvent: jsonb('system_event'),
 
     /**
      * FR-3.3 — the server assigns order; the client sorts by this and never by

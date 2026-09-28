@@ -20,7 +20,9 @@ const messageSentSchema = z.object({
   messageId: z.string(),
   conversationId: z.string(),
   senderId: z.string(),
-  kind: z.enum(['text', 'image', 'video', 'document']),
+  // `system` (D-121) parses, so it is acknowledged rather than sent to the
+  // DLQ; `recordChatEvent` is what ignores it.
+  kind: z.enum(['text', 'image', 'video', 'document', 'system']),
   preview: z.string(),
 });
 

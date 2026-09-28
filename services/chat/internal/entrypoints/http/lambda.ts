@@ -19,6 +19,7 @@ import { createReactionRepository } from '@chat/adapters/outbound/store/reaction
 import { createReadStateRepository } from '@chat/adapters/outbound/store/read-state-repository.js';
 import { createSyncReader } from '@chat/adapters/outbound/store/sync-reader.js';
 import { createConversationBrowser } from '@chat/adapters/outbound/store/conversation-browser.js';
+import { createTransactionRunner } from '@chat/adapters/outbound/store/transaction-runner.js';
 import { createHandler } from './main.js';
 
 /**
@@ -154,6 +155,8 @@ export const handler = createHandler({
   conversations: createConversationRepository(db),
   memberships: createMembershipRepository(db),
   messages: createMessageRepository(db),
+  // D-121 — a group change and its system message, one transaction.
+  transaction: createTransactionRunner(db),
   // Release #7 — `chat.reactions` already exists in every environment
   // (no migration this ticket, see the ticket body), so unlike `events`
   // above this needs no env-var gate: it is always wired.

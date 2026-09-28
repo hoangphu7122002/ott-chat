@@ -15,6 +15,7 @@ import type {
   ReactionRepository,
   ReadStateRepository,
   SyncReader,
+  TransactionRunner,
 } from '@chat/application/ports.js';
 
 /**
@@ -35,6 +36,13 @@ export interface ChatDeps {
   readonly conversations: ConversationRepository;
   readonly memberships: MembershipRepository;
   readonly messages: MessageRepository;
+  /**
+   * D-121 — the one transaction a group change and its system message share.
+   * Required, not optional like the later-release ports: without it a group
+   * admin route could change a group and not say so, which is the defect
+   * this exists to close.
+   */
+  readonly transaction: TransactionRunner;
   readonly events?: EventPublisher;
 
   /**
