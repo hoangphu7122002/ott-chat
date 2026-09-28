@@ -3,6 +3,7 @@ import type { StatisticsReader } from '@analytics/application/ports.js';
 import { createStatisticsRepository } from './statistics-repository.js';
 import { createTopGroupsReader } from './top-groups-reader.js';
 import { createRegistrationsReader } from './statistics-reader.js';
+import { createMyActivityReader } from './my-activity-reader.js';
 
 /**
  * The whole `StatisticsReader`, assembled from the three adapters that each
@@ -31,4 +32,5 @@ export const createStatisticsReader = (db: Database): StatisticsReader => ({
   ...createStatisticsRepository(db),
   ...createTopGroupsReader(db),
   ...createRegistrationsReader(db),
+  ...createMyActivityReader(db),
 });
