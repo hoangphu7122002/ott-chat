@@ -1,6 +1,6 @@
 import express from 'express';
 import type { Express, NextFunction, Request, Response } from 'express';
-import { systemClock } from '@ott/kernel';
+import { appError, err, ErrorCode, ok, systemClock } from '@ott/kernel';
 import { verifyAccessToken } from '@ott/platform';
 import {
   handleRequest,
@@ -132,44 +132,172 @@ async function loadIdentityDeps(): Promise<IdentityDeps | undefined> {
   }
 }
 
+/** LocalStack, as `make dev-up` starts it and `scripts/localstack-init` provisions it. */
+const LOCALSTACK_ENDPOINT = process.env['LOCALSTACK_ENDPOINT'] ?? 'http://127.0.0.1:4566';
+/** `scripts/localstack-init/01-resources.sh` creates exactly this bucket. */
+const LOCALSTACK_MEDIA_BUCKET = process.env['MEDIA_BUCKET'] ?? 'ott-media';
+
 /**
- * Release #6 — media, gated on the same four variables `entrypoints/http/lambda.ts`
- * reads (absent means `media` is simply not on `ChatDeps`, same as there). The one
- * difference: the S3 client points at LocalStack (`make dev-up`) rather than real
- * AWS, since nothing deployed this environment's bucket for the SDK to find on
- * its own — `createMediaSignerFromEnv`'s `endpoint` option is exactly this
- * override, and building the client *inside* that call (rather than importing
- * `@aws-sdk/client-s3` here to build one) is deliberate: this file is part of
- * the workspace root package, which resolves that dependency on its own, and a
- * second copy of the same package is not guaranteed to be the same version as
- * the one `@ott/chat` resolves — see the comment on `createMediaSignerFromEnv`
- * itself for the type error that follows from getting this wrong.
+ * Is LocalStack actually listening? Any HTTP answer at all means yes — an
+ * unsigned request is expected to be refused, and a refusal is still a reply.
+ * Only a connection error means no.
+ *
+ * Worth the probe: without it, a laptop with no `make dev-up` gets media deps
+ * that presign happily (presigning is pure crypto and never calls AWS) and
+ * then fail at `verify`'s HeadObject with a 500 carrying `ECONNREFUSED`. With
+ * it, that laptop gets the same 404 `media is not available in this
+ * environment` a deployment mid-rollout gets, which is the documented answer.
+ */
+async function localStackIsUp(): Promise<boolean> {
+  try {
+    await fetch(`${LOCALSTACK_ENDPOINT}/${LOCALSTACK_MEDIA_BUCKET}?max-keys=0`, {
+      method: 'HEAD',
+      signal: AbortSignal.timeout(1500),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Release #6 — media. Deployed, this is gated on the same four variables
+ * `entrypoints/http/lambda.ts` reads, and that entrypoint is unchanged: absent
+ * there still means `media` is simply not on `ChatDeps`, and both media routes
+ * still answer 404 in an environment where T4's Terraform has not applied.
+ *
+ * Here they fall back to LocalStack instead, because a laptop has no Terraform
+ * and a 404 on `…/media/view-url` means no image, video or document can render
+ * at all — the three attachment renderers could only ever be tested by feeding
+ * a component bytes by hand.
+ *
+ * Building the S3 client *inside* `createMediaSignerFromEnv` (rather than
+ * importing `@aws-sdk/client-s3` here and passing one in) is deliberate: this
+ * file is part of the workspace root package, which resolves that dependency
+ * on its own — root is on 3.1136.0 where `@ott/chat` is on 3.1141.0 — and two
+ * structurally different `S3Client` types crossing a function boundary do not
+ * typecheck under `exactOptionalPropertyTypes`. See the comment on
+ * `createMediaSignerFromEnv` itself. The root's own `S3Client` below never
+ * crosses into `@ott/chat`; it is only ever handed to the root's own
+ * `@aws-sdk/s3-request-presigner`, which is pinned to the same 3.1136.0.
  */
 async function loadMediaDeps() {
   const bucket = process.env['MEDIA_BUCKET'];
   const cdnDomain = process.env['MEDIA_CDN_DOMAIN'];
   const keyPairId = process.env['MEDIA_CF_KEY_PAIR_ID'];
   const privateKeyB64 = process.env['MEDIA_CF_PRIVATE_KEY_B64'];
+
+  const { createMediaSignerFromEnv } = await import('@chat/adapters/outbound/media/media-signer.js');
+
   if (
-    bucket === undefined ||
-    cdnDomain === undefined ||
-    keyPairId === undefined ||
-    privateKeyB64 === undefined
+    bucket !== undefined &&
+    cdnDomain !== undefined &&
+    keyPairId !== undefined &&
+    privateKeyB64 !== undefined
   ) {
+    return {
+      media: createMediaSignerFromEnv(
+        {
+          bucket,
+          cdnDomain,
+          keyPairId,
+          privateKey: Buffer.from(privateKeyB64, 'base64').toString('utf8'),
+        },
+        { endpoint: LOCALSTACK_ENDPOINT },
+      ),
+    };
+  }
+
+  if (!(await localStackIsUp())) {
+    console.warn(
+      `[dev-server] no MEDIA_* variables and nothing answering at ${LOCALSTACK_ENDPOINT} — media routes answer 404. Run 'make dev-up'.`,
+    );
     return {};
   }
 
-  const { createMediaSignerFromEnv } = await import('@chat/adapters/outbound/media/media-signer.js');
+  const { MEDIA_URL_TTL_SECONDS } = await import('@chat/contract/api/media.js');
+  const [{ GetObjectCommand, S3Client }, { getSignedUrl }] = await Promise.all([
+    import('@aws-sdk/client-s3'),
+    import('@aws-sdk/s3-request-presigner'),
+  ]);
+
+  const s3 = new S3Client({
+    endpoint: LOCALSTACK_ENDPOINT,
+    region: 'ap-southeast-1',
+    forcePathStyle: true,
+    // LocalStack checks neither, but the SDK refuses to sign with no
+    // credentials configured at all — same pair every integration test here
+    // hands it.
+    credentials: { accessKeyId: 'test', secretAccessKey: 'test' },
+  });
+
+  /**
+   * `uploadUrl` and `verify` are taken as they are: both already work against
+   * LocalStack unchanged, and the presigned POST carries the same conditions
+   * production's does — `content-length-range`, a pinned `Content-Type` field,
+   * and a key under `uploads/<callerId>/`. Reusing them is the point; a second
+   * implementation here would be a second thing to keep true.
+   *
+   * `viewUrl` is the one method that cannot work locally, and this is the one
+   * place where local and deployed behaviour genuinely differ.
+   *
+   * Deployed, `viewUrl` signs a CloudFront URL. LocalStack's community edition
+   * has no CloudFront. Signing one anyway would *succeed* — it is pure local
+   * crypto and never calls AWS — and hand the browser a signed URL for a
+   * domain that does not resolve. So this replaces it with an S3 presigned GET
+   * against LocalStack, and that is a real difference, not an emulation:
+   *
+   *   · the CloudFront signature itself is never exercised here, and neither
+   *     is the key pair or the distribution's behaviour in front of the bucket;
+   *   · D-50 chose CloudFront signing over an S3 presign for a reason this
+   *     substitute cannot reproduce. A browser plays video with range requests
+   *     spread over the whole viewing session, each carrying the signature it
+   *     was handed at the start; an S3 presign that outlives only the first
+   *     request 403s mid-playback with nothing in any log that looks like an
+   *     error. With a 2-hour TTL and a 6-second local clip that never bites.
+   *     It would in production. Nothing local can catch it.
+   *   · CloudFront is same-origin with the app in a deployed environment;
+   *     `127.0.0.1:4566` is not same-origin with `localhost:5174`, so the
+   *     browser ignores `MessageAttachment`'s `download` attribute and
+   *     navigates instead. The attribute is correct and must stay — it simply
+   *     is not exercised on a laptop.
+   */
+  const signer = createMediaSignerFromEnv(
+    {
+      bucket: LOCALSTACK_MEDIA_BUCKET,
+      // Read by `viewUrl` alone, and `viewUrl` is replaced below, so these
+      // three are unreachable. They are not a CloudFront distribution waiting
+      // to be filled in: there is none to point at. Do not try to make them
+      // real.
+      cdnDomain: 'cloudfront.invalid.localstack-has-no-cloudfront',
+      keyPairId: 'unused-locally',
+      privateKey: 'unused-locally',
+    },
+    { endpoint: LOCALSTACK_ENDPOINT },
+  );
+
+  // `warn`, not `info`: this is the one place the dev server knowingly behaves
+  // unlike a deployment, and a line nobody sees is how that stops being known.
+  console.warn(
+    `[dev-server] media: LocalStack fallback (bucket ${LOCALSTACK_MEDIA_BUCKET} at ${LOCALSTACK_ENDPOINT}). viewUrl is an S3 presigned GET, not a CloudFront signature — see loadMediaDeps for what that cannot prove.`,
+  );
+
   return {
-    media: createMediaSignerFromEnv(
-      {
-        bucket,
-        cdnDomain,
-        keyPairId,
-        privateKey: Buffer.from(privateKeyB64, 'base64').toString('utf8'),
+    media: {
+      ...signer,
+      viewUrl: async (key: string) => {
+        try {
+          return ok(
+            await getSignedUrl(s3, new GetObjectCommand({ Bucket: LOCALSTACK_MEDIA_BUCKET, Key: key }), {
+              expiresIn: MEDIA_URL_TTL_SECONDS.view,
+            }),
+          );
+        } catch (cause) {
+          const message = cause instanceof Error ? cause.message : 'unknown media error';
+          return err(appError(ErrorCode.Internal, `viewUrl: ${message}`));
+        }
       },
-      { endpoint: 'http://127.0.0.1:4566' },
-    ),
+    },
   };
 }
 

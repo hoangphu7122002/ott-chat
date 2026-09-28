@@ -46,9 +46,9 @@
 # three conversations at once, so `seq` ascends with time the way the server
 # would have produced it.
 #
-#   ./scripts/seed-ui-demo.sh                # seed
+#   ./scripts/seed-ui-demo.sh                # seed, with the three attachments
 #   ./scripts/seed-ui-demo.sh --tidy         # seed, and hide e2e leftovers
-#   ./scripts/seed-ui-demo.sh --with-media   # + three attachments (needs T16)
+#   ./scripts/seed-ui-demo.sh --no-media     # text only (no LocalStack needed)
 #
 set -euo pipefail
 
@@ -61,14 +61,18 @@ DEFAULT_URL="postgresql://postgres:postgres@127.0.0.1:54322/ott_ui_redesign"
 LOCALSTACK_ENDPOINT="${LOCALSTACK_ENDPOINT:-http://127.0.0.1:4566}"
 MEDIA_BUCKET_NAME="${MEDIA_BUCKET:-ott-media}"
 
-# Media is OFF by default, and that is not a preference. The dev server gates
-# both media routes on four `MEDIA_*` env vars it does not have locally
-# (`tools/dev-server/main.ts`'s `loadMediaDeps`), so `GET …/media/view-url`
-# answers 404 here and a seeded attachment renders as a *failed* attachment —
-# worse in a screenshot than no attachment at all. `--with-media` uploads the
-# three files into LocalStack and writes the message rows anyway, which is what
-# you want the moment T16 (the LocalStack fallback in the dev server) lands.
-WANT_MEDIA=0
+# Media is ON since T16. It was off until then, and that was not a preference:
+# the dev server gated both media routes on four `MEDIA_*` env vars it does not
+# have locally, so `GET …/media/view-url` answered 404 and a seeded attachment
+# rendered as a *failed* attachment — worse in a screenshot than no attachment
+# at all. `tools/dev-server/main.ts`'s `loadMediaDeps` now falls back to
+# LocalStack instead, so the bytes are really there and really served.
+#
+# Nothing here assumes that: if the bucket is unreachable the upload block below
+# skips, `HAVE_*` stay 0, and the media rows are left out of the SQL entirely —
+# so `--no-media`, or a laptop with no `make dev-up`, still produces a coherent
+# seed rather than four broken attachments.
+WANT_MEDIA=1
 WANT_TIDY=0
 for arg in "$@"; do
   case "$arg" in
@@ -333,7 +337,7 @@ if [ "$WANT_MEDIA" = 1 ]; then
     echo "· media      image=$HAVE_IMAGE video=$HAVE_VIDEO document=$HAVE_DOC (bucket $MEDIA_BUCKET_NAME)"
   fi
 else
-  echo "· media      off (pass --with-media once the dev server can serve it — see T16)"
+  echo "· media      off (--no-media) — no image, video or document rows"
 fi
 
 sizeof() { aws_s3 s3api head-object --bucket "$MEDIA_BUCKET_NAME" --key "$1" --query ContentLength --output text 2>/dev/null || echo 0; }
