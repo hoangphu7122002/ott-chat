@@ -63,10 +63,16 @@ VITE_SUPABASE_URL=$api_url
 VITE_SUPABASE_ANON_KEY=$anon_key
 VITE_USE_MOCK_IDENTITY=false
 VITE_USE_MOCK_CHAT=false
-# R8 T1-T3 (#58-60) are not built yet — every /analytics/* route but the seam
-# still answers 501. true here so \`make dev\` shows the statistics page
-# instead of six failed requests; flip to false once those tickets land.
-VITE_USE_MOCK_ANALYTICS=true
+# R8 T1-T3 (#58-60) have landed: all six /analytics/* routes answer real data
+# from the analytics.daily_* rollups, none of them 501. This said \`true\` with
+# a comment claiming the opposite long after that stopped being so, and the
+# statistics page therefore drew \`analyticsService.mock.ts\`'s invented figures
+# ("Study group 50", "Alice 30") on every local run — invented numbers look
+# exactly like real ones, so nobody noticed (D17).
+#
+# The mock is still there and still works; set this to \`true\` by hand to use
+# it deliberately. What it must not be is the default.
+VITE_USE_MOCK_ANALYTICS=false
 ENV
   echo "· clients/web/.env.local written"
 fi
