@@ -21,7 +21,19 @@ read_key() { printf '%s' "$status_json" | python3 -c "import json,sys; print(jso
 
 anon_key=$(read_key ANON_KEY)
 api_url="http://127.0.0.1:54321"
-db_url="postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+# `postgres` is the local stack's own database, and therefore the one EVERY
+# checkout on this machine shares. A second worktree writing there mixes its
+# data into whatever the first one is doing — which is exactly what happened in
+# the UI-redesign worktree, whose `.env` said `postgres` while its dev server
+# was started with `ott_ui_redesign` in its environment. The two disagreed
+# silently, and which one won depended on how the server had been launched.
+#
+# So the database name is overridable. `scripts/db-branch.sh <name>` creates
+# one; point this at it:
+#
+#   OTT_DB_NAME=ott_ui_redesign ./scripts/write-local-env.sh
+db_name="${OTT_DB_NAME:-postgres}"
+db_url="postgresql://postgres:postgres@127.0.0.1:54322/$db_name"
 
 # The CLI's own default for a local project. Not a secret, and not ours to choose.
 jwt_secret="super-secret-jwt-token-with-at-least-32-characters-long"
