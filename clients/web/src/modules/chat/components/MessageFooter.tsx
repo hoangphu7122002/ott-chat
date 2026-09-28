@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useAuthContext } from '@web/modules/auth';
 import { removeMyReaction, setMyReaction } from '@web/modules/chat/model/reactions';
 import { canRetract } from '@web/modules/chat/model/retraction';
 import type { ChatMessage, SentMessage } from '@web/modules/chat/model/types';
 import { useMessagesStore } from '@web/stores/messagesStore';
 import { useChatService } from '@web/modules/chat/hooks/useChatService';
-import { ReadIndicator } from './ReadIndicator';
 
 export interface MessageFooterProps {
   readonly message: ChatMessage;
@@ -42,6 +41,11 @@ const TAP_CODES = ['like', 'heart', 'haha', 'wow', 'sad', 'angry'] as const;
 
 /** How long a press has to last before it counts as "open the picker" rather than a tap. */
 const LONG_PRESS_MS = 400;
+
+/** The gap the popover keeps from the bubble, matching `mb-2`/`mt-2`. */
+const POPOVER_GAP_PX = 8;
+/** `--spacing-header`. The thread header is what a popover placed above would hit. */
+const HEADER_PX = 60;
 
 /**
  * The row under a message: reactions, and how far the other side has read —
@@ -88,8 +92,15 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pressing, setPressing] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const longPressFired = useRef(false);
+  // Above the bubble by default, below only when there is no room — i.e. for
+  // the first message of a short thread, whose bubble is already near the
+  // header. Measured once per open, against what the popover actually is
+  // rather than against a guessed height: main's `Retract` row makes it taller
+  // for your own messages than for anyone else's.
+  const [placeBelow, setPlaceBelow] = useState(false);
 
   const tap = useCallback(
     (code: string) => {
@@ -150,6 +161,24 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
       document.removeEventListener('pointerdown', closeOnOutside);
       document.removeEventListener('keydown', closeOnEscape);
     };
+  }, [pickerOpen]);
+
+  // `useLayoutEffect`, so a popover that has to flip does so before paint and
+  // never blinks in the wrong place. The anchor is the bubble (the popover's
+  // offset parent); "no room" is measured against the thread header, which is
+  // what would otherwise cover it.
+  useLayoutEffect(() => {
+    if (!pickerOpen) {
+      setPlaceBelow(false);
+      return;
+    }
+    const popover = popoverRef.current;
+    const anchor = popover?.offsetParent;
+    if (!popover || !(anchor instanceof HTMLElement)) return;
+
+    const anchorTop = anchor.getBoundingClientRect().top;
+    const needed = popover.getBoundingClientRect().height + POPOVER_GAP_PX;
+    setPlaceBelow(anchorTop - needed < HEADER_PX);
   }, [pickerOpen]);
 
   useEffect(() => () => clearTimeout(longPressTimer.current), []);
@@ -223,8 +252,14 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
     ? `top-1/2 -translate-y-1/2 ${isMine ? 'right-full mr-1' : 'left-full ml-1'}`
     : `top-0 -translate-y-[75%] ${isMine ? 'right-0' : 'left-0'}`;
 
+  // `group-focus-within/msg` is the keyboard half of the hover: `ConversationPage`
+  // marks each message row `group/msg` and moves focus between them with the
+  // arrow keys, so the trigger appears on the message a keyboard user is on,
+  // the same way it appears on the one a pointer is over.
   const triggerVisibility =
-    pickerOpen || pressing ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100';
+    pickerOpen || pressing
+      ? 'opacity-100'
+      : 'opacity-0 group-hover:opacity-100 group-focus-within/msg:opacity-100 focus-visible:opacity-100';
 
   return (
     <div ref={rootRef} className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}>
@@ -240,7 +275,19 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
             onClick={() => tap(reaction.code)}
             aria-pressed={reaction.mine}
             aria-label={`${reaction.code} ${reaction.count}${reaction.mine ? ', your reaction' : ''}`}
-            className={`inline-flex items-center gap-0.5 rounded-pill px-1.5 py-0.5 text-[11px] leading-none shadow-panel ring-1 transition-colors ${
+            // Out of the tab order for the same reason the trigger is (EVAL
+            // D12): a pill per reaction per message is again O(messages) tab
+            // stops. Nothing is lost — the picker toggles the caller's own
+            // reaction off exactly as tapping the pill does (`tap` checks
+            // `wasMine`), and ↑/↓ then Enter is the route to it.
+            tabIndex={-1}
+            // 36x16 measured (EVAL D8), and every one of these is a button —
+            // tapping your own removes it. The pill keeps its 16px *drawing*,
+            // because T4's zero-height wrapper is what keeps an un-reacted
+            // message free of layout; the 44px target is a `::before` overlay,
+            // which costs the layout nothing. `before:-inset-x-1` rather than a
+            // fixed width so a three-digit count grows its target too.
+            className={`relative inline-flex items-center gap-0.5 rounded-pill px-1.5 py-0.5 text-[11px] leading-none shadow-panel ring-1 transition-colors before:absolute before:top-1/2 before:-inset-x-1 before:h-tap before:-translate-y-1/2 before:content-[''] ${
               reaction.mine
                 ? 'bg-accent-soft text-accent ring-accent'
                 : 'bg-panel-bg text-text-secondary ring-hairline hover:bg-surface-hover'
@@ -266,55 +313,18 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
           aria-haspopup="true"
           aria-expanded={pickerOpen}
           aria-label="Add reaction"
+          // OUT of the tab order (EVAL D12). One of these per message put the
+          // composer 28 Tab presses away on the demo thread and would put it
+          // two hundred away on a real one. `ConversationPage` reaches it with
+          // ↑/↓ then Enter; `getByRole('button', { name: 'Add reaction' })`,
+          // which three e2e suites use, is unaffected by tabindex.
+          tabIndex={-1}
           className={`tap-target absolute z-10 inline-flex touch-none items-center justify-center transition-opacity ${triggerPlacement} ${triggerVisibility}`}
         >
           <span className="inline-flex size-7 items-center justify-center rounded-pill bg-panel-bg text-text-muted shadow-popover ring-1 ring-hairline">
             <SmileyIcon />
           </span>
         </button>
-
-        {pickerOpen ? (
-          <div
-            className={`absolute bottom-full z-20 mb-2 flex flex-col rounded-panel bg-panel-bg p-1 shadow-popover ring-1 ring-hairline ${
-              isMine ? 'right-0' : 'left-0'
-            }`}
-          >
-            <div role="group" aria-label="React to this message" className="flex items-center gap-0.5">
-              {TAP_CODES.map((code) => (
-                <button
-                  key={code}
-                  type="button"
-                  onClick={() => choose(code)}
-                  aria-label={`react ${code}`}
-                  aria-pressed={myCode === code}
-                  className={`inline-flex size-tap items-center justify-center rounded-pill text-xl leading-none transition-transform hover:scale-110 panes:size-9 ${
-                    myCode === code ? 'bg-accent-soft ring-1 ring-accent' : 'hover:bg-surface-hover'
-                  }`}
-                >
-                  <span aria-hidden="true">{REACTION_EMOJI[code]}</span>
-                </button>
-              ))}
-            </div>
-
-            {/* FR-5.6, UC-09 — retracting your own message (main, `0b2524f`).
-                It lives behind the same press the picker does rather than as a
-                seventh control on every bubble: the brief's whole complaint
-                about this row was that it shipped six affordances to a message
-                nobody had touched. Its accessible name stays `retract message`,
-                which `tests/e2e/qa/react-09.spec.ts` matches on. */}
-            {canRetract(message, isMine) && (
-              <button
-                type="button"
-                onClick={retract}
-                disabled={retracting}
-                aria-label="retract message"
-                className="mt-1 h-tap rounded-field border-t border-hairline px-3 text-left text-sm font-medium text-danger hover:bg-surface-hover disabled:opacity-60 panes:h-9"
-              >
-                {retracting ? 'Retracting…' : 'Retract'}
-              </button>
-            )}
-          </div>
-        ) : null}
 
         {retractError !== null && (
           <p role="alert" className="absolute top-full mt-1 text-[11px] text-danger">
@@ -323,7 +333,57 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
         )}
       </div>
 
-      <ReadIndicator message={message} isMine={isMine} />
+      {/* The popover is a sibling of the pill row, not a child of it, and the
+          row above is the only positioned element between here and the bubble
+          — so this anchors to the **bubble** (`MessageBubble` marks it
+          `relative`). `bottom-full` therefore clears the whole message instead
+          of covering its text and its time (EVAL D14), which got worse when
+          main added the taller `Retract` row. It is still a descendant of the
+          bubble in the DOM, which is what `bubble(page, body).getByRole(...)`
+          in the qa suite walks. */}
+      {pickerOpen ? (
+        <div
+          ref={popoverRef}
+          className={`absolute z-20 flex flex-col rounded-panel bg-panel-bg p-1 shadow-popover ring-1 ring-hairline ${
+            placeBelow ? 'top-full mt-2' : 'bottom-full mb-2'
+          } ${isMine ? 'right-0' : 'left-0'}`}
+        >
+          <div role="group" aria-label="React to this message" className="flex items-center gap-0.5">
+            {TAP_CODES.map((code) => (
+              <button
+                key={code}
+                type="button"
+                onClick={() => choose(code)}
+                aria-label={`react ${code}`}
+                aria-pressed={myCode === code}
+                className={`inline-flex size-tap items-center justify-center rounded-pill text-xl leading-none transition-transform hover:scale-110 panes:size-9 ${
+                  myCode === code ? 'bg-accent-soft ring-1 ring-accent' : 'hover:bg-surface-hover'
+                }`}
+              >
+                <span aria-hidden="true">{REACTION_EMOJI[code]}</span>
+              </button>
+            ))}
+          </div>
+
+          {/* FR-5.6, UC-09 — retracting your own message (main, `0b2524f`).
+                It lives behind the same press the picker does rather than as a
+                seventh control on every bubble: the brief's whole complaint
+                about this row was that it shipped six affordances to a message
+                nobody had touched. Its accessible name stays `retract message`,
+                which `tests/e2e/qa/react-09.spec.ts` matches on. */}
+          {canRetract(message, isMine) && (
+            <button
+              type="button"
+              onClick={retract}
+              disabled={retracting}
+              aria-label="retract message"
+              className="mt-1 h-tap rounded-field border-t border-hairline px-3 text-left text-sm font-medium text-danger hover:bg-surface-hover disabled:opacity-60 panes:h-9"
+            >
+              {retracting ? 'Retracting…' : 'Retract'}
+            </button>
+          )}
+        </div>
+      ) : null}
     </div>
   );
 }

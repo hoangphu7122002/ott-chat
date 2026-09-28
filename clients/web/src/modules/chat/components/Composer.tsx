@@ -273,6 +273,12 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
           </button>
 
           <textarea
+            // The one thing this file gained in T21: a target for the thread's
+            // "skip to the message box" link (`ConversationPage`). The composer
+            // is the primary control on the screen and it is the *last* tab
+            // stop on it; a skip link is how that is fixed without reordering
+            // the DOM. Nothing else here changed.
+            id="thread-composer"
             ref={textRef}
             rows={1}
             value={body}

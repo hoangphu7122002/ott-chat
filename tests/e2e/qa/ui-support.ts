@@ -112,19 +112,23 @@ export const threadScroll = (page: Page) => page.getByTestId('thread-scroll');
 /**
  * The text on screen inside the shell.
  *
- * Fourteen call sites read `page.locator('main').innerText()`. **The redesign's
- * shell has no `<main>` at all** — `ShellLayout` renders `nav[aria-label=Main]`,
+ * Fourteen call sites read `page.locator('main').innerText()`. The redesign's
+ * shell had **no `<main>` at all** — `ShellLayout` rendered `nav[aria-label=Main]`,
  * `aside[aria-label=Conversations]` and `section[aria-label=Conversation]`, and
- * the only `<main>` left in the app is on the signed-out sign-in page. So every
+ * the only `<main>` left in the app was on the signed-out sign-in page. So every
  * one of those calls waited 30s for an element that does not exist, and the
- * tests timed out reading the screen rather than failing an assertion.
+ * tests timed out reading the screen rather than failing an assertion. T24
+ * reported it as EVAL D18 rather than fixing it (`clients/web` was out of its
+ * scope) and put `body` here instead.
  *
- * That missing landmark is an accessibility defect in the app, not in the
- * suite, and it is reported rather than fixed here (`clients/web` is out of
- * this task's scope). Until it is fixed, `body` is the honest substitute: it is
- * a superset of what `main` used to return, which every one of these call sites
- * — "does the screen contain X", "does it not contain the raw email" — is
- * happy with. Swap it for `page.getByRole('main')` the day the shell has one.
+ * **T21 has since added the landmark**: `<main id="main-content">` wraps the
+ * thread on a chat route and the whole column on `/contacts`, `/profile` and
+ * `/statistics`, with a skip link pointing at it. This still reads `body`, on
+ * purpose and not by omission: below 768px on `/` the thread pane — and so the
+ * `<main>` — is `display:none`, because that width shows one pane at a time and
+ * the pane on screen is the list. `body` is a superset of `main` for every one
+ * of these call sites ("does the screen contain X", "does it not contain the
+ * raw email"), and it is the only one of the two that answers at every width.
  */
 export async function screenText(page: Page): Promise<string> {
   return page.locator('body').innerText();

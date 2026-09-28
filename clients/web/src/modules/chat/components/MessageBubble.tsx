@@ -2,6 +2,7 @@ import type { ChatMessage } from '@web/modules/chat/model/types';
 import { AVATAR_SHAPE_CLASS, PERSON_GLYPH_PATH, personAvatar } from '@web/shared/model/avatar';
 import { MessageAttachment } from './MessageAttachment';
 import { MessageFooter } from './MessageFooter';
+import { ReadIndicator } from './ReadIndicator';
 
 export interface MessageBubbleProps {
   readonly message: ChatMessage;
@@ -114,17 +115,26 @@ export function MessageBubble({
     ? `${startsRun ? '' : 'rounded-tr-bubble-tight'} ${endsRun ? '' : 'rounded-br-bubble-tight'}`
     : `${startsRun ? '' : 'rounded-tl-bubble-tight'} ${endsRun ? '' : 'rounded-bl-bubble-tight'}`;
 
+  // A message that did not send is drawn **quieter** than one that did, with
+  // the red outside the bubble (EVAL D7). It used to be an ordinary accent-blue
+  // bubble with the server's reason underneath it in `--color-bubble-self-meta`
+  // — pale blue on blue, which reads as metadata, i.e. as if the send had
+  // worked. Both reference apps do it this way round: the failed bubble loses
+  // its fill, and the marker that says so sits beside it in the danger colour.
   const skin = retracted
     ? 'border border-bubble-retracted-border text-bubble-retracted-text'
-    : isMine
-      ? 'bg-bubble-self-bg text-bubble-self-text'
-      : 'bg-bubble-other-bg text-bubble-other-text';
+    : failed
+      ? 'border border-danger/40 bg-bubble-other-bg text-text-secondary'
+      : isMine
+        ? 'bg-bubble-self-bg text-bubble-self-text'
+        : 'bg-bubble-other-bg text-bubble-other-text';
 
-  const metaTone = retracted
-    ? 'text-bubble-retracted-text'
-    : isMine
-      ? 'text-bubble-self-meta'
-      : 'text-bubble-other-meta';
+  const metaTone =
+    retracted || failed
+      ? 'text-bubble-retracted-text'
+      : isMine
+        ? 'text-bubble-self-meta'
+        : 'text-bubble-other-meta';
 
   // `#{seq}` used to live here. It was an internal ordering number printed
   // where every messenger prints a time; the seq stays in the model and never
@@ -132,13 +142,10 @@ export function MessageBubble({
   // A refused send shows the server's own words rather than a generic line the
   // reader can do nothing with (main, `bb88071`); `failedReason` is absent for
   // an ordinary network failure, where 'Failed to send' is all there is to say.
-  const meta = sending
-    ? failed
-      ? (failedReason ?? 'Failed to send')
-      : 'Sending…'
-    : endsRun
-      ? timeLabel(message.createdAt)
-      : '';
+  // The failure reason moved **out** of here and out of the bubble (EVAL D7);
+  // what is left inside is the optimistic `Sending…` and the run's time, which
+  // is what `bubble(page, body).getByText('Sending…')` in the qa suite reads.
+  const meta = sending ? (failed ? '' : 'Sending…') : endsRun ? timeLabel(message.createdAt) : '';
 
   // The time sits at the corner the reaction pills do NOT use: `MessageFooter`
   // tucks them against the bubble's bottom edge on the outgoing side for your
@@ -165,8 +172,12 @@ export function MessageBubble({
           </span>
         )}
 
+        {/* `relative` is load-bearing: it is the containing block the reaction
+            popover is positioned against, so `bottom-full` puts the popover
+            above the **bubble** rather than above the footer row inside it —
+            which is what had it covering the message it belonged to (D14). */}
         <div
-          className={`min-w-0 max-w-full rounded-bubble px-bubble-x py-bubble-y text-sm leading-bubble break-words ${skin} ${runCorners}`}
+          className={`relative min-w-0 max-w-full rounded-bubble px-bubble-x py-bubble-y text-sm leading-bubble break-words ${skin} ${runCorners}`}
         >
           <MessageAttachment message={message} isMine={isMine} />
           {/*
@@ -192,13 +203,42 @@ export function MessageBubble({
               {meta}
             </p>
           )}
-          {failed && onRetry && (
-            <button type="button" onClick={onRetry} className="mt-1 text-xs font-medium underline">
-              Retry
-            </button>
-          )}
           <MessageFooter message={message} isMine={isMine} />
         </div>
+
+        {/* OUTSIDE the bubble (EVAL D7): a red marker the reader cannot mistake
+            for a timestamp, with the server's own words when it gave any. The
+            `Retry` control was an underlined 12px word roughly 34x16 — it is a
+            real 44px button now, which is the floor the brief sets. */}
+        {failed && (
+          <div
+            className={`mt-1 flex max-w-full flex-wrap items-center gap-x-2 gap-y-1 ${isMine ? 'justify-end' : 'justify-start'}`}
+          >
+            <span role="alert" className="flex min-w-0 items-center gap-1 text-[11px] text-danger">
+              <svg viewBox="0 0 16 16" aria-hidden="true" className="size-3.5 shrink-0" fill="currentColor">
+                <path d="M8 1.5 15 14H1L8 1.5Zm0 4.2a.75.75 0 0 0-.75.75v2.6a.75.75 0 0 0 1.5 0v-2.6A.75.75 0 0 0 8 5.7Zm0 5.1a.85.85 0 1 0 0 1.7.85.85 0 0 0 0-1.7Z" />
+              </svg>
+              <span className="min-w-0 break-words">{failedReason ?? 'Failed to send'}</span>
+            </span>
+            {onRetry && (
+              <button
+                type="button"
+                onClick={onRetry}
+                className="tap-target inline-flex shrink-0 items-center justify-center rounded-field px-3 text-xs font-semibold text-danger ring-1 ring-danger/40 hover:bg-danger/10"
+              >
+                Retry
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Outside the bubble too, and for the same reason (EVAL D9): "Seen by
+            Nguyễn Thị Hoàng Phương Thảo Li…" was rendered *inside* it, so the
+            bubble was sized by its receipt rather than by its own text and the
+            receipt then ellipsised inside the bubble it had widened. It used to
+            be `MessageFooter`'s last child; it is a sibling of the bubble now,
+            and nothing about when it appears changed. */}
+        <ReadIndicator message={message} isMine={isMine} />
       </div>
     </div>
   );

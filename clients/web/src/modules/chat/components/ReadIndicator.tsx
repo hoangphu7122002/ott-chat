@@ -82,21 +82,29 @@ export function ReadIndicator({ message, isMine }: ReadIndicatorProps) {
       ? readers.map((reader) => personName(reader.displayName)).join(', ')
       : String(count);
 
-  // This renders *inside* the bubble (`MessageBubble` mounts `MessageFooter` as
-  // its last child), and the bubble is only ever the caller's own — so the tone
-  // is the one meant for metadata on a blue fill. `text-text-muted` was grey on
-  // that blue: legible enough at "Seen by 1", a contrast failure at "Seen by
-  // Nguyễn Hoàng An". A retracted own message has no fill, so it takes the
-  // retracted tone, exactly as `MessageBubble` does for the time.
-  const tone = message.retractedAt !== undefined ? 'text-bubble-retracted-text' : 'text-bubble-self-meta';
-
   return (
-    // `ellipsis` carries the min-width:0 that makes "Nguyễn Hoàng Phú" truncate
-    // inside the bubble's column instead of widening it; `max-w-full` holds it
-    // to the bubble. The aria-label always states the number, so a screen
-    // reader gets the fact even when the text is a truncated name.
+    // **Outside the bubble now (EVAL D9).** T14 put this inside it, in
+    // `--color-bubble-self-meta` — the tone meant for metadata on a blue fill.
+    // Inside, a long reader name sized the bubble: "Seen by Nguyễn Thị Hoàng
+    // Phương Thảo Li…" was wider than the message above it, so the bubble grew
+    // to fit its own receipt and the receipt *still* ellipsised. `MessageBubble`
+    // renders it as a sibling of the bubble now, so the bubble is sized by its
+    // text and nothing else.
+    //
+    // Which means the tone had to change with it: pale blue was chosen to be
+    // legible **on** the blue fill, and outside the bubble it sits on
+    // `--color-thread-bg`, where it is barely there. `--color-text-muted` is the
+    // token for exactly this — "lowest-weight metadata: date separators,
+    // 'Seen'" — and is AA on the thread ground. That is a deliberate departure
+    // from the ticket's "keep T14's tone": the tone was right for where the
+    // element was, and the element moved.
+    //
+    // `ellipsis` carries the min-width:0 that truncates "Nguyễn Hoàng Phú"
+    // rather than widening the column. The aria-label still states the number,
+    // so a screen reader gets the fact even when the text is a truncated name —
+    // `getByLabel('seen by 1')` in the qa suite reads it.
     <span
-      className={`ellipsis mt-0.5 max-w-full px-1 text-[11px] leading-snug ${tone}`}
+      className="ellipsis mt-0.5 max-w-full px-1 text-[11px] leading-snug text-text-muted"
       title={label}
       aria-label={`seen by ${count}`}
     >

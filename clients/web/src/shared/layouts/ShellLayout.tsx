@@ -158,6 +158,18 @@ export function ShellLayout({ user, onSignOut, listPane, children }: ShellLayout
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-app-bg text-text-primary panes:flex-row">
+      {/* The first focusable thing on every signed-in screen (EVAL D18).
+          Invisible until it takes keyboard focus, which is the whole pattern:
+          a pointer user never sees it, and a keyboard user gets past the rail
+          and the conversation list — eleven tab stops before the redesign —
+          in one press. It needs `<main>` below to have somewhere to land. */}
+      <a
+        href="#main-content"
+        className="sr-only z-50 rounded-field bg-accent text-sm font-semibold text-accent-contrast shadow-popover focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:px-4 focus:py-2.5"
+      >
+        Đến nội dung chính
+      </a>
+
       {/* Desktop/tablet: the icon rail. Replaces the old text nav entirely. */}
       <nav
         aria-label="Main"
@@ -217,17 +229,46 @@ export function ShellLayout({ user, onSignOut, listPane, children }: ShellLayout
             {listPane}
           </aside>
 
-          <section
-            aria-label="Conversation"
-            className={`min-h-0 min-w-0 flex-col overflow-hidden bg-thread-bg panes:flex ${
+          {/* THE `<main>` LANDMARK (EVAL D18). The shell used to render `nav`,
+              `aside` and `section` and no `main` at all, so the only one in the
+              app was on the signed-out sign-in page: every signed-in screen sat
+              in no main region, `/contacts`, `/profile` and `/statistics` sat in
+              no landmark whatsoever, and fourteen call sites in the qa suite
+              timed out looking for it.
+
+              It wraps the **thread**, not the whole content region, because on
+              a two-pane chat screen the thread is the main content and the list
+              beside it is exactly what `complementary` means — nesting the
+              aside inside main would say the opposite. `<section
+              aria-label="Conversation">` stays where it is inside: it is the
+              landmark every e2e fixture asks for by role+name, and turning it
+              into the main would have renamed `region` → `main` under 40-odd
+              specs. One element added, none renamed.
+
+              Below 768px on `/` this is display:none (the list is the screen),
+              so that one route has no *visible* main — the price of one pane at
+              a time, and the list still carries its own two landmarks there. */}
+          <main
+            id="main-content"
+            tabIndex={-1}
+            className={`min-h-0 min-w-0 flex-col overflow-hidden bg-thread-bg focus:outline-none panes:flex ${
               inThread ? 'flex' : 'hidden'
             }`}
           >
-            {children}
-          </section>
+            <section
+              aria-label="Conversation"
+              className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+            >
+              {children}
+            </section>
+          </main>
         </div>
       ) : (
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-panel-bg">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="flex min-h-0 min-w-0 flex-1 flex-col bg-panel-bg focus:outline-none"
+        >
           <header className="flex h-header shrink-0 items-center justify-between gap-3 border-b border-hairline px-pane-x">
             <h1 className="ellipsis text-base font-semibold">{pageTitle}</h1>
 
@@ -253,7 +294,7 @@ export function ShellLayout({ user, onSignOut, listPane, children }: ShellLayout
           <div className="scroll-pane flex-1 px-pane-x py-4">
             <div className="mx-auto w-full max-w-3xl">{children}</div>
           </div>
-        </div>
+        </main>
       )}
 
       {/* Mobile: the bottom tab bar. Hidden inside a thread so the composer owns

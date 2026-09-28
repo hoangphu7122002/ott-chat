@@ -1,9 +1,5 @@
 import { proportionalScale } from '@web/modules/analytics/model';
 
-const HEIGHT = 100;
-const BAR_WIDTH = 32;
-const GAP = 16;
-
 export interface BarChartCategory {
   readonly label: string;
   readonly count: number;
@@ -13,44 +9,94 @@ export interface BarChartProps {
   categories: readonly BarChartCategory[];
 }
 
+/** The track a bar is drawn in. Tall enough to read a shape, short enough for a card. */
+const TRACK_CLASS = 'h-24';
+
 /**
  * FR-6.3 (distribution by content type) and FR-6.5 (reaction counts by type).
- * Same hand-rolled-SVG argument as `LineChart` — a handful of bars is a
- * `<rect>` per category, no library.
+ *
+ * ## Why this stopped being an `<svg>` (EVAL D16, re-measured by T27)
+ *
+ * D16 said "`document` and `reaction` touch at 390px — one line, shorten or
+ * rotate at narrow widths". That was measured against `analyticsService.mock.ts`,
+ * whose labels are `heart`, `haha`, `like`. T27 turned the mock off and measured
+ * the real endpoint: **eight reaction codes of 41 characters each**, overlapping
+ * their neighbours by 161–164px at 390 **and 170–173px at 1440**, with five of
+ * the eight drawn outside the `<svg>` box entirely. So it was never a
+ * narrow-width problem, and neither shortening nor rotating fixes it.
+ *
+ * Three properties of the old drawing caused that, and all three are structural:
+ *
+ * 1. **SVG `<text>` cannot ellipsise.** A label is as wide as its string, and
+ *    the string is data. Labels are HTML now, one grid column each, clipped by
+ *    `truncate` — the full value stays in the DOM (so a screen reader still
+ *    reads it) and on `title` (so a pointer still gets it).
+ * 2. **`viewBox="0 0 n*48 120"` with `className="h-32 w-full"`** scaled the
+ *    drawing to the card, so `BAR_WIDTH = 32` was never 32px on screen and
+ *    anything wider than the box simply left it. There is no viewBox now: the
+ *    bars are a CSS grid, so the columns *are* the width available and nothing
+ *    can render outside the element.
+ * 3. **Nothing anywhere printed a number.** With the mock's varied figures you
+ *    could at least read the shape; with real data all eight counts are `1`, so
+ *    eight identical full-height bars told the reader precisely nothing. Every
+ *    bar carries its count above it now. This is the single change on that
+ *    screen that turns a picture into a figure.
+ *
+ * ## A zero is drawn, not omitted
+ *
+ * `image`, `video` and `document` really are 0, and `proportionalScale` maps
+ * them to a height of 0 — an invisible bar, indistinguishable from a category
+ * that is not there. The mock added 1 to every bucket, which is why nobody ever
+ * saw it. A zero gets a flat stub on the baseline in the hairline colour and a
+ * `0` above it: present, and visibly nothing.
+ *
+ * Still no charting dependency, and still `proportionalScale` doing the one
+ * piece of arithmetic (it is unit-tested, including the all-zero case).
  */
 export function BarChart({ categories }: BarChartProps) {
   const heights = proportionalScale(
-    categories.map((c) => c.count),
-    HEIGHT,
+    categories.map((category) => category.count),
+    100,
   );
-  const width = categories.length * (BAR_WIDTH + GAP);
 
   return (
-    <svg viewBox={`0 0 ${width} ${HEIGHT + 20}`} className="h-32 w-full" role="img" aria-label="bar chart">
+    // A list rather than `role="img" aria-label="bar chart"`, which was the
+    // only thing a screen reader got from this card and said nothing at all.
+    // Every label and every count is real text, so the figure reads aloud.
+    <ul
+      className="grid gap-1"
+      style={{ gridTemplateColumns: `repeat(${Math.max(categories.length, 1)}, minmax(0, 1fr))` }}
+    >
       {categories.map((category, index) => {
         const height = heights[index] ?? 0;
-        const x = index * (BAR_WIDTH + GAP);
         return (
-          <g key={category.label}>
-            <rect
-              rx={4}
-              x={x}
-              y={HEIGHT - height}
-              width={BAR_WIDTH}
-              height={height}
-              className="fill-accent"
-            />
-            <text
-              x={x + BAR_WIDTH / 2}
-              y={HEIGHT + 14}
-              textAnchor="middle"
-              className="fill-text-secondary text-[10px]"
+          <li key={category.label} className="flex min-w-0 flex-col items-center gap-1">
+            <span className="text-[11px] leading-none font-semibold tabular-nums text-text-primary">
+              {category.count}
+            </span>
+
+            <span className={`flex w-full ${TRACK_CLASS} items-end justify-center`}>
+              {/* Capped and centred so a card with four categories draws bars
+                  rather than four slabs; `minHeight` rather than a floor inside
+                  the scale, which is shared with `RankedList` where 0 must
+                  stay 0. */}
+              <span
+                className={`w-full max-w-10 rounded-t-[4px] ${category.count === 0 ? 'bg-hairline' : 'bg-accent'}`}
+                style={{ height: `${height}%`, minHeight: '2px' }}
+              />
+            </span>
+
+            {/* `min-w-0` + `truncate` is what an SVG `<text>` could not do. The
+                whole string stays in the DOM and on `title`. */}
+            <span
+              title={category.label}
+              className="w-full min-w-0 truncate text-center text-[10px] leading-snug text-text-secondary"
             >
               {category.label}
-            </text>
-          </g>
+            </span>
+          </li>
         );
       })}
-    </svg>
+    </ul>
   );
 }

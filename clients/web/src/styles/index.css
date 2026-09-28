@@ -59,8 +59,14 @@
   /* Conversation list, headers, composer — the chrome around the messages. */
   --color-panel-bg: #ffffff;
   /* The scrolling message area. Separate from panel-bg on purpose: it is the
-     one surface a future wallpaper/theme would change. */
-  --color-thread-bg: #ffffff;
+     one surface a future wallpaper/theme would change — and until T21 it was
+     `#ffffff`, i.e. the same value, so "separate on purpose" was a comment
+     rather than a fact and the whole 1440px screen was one flat white divided
+     by a hairline (EVAL D15). A soft blue-grey is the ground both reference
+     apps put a thread on; it is darker than `--color-bubble-other-bg`
+     (`#f0f2f5`), so an incoming bubble reads as lifted off it rather than
+     painted onto it, and it makes the white list pane beside it a pane. */
+  --color-thread-bg: #e9edf3;
   /* 1px dividers: pane edges, header underline, composer top edge. */
   --color-hairline: #e4e6eb;
   /* Hover on a conversation row or an icon button. */

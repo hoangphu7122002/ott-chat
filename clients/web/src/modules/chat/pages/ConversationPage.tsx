@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Link, getRouteApi } from '@tanstack/react-router';
 import { Composer } from '@web/modules/chat/components/Composer';
 import { TypingIndicator } from '@web/modules/chat/components/TypingIndicator';
@@ -73,6 +74,27 @@ function BackArrowIcon() {
   );
 }
 
+/**
+ * The title a screen reader and a browser tab see, and when it is honest.
+ *
+ * A conversation the list has not delivered yet has no name, and T3 chose to
+ * print `Direct message` rather than make a second request for one. That was
+ * right when nothing else arrived; now a real name lands a moment later, so the
+ * wrong title corrects itself under the reader (EVAL D10). `null` means "we do
+ * not know yet" and the header draws a skeleton instead of a guess. Still no
+ * new request — that half of T3's decision stands.
+ */
+const APP_TITLE = 'ott-chat';
+
+/** Announces only what was *appended*: `Tên: nội dung`, never the history. */
+function announcementFor(message: ChatMessage, senderName: string | undefined): string {
+  const who = senderName ?? 'Tin nhắn mới';
+  if (message.status === 'sent' && message.retractedAt !== undefined)
+    return `${who}: đã thu hồi một tin nhắn`;
+  if (message.body !== '') return `${who}: ${message.body}`;
+  return `${who}: đã gửi một tệp đính kèm`;
+}
+
 export function ConversationPage() {
   const { conversationId } = routeApi.useParams();
   const auth = useAuthContext();
@@ -84,6 +106,10 @@ export function ConversationPage() {
   const conversation = useConversationsStore((state) =>
     state.conversations.find((candidate) => candidate.id === conversationId),
   );
+  // `loaded` is the store's own "a list has arrived at all" flag (W-15). It is
+  // what tells a conversation we have not heard of yet apart from one that is
+  // genuinely nameless, which is the whole of EVAL D10.
+  const listLoaded = useConversationsStore((state) => state.loaded);
   const isGroup = conversation?.kind === 'group';
 
   // T10 put the peer's name on the conversation, so a direct thread is titled
@@ -91,11 +117,20 @@ export function ConversationPage() {
   // conversation with no second member yet — and for a conversation the list
   // has not loaded, where there is no row to read a peer off at all. Both are
   // "there is nobody to name", not "we failed to name somebody".
-  const title = isGroup
+  //
+  // `null` is the third answer this used to lack: **not yet known**. A
+  // deep-linked `/c/<id>` opened before the list arrives has no row to read a
+  // peer off, and printing `Direct message` there was a title that changed
+  // under the reader a second later (EVAL D10). A skeleton fills in instead.
+  const title: string | null = isGroup
     ? (conversation.name ?? 'Unnamed group')
-    : conversation === undefined || conversation.peerUserId === null
-      ? 'Direct message'
-      : personName(conversation.peerDisplayName);
+    : conversation === undefined
+      ? listLoaded
+        ? 'Direct message' // the list has spoken and has no such conversation
+        : null // still arriving — say nothing rather than the wrong thing
+      : conversation.peerUserId === null
+        ? 'Direct message'
+        : personName(conversation.peerDisplayName);
   /**
    * The header's avatar is the *same object* the list row draws (T17): one
    * hash, one palette, one seed, one shape. It used to be a second palette
@@ -147,6 +182,55 @@ export function ConversationPage() {
     reportVisible(messages);
   }, [reportVisible, messages]);
 
+  // EVAL D12: `document.title` was the constant `ott-chat` on every screen, so
+  // a reader with several tabs open — or a screen reader announcing the window
+  // — could not tell one conversation from another. It follows the header, and
+  // is put back on the way out so the list screen does not inherit it.
+  useEffect(() => {
+    if (title === null) return undefined;
+    document.title = `${title} · ${APP_TITLE}`;
+    return () => {
+      document.title = APP_TITLE;
+    };
+  }, [title]);
+
+  /**
+   * EVAL D13: a thread had **zero** `aria-live` regions, so a message arriving
+   * while you were reading was completely silent.
+   *
+   * This is deliberately *not* `role="log"` on the message list, which is what
+   * the ticket suggested. `role="log"` carries an implicit `aria-live="polite"`,
+   * and this list is prepended to — scrolling up loads the previous 25 messages
+   * — so a reader who scrolled back would have had the whole page read at them.
+   * A one-line region that holds only the newest *appended* message cannot do
+   * that, and it is the same announcement either way.
+   *
+   * Only messages that land after the first paint, and only other people's: a
+   * message you just typed does not need reading back to you.
+   */
+  const [announcement, setAnnouncement] = useState('');
+  const lastAnnouncedSeq = useRef<number | null>(null);
+  useEffect(() => {
+    const newest = messages.at(-1);
+    if (!loadedOnce || newest === undefined || newest.status !== 'sent') return;
+    // The first render of a thread establishes the water mark without speaking.
+    if (lastAnnouncedSeq.current === null) {
+      lastAnnouncedSeq.current = newest.seq;
+      return;
+    }
+    if (newest.seq <= lastAnnouncedSeq.current) return;
+    lastAnnouncedSeq.current = newest.seq;
+    if (newest.senderId === myUserId) return;
+    setAnnouncement(announcementFor(newest, personName(namesByUserId.get(newest.senderId))));
+  }, [messages, loadedOnce, myUserId, namesByUserId]);
+
+  // A different thread is a different water mark; without this, opening B after
+  // A would announce B's newest message as if it had just arrived.
+  useEffect(() => {
+    lastAnnouncedSeq.current = null;
+    setAnnouncement('');
+  }, [conversationId]);
+
   // Scroll. A thread opens at its newest message — the pane used to open at
   // the top with the newest message clipped under the composer (T3) — and
   // scrolling back up loads the previous page without losing the reader's
@@ -179,6 +263,58 @@ export function ConversationPage() {
     markPrepend();
     loadMore();
   }, [hasMore, loadMore, loadingMore, markPrepend]);
+
+  /**
+   * Keyboard access to a message, without a tab stop per message (EVAL D12).
+   *
+   * Measured before: 28 Tab presses from the rail to the composer on the demo's
+   * group thread, because every bubble's *Add reaction* trigger was tabbable —
+   * seventeen of those stops were the thread. A thread of two hundred messages
+   * put the primary control of the screen two hundred presses away.
+   *
+   * So the trigger leaves the tab order (`tabIndex={-1}` in `MessageFooter`)
+   * and the list becomes one stop with roving focus inside it, which is what
+   * every list widget does: ↑/↓ move between messages, Home/End jump to the
+   * ends, Enter or Space opens the focused message's reaction menu. The trigger
+   * fades in on `group-focus-within/msg`, so the control a keyboard user is
+   * about to press is visible before they press it.
+   *
+   * It clicks the trigger rather than lifting the popover's state up: which
+   * message's menu is open is `MessageFooter`'s business and this page has no
+   * reason to learn it.
+   */
+  const onListKeyDown = useCallback((event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const list = listRef.current;
+    if (list === null) return;
+
+    const rows = Array.from(list.querySelectorAll<HTMLElement>('[data-message="true"]'));
+    if (rows.length === 0) return;
+    const current = rows.findIndex((row) => row === document.activeElement);
+
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Home' || event.key === 'End') {
+      event.preventDefault();
+      const target =
+        event.key === 'Home'
+          ? rows[0]
+          : event.key === 'End'
+            ? rows[rows.length - 1]
+            : current === -1
+              ? // Entering from the pane itself: ↓ starts at the top, ↑ at the
+                // newest message, which is the one the pane is scrolled to.
+                event.key === 'ArrowDown'
+                ? rows[0]
+                : rows[rows.length - 1]
+              : rows[Math.min(Math.max(current + (event.key === 'ArrowDown' ? 1 : -1), 0), rows.length - 1)];
+      target?.focus();
+      return;
+    }
+
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    const trigger = rows[current]?.querySelector<HTMLElement>('[aria-label="Add reaction"]');
+    if (trigger === null || trigger === undefined) return;
+    event.preventDefault();
+    trigger.click();
+  }, []);
 
   useLayoutEffect(() => {
     const pane = paneRef.current;
@@ -240,7 +376,7 @@ export function ConversationPage() {
           >
             <BackArrowIcon />
           </Link>
-          <p className="ellipsis text-sm font-semibold text-text-primary">{title}</p>
+          <h2 className="ellipsis text-sm font-semibold text-text-primary">{title ?? ''}</h2>
         </header>
         <div
           role="alert"
@@ -273,51 +409,136 @@ export function ConversationPage() {
           <BackArrowIcon />
         </Link>
 
-        <span
-          aria-hidden="true"
-          className={`relative flex h-10 w-10 shrink-0 select-none items-center justify-center overflow-hidden text-sm font-semibold text-accent-contrast ${AVATAR_SHAPE_CLASS[avatar.shape]}`}
-          style={{ backgroundColor: avatar.color }}
-        >
-          {avatar.initials ?? (
-            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor">
-              <path d={avatar.glyph === 'group' ? GROUP_GLYPH_PATH : PERSON_GLYPH_PATH} />
-            </svg>
-          )}
-          {avatar.imageUrl !== null && (
-            // Drawn over the initials rather than instead of them, so a group
-            // picture that fails to load degrades to the same fallback the list
-            // row shows and never to the browser's broken-image glyph.
-            <img
-              key={avatar.imageUrl}
-              src={avatar.imageUrl}
-              alt=""
-              onError={(event) => {
-                event.currentTarget.style.display = 'none';
-              }}
-              className="absolute inset-0 h-full w-full object-cover"
+        {/* EVAL D10: until the list has named this conversation there is nothing
+            honest to draw, so the header is a skeleton rather than a guess that
+            rewrites itself a moment later. No extra request — see `title`. */}
+        {title === null ? (
+          <>
+            <span
+              aria-hidden="true"
+              className="h-10 w-10 shrink-0 animate-pulse rounded-pill bg-surface-hover"
             />
-          )}
-        </span>
+            <div className="min-w-0 flex-1">
+              <span
+                aria-hidden="true"
+                className="block h-3.5 w-40 max-w-[60%] animate-pulse rounded-pill bg-surface-hover"
+              />
+              <h2 className="sr-only">Đang mở cuộc trò chuyện</h2>
+            </div>
+          </>
+        ) : (
+          <>
+            <span
+              aria-hidden="true"
+              className={`relative flex h-10 w-10 shrink-0 select-none items-center justify-center overflow-hidden text-sm font-semibold text-accent-contrast ${AVATAR_SHAPE_CLASS[avatar.shape]}`}
+              style={{ backgroundColor: avatar.color }}
+            >
+              {avatar.initials ?? (
+                <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor">
+                  <path d={avatar.glyph === 'group' ? GROUP_GLYPH_PATH : PERSON_GLYPH_PATH} />
+                </svg>
+              )}
+              {avatar.imageUrl !== null && (
+                // Drawn over the initials rather than instead of them, so a group
+                // picture that fails to load degrades to the same fallback the list
+                // row shows and never to the browser's broken-image glyph.
+                <img
+                  key={avatar.imageUrl}
+                  src={avatar.imageUrl}
+                  alt=""
+                  onError={(event) => {
+                    event.currentTarget.style.display = 'none';
+                  }}
+                  className="absolute inset-0 h-full w-full object-cover"
+                />
+              )}
+            </span>
 
-        <div className="min-w-0 flex-1">
-          <p className="ellipsis text-sm font-semibold text-text-primary">{title}</p>
-          {isGroup && members.length > 0 && (
-            <p className="ellipsis text-xs text-text-secondary">{members.length} members</p>
-          )}
-        </div>
+            <div className="min-w-0 flex-1">
+              {/*
+               * The page's `h2`, not its `h1` (EVAL D12).
+               *
+               * The `h1` on every chat route is *Chats*, in the conversation list
+               * pane's header — the pane is mounted on `/` **and** on `/c/:id`, and
+               * it lives in `ConversationListPage.tsx`, which another task owns. So
+               * there were two ways to give the thread a heading: demote the list's
+               * to `h2`, or make the thread's an `h2` under it. The second is both
+               * the one this task can reach and the truer nesting: the chat screen
+               * is "Chats", and an open conversation is a section of it. One `h1`
+               * per screen either way — which is what was actually missing.
+               */}
+              <h2 className="ellipsis text-sm font-semibold text-text-primary">{title}</h2>
+              {isGroup && members.length > 0 && (
+                <p className="ellipsis text-xs text-text-secondary">{members.length} members</p>
+              )}
+            </div>
+          </>
+        )}
       </header>
+
+      {/* The composer is the primary control on this screen and it is the last
+          tab stop on it (EVAL D12). This is the first, and it is invisible
+          until focused. `#thread-composer` is the textarea's own id. */}
+      <a
+        href="#thread-composer"
+        className="sr-only z-30 rounded-field bg-accent text-sm font-semibold text-accent-contrast shadow-popover focus:not-sr-only focus:absolute focus:top-[calc(var(--spacing-header)+0.5rem)] focus:left-2 focus:px-4 focus:py-2.5"
+      >
+        Đến ô soạn tin nhắn
+      </a>
+
+      {/* EVAL D13. Only ever holds the newest *appended* message — never the
+          history, so scrolling back through the thread announces nothing. */}
+      <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+        {announcement}
+      </div>
 
       <div
         ref={paneRef}
         onScroll={onPaneScroll}
-        className="scroll-pane flex flex-1 flex-col px-pane-x py-3"
+        onKeyDown={onListKeyDown}
+        // One tab stop for the whole thread instead of one per message, and a
+        // scrolling region a keyboard can actually reach. `region` rather than
+        // `log`: see the `announcement` comment for why a live list is the
+        // wrong shape when the list is also prepended to.
+        tabIndex={0}
+        role="region"
+        aria-label="Tin nhắn"
+        className="scroll-pane flex flex-1 flex-col px-pane-x py-3 focus-visible:outline-offset-[-2px]"
         data-testid="thread-scroll"
       >
         {/* `mt-auto`: a thread with three messages in it sits at the bottom of
             the pane, next to the composer, rather than stranded at the top —
             the same way both reference apps behave. Once the content is taller
             than the pane the auto margin resolves to zero and does nothing. */}
-        <div ref={listRef} className="mt-auto flex flex-col">
+        {/* EVAL D6, second half. Zero messages used to render the header, a
+            blank pane and the composer — indistinguishable from a thread that
+            failed to load, and now the *second screen of every new
+            conversation*, because a 1:1 can be started from a contact. */}
+        {loadedOnce && messages.length === 0 && (
+          <div className="m-auto flex flex-col items-center justify-center gap-3 px-pane-x py-8 text-center">
+            <span
+              aria-hidden="true"
+              className={`flex h-16 w-16 items-center justify-center overflow-hidden text-lg font-semibold text-accent-contrast ${AVATAR_SHAPE_CLASS[avatar.shape]}`}
+              style={{ backgroundColor: avatar.color }}
+            >
+              {avatar.initials ?? (
+                <svg viewBox="0 0 24 24" className="h-8 w-8" fill="currentColor">
+                  <path d={avatar.glyph === 'group' ? GROUP_GLYPH_PATH : PERSON_GLYPH_PATH} />
+                </svg>
+              )}
+            </span>
+            <p className="text-sm font-semibold text-text-primary">Chưa có tin nhắn nào</p>
+            <p className="max-w-xs text-sm leading-vn text-text-secondary">
+              {isGroup
+                ? 'Hãy gửi tin nhắn đầu tiên cho cả nhóm.'
+                : title === null
+                  ? 'Hãy gửi lời chào để bắt đầu cuộc trò chuyện.'
+                  : `Hãy gửi lời chào tới ${title} để bắt đầu cuộc trò chuyện.`}
+            </p>
+          </div>
+        )}
+
+        <div ref={listRef} className={`flex flex-col ${messages.length === 0 ? '' : 'mt-auto'}`}>
           {/* Only when there is genuinely something older: `hasMore` is
               `nextBeforeSeq !== null`, so an empty or fully-loaded thread does
               not offer to load a page that does not exist (EVAL D6). */}
@@ -363,10 +584,24 @@ export function ConversationPage() {
               <div key={key} className="flex flex-col">
                 {opensDay && (
                   <div className="my-day-gap flex justify-center">
-                    <span className="text-xs text-text-muted">{dayLabel(message.createdAt)}</span>
+                    {/* A chip, not a bare caption (EVAL D15). `Hôm nay` floating
+                        grey in a run of messages read as a very short message
+                        from nobody; on its own ground with a hairline it reads
+                        as the divider it is — which is how Zalo draws it. */}
+                    <span className="rounded-pill bg-panel-bg px-2.5 py-1 text-[11px] leading-none font-medium text-text-secondary ring-1 ring-hairline">
+                      {dayLabel(message.createdAt)}
+                    </span>
                   </div>
                 )}
-                <div className={gap}>
+                {/* `group/msg` + `tabIndex={-1}`: the roving-focus row that
+                    `onListKeyDown` moves between, and the thing the reaction
+                    trigger fades in for. Not tabbable — that is the 17 stops
+                    this thread used to cost. */}
+                <div
+                  data-message="true"
+                  tabIndex={-1}
+                  className={`group/msg rounded-panel focus-visible:outline-offset-2 ${gap}`}
+                >
                   <MessageBubble
                     message={message}
                     isMine={isMine}
