@@ -63,3 +63,30 @@ export function percentChange(current: number, previous: number): number | undef
   if (previous === 0) return undefined;
   return Math.round(((current - previous) / previous) * 100);
 }
+
+/** The three headline totals `MyActivityDto.totals` carries (D-124, `stats.me.*`). */
+export interface MyActivityTotals {
+  readonly messagesSent: number;
+  readonly reactionsGiven: number;
+  readonly activeDays: number;
+}
+
+/**
+ * The `days`-long window immediately before the current one, for `/statistics/me`'s
+ * `StatTile`s — derived from one extra request rather than a second range.
+ *
+ * `MyActivityDto` answers one window's totals, not a series, so `splitWindows`
+ * (an index into an already-doubled array) does not apply here. But
+ * `daily_user_activity` is additive over disjoint UTC days, and "the last
+ * `2 × days` days" and "the last `days` days" are nested, contiguous windows —
+ * so `doubled − current` is exactly the `days` immediately before it, the same
+ * one-extra-request-instead-of-two philosophy `splitWindows` documents,
+ * applied to a total instead of a day series.
+ */
+export function previousTotals(current: MyActivityTotals, doubled: MyActivityTotals): MyActivityTotals {
+  return {
+    messagesSent: doubled.messagesSent - current.messagesSent,
+    reactionsGiven: doubled.reactionsGiven - current.reactionsGiven,
+    activeDays: doubled.activeDays - current.activeDays,
+  };
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { peakOf, percentChange, splitWindows, totalOf } from './series';
+import { peakOf, percentChange, previousTotals, splitWindows, totalOf } from './series';
 
 const day = (d: string, count: number) => ({ day: d, count });
 
@@ -65,5 +65,24 @@ describe('percentChange', () => {
     // 0 → 16 is not "+1600%", and it is not "+100%" either.
     expect(percentChange(16, 0)).toBeUndefined();
     expect(percentChange(0, 0)).toBeUndefined();
+  });
+});
+
+describe('previousTotals', () => {
+  it('is the doubled window minus the current one — the days just before it', () => {
+    const current = { messagesSent: 10, reactionsGiven: 4, activeDays: 3 };
+    const doubled = { messagesSent: 26, reactionsGiven: 9, activeDays: 7 };
+
+    expect(previousTotals(current, doubled)).toEqual({
+      messagesSent: 16,
+      reactionsGiven: 5,
+      activeDays: 4,
+    });
+  });
+
+  it('is all zero when the doubled window found nothing more than the current one', () => {
+    const current = { messagesSent: 5, reactionsGiven: 1, activeDays: 2 };
+
+    expect(previousTotals(current, current)).toEqual({ messagesSent: 0, reactionsGiven: 0, activeDays: 0 });
   });
 });

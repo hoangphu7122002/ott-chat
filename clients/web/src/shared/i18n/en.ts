@@ -395,6 +395,17 @@ export const en = {
   'browse.search.failed': 'Search failed.',
   'browse.search.loadMore': 'More results',
   'browse.search.result': 'Message from {name}, {date}. Show it in the chat',
+
+  // stats.me.* — release #12 W1 (D-124), plus the tab labels above both pages.
+  'stats.tabs.label': 'Statistics view',
+  'stats.tab.system': 'System',
+  'stats.tab.mine': 'Mine',
+  'stats.me.tile.messages': 'Messages sent',
+  'stats.me.tile.reactions': 'Reactions given',
+  'stats.me.tile.activeDays': 'Active days',
+  'stats.me.messagesPerDay': 'Your messages per day',
+  'stats.me.byKind': 'Your activity by content type',
+  'stats.me.empty': 'No activity in this period',
 };
 
 export type MessageKey = keyof typeof en;

@@ -6,6 +6,7 @@ import {
   RangePicker,
   RankedList,
   StatTile,
+  StatisticsTabs,
 } from '@web/modules/analytics/components';
 import {
   STATISTICS_WINDOW_DAYS,
@@ -103,6 +104,8 @@ export function StatisticsPage() {
 
   return (
     <div className="pb-4">
+      <StatisticsTabs />
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="min-w-0 text-sm text-text-secondary">
           {windowFrom !== undefined &&
