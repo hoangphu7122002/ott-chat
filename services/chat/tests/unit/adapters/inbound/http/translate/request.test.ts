@@ -53,9 +53,13 @@ describe('parseUpdateGroupBody', () => {
     expect(parseUpdateGroupBody({ name: 'New name' }).ok).toBe(true);
   });
 
-  it('accepts an avatarUrl alone, including null to clear it', () => {
-    expect(parseUpdateGroupBody({ avatarUrl: 'https://example.com/a.png' }).ok).toBe(true);
+  it('accepts avatarUrl: null alone, to clear it', () => {
     expect(parseUpdateGroupBody({ avatarUrl: null }).ok).toBe(true);
+  });
+
+  it('refuses a string avatarUrl — only avatarKey sets an avatar (QA-2, D-122)', () => {
+    expect(parseUpdateGroupBody({ avatarUrl: 'https://evil.example.com/track.png' }).ok).toBe(false);
+    expect(parseUpdateGroupBody({ avatarUrl: '' }).ok).toBe(false);
   });
 
   it('rejects a body with neither field', () => {

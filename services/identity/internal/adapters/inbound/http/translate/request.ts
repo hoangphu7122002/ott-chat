@@ -10,7 +10,8 @@ import { z } from 'zod';
 const updateMeBodySchema = z
   .object({
     displayName: z.string().optional(),
-    avatarUrl: z.string().nullable().optional(),
+    // QA-2: `null` clears; a string is refused. `avatarKey` is the only way to set one.
+    avatarUrl: z.null().optional(),
     // D-122: a key from `POST /me/avatar/upload-url`. One way to set the avatar per request.
     avatarKey: z.string().min(1).optional(),
   })
@@ -32,7 +33,7 @@ export const parseUpdateMeBody = (
 ): Result<
   {
     displayName?: string | undefined;
-    avatarUrl?: string | null | undefined;
+    avatarUrl?: null | undefined;
     avatarKey?: string | undefined;
   },
   AppError

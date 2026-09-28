@@ -122,6 +122,15 @@ describe('PATCH /me { avatarKey } (D-122, D-53)', () => {
     expect(response.status).toBe(404);
   });
 
+  it('refuses a free-text avatarUrl with 400 and stores nothing (QA-2)', async () => {
+    const deps = makeDeps({ avatars: new FakeAvatarStorage() });
+    const response = await patchMe(deps, request({ avatarUrl: 'https://evil.example.com/track.png' }));
+    expect(response.status).toBe(400);
+
+    const me = await getMe(deps, request(undefined));
+    expect((me.body as { avatarUrl: string | null }).avatarUrl).toBeNull();
+  });
+
   it('refuses avatarKey and avatarUrl together with 400', async () => {
     const response = await patchMe(
       makeDeps({ avatars: new FakeAvatarStorage() }),

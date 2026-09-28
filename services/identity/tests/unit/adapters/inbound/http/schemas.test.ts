@@ -12,9 +12,15 @@ describe('parseUpdateMeBody', () => {
     if (result.ok) expect(result.value.displayName).toBe('Alice');
   });
 
-  it('accepts an avatarUrl alone — each field is optional; "nothing to update" is the use case\'s rule', () => {
-    const result = parseUpdateMeBody({ avatarUrl: 'https://cdn.example.com/a.png' });
-    expect(result.ok && result.value).toEqual({ avatarUrl: 'https://cdn.example.com/a.png' });
+  it('refuses a string avatarUrl — only avatarKey sets an avatar (QA-2, D-122)', () => {
+    for (const avatarUrl of [
+      'https://evil.example.com/track.png',
+      'https://cdn.example.com/avatars/users/x/a.webp',
+      '',
+    ]) {
+      const result = parseUpdateMeBody({ avatarUrl });
+      expect(!result.ok && result.error.code, avatarUrl).toBe('INVALID');
+    }
   });
 
   it('accepts a null avatarUrl — clearing it', () => {

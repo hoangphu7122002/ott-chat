@@ -130,12 +130,18 @@ export type CreateConversationRequest =
  */
 export interface UpdateGroupRequest {
   readonly name?: string | undefined;
-  readonly avatarUrl?: string | null | undefined;
+  /**
+   * FR-2.6. **Only `null`, to clear the group's avatar**; absent: unchanged. Any
+   * string is refused with 400 (QA-2): a free-text URL let an owner point the
+   * group at a third-party host every member's client would fetch, which is what
+   * D-122 replaced. Setting an avatar is `avatarKey`'s job alone.
+   */
+  readonly avatarUrl?: null | undefined;
   /**
    * D-122. The `key` from `POST /conversations/:id/avatar/upload-url`, once
    * uploaded. The server checks the caller owns the group, the key is this
    * group's and the object exists, then stores its public URL as `avatarUrl`.
-   * Never together with `avatarUrl`.
+   * The only way to set an avatar. Never together with `avatarUrl`.
    */
   readonly avatarKey?: string | undefined;
 }

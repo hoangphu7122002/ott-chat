@@ -22,7 +22,8 @@ const createConversationBodySchema = z.discriminatedUnion('kind', [
 const updateGroupBodySchema = z
   .object({
     name: z.string().optional(),
-    avatarUrl: z.string().nullable().optional(),
+    // QA-2: `null` clears; a string is refused. `avatarKey` is the only way to set one.
+    avatarUrl: z.null().optional(),
     // D-122: a key from `POST /conversations/:id/avatar/upload-url`.
     avatarKey: z.string().min(1).optional(),
   })
