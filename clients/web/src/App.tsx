@@ -1,8 +1,13 @@
-import { QueryClientProvider } from '@tanstack/react-query';
-import { queryClient } from '@web/configs/tanstack-query.config';
-import { AuthProvider, SignInPage, useAuthContext } from '@web/modules/auth';
+import { useCallback, useMemo } from 'react';
+import type { ReactNode } from 'react';
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
+import { createQueryPersistOptions, queryClient } from '@web/configs/tanstack-query.config';
+import { AuthProvider, SignInPage, useAuthContext, useOnSessionEnd } from '@web/modules/auth';
 import { ClientStorageProvider } from '@web/shared/storage';
 import { ChatRouterProvider } from '@web/routes';
+import { useClientStorage } from '@web/shared/storage';
+import { resetClientState } from '@web/shared/storage/resetClientState';
+import type { ClientStorage } from '@web/shared/storage';
 
 /**
  * Providers outermost, then the one decision this level makes: signed in or
@@ -25,15 +30,57 @@ function Routes() {
   return <SignInPage error={auth.error} onSignIn={auth.signIn} onSignUp={auth.signUp} />;
 }
 
+/**
+ * TanStack Query, persisted to the signed-in user's storage (D-119, release #10
+ * T4). Inside the storage provider, because the persister writes to whatever
+ * `useClientStorage()` holds; `null` persists nothing, as before.
+ *
+ * `PersistQueryClientProvider` restores and subscribes once per mount and
+ * ignores a later `persistOptions`, so a different storage (another user) must
+ * remount it: the `key` does that, and the old user's subscription ends with it.
+ *
+ * Also where a session ends (T5): the one place that holds both this user's
+ * storage and the query client. `useAuth` waits for the reset before it
+ * renders the next state, so the next user never sees this one's data.
+ */
+function QueryProvider({ children }: { children: ReactNode }) {
+  const storage = useClientStorage();
+  const persistOptions = useMemo(() => createQueryPersistOptions(storage), [storage]);
+  useOnSessionEnd(useCallback(() => resetClientState(storage, queryClient), [storage]));
+  return (
+    <PersistQueryClientProvider
+      key={storageKey(storage)}
+      client={queryClient}
+      persistOptions={persistOptions}
+    >
+      {children}
+    </PersistQueryClientProvider>
+  );
+}
+
+const storageKeys = new WeakMap<ClientStorage, number>();
+let nextStorageKey = 1;
+
+function storageKey(storage: ClientStorage | null): number {
+  if (storage === null) return 0;
+  let key = storageKeys.get(storage);
+  if (key === undefined) {
+    key = nextStorageKey++;
+    storageKeys.set(storage, key);
+  }
+  return key;
+}
+
 export function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        {/* Inside auth: it opens the signed-in user's cache (D-119). */}
-        <ClientStorageProvider>
+    <AuthProvider>
+      {/* Inside auth: it opens the signed-in user's cache (D-119, T2). */}
+      <ClientStorageProvider>
+        {/* Inside the storage: it persists to it and wipes it on sign-out (T4, T5). */}
+        <QueryProvider>
           <Routes />
-        </ClientStorageProvider>
-      </AuthProvider>
-    </QueryClientProvider>
+        </QueryProvider>
+      </ClientStorageProvider>
+    </AuthProvider>
   );
 }
