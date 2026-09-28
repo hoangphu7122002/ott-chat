@@ -25,6 +25,36 @@ across (AGENTS rule 6).
 `public` holds exactly one table on purpose: Supabase exposes `public` through PostgREST, so
 anything there is reachable from the internet (AGENTS rule 15).
 
+### Who reads across, and where it is written down
+
+"May read across" is not a licence to reach anywhere. Every cross-schema read is **declared**, in
+one file per service named `internal/adapters/outbound/store/external-tables.ts`, and a repository
+may only join what that file declares. The file is the list; if a table is not in it, that service
+does not read it.
+
+| Reader | Reads | For |
+| --- | --- | --- |
+| chat | `identity.profiles` | the sender's, peer's and members' display names, joined into the statement that already fetches the row |
+| realtime | `identity.profiles`, `chat.conversation_members`, `chat.messages`, `chat.reactions` | it rebuilds a `MessageDto` by hand — it may not import chat's translator (AGENTS rule 4) — so it must read the same columns chat does |
+| notification | `chat.conversation_members` | who to notify |
+| analytics | `identity.profiles`, `chat.conversations` | the daily rollups |
+
+Two properties of these declarations are load-bearing, and both are easy to undo by accident:
+
+- **A declaration is deliberately partial.** `identity.profiles` is declared as `(id, display_name)`
+  and nothing more. `deleted_at` is *not* declared, so a reader **cannot** filter on it even by
+  mistake — which is how a person who deleted their profile, or left a group, keeps their name on
+  the messages they already sent. Adding a column to one of these files is a behavioural change,
+  not a convenience.
+- **Reading across must not cost a round trip.** These are joins inside a statement that was going
+  to run anyway, never a second query and never a service-to-service HTTP call (D-06). `chat`'s
+  `listForUser` stays one statement with three `left join lateral`s, proved by a test that counts
+  queries and by `explain` returning a single plan.
+
+A reader and the schema's owner have no foreign key between them (D-104), so a joined id may
+resolve to nothing. That is a normal answer, not an error: it means the owning service has no row
+for that id. It never means deleted.
+
 ## Tables
 
 ### `identity`
