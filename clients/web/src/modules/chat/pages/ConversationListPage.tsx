@@ -1,8 +1,11 @@
+import { useMemo, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useAuthContext } from '@web/modules/auth';
 import { ConversationListItem } from '@web/modules/chat/components/ConversationListItem';
+import { ConversationSearch } from '@web/modules/chat/components/ConversationSearch';
 import { useChatSocket } from '@web/modules/chat/hooks/useChatSocket';
 import { useConversations } from '@web/modules/chat/hooks/useConversations';
+import { filterConversations } from '@web/modules/chat/model/search';
 
 export function ConversationListPage() {
   // One socket per signed-in session (release #4) — `connect`/`disconnect` are
@@ -18,12 +21,33 @@ export function ConversationListPage() {
   // re-derive it per row.
   const now = new Date();
 
+  // T20. The query lives here, not in the store: it is this pane's view state,
+  // it must not survive a route change into a conversation and back, and
+  // nothing outside this screen has any use for it.
+  //
+  // The filter runs over the list the client already has — `listConversations`
+  // is unpaginated, so this is the complete answer and not a partial one. No
+  // request is added; the reasoning is written out in `model/search.ts`.
+  const [query, setQuery] = useState('');
+  const trimmedQuery = query.trim();
+  const matches = useMemo(
+    () => filterConversations(conversations, trimmedQuery),
+    [conversations, trimmedQuery],
+  );
+
   // UC-01 starts from a person, and people are found on the contacts screen,
   // so the compose control is a link there rather than a modal this pane would
   // have to own. It is in the pane's header, not only in the empty state: a
   // user with three conversations still has to be able to start a fourth
   // (EVAL D4; `tests/e2e/qa/sweep-10-start-dm.spec.ts` clicks it from a
   // non-empty list).
+  //
+  // EVAL **D20**: this used to be rendered twice — here and in the empty state
+  // — which gave a brand-new user two links with one accessible name, stacked.
+  // Ambiguous to a screen reader and a strict-mode failure for anything asking
+  // by name. The empty state's is now a *Start a conversation* button: a
+  // different name because it is a different control, and the header's is the
+  // one that survives a non-empty list.
   const newMessage = (
     <Link to="/contacts" className="text-sm font-semibold text-accent hover:underline">
       New message
@@ -40,6 +64,15 @@ export function ConversationListPage() {
         {newMessage}
       </header>
 
+      {/* Below the header's hairline, so the two panes' headers keep the same
+          height and the same `y` at ≥768 — and outside the `<nav>` below, so a
+          control in the chrome can never be found as a conversation row.
+          Only once there is something to search: a field over an empty list is
+          a dead end, and the empty state reads better without it. */}
+      {!loading && error === null && conversations.length > 0 && (
+        <ConversationSearch value={query} onChange={setQuery} />
+      )}
+
       <div className="scroll-pane flex-1">
         {error ? (
           <p role="alert" className="px-pane-x py-4 text-sm text-danger">
@@ -53,16 +86,46 @@ export function ConversationListPage() {
             Loading conversations…
           </p>
         ) : conversations.length === 0 ? (
-          <div className="flex flex-col items-center gap-2 px-pane-x py-8 text-center">
+          <div className="flex flex-col items-center gap-3 px-pane-x py-10 text-center">
+            <span
+              aria-hidden="true"
+              className="flex h-14 w-14 items-center justify-center rounded-full bg-accent-soft text-accent"
+            >
+              <svg viewBox="0 0 24 24" fill="none" className="h-7 w-7">
+                <path
+                  d="M4 11.5c0-3.6 3.6-6.5 8-6.5s8 2.9 8 6.5-3.6 6.5-8 6.5a9.6 9.6 0 0 1-2.6-.35L5.5 19.5l.9-2.9C5 15.4 4 13.6 4 11.5Z"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </span>
             <p className="text-sm text-text-muted">No conversations yet.</p>
-            {newMessage}
+            {/* A call to action with a button's weight, not a third line of
+                prose — this is the only thing there is to do on this screen.
+                `min-h-tap` because at 390 the empty state IS the screen. */}
+            <Link
+              to="/contacts"
+              className="flex min-h-tap items-center rounded-field bg-accent px-5 text-sm font-semibold text-accent-contrast hover:bg-accent-strong"
+            >
+              Start a conversation
+            </Link>
           </div>
+        ) : matches.length === 0 ? (
+          // A claim about the *query*, never about the account. "No
+          // conversations yet." says the user has none; this says none of the
+          // ones they have match what they typed, and the two must not be the
+          // same sentence — main's `a6bdf26` drew exactly this line between
+          // *loading* and *empty*, one step earlier.
+          <p role="status" className="px-pane-x py-8 text-center text-sm text-text-muted">
+            No conversation matches “{trimmedQuery}”.
+          </p>
         ) : (
           // Rendered in the order the API returns: newest activity first, silent
           // conversations last. Re-sorting here would fight the server and would
           // need a timestamp the row no longer shows.
           <nav aria-label="Conversations" className="py-1">
-            {conversations.map((conversation) => (
+            {matches.map((conversation) => (
               <ConversationListItem
                 key={conversation.id}
                 conversation={conversation}
