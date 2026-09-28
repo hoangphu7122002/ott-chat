@@ -300,11 +300,15 @@ task (T17).
 - **`listForUser` is still one statement**, with a proxy test counting
   `execute` calls. The unread count, the direct peer and the last-message
   summary all ride in it.
-- **`tests/e2e/qa/**` is main's evaluator suite** and runs only under
-  `E2E_QA=1` (`make test-e2e-qa`). It is not part of `pnpm test:e2e`, and
-  several of its specs pin selectors in files T17/T20/T21 will open — notably
-  `unread-badge`, `/new message/i`, `/retract/i` and `No conversations yet.`.
-  Run it before releasing any of them.
+- **`tests/e2e/qa/**` is main's evaluator suite** — 38 files, 109 tests — and
+  runs only under `E2E_QA=1` (`make test-e2e-qa`). It is not part of
+  `pnpm test:e2e`. Several of its specs pin selectors in files T17/T20/T21
+  will open — `unread-badge`, `/new message/i`, `/retract/i`,
+  `No conversations yet.`, `Loading conversations` — but **it does not
+  currently get past sign-in on this branch**: its helper waits for the
+  `Sign out` button T1 moved, and `groups-support.ts` talks to the shared
+  `postgres` database. → **T24**, and read it before running that suite from
+  this worktree.
 - **`conversationRows()`** in `tests/e2e/support/fixtures.ts` is how a spec
   finds a conversation row now. `conversationList(page).getByRole('link')`
   matches the header's compose link as well.
@@ -316,7 +320,8 @@ task (T17).
 | 1 | **T17** — one person, one avatar | D1 | The one thing still between the app and an unqualified yes. Now spans `modules/contacts` and `modules/profile` too. |
 | 1 | **T20** — the list header's missing search | D5 | Disjoint from T17: it owns `ConversationListPage.tsx` only. |
 | 2 | **T21** — the thread's missing states and its accessibility | D6–D10, D12–D16 | **Not with T17** — shares `ConversationPage.tsx` and `MessageBubble.tsx`. |
-| 3 | **T22** — one language | D11 | **Last, alone.** Bigger than it was. |
+| 1 | **T24** — main's evaluator suite has never seen this shell | — | Backend-agnostic, `tests/e2e/qa/**` only. Disjoint from everything. Do it early: until it runs, 109 tests are telling nobody anything. |
+| 3 | **T22** — one language | D11 | **Last, alone.** Bigger than it was, and T24's suite pins some of the strings it changes. |
 
 T18 and T19 were deleted, not moved to `done/`: nobody on this board did that
 work, main did.
