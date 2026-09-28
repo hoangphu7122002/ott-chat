@@ -61,8 +61,7 @@ export const runId = (): string => `${Date.now()}-${Math.random().toString(36).s
  */
 
 /** The list pane — present on every chat route at every width once signed in. */
-export const conversationList = (page: Page) =>
-  page.getByRole('complementary', { name: 'Conversations' });
+export const conversationList = (page: Page) => page.getByRole('complementary', { name: 'Conversations' });
 
 /**
  * The thread pane. Scope message assertions to this: since T1 the list pane

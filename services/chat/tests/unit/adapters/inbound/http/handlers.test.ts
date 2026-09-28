@@ -185,7 +185,10 @@ describe('postMessages', () => {
     await seedGroup(deps);
     const response = await postMessages(
       deps,
-      requestWith({ params: { id: 'conv-1' }, body: { kind: 'text', body: 'hi', clientMsgId: CLIENT_MSG_ID } }),
+      requestWith({
+        params: { id: 'conv-1' },
+        body: { kind: 'text', body: 'hi', clientMsgId: CLIENT_MSG_ID },
+      }),
     );
     expect(response.status).toBe(201);
   });
@@ -208,7 +211,10 @@ describe('postMessages', () => {
     await seedGroup(deps);
     const response = await postMessages(
       deps,
-      requestWith({ params: { id: 'conv-1' }, body: { kind: 'gif', body: 'hi', clientMsgId: CLIENT_MSG_ID } }),
+      requestWith({
+        params: { id: 'conv-1' },
+        body: { kind: 'gif', body: 'hi', clientMsgId: CLIENT_MSG_ID },
+      }),
     );
     expect(response.status).toBe(400);
   });
