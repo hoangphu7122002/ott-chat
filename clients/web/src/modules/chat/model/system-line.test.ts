@@ -102,3 +102,62 @@ describe('rowSystemNames', () => {
     expect(text).toBe('Xuân removed someone');
   });
 });
+
+describe('QA-3: a list row names the object of a system line from lastMessageSystemPeople', () => {
+  const row = (event: SystemEventDto, people: { id: string; displayName: string | null }[]) =>
+    systemLineText(
+      event,
+      {
+        me: 'bix',
+        names: rowSystemNames(
+          {
+            lastMessageSenderId: 'olin',
+            lastMessageSenderDisplayName: 'Olin',
+            lastMessageSystemPeople: people,
+          },
+          new Map(),
+        ),
+        unknown: EN.t('group.someone'),
+      },
+      EN,
+    );
+
+  it('removed and added people are named, not "someone"', () => {
+    expect(
+      row({ type: 'member_removed', actorId: 'olin', userId: 'ari' }, [{ id: 'ari', displayName: 'Ari' }]),
+    ).toBe('Olin removed Ari');
+    expect(
+      row({ type: 'members_added', actorId: 'olin', userIds: ['cyd'] }, [
+        { id: 'olin', displayName: 'Olin' },
+        { id: 'cyd', displayName: 'Cyd' },
+      ]),
+    ).toBe('Olin added Cyd');
+  });
+
+  it('the signed-in user is still "you", whatever the server names them', () => {
+    expect(
+      row({ type: 'owner_transferred', actorId: 'olin', userId: 'bix' }, [{ id: 'bix', displayName: 'Bix' }]),
+    ).toBe('Olin made you the group owner');
+  });
+
+  it('"someone" only for an id nobody can name', () => {
+    expect(
+      row({ type: 'member_removed', actorId: 'olin', userId: 'ghost' }, [{ id: 'ghost', displayName: null }]),
+    ).toBe('Olin removed someone');
+    expect(row({ type: 'member_removed', actorId: 'olin', userId: 'ghost' }, [])).toBe(
+      'Olin removed someone',
+    );
+  });
+
+  it('the server name wins over a stale members page', () => {
+    const names = rowSystemNames(
+      {
+        lastMessageSenderId: 'olin',
+        lastMessageSenderDisplayName: 'Olin',
+        lastMessageSystemPeople: [{ id: 'ari', displayName: 'Ari Mới' }],
+      },
+      new Map([['ari', 'Ari Cũ']]),
+    );
+    expect(names.get('ari')).toBe('Ari Mới');
+  });
+});
