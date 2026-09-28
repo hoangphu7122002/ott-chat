@@ -54,6 +54,8 @@ export interface MessageBubbleProps {
    * than the glyph that says "we cannot name this person".
    */
   readonly avatarName?: string;
+  /** The sender's uploaded picture, from the members page (QA-1, D-122). Omitted means initials. */
+  readonly avatarUrl?: string;
 }
 
 /** `14:32`. 24-hour, which is how Vietnamese clocks are read. */
@@ -79,17 +81,25 @@ function timeLabel(createdAt: string, locale: string): string {
  * `NL` in her own conversation row, in a different colour again.
  *
  * Seeded on `senderId`, so the same person is the same colour in this thread,
- * in the list, in the header and in your contacts. A sender's own picture is
- * not on the wire — `MemberDto` carries `displayName` and no `avatarUrl` — so
- * this is always the generated fallback; nothing here has to change when it is.
+ * in the list, in the header and in your contacts. The sender's own picture
+ * (`MemberDto.avatarUrl`, D-122) is drawn over the fallback when they have one
+ * — QA-1: it was on the wire and this still drew initials only.
  */
-function RunAvatar({ senderId, name }: { readonly senderId: string; readonly name?: string }) {
-  const avatar = personAvatar({ userId: senderId, displayName: name ?? null });
+function RunAvatar({
+  senderId,
+  name,
+  avatarUrl,
+}: {
+  readonly senderId: string;
+  readonly name?: string;
+  readonly avatarUrl?: string;
+}) {
+  const avatar = personAvatar({ userId: senderId, displayName: name ?? null, avatarUrl: avatarUrl ?? null });
 
   return (
     <span
       aria-hidden="true"
-      className={`flex h-avatar w-avatar shrink-0 select-none items-center justify-center text-[11px] font-semibold text-accent-contrast ${AVATAR_SHAPE_CLASS[avatar.shape]}`}
+      className={`relative flex h-avatar w-avatar shrink-0 select-none items-center justify-center overflow-hidden text-[11px] font-semibold text-accent-contrast ${AVATAR_SHAPE_CLASS[avatar.shape]}`}
       style={{ backgroundColor: avatar.color }}
     >
       {avatar.initials ?? (
@@ -99,6 +109,19 @@ function RunAvatar({ senderId, name }: { readonly senderId: string; readonly nam
         <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor">
           <path d={PERSON_GLYPH_PATH} />
         </svg>
+      )}
+      {avatar.imageUrl !== null && (
+        // Over the fallback, not instead of it: a picture that fails to load
+        // hides itself and the initials underneath come back.
+        <img
+          key={avatar.imageUrl}
+          src={avatar.imageUrl}
+          alt=""
+          onError={(event) => {
+            event.currentTarget.style.display = 'none';
+          }}
+          className="absolute inset-0 h-full w-full object-cover"
+        />
       )}
     </span>
   );
@@ -121,6 +144,7 @@ export function MessageBubble({
   endsRun = true,
   senderName,
   avatarName,
+  avatarUrl,
 }: MessageBubbleProps) {
   const { t, text, locale } = useI18n();
   // D-121, C1: a system message is not a bubble. The thread draws it as a
@@ -182,7 +206,11 @@ export function MessageBubble({
     <div className={`flex items-end gap-1.5 ${isMine ? 'justify-end' : 'justify-start'}`}>
       {!isMine &&
         (endsRun ? (
-          <RunAvatar senderId={message.senderId} {...(avatarName !== undefined && { name: avatarName })} />
+          <RunAvatar
+            senderId={message.senderId}
+            {...(avatarName !== undefined && { name: avatarName })}
+            {...(avatarUrl !== undefined && { avatarUrl })}
+          />
         ) : (
           // Keeps every bubble in a run on the same left edge without a second
           // avatar being drawn for each one.
