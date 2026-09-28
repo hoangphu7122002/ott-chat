@@ -61,6 +61,21 @@ export function onChatFrame(listener: FrameListener): () => void {
 }
 
 /**
+ * Subscribers told when the socket comes back after a drop (release #10 T3:
+ * delta sync, D-119, is one) — the same shape as `onChatFrame`, so a hook
+ * that needs to know about a reconnect subscribes instead of editing this one.
+ */
+type ReconnectListener = () => void;
+const reconnectListeners = new Set<ReconnectListener>();
+
+export function onChatReconnect(listener: ReconnectListener): () => void {
+  reconnectListeners.add(listener);
+  return () => {
+    reconnectListeners.delete(listener);
+  };
+}
+
+/**
  * Paginates backwards from the newest message until it reaches one the
  * client already had, or runs out of history — not just one page of it.
  * `getMessages(id, null, limit)` only ever returns the newest `limit`
@@ -159,6 +174,8 @@ export function useChatSocket(): void {
         for (const conversationId of loadedConversationIds) {
           void backfillConversation(chatService, conversationId);
         }
+
+        for (const listener of reconnectListeners) listener();
       },
     });
 

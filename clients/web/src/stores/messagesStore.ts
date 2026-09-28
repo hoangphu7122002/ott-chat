@@ -24,6 +24,9 @@ interface MessagesStore {
 
   setNextBeforeSeq(conversationId: string, nextBeforeSeq: number | null): void;
 
+  /** Forgets one conversation's messages — the user is no longer in it (D-119, release #10 T3). */
+  drop(conversationId: string): void;
+
   /** Forgets every conversation's messages — sign-out (D-119). */
   reset(): void;
 }
@@ -45,6 +48,15 @@ export const useMessagesStore = create<MessagesStore>((set, get) => ({
     const current = get().byConversation[conversationId] ?? EMPTY;
     set({
       byConversation: { ...get().byConversation, [conversationId]: { ...current, nextBeforeSeq } },
+    });
+  },
+
+  drop: (conversationId) => {
+    if (!(conversationId in get().byConversation)) return;
+    set({
+      byConversation: Object.fromEntries(
+        Object.entries(get().byConversation).filter(([id]) => id !== conversationId),
+      ),
     });
   },
 

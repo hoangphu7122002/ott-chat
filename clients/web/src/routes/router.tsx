@@ -3,6 +3,7 @@ import { useAuthContext } from '@web/modules/auth';
 import { ShellLayout } from '@web/shared/layouts/ShellLayout';
 import { ConversationListPage } from '@web/modules/chat/pages/ConversationListPage';
 import { ConversationPage } from '@web/modules/chat/pages/ConversationPage';
+import { useSync } from '@web/modules/chat/hooks/useSync';
 import { ProfilePage } from '@web/modules/profile/pages/ProfilePage';
 import { useProfileQuery } from '@web/modules/profile';
 import { ContactsPage } from '@web/modules/contacts/pages/ContactsPage';
@@ -37,6 +38,8 @@ function RootLayout() {
   // writes. Same query key as the profile screen, so saving there updates
   // this at once; the session's name only covers the first load.
   const profile = useProfileQuery();
+  // D-119: one delta sync for the whole signed-in app, whichever screen is open.
+  useSync();
   if (auth.status !== 'signedIn') return null;
 
   const displayName = profile.data?.displayName || auth.user.displayName;
