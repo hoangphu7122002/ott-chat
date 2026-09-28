@@ -230,6 +230,27 @@ export const vi: Record<MessageKey, string> = {
   // group.* — C1
 
   // avatar.* — C2
+  'avatar.change': 'Đổi ảnh',
+  'avatar.choose': 'Chọn ảnh',
+  'avatar.cropTitle': 'Căn chỉnh ảnh',
+  'avatar.cropArea': 'Xem trước ảnh',
+  'avatar.cropHint': 'Kéo để di chuyển, hoặc dùng phím mũi tên.',
+  'avatar.use': 'Dùng ảnh này',
+  'avatar.saving': 'Đang lưu ảnh…',
+  'avatar.cancel': 'Hủy',
+  'avatar.saved': 'Đã cập nhật ảnh.',
+  'avatar.remove': 'Gỡ ảnh',
+  'avatar.removing': 'Đang gỡ…',
+  'avatar.removeFailed': 'Không gỡ được ảnh: {reason}',
+  'avatar.groupTitle': 'Ảnh nhóm',
+  'avatar.error.wrongType': 'Hãy chọn ảnh JPEG, PNG, WebP hoặc GIF.',
+  'avatar.error.inputTooLarge': 'Tệp quá lớn. Hãy chọn tệp dưới 20 MB.',
+  'avatar.error.unreadable': 'Không đọc được ảnh này. Hãy thử ảnh khác.',
+  'avatar.error.tooLarge': 'Ảnh vẫn quá lớn sau khi thu nhỏ. Hãy thử ảnh khác.',
+  'avatar.error.expired': 'Liên kết tải lên đã hết hạn. Hãy thử lại.',
+  'avatar.error.network': 'Không kết nối được máy chủ. Hãy kiểm tra mạng rồi thử lại.',
+  'avatar.error.failed': 'Không lưu được ảnh.',
+  'avatar.error.failedReason': 'Không lưu được ảnh: {reason}',
 
   // people.* — C3
 

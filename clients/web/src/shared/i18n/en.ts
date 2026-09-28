@@ -249,6 +249,27 @@ export const en = {
   // group.* — C1
 
   // avatar.* — C2
+  'avatar.change': 'Change photo',
+  'avatar.choose': 'Choose a photo',
+  'avatar.cropTitle': 'Position your photo',
+  'avatar.cropArea': 'Photo preview',
+  'avatar.cropHint': 'Drag to move it, or use the arrow keys.',
+  'avatar.use': 'Use photo',
+  'avatar.saving': 'Saving photo…',
+  'avatar.cancel': 'Cancel',
+  'avatar.saved': 'Photo updated.',
+  'avatar.remove': 'Remove photo',
+  'avatar.removing': 'Removing…',
+  'avatar.removeFailed': 'The photo could not be removed: {reason}',
+  'avatar.groupTitle': 'Group photo',
+  'avatar.error.wrongType': 'Choose a JPEG, PNG, WebP or GIF image.',
+  'avatar.error.inputTooLarge': 'That file is too large. Choose one under 20 MB.',
+  'avatar.error.unreadable': 'That image could not be read. Try another one.',
+  'avatar.error.tooLarge': 'The photo is still too large after resizing. Try another one.',
+  'avatar.error.expired': 'The upload link expired. Try again.',
+  'avatar.error.network': 'Could not reach the server. Check your connection and try again.',
+  'avatar.error.failed': 'The photo could not be saved.',
+  'avatar.error.failedReason': 'The photo could not be saved: {reason}',
 
   // people.* — C3
 
