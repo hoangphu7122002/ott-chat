@@ -2,6 +2,7 @@ import type { AppError, Result } from '@ott/kernel';
 import type { SocketFrame } from '@chat/contract/api/socket.js';
 import type { ChatEvent } from '@chat/contract/events/chat-event.js';
 import type { Conversation } from '@chat/domain/conversation.js';
+import type { GalleryKind } from '@chat/domain/gallery-kind.js';
 import type { GroupName } from '@chat/domain/group-name.js';
 import type { GroupAvatar } from '@chat/domain/group-avatar.js';
 import type { MemberRole } from '@chat/domain/member-role.js';
@@ -449,6 +450,39 @@ export interface SyncReader {
 export interface SyncEntry {
   readonly message: Message;
   readonly syncSeq: number;
+}
+
+/**
+ * D-123 — looking back through one conversation: its shared media by kind, or
+ * the messages whose body matches every search term.
+ *
+ * Both read like `MessageRepository.historyBefore`: newest first, `seq`
+ * strictly below `beforeSeq` (all of them, when `null`) and strictly above
+ * `joinedAtSeq` (FR-3.2, FR-4.3), at most `limit`. Both exclude soft-deleted
+ * **and retracted** messages (FR-5.6): a retracted photo is not in the
+ * gallery, and a retracted message's body — which the row still holds — never
+ * matches. Authorisation is the caller's job; this only reads.
+ *
+ * `searchBefore` is accent- and case-insensitive, and each term matches a word
+ * that *starts with* it: "tran" finds "Trần", "ngu" finds "Nguyễn". An empty
+ * `terms` matches nothing.
+ */
+export interface ConversationBrowser {
+  mediaBefore(
+    conversationId: string,
+    kind: GalleryKind,
+    beforeSeq: number | null,
+    joinedAtSeq: number,
+    limit: number,
+  ): Promise<Result<Message[], AppError>>;
+
+  searchBefore(
+    conversationId: string,
+    terms: readonly string[],
+    beforeSeq: number | null,
+    joinedAtSeq: number,
+    limit: number,
+  ): Promise<Result<Message[], AppError>>;
 }
 
 export interface ReadStateRepository {

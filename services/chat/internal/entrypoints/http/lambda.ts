@@ -15,6 +15,7 @@ import { createMessageRepository } from '@chat/adapters/outbound/store/message-r
 import { createReactionRepository } from '@chat/adapters/outbound/store/reaction-repository.js';
 import { createReadStateRepository } from '@chat/adapters/outbound/store/read-state-repository.js';
 import { createSyncReader } from '@chat/adapters/outbound/store/sync-reader.js';
+import { createConversationBrowser } from '@chat/adapters/outbound/store/conversation-browser.js';
 import { createHandler } from './main.js';
 
 /**
@@ -140,6 +141,8 @@ export const handler = createHandler({
   reactions: createReactionRepository(db),
   readState: createReadStateRepository(db),
   sync: createSyncReader(db),
+  // D-123 — gallery and search, plain reads of chat.messages.
+  browse: createConversationBrowser(db),
   // T5, presence by pull (D-10): reads `lastHeartbeat` off the same
   // `connections` table chat-ws writes. Not a poster — nothing here sends.
   connections: createConnectionRepository(dynamo),

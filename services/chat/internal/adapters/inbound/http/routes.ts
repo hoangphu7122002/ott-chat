@@ -1,3 +1,4 @@
+import { getConversationMedia, getMessageSearch } from './handlers/browse.js';
 import { getMediaViewUrl, postMediaUploadUrl } from './handlers/media.js';
 import { getPresence } from './handlers/presence.js';
 import { deleteReaction, putReaction } from './handlers/reactions.js';
@@ -63,6 +64,12 @@ const routes: readonly Route<ChatDeps>[] = requireUuidParams([
   { method: 'put', path: '/conversations/:id/messages/:messageId/reactions', handler: putReaction },
   { method: 'delete', path: '/conversations/:id/messages/:messageId/reactions', handler: deleteReaction },
   { method: 'put', path: '/conversations/:id/read', handler: putReadPosition },
+
+  // release #11, B5 — looking back through one conversation (D-123). Static
+  // `search` beats the dynamic `:messageId`, and `media` has one segment
+  // fewer than `media/view-url`; `assertRoutesAreUnambiguous` checks both.
+  { method: 'get', path: '/conversations/:id/media', handler: getConversationMedia },
+  { method: 'get', path: '/conversations/:id/messages/search', handler: getMessageSearch },
 ]);
 
 // Checked once, at load: `/conversations/:id/members/:userId` and
