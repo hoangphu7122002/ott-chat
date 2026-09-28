@@ -25,5 +25,15 @@ export const parseUpdateMeBody = (
 export const parseAddContactBody = (body: unknown): Result<{ contactId: string }, AppError> =>
   parseWith(addContactBodySchema, body);
 
+const sendFriendRequestBodySchema = z.object({ userId: idSchema });
+const friendRequestsQuerySchema = z.object({ direction: z.enum(['incoming', 'outgoing']) });
+
+export const parseSendFriendRequestBody = (body: unknown): Result<{ userId: string }, AppError> =>
+  parseWith(sendFriendRequestBodySchema, body);
+
+export const parseFriendRequestsQuery = (
+  query: unknown,
+): Result<{ direction: 'incoming' | 'outgoing' }, AppError> => parseWith(friendRequestsQuerySchema, query);
+
 export const parseSearchQuery = (query: unknown): Result<{ q: string; limit: number }, AppError> =>
   parseWith(searchQuerySchema, query);

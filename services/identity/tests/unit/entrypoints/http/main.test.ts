@@ -6,7 +6,11 @@ import type { IdentityDeps } from '@identity/adapters/inbound/http/types.js';
 import { createDisplayName } from '@identity/domain/display-name.js';
 import { createEmail } from '@identity/domain/email.js';
 import type { Profile } from '@identity/domain/profile.js';
-import { FakeContactRepository, FakeProfileRepository } from '@identity/tests/unit/fakes.js';
+import {
+  FakeBlockRepository,
+  FakeFriendRequestRepository,
+  FakeProfileRepository,
+} from '@identity/tests/unit/fakes.js';
 
 const email = createEmail('alice@example.com');
 const displayName = createDisplayName('Alice');
@@ -25,7 +29,8 @@ const verifyAsAlice: VerifyAccessToken = async () => ok({ userId: 'user-1', emai
 function makeDeps(): IdentityDeps {
   return {
     profiles: new FakeProfileRepository([alice]),
-    contacts: new FakeContactRepository(),
+    requests: new FakeFriendRequestRepository(),
+    blocks: new FakeBlockRepository(),
     clock: fixedClock(new Date('2026-01-01T00:00:00.000Z')),
     verifyAccessToken: verifyAsAlice,
   };
@@ -75,7 +80,7 @@ describe('createHandler', () => {
     const deps = makeDeps();
     // A path id must be a UUID — anything else is a 400 before the handler runs.
     const contactId = '0192f1a4-7b3c-7d2e-8f00-00000000a002';
-    await deps.contacts.add('user-1', contactId, new Date());
+    await deps.requests.create('0192f1a4-7b3c-7d2e-8f00-00000000f001', 'user-1', contactId, new Date());
     const handler = createHandler(deps);
 
     const result = await handler(
@@ -83,8 +88,8 @@ describe('createHandler', () => {
     );
     expect(result.statusCode).toBe(204);
 
-    const listed = await deps.contacts.list('user-1');
-    expect(listed.ok && listed.value.every((c) => c.deletedAt !== null)).toBe(true);
+    const pending = await deps.requests.listPending('user-1', 'outgoing');
+    expect(pending.ok && pending.value).toEqual([]);
   });
 
   it('parses a JSON body for PATCH /api/v1/me', async () => {

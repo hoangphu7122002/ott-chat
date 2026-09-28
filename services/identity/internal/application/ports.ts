@@ -1,7 +1,8 @@
 import type { AppError, Clock, Result } from '@ott/kernel';
-import type { Contact } from '@identity/domain/contact.js';
 import type { AvatarUrl } from '@identity/domain/avatar-url.js';
+import type { Block } from '@identity/domain/block.js';
 import type { DisplayName } from '@identity/domain/display-name.js';
+import type { FriendRequest } from '@identity/domain/friend-request.js';
 import type { Profile } from '@identity/domain/profile.js';
 
 export type { Clock };
@@ -16,14 +17,58 @@ export interface ProfileRepository {
   updateAvatar(id: string, avatar: AvatarUrl): Promise<Result<void, AppError>>;
 }
 
+/** How a request's recipient answers it, or its sender takes it back. */
+export type FriendRequestResponse = 'accepted' | 'declined' | 'cancelled';
+
 /**
- * What a use case needs from wherever contacts are stored.
- * `add` is idempotent: adding the same (ownerId, contactId) pair twice
- * succeeds without creating a duplicate or reviving a soft-deleted edge as
- * an error.
+ * Friend requests and the friendships they become (D-120, FR-1.6).
+ *
+ * The invariant every method leans on: **at most one live row per unordered
+ * pair** — a pending request or an accepted one, not soft-deleted. Every read
+ * here ignores soft-deleted rows (NFR-10).
  */
-export interface ContactRepository {
-  add(ownerId: string, contactId: string, now: Date): Promise<Result<void, AppError>>;
-  remove(ownerId: string, contactId: string): Promise<Result<void, AppError>>;
-  list(ownerId: string): Promise<Result<Contact[], AppError>>;
+export interface FriendRequestRepository {
+  findById(id: string): Promise<Result<FriendRequest | null, AppError>>;
+  /** The live row between `a` and `b`, in either direction; `null` when there is none. */
+  findLiveBetween(a: string, b: string): Promise<Result<FriendRequest | null, AppError>>;
+  /**
+   * Inserts a pending request. CONFLICT when the pair already has a live row —
+   * which is how two people asking each other at the same instant is caught.
+   */
+  create(
+    id: string,
+    fromUserId: string,
+    toUserId: string,
+    now: Date,
+  ): Promise<Result<FriendRequest, AppError>>;
+  /**
+   * Moves a **pending** request to `status`. Returns the updated row, or `null`
+   * when it was no longer pending (answered, withdrawn or ended meanwhile) —
+   * never a second transition.
+   */
+  respond(
+    id: string,
+    status: FriendRequestResponse,
+    now: Date,
+  ): Promise<Result<FriendRequest | null, AppError>>;
+  /** Soft-deletes the live row between `a` and `b`, if any. Idempotent. */
+  endBetween(a: string, b: string, now: Date): Promise<Result<void, AppError>>;
+  /** Pending requests to (`incoming`) or from (`outgoing`) `userId`, newest first. */
+  listPending(userId: string, direction: 'incoming' | 'outgoing'): Promise<Result<FriendRequest[], AppError>>;
+  /** `userId`'s live accepted requests, either direction: their friends. */
+  listFriends(userId: string): Promise<Result<FriendRequest[], AppError>>;
+}
+
+/** Blocks (D-120). Every read ignores unblocked (soft-deleted) rows. */
+export interface BlockRepository {
+  /** Idempotent: blocking twice keeps one row; blocking again after an unblock revives it. */
+  block(blockerId: string, blockedId: string, now: Date): Promise<Result<void, AppError>>;
+  /** Idempotent: unblocking someone never blocked succeeds. */
+  unblock(blockerId: string, blockedId: string, now: Date): Promise<Result<void, AppError>>;
+  /** Whether `blockerId` currently blocks `blockedId` — one direction. */
+  has(blockerId: string, blockedId: string): Promise<Result<boolean, AppError>>;
+  /** Whether either of the two currently blocks the other. */
+  existsBetween(a: string, b: string): Promise<Result<boolean, AppError>>;
+  /** Who `blockerId` blocks, newest first. */
+  list(blockerId: string): Promise<Result<Block[], AppError>>;
 }

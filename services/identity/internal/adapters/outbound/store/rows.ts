@@ -1,6 +1,8 @@
-import type { Contact } from '@identity/domain/contact.js';
+import { appError, err, ErrorCode, ok, type AppError, type Result } from '@ott/kernel';
+import type { Block } from '@identity/domain/block.js';
+import { parseFriendRequestStatus, type FriendRequest } from '@identity/domain/friend-request.js';
 import type { Profile } from '@identity/domain/profile.js';
-import type { contacts, profiles } from './schema.js';
+import type { blocks, friendRequests, profiles } from './schema.js';
 
 /**
  * Row shapes are inferred from the schema, never declared by hand. A hand-written
@@ -8,7 +10,8 @@ import type { contacts, profiles } from './schema.js';
  * nothing notices until a query returns undefined at runtime.
  */
 type ProfileRow = typeof profiles.$inferSelect;
-type ContactRow = typeof contacts.$inferSelect;
+type FriendRequestRow = typeof friendRequests.$inferSelect;
+type BlockRow = typeof blocks.$inferSelect;
 
 /** Timestamps arrive as ISO strings; the domain speaks `Date`. */
 const toDate = (value: string | null): Date | null => (value === null ? null : new Date(value));
@@ -21,9 +24,40 @@ export const toProfile = (row: ProfileRow): Profile => ({
   deletedAt: toDate(row.deletedAt),
 });
 
-export const toContact = (row: ContactRow): Contact => ({
-  ownerId: row.ownerId,
-  contactId: row.contactId,
+/**
+ * The database has no CHECK on `status` (D-105), so a row can hold a value
+ * the domain does not know. That is corrupt data, not a caller's mistake:
+ * INTERNAL, never INVALID.
+ */
+export const toFriendRequest = (row: FriendRequestRow): Result<FriendRequest, AppError> => {
+  const status = parseFriendRequestStatus(row.status);
+  if (!status.ok) {
+    return err(appError(ErrorCode.Internal, `friend_requests ${row.id}: ${status.error.message}`));
+  }
+  return ok({
+    id: row.id,
+    fromUserId: row.fromUserId,
+    toUserId: row.toUserId,
+    status: status.value,
+    createdAt: new Date(row.createdAt),
+    respondedAt: toDate(row.respondedAt),
+    deletedAt: toDate(row.deletedAt),
+  });
+};
+
+/** Every row, or the first one that fails to map. */
+export const toFriendRequests = (rows: readonly FriendRequestRow[]): Result<FriendRequest[], AppError> => {
+  const mapped: FriendRequest[] = [];
+  for (const row of rows) {
+    const one = toFriendRequest(row);
+    if (!one.ok) return one;
+    mapped.push(one.value);
+  }
+  return ok(mapped);
+};
+
+export const toBlock = (row: BlockRow): Block => ({
+  blockerId: row.blockerId,
+  blockedId: row.blockedId,
   createdAt: new Date(row.createdAt),
-  deletedAt: toDate(row.deletedAt),
 });

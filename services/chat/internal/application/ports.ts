@@ -513,3 +513,22 @@ export interface ContentPolicy {
   /** The matched rule, quoted back to the sender, or `null` when the text is acceptable. */
   check(text: string): string | null;
 }
+
+/**
+ * D-120: whether either of two users has blocked the other, read from
+ * `identity.blocks` at the moment of asking (D-06 read) — never a copy, so a
+ * block holds on the very next send. Symmetric: the answer is the same
+ * whichever way round the ids are given.
+ */
+export interface BlockChecker {
+  blockedBetween(a: string, b: string): Promise<Result<boolean, AppError>>;
+}
+
+/**
+ * The profile's "groups in common" row (release #11 B3): the ids of live
+ * **group** conversations both users are current members of. Never a direct
+ * one. Ids only: the list row itself (summary, unread) is `listForUser`'s.
+ */
+export interface CommonGroupsReader {
+  groupIdsInCommon(userId: string, otherUserId: string): Promise<Result<ReadonlySet<string>, AppError>>;
+}

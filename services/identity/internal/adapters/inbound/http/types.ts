@@ -1,6 +1,10 @@
 import type { Clock } from '@ott/kernel';
 import type { HttpHandler, VerifyAccessToken } from '@ott/platform/http';
-import type { ContactRepository, ProfileRepository } from '@identity/application/ports.js';
+import type {
+  BlockRepository,
+  FriendRequestRepository,
+  ProfileRepository,
+} from '@identity/application/ports.js';
 
 /**
  * What every identity handler needs. This is the only part of this service's HTTP
@@ -10,7 +14,9 @@ import type { ContactRepository, ProfileRepository } from '@identity/application
  */
 export interface IdentityDeps {
   readonly profiles: ProfileRepository;
-  readonly contacts: ContactRepository;
+  /** D-120: friend requests and the friendships they become. */
+  readonly requests: FriendRequestRepository;
+  readonly blocks: BlockRepository;
   readonly clock: Clock;
   readonly verifyAccessToken: VerifyAccessToken;
 }

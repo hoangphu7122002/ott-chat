@@ -26,7 +26,11 @@ export interface UserProfileDto {
   readonly friendship: FriendshipState;
 }
 
-/** `POST /api/v1/friend-requests` `{ userId }` → 201 `FriendRequestDto`. Idempotent per pair. */
+/**
+ * `POST /api/v1/friend-requests` `{ userId }` → 201 `FriendRequestDto`. Idempotent per pair:
+ * already asked or already friends returns the existing row; if they already
+ * asked you, their request comes back **accepted**.
+ */
 export interface SendFriendRequest {
   readonly userId: string;
 }
@@ -53,9 +57,15 @@ export type FriendRequestDirection = 'incoming' | 'outgoing';
  * A block ends any friendship and pending request between the two. While it
  * stands, the blocked user cannot send the blocker a friend request, open a
  * direct conversation with them, or send in an existing one: 403
- * `{ code: 'BLOCKED' }`, the same answer either way round, so nobody learns
+ * `{ error: { code: 'FORBIDDEN', message, detail: { reason: 'BLOCKED' } } }`
+ * (`BLOCKED_REASON`), the same answer either way round, so nobody learns
  * they were blocked by probing. Groups are unaffected, as in Zalo.
+ *
+ * The blocker is refused the same way until they unblock. A block ends the
+ * friendship for good: unblocking does not restore it.
  */
+export const BLOCKED_REASON = 'BLOCKED';
+
 export interface BlockedUserDto {
   readonly userId: string;
   readonly displayName: string;

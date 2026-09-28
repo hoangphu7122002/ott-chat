@@ -1107,7 +1107,10 @@ without their say. Zalo and Messenger both ask first, and both let you block.
 `blocks(blocker, blocked)`. A friend is a request someone *accepted*.
 `GET /contacts` keeps its shape and returns friends, so FR-1.6 still holds,
 one acceptance later. Existing contacts migrate to pending outgoing requests:
-nobody becomes someone's friend without saying yes.
+nobody becomes someone's friend without saying yes. A mutual pair (each had
+added the other) migrates to one accepted friendship, since both had already
+said yes — the same rule by which asking someone who already asked you accepts
+their request.
 
 A block ends the friendship and any pending request, and while it stands, the
 blocked user cannot open or send in a direct conversation with the blocker.

@@ -115,14 +115,21 @@ function mount(app: Express, mounts: readonly ServiceMount[]): void {
  */
 async function loadIdentityDeps(): Promise<IdentityDeps | undefined> {
   try {
-    const [{ createProfileRepository }, { createContactRepository }, { db }] = await Promise.all([
+    const [
+      { createProfileRepository },
+      { createFriendRequestRepository },
+      { createBlockRepository },
+      { db },
+    ] = await Promise.all([
       import('@identity/adapters/outbound/store/profile-repository.js'),
-      import('@identity/adapters/outbound/store/contact-repository.js'),
+      import('@identity/adapters/outbound/store/friend-request-repository.js'),
+      import('@identity/adapters/outbound/store/block-repository.js'),
       import('@ott/platform/postgres'),
     ]);
     return {
       profiles: createProfileRepository(db),
-      contacts: createContactRepository(db),
+      requests: createFriendRequestRepository(db),
+      blocks: createBlockRepository(db),
       clock: systemClock,
       verifyAccessToken,
     };
@@ -320,6 +327,8 @@ async function loadChatDeps(): Promise<ChatDeps | undefined> {
       { createReadStateRepository },
       { createSyncReader },
       { createConversationBrowser },
+      { createBlockChecker },
+      { createCommonGroupsReader },
       { DynamoDBClient },
       { DynamoDBDocumentClient },
       { db },
@@ -334,6 +343,8 @@ async function loadChatDeps(): Promise<ChatDeps | undefined> {
       import('@chat/adapters/outbound/store/read-state-repository.js'),
       import('@chat/adapters/outbound/store/sync-reader.js'),
       import('@chat/adapters/outbound/store/conversation-browser.js'),
+      import('@chat/adapters/outbound/store/block-checker.js'),
+      import('@chat/adapters/outbound/store/common-groups-reader.js'),
       import('@aws-sdk/client-dynamodb'),
       import('@aws-sdk/lib-dynamodb'),
       import('@ott/platform/postgres'),
@@ -358,6 +369,9 @@ async function loadChatDeps(): Promise<ChatDeps | undefined> {
       // this file has been the place nobody updated (F-18).
       reactions: createReactionRepository(db),
       readState: createReadStateRepository(db),
+      // D-120 — absent, every direct open/send answers 500 (fails closed).
+      blocks: createBlockChecker(db),
+      commonGroups: createCommonGroupsReader(db),
       sync: createSyncReader(db),
       browse: createConversationBrowser(db),
       connections: createConnectionRepository(dynamo),

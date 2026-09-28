@@ -1,6 +1,11 @@
+import type { ListedBlock } from '@identity/application/list-blocks.js';
 import type { ListedContact } from '@identity/application/list-contacts.js';
+import type { ListedFriendRequest } from '@identity/application/list-friend-requests.js';
+import type { UserProfileView } from '@identity/application/get-user-profile.js';
+import type { FriendRequest } from '@identity/domain/friend-request.js';
 import type { Profile } from '@identity/domain/profile.js';
 import type { ContactDto } from '@identity/contract/api/contact.js';
+import type { BlockedUserDto, FriendRequestDto, UserProfileDto } from '@identity/contract/api/people.js';
 import type { ProfileDto } from '@identity/contract/api/profile.js';
 
 export type { ContactDto, ProfileDto };
@@ -12,13 +17,52 @@ export const toProfileDto = (profile: Profile): ProfileDto => ({
   avatarUrl: profile.avatarUrl,
 });
 
-export const toContactDto = ({ contact, profile }: ListedContact): ContactDto => ({
-  contactId: contact.contactId,
-  displayName: profile?.displayName.value ?? null,
-  avatarUrl: profile?.avatarUrl ?? null,
+export const toContactDto = ({ contactId, since, profile }: ListedContact): ContactDto => ({
+  contactId,
   // Passed straight through, `null` and all. The decision about what to draw
   // for a contact identity has no name for belongs to the client, which knows
   // how much room it has; inventing a placeholder here would take that choice
   // away and make "unknown" indistinguishable from a real name.
-  createdAt: contact.createdAt.toISOString(),
+  displayName: profile?.displayName.value ?? null,
+  avatarUrl: profile?.avatarUrl ?? null,
+  createdAt: since.toISOString(),
+});
+
+/** Built field by field, never spread from `Profile`: the email must not reach anyone else (FR-1.5). */
+export const toUserProfileDto = ({ profile, friendship }: UserProfileView): UserProfileDto => ({
+  id: profile.id,
+  displayName: profile.displayName.value,
+  avatarUrl: profile.avatarUrl,
+  friendship,
+});
+
+const toPerson = (id: string, profile: Profile | null): FriendRequestDto['other'] => ({
+  id,
+  displayName: profile?.displayName.value ?? '',
+  avatarUrl: profile?.avatarUrl ?? null,
+});
+
+export const toFriendRequestDto = (
+  request: FriendRequest,
+  otherId: string,
+  other: Profile | null,
+): FriendRequestDto => ({
+  id: request.id,
+  fromUserId: request.fromUserId,
+  toUserId: request.toUserId,
+  status: request.status,
+  createdAt: request.createdAt.toISOString(),
+  other: toPerson(otherId, other),
+});
+
+export const toListedFriendRequestDto = ({
+  request,
+  otherId,
+  other,
+}: ListedFriendRequest): FriendRequestDto => toFriendRequestDto(request, otherId, other);
+
+export const toBlockedUserDto = ({ block, profile }: ListedBlock): BlockedUserDto => ({
+  userId: block.blockedId,
+  displayName: profile?.displayName.value ?? '',
+  blockedAt: block.createdAt.toISOString(),
 });

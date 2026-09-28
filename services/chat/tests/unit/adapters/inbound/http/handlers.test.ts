@@ -18,6 +18,7 @@ import {
   FakeMembershipRepository,
   FakeMessageRepository,
 } from '@chat/tests/unit/fakes.js';
+import { FakeBlockChecker } from '@chat/tests/unit/people-fakes.js';
 
 const clock = fixedClock(new Date('2026-01-01T00:00:00.000Z'));
 
@@ -86,7 +87,7 @@ async function seedGroup(deps: ChatDeps): Promise<void> {
 
 describe('postConversations', () => {
   it('opens a direct conversation and returns 201', async () => {
-    const deps = makeDeps();
+    const deps = makeDeps({ blocks: new FakeBlockChecker() });
     const response = await postConversations(
       deps,
       requestWith({ body: { kind: 'direct', userId: '00000000-0000-7000-8000-000000000002' } }),

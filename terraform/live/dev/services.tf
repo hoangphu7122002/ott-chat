@@ -19,6 +19,13 @@ locals {
         "ANY /api/v1/users",
         "ANY /api/v1/contacts",
         "ANY /api/v1/contacts/{proxy+}",
+        # release #11 B2 — other people (D-120): a profile, friend requests, blocks.
+        "ANY /api/v1/users/{proxy+}",
+        "ANY /api/v1/friend-requests",
+        "ANY /api/v1/friend-requests/{proxy+}",
+        "ANY /api/v1/friends/{proxy+}",
+        "ANY /api/v1/blocks",
+        "ANY /api/v1/blocks/{proxy+}",
       ]
       needs_supabase        = true
       realtime              = false

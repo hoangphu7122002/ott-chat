@@ -1,5 +1,17 @@
 import { assertRoutesAreUnambiguous, requireUuidParams, type HttpApp, type Route } from '@ott/platform/http';
 import { deleteContact, getContacts, getMe, getUsers, patchMe, postContacts } from './handlers.js';
+import {
+  deleteBlock,
+  deleteFriend,
+  getBlocks,
+  getFriendRequests,
+  getUser,
+  postAcceptFriendRequest,
+  postCancelFriendRequest,
+  postDeclineFriendRequest,
+  postFriendRequest,
+  putBlock,
+} from './handlers/people.js';
 import type { IdentityDeps } from './types.js';
 
 const routes: readonly Route<IdentityDeps>[] = requireUuidParams([
@@ -9,6 +21,18 @@ const routes: readonly Route<IdentityDeps>[] = requireUuidParams([
   { method: 'get', path: '/contacts', handler: getContacts },
   { method: 'post', path: '/contacts', handler: postContacts },
   { method: 'delete', path: '/contacts/:id', handler: deleteContact },
+
+  // release #11 B2 — other people: profile, friend requests, blocks (D-120)
+  { method: 'get', path: '/users/:id', handler: getUser },
+  { method: 'post', path: '/friend-requests', handler: postFriendRequest },
+  { method: 'get', path: '/friend-requests', handler: getFriendRequests },
+  { method: 'post', path: '/friend-requests/:id/accept', handler: postAcceptFriendRequest },
+  { method: 'post', path: '/friend-requests/:id/decline', handler: postDeclineFriendRequest },
+  { method: 'post', path: '/friend-requests/:id/cancel', handler: postCancelFriendRequest },
+  { method: 'delete', path: '/friends/:userId', handler: deleteFriend },
+  { method: 'get', path: '/blocks', handler: getBlocks },
+  { method: 'put', path: '/blocks/:userId', handler: putBlock },
+  { method: 'delete', path: '/blocks/:userId', handler: deleteBlock },
 ]);
 
 // Checked once, at load: a table that cannot behave predictably fails the

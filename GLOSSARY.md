@@ -65,11 +65,29 @@ What other people see. 1–50 characters after trimming.
 - Not unique. Two people may share one; the UUID is what distinguishes them.
 
 #### Contact
-A directed edge: *this user keeps that user in their list*.
+Since D-120, a **friend** as seen in the contact list: `GET /contacts` lists friends.
 
-- **Not mutual.** An having Bình as a contact says nothing about the reverse, and there
-  is no acceptance step.
-- Adding twice is **idempotent**, not an error. Adding yourself is invalid.
+- Before D-120 it was a directed edge with no acceptance step (`identity.contacts`, no
+  longer read). Those edges migrated to pending friend requests.
+
+#### Friend request
+One user asking another to be friends (D-120). Pending until the recipient **accepts**
+or **declines**, or the sender **cancels**.
+
+- At most one **live** (pending or accepted) request per pair. Asking twice is
+  idempotent; asking someone who already asked you **accepts** theirs.
+- Asking yourself is invalid.
+
+#### Friend
+Someone whose friend request was accepted, either way round. Mutual by construction.
+Unfriending ends it for both.
+
+#### Block
+One user refusing another (D-120). Ends any friendship and pending request between the
+two. While it stands, neither can send the other a friend request or open or send in a
+direct conversation with them — refused 403 with `reason: BLOCKED`, the same either way,
+so a block is never announced. Groups are unaffected. Unblocking does not restore the
+friendship.
 
 ---
 

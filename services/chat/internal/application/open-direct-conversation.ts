@@ -1,7 +1,18 @@
-import { err, invalid, ok, uuidv7, type AppError, type Clock, type Result } from '@ott/kernel';
+import {
+  appError,
+  err,
+  ErrorCode,
+  invalid,
+  ok,
+  uuidv7,
+  type AppError,
+  type Clock,
+  type Result,
+} from '@ott/kernel';
 import { directKeyFor } from '@chat/domain/direct-key.js';
 import type { Conversation } from '@chat/domain/conversation.js';
-import type { ConversationRepository, MembershipRepository } from './ports.js';
+import { blockedError } from '@chat/domain/block.js';
+import type { BlockChecker, ConversationRepository, MembershipRepository } from './ports.js';
 
 export interface OpenDirectConversationInput {
   readonly callerId: string;
@@ -14,12 +25,27 @@ export interface OpenDirectConversationInput {
  * `directKeyFor` so either party opening it first lands on the same row.
  */
 export const openDirectConversation = async (
-  ports: { conversations: ConversationRepository; memberships: MembershipRepository; clock: Clock },
+  ports: {
+    conversations: ConversationRepository;
+    memberships: MembershipRepository;
+    /** D-120. Absent **fails closed**: no conversation is opened without the check. */
+    blocks?: BlockChecker | undefined;
+    clock: Clock;
+  },
   input: OpenDirectConversationInput,
 ): Promise<Result<Conversation, AppError>> => {
   if (input.callerId === input.otherUserId) {
     return err(invalid('cannot open a direct conversation with yourself'));
   }
+
+  // D-120: before anything is read or created, and for an existing
+  // conversation too — "opening" one across a block is refused either way.
+  if (ports.blocks === undefined) {
+    return err(appError(ErrorCode.Internal, 'block check is not configured in this environment'));
+  }
+  const blocked = await ports.blocks.blockedBetween(input.callerId, input.otherUserId);
+  if (!blocked.ok) return blocked;
+  if (blocked.value) return err(blockedError());
 
   const directKey = directKeyFor(input.callerId, input.otherUserId);
   const existing = await ports.conversations.findDirectByKey(directKey);

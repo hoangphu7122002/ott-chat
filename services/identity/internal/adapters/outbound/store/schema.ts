@@ -60,7 +60,11 @@ export const profiles = identity.table(
   ],
 );
 
-/** FR-1.6 — the contact list. The key carries "one edge per pair", so adding twice revives. */
+/**
+ * The pre-D-120 one-way contact list. **No longer read or written**: its live
+ * rows became friend requests in 20260929020000, and forward-only migrations
+ * (D-93) keep the table. Declared so `schema.test.ts` still describes it.
+ */
 export const contacts = identity.table(
   'contacts',
   {
@@ -76,6 +80,33 @@ export const contacts = identity.table(
       .using('btree', table.ownerId)
       .where(sql`deleted_at is null`),
   ],
+);
+
+/**
+ * D-120 — friend requests, and the friendships they become (`accepted`). The
+ * partial unique index "one live row per unordered pair" is the migration's;
+ * `create` depends on it for its CONFLICT.
+ */
+export const friendRequests = identity.table('friend_requests', {
+  id: uuid().primaryKey().notNull(),
+  fromUserId: uuid('from_user_id').notNull(),
+  toUserId: uuid('to_user_id').notNull(),
+  status: text().default('pending').notNull(), // parsed in domain/friend-request.ts (D-105)
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+  respondedAt: timestamp('responded_at', { withTimezone: true, mode: 'string' }),
+  deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
+});
+
+/** D-120 — "blocker has blocked blocked". Read by `chat` too (its `external-tables.ts`). */
+export const blocks = identity.table(
+  'blocks',
+  {
+    blockerId: uuid('blocker_id').notNull(),
+    blockedId: uuid('blocked_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
+  },
+  (table) => [primaryKey({ columns: [table.blockerId, table.blockedId], name: 'blocks_pkey' })],
 );
 
 /** NFR-10 — the record that the application-level deletion sweep ran. */
