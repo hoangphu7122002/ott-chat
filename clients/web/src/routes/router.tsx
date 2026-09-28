@@ -3,6 +3,7 @@ import { useAuthContext } from '@web/modules/auth';
 import { NoConversationSelected, ShellLayout } from '@web/shared/layouts/ShellLayout';
 import { ConversationListPage } from '@web/modules/chat/pages/ConversationListPage';
 import { ConversationPage } from '@web/modules/chat/pages/ConversationPage';
+import { ConversationInfoPage } from '@web/modules/chat/pages/ConversationInfoPage';
 import { useSync } from '@web/modules/chat/hooks/useSync';
 import { ProfilePage } from '@web/modules/profile/pages/ProfilePage';
 import { useProfileQuery } from '@web/modules/profile';
@@ -85,6 +86,19 @@ const conversationRoute = createRoute({
   component: ConversationPage,
 });
 
+/**
+ * C1, plan §5: the conversation info drawer is a route, so it deep-links,
+ * survives a reload and closes with Back. It is a CHILD of the conversation
+ * route: `ConversationPage` renders its `<Outlet />`, so the thread stays
+ * mounted under the drawer, and the shell still counts this as "in a thread"
+ * (`/c/` prefix), so on a phone the drawer is the whole screen.
+ */
+const conversationInfoRoute = createRoute({
+  getParentRoute: () => conversationRoute,
+  path: 'info',
+  component: ConversationInfoPage,
+});
+
 const profileRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/profile',
@@ -106,7 +120,7 @@ const statisticsRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   homeRoute,
-  conversationRoute,
+  conversationRoute.addChildren([conversationInfoRoute]),
   profileRoute,
   contactsRoute,
   statisticsRoute,

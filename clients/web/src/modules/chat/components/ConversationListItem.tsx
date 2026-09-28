@@ -3,6 +3,9 @@ import type { ConversationDto } from '@chat/contract/api/conversation';
 import { AVATAR_SHAPE_CLASS, GROUP_GLYPH_PATH, PERSON_GLYPH_PATH } from '@web/shared/model/avatar';
 import { conversationAvatar } from '@web/modules/chat/model/avatar';
 import { UNKNOWN_PERSON_KEY, personName } from '@web/modules/chat/model/display-name';
+import { rowSystemNames, systemLineText } from '@web/modules/chat/model/system-line';
+import { nameByUserId } from '@web/modules/chat/model/display-name';
+import { useReadStateStore } from '@web/stores/readStateStore';
 import { useI18n } from '@web/shared/i18n';
 import type { I18n } from '@web/shared/i18n';
 
@@ -106,8 +109,14 @@ function AvatarGlyph({ glyph }: { readonly glyph: 'person' | 'group' }) {
 }
 
 export function ConversationListItem({ conversation, currentUserId, now }: ConversationListItemProps) {
-  const { t } = useI18n();
+  const { t, tp } = useI18n();
   const label = labelFor(conversation, t);
+  // D-121, C1: a group change as the newest message is formatted here, with
+  // the reader's strings and whatever names this client already holds. No
+  // request per row. The members page is only there once the thread has been
+  // opened, and the actor's name is always on the row.
+  const knownMembers = useReadStateStore((state) => state.membersByConversation[conversation.id]);
+  const knownFormer = useReadStateStore((state) => state.formerMembersByConversation[conversation.id]);
   const isGroup = conversation.kind === 'group';
   const avatar = conversationAvatar(conversation);
 
@@ -135,16 +144,29 @@ export function ConversationListItem({ conversation, currentUserId, now }: Conve
   // to a preview: "You: " with its trailing space was a fragment of a sentence,
   // and a language that puts the colon elsewhere had nowhere to say so.
   const previewText = conversation.lastMessagePreview ?? '';
+  const system = conversation.lastMessageSystem;
+  // A system line is a sentence about the group, so it takes no
+  // "<sender>:" / "You:" prefix (D-121). It already names the actor.
   const preview = !hasActivity
     ? t('row.noMessages')
-    : sentByMe
-      ? t('row.previewFromYou', { text: previewText })
-      : isGroup && conversation.lastMessageSenderId !== null
-        ? t('row.previewFromSender', {
-            name: personName(conversation.lastMessageSenderDisplayName, t(UNKNOWN_PERSON_KEY)),
-            text: previewText,
-          })
-        : previewText;
+    : system !== undefined
+      ? systemLineText(
+          system,
+          {
+            me: currentUserId ?? '',
+            names: rowSystemNames(conversation, nameByUserId(knownMembers ?? [], knownFormer ?? [])),
+            unknown: t('group.someone'),
+          },
+          { t, tp },
+        )
+      : sentByMe
+        ? t('row.previewFromYou', { text: previewText })
+        : isGroup && conversation.lastMessageSenderId !== null
+          ? t('row.previewFromSender', {
+              name: personName(conversation.lastMessageSenderDisplayName, t(UNKNOWN_PERSON_KEY)),
+              text: previewText,
+            })
+          : previewText;
 
   const unread = conversation.unreadCount;
   const isUnread = unread > 0;

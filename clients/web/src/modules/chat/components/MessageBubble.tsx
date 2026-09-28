@@ -5,6 +5,7 @@ import { AVATAR_SHAPE_CLASS, PERSON_GLYPH_PATH, personAvatar } from '@web/shared
 import { MessageAttachment } from './MessageAttachment';
 import { MessageFooter } from './MessageFooter';
 import { ReadIndicator } from './ReadIndicator';
+import { SystemLine } from './SystemLine';
 
 export interface MessageBubbleProps {
   readonly message: ChatMessage;
@@ -122,9 +123,10 @@ export function MessageBubble({
   avatarName,
 }: MessageBubbleProps) {
   const { t, text, locale } = useI18n();
-  // D-121, release #11 B1: a system message is not a bubble. C1 draws it as a
-  // centred line; until then it draws nothing (after the hook, never before).
-  if (message.kind === 'system') return null;
+  // D-121, C1: a system message is not a bubble. The thread draws it as a
+  // `SystemLine` itself, outside any run (`model/thread-layout.ts`), and this
+  // is only the fallback for any other caller (after the hook, never before).
+  if (message.kind === 'system') return <SystemLine message={message} />;
   const retracted = message.status === 'sent' && message.retractedAt !== undefined;
   const sending = message.status === 'sending';
 
