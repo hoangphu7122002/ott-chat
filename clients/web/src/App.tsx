@@ -1,10 +1,11 @@
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { createQueryPersistOptions, queryClient } from '@web/configs/tanstack-query.config';
-import { AuthProvider, SignInPage, useAuthContext } from '@web/modules/auth';
+import { AuthProvider, SignInPage, useAuthContext, useOnSessionEnd } from '@web/modules/auth';
 import { ChatRouterProvider } from '@web/routes';
 import { useClientStorage } from '@web/shared/storage';
+import { resetClientState } from '@web/shared/storage/resetClientState';
 import type { ClientStorage } from '@web/shared/storage';
 
 /**
@@ -36,10 +37,15 @@ function Routes() {
  * `PersistQueryClientProvider` restores and subscribes once per mount and
  * ignores a later `persistOptions`, so a different storage (another user) must
  * remount it: the `key` does that, and the old user's subscription ends with it.
+ *
+ * Also where a session ends (T5): the one place that holds both this user's
+ * storage and the query client. `useAuth` waits for the reset before it
+ * renders the next state, so the next user never sees this one's data.
  */
 function QueryProvider({ children }: { children: ReactNode }) {
   const storage = useClientStorage();
   const persistOptions = useMemo(() => createQueryPersistOptions(storage), [storage]);
+  useOnSessionEnd(useCallback(() => resetClientState(storage, queryClient), [storage]));
   return (
     <PersistQueryClientProvider
       key={storageKey(storage)}
