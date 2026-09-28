@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { Link, getRouteApi } from '@tanstack/react-router';
+import { Link, Outlet, getRouteApi } from '@tanstack/react-router';
 import { Composer } from '@web/modules/chat/components/Composer';
 import { TypingIndicator } from '@web/modules/chat/components/TypingIndicator';
 import { MessageBubble } from '@web/modules/chat/components/MessageBubble';
+import { SystemLine } from '@web/modules/chat/components/SystemLine';
+import { useRefreshGroup } from '@web/modules/chat/hooks/useGroupAdmin';
+import { isSystemMessage, layoutThread } from '@web/modules/chat/model/thread-layout';
 import { useChatSocket } from '@web/modules/chat/hooks/useChatSocket';
 import { useMessages } from '@web/modules/chat/hooks/useMessages';
 import { usePresenceHeartbeat } from '@web/modules/chat/hooks/usePresence';
@@ -30,19 +33,8 @@ import type { ChatMessage } from '@web/modules/chat/model/types';
 // two together, and importing it back here would make them circular.
 const routeApi = getRouteApi('/c/$conversationId');
 
-/**
- * How far apart two messages from the same sender may be and still read as one
- * run. Five minutes is what both reference apps use; past it the second message
- * is a new thought and deserves its own timestamp.
- */
-const RUN_BREAK_MS = 5 * 60 * 1000;
-
 function startOfDay(at: Date): number {
   return new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime();
-}
-
-function sameDay(a: string, b: string): boolean {
-  return startOfDay(new Date(a)) === startOfDay(new Date(b));
 }
 
 /** `Hôm nay` / `Hôm qua` / `12/09` / `12/09/2024`. */
@@ -70,11 +62,14 @@ function dayLabel(iso: string, t: I18n['t']): string {
   return at.getFullYear() === now.getFullYear() ? `${day}/${month}` : `${day}/${month}/${at.getFullYear()}`;
 }
 
-/** Same sender, same day, close in time — the three things that make a run. */
-function continuesRun(previous: ChatMessage, next: ChatMessage): boolean {
-  if (previous.senderId !== next.senderId) return false;
-  if (!sameDay(previous.createdAt, next.createdAt)) return false;
-  return new Date(next.createdAt).getTime() - new Date(previous.createdAt).getTime() < RUN_BREAK_MS;
+/** The info drawer's trigger (C1). Inline, like every icon here. */
+function InfoIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v5.5M12 7.6v.1" strokeLinecap="round" />
+    </svg>
+  );
 }
 
 /** Inline, because the brief forbids an icon package. Mobile's only way out of a thread (T1). */
@@ -194,6 +189,33 @@ export function ConversationPage() {
     reportVisible(messages);
   }, [reportVisible, messages]);
 
+  // C1: a system line that arrives while the thread is open (from history,
+  // `/sync` or the socket) means the group changed. Re-read members and the
+  // list, so names, the member count and the info drawer follow it. The
+  // first page only sets the water mark, because `useReadReceipts` has just
+  // fetched members anyway.
+  const refreshGroup = useRefreshGroup();
+  const lastSystemSeq = useRef<number | null>(null);
+  useEffect(() => {
+    lastSystemSeq.current = null;
+  }, [conversationId]);
+  useEffect(() => {
+    if (!loadedOnce) return;
+    let newest = 0;
+    for (const message of messages) {
+      if (message.status === 'sent' && isSystemMessage(message) && message.seq > newest) newest = message.seq;
+    }
+    if (lastSystemSeq.current === null) {
+      lastSystemSeq.current = newest;
+      return;
+    }
+    if (newest <= lastSystemSeq.current) return;
+    lastSystemSeq.current = newest;
+    void refreshGroup(conversationId);
+  }, [messages, loadedOnce, conversationId, refreshGroup]);
+
+  const threadRows = useMemo(() => layoutThread(messages, myUserId), [messages, myUserId]);
+
   // EVAL D12: `document.title` was the constant `ott-chat` on every screen, so
   // a reader with several tabs open — or a screen reader announcing the window
   // — could not tell one conversation from another. It follows the header, and
@@ -232,7 +254,7 @@ export function ConversationPage() {
     }
     if (newest.seq <= lastAnnouncedSeq.current) return;
     lastAnnouncedSeq.current = newest.seq;
-    if (newest.senderId === myUserId) return;
+    if (newest.senderId === myUserId || isSystemMessage(newest)) return;
     setAnnouncement(
       announcementFor(newest, personName(namesByUserId.get(newest.senderId), t(UNKNOWN_PERSON_KEY)), t),
     );
@@ -425,7 +447,10 @@ export function ConversationPage() {
     // `--color-thread-bg`. All this adds is the column — header, the one
     // scrolling child, composer — and `min-h-0` so the child may actually
     // scroll instead of pushing the composer off the bottom.
-    <div className="flex h-full min-h-0 flex-col">
+    // `relative`: the containing block the info drawer (`/c/$id/info`, the
+    // `<Outlet />` at the end) is positioned against. It covers this pane,
+    // never the list pane beside it (plan §5).
+    <div className="relative flex h-full min-h-0 flex-col">
       <header className="flex h-header shrink-0 items-center gap-3 border-b border-hairline bg-panel-bg px-pane-x">
         {/* Mobile only: at two-pane widths the list is still on screen, so there
             is nothing to go back to. */}
@@ -501,6 +526,20 @@ export function ConversationPage() {
               )}
             </div>
           </>
+        )}
+
+        {/* C1: the conversation info drawer is a route, so this is a link. */}
+        {conversation !== undefined && (
+          <Link
+            to="/c/$conversationId/info"
+            params={{ conversationId }}
+            aria-label={t('group.info.open')}
+            title={t('group.info.open')}
+            className="tap-target -mr-2 ml-auto flex shrink-0 items-center justify-center rounded-pill text-text-secondary hover:bg-surface-hover"
+            activeProps={{ className: 'text-accent' }}
+          >
+            <InfoIcon />
+          </Link>
         )}
       </header>
 
@@ -584,18 +623,39 @@ export function ConversationPage() {
             </button>
           )}
 
-          {messages.map((message, index) => {
+          {threadRows.map((row) => {
+            const { message, opensDay } = row;
             const key = message.status === 'sent' ? message.id : message.clientMsgId;
-            const isMine = message.senderId === myUserId;
+            // For C4's jump-to-message: every sent row, system or not, is
+            // findable as `[data-seq="N"]` inside `thread-scroll`.
+            const seqAttr = message.status === 'sent' ? { 'data-seq': message.seq } : {};
+
+            const daySeparator = opensDay && (
+              <div className="my-day-gap flex justify-center">
+                {/* A chip, not a bare caption (EVAL D15). `Hôm nay` floating
+                    grey in a run of messages read as a very short message
+                    from nobody; on its own ground with a hairline it reads
+                    as the divider it is — which is how Zalo draws it. */}
+                <span className="rounded-pill bg-panel-bg px-2.5 py-1 text-[11px] leading-none font-medium text-text-secondary ring-1 ring-hairline">
+                  {dayLabel(message.createdAt, t)}
+                </span>
+              </div>
+            );
+
+            // C1, plan §4: a system line is decided before any side, run or
+            // receipt rule (`layoutThread`). Not a roving-focus message row
+            // either: it has no reaction menu to open.
+            if (row.kind === 'system') {
+              return (
+                <div key={key} className="flex flex-col" data-system="true" {...seqAttr}>
+                  {daySeparator}
+                  <SystemLine message={message} />
+                </div>
+              );
+            }
+
+            const { isMine, startsRun, endsRun } = row;
             const failed = message.status === 'sending' && message.clientMsgId === failedClientMsgId;
-
-            const previous = index > 0 ? messages[index - 1] : undefined;
-            const next = index + 1 < messages.length ? messages[index + 1] : undefined;
-
-            const opensDay = previous === undefined || !sameDay(previous.createdAt, message.createdAt);
-            const startsRun = opensDay || previous === undefined || !continuesRun(previous, message);
-            const endsRun = next === undefined || !continuesRun(message, next);
-
             const gap = opensDay ? '' : startsRun ? 'mt-msg-gap' : 'mt-msg-gap-run';
 
             // The run *label* only in a group, and only on somebody else's
@@ -611,23 +671,14 @@ export function ConversationPage() {
 
             return (
               <div key={key} className="flex flex-col">
-                {opensDay && (
-                  <div className="my-day-gap flex justify-center">
-                    {/* A chip, not a bare caption (EVAL D15). `Hôm nay` floating
-                        grey in a run of messages read as a very short message
-                        from nobody; on its own ground with a hairline it reads
-                        as the divider it is — which is how Zalo draws it. */}
-                    <span className="rounded-pill bg-panel-bg px-2.5 py-1 text-[11px] leading-none font-medium text-text-secondary ring-1 ring-hairline">
-                      {dayLabel(message.createdAt, t)}
-                    </span>
-                  </div>
-                )}
+                {daySeparator}
                 {/* `group/msg` + `tabIndex={-1}`: the roving-focus row that
                     `onListKeyDown` moves between, and the thing the reaction
                     trigger fades in for. Not tabbable — that is the 17 stops
                     this thread used to cost. */}
                 <div
                   data-message="true"
+                  {...seqAttr}
                   tabIndex={-1}
                   className={`group/msg rounded-panel focus-visible:outline-offset-2 ${gap}`}
                 >
@@ -653,6 +704,9 @@ export function ConversationPage() {
         <TypingIndicator typists={typists} />
         <Composer onSend={send} onTyping={onKeystroke} />
       </div>
+
+      {/* `/c/$conversationId/info` — the info drawer (C1, plan §5). */}
+      <Outlet />
     </div>
   );
 }

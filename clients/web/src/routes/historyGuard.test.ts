@@ -25,6 +25,8 @@ describe('historyOwners (Q-12)', () => {
   it('guards conversation paths only', () => {
     expect(pathKey('/c/abc')).not.toBeNull();
     expect(pathKey('/c/abc')).toBe(pathKey('/c/abc/'));
+    // C1: the info drawer is the same conversation, so it is guarded under the same key.
+    expect(pathKey('/c/abc/info')).toBe(pathKey('/c/abc'));
     expect(pathKey('/')).toBeNull();
     expect(pathKey('/profile')).toBeNull();
   });

@@ -1,7 +1,8 @@
 import { useAuthContext } from '@web/modules/auth';
 import { UNKNOWN_PERSON_KEY, personName } from '@web/modules/chat/model/display-name';
 import { useI18n } from '@web/shared/i18n';
-import { seenByCount, seenByMembers } from '@web/modules/chat/model/read-position';
+import { seenByMembers } from '@web/modules/chat/model/read-position';
+import { isSystemMessage, receiptSeq } from '@web/modules/chat/model/thread-layout';
 import type { ChatMessage } from '@web/modules/chat/model/types';
 import { useMessagesStore } from '@web/stores/messagesStore';
 import { useReadStateStore } from '@web/stores/readStateStore';
@@ -58,23 +59,17 @@ export function ReadIndicator({ message, isMine }: ReadIndicatorProps) {
   const messages = useMessagesStore((state) => state.byConversation[message.conversationId]?.messages);
 
   // A message still in flight has no `seq`, so nobody can have read it yet.
-  if (!isMine || message.status !== 'sent') return null;
+  // A system line never carries a receipt (C1, plan §4).
+  if (!isMine || message.status !== 'sent' || isSystemMessage(message)) return null;
   if (auth.status !== 'signedIn' || members === undefined) return null;
 
   const readers = seenByMembers(members, message.seq, auth.user.id);
   const count = readers.length;
   if (count === 0) return null;
 
-  const callerId = auth.user.id;
-  const seq = message.seq;
-  const carriedByANewerMessage = (messages ?? []).some(
-    (candidate) =>
-      candidate.status === 'sent' &&
-      candidate.senderId === callerId &&
-      candidate.seq > seq &&
-      seenByCount(members, candidate.seq, callerId) > 0,
-  );
-  if (carriedByANewerMessage) return null;
+  // The newest own NON-system message someone has read carries it, and no
+  // other (`receiptSeq` skips system lines before it looks at anything else).
+  if (receiptSeq(messages ?? [], members, auth.user.id) !== message.seq) return null;
 
   // One or two readers are named; past that the number is the message. The
   // `personName` fallback keeps a member identity has no profile row for from

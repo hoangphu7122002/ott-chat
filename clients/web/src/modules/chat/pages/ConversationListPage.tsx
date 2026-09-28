@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { useAuthContext } from '@web/modules/auth';
 import { ConversationListItem } from '@web/modules/chat/components/ConversationListItem';
 import { ConversationSearch } from '@web/modules/chat/components/ConversationSearch';
+import { CreateGroupDialog } from '@web/modules/chat/components/info/CreateGroupDialog';
 import { useChatSocket } from '@web/modules/chat/hooks/useChatSocket';
 import { useConversations } from '@web/modules/chat/hooks/useConversations';
 import { filterConversations } from '@web/modules/chat/model/search';
@@ -31,6 +32,9 @@ export function ConversationListPage() {
   // is unpaginated, so this is the complete answer and not a partial one. No
   // request is added; the reasoning is written out in `model/search.ts`.
   const [query, setQuery] = useState('');
+  // C1: "New group" opens a modal over whatever is on screen; it is not a
+  // route, because it has nothing to deep-link to until the group exists.
+  const [creatingGroup, setCreatingGroup] = useState(false);
   const trimmedQuery = query.trim();
   const matches = useMemo(
     () => filterConversations(conversations, trimmedQuery),
@@ -63,8 +67,18 @@ export function ConversationListPage() {
     <div className="flex h-full min-h-0 flex-col bg-panel-bg">
       <header className="flex h-header shrink-0 items-center justify-between gap-2 border-b border-hairline px-pane-x">
         <h1 className="ellipsis text-lg font-semibold text-text-primary">{t('list.title')}</h1>
-        {newMessage}
+        <div className="flex shrink-0 items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setCreatingGroup(true)}
+            className="tap-target flex items-center text-sm font-semibold text-accent hover:underline"
+          >
+            {t('group.new')}
+          </button>
+          {newMessage}
+        </div>
       </header>
+      {creatingGroup && <CreateGroupDialog onClose={() => setCreatingGroup(false)} />}
 
       {/* Below the header's hairline, so the two panes' headers keep the same
           height and the same `y` at ≥768 — and outside the `<nav>` below, so a
