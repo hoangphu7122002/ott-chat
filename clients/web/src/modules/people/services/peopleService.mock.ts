@@ -1,4 +1,5 @@
-import type { ApiResult } from '@web/api';
+import type { ApiError, ApiResult } from '@web/api';
+import { BLOCKED_REASON } from '@web/modules/people/types';
 import type {
   BlockedUserDto,
   FriendRequestDto,
@@ -19,9 +20,15 @@ const SEED_PEOPLE: Readonly<Record<string, string>> = {
   'seed-em': 'Võ Minh Em',
 };
 
-const refuse = (code: string, message: string): { ok: false; error: { code: string; message: string } } => ({
+const refuse = (code: string, message: string): { ok: false; error: ApiError } => ({
   ok: false,
   error: { code, message },
+});
+
+/** The server's block refusal, detail and all, so a screen built on the mock branches the same way (C3). */
+const refuseBlocked = (): { ok: false; error: ApiError } => ({
+  ok: false,
+  error: { code: 'FORBIDDEN', message: 'blocked', status: 403, detail: { reason: BLOCKED_REASON } },
 });
 
 /**
@@ -117,7 +124,7 @@ export function createMockPeopleService(currentUserId = 'mock-user-1'): PeopleSe
     sendFriendRequest: async (userId) => {
       if (userId === currentUserId) return refuse('INVALID', 'cannot befriend yourself');
       // The same answer either way round, so nobody learns they were blocked.
-      if (blocks.has(userId)) return refuse('FORBIDDEN', 'blocked');
+      if (blocks.has(userId)) return refuseBlocked();
       const pending = pendingBetween(userId);
       if (pending?.fromUserId === currentUserId) return { ok: true, value: pending };
       if (pending) return answer(pending.id, 'recipient', 'accepted');

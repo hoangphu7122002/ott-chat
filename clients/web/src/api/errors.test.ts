@@ -24,4 +24,33 @@ describe('toApiError', () => {
     const once = toApiError(axiosLike(403, { error: { code: 'FORBIDDEN', message: 'banned term' } }));
     expect(toApiError(once)).toEqual(once);
   });
+
+  it('carries the envelope detail, so a block is told apart from any other 403 (C3)', () => {
+    const error = toApiError(
+      axiosLike(403, { error: { code: 'FORBIDDEN', message: 'refused', detail: { reason: 'BLOCKED' } } }),
+    );
+    expect(error).toEqual({
+      code: 'FORBIDDEN',
+      message: 'refused',
+      status: 403,
+      detail: { reason: 'BLOCKED' },
+    });
+  });
+
+  it('leaves detail absent when the server sent none, or sent something that is not an object', () => {
+    expect('detail' in toApiError(axiosLike(403, { error: { code: 'FORBIDDEN', message: 'x' } }))).toBe(
+      false,
+    );
+    for (const detail of ['BLOCKED', 42, null, ['BLOCKED']]) {
+      const error = toApiError(axiosLike(403, { error: { code: 'FORBIDDEN', message: 'x', detail } }));
+      expect('detail' in error).toBe(false);
+    }
+  });
+
+  it('drops a reason that is not a string', () => {
+    const error = toApiError(
+      axiosLike(403, { error: { code: 'FORBIDDEN', message: 'x', detail: { reason: 7, n: 1 } } }),
+    );
+    expect(error.detail).toEqual({ n: 1 });
+  });
 });

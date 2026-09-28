@@ -9,6 +9,10 @@ import { ProfilePage } from '@web/modules/profile/pages/ProfilePage';
 import { useProfileQuery } from '@web/modules/profile';
 import { ContactsPage } from '@web/modules/contacts/pages/ContactsPage';
 import { StatisticsPage } from '@web/modules/analytics/pages/StatisticsPage';
+import { PersonProfilePage } from '@web/modules/people/pages/PersonProfilePage';
+import { FriendRequestsPage } from '@web/modules/people/pages/FriendRequestsPage';
+import { useFriendRequestsQuery } from '@web/modules/people/hooks/usePeople';
+import { incomingBadge } from '@web/modules/people/model/people';
 
 /**
  * `/c/:conversationId` is the first URL this app has that names something
@@ -51,6 +55,8 @@ function RootLayout() {
   const profile = useProfileQuery();
   // D-119: one delta sync for the whole signed-in app, whichever screen is open.
   useSync();
+  // Release #11 C3: the incoming friend-request count, badged on Contacts.
+  const incomingRequests = useFriendRequestsQuery('incoming');
   if (auth.status !== 'signedIn') return null;
 
   const displayName = profile.data?.displayName || auth.user.displayName;
@@ -60,6 +66,7 @@ function RootLayout() {
       user={{ ...auth.user, displayName }}
       onSignOut={() => void auth.signOut()}
       listPane={<ConversationListPage />}
+      contactsBadge={incomingBadge(incomingRequests.data?.length ?? 0)}
     >
       <Outlet />
     </ShellLayout>
@@ -118,12 +125,27 @@ const statisticsRoute = createRoute({
   component: StatisticsPage,
 });
 
+// Release #11 C3 (D-120): another person's profile, and the friend-request inbox.
+const personRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/u/$userId',
+  component: PersonProfilePage,
+});
+
+const friendRequestsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/friend-requests',
+  component: FriendRequestsPage,
+});
+
 const routeTree = rootRoute.addChildren([
   homeRoute,
   conversationRoute.addChildren([conversationInfoRoute]),
   profileRoute,
   contactsRoute,
   statisticsRoute,
+  personRoute,
+  friendRequestsRoute,
 ]);
 
 export const chatRouter = createRouter({ routeTree });

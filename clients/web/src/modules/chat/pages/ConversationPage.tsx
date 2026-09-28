@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { Link, Outlet, getRouteApi } from '@tanstack/react-router';
 import { Composer } from '@web/modules/chat/components/Composer';
 import { TypingIndicator } from '@web/modules/chat/components/TypingIndicator';
@@ -100,6 +100,34 @@ function announcementFor(message: ChatMessage, senderName: string | undefined, t
   if (message.status === 'sent' && message.retractedAt !== undefined) return t('announce.retracted', { who });
   if (message.body !== '') return t('announce.body', { who, body: message.body });
   return t('announce.attachment', { who });
+}
+
+/**
+ * Release #11 C3: a direct thread's avatar and name open the peer's profile
+ * (`/u/:id`). A group, or a direct conversation with nobody in it yet, has no
+ * one person to open, so it renders its children as before.
+ */
+function PeerProfileLink({
+  peerUserId,
+  name,
+  children,
+}: {
+  readonly peerUserId: string | null;
+  readonly name: string;
+  readonly children: ReactNode;
+}) {
+  const { t } = useI18n();
+  if (peerUserId === null) return <>{children}</>;
+  return (
+    <Link
+      to="/u/$userId"
+      params={{ userId: peerUserId }}
+      aria-label={t('people.viewProfile', { name })}
+      className="-my-1 flex min-w-0 flex-1 items-center gap-3 rounded-field py-1 hover:bg-surface-hover"
+    >
+      {children}
+    </Link>
+  );
 }
 
 export function ConversationPage() {
@@ -483,7 +511,7 @@ export function ConversationPage() {
             </div>
           </>
         ) : (
-          <>
+          <PeerProfileLink peerUserId={isGroup ? null : (conversation?.peerUserId ?? null)} name={title}>
             <span
               aria-hidden="true"
               className={`relative flex h-10 w-10 shrink-0 select-none items-center justify-center overflow-hidden text-sm font-semibold text-accent-contrast ${AVATAR_SHAPE_CLASS[avatar.shape]}`}
@@ -528,7 +556,7 @@ export function ConversationPage() {
                 <p className="ellipsis text-xs text-text-secondary">{tp('thread.members', members.length)}</p>
               )}
             </div>
-          </>
+          </PeerProfileLink>
         )}
 
         {/* C1: the conversation info drawer is a route, so this is a link. */}

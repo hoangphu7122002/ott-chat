@@ -19,10 +19,32 @@ export interface ApiError {
    * comparison starts silently answering "the server said this".
    */
   readonly clientText?: 'network' | 'unknown';
+  /**
+   * The envelope's machine-readable `detail`, when the server sent an object
+   * (release #11, C3). A 403 alone cannot tell a block from any other refusal;
+   * `detail.reason` (`BLOCKED_REASON`) can. Absent when the server sent none.
+   */
+  readonly detail?: ApiErrorDetail;
+}
+
+/** Only `reason` is named: it is the one field a screen branches on today. */
+export interface ApiErrorDetail {
+  readonly reason?: string;
+  readonly [key: string]: unknown;
 }
 
 interface ErrorEnvelope {
-  readonly error?: { readonly code?: unknown; readonly message?: unknown };
+  readonly error?: { readonly code?: unknown; readonly message?: unknown; readonly detail?: unknown };
+}
+
+function asDetail(value: unknown): ApiErrorDetail | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
+  const record = value as Record<string, unknown>;
+  // A non-string `reason` is not a reason: dropped rather than trusted.
+  if (record['reason'] !== undefined && typeof record['reason'] !== 'string') {
+    return Object.fromEntries(Object.entries(record).filter(([key]) => key !== 'reason'));
+  }
+  return record as ApiErrorDetail;
 }
 
 const asString = (value: unknown, fallback: string): string =>
@@ -52,10 +74,12 @@ export function toApiError(cause: unknown): ApiError {
 
   const envelope = response.data?.error;
   const hasServerMessage = typeof envelope?.message === 'string' && envelope.message.length > 0;
+  const detail = asDetail(envelope?.detail);
   const base = {
     code: asString(envelope?.code, ErrorCode.Internal),
     message: asString(envelope?.message, 'Something went wrong.'),
     ...(hasServerMessage ? {} : { clientText: 'unknown' as const }),
+    ...(detail === undefined ? {} : { detail }),
   };
 
   // `exactOptionalPropertyTypes` is on: an optional property is absent or a

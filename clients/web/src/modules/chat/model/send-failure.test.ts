@@ -16,6 +16,16 @@ describe('describeSendFailure', () => {
     });
   });
 
+  it('a block refusal says the neutral sentence, not the server message, and is not retryable (D-120)', () => {
+    const failure = describeSendFailure({
+      code: 'FORBIDDEN',
+      message: 'blocked',
+      status: 403,
+      detail: { reason: 'BLOCKED' },
+    });
+    expect(failure).toEqual({ reason: { key: 'people.blockedNotice' }, retryable: false });
+  });
+
   it('an invalid request is not retryable either', () => {
     expect(describeSendFailure({ code: 'INVALID', message: 'body is empty', status: 400 }).retryable).toBe(
       false,
