@@ -3,6 +3,7 @@ import { unwrapApiResult } from '@web/api';
 import { profileService } from '@web/modules/profile/services';
 import { applyProfileUpdate } from '@web/modules/profile/services/profileService';
 import type { ProfileDto, UpdateProfileRequest } from '@web/modules/profile/types';
+import type { AvatarTarget } from '@web/shared/upload';
 
 /** Server state the app goes and asks for (ADR-007 §5) — one key, this screen's whole cache. */
 export const profileQueryKey = ['profile', 'me'] as const;
@@ -25,4 +26,22 @@ export function useUpdateProfileMutation() {
       );
     },
   });
+}
+
+/** The two calls `AvatarPicker` drives for your own avatar (D-122). Stateless, so one object serves every render. */
+const profileAvatarTarget: AvatarTarget = {
+  requestUploadUrl: (request) => profileService.getAvatarUploadUrl(request),
+  setAvatar: (avatarKey) => profileService.setAvatar(avatarKey),
+};
+
+/**
+ * Your own avatar, uploaded. The server turns the key into the public URL, so
+ * the cache cannot be patched locally the way a rename is — it is refetched.
+ */
+export function useProfileAvatarUpload() {
+  const queryClient = useQueryClient();
+  return {
+    target: profileAvatarTarget,
+    refresh: () => void queryClient.invalidateQueries({ queryKey: profileQueryKey }),
+  };
 }

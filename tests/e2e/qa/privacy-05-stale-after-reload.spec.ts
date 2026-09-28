@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { apiFor, messageIn } from '@e2e/support/fixtures';
 import { screenText } from '@e2e/qa/ui-support';
 import { register, signInUi } from '@e2e/qa/privacy-support';
+import { uploadAvatar } from '@e2e/qa/avatar-support';
 
 /** Item 6 regression probes: does the cached first paint get corrected by the network after a reload? */
 
@@ -43,31 +44,32 @@ test('P8 unread badge read elsewhere: corrected after reload within 10s', async 
   expect(cleared, 'stale unread badge from cache never corrected').toBeGreaterThan(0);
 });
 
-test('P9 avatar saved, reload: form shows the saved value within 10s', async ({ browser, request }) => {
+test('P9 avatar saved, reload: the page shows the saved avatar within 10s', async ({ browser, request }) => {
   const u = await register(request, 'av');
   const page = await (await browser.newContext()).newPage();
   await page.goto('/');
   await signInUi(page, u.email);
   await page.goto('/profile');
-  const url = `https://example.com/p-${Date.now()}.png`;
-  await page.getByLabel('Avatar URL').fill(url);
-  await page.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByRole('button', { name: 'Save' })).toBeEnabled();
+  // Uploaded, not pasted (release #11 C2, D-122): the "Avatar URL" box is gone.
+  await uploadAvatar(page);
   // reload right away, like a user would (sweep-01:126)
   const me = (await apiFor(request, u.token).get('/me')) as { avatarUrl: string | null };
   console.log('server avatarUrl', me.avatarUrl);
+  expect(me.avatarUrl).not.toBeNull();
+  const avatarImg = page.getByLabel('Your avatar').locator('img');
   await page.reload();
   await page.waitForTimeout(3000);
   console.log(
-    'form after reload:',
-    await page.getByLabel('Avatar URL').inputValue(),
-    'img',
-    await page.getByAltText('Your avatar').count(),
+    'img after reload:',
+    await avatarImg.evaluateAll((els) => els.map((el) => el.getAttribute('src'))),
   );
   await page.reload();
   await page.waitForTimeout(3000);
-  console.log('form after 2nd reload:', await page.getByLabel('Avatar URL').inputValue());
-  await expect(page.getByLabel('Avatar URL')).toHaveValue(url, { timeout: 10000 });
+  console.log(
+    'img after 2nd reload:',
+    await avatarImg.evaluateAll((els) => els.map((el) => el.getAttribute('src'))),
+  );
+  await expect(avatarImg).toHaveAttribute('src', me.avatarUrl ?? '', { timeout: 10000 });
 });
 
 test('P10 contact added, reload: contact list shows it within 10s', async ({ browser, request }) => {

@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { conversationList, messageIn } from '@e2e/support/fixtures';
 import { screenText } from './ui-support';
+import { uploadAvatar } from './avatar-support';
 import {
   register,
   signInAs,
@@ -137,60 +138,51 @@ test('FR-1.3 edit display name: saved, survives reload, header shows it', async 
 });
 
 /**
- * ### Known flaky under load, and **not** a flake — Q-11 (T30)
+ * ### Uploaded, not pasted — release #11 C2 (D-122)
  *
- * Under `--workers=5 --repeat-each=5` this fails at
- * `expect(page.getByLabel('Avatar URL')).toHaveValue(url)` after the reload,
- * with the field empty. Re-running it green proves nothing; the mechanism is
- * deterministic once the machine is loaded enough to miss one deadline:
+ * This used to type a URL into an "Avatar URL" box. That box is gone: a
+ * pasted third-party URL made every viewer's browser fetch it, leaking their
+ * IP to whoever ran the host. The avatar is now a file, cropped and resized
+ * in the browser and uploaded to this app's own `/avatars/*`. The meaning of
+ * the three checks is kept: a new avatar shows after the save and after a
+ * reload, a bad input is refused and changes nothing, and clearing works.
  *
- * `ClientStorageProvider` renders its children with a `null` storage once
- * `OPEN_STORAGE_DEADLINE_MS` (1000ms) has passed, and provides the real storage
- * when the open finishes (`ClientStorageProvider.tsx:31-33`). `App.tsx:76-84`
- * keys `PersistQueryClientProvider` on `storageKey(storage)`, which is `0` for
- * `null` and a fresh number for the storage — so that late `null` → storage
- * transition changes the `key`, React unmounts and remounts everything below
- * it, and `ProfilePage`'s `useState` (the form's own draft) is thrown away
- * mid-edit. `App.tsx:62-63` is the session-end hook on the same storage.
- *
- * Under two workers the open finishes inside the deadline and the transition
- * never happens, which is why this file is green at `make test-e2e-qa`'s
- * default and red under repeat-each. **Owner: the session that owns main, as
- * Q-11.** The fix is in `clients/web`, which this board may not touch, so the
- * assertion stays exactly as it is.
+ * (Q-11, the remount that threw the form's draft away under load, was fixed
+ * in `App.tsx`; the upload is saved on "Use photo", not held in a draft.)
  */
 test('FR-1.3 avatar can be changed', async ({ browser, request }) => {
   const errors: string[] = [];
   const u = await register(request, 'avatar');
   const page = await signInAs(browser, u.email, errors);
   await page.goto('/profile');
-  const url = `https://example.com/a-${runId()}.png`;
-  await page.getByLabel('Avatar URL').fill(url);
-  await page.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByRole('button', { name: 'Save' })).toBeEnabled();
-  await page.reload();
-  await expect(page.getByLabel('Avatar URL')).toHaveValue(url);
+  await uploadAvatar(page);
+  const me = (await apiFor(request, u.token).get('/me')) as { id: string; avatarUrl: string | null };
+  expect(me.avatarUrl).toContain(`/avatars/users/${me.id}/`);
+  const url = me.avatarUrl ?? '';
   // The picture is a decorative `<img alt="">` inside a `<span
   // aria-label="Your avatar">` that also draws the initials fallback beneath
-  // it, so a typo shows initials rather than a broken-image icon. The name is
-  // on the wrapper now, not on the image (T24).
+  // it, so a URL that fails shows initials rather than a broken-image icon.
+  // The name is on the wrapper, not on the image (T24).
   await expect(page.getByLabel('Your avatar').locator('img')).toHaveAttribute('src', url);
-  const me = (await apiFor(request, u.token).get('/me')) as { avatarUrl: string | null };
-  expect(me.avatarUrl).toBe(url);
-  // bad value rejected, clearing works
-  await page.getByLabel('Avatar URL').fill('javascript:alert(1)');
-  await page.getByRole('button', { name: 'Save' }).click();
-  await page.waitForTimeout(1000);
+  await page.reload();
+  await expect(page.getByLabel('Your avatar').locator('img')).toHaveAttribute('src', url);
+  // bad input refused (a file that is not an image), clearing works
+  await page.getByLabel('Choose a photo').setInputFiles({
+    name: 'x.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('javascript:alert(1)'),
+  });
+  await expect(page.getByRole('alert')).toContainText('Choose a JPEG, PNG, WebP or GIF image.');
   const afterBad = ((await apiFor(request, u.token).get('/me')) as { avatarUrl: string | null }).avatarUrl;
   await page.reload();
-  await page.getByLabel('Avatar URL').fill('');
-  await page.getByRole('button', { name: 'Save' }).click();
-  await page.waitForTimeout(1000);
+  await page.getByRole('button', { name: 'Remove photo' }).click();
+  await expect(page.getByRole('button', { name: 'Remove photo' })).toBeHidden();
   const afterClear = ((await apiFor(request, u.token).get('/me')) as { avatarUrl: string | null }).avatarUrl;
-  console.log('after javascript: ->', afterBad, '; after clear ->', afterClear);
+  console.log('after non-image ->', afterBad, '; after clear ->', afterClear);
   console.log('console errors:', [...new Set(errors)]);
   expect(afterBad).toBe(url);
   expect(afterClear).toBeNull();
+  await expect(page.getByLabel('Your avatar').locator('img')).toHaveCount(0);
 });
 
 test('FR-1.3 the new name appears in the conversation the peer is looking at', async ({

@@ -1,6 +1,11 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { useProfileQuery, useUpdateProfileMutation } from '@web/modules/profile/hooks/useProfile';
+import {
+  useProfileAvatarUpload,
+  useProfileQuery,
+  useUpdateProfileMutation,
+} from '@web/modules/profile/hooks/useProfile';
+import { AvatarPicker } from '@web/shared/upload';
 import type { Avatar } from '@web/shared/model/avatar';
 import { AVATAR_SHAPE_CLASS, PERSON_GLYPH_PATH, personAvatar } from '@web/shared/model/avatar';
 import { LocaleSwitch, useI18n } from '@web/shared/i18n';
@@ -26,10 +31,14 @@ import { LocaleSwitch, useI18n } from '@web/shared/i18n';
  * like every other person in the app.
  *
  * `ProfileDto.avatarUrl` is a real picture you uploaded and wins over the
- * generated fallback — but the fallback is still drawn underneath, so a URL you
- * typed wrong shows your initials rather than a broken-image icon. That is the
- * one case this screen can actually produce: the field takes any URL and saves
- * it unverified.
+ * generated fallback — but the fallback is still drawn underneath, so a URL
+ * that fails to load shows your initials rather than a broken-image icon.
+ *
+ * Release #11 (C2, D-122): the picture is uploaded, never pasted. The old
+ * "Avatar URL" box saved any URL unverified, and a third-party URL there would
+ * have made every viewer's browser fetch it — handing that host the IP of
+ * everyone who ever looked at you. The box is gone; `AvatarPicker` uploads to
+ * this app's own `/avatars/*`, and "Remove photo" is `avatarUrl: null`.
  */
 function ProfileAvatar({
   avatar,
@@ -74,8 +83,10 @@ export function ProfilePage() {
   const { t } = useI18n();
   const profile = useProfileQuery();
   const updateProfile = useUpdateProfileMutation();
+  // Its own mutation, so a failed removal and a failed name save never share one error line.
+  const removePhoto = useUpdateProfileMutation();
+  const avatarUpload = useProfileAvatarUpload();
   const [displayName, setDisplayName] = useState<string | null>(null);
-  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
 
   if (profile.isPending) return <p className="text-sm text-text-secondary">{t('profile.loading')}</p>;
 
@@ -88,7 +99,6 @@ export function ProfilePage() {
   }
 
   const value = displayName ?? profile.data.displayName;
-  const avatarValue = avatarUrl ?? profile.data.avatarUrl ?? '';
   // Seeded on your id, exactly like every other person in the app — not on
   // anything about this screen.
   const me = personAvatar({
@@ -99,9 +109,9 @@ export function ProfilePage() {
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    // FR-1.3: the avatar is saved with the name. An empty field clears it.
-    const trimmedAvatar = avatarValue.trim();
-    updateProfile.mutate({ displayName: value, avatarUrl: trimmedAvatar.length > 0 ? trimmedAvatar : null });
+    // The name only. The photo saves on its own (below), the moment it is
+    // uploaded, so Save never re-sends an avatar and cannot overwrite one.
+    updateProfile.mutate({ displayName: value });
   };
 
   return (
@@ -125,6 +135,40 @@ export function ProfilePage() {
         <div className="min-w-0">
           <p className="ellipsis text-base font-semibold text-text-primary">{profile.data.displayName}</p>
           <p className="ellipsis text-sm text-text-secondary">{profile.data.email}</p>
+        </div>
+      </div>
+
+      {/* FR-1.3, D-122 — your photo. Uploaded, cropped and resized in the
+          browser, and saved the moment you choose "Use photo": it is not a
+          field of the form below, so Save neither needs it nor touches it. */}
+      <div className="flex min-w-0 flex-wrap items-start gap-4 rounded-panel border border-hairline bg-panel-bg p-4">
+        <ProfileAvatar
+          avatar={me}
+          className="h-avatar-lg w-avatar-lg border border-hairline"
+          label={t('profile.avatarLabel')}
+        />
+        <div className="min-w-0 flex-1 space-y-3">
+          <AvatarPicker
+            target={avatarUpload.target}
+            shape="circle"
+            onSaved={avatarUpload.refresh}
+            disabled={removePhoto.isPending}
+          />
+          {profile.data.avatarUrl !== null && (
+            <button
+              type="button"
+              disabled={removePhoto.isPending}
+              onClick={() => removePhoto.mutate({ avatarUrl: null })}
+              className="tap-target inline-flex items-center justify-center rounded-field px-4 text-sm font-medium text-danger transition-colors hover:bg-surface-hover disabled:opacity-50"
+            >
+              {removePhoto.isPending ? t('avatar.removing') : t('avatar.remove')}
+            </button>
+          )}
+          {removePhoto.isError && (
+            <p role="alert" className="text-sm text-danger">
+              {t('avatar.removeFailed', { reason: removePhoto.error.message })}
+            </p>
+          )}
         </div>
       </div>
 
@@ -153,32 +197,6 @@ export function ProfilePage() {
             className={fieldClass}
           />
         </label>
-
-        {/* FR-1.3 (main, `94395f9`) — the avatar, drawn with the same tokens as
-            everything else on this screen rather than the `slate-*` it arrived
-            in. It sits beside the field so what the URL *is for* is obvious,
-            but it shows the **saved** `profile.data.avatarUrl`, not what is in
-            the field: typing a URL changes nothing here until Save. Making it
-            live is a behaviour change, which the UI-redesign brief forbids —
-            the comment used to claim it already was (T17 noticed, T25 fixed
-            the comment rather than the behaviour). */}
-        <div className="flex items-end gap-3">
-          <ProfileAvatar
-            avatar={me}
-            className="h-avatar-lg w-avatar-lg border border-hairline"
-            label={t('profile.avatarLabel')}
-          />
-          <label className="block min-w-0 flex-1 text-sm font-medium text-text-secondary">
-            {t('profile.avatarUrl')}
-            <input
-              type="url"
-              placeholder={t('profile.avatarPlaceholder')}
-              value={avatarValue}
-              onChange={(event) => setAvatarUrl(event.target.value)}
-              className={fieldClass}
-            />
-          </label>
-        </div>
 
         {updateProfile.isError && (
           <p role="alert" className="text-sm text-danger">
