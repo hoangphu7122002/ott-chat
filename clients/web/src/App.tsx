@@ -40,13 +40,19 @@ function Routes() {
  * remount it: the `key` does that, and the old user's subscription ends with it.
  *
  * Also where a session ends (T5): the one place that holds both this user's
- * storage and the query client. `useAuth` waits for the reset before it
+ * storage and the query client. The database is also deleted by name, so it
+ * goes even when `storage` is still `null` (opening, or past T2's deadline). `useAuth` waits for the reset before it
  * renders the next state, so the next user never sees this one's data.
  */
 function QueryProvider({ children }: { children: ReactNode }) {
   const storage = useClientStorage();
   const persistOptions = useMemo(() => createQueryPersistOptions(storage), [storage]);
-  useOnSessionEnd(useCallback(() => resetClientState(storage, queryClient), [storage]));
+  useOnSessionEnd(
+    useCallback(
+      (previousUserId: string) => resetClientState({ storage, queryClient, previousUserId }),
+      [storage],
+    ),
+  );
   return (
     <PersistQueryClientProvider
       key={storageKey(storage)}
