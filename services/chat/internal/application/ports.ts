@@ -432,6 +432,7 @@ export interface MediaUrlSigner {
     callerId: string,
     contentType: string,
     maxBytes: number,
+    filename?: string,
   ): Promise<Result<{ url: string; fields: Record<string, string>; key: string }, AppError>>;
 
   viewUrl(key: string): Promise<Result<string, AppError>>;

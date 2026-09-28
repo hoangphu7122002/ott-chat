@@ -140,6 +140,16 @@ export const mediaKeyPrefix = (userId: string): string => `uploads/${userId}/`;
 export interface MediaUploadUrlRequest {
   readonly contentType: string;
   readonly sizeBytes: number;
+  /**
+   * The name the file will be sent under, so a **document** downloads under
+   * it (FR-5.4, QA-7) instead of the S3 key: the server has no other chance
+   * to learn this before the object exists, so it is carried here and set as
+   * `Content-Disposition` object metadata at upload time — CloudFront+S3
+   * never add that header on their own. Optional because an image or video
+   * has no use for it (both render inline); when present for one of those
+   * kinds anyway, the server simply ignores it.
+   */
+  readonly filename?: string;
 }
 
 /**

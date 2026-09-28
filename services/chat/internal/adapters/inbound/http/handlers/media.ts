@@ -38,10 +38,17 @@ import type { ChatDeps } from '@chat/adapters/inbound/http/types.js';
 const mediaUnavailable = (): HttpResponse =>
   errorResponse(appError(ErrorCode.NotFound, 'media is not available in this environment'));
 
-/** Shape only — content type and size, and nothing else the browser could not have supplied honestly before a signed answer exists. */
+/**
+ * Shape only — content type, size, and (QA-7, FR-5.4) the filename a
+ * document should later download under. `filename` is capped here too:
+ * `content-disposition.ts` already caps what it builds from, but refusing an
+ * absurd length before it ever reaches the signer is cheaper than letting
+ * the adapter silently truncate it.
+ */
 const uploadUrlBodySchema = z.object({
   contentType: z.string().min(1),
   sizeBytes: z.number().int().positive(),
+  filename: z.string().min(1).max(255).optional(),
 });
 
 /**
@@ -124,6 +131,7 @@ export async function postMediaUploadUrl(deps: ChatDeps, request: HttpRequest): 
     member.value.callerId,
     parsed.data.contentType,
     limit.maxSizeBytes,
+    parsed.data.filename,
   );
   if (!result.ok) return errorResponse(result.error);
 

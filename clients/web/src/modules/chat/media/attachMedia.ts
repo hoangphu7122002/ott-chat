@@ -138,6 +138,7 @@ async function uploadOne(
   const first = await chatService.getMediaUploadUrl(conversationId, {
     contentType: descriptor.type,
     sizeBytes: descriptor.size,
+    filename,
   });
   if (!first.ok) return { ok: false, error: { step: 'upload-url', error: first.error } };
 
@@ -145,12 +146,13 @@ async function uploadOne(
   if (attempt.ok) return { ok: true, key: first.value.key };
   if (!attempt.error.expired) return { ok: false, error: { step: 'upload', error: attempt.error } };
 
-  // Expired mid-upload: ask once more, with the same content type and size,
-  // and try exactly once more. A second expiry is treated as a real failure
-  // rather than retried forever.
+  // Expired mid-upload: ask once more, with the same content type, size and
+  // filename, and try exactly once more. A second expiry is treated as a
+  // real failure rather than retried forever.
   const second = await chatService.getMediaUploadUrl(conversationId, {
     contentType: descriptor.type,
     sizeBytes: descriptor.size,
+    filename,
   });
   if (!second.ok) return { ok: false, error: { step: 'upload-url', error: second.error } };
 
