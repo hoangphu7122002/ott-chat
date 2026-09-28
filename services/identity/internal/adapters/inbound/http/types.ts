@@ -1,6 +1,7 @@
 import type { Clock } from '@ott/kernel';
 import type { HttpHandler, VerifyAccessToken } from '@ott/platform/http';
 import type {
+  AvatarStorage,
   BlockRepository,
   FriendRequestRepository,
   ProfileRepository,
@@ -17,6 +18,12 @@ export interface IdentityDeps {
   /** D-120: friend requests and the friendships they become. */
   readonly requests: FriendRequestRepository;
   readonly blocks: BlockRepository;
+  /**
+   * D-122, profile avatars. Absent where no bucket is configured (`make dev`
+   * without LocalStack, an environment before release #11's Terraform): the
+   * avatar routes answer 404 and everything else works as before.
+   */
+  readonly avatars?: AvatarStorage;
   readonly clock: Clock;
   readonly verifyAccessToken: VerifyAccessToken;
 }

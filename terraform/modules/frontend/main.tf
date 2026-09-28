@@ -80,6 +80,29 @@ resource "aws_cloudfront_function" "spa_routes" {
   JS
 }
 
+# Release #11, D-122. The /avatars/* behaviour is unsigned, and the bucket
+# policy lets this distribution read `uploads/*` too (for the signed /uploads/*
+# behaviour). So a path that only *starts* with /avatars/ but climbs out of it
+# (`/avatars/../uploads/<key>`, raw or percent-encoded) must never reach S3
+# through the unsigned behaviour. Only one shape is allowed through:
+# `/avatars/(users|conversations)/<id>/<file>`, with no dot segments.
+resource "aws_cloudfront_function" "avatar_paths" {
+  count   = var.media_origin == null ? 0 : 1
+  name    = "${var.name}-avatar-paths"
+  runtime = "cloudfront-js-2.0"
+  comment = "refuse avatar paths that are not avatars/<kind>/<id>/<file>"
+  publish = true
+  code    = <<-JS
+    function handler(event) {
+      var uri = event.request.uri;
+      if (/^\/avatars\/(users|conversations)\/[0-9a-fA-F-]{1,64}\/[0-9a-f-]{36}\.(webp|jpg|png)$/.test(uri)) {
+        return event.request;
+      }
+      return { statusCode: 404, statusDescription: 'Not Found' };
+    }
+  JS
+}
+
 resource "aws_cloudfront_distribution" "this" {
   enabled             = true
   is_ipv6_enabled     = true
@@ -208,6 +231,37 @@ resource "aws_cloudfront_distribution" "this" {
       compress               = false
 
       trusted_key_groups = [ordered_cache_behavior.value.key_group_id]
+    }
+  }
+
+  # behaviour 5 (release #11, D-122): /avatars/* -> the same media bucket,
+  # UNSIGNED. An avatar is shown to anyone who can see its owner (every list
+  # row, search, a profile), so a per-viewer signature would make each row
+  # uncacheable. Safe to leave unsigned because the key is a server-chosen
+  # uuid and a new avatar is a new key: objects are immutable, so the cache
+  # never needs invalidating.
+  #
+  # The path IS the key, as for /uploads/* above. The bucket policy
+  # (modules/media) lets this distribution read `avatars/*` only through
+  # this behaviour's pattern; `uploads/*` still needs a signature, because no
+  # request for `/uploads/...` can match `/avatars/*`.
+  dynamic "ordered_cache_behavior" {
+    for_each = var.media_origin == null ? [] : [var.media_origin]
+
+    content {
+      path_pattern           = "/avatars/*"
+      target_origin_id       = "s3-media"
+      viewer_protocol_policy = "https-only"
+      allowed_methods        = ["GET", "HEAD"]
+      cached_methods         = ["GET", "HEAD"]
+      cache_policy_id        = data.aws_cloudfront_cache_policy.caching_optimized.id
+      # WebP/JPEG/PNG are already compressed.
+      compress = false
+
+      function_association {
+        event_type   = "viewer-request"
+        function_arn = aws_cloudfront_function.avatar_paths[0].arn
+      }
     }
   }
 

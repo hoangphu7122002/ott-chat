@@ -60,11 +60,17 @@ export const createMembershipRepository = (db: Database): MembershipRepository =
   async listMembersWithNames(conversationId: string): Promise<Result<NamedMembership[], AppError>> {
     try {
       const rows = await db
-        .select({ member: members, displayName: profiles.displayName })
+        .select({ member: members, displayName: profiles.displayName, avatarUrl: profiles.avatarUrl })
         .from(members)
         .leftJoin(profiles, eq(profiles.id, members.userId))
         .where(eq(members.conversationId, conversationId));
-      return ok(rows.map((row) => ({ membership: toMembership(row.member), displayName: row.displayName })));
+      return ok(
+        rows.map((row) => ({
+          membership: toMembership(row.member),
+          displayName: row.displayName,
+          avatarUrl: row.avatarUrl ?? null,
+        })),
+      );
     } catch (error) {
       return err(toAppError('listMembersWithNames', error));
     }

@@ -95,6 +95,7 @@ export const toConversationDto = (input: Conversation | ConversationListEntry): 
     // there is no other person to name and no honest answer but nothing (T10).
     peerUserId: entry.directPeer?.userId ?? null,
     peerDisplayName: entry.directPeer?.displayName ?? null,
+    peerAvatarUrl: entry.directPeer?.avatarUrl ?? null,
   };
 };
 
@@ -106,12 +107,13 @@ export const toConversationDto = (input: Conversation | ConversationListEntry): 
  * name for is the client's decision, and a placeholder here would make
  * "unknown" indistinguishable from a real name.
  */
-export const toMemberDto = ({ membership, displayName }: NamedMembership): MemberDto => ({
+export const toMemberDto = ({ membership, displayName, avatarUrl }: NamedMembership): MemberDto => ({
   userId: membership.userId,
   role: membership.role.value,
   joinedAtSeq: membership.joinedAtSeq,
   lastReadSeq: membership.lastReadSeq,
   displayName,
+  avatarUrl,
 });
 
 /**

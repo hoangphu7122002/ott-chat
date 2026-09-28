@@ -3,6 +3,7 @@ import type { Block } from '@identity/domain/block.js';
 import { isLive, type FriendRequest } from '@identity/domain/friend-request.js';
 import type { Profile } from '@identity/domain/profile.js';
 import type {
+  AvatarStorage,
   BlockRepository,
   FriendRequestRepository,
   FriendRequestResponse,
@@ -189,5 +190,31 @@ export class FakeBlockRepository implements BlockRepository {
         .map(({ blockerId: by, blockedId, createdAt }) => ({ blockerId: by, blockedId, createdAt }))
         .reverse(),
     );
+  }
+}
+
+/** An in-memory `AvatarStorage`: `objects` is what S3 holds, `presigned` what was signed. */
+export class FakeAvatarStorage implements AvatarStorage {
+  readonly objects = new Map<string, { contentType: string; sizeBytes: number }>();
+  readonly presigned: { key: string; contentType: string; maxBytes: number; expiresSeconds: number }[] = [];
+  headCalls = 0;
+
+  async presignUpload(
+    key: string,
+    contentType: string,
+    maxBytes: number,
+    expiresSeconds: number,
+  ): Promise<Result<{ url: string; fields: Record<string, string> }, AppError>> {
+    this.presigned.push({ key, contentType, maxBytes, expiresSeconds });
+    return ok({ url: 'https://s3.test/ott-media', fields: { key, 'Content-Type': contentType } });
+  }
+
+  async head(key: string): Promise<Result<{ contentType: string; sizeBytes: number } | null, AppError>> {
+    this.headCalls += 1;
+    return ok(this.objects.get(key) ?? null);
+  }
+
+  publicUrl(key: string): string {
+    return `https://cdn.test/${key}`;
   }
 }

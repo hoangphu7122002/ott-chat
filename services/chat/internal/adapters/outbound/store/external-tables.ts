@@ -51,6 +51,8 @@ const identity = pgSchema('identity');
 export const profiles = identity.table('profiles', {
   id: uuid().notNull(),
   displayName: text('display_name').notNull(),
+  /** D-122 — the public URL of their picture, or null. */
+  avatarUrl: text('avatar_url'),
 });
 
 /**

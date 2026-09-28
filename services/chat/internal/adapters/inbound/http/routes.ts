@@ -1,4 +1,5 @@
 import { getConversationMedia, getMessageSearch } from './handlers/browse.js';
+import { postConversationAvatarUploadUrl } from './handlers/avatar.js';
 import { getMediaViewUrl, postMediaUploadUrl } from './handlers/media.js';
 import { getPresence } from './handlers/presence.js';
 import { deleteReaction, putReaction } from './handlers/reactions.js';
@@ -70,6 +71,9 @@ const routes: readonly Route<ChatDeps>[] = requireUuidParams([
   // fewer than `media/view-url`; `assertRoutesAreUnambiguous` checks both.
   { method: 'get', path: '/conversations/:id/media', handler: getConversationMedia },
   { method: 'get', path: '/conversations/:id/messages/search', handler: getMessageSearch },
+
+  // release #11, B4 — group avatar upload (FR-2.6, D-122). Owner only.
+  { method: 'post', path: '/conversations/:id/avatar/upload-url', handler: postConversationAvatarUploadUrl },
 ]);
 
 // Checked once, at load: `/conversations/:id/members/:userId` and

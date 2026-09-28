@@ -12,6 +12,7 @@ import {
   postFriendRequest,
   putBlock,
 } from './handlers/people.js';
+import { postMeAvatarUploadUrl } from './handlers/avatar.js';
 import type { IdentityDeps } from './types.js';
 
 const routes: readonly Route<IdentityDeps>[] = requireUuidParams([
@@ -33,6 +34,9 @@ const routes: readonly Route<IdentityDeps>[] = requireUuidParams([
   { method: 'get', path: '/blocks', handler: getBlocks },
   { method: 'put', path: '/blocks/:userId', handler: putBlock },
   { method: 'delete', path: '/blocks/:userId', handler: deleteBlock },
+
+  // D-122 — profile avatar upload (FR-1.3). Under /me, so API Gateway needs `/me/{proxy+}`.
+  { method: 'post', path: '/me/avatar/upload-url', handler: postMeAvatarUploadUrl },
 ]);
 
 // Checked once, at load: a table that cannot behave predictably fails the

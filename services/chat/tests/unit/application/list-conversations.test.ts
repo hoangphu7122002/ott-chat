@@ -75,14 +75,14 @@ describe('listConversations', () => {
     const conversations = new FakeConversationRepository([direct('d'), group('g')]);
     conversations.seedMember('d', 'user-1');
     conversations.seedMember('g', 'user-1');
-    conversations.seedDirectPeer('d', { userId: 'user-2', displayName: 'Bình' });
+    conversations.seedDirectPeer('d', { userId: 'user-2', displayName: 'Bình', avatarUrl: null });
 
     const result = await listConversations({ conversations }, { userId: 'user-1' });
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     const byId = new Map(result.value.map((entry) => [entry.conversation.id, entry.directPeer]));
-    expect(byId.get('d')).toEqual({ userId: 'user-2', displayName: 'Bình' });
+    expect(byId.get('d')).toEqual({ userId: 'user-2', displayName: 'Bình', avatarUrl: null });
     expect(byId.get('g')).toBeNull();
   });
 

@@ -31,6 +31,14 @@ export interface MemberDto {
    * client must treat `null` as "genuinely unknown", not as "deleted".
    */
   readonly displayName: string | null;
+
+  /**
+   * Their profile picture (FR-1.3, D-122), read in the same statement as
+   * `displayName`. `null` when they have none. Carried in `formerMembers`
+   * too, so a departed member's messages keep their face. Optional on the
+   * wire so a response from before release #11 still parses.
+   */
+  readonly avatarUrl?: string | null;
 }
 
 /** `GET /api/v1/conversations/:id/members` — members only. */

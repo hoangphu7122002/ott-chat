@@ -21,6 +21,7 @@ import {
   type HttpResponse,
   type VerifiedCaller,
 } from '@ott/platform/http';
+import { groupAvatarUrlFromBody } from './handlers/avatar.js';
 import type { ChatDeps } from './types.js';
 import { parseConversationsQuery } from './translate/conversations-query.js';
 import { toConversationDto, toMemberPageDto, toMessageDto, toMessagePageDto } from './translate/dto.js';
@@ -90,7 +91,7 @@ export async function postConversations(deps: ChatDeps, request: HttpRequest): P
             conversation,
             lastMessage: null,
             unreadCount: 0,
-            directPeer: { userId: peerUserId, displayName: null },
+            directPeer: { userId: peerUserId, displayName: null, avatarUrl: null },
           }),
           201,
         ),
@@ -204,8 +205,13 @@ export async function patchConversation(deps: ChatDeps, request: HttpRequest): P
 
     const parsed = parseUpdateGroupBody(request.body);
     if (!parsed.ok) return errorResponse(parsed.error);
-    const { name, avatarUrl } = parsed.value;
+    const { name } = parsed.value;
     const target = { conversationId: conversationId.value, callerId: caller.userId };
+    // D-122: an uploaded key is checked (owner, prefix, HeadObject) and turned
+    // into its public URL before anything is written.
+    const resolved = await groupAvatarUrlFromBody(deps, target, parsed.value);
+    if (!resolved.ok) return errorResponse(resolved.error);
+    const avatarUrl = resolved.value;
 
     if (name !== undefined) {
       const renamed = await renameGroup({ conversations: deps.conversations }, { ...target, name });

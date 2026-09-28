@@ -117,3 +117,57 @@ locals {
     MEDIA_CF_PRIVATE_KEY_B64 = base64encode(data.aws_ssm_parameter.media_signing_private_key.value)
   }
 }
+
+# --- release #11, B4: avatars (D-122) ----------------------------------------
+#
+# Same bucket, a second prefix. Each function may presign and HeadObject under
+# its own half of `avatars/` only: identity for profiles, chat for groups. No
+# new bucket and no new distribution; the unsigned `/avatars/*` behaviour is in
+# modules/frontend, and the bucket policy statement for it in modules/media.
+#
+# s3:PutObject is what S3 checks a presigned POST against (the signer's
+# permissions); s3:GetObject is what authorises HeadObject (there is no
+# HeadObject action), as for chat's `uploads/*` above.
+data "aws_iam_policy_document" "identity_avatars" {
+  statement {
+    sid       = "ProfileAvatarsUnderOwnPrefix"
+    effect    = "Allow"
+    actions   = ["s3:PutObject", "s3:GetObject"]
+    resources = ["${module.media.bucket_arn}/avatars/users/*"]
+  }
+}
+
+resource "aws_iam_role_policy" "identity_avatars" {
+  name   = "ott-identity-avatars-${local.environment}"
+  role   = regex("role/(.*)$", module.service["identity"].role_arn)[0]
+  policy = data.aws_iam_policy_document.identity_avatars.json
+}
+
+data "aws_iam_policy_document" "chat_avatars" {
+  statement {
+    sid       = "GroupAvatarsUnderOwnPrefix"
+    effect    = "Allow"
+    actions   = ["s3:PutObject", "s3:GetObject"]
+    resources = ["${module.media.bucket_arn}/avatars/conversations/*"]
+  }
+}
+
+resource "aws_iam_role_policy" "chat_avatars" {
+  name   = "ott-chat-avatars-${local.environment}"
+  role   = regex("role/(.*)$", module.service["chat"].role_arn)[0]
+  policy = data.aws_iam_policy_document.chat_avatars.json
+}
+
+locals {
+  # Read by `entrypoints/http/lambda.ts` in identity and chat: both set means
+  # "avatars exist here". AVATAR_PUBLIC_BASE_URL is the same value edge.tf
+  # publishes to SSM as `<prefix>/public-url`; an avatar's URL is this plus
+  # its key, served by the `/avatars/*` behaviour. Keyed by service so only
+  # these two functions get it (services.tf looks it up per service).
+  avatar_lambda_environment = {
+    for service in ["identity", "chat"] : service => {
+      MEDIA_BUCKET           = module.media.bucket_name
+      AVATAR_PUBLIC_BASE_URL = "https://${module.frontend.distribution_domain_name}"
+    }
+  }
+}

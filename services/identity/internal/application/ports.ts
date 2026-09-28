@@ -72,3 +72,23 @@ export interface BlockRepository {
   /** Who `blockerId` blocks, newest first. */
   list(blockerId: string): Promise<Result<Block[], AppError>>;
 }
+
+/**
+ * Where profile pictures are stored (D-122). The bytes never pass through this
+ * service (AGENTS rule 10): it presigns an upload the browser sends straight
+ * to storage, and later looks the object up before trusting its key (D-53).
+ *
+ * - `presignUpload` pins `contentType` and caps the size at `maxBytes`.
+ * - `head` answers `null` when no object exists under `key`, never an error.
+ * - `publicUrl` is pure: the URL anyone may load `key` from.
+ */
+export interface AvatarStorage {
+  presignUpload(
+    key: string,
+    contentType: string,
+    maxBytes: number,
+    expiresSeconds: number,
+  ): Promise<Result<{ url: string; fields: Record<string, string> }, AppError>>;
+  head(key: string): Promise<Result<{ contentType: string; sizeBytes: number } | null, AppError>>;
+  publicUrl(key: string): string;
+}

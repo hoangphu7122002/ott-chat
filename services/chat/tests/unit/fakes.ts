@@ -7,6 +7,7 @@ import type { Membership } from '@chat/domain/membership.js';
 import type { Message } from '@chat/domain/message.js';
 import type { MessageKind } from '@chat/domain/message-kind.js';
 import type {
+  AvatarStorage,
   ConnectionRepository,
   ConversationListEntry,
   ConversationRepository,
@@ -178,6 +179,7 @@ export class FakeConversationRepository implements ConversationRepository {
 export class FakeMembershipRepository implements MembershipRepository {
   private readonly memberships = new Map<string, Membership>();
   private readonly names: ReadonlyMap<string, string>;
+  private readonly avatars: ReadonlyMap<string, string>;
 
   /**
    * `names` is what `identity.profiles` would answer for a user id (T10). It is
@@ -187,11 +189,17 @@ export class FakeMembershipRepository implements MembershipRepository {
    * which is exactly what the real `leftJoin` does for an id with no profile
    * row — so the default here is the production edge case, not a convenience.
    */
-  constructor(seed: Membership[] = [], names: Readonly<Record<string, string>> = {}) {
+  constructor(
+    seed: Membership[] = [],
+    names: Readonly<Record<string, string>> = {},
+    /** D-122: each user's avatar URL, as `identity.profiles.avatar_url` would hold it. */
+    avatars: Readonly<Record<string, string>> = {},
+  ) {
     for (const membership of seed) {
       this.memberships.set(this.key(membership.conversationId, membership.userId), membership);
     }
     this.names = new Map(Object.entries(names));
+    this.avatars = new Map(Object.entries(avatars));
   }
 
   private key(conversationId: string, userId: string): string {
@@ -230,6 +238,7 @@ export class FakeMembershipRepository implements MembershipRepository {
         .map((membership) => ({
           membership,
           displayName: this.names.get(membership.userId) ?? null,
+          avatarUrl: this.avatars.get(membership.userId) ?? null,
         })),
     );
   }
@@ -609,5 +618,31 @@ export class FakeConnectionRepository implements ConnectionRepository {
       .filter((connection) => connection.userId === userId)
       .map((connection) => connection.lastHeartbeat.getTime());
     return ok(heartbeats.length === 0 ? null : new Date(Math.max(...heartbeats)));
+  }
+}
+
+/** An in-memory `AvatarStorage`: `objects` is what S3 holds, `presigned` what was signed. */
+export class FakeAvatarStorage implements AvatarStorage {
+  readonly objects = new Map<string, { contentType: string; sizeBytes: number }>();
+  readonly presigned: { key: string; contentType: string; maxBytes: number; expiresSeconds: number }[] = [];
+  headCalls = 0;
+
+  async presignUpload(
+    key: string,
+    contentType: string,
+    maxBytes: number,
+    expiresSeconds: number,
+  ): Promise<Result<{ url: string; fields: Record<string, string> }, AppError>> {
+    this.presigned.push({ key, contentType, maxBytes, expiresSeconds });
+    return ok({ url: 'https://s3.test/ott-media', fields: { key, 'Content-Type': contentType } });
+  }
+
+  async head(key: string): Promise<Result<{ contentType: string; sizeBytes: number } | null, AppError>> {
+    this.headCalls += 1;
+    return ok(this.objects.get(key) ?? null);
+  }
+
+  publicUrl(key: string): string {
+    return `https://cdn.test/${key}`;
   }
 }

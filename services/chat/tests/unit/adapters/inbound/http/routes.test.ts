@@ -39,6 +39,8 @@ describe('chatApp', () => {
         // Release #11, B5 — gallery and search (D-123).
         'get /conversations/:id/media',
         'get /conversations/:id/messages/search',
+        // Release #11, B4 — group avatar upload (FR-2.6, D-122).
+        'post /conversations/:id/avatar/upload-url',
       ].sort(),
     );
   });

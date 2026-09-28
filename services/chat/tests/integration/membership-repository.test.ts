@@ -5,7 +5,9 @@ import {
   createTestMessage,
   createTestProfile,
   db,
+  softDeleteTestMember,
   softDeleteTestProfile,
+  sql,
   testUserId,
 } from './support.js';
 
@@ -153,6 +155,25 @@ describe('the membership repository: listMembersWithNames', () => {
     if (!result.ok) return;
     const found = result.value.find((entry) => entry.membership.userId === profile.id);
     expect(found?.displayName).toBe('Nguyễn Hoàng An');
+  });
+
+  it('carries each member’s avatar URL, a departed one’s included (D-122)', async () => {
+    const { id: conversationId } = await createTestGroupConversation();
+    const withAvatar = await createTestProfile({ displayName: 'An' });
+    const without = await createTestProfile({ displayName: 'Bình' });
+    const url = `https://cdn.test/avatars/users/${withAvatar.id}/a.webp`;
+    await sql`update identity.profiles set avatar_url = ${url} where id = ${withAvatar.id}`;
+    await repository.add(conversationId, withAvatar.id, { value: 'member' }, 0, new Date());
+    await repository.add(conversationId, without.id, { value: 'member' }, 0, new Date());
+    await softDeleteTestMember(conversationId, withAvatar.id);
+
+    const result = await repository.listMembersWithNames(conversationId);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const byId = new Map(result.value.map((entry) => [entry.membership.userId, entry.avatarUrl]));
+    expect(byId.get(withAvatar.id)).toBe(url);
+    expect(byId.get(without.id)).toBeNull();
   });
 
   it('still resolves a SOFT-DELETED profile, with its name', async () => {
