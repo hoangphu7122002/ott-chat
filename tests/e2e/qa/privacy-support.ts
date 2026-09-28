@@ -103,11 +103,28 @@ export const signOutButton = (page: Page) => page.getByRole('button', { name: 'S
  * `page.goto` rather than a link click, because several callers sign out from
  * a route where the rail is hidden (inside a thread below 768px), and because
  * a full load is the harsher test of the sign-out wipe these specs measure.
+ *
+ * ### QA-6: The readiness signal is a unique field, not a label
+ *
+ * This used to wait on `getByLabel('Email')`, but both the sign-in form and the
+ * profile's read-only email display have an "Email" label. Under load, the helper
+ * would return while sign-out was still in flight, causing the storage checks to
+ * run before the session-end cleanup (DB delete, token clear) had actually started.
+ * Now it waits on `getByLabel('Password')`, which exists only on SignInPage, and
+ * asserts the Sign out button is gone — it exists only on `/profile`, so when
+ * both conditions are true, we know the sign-in screen is fully rendered.
  */
 export async function signOutUi(page: Page): Promise<void> {
   if (!new URL(page.url()).pathname.startsWith('/profile')) await page.goto('/profile');
   await signOutButton(page).click();
-  await expect(page.getByLabel('Email')).toBeVisible();
+  // QA-6: Wait for redirect away from /profile, then confirm the sign-in form
+  // has appeared. The page's URL should change to "/" (the sign-in page), and
+  // `page.getByLabel('Password')` is unique to SignInPage (ProfilePage has Email
+  // and Display Name but no Password field).
+  await expect(page).toHaveURL(/^[^#]*\/$/, { timeout: 10000 });
+  await expect(page.getByLabel('Password')).toBeVisible({ timeout: 5000 });
+  // Also verify the Sign out button is gone (it exists only on /profile).
+  await expect(signOutButton(page)).not.toBeVisible();
 }
 
 export interface StorageDump {
