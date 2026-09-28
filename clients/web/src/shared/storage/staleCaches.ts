@@ -94,3 +94,18 @@ function writeCacheOwner(userId: string): void {
     // Fallback only; see `readCacheOwner`.
   }
 }
+
+/**
+ * Removes the cache-owner marker once `userId`'s database is gone: sign-out
+ * (T5, Q-4), so the device keeps no record of who used it last. Only when the
+ * marker names `userId`: another user's marker is what lets Q-2's fallback
+ * delete *their* database later. A session lost without a sign-out never gets
+ * here, so its marker stays for exactly that fallback.
+ */
+export function forgetCacheOwner(userId: string): void {
+  try {
+    if (readCacheOwner() === userId) globalThis.localStorage?.removeItem(CACHE_OWNER_KEY);
+  } catch {
+    // Fallback only; see `readCacheOwner`.
+  }
+}

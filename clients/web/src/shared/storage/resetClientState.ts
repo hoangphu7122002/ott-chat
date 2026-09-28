@@ -5,6 +5,7 @@ import { useMessagesStore } from '@web/stores/messagesStore';
 import { useReadStateStore } from '@web/stores/readStateStore';
 import type { ClientStorage } from './clientStorage';
 import { databaseName } from './indexedDbStorage';
+import { forgetCacheOwner } from './staleCaches';
 
 /**
  * How long sign-out waits for the browser to delete the database. The delete
@@ -48,6 +49,9 @@ export async function resetClientState({
   try {
     await storage?.wipe();
     await deleteDatabaseOf(previousUserId);
+    // Only once the database is gone (Q-4): if the delete failed, the marker is
+    // what lets the next sign-in find and delete it (Q-2).
+    forgetCacheOwner(previousUserId);
   } finally {
     queryClient.clear();
     useConversationsStore.getState().reset();
