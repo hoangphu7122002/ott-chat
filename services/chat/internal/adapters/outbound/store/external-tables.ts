@@ -1,4 +1,4 @@
-import { pgSchema, text, uuid } from 'drizzle-orm/pg-core';
+import { pgSchema, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 /**
  * Read-only references to tables this service does not own. A cross-schema
@@ -51,4 +51,15 @@ const identity = pgSchema('identity');
 export const profiles = identity.table('profiles', {
   id: uuid().notNull(),
   displayName: text('display_name').notNull(),
+});
+
+/**
+ * `identity.blocks` — D-120. Read at send time, never copied into chat: a
+ * block must hold on the very next send, and a copy can lag (D-120
+ * "Considered"). A soft-deleted row is an unblock.
+ */
+export const blocks = identity.table('blocks', {
+  blockerId: uuid('blocker_id').notNull(),
+  blockedId: uuid('blocked_id').notNull(),
+  deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
 });

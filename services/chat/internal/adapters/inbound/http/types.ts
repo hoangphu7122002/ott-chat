@@ -1,6 +1,8 @@
 import type { Clock } from '@ott/kernel';
 import type { HttpHandler, ServiceTokenConfig, VerifyAccessToken } from '@ott/platform/http';
 import type {
+  BlockChecker,
+  CommonGroupsReader,
   ConnectionRepository,
   ContentPolicy,
   ConversationBrowser,
@@ -80,6 +82,17 @@ export interface ChatDeps {
    * not been given a DynamoDB client yet must keep working without it.
    */
   readonly connections?: ConnectionRepository;
+
+  /**
+   * D-120 — blocks, read from `identity.blocks` at send time. Optional in the
+   * type, but absent **fails closed**: opening or sending in a direct
+   * conversation answers 500 rather than letting a blocked pair talk. Groups
+   * never consult it. Every real wiring (lambda, dev-server) provides it.
+   */
+  readonly blocks?: BlockChecker;
+
+  /** Release #11 B3 — `GET /conversations?commonWith=`. Absent, that query answers 500; the plain list is unaffected. */
+  readonly commonGroups?: CommonGroupsReader;
 
   readonly clock: Clock;
   readonly verifyAccessToken: VerifyAccessToken;

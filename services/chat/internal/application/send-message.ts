@@ -17,7 +17,9 @@ import type { Message } from '@chat/domain/message.js';
 import type { ChatEvent } from '@chat/contract/events/chat-event.js';
 import { MEDIA_LIMITS } from '@chat/contract/api/media.js';
 import type { MediaDto } from '@chat/contract/api/message.js';
+import { refuseAcrossBlock } from './refuse-across-block.js';
 import type {
+  BlockChecker,
   ContentPolicy,
   ConversationRepository,
   EventPublisher,
@@ -115,6 +117,11 @@ export const sendMessage = async (
     media?: MediaUrlSigner | undefined;
     events?: EventPublisher | undefined;
     policy?: ContentPolicy | undefined;
+    /**
+     * D-120. Consulted for a **direct** conversation only; groups are
+     * unaffected. Absent fails closed for a direct send (`refuse-across-block.ts`).
+     */
+    blocks?: BlockChecker | undefined;
     clock: Clock;
   },
   input: SendMessageInput,
@@ -128,6 +135,9 @@ export const sendMessage = async (
   if (membership.value === null || isMembershipDeleted(membership.value)) {
     return err(forbidden('not a member of this conversation'));
   }
+
+  const blocked = await refuseAcrossBlock(ports.blocks, conversation.value, input.senderId);
+  if (!blocked.ok) return blocked;
 
   const kind = createMessageKind(input.kind);
   if (!kind.ok) return kind;

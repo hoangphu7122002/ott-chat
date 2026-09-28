@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { fixedClock, isErr, isOk } from '@ott/kernel';
 import { openDirectConversation } from '@chat/application/open-direct-conversation.js';
 import { FakeConversationRepository, FakeMembershipRepository } from '@chat/tests/unit/fakes.js';
+import { FakeBlockChecker } from '@chat/tests/unit/people-fakes.js';
 
 const NOW = new Date('2026-01-01T00:00:00Z');
 
 const buildPorts = () => ({
   conversations: new FakeConversationRepository(),
   memberships: new FakeMembershipRepository(),
+  blocks: new FakeBlockChecker(),
   clock: fixedClock(NOW),
 });
 

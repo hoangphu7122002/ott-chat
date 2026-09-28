@@ -9,6 +9,8 @@ import { db } from '@ott/platform/postgres';
 import { createConnectionRepository } from '@chat/adapters/outbound/connections/connection-repository.js';
 import { createEventPublisher } from '@chat/adapters/outbound/events/event-publisher.js';
 import { createMediaSignerFromEnv } from '@chat/adapters/outbound/media/media-signer.js';
+import { createBlockChecker } from '@chat/adapters/outbound/store/block-checker.js';
+import { createCommonGroupsReader } from '@chat/adapters/outbound/store/common-groups-reader.js';
 import { createConversationRepository } from '@chat/adapters/outbound/store/conversation-repository.js';
 import { createMembershipRepository } from '@chat/adapters/outbound/store/membership-repository.js';
 import { createMessageRepository } from '@chat/adapters/outbound/store/message-repository.js';
@@ -140,6 +142,9 @@ export const handler = createHandler({
   // above this needs no env-var gate: it is always wired.
   reactions: createReactionRepository(db),
   readState: createReadStateRepository(db),
+  // D-120 — identity.blocks, read at send time (D-06 read). Absent fails closed.
+  blocks: createBlockChecker(db),
+  commonGroups: createCommonGroupsReader(db),
   sync: createSyncReader(db),
   // D-123 — gallery and search, plain reads of chat.messages.
   browse: createConversationBrowser(db),

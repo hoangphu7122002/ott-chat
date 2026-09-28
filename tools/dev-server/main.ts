@@ -327,6 +327,8 @@ async function loadChatDeps(): Promise<ChatDeps | undefined> {
       { createReadStateRepository },
       { createSyncReader },
       { createConversationBrowser },
+      { createBlockChecker },
+      { createCommonGroupsReader },
       { DynamoDBClient },
       { DynamoDBDocumentClient },
       { db },
@@ -341,6 +343,8 @@ async function loadChatDeps(): Promise<ChatDeps | undefined> {
       import('@chat/adapters/outbound/store/read-state-repository.js'),
       import('@chat/adapters/outbound/store/sync-reader.js'),
       import('@chat/adapters/outbound/store/conversation-browser.js'),
+      import('@chat/adapters/outbound/store/block-checker.js'),
+      import('@chat/adapters/outbound/store/common-groups-reader.js'),
       import('@aws-sdk/client-dynamodb'),
       import('@aws-sdk/lib-dynamodb'),
       import('@ott/platform/postgres'),
@@ -365,6 +369,9 @@ async function loadChatDeps(): Promise<ChatDeps | undefined> {
       // this file has been the place nobody updated (F-18).
       reactions: createReactionRepository(db),
       readState: createReadStateRepository(db),
+      // D-120 — absent, every direct open/send answers 500 (fails closed).
+      blocks: createBlockChecker(db),
+      commonGroups: createCommonGroupsReader(db),
       sync: createSyncReader(db),
       browse: createConversationBrowser(db),
       connections: createConnectionRepository(dynamo),

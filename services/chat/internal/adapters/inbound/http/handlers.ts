@@ -2,6 +2,7 @@ import { appError, err, ErrorCode, ok, type AppError, type Result } from '@ott/k
 import { addMember } from '@chat/application/add-member.js';
 import { createGroup } from '@chat/application/create-group.js';
 import { leaveGroup } from '@chat/application/leave-group.js';
+import { listCommonGroups } from '@chat/application/list-common-groups.js';
 import { listConversations } from '@chat/application/list-conversations.js';
 import { listMembers } from '@chat/application/list-members.js';
 import { openDirectConversation } from '@chat/application/open-direct-conversation.js';
@@ -21,6 +22,7 @@ import {
   type VerifiedCaller,
 } from '@ott/platform/http';
 import type { ChatDeps } from './types.js';
+import { parseConversationsQuery } from './translate/conversations-query.js';
 import { toConversationDto, toMemberPageDto, toMessageDto, toMessagePageDto } from './translate/dto.js';
 import {
   parseAddMemberBody,
@@ -68,7 +70,12 @@ export async function postConversations(deps: ChatDeps, request: HttpRequest): P
 
     if (parsed.value.kind === 'direct') {
       const result = await openDirectConversation(
-        { conversations: deps.conversations, memberships: deps.memberships, clock: deps.clock },
+        {
+          conversations: deps.conversations,
+          memberships: deps.memberships,
+          blocks: deps.blocks,
+          clock: deps.clock,
+        },
         { callerId: caller.userId, otherUserId: parsed.value.userId },
       );
       // A conversation that has just been opened has no messages and nothing
@@ -98,9 +105,26 @@ export async function postConversations(deps: ChatDeps, request: HttpRequest): P
   });
 }
 
+const commonGroupsNotConfigured = appError(
+  ErrorCode.Internal,
+  'commonWith is not configured in this environment',
+);
+
 /** `GET /conversations` — every conversation the caller currently belongs to (FR-2.2, FR-4.1). */
 export async function getConversations(deps: ChatDeps, request: HttpRequest): Promise<HttpResponse> {
   return withCaller(deps, request, async (caller) => {
+    // release #11 B3 — `?commonWith=<userId>`: the groups both are in.
+    const query = parseConversationsQuery(request.query);
+    if (!query.ok) return errorResponse(query.error);
+    if (query.value.commonWith !== undefined) {
+      if (deps.commonGroups === undefined) return errorResponse(commonGroupsNotConfigured);
+      const common = await listCommonGroups(
+        { conversations: deps.conversations, commonGroups: deps.commonGroups },
+        { userId: caller.userId, otherUserId: query.value.commonWith },
+      );
+      return respondFrom(common, (entries) => okResponse(entries.map(toConversationDto)));
+    }
+
     const result = await listConversations({ conversations: deps.conversations }, { userId: caller.userId });
     return respondFrom(result, (entries) => okResponse(entries.map(toConversationDto)));
   });
@@ -151,6 +175,7 @@ export async function postMessages(deps: ChatDeps, request: HttpRequest): Promis
         media: deps.media,
         events: deps.events,
         policy: deps.policy,
+        blocks: deps.blocks,
         clock: deps.clock,
       },
       {
