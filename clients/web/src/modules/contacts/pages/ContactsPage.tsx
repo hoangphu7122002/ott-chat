@@ -1,10 +1,13 @@
 import { useState } from 'react';
+import { Link } from '@tanstack/react-router';
+import { useContactsQuery, useUserSearchQuery } from '@web/modules/contacts/hooks/useContacts';
 import {
-  useAddContactMutation,
-  useContactsQuery,
-  useRemoveContactMutation,
-  useUserSearchQuery,
-} from '@web/modules/contacts/hooks/useContacts';
+  useFriendRequestsQuery,
+  useSendFriendRequest,
+  useUnfriend,
+} from '@web/modules/people/hooks/usePeople';
+import { incomingBadge } from '@web/modules/people/model/people';
+import type { FriendRequestDto } from '@web/modules/people/types';
 import { useOpenDirectConversation } from '@web/modules/chat';
 import { AVATAR_SHAPE_CLASS, PERSON_GLYPH_PATH, personAvatar } from '@web/shared/model/avatar';
 import { UNKNOWN_PERSON_KEY, personName } from '@web/modules/chat/model/display-name';
@@ -13,8 +16,9 @@ import type { Avatar } from '@web/shared/model/avatar';
 
 /**
  * Thin view (ADR-007 §1): request, render, done. Contacts has no client-side rule
- * to get wrong, so there is no `model/` here — the list is `GET /contacts`, adding
- * is `GET /users?q=` to find someone then `POST /contacts`, removing is `DELETE`.
+ * to get wrong, so there is no `model/` here — the list is `GET /contacts` (your
+ * friends, D-120), adding is `GET /users?q=` to find someone then a friend
+ * request (`POST /friend-requests`), removing is unfriending.
  *
  * Layout: renders into the shell's non-chat column (T1's contract) — the scroll
  * pane, the gutter and the "Contacts" heading all belong to the shell, so none of
@@ -82,17 +86,44 @@ const messageButtonClass =
   'tap-target shrink-0 rounded-field px-3 text-sm font-semibold text-accent transition-colors hover:bg-accent-soft disabled:opacity-50';
 
 export function ContactsPage() {
-  const { t, text } = useI18n();
+  const { t, text, tp } = useI18n();
   const [query, setQuery] = useState('');
   const contacts = useContactsQuery();
   const search = useUserSearchQuery(query);
-  const addContact = useAddContactMutation();
-  const removeContact = useRemoveContactMutation();
+  // D-120: "Add" sends a friend request; the person is a contact once they
+  // accept. What each tap came back as is kept per person, so the row can say
+  // "Request sent" (or "Friends", if they had already asked you) instead of
+  // pretending they were added.
+  const addContact = useSendFriendRequest();
+  const removeContact = useUnfriend();
+  const [sent, setSent] = useState<ReadonlyMap<string, FriendRequestDto['status']>>(new Map());
+  const incoming = useFriendRequestsQuery('incoming');
+  const incomingCount = incoming.data?.length ?? 0;
+  const badge = incomingBadge(incomingCount);
   // UC-01: a 1:1 conversation starts from a person — a contact or a search result.
   const directMessage = useOpenDirectConversation();
 
   return (
     <div className="mx-auto w-full max-w-xl space-y-6">
+      {/* C3: the friend-request inbox, with the count the nav badge shows. */}
+      <Link
+        to="/friend-requests"
+        className={`${cardClass} flex min-h-tap items-center justify-between gap-3 px-4 py-2 text-sm font-semibold text-text-primary hover:bg-surface-hover`}
+      >
+        <span>{t('people.requestsEntry')}</span>
+        {badge !== null && (
+          <span className="flex items-center">
+            <span className="sr-only">{tp('people.requestsNew', incomingCount)}</span>
+            <span
+              aria-hidden="true"
+              className="flex h-5 min-w-5 items-center justify-center rounded-pill bg-badge-bg px-1.5 text-[11px] leading-none font-semibold text-badge-text tabular-nums"
+            >
+              {badge}
+            </span>
+          </span>
+        )}
+      </Link>
+
       {/* Search first: on a contacts screen the thing you came to do is find someone. */}
       <div>
         <label className="block">
@@ -126,9 +157,13 @@ export function ContactsPage() {
               <li key={user.id} className={rowClass}>
                 <PersonAvatar avatar={personAvatar({ userId: user.id, displayName: user.displayName })} />
                 <span className="min-w-0 flex-1">
-                  <span className="ellipsis block text-sm font-medium text-text-primary">
+                  <Link
+                    to="/u/$userId"
+                    params={{ userId: user.id }}
+                    className="ellipsis block text-sm font-medium text-text-primary hover:underline"
+                  >
                     {user.displayName}
-                  </span>
+                  </Link>
                   {user.email && (
                     <span className="ellipsis block text-xs text-text-secondary">{user.email}</span>
                   )}
@@ -143,14 +178,25 @@ export function ContactsPage() {
                   >
                     {t('contacts.message')}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => addContact.mutate(user.id)}
-                    disabled={addContact.isPending}
-                    className="tap-target shrink-0 rounded-field px-3 text-sm font-semibold text-accent transition-colors hover:bg-accent-soft disabled:opacity-50"
-                  >
-                    {t('contacts.add')}
-                  </button>
+                  {sent.has(user.id) ? (
+                    <span role="status" className="shrink-0 px-3 text-sm font-medium text-text-secondary">
+                      {t(sent.get(user.id) === 'accepted' ? 'people.nowFriends' : 'people.requestSent')}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        addContact.mutate(user.id, {
+                          onSuccess: (request) =>
+                            setSent((current) => new Map(current).set(user.id, request.status)),
+                        })
+                      }
+                      disabled={addContact.isPending}
+                      className="tap-target shrink-0 rounded-field px-3 text-sm font-semibold text-accent transition-colors hover:bg-accent-soft disabled:opacity-50"
+                    >
+                      {t('contacts.add')}
+                    </button>
+                  )}
                 </span>
               </li>
             ))}
@@ -196,13 +242,19 @@ export function ContactsPage() {
                     avatarUrl: contact.avatarUrl,
                   })}
                 />
-                <span
-                  className={`ellipsis min-w-0 flex-1 text-sm ${
-                    contact.displayName === null ? 'text-text-muted italic' : 'text-text-primary'
-                  }`}
-                >
-                  {contact.displayName ?? t(UNKNOWN_PERSON_KEY)}
-                </span>
+                {contact.displayName === null ? (
+                  <span className="ellipsis min-w-0 flex-1 text-sm text-text-muted italic">
+                    {t(UNKNOWN_PERSON_KEY)}
+                  </span>
+                ) : (
+                  <Link
+                    to="/u/$userId"
+                    params={{ userId: contact.contactId }}
+                    className="ellipsis min-w-0 flex-1 text-sm text-text-primary hover:underline"
+                  >
+                    {contact.displayName}
+                  </Link>
+                )}
                 <span className="flex shrink-0 items-center gap-1">
                   <button
                     type="button"

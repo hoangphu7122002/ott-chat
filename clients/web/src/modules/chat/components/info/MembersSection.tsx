@@ -1,5 +1,5 @@
 import { useId, useMemo, useState } from 'react';
-import { useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import type { MemberDto } from '@chat/contract/api/member';
 // The hook file, not the module index: the index exports ContactsPage, which
 // imports chat, and dependency-cruiser rejects the cycle.
@@ -97,19 +97,31 @@ export function MembersSection({ ctx }: { readonly ctx: InfoSectionContext }) {
             displayName: member.displayName,
             avatarUrl: member.avatarUrl ?? null,
           });
+          // C3: the person block opens their profile (/u/$userId), except your own row.
+          const person = (
+            <>
+              <AvatarBadge avatar={avatar} className="h-10 w-10 text-sm" />
+              <div className="flex min-w-0 flex-col">
+                <span className="ellipsis text-sm text-text-primary" title={name}>
+                  {name}
+                </span>
+                {isOwnerRow && <span className="text-xs text-accent">{t('group.members.owner')}</span>}
+              </div>
+            </>
+          );
           return (
             <li key={member.userId} className="flex min-h-tap items-center gap-3 px-pane-x py-1.5">
-              {/* C3: this person block (avatar + name) becomes a Link to
-                  /u/$userId for everyone but `me`, once that route exists. */}
-              <div className="flex min-w-0 flex-1 items-center gap-3">
-                <AvatarBadge avatar={avatar} className="h-10 w-10 text-sm" />
-                <div className="flex min-w-0 flex-col">
-                  <span className="ellipsis text-sm text-text-primary" title={name}>
-                    {name}
-                  </span>
-                  {isOwnerRow && <span className="text-xs text-accent">{t('group.members.owner')}</span>}
-                </div>
-              </div>
+              {member.userId === me.userId ? (
+                <div className="flex min-w-0 flex-1 items-center gap-3">{person}</div>
+              ) : (
+                <Link
+                  to="/u/$userId"
+                  params={{ userId: member.userId }}
+                  className="flex min-w-0 flex-1 items-center gap-3 rounded-field hover:bg-surface-hover"
+                >
+                  {person}
+                </Link>
+              )}
               {(actions.canRemove || actions.canMakeOwner) && (
                 <button
                   type="button"

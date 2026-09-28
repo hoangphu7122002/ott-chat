@@ -72,7 +72,10 @@ test('P9 avatar saved, reload: the page shows the saved avatar within 10s', asyn
   await expect(avatarImg).toHaveAttribute('src', me.avatarUrl ?? '', { timeout: 10000 });
 });
 
-test('P10 contact added, reload: contact list shows it within 10s', async ({ browser, request }) => {
+test('P10 contact added (request accepted, D-120), reload: contact list shows it within 10s', async ({
+  browser,
+  request,
+}) => {
   const u = await register(request, 'ca');
   const peer = await register(request, 'cb');
   const page = await (await browser.newContext()).newPage();
@@ -82,7 +85,18 @@ test('P10 contact added, reload: contact list shows it within 10s', async ({ bro
   const q = peer.email.split('@')[0]!;
   await page.getByPlaceholder('Search by name or email').fill(q);
   await page.locator('li', { hasText: q }).getByRole('button', { name: 'Add' }).click();
-  await page.waitForTimeout(300); // POST lands; reload right after (sweep-10:40)
+  // D-120: "Add" is a friend request; the peer is a contact once they accept.
+  // The accept happens through the API, as the peer, so what this reload must
+  // show is a change the persisted contacts cache (Q-5) has not seen yet.
+  await expect(page.locator('li', { hasText: q }).getByText('Request sent')).toBeVisible();
+  const peerApi = apiFor(request, peer.token);
+  const incoming = (await peerApi.get('/friend-requests?direction=incoming')) as {
+    id: string;
+    fromUserId: string;
+  }[];
+  const pending = incoming.find((r) => r.fromUserId === u.id);
+  expect(pending, 'the peer sees the request').toBeDefined();
+  await peerApi.post(`/friend-requests/${pending!.id}/accept`, {});
   console.log(
     'server /contacts',
     JSON.stringify(await apiFor(request, u.token).get('/contacts')).slice(0, 200),

@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { apiErrorText } from '@web/api';
+import { blockAwareErrorText } from '@web/modules/people/model/people';
 import type { FailureText } from '@web/shared/i18n';
 import { useNavigate } from '@tanstack/react-router';
 import { useChatService } from './useChatService';
@@ -23,7 +23,8 @@ export function useOpenDirectConversation() {
       void chatService.openDirectConversation(userId).then((result) => {
         setPendingUserId(null);
         if (!result.ok) {
-          setError(apiErrorText(result.error));
+          // D-120: a block reads as one neutral sentence, whichever side blocked.
+          setError(blockAwareErrorText(result.error));
           return;
         }
         void navigate({ to: '/c/$conversationId', params: { conversationId: result.value.id } });

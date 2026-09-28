@@ -15,6 +15,12 @@ export interface ShellLayoutProps {
    * `/profile`, `/contacts` and `/statistics` cost nothing extra.
    */
   listPane?: ReactNode;
+  /**
+   * Release #11 C3: the incoming friend-request count, already formatted
+   * (`incomingBadge`), or `null` for none. Passed in, like `listPane`, so the
+   * shell still owns no data.
+   */
+  contactsBadge?: string | null;
   children?: ReactNode;
 }
 
@@ -102,6 +108,23 @@ function SignOutIcon({ className = iconBase }: IconProps) {
  * Navigation
  * -------------------------------------------------------------------------- */
 
+/**
+ * The count on a nav icon (C3). Decorative (`aria-hidden`): the link keeps its
+ * one accessible name, which e2e selectors pin, and the count is said in words
+ * on the Contacts screen's own Friend requests entry.
+ */
+function NavBadge({ value }: { readonly value: string | null }) {
+  if (value === null) return null;
+  return (
+    <span
+      aria-hidden="true"
+      className="absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-pill bg-badge-bg px-1 text-[10px] leading-none font-semibold text-badge-text tabular-nums"
+    >
+      {value}
+    </span>
+  );
+}
+
 type NavTarget = '/' | '/contacts' | '/profile' | '/statistics';
 
 interface NavItem {
@@ -124,6 +147,7 @@ const NAV_ITEMS: readonly NavItem[] = [
 
 const PAGE_TITLE_KEYS: Record<string, MessageKey> = {
   '/contacts': 'nav.contacts',
+  '/friend-requests': 'people.requestsTitle',
   '/profile': 'nav.profile',
   '/statistics': 'nav.statistics',
 };
@@ -144,7 +168,7 @@ const PAGE_TITLE_KEYS: Record<string, MessageKey> = {
  * The page itself never scrolls: the root is `h-full overflow-hidden` and every
  * scrolling region below it uses `scroll-pane` (which carries `min-height: 0`).
  */
-export function ShellLayout({ user, onSignOut, listPane, children }: ShellLayoutProps) {
+export function ShellLayout({ user, onSignOut, listPane, contactsBadge = null, children }: ShellLayoutProps) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const { t } = useI18n();
 
@@ -153,7 +177,8 @@ export function ShellLayout({ user, onSignOut, listPane, children }: ShellLayout
   // on desktop it only decides which list row is selected (T2's problem).
   const inThread = pathname.startsWith('/c/');
   const isChatRoute = inThread || pathname === '/';
-  const pageTitleKey = PAGE_TITLE_KEYS[pathname];
+  // `/u/:id` is a person's profile (C3): one title for every id.
+  const pageTitleKey = pathname.startsWith('/u/') ? 'people.profileTitle' : PAGE_TITLE_KEYS[pathname];
   const pageTitle = pageTitleKey === undefined ? '' : t(pageTitleKey);
   // `/statistics` is a dashboard, not a document: six figures and three
   // headline tiles in a 768px column left two thirds of a 1440px screen
@@ -162,7 +187,14 @@ export function ShellLayout({ user, onSignOut, listPane, children }: ShellLayout
   // measure — this is a per-route cap, not a wider shell.
   const isWideRoute = pathname.startsWith('/statistics');
 
-  const isActive = (to: NavTarget) => (to === '/' ? isChatRoute : pathname.startsWith(to));
+  // The friend-request inbox and a person's profile are reached from Contacts (C3).
+  const isActive = (to: NavTarget) =>
+    to === '/'
+      ? isChatRoute
+      : to === '/contacts'
+        ? ['/contacts', '/friend-requests', '/u/'].some((prefix) => pathname.startsWith(prefix))
+        : pathname.startsWith(to);
+  const badgeFor = (to: NavTarget) => (to === '/contacts' ? contactsBadge : null);
 
   // The shell draws exactly one person: you. `AuthUser` carries no `avatarUrl`
   // — only `ProfileDto` does, and the shell owns no data (no fetch here, per
@@ -202,7 +234,10 @@ export function ShellLayout({ user, onSignOut, listPane, children }: ShellLayout
                 isActive(to) ? 'bg-accent-soft text-accent' : 'text-text-secondary'
               }`}
             >
-              <Icon />
+              <span className="relative">
+                <Icon />
+                <NavBadge value={badgeFor(to)} />
+              </span>
               <span className="text-[10px] leading-none">{label}</span>
             </Link>
           );
@@ -333,7 +368,10 @@ export function ShellLayout({ user, onSignOut, listPane, children }: ShellLayout
                   isActive(to) ? 'text-accent' : 'text-text-secondary'
                 }`}
               >
-                <Icon />
+                <span className="relative">
+                  <Icon />
+                  <NavBadge value={badgeFor(to)} />
+                </span>
                 <span className="text-[11px] leading-none">{label}</span>
               </Link>
             );

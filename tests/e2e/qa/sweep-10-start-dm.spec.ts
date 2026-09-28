@@ -1,7 +1,24 @@
 import { test, expect } from '@playwright/test';
+import type { APIRequestContext } from '@playwright/test';
 import { register, signInAs, apiFor, runId } from './sweep-support';
 import { messageIn, conversationList } from '@e2e/support/fixtures';
 import { screenText, bubble } from './ui-support';
+
+/**
+ * D-120: a contact is a friend, so "Add" is a request the other person must
+ * accept. The accept is done through the API, as that person — this spec is
+ * about the requester's screen, not the recipient's.
+ */
+async function acceptRequestFrom(request: APIRequestContext, recipientToken: string, fromUserId: string) {
+  const api = apiFor(request, recipientToken);
+  const incoming = (await api.get('/friend-requests?direction=incoming')) as {
+    id: string;
+    fromUserId: string;
+  }[];
+  const pending = incoming.find((r) => r.fromUserId === fromUserId);
+  expect(pending, 'the recipient sees the request').toBeDefined();
+  await api.post(`/friend-requests/${pending!.id}/accept`, {});
+}
 
 /*
  * `messageIn(page, body)` rather than `page.getByText(body)`: since T1 the
@@ -55,6 +72,9 @@ test('W-13 start a 1:1 purely from the UI; rows name the peer; same DM reused', 
   await pageA.goto('/contacts');
   await pageA.getByPlaceholder('Search by name or email').fill(cName);
   await pageA.locator('li', { hasText: cName }).getByRole('button', { name: 'Add' }).click();
+  await expect(pageA.locator('li', { hasText: cName }).getByText('Request sent')).toBeVisible();
+  // C becomes a contact once C accepts (D-120); only then is C in the list below.
+  await acceptRequestFrom(request, c.token, a.id);
   await pageA.reload();
   await pageA
     .getByRole('button', { name: `message ${cName}` })
