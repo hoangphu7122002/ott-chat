@@ -33,9 +33,9 @@ import { pgSchema, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 const chat = pgSchema('chat');
 
 export const chatConversations = chat.table('conversations', {
-  id: uuid().notNull(),
-  kind: text().notNull(),
-  name: text(),
+  id: uuid('id').notNull(),
+  kind: text('kind').notNull(),
+  name: text('name'),
   deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
 });
 
@@ -58,6 +58,6 @@ export const chatConversations = chat.table('conversations', {
 const identity = pgSchema('identity');
 
 export const profiles = identity.table('profiles', {
-  id: uuid().notNull(),
+  id: uuid('id').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull(),
 });

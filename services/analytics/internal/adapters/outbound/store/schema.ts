@@ -18,7 +18,7 @@ export const analytics = pgSchema('analytics');
 export const dailyUserActivity = analytics.table(
   'daily_user_activity',
   {
-    day: date({ mode: 'string' }).notNull(),
+    day: date('day', { mode: 'string' }).notNull(),
     userId: uuid('user_id').notNull(), // no FK, deliberately (D-47)
     messagesSent: bigint('messages_sent', { mode: 'number' }).notNull().default(0),
     textCount: bigint('text_count', { mode: 'number' }).notNull().default(0),
@@ -35,7 +35,7 @@ export const dailyUserActivity = analytics.table(
 export const dailyConversationActivity = analytics.table(
   'daily_conversation_activity',
   {
-    day: date({ mode: 'string' }).notNull(),
+    day: date('day', { mode: 'string' }).notNull(),
     conversationId: uuid('conversation_id').notNull(), // chat.conversations.id; no FK (D-104)
     messagesSent: bigint('messages_sent', { mode: 'number' }).notNull().default(0),
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
@@ -49,9 +49,9 @@ export const dailyConversationActivity = analytics.table(
 export const dailyReactions = analytics.table(
   'daily_reactions',
   {
-    day: date({ mode: 'string' }).notNull(),
-    reaction: text().notNull(),
-    count: bigint({ mode: 'number' }).notNull().default(0),
+    day: date('day', { mode: 'string' }).notNull(),
+    reaction: text('reaction').notNull(),
+    count: bigint('count', { mode: 'number' }).notNull().default(0),
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
   },
   (table) => [primaryKey({ columns: [table.day, table.reaction], name: 'daily_reactions_pkey' })],
@@ -68,7 +68,7 @@ export const processedEvents = pgTable(
   'processed_events',
   {
     eventId: uuid('event_id').notNull(),
-    handler: text().notNull(),
+    handler: text('handler').notNull(),
     processedAt: timestamp('processed_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
   },
   (table) => [primaryKey({ columns: [table.eventId, table.handler], name: 'processed_events_pkey' })],

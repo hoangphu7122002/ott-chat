@@ -40,8 +40,8 @@ export const identity = pgSchema('identity');
 export const profiles = identity.table(
   'profiles',
   {
-    id: uuid().primaryKey().notNull(),
-    email: text().notNull(),
+    id: uuid('id').primaryKey().notNull(),
+    email: text('email').notNull(),
     displayName: text('display_name').notNull(),
     avatarUrl: text('avatar_url'),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
@@ -70,7 +70,7 @@ export const contacts = identity.table(
   {
     ownerId: uuid('owner_id').notNull(),
     contactId: uuid('contact_id').notNull(),
-    alias: text(),
+    alias: text('alias'),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
     deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
   },
@@ -88,10 +88,10 @@ export const contacts = identity.table(
  * `create` depends on it for its CONFLICT.
  */
 export const friendRequests = identity.table('friend_requests', {
-  id: uuid().primaryKey().notNull(),
+  id: uuid('id').primaryKey().notNull(),
   fromUserId: uuid('from_user_id').notNull(),
   toUserId: uuid('to_user_id').notNull(),
-  status: text().default('pending').notNull(), // parsed in domain/friend-request.ts (D-105)
+  status: text('status').default('pending').notNull(), // parsed in domain/friend-request.ts (D-105)
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
   respondedAt: timestamp('responded_at', { withTimezone: true, mode: 'string' }),
   deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
@@ -113,8 +113,8 @@ export const blocks = identity.table(
 export const accountDeletions = identity.table('account_deletions', {
   userId: uuid('user_id').primaryKey().notNull(),
   requestedBy: uuid('requested_by').notNull(),
-  reason: text(),
-  status: text().default('pending').notNull(),
+  reason: text('reason'),
+  status: text('status').default('pending').notNull(),
   stepsDone: text('steps_done').array().default(['']).notNull(),
   blockedReason: text('blocked_reason'),
   requestedAt: timestamp('requested_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),

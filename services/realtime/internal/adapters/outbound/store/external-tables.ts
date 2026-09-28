@@ -21,7 +21,7 @@ export const processedEvents = pgTable(
   'processed_events',
   {
     eventId: uuid('event_id').notNull(),
-    handler: text().notNull(),
+    handler: text('handler').notNull(),
     processedAt: timestamp('processed_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
   },
   (table) => [primaryKey({ columns: [table.eventId, table.handler] })],
@@ -56,17 +56,17 @@ export const chatConversationMembers = chat.table('conversation_members', {
  * through the socket either).
  */
 export const chatMessages = chat.table('messages', {
-  id: uuid().primaryKey().notNull(),
+  id: uuid('id').primaryKey().notNull(),
   conversationId: uuid('conversation_id').notNull(),
   senderId: uuid('sender_id').notNull(),
-  kind: text().notNull(),
-  body: text(),
+  kind: text('kind').notNull(),
+  body: text('body'),
   mediaKey: text('media_key'),
   mediaMeta: jsonb('media_meta'),
   /** D-121 — a system message's `SystemEventDto`; null for anything a user sent. */
   systemEvent: jsonb('system_event'),
   clientMsgId: uuid('client_msg_id').notNull(),
-  seq: bigint({ mode: 'number' }),
+  seq: bigint('seq', { mode: 'number' }),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull(),
   retractedAt: timestamp('retracted_at', { withTimezone: true, mode: 'string' }),
   retractedReason: text('retracted_reason'),
@@ -84,7 +84,7 @@ export const chatMessages = chat.table('messages', {
 export const chatReactions = chat.table('reactions', {
   messageId: uuid('message_id').notNull(),
   userId: uuid('user_id').notNull(),
-  reaction: text().notNull(),
+  reaction: text('reaction').notNull(),
 });
 
 /**
@@ -110,6 +110,6 @@ export const chatReactions = chat.table('reactions', {
 const identity = pgSchema('identity');
 
 export const identityProfiles = identity.table('profiles', {
-  id: uuid().notNull(),
+  id: uuid('id').notNull(),
   displayName: text('display_name').notNull(),
 });

@@ -23,14 +23,14 @@ export const notification = pgSchema('notification');
 export const notifications = notification.table(
   'notifications',
   {
-    id: uuid().primaryKey().notNull(), // UUID v7
+    id: uuid('id').primaryKey().notNull(), // UUID v7
     recipientId: uuid('recipient_id').notNull(), // identity.profiles.id; no FK (D-104)
-    type: text().notNull(), // 'message' | 'reaction' — parsed in domain/
+    type: text('type').notNull(), // 'message' | 'reaction' — parsed in domain/
     conversationId: uuid('conversation_id').notNull(), // chat.conversations.id; no FK (D-104)
     messageId: uuid('message_id').notNull(), // chat.messages.id; no FK (D-104)
     actorId: uuid('actor_id').notNull(), // sender, or latest reactor; identity.profiles.id; no FK (D-104)
-    preview: text(),
-    reaction: text(),
+    preview: text('preview'),
+    reaction: text('reaction'),
     coalesceCount: integer('coalesce_count').default(1).notNull(),
     readAt: timestamp('read_at', { withTimezone: true, mode: 'string' }),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),

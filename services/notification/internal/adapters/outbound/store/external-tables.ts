@@ -23,7 +23,7 @@ export const processedEvents = pgTable(
   'processed_events',
   {
     eventId: uuid('event_id').notNull(),
-    handler: text().notNull(),
+    handler: text('handler').notNull(),
     processedAt: timestamp('processed_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
   },
   (table) => [primaryKey({ columns: [table.eventId, table.handler] })],

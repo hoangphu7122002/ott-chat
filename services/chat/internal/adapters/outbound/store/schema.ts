@@ -29,9 +29,9 @@ export const chat = pgSchema('chat');
 export const conversations = chat.table(
   'conversations',
   {
-    id: uuid().primaryKey().notNull(), // UUID v7 — time-sortable
-    kind: text().notNull(), // 'direct' | 'group' — parsed in domain/conversation-kind.ts
-    name: text(),
+    id: uuid('id').primaryKey().notNull(), // UUID v7 — time-sortable
+    kind: text('kind').notNull(), // 'direct' | 'group' — parsed in domain/conversation-kind.ts
+    name: text('name'),
     avatarUrl: text('avatar_url'),
     ownerId: uuid('owner_id'), // identity.profiles.id; no FK (D-104)
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
@@ -60,7 +60,7 @@ export const conversationMembers = chat.table(
   {
     conversationId: uuid('conversation_id').notNull(),
     userId: uuid('user_id').notNull(), // identity.profiles.id; no FK (D-104)
-    role: text().default('member').notNull(), // 'owner' | 'member' — parsed in domain/member-role.ts
+    role: text('role').default('member').notNull(), // 'owner' | 'member' — parsed in domain/member-role.ts
 
     /** FR-2.3 — a new member sees nothing said before this. */
     joinedAtSeq: bigint('joined_at_seq', { mode: 'number' }).default(0).notNull(),
@@ -84,11 +84,11 @@ export const conversationMembers = chat.table(
 export const messages = chat.table(
   'messages',
   {
-    id: uuid().primaryKey().notNull(), // UUID v7
+    id: uuid('id').primaryKey().notNull(), // UUID v7
     conversationId: uuid('conversation_id').notNull(),
     senderId: uuid('sender_id').notNull(), // identity.profiles.id; no FK (D-104)
-    kind: text().notNull(), // parsed in domain/message-kind.ts
-    body: text(),
+    kind: text('kind').notNull(), // parsed in domain/message-kind.ts
+    body: text('body'),
     mediaKey: text('media_key'), // S3 object key (FR-5.2 … 5.4)
     mediaMeta: jsonb('media_meta'),
     /** D-121 — what happened to the group, set exactly when `kind` is `system`. */
@@ -98,7 +98,7 @@ export const messages = chat.table(
      * FR-3.3 — the server assigns order; the client sorts by this and never by
      * arrival or timestamp. `generated always as identity`, so nothing may set it.
      */
-    seq: bigint({ mode: 'number' }).generatedAlwaysAsIdentity({ name: 'chat.messages_seq_seq' }),
+    seq: bigint('seq', { mode: 'number' }).generatedAlwaysAsIdentity({ name: 'chat.messages_seq_seq' }),
 
     /** FR-3.8 — the client generates this before sending, so a retry is safe. */
     clientMsgId: uuid('client_msg_id').notNull(),
@@ -142,7 +142,7 @@ export const reactions = chat.table(
     messageId: uuid('message_id').notNull(),
     userId: uuid('user_id').notNull(),
     /** The CODE ('heart'), never the character — an emoji cannot be counted by type (FR-6.5). */
-    reaction: text().notNull(),
+    reaction: text('reaction').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
   },
