@@ -11,6 +11,7 @@ import { createMemoryClientStorage } from '@web/shared/storage/clientStorage';
 import type { ClientStorage } from '@web/shared/storage/clientStorage';
 import { databaseName, openClientStorage } from '@web/shared/storage/indexedDbStorage';
 import { resetClientState } from '@web/shared/storage/resetClientState';
+import { CACHE_OWNER_KEY, openOwnClientStorage } from '@web/shared/storage/staleCaches';
 import { useConversationsStore } from '@web/stores/conversationsStore';
 import { useMessagesStore } from '@web/stores/messagesStore';
 import { useReadStateStore } from '@web/stores/readStateStore';
@@ -62,6 +63,25 @@ function expectNothingLeft(queryClient: QueryClient) {
 
 const databaseNames = async () => (await indexedDB.databases()).map((database) => database.name);
 
+/** A `Storage` stand-in: there is no jsdom, so `localStorage` is ours to set. */
+function memoryLocalStorage(): Storage {
+  const items = new Map<string, string>();
+  return {
+    get length() {
+      return items.size;
+    },
+    clear: () => items.clear(),
+    getItem: (key) => items.get(key) ?? null,
+    key: (index) => [...items.keys()][index] ?? null,
+    removeItem: (key) => {
+      items.delete(key);
+    },
+    setItem: (key, value) => {
+      items.set(key, value);
+    },
+  };
+}
+
 describe('resetClientState (D-119, release #10 T5)', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -70,6 +90,7 @@ describe('resetClientState (D-119, release #10 T5)', () => {
   beforeEach(() => {
     // A fresh, empty IndexedDB per test; no jsdom, so the global is ours to set.
     vi.stubGlobal('indexedDB', new IDBFactory());
+    vi.stubGlobal('localStorage', memoryLocalStorage());
     useConversationsStore.getState().reset();
     useMessagesStore.getState().reset();
     useReadStateStore.getState().reset();
@@ -164,5 +185,36 @@ describe('resetClientState (D-119, release #10 T5)', () => {
     await resetClientState({ storage: null, queryClient, previousUserId: 'u1' });
 
     expectNothingLeft(queryClient);
+  });
+
+  it('sign-out removes the cache-owner marker that names the signed-out user (Q-4)', async () => {
+    await openOwnClientStorage('u1');
+    expect(localStorage.getItem(CACHE_OWNER_KEY)).toBe('u1');
+
+    await resetClientState({ storage: null, queryClient: signedInAsAn(), previousUserId: 'u1' });
+
+    expect(localStorage.getItem(CACHE_OWNER_KEY)).toBeNull();
+  });
+
+  it("never removes a marker that names another user: it is how Q-2's fallback finds their database", async () => {
+    localStorage.setItem(CACHE_OWNER_KEY, 'u2');
+
+    await resetClientState({ storage: null, queryClient: signedInAsAn(), previousUserId: 'u1' });
+
+    expect(localStorage.getItem(CACHE_OWNER_KEY)).toBe('u2');
+  });
+
+  it('keeps the marker when the database could not be deleted, so the next sign-in can retry (Q-2)', async () => {
+    localStorage.setItem(CACHE_OWNER_KEY, 'u1');
+    const storage: ClientStorage = {
+      ...createMemoryClientStorage(),
+      wipe: () => Promise.reject(new Error('blocked')),
+    };
+
+    await expect(
+      resetClientState({ storage, queryClient: signedInAsAn(), previousUserId: 'u1' }),
+    ).rejects.toThrow('blocked');
+
+    expect(localStorage.getItem(CACHE_OWNER_KEY)).toBe('u1');
   });
 });
