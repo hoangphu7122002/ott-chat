@@ -35,6 +35,9 @@ test('FR-8.1/FR-9.2 unread: exact, not counting own, cleared by reading on anoth
   }
   await d2.reload();
   await expect(d2.getByRole('link', { name: /./ }).first()).toBeVisible();
+  // D-119 (Q-6): the first frame after a reload is the cached list, then the network corrects it.
+  // Assert the converged state, not the first frame.
+  await expect.poll(() => d2.getByTestId('unread-badge').count(), { timeout: 5000 }).toBe(0);
   const badgesAfter = await d2.getByTestId('unread-badge').count();
   // a new message after reading -> 1
   await send(apiA, conv, 'u5');

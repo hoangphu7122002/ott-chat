@@ -1077,3 +1077,18 @@ exactly as it did before this decision.
 **Cost.** Message text now rests on the device. That is the trade every native
 chat client makes. It is named here, and sign-out is where it ends.
 
+**The first frame is the cache, and the cache can be behind.** A device that
+was away when something changed paints what it last knew, then corrects itself
+when the network answers. In release #10's QA (Q-6), measured locally over 5
+runs: a stale unread badge was corrected 32–64 ms after the cached row painted,
+and a message retracted while the device was away showed its old body for
+54–56 ms before the "retracted" marker replaced it. Neither ever came back. On
+the deployed stack a cold Lambda widens that window.
+
+This is accepted, not fixed. The device had already received that body before
+it was retracted, so a retraction cannot un-deliver it (FR-5.6 promises it
+disappears, not that it was never seen). There is also no correct answer to show
+before the network speaks: the only alternative is the old blank "Loading…"
+screen, and that is what this decision exists to remove. Tests of these
+screens assert the state they converge to, not the first frame.
+

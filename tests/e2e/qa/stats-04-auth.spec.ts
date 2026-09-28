@@ -82,6 +82,10 @@ test('FR-1: a deep link while signed out lands somewhere sensible and comes back
   await expect(fresh.getByRole('button', { name: 'Sign out' })).toBeVisible({ timeout: 10000 });
   await fresh.waitForLoadState('networkidle');
   console.log('URL after signing in from the deep link:', fresh.url());
+  // D-119 (Q-7): the history can paint just after networkidle; wait for the converged state.
+  await expect
+    .poll(async () => (await fresh.locator('body').innerText()).includes(`deeplink-${id}`), { timeout: 5000 })
+    .toBe(true);
   const after = await fresh.locator('body').innerText();
   writeFileSync(`${OUT}/deeplink-after-signin.txt`, after);
   console.log('body after sign-in contains the message:', after.includes(`deeplink-${id}`));

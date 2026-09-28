@@ -66,6 +66,17 @@ test('FR-5.6 · sender retracts from the UI; both sides see the marker, body gon
 
   await binh.reload();
   await expect(bubble(binh, theirs)).toBeVisible({ timeout: 20000 });
+  // D-119 (Q-6): the first frame after a reload is the cached history, then the network corrects it.
+  // Assert the converged state, not the first frame: body gone AND marker shown.
+  await expect
+    .poll(
+      async () =>
+        (await binh.getByText(mine).count()) === 0 && (await binh.getByText(/retracted/i).count()) === 1,
+      {
+        timeout: 5000,
+      },
+    )
+    .toBe(true);
   const markerAfterReload = await binh.getByText(/retracted/i).count();
   const bodyAfterReload = await binh.getByText(mine).count();
   await an.reload();
