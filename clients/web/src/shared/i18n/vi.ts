@@ -379,4 +379,15 @@ export const vi: Record<MessageKey, string> = {
   'browse.search.failed': 'Tìm kiếm thất bại.',
   'browse.search.loadMore': 'Xem thêm kết quả',
   'browse.search.result': 'Tin nhắn của {name}, {date}. Xem trong cuộc trò chuyện',
+
+  // stats.me.* — release #12 W1 (D-124), plus the tab labels above both pages.
+  'stats.tabs.label': 'Chế độ xem thống kê',
+  'stats.tab.system': 'Hệ thống',
+  'stats.tab.mine': 'Của tôi',
+  'stats.me.tile.messages': 'Tin nhắn đã gửi',
+  'stats.me.tile.reactions': 'Cảm xúc đã thả',
+  'stats.me.tile.activeDays': 'Ngày hoạt động',
+  'stats.me.messagesPerDay': 'Tin nhắn của bạn mỗi ngày',
+  'stats.me.byKind': 'Hoạt động của bạn theo loại nội dung',
+  'stats.me.empty': 'Không có hoạt động nào trong khoảng thời gian này',
 };

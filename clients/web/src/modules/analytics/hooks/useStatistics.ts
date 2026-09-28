@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { unwrapApiResult } from '@web/api';
-import { fillGaps, splitWindows } from '@web/modules/analytics/model';
+import { fillGaps, previousTotals, splitWindows } from '@web/modules/analytics/model';
 import { analyticsService } from '@web/modules/analytics/services';
 
 /**
@@ -83,5 +83,37 @@ export function useRegistrationsPerDayQuery(days: number) {
     queryKey: statisticsQueryKey('registrations-per-day', days),
     queryFn: () => analyticsService.getRegistrationsPerDay(days * 2).then(unwrapApiResult),
     select: (dto) => splitWindows(fillGaps(dto.points, days * 2), days),
+  });
+}
+
+/**
+ * `/statistics/me` (D-124, release #12 W1) — the **caller's own** activity.
+ * `getMyActivity` reads the verified caller's rows only; there is no `userId`
+ * parameter through which this could ever answer for someone else, and the
+ * query key carries no user id either — sign-out clears the whole
+ * `QueryClient` (`resetClientState`, D-119 T5) before the next person's app
+ * ever mounts a query, the same guarantee `profile`/`contacts` already rely on.
+ *
+ * Two requests, not one: `MyActivityDto.totals`/`kinds` are a single window's
+ * totals, not a day series, so `splitWindows`'s "double the range, split the
+ * array" does not apply. The current window's own totals and kinds come from
+ * `getMyActivity(days)`; the doubled request is only for `previousTotals`,
+ * which the `StatTile`s need for the same "vs. the N days before" comparison
+ * `messages-per-day`/`dau`/`registrations-per-day` already show.
+ */
+export function useMyActivityQuery(days: number) {
+  return useQuery({
+    queryKey: statisticsQueryKey('my-activity', days),
+    queryFn: () =>
+      Promise.all([
+        analyticsService.getMyActivity(days).then(unwrapApiResult),
+        analyticsService.getMyActivity(days * 2).then(unwrapApiResult),
+      ]),
+    select: ([current, doubled]) => ({
+      messagesPerDay: fillGaps(current.messagesPerDay, days),
+      kinds: current.kinds,
+      totals: current.totals,
+      previous: previousTotals(current.totals, doubled.totals),
+    }),
   });
 }

@@ -9,6 +9,7 @@ import { ProfilePage } from '@web/modules/profile/pages/ProfilePage';
 import { useProfileQuery } from '@web/modules/profile';
 import { ContactsPage } from '@web/modules/contacts/pages/ContactsPage';
 import { StatisticsPage } from '@web/modules/analytics/pages/StatisticsPage';
+import { MyActivityPage } from '@web/modules/analytics/pages/MyActivityPage';
 import { PersonProfilePage } from '@web/modules/people/pages/PersonProfilePage';
 import { FriendRequestsPage } from '@web/modules/people/pages/FriendRequestsPage';
 import { useFriendRequestsQuery } from '@web/modules/people/hooks/usePeople';
@@ -126,6 +127,17 @@ const statisticsRoute = createRoute({
   component: StatisticsPage,
 });
 
+// D-124, release #12 W1: the caller's own activity, beside the system-wide
+// page above. A sibling route rather than a child of `statisticsRoute` — the
+// two pages share no outlet, only the `StatisticsTabs` link row each renders
+// for itself — so `/statistics/me` deep-links, reloads and Backs like any
+// other route here.
+const myActivityRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/statistics/me',
+  component: MyActivityPage,
+});
+
 // Release #11 C3 (D-120): another person's profile, and the friend-request inbox.
 const personRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -145,6 +157,7 @@ const routeTree = rootRoute.addChildren([
   profileRoute,
   contactsRoute,
   statisticsRoute,
+  myActivityRoute,
   personRoute,
   friendRequestsRoute,
 ]);

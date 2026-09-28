@@ -8,3 +8,4 @@ export { RangePicker } from './RangePicker';
 export type { RangePickerProps } from './RangePicker';
 export { StatTile } from './StatTile';
 export type { StatTileProps } from './StatTile';
+export { StatisticsTabs } from './StatisticsTabs';
