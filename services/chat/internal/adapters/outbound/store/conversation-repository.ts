@@ -39,11 +39,27 @@ interface ConversationListRow {
   readonly last_created_at: Date | null;
   /** D-121 — `jsonb`, parsed by postgres.js; null unless the newest message is a system one. */
   readonly last_system_event: unknown;
+  /** QA-3 — `jsonb` array of `{ id, displayName }`, null when there is no system event or no profile matched. */
+  readonly last_system_people: unknown;
   readonly unread_count: number;
   readonly peer_user_id: string | null;
   readonly peer_display_name: string | null;
   readonly peer_avatar_url: string | null;
 }
+
+/**
+ * QA-3 — the `sys_people` lateral's `jsonb` array, shape-checked entry by
+ * entry. Anything malformed is dropped, never thrown: a missing name degrades
+ * to the client's "someone", it does not take the whole list down.
+ */
+const parseSystemPeople = (value: unknown): { id: string; displayName: string }[] => {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry: unknown) => {
+    if (typeof entry !== 'object' || entry === null) return [];
+    const { id, displayName } = entry as Record<string, unknown>;
+    return typeof id === 'string' && typeof displayName === 'string' ? [{ id, displayName }] : [];
+  });
+};
 
 const toListEntry = (row: ConversationListRow): ConversationListEntry => ({
   // Not `rows.ts`'s `toConversation`: that is typed to the Drizzle row, whose
@@ -73,6 +89,7 @@ const toListEntry = (row: ConversationListRow): ConversationListEntry => ({
           retracted: row.last_retracted === true,
           createdAt: new Date(row.last_created_at),
           system: parseSystemEventDto(row.last_system_event),
+          systemPeople: parseSystemPeople(row.last_system_people),
         },
   unreadCount: Number(row.unread_count),
   // A group is named by `c.name`; only a direct conversation has a peer, and
@@ -298,6 +315,15 @@ export const createConversationRepository = (db: Executor): ConversationReposito
    * carries its `system_event` (the client formats the sentence, in the
    * reader's language); the count excludes `kind = 'system'` — a group change
    * is history, not something to read. Still one statement.
+   *
+   * QA-3: the `sys_people` lateral resolves every id the newest system event
+   * names (actor, `userId`, `userIds`) to its current `identity.profiles`
+   * name, as one `jsonb` array — so the row can name the object of the line,
+   * not only its actor. It runs only where `last.system_event` is set, and
+   * looks profiles up by primary key. Ids are cast to `uuid` only after
+   * matching the uuid shape, so a malformed stored id is skipped rather than
+   * failing the whole list. No `deleted_at` filter, for the reason the
+   * sender and peer joins give.
    */
   async listForUser(userId: string): Promise<Result<ConversationListEntry[], AppError>> {
     try {
@@ -317,6 +343,7 @@ export const createConversationRepository = (db: Executor): ConversationReposito
           last.retracted           as last_retracted,
           last.created_at          as last_created_at,
           last.system_event        as last_system_event,
+          sys_people.people        as last_system_people,
           unread.unread_count,
           peer.user_id             as peer_user_id,
           peer.display_name        as peer_display_name,
@@ -342,6 +369,28 @@ export const createConversationRepository = (db: Executor): ConversationReposito
            order by m.seq desc
            limit 1
         ) last on true
+        left join lateral (
+          select jsonb_agg(
+                   jsonb_build_object('id', p.id, 'displayName', p.display_name)
+                   order by p.id
+                 ) as people
+            from identity.profiles p
+           where last.system_event is not null
+             and p.id = any (array(
+               select ids.id::uuid
+                 from (
+                   select last.system_event ->> 'actorId' as id
+                   union
+                   select last.system_event ->> 'userId'
+                   union
+                   select jsonb_array_elements_text(
+                            case when jsonb_typeof(last.system_event -> 'userIds') = 'array'
+                                 then last.system_event -> 'userIds'
+                                 else '[]'::jsonb end)
+                 ) ids
+                where ids.id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+             ))
+        ) sys_people on true
         left join lateral (
           select count(*)::int as unread_count
             from chat.messages m

@@ -36,6 +36,11 @@ export interface LastMessageSummary {
   readonly createdAt: Date;
   /** D-121 — what happened, when the newest message is a system one; absent or `null` otherwise. */
   readonly system?: SystemEvent | null;
+  /**
+   * QA-3 — current names for every id `system` names (actor included), read
+   * in the same statement. Absent or empty when `system` is.
+   */
+  readonly systemPeople?: readonly { readonly id: string; readonly displayName: string }[];
 }
 
 /**

@@ -93,9 +93,10 @@ export const toConversationDto = (input: Conversation | ConversationListEntry): 
     lastMessageSenderId: lastMessage === null ? null : lastMessage.senderId,
     lastMessageSenderDisplayName: lastMessage === null ? null : lastMessage.senderDisplayName,
     // D-121. Omitted, not `null`, when the newest message is not a system one.
+    // QA-3: `lastMessageSystemPeople` travels with it, and only with it.
     ...(lastMessage?.system === undefined || lastMessage.system === null
       ? {}
-      : { lastMessageSystem: lastMessage.system }),
+      : { lastMessageSystem: lastMessage.system, lastMessageSystemPeople: lastMessage.systemPeople ?? [] }),
     unreadCount: entry.unreadCount,
 
     // `null` for a group, and for the bare-`Conversation` form above: a

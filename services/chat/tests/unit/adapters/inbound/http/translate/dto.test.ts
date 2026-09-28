@@ -142,6 +142,26 @@ describe('toConversationDto', () => {
     expect(dto.lastMessageSystem).toEqual(system);
   });
 
+  it('QA-3 — carries the people the system line names, and an empty list when none resolved', () => {
+    const system = { type: 'member_removed', actorId: 'user-2', userId: 'user-3' } as const;
+    const systemPeople = [
+      { id: 'user-2', displayName: 'Bình' },
+      { id: 'user-3', displayName: 'An' },
+    ];
+    const withPeople = toConversationDto(
+      entry(groupConversation, lastMessage({ kind: { value: 'system' }, body: '', system, systemPeople })),
+    );
+    expect(withPeople.lastMessageSystemPeople).toEqual(systemPeople);
+
+    const without = toConversationDto(
+      entry(groupConversation, lastMessage({ kind: { value: 'system' }, body: '', system })),
+    );
+    expect(without.lastMessageSystemPeople).toEqual([]);
+    expect(toConversationDto(entry(groupConversation, lastMessage()))).not.toHaveProperty(
+      'lastMessageSystemPeople',
+    );
+  });
+
   it('D-121 — lastMessageSystem is omitted when the last message is not a system one', () => {
     expect(toConversationDto(entry(groupConversation, lastMessage()))).not.toHaveProperty(
       'lastMessageSystem',
