@@ -1,5 +1,12 @@
 # EVAL — T15, the evaluator pass
 
+> **Read §5 first.** This report was written on `ui/redesign-zalo` before
+> `main` was merged in (T23, `5043293`). Five of its sixteen defects are now
+> fixed or half-fixed by work that landed on main, and one of its four headline
+> failures is gone. §1–§4 are left exactly as T15 wrote them — they are the
+> record of what was true then, and the reasoning is still the reasoning.
+> **§5 is what is true now**, and `T17`–`T22` have been rewritten against it.
+
 Evaluated on branch `ui/redesign-zalo`, worktree `/Users/hoangphu/Downloads/ott-chat-ui`,
 against the live stack at `http://localhost:5174` / `:3001` (database
 `ott_ui_redesign`), seeded with `./scripts/seed-ui-demo.sh --tidy`.
@@ -235,3 +242,81 @@ collide with every string any other task writes.
 D12's tab-order and landmark work is inside T21. D16 is one line in
 `BarChart.tsx` and is not worth a task file — fold it into whatever next opens
 `modules/analytics`.
+
+
+---
+
+## 5. Post-merge status (T23)
+
+Re-checked against the merged tree at `921f427`, same stack
+(`http://localhost:5174` / `:3001`, database `ott_ui_redesign`). Screenshots:
+`/tmp/ui/t23/*.png`.
+
+### The four headline failures
+
+| # | then | now |
+|---|---|---|
+| 1 | The same person is drawn three different ways | **Still true, and it is now five implementations, not three** — `modules/contacts` and `modules/profile` each grew a private `initialsOf` while nobody was looking, and `ShellLayout` has a sixth. → T17, widened. |
+| 2 | `/profile` and Contacts' people search are dead | **Fixed by main.** `GET /api/v1/me` and `GET /api/v1/users?q=binh` both answer 200; `/profile` renders An Nguyễn's name and avatar. → T18 deleted. |
+| 3 | Contacts lists three raw UUIDs | **Fixed.** `ContactDto.displayName` (and `avatarUrl`) are on the wire and drawn; the rows read `Bình Trần`, `Chi Lê`, `Nguyễn Thị Hoàng Phương Thảo Linh`. → T19 deleted. |
+| 4 | Nothing anywhere starts a conversation | **Fixed.** main's `useOpenDirectConversation` plus a *Message* control on every contact and every search result, and a *New message* link in the list pane's new header. → T20 narrowed to what is left of D5. |
+
+So the evaluator's own condition — *"fix 1–4 and the honest answer becomes an
+unqualified yes"* — is three-quarters met, and what remains of it is one
+task (T17).
+
+### Every defect, re-judged
+
+| # | status | what is left |
+|---|---|---|
+| D1 | **stands, widened** | Five hashes/initials functions, three palettes, two seeds, two shapes. T17. |
+| D2 | **dead** | Both endpoints 200. Verified by curl with a real bearer token. |
+| D3 | **dead** | Names drawn, stale comment gone, `contact.contactId` no longer in a text position. |
+| D4 | **dead** | A conversation can be started from a contact or a search result, and the list header links to where people are. |
+| D5 | **half fixed** | The list pane now has a 60px header on the same hairline as the thread's, with a title and the compose link. **There is still no search.** T20. |
+| D6 | **half fixed** | A thread the caller may not read now says so and offers a way back, and *Load older messages* is gated on `hasMore`. **An empty thread is still a blank pane.** T21. |
+| D7 | **mostly stands** | main's `bb88071` put the server's own reason in the marker, so it no longer says only *Failed to send*. It is still pale metadata inside an ordinary blue bubble, and `Retry` is still far under 44px. T21. |
+| D8 | **stands** | Measured again: the pill is **36×16**. T21. |
+| D9 | **stands** | Unchanged. T21. |
+| D10 | **stands** | Reproduced: `/c/<unknown>` renders the header as *Direct message*. T21. |
+| D11 | **stands, widened** | The merge added a dozen more English strings — *Loading conversations…*, *New message*, *Message*, *Remove*, *Retract*, *Retracting…*, *Deleted account*, *Create an account*, *Already have an account?*, *Avatar URL*, *Back to conversations*. T22. |
+| D12 | **stands** | Measured again at 1440 on a group thread: `main` **0**, `document.title` still `ott-chat`, and **40** Tab presses to the composer (T15 measured 27 on a shorter list; every message still contributes an *Add reaction* stop). One `<h1>` now exists — *Chats*, the list pane's — which is not the same thing as a thread naming itself. T21. |
+| D13 | **stands** | `[aria-live]` count in a thread: **0**. T21. |
+| D14 | **stands, slightly worse** | The popover now also carries main's *Retract* action, so it is taller and covers more. T21. |
+| D15 | **stands** | `--color-thread-bg` and `--color-panel-bg` both still resolve to `#ffffff`. T21. |
+| D16 | **stands** | `document` and `reaction` still touch at 390 (`/tmp/ui/t23/390-statistics.png`). Still one line, still not worth a task file. T21 may fold it in. |
+
+### What the merge added that a later task must not undo
+
+- **A retracted message no longer counts as unread**, and a retracted *last*
+  message still previews as `Message retracted`. The two disagree on purpose;
+  there is an integration test on each half.
+- **Names are never snapshotted into `chat`** (D-102). `identity.profiles` is
+  read in the same statement that reads the rows, and
+  `chat/.../external-tables.ts` deliberately does **not** declare
+  `deleted_at`, so a deleted account keeps its name on the messages it already
+  sent. `services/identity` takes the opposite rule for its own contact list
+  and says why in `ContactDto.displayName`. Do not "make them consistent".
+- **`listForUser` is still one statement**, with a proxy test counting
+  `execute` calls. The unread count, the direct peer and the last-message
+  summary all ride in it.
+- **`tests/e2e/qa/**` is main's evaluator suite** and runs only under
+  `E2E_QA=1` (`make test-e2e-qa`). It is not part of `pnpm test:e2e`, and
+  several of its specs pin selectors in files T17/T20/T21 will open — notably
+  `unread-badge`, `/new message/i`, `/retract/i` and `No conversations yet.`.
+  Run it before releasing any of them.
+- **`conversationRows()`** in `tests/e2e/support/fixtures.ts` is how a spec
+  finds a conversation row now. `conversationList(page).getByRole('link')`
+  matches the header's compose link as well.
+
+### Spawn order, revised
+
+| order | task | covers | notes |
+|---|---|---|---|
+| 1 | **T17** — one person, one avatar | D1 | The one thing still between the app and an unqualified yes. Now spans `modules/contacts` and `modules/profile` too. |
+| 1 | **T20** — the list header's missing search | D5 | Disjoint from T17: it owns `ConversationListPage.tsx` only. |
+| 2 | **T21** — the thread's missing states and its accessibility | D6–D10, D12–D16 | **Not with T17** — shares `ConversationPage.tsx` and `MessageBubble.tsx`. |
+| 3 | **T22** — one language | D11 | **Last, alone.** Bigger than it was. |
+
+T18 and T19 were deleted, not moved to `done/`: nobody on this board did that
+work, main did.
