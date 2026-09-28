@@ -10,4 +10,5 @@ export {
   createMemoryClientStorage,
   trimForCache,
 } from './clientStorage';
+export { databaseName, openClientStorage } from './indexedDbStorage';
 export { ClientStorageContext, useClientStorage } from './ClientStorageContext';
