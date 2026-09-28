@@ -502,8 +502,25 @@ describe('the conversation repository: listForUser resolves names', () => {
     const forAn = entryFor(await repository.listForUser(an.id), id);
     const forBinh = entryFor(await repository.listForUser(binh.id), id);
 
-    expect(forAn?.directPeer).toEqual({ userId: binh.id, displayName: 'Trần Thị Bình' });
-    expect(forBinh?.directPeer).toEqual({ userId: an.id, displayName: 'Nguyễn Hoàng An' });
+    expect(forAn?.directPeer).toEqual({ userId: binh.id, displayName: 'Trần Thị Bình', avatarUrl: null });
+    expect(forBinh?.directPeer).toEqual({ userId: an.id, displayName: 'Nguyễn Hoàng An', avatarUrl: null });
+  });
+
+  it('carries the peer’s avatar URL with their name (D-122)', async () => {
+    const an = await createTestProfile({ displayName: 'An' });
+    const binh = await createTestProfile({ displayName: 'Bình' });
+    const url = `https://cdn.test/avatars/users/${binh.id}/a.webp`;
+    await sql`update identity.profiles set avatar_url = ${url} where id = ${binh.id}`;
+    const { id } = await createTestDirectConversation();
+    await addTestMember(id, an.id);
+    await addTestMember(id, binh.id);
+
+    expect(entryFor(await repository.listForUser(an.id), id)?.directPeer).toEqual({
+      userId: binh.id,
+      displayName: 'Bình',
+      avatarUrl: url,
+    });
+    expect(entryFor(await repository.listForUser(binh.id), id)?.directPeer?.avatarUrl).toBeNull();
   });
 
   it('gives a group no peer — it has a name of its own', async () => {
@@ -531,7 +548,7 @@ describe('the conversation repository: listForUser resolves names', () => {
     await softDeleteTestProfile(gone.id);
     const entry = entryFor(await repository.listForUser(caller.id), id);
 
-    expect(entry?.directPeer).toEqual({ userId: gone.id, displayName: 'Lê Văn Cường' });
+    expect(entry?.directPeer).toEqual({ userId: gone.id, displayName: 'Lê Văn Cường', avatarUrl: null });
   });
 
   it('still names a direct conversation whose peer LEFT it', async () => {
@@ -559,7 +576,7 @@ describe('the conversation repository: listForUser resolves names', () => {
 
     const entry = entryFor(await repository.listForUser(caller.id), id);
 
-    expect(entry?.directPeer).toEqual({ userId: ghost, displayName: null });
+    expect(entry?.directPeer).toEqual({ userId: ghost, displayName: null, avatarUrl: null });
   });
 
   it('names the sender of the last message, so a group row is not just "You:"', async () => {

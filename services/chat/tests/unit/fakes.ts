@@ -19,7 +19,6 @@ import type {
   NamedMembership,
   ReactionRepository,
   ReadStateRepository,
-  UserDirectory,
 } from '@chat/application/ports.js';
 // Additive, release #6: `forbidden` and `Attachment` are new to this file;
 // everything above this line predates this ticket and is left exactly as it was.
@@ -180,6 +179,7 @@ export class FakeConversationRepository implements ConversationRepository {
 export class FakeMembershipRepository implements MembershipRepository {
   private readonly memberships = new Map<string, Membership>();
   private readonly names: ReadonlyMap<string, string>;
+  private readonly avatars: ReadonlyMap<string, string>;
 
   /**
    * `names` is what `identity.profiles` would answer for a user id (T10). It is
@@ -189,11 +189,17 @@ export class FakeMembershipRepository implements MembershipRepository {
    * which is exactly what the real `leftJoin` does for an id with no profile
    * row — so the default here is the production edge case, not a convenience.
    */
-  constructor(seed: Membership[] = [], names: Readonly<Record<string, string>> = {}) {
+  constructor(
+    seed: Membership[] = [],
+    names: Readonly<Record<string, string>> = {},
+    /** D-122: each user's avatar URL, as `identity.profiles.avatar_url` would hold it. */
+    avatars: Readonly<Record<string, string>> = {},
+  ) {
     for (const membership of seed) {
       this.memberships.set(this.key(membership.conversationId, membership.userId), membership);
     }
     this.names = new Map(Object.entries(names));
+    this.avatars = new Map(Object.entries(avatars));
   }
 
   private key(conversationId: string, userId: string): string {
@@ -232,6 +238,7 @@ export class FakeMembershipRepository implements MembershipRepository {
         .map((membership) => ({
           membership,
           displayName: this.names.get(membership.userId) ?? null,
+          avatarUrl: this.avatars.get(membership.userId) ?? null,
         })),
     );
   }
@@ -613,28 +620,6 @@ export class FakeConnectionRepository implements ConnectionRepository {
     return ok(heartbeats.length === 0 ? null : new Date(Math.max(...heartbeats)));
   }
 }
-
-/**
- * A `UserDirectory` over a fixed table of people. `displayNames` and
- * `people` read the same rows, so the two can never disagree in a test.
- */
-export const fakeDirectory = (
-  people: Readonly<Record<string, { displayName: string; avatarUrl?: string | null }>>,
-): UserDirectory => {
-  const entries = Object.entries(people);
-  return {
-    displayNames: async (ids) =>
-      ok(new Map(entries.filter(([id]) => ids.includes(id)).map(([id, p]) => [id, p.displayName]))),
-    people: async (ids) =>
-      ok(
-        new Map(
-          entries
-            .filter(([id]) => ids.includes(id))
-            .map(([id, p]) => [id, { displayName: p.displayName, avatarUrl: p.avatarUrl ?? null }]),
-        ),
-      ),
-  };
-};
 
 /** An in-memory `AvatarStorage`: `objects` is what S3 holds, `presigned` what was signed. */
 export class FakeAvatarStorage implements AvatarStorage {

@@ -53,6 +53,8 @@ export interface LastMessageSummary {
 export interface DirectPeer {
   readonly userId: string;
   readonly displayName: string | null;
+  /** Their profile picture's public URL (D-122), read with the name; `null` when they have none. */
+  readonly avatarUrl: string | null;
 }
 
 /**
@@ -133,6 +135,8 @@ export interface ConversationRepository {
 export interface NamedMembership {
   readonly membership: Membership;
   readonly displayName: string | null;
+  /** Their profile picture's public URL (D-122), read with the name; `null` when they have none. */
+  readonly avatarUrl: string | null;
 }
 
 /**

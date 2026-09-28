@@ -38,6 +38,7 @@ interface ConversationListRow {
   readonly unread_count: number;
   readonly peer_user_id: string | null;
   readonly peer_display_name: string | null;
+  readonly peer_avatar_url: string | null;
 }
 
 const toListEntry = (row: ConversationListRow): ConversationListEntry => ({
@@ -72,7 +73,9 @@ const toListEntry = (row: ConversationListRow): ConversationListEntry => ({
   // A group is named by `c.name`; only a direct conversation has a peer, and
   // the statement's `c.kind = 'direct'` guard is what makes this null for one.
   directPeer:
-    row.peer_user_id === null ? null : { userId: row.peer_user_id, displayName: row.peer_display_name },
+    row.peer_user_id === null
+      ? null
+      : { userId: row.peer_user_id, displayName: row.peer_display_name, avatarUrl: row.peer_avatar_url },
 });
 
 /**
@@ -305,7 +308,8 @@ export const createConversationRepository = (db: Database): ConversationReposito
           last.created_at          as last_created_at,
           unread.unread_count,
           peer.user_id             as peer_user_id,
-          peer.display_name        as peer_display_name
+          peer.display_name        as peer_display_name,
+          peer.avatar_url          as peer_avatar_url
         from chat.conversations c
         join chat.conversation_members cm
           on cm.conversation_id = c.id
@@ -337,7 +341,7 @@ export const createConversationRepository = (db: Database): ConversationReposito
              and m.sender_id <> ${userId}
         ) unread on true
         left join lateral (
-          select other.user_id, pp.display_name
+          select other.user_id, pp.display_name, pp.avatar_url
             from chat.conversation_members other
             left join identity.profiles pp on pp.id = other.user_id
            where c.kind = 'direct'

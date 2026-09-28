@@ -89,6 +89,24 @@ describe('listMembers', () => {
     expect(result.value.members.map((m) => m.displayName)).toEqual(['An', 'Bình']);
   });
 
+  it('carries each member’s avatar URL, a former member’s too (D-122)', async () => {
+    const memberships = new FakeMembershipRepository(
+      [member('a', 1), member('b', 1), member('gone', 1, new Date('2026-01-01'))],
+      { a: 'An', b: 'Bình', gone: 'Cường' },
+      { a: 'https://cdn.test/a.webp', gone: 'https://cdn.test/gone.webp' },
+    );
+
+    const result = await listMembers({ memberships }, { conversationId: 'convo-1', callerId: 'a' });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.members.map((m) => [m.membership.userId, m.avatarUrl])).toEqual([
+      ['a', 'https://cdn.test/a.webp'],
+      ['b', null],
+    ]);
+    expect(result.value.formerMembers.map((m) => m.avatarUrl)).toEqual(['https://cdn.test/gone.webp']);
+  });
+
   it('reports no name as null for an id identity has never heard of', async () => {
     // No foreign key to `identity.profiles` (D-104): a membership can name an
     // id with no profile row, and it must read back as a member without a name

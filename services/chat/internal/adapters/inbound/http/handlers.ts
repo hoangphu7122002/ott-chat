@@ -91,7 +91,7 @@ export async function postConversations(deps: ChatDeps, request: HttpRequest): P
             conversation,
             lastMessage: null,
             unreadCount: 0,
-            directPeer: { userId: peerUserId, displayName: null },
+            directPeer: { userId: peerUserId, displayName: null, avatarUrl: null },
           }),
           201,
         ),

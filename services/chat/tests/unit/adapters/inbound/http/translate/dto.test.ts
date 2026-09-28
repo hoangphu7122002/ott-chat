@@ -88,6 +88,7 @@ const entry = (
 const named = (overrides: Partial<NamedMembership> = {}): NamedMembership => ({
   membership,
   displayName: 'Bình',
+  avatarUrl: null,
   ...overrides,
 });
 
@@ -107,6 +108,7 @@ describe('toConversationDto', () => {
       unreadCount: 0,
       peerUserId: null,
       peerDisplayName: null,
+      peerAvatarUrl: null,
     });
   });
 
@@ -127,6 +129,7 @@ describe('toConversationDto', () => {
       // so there is nobody to name it after — `null`, not a guess (T10).
       peerUserId: null,
       peerDisplayName: null,
+      peerAvatarUrl: null,
     });
   });
 
@@ -142,12 +145,17 @@ describe('toConversationDto', () => {
 
   it('names a direct conversation after the other person (T10)', () => {
     const dto = toConversationDto(
-      entry(directConversation, null, 0, { userId: 'user-2', displayName: 'Bình' }),
+      entry(directConversation, null, 0, {
+        userId: 'user-2',
+        displayName: 'Bình',
+        avatarUrl: 'https://cdn.test/avatars/users/user-2/a.webp',
+      }),
     );
 
     expect(dto.name).toBeNull();
     expect(dto.peerUserId).toBe('user-2');
     expect(dto.peerDisplayName).toBe('Bình');
+    expect(dto.peerAvatarUrl).toBe('https://cdn.test/avatars/users/user-2/a.webp');
   });
 
   it('carries the peer id even when identity has no name for them', () => {
@@ -157,6 +165,7 @@ describe('toConversationDto', () => {
       entry(directConversation, null, 0, {
         userId: 'user-2',
         displayName: null,
+        avatarUrl: null,
       }),
     );
 
@@ -243,6 +252,7 @@ describe('toMemberDto', () => {
       joinedAtSeq: 3,
       lastReadSeq: 0,
       displayName: 'Bình',
+      avatarUrl: null,
     });
   });
 
@@ -252,6 +262,13 @@ describe('toMemberDto', () => {
 
   it('carries how far the member has read, which is what "seen by N" counts', () => {
     expect(toMemberDto(named({ membership: { ...membership, lastReadSeq: 12 } })).lastReadSeq).toBe(12);
+  });
+
+  it('carries the member’s picture (D-122)', () => {
+    expect(toMemberDto(named({ avatarUrl: 'https://cdn.test/b.webp' })).avatarUrl).toBe(
+      'https://cdn.test/b.webp',
+    );
+    expect(toMemberDto(named()).avatarUrl).toBeNull();
   });
 
   it('passes a missing name through as null rather than inventing one', () => {
@@ -265,6 +282,7 @@ describe('toMemberPageDto', () => {
   const departed: NamedMembership = {
     membership: { ...membership, userId: 'user-9', deletedAt: new Date('2026-02-01T00:00:00Z') },
     displayName: 'An',
+    avatarUrl: 'https://cdn.test/avatars/users/user-9/a.webp',
   };
 
   it('keeps departed members out of the list anything counts', () => {
