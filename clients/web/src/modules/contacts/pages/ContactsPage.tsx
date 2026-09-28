@@ -6,9 +6,9 @@ import {
   useUserSearchQuery,
 } from '@web/modules/contacts/hooks/useContacts';
 import { useOpenDirectConversation } from '@web/modules/chat';
-import { AVATAR_SHAPE_CLASS, PERSON_GLYPH_PATH, personAvatar } from '@web/modules/chat/model/avatar';
+import { AVATAR_SHAPE_CLASS, PERSON_GLYPH_PATH, personAvatar } from '@web/shared/model/avatar';
 import { UNKNOWN_PERSON } from '@web/modules/chat/model/display-name';
-import type { Avatar } from '@web/modules/chat/model/avatar';
+import type { Avatar } from '@web/shared/model/avatar';
 
 /**
  * Thin view (ADR-007 §1): request, render, done. Contacts has no client-side rule

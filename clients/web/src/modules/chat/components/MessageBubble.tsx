@@ -1,5 +1,5 @@
 import type { ChatMessage } from '@web/modules/chat/model/types';
-import { AVATAR_SHAPE_CLASS, PERSON_GLYPH_PATH, personAvatar } from '@web/modules/chat/model/avatar';
+import { AVATAR_SHAPE_CLASS, PERSON_GLYPH_PATH, personAvatar } from '@web/shared/model/avatar';
 import { MessageAttachment } from './MessageAttachment';
 import { MessageFooter } from './MessageFooter';
 
@@ -57,7 +57,7 @@ function timeLabel(createdAt: string): string {
 
 /**
  * The avatar beside a run. Every part of it — the hash, the palette, the
- * letters, the shape, the silhouette — is `model/avatar.ts`'s (T17); this file
+ * letters, the shape, the silhouette — is `shared/model/avatar.ts`'s (T17); this file
  * used to own a second hash, a second palette and a *first-two-words* initials
  * function, which is why "Nguyễn Thị Hoàng Phương Thảo Linh" was `NT` here and
  * `NL` in her own conversation row, in a different colour again.

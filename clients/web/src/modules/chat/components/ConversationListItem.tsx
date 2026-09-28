@@ -1,11 +1,7 @@
 import { Link } from '@tanstack/react-router';
 import type { ConversationDto } from '@chat/contract/api/conversation';
-import {
-  AVATAR_SHAPE_CLASS,
-  GROUP_GLYPH_PATH,
-  PERSON_GLYPH_PATH,
-  conversationAvatar,
-} from '@web/modules/chat/model/avatar';
+import { AVATAR_SHAPE_CLASS, GROUP_GLYPH_PATH, PERSON_GLYPH_PATH } from '@web/shared/model/avatar';
+import { conversationAvatar } from '@web/modules/chat/model/avatar';
 import { personName } from '@web/modules/chat/model/display-name';
 
 export interface ConversationListItemProps {
@@ -38,7 +34,7 @@ function labelFor(conversation: ConversationDto): string {
 }
 
 /**
- * The avatar is `model/avatar.ts`'s answer and nothing else (T17): one hash,
+ * The avatar is `shared/model/avatar.ts`'s answer and nothing else (T17): one hash,
  * one palette, one seed and one shape for the whole client. A **direct** row is
  * an avatar of its *peer* — seeded on `peerUserId`, not on `conversation.id` —
  * which is what makes this row the same colour and the same two letters as the
@@ -78,7 +74,7 @@ function formatUnread(count: number): string {
 /**
  * Stands in where there is neither a picture nor a name to take initials from:
  * a silhouette of a person, or of a group. The two paths come from
- * `model/avatar.ts` so that every surface draws the *same* silhouette — the
+ * `shared/model/avatar.ts` so that every surface draws the *same* silhouette — the
  * thread header and this row used to draw different ones.
  */
 function AvatarGlyph({ glyph }: { readonly glyph: 'person' | 'group' }) {

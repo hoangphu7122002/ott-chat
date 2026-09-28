@@ -16,9 +16,9 @@ import {
   AVATAR_SHAPE_CLASS,
   GROUP_GLYPH_PATH,
   PERSON_GLYPH_PATH,
-  conversationAvatar,
   personAvatar,
-} from '@web/modules/chat/model/avatar';
+} from '@web/shared/model/avatar';
+import { conversationAvatar } from '@web/modules/chat/model/avatar';
 import { isNearBottom, scrollTopAfterPrepend, shouldLoadOlder } from '@web/modules/chat/model/scrollback';
 import type { ChatMessage } from '@web/modules/chat/model/types';
 

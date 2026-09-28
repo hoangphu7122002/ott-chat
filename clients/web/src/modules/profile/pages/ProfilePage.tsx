@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useProfileQuery, useUpdateProfileMutation } from '@web/modules/profile/hooks/useProfile';
-import type { Avatar } from '@web/modules/chat/model/avatar';
-import { AVATAR_SHAPE_CLASS, PERSON_GLYPH_PATH, personAvatar } from '@web/modules/chat/model/avatar';
+import type { Avatar } from '@web/shared/model/avatar';
+import { AVATAR_SHAPE_CLASS, PERSON_GLYPH_PATH, personAvatar } from '@web/shared/model/avatar';
 
 /**
  * Thin view (ADR-007 §1): request, render, done. Profile has no client-side rule
@@ -142,8 +142,12 @@ export function ProfilePage() {
 
         {/* FR-1.3 (main, `94395f9`) — the avatar, drawn with the same tokens as
             everything else on this screen rather than the `slate-*` it arrived
-            in. The preview sits beside the field so the effect of typing a URL
-            is visible without saving first. */}
+            in. It sits beside the field so what the URL *is for* is obvious,
+            but it shows the **saved** `profile.data.avatarUrl`, not what is in
+            the field: typing a URL changes nothing here until Save. Making it
+            live is a behaviour change, which the UI-redesign brief forbids —
+            the comment used to claim it already was (T17 noticed, T25 fixed
+            the comment rather than the behaviour). */}
         <div className="flex items-end gap-3">
           <ProfileAvatar
             avatar={me}

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link, useRouterState } from '@tanstack/react-router';
 import type { AuthUser } from '@web/modules/auth';
+import { AVATAR_SHAPE_CLASS, PERSON_GLYPH_PATH, personAvatar } from '@web/shared/model/avatar';
 
 export interface ShellLayoutProps {
   user: AuthUser;
@@ -121,15 +122,6 @@ const PAGE_TITLES: Record<string, string> = {
   '/statistics': 'Statistics',
 };
 
-/** Two initials at most, so "Nguyễn Hoàng Phú" reads as NP and never wraps. */
-function initialsOf(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return '?';
-  const first = parts[0]?.[0] ?? '';
-  const last = parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? '') : '';
-  return (first + last).toUpperCase();
-}
-
 /**
  * The frame every signed-in screen renders inside. Layout only — it owns no
  * data, and the only decision it makes is which route shape is on screen.
@@ -158,6 +150,12 @@ export function ShellLayout({ user, onSignOut, listPane, children }: ShellLayout
 
   const isActive = (to: NavTarget) => (to === '/' ? isChatRoute : pathname.startsWith(to));
 
+  // The shell draws exactly one person: you. `AuthUser` carries no `avatarUrl`
+  // — only `ProfileDto` does, and the shell owns no data (no fetch here, per
+  // the brief) — so the rail is always the generated fallback. The *colour* is
+  // the point: it is seeded on your id, so it matches you everywhere else.
+  const me = personAvatar({ userId: user.id, displayName: user.displayName });
+
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-app-bg text-text-primary panes:flex-row">
       {/* Desktop/tablet: the icon rail. Replaces the old text nav entirely. */}
@@ -181,15 +179,28 @@ export function ShellLayout({ user, onSignOut, listPane, children }: ShellLayout
           </Link>
         ))}
 
-        {/* The signed-in user lives at the foot of the rail, not in the nav. */}
+        {/* The signed-in user lives at the foot of the rail, not in the nav.
+            Drawn by `shared/model/avatar` like every other person in the app
+            (T25): this button had its own `initialsOf` — the fourth copy, which
+            uppercased without the `vi-VN` locale so `đặng` read `DV` — and a
+            flat `bg-accent`, so you were blue `AN` here and brown `AN` on your
+            own profile in the same screenshot. Seeded on `user.id`, which is
+            the same id `ProfilePage` seeds on, so the two cannot disagree. */}
         <Link
           to="/profile"
           aria-label={`Signed in as ${user.displayName}`}
           title={user.displayName}
           className="tap-target mt-auto flex items-center justify-center rounded-pill"
         >
-          <span className="flex h-9 w-9 items-center justify-center rounded-pill bg-accent text-xs font-semibold text-accent-contrast">
-            {initialsOf(user.displayName)}
+          <span
+            className={`flex h-9 w-9 items-center justify-center overflow-hidden text-xs font-semibold text-accent-contrast ${AVATAR_SHAPE_CLASS[me.shape]}`}
+            style={{ backgroundColor: me.color }}
+          >
+            {me.initials ?? (
+              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor" aria-hidden="true">
+                <path d={PERSON_GLYPH_PATH} />
+              </svg>
+            )}
           </span>
         </Link>
       </nav>

@@ -67,7 +67,8 @@ export function nameByUserId(
 /**
  * Up to two initials, from the first and last word — "Nguyễn Hoàng Phú" → "NP".
  *
- * **The implementation moved to `model/avatar.ts` (T17)** and is re-exported
+ * **The implementation moved to `@web/shared/model/avatar` (T17, lifted out of
+ * `modules/chat` by T25)** and is re-exported
  * here so the old import path still resolves. Initials are only ever drawn
  * inside an avatar, and an avatar has to choose between an image, initials and
  * a silhouette in one breath; splitting that choice across two files is how
@@ -78,4 +79,4 @@ export function nameByUserId(
  * Prefer `personAvatar`/`groupAvatar`/`conversationAvatar` over calling this
  * directly: they answer the whole question, including the colour and the shape.
  */
-export { initialsOf } from './avatar';
+export { initialsOf } from '@web/shared/model/avatar';
