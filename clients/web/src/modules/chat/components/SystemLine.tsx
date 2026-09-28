@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import type { MemberDto } from '@chat/contract/api/member';
 import { useAuthContext } from '@web/modules/auth';
 import { nameByUserId } from '@web/modules/chat/model/display-name';
-import { systemLineText } from '@web/modules/chat/model/system-line';
+import { systemLineText, threadSystemNames, unresolvedPeople } from '@web/modules/chat/model/system-line';
 import type { ChatMessage } from '@web/modules/chat/model/types';
 import { useI18n } from '@web/shared/i18n';
 import { useReadStateStore } from '@web/stores/readStateStore';
@@ -16,28 +16,44 @@ const EMPTY: readonly MemberDto[] = [];
  * avatar, no receipt, no reactions. `thread-layout.ts` keeps it out of runs
  * and receipts before those rules run.
  *
- * Names come from the members page already in `readStateStore` (`items` plus
- * `formerMembers`, since a removed member is in the second list). They are
- * current names (FR-1.3), never a snapshot.
+ * Names (QA-5) come from `threadSystemNames`: the message's own
+ * `systemPeople` first, then the members page (`items` + `formerMembers`),
+ * then the actor's `senderDisplayName`. All are current names (FR-1.3). If
+ * somebody still can't be named while the members page is loading, the line
+ * is a neutral placeholder, never "Unknown user" painted and then corrected.
+ * Once everything has loaded, an id with no profile at all reads "someone".
  */
 export function SystemLine({ message }: { readonly message: ChatMessage }) {
   const { t, tp } = useI18n();
   const auth = useAuthContext();
   const me = auth.status === 'signedIn' ? auth.user.id : '';
-  const items = useReadStateStore((state) => state.membersByConversation[message.conversationId] ?? EMPTY);
+  const loadedItems = useReadStateStore((state) => state.membersByConversation[message.conversationId]);
   const former = useReadStateStore(
     (state) => state.formerMembersByConversation[message.conversationId] ?? EMPTY,
   );
-  const names = useMemo(() => nameByUserId(items, former), [items, former]);
+  const items = loadedItems ?? EMPTY;
+  const known = useMemo(() => nameByUserId(items, former), [items, former]);
 
-  const event = message.status === 'sent' ? message.system : undefined;
+  const sent = message.status === 'sent' ? message : undefined;
+  const event = sent?.system;
+  const names = useMemo(() => (sent === undefined ? known : threadSystemNames(sent, known)), [sent, known]);
   if (event === undefined) return null;
+
+  const waiting = loadedItems === undefined && unresolvedPeople(event, names, me).length > 0;
 
   return (
     <div className="my-2 flex justify-center px-6">
-      <p className="max-w-full rounded-pill bg-panel-bg/70 px-3 py-1 text-center text-xs leading-vn text-text-secondary">
-        {systemLineText(event, { me, names }, { t, tp })}
-      </p>
+      {waiting ? (
+        <span
+          aria-hidden="true"
+          data-system-pending="true"
+          className="block h-[1.375rem] w-48 max-w-full animate-pulse rounded-pill bg-panel-bg/70"
+        />
+      ) : (
+        <p className="max-w-full rounded-pill bg-panel-bg/70 px-3 py-1 text-center text-xs leading-vn text-text-secondary">
+          {systemLineText(event, { me, names, unknown: t('group.someone') }, { t, tp })}
+        </p>
+      )}
     </div>
   );
 }

@@ -27,7 +27,7 @@ export function isValidGroupName(name: string): boolean {
  * nobody else is left to take it, the reason is different: they have to add
  * somebody before they can transfer.
  */
-export type LeaveBlock = 'ownerMustTransfer' | 'ownerAlone' | null;
+export type LeaveBlock = 'ownerMustTransfer' | 'ownerAlone' | 'membersLoading' | null;
 
 export interface GroupPermissions {
   readonly isOwner: boolean;
@@ -35,6 +35,13 @@ export interface GroupPermissions {
   readonly canRename: boolean;
   /** Whether to offer the leave action at all. Only a group can be left. */
   readonly canOfferLeave: boolean;
+  /**
+   * `membersLoading`: the owner can't leave either way, but which of the two
+   * reasons applies depends on who else is in the group, and that isn't known
+   * yet. Leave stays disabled with no reason shown. A reason computed from
+   * an empty list would say "you are the only member" (QA-4). That's W-15's
+   * mistake again: "not loaded" read as "empty".
+   */
   readonly leaveBlock: LeaveBlock;
 }
 
@@ -42,21 +49,39 @@ export function isGroupOwner(conversation: ConversationDto, me: string): boolean
   return conversation.kind === 'group' && conversation.ownerId === me;
 }
 
+/**
+ * `members` is `undefined` until the members page has arrived. That's
+ * different from `[]`, and nothing here may treat one as the other (QA-4,
+ * W-15). Until members are known, "add" isn't offered either, because who
+ * can still be added depends on who is already in the group.
+ */
 export function groupPermissions(
   conversation: ConversationDto,
-  members: readonly MemberDto[],
+  members: readonly MemberDto[] | undefined,
   me: string,
 ): GroupPermissions {
   const isGroup = conversation.kind === 'group';
   const isOwner = isGroupOwner(conversation, me);
-  const someoneElse = members.some((member) => member.userId !== me);
+  const loaded = members !== undefined;
+  const someoneElse = members?.some((member) => member.userId !== me) ?? false;
   return {
     isOwner,
-    canAdd: isOwner,
+    canAdd: isOwner && loaded,
     canRename: isOwner,
     canOfferLeave: isGroup,
-    leaveBlock: !isOwner ? null : someoneElse ? 'ownerMustTransfer' : 'ownerAlone',
+    leaveBlock: !isOwner
+      ? null
+      : !loaded
+        ? 'membersLoading'
+        : someoneElse
+          ? 'ownerMustTransfer'
+          : 'ownerAlone',
   };
+}
+
+/** The members heading's count, or `null` while members are loading. Never 0 for "not known yet". */
+export function memberCount(members: readonly MemberDto[] | undefined): number | null {
+  return members === undefined ? null : members.length;
 }
 
 /** Remove and "make owner" are owner-only, and never on yourself. The target must be a current member. */

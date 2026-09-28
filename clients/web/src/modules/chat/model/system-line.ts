@@ -80,26 +80,103 @@ export function addedPeopleText(
   return shown[0] ?? names.unknown ?? translate.t('person.unknown');
 }
 
+/** One person a list row's system line names, as `ConversationDto.lastMessageSystemPeople` carries it (QA-3). */
+export interface SystemLinePerson {
+  readonly id: string;
+  readonly displayName: string | null;
+}
+
 /**
- * The names a conversation-list row can resolve for `lastMessageSystem`. The
- * row carries the actor's name (`lastMessageSenderDisplayName`, and
- * `senderId` is the actor for a system message), plus whatever members page
- * this client already holds for the conversation. Nothing is fetched for a
- * list row.
+ * The names a conversation-list row can resolve for `lastMessageSystem`.
+ *
+ * - `lastMessageSystemPeople` (QA-3): the server resolves every id the
+ *   system line names to a current name, in the same `listForUser`
+ *   statement. That includes the object of the line (the removed, added or
+ *   new-owner person), who is often not a current member.
+ * - The actor's name, `lastMessageSenderDisplayName`. For a system message,
+ *   `senderId` is the actor.
+ * - Whatever members page this client already holds.
+ *
+ * Nothing is fetched for a list row. "someone" is left only for an id that
+ * none of the three can name.
  */
 export function rowSystemNames(
   conversation: {
     readonly lastMessageSenderId: string | null;
     readonly lastMessageSenderDisplayName: string | null;
+    readonly lastMessageSystemPeople?: readonly SystemLinePerson[] | undefined;
   },
   known: ReadonlyMap<string, string>,
 ): ReadonlyMap<string, string> {
   const names = new Map(known);
-  const actorName = conversation.lastMessageSenderDisplayName?.trim();
-  if (conversation.lastMessageSenderId !== null && actorName !== undefined && actorName.length > 0) {
-    names.set(conversation.lastMessageSenderId, actorName);
-  }
+  const put = (id: string | null, displayName: string | null | undefined) => {
+    const name = displayName?.trim();
+    if (id !== null && name !== undefined && name.length > 0) names.set(id, name);
+  };
+  put(conversation.lastMessageSenderId, conversation.lastMessageSenderDisplayName);
+  // The server's answer is the one taken at the same moment as the row, so it wins.
+  for (const person of conversation.lastMessageSystemPeople ?? []) put(person.id, person.displayName);
   return names;
+}
+
+/**
+ * The names a system line **in the thread** resolves through (QA-5), from
+ * weakest to strongest:
+ *
+ * 1. `senderDisplayName`, the actor's name, which every message carries
+ *    (`senderId` is the actor for a system message);
+ * 2. the members page this client holds, `items` + `formerMembers`
+ *    (`nameByUserId`), which may still be loading on a reload;
+ * 3. `systemPeople`, which the server resolves on the message itself to
+ *    current names at read time, on history, `/sync` and search.
+ *
+ * "You" for the signed-in user beats all three (in `resolvePerson`). A
+ * later source overwrites an earlier one.
+ */
+export function threadSystemNames(
+  message: {
+    readonly senderId: string;
+    readonly senderDisplayName?: string | null | undefined;
+    readonly systemPeople?: readonly SystemLinePerson[] | undefined;
+  },
+  known: ReadonlyMap<string, string>,
+): ReadonlyMap<string, string> {
+  const names = new Map<string, string>();
+  const put = (id: string, displayName: string | null | undefined) => {
+    const name = displayName?.trim();
+    if (name !== undefined && name.length > 0) names.set(id, name);
+  };
+  put(message.senderId, message.senderDisplayName);
+  for (const [id, name] of known) names.set(id, name);
+  for (const person of message.systemPeople ?? []) put(person.id, person.displayName);
+  return names;
+}
+
+/** Every user id a system event names: the actor and its object(s). */
+export function systemEventPeople(event: SystemEventDto): readonly string[] {
+  switch (event.type) {
+    case 'members_added':
+      return [event.actorId, ...event.userIds];
+    case 'member_removed':
+    case 'owner_transferred':
+      return [event.actorId, event.userId];
+    default:
+      return [event.actorId];
+  }
+}
+
+/**
+ * The ids a line cannot name yet: not me, and not in `names`. While this is
+ * non-empty and the members page is still loading, the thread holds a
+ * neutral placeholder rather than painting "Unknown user" and then correcting
+ * itself (QA-5).
+ */
+export function unresolvedPeople(
+  event: SystemEventDto,
+  names: ReadonlyMap<string, string>,
+  me: string,
+): readonly string[] {
+  return systemEventPeople(event).filter((id) => id !== me && !names.has(id));
 }
 
 /** The whole sentence for one system event. */

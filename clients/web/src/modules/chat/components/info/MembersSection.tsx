@@ -11,6 +11,7 @@ import { UNKNOWN_PERSON_KEY, personName } from '@web/modules/chat/model/display-
 import {
   addableFriends,
   groupPermissions,
+  memberCount,
   memberActions,
   sortMembers,
 } from '@web/modules/chat/model/group-admin';
@@ -39,7 +40,7 @@ type Pending =
  * to the button rather than just greying it out.
  */
 export function MembersSection({ ctx }: { readonly ctx: InfoSectionContext }) {
-  const { conversation, members, me } = ctx;
+  const { conversation, members, me, membersLoaded } = ctx;
   const { t, text, locale } = useI18n();
   const admin = useGroupAdmin(conversation.id);
   const [open, setOpen] = useState<Pending>(null);
@@ -48,7 +49,8 @@ export function MembersSection({ ctx }: { readonly ctx: InfoSectionContext }) {
   const setConversations = useConversationsStore((state) => state.setConversations);
   const leaveReasonId = useId();
 
-  const permissions = groupPermissions(conversation, members, me.userId);
+  const permissions = groupPermissions(conversation, membersLoaded ? members : undefined, me.userId);
+  const count = memberCount(membersLoaded ? members : undefined);
   const sorted = useMemo(
     () => sortMembers(members, conversation, me.userId, locale),
     [members, conversation, me.userId, locale],
@@ -71,7 +73,8 @@ export function MembersSection({ ctx }: { readonly ctx: InfoSectionContext }) {
     <section aria-labelledby="info-members-title" className="flex flex-col py-3">
       <div className="flex items-center justify-between gap-2 px-pane-x pb-1">
         <h3 id="info-members-title" className="text-sm font-semibold text-text-primary">
-          {t('group.members.title')} · {members.length}
+          {t('group.members.title')}
+          {count !== null && <> · {count}</>}
         </h3>
         {permissions.canAdd && (
           <button
@@ -86,6 +89,12 @@ export function MembersSection({ ctx }: { readonly ctx: InfoSectionContext }) {
           </button>
         )}
       </div>
+
+      {!membersLoaded && (
+        <p role="status" aria-busy="true" className="px-pane-x py-3 text-sm text-text-muted">
+          {t('group.members.loading')}
+        </p>
+      )}
 
       <ul className="flex flex-col">
         {sorted.map((member) => {
@@ -148,12 +157,16 @@ export function MembersSection({ ctx }: { readonly ctx: InfoSectionContext }) {
             type="button"
             onClick={() => setOpen({ kind: 'leave' })}
             disabled={permissions.leaveBlock !== null}
-            aria-describedby={permissions.leaveBlock !== null ? leaveReasonId : undefined}
+            aria-describedby={
+              permissions.leaveBlock === 'ownerMustTransfer' || permissions.leaveBlock === 'ownerAlone'
+                ? leaveReasonId
+                : undefined
+            }
             className="tap-target flex items-center gap-2 self-start rounded-field px-3 text-sm font-semibold text-danger hover:bg-danger/10 disabled:text-text-muted disabled:hover:bg-transparent"
           >
             {t('group.leave.action')}
           </button>
-          {permissions.leaveBlock !== null && (
+          {(permissions.leaveBlock === 'ownerMustTransfer' || permissions.leaveBlock === 'ownerAlone') && (
             <p id={leaveReasonId} className="px-3 text-xs leading-vn text-text-secondary">
               {t(
                 permissions.leaveBlock === 'ownerMustTransfer'

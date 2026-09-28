@@ -5,6 +5,7 @@ import {
   addableFriends,
   groupPermissions,
   isValidGroupName,
+  memberCount,
   memberActions,
   sortMembers,
 } from './group-admin';
@@ -107,5 +108,29 @@ describe('isValidGroupName', () => {
     expect(isValidGroupName(' a ')).toBe(true);
     expect(isValidGroupName('x'.repeat(60))).toBe(true);
     expect(isValidGroupName('x'.repeat(61))).toBe(false);
+  });
+});
+
+describe('QA-4: members not loaded yet is not an empty group (W-15)', () => {
+  it('while members load, the owner gets no leave reason and no add, never "you are the only member"', () => {
+    const p = groupPermissions(conversation(), undefined, 'owner');
+    expect(p.leaveBlock).toBe('membersLoading');
+    expect(p.leaveBlock).not.toBe('ownerAlone');
+    expect(p.canAdd).toBe(false);
+    expect(p.isOwner).toBe(true);
+  });
+
+  it('once loaded, the real reason appears', () => {
+    expect(groupPermissions(conversation(), items, 'owner').leaveBlock).toBe('ownerMustTransfer');
+  });
+
+  it('a member may leave while members load: nothing about the list decides that', () => {
+    expect(groupPermissions(conversation(), undefined, 'an').leaveBlock).toBeNull();
+  });
+
+  it('the count is null while loading, not 0', () => {
+    expect(memberCount(undefined)).toBeNull();
+    expect(memberCount([])).toBe(0);
+    expect(memberCount(items)).toBe(3);
   });
 });

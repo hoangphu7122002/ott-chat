@@ -11,7 +11,7 @@ import { Sheet, primaryButton, secondaryButton } from './Sheet';
 /** The drawer's first section (C1): the conversation's face and name, and Rename for the owner. */
 export function InfoHeaderSection({ ctx }: { readonly ctx: InfoSectionContext }) {
   const { t, tp } = useI18n();
-  const { conversation, members, isOwner } = ctx;
+  const { conversation, members, membersLoaded, isOwner } = ctx;
   const isGroup = conversation.kind === 'group';
   const [renaming, setRenaming] = useState(false);
 
@@ -25,7 +25,7 @@ export function InfoHeaderSection({ ctx }: { readonly ctx: InfoSectionContext })
     <section aria-label={title} className="flex flex-col items-center gap-2 px-pane-x py-5 text-center">
       <AvatarBadge avatar={conversationAvatar(conversation)} className="h-20 w-20 text-2xl" />
       <h3 className="max-w-full text-lg font-semibold leading-vn break-words text-text-primary">{title}</h3>
-      {isGroup && members.length > 0 && (
+      {isGroup && membersLoaded && members.length > 0 && (
         <p className="text-sm text-text-secondary">{tp('thread.members', members.length)}</p>
       )}
       {isGroup && isOwner && (

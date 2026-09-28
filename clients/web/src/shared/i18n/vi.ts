@@ -288,6 +288,7 @@ export const vi: Record<MessageKey, string> = {
     'Bạn là trưởng nhóm. Hãy chuyển quyền trưởng nhóm cho người khác trước khi rời nhóm.',
   'group.leave.ownerAlone':
     'Bạn là thành viên duy nhất. Hãy thêm một người và chuyển quyền trưởng nhóm cho họ trước khi rời nhóm.',
+  'group.members.loading': 'Đang tải thành viên…',
 
   // avatar.* — C2
   'avatar.change': 'Đổi ảnh',

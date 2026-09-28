@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest';
 import type { SystemEventDto } from '@chat/contract/api/system-event';
 import { en, pluralKey, translate, vi } from '@web/shared/i18n';
 import type { Catalogue, MessageKey, PluralKey, Vars } from '@web/shared/i18n';
-import { addedPeopleText, rowSystemNames, systemLineText } from './system-line';
+import {
+  addedPeopleText,
+  rowSystemNames,
+  systemEventPeople,
+  systemLineText,
+  threadSystemNames,
+  unresolvedPeople,
+} from './system-line';
 import type { SystemLineNames, SystemLineTranslate } from './system-line';
 
 const withCatalogue = (catalogue: Catalogue): SystemLineTranslate => ({
@@ -100,5 +107,121 @@ describe('rowSystemNames', () => {
       EN,
     );
     expect(text).toBe('Xuân removed someone');
+  });
+});
+
+describe('QA-3: a list row names the object of a system line from lastMessageSystemPeople', () => {
+  const row = (event: SystemEventDto, people: { id: string; displayName: string | null }[]) =>
+    systemLineText(
+      event,
+      {
+        me: 'bix',
+        names: rowSystemNames(
+          {
+            lastMessageSenderId: 'olin',
+            lastMessageSenderDisplayName: 'Olin',
+            lastMessageSystemPeople: people,
+          },
+          new Map(),
+        ),
+        unknown: EN.t('group.someone'),
+      },
+      EN,
+    );
+
+  it('removed and added people are named, not "someone"', () => {
+    expect(
+      row({ type: 'member_removed', actorId: 'olin', userId: 'ari' }, [{ id: 'ari', displayName: 'Ari' }]),
+    ).toBe('Olin removed Ari');
+    expect(
+      row({ type: 'members_added', actorId: 'olin', userIds: ['cyd'] }, [
+        { id: 'olin', displayName: 'Olin' },
+        { id: 'cyd', displayName: 'Cyd' },
+      ]),
+    ).toBe('Olin added Cyd');
+  });
+
+  it('the signed-in user is still "you", whatever the server names them', () => {
+    expect(
+      row({ type: 'owner_transferred', actorId: 'olin', userId: 'bix' }, [{ id: 'bix', displayName: 'Bix' }]),
+    ).toBe('Olin made you the group owner');
+  });
+
+  it('"someone" only for an id nobody can name', () => {
+    expect(
+      row({ type: 'member_removed', actorId: 'olin', userId: 'ghost' }, [{ id: 'ghost', displayName: null }]),
+    ).toBe('Olin removed someone');
+    expect(row({ type: 'member_removed', actorId: 'olin', userId: 'ghost' }, [])).toBe(
+      'Olin removed someone',
+    );
+  });
+
+  it('the server name wins over a stale members page', () => {
+    const names = rowSystemNames(
+      {
+        lastMessageSenderId: 'olin',
+        lastMessageSenderDisplayName: 'Olin',
+        lastMessageSystemPeople: [{ id: 'ari', displayName: 'Ari Mới' }],
+      },
+      new Map([['ari', 'Ari Cũ']]),
+    );
+    expect(names.get('ari')).toBe('Ari Mới');
+  });
+});
+
+describe('QA-5: a thread system line resolves systemPeople, then members, then senderDisplayName', () => {
+  const event: SystemEventDto = { type: 'member_removed', actorId: 'oli', userId: 'ada' };
+
+  it('names everybody from systemPeople alone, before the members page has arrived', () => {
+    const names = threadSystemNames(
+      {
+        senderId: 'oli',
+        senderDisplayName: 'Oli',
+        systemPeople: [
+          { id: 'oli', displayName: 'Oli' },
+          { id: 'ada', displayName: 'Ada' },
+        ],
+      },
+      new Map(),
+    );
+    expect(unresolvedPeople(event, names, 'bo')).toEqual([]);
+    expect(systemLineText(event, { me: 'bo', names }, EN)).toBe('Oli removed Ada');
+  });
+
+  it('order: systemPeople beats the members page, and the members page beats senderDisplayName', () => {
+    const names = threadSystemNames(
+      {
+        senderId: 'oli',
+        senderDisplayName: 'Oli (old)',
+        systemPeople: [{ id: 'ada', displayName: 'Ada (now)' }],
+      },
+      new Map([
+        ['oli', 'Oli (members)'],
+        ['ada', 'Ada (members)'],
+      ]),
+    );
+    expect(names.get('ada')).toBe('Ada (now)');
+    expect(names.get('oli')).toBe('Oli (members)');
+    expect(threadSystemNames({ senderId: 'oli', senderDisplayName: 'Oli' }, new Map()).get('oli')).toBe(
+      'Oli',
+    );
+  });
+
+  it('"you" beats every source for the signed-in user', () => {
+    const names = threadSystemNames(
+      { senderId: 'oli', senderDisplayName: 'Oli', systemPeople: [{ id: 'bo', displayName: 'Bo' }] },
+      new Map(),
+    );
+    const transfer: SystemEventDto = { type: 'owner_transferred', actorId: 'oli', userId: 'bo' };
+    expect(systemLineText(transfer, { me: 'bo', names }, EN)).toBe('Oli made you the group owner');
+    expect(unresolvedPeople(transfer, new Map(), 'bo')).toEqual(['oli']);
+  });
+
+  it('reports who is still unnamed (the actor alone is known from the message)', () => {
+    const names = threadSystemNames({ senderId: 'oli', senderDisplayName: 'Oli' }, new Map());
+    expect(unresolvedPeople(event, names, 'bo')).toEqual(['ada']);
+    const added: SystemEventDto = { type: 'members_added', actorId: 'oli', userIds: ['ada', 'bo', 'cy'] };
+    expect(systemEventPeople(added)).toEqual(['oli', 'ada', 'bo', 'cy']);
+    expect(unresolvedPeople(added, names, 'bo')).toEqual(['ada', 'cy']);
   });
 });
