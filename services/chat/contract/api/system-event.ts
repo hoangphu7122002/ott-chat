@@ -22,6 +22,17 @@ export type SystemEventDto =
   | { readonly type: 'owner_transferred'; readonly actorId: string; readonly userId: string };
 
 /**
+ * QA-3 / QA-5 — one person a system line names, by their **current** display
+ * name, resolved from `identity.profiles` at read time. Carried next to a
+ * system event (`ConversationDto.lastMessageSystemPeople`,
+ * `MessageDto.systemPeople`), never inside it: the event stores ids only.
+ */
+export interface SystemPersonDto {
+  readonly id: string;
+  readonly displayName: string;
+}
+
+/**
  * B1 — a stored `system` payload (`chat.messages.system_event`, `jsonb`) back
  * into the wire shape, or `null` for anything that is not one. Here, once,
  * because two readers need it and must not drift: chat's own store and

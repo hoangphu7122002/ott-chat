@@ -6,6 +6,7 @@ import type { GalleryKind } from '@chat/domain/gallery-kind.js';
 import { profiles } from './external-tables.js';
 import { messages } from './schema.js';
 import { toMessage } from './rows.js';
+import { messageSystemPeopleSql } from './system-people.js';
 
 /**
  * D-123 — the shared-media panel and search-in-conversation, two more reads of
@@ -75,9 +76,10 @@ export const mediaPageQuery = (
   limit: number,
 ) =>
   db
-    .select()
+    .select({ messages, senderDisplayName: profiles.displayName, systemPeople: messageSystemPeopleSql })
     .from(messages)
-    // The sender's name in the same statement, as `historyBefore` does (T13).
+    // The sender's name in the same statement, as `historyBefore` does (T13),
+    // and a system line's people (QA-5).
     .leftJoin(profiles, eq(profiles.id, messages.senderId))
     .where(and(pageConditions(conversationId, beforeSeq, joinedAtSeq), eq(messages.kind, kind.value)))
     .orderBy(desc(messages.seq))
@@ -93,9 +95,10 @@ export const searchPageQuery = (
   limit: number,
 ) =>
   db
-    .select()
+    .select({ messages, senderDisplayName: profiles.displayName, systemPeople: messageSystemPeopleSql })
     .from(messages)
-    // The sender's name in the same statement, as `historyBefore` does (T13).
+    // The sender's name in the same statement, as `historyBefore` does (T13),
+    // and a system line's people (QA-5).
     .leftJoin(profiles, eq(profiles.id, messages.senderId))
     .where(
       and(
@@ -111,7 +114,7 @@ export const createConversationBrowser = (db: Database): ConversationBrowser => 
   async mediaBefore(conversationId, kind, beforeSeq, joinedAtSeq, limit) {
     try {
       const rows = await mediaPageQuery(db, conversationId, kind, beforeSeq, joinedAtSeq, limit);
-      return ok(rows.map((row) => toMessage(row.messages, row.profiles?.displayName ?? null)));
+      return ok(rows.map((row) => toMessage(row.messages, row.senderDisplayName, row.systemPeople)));
     } catch (error) {
       return err(toAppError('mediaBefore', error));
     }
@@ -123,7 +126,7 @@ export const createConversationBrowser = (db: Database): ConversationBrowser => 
     if (terms.length === 0) return ok([]);
     try {
       const rows = await searchPageQuery(db, conversationId, terms, beforeSeq, joinedAtSeq, limit);
-      return ok(rows.map((row) => toMessage(row.messages, row.profiles?.displayName ?? null)));
+      return ok(rows.map((row) => toMessage(row.messages, row.senderDisplayName, row.systemPeople)));
     } catch (error) {
       return err(toAppError('searchBefore', error));
     }

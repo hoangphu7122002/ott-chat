@@ -5,7 +5,7 @@
  * in a browser.
  */
 
-import type { SystemEventDto } from './system-event.js';
+import type { SystemEventDto, SystemPersonDto } from './system-event.js';
 
 /**
  * `image`/`video`/`document` carry a `media` block and no `body` (FR-5.2 …
@@ -112,6 +112,19 @@ export interface MessageDto {
    * is empty. Never unread, never notified, never counted as content.
    */
   readonly system?: SystemEventDto;
+
+  /**
+   * QA-5 — present exactly when `system` is: the **current** display name of
+   * every user id that event names (the actor, and `userId` / `userIds`),
+   * resolved from `identity.profiles` at read time on every path that returns
+   * a message — history, `/sync`, search, and the socket push. A removed or
+   * departed user still resolves, so a line reads right on first paint,
+   * before the member list loads. An id with no profile row is **absent**;
+   * the client falls back to members, then to a neutral placeholder. Order
+   * is by id and carries no meaning. The event itself never stores names
+   * (D-121, FR-1.3).
+   */
+  readonly systemPeople?: readonly SystemPersonDto[];
 
   /**
    * Omitted entirely when there are none, rather than sent as `[]` (release #7).

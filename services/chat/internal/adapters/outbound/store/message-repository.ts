@@ -9,6 +9,7 @@ import type { SystemEvent } from '@chat/domain/system-event.js';
 import { profiles } from './external-tables.js';
 import { messages } from './schema.js';
 import { toMessage } from './rows.js';
+import { messageSystemPeopleSql } from './system-people.js';
 
 /**
  * The sender's name, from `identity.profiles`, **inside the statement that
@@ -61,9 +62,10 @@ export const createMessageRepository = (db: Executor) => {
   const findById = async (messageId: string): Promise<Result<Message, AppError>> => {
     try {
       const rows = await db
-        .select()
+        .select({ messages, senderDisplayName: profiles.displayName, systemPeople: messageSystemPeopleSql })
         .from(messages)
-        // One statement, not two: the name comes back with the row (T13).
+        // One statement, not two: the name comes back with the row (T13), and
+        // so do a system line's people (QA-5).
         .leftJoin(profiles, eq(profiles.id, messages.senderId))
         .where(eq(messages.id, messageId))
         .limit(1);
@@ -72,7 +74,7 @@ export const createMessageRepository = (db: Executor) => {
       // NotFound itself, so that "gone" and "you may not touch it" stay one
       // decision made in one place rather than two that can disagree.
       if (row === undefined) return err(notFound('message'));
-      return ok(toMessage(row.messages, row.profiles?.displayName ?? null));
+      return ok(toMessage(row.messages, row.senderDisplayName, row.systemPeople));
     } catch (error) {
       return err(toAppError('findById', error));
     }
@@ -141,9 +143,13 @@ export const createMessageRepository = (db: Executor) => {
           // message will carry when anyone else reads it, so a client that
           // merges its own send into the thread does not have to special-case
           // the one message it put there itself.
-          .returning({ ...getTableColumns(messages), senderDisplayName: senderDisplayNameSql });
+          .returning({
+            ...getTableColumns(messages),
+            senderDisplayName: senderDisplayNameSql,
+            systemPeople: messageSystemPeopleSql,
+          });
         if (row === undefined) return err(toAppError('send', new Error('insert returned no row')));
-        return ok(toMessage(row, row.senderDisplayName));
+        return ok(toMessage(row, row.senderDisplayName, row.systemPeople));
       } catch (error) {
         return err(toAppError('send', error));
       }
@@ -177,9 +183,13 @@ export const createMessageRepository = (db: Executor) => {
             clientMsgId: uuidv7(now.getTime()),
             createdAt: now.toISOString(),
           })
-          .returning({ ...getTableColumns(messages), senderDisplayName: senderDisplayNameSql });
+          .returning({
+            ...getTableColumns(messages),
+            senderDisplayName: senderDisplayNameSql,
+            systemPeople: messageSystemPeopleSql,
+          });
         if (row === undefined) return err(toAppError('appendSystem', new Error('insert returned no row')));
-        return ok(toMessage(row, row.senderDisplayName));
+        return ok(toMessage(row, row.senderDisplayName, row.systemPeople));
       } catch (error) {
         return err(toAppError('appendSystem', error));
       }
@@ -200,9 +210,10 @@ export const createMessageRepository = (db: Executor) => {
     ): Promise<Result<Message[], AppError>> {
       try {
         const rows = await db
-          .select()
+          .select({ messages, senderDisplayName: profiles.displayName, systemPeople: messageSystemPeopleSql })
           .from(messages)
-          // One statement for the page **and** every sender's name (T13). The
+          // One statement for the page **and** every sender's name (T13), and
+          // every system line's people (QA-5), each a primary-key probe per row. The
           // alternative — a page, then one lookup per distinct sender — is the
           // N+1 on the hottest read path in the app, and the page is already
           // capped at `limit`, so the join costs one index probe per row.
@@ -217,7 +228,7 @@ export const createMessageRepository = (db: Executor) => {
           )
           .orderBy(desc(messages.seq))
           .limit(limit);
-        return ok(rows.map((row) => toMessage(row.messages, row.profiles?.displayName ?? null)));
+        return ok(rows.map((row) => toMessage(row.messages, row.senderDisplayName, row.systemPeople)));
       } catch (error) {
         return err(toAppError('historyBefore', error));
       }
@@ -257,10 +268,14 @@ export const createMessageRepository = (db: Executor) => {
           // The name travels with the retraction too — still one statement
           // (see `senderDisplayNameSql`). A retracted message keeps its sender
           // name on purpose; `contract/api/message.ts` says why.
-          .returning({ ...getTableColumns(messages), senderDisplayName: senderDisplayNameSql });
+          .returning({
+            ...getTableColumns(messages),
+            senderDisplayName: senderDisplayNameSql,
+            systemPeople: messageSystemPeopleSql,
+          });
 
         const row = rows[0];
-        if (row !== undefined) return ok(toMessage(row, row.senderDisplayName));
+        if (row !== undefined) return ok(toMessage(row, row.senderDisplayName, row.systemPeople));
         return findById(messageId);
       } catch (error) {
         return err(toAppError('retract', error));

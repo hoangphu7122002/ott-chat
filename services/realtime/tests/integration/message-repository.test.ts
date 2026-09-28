@@ -116,6 +116,30 @@ describe('the message read: findById', () => {
     expect(result.value?.system).toEqual({ type: 'renamed', actorId, name: 'Film club' });
   });
 
+  it("QA-5 — the socket push names a system line's people, by current name, the same as history", async () => {
+    const oli = await addProfile({ displayName: 'Oli' });
+    const ada = await addProfile({ displayName: 'Ada' });
+    const { id } = await addMessage({
+      kind: 'system',
+      body: '',
+      senderId: oli.id,
+      systemEvent: { type: 'member_removed', actorId: oli.id, userId: ada.id },
+    });
+
+    const result = await repository.findById(id);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const people = Object.fromEntries((result.value?.systemPeople ?? []).map((p) => [p.id, p.displayName]));
+    expect(people).toEqual({ [oli.id]: 'Oli', [ada.id]: 'Ada' });
+  });
+
+  it('QA-5 — a user message carries no systemPeople', async () => {
+    const { id } = await addMessage();
+    const result = await repository.findById(id);
+    expect(result.ok && result.value).not.toHaveProperty('systemPeople');
+  });
+
   it('D-121 — omits system on a message a user sent', async () => {
     const { id } = await addMessage();
     const result = await repository.findById(id);

@@ -8,6 +8,7 @@ import type { Message } from '@chat/domain/message.js';
 import type { MessageKind } from '@chat/domain/message-kind.js';
 import type { SystemEvent } from '@chat/domain/system-event.js';
 import { parseSystemEventDto } from '@chat/contract/api/system-event.js';
+import { parseSystemPeople } from './system-people.js';
 import type { conversationMembers, conversations, messages } from './schema.js';
 
 /**
@@ -108,7 +109,16 @@ const toSystemEvent = (row: MessageRow): SystemEvent | null => parseSystemEventD
  * indistinguishable from one whose sender has no profile row. Every caller has
  * to say which it is.
  */
-export const toMessage = (row: MessageRow, senderDisplayName: string | null): Message => ({
+export const toMessage = (
+  row: MessageRow,
+  senderDisplayName: string | null,
+  /**
+   * QA-5 — the `messageSystemPeopleSql` column, **required** for the same
+   * reason `senderDisplayName` is: a query that forgot to ask would otherwise
+   * produce a system line indistinguishable from one naming nobody.
+   */
+  systemPeople: unknown,
+): Message => ({
   id: row.id,
   conversationId: row.conversationId,
   senderId: row.senderId,
@@ -121,6 +131,7 @@ export const toMessage = (row: MessageRow, senderDisplayName: string | null): Me
   deletedAt: toDate(row.deletedAt),
   attachment: toAttachment(row),
   system: toSystemEvent(row),
+  ...(row.kind === 'system' ? { systemPeople: parseSystemPeople(systemPeople) } : {}),
   retractedAt: toDate(row.retractedAt),
   retractedBy: row.retractedBy,
   retractedReason: row.retractedReason,

@@ -1,7 +1,8 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { err, ok, type AppError, type Result } from '@ott/kernel';
 import { toAppError, type Database } from '@ott/platform/postgres';
 import type { MediaDto, MessageDto } from '@chat/contract/api/message.js';
+import type { SystemPersonDto } from '@chat/contract/api/system-event.js';
 import { parseSystemEventDto } from '@chat/contract/api/system-event.js';
 import type { MessageRepository } from '@realtime/application/ports.js';
 import { chatMessages, identityProfiles } from './external-tables.js';
@@ -70,11 +71,52 @@ const toMedia = (row: typeof chatMessages.$inferSelect): MediaDto | undefined =>
  * `toMessageDto`, so the two paths drift independently unless each is
  * checked by hand).
  */
+/**
+ * QA-5 — current names for every id a system event names, in the same
+ * statement as the row: the same correlated subquery chat's own
+ * `store/system-people.ts` embeds in history and `/sync`, **repeated** here
+ * because this service may not import chat's `internal/` (rule 4). Keep the
+ * two identical; `tests/integration/message-repository.test.ts` on both sides
+ * pins the output.
+ */
+const systemPeopleSql = sql<unknown>`(
+  select jsonb_agg(jsonb_build_object('id', p.id, 'displayName', p.display_name) order by p.id)
+    from identity.profiles p
+   where ${chatMessages.systemEvent} is not null
+     and p.id = any (array(
+       select ids.id::uuid
+         from (
+           select ${chatMessages.systemEvent} ->> 'actorId' as id
+           union
+           select ${chatMessages.systemEvent} ->> 'userId'
+           union
+           select jsonb_array_elements_text(
+                    case when jsonb_typeof(${chatMessages.systemEvent} -> 'userIds') = 'array'
+                         then ${chatMessages.systemEvent} -> 'userIds'
+                         else '[]'::jsonb end)
+         ) ids
+        where ids.id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+     ))
+)`;
+
+const parseSystemPeople = (value: unknown): SystemPersonDto[] => {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry: unknown) => {
+    if (typeof entry !== 'object' || entry === null) return [];
+    const { id, displayName } = entry as Record<string, unknown>;
+    return typeof id === 'string' && typeof displayName === 'string' ? [{ id, displayName }] : [];
+  });
+};
+
 export const createMessageRepository = (db: Database): MessageRepository => ({
   async findById(messageId: string): Promise<Result<MessageDto | null, AppError>> {
     try {
       const rows = await db
-        .select()
+        .select({
+          messages: chatMessages,
+          senderDisplayName: identityProfiles.displayName,
+          systemPeople: systemPeopleSql,
+        })
         .from(chatMessages)
         // T13 — the sender's name, in the same statement, so the frame this
         // pushes carries the same `senderDisplayName` the HTTP route returns.
@@ -102,7 +144,7 @@ export const createMessageRepository = (db: Database): MessageRepository => ({
         // `null` only when `identity.profiles` holds no row for the id — never
         // "deleted", and never dropped for a retracted message (chat's
         // `contract/api/message.ts` says why).
-        senderDisplayName: joined.profiles?.displayName ?? null,
+        senderDisplayName: joined.senderDisplayName,
         // Cast, not re-validated: chat's own `send-message.ts` is the only
         // writer, and it only ever writes one of the four kinds its own
         // `domain/message-kind.ts` parses — same trust boundary
@@ -120,7 +162,7 @@ export const createMessageRepository = (db: Database): MessageRepository => ({
         // means assigning `undefined` explicitly is not the same as leaving
         // the key off.
         ...(media === undefined ? {} : { media }),
-        ...(system === null ? {} : { system }),
+        ...(system === null ? {} : { system, systemPeople: parseSystemPeople(joined.systemPeople) }),
         ...(row.retractedAt === null ? {} : { retractedAt: row.retractedAt }),
         ...(row.retractedReason === null || row.retractedReason === undefined
           ? {}
