@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
+import { signOutThisDevice } from '@web/modules/auth/services/signOut';
 import { supabase } from '@web/modules/auth/services/supabaseClient';
 import { LocalStorageTokenStorage } from '@web/modules/auth/services/tokenStorage';
 import type { TokenStorage } from '@web/modules/auth/services/tokenStorage';
@@ -134,8 +135,10 @@ export function useAuth(
   }, []);
 
   const signOut = useCallback(async () => {
-    await supabase.auth.signOut();
-    // onAuthStateChange drives the transition to signedOut.
+    // This device only (FR-9.1, Q-3): the user's other devices stay signed in.
+    await signOutThisDevice(supabase.auth);
+    // onAuthStateChange drives the transition to signedOut, and with it the
+    // wipe of this device's cache (T5).
   }, []);
 
   return { ...state, signIn, signUp, signOut };
