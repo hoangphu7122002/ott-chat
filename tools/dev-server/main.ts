@@ -113,18 +113,20 @@ function mount(app: Express, mounts: readonly ServiceMount[]): void {
  * TypeScript to stop checking. Every test on both sides passed and the seam
  * between them was broken. The cast is gone, so the compiler checks the wiring.
  */
-async function loadIdentityDeps(): Promise<IdentityDeps | undefined> {
+async function loadIdentityDeps(localBucket: boolean): Promise<IdentityDeps | undefined> {
   try {
     const [
       { createProfileRepository },
       { createFriendRequestRepository },
       { createBlockRepository },
       { db },
+      avatars,
     ] = await Promise.all([
       import('@identity/adapters/outbound/store/profile-repository.js'),
       import('@identity/adapters/outbound/store/friend-request-repository.js'),
       import('@identity/adapters/outbound/store/block-repository.js'),
       import('@ott/platform/postgres'),
+      loadAvatarDeps(localBucket),
     ]);
     return {
       profiles: createProfileRepository(db),
@@ -132,6 +134,7 @@ async function loadIdentityDeps(): Promise<IdentityDeps | undefined> {
       blocks: createBlockRepository(db),
       clock: systemClock,
       verifyAccessToken,
+      ...avatars,
     };
   } catch (cause) {
     console.warn('[dev-server] could not load identity repositories — its routes are not mounted.', cause);
@@ -308,6 +311,71 @@ async function loadMediaDeps() {
   };
 }
 
+// ─── release #11, B4: S3 on LocalStack, for avatars (D-122) ───────
+
+/**
+ * Makes sure the media bucket exists on LocalStack. The init script creates
+ * it on a fresh container; a container started before that script existed,
+ * or with its volume reset, does not have it, which is why this checks rather
+ * than assumes. CORS is NOT set here: `scripts/localstack-init/01-resources.sh`
+ * is its one owner, so two writers never overwrite each other's rules.
+ *
+ * `false` when LocalStack is not running: avatars stay off, and everything
+ * else is mounted normally.
+ *
+ * The S3 client is built and used entirely inside this function, never
+ * passed to a service's code, so the root package's own copy of the SDK
+ * never meets `@ott/platform`'s (see `createMediaSignerFromEnv`).
+ */
+async function prepareLocalBucket(): Promise<boolean> {
+  try {
+    const { CreateBucketCommand, HeadBucketCommand, S3Client } = await import('@aws-sdk/client-s3');
+    const s3 = new S3Client({
+      endpoint: LOCALSTACK_ENDPOINT,
+      region: 'ap-southeast-1',
+      forcePathStyle: true,
+      credentials: { accessKeyId: 'test', secretAccessKey: 'test' },
+    });
+    const exists = await s3.send(new HeadBucketCommand({ Bucket: LOCALSTACK_MEDIA_BUCKET })).then(
+      () => true,
+      () => false,
+    );
+    if (!exists) {
+      await s3.send(
+        new CreateBucketCommand({
+          Bucket: LOCALSTACK_MEDIA_BUCKET,
+          CreateBucketConfiguration: { LocationConstraint: 'ap-southeast-1' },
+        }),
+      );
+    }
+    return true;
+  } catch (cause) {
+    console.warn(
+      `[dev-server] S3 on LocalStack (${LOCALSTACK_ENDPOINT}) is not reachable — avatars are off. Run 'make dev-up'.`,
+      cause instanceof Error ? cause.message : cause,
+    );
+    return false;
+  }
+}
+
+/**
+ * D-122 avatars on LocalStack. The public URL is LocalStack's path-style
+ * object URL (`http://127.0.0.1:4566/ott-media/avatars/...`), which serves
+ * objects without a signature — the local stand-in for CloudFront's
+ * unsigned `/avatars/*` behaviour, and loadable by an `<img>` on :5173.
+ */
+async function loadAvatarDeps(localBucket: boolean) {
+  if (!localBucket) return {};
+  const { createPublicObjectStoreFromConfig } = await import('@ott/platform/storage');
+  return {
+    avatars: createPublicObjectStoreFromConfig({
+      bucket: LOCALSTACK_MEDIA_BUCKET,
+      publicBaseUrl: `${LOCALSTACK_ENDPOINT}/${LOCALSTACK_MEDIA_BUCKET}`,
+      endpoint: LOCALSTACK_ENDPOINT,
+    }),
+  };
+}
+
 /**
  * The chat repositories, wired to the pool they are built to receive — same
  * shape as identity's. `connections` (release #7, T5, presence by pull)
@@ -316,7 +384,7 @@ async function loadMediaDeps() {
  * follows, and `CONNECTIONS_TABLE`'s default (`ott-connections`) is what
  * `scripts/localstack-init` provisions.
  */
-async function loadChatDeps(): Promise<ChatDeps | undefined> {
+async function loadChatDeps(localBucket: boolean): Promise<ChatDeps | undefined> {
   try {
     const [
       { createConversationRepository },
@@ -333,6 +401,7 @@ async function loadChatDeps(): Promise<ChatDeps | undefined> {
       { DynamoDBDocumentClient },
       { db },
       media,
+      avatars,
       { findTier1Term },
     ] = await Promise.all([
       import('@chat/adapters/outbound/store/conversation-repository.js'),
@@ -349,6 +418,7 @@ async function loadChatDeps(): Promise<ChatDeps | undefined> {
       import('@aws-sdk/lib-dynamodb'),
       import('@ott/platform/postgres'),
       loadMediaDeps(),
+      loadAvatarDeps(localBucket),
       import('@moderation/contract/policy.js'),
     ]);
     const dynamo = DynamoDBDocumentClient.from(new DynamoDBClient({}));
@@ -378,6 +448,7 @@ async function loadChatDeps(): Promise<ChatDeps | undefined> {
       clock: systemClock,
       verifyAccessToken,
       ...media,
+      ...avatars,
     };
   } catch (cause) {
     console.warn('[dev-server] could not load chat repositories — its routes are not mounted.', cause);
@@ -422,10 +493,12 @@ async function loadAnalyticsDeps(): Promise<AnalyticsDeps | undefined> {
 async function buildMounts(): Promise<readonly ServiceMount[]> {
   const mounts: ServiceMount[] = [];
 
-  const identityDeps = await loadIdentityDeps();
+  const localBucket = await prepareLocalBucket();
+
+  const identityDeps = await loadIdentityDeps(localBucket);
   if (identityDeps !== undefined) mounts.push(serviceMount(identityApp, identityDeps));
 
-  const chatDeps = await loadChatDeps();
+  const chatDeps = await loadChatDeps(localBucket);
   if (chatDeps !== undefined) mounts.push(serviceMount(chatApp, chatDeps));
 
   const analyticsDeps = await loadAnalyticsDeps();

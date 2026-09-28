@@ -532,3 +532,23 @@ export interface BlockChecker {
 export interface CommonGroupsReader {
   groupIdsInCommon(userId: string, otherUserId: string): Promise<Result<ReadonlySet<string>, AppError>>;
 }
+
+/**
+ * Where group pictures are stored (D-122). The bytes never pass through this
+ * service (AGENTS rule 10): it presigns an upload the browser sends straight
+ * to storage, and looks the object up before trusting its key (D-53).
+ *
+ * - `presignUpload` pins `contentType` and caps the size at `maxBytes`.
+ * - `head` answers `null` when no object exists under `key`, never an error.
+ * - `publicUrl` is pure: the URL anyone may load `key` from.
+ */
+export interface AvatarStorage {
+  presignUpload(
+    key: string,
+    contentType: string,
+    maxBytes: number,
+    expiresSeconds: number,
+  ): Promise<Result<{ url: string; fields: Record<string, string> }, AppError>>;
+  head(key: string): Promise<Result<{ contentType: string; sizeBytes: number } | null, AppError>>;
+  publicUrl(key: string): string;
+}

@@ -96,6 +96,13 @@ export interface ConversationDto {
    * client falls back to its own wording only then, never by default.
    */
   readonly peerDisplayName: string | null;
+  /**
+   * The other person's profile picture (FR-1.3, D-122), read from their
+   * profile at list time like `peerDisplayName`. `null` for a group, when
+   * they have none, or when it could not be read. Optional on the wire so a
+   * response from before release #11 still parses.
+   */
+  readonly peerAvatarUrl?: string | null;
 }
 
 /**
@@ -113,6 +120,13 @@ export type CreateConversationRequest =
 export interface UpdateGroupRequest {
   readonly name?: string | undefined;
   readonly avatarUrl?: string | null | undefined;
+  /**
+   * D-122. The `key` from `POST /conversations/:id/avatar/upload-url`, once
+   * uploaded. The server checks the caller owns the group, the key is this
+   * group's and the object exists, then stores its public URL as `avatarUrl`.
+   * Never together with `avatarUrl`.
+   */
+  readonly avatarKey?: string | undefined;
 }
 
 /** `POST /api/v1/conversations/:id/owner` — current owner only (FR-2.5). */

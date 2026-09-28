@@ -5,6 +5,7 @@ import { removeFriend } from '@identity/application/remove-friend.js';
 import { sendFriendRequest } from '@identity/application/send-friend-request.js';
 import { searchUsers } from '@identity/application/search-users.js';
 import { updateProfile } from '@identity/application/update-profile.js';
+import { avatarUrlFromBody } from './handlers/avatar.js';
 import {
   authenticate,
   errorResponse,
@@ -48,6 +49,11 @@ export async function patchMe(deps: IdentityDeps, request: HttpRequest): Promise
     const parsed = parseUpdateMeBody(request.body);
     if (!parsed.ok) return errorResponse(parsed.error);
 
+    // D-122: an uploaded key is checked and turned into its public URL first,
+    // so `updateProfile` below still validates both fields before writing either.
+    const avatarUrl = await avatarUrlFromBody(deps, caller.userId, parsed.value);
+    if (!avatarUrl.ok) return errorResponse(avatarUrl.error);
+
     // A "/me" route has no way to name another user's id — the caller is
     // always the target. `updateProfile`'s FORBIDDEN branch exists for a
     // future endpoint that can name a different target; here it is
@@ -58,7 +64,7 @@ export async function patchMe(deps: IdentityDeps, request: HttpRequest): Promise
         callerId: caller.userId,
         targetId: caller.userId,
         ...(parsed.value.displayName !== undefined && { displayName: parsed.value.displayName }),
-        ...(parsed.value.avatarUrl !== undefined && { avatarUrl: parsed.value.avatarUrl }),
+        ...(avatarUrl.value !== undefined && { avatarUrl: avatarUrl.value }),
       },
     );
     return respondFrom(result, noContentResponse);

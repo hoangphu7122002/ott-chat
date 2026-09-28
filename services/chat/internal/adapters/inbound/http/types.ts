@@ -3,6 +3,7 @@ import type { HttpHandler, ServiceTokenConfig, VerifyAccessToken } from '@ott/pl
 import type {
   BlockChecker,
   CommonGroupsReader,
+  AvatarStorage,
   ConnectionRepository,
   ContentPolicy,
   ConversationBrowser,
@@ -93,6 +94,12 @@ export interface ChatDeps {
 
   /** Release #11 B3 — `GET /conversations?commonWith=`. Absent, that query answers 500; the plain list is unaffected. */
   readonly commonGroups?: CommonGroupsReader;
+
+  /**
+   * D-122, group avatars. Absent where no bucket is configured: the avatar
+   * upload route and `PATCH { avatarKey }` answer 404, everything else works.
+   */
+  readonly avatars?: AvatarStorage;
 
   readonly clock: Clock;
   readonly verifyAccessToken: VerifyAccessToken;

@@ -16,6 +16,9 @@ locals {
     identity = {
       route_keys = [
         "ANY /api/v1/me",
+        # R11 B4 (D-122): `POST /me/avatar/upload-url`. `ANY /me` matches only
+        # the bare path, so anything under it needs its own proxy route.
+        "ANY /api/v1/me/{proxy+}",
         "ANY /api/v1/users",
         "ANY /api/v1/contacts",
         "ANY /api/v1/contacts/{proxy+}",
@@ -121,5 +124,7 @@ module "service" {
     each.value.accepts_service_calls ? { SERVICE_TOKEN = aws_ssm_parameter.service_token.value } : {},
     # Release #6, T4: local.media_lambda_environment is declared in media.tf.
     each.value.needs_media ? local.media_lambda_environment : {},
+    # R11 B4: MEDIA_BUCKET + AVATAR_PUBLIC_BASE_URL for identity and chat (media.tf).
+    lookup(local.avatar_lambda_environment, each.key, {}),
   )
 }

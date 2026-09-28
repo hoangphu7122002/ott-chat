@@ -7,6 +7,7 @@ import type { Membership } from '@chat/domain/membership.js';
 import type { Message } from '@chat/domain/message.js';
 import type { MessageKind } from '@chat/domain/message-kind.js';
 import type {
+  AvatarStorage,
   ConnectionRepository,
   ConversationListEntry,
   ConversationRepository,
@@ -18,6 +19,7 @@ import type {
   NamedMembership,
   ReactionRepository,
   ReadStateRepository,
+  UserDirectory,
 } from '@chat/application/ports.js';
 // Additive, release #6: `forbidden` and `Attachment` are new to this file;
 // everything above this line predates this ticket and is left exactly as it was.
@@ -609,5 +611,53 @@ export class FakeConnectionRepository implements ConnectionRepository {
       .filter((connection) => connection.userId === userId)
       .map((connection) => connection.lastHeartbeat.getTime());
     return ok(heartbeats.length === 0 ? null : new Date(Math.max(...heartbeats)));
+  }
+}
+
+/**
+ * A `UserDirectory` over a fixed table of people. `displayNames` and
+ * `people` read the same rows, so the two can never disagree in a test.
+ */
+export const fakeDirectory = (
+  people: Readonly<Record<string, { displayName: string; avatarUrl?: string | null }>>,
+): UserDirectory => {
+  const entries = Object.entries(people);
+  return {
+    displayNames: async (ids) =>
+      ok(new Map(entries.filter(([id]) => ids.includes(id)).map(([id, p]) => [id, p.displayName]))),
+    people: async (ids) =>
+      ok(
+        new Map(
+          entries
+            .filter(([id]) => ids.includes(id))
+            .map(([id, p]) => [id, { displayName: p.displayName, avatarUrl: p.avatarUrl ?? null }]),
+        ),
+      ),
+  };
+};
+
+/** An in-memory `AvatarStorage`: `objects` is what S3 holds, `presigned` what was signed. */
+export class FakeAvatarStorage implements AvatarStorage {
+  readonly objects = new Map<string, { contentType: string; sizeBytes: number }>();
+  readonly presigned: { key: string; contentType: string; maxBytes: number; expiresSeconds: number }[] = [];
+  headCalls = 0;
+
+  async presignUpload(
+    key: string,
+    contentType: string,
+    maxBytes: number,
+    expiresSeconds: number,
+  ): Promise<Result<{ url: string; fields: Record<string, string> }, AppError>> {
+    this.presigned.push({ key, contentType, maxBytes, expiresSeconds });
+    return ok({ url: 'https://s3.test/ott-media', fields: { key, 'Content-Type': contentType } });
+  }
+
+  async head(key: string): Promise<Result<{ contentType: string; sizeBytes: number } | null, AppError>> {
+    this.headCalls += 1;
+    return ok(this.objects.get(key) ?? null);
+  }
+
+  publicUrl(key: string): string {
+    return `https://cdn.test/${key}`;
   }
 }

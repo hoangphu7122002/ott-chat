@@ -26,6 +26,7 @@ describe('identityApp', () => {
         'get /blocks',
         'put /blocks/:userId',
         'delete /blocks/:userId',
+        'post /me/avatar/upload-url',
       ].sort(),
     );
   });

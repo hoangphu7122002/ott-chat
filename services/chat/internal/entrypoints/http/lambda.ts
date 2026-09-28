@@ -6,6 +6,7 @@ import { verifyAccessToken } from '@ott/platform';
 import { readServiceTokenConfig } from '@ott/platform/http';
 import { findTier1Term } from '@moderation/contract/policy.js';
 import { db } from '@ott/platform/postgres';
+import { createPublicObjectStoreFromConfig } from '@ott/platform/storage';
 import { createConnectionRepository } from '@chat/adapters/outbound/connections/connection-repository.js';
 import { createEventPublisher } from '@chat/adapters/outbound/events/event-publisher.js';
 import { createMediaSignerFromEnv } from '@chat/adapters/outbound/media/media-signer.js';
@@ -116,6 +117,22 @@ const media =
           privateKey: Buffer.from(mediaPrivateKeyB64, 'base64').toString('utf8'),
         }),
       };
+// ─── release #11: group avatars (FR-2.6, D-122) ─────────────────────────────
+//
+// Same gate as media above: `AVATAR_PUBLIC_BASE_URL` is set by Terraform
+// (`media.tf`, `avatar_lambda_environment`) only where the unsigned
+// `/avatars/*` behaviour exists. Absent, `avatars` is not on `ChatDeps`.
+const avatarPublicBaseUrl = process.env['AVATAR_PUBLIC_BASE_URL'];
+const avatars =
+  mediaBucket === undefined || avatarPublicBaseUrl === undefined
+    ? {}
+    : {
+        avatars: createPublicObjectStoreFromConfig({
+          bucket: mediaBucket,
+          publicBaseUrl: avatarPublicBaseUrl,
+        }),
+      };
+
 /**
  * D-116 tier 1 — the synchronous content check, run before a message is
  * stored so a rejected one is never delivered at all.
@@ -156,5 +173,6 @@ export const handler = createHandler({
   ...events,
   ...serviceToken,
   ...media,
+  ...avatars,
   policy,
 });

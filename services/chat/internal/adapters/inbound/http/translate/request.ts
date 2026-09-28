@@ -20,8 +20,20 @@ const createConversationBodySchema = z.discriminatedUnion('kind', [
 ]);
 
 const updateGroupBodySchema = z
-  .object({ name: z.string().optional(), avatarUrl: z.string().nullable().optional() })
-  .refine((body) => body.name !== undefined || body.avatarUrl !== undefined);
+  .object({
+    name: z.string().optional(),
+    avatarUrl: z.string().nullable().optional(),
+    // D-122: a key from `POST /conversations/:id/avatar/upload-url`.
+    avatarKey: z.string().min(1).optional(),
+  })
+  .refine((body) => body.name !== undefined || body.avatarUrl !== undefined || body.avatarKey !== undefined)
+  .refine((body) => body.avatarKey === undefined || body.avatarUrl === undefined);
+
+/** Shape only: which content types and sizes are acceptable is `domain/group-avatar-key.ts`'s rule. */
+const avatarUploadUrlBodySchema = z.object({
+  contentType: z.string().min(1),
+  sizeBytes: z.number().int().positive(),
+});
 
 const addMemberBodySchema = z.object({ userId: idSchema });
 
@@ -123,6 +135,10 @@ export const parseCreateConversationBody = (body: unknown): Result<CreateConvers
 
 export const parseUpdateGroupBody = (body: unknown): Result<UpdateGroupRequest, AppError> =>
   parseWith(updateGroupBodySchema, body);
+
+export const parseAvatarUploadUrlBody = (
+  body: unknown,
+): Result<{ contentType: string; sizeBytes: number }, AppError> => parseWith(avatarUploadUrlBodySchema, body);
 
 export const parseAddMemberBody = (body: unknown): Result<{ userId: string }, AppError> =>
   parseWith(addMemberBodySchema, body);

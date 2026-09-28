@@ -64,8 +64,32 @@ data "aws_iam_policy_document" "media_bucket" {
       identifiers = ["cloudfront.amazonaws.com"]
     }
 
+    # `uploads/*` only (was `/*`, release #11): every attachment key is
+    # `uploads/<userId>/<uuid>` (`mediaKeyPrefix`), and naming the prefix
+    # means the avatar statement below is the only other thing CloudFront may
+    # read — nothing else ever put in this bucket becomes readable by accident.
     actions   = ["s3:GetObject"]
-    resources = ["${aws_s3_bucket.media.arn}/*"]
+    resources = ["${aws_s3_bucket.media.arn}/uploads/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "AWS:SourceArn"
+      values   = [var.distribution_arn]
+    }
+  }
+
+  # Release #11, D-122: the unsigned `/avatars/*` behaviour reads here, and
+  # only here. Profile and group avatars both live under `avatars/`.
+  statement {
+    sid = "AllowCloudFrontOACAvatars"
+
+    principals {
+      type        = "Service"
+      identifiers = ["cloudfront.amazonaws.com"]
+    }
+
+    actions   = ["s3:GetObject"]
+    resources = ["${aws_s3_bucket.media.arn}/avatars/*"]
 
     condition {
       test     = "StringEquals"
