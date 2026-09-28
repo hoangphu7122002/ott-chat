@@ -48,16 +48,15 @@ test('FR-8.1/FR-9.2 unread: exact, not counting own, cleared by reading on anoth
   // release #10): it still carries the badge the other device has just
   // cleared, and the cleared count arrives with `GET /conversations` a moment
   // later. Counting at the first paint, which is what this did, counts that
-  // cached frame and reads 1. Give the network its moment, then count — a
-  // badge that never clears still fails the assertion below.
-  let badgesAfter = await d2.getByTestId('unread-badge').count();
-  if (badgesAfter > 0) {
-    await d2
-      .getByTestId('unread-badge')
-      .waitFor({ state: 'detached', timeout: 15000 })
-      .catch(() => undefined);
-    badgesAfter = await d2.getByTestId('unread-badge').count();
-  }
+  // cached frame and reads 1.
+  //
+  // main's `expect.poll` over this branch's imperative `waitFor(detached)` —
+  // it asserts where it waits, instead of swallowing the wait's failure and
+  // relying on an assertion further down. 20s rather than 5s because
+  // `ClientStorageProvider` spends up to 1s rendering nothing before the
+  // cache arrives, and this suite runs several workers deep.
+  await expect.poll(() => d2.getByTestId('unread-badge').count(), { timeout: 20000 }).toBe(0);
+  const badgesAfter = await d2.getByTestId('unread-badge').count();
   // a new message after reading -> 1
   await send(apiA, conv, 'u5');
   const bAfterNew = await count(apiB);

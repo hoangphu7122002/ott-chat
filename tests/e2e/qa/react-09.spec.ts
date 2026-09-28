@@ -106,11 +106,31 @@ test('FR-5.6 · sender retracts from the UI; both sides see the marker, body gon
   await binh.reload();
   await expect(bubble(binh, theirs)).toBeVisible({ timeout: 20000 });
   // The first bubble on screen after a reload is no longer proof that the
-  // history page has answered (D-119, release #10): the local cache paints
-  // the thread it already had, and the retraction — which this reader never
+  // history page has answered (D-119, release #10): the local cache paints the
+  // thread it already had, and the retraction — which this reader never
   // received live — arrives with the page a moment later. Counting here, as
-  // this did, counted the cached frame and read 0 for both. Poll instead.
-  await expect(thread(binh).getByText(/retracted/i)).toHaveCount(1, { timeout: 20000 });
+  // this did, counted the cached frame and read 0 for both.
+  //
+  // Two halves, from both branches. The *assertion* is main's: poll for the
+  // converged state — body gone AND marker shown — rather than for either one
+  // alone, since the cached frame satisfies "marker absent" and the corrected
+  // frame satisfies it too, a moment apart. The *locators* are this branch's:
+  // `binh.getByText(mine)` unscoped now matches the conversation list preview
+  // as well as the bubble, so an unscoped count can never reach 0 while the
+  // row is on screen. `thread()` and `messageIn()` scope to the thread pane.
+  //
+  // 20s, not 5s: `ClientStorageProvider` spends up to 1s rendering nothing
+  // before the cache arrives, and this suite runs several workers deep.
+  await expect
+    .poll(
+      async () =>
+        (await messageIn(binh, mine).count()) === 0 &&
+        (await thread(binh)
+          .getByText(/retracted/i)
+          .count()) === 1,
+      { timeout: 20000 },
+    )
+    .toBe(true);
   const markerAfterReload = await thread(binh)
     .getByText(/retracted/i)
     .count();

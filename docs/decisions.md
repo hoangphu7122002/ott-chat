@@ -49,6 +49,10 @@ All 52 decisions, grouped (ids are non-contiguous — some were merged or withdr
 | D-10 | **Presence by pull**, merged into the `connections` table | Push presence is N×M and is the hardest problem in the category. FR-3.4 only asks for accuracy within 2 minutes; a 60-second heartbeat plus `lastHeartbeat` beats it. One DynamoDB table serves both routing and presence. |
 | D-11 | **Typing: max 1 event per 3s, never stored, never on the bus, disabled in groups ≥ 10** | Highest-frequency signal in any chat system and the only one that can inflate the API Gateway bill. |
 | D-119 | **The browser keeps a per-user cache in IndexedDB and catches up through `/sync`** | Every reload showed "Loading…" because all client state lived in memory. Hydrate from disk, then fetch only the delta (D-19). One database per user; sign-out deletes it. See §19. |
+| D-120 | **Friendship replaces one-way contacts; blocking is enforced by `chat`** | Zalo's model: a friend accepted a request. `/contacts` keeps its shape and lists friends. `chat` reads `identity.blocks` (D-06 read) to refuse direct sends. See §20. |
+| D-121 | **Group changes are system messages, written in the same transaction** | They take a `seq`, so history, `/sync`, fan-out and the client cache carry them with no new event or endpoint. See §21. |
+| D-122 | **Avatars: client-resized, one object, a public CloudFront path** | Unlike attachments, an avatar is shown to anyone who sees you, so it cannot hang off a conversation's signed URL. Resize in the browser (D-52's precedent), no resize Lambda. See §22. |
+| D-123 | **Media gallery and search read `chat.messages` directly, with indexes** | Both are one conversation, backwards by `seq`, under the `joinedAtSeq` floor. Postgres full-text search with `unaccent`, not a search service. See §23. |
 | D-48 | **Order never derives from the event bus** | Server assigns `seq` at INSERT (`BIGSERIAL`); the client sorts by `seq`. SNS/SQS Standard, not FIFO — FIFO has no free tier and is not needed. |
 | D-49 | **`chat` owns `conversation_members`** | Authorisation must never read eventually-consistent data. This also deletes the `GroupMemberAdded/Removed` events. |
 
@@ -1076,4 +1080,104 @@ exactly as it did before this decision.
 
 **Cost.** Message text now rests on the device. That is the trade every native
 chat client makes. It is named here, and sign-out is where it ends.
+
+**The first frame is the cache, and the cache can be behind.** A device that
+was away when something changed paints what it last knew, then corrects itself
+when the network answers. In release #10's QA (Q-6), measured locally over 5
+runs: a stale unread badge was corrected 32–64 ms after the cached row painted,
+and a message retracted while the device was away showed its old body for
+54–56 ms before the "retracted" marker replaced it. Neither ever came back. On
+the deployed stack a cold Lambda widens that window.
+
+This is accepted, not fixed. The device had already received that body before
+it was retracted, so a retraction cannot un-deliver it (FR-5.6 promises it
+disappears, not that it was never seen). There is also no correct answer to show
+before the network speaks: the only alternative is the old blank "Loading…"
+screen, and that is what this decision exists to remove. Tests of these
+screens assert the state they converge to, not the first frame.
+
+---
+
+## 20. D-120 — friendship replaces one-way contacts; `chat` enforces blocks
+
+**Problem.** Contacts were one-way: adding someone put them in your list
+without their say. Zalo and Messenger both ask first, and both let you block.
+
+**Decision.** `identity` owns `friend_requests(from, to, status)` and
+`blocks(blocker, blocked)`. A friend is a request someone *accepted*.
+`GET /contacts` keeps its shape and returns friends, so FR-1.6 still holds,
+one acceptance later. Existing contacts migrate to pending outgoing requests:
+nobody becomes someone's friend without saying yes.
+
+A block ends the friendship and any pending request, and while it stands, the
+blocked user cannot open or send in a direct conversation with the blocker.
+**`chat` enforces that**, reading `identity.blocks` through a declared external
+table (D-06: read across, write only your own). No event: the check reads the
+current row at send time, the same way membership is checked (FR-2.4), so it
+is effective immediately and there is no queue to fall behind. The refusal is
+the same 403 `BLOCKED` in both directions, so probing does not tell anyone
+they were blocked.
+
+**Considered.** *An event (`UserBlocked`) that `chat` copies into its own
+table*: a second copy that can lag, for a rule that must hold on the very
+next send.
+
+## 21. D-121 — group changes are system messages, in the same transaction
+
+**Problem.** Adding a member, renaming or changing the avatar changed rows,
+but no other device heard about it until it happened to refetch the list, and
+nothing in the conversation said it happened.
+
+**Decision.** Every group admin use case also inserts a `kind: 'system'`
+message (`SystemEventDto`) **in the same transaction** as the change. It draws
+a `seq` from the same counter, so it reaches every device through the paths
+that already exist: history, `/sync` (FR-9.3), socket fan-out, and the client
+cache (D-119). No new event type, no new endpoint.
+
+It is published as `MessageSent` like any message. **Every consumer ignores
+`kind: 'system'` explicitly** (F-19: an event shaped for one subscriber
+breaks the others): analytics does not count it as content, moderation does
+not scan it, notification does not notify about it, and it is not counted as
+unread. It stores ids, never names; a client shows current names (FR-1.3).
+
+## 22. D-122 — avatars: resized in the browser, one object, a public path
+
+**Problem.** An avatar was a URL pasted into a text box. Attachments already
+upload properly, but they are signed per conversation (D-117). An avatar is
+shown to anyone who can see you, in every conversation and in search.
+
+**Decision.**
+- Keys `avatars/users/<userId>/<uuid>.webp` and
+  `avatars/conversations/<id>/<uuid>.webp` in the media bucket.
+- A CloudFront behaviour `/avatars/*` serves them **unsigned**, cached, and
+  immutable: a new avatar is a new key, so no cache is ever invalidated.
+- The browser crops and resizes to 512 px WebP before uploading (D-52's
+  precedent). One object per avatar, no resize Lambda.
+- The server presigns with a size cap, then on `PATCH { avatarKey }` it
+  `HeadObject`s the key and checks the prefix belongs to the caller (profile)
+  or that the caller owns the group (D-53's rule). Only then does it store the
+  public URL.
+
+**Considered.** *An S3-event resize Lambda*: several sizes, but a second
+writer of avatar state, an eventual "avatar not ready yet" state, and a
+Lambda to cold-start for a 512 px image a browser resizes in milliseconds.
+*Signed URLs for avatars*: every list row would need a signature, and caching
+would be per viewer.
+
+**Cost.** An avatar URL is guessable by nobody (uuid) but visible to anyone
+holding it. That is the same as every chat app's avatar CDN.
+
+## 23. D-123 — media gallery and search read `chat.messages` directly
+
+**Decision.** `GET /conversations/:id/media?kind=` and
+`/messages/search?q=` are two more reads of `chat.messages`: one
+conversation, backwards by `seq` with a cursor, under the caller's
+`joinedAtSeq` floor (FR-4.3). Two indexes carry them: `(conversation_id, kind,
+seq)`, and a GIN index over an immutable `unaccent` wrapper of `body`, so that
+"tran" finds "Trần". Retracted messages never match, because their body is
+already empty (FR-5.6).
+
+**Considered.** *A search service (OpenSearch)*: NAT-free and cheap it is
+not, and one conversation's history is small enough for Postgres. Revisit if
+cross-conversation search is ever required.
 
