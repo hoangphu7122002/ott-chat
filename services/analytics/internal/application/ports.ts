@@ -1,5 +1,6 @@
 import type { AppError, Result } from '@ott/kernel';
 import type { ChatEvent } from '@chat/contract/events/chat-event.js';
+import type { MessageSentEvent } from '@chat/contract/events/message-sent.js';
 import type { DailyCount, StatisticsRange } from '@analytics/domain/daily-series.js';
 import type { MessageKind } from '@analytics/domain/message-kind.js';
 
@@ -25,8 +26,19 @@ export const HANDLER = 'analytics';
  * Postgres transaction: a failure partway rolls the claim back too, so a
  * retry redoes the whole event rather than silently finishing half of it.
  */
+/**
+ * A `MessageSent` that is content — any kind but `system`. A system message
+ * (D-121) is a group change, not something a user sent, and is dropped by
+ * `recordChatEvent` before it reaches the writer; this type is what makes the
+ * writer unable to be handed one.
+ */
+export type ContentMessageSent = MessageSentEvent & { readonly kind: MessageKind };
+
+/** Every event the writer rolls up. */
+export type RolledUpEvent = Exclude<ChatEvent, MessageSentEvent> | ContentMessageSent;
+
 export interface AnalyticsWriter {
-  apply(event: ChatEvent): Promise<Result<'applied' | 'duplicate', AppError>>;
+  apply(event: RolledUpEvent): Promise<Result<'applied' | 'duplicate', AppError>>;
 }
 
 /** One content-count column's kind, plus the fifth bucket `daily_user_activity.reactions_given` covers (FR-6.3). */

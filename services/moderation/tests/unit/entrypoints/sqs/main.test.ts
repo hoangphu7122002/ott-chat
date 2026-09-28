@@ -170,6 +170,35 @@ describe('moderation sqs handler', () => {
     expect(result).toEqual({ batchItemFailures: [{ itemIdentifier: 'bad' }] });
     expect(retraction.calls).toHaveLength(1);
   });
+  it('D-121 — ignores a system message explicitly: never scanned, never retracted, never failed', async () => {
+    const retraction = new FakeRetractionClient();
+    const processedEvents = new FakeProcessedEventsRepository();
+    const handler = createHandler({ processedEvents, retraction });
+
+    const result = await handler({
+      Records: [
+        record({
+          body: JSON.stringify({
+            eventId: 'evt-sys',
+            occurredAt: '2026-09-25T00:00:00.000Z',
+            type: 'MessageSent',
+            messageId: 'msg-sys',
+            conversationId: 'conv-1',
+            senderId: 'user-1',
+            kind: 'system',
+            // A system preview is always '', but even a banned term here must
+            // not be acted on: the filter is the kind, not the text.
+            preview: 'you are an idiot',
+          }),
+        }),
+      ],
+    });
+
+    expect(result).toEqual({ batchItemFailures: [] });
+    expect(retraction.calls).toHaveLength(0);
+    const seen = await processedEvents.hasProcessed('evt-sys', 'moderation');
+    expect(seen).toEqual({ ok: true, value: false });
+  });
 });
 
 // Type-only check that the exported SqsEvent shape is what the test above builds.

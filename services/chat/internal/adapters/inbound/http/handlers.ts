@@ -22,6 +22,7 @@ import {
   type VerifiedCaller,
 } from '@ott/platform/http';
 import { groupAvatarUrlFromBody } from './handlers/avatar.js';
+import type { GroupChangePorts } from '@chat/application/commit-group-change.js';
 import type { ChatDeps } from './types.js';
 import { parseConversationsQuery } from './translate/conversations-query.js';
 import { toConversationDto, toMemberPageDto, toMessageDto, toMessagePageDto } from './translate/dto.js';
@@ -63,6 +64,14 @@ export function requireParam(request: HttpRequest, name: string): Result<string,
     : ok(value);
 }
 
+/**
+ * What every group admin use case takes (D-121): the transaction the change
+ * and its system message share, and the bus the message is published on.
+ */
+function groupChange(deps: ChatDeps): GroupChangePorts {
+  return { transaction: deps.transaction, events: deps.events, clock: deps.clock };
+}
+
 /** `POST /conversations` — opens a direct conversation, or creates a group (FR-2.1). */
 export async function postConversations(deps: ChatDeps, request: HttpRequest): Promise<HttpResponse> {
   return withCaller(deps, request, async (caller) => {
@@ -98,10 +107,11 @@ export async function postConversations(deps: ChatDeps, request: HttpRequest): P
       );
     }
 
-    const result = await createGroup(
-      { conversations: deps.conversations, memberships: deps.memberships, clock: deps.clock },
-      { ownerId: caller.userId, name: parsed.value.name, memberIds: parsed.value.memberIds },
-    );
+    const result = await createGroup(groupChange(deps), {
+      ownerId: caller.userId,
+      name: parsed.value.name,
+      memberIds: parsed.value.memberIds,
+    });
     return respondFrom(result, (conversation) => okResponse(toConversationDto(conversation), 201));
   });
 }
@@ -214,14 +224,11 @@ export async function patchConversation(deps: ChatDeps, request: HttpRequest): P
     const avatarUrl = resolved.value;
 
     if (name !== undefined) {
-      const renamed = await renameGroup({ conversations: deps.conversations }, { ...target, name });
+      const renamed = await renameGroup(groupChange(deps), { ...target, name });
       if (!renamed.ok) return errorResponse(renamed.error);
     }
     if (avatarUrl !== undefined) {
-      const changed = await changeGroupAvatar(
-        { conversations: deps.conversations },
-        { ...target, avatarUrl },
-      );
+      const changed = await changeGroupAvatar(groupChange(deps), { ...target, avatarUrl });
       if (!changed.ok) return errorResponse(changed.error);
     }
     return noContentResponse();
@@ -257,15 +264,11 @@ export async function postMembers(deps: ChatDeps, request: HttpRequest): Promise
     const parsed = parseAddMemberBody(request.body);
     if (!parsed.ok) return errorResponse(parsed.error);
 
-    const result = await addMember(
-      {
-        conversations: deps.conversations,
-        memberships: deps.memberships,
-        messages: deps.messages,
-        clock: deps.clock,
-      },
-      { conversationId: conversationId.value, callerId: caller.userId, targetUserId: parsed.value.userId },
-    );
+    const result = await addMember(groupChange(deps), {
+      conversationId: conversationId.value,
+      callerId: caller.userId,
+      targetUserId: parsed.value.userId,
+    });
     return respondFrom(result, () => okResponse({ userId: parsed.value.userId }, 201));
   });
 }
@@ -285,18 +288,12 @@ export async function deleteMember(deps: ChatDeps, request: HttpRequest): Promis
 
     const result =
       targetUserId.value === caller.userId
-        ? await leaveGroup(
-            { conversations: deps.conversations, memberships: deps.memberships, clock: deps.clock },
-            { conversationId: conversationId.value, userId: caller.userId },
-          )
-        : await removeMember(
-            { conversations: deps.conversations, memberships: deps.memberships, clock: deps.clock },
-            {
-              conversationId: conversationId.value,
-              callerId: caller.userId,
-              targetUserId: targetUserId.value,
-            },
-          );
+        ? await leaveGroup(groupChange(deps), { conversationId: conversationId.value, userId: caller.userId })
+        : await removeMember(groupChange(deps), {
+            conversationId: conversationId.value,
+            callerId: caller.userId,
+            targetUserId: targetUserId.value,
+          });
 
     return respondFrom(result, noContentResponse);
   });
@@ -311,10 +308,11 @@ export async function postOwner(deps: ChatDeps, request: HttpRequest): Promise<H
     const parsed = parseTransferOwnershipBody(request.body);
     if (!parsed.ok) return errorResponse(parsed.error);
 
-    const result = await transferOwnership(
-      { conversations: deps.conversations, memberships: deps.memberships },
-      { conversationId: conversationId.value, callerId: caller.userId, newOwnerId: parsed.value.userId },
-    );
+    const result = await transferOwnership(groupChange(deps), {
+      conversationId: conversationId.value,
+      callerId: caller.userId,
+      newOwnerId: parsed.value.userId,
+    });
     return respondFrom(result, noContentResponse);
   });
 }

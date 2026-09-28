@@ -13,4 +13,10 @@ describe('MessageKind', () => {
     expect(isErr(createMessageKind('audio'))).toBe(true);
     expect(isErr(createMessageKind(''))).toBe(true);
   });
+
+  it('D-121 — refuses system: a stored kind, never a sendable one', () => {
+    const result = createMessageKind('system');
+    expect(isErr(result)).toBe(true);
+    if (!result.ok) expect(result.error.message).toContain('system message');
+  });
 });

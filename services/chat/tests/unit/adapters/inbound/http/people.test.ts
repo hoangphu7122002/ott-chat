@@ -8,6 +8,7 @@ import {
   FakeConversationRepository,
   FakeMembershipRepository,
   FakeMessageRepository,
+  withTransaction,
 } from '@chat/tests/unit/fakes.js';
 import { FakeBlockChecker, FakeCommonGroupsReader } from '@chat/tests/unit/people-fakes.js';
 
@@ -23,14 +24,15 @@ const verify: VerifyAccessToken = async (token) =>
       ? ok({ userId: BINH, email: 'binh@example.com' })
       : err(appError(ErrorCode.Unauthorised, 'unknown token'));
 
-const makeDeps = (overrides: Partial<ChatDeps> = {}): ChatDeps => ({
-  conversations: new FakeConversationRepository(),
-  memberships: new FakeMembershipRepository(),
-  messages: new FakeMessageRepository(),
-  clock,
-  verifyAccessToken: verify,
-  ...overrides,
-});
+const makeDeps = (overrides: Partial<ChatDeps> = {}): ChatDeps =>
+  withTransaction({
+    conversations: new FakeConversationRepository(),
+    memberships: new FakeMembershipRepository(),
+    messages: new FakeMessageRepository(),
+    clock,
+    verifyAccessToken: verify,
+    ...overrides,
+  });
 
 const call = (
   deps: ChatDeps,

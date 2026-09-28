@@ -9,6 +9,7 @@ import type { MemberRole } from '@chat/domain/member-role.js';
 import type { Membership } from '@chat/domain/membership.js';
 import type { Message } from '@chat/domain/message.js';
 import type { MessageKind } from '@chat/domain/message-kind.js';
+import type { SystemEvent } from '@chat/domain/system-event.js';
 
 /**
  * Release #8, T6 — the newest message a **particular member** may see, as the
@@ -33,6 +34,8 @@ export interface LastMessageSummary {
   readonly body: string;
   readonly retracted: boolean;
   readonly createdAt: Date;
+  /** D-121 — what happened, when the newest message is a system one; absent or `null` otherwise. */
+  readonly system?: SystemEvent | null;
 }
 
 /**
@@ -199,6 +202,18 @@ export interface MessageRepository {
   ): Promise<Result<Message, AppError>>;
 
   /**
+   * D-121 — write a `kind: 'system'` message saying what happened to a group.
+   * It draws a `seq` from the same counter as every message, which is what
+   * carries it through history, `/sync` and fan-out with nothing new. Its
+   * `senderId` is `event.actorId`, its body is empty, and its `clientMsgId`
+   * is fresh: a group change is never a client's retry.
+   *
+   * Only ever called inside `TransactionRunner.run`, with the change it
+   * describes, so the two commit together or not at all.
+   */
+  appendSystem(conversationId: string, event: SystemEvent, now: Date): Promise<Result<Message, AppError>>;
+
+  /**
    * `historyBefore` reads backwards from a cursor: the page of messages with
    * `seq < beforeSeq` (or the newest page, when `beforeSeq` is `null`),
    * ordered newest first, at most `limit` items — never an offset (FR-3.2,
@@ -251,6 +266,28 @@ export interface MessageRepository {
     key: string,
     joinedAtSeq: number,
   ): Promise<Result<boolean, AppError>>;
+}
+
+/** The stores a group change writes through, all bound to one transaction. */
+export interface GroupStores {
+  readonly conversations: ConversationRepository;
+  readonly memberships: MembershipRepository;
+  readonly messages: MessageRepository;
+}
+
+/**
+ * D-121 — one unit of work. `run` hands `work` stores bound to a single
+ * transaction: everything written through them commits together when `work`
+ * returns `ok`, and **none of it** does when `work` returns an error or
+ * throws. That is what makes "the group changed" and "the group's history
+ * says so" one fact rather than two that can disagree.
+ *
+ * A port rather than a `db.transaction` in each use case, because the rule
+ * "a change and its system message are atomic" is the use case's, and the
+ * use case must not know it is Postgres that keeps it.
+ */
+export interface TransactionRunner {
+  run<T>(work: (stores: GroupStores) => Promise<Result<T, AppError>>): Promise<Result<T, AppError>>;
 }
 
 /**

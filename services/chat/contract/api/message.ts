@@ -5,8 +5,18 @@
  * in a browser.
  */
 
-/** Anything that is not `text` carries a `media` block and no `body` (FR-5.2 … FR-5.4). */
-export type MessageKindDto = 'text' | 'image' | 'video' | 'document';
+import type { SystemEventDto } from './system-event.js';
+
+/**
+ * `image`/`video`/`document` carry a `media` block and no `body` (FR-5.2 …
+ * FR-5.4). `system` (D-121, release #11) carries a `system` block and no
+ * `body`: the server writes it when a group changes, and **no client may send
+ * one** — see `SendableMessageKindDto`.
+ */
+export type MessageKindDto = 'text' | 'image' | 'video' | 'document' | 'system';
+
+/** What a client may put in `SendMessageRequest.kind`. `system` is refused with 400 (D-121). */
+export type SendableMessageKindDto = Exclude<MessageKindDto, 'system'>;
 
 /**
  * What a client needs to render an attachment without asking a second question.
@@ -93,8 +103,15 @@ export interface MessageDto {
   readonly seq: number;
   readonly createdAt: string;
 
-  /** Present exactly when `kind` is not `text` (release #6). */
+  /** Present exactly when `kind` is `image`, `video` or `document` (release #6). */
   readonly media?: MediaDto;
+
+  /**
+   * Present exactly when `kind` is `system` (D-121): what happened to the
+   * group. `senderId` is then the same user as `system.actorId`, and `body`
+   * is empty. Never unread, never notified, never counted as content.
+   */
+  readonly system?: SystemEventDto;
 
   /**
    * Omitted entirely when there are none, rather than sent as `[]` (release #7).
@@ -125,7 +142,7 @@ export interface MessagePageDto {
 }
 
 export interface SendMessageRequest {
-  readonly kind: MessageKindDto;
+  readonly kind: SendableMessageKindDto;
   readonly body: string;
   readonly clientMsgId: string;
   /**

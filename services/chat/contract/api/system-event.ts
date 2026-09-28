@@ -20,3 +20,46 @@ export type SystemEventDto =
   | { readonly type: 'renamed'; readonly actorId: string; readonly name: string }
   | { readonly type: 'avatar_changed'; readonly actorId: string }
   | { readonly type: 'owner_transferred'; readonly actorId: string; readonly userId: string };
+
+/**
+ * B1 — a stored `system` payload (`chat.messages.system_event`, `jsonb`) back
+ * into the wire shape, or `null` for anything that is not one. Here, once,
+ * because two readers need it and must not drift: chat's own store and
+ * `realtime`'s socket push, which rebuilds `MessageDto` from the row (rule 4
+ * keeps it out of chat's `internal/`). Shape-checked field by field, never
+ * cast: a malformed row degrades to "no payload" rather than throwing.
+ */
+export const parseSystemEventDto = (value: unknown): SystemEventDto | null => {
+  if (typeof value !== 'object' || value === null) return null;
+  const record = value as Record<string, unknown>;
+  const { type, actorId } = record;
+  if (typeof actorId !== 'string') return null;
+  const text = (key: string): string | null => {
+    const field = record[key];
+    return typeof field === 'string' ? field : null;
+  };
+
+  switch (type) {
+    case 'group_created':
+    case 'renamed': {
+      const name = text('name');
+      return name === null ? null : { type, actorId, name };
+    }
+    case 'members_added': {
+      const { userIds } = record;
+      if (!Array.isArray(userIds)) return null;
+      const ids = userIds.filter((id): id is string => typeof id === 'string');
+      return ids.length === userIds.length ? { type, actorId, userIds: ids } : null;
+    }
+    case 'member_removed':
+    case 'owner_transferred': {
+      const userId = text('userId');
+      return userId === null ? null : { type, actorId, userId };
+    }
+    case 'member_left':
+    case 'avatar_changed':
+      return { type, actorId };
+    default:
+      return null;
+  }
+};

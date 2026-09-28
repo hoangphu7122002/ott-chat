@@ -1,11 +1,13 @@
 import { and, eq, isNull, or, sql } from 'drizzle-orm';
 import { err, notFound, ok, type AppError, type Result } from '@ott/kernel';
-import { toAppError, type Database } from '@ott/platform/postgres';
+import { toAppError } from '@ott/platform/postgres';
+import type { Executor } from './executor.js';
 import type { Conversation } from '@chat/domain/conversation.js';
 import type { ConversationKind } from '@chat/domain/conversation-kind.js';
 import type { GroupAvatar } from '@chat/domain/group-avatar.js';
 import type { GroupName } from '@chat/domain/group-name.js';
 import type { MessageKind } from '@chat/domain/message-kind.js';
+import { parseSystemEventDto } from '@chat/contract/api/system-event.js';
 import type { ConversationListEntry, ConversationRepository } from '@chat/application/ports.js';
 import { conversationMembers as members, conversations } from './schema.js';
 import { toConversation } from './rows.js';
@@ -35,6 +37,8 @@ interface ConversationListRow {
   readonly last_body: string | null;
   readonly last_retracted: boolean | null;
   readonly last_created_at: Date | null;
+  /** D-121 — `jsonb`, parsed by postgres.js; null unless the newest message is a system one. */
+  readonly last_system_event: unknown;
   readonly unread_count: number;
   readonly peer_user_id: string | null;
   readonly peer_display_name: string | null;
@@ -68,6 +72,7 @@ const toListEntry = (row: ConversationListRow): ConversationListEntry => ({
           body: row.last_body ?? '',
           retracted: row.last_retracted === true,
           createdAt: new Date(row.last_created_at),
+          system: parseSystemEventDto(row.last_system_event),
         },
   unreadCount: Number(row.unread_count),
   // A group is named by `c.name`; only a direct conversation has a peer, and
@@ -83,7 +88,7 @@ const toListEntry = (row: ConversationListRow): ConversationListEntry => ({
  * reaching for a module-level singleton (this is the seam that broke T5/T6
  * before). Every query filters `deleted_at` (NFR-10).
  */
-export const createConversationRepository = (db: Database): ConversationRepository => ({
+export const createConversationRepository = (db: Executor): ConversationRepository => ({
   async findById(id: string): Promise<Result<Conversation, AppError>> {
     try {
       const [row] = await db
@@ -288,6 +293,11 @@ export const createConversationRepository = (db: Database): ConversationReposito
    * deliberately unused. Their trigger fires on INSERT only, so they still name
    * a message that has since been soft-deleted or retracted, and they are the
    * same for every member however late they joined.
+   *
+   * D-121: a system message is the newest message like any other, so `last`
+   * carries its `system_event` (the client formats the sentence, in the
+   * reader's language); the count excludes `kind = 'system'` — a group change
+   * is history, not something to read. Still one statement.
    */
   async listForUser(userId: string): Promise<Result<ConversationListEntry[], AppError>> {
     try {
@@ -306,6 +316,7 @@ export const createConversationRepository = (db: Database): ConversationReposito
           last.body                as last_body,
           last.retracted           as last_retracted,
           last.created_at          as last_created_at,
+          last.system_event        as last_system_event,
           unread.unread_count,
           peer.user_id             as peer_user_id,
           peer.display_name        as peer_display_name,
@@ -321,7 +332,8 @@ export const createConversationRepository = (db: Database): ConversationReposito
                  m.kind,
                  case when m.retracted_at is null then m.body end as body,
                  (m.retracted_at is not null) as retracted,
-                 m.created_at
+                 m.created_at,
+                 m.system_event
             from chat.messages m
             left join identity.profiles sp on sp.id = m.sender_id
            where m.conversation_id = c.id
@@ -339,6 +351,7 @@ export const createConversationRepository = (db: Database): ConversationReposito
              and m.seq > cm.joined_at_seq
              and m.seq > cm.last_read_seq
              and m.sender_id <> ${userId}
+             and m.kind <> 'system'
         ) unread on true
         left join lateral (
           select other.user_id, pp.display_name, pp.avatar_url

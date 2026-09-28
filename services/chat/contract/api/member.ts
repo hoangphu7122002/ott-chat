@@ -50,8 +50,11 @@ export interface MemberPageDto {
   readonly items: readonly MemberDto[];
 
   /**
-   * Everyone who has left or been removed, carried **only so that a message
-   * they sent still has a name** (T10). Leaving is a soft delete and the
+   * **Everyone who was ever a member and is not now** (D-121): left, removed
+   * by the owner, or added and then removed — all the same soft-deleted row.
+   * Someone removed and later re-added is a member again and is in `items`
+   * only. Carried **only so that a message they sent, or a system line about
+   * them (`member_removed`), still has a name** (T10). Leaving is a soft delete and the
    * messages a member sent stay (GLOSSARY "Member"), so a thread that resolves
    * sender names from `items` alone would drop back to a UUID — or to nothing —
    * the moment somebody leaves.

@@ -1,6 +1,7 @@
-import { err, forbidden, notFound, type AppError, type Clock, type Result } from '@ott/kernel';
+import { err, forbidden, invalid, notFound, type AppError, type Clock, type Result } from '@ott/kernel';
 import { isDeleted as isConversationDeleted } from '@chat/domain/conversation.js';
 import { isDeleted, isRetracted, type Message } from '@chat/domain/message.js';
+import { isSystemKind } from '@chat/domain/message-kind.js';
 import type { ConversationRepository, MessageRepository } from './ports.js';
 
 /**
@@ -55,6 +56,10 @@ export const retractMessage = async (
   // conversation could name any message id in the system and have its sender
   // checked against their own — which for their *own* messages would pass.
   if (message.value.conversationId !== input.conversationId) return err(notFound('message'));
+
+  // D-121: a system message is the group's history, not something its actor
+  // said, so nobody retracts it — not the actor, not moderation.
+  if (isSystemKind(message.value.kind)) return err(invalid('a system message cannot be retracted'));
 
   if (input.by.kind === 'user' && message.value.senderId !== input.by.userId) {
     return err(forbidden('only the sender may retract a message'));

@@ -8,6 +8,7 @@ import {
   FakeConversationRepository,
   FakeMembershipRepository,
   FakeMessageRepository,
+  withTransaction,
 } from '@chat/tests/unit/fakes.js';
 
 const clock = fixedClock(new Date('2026-01-01T00:02:00.000Z'));
@@ -18,14 +19,14 @@ const verifyAccessToken: VerifyAccessToken = async (token) => {
 };
 
 function makeDeps(overrides: Partial<ChatDeps> = {}): ChatDeps {
-  return {
+  return withTransaction({
     conversations: new FakeConversationRepository(),
     memberships: new FakeMembershipRepository(),
     messages: new FakeMessageRepository(),
     clock,
     verifyAccessToken,
     ...overrides,
-  };
+  });
 }
 
 function requestWith(overrides: Partial<HttpRequest> = {}): HttpRequest {

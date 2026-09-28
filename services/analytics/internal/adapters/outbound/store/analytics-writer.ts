@@ -1,10 +1,9 @@
 import { sql } from 'drizzle-orm';
 import { err, ok, type AppError, type Result } from '@ott/kernel';
 import { toAppError, type Database } from '@ott/platform/postgres';
-import type { ChatEvent } from '@chat/contract/events/chat-event.js';
 import { dayOf } from '@analytics/domain/day.js';
 import { contentCountColumnFor, type ContentCountColumn } from '@analytics/domain/message-kind.js';
-import type { AnalyticsWriter } from '@analytics/application/ports.js';
+import type { AnalyticsWriter, RolledUpEvent } from '@analytics/application/ports.js';
 import { HANDLER } from '@analytics/application/ports.js';
 import { dailyConversationActivity, dailyReactions, dailyUserActivity, processedEvents } from './schema.js';
 
@@ -17,7 +16,7 @@ import { dailyConversationActivity, dailyReactions, dailyUserActivity, processed
  * rather than seen as `'duplicate'` with one of its effects missing.
  */
 export const createAnalyticsWriter = (db: Database): AnalyticsWriter => ({
-  async apply(event: ChatEvent): Promise<Result<'applied' | 'duplicate', AppError>> {
+  async apply(event: RolledUpEvent): Promise<Result<'applied' | 'duplicate', AppError>> {
     try {
       return await db.transaction(async (tx) => {
         const claimed = await tx

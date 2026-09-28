@@ -96,4 +96,16 @@ describe('recordChatEvent — a reaction taken back is not a reaction given', ()
     expect(analytics.reactionCounts.size).toBe(0);
     expect(analytics.userActivity.size).toBe(0);
   });
+  it('D-121 — ignores a system message explicitly: nothing claimed, nothing counted', async () => {
+    const analytics = new FakeAnalyticsWriter();
+
+    const result = await recordChatEvent({ analytics }, { ...messageSent, kind: 'system', preview: '' });
+
+    expect(result).toEqual({ ok: true, value: 'ignored' });
+    expect(analytics.userActivity.size).toBe(0);
+
+    // Not claimed either: the same event id, as content, still counts once.
+    const asContent = await recordChatEvent({ analytics }, messageSent);
+    expect(asContent).toEqual({ ok: true, value: 'applied' });
+  });
 });

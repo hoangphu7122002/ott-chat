@@ -7,6 +7,7 @@ import {
   FakeConversationRepository,
   FakeMembershipRepository,
   FakeMessageRepository,
+  withTransaction,
 } from '@chat/tests/unit/fakes.js';
 import { FakeBlockChecker } from '@chat/tests/unit/people-fakes.js';
 
@@ -16,13 +17,13 @@ const verifyAsAlice: VerifyAccessToken = async () =>
   ok({ userId: '00000000-0000-7000-8000-000000000001', email: 'alice@example.com' });
 
 function makeDeps(): ChatDeps {
-  return {
+  return withTransaction({
     conversations: new FakeConversationRepository(),
     memberships: new FakeMembershipRepository(),
     messages: new FakeMessageRepository(),
     clock,
     verifyAccessToken: verifyAsAlice,
-  };
+  });
 }
 
 async function seedGroupOwnedByAlice(deps: ChatDeps): Promise<void> {

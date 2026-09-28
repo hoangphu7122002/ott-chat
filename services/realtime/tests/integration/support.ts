@@ -41,6 +41,8 @@ export const addMessage = async (
     readonly retractedReason?: string;
     readonly mediaKey?: string;
     readonly mediaMeta?: Record<string, unknown>;
+    /** D-121 — a system message's payload, stored in `system_event`. */
+    readonly systemEvent?: Record<string, unknown>;
   } = {},
 ): Promise<{ id: string; conversationId: string }> => {
   const id = overrides.id ?? uuidv7();
@@ -48,7 +50,7 @@ export const addMessage = async (
   await sql`
     insert into chat.messages (
       id, conversation_id, sender_id, kind, body, client_msg_id,
-      deleted_at, retracted_at, retracted_reason, media_key, media_meta
+      deleted_at, retracted_at, retracted_reason, media_key, media_meta, system_event
     )
     values (
       ${id},
@@ -61,7 +63,8 @@ export const addMessage = async (
       ${overrides.retracted === true ? sql`now()` : null},
       ${overrides.retractedReason ?? null},
       ${overrides.mediaKey ?? null},
-      ${overrides.mediaMeta === undefined ? null : sql`${JSON.stringify(overrides.mediaMeta)}::jsonb`}
+      ${overrides.mediaMeta === undefined ? null : sql`${JSON.stringify(overrides.mediaMeta)}::jsonb`},
+      ${overrides.systemEvent === undefined ? null : sql`${JSON.stringify(overrides.systemEvent)}::jsonb`}
     )
   `;
   return { id, conversationId };

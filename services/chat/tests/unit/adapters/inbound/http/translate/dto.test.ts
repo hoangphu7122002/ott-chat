@@ -133,6 +133,22 @@ describe('toConversationDto', () => {
     });
   });
 
+  it('D-121 — a system last message: preview empty, lastMessageSystem carries the event', () => {
+    const system = { type: 'renamed', actorId: 'user-2', name: 'Film club' } as const;
+    const dto = toConversationDto(
+      entry(groupConversation, lastMessage({ kind: { value: 'system' }, body: '', system })),
+    );
+    expect(dto.lastMessagePreview).toBe('');
+    expect(dto.lastMessageSystem).toEqual(system);
+  });
+
+  it('D-121 — lastMessageSystem is omitted when the last message is not a system one', () => {
+    expect(toConversationDto(entry(groupConversation, lastMessage()))).not.toHaveProperty(
+      'lastMessageSystem',
+    );
+    expect(toConversationDto(groupConversation)).not.toHaveProperty('lastMessageSystem');
+  });
+
   it('carries the last message, its sender and the unread count', () => {
     const dto = toConversationDto(entry(groupConversation, lastMessage(), 3));
 
@@ -461,5 +477,49 @@ describe('toMessagePageDto', () => {
   it('with no reactions map at all, no item has the field (T1b — partial deploy)', () => {
     const page = toMessagePageDto([messageAt(10)], 3);
     expect(page.items[0]).not.toHaveProperty('reactions');
+  });
+
+  describe('toMessageDto — a system message (D-121)', () => {
+    it('carries system, with an empty body and no media', () => {
+      const dto = toMessageDto({
+        id: 'm-sys',
+        conversationId: 'c1',
+        senderId: 'owner-1',
+        kind: { value: 'system' },
+        body: '',
+        clientMsgId: 'client-sys',
+        seq: 9,
+        createdAt: new Date('2026-09-29T00:00:00.000Z'),
+        deletedAt: null,
+        system: { type: 'renamed', actorId: 'owner-1', name: 'Film club' },
+        retractedAt: null,
+        retractedBy: null,
+        retractedReason: null,
+      });
+      expect(dto).toMatchObject({
+        kind: 'system',
+        body: '',
+        system: { type: 'renamed', actorId: 'owner-1', name: 'Film club' },
+      });
+      expect(dto).not.toHaveProperty('media');
+    });
+
+    it('omits system on a user message', () => {
+      const dto = toMessageDto({
+        id: 'm1',
+        conversationId: 'c1',
+        senderId: 'u1',
+        kind: { value: 'text' },
+        body: 'hi',
+        clientMsgId: 'client-1',
+        seq: 1,
+        createdAt: new Date('2026-09-29T00:00:00.000Z'),
+        deletedAt: null,
+        retractedAt: null,
+        retractedBy: null,
+        retractedReason: null,
+      });
+      expect(dto).not.toHaveProperty('system');
+    });
   });
 });

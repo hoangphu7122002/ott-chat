@@ -1,5 +1,5 @@
 import { err, ok, type AppError, type Result } from '@ott/kernel';
-import type { ChatEvent } from '@chat/contract/events/chat-event.js';
+import type { RolledUpEvent } from '@analytics/application/ports.js';
 import { dayOf } from '@analytics/domain/day.js';
 import { contentCountColumnFor, type ContentCountColumn } from '@analytics/domain/message-kind.js';
 import type { DailyCount, StatisticsRange } from '@analytics/domain/daily-series.js';
@@ -35,7 +35,7 @@ export class FakeAnalyticsWriter implements AnalyticsWriter {
   readonly userActivity = new Map<string, UserActivityRow>();
   readonly reactionCounts = new Map<string, number>();
 
-  async apply(event: ChatEvent): Promise<Result<'applied' | 'duplicate', AppError>> {
+  async apply(event: RolledUpEvent): Promise<Result<'applied' | 'duplicate', AppError>> {
     const key = `${event.eventId}:analytics`;
     if (this.claimed.has(key)) return ok('duplicate');
     this.claimed.add(key);

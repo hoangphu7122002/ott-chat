@@ -79,6 +79,11 @@ export const toMessageDto = (message: Message, reactions?: readonly ReactionSumm
     // messages does not carry fifty `media: null`.
     ...(media === undefined ? {} : { media }),
 
+    // D-121. Present exactly on a `system` message; omitted otherwise, like
+    // `media`. The domain `SystemEvent` and the wire `SystemEventDto` are the
+    // same shape, so this is a pass-through, checked by the compiler.
+    ...(message.system === undefined || message.system === null ? {} : { system: message.system }),
+
     // Same omission rule as `media` above, and for the same reason.
     ...(reactions === undefined || reactions.length === 0 ? {} : { reactions }),
 

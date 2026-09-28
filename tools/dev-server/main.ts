@@ -397,6 +397,7 @@ async function loadChatDeps(localBucket: boolean): Promise<ChatDeps | undefined>
       { createConversationBrowser },
       { createBlockChecker },
       { createCommonGroupsReader },
+      { createTransactionRunner },
       { DynamoDBClient },
       { DynamoDBDocumentClient },
       { db },
@@ -414,6 +415,7 @@ async function loadChatDeps(localBucket: boolean): Promise<ChatDeps | undefined>
       import('@chat/adapters/outbound/store/conversation-browser.js'),
       import('@chat/adapters/outbound/store/block-checker.js'),
       import('@chat/adapters/outbound/store/common-groups-reader.js'),
+      import('@chat/adapters/outbound/store/transaction-runner.js'),
       import('@aws-sdk/client-dynamodb'),
       import('@aws-sdk/lib-dynamodb'),
       import('@ott/platform/postgres'),
@@ -426,6 +428,8 @@ async function loadChatDeps(localBucket: boolean): Promise<ChatDeps | undefined>
       conversations: createConversationRepository(db),
       memberships: createMembershipRepository(db),
       messages: createMessageRepository(db),
+      // D-121 — group changes and their system messages, one transaction.
+      transaction: createTransactionRunner(db),
       // D-116 tier 1, wired here too. `make dev` rejecting a banned term where
       // the deployed stack also rejects it is the point of this server: the
       // day the two disagree, this file has stopped being the thing that

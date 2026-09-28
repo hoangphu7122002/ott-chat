@@ -88,4 +88,23 @@ describe('parseEventBody', () => {
 
     expect(result).toEqual({ ok: true, value: 'ignored' });
   });
+
+  it('D-121 — parses a system MessageSent rather than failing it into the DLQ', () => {
+    const result = parseEventBody(
+      JSON.stringify({
+        type: 'MessageSent',
+        eventId: 'e-sys',
+        occurredAt: '2026-09-25T10:00:00.000Z',
+        messageId: 'm-sys',
+        conversationId: 'c1',
+        senderId: 'sender',
+        kind: 'system',
+        preview: '',
+      }),
+    );
+    expect(result).toEqual({
+      ok: true,
+      value: expect.objectContaining({ type: 'MessageSent', kind: 'system' }),
+    });
+  });
 });

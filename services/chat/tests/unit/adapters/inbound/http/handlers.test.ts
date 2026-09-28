@@ -17,6 +17,7 @@ import {
   FakeMediaUrlSigner,
   FakeMembershipRepository,
   FakeMessageRepository,
+  withTransaction,
 } from '@chat/tests/unit/fakes.js';
 import { FakeBlockChecker } from '@chat/tests/unit/people-fakes.js';
 
@@ -32,14 +33,14 @@ const verifyAccessToken: VerifyAccessToken = async (token) => {
 };
 
 function makeDeps(overrides: Partial<ChatDeps> = {}): ChatDeps {
-  return {
+  return withTransaction({
     conversations: new FakeConversationRepository(),
     memberships: new FakeMembershipRepository(),
     messages: new FakeMessageRepository(),
     clock,
     verifyAccessToken,
     ...overrides,
-  };
+  });
 }
 
 function requestWith(overrides: Partial<HttpRequest> = {}): HttpRequest {
@@ -234,6 +235,21 @@ describe('postMessages', () => {
       }),
     );
     expect(response.status).toBe(400);
+  });
+
+  it('D-121 — returns 400 for kind system: only the server writes one', async () => {
+    const deps = makeDeps();
+    await seedGroup(deps);
+    const response = await postMessages(
+      deps,
+      requestWith({
+        params: { id: 'conv-1' },
+        body: { kind: 'system', body: '', clientMsgId: '00000000-0000-7000-8000-0000000000c3' },
+      }),
+    );
+    expect(response.status).toBe(400);
+    const history = await deps.messages.historyBefore('conv-1', null, 0, 50);
+    expect(history.ok && history.value).toEqual([]);
   });
 
   it('returns 401 with no token', async () => {
@@ -525,5 +541,37 @@ describe('postOwner — owner only (FR-2.5, FR-2.7)', () => {
       }),
     );
     expect(response.status).toBe(401);
+  });
+});
+
+describe('group admin routes write system messages (D-121)', () => {
+  it('POST /members puts a members_added line in history, carried as MessageDto.system', async () => {
+    const deps = makeDeps();
+    await seedGroup(deps);
+    const carol = '00000000-0000-7000-8000-000000000003';
+    // Above Alice's floor of 1, so the line after it is visible to her. (The
+    // fake numbers seq per conversation; Postgres numbers it globally.)
+    await deps.messages.send(
+      'conv-1',
+      '00000000-0000-7000-8000-000000000001',
+      { value: 'text' },
+      'hi',
+      'c-0',
+      clock.now(),
+    );
+
+    const added = await postMembers(deps, requestWith({ params: { id: 'conv-1' }, body: { userId: carol } }));
+    expect(added.status).toBe(201);
+
+    const page = await getMessages(deps, requestWith({ params: { id: 'conv-1' } }));
+    expect(page.status).toBe(200);
+    const items = (page.body as { items: { kind: string; body: string; system?: unknown }[] }).items;
+    expect(items.filter((m) => m.kind === 'system')).toEqual([
+      expect.objectContaining({
+        kind: 'system',
+        body: '',
+        system: { type: 'members_added', actorId: '00000000-0000-7000-8000-000000000001', userIds: [carol] },
+      }),
+    ]);
   });
 });

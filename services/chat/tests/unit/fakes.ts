@@ -19,10 +19,15 @@ import type {
   NamedMembership,
   ReactionRepository,
   ReadStateRepository,
+  EventPublisher,
+  GroupStores,
+  TransactionRunner,
 } from '@chat/application/ports.js';
+import type { SystemEvent } from '@chat/domain/system-event.js';
 // Additive, release #6: `forbidden` and `Attachment` are new to this file;
 // everything above this line predates this ticket and is left exactly as it was.
-import { forbidden } from '@ott/kernel';
+import { fixedClock, forbidden } from '@ott/kernel';
+import type { ChatEvent } from '@chat/contract/events/chat-event.js';
 import type { Attachment } from '@chat/domain/media.js';
 
 const notFoundResult = <T>(): Result<T, AppError> => err(notFound('conversation'));
@@ -324,6 +329,35 @@ export class FakeMessageRepository implements MessageRepository {
       createdAt: now,
       deletedAt: null,
       attachment,
+      retractedAt: null,
+      retractedBy: null,
+      retractedReason: null,
+    };
+    this.messages.push(message);
+    return ok(message);
+  }
+
+  /** D-121. Every message this fake holds, for a test asserting what was written. */
+  all(): readonly Message[] {
+    return this.messages;
+  }
+
+  async appendSystem(
+    conversationId: string,
+    event: SystemEvent,
+    now: Date,
+  ): Promise<Result<Message, AppError>> {
+    const message: Message = {
+      id: uuidv7(),
+      conversationId,
+      senderId: event.actorId,
+      kind: { value: 'system' },
+      body: '',
+      clientMsgId: uuidv7(),
+      seq: this.headSeq(conversationId) + 1,
+      createdAt: now,
+      deletedAt: null,
+      system: event,
       retractedAt: null,
       retractedBy: null,
       retractedReason: null,
@@ -646,3 +680,72 @@ export class FakeAvatarStorage implements AvatarStorage {
     return `https://cdn.test/${key}`;
   }
 }
+
+/**
+ * D-121 — `TransactionRunner` over the in-memory fakes. There is no rollback
+ * to model in memory, so it records the outcome instead: a test asserts a
+ * failed change was *reported* as a rollback, and the integration test for
+ * `transaction-runner.ts` is what proves Postgres actually undoes it.
+ */
+export class FakeTransactionRunner implements TransactionRunner {
+  committed = 0;
+  rolledBack = 0;
+
+  constructor(readonly stores: GroupStores) {}
+
+  async run<T>(work: (stores: GroupStores) => Promise<Result<T, AppError>>): Promise<Result<T, AppError>> {
+    const result = await work(this.stores);
+    if (result.ok) this.committed += 1;
+    else this.rolledBack += 1;
+    return result;
+  }
+}
+
+/** Every event published, in order. */
+export class RecordingEventPublisher implements EventPublisher {
+  readonly published: ChatEvent[] = [];
+  async publish(event: ChatEvent): Promise<Result<void, AppError>> {
+    this.published.push(event);
+    return ok(undefined);
+  }
+}
+
+/**
+ * D-121 — what a group admin use case takes, over the fakes: the stores (for
+ * a test to seed and inspect), a `FakeTransactionRunner` over those same
+ * stores, a recording publisher and a fixed clock.
+ */
+export const groupChangePorts = (
+  stores: {
+    conversations?: FakeConversationRepository;
+    memberships?: FakeMembershipRepository;
+    messages?: FakeMessageRepository;
+  },
+  now: Date = new Date('2026-01-01T00:00:00Z'),
+) => {
+  const conversations = stores.conversations ?? new FakeConversationRepository();
+  const memberships = stores.memberships ?? new FakeMembershipRepository();
+  const messages = stores.messages ?? new FakeMessageRepository();
+  return {
+    conversations,
+    memberships,
+    messages,
+    events: new RecordingEventPublisher(),
+    transaction: new FakeTransactionRunner({ conversations, memberships, messages }),
+    clock: fixedClock(now),
+  };
+};
+
+/** The system messages a fake message store holds, oldest first. */
+export const systemMessages = (messages: FakeMessageRepository): readonly Message[] =>
+  messages.all().filter((m) => m.kind.value === 'system');
+
+/**
+ * D-121 — test `ChatDeps` get a `FakeTransactionRunner` over **their own**
+ * stores, so a group admin route writes through the same fakes the test
+ * reads. An explicit `transaction` in `deps` wins.
+ */
+export const withTransaction = <D extends GroupStores>(deps: D): D & { transaction: TransactionRunner } => ({
+  transaction: new FakeTransactionRunner(deps),
+  ...deps,
+});

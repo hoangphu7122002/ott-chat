@@ -187,4 +187,20 @@ describe('setReaction — publishing ReactionAdded', () => {
     const result = await setHeart(buildPorts());
     expect(isOk(result)).toBe(true);
   });
+
+  it('D-121 — refuses a reaction on a system message', async () => {
+    const ports = {
+      ...buildPorts(),
+      messages: new FakeMessageRepository([
+        {
+          ...message,
+          kind: { value: 'system' },
+          body: '',
+          system: { type: 'avatar_changed', actorId: 'owner-1' },
+        },
+      ]),
+    };
+    const result = await setHeart(ports);
+    expect(isOk(result)).toBe(false);
+  });
 });
