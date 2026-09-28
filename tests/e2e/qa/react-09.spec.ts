@@ -105,12 +105,19 @@ test('FR-5.6 · sender retracts from the UI; both sides see the marker, body gon
 
   await binh.reload();
   await expect(bubble(binh, theirs)).toBeVisible({ timeout: 20000 });
+  // The first bubble on screen after a reload is no longer proof that the
+  // history page has answered (D-119, release #10): the local cache paints
+  // the thread it already had, and the retraction — which this reader never
+  // received live — arrives with the page a moment later. Counting here, as
+  // this did, counted the cached frame and read 0 for both. Poll instead.
+  await expect(thread(binh).getByText(/retracted/i)).toHaveCount(1, { timeout: 20000 });
   const markerAfterReload = await thread(binh)
     .getByText(/retracted/i)
     .count();
   const bodyAfterReload = await messageIn(binh, mine).count();
   await an.reload();
   await expect(bubble(an, theirs)).toBeVisible({ timeout: 20000 });
+  await expect(thread(an).getByText(/retracted/i)).toHaveCount(1, { timeout: 20000 });
   const senderMarkerReload = await thread(an)
     .getByText(/retracted/i)
     .count();

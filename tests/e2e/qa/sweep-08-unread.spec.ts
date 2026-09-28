@@ -44,7 +44,20 @@ test('FR-8.1/FR-9.2 unread: exact, not counting own, cleared by reading on anoth
   }
   await d2.reload();
   await expect(d2.getByRole('link', { name: /./ }).first()).toBeVisible();
-  const badgesAfter = await d2.getByTestId('unread-badge').count();
+  // The first list on screen after a reload is the *cached* one (D-119,
+  // release #10): it still carries the badge the other device has just
+  // cleared, and the cleared count arrives with `GET /conversations` a moment
+  // later. Counting at the first paint, which is what this did, counts that
+  // cached frame and reads 1. Give the network its moment, then count — a
+  // badge that never clears still fails the assertion below.
+  let badgesAfter = await d2.getByTestId('unread-badge').count();
+  if (badgesAfter > 0) {
+    await d2
+      .getByTestId('unread-badge')
+      .waitFor({ state: 'detached', timeout: 15000 })
+      .catch(() => undefined);
+    badgesAfter = await d2.getByTestId('unread-badge').count();
+  }
   // a new message after reading -> 1
   await send(apiA, conv, 'u5');
   const bAfterNew = await count(apiB);
