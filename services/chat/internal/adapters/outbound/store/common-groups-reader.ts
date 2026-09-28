@@ -11,7 +11,10 @@ import { conversationMembers as members, conversations } from './schema.js';
  * (`deleted_at` set) is not a member; a deleted conversation is not listed.
  */
 export const createCommonGroupsReader = (db: Database): CommonGroupsReader => ({
-  async groupIdsInCommon(userId: string, otherUserId: string): Promise<Result<ReadonlySet<string>, AppError>> {
+  async groupIdsInCommon(
+    userId: string,
+    otherUserId: string,
+  ): Promise<Result<ReadonlySet<string>, AppError>> {
     try {
       const theirs = db
         .select({ conversationId: members.conversationId })

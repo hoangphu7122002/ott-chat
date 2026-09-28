@@ -29,7 +29,10 @@ export class FakeCommonGroupsReader implements CommonGroupsReader {
     return this;
   }
 
-  async groupIdsInCommon(userId: string, otherUserId: string): Promise<Result<ReadonlySet<string>, AppError>> {
+  async groupIdsInCommon(
+    userId: string,
+    otherUserId: string,
+  ): Promise<Result<ReadonlySet<string>, AppError>> {
     return ok(this.byPair.get([userId, otherUserId].sort().join(':')) ?? new Set());
   }
 }

@@ -29,9 +29,9 @@ describe('chat: external-tables.ts columns actually exist', () => {
   });
 
   it('declares identity.blocks, which the direct-conversation block check reads (D-120)', () => {
-    expect(tables.map((table) => getTableConfig(table)).map(({ schema, name }) => `${schema}.${name}`)).toContain(
-      'identity.blocks',
-    );
+    expect(
+      tables.map((table) => getTableConfig(table)).map(({ schema, name }) => `${schema}.${name}`),
+    ).toContain('identity.blocks');
   });
 
   it('every declared column exists on the real table, in its real schema', { timeout: 60_000 }, async () => {

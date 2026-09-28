@@ -189,7 +189,9 @@ describe('listCommonGroups (release #11 B3)', () => {
       { userId: 'an', otherUserId: 'binh' },
     );
 
-    expect(result.ok && result.value.map((e) => [e.conversation.id, e.unreadCount])).toEqual([['group-1', 3]]);
+    expect(result.ok && result.value.map((e) => [e.conversation.id, e.unreadCount])).toEqual([
+      ['group-1', 3],
+    ]);
   });
 
   it('never lists a direct or deleted conversation, even if the reader named one', async () => {
