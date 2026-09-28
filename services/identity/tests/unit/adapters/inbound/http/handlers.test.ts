@@ -13,7 +13,11 @@ import type { IdentityDeps } from '@identity/adapters/inbound/http/types.js';
 import { createDisplayName } from '@identity/domain/display-name.js';
 import { createEmail } from '@identity/domain/email.js';
 import type { Profile } from '@identity/domain/profile.js';
-import { FakeContactRepository, FakeProfileRepository } from '@identity/tests/unit/fakes.js';
+import {
+  FakeBlockRepository,
+  FakeFriendRequestRepository,
+  FakeProfileRepository,
+} from '@identity/tests/unit/fakes.js';
 
 const email = createEmail('alice@example.com');
 const displayName = createDisplayName('Alice');
@@ -43,13 +47,17 @@ const bob: Profile = {
 const verifyAsAlice: VerifyAccessToken = async (token) =>
   token === 'alice-token'
     ? ok({ userId: '00000000-0000-7000-8000-000000000001', email: 'alice@example.com' })
-    : err(appError(ErrorCode.Unauthorised, 'unknown token'));
+    : token === 'bob-token'
+      ? ok({ userId: '00000000-0000-7000-8000-000000000002', email: 'bob@example.com' })
+      : err(appError(ErrorCode.Unauthorised, 'unknown token'));
+
+const asBob = { authorization: 'Bearer bob-token' };
 
 function makeDeps(overrides: Partial<IdentityDeps> = {}): IdentityDeps {
   return {
     profiles: new FakeProfileRepository([alice, bob]),
-    // T10 — what `identity.profiles` answers for the ids these tests save.
-    contacts: new FakeContactRepository(),
+    requests: new FakeFriendRequestRepository(),
+    blocks: new FakeBlockRepository(),
     clock: fixedClock(new Date('2026-01-01T00:00:00.000Z')),
     verifyAccessToken: verifyAsAlice,
     ...overrides,
@@ -144,23 +152,27 @@ describe('getUsers', () => {
   });
 });
 
-describe('contacts', () => {
-  it('adds then lists a contact', async () => {
+describe('contacts (D-120: the friend list)', () => {
+  const BOB = '00000000-0000-7000-8000-000000000002';
+
+  it('POST /contacts sends a request: nobody is a contact until they accept', async () => {
     const deps = makeDeps();
-    const added = await postContacts(
-      deps,
-      requestWith({ body: { contactId: '00000000-0000-7000-8000-000000000002' } }),
-    );
+    const added = await postContacts(deps, requestWith({ body: { contactId: BOB } }));
     expect(added.status).toBe(201);
+    expect(added.body).toEqual({ contactId: BOB });
+
+    expect((await getContacts(deps, requestWith())).body).toEqual([]);
+
+    // Bob asking back is his yes (the send-accepts-theirs rule).
+    await postContacts(deps, requestWith({ headers: asBob, body: { contactId: alice.id } }));
 
     const listed = await getContacts(deps, requestWith());
     expect(listed.status).toBe(200);
     // FR-1.6 (T19/D3): the person appears, not only their id — the saved
-    // contact carries the name identity has for them, so the list is no longer
-    // a column of UUIDs beside a search result that reads right.
+    // contact carries the name identity has for them.
     expect(listed.body).toEqual([
       {
-        contactId: '00000000-0000-7000-8000-000000000002',
+        contactId: BOB,
         displayName: 'Bob',
         avatarUrl: null,
         createdAt: '2026-01-01T00:00:00.000Z',
@@ -170,25 +182,30 @@ describe('contacts', () => {
 
   it('adding the same contact twice is idempotent', async () => {
     const deps = makeDeps();
-    await postContacts(deps, requestWith({ body: { contactId: '00000000-0000-7000-8000-000000000002' } }));
-    await postContacts(deps, requestWith({ body: { contactId: '00000000-0000-7000-8000-000000000002' } }));
-
-    const listed = await getContacts(deps, requestWith());
-    expect((listed.body as unknown[]).length).toBe(1);
+    await postContacts(deps, requestWith({ body: { contactId: BOB } }));
+    await postContacts(deps, requestWith({ body: { contactId: BOB } }));
+    const outgoing = await deps.requests.listPending(alice.id, 'outgoing');
+    expect(outgoing.ok && outgoing.value).toHaveLength(1);
   });
 
-  it('removes a contact', async () => {
+  it('DELETE /contacts/:id unfriends', async () => {
     const deps = makeDeps();
-    await postContacts(deps, requestWith({ body: { contactId: '00000000-0000-7000-8000-000000000002' } }));
+    await postContacts(deps, requestWith({ body: { contactId: BOB } }));
+    await postContacts(deps, requestWith({ headers: asBob, body: { contactId: alice.id } }));
 
-    const removed = await deleteContact(
-      deps,
-      requestWith({ params: { id: '00000000-0000-7000-8000-000000000002' } }),
-    );
+    const removed = await deleteContact(deps, requestWith({ params: { id: BOB } }));
     expect(removed.status).toBe(204);
+    expect((await getContacts(deps, requestWith())).body).toEqual([]);
+  });
 
-    const listed = await getContacts(deps, requestWith());
-    expect(listed.body).toEqual([]);
+  it('DELETE /contacts/:id also withdraws my own pending request', async () => {
+    const deps = makeDeps();
+    await postContacts(deps, requestWith({ body: { contactId: BOB } }));
+
+    await deleteContact(deps, requestWith({ params: { id: BOB } }));
+
+    const outgoing = await deps.requests.listPending(alice.id, 'outgoing');
+    expect(outgoing.ok && outgoing.value).toEqual([]);
   });
 
   it('rejects an empty contactId body with 400', async () => {

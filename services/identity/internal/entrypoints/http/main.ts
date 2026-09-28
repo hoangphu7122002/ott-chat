@@ -51,7 +51,8 @@ function toResult(response: HttpResponse): ApiGatewayHttpResult {
  *
  *   export const handler = createHandler({
  *     profiles: createProfileRepository(db),
- *     contacts: createContactRepository(db),
+ *     requests: createFriendRequestRepository(db),
+ *     blocks: createBlockRepository(db),
  *     clock: systemClock,
  *     verifyAccessToken,
  *   });

@@ -115,14 +115,21 @@ function mount(app: Express, mounts: readonly ServiceMount[]): void {
  */
 async function loadIdentityDeps(): Promise<IdentityDeps | undefined> {
   try {
-    const [{ createProfileRepository }, { createContactRepository }, { db }] = await Promise.all([
+    const [
+      { createProfileRepository },
+      { createFriendRequestRepository },
+      { createBlockRepository },
+      { db },
+    ] = await Promise.all([
       import('@identity/adapters/outbound/store/profile-repository.js'),
-      import('@identity/adapters/outbound/store/contact-repository.js'),
+      import('@identity/adapters/outbound/store/friend-request-repository.js'),
+      import('@identity/adapters/outbound/store/block-repository.js'),
       import('@ott/platform/postgres'),
     ]);
     return {
       profiles: createProfileRepository(db),
-      contacts: createContactRepository(db),
+      requests: createFriendRequestRepository(db),
+      blocks: createBlockRepository(db),
       clock: systemClock,
       verifyAccessToken,
     };

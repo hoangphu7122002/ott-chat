@@ -6,7 +6,7 @@ describe('identityApp', () => {
     expect(identityApp.basePath).toBe('/api/v1');
   });
 
-  it('covers exactly the six documented routes', () => {
+  it('covers exactly the documented routes', () => {
     const signature = identityApp.routes.map((route) => `${route.method} ${route.path}`).sort();
     expect(signature).toEqual(
       [
@@ -16,6 +16,16 @@ describe('identityApp', () => {
         'get /users',
         'patch /me',
         'post /contacts',
+        'get /users/:id',
+        'post /friend-requests',
+        'get /friend-requests',
+        'post /friend-requests/:id/accept',
+        'post /friend-requests/:id/decline',
+        'post /friend-requests/:id/cancel',
+        'delete /friends/:userId',
+        'get /blocks',
+        'put /blocks/:userId',
+        'delete /blocks/:userId',
       ].sort(),
     );
   });

@@ -39,11 +39,12 @@ from (values
 ) as u(id, email, display_name, password)
 on conflict (id) do nothing;
 
--- ─── contacts ───────────────────────────────────────────────────────────────
-insert into identity.contacts (owner_id, contact_id) values
-  ('00000000-0000-4000-8000-00000000000a','00000000-0000-4000-8000-00000000000b'),
-  ('00000000-0000-4000-8000-00000000000a','00000000-0000-4000-8000-00000000000c'),
-  ('00000000-0000-4000-8000-00000000000b','00000000-0000-4000-8000-00000000000a')
+-- ─── friends and requests (D-120) ───────────────────────────────────────────
+-- An and Bình are friends; An has asked Chi, who has not answered. The same
+-- outcome the 20260929020000 data migration gives the old contact seed.
+insert into identity.friend_requests (id, from_user_id, to_user_id, status, responded_at) values
+  ('01900000-0000-7000-8000-0000000000f1','00000000-0000-4000-8000-00000000000a','00000000-0000-4000-8000-00000000000b','accepted', now()),
+  ('01900000-0000-7000-8000-0000000000f2','00000000-0000-4000-8000-00000000000a','00000000-0000-4000-8000-00000000000c','pending', null)
 on conflict do nothing;
 
 -- ─── a direct conversation ──────────────────────────────────────────────────

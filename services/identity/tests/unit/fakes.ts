@@ -1,7 +1,13 @@
-import { err, notFound, ok, type AppError, type Result } from '@ott/kernel';
-import type { Contact } from '@identity/domain/contact.js';
+import { appError, err, ErrorCode, notFound, ok, type AppError, type Result } from '@ott/kernel';
+import type { Block } from '@identity/domain/block.js';
+import { isLive, type FriendRequest } from '@identity/domain/friend-request.js';
 import type { Profile } from '@identity/domain/profile.js';
-import type { ContactRepository, ProfileRepository } from '@identity/application/ports.js';
+import type {
+  BlockRepository,
+  FriendRequestRepository,
+  FriendRequestResponse,
+  ProfileRepository,
+} from '@identity/application/ports.js';
 
 /** Hand-written in-memory fake — no mocking library, no I/O. */
 export class FakeProfileRepository implements ProfileRepository {
@@ -50,43 +56,138 @@ export class FakeProfileRepository implements ProfileRepository {
 
 const notFoundResult = <T>(): Result<T, AppError> => err(notFound('profile'));
 
-/** Hand-written in-memory fake modelling the add-is-idempotent contract. */
-export class FakeContactRepository implements ContactRepository {
-  private readonly contacts = new Map<string, Contact>();
+/**
+ * In-memory friend requests, modelling the port's invariant: at most one live
+ * (pending or accepted, not deleted) row per unordered pair — `create`
+ * answers CONFLICT exactly where the partial unique index would.
+ */
+export class FakeFriendRequestRepository implements FriendRequestRepository {
+  readonly rows: FriendRequest[] = [];
 
-  private key(ownerId: string, contactId: string): string {
-    return `${ownerId}:${contactId}`;
+  private between(a: string, b: string): (r: FriendRequest) => boolean {
+    return (r) => (r.fromUserId === a && r.toUserId === b) || (r.fromUserId === b && r.toUserId === a);
   }
 
-  async add(ownerId: string, contactId: string, now: Date): Promise<Result<void, AppError>> {
-    const key = this.key(ownerId, contactId);
-    const existing = this.contacts.get(key);
-    if (existing === undefined) {
-      this.contacts.set(key, {
-        ownerId,
-        contactId,
-        createdAt: now,
-        deletedAt: null,
-      });
-    } else if (existing.deletedAt !== null) {
-      this.contacts.set(key, { ...existing, deletedAt: null });
+  private replace(next: FriendRequest): void {
+    const index = this.rows.findIndex((r) => r.id === next.id);
+    this.rows[index] = next;
+  }
+
+  async findById(id: string): Promise<Result<FriendRequest | null, AppError>> {
+    return ok(this.rows.find((r) => r.id === id && r.deletedAt === null) ?? null);
+  }
+
+  async findLiveBetween(a: string, b: string): Promise<Result<FriendRequest | null, AppError>> {
+    return ok(this.rows.find((r) => this.between(a, b)(r) && isLive(r)) ?? null);
+  }
+
+  async create(
+    id: string,
+    fromUserId: string,
+    toUserId: string,
+    now: Date,
+  ): Promise<Result<FriendRequest, AppError>> {
+    if (this.rows.some((r) => this.between(fromUserId, toUserId)(r) && isLive(r))) {
+      return err(appError(ErrorCode.Conflict, 'live row exists'));
+    }
+    const row: FriendRequest = {
+      id,
+      fromUserId,
+      toUserId,
+      status: 'pending',
+      createdAt: now,
+      respondedAt: null,
+      deletedAt: null,
+    };
+    this.rows.push(row);
+    return ok(row);
+  }
+
+  async respond(
+    id: string,
+    status: FriendRequestResponse,
+    now: Date,
+  ): Promise<Result<FriendRequest | null, AppError>> {
+    const row = this.rows.find((r) => r.id === id && r.deletedAt === null && r.status === 'pending');
+    if (row === undefined) return ok(null);
+    const next = { ...row, status, respondedAt: now };
+    this.replace(next);
+    return ok(next);
+  }
+
+  async endBetween(a: string, b: string, now: Date): Promise<Result<void, AppError>> {
+    for (const row of this.rows.filter((r) => this.between(a, b)(r) && isLive(r))) {
+      this.replace({ ...row, deletedAt: now });
     }
     return ok(undefined);
   }
 
-  async remove(ownerId: string, contactId: string): Promise<Result<void, AppError>> {
-    const key = this.key(ownerId, contactId);
-    const existing = this.contacts.get(key);
-    if (existing !== undefined && existing.deletedAt === null) {
-      this.contacts.set(key, { ...existing, deletedAt: new Date() });
+  async listPending(
+    userId: string,
+    direction: 'incoming' | 'outgoing',
+  ): Promise<Result<FriendRequest[], AppError>> {
+    return ok(
+      this.rows
+        .filter(
+          (r) =>
+            r.deletedAt === null &&
+            r.status === 'pending' &&
+            (direction === 'incoming' ? r.toUserId : r.fromUserId) === userId,
+        )
+        .reverse(),
+    );
+  }
+
+  async listFriends(userId: string): Promise<Result<FriendRequest[], AppError>> {
+    return ok(
+      this.rows.filter(
+        (r) =>
+          r.deletedAt === null &&
+          r.status === 'accepted' &&
+          (r.fromUserId === userId || r.toUserId === userId),
+      ),
+    );
+  }
+}
+
+/** In-memory blocks: one row per directed pair, soft-deleted on unblock and revived on a re-block. */
+export class FakeBlockRepository implements BlockRepository {
+  private readonly rows = new Map<string, Block & { deletedAt: Date | null }>();
+
+  async block(blockerId: string, blockedId: string, now: Date): Promise<Result<void, AppError>> {
+    const key = `${blockerId}:${blockedId}`;
+    const existing = this.rows.get(key);
+    if (existing === undefined || existing.deletedAt !== null) {
+      this.rows.set(key, { blockerId, blockedId, createdAt: now, deletedAt: null });
     }
     return ok(undefined);
   }
 
-  async list(ownerId: string): Promise<Result<Contact[], AppError>> {
-    // `isNull(contacts.deletedAt)` in the real query — a removed contact is
-    // gone from the list, not returned with a tombstone for the caller to
-    // check.
-    return ok([...this.contacts.values()].filter((c) => c.ownerId === ownerId && c.deletedAt === null));
+  async unblock(blockerId: string, blockedId: string, now: Date): Promise<Result<void, AppError>> {
+    const key = `${blockerId}:${blockedId}`;
+    const existing = this.rows.get(key);
+    if (existing !== undefined && existing.deletedAt === null)
+      this.rows.set(key, { ...existing, deletedAt: now });
+    return ok(undefined);
+  }
+
+  async has(blockerId: string, blockedId: string): Promise<Result<boolean, AppError>> {
+    const row = this.rows.get(`${blockerId}:${blockedId}`);
+    return ok(row !== undefined && row.deletedAt === null);
+  }
+
+  async existsBetween(a: string, b: string): Promise<Result<boolean, AppError>> {
+    const ab = await this.has(a, b);
+    const ba = await this.has(b, a);
+    return ok((ab.ok && ab.value) || (ba.ok && ba.value));
+  }
+
+  async list(blockerId: string): Promise<Result<Block[], AppError>> {
+    return ok(
+      [...this.rows.values()]
+        .filter((r) => r.blockerId === blockerId && r.deletedAt === null)
+        .map(({ blockerId: by, blockedId, createdAt }) => ({ blockerId: by, blockedId, createdAt }))
+        .reverse(),
+    );
   }
 }

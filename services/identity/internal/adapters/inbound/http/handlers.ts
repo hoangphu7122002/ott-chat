@@ -1,8 +1,8 @@
 import { appError, ErrorCode, type AppError, type Result } from '@ott/kernel';
-import { addContact } from '@identity/application/add-contact.js';
 import { getProfile } from '@identity/application/get-profile.js';
 import { listContacts } from '@identity/application/list-contacts.js';
-import { removeContact } from '@identity/application/remove-contact.js';
+import { removeFriend } from '@identity/application/remove-friend.js';
+import { sendFriendRequest } from '@identity/application/send-friend-request.js';
 import { searchUsers } from '@identity/application/search-users.js';
 import { updateProfile } from '@identity/application/update-profile.js';
 import {
@@ -22,7 +22,7 @@ import { parseAddContactBody, parseSearchQuery, parseUpdateMeBody } from './tran
  * Every route starts the same way: verify the caller, or answer 401. DRY-ing
  * this out is what keeps each handler below to "translate, call, respond".
  */
-async function withCaller(
+export async function withCaller(
   deps: IdentityDeps,
   request: HttpRequest,
   run: (caller: VerifiedCaller) => Promise<HttpResponse>,
@@ -32,7 +32,7 @@ async function withCaller(
   return run(caller.value);
 }
 
-function respondFrom<T>(result: Result<T, AppError>, onOk: (value: T) => HttpResponse): HttpResponse {
+export function respondFrom<T>(result: Result<T, AppError>, onOk: (value: T) => HttpResponse): HttpResponse {
   return result.ok ? onOk(result.value) : errorResponse(result.error);
 }
 
@@ -78,29 +78,36 @@ export async function getUsers(deps: IdentityDeps, request: HttpRequest): Promis
   });
 }
 
+/** `GET /contacts` — FR-1.6 under D-120: the caller's friends. Same `ContactDto[]` as before. */
 export async function getContacts(deps: IdentityDeps, request: HttpRequest): Promise<HttpResponse> {
   return withCaller(deps, request, async (caller) => {
     const result = await listContacts(
-      { contacts: deps.contacts, profiles: deps.profiles },
+      { requests: deps.requests, profiles: deps.profiles },
       { ownerId: caller.userId },
     );
     return respondFrom(result, (contacts) => okResponse(contacts.map(toContactDto)));
   });
 }
 
+/**
+ * `POST /contacts` — kept for the client that still calls it. Since D-120 it
+ * **sends a friend request**: the person becomes a contact once they accept.
+ * Same 201 `{ contactId }` as before.
+ */
 export async function postContacts(deps: IdentityDeps, request: HttpRequest): Promise<HttpResponse> {
   return withCaller(deps, request, async (caller) => {
     const parsed = parseAddContactBody(request.body);
     if (!parsed.ok) return errorResponse(parsed.error);
 
-    const result = await addContact(
-      { contacts: deps.contacts, clock: deps.clock },
-      { ownerId: caller.userId, contactId: parsed.value.contactId },
+    const result = await sendFriendRequest(
+      { requests: deps.requests, blocks: deps.blocks, profiles: deps.profiles, clock: deps.clock },
+      { fromUserId: caller.userId, toUserId: parsed.value.contactId },
     );
     return respondFrom(result, () => okResponse({ contactId: parsed.value.contactId }, 201));
   });
 }
 
+/** `DELETE /contacts/:id` — unfriend, and withdraw the caller's own pending request (D-120). */
 export async function deleteContact(deps: IdentityDeps, request: HttpRequest): Promise<HttpResponse> {
   return withCaller(deps, request, async (caller) => {
     const contactId = request.params['id'];
@@ -108,7 +115,10 @@ export async function deleteContact(deps: IdentityDeps, request: HttpRequest): P
       return errorResponse(appError(ErrorCode.Invalid, 'missing contact id'));
     }
 
-    const result = await removeContact({ contacts: deps.contacts }, { ownerId: caller.userId, contactId });
+    const result = await removeFriend(
+      { requests: deps.requests, clock: deps.clock },
+      { callerId: caller.userId, userId: contactId, cancelOutgoing: true },
+    );
     return respondFrom(result, noContentResponse);
   });
 }

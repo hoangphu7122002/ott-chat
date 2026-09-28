@@ -1,7 +1,8 @@
 import { systemClock } from '@ott/kernel';
 import { verifyAccessToken } from '@ott/platform';
 import { db } from '@ott/platform/postgres';
-import { createContactRepository } from '@identity/adapters/outbound/store/contact-repository.js';
+import { createBlockRepository } from '@identity/adapters/outbound/store/block-repository.js';
+import { createFriendRequestRepository } from '@identity/adapters/outbound/store/friend-request-repository.js';
 import { createProfileRepository } from '@identity/adapters/outbound/store/profile-repository.js';
 import { createHandler } from './main.js';
 
@@ -18,7 +19,8 @@ import { createHandler } from './main.js';
  */
 export const handler = createHandler({
   profiles: createProfileRepository(db),
-  contacts: createContactRepository(db),
+  requests: createFriendRequestRepository(db),
+  blocks: createBlockRepository(db),
   clock: systemClock,
   verifyAccessToken,
 });
