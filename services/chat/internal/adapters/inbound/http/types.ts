@@ -3,6 +3,7 @@ import type { HttpHandler, ServiceTokenConfig, VerifyAccessToken } from '@ott/pl
 import type {
   ConnectionRepository,
   ContentPolicy,
+  ConversationBrowser,
   ConversationRepository,
   EventPublisher,
   MediaUrlSigner,
@@ -50,6 +51,9 @@ export interface ChatDeps {
 
   /** FR-9.3 delta sync. Optional like the other later-release ports: absent answers 500 on `/sync` only. */
   readonly sync?: SyncReader;
+
+  /** D-123 gallery and search. Optional the same way: absent answers 500 on those two routes only. */
+  readonly browse?: ConversationBrowser;
 
   /**
    * Set only where another service is expected to call in (D-115). Absent in
