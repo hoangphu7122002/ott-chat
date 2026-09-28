@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
-import { apiFor, PASSWORD } from '@e2e/support/fixtures';
+import { apiFor, conversationList, messageIn, PASSWORD } from '@e2e/support/fixtures';
+import { screenText } from '@e2e/qa/ui-support';
 import { worldFor } from '@e2e/qa/privacy-support';
 
 /** stats-04:52 shape (FR-1.2 sign in from a deep link), fresh user: does the conversation render, and when? */
@@ -17,16 +18,18 @@ test('P11 deep link while signed out → sign in → conversation renders', asyn
   });
   const t0 = Date.now();
   await page.getByRole('button', { name: /sign in/i }).click();
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  // The shell is up when its list landmark is (T24): `Sign out` moved behind
+  // the Profile entry and is not on this route at any width.
+  await expect(conversationList(page)).toBeVisible();
   let at = -1;
   while (Date.now() - t0 < 10000) {
-    if ((await page.getByText(a.messageText).count()) > 0) {
+    if ((await messageIn(page, a.messageText).count()) > 0) {
       at = Date.now() - t0;
       break;
     }
     await page.waitForTimeout(100);
   }
-  const main = (await page.locator('main').innerText()).slice(0, 200);
+  const main = (await screenText(page)).slice(0, 400);
   console.log(
     `[P11] rendered at ${at}ms url=${page.url()} main=${JSON.stringify(main)} api=${JSON.stringify(reqs)}`,
   );

@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { thread } from '@e2e/support/fixtures';
+import { conversationRows, thread } from '@e2e/support/fixtures';
 
 /**
  * What a message looks like in the DOM, after the redesign — one place (T24).
@@ -30,6 +30,24 @@ import { thread } from '@e2e/support/fixtures';
  * test id, and scoped to the thread pane so the list-pane preview beside it
  * can never match (T11, reason 3).
  */
+
+/**
+ * A conversation **row** in the list pane, by the name it shows (T30).
+ *
+ * `page.getByText(groupName)` was the locator in every `offline-*` spec, and it
+ * means two different elements once a conversation is open: the row in the list
+ * pane, and the `<h1>` in the thread header, which carries the same title. On
+ * `/` it happens to resolve to one element; the moment a spec clicks into the
+ * conversation it is a strict-mode violation, and `toHaveCount(0)` — "the group
+ * is gone from the list" — silently starts asking about both panes at once.
+ *
+ * `conversationRows` is `nav[aria-label="Conversations"] a`: the rows and
+ * nothing else in the pane, so the pane's own *New message* link cannot match
+ * either (EVAL D4/D5). Substring, because a row also renders the preview line
+ * and the timestamp around the name.
+ */
+export const conversationNamed = (page: Page, name: string) =>
+  conversationRows(page).filter({ hasText: name });
 
 /** The bubble whose body contains `body`. Substring, like the old helper. */
 export function bubble(page: Page, body: string) {

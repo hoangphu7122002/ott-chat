@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { AN, BINH, apiFor, groupWith, runId, signedInPage, tokenOf } from '@e2e/support/fixtures';
+import { AN, BINH, apiFor, groupWith, messageIn, runId, signedInPage, tokenOf } from '@e2e/support/fixtures';
+import { conversationNamed } from '@e2e/qa/ui-support';
 import { recordApi, send } from '@e2e/qa/offline-support';
 
 /**
@@ -20,8 +21,8 @@ test('item 2 trigger: going back online runs /sync and shows what arrived while 
   await send(anApi, conv, `off4o-${id}-first`);
 
   const b = await signedInPage(browser, BINH);
-  await b.getByText(name).click();
-  await expect(b.getByText(`off4o-${id}-first`)).toBeVisible();
+  await conversationNamed(b, name).click();
+  await expect(messageIn(b, `off4o-${id}-first`)).toBeVisible();
   await b.waitForTimeout(1500);
 
   await b.context().setOffline(true);
@@ -29,7 +30,7 @@ test('item 2 trigger: going back online runs /sync and shows what arrived while 
   const log = recordApi(b);
   const t = Date.now();
   await b.context().setOffline(false);
-  await expect(b.getByText(`off4o-${id}-while-offline`), 'arrives after `online`').toBeVisible({
+  await expect(messageIn(b, `off4o-${id}-while-offline`), 'arrives after `online`').toBeVisible({
     timeout: 10_000,
   });
   const sync = log.filter((e) => e.path.startsWith('/api/v1/sync'));
@@ -49,8 +50,8 @@ test('item 2 trigger: tab becoming visible runs /sync and shows what arrived whi
   await send(anApi, conv, `off4v-${id}-first`);
 
   const b = await signedInPage(browser, BINH);
-  await b.getByText(name).click();
-  await expect(b.getByText(`off4v-${id}-first`)).toBeVisible();
+  await conversationNamed(b, name).click();
+  await expect(messageIn(b, `off4v-${id}-first`)).toBeVisible();
   await b.waitForTimeout(1500);
 
   const setVisibility = (state: 'hidden' | 'visible') =>
@@ -64,7 +65,7 @@ test('item 2 trigger: tab becoming visible runs /sync and shows what arrived whi
   const log = recordApi(b);
   const t = Date.now();
   await setVisibility('visible');
-  await expect(b.getByText(`off4v-${id}-while-hidden`), 'arrives after visible').toBeVisible({
+  await expect(messageIn(b, `off4v-${id}-while-hidden`), 'arrives after visible').toBeVisible({
     timeout: 10_000,
   });
   const sync = log.filter((e) => e.path.startsWith('/api/v1/sync'));

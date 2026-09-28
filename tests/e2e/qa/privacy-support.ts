@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 import type { APIRequestContext, Page } from '@playwright/test';
-import { PASSWORD, runId, apiFor } from '@e2e/support/fixtures';
+import { PASSWORD, runId, apiFor, conversationList } from '@e2e/support/fixtures';
+import { mirrorProfileRow } from '@e2e/qa/sweep-support';
 
 /** qa-privacy helpers. Every test registers its own users and data. */
 
@@ -30,6 +31,13 @@ export async function register(
   });
   expect(r.ok(), await r.text()).toBeTruthy();
   const body = (await r.json()) as { access_token: string; user: { id: string } };
+  // On a branch database the `on_auth_user_created` trigger fires in
+  // `postgres` while this API reads `ott_ui_redesign`, so a user registered
+  // here has no `identity.profiles` row: `GET /me` 404s, `/profile` renders its
+  // error state instead of the form, user search cannot find them, and every
+  // other screen calls them "Unknown user". `sweep-support.ts` mirrors the
+  // trigger for exactly this reason (T24) — reused, not restated (F-16).
+  mirrorProfileRow(body.user.id, email);
   return { email, token: body.access_token, id: body.user.id };
 }
 
@@ -57,16 +65,48 @@ export async function worldFor(request: APIRequestContext, tag: string): Promise
   };
 }
 
+/**
+ * ### The readiness signal is a landmark, not a button (T30, after T24/T11)
+ *
+ * This waited on `getByRole('button', { name: 'Sign out' })`, and every test in
+ * `privacy-*` hung here before its first assertion: the redesign moved that
+ * button out of the primary nav and behind the Profile entry, so on `/` it does
+ * not exist at any width (`ShellLayout.tsx` renders it only when the path
+ * starts with `/profile`).
+ *
+ * `complementary` / "Conversations" is the shell's `<aside>`, which renders
+ * only once `AuthContext` has a signed-in user — exactly the guarantee
+ * `Sign out` used to carry, taken from the frame rather than from a control
+ * inside it, and width-independent, which is the property `Sign out` lost.
+ * `sweep-support.ts` waits on the same thing; both import it from
+ * `tests/e2e/support/fixtures.ts` rather than restating it (F-16).
+ */
 export async function signInUi(page: Page, email: string, waitShell = true): Promise<void> {
   if (!page.url().startsWith('http')) await page.goto('/');
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: /sign in/i }).click();
-  if (waitShell) await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  if (waitShell) await expect(conversationList(page)).toBeVisible();
 }
 
+/** The Sign out control, which exists only on `/profile` — see `signOutUi`. */
+export const signOutButton = (page: Page) => page.getByRole('button', { name: 'Sign out' });
+
+/**
+ * Signing out is two steps now. `Sign out` is no longer in the primary nav at
+ * any width; it lives in the shell's header on `/profile` only, reached by the
+ * icon rail at >=768px and the bottom tab bar below it. Navigating there
+ * directly is deliberate (T24 made the same choice in `sweep-support.ts`): it
+ * is the same URL both controls resolve to, and it keeps a spec about
+ * *signing out* from also being a spec about which navigation the viewport got.
+ *
+ * `page.goto` rather than a link click, because several callers sign out from
+ * a route where the rail is hidden (inside a thread below 768px), and because
+ * a full load is the harsher test of the sign-out wipe these specs measure.
+ */
 export async function signOutUi(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Sign out' }).click();
+  if (!new URL(page.url()).pathname.startsWith('/profile')) await page.goto('/profile');
+  await signOutButton(page).click();
   await expect(page.getByLabel('Email')).toBeVisible();
 }
 

@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { apiFor } from '@e2e/support/fixtures';
+import { apiFor, messageIn } from '@e2e/support/fixtures';
+import { conversationNamed } from '@e2e/qa/ui-support';
 import { register, signInUi } from '@e2e/qa/privacy-support';
 
 /** Q-6 measurement: reload → time until UI matches the server. Run with --repeat-each=5. */
@@ -45,7 +46,7 @@ test('M1 sweep-08 shape: unread read on device 1, device 2 reload → badge 0', 
   await d1.goto('/');
   await signInUi(d1, b.email);
   await d1.goto(`/c/${conv}`);
-  await expect(d1.getByText('m2')).toBeVisible();
+  await expect(messageIn(d1, 'm2')).toBeVisible();
   await expect
     .poll(
       async () =>
@@ -59,7 +60,10 @@ test('M1 sweep-08 shape: unread read on device 1, device 2 reload → badge 0', 
   await d2.goto('/');
   const firstPaint = await pollUntil(
     d2,
-    async () => (await d2.getByText(a.email.split('@')[0]!).count()) > 0,
+    // The list has painted = the direct row for A is on screen. Scoped to the
+    // rows (T30): A's display name is also the thread header's title once the
+    // conversation is open, and `getByText` cannot tell the two apart.
+    async () => (await conversationNamed(d2, a.email.split('@')[0]!).count()) > 0,
     15000,
   );
   const staleAtFirstPaint = await d2.getByTestId('unread-badge').count();
@@ -93,7 +97,7 @@ test('M1b sweep-08 exact shape (device 2 stays open on /): unread read on device
   await d1.goto('/');
   await signInUi(d1, b.email);
   await d1.goto(`/c/${conv}`);
-  await expect(d1.getByText('m2')).toBeVisible();
+  await expect(messageIn(d1, 'm2')).toBeVisible();
   await expect
     .poll(
       async () =>
@@ -107,7 +111,10 @@ test('M1b sweep-08 exact shape (device 2 stays open on /): unread read on device
   await d2.reload();
   const firstPaint = await pollUntil(
     d2,
-    async () => (await d2.getByText(a.email.split('@')[0]!).count()) > 0,
+    // The list has painted = the direct row for A is on screen. Scoped to the
+    // rows (T30): A's display name is also the thread header's title once the
+    // conversation is open, and `getByText` cannot tell the two apart.
+    async () => (await conversationNamed(d2, a.email.split('@')[0]!).count()) > 0,
     15000,
   );
   const staleAtFirstPaint = await d2.getByTestId('unread-badge').count();
@@ -141,7 +148,7 @@ test('M2 react-09 shape: retracted while device 2 away, device 2 reloads the ope
   await d2.goto('/');
   await signInUi(d2, b.email);
   await d2.goto(`/c/${conv}`);
-  await expect(d2.getByText(body)).toBeVisible();
+  await expect(messageIn(d2, body)).toBeVisible();
   await d2.waitForTimeout(1500);
   await d2.goto('about:blank');
   const r = await request.fetch(`/api/v1/conversations/${conv}/messages/${sent.id}`, {
@@ -152,15 +159,15 @@ test('M2 react-09 shape: retracted while device 2 away, device 2 reloads the ope
   expect(r.ok(), await r.text()).toBeTruthy();
   const t0 = Date.now();
   await d2.goto(`/c/${conv}`);
-  const firstPaint = await pollUntil(d2, async () => (await d2.getByText('newer one').count()) > 0, 15000);
-  const staleBody = await d2.getByText(body).count();
+  const firstPaint = await pollUntil(d2, async () => (await messageIn(d2, 'newer one').count()) > 0, 15000);
+  const staleBody = await messageIn(d2, body).count();
   const match = await pollUntil(
     d2,
-    async () => (await d2.getByText(body).count()) === 0 && (await d2.getByText(/retracted/i).count()) > 0,
+    async () => (await messageIn(d2, body).count()) === 0 && (await d2.getByText(/retracted/i).count()) > 0,
     20000,
   );
   await d2.waitForTimeout(3000);
-  const bodyLater = await d2.getByText(body).count();
+  const bodyLater = await messageIn(d2, body).count();
   console.log(
     `[M2] paneVisible=${firstPaint.ms}ms staleBodyAtFirstPaint=${staleBody} matchAfterPaneVisible=${match.ms}ms bodyStillVisible+3s=${bodyLater} totalFromNav=${Date.now() - t0}ms`,
   );

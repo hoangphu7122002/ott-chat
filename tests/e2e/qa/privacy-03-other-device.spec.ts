@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
+import { conversationList, messageIn } from '@e2e/support/fixtures';
 import { worldFor, signInUi, signOutUi } from '@e2e/qa/privacy-support';
+import { conversationNamed } from '@e2e/qa/ui-support';
 
 /** Q-3 / FR-9.1: sign-out ends this device only. Fresh user — never a seeded one. */
 
@@ -18,7 +20,7 @@ test('P6 sign out on device 1; device 2 stays signed in, can refresh and send', 
   await signInUi(d1, a.email);
   await d2.goto('/');
   await signInUi(d2, a.email);
-  await expect(d2.getByText(a.groupName)).toBeVisible();
+  await expect(conversationNamed(d2, a.groupName)).toBeVisible();
 
   const logoutUrls: string[] = [];
   d1.on('request', (r) => {
@@ -38,14 +40,16 @@ test('P6 sign out on device 1; device 2 stays signed in, can refresh and send', 
   console.log('device 2 refresh status', r.status());
 
   await d2.reload();
-  await expect(d2.getByRole('button', { name: 'Sign out' })).toBeVisible();
-  await d2.getByText(a.groupName).click();
+  // Readiness is the shell's list landmark, not `Sign out` — that button now
+  // exists only on `/profile` (T24, `sweep-support.ts`).
+  await expect(conversationList(d2)).toBeVisible();
+  await conversationNamed(d2, a.groupName).click();
   const body = `PRIVDEV2 still here ${Date.now()}`;
   await d2.getByPlaceholder('Message').fill(body);
   await d2.getByPlaceholder('Message').press('Enter');
-  await expect(d2.getByText(body)).toBeVisible();
+  await expect(messageIn(d2, body)).toBeVisible();
   await d2.reload();
-  await expect(d2.getByText(body)).toBeVisible();
+  await expect(messageIn(d2, body)).toBeVisible();
   expect(
     logoutUrls.every((u) => !u.includes('scope=global')),
     'logout is global',

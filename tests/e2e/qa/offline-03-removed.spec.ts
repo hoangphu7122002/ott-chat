@@ -1,6 +1,18 @@
 import { expect, test } from '@playwright/test';
-import { AN, BINH, apiFor, findUser, groupWith, runId, signedInPage, tokenOf } from '@e2e/support/fixtures';
-import { allIdb, dumpIdb, send } from '@e2e/qa/offline-support';
+import {
+  AN,
+  BINH,
+  apiFor,
+  conversationList,
+  findUser,
+  groupWith,
+  messageIn,
+  runId,
+  signedInPage,
+  tokenOf,
+} from '@e2e/support/fixtures';
+import { conversationNamed } from '@e2e/qa/ui-support';
+import { allIdb, cachedThread, dumpIdb, send } from '@e2e/qa/offline-support';
 
 /**
  * Plan §2 item 3 / D-119: "Removed from a group while away → that group and
@@ -20,10 +32,10 @@ test('item 3: removed from a group while away, the group is gone from the UI and
 
   const b1 = await signedInPage(browser, BINH);
   const ctxB = b1.context();
-  await b1.getByText(name).click();
-  await expect(b1.getByText(body)).toBeVisible();
+  await conversationNamed(b1, name).click();
+  await expect(messageIn(b1, body)).toBeVisible();
   await b1.getByRole('link', { name: 'Chats' }).click();
-  await expect(b1.getByText(name)).toBeVisible();
+  await expect(conversationNamed(b1, name)).toBeVisible();
   // Sanity: the inspection can see the cached group and its message before the removal.
   await expect
     .poll(
@@ -42,8 +54,10 @@ test('item 3: removed from a group while away, the group is gone from the UI and
 
   const b2 = await ctxB.newPage();
   await b2.goto('/');
-  await expect(b2.getByRole('button', { name: 'Sign out' })).toBeVisible();
-  await expect(b2.getByText(name), 'group gone from the list').toHaveCount(0, { timeout: 10_000 });
+  await expect(conversationList(b2)).toBeVisible();
+  await expect(conversationNamed(b2, name), 'group gone from the list').toHaveCount(0, {
+    timeout: 10_000,
+  });
 
   const t = Date.now();
   let last: Record<string, string> = {};
@@ -69,9 +83,9 @@ test('item 3: removed from a group while away, the group is gone from the UI and
 
   // And a reload after that must not bring it back from the cache.
   await b2.reload();
-  await expect(b2.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await expect(conversationList(b2)).toBeVisible();
   await b2.waitForTimeout(500);
-  const afterReload = await b2.getByText(name).count();
+  const afterReload = await conversationNamed(b2, name).count();
   console.log(`[item3] group rows after reload: ${afterReload}`);
   if (gone !== true) throw gone;
   expect(afterReload).toBe(0);
@@ -79,7 +93,7 @@ test('item 3: removed from a group while away, the group is gone from the UI and
   // Direct navigation to the removed group must not render its cached messages.
   await b2.goto(`/c/${conv}`);
   await b2.waitForTimeout(1500);
-  expect(await b2.getByText(body).count(), 'cached message of a removed group').toBe(0);
+  expect(await messageIn(b2, body).count(), 'cached message of a removed group').toBe(0);
 });
 
 test('item 3 (deep link): removed while away, reopening straight into the group shows none of its cached messages', async ({
@@ -96,9 +110,12 @@ test('item 3 (deep link): removed while away, reopening straight into the group 
 
   const b1 = await signedInPage(browser, BINH);
   const ctxB = b1.context();
-  await b1.getByText(name).click();
-  await expect(b1.getByText(body)).toBeVisible();
-  await expect.poll(async () => (await allIdb(b1)).includes(body), { timeout: 10_000 }).toBe(true);
+  await conversationNamed(b1, name).click();
+  await expect(messageIn(b1, body)).toBeVisible();
+  // The `messages` store: this test is about a *cached message* surviving a
+  // removal, and the newest body is also the row's preview, so `allIdb` would
+  // let it start before the history was ever saved (T30).
+  await expect.poll(async () => (await cachedThread(b1)).includes(body), { timeout: 10_000 }).toBe(true);
   await b1.close();
 
   const binhUser = await findUser(anApi, BINH);
@@ -110,10 +127,10 @@ test('item 3 (deep link): removed while away, reopening straight into the group 
   await b2.goto(`/c/${conv}`);
   // Sample for 4s: was the removed group's cached message ever on screen?
   for (let i = 0; i < 40; i++) {
-    if ((await b2.getByText(body).count()) > 0) seen.push(Date.now() - t0);
+    if ((await messageIn(b2, body).count()) > 0) seen.push(Date.now() - t0);
     await b2.waitForTimeout(100);
   }
-  const stillShown = await b2.getByText(body).count();
+  const stillShown = await messageIn(b2, body).count();
   let inIdb = true;
   await expect
     .poll(async () => (inIdb = (await allIdb(b2)).includes(body)), { timeout: 10_000 })

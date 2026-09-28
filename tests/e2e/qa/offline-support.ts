@@ -138,3 +138,26 @@ export async function dumpIdb(page: Page): Promise<Record<string, string>> {
 }
 
 export const allIdb = async (page: Page): Promise<string> => Object.values(await dumpIdb(page)).join('\n');
+
+/**
+ * The cached **thread history** only — the `messages` object store, never the
+ * conversation list (T30).
+ *
+ * `allIdb(page).includes(body)` is every spec's "is it cached yet?" probe, and
+ * for the *newest* message of a conversation it answers `true` as soon as the
+ * **list** is written, because a conversation row carries that message as its
+ * `lastMessagePreview`. So a spec waiting for a thread to be cached stopped
+ * waiting one write-through flush early, closed the browser and then asserted
+ * about a history that was never saved. It is the T14 lesson — the preview line
+ * repeats the newest body — reaching IndexedDB instead of the DOM.
+ *
+ * Scoped to the one store that means "the messages of this conversation", so
+ * the probe can only be satisfied by the thing it names.
+ */
+export async function cachedThread(page: Page): Promise<string> {
+  const dbs = await dumpIdb(page);
+  return Object.values(dbs)
+    .map((raw) => (JSON.parse(raw) as Record<string, unknown>).messages)
+    .map((store) => JSON.stringify(store ?? null))
+    .join('\n');
+}

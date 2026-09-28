@@ -1,6 +1,17 @@
 import { expect, test } from '@playwright/test';
 import type { Browser, Page } from '@playwright/test';
-import { AN, BINH, apiFor, groupWith, runId, signIn, signedInPage, tokenOf } from '@e2e/support/fixtures';
+import {
+  AN,
+  BINH,
+  apiFor,
+  groupWith,
+  messageIn,
+  runId,
+  signIn,
+  signedInPage,
+  tokenOf,
+} from '@e2e/support/fixtures';
+import { conversationNamed } from '@e2e/qa/ui-support';
 import { send } from '@e2e/qa/offline-support';
 
 /**
@@ -67,15 +78,15 @@ for (const [label, breaker] of Object.entries(breakers)) {
     const t0 = Date.now();
     await signIn(b, BINH);
     const signInMs = Date.now() - t0;
-    await expect(b.getByText(name)).toBeVisible({ timeout: 10_000 });
-    await b.getByText(name).click();
-    await expect(b.getByText(`off5-${id}-hello`)).toBeVisible();
+    await expect(conversationNamed(b, name)).toBeVisible({ timeout: 10_000 });
+    await conversationNamed(b, name).click();
+    await expect(messageIn(b, `off5-${id}-hello`)).toBeVisible();
 
     // Send through the UI.
     const mine = `off5-${id}-reply`;
     await b.getByPlaceholder('Message').fill(mine);
     await b.keyboard.press('Enter');
-    await expect(b.getByText(mine)).toBeVisible();
+    await expect(messageIn(b, mine)).toBeVisible();
     await expect
       .poll(
         async () =>
@@ -93,9 +104,9 @@ for (const [label, breaker] of Object.entries(breakers)) {
         () => true,
         () => false,
       );
-    await expect(b.getByText(name)).toBeVisible({ timeout: 10_000 });
+    await expect(conversationNamed(b, name)).toBeVisible({ timeout: 10_000 });
     await b.goto(`/c/${conv}`);
-    await expect(b.getByText(mine)).toBeVisible({ timeout: 10_000 });
+    await expect(messageIn(b, mine)).toBeVisible({ timeout: 10_000 });
 
     console.log(
       `[item5 ${label}] signIn ${signInMs}ms; loading state on reload: ${sawLoading}; errors: ${JSON.stringify(errors)}`,

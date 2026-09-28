@@ -136,6 +136,29 @@ test('FR-1.3 edit display name: saved, survives reload, header shows it', async 
   expect(headerNoReload, 'header should show new name without needing a reload').toContain(name);
 });
 
+/**
+ * ### Known flaky under load, and **not** a flake — Q-11 (T30)
+ *
+ * Under `--workers=5 --repeat-each=5` this fails at
+ * `expect(page.getByLabel('Avatar URL')).toHaveValue(url)` after the reload,
+ * with the field empty. Re-running it green proves nothing; the mechanism is
+ * deterministic once the machine is loaded enough to miss one deadline:
+ *
+ * `ClientStorageProvider` renders its children with a `null` storage once
+ * `OPEN_STORAGE_DEADLINE_MS` (1000ms) has passed, and provides the real storage
+ * when the open finishes (`ClientStorageProvider.tsx:31-33`). `App.tsx:76-84`
+ * keys `PersistQueryClientProvider` on `storageKey(storage)`, which is `0` for
+ * `null` and a fresh number for the storage — so that late `null` → storage
+ * transition changes the `key`, React unmounts and remounts everything below
+ * it, and `ProfilePage`'s `useState` (the form's own draft) is thrown away
+ * mid-edit. `App.tsx:62-63` is the session-end hook on the same storage.
+ *
+ * Under two workers the open finishes inside the deadline and the transition
+ * never happens, which is why this file is green at `make test-e2e-qa`'s
+ * default and red under repeat-each. **Owner: the session that owns main, as
+ * Q-11.** The fix is in `clients/web`, which this board may not touch, so the
+ * assertion stays exactly as it is.
+ */
 test('FR-1.3 avatar can be changed', async ({ browser, request }) => {
   const errors: string[] = [];
   const u = await register(request, 'avatar');
