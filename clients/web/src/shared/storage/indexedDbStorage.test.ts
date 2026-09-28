@@ -49,6 +49,38 @@ describe('openClientStorage (IndexedDB)', () => {
     expect(await names()).toEqual([]);
     expect(await thisTab.chat.load()).toEqual({ conversations: null, messages: {}, syncCursor: null });
   });
+
+  it('close() releases the connection without deleting the database (QA-6)', async () => {
+    const storage = await openClientStorage('alice');
+    await storage.chat.saveSyncCursor(9);
+
+    storage.close();
+
+    expect(await names()).toEqual([databaseName('alice')]);
+    const reopened = await openClientStorage('alice');
+    expect((await reopened.chat.load()).syncCursor).toBe(9);
+  });
+
+  it('close() no longer blocks a delete of the same database, unlike an open connection with no handler', async () => {
+    const storage = await openClientStorage('alice');
+    storage.close();
+
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.deleteDatabase(databaseName('alice'));
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error as Error);
+      request.onblocked = () => reject(new Error('delete was blocked'));
+    });
+
+    expect(await names()).toEqual([]);
+  });
+
+  it('close() is safe to call twice, and after wipe()', async () => {
+    const storage = await openClientStorage('alice');
+    await storage.wipe();
+    expect(() => storage.close()).not.toThrow();
+    expect(() => storage.close()).not.toThrow();
+  });
 });
 
 describe('openClientStorage falls back to memory, never throws', () => {

@@ -138,5 +138,6 @@ async function openIndexedDbStorage(userId: string): Promise<ClientStorage> {
       close();
       await deleteDB(name);
     },
+    close,
   };
 }

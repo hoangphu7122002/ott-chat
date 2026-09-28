@@ -54,7 +54,16 @@ export function openStorageForUser(
   const finish = (storage: ClientStorage) => {
     done = true;
     clearTimeout(deadline);
-    if (!signal.aborted) onReady(storage);
+    if (signal.aborted) {
+      // Nobody will ever hold this — close it now (QA-6, D-119 §19), or a
+      // connection `onReady` never delivered leaks open until the browser
+      // decides to garbage-collect it, which a later `deleteDatabase()` for
+      // the same user (sign-out, or the next sign-in's stale-cache sweep)
+      // then waits on.
+      storage.close();
+      return;
+    }
+    onReady(storage);
   };
 
   // Through `then`, so an opener that throws synchronously is caught too.

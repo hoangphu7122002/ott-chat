@@ -137,4 +137,35 @@ describe('openStorageForUser (D-119) — the app always renders', () => {
     expect(onReady).not.toHaveBeenCalled();
     expect(useConversationsStore.getState().loaded).toBe(false);
   });
+
+  it(
+    'closes a storage that finishes opening after the user already changed (QA-6) — ' +
+      'otherwise nobody ever holds it, and its connection leaks open',
+    async () => {
+      const storage = createMemoryClientStorage();
+      const close = vi.spyOn(storage, 'close');
+      let resolve: (value: ClientStorage) => void = () => undefined;
+
+      start(() => new Promise<ClientStorage>((r) => (resolve = r)));
+      // Let `open` actually be called (and `resolve` be bound to its promise)
+      // before the user changes — otherwise `abort` races a call that has not
+      // captured `resolve` yet, and this test would prove nothing.
+      await vi.advanceTimersByTimeAsync(0);
+      controller.abort();
+      resolve(storage);
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(close).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('never closes the storage it actually delivers', async () => {
+    const storage = createMemoryClientStorage();
+    const close = vi.spyOn(storage, 'close');
+
+    start(async () => storage);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(close).not.toHaveBeenCalled();
+  });
 });

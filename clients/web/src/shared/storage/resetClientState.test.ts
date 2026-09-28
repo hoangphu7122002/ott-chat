@@ -222,4 +222,86 @@ describe('resetClientState (D-119, release #10 T5)', () => {
 
     expect(localStorage.getItem(CACHE_OWNER_KEY)).toBe('u1');
   });
+
+  describe('QA-6: the delete-by-name fallback runs even when storage.wipe() throws', () => {
+    it("a wipe that rejects does not skip deleting the user's database by name", async () => {
+      // `storage` really did open a real database — its `wipe()` just failed
+      // (a transient error), the exact case this fallback exists for.
+      const real = await openClientStorage('u1');
+      await real.chat.saveSyncCursor(1);
+      const storage: ClientStorage = { ...real, wipe: () => Promise.reject(new Error('transient')) };
+
+      await expect(
+        resetClientState({ storage, queryClient: signedInAsAn(), previousUserId: 'u1' }),
+      ).rejects.toThrow('transient');
+
+      // Before the fix, `deleteDatabaseOf` was never reached once `wipe()`
+      // threw, and the database survived sign-out.
+      expect(await databaseNames()).not.toContain(databaseName('u1'));
+    });
+
+    it('a wipe that rejects and a delete that also fails still resets memory, and reports the wipe failure', async () => {
+      vi.stubGlobal('indexedDB', undefined);
+      const storage: ClientStorage = {
+        ...createMemoryClientStorage(),
+        wipe: () => Promise.reject(new Error('wipe failed')),
+      };
+      const queryClient = signedInAsAn();
+
+      await expect(resetClientState({ storage, queryClient, previousUserId: 'u1' })).rejects.toThrow(
+        'wipe failed',
+      );
+
+      expectNothingLeft(queryClient);
+    });
+
+    it('does not mark the cache owner forgotten unless both the wipe and the delete succeeded', async () => {
+      localStorage.setItem(CACHE_OWNER_KEY, 'u1');
+      const storage: ClientStorage = {
+        ...createMemoryClientStorage(),
+        wipe: () => Promise.reject(new Error('blocked')),
+      };
+
+      await expect(
+        resetClientState({ storage, queryClient: signedInAsAn(), previousUserId: 'u1' }),
+      ).rejects.toThrow();
+
+      expect(localStorage.getItem(CACHE_OWNER_KEY)).toBe('u1');
+    });
+  });
+
+  describe('QA-6: a blocked or slow deleteDatabase does not hang forever', () => {
+    it('a second open connection to the same database is closed by `blocking`, so the delete finishes quickly', async () => {
+      const storage = await openClientStorage('u1');
+      // A second connection to the same database, exactly like the leak this
+      // release closes at the source (`openStorageForUser`, `ClientStorageProvider`):
+      // opened through the same path, so it too closes itself on `blocked`.
+      await openClientStorage('u1');
+
+      await resetClientState({ storage, queryClient: signedInAsAn(), previousUserId: 'u1' });
+
+      expect(await databaseNames()).toEqual([]);
+    });
+
+    it('a connection that never closes on `blocked` still lets sign-out finish, bounded by the local timeout', async () => {
+      // A raw connection with no `blocking` handler at all — the one case
+      // nothing in this codebase can reach into and close.
+      await new Promise<void>((resolve, reject) => {
+        const request = indexedDB.open(databaseName('u1'));
+        request.onsuccess = () => resolve();
+        request.onerror = () => reject(request.error as Error);
+      });
+      const storage = createMemoryClientStorage();
+
+      const start = Date.now();
+      // The connection above has no `blocking` handler, so the delete really
+      // is stuck; `resetClientState` still settles — rejecting, since neither
+      // step actually confirmed the database gone — bounded by DELETE_TIMEOUT_MS.
+      await expect(
+        resetClientState({ storage, queryClient: signedInAsAn(), previousUserId: 'u1' }),
+      ).rejects.toThrow('timed out');
+      // Bounded: sign-out must not wait for a browser that never answers.
+      expect(Date.now() - start).toBeLessThan(6_000);
+    }, 10_000);
+  });
 });
