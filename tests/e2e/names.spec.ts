@@ -5,6 +5,7 @@ import {
   BINH,
   apiFor,
   conversationList,
+  conversationRows,
   findUser,
   runId,
   signIn,
@@ -182,7 +183,7 @@ test('a 40-character Vietnamese name ellipses instead of pushing the time off th
   });
   await signIn(page, AN);
 
-  const row = conversationList(page).getByRole('link').first();
+  const row = conversationRows(page).first();
   await expect(row).toBeVisible();
 
   const title = row.locator('[title]').first();
@@ -227,7 +228,7 @@ test('a peer identity has no name for falls back to one wording, never to an id'
   await signIn(page, AN);
 
   const list = conversationList(page);
-  await expect(list.getByRole('link').first()).toBeVisible();
+  await expect(conversationRows(page).first()).toBeVisible();
 
   const text = (await list.innerText()).trim();
   expect(text).not.toContain(peerId);

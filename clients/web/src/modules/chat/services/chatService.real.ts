@@ -21,26 +21,6 @@ import type { ChatService } from './chatService';
  * drifting from `@chat/contract/api` would still compile clean, which is
  * exactly the compile-time guard ADR-007 §4 claims for this seam.
  */
-/**
- * The second half of the same defect (T9). The picker has always offered
- * `haha`; the chat domain's vocabulary is `heart | like | laugh | wow | sad |
- * angry` (`services/chat/internal/domain/reaction-code.ts`), so `haha` would
- * still have been refused — with a *different* 400 — after the field name was
- * fixed. Nobody saw that either, because the first 400 arrived first.
- *
- * This is deliberately a translation and not a rewrite of the picker:
- * `MessageFooter.tsx` belongs to another task, and `haha` is by now a code
- * this client has been emitting since release #7 — it is a legacy spelling to
- * carry across, which is exactly this file's job ("translate-the-call"). Both
- * spellings already render as 😂 there, so the pill is the same either way.
- *
- * When the picker is changed to offer `laugh`, delete this and call the
- * contract type with the code unchanged.
- */
-const LEGACY_CODES: Readonly<Record<string, string>> = { haha: 'laugh' };
-
-const wireReactionCode = (code: string): string => LEGACY_CODES[code] ?? code;
-
 export function createRealChatService(): ChatService {
   return {
     listConversations: () => apiCall(() => httpClient.get<readonly ConversationDto[]>('/conversations')),
@@ -71,9 +51,16 @@ export function createRealChatService(): ChatService {
     // answered 400 behind an optimistic pill that reverted ~100ms later.
     // Naming the contract type is what makes a rename fail to compile here
     // and in `translate/request.ts` at the same time.
+    // The code goes out exactly as the picker names it. T9 used to translate
+    // `haha` to `laugh` here, because the domain's vocabulary said `laugh`;
+    // main fixed the same defect from the other end (`6b46018`), moving the
+    // domain to `haha` as FR-6.5 names it, with a forward-only migration that
+    // renamed the rows already written. The requirement and the button agree
+    // now, so there is nothing to translate — and a translation still sitting
+    // here would send `laugh`, which the domain no longer accepts.
     setReaction: (conversationId, messageId, code) =>
       apiCall(() => {
-        const request: SetReactionRequest = { code: wireReactionCode(code) };
+        const request: SetReactionRequest = { code };
         return httpClient.put<void>(
           `/conversations/${conversationId}/messages/${messageId}/reactions`,
           request,

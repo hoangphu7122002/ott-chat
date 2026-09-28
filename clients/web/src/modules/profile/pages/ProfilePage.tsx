@@ -104,29 +104,33 @@ export function ProfilePage() {
           />
         </label>
 
+        {/* FR-1.3 (main, `94395f9`) — the avatar, drawn with the same tokens as
+            everything else on this screen rather than the `slate-*` it arrived
+            in. The preview sits beside the field so the effect of typing a URL
+            is visible without saving first. */}
         <div className="flex items-end gap-3">
-          {profile.data.avatarUrl ? (
+          {profile.data.avatarUrl !== null && profile.data.avatarUrl !== '' ? (
             <img
               src={profile.data.avatarUrl}
               alt="Your avatar"
-              className="h-12 w-12 flex-none rounded-full border border-slate-200 object-cover"
+              className="h-avatar-lg w-avatar-lg shrink-0 rounded-pill border border-hairline object-cover"
             />
           ) : (
-            <div
+            <span
               aria-label="No avatar"
-              className="flex h-12 w-12 flex-none items-center justify-center rounded-full bg-slate-200 text-sm font-medium text-slate-600"
+              className="flex h-avatar-lg w-avatar-lg shrink-0 items-center justify-center rounded-pill bg-accent-soft text-sm font-semibold text-accent"
             >
-              {profile.data.displayName.slice(0, 1).toUpperCase()}
-            </div>
+              {initialsOf(profile.data.displayName)}
+            </span>
           )}
-          <label className="block flex-1 text-sm font-medium text-slate-700">
+          <label className="block min-w-0 flex-1 text-sm font-medium text-text-secondary">
             Avatar URL
             <input
               type="url"
               placeholder="https://…"
               value={avatarValue}
               onChange={(event) => setAvatarUrl(event.target.value)}
-              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+              className={fieldClass}
             />
           </label>
         </div>

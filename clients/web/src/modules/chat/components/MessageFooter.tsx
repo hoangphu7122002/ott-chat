@@ -26,13 +26,12 @@ export interface MessageFooterProps {
 const REACTION_EMOJI: Readonly<Record<string, string>> = {
   like: '👍',
   heart: '❤️',
+  /* `haha` is what FR-6.5 calls this one, and what the domain's vocabulary
+     carries (`reaction-code.ts`). T4 kept a second `laugh` entry beside it as a
+     rendering fallback, because the domain disagreed with the requirement;
+     main settled that the other way (`6b46018`) and its migration renamed every
+     row already written, so no summary can arrive carrying the old spelling. */
   haha: '😂',
-  /* The chat domain's own name for the same reaction (`reaction-code.ts` lists
-     heart | like | laugh | wow | sad | angry). It is in this table purely so a
-     summary that arrives carrying `laugh` draws an emoji instead of falling
-     through to the raw code — a rendering fallback, not a seventh button: the
-     picker below offers the same six codes it always has. */
-  laugh: '😂',
   wow: '😮',
   sad: '😢',
   angry: '😡',

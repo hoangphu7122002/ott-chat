@@ -64,6 +64,18 @@ export const runId = (): string => `${Date.now()}-${Math.random().toString(36).s
 export const conversationList = (page: Page) => page.getByRole('complementary', { name: 'Conversations' });
 
 /**
+ * The conversation **rows**, and nothing else in the pane.
+ *
+ * `conversationList(page).getByRole('link').first()` used to be the row, and
+ * stopped being it the moment the pane grew a header with a *New message* link
+ * in it (EVAL D4/D5). The `<nav aria-label="Conversations">` is the list
+ * itself, so a control in the chrome above it can never be mistaken for a
+ * conversation again.
+ */
+export const conversationRows = (page: Page) =>
+  page.getByRole('navigation', { name: 'Conversations' }).getByRole('link');
+
+/**
  * The thread pane. Scope message assertions to this: since T1 the list pane
  * stays beside the thread at >=768px and shows a last-message preview, so a
  * bare `getByText(body)` matches the preview *and* the bubble and fails strict

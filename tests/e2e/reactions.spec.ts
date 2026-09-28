@@ -112,14 +112,18 @@ test('a reaction tapped in the browser reaches the database and is still there a
 });
 
 /**
- * The second half of the same defect. The picker has always offered `haha`,
- * which is not in the chat domain's vocabulary (`heart | like | laugh | wow |
- * sad | angry`, `domain/reaction-code.ts`) — so even with the field name fixed,
- * that one button would have gone on failing, with a *different* 400 nobody
- * would have looked for. `chatService.real.ts` translates it to `laugh` on the
- * way out; this is what says so through the real wire.
+ * The second half of the same defect, and the half the merge re-decided.
+ *
+ * The picker has always offered `haha`. The chat domain's vocabulary said
+ * `laugh`, so even with the field name fixed that one button went on failing,
+ * with a *different* 400 nobody would have looked for. T9 translated it in
+ * `chatService.real.ts`; main fixed it from the other end (`6b46018`), moving
+ * the domain to `haha` as **FR-6.5 names it**, with a forward-only migration
+ * renaming the `laugh` rows already stored. That is the version that survived,
+ * so the code now goes out and comes back unchanged — and this test is what
+ * would catch a translation being reintroduced on either side.
  */
-test('the picker’s legacy `haha` is carried to the domain’s `laugh`, not refused', async ({ browser }) => {
+test('the picker’s `haha` reaches the domain unchanged, and is stored as `haha`', async ({ browser }) => {
   const page = await signedInPage(browser, AN);
   const api = apiFor(page.request, await tokenOf(page));
   const id = runId();
@@ -144,7 +148,7 @@ test('the picker’s legacy `haha` is carried to the domain’s `laugh`, not ref
 
   const messages = await history(api, conversationId);
   const message = messages.find((candidate) => candidate.body === body);
-  expect(message?.reactions).toEqual([{ code: 'laugh', count: 1, mine: true }]);
+  expect(message?.reactions).toEqual([{ code: 'haha', count: 1, mine: true }]);
 
   await page.context().close();
 });
