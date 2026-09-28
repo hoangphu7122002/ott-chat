@@ -1,5 +1,11 @@
 import type { SystemEventDto } from './system-event.js';
 
+/** QA-3 — one person a system line names, by current display name. */
+export interface SystemPersonDto {
+  readonly id: string;
+  readonly displayName: string;
+}
+
 /** What crosses the wire — never the domain shape itself (rule: hand-written client types). */
 export interface ConversationDto {
   readonly id: string;
@@ -62,6 +68,20 @@ export interface ConversationDto {
    * `<sender>:` / `You:` prefix for it.
    */
   readonly lastMessageSystem?: SystemEventDto;
+
+  /**
+   * QA-3, D-121 — present exactly when `lastMessageSystem` is: the **current**
+   * display name of every user id that event names — the actor, and
+   * `userId` / `userIds` — so the row can say "Olin removed Ari" rather than
+   * "someone". Resolved from `identity.profiles` at read time, in the same
+   * single list statement (FR-1.3: a rename shows everywhere; the event
+   * itself never stores a name). A removed or departed user still resolves.
+   *
+   * An id with no profile row is **absent** from this list, not present with
+   * an empty name: the client falls back to its "someone" wording for it.
+   * Order is by id and carries no meaning.
+   */
+  readonly lastMessageSystemPeople?: readonly SystemPersonDto[];
 
   /**
    * FR-8.1 — how many messages from *others* the caller has not read yet: live,
