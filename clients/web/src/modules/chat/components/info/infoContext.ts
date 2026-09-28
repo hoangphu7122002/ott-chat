@@ -10,8 +10,13 @@ import type { MemberDto } from '@chat/contract/api/member';
 
 export interface InfoSectionContext {
   readonly conversation: ConversationDto;
-  /** `MemberPageDto.items`: who is in it now. */
+  /**
+   * `MemberPageDto.items`: who is in it now. `[]` while it loads, so check
+   * `membersLoaded` before you count it or reason from it (QA-4).
+   */
   readonly members: readonly MemberDto[];
+  /** Whether the members page has arrived. Until then `members` being empty means nothing. */
+  readonly membersLoaded: boolean;
   /** `MemberPageDto.formerMembers`: names only, never counted. */
   readonly formerMembers: readonly MemberDto[];
   /** `userId -> displayName` over `members` and `formerMembers`. */

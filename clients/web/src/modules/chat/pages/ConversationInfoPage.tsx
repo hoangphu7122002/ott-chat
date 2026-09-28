@@ -42,7 +42,9 @@ export function ConversationInfoPage() {
   const conversation = useConversationsStore((state) =>
     state.conversations.find((candidate) => candidate.id === conversationId),
   );
-  const members = useReadStateStore((state) => state.membersByConversation[conversationId] ?? EMPTY);
+  // `undefined` = not fetched yet, which is different from an empty group (QA-4).
+  const loadedMembers = useReadStateStore((state) => state.membersByConversation[conversationId]);
+  const members = loadedMembers ?? EMPTY;
   const formerMembers = useReadStateStore(
     (state) => state.formerMembersByConversation[conversationId] ?? EMPTY,
   );
@@ -83,6 +85,7 @@ export function ConversationInfoPage() {
       : {
           conversation,
           members,
+          membersLoaded: loadedMembers !== undefined,
           formerMembers,
           namesByUserId,
           me: { userId: me.id, displayName: me.displayName },

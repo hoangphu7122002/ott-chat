@@ -304,6 +304,7 @@ export const en = {
   'group.leave.confirm': 'Leave this group? You will stop getting its messages.',
   'group.leave.ownerMustTransfer': 'You own this group. Make someone else the owner before you leave.',
   'group.leave.ownerAlone': 'You are the only member. Add someone and make them the owner before you leave.',
+  'group.members.loading': 'Loading members…',
 
   // avatar.* — C2
   'avatar.change': 'Change photo',
