@@ -5,7 +5,11 @@ import type {
   MediaViewUrlResponse,
 } from '@chat/contract/api/media';
 import type { ConversationDto } from '@chat/contract/api/conversation';
+import type { MemberDto } from '@chat/contract/api/member';
 import type { MessageDto, ReactionSummaryDto } from '@chat/contract/api/message';
+import type { SystemEventDto } from '@chat/contract/api/system-event';
+import type { MediaGalleryKind } from '@chat/contract/api/conversation-browse';
+import { ErrorCode } from '@ott/kernel';
 import type { ApiResult } from '@web/api';
 import type { ChatService } from './chatService';
 
@@ -22,7 +26,20 @@ const SEED_OTHER_USER_ID = 'seed-alice';
 const SEED_OTHER_USER_NAME = 'Nguyễn Hoàng An';
 const SEED_CURRENT_USER_NAME = 'Bạn';
 
-function seedConversations(): ConversationDto[] {
+/**
+ * Everyone the mock knows by name (T0b). The same ids the people mock
+ * (`@web/modules/people`) seeds, so "profile -> groups in common -> add to
+ * group" reads as one set of people across both mocks.
+ */
+export const MOCK_PEOPLE: Readonly<Record<string, string>> = {
+  [SEED_OTHER_USER_ID]: SEED_OTHER_USER_NAME,
+  'seed-departed': 'Trần Thị Bình',
+  'seed-cuong': 'Lê Văn Cường',
+  'seed-dung': 'Phạm Thị Dung',
+  'seed-em': 'Võ Minh Em',
+};
+
+function seedConversations(currentUserId: string): ConversationDto[] {
   const createdAt = new Date().toISOString();
   // The list summary the real `GET /conversations` now carries (release #8, T6).
   // `seedMessages` below builds three turns a minute apart ending with one from
@@ -52,7 +69,9 @@ function seedConversations(): ConversationDto[] {
       kind: 'group',
       name: 'Study group',
       avatarUrl: null,
-      ownerId: SEED_OTHER_USER_ID,
+      // The caller owns the seeded group, so rename / add / remove / transfer
+      // can all be driven against the mock (and `listMembers` agrees).
+      ownerId: currentUserId,
       createdAt,
       lastMessageAt: lastTurnAt,
       lastMessagePreview: 'Wanted to go over the architecture doc before the report is due.',
@@ -66,7 +85,45 @@ function seedConversations(): ConversationDto[] {
   ];
 }
 
+/**
+ * A few attachments before the text turns, so the shared-media panel (C4) has
+ * something in every tab against the mock. Group only; the direct
+ * conversation keeps its three turns.
+ */
+const SEED_MEDIA: ReadonlyArray<{ kind: MediaGalleryKind; contentType: string; filename?: string }> = [
+  { kind: 'image', contentType: 'image/webp' },
+  { kind: 'document', contentType: 'application/pdf', filename: 'architecture.pdf' },
+  { kind: 'image', contentType: 'image/jpeg' },
+  { kind: 'video', contentType: 'video/mp4' },
+  { kind: 'image', contentType: 'image/png' },
+];
+
 function seedMessages(conversationId: string, currentUserId: string): MessageDto[] {
+  const turns = seedTurns(conversationId, currentUserId);
+  if (conversationId !== 'seed-group-1') return turns;
+
+  const now = Date.now();
+  const media: MessageDto[] = SEED_MEDIA.map((item, index) => ({
+    id: `seed-${conversationId}-media-${index + 1}`,
+    conversationId,
+    senderId: SEED_OTHER_USER_ID,
+    senderDisplayName: SEED_OTHER_USER_NAME,
+    kind: item.kind,
+    body: '',
+    clientMsgId: `seed-${conversationId}-media-${index + 1}`,
+    seq: index + 1,
+    createdAt: new Date(now - (60 - index) * 60_000).toISOString(),
+    media: {
+      key: `uploads/${SEED_OTHER_USER_ID}/seed-${index + 1}`,
+      contentType: item.contentType,
+      sizeBytes: 100_000,
+      ...(item.filename === undefined ? {} : { filename: item.filename }),
+    },
+  }));
+  return [...media, ...turns.map((turn) => ({ ...turn, seq: turn.seq + media.length }))];
+}
+
+function seedTurns(conversationId: string, currentUserId: string): MessageDto[] {
   const turns: ReadonlyArray<{ senderId: string; body: string }> = [
     { senderId: SEED_OTHER_USER_ID, body: 'Hey — are you free later?' },
     { senderId: currentUserId, body: 'Yeah, what’s up?' },
@@ -105,12 +162,85 @@ function seedMessages(conversationId: string, currentUserId: string): MessageDto
  * fixed ids, so "which bubble is mine" renders correctly even against the mock.
  */
 export function createMockChatService(currentUserId: string): ChatService {
-  const conversations = seedConversations();
+  const conversations = seedConversations(currentUserId);
   const messagesByConversation = new Map<string, MessageDto[]>(
     conversations.map((conversation) => [conversation.id, seedMessages(conversation.id, currentUserId)]),
   );
   /** The caller's own read mark, per conversation — monotonic, like the real store. */
   const readMarks = new Map<string, number>();
+  /** Who is in each conversation now, and who was — `MemberPageDto`'s two lists, kept apart. */
+  const rosters = new Map<string, Roster>();
+
+  const nameOf = (userId: string): string | null =>
+    userId === currentUserId ? SEED_CURRENT_USER_NAME : (MOCK_PEOPLE[userId] ?? null);
+  const member = (userId: string, role: MemberDto['role'], joinedAtSeq: number): MemberDto => ({
+    userId,
+    role,
+    joinedAtSeq,
+    lastReadSeq: joinedAtSeq,
+    displayName: nameOf(userId),
+    avatarUrl: null,
+  });
+  const rosterOf = (conversationId: string): Roster => {
+    let roster = rosters.get(conversationId);
+    if (!roster) {
+      roster = seedRoster(currentUserId);
+      rosters.set(conversationId, roster);
+    }
+    return roster;
+  };
+  const lastSeq = (conversationId: string): number =>
+    (messagesByConversation.get(conversationId) ?? []).reduce((max, m) => Math.max(max, m.seq), 0);
+  const updateConversation = (
+    conversationId: string,
+    update: (c: ConversationDto) => ConversationDto,
+  ): void => {
+    const index = conversations.findIndex((c) => c.id === conversationId);
+    if (index !== -1) conversations[index] = update(conversations[index]!);
+  };
+
+  /**
+   * D-121 in the mock: every group change is a `kind: 'system'` message with
+   * the next `seq`, and the list row's last line becomes it.
+   */
+  const appendSystem = (conversationId: string, system: SystemEventDto): void => {
+    const list = messagesByConversation.get(conversationId) ?? [];
+    const id = `mock-${nextMessageId++}`;
+    const message: MessageDto = {
+      id,
+      conversationId,
+      senderId: system.actorId,
+      senderDisplayName: nameOf(system.actorId),
+      kind: 'system',
+      body: '',
+      clientMsgId: id,
+      seq: lastSeq(conversationId) + 1,
+      createdAt: new Date().toISOString(),
+      system,
+    };
+    list.push(message);
+    messagesByConversation.set(conversationId, list);
+    updateConversation(conversationId, (c) => ({
+      ...c,
+      lastMessageAt: message.createdAt,
+      lastMessagePreview: '',
+      lastMessageSenderId: system.actorId,
+      lastMessageSenderDisplayName: nameOf(system.actorId),
+      lastMessageSystem: system,
+    }));
+  };
+
+  /** The same refusals the server gives: not a group, not a member, not the owner. */
+  const guardGroup = (conversationId: string, ownerOnly: boolean): ApiResult<Roster> => {
+    const conversation = conversations.find((c) => c.id === conversationId);
+    if (!conversation) return failure(ErrorCode.NotFound, 'conversation not found');
+    if (conversation.kind !== 'group') return failure(ErrorCode.Invalid, 'not a group');
+    const roster = rosterOf(conversationId);
+    const me = roster.items.find((m) => m.userId === currentUserId);
+    if (!me) return failure(ErrorCode.Forbidden, 'not a member');
+    if (ownerOnly && me.role !== 'owner') return failure(ErrorCode.Forbidden, 'owner only');
+    return { ok: true, value: roster };
+  };
 
   return {
     listConversations: async (): Promise<ApiResult<readonly ConversationDto[]>> => ({
@@ -264,39 +394,23 @@ export function createMockChatService(currentUserId: string): ChatService {
       return { ok: true, value: undefined };
     },
 
-    listMembers: async (conversationId) => ({
-      ok: true,
-      value: {
-        items: [
-          {
-            userId: currentUserId,
-            role: 'owner',
-            joinedAtSeq: 0,
-            lastReadSeq: readMarks.get(conversationId) ?? 0,
-            displayName: SEED_CURRENT_USER_NAME,
-          },
-          {
-            userId: SEED_OTHER_USER_ID,
-            role: 'member',
-            joinedAtSeq: 0,
-            lastReadSeq: 1,
-            displayName: SEED_OTHER_USER_NAME,
-          },
-        ],
-        // Somebody who left: their messages are still in the thread and still
-        // need a name (T10). Never counted — "N members" and "seen by N" come
-        // from `items` alone.
-        formerMembers: [
-          {
-            userId: 'seed-departed',
-            role: 'member',
-            joinedAtSeq: 0,
-            lastReadSeq: 0,
-            displayName: 'Trần Thị Bình',
-          },
-        ],
-      },
-    }),
+    listMembers: async (conversationId) => {
+      const roster = rosterOf(conversationId);
+      return {
+        ok: true,
+        value: {
+          items: roster.items.map((m) =>
+            m.userId === currentUserId
+              ? { ...m, lastReadSeq: readMarks.get(conversationId) ?? m.lastReadSeq }
+              : m,
+          ),
+          // Somebody who left: their messages are still in the thread and still
+          // need a name (T10). Never counted — "N members" and "seen by N" come
+          // from `items` alone.
+          formerMembers: [...roster.former],
+        },
+      };
+    },
 
     // --- release #7: presence (FR-3.4, D-10) ---
 
@@ -306,6 +420,158 @@ export function createMockChatService(currentUserId: string): ChatService {
     getPresence: async (userId) => ({
       ok: true,
       value: { userId, online: userId === SEED_OTHER_USER_ID },
+    }),
+
+    // --- release #11: groups (D-121) ---
+
+    createGroup: async (name, memberIds) => {
+      const id = `mock-group-${nextMessageId++}`;
+      const others = [...new Set(memberIds)].filter((userId) => userId !== currentUserId);
+      const conversation: ConversationDto = {
+        id,
+        kind: 'group',
+        name: name.trim(),
+        avatarUrl: null,
+        ownerId: currentUserId,
+        createdAt: new Date().toISOString(),
+        lastMessageAt: null,
+        lastMessagePreview: null,
+        lastMessageSenderId: null,
+        lastMessageSenderDisplayName: null,
+        unreadCount: 0,
+        peerUserId: null,
+        peerDisplayName: null,
+      };
+      conversations.unshift(conversation);
+      messagesByConversation.set(id, []);
+      rosters.set(id, {
+        items: [member(currentUserId, 'owner', 0), ...others.map((userId) => member(userId, 'member', 0))],
+        former: [],
+      });
+      appendSystem(id, { type: 'group_created', actorId: currentUserId, name: conversation.name ?? '' });
+      if (others.length > 0)
+        appendSystem(id, { type: 'members_added', actorId: currentUserId, userIds: others });
+      return { ok: true, value: conversations[0]! };
+    },
+
+    addMember: async (conversationId, userId) => {
+      const guarded = guardGroup(conversationId, true);
+      if (!guarded.ok) return guarded;
+      const roster = guarded.value;
+      // Already a member: a no-op, as on the server.
+      if (roster.items.some((m) => m.userId === userId)) return { ok: true, value: undefined };
+      // A re-added former member is a member again, and in `items` only.
+      roster.former = roster.former.filter((m) => m.userId !== userId);
+      // Their history starts here (FR-2.3): nothing at or below this seq.
+      roster.items.push(member(userId, 'member', lastSeq(conversationId)));
+      appendSystem(conversationId, { type: 'members_added', actorId: currentUserId, userIds: [userId] });
+      return { ok: true, value: undefined };
+    },
+
+    removeMember: async (conversationId, userId) => {
+      if (userId === currentUserId) return failure(ErrorCode.Invalid, 'use leaveConversation to leave');
+      const guarded = guardGroup(conversationId, true);
+      if (!guarded.ok) return guarded;
+      const roster = guarded.value;
+      const target = roster.items.find((m) => m.userId === userId);
+      if (!target) return failure(ErrorCode.NotFound, 'not a member');
+      roster.items = roster.items.filter((m) => m.userId !== userId);
+      roster.former = [...roster.former.filter((m) => m.userId !== userId), target];
+      appendSystem(conversationId, { type: 'member_removed', actorId: currentUserId, userId });
+      return { ok: true, value: undefined };
+    },
+
+    leaveConversation: async (conversationId) => {
+      const guarded = guardGroup(conversationId, false);
+      if (!guarded.ok) return guarded;
+      const roster = guarded.value;
+      const me = roster.items.find((m) => m.userId === currentUserId)!;
+      // FR-2.5: an owner hands the group over first, unless nobody else is left.
+      if (me.role === 'owner' && roster.items.length > 1) {
+        return failure(ErrorCode.Conflict, 'transfer ownership before leaving');
+      }
+      appendSystem(conversationId, { type: 'member_left', actorId: currentUserId });
+      roster.items = roster.items.filter((m) => m.userId !== currentUserId);
+      roster.former = [...roster.former, me];
+      // Gone from the caller's list, as `GET /conversations` lists memberships.
+      const index = conversations.findIndex((c) => c.id === conversationId);
+      if (index !== -1) conversations.splice(index, 1);
+      return { ok: true, value: undefined };
+    },
+
+    renameGroup: async (conversationId, name) => {
+      const guarded = guardGroup(conversationId, true);
+      if (!guarded.ok) return guarded;
+      const trimmed = name.trim();
+      if (trimmed.length === 0) return failure(ErrorCode.Invalid, 'name must not be empty');
+      updateConversation(conversationId, (c) => ({ ...c, name: trimmed }));
+      appendSystem(conversationId, { type: 'renamed', actorId: currentUserId, name: trimmed });
+      return { ok: true, value: undefined };
+    },
+
+    transferOwner: async (conversationId, userId) => {
+      const guarded = guardGroup(conversationId, true);
+      if (!guarded.ok) return guarded;
+      const roster = guarded.value;
+      if (!roster.items.some((m) => m.userId === userId)) return failure(ErrorCode.NotFound, 'not a member');
+      if (userId === currentUserId) return { ok: true, value: undefined };
+      roster.items = roster.items.map((m): MemberDto => {
+        if (m.userId === userId) return { ...m, role: 'owner' };
+        if (m.userId === currentUserId) return { ...m, role: 'member' };
+        return m;
+      });
+      updateConversation(conversationId, (c) => ({ ...c, ownerId: userId }));
+      appendSystem(conversationId, { type: 'owner_transferred', actorId: currentUserId, userId });
+      return { ok: true, value: undefined };
+    },
+
+    getGroupAvatarUploadUrl: async (conversationId, request) => {
+      const guarded = guardGroup(conversationId, true);
+      if (!guarded.ok) return guarded;
+      const key = `avatars/conversations/${conversationId}/${crypto.randomUUID()}.webp`;
+      return {
+        ok: true,
+        value: { url: `mock://upload/${key}`, fields: { key, 'Content-Type': request.contentType }, key },
+      };
+    },
+
+    setGroupAvatar: async (conversationId, avatarKey) => {
+      const guarded = guardGroup(conversationId, true);
+      if (!guarded.ok) return guarded;
+      // D-53's prefix rule, as the server applies it: only this group's own key.
+      if (!avatarKey.startsWith(`avatars/conversations/${conversationId}/`)) {
+        return failure(ErrorCode.Forbidden, 'not this group’s avatar key');
+      }
+      updateConversation(conversationId, (c) => ({ ...c, avatarUrl: MOCK_AVATAR_URL }));
+      appendSystem(conversationId, { type: 'avatar_changed', actorId: currentUserId });
+      return { ok: true, value: undefined };
+    },
+
+    // --- release #11: looking back (D-123) ---
+
+    getMediaGallery: async (conversationId, kind, beforeSeq, limit) => {
+      const eligible = (messagesByConversation.get(conversationId) ?? []).filter(
+        (m) => m.kind === kind && m.retractedAt === undefined,
+      );
+      return { ok: true, value: pageBackwards(eligible, beforeSeq, limit) };
+    },
+
+    searchMessages: async (conversationId, query, beforeSeq, limit) => {
+      const needle = fold(query.trim());
+      if (needle.length === 0) return { ok: true, value: { items: [], nextBeforeSeq: null } };
+      const eligible = (messagesByConversation.get(conversationId) ?? []).filter(
+        (m) => m.kind === 'text' && m.retractedAt === undefined && fold(m.body).includes(needle),
+      );
+      return { ok: true, value: pageBackwards(eligible, beforeSeq, limit) };
+    },
+
+    listConversationsInCommonWith: async (userId) => ({
+      ok: true,
+      value: conversations.filter((c) => {
+        if (c.kind !== 'group') return false;
+        const items = rosterOf(c.id).items;
+        return items.some((m) => m.userId === userId) && items.some((m) => m.userId === currentUserId);
+      }),
     }),
   };
 }
@@ -366,4 +632,70 @@ function clearMine(current: readonly ReactionSummaryDto[]): readonly ReactionSum
       reaction.code === mine.code ? { ...reaction, count: reaction.count - 1, mine: false } : reaction,
     )
     .filter((reaction) => reaction.count > 0);
+}
+
+interface Roster {
+  items: MemberDto[];
+  former: MemberDto[];
+}
+
+/** What every conversation the mock did not create answers: the caller owns it, one other is in it, one left. */
+function seedRoster(currentUserId: string): Roster {
+  return {
+    items: [
+      {
+        userId: currentUserId,
+        role: 'owner',
+        joinedAtSeq: 0,
+        lastReadSeq: 0,
+        displayName: SEED_CURRENT_USER_NAME,
+        avatarUrl: null,
+      },
+      {
+        userId: SEED_OTHER_USER_ID,
+        role: 'member',
+        joinedAtSeq: 0,
+        lastReadSeq: 1,
+        displayName: SEED_OTHER_USER_NAME,
+        avatarUrl: null,
+      },
+    ],
+    former: [
+      {
+        userId: 'seed-departed',
+        role: 'member',
+        joinedAtSeq: 0,
+        lastReadSeq: 0,
+        displayName: MOCK_PEOPLE['seed-departed'] ?? null,
+        avatarUrl: null,
+      },
+    ],
+  };
+}
+
+function failure(code: ErrorCode, message: string): { ok: false; error: { code: string; message: string } } {
+  return { ok: false, error: { code, message } };
+}
+
+/** One pixel: what a "set" avatar resolves to when there is no bucket behind the mock, so an <img> loads. */
+export const MOCK_AVATAR_URL =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+/**
+ * The server's paging for both browse routes (D-123): newest first, `seq`
+ * strictly below the cursor, and a next cursor only while more remain.
+ */
+function pageBackwards(
+  eligible: readonly MessageDto[],
+  beforeSeq: number | null,
+  limit: number,
+): { items: MessageDto[]; nextBeforeSeq: number | null } {
+  const below = eligible.filter((m) => beforeSeq === null || m.seq < beforeSeq).sort((a, b) => b.seq - a.seq);
+  const items = below.slice(0, limit);
+  return { items, nextBeforeSeq: below.length > limit ? (items.at(-1)?.seq ?? null) : null };
+}
+
+/** Accent-insensitive, as the server's search is: "tran" finds "Trần", "dung" finds "Đúng". */
+function fold(text: string): string {
+  return text.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
 }

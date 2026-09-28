@@ -1,6 +1,11 @@
 import { apiCall, httpClient } from '@web/api';
 import type { ApiResult } from '@web/api';
-import type { ProfileDto, UpdateProfileRequest } from '@web/modules/profile/types';
+import type {
+  AvatarUploadUrlResponse,
+  ProfileAvatarUploadUrlRequest,
+  ProfileDto,
+  UpdateProfileRequest,
+} from '@web/modules/profile/types';
 
 /**
  * What the profile screen needs from identity. Built from `@identity/contract/api`
@@ -14,7 +19,21 @@ import type { ProfileDto, UpdateProfileRequest } from '@web/modules/profile/type
 export interface ProfileService {
   getMe(): Promise<ApiResult<ProfileDto>>;
   updateMe(request: UpdateProfileRequest): Promise<ApiResult<void>>;
+
+  /**
+   * `POST /me/avatar/upload-url` (D-122) — a presigned POST for
+   * `avatars/users/<me>/<uuid>.webp`. Upload with `uploadToPresignedPost`
+   * (`@web/shared/upload`), then `setAvatar(response.key)`.
+   */
+  getAvatarUploadUrl(request: ProfileAvatarUploadUrlRequest): Promise<ApiResult<AvatarUploadUrlResponse>>;
+
+  /** `PATCH /me { avatarKey }` — the server checks the key is the caller's and exists, then stores its URL. */
+  setAvatar(avatarKey: string): Promise<ApiResult<void>>;
 }
+
+/** One pixel: what a "set" avatar resolves to in the mock, so an <img> actually loads. */
+const MOCK_AVATAR_URL =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
 const SEEDED_PROFILE: ProfileDto = {
   id: 'mock-user-1',
@@ -37,6 +56,22 @@ export function createMockProfileService(seed: ProfileDto = SEEDED_PROFILE): Pro
       profile = applyProfileUpdate(profile, request);
       return Promise.resolve({ ok: true, value: undefined });
     },
+    getAvatarUploadUrl: (request) => {
+      const key = `avatars/users/${profile.id}/${crypto.randomUUID()}.webp`;
+      return Promise.resolve({
+        ok: true,
+        value: { url: `mock://upload/${key}`, fields: { key, 'Content-Type': request.contentType }, key },
+      });
+    },
+    // The server's prefix check (D-53, D-122): only the caller's own key. No
+    // bucket behind the mock, so the stored URL is a one-pixel data URL that loads.
+    setAvatar: (avatarKey) => {
+      if (!avatarKey.startsWith(`avatars/users/${profile.id}/`)) {
+        return Promise.resolve({ ok: false, error: { code: 'FORBIDDEN', message: 'not your avatar key' } });
+      }
+      profile = { ...profile, avatarUrl: MOCK_AVATAR_URL };
+      return Promise.resolve({ ok: true, value: undefined });
+    },
   };
 }
 
@@ -48,6 +83,7 @@ export function createMockProfileService(seed: ProfileDto = SEEDED_PROFILE): Pro
  */
 interface HttpClientLike {
   get<T>(url: string): Promise<{ data: T }>;
+  post<T>(url: string, body?: unknown): Promise<{ data: T }>;
   patch<T>(url: string, body?: unknown): Promise<{ data: T }>;
 }
 
@@ -56,6 +92,10 @@ export function createRealProfileService(client: HttpClientLike = httpClient): P
   return {
     getMe: () => apiCall(() => client.get<ProfileDto>('/me')),
     updateMe: (request) => apiCall(() => client.patch<void>('/me', request)),
+    getAvatarUploadUrl: (request) =>
+      apiCall(() => client.post<AvatarUploadUrlResponse>('/me/avatar/upload-url', request)),
+    setAvatar: (avatarKey) =>
+      apiCall(() => client.patch<void>('/me', { avatarKey } satisfies UpdateProfileRequest)),
   };
 }
 

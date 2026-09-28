@@ -224,4 +224,14 @@ export const vi: Record<MessageKey, string> = {
      — see `FailureText` in `translate.ts`. */
   'error.network': 'Không kết nối được máy chủ.',
   'error.unknown': 'Đã có lỗi xảy ra.',
+  // Release #11 (T0b): one reserved prefix per ticket. Append your keys directly
+  // under your own line, so en.ts / vi.ts merges stay append-only.
+
+  // group.* — C1
+
+  // avatar.* — C2
+
+  // people.* — C3
+
+  // browse.* — C4
 };

@@ -1,7 +1,16 @@
 import { apiCall, httpClient } from '@web/api';
 import type { MemberPageDto } from '@chat/contract/api/member';
 import type { PresenceDto } from '@chat/contract/api/presence';
-import type { ConversationDto, CreateConversationRequest } from '@chat/contract/api/conversation';
+import type {
+  ConversationDto,
+  CreateConversationRequest,
+  TransferOwnershipRequest,
+  UpdateGroupRequest,
+} from '@chat/contract/api/conversation';
+import type { AddMemberRequest } from '@chat/contract/api/member';
+import type { AvatarUploadUrlResponse } from '@chat/contract/api/avatar';
+import { COMMON_WITH_QUERY_PARAM } from '@chat/contract/api/conversation-browse';
+import type { MediaGalleryPageDto, MessageSearchPageDto } from '@chat/contract/api/conversation-browse';
 import type { MessageDto, MessagePageDto, SetReactionRequest } from '@chat/contract/api/message';
 import type {
   MediaUploadUrlRequest,
@@ -21,8 +30,11 @@ import type { ChatService } from './chatService';
  * structural check — leave the type argument off and a real response
  * drifting from `@chat/contract/api` would still compile clean, which is
  * exactly the compile-time guard ADR-007 §4 claims for this seam.
+ *
+ * `currentUserId` is used by `leaveConversation` alone: leaving is
+ * `DELETE .../members/<own id>`, and the path has to name that id.
  */
-export function createRealChatService(): ChatService {
+export function createRealChatService(currentUserId: string): ChatService {
   return {
     listConversations: () => apiCall(() => httpClient.get<readonly ConversationDto[]>('/conversations')),
 
@@ -112,5 +124,83 @@ export function createRealChatService(): ChatService {
     // Not conversation-scoped: presence is a property of a person, not of a
     // room they happen to be in.
     getPresence: (userId) => apiCall(() => httpClient.get<PresenceDto>(`/presence/${userId}`)),
+
+    // --- release #11: groups (D-121) ---
+    // Bodies are built as the contract types (`satisfies`), never bare
+    // literals — the reaction lesson in `setReaction` above.
+
+    createGroup: (name, memberIds) =>
+      apiCall(() =>
+        httpClient.post<ConversationDto>('/conversations', {
+          kind: 'group',
+          name,
+          memberIds,
+        } satisfies CreateConversationRequest),
+      ),
+
+    // The server answers `{ userId }`, which no contract type names; the
+    // caller already knows it, so the body is not read.
+    addMember: (conversationId, userId) =>
+      apiCall(() =>
+        httpClient.post<void>(`/conversations/${conversationId}/members`, {
+          userId,
+        } satisfies AddMemberRequest),
+      ),
+
+    removeMember: (conversationId, userId) =>
+      apiCall(() => httpClient.delete<void>(`/conversations/${conversationId}/members/${userId}`)),
+
+    leaveConversation: (conversationId) =>
+      apiCall(() => httpClient.delete<void>(`/conversations/${conversationId}/members/${currentUserId}`)),
+
+    renameGroup: (conversationId, name) =>
+      apiCall(() =>
+        httpClient.patch<void>(`/conversations/${conversationId}`, { name } satisfies UpdateGroupRequest),
+      ),
+
+    transferOwner: (conversationId, userId) =>
+      apiCall(() =>
+        httpClient.post<void>(`/conversations/${conversationId}/owner`, {
+          userId,
+        } satisfies TransferOwnershipRequest),
+      ),
+
+    getGroupAvatarUploadUrl: (conversationId, request) =>
+      apiCall(() =>
+        httpClient.post<AvatarUploadUrlResponse>(
+          `/conversations/${conversationId}/avatar/upload-url`,
+          request,
+        ),
+      ),
+
+    setGroupAvatar: (conversationId, avatarKey) =>
+      apiCall(() =>
+        httpClient.patch<void>(`/conversations/${conversationId}`, {
+          avatarKey,
+        } satisfies UpdateGroupRequest),
+      ),
+
+    // --- release #11: looking back (D-123) ---
+
+    getMediaGallery: (conversationId, kind, beforeSeq, limit) =>
+      apiCall(() =>
+        httpClient.get<MediaGalleryPageDto>(`/conversations/${conversationId}/media`, {
+          params: { kind, before: beforeSeq ?? undefined, limit },
+        }),
+      ),
+
+    searchMessages: (conversationId, query, beforeSeq, limit) =>
+      apiCall(() =>
+        httpClient.get<MessageSearchPageDto>(`/conversations/${conversationId}/messages/search`, {
+          params: { q: query, before: beforeSeq ?? undefined, limit },
+        }),
+      ),
+
+    listConversationsInCommonWith: (userId) =>
+      apiCall(() =>
+        httpClient.get<readonly ConversationDto[]>('/conversations', {
+          params: { [COMMON_WITH_QUERY_PARAM]: userId },
+        }),
+      ),
   };
 }
