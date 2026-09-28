@@ -82,6 +82,11 @@ export function createChatSocket(deps: ChatSocketDeps): ChatSocket {
   const backoff = deps.backoffMs ?? backoffDelayMs;
 
   let socket: WebSocketLike | null = null;
+  // A browser WebSocket throws on `send()` until `onopen` has fired ("Still in
+  // CONNECTING state") — and `socket` is assigned the moment it is created, so
+  // "a socket exists" is not "a socket can be written to". Typing (T6) sends on
+  // the first keystroke after load, which is exactly that window.
+  let isOpen = false;
   let attempt = 0;
   let hasConnectedBefore = false;
   let stopped = true;
@@ -112,8 +117,11 @@ export function createChatSocket(deps: ChatSocketDeps): ChatSocket {
       const url = `${deps.wsUrl}?token=${encodeURIComponent(token ?? '')}`;
       const ws = createSocket(url);
       socket = ws;
+      isOpen = false;
 
       ws.onopen = () => {
+        if (socket !== ws) return;
+        isOpen = true;
         attempt = 0;
         if (hasConnectedBefore) deps.onReconnect();
         hasConnectedBefore = true;
@@ -124,7 +132,9 @@ export function createChatSocket(deps: ChatSocketDeps): ChatSocket {
       };
 
       ws.onclose = () => {
+        if (socket !== ws) return;
         socket = null;
+        isOpen = false;
         if (stopped) return;
         const delay = backoff(attempt);
         attempt += 1;
@@ -154,9 +164,11 @@ export function createChatSocket(deps: ChatSocketDeps): ChatSocket {
       attempt = 0;
       socket?.close();
       socket = null;
+      isOpen = false;
     },
 
     send(frame) {
+      if (!isOpen) return;
       socket?.send(JSON.stringify(frame));
     },
   };

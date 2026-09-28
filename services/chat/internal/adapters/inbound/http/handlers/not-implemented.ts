@@ -1,5 +1,5 @@
-import { appError, ErrorCode } from '@ott/kernel';
-import { errorResponse, type HttpResponse } from '@ott/platform/http';
+import { ErrorCode } from '@ott/kernel';
+import { statusForError, type HttpResponse } from '@ott/platform/http';
 
 /**
  * A route that is declared but not yet built.
@@ -10,4 +10,10 @@ import { errorResponse, type HttpResponse } from '@ott/platform/http';
  * the ticket that will change it.
  */
 export const notImplemented = (release: string, ticket: string): HttpResponse =>
-  errorResponse(appError(ErrorCode.Internal, `not implemented yet — ${release}, ${ticket}`));
+  // Built by hand, not through `errorResponse`: that one replaces every
+  // INTERNAL message with a generic one (W-14), and this message is meant to
+  // be read — it names the ticket, and contains nothing internal.
+  ({
+    status: statusForError(ErrorCode.Internal),
+    body: { error: { code: ErrorCode.Internal, message: `not implemented yet — ${release}, ${ticket}` } },
+  });

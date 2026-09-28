@@ -25,7 +25,12 @@ describe('createMockContactsService', () => {
 
     expect(result.ok).toBe(true);
     expect(result.ok && result.value).toEqual([
-      { contactId: 'mock-user-2', createdAt: '2026-01-01T00:00:00.000Z', displayName: 'Nguyễn Hoàng An' },
+      {
+        contactId: 'mock-user-2',
+        displayName: 'Mock User 2',
+        avatarUrl: null,
+        createdAt: '2026-01-01T00:00:00.000Z',
+      },
     ]);
   });
 
@@ -42,8 +47,8 @@ describe('createMockContactsService', () => {
 
   it('removeContact drops exactly that contact', async () => {
     const service = createMockContactsService([
-      { contactId: 'keep', createdAt: '2026-01-01T00:00:00.000Z', displayName: 'An' },
-      { contactId: 'drop', createdAt: '2026-01-01T00:00:00.000Z', displayName: 'Bình' },
+      { contactId: 'keep', displayName: 'keep', avatarUrl: null, createdAt: '2026-01-01T00:00:00.000Z' },
+      { contactId: 'drop', displayName: 'drop', avatarUrl: null, createdAt: '2026-01-01T00:00:00.000Z' },
     ]);
 
     const removed = await service.removeContact('drop');
@@ -55,7 +60,7 @@ describe('createMockContactsService', () => {
 
   it('removing a contact that is not there is a no-op, not an error', async () => {
     const service = createMockContactsService([
-      { contactId: 'keep', createdAt: '2026-01-01T00:00:00.000Z', displayName: 'An' },
+      { contactId: 'keep', displayName: 'keep', avatarUrl: null, createdAt: '2026-01-01T00:00:00.000Z' },
     ]);
 
     const removed = await service.removeContact('missing');
@@ -83,13 +88,20 @@ describe('createRealContactsService', () => {
     const client = fakeClient({
       get: (url) => {
         expect(url).toBe('/contacts');
-        return Promise.resolve({ data: [{ contactId: 'u1', createdAt: '2026-01-01T00:00:00.000Z' }] });
+        return Promise.resolve({
+          data: [
+            { contactId: 'u1', displayName: 'u1', avatarUrl: null, createdAt: '2026-01-01T00:00:00.000Z' },
+          ],
+        });
       },
     });
 
     const result = await createRealContactsService(client).getContacts();
 
-    expect(result).toEqual({ ok: true, value: [{ contactId: 'u1', createdAt: '2026-01-01T00:00:00.000Z' }] });
+    expect(result).toEqual({
+      ok: true,
+      value: [{ contactId: 'u1', displayName: 'u1', avatarUrl: null, createdAt: '2026-01-01T00:00:00.000Z' }],
+    });
   });
 
   it('addContact sends POST /contacts with the request body', async () => {

@@ -39,6 +39,9 @@ locals {
         # is why the first attempt at this route answered 404 — the route table
         # said one thing and the boundary said another.
         "ANY /api/v1/presence/{proxy+}",
+        # FR-9.3, D-19 — delta sync spans every conversation the caller is in,
+        # so it is a noun of its own rather than a path under /conversations.
+        "ANY /api/v1/sync",
       ]
       needs_supabase = true
       # chat announces a new message to whoever is connected (T3's fan-out), so

@@ -1,7 +1,7 @@
 import { apiCall, httpClient } from '@web/api';
 import type { MemberPageDto } from '@chat/contract/api/member';
 import type { PresenceDto } from '@chat/contract/api/presence';
-import type { ConversationDto } from '@chat/contract/api/conversation';
+import type { ConversationDto, CreateConversationRequest } from '@chat/contract/api/conversation';
 import type { MessageDto, MessagePageDto, SetReactionRequest } from '@chat/contract/api/message';
 import type {
   MediaUploadUrlRequest,
@@ -52,6 +52,14 @@ export function createRealChatService(): ChatService {
         }),
       ),
 
+    openDirectConversation: (userId) =>
+      apiCall(() =>
+        httpClient.post<ConversationDto>('/conversations', {
+          kind: 'direct',
+          userId,
+        } satisfies CreateConversationRequest),
+      ),
+
     sendMessage: (conversationId, request) =>
       apiCall(() => httpClient.post<MessageDto>(`/conversations/${conversationId}/messages`, request)),
 
@@ -75,6 +83,12 @@ export function createRealChatService(): ChatService {
     removeReaction: (conversationId, messageId) =>
       apiCall(() =>
         httpClient.delete<void>(`/conversations/${conversationId}/messages/${messageId}/reactions`),
+      ),
+
+    // A user retraction carries no body: only moderation gives a reason (FR-7.2).
+    retractMessage: (conversationId, messageId) =>
+      apiCall(() =>
+        httpClient.patch<MessageDto>(`/conversations/${conversationId}/messages/${messageId}`, {}),
       ),
 
     // --- release #6: media (ticket #45) ---

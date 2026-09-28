@@ -130,6 +130,24 @@ describe('the conversation repository: transferOwnership', () => {
     expect(found.value.ownerId).toBe(newOwnerId);
   });
 
+  it('moves the owner role on the membership rows with it (FR-2.7)', async () => {
+    const { id, ownerId } = await createTestGroupConversation();
+    const newOwnerId = testUserId();
+    const bystanderId = testUserId();
+    await addTestMember(id, ownerId, { role: 'owner' });
+    await addTestMember(id, newOwnerId);
+    await addTestMember(id, bystanderId);
+
+    await repository.transferOwnership(id, newOwnerId);
+    const rows = await sql<{ user_id: string; role: string }[]>`
+      select user_id, role from chat.conversation_members where conversation_id = ${id}`;
+
+    const roleOf = (userId: string) => rows.find((r) => r.user_id === userId)?.role;
+    expect(roleOf(newOwnerId)).toBe('owner');
+    expect(roleOf(ownerId)).toBe('member');
+    expect(roleOf(bystanderId)).toBe('member');
+  });
+
   it('reports not found when the conversation does not exist', async () => {
     const result = await repository.transferOwnership(uuidv7(), testUserId());
 
@@ -323,6 +341,44 @@ describe('the conversation repository: listForUser', () => {
 
     expect(entry?.lastMessage?.body).toBe('still here');
     expect(entry?.unreadCount).toBe(1);
+  });
+
+  it('does not count a retracted message, but still previews it', async () => {
+    // Carried over from main's `unread-counter.test.ts` when the two unread
+    // implementations were reconciled into this one statement. A retraction
+    // keeps its `seq` and its place in history (FR-5.6), so the row still says
+    // `Message retracted` — but a badge that sends the reader to look at a
+    // marker its sender withdrew is noise, so FR-8.1 does not count it.
+    const userId = testUserId();
+    const { id } = await createTestGroupConversation();
+    await addTestMember(id, userId);
+    await insertMessage(id, { body: 'read me' });
+    await insertMessage(id, { body: 'withdrawn', retracted: true });
+
+    const entry = entryFor(await repository.listForUser(userId), id);
+
+    expect(entry?.unreadCount).toBe(1);
+    expect(entry?.lastMessage?.retracted).toBe(true);
+  });
+
+  it('names the sender by their current name — a rename shows at once (FR-1.3, D-102)', async () => {
+    // Also carried over from main's deleted `user-directory.test.ts`. The name
+    // is joined at read time and never snapshotted into `chat`, which is the
+    // whole reason D-102 refused to denormalise it: a rename has to appear in
+    // every conversation without anything being rewritten.
+    const userId = testUserId();
+    const sender = await createTestProfile({ displayName: 'Bình' });
+    const { id } = await createTestGroupConversation();
+    await addTestMember(id, userId);
+    await insertMessage(id, { senderId: sender.id, body: 'chào' });
+
+    expect(entryFor(await repository.listForUser(userId), id)?.lastMessage?.senderDisplayName).toBe('Bình');
+
+    await sql`update identity.profiles set display_name = 'Bình Trần' where id = ${sender.id}`;
+
+    expect(entryFor(await repository.listForUser(userId), id)?.lastMessage?.senderDisplayName).toBe(
+      'Bình Trần',
+    );
   });
 
   it('does not let a retracted message leak its body', async () => {

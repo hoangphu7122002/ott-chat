@@ -37,6 +37,19 @@
  * Recorded as D-118 (`docs/decisions.md`).
  */
 
+/**
+ * The query every day-series and totals route takes: `messages-per-day`,
+ * `dau`, `by-kind`, `reactions`, `registrations-per-day`. Both ends are UTC
+ * `YYYY-MM-DD`, inclusive; each missing end falls back to the matching end of
+ * the last 30 days. Declared once so the client cannot send a parameter the
+ * server does not read (it once sent `?days=`, which four routes ignored and
+ * one refused).
+ */
+export interface StatisticsRangeQuery {
+  readonly from?: string | undefined;
+  readonly to?: string | undefined;
+}
+
 /** One UTC calendar day and the count that day rolled up to (decisions 1 and 2 above). */
 export interface DailyCountDto {
   readonly day: string;

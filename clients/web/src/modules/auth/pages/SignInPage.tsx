@@ -56,18 +56,36 @@ function AppMark() {
 export interface SignInPageProps {
   error: string | null;
   onSignIn(email: string, password: string): Promise<void>;
+  /** FR-1.1 / UC-02 — a guest can register as well as sign in (actor A1). Resolves to a notice to show, if any. */
+  onSignUp(email: string, password: string): Promise<string | null>;
 }
 
-export function SignInPage({ error, onSignIn }: SignInPageProps) {
+type Mode = 'signIn' | 'signUp';
+
+export function SignInPage({ error, onSignIn, onSignUp }: SignInPageProps) {
+  const [mode, setMode] = useState<Mode>('signIn');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const isSignUp = mode === 'signUp';
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setSubmitting(true);
-    void onSignIn(email, password).finally(() => setSubmitting(false));
+    setNotice(null);
+    const run = isSignUp ? onSignUp(email, password).then(setNotice) : onSignIn(email, password);
+    void run.finally(() => setSubmitting(false));
   };
+
+  const switchMode = () => {
+    setMode(isSignUp ? 'signIn' : 'signUp');
+    setNotice(null);
+  };
+
+  const idleLabel = isSignUp ? 'Create account' : 'Sign in';
+  const busyLabel = isSignUp ? 'Creating account…' : 'Signing in…';
 
   return (
     <main className="flex min-h-full w-full flex-col items-center justify-center bg-app-bg px-5 py-10">
@@ -76,7 +94,9 @@ export function SignInPage({ error, onSignIn }: SignInPageProps) {
           <AppMark />
           <div>
             <h1 className="text-2xl font-semibold text-text-primary">ott chat</h1>
-            <p className="mt-1 text-sm text-text-secondary">Sign in to pick up your conversations.</p>
+            <p className="mt-1 text-sm text-text-secondary">
+              {isSignUp ? 'Create an account to start talking.' : 'Sign in to pick up your conversations.'}
+            </p>
           </div>
         </div>
 
@@ -102,7 +122,8 @@ export function SignInPage({ error, onSignIn }: SignInPageProps) {
             <input
               type="password"
               required
-              autoComplete="current-password"
+              minLength={isSignUp ? 6 : undefined}
+              autoComplete={isSignUp ? 'new-password' : 'current-password'}
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               className={fieldClass}
@@ -116,14 +137,35 @@ export function SignInPage({ error, onSignIn }: SignInPageProps) {
             {error !== null && error !== '' && <p className="text-sm font-medium text-danger">{error}</p>}
           </div>
 
+          {notice !== null && notice !== '' && (
+            <p role="status" className="text-sm text-text-secondary">
+              {notice}
+            </p>
+          )}
+
           <button
             type="submit"
             disabled={submitting}
             aria-busy={submitting}
             className="h-tap w-full rounded-field bg-accent px-4 text-base font-semibold text-accent-contrast transition-colors hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-accent"
           >
-            {submitting ? 'Signing in…' : 'Sign in'}
+            {submitting ? busyLabel : idleLabel}
           </button>
+
+          {/* FR-1.1 / UC-02. The toggle is a link-weight control, never a second
+              primary button — and in the default (sign-in) mode its label is
+              "Create an account", which does not match `/sign in/i`, so the
+              gate's submit-button selector stays unambiguous. */}
+          <p className="text-center text-sm text-text-secondary">
+            {isSignUp ? 'Already have an account?' : 'New here?'}{' '}
+            <button
+              type="button"
+              onClick={switchMode}
+              className="font-semibold text-accent underline underline-offset-2"
+            >
+              {isSignUp ? 'Sign in' : 'Create an account'}
+            </button>
+          </p>
         </form>
       </div>
     </main>

@@ -35,6 +35,7 @@ function seedConversations(): ConversationDto[] {
       id: 'seed-direct-1',
       kind: 'direct',
       name: null,
+      avatarUrl: null,
       ownerId: null,
       createdAt,
       lastMessageAt: lastTurnAt,
@@ -43,13 +44,14 @@ function seedConversations(): ConversationDto[] {
       lastMessageSenderDisplayName: SEED_OTHER_USER_NAME,
       unreadCount: 2,
       // A direct conversation has no name; its title is the other member (T10).
-      directPeerUserId: SEED_OTHER_USER_ID,
-      directPeerDisplayName: SEED_OTHER_USER_NAME,
+      peerUserId: SEED_OTHER_USER_ID,
+      peerDisplayName: SEED_OTHER_USER_NAME,
     },
     {
       id: 'seed-group-1',
       kind: 'group',
       name: 'Study group',
+      avatarUrl: null,
       ownerId: SEED_OTHER_USER_ID,
       createdAt,
       lastMessageAt: lastTurnAt,
@@ -58,8 +60,8 @@ function seedConversations(): ConversationDto[] {
       lastMessageSenderDisplayName: SEED_OTHER_USER_NAME,
       unreadCount: 0,
       // A group is named by `name`, so it has no peer — both `null`, always.
-      directPeerUserId: null,
-      directPeerDisplayName: null,
+      peerUserId: null,
+      peerDisplayName: null,
     },
   ];
 }
@@ -130,6 +132,32 @@ export function createMockChatService(currentUserId: string): ChatService {
       return { ok: true, value: { items, nextBeforeSeq } };
     },
 
+    openDirectConversation: async (userId) => {
+      const existing = conversations.find((c) => c.kind === 'direct' && c.peerUserId === userId);
+      if (existing) return { ok: true, value: existing };
+      const opened: ConversationDto = {
+        id: `mock-direct-${userId}`,
+        kind: 'direct',
+        name: null,
+        avatarUrl: null,
+        ownerId: null,
+        createdAt: new Date().toISOString(),
+        // Nothing has been said in a conversation that has only just been
+        // opened, so the three `lastMessage*` fields are `null` together —
+        // exactly what the real `toConversationDto` answers for one (T6).
+        lastMessageAt: null,
+        lastMessagePreview: null,
+        lastMessageSenderId: null,
+        lastMessageSenderDisplayName: null,
+        unreadCount: 0,
+        peerUserId: userId,
+        peerDisplayName: null,
+      };
+      conversations.push(opened);
+      messagesByConversation.set(opened.id, []);
+      return { ok: true, value: opened };
+    },
+
     sendMessage: async (conversationId, request) => {
       const list = messagesByConversation.get(conversationId) ?? [];
 
@@ -167,6 +195,22 @@ export function createMockChatService(currentUserId: string): ChatService {
         reactions: clearMine(message.reactions ?? []),
       }));
       return { ok: true, value: undefined };
+    },
+
+    // Same rules as the server: sender only, idempotent, the row and its `seq` stay.
+    retractMessage: async (conversationId, messageId): Promise<ApiResult<MessageDto>> => {
+      const message = messagesByConversation.get(conversationId)?.find((m) => m.id === messageId);
+      if (!message) return { ok: false, error: { code: 'NOT_FOUND', message: 'message not found' } };
+      if (message.senderId !== currentUserId) {
+        return { ok: false, error: { code: 'FORBIDDEN', message: 'only the sender may retract' } };
+      }
+      const retractedAt = message.retractedAt ?? new Date().toISOString();
+      applyToMessage(messagesByConversation, conversationId, messageId, (m) => ({
+        ...m,
+        body: '',
+        retractedAt,
+      }));
+      return { ok: true, value: { ...message, body: '', retractedAt } };
     },
 
     // --- release #6: media (ticket #45) ---

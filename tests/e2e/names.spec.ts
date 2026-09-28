@@ -15,7 +15,7 @@ import {
 /**
  * T14 — the names have arrived, and something draws them.
  *
- * T10 put `directPeerDisplayName` on `ConversationDto`, `displayName` on
+ * T10 put `peerDisplayName` on `ConversationDto`, `displayName` on
  * `MemberDto` and a `formerMembers` list beside `items`. Before T14 nothing
  * read any of them: a direct conversation was titled with the literal string
  * "Direct message" and a group run carried no sender label at all. These four
@@ -40,8 +40,8 @@ const LONG_VIETNAMESE_NAME = 'Nguyễn Hoàng Phú Trọng Đặng Thị Bích H
 
 interface StubRow {
   readonly id: string;
-  readonly directPeerUserId: string | null;
-  readonly directPeerDisplayName: string | null;
+  readonly peerUserId: string | null;
+  readonly peerDisplayName: string | null;
 }
 
 /**
@@ -64,11 +64,11 @@ async function stubConversationList(page: Page, row: StubRow): Promise<void> {
           createdAt: new Date().toISOString(),
           lastMessageAt: new Date().toISOString(),
           lastMessagePreview: 'Chiều nay mình gặp nhau ở thư viện nhé, khoảng ba giờ.',
-          lastMessageSenderId: row.directPeerUserId,
-          lastMessageSenderDisplayName: row.directPeerDisplayName,
+          lastMessageSenderId: row.peerUserId,
+          lastMessageSenderDisplayName: row.peerDisplayName,
           unreadCount: 4,
-          directPeerUserId: row.directPeerUserId,
-          directPeerDisplayName: row.directPeerDisplayName,
+          peerUserId: row.peerUserId,
+          peerDisplayName: row.peerDisplayName,
         },
       ]),
     });
@@ -177,8 +177,8 @@ test('a 40-character Vietnamese name ellipses instead of pushing the time off th
   const page = await (await browser.newContext({ viewport: MOBILE })).newPage();
   await stubConversationList(page, {
     id: '11111111-1111-4111-8111-111111111111',
-    directPeerUserId: '22222222-2222-4222-8222-222222222222',
-    directPeerDisplayName: LONG_VIETNAMESE_NAME,
+    peerUserId: '22222222-2222-4222-8222-222222222222',
+    peerDisplayName: LONG_VIETNAMESE_NAME,
   });
   await signIn(page, AN);
 
@@ -221,8 +221,8 @@ test('a peer identity has no name for falls back to one wording, never to an id'
   const page = await (await browser.newContext({ viewport: MOBILE })).newPage();
   await stubConversationList(page, {
     id: '44444444-4444-4444-8444-444444444444',
-    directPeerUserId: peerId,
-    directPeerDisplayName: null,
+    peerUserId: peerId,
+    peerDisplayName: null,
   });
   await signIn(page, AN);
 
@@ -289,8 +289,8 @@ async function stubThreadWorld(page: Page, callerId: string): Promise<void> {
     lastMessageSenderId: PEER_ID,
     lastMessageSenderDisplayName: kind === 'group' ? PEER_NAME : null,
     unreadCount: 0,
-    directPeerUserId: kind === 'direct' ? PEER_ID : null,
-    directPeerDisplayName: kind === 'direct' ? PEER_NAME : null,
+    peerUserId: kind === 'direct' ? PEER_ID : null,
+    peerDisplayName: kind === 'direct' ? PEER_NAME : null,
   });
 
   const json = (body: unknown) => ({

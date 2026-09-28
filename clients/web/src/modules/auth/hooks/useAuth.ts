@@ -17,6 +17,13 @@ export type AuthState =
 
 export type UseAuthResult = AuthState & {
   signIn(email: string, password: string): Promise<void>;
+  /**
+   * FR-1.1 / UC-02. Resolves to a notice when the account was created but
+   * needs confirming before it can sign in (prod has email confirmation on);
+   * `null` when sign-up signed the user straight in, or failed — a failure is
+   * `error` on the signed-out state, the same as for sign-in.
+   */
+  signUp(email: string, password: string): Promise<string | null>;
   signOut(): Promise<void>;
 };
 
@@ -81,10 +88,21 @@ export function useAuth(tokenStorage: TokenStorage = defaultTokenStorage): UseAu
     // On success, onAuthStateChange above drives the transition to signedIn.
   }, []);
 
+  const signUp = useCallback(async (email: string, password: string) => {
+    const { data, error } = await supabase.auth.signUp({ email, password });
+    if (error) {
+      setState({ status: 'signedOut', error: error.message });
+      return null;
+    }
+    // With confirmations off (local), a session comes back and
+    // onAuthStateChange signs the user in. With them on, it does not.
+    return data.session === null ? 'Account created. Check your email to confirm it, then sign in.' : null;
+  }, []);
+
   const signOut = useCallback(async () => {
     await supabase.auth.signOut();
     // onAuthStateChange drives the transition to signedOut.
   }, []);
 
-  return { ...state, signIn, signOut };
+  return { ...state, signIn, signUp, signOut };
 }

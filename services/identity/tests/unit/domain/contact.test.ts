@@ -6,7 +6,6 @@ const makeContact = (deletedAt: Date | null): Contact => ({
   contactId: 'user-2',
   createdAt: new Date('2026-01-01T00:00:00.000Z'),
   deletedAt,
-  displayName: 'Bình',
 });
 
 describe('Contact', () => {

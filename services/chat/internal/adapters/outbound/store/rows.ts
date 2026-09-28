@@ -31,6 +31,7 @@ export const toConversation = (row: ConversationRow): Conversation => ({
   kind: { value: row.kind as ConversationKind['value'] },
   directKey: row.directKey,
   groupName: row.name === null ? null : ({ value: row.name } satisfies GroupName),
+  avatarUrl: row.avatarUrl,
   ownerId: row.ownerId,
   createdAt: new Date(row.createdAt),
   deletedAt: toDate(row.deletedAt),

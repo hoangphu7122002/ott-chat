@@ -20,10 +20,44 @@ const STATUS_BY_CODE: Record<ErrorCode, number> = {
 
 export const statusForError = (code: ErrorCode): number => STATUS_BY_CODE[code];
 
-export const errorResponse = (error: AppError): HttpResponse => ({
-  status: statusForError(error.code),
-  body: { error: { code: error.code, message: error.message, detail: error.detail } },
-});
+/** What a caller is told about any INTERNAL error — never more (W-14). */
+export const INTERNAL_ERROR_MESSAGE = 'internal error';
+
+/**
+ * Where an INTERNAL error's real message goes instead of the response. One
+ * JSON line on stderr, which is what a Lambda ships to CloudWatch. Not the
+ * pino `Logger`: that module validates the environment at load, and this kit
+ * must import without it (see `index.ts`). Replaceable so a test can capture it.
+ */
+let reportInternal = (error: AppError): void => {
+  process.stderr.write(
+    `${JSON.stringify({ level: 'error', msg: 'internal error', code: error.code, message: error.message, detail: error.detail })}\n`,
+  );
+};
+
+export const setInternalErrorReporter = (reporter: (error: AppError) => void): void => {
+  reportInternal = reporter;
+};
+
+/**
+ * An INTERNAL error's message is for an operator, not a caller: it is where
+ * `toAppError` puts the driver's text, which is the failed SQL and its
+ * parameters. So it is logged and replaced, here, once, for every service —
+ * a leak fixed in one handler would stay open in the next one written.
+ */
+export const errorResponse = (error: AppError): HttpResponse => {
+  if (error.code === 'INTERNAL') {
+    reportInternal(error);
+    return {
+      status: statusForError(error.code),
+      body: { error: { code: error.code, message: INTERNAL_ERROR_MESSAGE } },
+    };
+  }
+  return {
+    status: statusForError(error.code),
+    body: { error: { code: error.code, message: error.message, detail: error.detail } },
+  };
+};
 
 export const okResponse = (body: unknown, status = 200): HttpResponse => ({ status, body });
 

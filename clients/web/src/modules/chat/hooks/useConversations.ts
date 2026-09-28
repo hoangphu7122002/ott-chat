@@ -6,6 +6,7 @@ import { useChatService } from './useChatService';
 export function useConversations() {
   const chatService = useChatService();
   const conversations = useConversationsStore((state) => state.conversations);
+  const loaded = useConversationsStore((state) => state.loaded);
   const setConversations = useConversationsStore((state) => state.setConversations);
   const [error, setError] = useState<string | null>(null);
 
@@ -26,5 +27,5 @@ export function useConversations() {
     };
   }, [chatService, setConversations]);
 
-  return { conversations, error };
+  return { conversations, loading: !loaded && error === null, error };
 }

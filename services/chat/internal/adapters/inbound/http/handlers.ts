@@ -8,6 +8,7 @@ import { openDirectConversation } from '@chat/application/open-direct-conversati
 import { readHistory } from '@chat/application/read-history.js';
 import { removeMember } from '@chat/application/remove-member.js';
 import { renameGroup } from '@chat/application/rename-group.js';
+import { changeGroupAvatar } from '@chat/application/change-group-avatar.js';
 import { sendMessage } from '@chat/application/send-message.js';
 import { transferOwnership } from '@chat/application/transfer-ownership.js';
 import {
@@ -25,7 +26,7 @@ import {
   parseAddMemberBody,
   parseCreateConversationBody,
   parseHistoryQuery,
-  parseRenameGroupBody,
+  parseUpdateGroupBody,
   parseSendMessageBody,
   parseTransferOwnershipBody,
 } from './translate/request.js';
@@ -70,15 +71,28 @@ export async function postConversations(deps: ChatDeps, request: HttpRequest): P
         { conversations: deps.conversations, memberships: deps.memberships, clock: deps.clock },
         { callerId: caller.userId, otherUserId: parsed.value.userId },
       );
-      return respondFrom(result, (conversation) => okResponse(toConversationDto(conversation), 201));
+      // A conversation that has just been opened has no messages and nothing
+      // unread, but it *does* have a peer — and the client that opened it is
+      // about to title a thread with them. The name is not read here: the
+      // caller already knows who they asked for, and the list read that
+      // follows resolves it (main, `733d752`).
+      const peerUserId = parsed.value.userId;
+      return respondFrom(result, (conversation) =>
+        okResponse(
+          toConversationDto({
+            conversation,
+            lastMessage: null,
+            unreadCount: 0,
+            directPeer: { userId: peerUserId, displayName: null },
+          }),
+          201,
+        ),
+      );
     }
 
-    // `createGroup` (T1) seeds only the owner's membership — inviting the rest
-    // of `memberIds` at creation time isn't a use case it exposes yet, so a
-    // request naming other members creates the group and adds nobody else.
     const result = await createGroup(
       { conversations: deps.conversations, memberships: deps.memberships, clock: deps.clock },
-      { ownerId: caller.userId, name: parsed.value.name },
+      { ownerId: caller.userId, name: parsed.value.name, memberIds: parsed.value.memberIds },
     );
     return respondFrom(result, (conversation) => okResponse(toConversationDto(conversation), 201));
   });
@@ -88,7 +102,7 @@ export async function postConversations(deps: ChatDeps, request: HttpRequest): P
 export async function getConversations(deps: ChatDeps, request: HttpRequest): Promise<HttpResponse> {
   return withCaller(deps, request, async (caller) => {
     const result = await listConversations({ conversations: deps.conversations }, { userId: caller.userId });
-    return respondFrom(result, (conversations) => okResponse(conversations.map(toConversationDto)));
+    return respondFrom(result, (entries) => okResponse(entries.map(toConversationDto)));
   });
 }
 
@@ -157,20 +171,29 @@ export async function postMessages(deps: ChatDeps, request: HttpRequest): Promis
   });
 }
 
-/** `PATCH /conversations/:id` — rename a group, owner only (FR-2.6). */
+/** `PATCH /conversations/:id` — rename a group and/or change its avatar, owner only (FR-2.6). */
 export async function patchConversation(deps: ChatDeps, request: HttpRequest): Promise<HttpResponse> {
   return withCaller(deps, request, async (caller) => {
     const conversationId = requireParam(request, 'id');
     if (!conversationId.ok) return errorResponse(conversationId.error);
 
-    const parsed = parseRenameGroupBody(request.body);
+    const parsed = parseUpdateGroupBody(request.body);
     if (!parsed.ok) return errorResponse(parsed.error);
+    const { name, avatarUrl } = parsed.value;
+    const target = { conversationId: conversationId.value, callerId: caller.userId };
 
-    const result = await renameGroup(
-      { conversations: deps.conversations },
-      { conversationId: conversationId.value, callerId: caller.userId, name: parsed.value.name },
-    );
-    return respondFrom(result, noContentResponse);
+    if (name !== undefined) {
+      const renamed = await renameGroup({ conversations: deps.conversations }, { ...target, name });
+      if (!renamed.ok) return errorResponse(renamed.error);
+    }
+    if (avatarUrl !== undefined) {
+      const changed = await changeGroupAvatar(
+        { conversations: deps.conversations },
+        { ...target, avatarUrl },
+      );
+      if (!changed.ok) return errorResponse(changed.error);
+    }
+    return noContentResponse();
   });
 }
 

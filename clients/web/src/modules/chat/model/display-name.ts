@@ -3,7 +3,7 @@ import type { MemberDto } from '@chat/contract/api/member';
 /**
  * What a person is called on screen, in one place (UI redesign T14).
  *
- * T10 put `displayName` on `MemberDto`, `directPeerDisplayName` on
+ * T10 put `displayName` on `MemberDto`, `peerDisplayName` on
  * `ConversationDto` and `lastMessageSenderDisplayName` beside it, and every one
  * of them is `string | null`. `null` means exactly one thing — **identity has
  * no profile row for that id** (D-104: there are no foreign keys, so a

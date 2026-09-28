@@ -1,10 +1,9 @@
-import { err, invalid, ok, type AppError, type Result } from '@ott/kernel';
-import { z } from 'zod';
+import type { AppError, Result } from '@ott/kernel';
 import { byKind } from '@analytics/application/by-kind.js';
 import { dailyActiveUsers } from '@analytics/application/daily-active-users.js';
 import { messagesPerDay } from '@analytics/application/messages-per-day.js';
 import { reactionCounts } from '@analytics/application/reaction-counts.js';
-import { defaultRange, type StatisticsRange } from '@analytics/domain/daily-series.js';
+import { parseRangeQuery } from '@analytics/adapters/inbound/http/translate/range-query.js';
 import type {
   ByKindDto,
   DauDto,
@@ -15,7 +14,6 @@ import {
   authenticate,
   errorResponse,
   okResponse,
-  parseWith,
   type HttpRequest,
   type HttpResponse,
   type VerifiedCaller,
@@ -53,32 +51,6 @@ async function withCaller(
 
 function respondFrom<T>(result: Result<T, AppError>, onOk: (value: T) => HttpResponse): HttpResponse {
   return result.ok ? onOk(result.value) : errorResponse(result.error);
-}
-
-/** Shape only: `YYYY-MM-DD` if present at all — the boundary rule every route here follows. */
-const dateString = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, 'expected YYYY-MM-DD')
-  .optional();
-const rangeQuerySchema = z.object({ from: dateString, to: dateString });
-
-/**
- * `from`/`to` are independently optional; each missing end falls back to the
- * matching end of `defaultRange` — FR-6.1's acceptance criterion, "a chart
- * over the last 30 days" (`daily-series.ts`). `from > to` is rejected here
- * rather than left to produce a query that mechanically returns nothing: it
- * is a caller mistake worth a 400, not a silently empty chart.
- */
-function parseRangeQuery(query: HttpRequest['query'], now: Date): Result<StatisticsRange, AppError> {
-  const parsed = parseWith(rangeQuerySchema, query);
-  if (!parsed.ok) return parsed;
-
-  const fallback = defaultRange(now);
-  const range: StatisticsRange = {
-    from: parsed.value.from ?? fallback.from,
-    to: parsed.value.to ?? fallback.to,
-  };
-  return range.from > range.to ? err(invalid('`from` must not be after `to`')) : ok(range);
 }
 
 export async function getMessagesPerDay(deps: AnalyticsDeps, request: HttpRequest): Promise<HttpResponse> {

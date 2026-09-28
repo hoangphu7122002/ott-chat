@@ -21,7 +21,7 @@ describe('announceReaction', () => {
       'msg-1': [
         { userId: 'user-1', code: 'heart' },
         { userId: 'user-2', code: 'heart' },
-        { userId: 'user-3', code: 'laugh' },
+        { userId: 'user-3', code: 'haha' },
       ],
     });
     const poster = new FakeConnectionPoster();
@@ -41,7 +41,7 @@ describe('announceReaction', () => {
     expect(frame.reactions).toEqual(
       expect.arrayContaining([
         { code: 'heart', count: 2, mine: true },
-        { code: 'laugh', count: 1, mine: false },
+        { code: 'haha', count: 1, mine: false },
       ]),
     );
   });

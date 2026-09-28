@@ -31,6 +31,7 @@ export function ProfilePage() {
   const profile = useProfileQuery();
   const updateProfile = useUpdateProfileMutation();
   const [displayName, setDisplayName] = useState<string | null>(null);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
 
   if (profile.isPending) return <p className="text-sm text-text-secondary">Loading profile…</p>;
 
@@ -43,10 +44,13 @@ export function ProfilePage() {
   }
 
   const value = displayName ?? profile.data.displayName;
+  const avatarValue = avatarUrl ?? profile.data.avatarUrl ?? '';
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    updateProfile.mutate({ displayName: value });
+    // FR-1.3: the avatar is saved with the name. An empty field clears it.
+    const trimmedAvatar = avatarValue.trim();
+    updateProfile.mutate({ displayName: value, avatarUrl: trimmedAvatar.length > 0 ? trimmedAvatar : null });
   };
 
   return (
@@ -100,9 +104,36 @@ export function ProfilePage() {
           />
         </label>
 
+        <div className="flex items-end gap-3">
+          {profile.data.avatarUrl ? (
+            <img
+              src={profile.data.avatarUrl}
+              alt="Your avatar"
+              className="h-12 w-12 flex-none rounded-full border border-slate-200 object-cover"
+            />
+          ) : (
+            <div
+              aria-label="No avatar"
+              className="flex h-12 w-12 flex-none items-center justify-center rounded-full bg-slate-200 text-sm font-medium text-slate-600"
+            >
+              {profile.data.displayName.slice(0, 1).toUpperCase()}
+            </div>
+          )}
+          <label className="block flex-1 text-sm font-medium text-slate-700">
+            Avatar URL
+            <input
+              type="url"
+              placeholder="https://…"
+              value={avatarValue}
+              onChange={(event) => setAvatarUrl(event.target.value)}
+              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+            />
+          </label>
+        </div>
+
         {updateProfile.isError && (
           <p role="alert" className="text-sm text-danger">
-            Could not save your profile.
+            Could not save your profile: {updateProfile.error.message}
           </p>
         )}
 

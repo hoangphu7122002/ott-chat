@@ -1,0 +1,33 @@
+import { test, expect } from '@playwright/test';
+import { register, signInAs, apiFor } from './sweep-support';
+
+test('FR-1.5 search hides full email; FR-1.6 add/remove contact via UI', async ({ browser, request }) => {
+  const errors: string[] = [];
+  const a = await register(request, 'ctA');
+  const b = await register(request, 'ctB');
+  const results = (await apiFor(request, a.token).get(
+    `/users?q=${encodeURIComponent(b.email.split('@')[0]!)}`,
+  )) as unknown[];
+  console.log('search API ->', JSON.stringify(results));
+  expect(JSON.stringify(results)).not.toContain(b.email);
+  const page = await signInAs(browser, a.email, errors);
+  await page.goto('/contacts');
+  await page.getByPlaceholder('Search by name or email').fill(b.email.split('@')[0]!);
+  const row = page.locator('li', { hasText: b.email.split('@')[0]! });
+  await expect(row).toBeVisible();
+  console.log('search row UI:', await row.innerText());
+  expect(await page.locator('main').innerText()).not.toContain(b.email);
+  await row.getByRole('button', { name: 'Add' }).click();
+  await page.reload();
+  await expect(page.getByText('Loading contacts…')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Remove' })).toBeVisible();
+  const list = await page.locator('main').innerText();
+  console.log('contacts after add:', JSON.stringify(list));
+  const contacts = JSON.stringify(await apiFor(request, a.token).get('/contacts'));
+  console.log('/contacts ->', contacts);
+  expect(contacts).toContain(b.id);
+  console.log('console errors:', [...new Set(errors)]);
+  expect(list, 'the person (name) appears in the contact list, not a raw uuid').toContain(
+    b.email.split('@')[0]!.toLowerCase(),
+  );
+});

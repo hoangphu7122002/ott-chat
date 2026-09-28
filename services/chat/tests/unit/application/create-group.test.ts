@@ -37,4 +37,19 @@ describe('createGroup', () => {
     const result = await createGroup(ports, { ownerId: 'owner-1', name: '' });
     expect(isErr(result)).toBe(true);
   });
+
+  it('adds memberIds as members, ignoring the owner and repeats (UC-05)', async () => {
+    const ports = buildPorts();
+    const result = await createGroup(ports, {
+      ownerId: 'owner-1',
+      name: 'Book club',
+      memberIds: ['member-1', 'member-1', 'owner-1', 'member-2'],
+    });
+    if (!result.ok) throw new Error('expected ok');
+
+    const listed = await ports.memberships.listMembers(result.value.id);
+    if (!listed.ok) throw new Error('expected ok');
+    const roles = Object.fromEntries(listed.value.map((m) => [m.userId, m.role.value]));
+    expect(roles).toEqual({ 'owner-1': 'owner', 'member-1': 'member', 'member-2': 'member' });
+  });
 });

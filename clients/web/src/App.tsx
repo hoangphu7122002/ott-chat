@@ -21,7 +21,7 @@ function Routes() {
     return <ChatRouterProvider />;
   }
 
-  return <SignInPage error={auth.error} onSignIn={auth.signIn} />;
+  return <SignInPage error={auth.error} onSignIn={auth.signIn} onSignUp={auth.signUp} />;
 }
 
 export function App() {

@@ -8,6 +8,9 @@ export interface MessageBubbleProps {
   readonly isMine: boolean;
   /** Set only for a `sending` message this hook already knows failed — lets the composer offer a retry with the same clientMsgId (FR-3.8). */
   readonly failed?: boolean;
+  /** Why the send failed — the server's own words when it refused the message (FR-7.2). */
+  readonly failedReason?: string;
+  /** Absent when retrying cannot help, e.g. the server refused the content. */
   readonly onRetry?: () => void;
   /**
    * Grouping (T3). A "run" is consecutive messages from one sender, close in
@@ -101,6 +104,7 @@ export function MessageBubble({
   message,
   isMine,
   failed = false,
+  failedReason,
   onRetry,
   startsRun = true,
   endsRun = true,
@@ -130,9 +134,12 @@ export function MessageBubble({
   // `#{seq}` used to live here. It was an internal ordering number printed
   // where every messenger prints a time; the seq stays in the model and never
   // reaches the DOM again. The time shows once per run, on its last message.
+  // A refused send shows the server's own words rather than a generic line the
+  // reader can do nothing with (main, `bb88071`); `failedReason` is absent for
+  // an ordinary network failure, where 'Failed to send' is all there is to say.
   const meta = sending
     ? failed
-      ? 'Failed to send'
+      ? (failedReason ?? 'Failed to send')
       : 'Sending…'
     : endsRun
       ? timeLabel(message.createdAt)

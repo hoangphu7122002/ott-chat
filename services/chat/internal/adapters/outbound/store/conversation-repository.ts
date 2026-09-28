@@ -1,12 +1,13 @@
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNull, or, sql } from 'drizzle-orm';
 import { err, notFound, ok, type AppError, type Result } from '@ott/kernel';
 import { toAppError, type Database } from '@ott/platform/postgres';
 import type { Conversation } from '@chat/domain/conversation.js';
 import type { ConversationKind } from '@chat/domain/conversation-kind.js';
+import type { GroupAvatar } from '@chat/domain/group-avatar.js';
 import type { GroupName } from '@chat/domain/group-name.js';
 import type { MessageKind } from '@chat/domain/message-kind.js';
 import type { ConversationListEntry, ConversationRepository } from '@chat/application/ports.js';
-import { conversations } from './schema.js';
+import { conversationMembers as members, conversations } from './schema.js';
 import { toConversation } from './rows.js';
 
 /**
@@ -24,6 +25,7 @@ interface ConversationListRow {
   readonly id: string;
   readonly kind: string;
   readonly name: string | null;
+  readonly avatar_url: string | null;
   readonly owner_id: string | null;
   readonly direct_key: string | null;
   readonly created_at: Date;
@@ -47,6 +49,7 @@ const toListEntry = (row: ConversationListRow): ConversationListEntry => ({
     kind: { value: row.kind as ConversationKind['value'] },
     directKey: row.direct_key,
     groupName: row.name === null ? null : ({ value: row.name } satisfies GroupName),
+    avatarUrl: row.avatar_url,
     ownerId: row.owner_id,
     createdAt: new Date(row.created_at),
     // The statement filters `c.deleted_at is null`, so every row it returns is live.
@@ -155,14 +158,45 @@ export const createConversationRepository = (db: Database): ConversationReposito
     }
   },
 
-  async transferOwnership(id: string, newOwnerId: string): Promise<Result<void, AppError>> {
+  async changeGroupAvatar(id: string, avatar: GroupAvatar): Promise<Result<void, AppError>> {
     try {
       const updated = await db
         .update(conversations)
-        .set({ ownerId: newOwnerId })
+        .set({ avatarUrl: avatar.url })
         .where(and(eq(conversations.id, id), isNull(conversations.deletedAt)))
         .returning({ id: conversations.id });
       return updated.length === 0 ? err(notFound('conversation')) : ok(undefined);
+    } catch (error) {
+      return err(toAppError('changeGroupAvatar', error));
+    }
+  },
+
+  /**
+   * FR-2.5, FR-2.7. `owner_id` is what authorises; `role` on the membership
+   * row is what `GET …/members` reports. Both move in one transaction, or the
+   * group reports one owner while obeying another.
+   */
+  async transferOwnership(id: string, newOwnerId: string): Promise<Result<void, AppError>> {
+    try {
+      return await db.transaction(async (tx) => {
+        const updated = await tx
+          .update(conversations)
+          .set({ ownerId: newOwnerId })
+          .where(and(eq(conversations.id, id), isNull(conversations.deletedAt)))
+          .returning({ id: conversations.id });
+        if (updated.length === 0) return err(notFound('conversation'));
+
+        await tx
+          .update(members)
+          .set({ role: sql`case when ${members.userId} = ${newOwnerId} then 'owner' else 'member' end` })
+          .where(
+            and(
+              eq(members.conversationId, id),
+              or(eq(members.userId, newOwnerId), eq(members.role, 'owner')),
+            ),
+          );
+        return ok(undefined);
+      });
     } catch (error) {
       return err(toAppError('transferOwnership', error));
     }
@@ -200,7 +234,13 @@ export const createConversationRepository = (db: Database): ConversationReposito
    * 3. A retracted message's `body` never leaves the database — the `case`
    *    returns `null` for one, and `last_retracted` is what the adapter renders
    *    from instead (FR-5.6, FR-7.2).
-   * 4. `m.sender_id <> $userId`, on the **count only**. Nothing moves a
+   * 4. `m.retracted_at is null`, on the **count only**. The preview still
+   *    shows a retracted last message — the row must say what the last thing
+   *    that happened was, and `Message retracted` is that. A *badge* pointing
+   *    at something its sender withdrew is not; it sends the reader to look at
+   *    a marker. (FR-5.6 keeps the message and its `seq`; FR-8.1 is about what
+   *    is worth reading.)
+   * 5. `m.sender_id <> $userId`, on the **count only**. Nothing moves a
    *    sender's own `last_read_seq` when they send — and nothing should:
    *    release #5 took work off the send path to keep FR-4.4 (sender latency
    *    independent of group size) true, so buying a read-side count with a
@@ -253,6 +293,7 @@ export const createConversationRepository = (db: Database): ConversationReposito
           c.id,
           c.kind,
           c.name,
+          c.avatar_url,
           c.owner_id,
           c.direct_key,
           c.created_at,
@@ -290,6 +331,7 @@ export const createConversationRepository = (db: Database): ConversationReposito
             from chat.messages m
            where m.conversation_id = c.id
              and m.deleted_at is null
+             and m.retracted_at is null
              and m.seq > cm.joined_at_seq
              and m.seq > cm.last_read_seq
              and m.sender_id <> ${userId}

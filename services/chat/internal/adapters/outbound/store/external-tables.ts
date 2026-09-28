@@ -29,6 +29,10 @@ import { pgSchema, text, uuid } from 'drizzle-orm/pg-core';
  * `services/identity/internal/adapters/outbound/store/schema.ts` is the source
  * of truth for the rest of this table's shape.
  *
+ * Read at **read time**, never copied into `chat`: FR-1.3 wants a renamed user
+ * renamed in every conversation at once, and D-102 rejected the snapshot for
+ * exactly that reason.
+ *
  * **`deleted_at` is deliberately not declared, and therefore never filtered
  * on.** What keeps a reference resolvable in this system is that nothing is
  * ever hard-deleted (AGENTS rule 6, NFR-10) — so the soft delete is precisely

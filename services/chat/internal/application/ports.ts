@@ -3,6 +3,7 @@ import type { SocketFrame } from '@chat/contract/api/socket.js';
 import type { ChatEvent } from '@chat/contract/events/chat-event.js';
 import type { Conversation } from '@chat/domain/conversation.js';
 import type { GroupName } from '@chat/domain/group-name.js';
+import type { GroupAvatar } from '@chat/domain/group-avatar.js';
 import type { MemberRole } from '@chat/domain/member-role.js';
 import type { Membership } from '@chat/domain/membership.js';
 import type { Message } from '@chat/domain/message.js';
@@ -96,6 +97,8 @@ export interface ConversationRepository {
   ): Promise<Result<Conversation, AppError>>;
 
   renameGroup(id: string, name: GroupName): Promise<Result<void, AppError>>;
+
+  changeGroupAvatar(id: string, avatar: GroupAvatar): Promise<Result<void, AppError>>;
 
   transferOwnership(id: string, newOwnerId: string): Promise<Result<void, AppError>>;
 
@@ -427,6 +430,27 @@ export interface ReactionRepository {
  * The state lives on the membership, not the device, which is what makes FR-9.2
  * free — reading on a phone clears the badge on a desktop with nothing extra.
  */
+/**
+ * FR-9.3, D-19 — the delta a device asks for after being offline: messages
+ * new *or changed* after `since` (`greatest(seq, changed_seq) > since`)
+ * across every conversation `userId` is currently a member of, never at or below that member's `joinedAtSeq`, oldest first, at most
+ * `limit`. Authorisation is the membership join inside the query itself, read
+ * from chat's own table (D-49, AGENTS rule 12).
+ */
+export interface SyncReader {
+  messagesSince(userId: string, since: number, limit: number): Promise<Result<SyncEntry[], AppError>>;
+}
+
+/**
+ * A message in a delta, and the cursor value that put it there: its `seq` if
+ * it is new, or the later `changed_seq` if it changed since (a retraction, a
+ * reaction). Ordered by `syncSeq`.
+ */
+export interface SyncEntry {
+  readonly message: Message;
+  readonly syncSeq: number;
+}
+
 export interface ReadStateRepository {
   markRead(conversationId: string, userId: string, seq: number): Promise<Result<void, AppError>>;
   markDelivered(conversationId: string, userId: string, seq: number): Promise<Result<void, AppError>>;

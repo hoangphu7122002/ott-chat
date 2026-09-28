@@ -22,6 +22,7 @@ const groupConversation: Conversation = {
   kind: { value: 'group' },
   directKey: null,
   groupName: { value: 'Study Group' },
+  avatarUrl: null,
   ownerId: 'user-1',
   createdAt: new Date('2026-01-01T00:00:00.000Z'),
   deletedAt: null,
@@ -32,6 +33,7 @@ const directConversation: Conversation = {
   kind: { value: 'direct' },
   directKey: 'user-1:user-2',
   groupName: null,
+  avatarUrl: null,
   ownerId: null,
   createdAt: new Date('2026-01-01T00:00:00.000Z'),
   deletedAt: null,
@@ -95,6 +97,7 @@ describe('toConversationDto', () => {
       id: 'conv-1',
       kind: 'group',
       name: 'Study Group',
+      avatarUrl: null,
       ownerId: 'user-1',
       createdAt: '2026-01-01T00:00:00.000Z',
       lastMessageAt: null,
@@ -102,8 +105,8 @@ describe('toConversationDto', () => {
       lastMessageSenderId: null,
       lastMessageSenderDisplayName: null,
       unreadCount: 0,
-      directPeerUserId: null,
-      directPeerDisplayName: null,
+      peerUserId: null,
+      peerDisplayName: null,
     });
   });
 
@@ -112,6 +115,7 @@ describe('toConversationDto', () => {
       id: 'conv-2',
       kind: 'direct',
       name: null,
+      avatarUrl: null,
       ownerId: null,
       createdAt: '2026-01-01T00:00:00.000Z',
       lastMessageAt: null,
@@ -121,8 +125,8 @@ describe('toConversationDto', () => {
       unreadCount: 0,
       // A conversation that has just been created has no members written yet,
       // so there is nobody to name it after — `null`, not a guess (T10).
-      directPeerUserId: null,
-      directPeerDisplayName: null,
+      peerUserId: null,
+      peerDisplayName: null,
     });
   });
 
@@ -142,8 +146,8 @@ describe('toConversationDto', () => {
     );
 
     expect(dto.name).toBeNull();
-    expect(dto.directPeerUserId).toBe('user-2');
-    expect(dto.directPeerDisplayName).toBe('Bình');
+    expect(dto.peerUserId).toBe('user-2');
+    expect(dto.peerDisplayName).toBe('Bình');
   });
 
   it('carries the peer id even when identity has no name for them', () => {
@@ -156,15 +160,15 @@ describe('toConversationDto', () => {
       }),
     );
 
-    expect(dto.directPeerUserId).toBe('user-2');
-    expect(dto.directPeerDisplayName).toBeNull();
+    expect(dto.peerUserId).toBe('user-2');
+    expect(dto.peerDisplayName).toBeNull();
   });
 
   it('gives a group no peer, however its row is built', () => {
     const dto = toConversationDto(entry(groupConversation, lastMessage(), 1));
 
-    expect(dto.directPeerUserId).toBeNull();
-    expect(dto.directPeerDisplayName).toBeNull();
+    expect(dto.peerUserId).toBeNull();
+    expect(dto.peerDisplayName).toBeNull();
   });
 
   it('passes a missing sender name through as null rather than inventing one', () => {
@@ -240,6 +244,10 @@ describe('toMemberDto', () => {
       lastReadSeq: 0,
       displayName: 'Bình',
     });
+  });
+
+  it('carries the name the member goes by right now (FR-1.3)', () => {
+    expect(toMemberDto(named({ displayName: 'Bob' })).displayName).toBe('Bob');
   });
 
   it('carries how far the member has read, which is what "seen by N" counts', () => {

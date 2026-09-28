@@ -15,6 +15,8 @@ export interface Conversation {
   readonly kind: ConversationKind;
   readonly directKey: string | null;
   readonly groupName: GroupName | null;
+  /** FR-2.6 — a URL, or `null`. Always `null` for a direct conversation. */
+  readonly avatarUrl: string | null;
   readonly ownerId: string | null;
   readonly createdAt: Date;
   readonly deletedAt: Date | null;

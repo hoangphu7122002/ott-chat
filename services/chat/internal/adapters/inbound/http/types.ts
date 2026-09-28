@@ -10,6 +10,7 @@ import type {
   MessageRepository,
   ReactionRepository,
   ReadStateRepository,
+  SyncReader,
 } from '@chat/application/ports.js';
 
 /**
@@ -46,6 +47,9 @@ export interface ChatDeps {
    */
   readonly reactions?: ReactionRepository;
   readonly readState?: ReadStateRepository;
+
+  /** FR-9.3 delta sync. Optional like the other later-release ports: absent answers 500 on `/sync` only. */
+  readonly sync?: SyncReader;
 
   /**
    * Set only where another service is expected to call in (D-115). Absent in

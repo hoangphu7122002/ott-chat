@@ -142,6 +142,19 @@ describe('createMockChatService', () => {
       expect(message?.reactions).toEqual([{ code: 'haha', count: 1, mine: true }]);
     });
 
+    it('retractMessage clears the body and marks it, for the sender only (FR-5.6)', async () => {
+      const service = createMockChatService('me');
+      const messageId = await sendOne(service);
+
+      const result = await service.retractMessage(CONVERSATION_ID, messageId);
+      expect(result.ok && result.value.retractedAt).toBeTruthy();
+      expect(result.ok && result.value.body).toBe('');
+
+      // `seed-direct-1-1` is seeded as sent by the other user.
+      const refused = await service.retractMessage('seed-direct-1', 'seed-direct-1-1');
+      expect(refused.ok).toBe(false);
+    });
+
     it('removeReaction clears it', async () => {
       const service = createMockChatService('me');
       const messageId = await sendOne(service);
@@ -244,6 +257,16 @@ describe('createMockChatService', () => {
       if (!fromA.ok || !fromB.ok) return;
       expect(fromA.value.key.startsWith('uploads/me/')).toBe(true);
       expect(fromB.value.key.startsWith('uploads/me/')).toBe(true);
+    });
+  });
+
+  describe('openDirectConversation (UC-01)', () => {
+    it('opens one conversation per person, however many times it is asked', async () => {
+      const service = createMockChatService('me');
+      const first = await service.openDirectConversation('user-9');
+      const second = await service.openDirectConversation('user-9');
+      expect(first.ok && second.ok && first.value.id === second.value.id).toBe(true);
+      expect(first.ok && first.value.peerUserId).toBe('user-9');
     });
   });
 });

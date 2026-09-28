@@ -23,8 +23,10 @@ const clock = fixedClock(new Date('2026-01-01T00:00:00.000Z'));
 
 /** Alice by default; Bob's token is also accepted so refusal tests can act as him. */
 const verifyAccessToken: VerifyAccessToken = async (token) => {
-  if (token === 'alice-token') return ok({ userId: 'user-1', email: 'alice@example.com' });
-  if (token === 'bob-token') return ok({ userId: 'user-2', email: 'bob@example.com' });
+  if (token === 'alice-token')
+    return ok({ userId: '00000000-0000-7000-8000-000000000001', email: 'alice@example.com' });
+  if (token === 'bob-token')
+    return ok({ userId: '00000000-0000-7000-8000-000000000002', email: 'bob@example.com' });
   return err(appError(ErrorCode.Unauthorised, 'unknown token'));
 };
 
@@ -49,24 +51,36 @@ function requestWith(overrides: Partial<HttpRequest> = {}): HttpRequest {
   };
 }
 
-/** Seeds a group owned by Alice (`user-1`), with Bob (`user-2`) as a plain member. */
+/** Seeds a group owned by Alice (`00000000-0000-7000-8000-000000000001`), with Bob (`00000000-0000-7000-8000-000000000002`) as a plain member. */
 async function seedGroup(deps: ChatDeps): Promise<void> {
   const conversation = await deps.conversations.createGroup(
     'conv-1',
     { value: 'Study Group' },
-    'user-1',
+    '00000000-0000-7000-8000-000000000001',
     clock.now(),
   );
   if (!conversation.ok) throw new Error('setup failed');
-  await deps.memberships.add('conv-1', 'user-1', { value: 'owner' }, 1, clock.now());
-  await deps.memberships.add('conv-1', 'user-2', { value: 'member' }, 1, clock.now());
+  await deps.memberships.add(
+    'conv-1',
+    '00000000-0000-7000-8000-000000000001',
+    { value: 'owner' },
+    1,
+    clock.now(),
+  );
+  await deps.memberships.add(
+    'conv-1',
+    '00000000-0000-7000-8000-000000000002',
+    { value: 'member' },
+    1,
+    clock.now(),
+  );
 
   // `listForUser` (the real store: a join against `chat.membership`) is
   // modelled here by the fake's own `seedMember` — not inferred from calls
   // made to the *different* `FakeMembershipRepository` above.
   if (deps.conversations instanceof FakeConversationRepository) {
-    deps.conversations.seedMember('conv-1', 'user-1');
-    deps.conversations.seedMember('conv-1', 'user-2');
+    deps.conversations.seedMember('conv-1', '00000000-0000-7000-8000-000000000001');
+    deps.conversations.seedMember('conv-1', '00000000-0000-7000-8000-000000000002');
   }
 }
 
@@ -75,7 +89,7 @@ describe('postConversations', () => {
     const deps = makeDeps();
     const response = await postConversations(
       deps,
-      requestWith({ body: { kind: 'direct', userId: 'user-2' } }),
+      requestWith({ body: { kind: 'direct', userId: '00000000-0000-7000-8000-000000000002' } }),
     );
     expect(response.status).toBe(201);
   });
@@ -84,7 +98,9 @@ describe('postConversations', () => {
     const deps = makeDeps();
     const response = await postConversations(
       deps,
-      requestWith({ body: { kind: 'group', name: 'Study Group', memberIds: ['user-2'] } }),
+      requestWith({
+        body: { kind: 'group', name: 'Study Group', memberIds: ['00000000-0000-7000-8000-000000000002'] },
+      }),
     );
     expect(response.status).toBe(201);
   });
@@ -122,7 +138,7 @@ describe('getMessages', () => {
     for (let i = 0; i < 3; i += 1) {
       await deps.messages.send(
         'conv-1',
-        'user-1',
+        '00000000-0000-7000-8000-000000000001',
         { value: 'text' },
         `body-${i}`,
         `client-${i}`,
@@ -233,7 +249,7 @@ describe('postMessages', () => {
 
   it('sends an image message with a media block and returns it on the response — the use case actually received it', async () => {
     const media = new FakeMediaUrlSigner();
-    media.seed('uploads/user-1/pic', 'image/png', 2048);
+    media.seed('uploads/00000000-0000-7000-8000-000000000001/pic', 'image/png', 2048);
     const deps = makeDeps({ media });
     await seedGroup(deps);
 
@@ -245,14 +261,18 @@ describe('postMessages', () => {
           kind: 'image',
           body: '',
           clientMsgId: CLIENT_MSG_ID_MEDIA_1,
-          media: { key: 'uploads/user-1/pic', contentType: 'image/png', sizeBytes: 2048 },
+          media: {
+            key: 'uploads/00000000-0000-7000-8000-000000000001/pic',
+            contentType: 'image/png',
+            sizeBytes: 2048,
+          },
         },
       }),
     );
 
     expect(response.status).toBe(201);
     expect((response.body as { media?: { key: string } }).media).toEqual({
-      key: 'uploads/user-1/pic',
+      key: 'uploads/00000000-0000-7000-8000-000000000001/pic',
       contentType: 'image/png',
       sizeBytes: 2048,
     });
@@ -270,7 +290,11 @@ describe('postMessages', () => {
           kind: 'text',
           body: 'hi',
           clientMsgId: CLIENT_MSG_ID_MEDIA_2,
-          media: { key: 'uploads/user-1/pic', contentType: 'image/png', sizeBytes: 2048 },
+          media: {
+            key: 'uploads/00000000-0000-7000-8000-000000000001/pic',
+            contentType: 'image/png',
+            sizeBytes: 2048,
+          },
         },
       }),
     );
@@ -290,7 +314,11 @@ describe('postMessages', () => {
           kind: 'image',
           body: '',
           clientMsgId: CLIENT_MSG_ID_MEDIA_3,
-          media: { key: 'uploads/user-1/pic', contentType: 'image/png', sizeBytes: 2048 },
+          media: {
+            key: 'uploads/00000000-0000-7000-8000-000000000001/pic',
+            contentType: 'image/png',
+            sizeBytes: 2048,
+          },
         },
       }),
     );
@@ -325,6 +353,32 @@ describe('patchConversation — owner only (FR-2.6)', () => {
     expect(response.status).toBe(403);
   });
 
+  it('lets the owner change the avatar, and the listed group carries it', async () => {
+    const deps = makeDeps();
+    await seedGroup(deps);
+    const response = await patchConversation(
+      deps,
+      requestWith({ params: { id: 'conv-1' }, body: { avatarUrl: 'https://example.com/a.png' } }),
+    );
+    expect(response.status).toBe(204);
+    const listed = await getConversations(deps, requestWith({}));
+    expect(JSON.stringify(listed.body)).toContain('https://example.com/a.png');
+  });
+
+  it('refuses a plain member changing the avatar — 403', async () => {
+    const deps = makeDeps();
+    await seedGroup(deps);
+    const response = await patchConversation(
+      deps,
+      requestWith({
+        headers: { authorization: 'Bearer bob-token' },
+        params: { id: 'conv-1' },
+        body: { avatarUrl: 'https://example.com/a.png' },
+      }),
+    );
+    expect(response.status).toBe(403);
+  });
+
   it('returns 401 with no token', async () => {
     const response = await patchConversation(
       makeDeps(),
@@ -340,7 +394,7 @@ describe('postMembers — owner only (FR-2.3)', () => {
     await seedGroup(deps);
     const response = await postMembers(
       deps,
-      requestWith({ params: { id: 'conv-1' }, body: { userId: 'user-3' } }),
+      requestWith({ params: { id: 'conv-1' }, body: { userId: '00000000-0000-7000-8000-000000000003' } }),
     );
     expect(response.status).toBe(201);
   });
@@ -353,7 +407,7 @@ describe('postMembers — owner only (FR-2.3)', () => {
       requestWith({
         headers: { authorization: 'Bearer bob-token' },
         params: { id: 'conv-1' },
-        body: { userId: 'user-3' },
+        body: { userId: '00000000-0000-7000-8000-000000000003' },
       }),
     );
     expect(response.status).toBe(403);
@@ -362,7 +416,11 @@ describe('postMembers — owner only (FR-2.3)', () => {
   it('returns 401 with no token', async () => {
     const response = await postMembers(
       makeDeps(),
-      requestWith({ headers: {}, params: { id: 'conv-1' }, body: { userId: 'user-3' } }),
+      requestWith({
+        headers: {},
+        params: { id: 'conv-1' },
+        body: { userId: '00000000-0000-7000-8000-000000000003' },
+      }),
     );
     expect(response.status).toBe(401);
   });
@@ -376,7 +434,7 @@ describe('deleteMember — leave (FR-2.5) vs remove (FR-2.4)', () => {
       deps,
       requestWith({
         headers: { authorization: 'Bearer bob-token' },
-        params: { id: 'conv-1', userId: 'user-2' },
+        params: { id: 'conv-1', userId: '00000000-0000-7000-8000-000000000002' },
       }),
     );
     expect(response.status).toBe(204);
@@ -385,26 +443,38 @@ describe('deleteMember — leave (FR-2.5) vs remove (FR-2.4)', () => {
   it('refuses the owner leaving without transferring first — 409', async () => {
     const deps = makeDeps();
     await seedGroup(deps);
-    const response = await deleteMember(deps, requestWith({ params: { id: 'conv-1', userId: 'user-1' } }));
+    const response = await deleteMember(
+      deps,
+      requestWith({ params: { id: 'conv-1', userId: '00000000-0000-7000-8000-000000000001' } }),
+    );
     expect(response.status).toBe(409);
   });
 
   it('lets the owner remove another member', async () => {
     const deps = makeDeps();
     await seedGroup(deps);
-    const response = await deleteMember(deps, requestWith({ params: { id: 'conv-1', userId: 'user-2' } }));
+    const response = await deleteMember(
+      deps,
+      requestWith({ params: { id: 'conv-1', userId: '00000000-0000-7000-8000-000000000002' } }),
+    );
     expect(response.status).toBe(204);
   });
 
   it('refuses a plain member removing someone else — 403', async () => {
     const deps = makeDeps();
     await seedGroup(deps);
-    await deps.memberships.add('conv-1', 'user-3', { value: 'member' }, 1, clock.now());
+    await deps.memberships.add(
+      'conv-1',
+      '00000000-0000-7000-8000-000000000003',
+      { value: 'member' },
+      1,
+      clock.now(),
+    );
     const response = await deleteMember(
       deps,
       requestWith({
         headers: { authorization: 'Bearer bob-token' },
-        params: { id: 'conv-1', userId: 'user-3' },
+        params: { id: 'conv-1', userId: '00000000-0000-7000-8000-000000000003' },
       }),
     );
     expect(response.status).toBe(403);
@@ -413,7 +483,7 @@ describe('deleteMember — leave (FR-2.5) vs remove (FR-2.4)', () => {
   it('returns 401 with no token', async () => {
     const response = await deleteMember(
       makeDeps(),
-      requestWith({ headers: {}, params: { id: 'conv-1', userId: 'user-2' } }),
+      requestWith({ headers: {}, params: { id: 'conv-1', userId: '00000000-0000-7000-8000-000000000002' } }),
     );
     expect(response.status).toBe(401);
   });
@@ -425,7 +495,7 @@ describe('postOwner — owner only (FR-2.5, FR-2.7)', () => {
     await seedGroup(deps);
     const response = await postOwner(
       deps,
-      requestWith({ params: { id: 'conv-1' }, body: { userId: 'user-2' } }),
+      requestWith({ params: { id: 'conv-1' }, body: { userId: '00000000-0000-7000-8000-000000000002' } }),
     );
     expect(response.status).toBe(204);
   });
@@ -438,7 +508,7 @@ describe('postOwner — owner only (FR-2.5, FR-2.7)', () => {
       requestWith({
         headers: { authorization: 'Bearer bob-token' },
         params: { id: 'conv-1' },
-        body: { userId: 'user-2' },
+        body: { userId: '00000000-0000-7000-8000-000000000002' },
       }),
     );
     expect(response.status).toBe(403);
@@ -447,7 +517,11 @@ describe('postOwner — owner only (FR-2.5, FR-2.7)', () => {
   it('returns 401 with no token', async () => {
     const response = await postOwner(
       makeDeps(),
-      requestWith({ headers: {}, params: { id: 'conv-1' }, body: { userId: 'user-2' } }),
+      requestWith({
+        headers: {},
+        params: { id: 'conv-1' },
+        body: { userId: '00000000-0000-7000-8000-000000000002' },
+      }),
     );
     expect(response.status).toBe(401);
   });

@@ -1,4 +1,4 @@
-import { parseWith } from '@ott/platform/http';
+import { idSchema, parseWith } from '@ott/platform/http';
 import type { AppError, Result } from '@ott/kernel';
 import { z } from 'zod';
 
@@ -7,14 +7,19 @@ import { z } from 'zod';
  * display name may be is a business rule and lives in the domain, where it can be
  * tested without building a request.
  */
-const updateMeBodySchema = z.object({ displayName: z.string() });
-const addContactBodySchema = z.object({ contactId: z.string().min(1) });
+const updateMeBodySchema = z.object({
+  displayName: z.string().optional(),
+  avatarUrl: z.string().nullable().optional(),
+});
+const addContactBodySchema = z.object({ contactId: idSchema });
 const searchQuerySchema = z.object({
   q: z.string().default(''),
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 
-export const parseUpdateMeBody = (body: unknown): Result<{ displayName: string }, AppError> =>
+export const parseUpdateMeBody = (
+  body: unknown,
+): Result<{ displayName?: string | undefined; avatarUrl?: string | null | undefined }, AppError> =>
   parseWith(updateMeBodySchema, body);
 
 export const parseAddContactBody = (body: unknown): Result<{ contactId: string }, AppError> =>

@@ -1,3 +1,6 @@
+import { invalid } from '@ott/kernel';
+import { errorResponse } from './respond.js';
+import { UUID_PATTERN } from './validate.js';
 import type { HttpApp, HttpMethod, Route } from './types.js';
 
 export interface MatchedRoute<Deps> {
@@ -90,4 +93,23 @@ export function stripBasePath<Deps>(app: HttpApp<Deps>, path: string): string | 
   if (!path.startsWith(app.basePath)) return undefined;
   const rest = path.slice(app.basePath.length);
   return rest.startsWith('/') || rest.length === 0 ? rest || '/' : undefined;
+}
+
+/**
+ * Every path parameter in this API names a row by its id, and every id is a
+ * UUID. A segment that is not one cannot name anything, so it is a 400 here —
+ * before it reaches a `uuid` column and comes back from Postgres as a 500
+ * carrying the failed query (W-11). Shape only, like `parseWith`: whether the
+ * row exists, or is the caller's to see, stays the handler's question.
+ */
+export function requireUuidParams<Deps>(routes: readonly Route<Deps>[]): readonly Route<Deps>[] {
+  return routes.map((route) => ({
+    ...route,
+    handler: async (deps, request) => {
+      for (const [name, value] of Object.entries(request.params)) {
+        if (!UUID_PATTERN.test(value)) return errorResponse(invalid(`${name} is not a valid id`));
+      }
+      return route.handler(deps, request);
+    },
+  }));
 }

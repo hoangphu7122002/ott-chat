@@ -4,6 +4,7 @@ import { NoConversationSelected, ShellLayout } from '@web/shared/layouts/ShellLa
 import { ConversationListPage } from '@web/modules/chat/pages/ConversationListPage';
 import { ConversationPage } from '@web/modules/chat/pages/ConversationPage';
 import { ProfilePage } from '@web/modules/profile/pages/ProfilePage';
+import { useProfileQuery } from '@web/modules/profile';
 import { ContactsPage } from '@web/modules/contacts/pages/ContactsPage';
 import { StatisticsPage } from '@web/modules/analytics/pages/StatisticsPage';
 
@@ -41,10 +42,21 @@ import { StatisticsPage } from '@web/modules/analytics/pages/StatisticsPage';
  */
 function RootLayout() {
   const auth = useAuthContext();
+  // FR-1.3: the name is the profile's, which `PATCH /me` edits — not the
+  // Supabase `user_metadata` the session carries, which nothing here ever
+  // writes. Same query key as the profile screen, so saving there updates
+  // this at once; the session's name only covers the first load.
+  const profile = useProfileQuery();
   if (auth.status !== 'signedIn') return null;
 
+  const displayName = profile.data?.displayName || auth.user.displayName;
+
   return (
-    <ShellLayout user={auth.user} onSignOut={() => void auth.signOut()} listPane={<ConversationListPage />}>
+    <ShellLayout
+      user={{ ...auth.user, displayName }}
+      onSignOut={() => void auth.signOut()}
+      listPane={<ConversationListPage />}
+    >
       <Outlet />
     </ShellLayout>
   );

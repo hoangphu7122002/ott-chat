@@ -70,6 +70,49 @@ describe('the profile repository: findByEmailOrName', () => {
   });
 });
 
+describe('the profile repository: findByIds', () => {
+  it('returns every active profile among the ids, and skips a soft-deleted or unknown one', async () => {
+    const alive = await createTestProfile();
+    const gone = await createTestProfile();
+    await softDeleteProfile(gone.id);
+
+    const result = await repository.findByIds([alive.id, gone.id, uuidv7()]);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.map((p) => p.id)).toEqual([alive.id]);
+  });
+
+  it('returns nothing for no ids, without a query', async () => {
+    const result = await repository.findByIds([]);
+    expect(result.ok && result.value).toEqual([]);
+  });
+});
+
+describe('the profile repository: updateAvatar', () => {
+  it('sets, then clears, the avatar of a profile that exists', async () => {
+    const profile = await createTestProfile();
+
+    const set = await repository.updateAvatar(profile.id, { url: 'https://cdn.example.com/a.png' });
+    const afterSet = await repository.findById(profile.id);
+    const cleared = await repository.updateAvatar(profile.id, { url: null });
+    const afterClear = await repository.findById(profile.id);
+
+    expect(set.ok && cleared.ok).toBe(true);
+    expect(afterSet.ok && afterSet.value.avatarUrl).toBe('https://cdn.example.com/a.png');
+    expect(afterClear.ok && afterClear.value.avatarUrl).toBeNull();
+  });
+
+  it('reports not found for a soft-deleted profile', async () => {
+    const profile = await createTestProfile();
+    await softDeleteProfile(profile.id);
+
+    const result = await repository.updateAvatar(profile.id, { url: 'https://cdn.example.com/a.png' });
+
+    expect(result.ok).toBe(false);
+  });
+});
+
 describe('the profile repository: updateDisplayName', () => {
   it('updates the display name of a profile that exists', async () => {
     const profile = await createTestProfile();

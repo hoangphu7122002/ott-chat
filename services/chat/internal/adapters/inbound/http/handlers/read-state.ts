@@ -7,13 +7,14 @@ import {
   errorResponse,
   noContentResponse,
   parseWith,
+  positionSchema,
   type HttpRequest,
   type HttpResponse,
 } from '@ott/platform/http';
 import { notImplemented } from './not-implemented.js';
 import type { ChatDeps } from '@chat/adapters/inbound/http/types.js';
 
-const readPositionBodySchema = z.object({ seq: z.number().int().nonnegative() });
+const readPositionBodySchema = z.object({ seq: positionSchema });
 
 function requireParam(request: HttpRequest, name: string): Result<string, AppError> {
   const value = request.params[name];

@@ -3,7 +3,8 @@ import { getPresence } from './handlers/presence.js';
 import { deleteReaction, putReaction } from './handlers/reactions.js';
 import { patchMessage } from './handlers/retraction.js';
 import { putReadPosition } from './handlers/read-state.js';
-import { assertRoutesAreUnambiguous, type HttpApp, type Route } from '@ott/platform/http';
+import { getSync } from './handlers/sync.js';
+import { assertRoutesAreUnambiguous, requireUuidParams, type HttpApp, type Route } from '@ott/platform/http';
 import {
   deleteMember,
   getConversations,
@@ -17,7 +18,7 @@ import {
 } from './handlers.js';
 import type { ChatDeps } from './types.js';
 
-const routes: readonly Route<ChatDeps>[] = [
+const routes: readonly Route<ChatDeps>[] = requireUuidParams([
   { method: 'post', path: '/conversations', handler: postConversations },
   { method: 'get', path: '/conversations', handler: getConversations },
   { method: 'get', path: '/conversations/:id/messages', handler: getMessages },
@@ -35,6 +36,10 @@ const routes: readonly Route<ChatDeps>[] = [
   // implementation, so there is no 501 stub for another release to fill in.
   // Not conversation-scoped — see `handlers/presence.ts`.
   { method: 'get', path: '/presence/:userId', handler: getPresence },
+
+  // FR-9.3, D-19 — delta sync after being offline. Its own noun: it spans
+  // every conversation the caller is in, not one of them.
+  { method: 'get', path: '/sync', handler: getSync },
 
   // ─── declared by the seam ticket, implemented by later releases ───────────
   //
@@ -58,7 +63,7 @@ const routes: readonly Route<ChatDeps>[] = [
   { method: 'put', path: '/conversations/:id/messages/:messageId/reactions', handler: putReaction },
   { method: 'delete', path: '/conversations/:id/messages/:messageId/reactions', handler: deleteReaction },
   { method: 'put', path: '/conversations/:id/read', handler: putReadPosition },
-];
+]);
 
 // Checked once, at load: `/conversations/:id/members/:userId` and
 // `/conversations/:id/owner` coexist because static segments beat dynamic ones —

@@ -1,6 +1,7 @@
-import { and, eq, isNull, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { err, notFound, ok, type AppError, type Result } from '@ott/kernel';
 import { toAppError, type Database } from '@ott/platform/postgres';
+import type { AvatarUrl } from '@identity/domain/avatar-url.js';
 import type { DisplayName } from '@identity/domain/display-name.js';
 import type { Profile } from '@identity/domain/profile.js';
 import type { ProfileRepository } from '@identity/application/ports.js';
@@ -49,6 +50,19 @@ export const createProfileRepository = (db: Database): ProfileRepository => ({
     }
   },
 
+  async findByIds(ids: readonly string[]): Promise<Result<Profile[], AppError>> {
+    if (ids.length === 0) return ok([]);
+    try {
+      const rows = await db
+        .select()
+        .from(profiles)
+        .where(and(inArray(profiles.id, [...ids]), isNull(profiles.deletedAt)));
+      return ok(rows.map(toProfile));
+    } catch (error) {
+      return err(toAppError('findByIds', error));
+    }
+  },
+
   async updateDisplayName(id: string, name: DisplayName): Promise<Result<void, AppError>> {
     try {
       const updated = await db
@@ -59,6 +73,19 @@ export const createProfileRepository = (db: Database): ProfileRepository => ({
       return updated.length === 0 ? err(notFound('profile')) : ok(undefined);
     } catch (error) {
       return err(toAppError('updateDisplayName', error));
+    }
+  },
+
+  async updateAvatar(id: string, avatar: AvatarUrl): Promise<Result<void, AppError>> {
+    try {
+      const updated = await db
+        .update(profiles)
+        .set({ avatarUrl: avatar.url })
+        .where(and(eq(profiles.id, id), isNull(profiles.deletedAt)))
+        .returning({ id: profiles.id });
+      return updated.length === 0 ? err(notFound('profile')) : ok(undefined);
+    } catch (error) {
+      return err(toAppError('updateAvatar', error));
     }
   },
 });

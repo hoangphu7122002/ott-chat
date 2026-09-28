@@ -13,12 +13,12 @@ export interface ConversationListItemProps {
 /**
  * A direct conversation has no name (GLOSSARY.md "Direct conversation") — it is
  * "named by whoever the other person is", which T10 made renderable as
- * `directPeerDisplayName`. Three cases, in the order they are tested:
+ * `peerDisplayName`. Three cases, in the order they are tested:
  *
  * - a group: its `name`, or `Unnamed group` when it has none;
  * - a direct conversation with a peer: that peer's name, falling back to the
  *   one `UNKNOWN_PERSON` wording when identity has no profile row for them;
- * - a direct conversation with **no peer at all** (`directPeerUserId === null`
+ * - a direct conversation with **no peer at all** (`peerUserId === null`
  *   — nobody else has joined yet): `Direct message`, because there is no person
  *   to be unnamed. This is the only surviving use of the old literal.
  */
@@ -27,8 +27,8 @@ function labelFor(conversation: ConversationDto): string {
     const name = conversation.name?.trim();
     return name !== undefined && name.length > 0 ? name : 'Unnamed group';
   }
-  if (conversation.directPeerUserId === null) return 'Direct message';
-  return personName(conversation.directPeerDisplayName);
+  if (conversation.peerUserId === null) return 'Direct message';
+  return personName(conversation.peerDisplayName);
 }
 
 /**
@@ -40,7 +40,7 @@ function labelFor(conversation: ConversationDto): string {
  */
 function hasInitials(conversation: ConversationDto): boolean {
   if (conversation.kind === 'group') return true;
-  const peer = conversation.directPeerDisplayName?.trim();
+  const peer = conversation.peerDisplayName?.trim();
   return peer !== undefined && peer.length > 0;
 }
 
@@ -219,6 +219,7 @@ export function ConversationListItem({ conversation, currentUserId, now }: Conve
             <span
               className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-pill bg-badge-bg px-1.5 text-[11px] leading-none font-semibold text-badge-text tabular-nums"
               aria-label={`${unread} unread`}
+              data-testid="unread-badge"
             >
               {formatUnread(unread)}
             </span>

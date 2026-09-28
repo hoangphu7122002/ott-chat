@@ -5,6 +5,7 @@ import {
   useRemoveContactMutation,
   useUserSearchQuery,
 } from '@web/modules/contacts/hooks/useContacts';
+import { useOpenDirectConversation } from '@web/modules/chat';
 
 /**
  * Thin view (ADR-007 §1): request, render, done. Contacts has no client-side rule
@@ -37,9 +38,8 @@ function Avatar({ name }: { name: string }) {
 }
 
 /**
- * `GET /contacts` returns only an id (`ContactDto` has no `displayName`), so a
- * contact row has no name to take initials from. A generic glyph is honest;
- * initials of a UUID would not be.
+ * For a contact whose profile identity no longer has — `displayName: null`.
+ * A generic glyph is honest; initials of "Deleted account" would not be.
  */
 function AnonymousAvatar() {
   return (
@@ -74,6 +74,8 @@ function SearchIcon() {
 const rowClass = 'flex min-w-0 items-center gap-3 px-4 py-2';
 const cardClass = 'overflow-hidden rounded-panel border border-hairline bg-panel-bg';
 const sectionTitleClass = 'block px-1 pb-2 text-xs font-semibold uppercase tracking-wide text-text-muted';
+const messageButtonClass =
+  'tap-target shrink-0 rounded-field px-3 text-sm font-semibold text-accent transition-colors hover:bg-accent-soft disabled:opacity-50';
 
 export function ContactsPage() {
   const [query, setQuery] = useState('');
@@ -81,6 +83,8 @@ export function ContactsPage() {
   const search = useUserSearchQuery(query);
   const addContact = useAddContactMutation();
   const removeContact = useRemoveContactMutation();
+  // UC-01: a 1:1 conversation starts from a person — a contact or a search result.
+  const directMessage = useOpenDirectConversation();
 
   return (
     <div className="mx-auto w-full max-w-xl space-y-6">
@@ -122,14 +126,25 @@ export function ContactsPage() {
                     <span className="ellipsis block text-xs text-text-secondary">{user.email}</span>
                   )}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => addContact.mutate(user.id)}
-                  disabled={addContact.isPending}
-                  className="tap-target shrink-0 rounded-field px-4 text-sm font-semibold text-accent transition-colors hover:bg-accent-soft disabled:opacity-50"
-                >
-                  Add
-                </button>
+                <span className="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => directMessage.open(user.id)}
+                    disabled={directMessage.pendingUserId !== null}
+                    aria-label={`message ${user.displayName}`}
+                    className={messageButtonClass}
+                  >
+                    Message
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => addContact.mutate(user.id)}
+                    disabled={addContact.isPending}
+                    className="tap-target shrink-0 rounded-field px-3 text-sm font-semibold text-accent transition-colors hover:bg-accent-soft disabled:opacity-50"
+                  >
+                    Add
+                  </button>
+                </span>
               </li>
             ))}
           </ul>
@@ -153,21 +168,48 @@ export function ContactsPage() {
             )}
             {contacts.data.map((contact) => (
               <li key={contact.contactId} className={rowClass}>
-                <AnonymousAvatar />
-                <span className="ellipsis min-w-0 flex-1 text-sm text-text-primary">{contact.contactId}</span>
-                <button
-                  type="button"
-                  onClick={() => removeContact.mutate(contact.contactId)}
-                  disabled={removeContact.isPending}
-                  className="tap-target shrink-0 rounded-field px-4 text-sm font-medium text-danger transition-colors hover:bg-surface-hover disabled:opacity-50"
+                {/* FR-1.6 (T19/D3): `ContactDto.displayName` arrives now, so a
+                    saved contact is a person rather than the raw `contactId`
+                    this row used to print. `null` means identity has no live
+                    profile for the id — said plainly, never as a UUID. */}
+                {contact.displayName === null ? <AnonymousAvatar /> : <Avatar name={contact.displayName} />}
+                <span
+                  className={`ellipsis min-w-0 flex-1 text-sm ${
+                    contact.displayName === null ? 'text-text-muted italic' : 'text-text-primary'
+                  }`}
                 >
-                  Remove
-                </button>
+                  {contact.displayName ?? 'Deleted account'}
+                </span>
+                <span className="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => directMessage.open(contact.contactId)}
+                    disabled={directMessage.pendingUserId !== null}
+                    aria-label={`message ${contact.displayName ?? 'contact'}`}
+                    className={messageButtonClass}
+                  >
+                    Message
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => removeContact.mutate(contact.contactId)}
+                    disabled={removeContact.isPending}
+                    className="tap-target shrink-0 rounded-field px-3 text-sm font-medium text-danger transition-colors hover:bg-surface-hover disabled:opacity-50"
+                  >
+                    Remove
+                  </button>
+                </span>
               </li>
             ))}
           </ul>
         )}
       </div>
+
+      {directMessage.error !== null && (
+        <p role="alert" className="px-1 text-sm text-danger">
+          Could not open the conversation: {directMessage.error}
+        </p>
+      )}
 
       {(addContact.isError || removeContact.isError) && (
         <p role="alert" className="px-1 text-sm text-danger">

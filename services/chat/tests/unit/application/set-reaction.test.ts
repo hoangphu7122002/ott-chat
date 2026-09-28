@@ -101,12 +101,12 @@ describe('setReaction', () => {
       conversationId: 'convo-1',
       messageId: 'message-1',
       callerId: 'member-1',
-      code: 'laugh',
+      code: 'haha',
     });
     expect(isOk(result)).toBe(true);
 
     const summary = await ports.reactions.summarise(['message-1'], 'member-1');
-    expect(summary.ok && summary.value.get('message-1')).toEqual([{ code: 'laugh', count: 1, mine: true }]);
+    expect(summary.ok && summary.value.get('message-1')).toEqual([{ code: 'haha', count: 1, mine: true }]);
   });
 
   it('refuses someone who is not a member of the conversation', async () => {

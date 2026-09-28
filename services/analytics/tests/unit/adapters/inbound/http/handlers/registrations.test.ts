@@ -56,12 +56,21 @@ describe('GET /registrations-per-day', () => {
     expect(response.status).toBe(400);
   });
 
-  it('answers 400 when the range is missing entirely', async () => {
+  it('defaults a missing range to the last 30 days, as every other figure does (FR-6.6)', async () => {
     const statistics = new FakeStatisticsReader();
 
     const response = await getRegistrationsPerDay(baseDeps(statistics), request({}));
 
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(200);
+    expect((response.body as { points: unknown[] }).points).toHaveLength(30);
+  });
+
+  it('ignores an unknown parameter rather than refusing the request', async () => {
+    const statistics = new FakeStatisticsReader();
+
+    const response = await getRegistrationsPerDay(baseDeps(statistics), request({ days: '30' }));
+
+    expect(response.status).toBe(200);
   });
 
   it('returns the gap-filled series for a valid, authorised request', async () => {

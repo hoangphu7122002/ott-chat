@@ -17,10 +17,12 @@ export interface MemberDto {
   readonly lastReadSeq: number;
 
   /**
-   * The name identity has for this user, read from `identity.profiles` in the
-   * same statement (T10). This is what a group thread labels a run of messages
-   * with, and what an avatar draws its initials from — `userId` is a UUID, and
-   * a UUID on screen is the defect, not the fallback.
+   * The name this member goes by **now** (FR-1.3), read from
+   * `identity.profiles` in the same statement (T10) rather than snapshotted
+   * into chat (D-102) — so a rename shows in every conversation at once. This
+   * is what a group thread labels a run of messages with, and what an avatar
+   * draws its initials from: `userId` is a UUID, and a UUID on screen is the
+   * defect, not the fallback.
    *
    * `null` only when no profile row exists for the id at all, which in
    * production means a membership was written for a user identity never knew.

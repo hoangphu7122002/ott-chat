@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuthContext } from '@web/modules/auth';
 import { removeMyReaction, setMyReaction } from '@web/modules/chat/model/reactions';
+import { canRetract } from '@web/modules/chat/model/retraction';
 import type { ChatMessage, SentMessage } from '@web/modules/chat/model/types';
 import { useMessagesStore } from '@web/stores/messagesStore';
 import { useChatService } from '@web/modules/chat/hooks/useChatService';
@@ -190,6 +191,25 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
     [tap],
   );
 
+  const [retracting, setRetracting] = useState(false);
+  const [retractError, setRetractError] = useState<string | null>(null);
+
+  // FR-5.6, UC-09. Not optimistic: the marker replaces the text, and showing
+  // it before the server agrees would hide a message that may still be there.
+  const retract = useCallback(() => {
+    if (!canRetract(message, isMine) || retracting) return;
+    setRetracting(true);
+    setRetractError(null);
+    void chatService.retractMessage(message.conversationId, message.id).then((result) => {
+      setRetracting(false);
+      if (!result.ok) {
+        setRetractError(result.error.message);
+        return;
+      }
+      mergeMessages(message.conversationId, [{ ...message, ...result.value, status: 'sent' }]);
+    });
+  }, [chatService, isMine, mergeMessages, message, retracting]);
+
   if (message.status !== 'sent') return null;
 
   const reactions = message.reactions ?? [];
@@ -256,28 +276,52 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
 
         {pickerOpen ? (
           <div
-            role="group"
-            aria-label="React to this message"
-            className={`absolute bottom-full z-20 mb-2 flex items-center gap-0.5 rounded-panel bg-panel-bg p-1 shadow-popover ring-1 ring-hairline ${
+            className={`absolute bottom-full z-20 mb-2 flex flex-col rounded-panel bg-panel-bg p-1 shadow-popover ring-1 ring-hairline ${
               isMine ? 'right-0' : 'left-0'
             }`}
           >
-            {TAP_CODES.map((code) => (
+            <div role="group" aria-label="React to this message" className="flex items-center gap-0.5">
+              {TAP_CODES.map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => choose(code)}
+                  aria-label={`react ${code}`}
+                  aria-pressed={myCode === code}
+                  className={`inline-flex size-tap items-center justify-center rounded-pill text-xl leading-none transition-transform hover:scale-110 panes:size-9 ${
+                    myCode === code ? 'bg-accent-soft ring-1 ring-accent' : 'hover:bg-surface-hover'
+                  }`}
+                >
+                  <span aria-hidden="true">{REACTION_EMOJI[code]}</span>
+                </button>
+              ))}
+            </div>
+
+            {/* FR-5.6, UC-09 — retracting your own message (main, `0b2524f`).
+                It lives behind the same press the picker does rather than as a
+                seventh control on every bubble: the brief's whole complaint
+                about this row was that it shipped six affordances to a message
+                nobody had touched. Its accessible name stays `retract message`,
+                which `tests/e2e/qa/react-09.spec.ts` matches on. */}
+            {canRetract(message, isMine) && (
               <button
-                key={code}
                 type="button"
-                onClick={() => choose(code)}
-                aria-label={`react ${code}`}
-                aria-pressed={myCode === code}
-                className={`inline-flex size-tap items-center justify-center rounded-pill text-xl leading-none transition-transform hover:scale-110 panes:size-9 ${
-                  myCode === code ? 'bg-accent-soft ring-1 ring-accent' : 'hover:bg-surface-hover'
-                }`}
+                onClick={retract}
+                disabled={retracting}
+                aria-label="retract message"
+                className="mt-1 h-tap rounded-field border-t border-hairline px-3 text-left text-sm font-medium text-danger hover:bg-surface-hover disabled:opacity-60 panes:h-9"
               >
-                <span aria-hidden="true">{REACTION_EMOJI[code]}</span>
+                {retracting ? 'Retracting…' : 'Retract'}
               </button>
-            ))}
+            )}
           </div>
         ) : null}
+
+        {retractError !== null && (
+          <p role="alert" className="absolute top-full mt-1 text-[11px] text-danger">
+            {retractError}
+          </p>
+        )}
       </div>
 
       <ReadIndicator message={message} isMine={isMine} />

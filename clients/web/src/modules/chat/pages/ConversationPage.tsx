@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { Link, getRouteApi } from '@tanstack/react-router';
 import { Composer } from '@web/modules/chat/components/Composer';
 import { TypingIndicator } from '@web/modules/chat/components/TypingIndicator';
@@ -12,6 +12,7 @@ import { useSendMessage } from '@web/modules/chat/hooks/useSendMessage';
 import { useAuthContext } from '@web/modules/auth';
 import { useConversationsStore } from '@web/stores/conversationsStore';
 import { initialsOf, nameByUserId, personName } from '@web/modules/chat/model/display-name';
+import { isNearBottom, scrollTopAfterPrepend, shouldLoadOlder } from '@web/modules/chat/model/scrollback';
 import type { ChatMessage } from '@web/modules/chat/model/types';
 
 // `getRouteApi` (rather than importing the route object from `routes/`) keeps
@@ -25,9 +26,6 @@ const routeApi = getRouteApi('/c/$conversationId');
  * is a new thought and deserves its own timestamp.
  */
 const RUN_BREAK_MS = 5 * 60 * 1000;
-
-/** Anything closer than this to the bottom counts as "following the conversation". */
-const STICK_THRESHOLD_PX = 80;
 
 function startOfDay(at: Date): number {
   return new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime();
@@ -75,6 +73,15 @@ function headerAvatarColor(seed: string): string {
   return HEADER_AVATAR_COLORS[hash % HEADER_AVATAR_COLORS.length] ?? HEADER_AVATAR_COLORS[0];
 }
 
+/** Inline, because the brief forbids an icon package. Mobile's only way out of a thread (T1). */
+function BackArrowIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M15 5l-7 7 7 7" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export function ConversationPage() {
   const { conversationId } = routeApi.useParams();
   const auth = useAuthContext();
@@ -95,13 +102,13 @@ export function ConversationPage() {
   // "there is nobody to name", not "we failed to name somebody".
   const title = isGroup
     ? (conversation.name ?? 'Unnamed group')
-    : conversation === undefined || conversation.directPeerUserId === null
+    : conversation === undefined || conversation.peerUserId === null
       ? 'Direct message'
-      : personName(conversation.directPeerDisplayName);
+      : personName(conversation.peerDisplayName);
   /** Initials where there is a name behind them; the glyph is the fallback, as in the list. */
   const titleIsAName = isGroup
     ? (conversation.name?.trim().length ?? 0) > 0
-    : (conversation?.directPeerDisplayName?.trim().length ?? 0) > 0;
+    : (conversation?.peerDisplayName?.trim().length ?? 0) > 0;
 
   // One socket per signed-in session (release #4) — see the comment in
   // ConversationListPage, which calls the same hook.
@@ -110,8 +117,8 @@ export function ConversationPage() {
   // visible, and nothing else. Nobody is notified; who is online is read on
   // demand. See `usePresence` for why push was ruled out.
   usePresenceHeartbeat(myUserId !== null);
-  const { messages, hasMore, loadMore } = useMessages(conversationId);
-  const { send, retry, failedClientMsgId } = useSendMessage(conversationId);
+  const { messages, hasMore, loadedOnce, loadingMore, loadMore, loadError } = useMessages(conversationId);
+  const { send, retry, failedClientMsgId, failure } = useSendMessage(conversationId);
   // FR-3.5, D-11. The 3-second interval is inside the hook, and the server
   // holds the same limit — a rate limit only the client applies is not one.
   const { onKeystroke, typists } = useTyping(conversationId);
@@ -139,50 +146,113 @@ export function ConversationPage() {
     reportVisible(messages);
   }, [reportVisible, messages]);
 
-  // Scroll (T3). A thread opens at its newest message — the pane used to open
-  // at the top with the newest message clipped under the composer. After that
-  // it only auto-scrolls while the reader is already at the bottom, so reading
-  // back through history is not yanked forward by an arriving message.
+  // Scroll. A thread opens at its newest message — the pane used to open at
+  // the top with the newest message clipped under the composer (T3) — and
+  // scrolling back up loads the previous page without losing the reader's
+  // place (FR-3.2, main `b9ce860`). The three decisions are pure functions in
+  // `model/scrollback.ts` and are unit-tested there; this only wires them to a
+  // DOM node.
   const paneRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const stickToBottom = useRef(true);
-
-  const pinToBottom = useCallback(() => {
-    const pane = paneRef.current;
-    if (pane === null || !stickToBottom.current) return;
-    pane.scrollTop = pane.scrollHeight;
-  }, []);
+  const prependFrom = useRef<{ height: number; top: number } | null>(null);
+  const pinnedToBottom = useRef(true);
+  const initialScrollDone = useRef(false);
 
   useEffect(() => {
-    stickToBottom.current = true;
+    initialScrollDone.current = false;
+    pinnedToBottom.current = true;
+    prependFrom.current = null;
   }, [conversationId]);
 
+  /** Remember where the reader is, so a prepended page can be undone below. */
+  const markPrepend = useCallback(() => {
+    const pane = paneRef.current;
+    if (pane !== null) prependFrom.current = { height: pane.scrollHeight, top: pane.scrollTop };
+  }, []);
+
+  const onPaneScroll = useCallback(() => {
+    const pane = paneRef.current;
+    if (pane === null) return;
+    pinnedToBottom.current = isNearBottom(pane.scrollTop, pane.clientHeight, pane.scrollHeight);
+    if (!initialScrollDone.current || !shouldLoadOlder(pane.scrollTop, hasMore, loadingMore)) return;
+    markPrepend();
+    loadMore();
+  }, [hasMore, loadMore, loadingMore, markPrepend]);
+
+  useLayoutEffect(() => {
+    const pane = paneRef.current;
+    if (pane === null || !loadedOnce) return;
+    if (!initialScrollDone.current) {
+      pane.scrollTop = pane.scrollHeight;
+      initialScrollDone.current = true;
+      return;
+    }
+    const from = prependFrom.current;
+    if (from !== null && !loadingMore) {
+      pane.scrollTop = scrollTopAfterPrepend(from.height, pane.scrollHeight, from.top);
+      prependFrom.current = null;
+      return;
+    }
+    if (from === null && pinnedToBottom.current) pane.scrollTop = pane.scrollHeight;
+  }, [messages, loadedOnce, loadingMore]);
+
+  // A first page too short to scroll cannot be scrolled up, so it asks for the
+  // next one itself until the pane overflows or there is nothing older.
   useEffect(() => {
-    pinToBottom();
-  }, [pinToBottom, messages]);
+    const pane = paneRef.current;
+    if (pane === null || !loadedOnce || loadingMore || !hasMore) return;
+    if (pane.scrollHeight <= pane.clientHeight) loadMore();
+  }, [messages, loadedOnce, loadingMore, hasMore, loadMore]);
 
   // An image or a video poster finishing its load makes the thread taller
   // after React is done rendering; without this the newest message slides back
-  // under the fold exactly when an attachment is what you wanted to see.
+  // under the fold exactly when an attachment is what you wanted to see. It
+  // defers to a pending prepend: restoring the reader's place beats following
+  // the bottom, and only one of the two can win.
   useEffect(() => {
     const list = listRef.current;
     if (list === null || typeof ResizeObserver === 'undefined') return undefined;
 
     const observer = new ResizeObserver(() => {
-      pinToBottom();
+      const pane = paneRef.current;
+      if (pane === null || prependFrom.current !== null || !pinnedToBottom.current) return;
+      pane.scrollTop = pane.scrollHeight;
     });
     observer.observe(list);
 
     return () => {
       observer.disconnect();
     };
-  }, [pinToBottom]);
-
-  const handleScroll = useCallback(() => {
-    const pane = paneRef.current;
-    if (pane === null) return;
-    stickToBottom.current = pane.scrollHeight - pane.scrollTop - pane.clientHeight < STICK_THRESHOLD_PX;
   }, []);
+
+  // FR-7.2 (main, `549eb60`): a thread you cannot read says why. A blank pane
+  // is indistinguishable from an empty conversation, which is the one thing a
+  // reader must be able to tell apart.
+  if (loadError !== null) {
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        <header className="flex h-header shrink-0 items-center gap-3 border-b border-hairline bg-panel-bg px-pane-x">
+          <Link
+            to="/"
+            aria-label="Back to conversations"
+            className="tap-target -ml-3 flex items-center justify-center rounded-pill text-text-secondary hover:bg-surface-hover panes:hidden"
+          >
+            <BackArrowIcon />
+          </Link>
+          <p className="ellipsis text-sm font-semibold text-text-primary">{title}</p>
+        </header>
+        <div
+          role="alert"
+          className="flex flex-1 flex-col items-center justify-center gap-3 px-pane-x text-center"
+        >
+          <p className="text-sm text-text-secondary">{loadError}</p>
+          <Link to="/" className="text-sm font-semibold text-accent hover:underline">
+            Back to conversations
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     // No height, no border, no background: the shell (T1) hands this page a
@@ -199,9 +269,7 @@ export function ConversationPage() {
           aria-label="Back to conversations"
           className="tap-target -ml-3 flex items-center justify-center rounded-pill text-text-secondary hover:bg-surface-hover panes:hidden"
         >
-          <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M15 5l-7 7 7 7" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
+          <BackArrowIcon />
         </Link>
 
         <span
@@ -232,7 +300,7 @@ export function ConversationPage() {
 
       <div
         ref={paneRef}
-        onScroll={handleScroll}
+        onScroll={onPaneScroll}
         className="scroll-pane flex flex-1 flex-col px-pane-x py-3"
         data-testid="thread-scroll"
       >
@@ -241,13 +309,20 @@ export function ConversationPage() {
             the same way both reference apps behave. Once the content is taller
             than the pane the auto margin resolves to zero and does nothing. */}
         <div ref={listRef} className="mt-auto flex flex-col">
+          {/* Only when there is genuinely something older: `hasMore` is
+              `nextBeforeSeq !== null`, so an empty or fully-loaded thread does
+              not offer to load a page that does not exist (EVAL D6). */}
           {hasMore && (
             <button
               type="button"
-              onClick={loadMore}
-              className="mx-auto mb-2 rounded-pill bg-surface-hover px-3 py-1.5 text-xs text-text-secondary hover:bg-surface-selected"
+              disabled={loadingMore}
+              onClick={() => {
+                markPrepend();
+                loadMore();
+              }}
+              className="mx-auto mb-2 rounded-pill bg-surface-hover px-3 py-1.5 text-xs text-text-secondary hover:bg-surface-selected disabled:opacity-60"
             >
-              Load older messages
+              {loadingMore ? 'Loading older messages…' : 'Load older messages'}
             </button>
           )}
 
@@ -291,7 +366,8 @@ export function ConversationPage() {
                     endsRun={endsRun}
                     {...(senderName !== undefined && { senderName })}
                     {...(avatarName !== undefined && { avatarName })}
-                    {...(failed && { onRetry: retry })}
+                    {...(failed && failure !== null && { failedReason: failure.reason })}
+                    {...(failed && failure?.retryable === true && { onRetry: retry })}
                   />
                 </div>
               </div>

@@ -54,7 +54,12 @@ export async function patchMe(deps: IdentityDeps, request: HttpRequest): Promise
     // structurally unreachable, which is the point.
     const result = await updateProfile(
       { profiles: deps.profiles },
-      { callerId: caller.userId, targetId: caller.userId, displayName: parsed.value.displayName },
+      {
+        callerId: caller.userId,
+        targetId: caller.userId,
+        ...(parsed.value.displayName !== undefined && { displayName: parsed.value.displayName }),
+        ...(parsed.value.avatarUrl !== undefined && { avatarUrl: parsed.value.avatarUrl }),
+      },
     );
     return respondFrom(result, noContentResponse);
   });
@@ -75,7 +80,10 @@ export async function getUsers(deps: IdentityDeps, request: HttpRequest): Promis
 
 export async function getContacts(deps: IdentityDeps, request: HttpRequest): Promise<HttpResponse> {
   return withCaller(deps, request, async (caller) => {
-    const result = await listContacts({ contacts: deps.contacts }, { ownerId: caller.userId });
+    const result = await listContacts(
+      { contacts: deps.contacts, profiles: deps.profiles },
+      { ownerId: caller.userId },
+    );
     return respondFrom(result, (contacts) => okResponse(contacts.map(toContactDto)));
   });
 }

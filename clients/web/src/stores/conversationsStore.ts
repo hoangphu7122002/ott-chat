@@ -9,12 +9,19 @@ import type { ConversationDto } from '@chat/contract/api/conversation';
  */
 interface ConversationsStore {
   readonly conversations: readonly ConversationDto[];
+  /**
+   * Whether a list has arrived at all. `[]` alone cannot say it: before the
+   * first response it would read as "you have no conversations", which is
+   * what the list screen used to tell a user with unread messages (W-15).
+   */
+  readonly loaded: boolean;
   setConversations(conversations: readonly ConversationDto[]): void;
 }
 
 export const useConversationsStore = create<ConversationsStore>((set) => ({
   conversations: [],
+  loaded: false,
   setConversations: (conversations) => {
-    set({ conversations });
+    set({ conversations, loaded: true });
   },
 }));

@@ -4,13 +4,15 @@ export interface ConversationDto {
   readonly kind: 'direct' | 'group';
   /** `null` for a direct conversation — it has no name (GLOSSARY.md "Direct conversation"). */
   readonly name: string | null;
+  /** FR-2.6. `null` when the group has none, and always for a direct conversation. */
+  readonly avatarUrl: string | null;
   /** `null` for a direct conversation — it has no owner. */
   readonly ownerId: string | null;
   readonly createdAt: string;
 
   // Release #8, T6 — the conversation list's second line and its badge.
   //
-  // All four below are computed PER CALLER, from the part of the conversation
+  // All of these are computed PER CALLER, from the part of the conversation
   // that is theirs: a member never sees anything at or below their
   // `joinedAtSeq` (FR-2.3), so the preview and the count start above it. They
   // are not the denormalised `chat.conversations.last_message_*` columns, which
@@ -51,44 +53,49 @@ export interface ConversationDto {
   readonly lastMessageSenderDisplayName: string | null;
 
   /**
-   * How many messages the caller has not read: live messages with `seq` above
-   * both their `lastReadSeq` (FR-3.7, FR-9.2) and their `joinedAtSeq`, **sent
-   * by somebody else**. `0`, never `null` — "no unread" is a number, not an
-   * absence.
+   * FR-8.1 — how many messages from *others* the caller has not read yet: live,
+   * un-retracted messages with `seq` above both their `lastReadSeq` (FR-3.7,
+   * FR-9.2) and their `joinedAtSeq`. Per reader, so it is only on the list the
+   * caller asked for; `0` wherever this is not a list read, and never `null` —
+   * "no unread" is a number, not an absence. Exact the moment a message is
+   * stored (D-41): it is read out of chat's own tables, not from a consumer.
    *
    * Your own messages never count, and that is a property of the count rather
    * than of the read mark: nothing advances a sender's `lastReadSeq` when they
    * send, and nothing should — release #5 took work off the send path to keep
    * FR-4.4 true, and a write there to fix a read would trade it back.
    *
-   * A retracted message still counts. It keeps its `seq` and its place in
-   * history with a marker (FR-5.6), so it is something the caller has not seen.
+   * A **retracted** message does not count. It still holds its `seq` and its
+   * place in history behind a marker (FR-5.6), so the thread still shows it —
+   * but a badge that sends you to look at something its sender withdrew is
+   * noise, and the preview line says `Message retracted` either way.
    */
   readonly unreadCount: number;
 
-  // T10 — a direct conversation is "named by whoever the other person is"
-  // (GLOSSARY "Direct conversation"). That is **per caller**, exactly like the
-  // four fields above: the same row is "Bình" to An and "An" to Bình, so it can
-  // never be a column on the conversation. Both are `null` for a group, which
-  // has a `name` of its own.
+  // A direct conversation is "named by whoever the other person is" (GLOSSARY
+  // "Direct conversation"). That is **per caller**, exactly like the fields
+  // above: the same row is "Bình" to An and "An" to Bình, so it can never be a
+  // column on the conversation. Both are `null` for a group, which has a
+  // `name` of its own.
 
   /**
-   * The other member of a direct conversation — the one who is not the caller.
+   * The other member of a direct conversation — the one who is not the caller
+   * (UC-01), and what the list labels the row with.
    *
    * Resolved without regard to whether that membership is soft-deleted: a
    * direct conversation is still with the person it was always with, even after
    * they leave, and a row that fell back to "Direct message" at that moment
    * would be the same defect this field exists to remove.
    */
-  readonly directPeerUserId: string | null;
+  readonly peerUserId: string | null;
 
   /**
-   * That person's name, from `identity.profiles` — the **title** of a direct
-   * conversation, in the list and in the thread header. `null` for a group, and
-   * `null` when no profile row exists for the peer; a client falls back to its
-   * own wording only then, never by default.
+   * That person's current name (FR-1.3), from `identity.profiles` — the
+   * **title** of a direct conversation, in the list and in the thread header.
+   * `null` for a group, and `null` when no profile row exists for the peer; a
+   * client falls back to its own wording only then, never by default.
    */
-  readonly directPeerDisplayName: string | null;
+  readonly peerDisplayName: string | null;
 }
 
 /**
@@ -99,9 +106,13 @@ export type CreateConversationRequest =
   | { readonly kind: 'direct'; readonly userId: string }
   | { readonly kind: 'group'; readonly name: string; readonly memberIds: readonly string[] };
 
-/** `PATCH /api/v1/conversations/:id` — owner only (FR-2.6). */
-export interface RenameGroupRequest {
-  readonly name: string;
+/**
+ * `PATCH /api/v1/conversations/:id` — owner only (FR-2.6). Rename, change the
+ * avatar, or both; at least one field. `avatarUrl: null` clears it.
+ */
+export interface UpdateGroupRequest {
+  readonly name?: string | undefined;
+  readonly avatarUrl?: string | null | undefined;
 }
 
 /** `POST /api/v1/conversations/:id/owner` — current owner only (FR-2.5). */

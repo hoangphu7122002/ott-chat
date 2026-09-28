@@ -80,6 +80,7 @@ export const toConversationDto = (input: Conversation | ConversationListEntry): 
     id: conversation.id,
     kind: conversation.kind.value,
     name: conversation.groupName?.value ?? null,
+    avatarUrl: conversation.avatarUrl,
     ownerId: conversation.ownerId,
     createdAt: conversation.createdAt.toISOString(),
 
@@ -92,8 +93,8 @@ export const toConversationDto = (input: Conversation | ConversationListEntry): 
     // `null` for a group, and for the bare-`Conversation` form above: a
     // conversation that has just been created has no members written yet, so
     // there is no other person to name and no honest answer but nothing (T10).
-    directPeerUserId: entry.directPeer?.userId ?? null,
-    directPeerDisplayName: entry.directPeer?.displayName ?? null,
+    peerUserId: entry.directPeer?.userId ?? null,
+    peerDisplayName: entry.directPeer?.displayName ?? null,
   };
 };
 
