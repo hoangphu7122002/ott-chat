@@ -1,6 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from '@web/configs/tanstack-query.config';
 import { AuthProvider, SignInPage, useAuthContext } from '@web/modules/auth';
+import { ClientStorageProvider } from '@web/shared/storage';
 import { ChatRouterProvider } from '@web/routes';
 
 /**
@@ -28,7 +29,10 @@ export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <Routes />
+        {/* Inside auth: it opens the signed-in user's cache (D-119). */}
+        <ClientStorageProvider>
+          <Routes />
+        </ClientStorageProvider>
       </AuthProvider>
     </QueryClientProvider>
   );
