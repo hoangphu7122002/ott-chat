@@ -54,6 +54,48 @@ describe('createMediaSigner', () => {
       expect(result.value.fields['Content-Type']).toBe('image/webp');
     });
 
+    it('sets Content-Disposition (and its exact-match condition) for a document, given a filename', async () => {
+      const signer = createMediaSigner(new S3Client(testClientConfig), config);
+      const result = await signer.uploadUrl(
+        'user-1',
+        'application/pdf',
+        10 * 1024 * 1024,
+        'Báo cáo tháng 9.pdf',
+      );
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      const disposition = result.value.fields['Content-Disposition'];
+      expect(disposition).toBe(
+        `attachment; filename="Bao cao thang 9.pdf"; filename*=UTF-8''B%C3%A1o%20c%C3%A1o%20th%C3%A1ng%209.pdf`,
+      );
+      // `createPresignedPost` folds every `Fields` entry into an exact-match
+      // policy condition automatically (same mechanism `Content-Type` already
+      // relies on) — proving the field exists here is enough to prove the
+      // client cannot substitute a different one, but this pins the shape
+      // that guarantee actually takes in the signed policy.
+      const policy = decodePolicy(result.value.fields);
+      expect(policy.conditions).toContainEqual({ 'Content-Disposition': disposition });
+    });
+
+    it('never sets Content-Disposition for an image or video, even given a filename', async () => {
+      const signer = createMediaSigner(new S3Client(testClientConfig), config);
+      const result = await signer.uploadUrl('user-1', 'image/png', 10 * 1024 * 1024, 'photo.png');
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.value.fields['Content-Disposition']).toBeUndefined();
+    });
+
+    it('omits Content-Disposition for a document when no filename is given', async () => {
+      const signer = createMediaSigner(new S3Client(testClientConfig), config);
+      const result = await signer.uploadUrl('user-1', 'application/pdf', 10 * 1024 * 1024);
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.value.fields['Content-Disposition']).toBeUndefined();
+    });
+
     it('keys the upload under the verified caller’s own prefix', async () => {
       const signer = createMediaSigner(new S3Client(testClientConfig), config);
       const result = await signer.uploadUrl('user-1', 'image/png', 1024);

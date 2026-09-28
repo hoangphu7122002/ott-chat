@@ -12,8 +12,9 @@ import {
   type AppError,
   type Result,
 } from '@ott/kernel';
-import { mediaKeyPrefix, MEDIA_URL_TTL_SECONDS } from '@chat/contract/api/media.js';
+import { mediaKeyPrefix, mediaKindForContentType, MEDIA_URL_TTL_SECONDS } from '@chat/contract/api/media.js';
 import type { MediaUrlSigner } from '@chat/application/ports.js';
+import { buildAttachmentContentDisposition } from './content-disposition.js';
 
 /**
  * What `createMediaSigner` needs from the environment — S3 for storage,
@@ -66,22 +67,38 @@ export const createMediaSigner = (s3: S3Client, config: MediaSignerConfig): Medi
    * The key is `uploads/<callerId>/<uuid>` — D-53's shape, from the verified
    * caller, never from anything the request could have supplied — so a
    * client can never write into another user's prefix.
+   *
+   * `filename` (QA-7, FR-5.4) is set as `Fields['Content-Disposition']` only
+   * for a **document**: `mediaKindForContentType` is looked up from the
+   * already-verified `contentType`, never from anything else the request
+   * says, so this can never disagree with `MEDIA_LIMITS`. An image or video
+   * is left alone — both render inline (`<img>`, `<video>`), and forcing a
+   * download would break exactly the rendering D-51/D-52 assume. `Fields`
+   * entries become **exact-match** policy conditions automatically —
+   * `createPresignedPost` folds every one of them into `conditions` before
+   * signing (same as `Content-Type` already relies on above) — so a client
+   * cannot post a different `Content-Disposition` than the one signed here.
    */
   async uploadUrl(
     callerId: string,
     contentType: string,
     maxBytes: number,
+    filename?: string,
   ): Promise<Result<{ url: string; fields: Record<string, string>; key: string }, AppError>> {
     try {
       const key = `${mediaKeyPrefix(callerId)}${uuidv7()}`;
-      const { url, fields } = await createPresignedPost(s3, {
+      const fields: Record<string, string> = { 'Content-Type': contentType };
+      if (filename !== undefined && mediaKindForContentType(contentType) === 'document') {
+        fields['Content-Disposition'] = buildAttachmentContentDisposition(filename);
+      }
+      const { url, fields: signedFields } = await createPresignedPost(s3, {
         Bucket: config.bucket,
         Key: key,
         Expires: MEDIA_URL_TTL_SECONDS.upload,
-        Fields: { 'Content-Type': contentType },
+        Fields: fields,
         Conditions: [['content-length-range', 0, maxBytes]],
       });
-      return ok({ url, fields, key });
+      return ok({ url, fields: signedFields, key });
     } catch (error) {
       return err(toInternalError('uploadUrl', error));
     }
