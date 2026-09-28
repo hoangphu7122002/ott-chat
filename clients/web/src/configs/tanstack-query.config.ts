@@ -73,9 +73,38 @@ export function createQueryPersistOptions(
   storage: ClientStorage | null,
 ): Omit<PersistQueryClientOptions, 'queryClient'> {
   return {
-    persister: createAsyncStoragePersister({ storage: storage?.query ?? null, key: 'tanstack-query' }),
+    persister: createAsyncStoragePersister({
+      storage: storage?.query ?? null,
+      key: 'tanstack-query',
+      throttleTime: QUERY_PERSIST_THROTTLE_MS,
+    }),
     maxAge: QUERY_CACHE_MAX_AGE_MS,
     buster: QUERY_CACHE_BUSTER,
     dehydrateOptions: { shouldDehydrateQuery: shouldPersistQuery },
   };
+}
+
+/**
+ * How long a change may wait before it reaches disk (Q-5). The library's
+ * default is a second, and a reload inside that second restored the snapshot
+ * from *before* a save: the avatar just set was gone again. The snapshot is a
+ * profile, a contact list and a few statistics series, so writing it at most
+ * ten times a second costs nothing, and a reload faster than that is not a
+ * person's. Chosen over persisting on each mutation's success: that would
+ * need every mutation to remember, and this covers any change to the cache,
+ * a mutation's or a refetch's.
+ */
+export const QUERY_PERSIST_THROTTLE_MS = 100;
+
+/**
+ * Restored is not fresh (D-119, Q-5). What the persister restores is last
+ * visit's copy, and its `dataUpdatedAt` can be seconds old — inside
+ * `staleTime` — so without this it would render and never be asked for again.
+ * Called once the restore finishes: every persisted query is marked stale, so
+ * each screen shows the cached copy first and then the server's answer, the
+ * same "cache first, then revalidate" as the chat stores. Mounted observers
+ * refetch now; the rest refetch when they mount.
+ */
+export function revalidatePersistedQueries(client: Pick<QueryClient, 'invalidateQueries'>): Promise<void> {
+  return client.invalidateQueries({ predicate: (query) => isPersistedQueryKey(query.queryKey) });
 }

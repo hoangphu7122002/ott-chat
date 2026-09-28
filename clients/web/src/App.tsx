@@ -1,7 +1,11 @@
 import { useCallback, useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
-import { createQueryPersistOptions, queryClient } from '@web/configs/tanstack-query.config';
+import {
+  createQueryPersistOptions,
+  queryClient,
+  revalidatePersistedQueries,
+} from '@web/configs/tanstack-query.config';
 import { AuthProvider, SignInPage, useAuthContext, useOnSessionEnd } from '@web/modules/auth';
 import { ClientStorageProvider } from '@web/shared/storage';
 import { ChatRouterProvider } from '@web/routes';
@@ -58,6 +62,10 @@ function QueryProvider({ children }: { children: ReactNode }) {
       key={storageKey(storage)}
       client={queryClient}
       persistOptions={persistOptions}
+      // Restored is not fresh (Q-5): revalidate, without holding the first render for it.
+      onSuccess={() => {
+        void revalidatePersistedQueries(queryClient);
+      }}
     >
       {children}
     </PersistQueryClientProvider>
