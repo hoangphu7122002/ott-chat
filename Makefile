@@ -105,6 +105,10 @@ test-integration: ## adapters against real Postgres and LocalStack (needs make d
 test-e2e: ## Playwright against the local stack
 	pnpm test:e2e
 
+.PHONY: test-e2e-qa
+test-e2e-qa: ## the evaluator suite (tests/e2e/qa) against the local stack; live-push checks fail by design
+	E2E_QA=1 pnpm exec playwright test tests/e2e/qa
+
 # The `@smoke` subset against a deployed environment — the mechanism
 # playwright.config.ts was built for (ADR-005, D-89): one suite, a different
 # baseURL, no second tool.

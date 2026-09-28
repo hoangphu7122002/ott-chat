@@ -20,6 +20,10 @@ import { defineConfig, devices } from '@playwright/test';
  */
 export default defineConfig({
   testDir: './tests/e2e',
+  // tests/e2e/qa/ is the evaluator suite (one spec set per requirement area,
+  // written by agents that never saw the code). It includes checks that can
+  // only fail locally, like live push, so it runs on request only: `make test-e2e-qa`.
+  testIgnore: process.env.E2E_QA ? [] : ['qa/**'],
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
