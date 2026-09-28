@@ -71,3 +71,21 @@ Add routes at the end of the table; the lead resolves the trivial merges.
    retracted or pre-join message.
 5. Nothing regresses: `make ci` is green, and `make test-e2e-qa` holds the
    baseline the UI merge establishes.
+
+## 4. Phase B constraints (from the UI team, ott-chat-9a)
+
+These hold for C1–C4. They are what the redesign already decided:
+
+- **One avatar renderer.** `clients/web/src/shared/model/avatar.ts` draws `imageUrl` over initials, and falls back on `onError`. Uploaded avatars feed that field, never a second renderer. Palette tones must clear 4.5:1; the Tailwind `-500` tones fail it.
+- **Members.** `MemberPageDto.items` is who is in the group now, and the only thing counted or said "seen by N" about. `formerMembers` (ever a member, not now, removed included) only resolves names. Member management must never blur the two.
+- **i18n.** Every string goes through `shared/i18n`: add keys, never reword existing ones. `vi.ts` is typed off `en.ts`, and `no-untranslated-strings.test.ts` catches literals. Plurals use explicit `_one`/`_other` pairs. There is no `Intl.PluralRules`.
+- **System lines (C1).**
+  - A `kind: 'system'` message is a centred line like the date chip, not a bubble.
+  - It takes no side and never starts or continues a run.
+  - It never draws a run avatar and never carries a read receipt.
+  - The receipt renders under the newest *non-system* message.
+  - These exclusions apply before the `isMine`, run and receipt rules, not inside them.
+  - `members_added` caps at "A, B and N others", client-side.
+  - The list row formats `ConversationDto.lastMessageSystem` with i18n.
+- **Layout.** The conversation list is a pane passed as a prop, and there are two panes above `--breakpoint-panes` (768px). The info panel's placement (a third pane, an overlay, or replacing the list) is decided explicitly in C1 and recorded.
+- **Landing.** ott-chat-9a merges `ui/redesign-zalo` into `main` after T29; the user approved it in that session. B1 lands after that. Phase B starts from the merged `main`.
