@@ -13,4 +13,5 @@ export {
 export { databaseName, openClientStorage } from './indexedDbStorage';
 export { ClientStorageContext, useClientStorage } from './ClientStorageContext';
 export { ClientStorageProvider } from './ClientStorageProvider';
-export type { OpenClientStorage } from './ClientStorageProvider';
+export { OPEN_STORAGE_DEADLINE_MS, openStorageForUser } from './openStorageForUser';
+export type { OpenClientStorage } from './openStorageForUser';
