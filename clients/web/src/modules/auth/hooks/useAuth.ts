@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { signOutThisDevice } from '@web/modules/auth/services/signOut';
-import { supabase } from '@web/modules/auth/services/supabaseClient';
+import { authStorage, supabase } from '@web/modules/auth/services/supabaseClient';
 import { LocalStorageTokenStorage } from '@web/modules/auth/services/tokenStorage';
 import type { TokenStorage } from '@web/modules/auth/services/tokenStorage';
 import { createAuthTransitions, createSessionEnd } from '@web/modules/auth/hooks/sessionEnd';
@@ -69,6 +69,11 @@ export function useAuth(
   sessionEnd: SessionEnd = defaultSessionEnd,
 ): UseAuthResult {
   const [state, setState] = useState<AuthState>({ status: 'loading' });
+  // What `signOut` calls when Supabase's own `SIGNED_OUT` cannot be trusted
+  // to arrive (D-119 §19, QA-6) — set inside the effect below, where
+  // `transition` and `tokenStorage` live; `null` before the effect has run,
+  // or after it has torn down.
+  const endLocalSessionRef = useRef<(() => Promise<void>) | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -89,6 +94,22 @@ export function useAuth(
       },
     });
 
+    // Shared by the two things that end this device's session: Supabase
+    // reporting it (`onAuthStateChange` below) and `signOut` forcing it when
+    // Supabase's own report never comes (QA-6). Idempotent either way —
+    // `transition` no-ops once `previousUserId` is already `null`.
+    const endLocalSession = (): Promise<void> => {
+      void tokenStorage.clear();
+      return transition({
+        userId: null,
+        update: (previous) => ({
+          status: 'signedOut',
+          error: previous.status === 'signedOut' ? previous.error : null,
+        }),
+      });
+    };
+    endLocalSessionRef.current = endLocalSession;
+
     void supabase.auth.getSession().then(({ data: { session } }) => {
       if (cancelled) return;
       const next: AuthState = session
@@ -103,19 +124,13 @@ export function useAuth(
         const user = toAuthUser(session);
         void transition({ userId: user.id, update: () => ({ status: 'signedIn', user }) });
       } else {
-        void tokenStorage.clear();
-        void transition({
-          userId: null,
-          update: (previous) => ({
-            status: 'signedOut',
-            error: previous.status === 'signedOut' ? previous.error : null,
-          }),
-        });
+        void endLocalSession();
       }
     });
 
     return () => {
       cancelled = true;
+      endLocalSessionRef.current = null;
       subscription.subscription.unsubscribe();
     };
   }, [tokenStorage, sessionEnd]);
@@ -141,9 +156,15 @@ export function useAuth(
 
   const signOut = useCallback(async () => {
     // This device only (FR-9.1, Q-3): the user's other devices stay signed in.
-    await signOutThisDevice(supabase.auth);
-    // onAuthStateChange drives the transition to signedOut, and with it the
-    // wipe of this device's cache (T5).
+    // Normally onAuthStateChange drives the transition to signedOut, and with
+    // it the wipe of this device's cache (T5). When Supabase's own signOut()
+    // call fails, `signOutThisDevice` ends the local session itself instead
+    // of leaving it to an event that may never come (D-119 §19, QA-6).
+    await signOutThisDevice({
+      auth: supabase.auth,
+      endLocalSession: () => endLocalSessionRef.current?.() ?? Promise.resolve(),
+      clearAuthStorage: () => authStorage.clearAll(),
+    });
   }, []);
 
   return { ...state, signIn, signUp, signOut };
