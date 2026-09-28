@@ -7,6 +7,7 @@ import type {
   MediaUploadUrlResponse,
   MediaViewUrlResponse,
 } from '@chat/contract/api/media';
+import type { SyncPageDto } from '@chat/contract/api/sync';
 import type { ApiResult } from '@web/api';
 
 /**
@@ -39,6 +40,13 @@ export interface ChatService {
    * (UC-01's precondition). Idempotent: the pair has one conversation ever.
    */
   openDirectConversation(userId: string): Promise<ApiResult<ConversationDto>>;
+
+  /**
+   * `GET /api/v1/sync?since=<seq>&limit=<limit>` — every message new or
+   * changed after `since`, across every conversation the caller is in
+   * (FR-9.3, D-19, D-119). A changed message comes back whole; replace by `id`.
+   */
+  sync(since: number, limit: number): Promise<ApiResult<SyncPageDto>>;
 
   /** `POST /api/v1/conversations/:id/messages` — idempotent on `clientMsgId` (FR-3.8). */
   sendMessage(conversationId: string, request: SendMessageRequest): Promise<ApiResult<MessageDto>>;

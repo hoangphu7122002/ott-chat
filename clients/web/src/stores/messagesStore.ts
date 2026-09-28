@@ -23,6 +23,9 @@ interface MessagesStore {
   mergeMessages(conversationId: string, incoming: readonly ChatMessage[]): void;
 
   setNextBeforeSeq(conversationId: string, nextBeforeSeq: number | null): void;
+
+  /** Forgets every conversation's messages — sign-out (D-119). */
+  reset(): void;
 }
 
 export const useMessagesStore = create<MessagesStore>((set, get) => ({
@@ -43,6 +46,10 @@ export const useMessagesStore = create<MessagesStore>((set, get) => ({
     set({
       byConversation: { ...get().byConversation, [conversationId]: { ...current, nextBeforeSeq } },
     });
+  },
+
+  reset: () => {
+    set({ byConversation: {} });
   },
 }));
 

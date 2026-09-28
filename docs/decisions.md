@@ -48,6 +48,7 @@ All 52 decisions, grouped (ids are non-contiguous — some were merged or withdr
 | D-09 | Delivery/read state as **`last_delivered_seq` / `last_read_seq`** on `conversation_members` | Two columns, not a receipts table. Rows scale with members, not with messages × members. Correct for multi-device because state is per-user, not per-device. |
 | D-10 | **Presence by pull**, merged into the `connections` table | Push presence is N×M and is the hardest problem in the category. FR-3.4 only asks for accuracy within 2 minutes; a 60-second heartbeat plus `lastHeartbeat` beats it. One DynamoDB table serves both routing and presence. |
 | D-11 | **Typing: max 1 event per 3s, never stored, never on the bus, disabled in groups ≥ 10** | Highest-frequency signal in any chat system and the only one that can inflate the API Gateway bill. |
+| D-119 | **The browser keeps a per-user cache in IndexedDB and catches up through `/sync`** | Every reload showed "Loading…" because all client state lived in memory. Hydrate from disk, then fetch only the delta (D-19). One database per user; sign-out deletes it. See §19. |
 | D-48 | **Order never derives from the event bus** | Server assigns `seq` at INSERT (`BIGSERIAL`); the client sorts by `seq`. SNS/SQS Standard, not FIFO — FIFO has no free tier and is not needed. |
 | D-49 | **`chat` owns `conversation_members`** | Authorisation must never read eventually-consistent data. This also deletes the `GroupMemberAdded/Removed` events. |
 
@@ -1030,3 +1031,49 @@ is additive, not a breaking change to this one.
   member's individual activity, so the same privacy concern does not apply
   there in the same way — though a reader should note a two-person direct
   conversation's count is, in effect, mostly one person's.
+
+---
+
+## 19. D-119 — a local-first client: IndexedDB per user, `/sync` for the delta
+
+**Problem.** Every piece of client state lived in memory (Zustand for what is
+pushed, TanStack Query for what is asked for, ADR-007 §5). In-app navigation
+was already instant, but a reload, a new tab or a reopened browser started
+from nothing: every screen said "Loading…" until the network answered, and on
+the deployed stack a cold Lambda made that visible for a second or more.
+
+**Decision.** The browser keeps what it has fetched, in **one IndexedDB
+database per signed-in user** (`ClientStorage`, `clients/web/src/shared/storage`):
+
+- The chat stores **hydrate from it on start**, so the list and the last
+  messages render before any request, and **write through to it** as pages,
+  acks and socket frames arrive.
+- A stored **sync cursor** (`nextSince`) is what `GET /api/v1/sync` (FR-9.3,
+  D-19) continues from: after a reload or a reconnect the client fetches only
+  what changed, not the history again. A changed message comes back whole
+  (`changed_seq`), so retractions and reaction changes reach a cached copy too.
+- TanStack Query persists profile, contacts and statistics through the same
+  storage, keyed by user.
+- **Sign-out deletes the database** and resets every store. Two people on one
+  browser never share a cache, and nothing depends on a reader remembering to
+  filter by user.
+
+**Bounds.** At most 200 messages per conversation; older ones are one
+`?before=` page away, as before. Only `sent` messages are stored: a `sending`
+copy belongs to one tab's in-flight request. Where IndexedDB is refused (some
+private windows), the in-memory implementation is used and the app behaves
+exactly as it did before this decision.
+
+**Considered.**
+- *`localStorage`*: synchronous, about 5 MB, strings only. Fine for a token,
+  wrong for message history.
+- *A service worker caching API responses*: caches bytes by URL, so it cannot
+  apply a retraction to a cached page. It would serve stale truth, and a delta
+  endpoint already exists for exactly this.
+- *Only persisting TanStack Query*: covers the screens that were never the
+  problem. The conversation list and the messages are Zustand, and they are what
+  the reload shows first.
+
+**Cost.** Message text now rests on the device. That is the trade every native
+chat client makes. It is named here, and sign-out is where it ends.
+

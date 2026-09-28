@@ -18,6 +18,8 @@ interface ReadStateStore {
   readonly membersByConversation: Readonly<Record<string, readonly MemberDto[]>>;
   setMembers(conversationId: string, members: readonly MemberDto[]): void;
   clear(conversationId: string): void;
+  /** Forgets every conversation — sign-out (D-119). */
+  reset(): void;
 }
 
 export const useReadStateStore = create<ReadStateStore>((set) => ({
@@ -35,5 +37,9 @@ export const useReadStateStore = create<ReadStateStore>((set) => ({
         Object.entries(state.membersByConversation).filter(([id]) => id !== conversationId),
       ),
     }));
+  },
+
+  reset: () => {
+    set({ membersByConversation: {} });
   },
 }));

@@ -16,6 +16,8 @@ interface ConversationsStore {
    */
   readonly loaded: boolean;
   setConversations(conversations: readonly ConversationDto[]): void;
+  /** Back to "nothing loaded" — sign-out, so the next user never sees this one's list (D-119). */
+  reset(): void;
 }
 
 export const useConversationsStore = create<ConversationsStore>((set) => ({
@@ -23,5 +25,8 @@ export const useConversationsStore = create<ConversationsStore>((set) => ({
   loaded: false,
   setConversations: (conversations) => {
     set({ conversations, loaded: true });
+  },
+  reset: () => {
+    set({ conversations: [], loaded: false });
   },
 }));
