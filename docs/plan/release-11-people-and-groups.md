@@ -89,3 +89,17 @@ These hold for C1–C4. They are what the redesign already decided:
   - The list row formats `ConversationDto.lastMessageSystem` with i18n.
 - **Layout.** The conversation list is a pane passed as a prop, and there are two panes above `--breakpoint-panes` (768px). The info panel's placement (a third pane, an overlay, or replacing the list) is decided explicitly in C1 and recorded.
 - **Landing.** ott-chat-9a merges `ui/redesign-zalo` into `main` after T29; the user approved it in that session. B1 lands after that. Phase B starts from the merged `main`.
+
+## 5. Phase B layout decision (main)
+
+**The conversation info panel is a right-hand drawer**, as in both Zalo and Messenger web:
+- At or above `--breakpoint-panes` (768px), it slides over the thread from the right at 360px. The list pane is untouched, so no third pane.
+- Below 768px, it is full screen.
+- It is always a route, `/c/$id/info`, so it deep-links, survives reload and closes with Back.
+- C1 builds the drawer shell with a sections slot. C4 supplies the gallery and search sections, and C2 the group-avatar editor, as components C1 mounts.
+
+**T0b (client seam, before C1–C4).** One ticket adds every new call to the client service layer, with interface + real + mock, so that C1–C4 never edit a shared service interface:
+- chat: create group, add/remove member, leave, rename, transfer owner, group avatar upload-url + set, gallery, search, `commonWith`;
+- identity: get user, friend requests (list/send/accept/decline/cancel/unfriend), blocks, profile avatar upload-url + set.
+
+It also reserves i18n key prefixes per ticket (`group.*` C1, `avatar.*` C2, `people.*` C3, `browse.*` C4), so the `en.ts`/`vi.ts` merges stay append-only.
