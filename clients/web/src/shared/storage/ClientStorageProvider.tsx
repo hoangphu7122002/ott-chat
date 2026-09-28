@@ -3,9 +3,9 @@ import type { ReactNode } from 'react';
 import { useAuthContext } from '@web/modules/auth';
 import type { ClientStorage } from './clientStorage';
 import { ClientStorageContext } from './ClientStorageContext';
-import { openClientStorage } from './indexedDbStorage';
 import { openStorageForUser } from './openStorageForUser';
 import type { OpenClientStorage } from './openStorageForUser';
+import { openOwnClientStorage } from './staleCaches';
 
 interface Opened {
   readonly userId: string;
@@ -39,8 +39,9 @@ interface Opened {
 export function ClientStorageProvider({
   children,
   // Module level, so an unsupplied `open` keeps one identity across renders —
-  // a fresh function would re-run the effect below on every render.
-  open = openClientStorage,
+  // a fresh function would re-run the effect below on every render. It first
+  // deletes any other user's cache left from a session that ended unseen (Q-2).
+  open = openOwnClientStorage,
 }: {
   children: ReactNode;
   open?: OpenClientStorage;
