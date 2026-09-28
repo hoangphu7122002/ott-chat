@@ -8,6 +8,8 @@ import {
   watchDom,
   armWatch,
 } from '@e2e/qa/privacy-support';
+import { conversationNamed } from '@e2e/qa/ui-support';
+import { messageIn } from '@e2e/support/fixtures';
 
 /** Plan §2 item 4 edges: fast sign-out, direct user switch, two tabs. */
 
@@ -42,7 +44,7 @@ test('P3 fast sign-out right after sign-in: no A database left, B clean', async 
 
   await armWatch(page);
   await signInUi(page, b.email);
-  await expect(page.getByText(b.groupName)).toBeVisible();
+  await expect(conversationNamed(page, b.groupName)).toBeVisible();
   await page.waitForTimeout(3000);
   const d2 = await dumpStorage(page);
   console.log('B dbs:', JSON.stringify(d2.databases));
@@ -58,8 +60,9 @@ test('P3b fast sign-out, 20 iterations of sign-in/out with no wait', async ({ br
   await page.goto('/');
   for (let i = 0; i < 5; i++) {
     await signInUi(page, a.email);
-    await page.getByRole('button', { name: 'Sign out' }).click();
-    await expect(page.getByLabel('Email')).toBeVisible();
+    // Signing out is two steps now (the control lives on `/profile` only), and
+    // `signOutUi` is the one place that knows it — see `privacy-support.ts`.
+    await signOutUi(page);
   }
   await page.waitForTimeout(3000);
   const d = await dumpStorage(page);
@@ -79,7 +82,7 @@ test('P4 direct switch: auth replaced by B in another tab (no sign-out click)', 
   const tab1 = await ctx.newPage();
   await tab1.goto('/');
   await signInUi(tab1, a.email);
-  await expect(tab1.getByText(a.groupName)).toBeVisible();
+  await expect(conversationNamed(tab1, a.groupName)).toBeVisible();
   await tab1.waitForTimeout(1500);
   const lsKeys = await tab1.evaluate(() => Object.keys(localStorage));
   console.log('localStorage keys while A signed in:', lsKeys);
@@ -92,7 +95,7 @@ test('P4 direct switch: auth replaced by B in another tab (no sign-out click)', 
   await tab2.reload();
   await armWatch(tab2);
   await signInUi(tab2, b.email);
-  await expect(tab2.getByText(b.groupName)).toBeVisible();
+  await expect(conversationNamed(tab2, b.groupName)).toBeVisible();
   await tab2.waitForTimeout(3000);
   console.log(
     'tab1 after B signed in elsewhere:',
@@ -139,7 +142,7 @@ test('P4b direct switch in the same tab: token keys swapped to B then reload', a
   const sink = await watchDom(page, [a.groupName, a.messageText.split(' ')[0]!]);
   await page.goto('/');
   await signInUi(page, a.email);
-  await expect(page.getByText(a.groupName)).toBeVisible();
+  await expect(conversationNamed(page, a.groupName)).toBeVisible();
   await page.waitForTimeout(1500);
   // arm only for the next document (after the swap), not A's own screen
   await page.addInitScript(() => {
@@ -163,7 +166,7 @@ test('P4b direct switch in the same tab: token keys swapped to B then reload', a
     'P4b screen during hold:',
     JSON.stringify((await page.locator('body').innerText()).slice(0, 300)),
   );
-  await expect(page.getByText(b.groupName)).toBeVisible({ timeout: 20000 });
+  await expect(conversationNamed(page, b.groupName)).toBeVisible({ timeout: 20000 });
   await page.waitForTimeout(2000);
   const d = await dumpStorage(page);
   console.log('P4b dbs:', JSON.stringify(d.databases), 'hits', sink.hits);
@@ -186,9 +189,9 @@ test('P5 two tabs of A: sign out in one; other tab does not keep/recreate A db',
   await signInUi(t1, a.email);
   const t2 = await ctx.newPage();
   await t2.goto('/');
-  await expect(t2.getByText(a.groupName)).toBeVisible();
-  await t2.getByText(a.groupName).click();
-  await expect(t2.getByText(a.messageText)).toBeVisible();
+  await expect(conversationNamed(t2, a.groupName)).toBeVisible();
+  await conversationNamed(t2, a.groupName).click();
+  await expect(messageIn(t2, a.messageText)).toBeVisible();
   await t2.waitForTimeout(1500);
 
   await signOutUi(t1);
@@ -239,7 +242,7 @@ test('P4c session lost in the same tab (e.g. expired), B signs in there: A db go
   const sink = await watchDom(page, [a.groupName, a.messageText.split(' ')[0]!]);
   await page.goto('/');
   await signInUi(page, a.email);
-  await expect(page.getByText(a.groupName)).toBeVisible();
+  await expect(conversationNamed(page, a.groupName)).toBeVisible();
   await page.waitForTimeout(1500);
   await page.evaluate(() => localStorage.clear());
   await page.reload();
@@ -257,7 +260,7 @@ test('P4c session lost in the same tab (e.g. expired), B signs in there: A db go
     'P4c B screen during hold:',
     JSON.stringify((await page.locator('body').innerText()).slice(0, 300)),
   );
-  await expect(page.getByText(b.groupName)).toBeVisible({ timeout: 20000 });
+  await expect(conversationNamed(page, b.groupName)).toBeVisible({ timeout: 20000 });
   await page.waitForTimeout(2000);
   const d = await dumpStorage(page);
   console.log('P4c dbs:', JSON.stringify(d.databases), 'hits', sink.hits);

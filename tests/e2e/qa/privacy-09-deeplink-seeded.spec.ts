@@ -1,5 +1,15 @@
 import { test, expect } from '@playwright/test';
-import { apiFor, PASSWORD, AN, runId, signedInPage, tokenOf } from '@e2e/support/fixtures';
+import {
+  apiFor,
+  conversationList,
+  messageIn,
+  PASSWORD,
+  AN,
+  runId,
+  signedInPage,
+  tokenOf,
+} from '@e2e/support/fixtures';
+import { screenText } from '@e2e/qa/ui-support';
 
 /** stats-04:52 exact shape (seeded An, never signs out): after sign-in from a deep link, does the history converge? */
 test('P12 deep link sign-in, seeded user: history renders, and when', async ({ browser, request }) => {
@@ -30,18 +40,20 @@ test('P12 deep link sign-in, seeded user: history renders, and when', async ({ b
   await page.getByLabel('Email').fill(AN);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: /sign in/i }).click();
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  // The shell is up when its list landmark is (T24): `Sign out` moved behind
+  // the Profile entry and is not on this route at any width.
+  await expect(conversationList(page)).toBeVisible();
   const t1 = Date.now();
   let at = -1;
   while (Date.now() - t1 < 10000) {
-    if ((await page.getByText(`deeplink-${id}`).count()) > 0) {
+    if ((await messageIn(page, `deeplink-${id}`).count()) > 0) {
       at = Date.now() - t1;
       break;
     }
     await page.waitForTimeout(100);
   }
   console.log(
-    `[P12] rendered ${at}ms after shell; main=${JSON.stringify((await page.locator('main').innerText()).slice(0, 80))}\n  ${log.join('\n  ')}`,
+    `[P12] rendered ${at}ms after shell; screen=${JSON.stringify((await screenText(page)).slice(0, 300))}\n  ${log.join('\n  ')}`,
   );
   expect(at, 'deep-linked history never rendered').toBeGreaterThanOrEqual(0);
 });

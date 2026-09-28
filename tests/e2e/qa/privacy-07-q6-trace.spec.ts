@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { apiFor } from '@e2e/support/fixtures';
+import { apiFor, messageIn } from '@e2e/support/fixtures';
 import { register, signInUi } from '@e2e/qa/privacy-support';
 
 /** Q-6: exact sweep-08 shape, with an in-page trace of every badge change after reload. */
@@ -25,7 +25,7 @@ test('M1c sweep-08 shape traced', async ({ browser, request }) => {
   await d1.goto('/');
   await signInUi(d1, b.email);
   await d1.goto(`/c/${conv}`);
-  await expect(d1.getByText('u4')).toBeVisible();
+  await expect(messageIn(d1, 'u4')).toBeVisible();
   await expect.poll(unread, { timeout: 8000 }).toBe(0);
   await d2.waitForTimeout(5000); // like sweep-08's toHaveCount(0, 5000) wait
   const liveBadge = await d2.getByTestId('unread-badge').allInnerTexts();
@@ -37,7 +37,9 @@ test('M1c sweep-08 shape traced', async ({ browser, request }) => {
       const badges = Array.from(document.querySelectorAll('[data-testid="unread-badge"]')).map(
         (e) => (e as HTMLElement).innerText,
       );
-      const rows = document.querySelectorAll('main a').length;
+      // The conversation rows are in the shell's `<aside>`; `main` is the
+      // thread pane beside them, so `main a` counted zero of them (T30).
+      const rows = document.querySelectorAll('nav[aria-label="Conversations"] a').length;
       const s = `rows=${rows} badges=${JSON.stringify(badges)} loading=${/Loading/.test(document.body?.innerText ?? '')}`;
       if (s !== last) {
         last = s;

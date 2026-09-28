@@ -1,7 +1,26 @@
 import { expect, test } from '@playwright/test';
 import type { APIRequestContext, Browser } from '@playwright/test';
-import { AN, BINH, apiFor, groupWith, runId, signIn, signedInPage, tokenOf } from '@e2e/support/fixtures';
-import { CONVERSATIONS_OR_MESSAGES, allIdb, delay, hold, recordApi, send } from '@e2e/qa/offline-support';
+import {
+  AN,
+  BINH,
+  apiFor,
+  groupWith,
+  messageIn,
+  runId,
+  signIn,
+  signedInPage,
+  tokenOf,
+} from '@e2e/support/fixtures';
+import { conversationNamed } from '@e2e/qa/ui-support';
+import {
+  CONVERSATIONS_OR_MESSAGES,
+  allIdb,
+  cachedThread,
+  delay,
+  hold,
+  recordApi,
+  send,
+} from '@e2e/qa/offline-support';
 import type { NetEntry } from '@e2e/qa/offline-support';
 
 /**
@@ -21,7 +40,7 @@ async function world(browser: Browser, request: APIRequestContext, tag: string) 
     await send(anApi, conv, b);
   }
   const binh = await signedInPage(browser, BINH);
-  await expect(binh.getByText(name)).toBeVisible({ timeout: 10_000 });
+  await expect(conversationNamed(binh, name)).toBeVisible({ timeout: 10_000 });
   return { binh, name, conv, bodies };
 }
 
@@ -39,7 +58,7 @@ test('item 1a: reload / paints the list from cache while /conversations is held'
   const h = await hold(binh, CONVERSATIONS_OR_MESSAGES);
   const t0 = Date.now();
   await binh.goto('/');
-  await expect(binh.getByText(name), 'list from cache while /conversations is held').toBeVisible({
+  await expect(conversationNamed(binh, name), 'list from cache while /conversations is held').toBeVisible({
     timeout: 5_000,
   });
   const ms = Date.now() - t0;
@@ -57,16 +76,22 @@ test('item 1b: reload a conversation paints its last messages from cache while /
 }) => {
   const { binh, conv, name, bodies } = await world(browser, request, 'off1b');
   // In-app navigation into the conversation (no reload), then wait for the cache to hold it.
-  await binh.getByText(name).click();
-  for (const b of bodies) await expect(binh.getByText(b)).toBeVisible();
-  await expect.poll(async () => (await allIdb(binh)).includes(bodies[2]!), { timeout: 10_000 }).toBe(true);
+  await conversationNamed(binh, name).click();
+  for (const b of bodies) await expect(messageIn(binh, b)).toBeVisible();
+  // `allIdb` would answer `true` here the moment the *list* is written: the
+  // newest body is also the row's preview, so the probe passed before the
+  // history had been saved and the hold below then had nothing to paint from.
+  // `cachedThread` asks the `messages` store, which is what this waits for.
+  await expect
+    .poll(async () => (await cachedThread(binh)).includes(bodies[2]!), { timeout: 10_000 })
+    .toBe(true);
 
   const log = recordApi(binh);
   const h = await hold(binh, CONVERSATIONS_OR_MESSAGES);
   const t0 = Date.now();
   await binh.goto(`/c/${conv}`);
   for (const b of bodies) {
-    await expect(binh.getByText(b), 'last messages from cache while /messages is held').toBeVisible({
+    await expect(messageIn(binh, b), 'last messages from cache while /messages is held').toBeVisible({
       timeout: 5_000,
     });
   }
@@ -86,7 +111,7 @@ test('item 1c: after reloading a conversation, reload / still paints the list fr
   await expect.poll(async () => (await allIdb(binh)).includes(name), { timeout: 10_000 }).toBe(true);
   // The user reloads while reading a conversation (plan item 1: "reload / and a conversation").
   await binh.goto(`/c/${conv}`);
-  for (const b of bodies) await expect(binh.getByText(b)).toBeVisible();
+  for (const b of bodies) await expect(messageIn(binh, b)).toBeVisible();
   await binh.waitForTimeout(2000); // past any write-through debounce
   const cacheHasList = (await allIdb(binh)).includes(name);
   console.log(`[item1c] after reload of /c/:id, IndexedDB still holds the list entry: ${cacheHasList}`);
@@ -95,8 +120,7 @@ test('item 1c: after reloading a conversation, reload / still paints the list fr
   const h = await hold(binh, CONVERSATIONS_OR_MESSAGES);
   const t0 = Date.now();
   await binh.goto('/');
-  const shown = await binh
-    .getByText(name)
+  const shown = await conversationNamed(binh, name)
     .waitFor({ timeout: 5_000 })
     .then(
       () => Date.now() - t0,
@@ -128,10 +152,10 @@ test('item 1 timing: first paint of the list, cached vs no cache, with /conversa
   });
   const old = await ctxOld.newPage();
   await signIn(old, BINH);
-  await expect(old.getByText(name)).toBeVisible({ timeout: 10_000 });
+  await expect(conversationNamed(old, name)).toBeVisible({ timeout: 10_000 });
 
   const cached = await signedInPage(browser, BINH);
-  await expect(cached.getByText(name)).toBeVisible({ timeout: 10_000 });
+  await expect(conversationNamed(cached, name)).toBeVisible({ timeout: 10_000 });
   await expect.poll(async () => (await allIdb(cached)).includes(name), { timeout: 10_000 }).toBe(true);
 
   const measure = async (p: typeof old) => {
@@ -140,7 +164,7 @@ test('item 1 timing: first paint of the list, cached vs no cache, with /conversa
     for (let i = 0; i < 3; i++) {
       const t = Date.now();
       await p.goto('/');
-      await expect(p.getByText(name)).toBeVisible({ timeout: 10_000 });
+      await expect(conversationNamed(p, name)).toBeVisible({ timeout: 10_000 });
       samples.push(Date.now() - t);
     }
     return samples;

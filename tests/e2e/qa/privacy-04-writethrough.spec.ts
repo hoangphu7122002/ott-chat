@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { worldFor, signInUi, dumpStorage } from '@e2e/qa/privacy-support';
+import { conversationNamed, screenText } from '@e2e/qa/ui-support';
+import { messageIn } from '@e2e/support/fixtures';
 
 /** Precondition probe for P1: is A's chat data written to A's database at all while signed in? */
 test('P7 chat stores write through to the per-user db while signed in', async ({ browser, request }) => {
@@ -7,9 +9,9 @@ test('P7 chat stores write through to the per-user db while signed in', async ({
   const page = await (await browser.newContext()).newPage();
   await page.goto('/');
   await signInUi(page, a.email);
-  await expect(page.getByText(a.groupName)).toBeVisible();
-  await page.getByText(a.groupName).click();
-  await expect(page.getByText(a.messageText)).toBeVisible();
+  await expect(conversationNamed(page, a.groupName)).toBeVisible();
+  await conversationNamed(page, a.groupName).click();
+  await expect(messageIn(page, a.messageText)).toBeVisible();
   for (const wait of [1000, 4000]) {
     await page.waitForTimeout(wait);
     const d = await dumpStorage(page);
@@ -34,7 +36,7 @@ test('P7b cache survives a full load of a non-chat route', async ({ browser, req
   const page = await (await browser.newContext()).newPage();
   await page.goto('/');
   await signInUi(page, a.email);
-  await expect(page.getByText(a.groupName)).toBeVisible();
+  await expect(conversationNamed(page, a.groupName)).toBeVisible();
   await page.waitForTimeout(1500);
   const conv = async (label: string) => {
     const d = await dumpStorage(page);
@@ -52,8 +54,12 @@ test('P7b cache survives a full load of a non-chat route', async ({ browser, req
   await page.route('**/api/v1/conversations**', () => new Promise(() => undefined)); // hang list
   await page.goto('/');
   await page.waitForTimeout(2000);
-  const screen = (await page.locator('main').innerText()).slice(0, 200);
-  console.log('/ with /conversations hung:', JSON.stringify(screen));
+  // `main` is the *thread* pane on a chat route — on `/` it says "Pick a
+  // conversation to start reading". The conversation list is the shell's
+  // `<aside>` beside it, so the screen this assertion means is the whole body
+  // (T24's `screenText`, and the reasoning written out there).
+  const screen = await screenText(page);
+  console.log('/ with /conversations hung:', JSON.stringify(screen.slice(0, 300)));
   expect(r0).toBe(true);
   expect(r1, 'chat cache emptied by loading a non-chat route').toBe(true);
   expect(screen).toContain(a.groupName);

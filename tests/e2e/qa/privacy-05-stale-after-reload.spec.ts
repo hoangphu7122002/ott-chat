@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
-import { apiFor } from '@e2e/support/fixtures';
+import { apiFor, messageIn } from '@e2e/support/fixtures';
+import { screenText } from '@e2e/qa/ui-support';
 import { register, signInUi } from '@e2e/qa/privacy-support';
 
 /** Item 6 regression probes: does the cached first paint get corrected by the network after a reload? */
@@ -23,7 +24,7 @@ test('P8 unread badge read elsewhere: corrected after reload within 10s', async 
   await d1.goto('/');
   await signInUi(d1, b.email);
   await d1.goto(`/c/${conv}`);
-  await expect(d1.getByText('x1')).toBeVisible();
+  await expect(messageIn(d1, 'x1')).toBeVisible();
   await d1.waitForTimeout(2000);
   await d2.reload();
   const t0 = Date.now();
@@ -86,9 +87,6 @@ test('P10 contact added, reload: contact list shows it within 10s', async ({ bro
   );
   await page.reload();
   await page.waitForTimeout(3000);
-  console.log(
-    'contacts after reload:',
-    JSON.stringify((await page.locator('main').innerText()).slice(0, 200)),
-  );
+  console.log('contacts after reload:', JSON.stringify((await screenText(page)).slice(0, 400)));
   await expect(page.getByRole('button', { name: 'Remove' })).toBeVisible({ timeout: 10000 });
 });

@@ -8,6 +8,8 @@ import {
   watchDom,
   armWatch,
 } from '@e2e/qa/privacy-support';
+import { conversationNamed } from '@e2e/qa/ui-support';
+import { messageIn } from '@e2e/support/fixtures';
 
 /** Plan §2 item 4, D-119 §19: sign-out deletes the user's database; the next user sees nothing of the first. */
 
@@ -20,10 +22,10 @@ test('P1 sign-out: A database gone, nothing of A left in IndexedDB/localStorage'
   const page = await ctx.newPage();
   await page.goto('/');
   await signInUi(page, a.email);
-  await expect(page.getByText(a.groupName)).toBeVisible();
+  await expect(conversationNamed(page, a.groupName)).toBeVisible();
   // populate: messages, contacts search (user search), profile, statistics
-  await page.getByText(a.groupName).click();
-  await expect(page.getByText(a.messageText)).toBeVisible();
+  await conversationNamed(page, a.groupName).click();
+  await expect(messageIn(page, a.messageText)).toBeVisible();
   await page.waitForTimeout(1500); // let chat write-through land before a full navigation
   await page.goto('/contacts');
   await page.getByPlaceholder('Search by name or email').fill('binh');
@@ -89,8 +91,8 @@ test('P2 next user: B never sees A data, even while B network is held', async ({
   const sink = await watchDom(page, [a.groupName, a.messageText.split(' ')[0]!]);
   await page.goto('/');
   await signInUi(page, a.email);
-  await page.getByText(a.groupName).click();
-  await expect(page.getByText(a.messageText)).toBeVisible();
+  await conversationNamed(page, a.groupName).click();
+  await expect(messageIn(page, a.messageText)).toBeVisible();
   await page.waitForTimeout(1500);
   console.log('URL before sign-out:', page.url());
   await signOutUi(page);
@@ -124,10 +126,10 @@ test('P2 next user: B never sees A data, even while B network is held', async ({
     page.url(),
   );
   if (page.url().includes('/c/')) await page.getByRole('link', { name: 'Chats' }).click();
-  await expect(page.getByText(b.groupName)).toBeVisible({ timeout: 20000 });
+  await expect(conversationNamed(page, b.groupName)).toBeVisible({ timeout: 20000 });
   // also open B's conversation and go to / again
-  await page.getByText(b.groupName).click();
-  await expect(page.getByText(b.messageText)).toBeVisible({ timeout: 20000 });
+  await conversationNamed(page, b.groupName).click();
+  await expect(messageIn(page, b.messageText)).toBeVisible({ timeout: 20000 });
   await page.goto('/');
   await page.waitForTimeout(5000);
   console.log('held requests', held, 'elapsed', Date.now() - t0, 'hits', sink.hits);
@@ -149,12 +151,12 @@ test('P2b next user via reload: B signs in, reloads with network held — no A d
   const sink = await watchDom(page, [a.groupName, a.messageText.split(' ')[0]!]);
   await page.goto('/');
   await signInUi(page, a.email);
-  await expect(page.getByText(a.groupName)).toBeVisible();
+  await expect(conversationNamed(page, a.groupName)).toBeVisible();
   await page.waitForTimeout(1500);
   await signOutUi(page);
   await armWatch(page);
   await signInUi(page, b.email);
-  await expect(page.getByText(b.groupName)).toBeVisible();
+  await expect(conversationNamed(page, b.groupName)).toBeVisible();
   await page.waitForTimeout(1500);
   await page.route('**/api/v1/**', async (route) => {
     await new Promise((r) => setTimeout(r, 3000));

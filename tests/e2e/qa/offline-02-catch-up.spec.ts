@@ -1,6 +1,17 @@
 import { expect, test } from '@playwright/test';
-import { AN, BINH, apiFor, groupWith, runId, signedInPage, tokenOf } from '@e2e/support/fixtures';
-import { MESSAGES, allIdb, hold, react, recordApi, retract, send } from '@e2e/qa/offline-support';
+import {
+  AN,
+  BINH,
+  apiFor,
+  groupWith,
+  messageIn,
+  runId,
+  signedInPage,
+  thread,
+  tokenOf,
+} from '@e2e/support/fixtures';
+import { chipsOf, conversationNamed } from '@e2e/qa/ui-support';
+import { MESSAGES, cachedThread, hold, react, recordApi, retract, send } from '@e2e/qa/offline-support';
 
 /**
  * Plan §2 item 2 / FR-9.3 / D-119: "device B is closed, A sends 3 messages,
@@ -30,18 +41,18 @@ for (const mode of ['natural', 'messages-held'] as const) {
     // --- B reads the whole conversation once, so it is cached --------------
     const b1 = await signedInPage(browser, BINH);
     const ctxB = b1.context();
-    await b1.getByText(name).click();
-    await expect(b1.getByText(`off2-${id}-fill52`)).toBeVisible();
-    for (let i = 0; i < 5 && (await b1.getByText(`off2-${id}-old-retract`).count()) === 0; i++) {
+    await conversationNamed(b1, name).click();
+    await expect(messageIn(b1, `off2-${id}-fill52`)).toBeVisible();
+    for (let i = 0; i < 5 && (await messageIn(b1, `off2-${id}-old-retract`).count()) === 0; i++) {
       const more = b1.getByRole('button', { name: 'Load older messages' });
       if (await more.count()) await more.click();
       await b1.waitForTimeout(500);
     }
-    await expect(b1.getByText(`off2-${id}-old-retract`)).toBeAttached();
+    await expect(messageIn(b1, `off2-${id}-old-retract`)).toBeAttached();
     await expect
       .poll(
         async () => {
-          const d = await allIdb(b1);
+          const d = await cachedThread(b1);
           return d.includes(`off2-${id}-old-retract`) && d.includes(`off2-${id}-fill52`);
         },
         { timeout: 10_000 },
@@ -63,7 +74,7 @@ for (const mode of ['natural', 'messages-held'] as const) {
     const log = recordApi(b2);
     const held = mode === 'messages-held' ? await hold(b2, MESSAGES) : null;
     await b2.goto('/');
-    await expect(b2.getByText(name)).toBeVisible();
+    await expect(conversationNamed(b2, name)).toBeVisible();
     await expect
       .poll(() => log.filter((e) => e.path.startsWith('/api/v1/sync') && e.answeredAt).length, {
         timeout: 10_000,
@@ -72,22 +83,31 @@ for (const mode of ['natural', 'messages-held'] as const) {
     await b2.waitForTimeout(1000);
     const msgsOnList = log.filter((e) => MESSAGES.test(e.url)).map((e) => e.path);
 
-    await b2.getByText(name).click();
-    const pane = b2.getByTestId('message-pane');
+    await conversationNamed(b2, name).click();
+    // `getByTestId('message-pane')` was the thread pane before the redesign; the
+    // shell gives the thread a landmark instead — `<section aria-label="Conversation">`,
+    // which `thread()` asks for. Scoping is still the point: the list pane beside
+    // it repeats the newest body as a preview line (T14).
+    const pane = thread(b2);
     for (const f of fresh)
-      await expect(pane.getByText(f), `new message ${f}`).toBeVisible({ timeout: 10_000 });
-    await expect(pane.getByText(`off2-${id}-old-retract`), 'retracted older message body gone').toHaveCount(
+      await expect(messageIn(b2, f), `new message ${f}`).toBeVisible({ timeout: 10_000 });
+    await expect(messageIn(b2, `off2-${id}-old-retract`), 'retracted older message body gone').toHaveCount(
       0,
       {
         timeout: 10_000,
       },
     );
     await expect(pane.getByText('Message retracted'), 'retracted marker').toHaveCount(1);
-    const reacted = pane
-      .locator('div')
-      .filter({ hasText: `off2-${id}-old-react` })
-      .last();
-    await expect(reacted, 'reaction on older message').toContainText('❤️ 1', { timeout: 10_000 });
+    // The reaction is a **pill** on that bubble now, not loose text under it:
+    // `toContainText('❤️ 1')` read the bubble's whole text, which after the
+    // redesign renders as `…old-react❤️1` — emoji and count are adjacent
+    // elements with no whitespace between them, so the space in the expected
+    // string is a styling assumption. `chipsOf` asks for the control and its
+    // accessible name, which is the summary a reader actually hears and the
+    // thing FR-5.5 is about (T24, `ui-support.ts`).
+    const reacted = chipsOf(b2, `off2-${id}-old-react`);
+    await expect(reacted, 'reaction on older message').toHaveCount(1, { timeout: 10_000 });
+    await expect(reacted, 'one heart, from the other user').toHaveAccessibleName('heart 1');
     await b2.waitForTimeout(1000);
 
     const syncCalls = log.filter((e) => e.path.startsWith('/api/v1/sync')).map((e) => e.path);
@@ -126,10 +146,13 @@ test('item 2 (paging): 130 messages while away, /sync loops past one page and B 
 
   const b1 = await signedInPage(browser, BINH);
   const ctxB = b1.context();
-  await b1.getByText(name).click();
-  await expect(b1.getByText(`off2p-${id}-seed`)).toBeVisible();
+  await conversationNamed(b1, name).click();
+  await expect(messageIn(b1, `off2p-${id}-seed`)).toBeVisible();
   await expect
-    .poll(async () => (await allIdb(b1)).includes(`off2p-${id}-seed`), { timeout: 10_000 })
+    // The `messages` store, not the whole cache: the seed message is also the
+    // conversation row's preview, so `allIdb` answered before the history was
+    // saved and B reopened with an empty thread cache (T30).
+    .poll(async () => (await cachedThread(b1)).includes(`off2p-${id}-seed`), { timeout: 10_000 })
     .toBe(true);
   await b1.close();
 
@@ -139,7 +162,7 @@ test('item 2 (paging): 130 messages while away, /sync loops past one page and B 
   const log = recordApi(b2);
   const held = await hold(b2, MESSAGES); // only /sync can deliver
   await b2.goto(`/c/${conv}`);
-  await expect(b2.getByText(`off2p-${id}-n129`), 'newest message via /sync paging').toBeVisible({
+  await expect(messageIn(b2, `off2p-${id}-n129`), 'newest message via /sync paging').toBeVisible({
     timeout: 15_000,
   });
   const syncs = log.filter((e) => e.path.startsWith('/api/v1/sync')).map((e) => e.path);
