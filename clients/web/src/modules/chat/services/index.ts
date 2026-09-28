@@ -15,7 +15,24 @@ export type { ChatService } from './chatService';
  */
 export function createChatService(currentUserId: string): ChatService {
   return createServiceAdapter(
-    { mock: () => createMockChatService(currentUserId), real: () => createRealChatService() },
+    { mock: () => sharedMock(currentUserId), real: () => createRealChatService(currentUserId) },
     { featureFlagKey: 'USE_MOCK_CHAT' },
   );
+}
+
+/**
+ * One mock per signed-in user, shared by every hook that asks (T0b). Each
+ * `useChatService()` call site builds its own service, so a mock per call
+ * would let the group created in one component be missing from the list in
+ * another — release #11's screens mutate, and a mock that forgets between
+ * components is not one a screen can be built against.
+ */
+const mocks = new Map<string, ChatService>();
+function sharedMock(currentUserId: string): ChatService {
+  let mock = mocks.get(currentUserId);
+  if (!mock) {
+    mock = createMockChatService(currentUserId);
+    mocks.set(currentUserId, mock);
+  }
+  return mock;
 }

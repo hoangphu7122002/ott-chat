@@ -243,6 +243,16 @@ export const en = {
      — see `FailureText` in `translate.ts`. */
   'error.network': 'Could not reach the server.',
   'error.unknown': 'Something went wrong.',
+  // Release #11 (T0b): one reserved prefix per ticket. Append your keys directly
+  // under your own line, so en.ts / vi.ts merges stay append-only.
+
+  // group.* — C1
+
+  // avatar.* — C2
+
+  // people.* — C3
+
+  // browse.* — C4
 };
 
 export type MessageKey = keyof typeof en;

@@ -9,9 +9,11 @@ import {
 function fakeClient(handlers: {
   get?: (url: string) => Promise<{ data: any }>;
   patch?: (url: string, body?: unknown) => Promise<{ data: any }>;
+  post?: (url: string, body?: unknown) => Promise<{ data: any }>;
 }) {
   return {
     get: handlers.get ?? (() => Promise.reject(new Error('unexpected GET'))),
+    post: handlers.post ?? (() => Promise.reject(new Error('unexpected POST'))),
     patch: handlers.patch ?? (() => Promise.reject(new Error('unexpected PATCH'))),
   };
 }

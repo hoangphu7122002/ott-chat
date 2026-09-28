@@ -8,6 +8,12 @@ import type {
   MediaViewUrlResponse,
 } from '@chat/contract/api/media';
 import type { SyncPageDto } from '@chat/contract/api/sync';
+import type { AvatarUploadUrlRequest, AvatarUploadUrlResponse } from '@chat/contract/api/avatar';
+import type {
+  MediaGalleryKind,
+  MediaGalleryPageDto,
+  MessageSearchPageDto,
+} from '@chat/contract/api/conversation-browse';
 import type { ApiResult } from '@web/api';
 
 /**
@@ -15,9 +21,8 @@ import type { ApiResult } from '@web/api';
  * types, never hand-shaped, so a real implementation drifting from a mock's
  * shape fails to compile instead of failing at T5 when the mock comes off.
  *
- * Deliberately narrow: only the three calls the conversation-list and
- * message-view screens make. Membership/ownership endpoints belong to
- * whichever ticket builds a screen that needs them.
+ * Release #11 (T0b) adds every group, avatar and browse call at once, so the
+ * C tickets that build those screens never edit this interface.
  */
 export interface ChatService {
   /** `GET /api/v1/conversations` — every conversation the signed-in user belongs to (FR-2.2, FR-4.1). */
@@ -121,4 +126,78 @@ export interface ChatService {
    * client has to threshold itself.
    */
   getPresence(userId: string): Promise<ApiResult<PresenceDto>>;
+
+  // --- release #11: groups (T0b seam for C1, C2; D-121) ---
+  // Every group change below is also written as a `kind: 'system'` message in
+  // the same transaction, so it reaches the thread through history / sync /
+  // socket like any message. None of these return it: read it from there.
+
+  /**
+   * `POST /api/v1/conversations` `{ kind: 'group', name, memberIds }` (FR-2.1).
+   * The caller becomes the owner; `memberIds` are the others.
+   */
+  createGroup(name: string, memberIds: readonly string[]): Promise<ApiResult<ConversationDto>>;
+
+  /**
+   * `POST /api/v1/conversations/:id/members` `{ userId }` — owner only (FR-2.3).
+   * One user per call: the wire takes one (`AddMemberRequest`), so a picker
+   * that adds several calls this once per person.
+   */
+  addMember(conversationId: string, userId: string): Promise<ApiResult<void>>;
+
+  /** `DELETE /api/v1/conversations/:id/members/:userId` — owner only, someone else (FR-2.4). */
+  removeMember(conversationId: string, userId: string): Promise<ApiResult<void>>;
+
+  /**
+   * `DELETE /api/v1/conversations/:id/members/<me>` — the same route with the
+   * caller's own id is leaving (FR-2.5). An owner must `transferOwner` first,
+   * or the server answers 409/403.
+   */
+  leaveConversation(conversationId: string): Promise<ApiResult<void>>;
+
+  /** `PATCH /api/v1/conversations/:id` `{ name }` — owner only (FR-2.6). */
+  renameGroup(conversationId: string, name: string): Promise<ApiResult<void>>;
+
+  /** `POST /api/v1/conversations/:id/owner` `{ userId }` — current owner only (FR-2.5, FR-2.7). */
+  transferOwner(conversationId: string, userId: string): Promise<ApiResult<void>>;
+
+  /**
+   * `POST /api/v1/conversations/:id/avatar/upload-url` — owner only (D-122).
+   * Upload with `uploadToPresignedPost` (`@web/shared/upload`), then call
+   * `setGroupAvatar(conversationId, response.key)`.
+   */
+  getGroupAvatarUploadUrl(
+    conversationId: string,
+    request: AvatarUploadUrlRequest,
+  ): Promise<ApiResult<AvatarUploadUrlResponse>>;
+
+  /** `PATCH /api/v1/conversations/:id` `{ avatarKey }` — the key from the upload-url answer, once uploaded. */
+  setGroupAvatar(conversationId: string, avatarKey: string): Promise<ApiResult<void>>;
+
+  // --- release #11: looking back (T0b seam for C4; D-123) ---
+
+  /**
+   * `GET /api/v1/conversations/:id/media?kind=&before=&limit=` — shared media,
+   * newest first, cursor by `seq` (`beforeSeq: null` for the newest page).
+   */
+  getMediaGallery(
+    conversationId: string,
+    kind: MediaGalleryKind,
+    beforeSeq: number | null,
+    limit: number,
+  ): Promise<ApiResult<MediaGalleryPageDto>>;
+
+  /**
+   * `GET /api/v1/conversations/:id/messages/search?q=&before=&limit=` —
+   * accent-insensitive, newest first, cursor by `seq`.
+   */
+  searchMessages(
+    conversationId: string,
+    query: string,
+    beforeSeq: number | null,
+    limit: number,
+  ): Promise<ApiResult<MessageSearchPageDto>>;
+
+  /** `GET /api/v1/conversations?commonWith=<userId>` — groups the caller and `userId` are both in now. */
+  listConversationsInCommonWith(userId: string): Promise<ApiResult<readonly ConversationDto[]>>;
 }
