@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { ChatMessage } from '@web/modules/chat/model/types';
 import { useChatService } from '@web/modules/chat/hooks/useChatService';
+import { useI18n } from '@web/shared/i18n';
 
 export interface MessageAttachmentProps {
   readonly message: ChatMessage;
@@ -8,10 +9,15 @@ export interface MessageAttachmentProps {
 }
 
 /** `1.4 MB`, the way a file row reads it — never `1468006 bytes`. */
-function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+/**
+ * `B` / `KB` / `MB` are SI-ish unit symbols, not words: they are the same in
+ * both catalogues and in every file manager on either side. Only the *number*
+ * is locale-shaped, so only the number goes through `Intl`.
+ */
+function formatSize(bytes: number, formatNumber: (value: number) => string): string {
+  if (bytes < 1024) return `${formatNumber(bytes)} B`;
+  if (bytes < 1024 * 1024) return `${formatNumber(Math.round(bytes / 1024))} KB`;
+  return `${formatNumber(Number((bytes / (1024 * 1024)).toFixed(1)))} MB`;
 }
 
 /**
@@ -45,6 +51,7 @@ function formatSize(bytes: number): string {
  * collapse the bubble to a hairline.
  */
 export function MessageAttachment({ message, isMine }: MessageAttachmentProps) {
+  const { t, formatNumber } = useI18n();
   const chatService = useChatService();
   const [viewUrl, setViewUrl] = useState<string | null>(null);
   const [posterUrl, setPosterUrl] = useState<string | null>(null);
@@ -107,8 +114,10 @@ export function MessageAttachment({ message, isMine }: MessageAttachmentProps) {
             <path strokeLinejoin="round" d="m5 16 4.5-5 3.5 4 2.5-2.5 3.5 3.5" />
           </svg>
           <span className="flex min-w-0 flex-col">
-            <span className="ellipsis text-sm text-text-primary">{media.filename ?? 'Image'}</span>
-            <span className="text-xs text-text-muted">Image unavailable</span>
+            <span className="ellipsis text-sm text-text-primary">
+              {media.filename ?? t('attachment.image')}
+            </span>
+            <span className="text-xs text-text-muted">{t('attachment.imageUnavailable')}</span>
           </span>
         </div>
       );
@@ -117,7 +126,7 @@ export function MessageAttachment({ message, isMine }: MessageAttachmentProps) {
     if (!viewUrl) {
       return (
         <div className={placeholder}>
-          <span className="text-xs text-text-muted">Loading image…</span>
+          <span className="text-xs text-text-muted">{t('attachment.loadingImage')}</span>
         </div>
       );
     }
@@ -139,7 +148,7 @@ export function MessageAttachment({ message, isMine }: MessageAttachmentProps) {
       >
         <img
           src={viewUrl}
-          alt={media.filename ?? 'attachment'}
+          alt={media.filename ?? t('attachment.alt')}
           onError={() => setImageFailed(true)}
           className="max-h-64 max-w-full object-contain"
         />
@@ -184,13 +193,13 @@ export function MessageAttachment({ message, isMine }: MessageAttachmentProps) {
   }
 
   if (message.kind === 'document') {
-    const label = media.filename ?? 'Attachment';
+    const label = media.filename ?? t('attachment.file');
 
     if (!viewUrl) {
       return (
         <div className={`${frame} flex items-center gap-3 bg-bubble-other-bg px-3 py-2`}>
           <span className="flex size-10 shrink-0 items-center justify-center rounded-panel bg-hairline" />
-          <span className="text-xs text-text-muted">Loading attachment…</span>
+          <span className="text-xs text-text-muted">{t('attachment.loading')}</span>
         </div>
       );
     }
@@ -233,7 +242,7 @@ export function MessageAttachment({ message, isMine }: MessageAttachmentProps) {
             {label}
           </span>
           <span className={`text-xs ${isMine ? 'text-bubble-self-meta' : 'text-text-secondary'}`}>
-            {formatSize(media.sizeBytes)}
+            {formatSize(media.sizeBytes, formatNumber)}
           </span>
         </span>
       </a>

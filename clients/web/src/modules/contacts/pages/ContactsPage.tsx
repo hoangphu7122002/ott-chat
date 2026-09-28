@@ -7,7 +7,8 @@ import {
 } from '@web/modules/contacts/hooks/useContacts';
 import { useOpenDirectConversation } from '@web/modules/chat';
 import { AVATAR_SHAPE_CLASS, PERSON_GLYPH_PATH, personAvatar } from '@web/shared/model/avatar';
-import { UNKNOWN_PERSON } from '@web/modules/chat/model/display-name';
+import { UNKNOWN_PERSON_KEY, personName } from '@web/modules/chat/model/display-name';
+import { useI18n } from '@web/shared/i18n';
 import type { Avatar } from '@web/shared/model/avatar';
 
 /**
@@ -81,6 +82,7 @@ const messageButtonClass =
   'tap-target shrink-0 rounded-field px-3 text-sm font-semibold text-accent transition-colors hover:bg-accent-soft disabled:opacity-50';
 
 export function ContactsPage() {
+  const { t, text } = useI18n();
   const [query, setQuery] = useState('');
   const contacts = useContactsQuery();
   const search = useUserSearchQuery(query);
@@ -94,7 +96,7 @@ export function ContactsPage() {
       {/* Search first: on a contacts screen the thing you came to do is find someone. */}
       <div>
         <label className="block">
-          <span className={sectionTitleClass}>Find people</span>
+          <span className={sectionTitleClass}>{t('contacts.findPeople')}</span>
           <span className="relative block">
             <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-text-muted">
               <SearchIcon />
@@ -103,7 +105,7 @@ export function ContactsPage() {
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search by name or email"
+              placeholder={t('contacts.searchPlaceholder')}
               className="h-tap w-full rounded-field border border-hairline bg-surface-hover pl-11 pr-4 text-sm text-text-primary placeholder:text-text-muted"
             />
           </span>
@@ -111,13 +113,15 @@ export function ContactsPage() {
 
         {search.isError && (
           <p role="alert" className="mt-2 text-sm text-danger">
-            Search failed.
+            {t('contacts.searchFailed')}
           </p>
         )}
 
         {search.isSuccess && (
           <ul className={`mt-3 ${cardClass} divide-y divide-hairline`}>
-            {search.data.length === 0 && <li className="px-4 py-3 text-sm text-text-muted">No matches.</li>}
+            {search.data.length === 0 && (
+              <li className="px-4 py-3 text-sm text-text-muted">{t('contacts.noMatches')}</li>
+            )}
             {search.data.map((user) => (
               <li key={user.id} className={rowClass}>
                 <PersonAvatar avatar={personAvatar({ userId: user.id, displayName: user.displayName })} />
@@ -134,10 +138,10 @@ export function ContactsPage() {
                     type="button"
                     onClick={() => directMessage.open(user.id)}
                     disabled={directMessage.pendingUserId !== null}
-                    aria-label={`message ${user.displayName}`}
+                    aria-label={t('contacts.messageLabel', { name: user.displayName })}
                     className={messageButtonClass}
                   >
-                    Message
+                    {t('contacts.message')}
                   </button>
                   <button
                     type="button"
@@ -145,7 +149,7 @@ export function ContactsPage() {
                     disabled={addContact.isPending}
                     className="tap-target shrink-0 rounded-field px-3 text-sm font-semibold text-accent transition-colors hover:bg-accent-soft disabled:opacity-50"
                   >
-                    Add
+                    {t('contacts.add')}
                   </button>
                 </span>
               </li>
@@ -155,19 +159,19 @@ export function ContactsPage() {
       </div>
 
       <div>
-        <h2 className={sectionTitleClass}>Your contacts</h2>
+        <h2 className={sectionTitleClass}>{t('contacts.yours')}</h2>
 
-        {contacts.isPending && <p className="px-1 text-sm text-text-secondary">Loading contacts…</p>}
+        {contacts.isPending && <p className="px-1 text-sm text-text-secondary">{t('contacts.loading')}</p>}
         {contacts.isError && (
           <p role="alert" className="px-1 text-sm text-danger">
-            Could not load your contacts.
+            {t('contacts.loadFailed')}
           </p>
         )}
 
         {contacts.isSuccess && (
           <ul className={`${cardClass} divide-y divide-hairline`}>
             {contacts.data.length === 0 && (
-              <li className="px-4 py-3 text-sm text-text-muted">No contacts yet.</li>
+              <li className="px-4 py-3 text-sm text-text-muted">{t('contacts.empty')}</li>
             )}
             {contacts.data.map((contact) => (
               <li key={contact.contactId} className={rowClass}>
@@ -197,17 +201,23 @@ export function ContactsPage() {
                     contact.displayName === null ? 'text-text-muted italic' : 'text-text-primary'
                   }`}
                 >
-                  {contact.displayName ?? UNKNOWN_PERSON}
+                  {contact.displayName ?? t(UNKNOWN_PERSON_KEY)}
                 </span>
                 <span className="flex shrink-0 items-center gap-1">
                   <button
                     type="button"
                     onClick={() => directMessage.open(contact.contactId)}
                     disabled={directMessage.pendingUserId !== null}
-                    aria-label={`message ${contact.displayName ?? 'contact'}`}
+                    // T17 left this reading `message contact` for someone
+                    // identity has no profile row for, where every other
+                    // surface says the one wording. Same fallback as the label
+                    // beside it now, so the button and the name agree.
+                    aria-label={t('contacts.messageLabel', {
+                      name: personName(contact.displayName, t(UNKNOWN_PERSON_KEY)),
+                    })}
                     className={messageButtonClass}
                   >
-                    Message
+                    {t('contacts.message')}
                   </button>
                   <button
                     type="button"
@@ -215,7 +225,7 @@ export function ContactsPage() {
                     disabled={removeContact.isPending}
                     className="tap-target shrink-0 rounded-field px-3 text-sm font-medium text-danger transition-colors hover:bg-surface-hover disabled:opacity-50"
                   >
-                    Remove
+                    {t('contacts.remove')}
                   </button>
                 </span>
               </li>
@@ -226,13 +236,13 @@ export function ContactsPage() {
 
       {directMessage.error !== null && (
         <p role="alert" className="px-1 text-sm text-danger">
-          Could not open the conversation: {directMessage.error}
+          {t('contacts.openFailed', { reason: text(directMessage.error) })}
         </p>
       )}
 
       {(addContact.isError || removeContact.isError) && (
         <p role="alert" className="px-1 text-sm text-danger">
-          That did not work — try again.
+          {t('contacts.actionFailed')}
         </p>
       )}
     </div>

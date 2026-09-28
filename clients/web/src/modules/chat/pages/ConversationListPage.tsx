@@ -6,12 +6,14 @@ import { ConversationSearch } from '@web/modules/chat/components/ConversationSea
 import { useChatSocket } from '@web/modules/chat/hooks/useChatSocket';
 import { useConversations } from '@web/modules/chat/hooks/useConversations';
 import { filterConversations } from '@web/modules/chat/model/search';
+import { useI18n } from '@web/shared/i18n';
 
 export function ConversationListPage() {
   // One socket per signed-in session (release #4) — `connect`/`disconnect` are
   // idempotent, so this and `ConversationPage` both calling it still holds
   // exactly one connection, whichever screen is mounted.
   useChatSocket();
+  const { t, text } = useI18n();
   const { conversations, loading, error } = useConversations();
   // Read once here rather than per row, so every row agrees on who "You" is.
   const auth = useAuthContext();
@@ -50,7 +52,7 @@ export function ConversationListPage() {
   // one that survives a non-empty list.
   const newMessage = (
     <Link to="/contacts" className="text-sm font-semibold text-accent hover:underline">
-      New message
+      {t('list.newMessage')}
     </Link>
   );
 
@@ -60,7 +62,7 @@ export function ConversationListPage() {
     // it. No bg-slate-* here: the list is chrome, so it is panel-bg.
     <div className="flex h-full min-h-0 flex-col bg-panel-bg">
       <header className="flex h-header shrink-0 items-center justify-between gap-2 border-b border-hairline px-pane-x">
-        <h1 className="ellipsis text-lg font-semibold text-text-primary">Chats</h1>
+        <h1 className="ellipsis text-lg font-semibold text-text-primary">{t('list.title')}</h1>
         {newMessage}
       </header>
 
@@ -76,14 +78,14 @@ export function ConversationListPage() {
       <div className="scroll-pane flex-1">
         {error ? (
           <p role="alert" className="px-pane-x py-4 text-sm text-danger">
-            {error}
+            {text(error)}
           </p>
         ) : loading ? (
           // Never the empty state before the list has arrived: "No conversations
           // yet" is a claim about the user's data, not about the network (W-15,
           // main `a6bdf26`).
           <p role="status" aria-busy="true" className="px-pane-x py-8 text-center text-sm text-text-muted">
-            Loading conversations…
+            {t('list.loading')}
           </p>
         ) : conversations.length === 0 ? (
           <div className="flex flex-col items-center gap-3 px-pane-x py-10 text-center">
@@ -100,7 +102,7 @@ export function ConversationListPage() {
                 />
               </svg>
             </span>
-            <p className="text-sm text-text-muted">No conversations yet.</p>
+            <p className="text-sm text-text-muted">{t('list.empty')}</p>
             {/* A call to action with a button's weight, not a third line of
                 prose — this is the only thing there is to do on this screen.
                 `min-h-tap` because at 390 the empty state IS the screen. */}
@@ -108,7 +110,7 @@ export function ConversationListPage() {
               to="/contacts"
               className="flex min-h-tap items-center rounded-field bg-accent px-5 text-sm font-semibold text-accent-contrast hover:bg-accent-strong"
             >
-              Start a conversation
+              {t('list.startConversation')}
             </Link>
           </div>
         ) : matches.length === 0 ? (
@@ -118,13 +120,13 @@ export function ConversationListPage() {
           // same sentence — main's `a6bdf26` drew exactly this line between
           // *loading* and *empty*, one step earlier.
           <p role="status" className="px-pane-x py-8 text-center text-sm text-text-muted">
-            No conversation matches “{trimmedQuery}”.
+            {t('list.noMatch', { query: trimmedQuery })}
           </p>
         ) : (
           // Rendered in the order the API returns: newest activity first, silent
           // conversations last. Re-sorting here would fight the server and would
           // need a timestamp the row no longer shows.
-          <nav aria-label="Conversations" className="py-1">
+          <nav aria-label={t('list.landmark')} className="py-1">
             {matches.map((conversation) => (
               <ConversationListItem
                 key={conversation.id}

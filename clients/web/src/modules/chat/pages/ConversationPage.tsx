@@ -12,7 +12,9 @@ import { useTyping } from '@web/modules/chat/hooks/useTyping';
 import { useSendMessage } from '@web/modules/chat/hooks/useSendMessage';
 import { useAuthContext } from '@web/modules/auth';
 import { useConversationsStore } from '@web/stores/conversationsStore';
-import { nameByUserId, personName } from '@web/modules/chat/model/display-name';
+import { UNKNOWN_PERSON_KEY, nameByUserId, personName } from '@web/modules/chat/model/display-name';
+import { useI18n } from '@web/shared/i18n';
+import type { I18n } from '@web/shared/i18n';
 import {
   AVATAR_SHAPE_CLASS,
   GROUP_GLYPH_PATH,
@@ -44,14 +46,24 @@ function sameDay(a: string, b: string): boolean {
 }
 
 /** `Hôm nay` / `Hôm qua` / `12/09` / `12/09/2024`. */
-function dayLabel(iso: string): string {
+/**
+ * `Today` / `Hôm nay`, `Yesterday` / `Hôm qua`, then `26/09`.
+ *
+ * The two words are catalogue keys; the numeric form stays `dd/MM` in both
+ * languages, for the reason written out in `ConversationListItem.formatRowTime`
+ * — an `Intl` short date swaps day and month between `en-US` and `vi-VN`, so
+ * the same day would read `09/26` on one side and `26/09` on the other, which
+ * is two dates rather than one translated. A separator pill in the middle of a
+ * thread is also the worst place in the app to change width per language.
+ */
+function dayLabel(iso: string, t: I18n['t']): string {
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) return '';
 
   const now = new Date();
   const daysAgo = Math.round((startOfDay(now) - startOfDay(at)) / 86_400_000);
-  if (daysAgo === 0) return 'Hôm nay';
-  if (daysAgo === 1) return 'Hôm qua';
+  if (daysAgo === 0) return t('thread.today');
+  if (daysAgo === 1) return t('thread.yesterday');
 
   const day = String(at.getDate()).padStart(2, '0');
   const month = String(at.getMonth() + 1).padStart(2, '0');
@@ -87,15 +99,15 @@ function BackArrowIcon() {
 const APP_TITLE = 'ott-chat';
 
 /** Announces only what was *appended*: `Tên: nội dung`, never the history. */
-function announcementFor(message: ChatMessage, senderName: string | undefined): string {
-  const who = senderName ?? 'Tin nhắn mới';
-  if (message.status === 'sent' && message.retractedAt !== undefined)
-    return `${who}: đã thu hồi một tin nhắn`;
-  if (message.body !== '') return `${who}: ${message.body}`;
-  return `${who}: đã gửi một tệp đính kèm`;
+function announcementFor(message: ChatMessage, senderName: string | undefined, t: I18n['t']): string {
+  const who = senderName ?? t('announce.someone');
+  if (message.status === 'sent' && message.retractedAt !== undefined) return t('announce.retracted', { who });
+  if (message.body !== '') return t('announce.body', { who, body: message.body });
+  return t('announce.attachment', { who });
 }
 
 export function ConversationPage() {
+  const { t, text, tp } = useI18n();
   const { conversationId } = routeApi.useParams();
   const auth = useAuthContext();
   const myUserId = auth.status === 'signedIn' ? auth.user.id : null;
@@ -123,14 +135,14 @@ export function ConversationPage() {
   // peer off, and printing `Direct message` there was a title that changed
   // under the reader a second later (EVAL D10). A skeleton fills in instead.
   const title: string | null = isGroup
-    ? (conversation.name ?? 'Unnamed group')
+    ? (conversation.name ?? t('row.unnamedGroup'))
     : conversation === undefined
       ? listLoaded
-        ? 'Direct message' // the list has spoken and has no such conversation
+        ? t('row.directMessage') // the list has spoken and has no such conversation
         : null // still arriving — say nothing rather than the wrong thing
       : conversation.peerUserId === null
-        ? 'Direct message'
-        : personName(conversation.peerDisplayName);
+        ? t('row.directMessage')
+        : personName(conversation.peerDisplayName, t(UNKNOWN_PERSON_KEY));
   /**
    * The header's avatar is the *same object* the list row draws (T17): one
    * hash, one palette, one seed, one shape. It used to be a second palette
@@ -221,8 +233,10 @@ export function ConversationPage() {
     if (newest.seq <= lastAnnouncedSeq.current) return;
     lastAnnouncedSeq.current = newest.seq;
     if (newest.senderId === myUserId) return;
-    setAnnouncement(announcementFor(newest, personName(namesByUserId.get(newest.senderId))));
-  }, [messages, loadedOnce, myUserId, namesByUserId]);
+    setAnnouncement(
+      announcementFor(newest, personName(namesByUserId.get(newest.senderId), t(UNKNOWN_PERSON_KEY)), t),
+    );
+  }, [messages, loadedOnce, myUserId, namesByUserId, t]);
 
   // A different thread is a different water mark; without this, opening B after
   // A would announce B's newest message as if it had just arrived.
@@ -283,38 +297,52 @@ export function ConversationPage() {
    * message's menu is open is `MessageFooter`'s business and this page has no
    * reason to learn it.
    */
-  const onListKeyDown = useCallback((event: ReactKeyboardEvent<HTMLDivElement>) => {
-    const list = listRef.current;
-    if (list === null) return;
+  // The popover trigger is found by its accessible name, which is now
+  // translated — so the name has to come from the catalogue here too, or
+  // Enter/Space on a focused message would work in English only.
+  const addReactionLabel = t('reaction.add');
+  const onListKeyDown = useCallback(
+    (event: ReactKeyboardEvent<HTMLDivElement>) => {
+      const list = listRef.current;
+      if (list === null) return;
 
-    const rows = Array.from(list.querySelectorAll<HTMLElement>('[data-message="true"]'));
-    if (rows.length === 0) return;
-    const current = rows.findIndex((row) => row === document.activeElement);
+      const rows = Array.from(list.querySelectorAll<HTMLElement>('[data-message="true"]'));
+      if (rows.length === 0) return;
+      const current = rows.findIndex((row) => row === document.activeElement);
 
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Home' || event.key === 'End') {
+      if (
+        event.key === 'ArrowDown' ||
+        event.key === 'ArrowUp' ||
+        event.key === 'Home' ||
+        event.key === 'End'
+      ) {
+        event.preventDefault();
+        const target =
+          event.key === 'Home'
+            ? rows[0]
+            : event.key === 'End'
+              ? rows[rows.length - 1]
+              : current === -1
+                ? // Entering from the pane itself: ↓ starts at the top, ↑ at the
+                  // newest message, which is the one the pane is scrolled to.
+                  event.key === 'ArrowDown'
+                  ? rows[0]
+                  : rows[rows.length - 1]
+                : rows[
+                    Math.min(Math.max(current + (event.key === 'ArrowDown' ? 1 : -1), 0), rows.length - 1)
+                  ];
+        target?.focus();
+        return;
+      }
+
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      const trigger = rows[current]?.querySelector<HTMLElement>(`[aria-label="${addReactionLabel}"]`);
+      if (trigger === null || trigger === undefined) return;
       event.preventDefault();
-      const target =
-        event.key === 'Home'
-          ? rows[0]
-          : event.key === 'End'
-            ? rows[rows.length - 1]
-            : current === -1
-              ? // Entering from the pane itself: ↓ starts at the top, ↑ at the
-                // newest message, which is the one the pane is scrolled to.
-                event.key === 'ArrowDown'
-                ? rows[0]
-                : rows[rows.length - 1]
-              : rows[Math.min(Math.max(current + (event.key === 'ArrowDown' ? 1 : -1), 0), rows.length - 1)];
-      target?.focus();
-      return;
-    }
-
-    if (event.key !== 'Enter' && event.key !== ' ') return;
-    const trigger = rows[current]?.querySelector<HTMLElement>('[aria-label="Add reaction"]');
-    if (trigger === null || trigger === undefined) return;
-    event.preventDefault();
-    trigger.click();
-  }, []);
+      trigger.click();
+    },
+    [addReactionLabel],
+  );
 
   useLayoutEffect(() => {
     const pane = paneRef.current;
@@ -371,7 +399,7 @@ export function ConversationPage() {
         <header className="flex h-header shrink-0 items-center gap-3 border-b border-hairline bg-panel-bg px-pane-x">
           <Link
             to="/"
-            aria-label="Back to conversations"
+            aria-label={t('thread.back')}
             className="tap-target -ml-3 flex items-center justify-center rounded-pill text-text-secondary hover:bg-surface-hover panes:hidden"
           >
             <BackArrowIcon />
@@ -382,9 +410,9 @@ export function ConversationPage() {
           role="alert"
           className="flex flex-1 flex-col items-center justify-center gap-3 px-pane-x text-center"
         >
-          <p className="text-sm text-text-secondary">{loadError}</p>
+          <p className="text-sm text-text-secondary">{text(loadError)}</p>
           <Link to="/" className="text-sm font-semibold text-accent hover:underline">
-            Back to conversations
+            {t('thread.back')}
           </Link>
         </div>
       </div>
@@ -403,7 +431,7 @@ export function ConversationPage() {
             is nothing to go back to. */}
         <Link
           to="/"
-          aria-label="Back to conversations"
+          aria-label={t('thread.back')}
           className="tap-target -ml-3 flex items-center justify-center rounded-pill text-text-secondary hover:bg-surface-hover panes:hidden"
         >
           <BackArrowIcon />
@@ -423,7 +451,7 @@ export function ConversationPage() {
                 aria-hidden="true"
                 className="block h-3.5 w-40 max-w-[60%] animate-pulse rounded-pill bg-surface-hover"
               />
-              <h2 className="sr-only">Đang mở cuộc trò chuyện</h2>
+              <h2 className="sr-only">{t('thread.opening')}</h2>
             </div>
           </>
         ) : (
@@ -469,7 +497,7 @@ export function ConversationPage() {
                */}
               <h2 className="ellipsis text-sm font-semibold text-text-primary">{title}</h2>
               {isGroup && members.length > 0 && (
-                <p className="ellipsis text-xs text-text-secondary">{members.length} members</p>
+                <p className="ellipsis text-xs text-text-secondary">{tp('thread.members', members.length)}</p>
               )}
             </div>
           </>
@@ -483,7 +511,7 @@ export function ConversationPage() {
         href="#thread-composer"
         className="sr-only z-30 rounded-field bg-accent text-sm font-semibold text-accent-contrast shadow-popover focus:not-sr-only focus:absolute focus:top-[calc(var(--spacing-header)+0.5rem)] focus:left-2 focus:px-4 focus:py-2.5"
       >
-        Đến ô soạn tin nhắn
+        {t('thread.skipToComposer')}
       </a>
 
       {/* EVAL D13. Only ever holds the newest *appended* message — never the
@@ -502,7 +530,7 @@ export function ConversationPage() {
         // wrong shape when the list is also prepended to.
         tabIndex={0}
         role="region"
-        aria-label="Tin nhắn"
+        aria-label={t('thread.history')}
         className="scroll-pane flex flex-1 flex-col px-pane-x py-3 focus-visible:outline-offset-[-2px]"
         data-testid="thread-scroll"
       >
@@ -527,13 +555,13 @@ export function ConversationPage() {
                 </svg>
               )}
             </span>
-            <p className="text-sm font-semibold text-text-primary">Chưa có tin nhắn nào</p>
+            <p className="text-sm font-semibold text-text-primary">{t('thread.emptyTitle')}</p>
             <p className="max-w-xs text-sm leading-vn text-text-secondary">
               {isGroup
-                ? 'Hãy gửi tin nhắn đầu tiên cho cả nhóm.'
+                ? t('thread.emptyGroup')
                 : title === null
-                  ? 'Hãy gửi lời chào để bắt đầu cuộc trò chuyện.'
-                  : `Hãy gửi lời chào tới ${title} để bắt đầu cuộc trò chuyện.`}
+                  ? t('thread.emptyDirect')
+                  : t('thread.emptyDirectNamed', { name: title })}
             </p>
           </div>
         )}
@@ -552,7 +580,7 @@ export function ConversationPage() {
               }}
               className="mx-auto mb-2 rounded-pill bg-surface-hover px-3 py-1.5 text-xs text-text-secondary hover:bg-surface-selected disabled:opacity-60"
             >
-              {loadingMore ? 'Loading older messages…' : 'Load older messages'}
+              {loadingMore ? t('thread.loadingOlder') : t('thread.loadOlder')}
             </button>
           )}
 
@@ -577,7 +605,8 @@ export function ConversationPage() {
             // initials, not a label, and a silhouette beside a named header
             // would be the identity gap T10 closed, still on screen.
             const resolvedName = isMine ? undefined : namesByUserId.get(message.senderId);
-            const senderName = isGroup && !isMine ? personName(resolvedName) : undefined;
+            const senderName =
+              isGroup && !isMine ? personName(resolvedName, t(UNKNOWN_PERSON_KEY)) : undefined;
             const avatarName = resolvedName;
 
             return (
@@ -589,7 +618,7 @@ export function ConversationPage() {
                         from nobody; on its own ground with a hairline it reads
                         as the divider it is — which is how Zalo draws it. */}
                     <span className="rounded-pill bg-panel-bg px-2.5 py-1 text-[11px] leading-none font-medium text-text-secondary ring-1 ring-hairline">
-                      {dayLabel(message.createdAt)}
+                      {dayLabel(message.createdAt, t)}
                     </span>
                   </div>
                 )}

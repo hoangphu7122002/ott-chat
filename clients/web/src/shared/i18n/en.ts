@@ -1,0 +1,212 @@
+/**
+ * **The source of truth for the key type.** `vi.ts` is typed as
+ * `Record<keyof typeof en, string>`, so a Vietnamese string that does not exist
+ * is a compile error rather than an English word appearing in a Vietnamese
+ * sentence at runtime. That is the single decision this whole module rests on:
+ * a catalogue with a runtime fallback rots, because nothing ever fails.
+ *
+ * Note there is deliberately **no type annotation on `en`**. Annotating it
+ * `Record<string, string>` would widen `keyof typeof en` to `string` and take
+ * every one of those errors away in one line.
+ *
+ * ### House rules for this file
+ *
+ * - Keys are `area.thing`, lower camel after the dot. The area is the screen or
+ *   the component, so a key reads as an address.
+ * - A key ending `_one`/`_other` is a plural pair — see `translate.ts`. Both
+ *   halves must exist or `tp()` will not type-check.
+ * - `{name}` is the only interpolation syntax.
+ * - Nothing here is a class name, a route, a test id or an `ErrorCode`. Only
+ *   what a person reads.
+ */
+export const en = {
+  /* Shell — the nav rail, the tab bar, and the frame every screen sits in. */
+  'nav.chats': 'Chats',
+  'nav.contacts': 'Contacts',
+  'nav.statistics': 'Statistics',
+  'nav.profile': 'Profile',
+  'nav.signOut': 'Sign out',
+  'nav.signedInAs': 'Signed in as {name}',
+  'nav.landmark': 'Main',
+  'nav.skipToContent': 'Skip to main content',
+  'nav.noConversationSelected': 'Pick a conversation to start reading',
+
+  /* The language switch. The two language names are endonyms and are NOT
+     translated: someone looking for their own language looks for its own name,
+     and it is what lets one e2e selector find the control in either language. */
+  'settings.language': 'Language',
+  'settings.languageVi': 'Tiếng Việt',
+  'settings.languageEn': 'English',
+
+  /* The one wording for a person identity has no profile row for (D-104).
+     Not "deleted": a soft-deleted profile still resolves and keeps its name. */
+  'person.unknown': 'Unknown user',
+
+  /* The conversation list pane. `list.landmark` is the accessible name of
+     BOTH the shell's <aside> and this pane's <nav> — `tests/e2e/support/fixtures.ts`
+     tells them apart by role, and they must not drift apart by name. */
+  'list.landmark': 'Conversations',
+  'list.title': 'Chats',
+  'list.newMessage': 'New message',
+  'list.startConversation': 'Start a conversation',
+  'list.loading': 'Loading conversations…',
+  'list.empty': 'No conversations yet.',
+  'list.noMatch': 'No conversation matches “{query}”.',
+  'list.search': 'Search conversations',
+  'list.clearSearch': 'Clear search',
+
+  /* One row in that list. `row.yesterday` is the only WORD in the row's
+     time column; the numeric forms stay hand-formatted — see `formatRowTime`. */
+  'row.yesterday': 'Yesterday',
+  'row.noMessages': 'No messages yet',
+  'row.unnamedGroup': 'Unnamed group',
+  'row.directMessage': 'Direct message',
+  'row.previewFromYou': 'You: {text}',
+  'row.previewFromSender': '{name}: {text}',
+  'row.unread': '{count} unread',
+
+  /* The thread: its header, its landmarks, its day separators, its empty and error states. */
+  'thread.landmark': 'Conversation',
+  /* The scrolling message list's landmark. NOT "Messages": `getByLabel` and
+     `getByRole(name)` match on a SUBSTRING, so an English name containing
+     "Message" collides with the composer (`getByLabel('Message')`) and one
+     containing "Conversation" collides with the shell's thread section. Both
+     are pinned by 34 e2e files. It used to read `Tin nhắn`, which collided
+     with neither only because it was in the other language. */
+  'thread.history': 'Chat history',
+  'thread.back': 'Back to conversations',
+  'thread.opening': 'Opening conversation',
+  'thread.skipToComposer': 'Skip to the message box',
+  'thread.today': 'Today',
+  'thread.yesterday': 'Yesterday',
+  'thread.members_one': '{count} member',
+  'thread.members_other': '{count} members',
+  'thread.emptyTitle': 'No messages yet',
+  'thread.emptyGroup': 'Send the first message to the group.',
+  'thread.emptyDirect': 'Say hello to start the conversation.',
+  'thread.emptyDirectNamed': 'Say hello to {name} to start the conversation.',
+  'thread.loadOlder': 'Load older messages',
+  'thread.loadingOlder': 'Loading older messages…',
+  'thread.notFound': 'This conversation does not exist.',
+  'thread.notMember': 'You are not a member of this conversation.',
+
+  /* What the thread's live region says when a message arrives. Screen-reader
+     only, so it is a sentence rather than a label. */
+  'announce.someone': 'New message',
+  'announce.body': '{who}: {body}',
+  'announce.retracted': '{who}: retracted a message',
+  'announce.attachment': '{who}: sent an attachment',
+
+  /* One bubble, and the receipt under it. */
+  'bubble.sending': 'Sending…',
+  'bubble.retracted': 'Message retracted',
+  'bubble.failed': 'Failed to send',
+  'bubble.retry': 'Retry',
+  'read.seenBy': 'Seen by {who}',
+  'read.seenByLabel': 'seen by {count}',
+
+  /* Reactions. `reaction.pick` and `reaction.chip` are accessible names built
+     from a reaction CODE (`like`, `heart`) — the code is domain vocabulary and
+     is never translated, only the words around it. */
+  'reaction.add': 'Add reaction',
+  'reaction.group': 'React to this message',
+  'reaction.pick': 'react {code}',
+  'reaction.chip': '{code} {count}',
+  'reaction.chipMine': '{code} {count}, your reaction',
+  'reaction.retract': 'Retract',
+  'reaction.retracting': 'Retracting…',
+  'reaction.retractLabel': 'retract message',
+
+  /* The composer, and what the attach strip says when a file will not go. */
+  'composer.placeholder': 'Message',
+  'composer.label': 'Message',
+  'composer.send': 'Send',
+  'composer.attach': 'Attach a file',
+  'composer.dismiss': 'Dismiss',
+  'composer.uploadStarting': 'starting…',
+  'attach.unsupportedType': 'That file type is not supported.',
+  'attach.tooLarge': 'Too large — the limit is {limit} MB.',
+  'attach.posterFailed': 'Could not read that video to make a poster frame.',
+  'attach.uploadFailed': 'Upload failed — check your connection and try again.',
+
+  /* An attachment inside a bubble. */
+  'attachment.image': 'Image',
+  'attachment.imageUnavailable': 'Image unavailable',
+  'attachment.loadingImage': 'Loading image…',
+  'attachment.loading': 'Loading attachment…',
+  'attachment.file': 'Attachment',
+  'attachment.alt': 'attachment',
+
+  /* Typing. Two keys rather than a plural pair: English changes the whole
+     sentence, not the noun's ending — "Someone is typing" has no number in it. */
+  'typing.one': 'Someone is typing…',
+  'typing.many': '{count} people are typing…',
+
+  /* Sign in and register. `auth.appName` is the product's name and is the
+     same word in both catalogues — it is here so that nothing on this screen is
+     a bare literal, not because it is translated. */
+  'auth.appName': 'ott chat',
+  'auth.email': 'Email',
+  'auth.password': 'Password',
+  'auth.emailPlaceholder': 'you@example.com',
+  'auth.signIn': 'Sign in',
+  'auth.signingIn': 'Signing in…',
+  'auth.createAccount': 'Create account',
+  'auth.creatingAccount': 'Creating account…',
+  'auth.signInTagline': 'Sign in to pick up your conversations.',
+  'auth.signUpTagline': 'Create an account to start talking.',
+  'auth.haveAccount': 'Already have an account?',
+  'auth.newHere': 'New here?',
+  'auth.createAnAccount': 'Create an account',
+  'auth.checkYourEmail': 'Account created. Check your email to confirm it, then sign in.',
+
+  /* Contacts. */
+  'contacts.findPeople': 'Find people',
+  'contacts.searchPlaceholder': 'Search by name or email',
+  'contacts.searchFailed': 'Search failed.',
+  'contacts.noMatches': 'No matches.',
+  'contacts.yours': 'Your contacts',
+  'contacts.loading': 'Loading contacts…',
+  'contacts.loadFailed': 'Could not load your contacts.',
+  'contacts.empty': 'No contacts yet.',
+  'contacts.message': 'Message',
+  'contacts.messageLabel': 'message {name}',
+  'contacts.add': 'Add',
+  'contacts.remove': 'Remove',
+  'contacts.openFailed': 'Could not open the conversation: {reason}',
+  'contacts.actionFailed': 'That did not work — try again.',
+
+  /* Your own profile. */
+  'profile.loading': 'Loading profile…',
+  'profile.loadFailed': 'Could not load your profile.',
+  'profile.displayName': 'Display name',
+  'profile.avatarUrl': 'Avatar URL',
+  'profile.avatarLabel': 'Your avatar',
+  'profile.avatarPlaceholder': 'https://…',
+  'profile.saveFailed': 'Could not save your profile: {reason}',
+  'profile.save': 'Save',
+  'profile.saving': 'Saving…',
+
+  /* Statistics. `stats.topGroupsEmpty` no longer blames a release that has
+     since deployed (T27) — an empty window is an empty window. */
+  'stats.messagesPerDay': 'Messages per day',
+  'stats.dau': 'Daily active users',
+  'stats.byKind': 'Distribution by content type',
+  'stats.reactions': 'Reaction counts by type',
+  'stats.topGroups': 'Most active groups',
+  'stats.topGroupsEmpty': 'No data yet — no group has been active in this window.',
+  'stats.registrations': 'New registrations per day',
+  'chart.loading': 'Loading…',
+  'chart.loadFailed': 'Could not load this figure.',
+  'chart.empty': 'No data yet.',
+  'chart.lineLabel': 'line chart',
+  'chart.range': '{from} – {to} (UTC)',
+
+  /* The two sentences THIS CLIENT invents when the server said nothing.
+     Anything the server did say is its own words and is quoted, not translated
+     — see `FailureText` in `translate.ts`. */
+  'error.network': 'Could not reach the server.',
+  'error.unknown': 'Something went wrong.',
+};
+
+export type MessageKey = keyof typeof en;

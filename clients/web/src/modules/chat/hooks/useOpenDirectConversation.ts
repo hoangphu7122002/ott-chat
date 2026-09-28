@@ -1,4 +1,6 @@
 import { useCallback, useState } from 'react';
+import { apiErrorText } from '@web/api';
+import type { FailureText } from '@web/shared/i18n';
 import { useNavigate } from '@tanstack/react-router';
 import { useChatService } from './useChatService';
 
@@ -12,7 +14,7 @@ export function useOpenDirectConversation() {
   const chatService = useChatService();
   const navigate = useNavigate();
   const [pendingUserId, setPendingUserId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<FailureText | null>(null);
 
   const open = useCallback(
     (userId: string) => {
@@ -21,7 +23,7 @@ export function useOpenDirectConversation() {
       void chatService.openDirectConversation(userId).then((result) => {
         setPendingUserId(null);
         if (!result.ok) {
-          setError(result.error.message);
+          setError(apiErrorText(result.error));
           return;
         }
         void navigate({ to: '/c/$conversationId', params: { conversationId: result.value.id } });

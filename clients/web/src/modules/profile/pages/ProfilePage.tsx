@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { useProfileQuery, useUpdateProfileMutation } from '@web/modules/profile/hooks/useProfile';
 import type { Avatar } from '@web/shared/model/avatar';
 import { AVATAR_SHAPE_CLASS, PERSON_GLYPH_PATH, personAvatar } from '@web/shared/model/avatar';
+import { LocaleSwitch, useI18n } from '@web/shared/i18n';
 
 /**
  * Thin view (ADR-007 §1): request, render, done. Profile has no client-side rule
@@ -70,17 +71,18 @@ const fieldClass =
   'text-text-primary placeholder:text-text-muted';
 
 export function ProfilePage() {
+  const { t } = useI18n();
   const profile = useProfileQuery();
   const updateProfile = useUpdateProfileMutation();
   const [displayName, setDisplayName] = useState<string | null>(null);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
 
-  if (profile.isPending) return <p className="text-sm text-text-secondary">Loading profile…</p>;
+  if (profile.isPending) return <p className="text-sm text-text-secondary">{t('profile.loading')}</p>;
 
   if (profile.isError) {
     return (
       <p role="alert" className="text-sm text-danger">
-        Could not load your profile.
+        {t('profile.loadFailed')}
       </p>
     );
   }
@@ -104,6 +106,18 @@ export function ProfilePage() {
 
   return (
     <div className="mx-auto w-full max-w-xl space-y-4">
+      {/* The language of the whole app — a preference, not a field of this
+          form, so it is its own row and saves on the tap rather than on Save.
+          `/profile` is where it lives because this is the only screen that is
+          about you rather than about a conversation, and it is already where
+          Sign out is (T22). */}
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-panel border border-hairline bg-panel-bg p-4">
+        <span id="language-label" className="text-sm font-medium text-text-secondary">
+          {t('settings.language')}
+        </span>
+        <LocaleSwitch labelledBy="language-label" />
+      </div>
+
       {/* Who you are, before the form that changes it. */}
       <div className="flex min-w-0 items-center gap-3 rounded-panel border border-hairline bg-panel-bg p-4">
         <ProfileAvatar avatar={me} className="h-avatar-lg w-avatar-lg" />
@@ -119,7 +133,7 @@ export function ProfilePage() {
         className="space-y-4 rounded-panel border border-hairline bg-panel-bg p-4"
       >
         <label className="block text-sm font-medium text-text-secondary">
-          Email
+          {t('auth.email')}
           <input
             type="email"
             readOnly
@@ -130,7 +144,7 @@ export function ProfilePage() {
         </label>
 
         <label className="block text-sm font-medium text-text-secondary">
-          Display name
+          {t('profile.displayName')}
           <input
             type="text"
             required
@@ -152,13 +166,13 @@ export function ProfilePage() {
           <ProfileAvatar
             avatar={me}
             className="h-avatar-lg w-avatar-lg border border-hairline"
-            label="Your avatar"
+            label={t('profile.avatarLabel')}
           />
           <label className="block min-w-0 flex-1 text-sm font-medium text-text-secondary">
-            Avatar URL
+            {t('profile.avatarUrl')}
             <input
               type="url"
-              placeholder="https://…"
+              placeholder={t('profile.avatarPlaceholder')}
               value={avatarValue}
               onChange={(event) => setAvatarUrl(event.target.value)}
               className={fieldClass}
@@ -168,7 +182,10 @@ export function ProfilePage() {
 
         {updateProfile.isError && (
           <p role="alert" className="text-sm text-danger">
-            Could not save your profile: {updateProfile.error.message}
+            {/* `updateProfile.error` is a plain `Error` from TanStack Query,
+                not an `ApiError` — its `message` is whatever `profileService`
+                threw, i.e. the server's words. Quoted, not translated. */}
+            {t('profile.saveFailed', { reason: updateProfile.error.message })}
           </p>
         )}
 
@@ -177,7 +194,7 @@ export function ProfilePage() {
           disabled={updateProfile.isPending}
           className="tap-target inline-flex items-center justify-center rounded-field bg-accent px-5 text-sm font-semibold text-accent-contrast transition-colors hover:bg-accent-strong disabled:opacity-50"
         >
-          {updateProfile.isPending ? 'Saving…' : 'Save'}
+          {updateProfile.isPending ? t('profile.saving') : t('profile.save')}
         </button>
       </form>
     </div>

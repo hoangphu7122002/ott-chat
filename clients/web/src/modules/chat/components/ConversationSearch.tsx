@@ -1,3 +1,5 @@
+import { useI18n } from '@web/shared/i18n';
+
 export interface ConversationSearchProps {
   readonly value: string;
   readonly onChange: (value: string) => void;
@@ -27,6 +29,8 @@ export interface ConversationSearchProps {
  * for and a debounce would only add lag between the key and the list.
  */
 export function ConversationSearch({ value, onChange }: ConversationSearchProps) {
+  const { t } = useI18n();
+
   return (
     <div className="shrink-0 px-pane-x pt-2 pb-1.5">
       <div className="relative flex items-center">
@@ -54,8 +58,8 @@ export function ConversationSearch({ value, onChange }: ConversationSearchProps)
               onChange('');
             }
           }}
-          aria-label="Search conversations"
-          placeholder="Search conversations"
+          aria-label={t('list.search')}
+          placeholder={t('list.search')}
           // 44px below the two-pane breakpoint is the T0 touch floor; 36px above
           // it, where the pointer is a mouse and a 44px field looks like a form.
           // `pr-11` reserves the room the clear button occupies.
@@ -78,7 +82,7 @@ export function ConversationSearch({ value, onChange }: ConversationSearchProps)
             onClick={() => {
               onChange('');
             }}
-            aria-label="Clear search"
+            aria-label={t('list.clearSearch')}
             // Absolutely placed so the 44px hit area can overhang the 36px field
             // at desktop without making the field itself taller.
             className="tap-target absolute right-0 flex items-center justify-center rounded-full text-text-secondary hover:text-text-primary"

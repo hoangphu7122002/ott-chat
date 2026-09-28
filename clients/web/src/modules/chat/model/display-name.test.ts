@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { MemberDto } from '@chat/contract/api/member';
-import { UNKNOWN_PERSON, initialsOf, nameByUserId, personName } from './display-name';
+import { en } from '@web/shared/i18n';
+import { UNKNOWN_PERSON_KEY, initialsOf, nameByUserId, personName } from './display-name';
+
+/** The wording a caller hands in. The key is what this module owns; the words are `en.ts`'s. */
+const UNKNOWN = en[UNKNOWN_PERSON_KEY];
 
 const member = (userId: string, displayName: string | null): MemberDto => ({
   userId,
@@ -12,20 +16,24 @@ const member = (userId: string, displayName: string | null): MemberDto => ({
 
 describe('personName', () => {
   it('trims what identity gave', () => {
-    expect(personName('  Nguyễn Hoàng Phú  ')).toBe('Nguyễn Hoàng Phú');
+    expect(personName('  Nguyễn Hoàng Phú  ', UNKNOWN)).toBe('Nguyễn Hoàng Phú');
   });
 
   it('falls back to one wording when identity has no profile row', () => {
-    expect(personName(null)).toBe(UNKNOWN_PERSON);
-    expect(personName(undefined)).toBe(UNKNOWN_PERSON);
+    expect(personName(null, UNKNOWN)).toBe(UNKNOWN);
+    expect(personName(undefined, UNKNOWN)).toBe(UNKNOWN);
   });
 
   it('treats an all-whitespace name as no name — otherwise a preview reads ": hello"', () => {
-    expect(personName('   ')).toBe(UNKNOWN_PERSON);
+    expect(personName('   ', UNKNOWN)).toBe(UNKNOWN);
+  });
+
+  it('is the same key in both catalogues, so no screen can pick a different wording', () => {
+    expect(UNKNOWN_PERSON_KEY).toBe('person.unknown');
   });
 
   it('never returns anything that could be an id', () => {
-    expect(personName(null)).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}/i);
+    expect(personName(null, UNKNOWN)).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}/i);
   });
 });
 
@@ -40,7 +48,7 @@ describe('nameByUserId', () => {
     const lookup = nameByUserId([member('u-1', null)]);
     expect(lookup.has('u-1')).toBe(false);
     // …which the caller collapses to the one fallback anyway.
-    expect(personName(lookup.get('u-1'))).toBe(UNKNOWN_PERSON);
+    expect(personName(lookup.get('u-1'), UNKNOWN)).toBe(UNKNOWN);
   });
 
   it('lets a current membership win over the same user as a former member', () => {

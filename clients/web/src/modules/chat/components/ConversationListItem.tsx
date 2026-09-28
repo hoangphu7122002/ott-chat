@@ -2,7 +2,9 @@ import { Link } from '@tanstack/react-router';
 import type { ConversationDto } from '@chat/contract/api/conversation';
 import { AVATAR_SHAPE_CLASS, GROUP_GLYPH_PATH, PERSON_GLYPH_PATH } from '@web/shared/model/avatar';
 import { conversationAvatar } from '@web/modules/chat/model/avatar';
-import { personName } from '@web/modules/chat/model/display-name';
+import { UNKNOWN_PERSON_KEY, personName } from '@web/modules/chat/model/display-name';
+import { useI18n } from '@web/shared/i18n';
+import type { I18n } from '@web/shared/i18n';
 
 export interface ConversationListItemProps {
   readonly conversation: ConversationDto;
@@ -24,13 +26,13 @@ export interface ConversationListItemProps {
  *   — nobody else has joined yet): `Direct message`, because there is no person
  *   to be unnamed. This is the only surviving use of the old literal.
  */
-function labelFor(conversation: ConversationDto): string {
+function labelFor(conversation: ConversationDto, t: I18n['t']): string {
   if (conversation.kind === 'group') {
     const name = conversation.name?.trim();
-    return name !== undefined && name.length > 0 ? name : 'Unnamed group';
+    return name !== undefined && name.length > 0 ? name : t('row.unnamedGroup');
   }
-  if (conversation.peerUserId === null) return 'Direct message';
-  return personName(conversation.peerDisplayName);
+  if (conversation.peerUserId === null) return t('row.directMessage');
+  return personName(conversation.peerDisplayName, t(UNKNOWN_PERSON_KEY));
 }
 
 /**
@@ -48,11 +50,29 @@ function startOfDay(date: Date): number {
 const DAY_MS = 86_400_000;
 
 /**
- * The short form a conversation list uses: `14:32` today, `Hôm qua` yesterday,
- * `12/09` before that. Formatted by hand rather than through `Intl`, so the row
- * reads the same whatever locale the browser happens to be set to.
+ * The short form a conversation list uses: `14:32` today, *Yesterday* /
+ * `Hôm qua` yesterday, `12/09` before that.
+ *
+ * **The numbers are still formatted by hand, and only the word is translated
+ * (T22).** The original comment here said "so the row reads the same whatever
+ * locale the browser happens to be set to", and that reasoning survives a
+ * second language intact — it is about *layout*, not about language:
+ *
+ * - This column sits opposite a title that ellipsises, in a row that is tight
+ *   at 390px. `Intl.DateTimeFormat` at `en-US` gives `2:32 PM` and `9/12/2025`
+ *   where `vi-VN` gives `14:32` and `12/09/2025` — different widths, a 12-hour
+ *   clock on one side only, and a day/month order that *swaps*. A date that
+ *   reads `09/12` in English and `12/09` in Vietnamese for the same day is not
+ *   a translation, it is two different dates.
+ * - `HH:mm` and `dd/MM` are what both Zalo and Messenger show in Vietnam, and
+ *   they are unambiguous to an English reader in a row this narrow.
+ *
+ * So the format is a layout decision and stays here; `Hôm qua` was a *language*
+ * decision sitting in the middle of it, and that one moved to the catalogue.
+ * `Intl` does the work where the answer really is locale-shaped — the numbers
+ * on the statistics screen, which have room to be long.
  */
-export function formatRowTime(iso: string, now: Date): string {
+export function formatRowTime(iso: string, now: Date, yesterday: string): string {
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) return '';
 
@@ -62,7 +82,7 @@ export function formatRowTime(iso: string, now: Date): string {
   if (day === today) {
     return `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
   }
-  if (day === today - DAY_MS) return 'Hôm qua';
+  if (day === today - DAY_MS) return yesterday;
   return `${String(at.getDate()).padStart(2, '0')}/${String(at.getMonth() + 1).padStart(2, '0')}`;
 }
 
@@ -86,7 +106,8 @@ function AvatarGlyph({ glyph }: { readonly glyph: 'person' | 'group' }) {
 }
 
 export function ConversationListItem({ conversation, currentUserId, now }: ConversationListItemProps) {
-  const label = labelFor(conversation);
+  const { t } = useI18n();
+  const label = labelFor(conversation, t);
   const isGroup = conversation.kind === 'group';
   const avatar = conversationAvatar(conversation);
 
@@ -95,7 +116,7 @@ export function ConversationListItem({ conversation, currentUserId, now }: Conve
   // decides the whole second line.
   const lastMessageAt = conversation.lastMessageAt;
   const hasActivity = lastMessageAt !== null;
-  const time = hasActivity ? formatRowTime(lastMessageAt, now ?? new Date()) : '';
+  const time = hasActivity ? formatRowTime(lastMessageAt, now ?? new Date(), t('row.yesterday')) : '';
 
   // The preview arrives ready to render: whitespace collapsed, capped at 120
   // characters, a retracted message already reduced to the same wording
@@ -109,12 +130,21 @@ export function ConversationListItem({ conversation, currentUserId, now }: Conve
   // group row otherwise gives no clue who is talking. A **direct** row gets no
   // prefix: there are only two people in it and the title already says which.
   // `You: ` wins over both whenever the caller sent it.
-  const senderPrefix = sentByMe
-    ? 'You: '
-    : isGroup && conversation.lastMessageSenderId !== null
-      ? `${personName(conversation.lastMessageSenderDisplayName)}: `
-      : '';
-  const preview = hasActivity ? `${senderPrefix}${conversation.lastMessagePreview ?? ''}` : 'No messages yet';
+  //
+  // The prefix and the body are one catalogue string rather than a prefix glued
+  // to a preview: "You: " with its trailing space was a fragment of a sentence,
+  // and a language that puts the colon elsewhere had nowhere to say so.
+  const previewText = conversation.lastMessagePreview ?? '';
+  const preview = !hasActivity
+    ? t('row.noMessages')
+    : sentByMe
+      ? t('row.previewFromYou', { text: previewText })
+      : isGroup && conversation.lastMessageSenderId !== null
+        ? t('row.previewFromSender', {
+            name: personName(conversation.lastMessageSenderDisplayName, t(UNKNOWN_PERSON_KEY)),
+            text: previewText,
+          })
+        : previewText;
 
   const unread = conversation.unreadCount;
   const isUnread = unread > 0;
@@ -199,7 +229,7 @@ export function ConversationListItem({ conversation, currentUserId, now }: Conve
           {isUnread ? (
             <span
               className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-pill bg-badge-bg px-1.5 text-[11px] leading-none font-semibold text-badge-text tabular-nums"
-              aria-label={`${unread} unread`}
+              aria-label={t('row.unread', { count: unread })}
               data-testid="unread-badge"
             >
               {formatUnread(unread)}

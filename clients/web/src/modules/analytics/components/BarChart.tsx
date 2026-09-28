@@ -1,4 +1,5 @@
 import { proportionalScale } from '@web/modules/analytics/model';
+import { useI18n } from '@web/shared/i18n';
 
 export interface BarChartCategory {
   readonly label: string;
@@ -54,6 +55,10 @@ const TRACK_CLASS = 'h-24';
  * piece of arithmetic (it is unit-tested, including the all-zero case).
  */
 export function BarChart({ categories }: BarChartProps) {
+  // `Intl.NumberFormat` at the active locale: 128.473 in Vietnamese, 128,473 in
+  // English. This is where dates and numbers genuinely are locale-shaped and
+  // there is room for the answer — unlike the conversation row's clock.
+  const { formatNumber } = useI18n();
   const heights = proportionalScale(
     categories.map((category) => category.count),
     100,
@@ -72,7 +77,7 @@ export function BarChart({ categories }: BarChartProps) {
         return (
           <li key={category.label} className="flex min-w-0 flex-col items-center gap-1">
             <span className="text-[11px] leading-none font-semibold tabular-nums text-text-primary">
-              {category.count}
+              {formatNumber(category.count)}
             </span>
 
             <span className={`flex w-full ${TRACK_CLASS} items-end justify-center`}>

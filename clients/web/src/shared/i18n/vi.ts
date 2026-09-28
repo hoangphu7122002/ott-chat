@@ -1,0 +1,196 @@
+import type { MessageKey } from './en';
+
+/**
+ * Vietnamese as a person would write it, not as a translator would.
+ *
+ * The target is how Zalo words things — `Nhắn tin`, `Gửi`, `Tìm kiếm`,
+ * `Đăng xuất`, `Thành viên`, `Đã xem`, `Thu hồi` — which is terse. `Đang gửi…`,
+ * never `Đang gửi tin nhắn…`.
+ *
+ * The annotation is the point: `Record<MessageKey, string>` makes a missing
+ * string a **compile error** and an extra one an excess-property error, so this
+ * file cannot drift from `en.ts` in either direction.
+ */
+export const vi: Record<MessageKey, string> = {
+  /* Shell — the nav rail, the tab bar, and the frame every screen sits in. */
+  'nav.chats': 'Tin nhắn',
+  'nav.contacts': 'Danh bạ',
+  'nav.statistics': 'Thống kê',
+  'nav.profile': 'Cá nhân',
+  'nav.signOut': 'Đăng xuất',
+  'nav.signedInAs': 'Đang đăng nhập với tên {name}',
+  'nav.landmark': 'Điều hướng chính',
+  'nav.skipToContent': 'Đến nội dung chính',
+  'nav.noConversationSelected': 'Chọn một cuộc trò chuyện để bắt đầu',
+
+  /* The language switch. The two language names are endonyms and are NOT
+     translated: someone looking for their own language looks for its own name,
+     and it is what lets one e2e selector find the control in either language. */
+  'settings.language': 'Ngôn ngữ',
+  'settings.languageVi': 'Tiếng Việt',
+  'settings.languageEn': 'English',
+
+  /* The one wording for a person identity has no profile row for (D-104).
+     Not "deleted": a soft-deleted profile still resolves and keeps its name. */
+  'person.unknown': 'Người dùng không xác định',
+
+  /* The conversation list pane. `list.landmark` is the accessible name of
+     BOTH the shell's <aside> and this pane's <nav> — `tests/e2e/support/fixtures.ts`
+     tells them apart by role, and they must not drift apart by name. */
+  'list.landmark': 'Danh sách trò chuyện',
+  'list.title': 'Tin nhắn',
+  'list.newMessage': 'Tin nhắn mới',
+  'list.startConversation': 'Bắt đầu trò chuyện',
+  'list.loading': 'Đang tải cuộc trò chuyện…',
+  'list.empty': 'Chưa có cuộc trò chuyện nào.',
+  'list.noMatch': 'Không có cuộc trò chuyện nào khớp với “{query}”.',
+  'list.search': 'Tìm kiếm cuộc trò chuyện',
+  'list.clearSearch': 'Xoá tìm kiếm',
+
+  /* One row in that list. `row.yesterday` is the only WORD in the row's
+     time column; the numeric forms stay hand-formatted — see `formatRowTime`. */
+  'row.yesterday': 'Hôm qua',
+  'row.noMessages': 'Chưa có tin nhắn',
+  'row.unnamedGroup': 'Nhóm chưa đặt tên',
+  'row.directMessage': 'Tin nhắn riêng',
+  'row.previewFromYou': 'Bạn: {text}',
+  'row.previewFromSender': '{name}: {text}',
+  'row.unread': '{count} chưa đọc',
+
+  /* The thread: its header, its landmarks, its day separators, its empty and error states. */
+  'thread.landmark': 'Cuộc trò chuyện',
+  'thread.history': 'Nội dung trò chuyện',
+  'thread.back': 'Quay lại danh sách trò chuyện',
+  'thread.opening': 'Đang mở cuộc trò chuyện',
+  'thread.skipToComposer': 'Đến ô soạn tin nhắn',
+  'thread.today': 'Hôm nay',
+  'thread.yesterday': 'Hôm qua',
+  'thread.members_one': '{count} thành viên',
+  'thread.members_other': '{count} thành viên',
+  'thread.emptyTitle': 'Chưa có tin nhắn nào',
+  'thread.emptyGroup': 'Hãy gửi tin nhắn đầu tiên cho cả nhóm.',
+  'thread.emptyDirect': 'Hãy gửi lời chào để bắt đầu cuộc trò chuyện.',
+  'thread.emptyDirectNamed': 'Hãy gửi lời chào tới {name} để bắt đầu cuộc trò chuyện.',
+  'thread.loadOlder': 'Xem tin nhắn cũ hơn',
+  'thread.loadingOlder': 'Đang tải tin nhắn cũ hơn…',
+  'thread.notFound': 'Cuộc trò chuyện này không tồn tại.',
+  'thread.notMember': 'Bạn không phải thành viên của cuộc trò chuyện này.',
+
+  /* What the thread's live region says when a message arrives. Screen-reader
+     only, so it is a sentence rather than a label. */
+  'announce.someone': 'Tin nhắn mới',
+  'announce.body': '{who}: {body}',
+  'announce.retracted': '{who}: đã thu hồi một tin nhắn',
+  'announce.attachment': '{who}: đã gửi một tệp đính kèm',
+
+  /* One bubble, and the receipt under it. */
+  'bubble.sending': 'Đang gửi…',
+  'bubble.retracted': 'Tin nhắn đã thu hồi',
+  'bubble.failed': 'Gửi không thành công',
+  'bubble.retry': 'Thử lại',
+  'read.seenBy': 'Đã xem bởi {who}',
+  'read.seenByLabel': 'đã xem bởi {count}',
+
+  /* Reactions. `reaction.pick` and `reaction.chip` are accessible names built
+     from a reaction CODE (`like`, `heart`) — the code is domain vocabulary and
+     is never translated, only the words around it. */
+  'reaction.add': 'Thêm cảm xúc',
+  'reaction.group': 'Bày tỏ cảm xúc với tin nhắn này',
+  'reaction.pick': 'bày tỏ {code}',
+  'reaction.chip': '{code} {count}',
+  'reaction.chipMine': '{code} {count}, cảm xúc của bạn',
+  'reaction.retract': 'Thu hồi',
+  'reaction.retracting': 'Đang thu hồi…',
+  'reaction.retractLabel': 'thu hồi tin nhắn',
+
+  /* The composer, and what the attach strip says when a file will not go. */
+  'composer.placeholder': 'Nhắn tin',
+  'composer.label': 'Tin nhắn',
+  'composer.send': 'Gửi',
+  'composer.attach': 'Đính kèm tệp',
+  'composer.dismiss': 'Bỏ qua',
+  'composer.uploadStarting': 'đang bắt đầu…',
+  'attach.unsupportedType': 'Không hỗ trợ loại tệp này.',
+  'attach.tooLarge': 'Tệp quá lớn — giới hạn là {limit} MB.',
+  'attach.posterFailed': 'Không đọc được video này để tạo ảnh xem trước.',
+  'attach.uploadFailed': 'Tải lên không thành công — hãy kiểm tra kết nối và thử lại.',
+
+  /* An attachment inside a bubble. */
+  'attachment.image': 'Hình ảnh',
+  'attachment.imageUnavailable': 'Không tải được hình ảnh',
+  'attachment.loadingImage': 'Đang tải hình ảnh…',
+  'attachment.loading': 'Đang tải tệp đính kèm…',
+  'attachment.file': 'Tệp đính kèm',
+  'attachment.alt': 'tệp đính kèm',
+
+  /* Typing. Two keys rather than a plural pair: English changes the whole
+     sentence, not the noun's ending — "Someone is typing" has no number in it. */
+  'typing.one': 'Ai đó đang soạn tin…',
+  'typing.many': '{count} người đang soạn tin…',
+
+  /* Sign in and register. `auth.appName` is the product's name and is the
+     same word in both catalogues — it is here so that nothing on this screen is
+     a bare literal, not because it is translated. */
+  'auth.appName': 'ott chat',
+  'auth.email': 'Email',
+  'auth.password': 'Mật khẩu',
+  'auth.emailPlaceholder': 'ban@vidu.com',
+  'auth.signIn': 'Đăng nhập',
+  'auth.signingIn': 'Đang đăng nhập…',
+  'auth.createAccount': 'Tạo tài khoản',
+  'auth.creatingAccount': 'Đang tạo tài khoản…',
+  'auth.signInTagline': 'Đăng nhập để tiếp tục các cuộc trò chuyện của bạn.',
+  'auth.signUpTagline': 'Tạo tài khoản để bắt đầu trò chuyện.',
+  'auth.haveAccount': 'Đã có tài khoản?',
+  'auth.newHere': 'Bạn mới dùng lần đầu?',
+  'auth.createAnAccount': 'Tạo tài khoản mới',
+  'auth.checkYourEmail': 'Đã tạo tài khoản. Hãy kiểm tra email để xác nhận, sau đó đăng nhập.',
+
+  /* Contacts. */
+  'contacts.findPeople': 'Tìm người',
+  'contacts.searchPlaceholder': 'Tìm theo tên hoặc email',
+  'contacts.searchFailed': 'Tìm kiếm không thành công.',
+  'contacts.noMatches': 'Không tìm thấy ai.',
+  'contacts.yours': 'Danh bạ của bạn',
+  'contacts.loading': 'Đang tải danh bạ…',
+  'contacts.loadFailed': 'Không tải được danh bạ.',
+  'contacts.empty': 'Chưa có liên hệ nào.',
+  'contacts.message': 'Nhắn tin',
+  'contacts.messageLabel': 'nhắn tin cho {name}',
+  'contacts.add': 'Thêm',
+  'contacts.remove': 'Xoá',
+  'contacts.openFailed': 'Không mở được cuộc trò chuyện: {reason}',
+  'contacts.actionFailed': 'Không thực hiện được — hãy thử lại.',
+
+  /* Your own profile. */
+  'profile.loading': 'Đang tải trang cá nhân…',
+  'profile.loadFailed': 'Không tải được trang cá nhân.',
+  'profile.displayName': 'Tên hiển thị',
+  'profile.avatarUrl': 'Đường dẫn ảnh đại diện',
+  'profile.avatarLabel': 'Ảnh đại diện của bạn',
+  'profile.avatarPlaceholder': 'https://…',
+  'profile.saveFailed': 'Không lưu được trang cá nhân: {reason}',
+  'profile.save': 'Lưu',
+  'profile.saving': 'Đang lưu…',
+
+  /* Statistics. `stats.topGroupsEmpty` no longer blames a release that has
+     since deployed (T27) — an empty window is an empty window. */
+  'stats.messagesPerDay': 'Tin nhắn mỗi ngày',
+  'stats.dau': 'Người dùng hoạt động mỗi ngày',
+  'stats.byKind': 'Phân bố theo loại nội dung',
+  'stats.reactions': 'Số lượt cảm xúc theo loại',
+  'stats.topGroups': 'Nhóm hoạt động nhiều nhất',
+  'stats.topGroupsEmpty': 'Chưa có dữ liệu — không có nhóm nào hoạt động trong khoảng thời gian này.',
+  'stats.registrations': 'Đăng ký mới mỗi ngày',
+  'chart.loading': 'Đang tải…',
+  'chart.loadFailed': 'Không tải được số liệu này.',
+  'chart.empty': 'Chưa có dữ liệu.',
+  'chart.lineLabel': 'biểu đồ đường',
+  'chart.range': '{from} – {to} (UTC)',
+
+  /* The two sentences THIS CLIENT invents when the server said nothing.
+     Anything the server did say is its own words and is quoted, not translated
+     — see `FailureText` in `translate.ts`. */
+  'error.network': 'Không kết nối được máy chủ.',
+  'error.unknown': 'Đã có lỗi xảy ra.',
+};

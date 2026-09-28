@@ -1,4 +1,6 @@
 import type { ChatMessage } from '@web/modules/chat/model/types';
+import { useI18n } from '@web/shared/i18n';
+import type { FailureText } from '@web/shared/i18n';
 import { AVATAR_SHAPE_CLASS, PERSON_GLYPH_PATH, personAvatar } from '@web/shared/model/avatar';
 import { MessageAttachment } from './MessageAttachment';
 import { MessageFooter } from './MessageFooter';
@@ -10,8 +12,12 @@ export interface MessageBubbleProps {
   readonly isMine: boolean;
   /** Set only for a `sending` message this hook already knows failed — lets the composer offer a retry with the same clientMsgId (FR-3.8). */
   readonly failed?: boolean;
-  /** Why the send failed — the server's own words when it refused the message (FR-7.2). */
-  readonly failedReason?: string;
+  /**
+   * Why the send failed. A `FailureText`, so the server's own words when it
+   * refused the message (FR-7.2) are quoted and this client's own sentence is
+   * translated — see `apiErrorText`. The bubble resolves it; it does not decide.
+   */
+  readonly failedReason?: FailureText;
   /** Absent when retrying cannot help, e.g. the server refused the content. */
   readonly onRetry?: () => void;
   /**
@@ -50,10 +56,18 @@ export interface MessageBubbleProps {
 }
 
 /** `14:32`. 24-hour, which is how Vietnamese clocks are read. */
-function timeLabel(createdAt: string): string {
+/**
+ * `14:32`. `hour12: false` on purpose and in **both** languages: the time under
+ * a bubble sits inside the bubble's own width, and `2:32 PM` is a third wider
+ * than `14:32` — a 12-hour clock would resize the bubble around it at the
+ * narrowest place in the app. Zalo and Messenger both show 24-hour here in
+ * Vietnam. The locale is still passed, because it is what decides the
+ * separator and the digit shape.
+ */
+function timeLabel(createdAt: string, locale: string): string {
   const at = new Date(createdAt);
   if (Number.isNaN(at.getTime())) return '';
-  return at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+  return at.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hour12: false });
 }
 
 /**
@@ -107,6 +121,7 @@ export function MessageBubble({
   senderName,
   avatarName,
 }: MessageBubbleProps) {
+  const { t, text, locale } = useI18n();
   const retracted = message.status === 'sent' && message.retractedAt !== undefined;
   const sending = message.status === 'sending';
 
@@ -145,7 +160,13 @@ export function MessageBubble({
   // The failure reason moved **out** of here and out of the bubble (EVAL D7);
   // what is left inside is the optimistic `Sending…` and the run's time, which
   // is what `bubble(page, body).getByText('Sending…')` in the qa suite reads.
-  const meta = sending ? (failed ? '' : 'Sending…') : endsRun ? timeLabel(message.createdAt) : '';
+  const meta = sending
+    ? failed
+      ? ''
+      : t('bubble.sending')
+    : endsRun
+      ? timeLabel(message.createdAt, locale)
+      : '';
 
   // The time sits at the corner the reaction pills do NOT use: `MessageFooter`
   // tucks them against the bubble's bottom edge on the outgoing side for your
@@ -192,7 +213,7 @@ export function MessageBubble({
           the only thing the reader gets.
         */}
           {retracted ? (
-            <p className="italic">Message retracted</p>
+            <p className="italic">{t('bubble.retracted')}</p>
           ) : (
             message.body !== '' && <p className="whitespace-pre-wrap break-words">{message.body}</p>
           )}
@@ -218,7 +239,9 @@ export function MessageBubble({
               <svg viewBox="0 0 16 16" aria-hidden="true" className="size-3.5 shrink-0" fill="currentColor">
                 <path d="M8 1.5 15 14H1L8 1.5Zm0 4.2a.75.75 0 0 0-.75.75v2.6a.75.75 0 0 0 1.5 0v-2.6A.75.75 0 0 0 8 5.7Zm0 5.1a.85.85 0 1 0 0 1.7.85.85 0 0 0 0-1.7Z" />
               </svg>
-              <span className="min-w-0 break-words">{failedReason ?? 'Failed to send'}</span>
+              <span className="min-w-0 break-words">
+                {failedReason === undefined ? t('bubble.failed') : text(failedReason)}
+              </span>
             </span>
             {onRetry && (
               <button
@@ -226,7 +249,7 @@ export function MessageBubble({
                 onClick={onRetry}
                 className="tap-target inline-flex shrink-0 items-center justify-center rounded-field px-3 text-xs font-semibold text-danger ring-1 ring-danger/40 hover:bg-danger/10"
               >
-                Retry
+                {t('bubble.retry')}
               </button>
             )}
           </div>

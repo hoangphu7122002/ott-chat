@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import type { FailureText } from '@web/shared/i18n';
 import { selectMessages, selectNextBeforeSeq, useMessagesStore } from '@web/stores/messagesStore';
 import type { SentMessage } from '@web/modules/chat/model/types';
 import { describeLoadFailure } from '@web/modules/chat/model/load-failure';
@@ -21,7 +22,7 @@ export function useMessages(conversationId: string) {
   const [loadedOnce, setLoadedOnce] = useState(false);
   // Set only by the first page: a 403/404 there means there is no
   // conversation here to show (W-11), not a page that failed to load.
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<FailureText | null>(null);
 
   const loadPage = useCallback(
     async (beforeSeq: number | null) => {

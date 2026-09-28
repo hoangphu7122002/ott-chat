@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { apiErrorText } from '@web/api';
+import type { FailureText } from '@web/shared/i18n';
 import { useConversationsStore } from '@web/stores/conversationsStore';
 import { useChatService } from './useChatService';
 
@@ -8,7 +10,9 @@ export function useConversations() {
   const conversations = useConversationsStore((state) => state.conversations);
   const loaded = useConversationsStore((state) => state.loaded);
   const setConversations = useConversationsStore((state) => state.setConversations);
-  const [error, setError] = useState<string | null>(null);
+  // A `FailureText`, not a sentence (T22): the hook has no locale and the view
+  // that renders it does. See `apiErrorText`.
+  const [error, setError] = useState<FailureText | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -18,7 +22,7 @@ export function useConversations() {
       if (result.ok) {
         setConversations(result.value);
       } else {
-        setError(result.error.message);
+        setError(apiErrorText(result.error));
       }
     });
 

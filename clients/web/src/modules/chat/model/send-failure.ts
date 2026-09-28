@@ -1,4 +1,6 @@
 import type { ApiError } from '@web/api';
+import { apiErrorText } from '@web/api';
+import type { FailureText } from '@web/shared/i18n';
 
 /**
  * What the sender is told when a send fails, and whether "Retry" can help.
@@ -12,16 +14,21 @@ import type { ApiError } from '@web/api';
  * and the only useful thing is the server's own reason.
  */
 export interface SendFailure {
-  readonly reason: string;
+  /**
+   * Ours to translate (`{ key }`) or the server's to quote (`{ text }`) — see
+   * `FailureText`. "Failed to send" is this client deciding that a transport
+   * failure needs a sentence; a moderation refusal's wording is the server's.
+   */
+  readonly reason: FailureText;
   readonly retryable: boolean;
 }
 
 const RETRYABLE_STATUSES = new Set([401, 408, 429]);
 
 export function describeSendFailure(error: ApiError): SendFailure {
-  if (error.status === undefined) return { reason: 'Failed to send', retryable: true };
+  if (error.status === undefined) return { reason: { key: 'bubble.failed' }, retryable: true };
   if (error.status >= 500 || RETRYABLE_STATUSES.has(error.status)) {
-    return { reason: 'Failed to send', retryable: true };
+    return { reason: { key: 'bubble.failed' }, retryable: true };
   }
-  return { reason: error.message, retryable: false };
+  return { reason: apiErrorText(error), retryable: false };
 }

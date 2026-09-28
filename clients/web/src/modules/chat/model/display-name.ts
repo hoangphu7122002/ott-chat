@@ -1,4 +1,5 @@
 import type { MemberDto } from '@chat/contract/api/member';
+import type { MessageKey } from '@web/shared/i18n';
 
 /**
  * What a person is called on screen, in one place (UI redesign T14).
@@ -17,16 +18,29 @@ import type { MemberDto } from '@chat/contract/api/member';
  * were added to remove, and it is the same defect commit 693cd0e fixed in the
  * contact list.
  */
-export const UNKNOWN_PERSON = 'Unknown user';
+/**
+ * The catalogue key for that one fallback (T22). It was the literal
+ * `'Unknown user'` until this module learned the app has two languages; making
+ * it a key is what moves the *wording* decision into `en.ts`/`vi.ts` while the
+ * *rule* — "identity had nothing, so say one thing, never an id" — stays here.
+ */
+export const UNKNOWN_PERSON_KEY = 'person.unknown' satisfies MessageKey;
 
 /**
- * A display name that is safe to render: trimmed, and `UNKNOWN_PERSON` when
- * identity had nothing. An all-whitespace name counts as nothing — it would
- * otherwise draw an empty label with a colon after it in the preview line.
+ * A display name that is safe to render: trimmed, and `unknown` when identity
+ * had nothing. An all-whitespace name counts as nothing — it would otherwise
+ * draw an empty label with a colon after it in the preview line.
+ *
+ * The fallback is a **parameter**, not a constant this file reads out of a
+ * catalogue, because this function is pure and has no locale: the caller has
+ * the hook, so the caller passes `t(UNKNOWN_PERSON_KEY)`. Making it a default
+ * argument would have been the same runtime fallback `vi.ts`'s type exists to
+ * forbid — every call site that forgot would be English forever and nothing
+ * would say so.
  */
-export function personName(displayName: string | null | undefined): string {
+export function personName(displayName: string | null | undefined, unknown: string): string {
   const trimmed = displayName?.trim();
-  return trimmed !== undefined && trimmed.length > 0 ? trimmed : UNKNOWN_PERSON;
+  return trimmed !== undefined && trimmed.length > 0 ? trimmed : unknown;
 }
 
 /**

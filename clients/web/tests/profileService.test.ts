@@ -104,7 +104,12 @@ describe('createRealProfileService', () => {
 
     const result = await createRealProfileService(client).getMe();
 
-    expect(result).toEqual({ ok: false, error: { code: 'NETWORK', message: 'Could not reach the server.' } });
+    // `clientText` says the sentence is this client's, not the server's, so a
+    // view knows it may translate it (T22).
+    expect(result).toEqual({
+      ok: false,
+      error: { code: 'NETWORK', message: 'Could not reach the server.', clientText: 'network' },
+    });
   });
 
   it('updateMe sends PATCH /me with the request body', async () => {

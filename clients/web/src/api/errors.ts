@@ -1,4 +1,5 @@
 import { ErrorCode } from '@ott/kernel';
+import type { FailureText } from '@web/shared/i18n';
 
 /**
  * The server answers every failure with one envelope — `platform/src/http/respond.ts`
@@ -10,6 +11,14 @@ export interface ApiError {
   readonly message: string;
   /** Absent when the request never reached the server. */
   readonly status?: number;
+  /**
+   * Set when `message` is **this client's own** fallback sentence rather than
+   * something the server said (T22). A view translates those two and quotes
+   * everything else — see `apiErrorText`. It is a flag rather than a comparison
+   * against the fallback text, because the day someone edits that text, a
+   * comparison starts silently answering "the server said this".
+   */
+  readonly clientText?: 'network' | 'unknown';
 }
 
 interface ErrorEnvelope {
@@ -38,13 +47,15 @@ export function toApiError(cause: unknown): ApiError {
   const response = (cause as { response?: { status?: number; data?: ErrorEnvelope } }).response;
 
   if (response === undefined) {
-    return { code: 'NETWORK', message: 'Could not reach the server.' };
+    return { code: 'NETWORK', message: 'Could not reach the server.', clientText: 'network' };
   }
 
   const envelope = response.data?.error;
+  const hasServerMessage = typeof envelope?.message === 'string' && envelope.message.length > 0;
   const base = {
     code: asString(envelope?.code, ErrorCode.Internal),
     message: asString(envelope?.message, 'Something went wrong.'),
+    ...(hasServerMessage ? {} : { clientText: 'unknown' as const }),
   };
 
   // `exactOptionalPropertyTypes` is on: an optional property is absent or a
@@ -70,4 +81,20 @@ function isApiError(cause: unknown): cause is ApiError {
     candidate.isAxiosError !== true &&
     candidate.response === undefined
   );
+}
+
+/**
+ * What to put on screen for an `ApiError`, as a `FailureText` the view resolves
+ * (T22).
+ *
+ * The rule is one line long and worth stating: **text the server sent is the
+ * server's words and is shown as they are; text this client invented is ours
+ * and is translated.** A moderation refusal explains *why* (FR-7.2) — inventing
+ * a Vietnamese paraphrase of it would be inventing a different message, and the
+ * server is the only thing that knows what it actually refused.
+ */
+export function apiErrorText(error: ApiError): FailureText {
+  if (error.clientText === 'network') return { key: 'error.network' };
+  if (error.clientText === 'unknown') return { key: 'error.unknown' };
+  return { text: error.message };
 }

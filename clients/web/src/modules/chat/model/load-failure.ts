@@ -1,4 +1,6 @@
 import type { ApiError } from '@web/api';
+import { apiErrorText } from '@web/api';
+import type { FailureText } from '@web/shared/i18n';
 
 /**
  * What the conversation pane says when its first page of history cannot be
@@ -8,17 +10,24 @@ import type { ApiError } from '@web/api';
  * show and nothing to send into, so the pane shows this instead of an empty
  * list and a live composer. A failure that never reached the server is `null`:
  * the conversation may well exist, and the socket's reconnect refetches.
+ *
+ * **It answers a `FailureText`, not a sentence (T22).** Two of the three
+ * outcomes are *this client's* verdict about a status code, so they are
+ * catalogue keys and the view picks the language. The third is whatever the
+ * server said, in the server's own words, and is quoted rather than translated.
+ * A model that handed back a finished English sentence would have been the one
+ * place a second language could never reach.
  */
-export function describeLoadFailure(error: ApiError): string | null {
+export function describeLoadFailure(error: ApiError): FailureText | null {
   switch (error.status) {
     case undefined:
       return null;
     case 403:
-      return 'You are not a member of this conversation.';
+      return { key: 'thread.notMember' };
     case 400:
     case 404:
-      return 'This conversation does not exist.';
+      return { key: 'thread.notFound' };
     default:
-      return error.status >= 500 ? null : error.message;
+      return error.status >= 500 ? null : apiErrorText(error);
   }
 }

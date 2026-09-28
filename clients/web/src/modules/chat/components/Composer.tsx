@@ -7,6 +7,9 @@ import type { AttachMediaError } from '@web/modules/chat/media/attachMedia';
 import { attachMedia } from '@web/modules/chat/media/attachMedia';
 import type { UploadProgress } from '@web/modules/chat/media/upload';
 import { useChatService } from '@web/modules/chat/hooks/useChatService';
+import { apiErrorText } from '@web/api';
+import { useI18n } from '@web/shared/i18n';
+import type { FailureText } from '@web/shared/i18n';
 
 export interface ComposerProps {
   onSend(request: SendMessageRequest): void;
@@ -34,20 +37,28 @@ const routeApi = getRouteApi('/c/$conversationId');
 type AttachmentState =
   | { readonly status: 'idle' }
   | { readonly status: 'uploading'; readonly fileName: string; readonly progress: UploadProgress | null }
-  | { readonly status: 'error'; readonly fileName: string; readonly message: string };
+  | { readonly status: 'error'; readonly fileName: string; readonly message: FailureText };
 
-function describeAttachError(error: AttachMediaError): string {
+/**
+ * Why a file would not attach. A `FailureText`: three of the four are this
+ * client's own verdicts and are keys, and `upload-url` is whatever the server
+ * answered — its words, quoted (see `apiErrorText`).
+ */
+function describeAttachError(error: AttachMediaError): FailureText {
   switch (error.step) {
     case 'validate':
       return error.error.reason === 'unsupported-type'
-        ? 'That file type is not supported.'
-        : `Too large — the limit is ${Math.round(error.error.maxSizeBytes / (1024 * 1024))} MB.`;
+        ? { key: 'attach.unsupportedType' }
+        : {
+            key: 'attach.tooLarge',
+            vars: { limit: Math.round(error.error.maxSizeBytes / (1024 * 1024)) },
+          };
     case 'poster':
-      return 'Could not read that video to make a poster frame.';
+      return { key: 'attach.posterFailed' };
     case 'upload-url':
-      return error.error.message;
+      return apiErrorText(error.error);
     case 'upload':
-      return 'Upload failed — check your connection and try again.';
+      return { key: 'attach.uploadFailed' };
   }
 }
 
@@ -83,6 +94,7 @@ const COMPOSER_MAX_HEIGHT = 120; // px — roughly five lines at --leading-vn.
  * it keeps its own height and the composer cannot cover the newest message.
  */
 export function Composer({ onSend, onTyping }: ComposerProps) {
+  const { t, text } = useI18n();
   const [body, setBody] = useState('');
   const [attachment, setAttachment] = useState<AttachmentState>({ status: 'idle' });
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -217,7 +229,7 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
                   />
                 </span>
                 <span className="shrink-0 tabular-nums">
-                  {percent === null ? 'starting…' : `${percent}%`}
+                  {percent === null ? t('composer.uploadStarting') : `${percent}%`}
                 </span>
               </>
             )}
@@ -225,14 +237,14 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
             {attachment.status === 'error' && (
               <>
                 <span role="alert" className="text-danger">
-                  {attachment.message}
+                  {text(attachment.message)}
                 </span>
                 <button
                   type="button"
                   onClick={() => setAttachment({ status: 'idle' })}
                   className="ml-auto shrink-0 rounded-pill px-2 py-1 font-medium text-text-secondary hover:bg-hairline hover:text-text-primary"
                 >
-                  Dismiss
+                  {t('composer.dismiss')}
                 </button>
               </>
             )}
@@ -259,8 +271,8 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
             type="button"
             onClick={() => fileInputRef.current?.click()}
             disabled={uploading}
-            aria-label="Attach a file"
-            title="Attach a file"
+            aria-label={t('composer.attach')}
+            title={t('composer.attach')}
             className="tap-target flex shrink-0 items-center justify-center rounded-pill text-text-secondary hover:bg-hairline hover:text-text-primary disabled:opacity-40"
           >
             <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5 fill-none stroke-current stroke-2">
@@ -287,8 +299,8 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
               onTyping?.();
             }}
             onKeyDown={handleKeyDown}
-            placeholder="Message"
-            aria-label="Message"
+            placeholder={t('composer.placeholder')}
+            aria-label={t('composer.label')}
             className="max-h-[120px] min-w-0 flex-1 resize-none self-center bg-transparent py-2 text-sm leading-vn text-text-primary placeholder:text-text-muted focus:outline-none"
           />
         </div>
@@ -298,8 +310,8 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
         <button
           type="submit"
           disabled={!canSend}
-          aria-label="Send"
-          title="Send"
+          aria-label={t('composer.send')}
+          title={t('composer.send')}
           className={`tap-target flex shrink-0 items-center justify-center rounded-pill transition-colors ${
             canSend
               ? 'bg-accent text-accent-contrast hover:bg-accent-strong'

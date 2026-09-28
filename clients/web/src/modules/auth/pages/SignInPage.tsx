@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
+import { useI18n } from '@web/shared/i18n';
+import type { FailureText } from '@web/shared/i18n';
 
 /**
  * The first screen anyone sees (T12). It had been the one page the redesign
@@ -17,7 +19,10 @@ import type { FormEvent } from 'react';
  * `tests/e2e/support/fixtures.ts` drives every other spec through this form:
  * 1. the inputs are reachable as `getByLabel('Email')` / `getByLabel('Password')`,
  *    which is why each `<label>` wraps its input and carries no other text —
- *    anything else inside a label joins the accessible name;
+ *    anything else inside a label joins the accessible name. Those names are
+ *    now catalogue strings (T22), which is why the suite pins its language in
+ *    `playwright.config.ts` rather than here: the English words are unchanged,
+ *    and the Vietnamese ones are `Email` / `Mật khẩu`;
  * 2. the button's accessible name matches `/sign in/i` at rest and must *not*
  *    while submitting, hence `Signing in…` (`shell-sign-in.spec.ts`);
  * 3. the error is in a live region.
@@ -57,17 +62,18 @@ export interface SignInPageProps {
   error: string | null;
   onSignIn(email: string, password: string): Promise<void>;
   /** FR-1.1 / UC-02 — a guest can register as well as sign in (actor A1). Resolves to a notice to show, if any. */
-  onSignUp(email: string, password: string): Promise<string | null>;
+  onSignUp(email: string, password: string): Promise<FailureText | null>;
 }
 
 type Mode = 'signIn' | 'signUp';
 
 export function SignInPage({ error, onSignIn, onSignUp }: SignInPageProps) {
+  const { t, text } = useI18n();
   const [mode, setMode] = useState<Mode>('signIn');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<FailureText | null>(null);
 
   const isSignUp = mode === 'signUp';
 
@@ -84,8 +90,8 @@ export function SignInPage({ error, onSignIn, onSignUp }: SignInPageProps) {
     setNotice(null);
   };
 
-  const idleLabel = isSignUp ? 'Create account' : 'Sign in';
-  const busyLabel = isSignUp ? 'Creating account…' : 'Signing in…';
+  const idleLabel = isSignUp ? t('auth.createAccount') : t('auth.signIn');
+  const busyLabel = isSignUp ? t('auth.creatingAccount') : t('auth.signingIn');
 
   return (
     <main className="flex min-h-full w-full flex-col items-center justify-center bg-app-bg px-5 py-10">
@@ -93,9 +99,9 @@ export function SignInPage({ error, onSignIn, onSignUp }: SignInPageProps) {
         <div className="mb-6 flex flex-col items-center gap-3 text-center">
           <AppMark />
           <div>
-            <h1 className="text-2xl font-semibold text-text-primary">ott chat</h1>
+            <h1 className="text-2xl font-semibold text-text-primary">{t('auth.appName')}</h1>
             <p className="mt-1 text-sm text-text-secondary">
-              {isSignUp ? 'Create an account to start talking.' : 'Sign in to pick up your conversations.'}
+              {isSignUp ? t('auth.signUpTagline') : t('auth.signInTagline')}
             </p>
           </div>
         </div>
@@ -105,12 +111,12 @@ export function SignInPage({ error, onSignIn, onSignUp }: SignInPageProps) {
           className="space-y-4 rounded-panel border border-hairline bg-panel-bg p-5 shadow-panel sm:p-6"
         >
           <label className="block text-sm font-medium text-text-secondary">
-            Email
+            {t('auth.email')}
             <input
               type="email"
               required
               autoComplete="email"
-              placeholder="you@example.com"
+              placeholder={t('auth.emailPlaceholder')}
               value={email}
               onChange={(event) => setEmail(event.target.value)}
               className={fieldClass}
@@ -118,7 +124,7 @@ export function SignInPage({ error, onSignIn, onSignUp }: SignInPageProps) {
           </label>
 
           <label className="block text-sm font-medium text-text-secondary">
-            Password
+            {t('auth.password')}
             <input
               type="password"
               required
@@ -137,9 +143,9 @@ export function SignInPage({ error, onSignIn, onSignUp }: SignInPageProps) {
             {error !== null && error !== '' && <p className="text-sm font-medium text-danger">{error}</p>}
           </div>
 
-          {notice !== null && notice !== '' && (
+          {notice !== null && (
             <p role="status" className="text-sm text-text-secondary">
-              {notice}
+              {text(notice)}
             </p>
           )}
 
@@ -157,13 +163,13 @@ export function SignInPage({ error, onSignIn, onSignUp }: SignInPageProps) {
               "Create an account", which does not match `/sign in/i`, so the
               gate's submit-button selector stays unambiguous. */}
           <p className="text-center text-sm text-text-secondary">
-            {isSignUp ? 'Already have an account?' : 'New here?'}{' '}
+            {isSignUp ? t('auth.haveAccount') : t('auth.newHere')}{' '}
             <button
               type="button"
               onClick={switchMode}
               className="font-semibold text-accent underline underline-offset-2"
             >
-              {isSignUp ? 'Sign in' : 'Create an account'}
+              {isSignUp ? t('auth.signIn') : t('auth.createAnAccount')}
             </button>
           </p>
         </form>

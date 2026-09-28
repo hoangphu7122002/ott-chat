@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useI18n } from '@web/shared/i18n';
 
 export interface ChartCardProps {
   title: string;
@@ -19,20 +20,22 @@ export interface ChartCardProps {
  * that came back all zero, which is real data and renders normally.
  */
 export function ChartCard({ title, isLoading, isError, isEmpty, emptyMessage, children }: ChartCardProps) {
+  const { t } = useI18n();
+
   return (
     <section className="min-w-0 rounded-panel border border-hairline bg-panel-bg p-4">
       <h3 className="ellipsis text-sm font-semibold text-text-primary">{title}</h3>
 
-      {isLoading && <p className="mt-4 text-sm text-text-secondary">Loading…</p>}
+      {isLoading && <p className="mt-4 text-sm text-text-secondary">{t('chart.loading')}</p>}
 
       {!isLoading && isError && (
         <p role="alert" className="mt-4 text-sm text-danger">
-          Could not load this figure.
+          {t('chart.loadFailed')}
         </p>
       )}
 
       {!isLoading && !isError && isEmpty && (
-        <p className="mt-4 text-sm text-text-muted">{emptyMessage ?? 'No data yet.'}</p>
+        <p className="mt-4 text-sm text-text-muted">{emptyMessage ?? t('chart.empty')}</p>
       )}
 
       {!isLoading && !isError && !isEmpty && <div className="mt-4">{children}</div>}

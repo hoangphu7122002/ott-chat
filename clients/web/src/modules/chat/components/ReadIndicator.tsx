@@ -1,5 +1,6 @@
 import { useAuthContext } from '@web/modules/auth';
-import { personName } from '@web/modules/chat/model/display-name';
+import { UNKNOWN_PERSON_KEY, personName } from '@web/modules/chat/model/display-name';
+import { useI18n } from '@web/shared/i18n';
 import { seenByCount, seenByMembers } from '@web/modules/chat/model/read-position';
 import type { ChatMessage } from '@web/modules/chat/model/types';
 import { useMessagesStore } from '@web/stores/messagesStore';
@@ -49,6 +50,7 @@ export interface ReadIndicatorProps {
 const NAMED_READER_LIMIT = 2;
 
 export function ReadIndicator({ message, isMine }: ReadIndicatorProps) {
+  const { t } = useI18n();
   const auth = useAuthContext();
   const members = useReadStateStore((state) =>
     message.status === 'sent' ? state.membersByConversation[message.conversationId] : undefined,
@@ -79,7 +81,7 @@ export function ReadIndicator({ message, isMine }: ReadIndicatorProps) {
   // printing a UUID here — the whole point of T10's fields.
   const label =
     count <= NAMED_READER_LIMIT
-      ? readers.map((reader) => personName(reader.displayName)).join(', ')
+      ? readers.map((reader) => personName(reader.displayName, t(UNKNOWN_PERSON_KEY))).join(', ')
       : String(count);
 
   return (
@@ -106,9 +108,9 @@ export function ReadIndicator({ message, isMine }: ReadIndicatorProps) {
     <span
       className="ellipsis mt-0.5 max-w-full px-1 text-[11px] leading-snug text-text-muted"
       title={label}
-      aria-label={`seen by ${count}`}
+      aria-label={t('read.seenByLabel', { count })}
     >
-      Seen by {label}
+      {t('read.seenBy', { who: label })}
     </span>
   );
 }

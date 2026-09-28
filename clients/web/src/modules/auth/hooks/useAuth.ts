@@ -3,6 +3,7 @@ import type { Session } from '@supabase/supabase-js';
 import { supabase } from '@web/modules/auth/services/supabaseClient';
 import { LocalStorageTokenStorage } from '@web/modules/auth/services/tokenStorage';
 import type { TokenStorage } from '@web/modules/auth/services/tokenStorage';
+import type { FailureText } from '@web/shared/i18n';
 
 export interface AuthUser {
   id: string;
@@ -23,7 +24,11 @@ export type UseAuthResult = AuthState & {
    * `null` when sign-up signed the user straight in, or failed — a failure is
    * `error` on the signed-out state, the same as for sign-in.
    */
-  signUp(email: string, password: string): Promise<string | null>;
+  /**
+   * A `FailureText` rather than a sentence (T22): "check your email" is ours
+   * and is a key; a Supabase rejection is Supabase's words and is quoted.
+   */
+  signUp(email: string, password: string): Promise<FailureText | null>;
   signOut(): Promise<void>;
 };
 
@@ -88,7 +93,7 @@ export function useAuth(tokenStorage: TokenStorage = defaultTokenStorage): UseAu
     // On success, onAuthStateChange above drives the transition to signedIn.
   }, []);
 
-  const signUp = useCallback(async (email: string, password: string) => {
+  const signUp = useCallback(async (email: string, password: string): Promise<FailureText | null> => {
     const { data, error } = await supabase.auth.signUp({ email, password });
     if (error) {
       setState({ status: 'signedOut', error: error.message });
@@ -96,7 +101,7 @@ export function useAuth(tokenStorage: TokenStorage = defaultTokenStorage): UseAu
     }
     // With confirmations off (local), a session comes back and
     // onAuthStateChange signs the user in. With them on, it does not.
-    return data.session === null ? 'Account created. Check your email to confirm it, then sign in.' : null;
+    return data.session === null ? { key: 'auth.checkYourEmail' } : null;
   }, []);
 
   const signOut = useCallback(async () => {

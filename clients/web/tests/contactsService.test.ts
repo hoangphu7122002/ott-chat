@@ -152,6 +152,11 @@ describe('createRealContactsService', () => {
 
     const result = await createRealContactsService(client).getContacts();
 
-    expect(result).toEqual({ ok: false, error: { code: 'NETWORK', message: 'Could not reach the server.' } });
+    // `clientText` says the sentence is this client's, not the server's, so a
+    // view knows it may translate it (T22).
+    expect(result).toEqual({
+      ok: false,
+      error: { code: 'NETWORK', message: 'Could not reach the server.', clientText: 'network' },
+    });
   });
 });

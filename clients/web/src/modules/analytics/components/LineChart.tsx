@@ -1,4 +1,5 @@
 import { linePath } from '@web/modules/analytics/model';
+import { useI18n } from '@web/shared/i18n';
 import type { DailyPoint } from '@web/modules/analytics/model';
 
 const WIDTH = 300;
@@ -20,6 +21,7 @@ export interface LineChartProps {
  * would be quietly wrong by the reader's offset (#61, "Watch out").
  */
 export function LineChart({ points }: LineChartProps) {
+  const { t } = useI18n();
   const d = linePath(
     points.map((p) => p.count),
     WIDTH,
@@ -35,7 +37,7 @@ export function LineChart({ points }: LineChartProps) {
         className="h-28 w-full"
         preserveAspectRatio="none"
         role="img"
-        aria-label="line chart"
+        aria-label={t('chart.lineLabel')}
       >
         <path
           d={d}
@@ -49,9 +51,12 @@ export function LineChart({ points }: LineChartProps) {
         />
       </svg>
       {first && last && (
-        <p className="mt-2 text-xs text-text-muted">
-          {first.day} – {last.day} (UTC)
-        </p>
+        // The days stay as the API's own `YYYY-MM-DD`, in both languages and
+        // explicitly marked UTC. An `Intl` short date here would read `09/26`
+        // in English and `26/09` in Vietnamese for the same day — two dates,
+        // not one translated — and the point of the caption is to say exactly
+        // which window the line covers.
+        <p className="mt-2 text-xs text-text-muted">{t('chart.range', { from: first.day, to: last.day })}</p>
       )}
     </div>
   );

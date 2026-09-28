@@ -1,3 +1,5 @@
+import { useI18n } from '@web/shared/i18n';
+
 export interface TypingIndicatorProps {
   readonly typists: readonly string[];
 }
@@ -24,9 +26,13 @@ const DOT_DELAYS_MS = [0, 180, 360];
  * stops carrying a line of italic prose that no messenger has.
  */
 export function TypingIndicator({ typists }: TypingIndicatorProps) {
+  const { t } = useI18n();
   if (typists.length === 0) return null;
 
-  const label = typists.length === 1 ? 'Someone is typing…' : `${typists.length} people are typing…`;
+  // Two keys rather than a plural pair: English changes the whole sentence
+  // ("Someone is typing"), not the ending of a noun, so `_one`/`_other` on one
+  // key would have forced a count into a sentence that has none.
+  const label = typists.length === 1 ? t('typing.one') : t('typing.many', { count: typists.length });
 
   return (
     <div className="flex items-center px-pane-x pb-1" aria-live="polite">

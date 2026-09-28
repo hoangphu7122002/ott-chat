@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { apiErrorText } from '@web/api';
+import type { FailureText } from '@web/shared/i18n';
 import { useAuthContext } from '@web/modules/auth';
 import { removeMyReaction, setMyReaction } from '@web/modules/chat/model/reactions';
 import { canRetract } from '@web/modules/chat/model/retraction';
 import type { ChatMessage, SentMessage } from '@web/modules/chat/model/types';
 import { useMessagesStore } from '@web/stores/messagesStore';
 import { useChatService } from '@web/modules/chat/hooks/useChatService';
+import { useI18n } from '@web/shared/i18n';
 
 export interface MessageFooterProps {
   readonly message: ChatMessage;
@@ -85,6 +88,7 @@ const HEADER_PX = 60;
  * snapshot would silently erase it.
  */
 export function MessageFooter({ message, isMine }: MessageFooterProps) {
+  const { t, text } = useI18n();
   const auth = useAuthContext();
   const chatService = useChatService();
   const mergeMessages = useMessagesStore((state) => state.mergeMessages);
@@ -220,7 +224,7 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
   );
 
   const [retracting, setRetracting] = useState(false);
-  const [retractError, setRetractError] = useState<string | null>(null);
+  const [retractError, setRetractError] = useState<FailureText | null>(null);
 
   // FR-5.6, UC-09. Not optimistic: the marker replaces the text, and showing
   // it before the server agrees would hide a message that may still be there.
@@ -231,7 +235,7 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
     void chatService.retractMessage(message.conversationId, message.id).then((result) => {
       setRetracting(false);
       if (!result.ok) {
-        setRetractError(result.error.message);
+        setRetractError(apiErrorText(result.error));
         return;
       }
       mergeMessages(message.conversationId, [{ ...message, ...result.value, status: 'sent' }]);
@@ -274,7 +278,11 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
             type="button"
             onClick={() => tap(reaction.code)}
             aria-pressed={reaction.mine}
-            aria-label={`${reaction.code} ${reaction.count}${reaction.mine ? ', your reaction' : ''}`}
+            aria-label={
+              reaction.mine
+                ? t('reaction.chipMine', { code: reaction.code, count: reaction.count })
+                : t('reaction.chip', { code: reaction.code, count: reaction.count })
+            }
             // Out of the tab order for the same reason the trigger is (EVAL
             // D12): a pill per reaction per message is again O(messages) tab
             // stops. Nothing is lost — the picker toggles the caller's own
@@ -312,7 +320,7 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
           onContextMenu={(event) => event.preventDefault()}
           aria-haspopup="true"
           aria-expanded={pickerOpen}
-          aria-label="Add reaction"
+          aria-label={t('reaction.add')}
           // OUT of the tab order (EVAL D12). One of these per message put the
           // composer 28 Tab presses away on the demo thread and would put it
           // two hundred away on a real one. `ConversationPage` reaches it with
@@ -328,7 +336,7 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
 
         {retractError !== null && (
           <p role="alert" className="absolute top-full mt-1 text-[11px] text-danger">
-            {retractError}
+            {text(retractError)}
           </p>
         )}
       </div>
@@ -348,13 +356,13 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
             placeBelow ? 'top-full mt-2' : 'bottom-full mb-2'
           } ${isMine ? 'right-0' : 'left-0'}`}
         >
-          <div role="group" aria-label="React to this message" className="flex items-center gap-0.5">
+          <div role="group" aria-label={t('reaction.group')} className="flex items-center gap-0.5">
             {TAP_CODES.map((code) => (
               <button
                 key={code}
                 type="button"
                 onClick={() => choose(code)}
-                aria-label={`react ${code}`}
+                aria-label={t('reaction.pick', { code })}
                 aria-pressed={myCode === code}
                 className={`inline-flex size-tap items-center justify-center rounded-pill text-xl leading-none transition-transform hover:scale-110 panes:size-9 ${
                   myCode === code ? 'bg-accent-soft ring-1 ring-accent' : 'hover:bg-surface-hover'
@@ -376,10 +384,10 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
               type="button"
               onClick={retract}
               disabled={retracting}
-              aria-label="retract message"
+              aria-label={t('reaction.retractLabel')}
               className="mt-1 h-tap rounded-field border-t border-hairline px-3 text-left text-sm font-medium text-danger hover:bg-surface-hover disabled:opacity-60 panes:h-9"
             >
-              {retracting ? 'Retracting…' : 'Retract'}
+              {retracting ? t('reaction.retracting') : t('reaction.retract')}
             </button>
           )}
         </div>

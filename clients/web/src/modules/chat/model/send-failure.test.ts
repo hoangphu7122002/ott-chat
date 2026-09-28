@@ -8,8 +8,10 @@ describe('describeSendFailure', () => {
       message: 'this message was not sent: it contains a banned term',
       status: 403,
     });
+    // Quoted, not translated: the server is the only thing that knows what it
+    // refused, and a paraphrase would be a different message (FR-7.2).
     expect(failure).toEqual({
-      reason: 'this message was not sent: it contains a banned term',
+      reason: { text: 'this message was not sent: it contains a banned term' },
       retryable: false,
     });
   });
@@ -22,7 +24,7 @@ describe('describeSendFailure', () => {
 
   it('a request that never reached the server can be retried', () => {
     expect(describeSendFailure({ code: 'NETWORK', message: 'Could not reach the server.' })).toEqual({
-      reason: 'Failed to send',
+      reason: { key: 'bubble.failed' },
       retryable: true,
     });
   });

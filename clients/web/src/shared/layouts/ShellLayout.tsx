@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 import { Link, useRouterState } from '@tanstack/react-router';
 import type { AuthUser } from '@web/modules/auth';
 import { AVATAR_SHAPE_CLASS, PERSON_GLYPH_PATH, personAvatar } from '@web/shared/model/avatar';
+import { useI18n } from '@web/shared/i18n';
+import type { MessageKey } from '@web/shared/i18n';
 
 export interface ShellLayoutProps {
   user: AuthUser;
@@ -104,22 +106,26 @@ type NavTarget = '/' | '/contacts' | '/profile' | '/statistics';
 
 interface NavItem {
   to: NavTarget;
-  label: string;
+  /* The catalogue key, not the word. A module-level constant is evaluated once,
+     before any provider exists and long before anyone can switch language, so
+     holding the English text here would have frozen the nav in English. The
+     word is looked up inside the component, on every render. */
+  labelKey: MessageKey;
   Icon: (props: IconProps) => ReactNode;
 }
 
 /* Order is Zalo's: conversations first, the self screen last. */
 const NAV_ITEMS: readonly NavItem[] = [
-  { to: '/', label: 'Chats', Icon: ChatsIcon },
-  { to: '/contacts', label: 'Contacts', Icon: ContactsIcon },
-  { to: '/statistics', label: 'Statistics', Icon: StatisticsIcon },
-  { to: '/profile', label: 'Profile', Icon: ProfileIcon },
+  { to: '/', labelKey: 'nav.chats', Icon: ChatsIcon },
+  { to: '/contacts', labelKey: 'nav.contacts', Icon: ContactsIcon },
+  { to: '/statistics', labelKey: 'nav.statistics', Icon: StatisticsIcon },
+  { to: '/profile', labelKey: 'nav.profile', Icon: ProfileIcon },
 ];
 
-const PAGE_TITLES: Record<string, string> = {
-  '/contacts': 'Contacts',
-  '/profile': 'Profile',
-  '/statistics': 'Statistics',
+const PAGE_TITLE_KEYS: Record<string, MessageKey> = {
+  '/contacts': 'nav.contacts',
+  '/profile': 'nav.profile',
+  '/statistics': 'nav.statistics',
 };
 
 /**
@@ -140,13 +146,15 @@ const PAGE_TITLES: Record<string, string> = {
  */
 export function ShellLayout({ user, onSignOut, listPane, children }: ShellLayoutProps) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const { t } = useI18n();
 
   // `/c/:id` is the only route that is "inside" a conversation. On mobile that
   // means the thread replaces the list and the tab bar steps out of the way;
   // on desktop it only decides which list row is selected (T2's problem).
   const inThread = pathname.startsWith('/c/');
   const isChatRoute = inThread || pathname === '/';
-  const pageTitle = PAGE_TITLES[pathname] ?? '';
+  const pageTitleKey = PAGE_TITLE_KEYS[pathname];
+  const pageTitle = pageTitleKey === undefined ? '' : t(pageTitleKey);
 
   const isActive = (to: NavTarget) => (to === '/' ? isChatRoute : pathname.startsWith(to));
 
@@ -167,29 +175,32 @@ export function ShellLayout({ user, onSignOut, listPane, children }: ShellLayout
         href="#main-content"
         className="sr-only z-50 rounded-field bg-accent text-sm font-semibold text-accent-contrast shadow-popover focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:px-4 focus:py-2.5"
       >
-        Đến nội dung chính
+        {t('nav.skipToContent')}
       </a>
 
       {/* Desktop/tablet: the icon rail. Replaces the old text nav entirely. */}
       <nav
-        aria-label="Main"
+        aria-label={t('nav.landmark')}
         className="hidden w-[4.5rem] shrink-0 flex-col items-center gap-1 border-r border-hairline bg-panel-bg py-3 panes:flex"
       >
-        {NAV_ITEMS.map(({ to, label, Icon }) => (
-          <Link
-            key={to}
-            to={to}
-            aria-label={label}
-            title={label}
-            aria-current={isActive(to) ? 'page' : undefined}
-            className={`tap-target flex flex-col items-center justify-center gap-0.5 rounded-panel px-2 py-2 transition-colors hover:bg-surface-hover ${
-              isActive(to) ? 'bg-accent-soft text-accent' : 'text-text-secondary'
-            }`}
-          >
-            <Icon />
-            <span className="text-[10px] leading-none">{label}</span>
-          </Link>
-        ))}
+        {NAV_ITEMS.map(({ to, labelKey, Icon }) => {
+          const label = t(labelKey);
+          return (
+            <Link
+              key={to}
+              to={to}
+              aria-label={label}
+              title={label}
+              aria-current={isActive(to) ? 'page' : undefined}
+              className={`tap-target flex flex-col items-center justify-center gap-0.5 rounded-panel px-2 py-2 transition-colors hover:bg-surface-hover ${
+                isActive(to) ? 'bg-accent-soft text-accent' : 'text-text-secondary'
+              }`}
+            >
+              <Icon />
+              <span className="text-[10px] leading-none">{label}</span>
+            </Link>
+          );
+        })}
 
         {/* The signed-in user lives at the foot of the rail, not in the nav.
             Drawn by `shared/model/avatar` like every other person in the app
@@ -200,7 +211,7 @@ export function ShellLayout({ user, onSignOut, listPane, children }: ShellLayout
             the same id `ProfilePage` seeds on, so the two cannot disagree. */}
         <Link
           to="/profile"
-          aria-label={`Signed in as ${user.displayName}`}
+          aria-label={t('nav.signedInAs', { name: user.displayName })}
           title={user.displayName}
           className="tap-target mt-auto flex items-center justify-center rounded-pill"
         >
@@ -221,7 +232,7 @@ export function ShellLayout({ user, onSignOut, listPane, children }: ShellLayout
       {isChatRoute ? (
         <div className="grid min-h-0 min-w-0 flex-1 grid-cols-1 panes:grid-cols-[var(--spacing-conv-list-tablet)_1fr] lg:grid-cols-[var(--spacing-conv-list)_1fr]">
           <aside
-            aria-label="Conversations"
+            aria-label={t('list.landmark')}
             className={`min-h-0 min-w-0 flex-col overflow-hidden border-hairline bg-panel-bg panes:flex panes:border-r ${
               inThread ? 'hidden' : 'flex'
             }`}
@@ -240,7 +251,7 @@ export function ShellLayout({ user, onSignOut, listPane, children }: ShellLayout
               a two-pane chat screen the thread is the main content and the list
               beside it is exactly what `complementary` means — nesting the
               aside inside main would say the opposite. `<section
-              aria-label="Conversation">` stays where it is inside: it is the
+              aria-label={t('thread.landmark')}>` stays where it is inside: it is the
               landmark every e2e fixture asks for by role+name, and turning it
               into the main would have renamed `region` → `main` under 40-odd
               specs. One element added, none renamed.
@@ -256,7 +267,7 @@ export function ShellLayout({ user, onSignOut, listPane, children }: ShellLayout
             }`}
           >
             <section
-              aria-label="Conversation"
+              aria-label={t('thread.landmark')}
               className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
             >
               {children}
@@ -285,7 +296,7 @@ export function ShellLayout({ user, onSignOut, listPane, children }: ShellLayout
                   className="tap-target flex items-center gap-1.5 rounded-field px-3 text-sm text-text-secondary hover:bg-surface-hover"
                 >
                   <SignOutIcon className="h-5 w-5 shrink-0" />
-                  <span>Sign out</span>
+                  <span>{t('nav.signOut')}</span>
                 </button>
               </div>
             )}
@@ -301,23 +312,26 @@ export function ShellLayout({ user, onSignOut, listPane, children }: ShellLayout
           the bottom edge, the way both Zalo and Messenger behave. */}
       {!inThread && (
         <nav
-          aria-label="Main"
+          aria-label={t('nav.landmark')}
           className="flex shrink-0 items-stretch border-t border-hairline bg-panel-bg pb-[env(safe-area-inset-bottom)] panes:hidden"
         >
-          {NAV_ITEMS.map(({ to, label, Icon }) => (
-            <Link
-              key={to}
-              to={to}
-              aria-label={label}
-              aria-current={isActive(to) ? 'page' : undefined}
-              className={`tap-target flex flex-1 flex-col items-center justify-center gap-0.5 py-1.5 ${
-                isActive(to) ? 'text-accent' : 'text-text-secondary'
-              }`}
-            >
-              <Icon />
-              <span className="text-[11px] leading-none">{label}</span>
-            </Link>
-          ))}
+          {NAV_ITEMS.map(({ to, labelKey, Icon }) => {
+            const label = t(labelKey);
+            return (
+              <Link
+                key={to}
+                to={to}
+                aria-label={label}
+                aria-current={isActive(to) ? 'page' : undefined}
+                className={`tap-target flex flex-1 flex-col items-center justify-center gap-0.5 py-1.5 ${
+                  isActive(to) ? 'text-accent' : 'text-text-secondary'
+                }`}
+              >
+                <Icon />
+                <span className="text-[11px] leading-none">{label}</span>
+              </Link>
+            );
+          })}
         </nav>
       )}
     </div>
@@ -330,12 +344,14 @@ export function ShellLayout({ user, onSignOut, listPane, children }: ShellLayout
  * on `/`, so this is never on a phone.
  */
 export function NoConversationSelected() {
+  const { t } = useI18n();
+
   return (
     <div className="flex h-full flex-col items-center justify-center gap-3 px-pane-x text-center">
       <span className="flex h-16 w-16 items-center justify-center rounded-pill bg-accent-soft text-accent">
         <ChatsIcon className="h-8 w-8" />
       </span>
-      <p className="text-sm text-text-muted">Chọn một cuộc trò chuyện để bắt đầu</p>
+      <p className="text-sm text-text-muted">{t('nav.noConversationSelected')}</p>
     </div>
   );
 }
