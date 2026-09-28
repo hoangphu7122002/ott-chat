@@ -37,6 +37,21 @@ dev-down: ## stop the local stack
 env-local: ## write .env and clients/web/.env.local from the running stack (never overwrites)
 	./scripts/write-local-env.sh
 
+# Each app on its own, in its own terminal, so one being killed does not take
+# the other down (`pnpm -r --parallel` stops the whole group on the first
+# failure). Ports are overridable: make dev-api API_PORT=3200, then
+# make dev-web WEB_PORT=5273 API_PORT=3200. 5173 is the port supabase/config.toml
+# allows as a redirect; password sign-in works on any port.
+API_PORT ?= 3000
+WEB_PORT ?= 5173
+
+.PHONY: dev-api dev-web
+dev-api: ## run only the API (tools/dev-server) on API_PORT (default 3000)
+	PORT=$(API_PORT) pnpm dev
+
+dev-web: ## run only the web app on WEB_PORT (default 5173), proxying /api to API_PORT
+	cd clients/web && VITE_PORT=$(WEB_PORT) VITE_API_TARGET=http://127.0.0.1:$(API_PORT) pnpm dev
+
 dev: dev-up env-local ## start the local stack, then the app
 	# --include-workspace-root, or the API never starts: `pnpm -r` skips the root
 	# package, and the dev-server's script lives there.
