@@ -160,12 +160,9 @@ describe('PATCH /conversations/:id writes avatar_changed on both routes (D-121)'
     expect(lines(deps)).toEqual([{ type: 'avatar_changed', actorId: ALICE }]);
   });
 
-  it('{ avatarUrl }: one avatar_changed line by the owner', async () => {
+  it('{ avatarUrl: null }: one avatar_changed line by the owner', async () => {
     const deps = await makeDeps();
-    const response = await patchConversation(
-      deps,
-      as('alice-token', { avatarUrl: 'https://example.com/a.png' }),
-    );
+    const response = await patchConversation(deps, as('alice-token', { avatarUrl: null }));
     expect(response.status).toBe(204);
     expect(lines(deps)).toEqual([{ type: 'avatar_changed', actorId: ALICE }]);
   });

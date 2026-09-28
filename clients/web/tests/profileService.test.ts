@@ -60,10 +60,12 @@ describe('createMockProfileService', () => {
 describe('applyProfileUpdate', () => {
   const base = { id: 'u1', email: 'a@example.com', displayName: 'A', avatarUrl: null };
 
-  it('sets the avatar and leaves the name when only avatarUrl is sent (FR-1.3)', () => {
-    expect(applyProfileUpdate(base, { avatarUrl: 'https://x/a.png' })).toEqual({
-      ...base,
-      avatarUrl: 'https://x/a.png',
+  // QA-2: `avatarUrl` can only clear now (`null`); an avatar is set by `avatarKey`.
+  it('renames and leaves the avatar when only displayName is sent (FR-1.3)', () => {
+    const withAvatar = { ...base, avatarUrl: 'https://x/a.png' };
+    expect(applyProfileUpdate(withAvatar, { displayName: 'B' })).toEqual({
+      ...withAvatar,
+      displayName: 'B',
     });
   });
 

@@ -370,16 +370,31 @@ describe('patchConversation — owner only (FR-2.6)', () => {
     expect(response.status).toBe(403);
   });
 
-  it('lets the owner change the avatar, and the listed group carries it', async () => {
+  it('lets the owner clear the avatar with avatarUrl: null', async () => {
+    const deps = makeDeps();
+    await seedGroup(deps);
+    await deps.conversations.changeGroupAvatar('conv-1', {
+      url: 'https://cdn.test/avatars/conversations/conv-1/a.webp',
+    });
+    const response = await patchConversation(
+      deps,
+      requestWith({ params: { id: 'conv-1' }, body: { avatarUrl: null } }),
+    );
+    expect(response.status).toBe(204);
+    const found = await deps.conversations.findById('conv-1');
+    expect(found.ok && found.value.avatarUrl).toBeNull();
+  });
+
+  it('refuses the owner a free-text avatarUrl with 400 and stores nothing (QA-2)', async () => {
     const deps = makeDeps();
     await seedGroup(deps);
     const response = await patchConversation(
       deps,
-      requestWith({ params: { id: 'conv-1' }, body: { avatarUrl: 'https://example.com/a.png' } }),
+      requestWith({ params: { id: 'conv-1' }, body: { avatarUrl: 'https://evil.example.com/track.png' } }),
     );
-    expect(response.status).toBe(204);
+    expect(response.status).toBe(400);
     const listed = await getConversations(deps, requestWith({}));
-    expect(JSON.stringify(listed.body)).toContain('https://example.com/a.png');
+    expect(JSON.stringify(listed.body)).not.toContain('evil.example.com');
   });
 
   it('refuses a plain member changing the avatar — 403', async () => {
@@ -390,7 +405,7 @@ describe('patchConversation — owner only (FR-2.6)', () => {
       requestWith({
         headers: { authorization: 'Bearer bob-token' },
         params: { id: 'conv-1' },
-        body: { avatarUrl: 'https://example.com/a.png' },
+        body: { avatarUrl: null },
       }),
     );
     expect(response.status).toBe(403);
