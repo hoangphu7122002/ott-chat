@@ -17,3 +17,9 @@ export type SystemEvent =
   | { readonly type: 'renamed'; readonly actorId: string; readonly name: string }
   | { readonly type: 'avatar_changed'; readonly actorId: string }
   | { readonly type: 'owner_transferred'; readonly actorId: string; readonly userId: string };
+
+/** QA-3 / QA-5 — one person a system event names, by their **current** name, read at read time. */
+export interface SystemPerson {
+  readonly id: string;
+  readonly displayName: string;
+}

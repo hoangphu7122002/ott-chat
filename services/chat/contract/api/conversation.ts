@@ -1,10 +1,6 @@
-import type { SystemEventDto } from './system-event.js';
+import type { SystemEventDto, SystemPersonDto } from './system-event.js';
 
-/** QA-3 — one person a system line names, by current display name. */
-export interface SystemPersonDto {
-  readonly id: string;
-  readonly displayName: string;
-}
+export type { SystemPersonDto } from './system-event.js';
 
 /** What crosses the wire — never the domain shape itself (rule: hand-written client types). */
 export interface ConversationDto {

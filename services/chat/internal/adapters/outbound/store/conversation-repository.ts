@@ -11,6 +11,7 @@ import { parseSystemEventDto } from '@chat/contract/api/system-event.js';
 import type { ConversationListEntry, ConversationRepository } from '@chat/application/ports.js';
 import { conversationMembers as members, conversations } from './schema.js';
 import { toConversation } from './rows.js';
+import { parseSystemPeople, systemPeopleOf } from './system-people.js';
 
 /**
  * What the conversation-list statement below returns, one row per conversation.
@@ -46,20 +47,6 @@ interface ConversationListRow {
   readonly peer_display_name: string | null;
   readonly peer_avatar_url: string | null;
 }
-
-/**
- * QA-3 — the `sys_people` lateral's `jsonb` array, shape-checked entry by
- * entry. Anything malformed is dropped, never thrown: a missing name degrades
- * to the client's "someone", it does not take the whole list down.
- */
-const parseSystemPeople = (value: unknown): { id: string; displayName: string }[] => {
-  if (!Array.isArray(value)) return [];
-  return value.flatMap((entry: unknown) => {
-    if (typeof entry !== 'object' || entry === null) return [];
-    const { id, displayName } = entry as Record<string, unknown>;
-    return typeof id === 'string' && typeof displayName === 'string' ? [{ id, displayName }] : [];
-  });
-};
 
 const toListEntry = (row: ConversationListRow): ConversationListEntry => ({
   // Not `rows.ts`'s `toConversation`: that is typed to the Drizzle row, whose
@@ -370,26 +357,7 @@ export const createConversationRepository = (db: Executor): ConversationReposito
            limit 1
         ) last on true
         left join lateral (
-          select jsonb_agg(
-                   jsonb_build_object('id', p.id, 'displayName', p.display_name)
-                   order by p.id
-                 ) as people
-            from identity.profiles p
-           where last.system_event is not null
-             and p.id = any (array(
-               select ids.id::uuid
-                 from (
-                   select last.system_event ->> 'actorId' as id
-                   union
-                   select last.system_event ->> 'userId'
-                   union
-                   select jsonb_array_elements_text(
-                            case when jsonb_typeof(last.system_event -> 'userIds') = 'array'
-                                 then last.system_event -> 'userIds'
-                                 else '[]'::jsonb end)
-                 ) ids
-                where ids.id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-             ))
+          select ${systemPeopleOf(sql`last.system_event`)} as people
         ) sys_people on true
         left join lateral (
           select count(*)::int as unread_count

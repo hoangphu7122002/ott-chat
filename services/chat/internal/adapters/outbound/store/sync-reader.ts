@@ -5,6 +5,7 @@ import type { SyncEntry, SyncReader } from '@chat/application/ports.js';
 import { profiles } from './external-tables.js';
 import { conversationMembers as members, messages } from './schema.js';
 import { toMessage } from './rows.js';
+import { messageSystemPeopleSql } from './system-people.js';
 
 /**
  * FR-9.3. One query: the caller's live memberships joined to the messages
@@ -31,7 +32,12 @@ export const createSyncReader = (db: Database): SyncReader => ({
     );
     try {
       const rows = await db
-        .select({ message: messages, syncSeq, senderDisplayName: profiles.displayName })
+        .select({
+          message: messages,
+          syncSeq,
+          senderDisplayName: profiles.displayName,
+          systemPeople: messageSystemPeopleSql,
+        })
         .from(messages)
         .innerJoin(
           members,
@@ -47,7 +53,7 @@ export const createSyncReader = (db: Database): SyncReader => ({
         .limit(limit);
       return ok(
         rows.map((row) => ({
-          message: toMessage(row.message, row.senderDisplayName),
+          message: toMessage(row.message, row.senderDisplayName, row.systemPeople),
           syncSeq: row.syncSeq,
         })),
       );

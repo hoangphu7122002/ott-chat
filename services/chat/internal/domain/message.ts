@@ -1,6 +1,6 @@
 import type { Attachment } from './media.js';
 import type { MessageKind } from './message-kind.js';
-import type { SystemEvent } from './system-event.js';
+import type { SystemEvent, SystemPerson } from './system-event.js';
 
 /**
  * One unit of content a user sent (GLOSSARY.md "Message"). Immutable once
@@ -63,6 +63,13 @@ export interface Message {
    * is: every site that builds a user's message need not spell out `null`.
    */
   readonly system?: SystemEvent | null;
+
+  /**
+   * QA-5 — current names for every id `system` names (actor included), read
+   * with the message. Only ever set on a `system` message; ids with no
+   * profile are absent.
+   */
+  readonly systemPeople?: readonly SystemPerson[];
 
   /**
    * FR-5.6 and FR-7.2 — set when the message has been retracted, by its sender

@@ -524,6 +524,28 @@ describe('toMessagePageDto', () => {
       expect(dto).not.toHaveProperty('media');
     });
 
+    it('QA-5 — carries systemPeople with system, and [] when none resolved', () => {
+      const base = {
+        id: 'm-sys',
+        conversationId: 'c1',
+        senderId: 'owner-1',
+        kind: { value: 'system' },
+        body: '',
+        senderDisplayName: 'Oli',
+        clientMsgId: 'client-sys',
+        seq: 9,
+        createdAt: new Date('2026-09-29T00:00:00.000Z'),
+        deletedAt: null,
+        system: { type: 'member_left', actorId: 'owner-1' },
+        retractedAt: null,
+        retractedBy: null,
+        retractedReason: null,
+      } as const;
+      const people = [{ id: 'owner-1', displayName: 'Oli' }];
+      expect(toMessageDto({ ...base, systemPeople: people }).systemPeople).toEqual(people);
+      expect(toMessageDto(base).systemPeople).toEqual([]);
+    });
+
     it('omits system on a user message', () => {
       const dto = toMessageDto({
         id: 'm1',
