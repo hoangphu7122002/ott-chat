@@ -315,4 +315,25 @@ export const vi: Record<MessageKey, string> = {
   // people.* — C3
 
   // browse.* — C4
+  'browse.tabs': 'Đã chia sẻ trong cuộc trò chuyện',
+  'browse.tab.media': 'Ảnh/Video',
+  'browse.tab.files': 'File',
+  'browse.media.empty': 'Chưa có ảnh hoặc video nào được chia sẻ.',
+  'browse.files.empty': 'Chưa có file nào được chia sẻ.',
+  'browse.media.failed': 'Không tải được nội dung đã chia sẻ.',
+  'browse.media.photo': 'Ảnh, {date}',
+  'browse.media.video': 'Video, {date}',
+  'browse.loading': 'Đang tải…',
+  'browse.loadMore': 'Tải thêm',
+  'browse.retry': 'Thử lại',
+  'browse.search.title': 'Tìm trong cuộc trò chuyện',
+  'browse.search.label': 'Tìm tin nhắn trong cuộc trò chuyện này',
+  'browse.search.placeholder': 'Tìm tin nhắn',
+  'browse.search.clear': 'Xoá tìm kiếm',
+  'browse.search.hint': 'Không cần gõ dấu: “tran” sẽ tìm thấy “Trần”.',
+  'browse.search.searching': 'Đang tìm…',
+  'browse.search.noResults': 'Không có tin nhắn nào khớp với “{query}”.',
+  'browse.search.failed': 'Tìm kiếm thất bại.',
+  'browse.search.loadMore': 'Xem thêm kết quả',
+  'browse.search.result': 'Tin nhắn của {name}, {date}. Xem trong cuộc trò chuyện',
 };

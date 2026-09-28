@@ -8,11 +8,13 @@
  * each with the same `InfoSectionContext`. It knows nothing about any
  * section.
  *
- * - **Add a section by appending one entry at the END of the array.** Never
- *   reorder, rename or remove another ticket's entry, and never edit the
- *   context type for one section's convenience. Release #11: C1 owns
- *   `header` and `members`, C2 appends the group-avatar editor, C4 appends
- *   Photos/Videos · Files and Search.
+ * - **Add a section by appending one entry at the END of the array.** While
+ *   tickets run in parallel, never reorder, rename or remove another ticket's
+ *   entry, and never edit the context type for one section's convenience.
+ *   The final order is set once, when the tickets are integrated. Release #11:
+ *   header · group avatar · search · photos/files · members, with members last
+ *   because it ends in Leave. C1 owns `header` and `members`, C2 the
+ *   group-avatar editor, C4 search and Photos/Videos · Files.
  * - `id` is unique and stable. It is the React key and the section's
  *   `data-info-section` attribute, which is what a test asks for.
  * - `render(ctx)` returns **your own component**, e.g.
@@ -40,6 +42,8 @@
  *   history Back when the drawer was opened from the thread, otherwise a
  *   replace-navigation, so the drawer never piles up history entries.
  */
+import { BrowseMediaSection } from './BrowseMediaSection';
+import { BrowseSearchSection } from './BrowseSearchSection';
 import { GroupAvatarEditor } from './GroupAvatarEditor';
 import { InfoHeaderSection } from './InfoHeaderSection';
 import { MembersSection } from './MembersSection';
@@ -50,12 +54,15 @@ export type { InfoSection, InfoSectionContext } from './infoContext';
 export const INFO_SECTIONS: readonly InfoSection[] = [
   // C1: who and what this conversation is.
   { id: 'header', render: (ctx) => <InfoHeaderSection ctx={ctx} /> },
-  // C1: members, roles, and the group actions (FR-2.3–2.7).
-  { id: 'members', render: (ctx) => <MembersSection ctx={ctx} /> },
-  // Append below this line: C2 (group avatar), C4 (gallery, search).
-  // C2: the group picture, owner only (D-122).
+  // C2: the group picture, owner only (D-122). Next to the header it changes.
   {
     id: 'group-avatar',
     render: (ctx) => <GroupAvatarEditor conversation={ctx.conversation} isOwner={ctx.isOwner} />,
   },
+  // C4: search in this conversation, then its photos/videos and files (D-123).
+  { id: 'browse-search', render: (ctx) => <BrowseSearchSection ctx={ctx} /> },
+  { id: 'browse-media', render: (ctx) => <BrowseMediaSection ctx={ctx} /> },
+  // C1: members, roles, and the group actions (FR-2.3–2.7). Last, as in Zalo,
+  // because it ends with Leave, and nothing should sit below a destructive action.
+  { id: 'members', render: (ctx) => <MembersSection ctx={ctx} /> },
 ];

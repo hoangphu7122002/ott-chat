@@ -9,6 +9,7 @@ import { useRefreshGroup } from '@web/modules/chat/hooks/useGroupAdmin';
 import { isSystemMessage, layoutThread } from '@web/modules/chat/model/thread-layout';
 import { useChatSocket } from '@web/modules/chat/hooks/useChatSocket';
 import { useMessages } from '@web/modules/chat/hooks/useMessages';
+import { useJumpToMessage } from '@web/modules/chat/hooks/useJumpToMessage';
 import { usePresenceHeartbeat } from '@web/modules/chat/hooks/usePresence';
 import { useReadReceipts } from '@web/modules/chat/hooks/useReadReceipts';
 import { useTyping } from '@web/modules/chat/hooks/useTyping';
@@ -278,6 +279,8 @@ export function ConversationPage() {
   const prependFrom = useRef<{ height: number; top: number } | null>(null);
   const pinnedToBottom = useRef(true);
   const initialScrollDone = useRef(false);
+  // Release #11 C4: search in the info drawer jumps here (`jumpStore`).
+  useJumpToMessage(conversationId, paneRef, loadedOnce);
 
   useEffect(() => {
     initialScrollDone.current = false;

@@ -331,6 +331,27 @@ export const en = {
   // people.* — C3
 
   // browse.* — C4
+  'browse.tabs': 'Shared in this conversation',
+  'browse.tab.media': 'Photos/Videos',
+  'browse.tab.files': 'Files',
+  'browse.media.empty': 'No photos or videos shared yet.',
+  'browse.files.empty': 'No files shared yet.',
+  'browse.media.failed': 'Could not load what was shared.',
+  'browse.media.photo': 'Photo, {date}',
+  'browse.media.video': 'Video, {date}',
+  'browse.loading': 'Loading…',
+  'browse.loadMore': 'Load more',
+  'browse.retry': 'Try again',
+  'browse.search.title': 'Search in conversation',
+  'browse.search.label': 'Search messages in this conversation',
+  'browse.search.placeholder': 'Search messages',
+  'browse.search.clear': 'Clear search',
+  'browse.search.hint': 'Accents are optional: “tran” finds “Trần”.',
+  'browse.search.searching': 'Searching…',
+  'browse.search.noResults': 'No messages match “{query}”.',
+  'browse.search.failed': 'Search failed.',
+  'browse.search.loadMore': 'More results',
+  'browse.search.result': 'Message from {name}, {date}. Show it in the chat',
 };
 
 export type MessageKey = keyof typeof en;
