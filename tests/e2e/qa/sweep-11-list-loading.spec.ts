@@ -18,7 +18,13 @@ test('W-15 list never claims "No conversations yet" while loading (slow API)', a
   });
   const seen: string[] = [];
   await page.goto('/');
-  for (let i = 0; i < 10; i++) {
+  // Long enough that the *last* frame is the answered list, not still the
+  // spinner. Ten frames (3s) against a 2s delay left ~700ms of margin, and
+  // release #10 spends up to `OPEN_STORAGE_DEADLINE_MS` (1s) of it before
+  // anything renders at all: `ClientStorageProvider` holds the tree back while
+  // it opens this user's cache (D-119, T2). The window is what got longer —
+  // every assertion below is unchanged, and each frame is still checked.
+  for (let i = 0; i < 20; i++) {
     seen.push((await screenText(page)).replace(/\s+/g, ' '));
     await page.waitForTimeout(300);
   }
