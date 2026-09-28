@@ -1,3 +1,12 @@
+> **Record, not a live board.** This was `.uiteam/` on the temporary branch
+> `ui/redesign-zalo` (another session's agent team, T0–T30), and it arrived on
+> `main` with that branch's merge. It was moved here unchanged, so the reasoning
+> behind the redesign stays findable. The paths inside still say `.uiteam`.
+>
+> Worth reading first:
+> - **[EVAL.md](EVAL.md)**: the evaluator's pass over the whole UI. 16 defects ranked by what a person notices first, suspects it dismissed with reasons, a re-judgement after merging `main`, and the defects the QA suite found.
+> - **[tasks/done/T24.md](tasks/done/T24.md)** and **[T30.md](tasks/done/T30.md)**: how a QA suite goes stale against a changed UI, with the causes named. Phase B of release #11 changes the UI again.
+
 # Shared task board — UI redesign
 
 There is no Agent Teams primitive in the session that created this, so the board

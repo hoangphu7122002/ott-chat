@@ -28,7 +28,7 @@ import { groupAvatar, personAvatar } from '@web/shared/model/avatar';
  * id and the peer's name; `ConversationDto.avatarUrl` is a group's picture and
  * is documented as always `null` for a direct conversation, so it is
  * deliberately not read here. (There is no `peerAvatarUrl` on the wire yet —
- * see the note in `.uiteam/tasks/done/T17.md`.)
+ * see the note in `docs/ui-redesign/tasks/done/T17.md`.)
  */
 export function conversationAvatar(conversation: ConversationDto): Avatar {
   if (conversation.kind === 'group') {
