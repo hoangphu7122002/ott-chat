@@ -8,7 +8,7 @@ import {
 } from '@web/configs/tanstack-query.config';
 import { AuthProvider, SignInPage, useAuthContext, useOnSessionEnd } from '@web/modules/auth';
 import { ClientStorageProvider } from '@web/shared/storage';
-import { ChatRouterProvider } from '@web/routes';
+import { ChatRouterProvider, leaveEndedSessionLocation } from '@web/routes';
 import { useClientStorage } from '@web/shared/storage';
 import { resetClientState } from '@web/shared/storage/resetClientState';
 import type { ClientStorage } from '@web/shared/storage';
@@ -85,9 +85,21 @@ function storageKey(storage: ClientStorage | null): number {
   return key;
 }
 
+/**
+ * A session that ends in this tab leaves its URL behind (Q-8): registered
+ * directly inside auth, outside the storage provider, so it is mounted even
+ * while a storage is still opening. Arriving signed out is not a session end,
+ * so a followed deep link survives sign-in.
+ */
+function SessionEndLocation() {
+  useOnSessionEnd(leaveEndedSessionLocation);
+  return null;
+}
+
 export function App() {
   return (
     <AuthProvider>
+      <SessionEndLocation />
       {/* Inside auth: it opens the signed-in user's cache (D-119, T2). */}
       <ClientStorageProvider>
         {/* Inside the storage: it persists to it and wipes it on sign-out (T4, T5). */}
