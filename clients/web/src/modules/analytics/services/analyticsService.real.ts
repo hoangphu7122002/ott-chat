@@ -3,6 +3,7 @@ import type {
   ByKindDto,
   DauDto,
   MessagesPerDayDto,
+  MyActivityDto,
   ReactionsDto,
   RegistrationsPerDayDto,
   StatisticsRangeQuery,
@@ -61,5 +62,8 @@ export function createRealAnalyticsService(): AnalyticsService {
       apiCall(() =>
         httpClient.get<RegistrationsPerDayDto>('/analytics/registrations-per-day', { params: rangeOf(days) }),
       ),
+
+    getMyActivity: (days) =>
+      apiCall(() => httpClient.get<MyActivityDto>('/analytics/me', { params: rangeOf(days) })),
   };
 }

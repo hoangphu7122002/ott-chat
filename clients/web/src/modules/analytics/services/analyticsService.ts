@@ -3,6 +3,7 @@ import type {
   ByKindDto,
   DauDto,
   MessagesPerDayDto,
+  MyActivityDto,
   ReactionsDto,
   RegistrationsPerDayDto,
   TopGroupsDto,
@@ -48,4 +49,6 @@ export interface AnalyticsService {
 
   /** `GET /analytics/registrations-per-day?from=&to=` (FR-6.6). `days` long, no gaps. */
   getRegistrationsPerDay(days: number): Promise<ApiResult<RegistrationsPerDayDto>>;
+  /** The signed-in user's own activity over the last `days` UTC days (D-124). */
+  getMyActivity(days: number): Promise<ApiResult<MyActivityDto>>;
 }

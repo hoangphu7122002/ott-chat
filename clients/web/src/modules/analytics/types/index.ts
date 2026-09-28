@@ -16,4 +16,5 @@ export type {
   TopGroupsDto,
   RegistrationsPerDayDto,
   StatisticsRangeQuery,
+  MyActivityDto,
 } from '@analytics/contract/api/statistics';

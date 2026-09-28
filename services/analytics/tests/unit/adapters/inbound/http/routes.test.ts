@@ -7,7 +7,7 @@ describe('analyticsApp', () => {
     expect(analyticsApp.basePath).toBe('/api/v1/analytics');
   });
 
-  it('covers exactly the six documented routes, each declared and answering 501', () => {
+  it('covers exactly the seven documented routes, each declared and answering 501', () => {
     const signature = analyticsApp.routes.map((route) => `${route.method} ${route.path}`).sort();
     expect(signature).toEqual(
       [
@@ -17,6 +17,7 @@ describe('analyticsApp', () => {
         'get /reactions', // FR-6.5, ticket #58
         'get /top-groups', // FR-6.4, ticket #59
         'get /registrations-per-day', // FR-6.6, ticket #60
+        'get /me', // D-124, release #12 ticket S1
       ].sort(),
     );
   });
@@ -25,6 +26,8 @@ describe('analyticsApp', () => {
   // neither handler reads `deps` or `request` at all yet, so this reuses the
   // same "never called" deps every route here used to share.
   const STILL_UNBUILT = new Set(['get /top-groups', 'get /registrations-per-day']);
+  // Release #12's seam: S1 fills it in and moves it into `built` below.
+  const SEAM_ONLY = new Set(['get /me']);
 
   it('answers with the not-implemented shape, naming its ticket, for the two routes #58 does not own', async () => {
     // `notImplemented` carries `ErrorCode.Internal`, which `errorResponse` maps
@@ -57,7 +60,11 @@ describe('analyticsApp', () => {
         value: { userId: 'user-1', email: 'alice@example.com' },
       }),
     };
-    const built = analyticsApp.routes.filter((route) => !STILL_UNBUILT.has(`${route.method} ${route.path}`));
+    const built = analyticsApp.routes.filter(
+      (route) =>
+        !STILL_UNBUILT.has(`${route.method} ${route.path}`) &&
+        !SEAM_ONLY.has(`${route.method} ${route.path}`),
+    );
     expect(built).toHaveLength(4);
     for (const route of built) {
       const response = await route.handler(deps, {

@@ -4,6 +4,7 @@ import type {
   ContentKindDto,
   DauDto,
   MessagesPerDayDto,
+  MyActivityDto,
   ReactionsDto,
   RegistrationsPerDayDto,
   TopGroupDto,
@@ -94,5 +95,26 @@ export function createMockAnalyticsService(): AnalyticsService {
             .slice(0, limit),
         } satisfies TopGroupsDto,
       }),
+
+    getMyActivity: (days) => {
+      const points = seededDailySeries(days, 4).filter((point) => point.count > 0);
+      const kinds = CONTENT_KINDS.map((kind, index) => ({
+        kind,
+        count: seededCount(kind, days + index + 7),
+      }));
+      const messagesSent = points.reduce((sum, point) => sum + point.count, 0);
+      return Promise.resolve({
+        ok: true,
+        value: {
+          messagesPerDay: points,
+          kinds,
+          totals: {
+            messagesSent,
+            reactionsGiven: kinds.find((kind) => kind.kind === 'reaction')?.count ?? 0,
+            activeDays: points.length,
+          },
+        } satisfies MyActivityDto,
+      });
+    },
   };
 }

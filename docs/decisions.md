@@ -1200,3 +1200,38 @@ already empty (FR-5.6).
 not, and one conversation's history is small enough for Postgres. Revisit if
 cross-conversation search is ever required.
 
+
+---
+
+## 24. D-124 — "My activity" is the caller's own rows, never a parameter
+
+Release #12. D-118 made every `/analytics/*` figure system-wide because no
+Admin role exists and a per-user breakdown would let any user read anyone's
+activity. Users still want their own figures, and `analytics.daily_user_activity`
+is already keyed `(day, user_id)`.
+
+### The decision
+
+- `GET /analytics/me?from=&to=` → `MyActivityDto` (`services/analytics/contract/api/statistics.ts`).
+- The user id is the **verified caller's** (`authenticate` → `VerifiedCaller.userId`).
+  There is no `userId` query or path parameter, so the route cannot name
+  another user. This is authorisation by construction, the same argument
+  D-118 made for the aggregate.
+- It reads only the caller's `daily_user_activity` rows: messages per day, the
+  per-kind counts plus `reactions_given`, and the number of active days.
+- **Not included:** reactions by code and "my most active groups". No
+  per-user table carries them (`daily_reactions` is keyed `(day, reaction)`,
+  `daily_conversation_activity` `(day, conversation_id)`). Adding them means a
+  new rollup table, consumer changes, the nightly recompute and a backfill,
+  all for a Should-level nicety. Deferred.
+- The system-wide page stays as it is, at `/statistics`. The personal view
+  is `/statistics/me`, with a tab switch between the two.
+- **An Admin view is a separate app** (web-admin, later). When a system role
+  exists, gated per-user routes belong there, not here.
+
+### Why not reuse the existing routes with `?scope=me`
+
+One more branch in six handlers, and a query parameter whose absence means
+"everyone". A reader skimming a handler could not tell which answer it gives
+without reading the parameter parsing. A separate route has a separate
+contract, and a test can assert that it has no user parameter at all.

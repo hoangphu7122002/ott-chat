@@ -125,3 +125,29 @@ export interface TopGroupsDto {
 export interface RegistrationsPerDayDto {
   readonly points: readonly DailyCountDto[];
 }
+
+/**
+ * `GET /analytics/me?from=&to=` — the **caller's own** activity, and nobody
+ * else's (D-124). Read from the caller's rows in `daily_user_activity` only;
+ * the user id comes from the verified token, never from the request, so there
+ * is no parameter through which one user could ask for another's figures.
+ *
+ * - `messagesPerDay`: one point per UTC day in the range, the caller's
+ *   `messages_sent` (days without activity are absent; the client fills gaps,
+ *   as it does for `MessagesPerDayDto`).
+ * - `kinds`: the caller's own `text/image/video/document` counts over the
+ *   range, plus `reaction` from `reactions_given`, in `ContentKindDto` order.
+ * - `totals.activeDays`: days in the range with any message or reaction.
+ *
+ * Reactions by code and "my most active groups" are not here: no per-user
+ * table carries them yet (D-124 names what that would take).
+ */
+export interface MyActivityDto {
+  readonly messagesPerDay: readonly DailyCountDto[];
+  readonly kinds: readonly ContentKindCountDto[];
+  readonly totals: {
+    readonly messagesSent: number;
+    readonly reactionsGiven: number;
+    readonly activeDays: number;
+  };
+}

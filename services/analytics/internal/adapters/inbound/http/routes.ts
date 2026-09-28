@@ -1,6 +1,7 @@
 import { getDau, getByKind, getMessagesPerDay, getReactions } from './handlers/reads.js';
 import { getRegistrationsPerDay } from './handlers/registrations.js';
 import { getTopGroups } from './handlers/top-groups.js';
+import { getMyActivity } from './handlers/me.js';
 import { assertRoutesAreUnambiguous, type HttpApp, type Route } from '@ott/platform/http';
 import type { AnalyticsDeps } from './types.js';
 
@@ -23,6 +24,9 @@ const routes: readonly Route<AnalyticsDeps>[] = [
 
   // ticket #60 — FR-6.6: new registrations per day, read from identity's schema.
   { method: 'get', path: '/registrations-per-day', handler: getRegistrationsPerDay },
+
+  // release #12 ticket S1 — the caller's own activity (D-124).
+  { method: 'get', path: '/me', handler: getMyActivity },
 ];
 
 // Checked once, at load — proves the table stays unambiguous as tickets fill it in.
