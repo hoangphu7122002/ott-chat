@@ -50,3 +50,36 @@ export function fillGaps<T extends DailyPoint>(
 
   return utcDayRange(days, end).map((day) => byDay.get(day) ?? { day, count: 0 });
 }
+
+/**
+ * A `YYYY-MM-DD` UTC day, written the way the reader's language writes a date.
+ *
+ * ## Why this exists, and why the timezone is still said out loud
+ *
+ * The caption under every chart used to be `2026-08-30 – 2026-09-28 (UTC)`:
+ * ISO, in a grey run-on, under a Vietnamese heading. T28 reversed the half of
+ * that which was wrong — the *format* — and kept the half that was right: the
+ * data genuinely is bucketed in UTC calendar days
+ * (`@analytics/contract/api/statistics`, decision 2; the hour is gone by the
+ * time this reads it) and the seed runs in `Asia/Ho_Chi_Minh`, so a local
+ * reader's "today" and this axis's last day are not always the same day. A
+ * locale-shaped date that quietly implied local time would be wrong by an
+ * offset for exactly the readers this app is for.
+ *
+ * So: `timeZone: 'UTC'` on the formatter — without it `Intl` would re-read the
+ * midnight this parses in the reader's own zone and draw the *previous* day
+ * west of Greenwich — and the caption says, in words, that the days are
+ * counted in UTC.
+ *
+ * `intlLocale` is passed in rather than read from a context: this is `model/`,
+ * and a pure function is what makes the boundary testable.
+ */
+export function formatUtcDay(day: string, intlLocale: string, withYear = false): string {
+  const formatter = new Intl.DateTimeFormat(intlLocale, {
+    day: 'numeric',
+    month: 'short',
+    ...(withYear ? { year: 'numeric' } : {}),
+    timeZone: 'UTC',
+  });
+  return formatter.format(new Date(`${day}T00:00:00.000Z`));
+}

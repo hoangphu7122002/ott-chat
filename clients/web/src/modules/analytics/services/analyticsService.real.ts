@@ -52,8 +52,10 @@ export function createRealAnalyticsService(): AnalyticsService {
     getReactions: (days) =>
       apiCall(() => httpClient.get<ReactionsDto>('/analytics/reactions', { params: rangeOf(days) })),
 
-    getTopGroups: (limit) =>
-      apiCall(() => httpClient.get<TopGroupsDto>('/analytics/top-groups', { params: { limit } })),
+    getTopGroups: (limit, days) =>
+      apiCall(() =>
+        httpClient.get<TopGroupsDto>('/analytics/top-groups', { params: { ...rangeOf(days), limit } }),
+      ),
 
     getRegistrationsPerDay: (days) =>
       apiCall(() =>

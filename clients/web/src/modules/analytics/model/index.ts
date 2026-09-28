@@ -1,3 +1,8 @@
-export { utcDayRange, fillGaps } from './days';
+export { utcDayRange, fillGaps, formatUtcDay } from './days';
 export type { DailyPoint } from './days';
-export { linePath, proportionalScale } from './chartGeometry';
+export { areaPath, axisMax, linePath, linePoints, proportionalScale } from './chartGeometry';
+export type { LinePoint } from './chartGeometry';
+export { peakOf, percentChange, splitWindows, totalOf } from './series';
+export type { DailySeries } from './series';
+export { CONTENT_KIND_LABEL_KEYS, REACTION_LABEL_KEYS, describeReactionCode, shortenCode } from './labels';
+export type { ReactionLabel } from './labels';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fillGaps, utcDayRange } from './days';
+import { fillGaps, formatUtcDay, utcDayRange } from './days';
 
 describe('utcDayRange', () => {
   it('returns `days` UTC calendar days ending at the given instant, oldest first', () => {
@@ -35,5 +35,37 @@ describe('fillGaps', () => {
     ];
 
     expect(fillGaps(points, 3, end)).toEqual(points);
+  });
+});
+
+describe('formatUtcDay', () => {
+  it('writes the day the way the language writes it, not as ISO', () => {
+    // The exact wording is ICU's, not ours, so this asserts the two things
+    // that are actually ours: the day number survives, and the two languages
+    // do not produce the same string.
+    const en = formatUtcDay('2026-09-28', 'en-GB');
+    const vi = formatUtcDay('2026-09-28', 'vi-VN');
+
+    expect(en).toContain('28');
+    expect(vi).toContain('28');
+    expect(en).not.toBe('2026-09-28');
+    expect(en).not.toBe(vi);
+  });
+
+  it('reads the day in UTC, never in whatever zone the reader is in', () => {
+    // Without `timeZone: 'UTC'` this parses midnight UTC and then prints it
+    // locally, so anywhere west of Greenwich the caption would name the
+    // PREVIOUS day — the exact class of error the ISO caption was avoiding by
+    // being ugly. `Asia/Ho_Chi_Minh` (UTC+7) is the seed's zone and rounds the
+    // other way, so both directions are covered by the two ends of a window.
+    expect(formatUtcDay('2026-01-01', 'en-GB')).toContain('1');
+    expect(formatUtcDay('2026-01-01', 'en-GB')).toContain('Jan');
+    expect(formatUtcDay('2026-12-31', 'en-GB')).toContain('31');
+    expect(formatUtcDay('2026-12-31', 'en-GB')).toContain('Dec');
+  });
+
+  it('adds the year only when asked', () => {
+    expect(formatUtcDay('2026-09-28', 'en-GB', true)).toContain('2026');
+    expect(formatUtcDay('2026-09-28', 'en-GB')).not.toContain('2026');
   });
 });

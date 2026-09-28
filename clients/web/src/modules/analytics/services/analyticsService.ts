@@ -33,8 +33,18 @@ export interface AnalyticsService {
   /** `GET /analytics/reactions?from=&to=` (FR-6.5). Totals over the range, one bucket per reaction code. */
   getReactions(days: number): Promise<ApiResult<ReactionsDto>>;
 
-  /** `GET /analytics/top-groups?limit=` (FR-6.4). Ranked, not paginated — may be empty (T2 cannot backfill). */
-  getTopGroups(limit: number): Promise<ApiResult<TopGroupsDto>>;
+  /**
+   * `GET /analytics/top-groups?from=&to=&limit=` (FR-6.4). Ranked, not
+   * paginated — may be empty, and an empty answer is not a failure: T27
+   * established that `daily_conversation_activity` simply holds nothing inside
+   * a normal window on this stack.
+   *
+   * `days` is here for the same reason it is on every other method: the route
+   * takes `from`/`to` like the rest of them, and a range control that silently
+   * left one of the six figures pinned to the server's own 30-day default
+   * would be a control that lies about half the screen.
+   */
+  getTopGroups(limit: number, days: number): Promise<ApiResult<TopGroupsDto>>;
 
   /** `GET /analytics/registrations-per-day?from=&to=` (FR-6.6). `days` long, no gaps. */
   getRegistrationsPerDay(days: number): Promise<ApiResult<RegistrationsPerDayDto>>;

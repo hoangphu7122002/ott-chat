@@ -155,6 +155,12 @@ export function ShellLayout({ user, onSignOut, listPane, children }: ShellLayout
   const isChatRoute = inThread || pathname === '/';
   const pageTitleKey = PAGE_TITLE_KEYS[pathname];
   const pageTitle = pageTitleKey === undefined ? '' : t(pageTitleKey);
+  // `/statistics` is a dashboard, not a document: six figures and three
+  // headline tiles in a 768px column left two thirds of a 1440px screen
+  // empty and squeezed two side-by-side line charts into 370px each (T28).
+  // `/contacts` and `/profile` are lists of prose and keep the reading
+  // measure — this is a per-route cap, not a wider shell.
+  const isWideRoute = pathname.startsWith('/statistics');
 
   const isActive = (to: NavTarget) => (to === '/' ? isChatRoute : pathname.startsWith(to));
 
@@ -303,7 +309,7 @@ export function ShellLayout({ user, onSignOut, listPane, children }: ShellLayout
           </header>
 
           <div className="scroll-pane flex-1 px-pane-x py-4">
-            <div className="mx-auto w-full max-w-3xl">{children}</div>
+            <div className={`mx-auto w-full ${isWideRoute ? 'max-w-[88rem]' : 'max-w-3xl'}`}>{children}</div>
           </div>
         </main>
       )}

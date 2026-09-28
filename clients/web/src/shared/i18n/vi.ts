@@ -188,6 +188,37 @@ export const vi: Record<MessageKey, string> = {
   'chart.lineLabel': 'biểu đồ đường',
   'chart.range': '{from} – {to} (UTC)',
 
+  /* Thống kê, phần hai (T28). Xem ghi chú trong `en.ts`: `chart.range` được giữ
+     lại nhưng không còn được dùng — `chart.rangeUtc` viết ngày theo cách người
+     đọc viết và nói rõ bằng lời rằng dữ liệu tính theo ngày UTC. */
+  'stats.window.label': 'Khoảng thời gian',
+  'stats.windowDays': '{days} ngày',
+  'stats.tile.messages': 'Tin nhắn đã gửi',
+  'stats.tile.activePeak': 'Người hoạt động, ngày cao nhất',
+  'stats.tile.registrations': 'Đăng ký mới',
+  'stats.vsPrevious': 'so với {days} ngày trước đó',
+  'stats.delta.none': 'Không đổi',
+  'stats.delta.increase': 'tăng',
+  'stats.delta.decrease': 'giảm',
+  'stats.kind.text': 'Văn bản',
+  'stats.kind.image': 'Ảnh',
+  'stats.kind.video': 'Video',
+  'stats.kind.document': 'Tệp',
+  'stats.kind.reaction': 'Cảm xúc',
+  'stats.reaction.like': 'Thích',
+  'stats.reaction.heart': 'Yêu thích',
+  'stats.reaction.haha': 'Haha',
+  'stats.reaction.wow': 'Wow',
+  'stats.reaction.sad': 'Buồn',
+  'stats.reaction.angry': 'Phẫn nộ',
+  'stats.unknownCode': 'Mã ứng dụng không nhận ra: {code}',
+  'stats.unknownCodesNote':
+    'Nhãn bắt đầu bằng … là mã cảm xúc ứng dụng chưa có tên. Sáu ký tự cuối được hiển thị vì đó là phần phân biệt các mã này; trỏ vào cột để xem mã đầy đủ.',
+  'chart.rangeUtc': '{from} – {to}, ngày tính theo giờ UTC',
+  'chart.noActivity': 'Không có hoạt động nào trong khoảng này.',
+  'chart.summary': '{title}: cao nhất {peak} ngày {peakDay}, {last} ngày {lastDay}.',
+  'chart.summaryQuiet': '{title}: không có hoạt động nào từ {from} đến {to}.',
+
   /* The two sentences THIS CLIENT invents when the server said nothing.
      Anything the server did say is its own words and is quoted, not translated
      — see `FailureText` in `translate.ts`. */

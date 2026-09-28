@@ -55,7 +55,7 @@ describe('createMockAnalyticsService', () => {
     it('respects the requested limit', async () => {
       const service = createMockAnalyticsService();
 
-      const result = await service.getTopGroups(1);
+      const result = await service.getTopGroups(1, 30);
 
       expect(result.ok).toBe(true);
       if (!result.ok) return;
@@ -65,7 +65,7 @@ describe('createMockAnalyticsService', () => {
     it('ranks by messageCount, highest first', async () => {
       const service = createMockAnalyticsService();
 
-      const result = await service.getTopGroups(10);
+      const result = await service.getTopGroups(10, 30);
 
       expect(result.ok).toBe(true);
       if (!result.ok) return;

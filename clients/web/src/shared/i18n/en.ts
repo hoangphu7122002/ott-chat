@@ -202,6 +202,42 @@ export const en = {
   'chart.lineLabel': 'line chart',
   'chart.range': '{from} – {to} (UTC)',
 
+  /* Statistics, part two (T28). The screen used to open with six pictures and
+     no totals, and the two line charts drew one picture for two different
+     answers. These are the words for the numbers that fixes.
+
+     `chart.range` above is kept — a catalogue key is never reworded or removed
+     — but nothing renders it now: `chart.rangeUtc` says the same window in the
+     reader's own date format and states the bucketing in words instead of
+     pasting `(UTC)` under a local-looking date. */
+  'stats.window.label': 'Time range',
+  'stats.windowDays': '{days} days',
+  'stats.tile.messages': 'Messages sent',
+  'stats.tile.activePeak': 'Active people, busiest day',
+  'stats.tile.registrations': 'New sign-ups',
+  'stats.vsPrevious': 'vs. the {days} days before',
+  'stats.delta.none': 'No change',
+  'stats.delta.increase': 'up by',
+  'stats.delta.decrease': 'down by',
+  'stats.kind.text': 'Text',
+  'stats.kind.image': 'Photo',
+  'stats.kind.video': 'Video',
+  'stats.kind.document': 'File',
+  'stats.kind.reaction': 'Reaction',
+  'stats.reaction.like': 'Like',
+  'stats.reaction.heart': 'Love',
+  'stats.reaction.haha': 'Haha',
+  'stats.reaction.wow': 'Wow',
+  'stats.reaction.sad': 'Sad',
+  'stats.reaction.angry': 'Angry',
+  'stats.unknownCode': 'Code this app does not recognise: {code}',
+  'stats.unknownCodesNote':
+    'A label beginning with … is a reaction code this app has no name for. Its last six characters are shown, because that is the part that tells these codes apart; point at a bar for the whole code.',
+  'chart.rangeUtc': '{from} – {to}, days counted in UTC',
+  'chart.noActivity': 'Nothing happened on any day in this window.',
+  'chart.summary': '{title}: highest {peak} on {peakDay}, {last} on {lastDay}.',
+  'chart.summaryQuiet': '{title}: nothing on every day from {from} to {to}.',
+
   /* The two sentences THIS CLIENT invents when the server said nothing.
      Anything the server did say is its own words and is quoted, not translated
      — see `FailureText` in `translate.ts`. */

@@ -79,6 +79,8 @@ export function createMockAnalyticsService(): AnalyticsService {
         } satisfies ReactionsDto,
       }),
 
+    // `days` is ignored on purpose: these three weights are fixed fixture
+    // data, so every window would answer the same thing anyway.
     getTopGroups: (limit) =>
       Promise.resolve({
         ok: true,
