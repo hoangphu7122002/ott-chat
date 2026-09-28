@@ -10,13 +10,19 @@
  */
 export interface SessionEnd {
   /** Registers `handler`; returns what unregisters it. */
-  register(handler: () => Promise<void>): () => void;
+  register(handler: SessionEndHandler): () => void;
   /** Runs every handler and waits for all of them. A failed one is logged, never thrown. */
-  run(): Promise<void>;
+  run(previousUserId: string): Promise<void>;
 }
 
+/**
+ * Given the id of the user whose session ended — so it can delete what is
+ * named after them even when nothing of theirs was ever opened in this tab.
+ */
+export type SessionEndHandler = (previousUserId: string) => Promise<void>;
+
 export function createSessionEnd(): SessionEnd {
-  const handlers = new Set<() => Promise<void>>();
+  const handlers = new Set<SessionEndHandler>();
   return {
     register: (handler) => {
       handlers.add(handler);
@@ -24,8 +30,8 @@ export function createSessionEnd(): SessionEnd {
         handlers.delete(handler);
       };
     },
-    run: async () => {
-      const results = await Promise.allSettled([...handlers].map((handler) => handler()));
+    run: async (previousUserId) => {
+      const results = await Promise.allSettled([...handlers].map((handler) => handler(previousUserId)));
       for (const result of results) {
         // Sign-out must still complete: a wipe that failed is a copy left on
         // disk, which is bad, but a user who cannot sign out is worse.
@@ -48,7 +54,7 @@ export function endsSession(previousUserId: string | null, nextUserId: string | 
  * Orders auth transitions so that the session end finishes before the next
  * state is applied. `apply` is called once per transition, in order; when a
  * transition ends a session, `onEnding` is applied first (a state that renders
- * none of the old user's screens), then `sessionEnd.run()` is awaited, and only
+ * none of the old user's screens), then `sessionEnd.run(previousUserId)` is awaited, and only
  * then is the new state applied. A transition that arrives meanwhile queues
  * behind it, so user B's screens can never render before user A's data is gone.
  */
@@ -64,11 +70,11 @@ export function createAuthTransitions<State>(options: {
   return (next) => {
     queue = queue.then(async () => {
       const nextUserId = options.userIdOf(next);
-      const ending = endsSession(previousUserId, nextUserId);
+      const ended = previousUserId;
       previousUserId = nextUserId;
-      if (ending) {
+      if (ended !== null && endsSession(ended, nextUserId)) {
         options.onEnding();
-        await options.sessionEnd.run();
+        await options.sessionEnd.run(ended);
       }
       options.apply(next);
     });

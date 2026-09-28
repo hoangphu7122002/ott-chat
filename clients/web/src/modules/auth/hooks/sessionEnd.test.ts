@@ -15,14 +15,14 @@ describe('endsSession (D-119, release #10 T5)', () => {
 describe('createSessionEnd', () => {
   it('runs every registered handler, and not one that unregistered', async () => {
     const sessionEnd = createSessionEnd();
-    const kept = vi.fn(async () => {});
+    const kept = vi.fn<(previousUserId: string) => Promise<void>>(async () => {});
     const dropped = vi.fn(async () => {});
     sessionEnd.register(kept);
     sessionEnd.register(dropped)();
 
-    await sessionEnd.run();
+    await sessionEnd.run('u1');
 
-    expect(kept).toHaveBeenCalledOnce();
+    expect(kept).toHaveBeenCalledWith('u1');
     expect(dropped).not.toHaveBeenCalled();
   });
 
@@ -31,7 +31,7 @@ describe('createSessionEnd', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     sessionEnd.register(() => Promise.reject(new Error('blocked')));
 
-    await expect(sessionEnd.run()).resolves.toBeUndefined();
+    await expect(sessionEnd.run('u1')).resolves.toBeUndefined();
     expect(error).toHaveBeenCalled();
     error.mockRestore();
   });
@@ -43,11 +43,11 @@ function harness() {
   const sessionEnd = createSessionEnd();
   const log: string[] = [];
   let finishWipe = () => {};
-  sessionEnd.register(() => {
-    log.push('wipe started');
+  sessionEnd.register((previousUserId) => {
+    log.push(`wipe ${previousUserId} started`);
     return new Promise<void>((resolve) => {
       finishWipe = () => {
-        log.push('wipe finished');
+        log.push(`wipe ${previousUserId} finished`);
         resolve();
       };
     });
@@ -74,12 +74,12 @@ describe('createAuthTransitions', () => {
     await transition({ userId: 'u1' });
 
     const signedOut = transition({ userId: null });
-    await vi.waitFor(() => expect(log).toContain('wipe started'));
+    await vi.waitFor(() => expect(log).toContain('wipe u1 started'));
     expect(log).not.toContain('apply signed out');
 
     finishWipe();
     await signedOut;
-    expect(log).toEqual(['apply u1', 'loading', 'wipe started', 'wipe finished', 'apply signed out']);
+    expect(log).toEqual(['apply u1', 'loading', 'wipe u1 started', 'wipe u1 finished', 'apply signed out']);
   });
 
   it("another user signing in in the same tab never renders before the previous user's data is gone", async () => {
@@ -89,11 +89,18 @@ describe('createAuthTransitions', () => {
     const second = transition({ userId: 'u2' });
     // A further event while the wipe runs queues behind it.
     const refresh = transition({ userId: 'u2' });
-    await vi.waitFor(() => expect(log).toContain('wipe started'));
+    await vi.waitFor(() => expect(log).toContain('wipe u1 started'));
     expect(log.filter((line) => line.startsWith('apply u2'))).toEqual([]);
 
     finishWipe();
     await Promise.all([second, refresh]);
-    expect(log).toEqual(['apply u1', 'loading', 'wipe started', 'wipe finished', 'apply u2', 'apply u2']);
+    expect(log).toEqual([
+      'apply u1',
+      'loading',
+      'wipe u1 started',
+      'wipe u1 finished',
+      'apply u2',
+      'apply u2',
+    ]);
   });
 });

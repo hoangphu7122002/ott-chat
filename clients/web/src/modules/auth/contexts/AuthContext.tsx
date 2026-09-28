@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { createSessionEnd } from '@web/modules/auth/hooks/sessionEnd';
-import type { SessionEnd } from '@web/modules/auth/hooks/sessionEnd';
+import type { SessionEnd, SessionEndHandler } from '@web/modules/auth/hooks/sessionEnd';
 import { useAuth } from '@web/modules/auth/hooks/useAuth';
 import type { UseAuthResult } from '@web/modules/auth/hooks/useAuth';
 
@@ -35,7 +35,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
  * resolves (D-119, release #10 T5). For whoever holds that user's data on
  * this device; `handler` should be stable (`useCallback`).
  */
-export function useOnSessionEnd(handler: () => Promise<void>): void {
+export function useOnSessionEnd(handler: SessionEndHandler): void {
   const sessionEnd = useContext(SessionEndContext);
   if (sessionEnd === null) {
     throw new Error('useOnSessionEnd must be used inside <AuthProvider>');
