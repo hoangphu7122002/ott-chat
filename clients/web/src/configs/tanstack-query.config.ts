@@ -1,8 +1,9 @@
 import { QueryClient, defaultShouldDehydrateQuery } from '@tanstack/react-query';
 import type { Query, QueryKey } from '@tanstack/react-query';
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
+import { persistQueryClientRestore } from '@tanstack/react-query-persist-client';
 import type { PersistQueryClientOptions } from '@tanstack/react-query-persist-client';
-import type { ClientStorage } from '@web/shared/storage';
+import type { AsyncKeyValue, ClientStorage } from '@web/shared/storage';
 
 /**
  * Server state only — things the app goes and asks for: the profile, the contact
@@ -68,13 +69,17 @@ export const QUERY_CACHE_BUSTER = 'r10-1';
  * `null` storage (signed out, or nothing opened) gives the library's no-op
  * persister: nothing is restored and nothing is written, which is exactly the
  * behaviour before D-119.
+ *
+ * A function instead of a storage is read on every restore and write (Q-11):
+ * one persister for a user whose storage opens late, writing nowhere while it
+ * returns `null` and into the storage once it does.
  */
 export function createQueryPersistOptions(
-  storage: ClientStorage | null,
+  storage: ClientStorage | null | (() => ClientStorage | null),
 ): Omit<PersistQueryClientOptions, 'queryClient'> {
   return {
     persister: createAsyncStoragePersister({
-      storage: storage?.query ?? null,
+      storage: typeof storage === 'function' ? currentQueryStorage(storage) : (storage?.query ?? null),
       key: 'tanstack-query',
       throttleTime: QUERY_PERSIST_THROTTLE_MS,
     }),
@@ -82,6 +87,30 @@ export function createQueryPersistOptions(
     buster: QUERY_CACHE_BUSTER,
     dehydrateOptions: { shouldDehydrateQuery: shouldPersistQuery },
   };
+}
+
+/** `storage.query` of whatever storage `current` returns at the moment of each call. */
+function currentQueryStorage(current: () => ClientStorage | null): AsyncKeyValue {
+  return {
+    getItem: async (key) => (await current()?.query.getItem(key)) ?? null,
+    setItem: async (key, value) => {
+      await current()?.query.setItem(key, value);
+    },
+    removeItem: async (key) => {
+      await current()?.query.removeItem(key);
+    },
+  };
+}
+
+/**
+ * Restores the persisted queries into `client` once more, outside the
+ * provider's own mount restore: a storage that arrived after it (Q-11).
+ */
+export function restorePersistedQueries(
+  client: QueryClient,
+  options: Omit<PersistQueryClientOptions, 'queryClient'>,
+): Promise<void> {
+  return persistQueryClientRestore({ ...options, queryClient: client });
 }
 
 /**

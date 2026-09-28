@@ -1,17 +1,12 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback } from 'react';
 import type { ReactNode } from 'react';
-import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
-import {
-  createQueryPersistOptions,
-  queryClient,
-  revalidatePersistedQueries,
-} from '@web/configs/tanstack-query.config';
+import { PersistedQueryProvider } from '@web/configs/PersistedQueryProvider';
+import { queryClient } from '@web/configs/tanstack-query.config';
 import { AuthProvider, SignInPage, useAuthContext, useOnSessionEnd } from '@web/modules/auth';
 import { ClientStorageProvider } from '@web/shared/storage';
 import { ChatRouterProvider, leaveEndedSessionLocation } from '@web/routes';
 import { useClientStorage } from '@web/shared/storage';
 import { resetClientState } from '@web/shared/storage/resetClientState';
-import type { ClientStorage } from '@web/shared/storage';
 import { I18nProvider } from '@web/shared/i18n';
 
 /**
@@ -40,9 +35,9 @@ function Routes() {
  * T4). Inside the storage provider, because the persister writes to whatever
  * `useClientStorage()` holds; `null` persists nothing, as before.
  *
- * `PersistQueryClientProvider` restores and subscribes once per mount and
- * ignores a later `persistOptions`, so a different storage (another user) must
- * remount it: the `key` does that, and the old user's subscription ends with it.
+ * Remounts only when the user changes (Q-11): a storage that opens late, the
+ * one change for one user, is restored into the running tree instead of
+ * remounting it. `PersistedQueryProvider` says how.
  *
  * Also where a session ends (T5): the one place that holds both this user's
  * storage and the query client. The database is also deleted by name, so it
@@ -51,7 +46,8 @@ function Routes() {
  */
 function QueryProvider({ children }: { children: ReactNode }) {
   const storage = useClientStorage();
-  const persistOptions = useMemo(() => createQueryPersistOptions(storage), [storage]);
+  const auth = useAuthContext();
+  const userId = auth.status === 'signedIn' ? auth.user.id : null;
   useOnSessionEnd(
     useCallback(
       (previousUserId: string) => resetClientState({ storage, queryClient, previousUserId }),
@@ -59,31 +55,10 @@ function QueryProvider({ children }: { children: ReactNode }) {
     ),
   );
   return (
-    <PersistQueryClientProvider
-      key={storageKey(storage)}
-      client={queryClient}
-      persistOptions={persistOptions}
-      // Restored is not fresh (Q-5): revalidate, without holding the first render for it.
-      onSuccess={() => {
-        void revalidatePersistedQueries(queryClient);
-      }}
-    >
+    <PersistedQueryProvider userId={userId} storage={storage} client={queryClient}>
       {children}
-    </PersistQueryClientProvider>
+    </PersistedQueryProvider>
   );
-}
-
-const storageKeys = new WeakMap<ClientStorage, number>();
-let nextStorageKey = 1;
-
-function storageKey(storage: ClientStorage | null): number {
-  if (storage === null) return 0;
-  let key = storageKeys.get(storage);
-  if (key === undefined) {
-    key = nextStorageKey++;
-    storageKeys.set(storage, key);
-  }
-  return key;
 }
 
 /**
