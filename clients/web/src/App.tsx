@@ -51,15 +51,28 @@ function Routes() {
  * storage and the query client. The database is also deleted by name, so it
  * goes even when `storage` is still `null` (opening, or past T2's deadline). `useAuth` waits for the reset before it
  * renders the next state, so the next user never sees this one's data.
+ *
+ * The session-end handler reads `storage` through a ref (QA-6), not a
+ * `useCallback` closure over it: a closure's handler is only replaced once
+ * the registration effect re-runs, one render and one commit after `storage`
+ * itself changes, so a same-tick race (this storage nulled by the very
+ * sign-out the handler is about to run for) could hand `sessionEnd.run` a
+ * handler still bound to the previous render's value. A ref read at call
+ * time carries none of that lag — updated during render, before React has
+ * committed anything — so the handler this registers once, at mount, always
+ * closes over whichever storage is current the moment it actually runs.
  */
 function QueryProvider({ children }: { children: ReactNode }) {
   const storage = useClientStorage();
+  const storageRef = useRef(storage);
+  storageRef.current = storage;
   const auth = useAuthContext();
   const userId = auth.status === 'signedIn' ? auth.user.id : null;
   useOnSessionEnd(
     useCallback(
-      (previousUserId: string) => resetClientState({ storage, queryClient, previousUserId }),
-      [storage],
+      (previousUserId: string) =>
+        resetClientState({ storage: storageRef.current, queryClient, previousUserId }),
+      [],
     ),
   );
   return (

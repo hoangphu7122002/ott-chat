@@ -38,8 +38,17 @@ export interface ResetClientStateOptions {
  * raced the wipe cannot survive in memory either. `storage.wipe()` closes its
  * connection and deletes; the delete by name then covers the case with no
  * storage object at all (sign-out while it was opening, or past T2's
- * deadline), where the database would otherwise stay on disk. A failed wipe
- * still rejects: the caller decides whether to go on.
+ * deadline), where the database would otherwise stay on disk.
+ *
+ * The two run one after the other, but **the delete by name always runs, even
+ * when `storage.wipe()` throws** (QA-6, D-119 §19): a wipe that fails part way
+ * — a transient IndexedDB error is far more likely under a full suite's load
+ * than alone — must not skip the one thing standing between that failure and
+ * a database left whole on disk, which is exactly the case this fallback
+ * exists for. Skipping it on a thrown wipe was the bug: `await a(); await
+ * b();` inside one `try` never reaches `b` once `a` rejects. A failed wipe
+ * (or a failed delete) still rejects once both have been attempted: the
+ * caller decides whether to go on.
  */
 export async function resetClientState({
   storage,
@@ -47,16 +56,28 @@ export async function resetClientState({
   previousUserId,
 }: ResetClientStateOptions): Promise<void> {
   try {
-    await storage?.wipe();
-    await deleteDatabaseOf(previousUserId);
-    // Only once the database is gone (Q-4): if the delete failed, the marker is
-    // what lets the next sign-in find and delete it (Q-2).
-    forgetCacheOwner(previousUserId);
+    const wipeFailure = await attempt(() => storage?.wipe());
+    const deleteFailure = await attempt(() => deleteDatabaseOf(previousUserId));
+    // Only once the database is confirmed gone (Q-4): if either step failed,
+    // the marker is what lets the next sign-in find and delete it (Q-2).
+    if (!wipeFailure && !deleteFailure) forgetCacheOwner(previousUserId);
+    if (wipeFailure) throw wipeFailure;
+    if (deleteFailure) throw deleteFailure;
   } finally {
     queryClient.clear();
     useConversationsStore.getState().reset();
     useMessagesStore.getState().reset();
     useReadStateStore.getState().reset();
+  }
+}
+
+/** Runs `work`, returning its rejection instead of throwing — so a sibling step still runs. */
+async function attempt(work: () => Promise<unknown> | undefined): Promise<unknown> {
+  try {
+    await work();
+    return undefined;
+  } catch (error) {
+    return error;
   }
 }
 
@@ -71,7 +92,16 @@ async function deleteDatabaseOf(userId: string): Promise<void> {
     );
   });
   try {
-    await Promise.race([deleteDB(databaseName(userId)), timedOut]);
+    await Promise.race([
+      deleteDB(databaseName(userId), {
+        // Every connection this app opens (`openIndexedDbStorage`) closes
+        // itself on `versionchange`, so this should be rare; logged rather
+        // than silent so a genuinely stuck connection (another tool, another
+        // origin tab) is visible instead of just eating the timeout below.
+        blocked: () => console.warn(`Deleting ${databaseName(userId)} is blocked by an open connection`),
+      }),
+      timedOut,
+    ]);
   } finally {
     clearTimeout(timer);
   }

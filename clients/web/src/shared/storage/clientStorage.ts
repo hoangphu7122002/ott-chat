@@ -24,6 +24,14 @@ export interface ClientStorage {
   readonly query: AsyncKeyValue;
   /** Deletes everything this user's storage holds. Sign-out calls it. */
   wipe(): Promise<void>;
+  /**
+   * Releases this storage's connection without deleting anything (QA-6,
+   * D-119 §19). Idempotent, and safe after `wipe()` has already closed it.
+   * `openStorageForUser` calls this on a storage that finished opening after
+   * its caller stopped wanting it, so an abandoned `ClientStorage` never
+   * leaves a live IndexedDB connection nobody holds a reference to any more.
+   */
+  close(): void;
 }
 
 /** What `ClientStorage.chat` hands back on start — a snapshot, not a live view. */
@@ -117,5 +125,7 @@ export function createMemoryClientStorage(): ClientStorage {
       syncCursor = null;
       kv = new Map();
     },
+    // Nothing to release: there is no connection behind this one.
+    close: () => {},
   };
 }

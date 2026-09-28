@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useAuthContext } from '@web/modules/auth';
 import type { ClientStorage } from './clientStorage';
@@ -49,15 +49,21 @@ export function ClientStorageProvider({
   const auth = useAuthContext();
   const userId = auth.status === 'signedIn' ? auth.user.id : null;
   const [opened, setOpened] = useState<Opened | null>(null);
+  // The storage this effect run delivered, so its cleanup can release the
+  // connection even when `opened` context never held it (QA-6): `setOpened`
+  // is what other code reads, but this ref is what guarantees a close.
+  const deliveredRef = useRef<ClientStorage | null>(null);
 
   useEffect(() => {
     if (userId === null) return;
     const controller = new AbortController();
+    deliveredRef.current = null;
 
     openStorageForUser(userId, {
       open,
       signal: controller.signal,
       onReady: (storage) => {
+        deliveredRef.current = storage;
         setOpened({ userId, storage });
       },
     });
@@ -65,8 +71,16 @@ export function ClientStorageProvider({
     // Aborting also stops this storage's write-through (`connectStoresToStorage`).
     // Forgetting `opened` matters for the same user signing back in: the
     // storage they had before may have been wiped by sign-out (T5).
+    //
+    // Closing here (QA-6, D-119 §19) is a safety net, not this provider's
+    // primary job — deleting is still sign-out's (T5) — but it guarantees the
+    // connection this effect opened is released the moment nothing here
+    // needs it any more, whether or not sign-out's own wipe got to the same
+    // object first (closing twice is a no-op).
     return () => {
       controller.abort();
+      deliveredRef.current?.close();
+      deliveredRef.current = null;
       setOpened(null);
     };
   }, [open, userId]);
