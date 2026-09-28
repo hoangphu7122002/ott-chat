@@ -1,4 +1,5 @@
 import type { ChatMessage } from '@web/modules/chat/model/types';
+import { AVATAR_SHAPE_CLASS, PERSON_GLYPH_PATH, personAvatar } from '@web/modules/chat/model/avatar';
 import { MessageAttachment } from './MessageAttachment';
 import { MessageFooter } from './MessageFooter';
 
@@ -47,22 +48,6 @@ export interface MessageBubbleProps {
   readonly avatarName?: string;
 }
 
-/** Enough spread that two people in a thread rarely collide, all AA against white text. */
-const AVATAR_COLORS = ['#0068ff', '#e4572e', '#17a398', '#7b53c1', '#c9184a', '#2d6a4f', '#b26700'] as const;
-
-/** Deterministic: the same sender is the same colour in every session, with no palette stored anywhere. */
-function avatarColor(seed: string): string {
-  let hash = 0;
-  for (let i = 0; i < seed.length; i += 1) hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
-  return AVATAR_COLORS[hash % AVATAR_COLORS.length] ?? AVATAR_COLORS[0];
-}
-
-/** First letter of each of the first two words — "Nguyễn Hoàng Phú" → "NH". */
-function initials(name: string): string {
-  const words = name.trim().split(/\s+/).slice(0, 2);
-  return words.map((word) => word.charAt(0).toUpperCase()).join('');
-}
-
 /** `14:32`. 24-hour, which is how Vietnamese clocks are read. */
 function timeLabel(createdAt: string): string {
   const at = new Date(createdAt);
@@ -70,24 +55,34 @@ function timeLabel(createdAt: string): string {
   return at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 }
 
-function RunAvatar({ seed, name }: { readonly seed: string; readonly name?: string }) {
-  const label = name === undefined ? '' : initials(name);
+/**
+ * The avatar beside a run. Every part of it — the hash, the palette, the
+ * letters, the shape, the silhouette — is `model/avatar.ts`'s (T17); this file
+ * used to own a second hash, a second palette and a *first-two-words* initials
+ * function, which is why "Nguyễn Thị Hoàng Phương Thảo Linh" was `NT` here and
+ * `NL` in her own conversation row, in a different colour again.
+ *
+ * Seeded on `senderId`, so the same person is the same colour in this thread,
+ * in the list, in the header and in your contacts. A sender's own picture is
+ * not on the wire — `MemberDto` carries `displayName` and no `avatarUrl` — so
+ * this is always the generated fallback; nothing here has to change when it is.
+ */
+function RunAvatar({ senderId, name }: { readonly senderId: string; readonly name?: string }) {
+  const avatar = personAvatar({ userId: senderId, displayName: name ?? null });
 
   return (
     <span
       aria-hidden="true"
-      className="flex h-avatar w-avatar shrink-0 select-none items-center justify-center rounded-pill text-[11px] font-semibold text-accent-contrast"
-      style={{ backgroundColor: avatarColor(seed) }}
+      className={`flex h-avatar w-avatar shrink-0 select-none items-center justify-center text-[11px] font-semibold text-accent-contrast ${AVATAR_SHAPE_CLASS[avatar.shape]}`}
+      style={{ backgroundColor: avatar.color }}
     >
-      {label === '' ? (
+      {avatar.initials ?? (
         // Identity has no profile row for this sender (T10's `null`) — a
         // silhouette says "a person we cannot name" where initials would be a
         // guess. It is the fallback now, not the default it used to be.
         <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor">
-          <path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm0 1.8c-3.6 0-7.2 1.8-7.2 4.2V21h14.4v-3c0-2.4-3.6-4.2-7.2-4.2Z" />
+          <path d={PERSON_GLYPH_PATH} />
         </svg>
-      ) : (
-        label
       )}
     </span>
   );
@@ -154,7 +149,7 @@ export function MessageBubble({
     <div className={`flex items-end gap-1.5 ${isMine ? 'justify-end' : 'justify-start'}`}>
       {!isMine &&
         (endsRun ? (
-          <RunAvatar seed={message.senderId} {...(avatarName !== undefined && { name: avatarName })} />
+          <RunAvatar senderId={message.senderId} {...(avatarName !== undefined && { name: avatarName })} />
         ) : (
           // Keeps every bubble in a run on the same left edge without a second
           // avatar being drawn for each one.

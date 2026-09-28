@@ -6,6 +6,9 @@ import {
   useUserSearchQuery,
 } from '@web/modules/contacts/hooks/useContacts';
 import { useOpenDirectConversation } from '@web/modules/chat';
+import { AVATAR_SHAPE_CLASS, PERSON_GLYPH_PATH, personAvatar } from '@web/modules/chat/model/avatar';
+import { UNKNOWN_PERSON } from '@web/modules/chat/model/display-name';
+import type { Avatar } from '@web/modules/chat/model/avatar';
 
 /**
  * Thin view (ADR-007 §1): request, render, done. Contacts has no client-side rule
@@ -17,42 +20,42 @@ import { useOpenDirectConversation } from '@web/modules/chat';
  * them appear here. A list of people reads better narrow than at 3xl.
  */
 
-/** Two initials at most, so "Nguyễn Hoàng Phú" reads as NP and never wraps. */
-function initialsOf(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return '?';
-  const first = parts[0]?.[0] ?? '';
-  const last = parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? '') : '';
-  return (first + last).toUpperCase();
-}
-
-const avatarClass =
-  'flex h-10 w-10 shrink-0 items-center justify-center rounded-pill bg-accent-soft text-xs font-semibold text-accent';
-
-function Avatar({ name }: { name: string }) {
-  return (
-    <span aria-hidden="true" className={avatarClass}>
-      {initialsOf(name)}
-    </span>
-  );
-}
-
 /**
- * For a contact whose profile identity no longer has — `displayName: null`.
- * A generic glyph is honest; initials of "Deleted account" would not be.
+ * A person, drawn the way the rest of the app draws the same person (T17).
+ *
+ * This screen used to have a private `initialsOf` and a flat `bg-accent-soft`
+ * wash, so Chi Lê was one colour in your contacts, another in your conversation
+ * list and a third on her own messages. The colour now comes from her **user
+ * id** — `contact.contactId`, `user.id` — which is the same seed every other
+ * surface uses, so she is one colour and one pair of letters everywhere at once.
+ *
+ * `ContactDto.avatarUrl` is a real uploaded picture and beats the generated
+ * fallback; the fallback stays underneath it so a URL that 404s degrades to the
+ * initials rather than to the browser's broken-image glyph.
  */
-function AnonymousAvatar() {
+function PersonAvatar({ avatar }: { readonly avatar: Avatar }) {
   return (
-    <span aria-hidden="true" className={avatarClass}>
-      <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none">
-        <path
-          d="M20 20v-1.6a4.4 4.4 0 0 0-4.4-4.4H8.4A4.4 4.4 0 0 0 4 18.4V20M12 10.8a3.9 3.9 0 1 0 0-7.8 3.9 3.9 0 0 0 0 7.8Z"
-          stroke="currentColor"
-          strokeWidth="1.7"
-          strokeLinecap="round"
-          strokeLinejoin="round"
+    <span
+      aria-hidden="true"
+      className={`relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden text-xs font-semibold text-accent-contrast ${AVATAR_SHAPE_CLASS[avatar.shape]}`}
+      style={{ backgroundColor: avatar.color }}
+    >
+      {avatar.initials ?? (
+        <svg className="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+          <path d={PERSON_GLYPH_PATH} />
+        </svg>
+      )}
+      {avatar.imageUrl !== null && (
+        <img
+          key={avatar.imageUrl}
+          src={avatar.imageUrl}
+          alt=""
+          onError={(event) => {
+            event.currentTarget.style.display = 'none';
+          }}
+          className="absolute inset-0 h-full w-full object-cover"
         />
-      </svg>
+      )}
     </span>
   );
 }
@@ -117,7 +120,7 @@ export function ContactsPage() {
             {search.data.length === 0 && <li className="px-4 py-3 text-sm text-text-muted">No matches.</li>}
             {search.data.map((user) => (
               <li key={user.id} className={rowClass}>
-                <Avatar name={user.displayName} />
+                <PersonAvatar avatar={personAvatar({ userId: user.id, displayName: user.displayName })} />
                 <span className="min-w-0 flex-1">
                   <span className="ellipsis block text-sm font-medium text-text-primary">
                     {user.displayName}
@@ -171,14 +174,30 @@ export function ContactsPage() {
                 {/* FR-1.6 (T19/D3): `ContactDto.displayName` arrives now, so a
                     saved contact is a person rather than the raw `contactId`
                     this row used to print. `null` means identity has no live
-                    profile for the id — said plainly, never as a UUID. */}
-                {contact.displayName === null ? <AnonymousAvatar /> : <Avatar name={contact.displayName} />}
+                    profile for the id — said plainly, never as a UUID.
+
+                    The wording is `UNKNOWN_PERSON`, not the `Deleted account`
+                    this row used to say (T17 asked for one wording across the
+                    app). Both are the same case to a reader — "we cannot name
+                    this person" — but only one of them is true in both places
+                    it is drawn: in a thread, `null` means identity never had a
+                    profile for that id, and a soft-deleted account still
+                    resolves *with its name* (AGENTS rule 6), so calling it
+                    deleted there would be a lie. One vague wording beats one
+                    confident wrong one. */}
+                <PersonAvatar
+                  avatar={personAvatar({
+                    userId: contact.contactId,
+                    displayName: contact.displayName,
+                    avatarUrl: contact.avatarUrl,
+                  })}
+                />
                 <span
                   className={`ellipsis min-w-0 flex-1 text-sm ${
                     contact.displayName === null ? 'text-text-muted italic' : 'text-text-primary'
                   }`}
                 >
-                  {contact.displayName ?? 'Deleted account'}
+                  {contact.displayName ?? UNKNOWN_PERSON}
                 </span>
                 <span className="flex shrink-0 items-center gap-1">
                   <button

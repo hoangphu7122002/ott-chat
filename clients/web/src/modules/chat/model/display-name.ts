@@ -66,13 +66,16 @@ export function nameByUserId(
 
 /**
  * Up to two initials, from the first and last word — "Nguyễn Hoàng Phú" → "NP".
- * Uppercased with the Vietnamese locale so `đ` becomes `Đ` rather than falling
- * back to `D`.
+ *
+ * **The implementation moved to `model/avatar.ts` (T17)** and is re-exported
+ * here so the old import path still resolves. Initials are only ever drawn
+ * inside an avatar, and an avatar has to choose between an image, initials and
+ * a silhouette in one breath; splitting that choice across two files is how
+ * four private copies of this function came to exist — in `MessageBubble`,
+ * `ContactsPage`, `ProfilePage` and `ShellLayout` — two of which cut the name
+ * at the wrong words.
+ *
+ * Prefer `personAvatar`/`groupAvatar`/`conversationAvatar` over calling this
+ * directly: they answer the whole question, including the colour and the shape.
  */
-export function initialsOf(name: string): string {
-  const words = name.split(/\s+/u).filter((word) => word.length > 0);
-  if (words.length === 0) return '?';
-  const first = words[0] ?? '';
-  const last = words.length > 1 ? (words[words.length - 1] ?? '') : '';
-  return `${first.slice(0, 1)}${last.slice(0, 1)}`.toLocaleUpperCase('vi-VN');
-}
+export { initialsOf } from './avatar';

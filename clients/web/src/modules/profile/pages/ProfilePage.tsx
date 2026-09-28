@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useProfileQuery, useUpdateProfileMutation } from '@web/modules/profile/hooks/useProfile';
+import type { Avatar } from '@web/modules/chat/model/avatar';
+import { AVATAR_SHAPE_CLASS, PERSON_GLYPH_PATH, personAvatar } from '@web/modules/chat/model/avatar';
 
 /**
  * Thin view (ADR-007 §1): request, render, done. Profile has no client-side rule
@@ -14,13 +16,53 @@ import { useProfileQuery, useUpdateProfileMutation } from '@web/modules/profile/
  * better than 3xl wide, hence the narrower `max-w-xl`.
  */
 
-/** Two initials at most, so "Nguyễn Hoàng Phú" reads as NP and never wraps. */
-function initialsOf(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return '?';
-  const first = parts[0]?.[0] ?? '';
-  const last = parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? '') : '';
-  return (first + last).toUpperCase();
+/**
+ * You, drawn the way everyone else on this screen's neighbours is drawn (T17).
+ *
+ * This page had a third private `initialsOf` and a flat `bg-accent` wash, so
+ * your own face here was a different colour from your own face in the rail, in
+ * your contacts and on your own messages. It is now seeded on your **user id**,
+ * like every other person in the app.
+ *
+ * `ProfileDto.avatarUrl` is a real picture you uploaded and wins over the
+ * generated fallback — but the fallback is still drawn underneath, so a URL you
+ * typed wrong shows your initials rather than a broken-image icon. That is the
+ * one case this screen can actually produce: the field takes any URL and saves
+ * it unverified.
+ */
+function ProfileAvatar({
+  avatar,
+  className,
+  label,
+}: {
+  readonly avatar: Avatar;
+  readonly className: string;
+  readonly label?: string;
+}) {
+  return (
+    <span
+      {...(label === undefined ? { 'aria-hidden': true } : { 'aria-label': label })}
+      className={`relative flex shrink-0 items-center justify-center overflow-hidden text-base font-semibold text-accent-contrast ${AVATAR_SHAPE_CLASS[avatar.shape]} ${className}`}
+      style={{ backgroundColor: avatar.color }}
+    >
+      {avatar.initials ?? (
+        <svg className="h-6 w-6" viewBox="0 0 24 24" fill="currentColor">
+          <path d={PERSON_GLYPH_PATH} />
+        </svg>
+      )}
+      {avatar.imageUrl !== null && (
+        <img
+          key={avatar.imageUrl}
+          src={avatar.imageUrl}
+          alt=""
+          onError={(event) => {
+            event.currentTarget.style.display = 'none';
+          }}
+          className="absolute inset-0 h-full w-full object-cover"
+        />
+      )}
+    </span>
+  );
 }
 
 const fieldClass =
@@ -45,6 +87,13 @@ export function ProfilePage() {
 
   const value = displayName ?? profile.data.displayName;
   const avatarValue = avatarUrl ?? profile.data.avatarUrl ?? '';
+  // Seeded on your id, exactly like every other person in the app — not on
+  // anything about this screen.
+  const me = personAvatar({
+    userId: profile.data.id,
+    displayName: profile.data.displayName,
+    avatarUrl: profile.data.avatarUrl,
+  });
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -57,20 +106,7 @@ export function ProfilePage() {
     <div className="mx-auto w-full max-w-xl space-y-4">
       {/* Who you are, before the form that changes it. */}
       <div className="flex min-w-0 items-center gap-3 rounded-panel border border-hairline bg-panel-bg p-4">
-        {profile.data.avatarUrl ? (
-          <img
-            src={profile.data.avatarUrl}
-            alt=""
-            className="h-avatar-lg w-avatar-lg shrink-0 rounded-pill object-cover"
-          />
-        ) : (
-          <span
-            aria-hidden="true"
-            className="flex h-avatar-lg w-avatar-lg shrink-0 items-center justify-center rounded-pill bg-accent text-base font-semibold text-accent-contrast"
-          >
-            {initialsOf(profile.data.displayName)}
-          </span>
-        )}
+        <ProfileAvatar avatar={me} className="h-avatar-lg w-avatar-lg" />
 
         <div className="min-w-0">
           <p className="ellipsis text-base font-semibold text-text-primary">{profile.data.displayName}</p>
@@ -109,20 +145,11 @@ export function ProfilePage() {
             in. The preview sits beside the field so the effect of typing a URL
             is visible without saving first. */}
         <div className="flex items-end gap-3">
-          {profile.data.avatarUrl !== null && profile.data.avatarUrl !== '' ? (
-            <img
-              src={profile.data.avatarUrl}
-              alt="Your avatar"
-              className="h-avatar-lg w-avatar-lg shrink-0 rounded-pill border border-hairline object-cover"
-            />
-          ) : (
-            <span
-              aria-label="No avatar"
-              className="flex h-avatar-lg w-avatar-lg shrink-0 items-center justify-center rounded-pill bg-accent-soft text-sm font-semibold text-accent"
-            >
-              {initialsOf(profile.data.displayName)}
-            </span>
-          )}
+          <ProfileAvatar
+            avatar={me}
+            className="h-avatar-lg w-avatar-lg border border-hairline"
+            label="Your avatar"
+          />
           <label className="block min-w-0 flex-1 text-sm font-medium text-text-secondary">
             Avatar URL
             <input

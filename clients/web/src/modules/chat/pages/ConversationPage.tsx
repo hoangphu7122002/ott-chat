@@ -11,7 +11,14 @@ import { useTyping } from '@web/modules/chat/hooks/useTyping';
 import { useSendMessage } from '@web/modules/chat/hooks/useSendMessage';
 import { useAuthContext } from '@web/modules/auth';
 import { useConversationsStore } from '@web/stores/conversationsStore';
-import { initialsOf, nameByUserId, personName } from '@web/modules/chat/model/display-name';
+import { nameByUserId, personName } from '@web/modules/chat/model/display-name';
+import {
+  AVATAR_SHAPE_CLASS,
+  GROUP_GLYPH_PATH,
+  PERSON_GLYPH_PATH,
+  conversationAvatar,
+  personAvatar,
+} from '@web/modules/chat/model/avatar';
 import { isNearBottom, scrollTopAfterPrepend, shouldLoadOlder } from '@web/modules/chat/model/scrollback';
 import type { ChatMessage } from '@web/modules/chat/model/types';
 
@@ -57,22 +64,6 @@ function continuesRun(previous: ChatMessage, next: ChatMessage): boolean {
   return new Date(next.createdAt).getTime() - new Date(previous.createdAt).getTime() < RUN_BREAK_MS;
 }
 
-const HEADER_AVATAR_COLORS = [
-  '#0068ff',
-  '#e4572e',
-  '#17a398',
-  '#7b53c1',
-  '#c9184a',
-  '#2d6a4f',
-  '#b26700',
-] as const;
-
-function headerAvatarColor(seed: string): string {
-  let hash = 0;
-  for (let i = 0; i < seed.length; i += 1) hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
-  return HEADER_AVATAR_COLORS[hash % HEADER_AVATAR_COLORS.length] ?? HEADER_AVATAR_COLORS[0];
-}
-
 /** Inline, because the brief forbids an icon package. Mobile's only way out of a thread (T1). */
 function BackArrowIcon() {
   return (
@@ -105,10 +96,20 @@ export function ConversationPage() {
     : conversation === undefined || conversation.peerUserId === null
       ? 'Direct message'
       : personName(conversation.peerDisplayName);
-  /** Initials where there is a name behind them; the glyph is the fallback, as in the list. */
-  const titleIsAName = isGroup
-    ? (conversation.name?.trim().length ?? 0) > 0
-    : (conversation?.peerDisplayName?.trim().length ?? 0) > 0;
+  /**
+   * The header's avatar is the *same object* the list row draws (T17): one
+   * hash, one palette, one seed, one shape. It used to be a second palette
+   * seeded on `conversation.id`, so a direct thread's header was a different
+   * colour from its own row and from the peer's own messages — and it drew a
+   * group as a circle, contradicting the shape that replaced the word "group".
+   *
+   * A conversation the list has not loaded has no peer to be an avatar of, so
+   * it seeds on the id in the route and falls back to the silhouette.
+   */
+  const avatar =
+    conversation === undefined
+      ? personAvatar({ seedFallback: conversationId })
+      : conversationAvatar(conversation);
 
   // One socket per signed-in session (release #4) — see the comment in
   // ConversationListPage, which calls the same hook.
@@ -274,19 +275,27 @@ export function ConversationPage() {
 
         <span
           aria-hidden="true"
-          className="flex h-10 w-10 shrink-0 select-none items-center justify-center rounded-pill text-sm font-semibold text-accent-contrast"
-          style={{ backgroundColor: headerAvatarColor(conversationId) }}
+          className={`relative flex h-10 w-10 shrink-0 select-none items-center justify-center overflow-hidden text-sm font-semibold text-accent-contrast ${AVATAR_SHAPE_CLASS[avatar.shape]}`}
+          style={{ backgroundColor: avatar.color }}
         >
-          {titleIsAName ? (
-            initialsOf(title)
-          ) : isGroup ? (
+          {avatar.initials ?? (
             <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor">
-              <path d="M8.5 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7.5 0a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Zm0 1.6c-1.2 0-2.3.3-3.1.8 1.1.9 1.8 2 1.8 3.2V19H22v-2.4c0-2.2-3.3-4-6-4Zm-7.5.4c-2.8 0-5.5 1.4-5.5 3.6V19h11v-2.4c0-2.2-2.7-3.6-5.5-3.6Z" />
+              <path d={avatar.glyph === 'group' ? GROUP_GLYPH_PATH : PERSON_GLYPH_PATH} />
             </svg>
-          ) : (
-            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor">
-              <path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm0 1.8c-3.6 0-7.2 1.8-7.2 4.2V21h14.4v-3c0-2.4-3.6-4.2-7.2-4.2Z" />
-            </svg>
+          )}
+          {avatar.imageUrl !== null && (
+            // Drawn over the initials rather than instead of them, so a group
+            // picture that fails to load degrades to the same fallback the list
+            // row shows and never to the browser's broken-image glyph.
+            <img
+              key={avatar.imageUrl}
+              src={avatar.imageUrl}
+              alt=""
+              onError={(event) => {
+                event.currentTarget.style.display = 'none';
+              }}
+              className="absolute inset-0 h-full w-full object-cover"
+            />
           )}
         </span>
 

@@ -1,6 +1,12 @@
 import { Link } from '@tanstack/react-router';
 import type { ConversationDto } from '@chat/contract/api/conversation';
-import { initialsOf, personName } from '@web/modules/chat/model/display-name';
+import {
+  AVATAR_SHAPE_CLASS,
+  GROUP_GLYPH_PATH,
+  PERSON_GLYPH_PATH,
+  conversationAvatar,
+} from '@web/modules/chat/model/avatar';
+import { personName } from '@web/modules/chat/model/display-name';
 
 export interface ConversationListItemProps {
   readonly conversation: ConversationDto;
@@ -32,51 +38,12 @@ function labelFor(conversation: ConversationDto): string {
 }
 
 /**
- * Whether the avatar can take initials. A group always can — `Unnamed group`
- * is still a label, and it is the same two letters for every unnamed group,
- * which is fine because the shape already says "group". A direct row can only
- * when identity gave the peer a name; without one there is nobody to initial
- * and the glyph is the honest answer.
+ * The avatar is `model/avatar.ts`'s answer and nothing else (T17): one hash,
+ * one palette, one seed and one shape for the whole client. A **direct** row is
+ * an avatar of its *peer* — seeded on `peerUserId`, not on `conversation.id` —
+ * which is what makes this row the same colour and the same two letters as the
+ * same person's messages, her thread header and her contact row.
  */
-function hasInitials(conversation: ConversationDto): boolean {
-  if (conversation.kind === 'group') return true;
-  const peer = conversation.peerDisplayName?.trim();
-  return peer !== undefined && peer.length > 0;
-}
-
-/**
- * Avatar tones. There are no avatar images anywhere in this system, so the
- * colour has to come from the data: same conversation, same colour, forever,
- * on every device — hence a hash of the id rather than an index in the list,
- * which would reshuffle whenever the list is reordered (and it now reorders on
- * every message, since the API sorts by last activity).
- *
- * Written out as whole class strings because Tailwind scans source text: a
- * composed `bg-${hue}-500` would never be generated.
- */
-const AVATAR_TONES = [
-  'bg-rose-500',
-  'bg-orange-500',
-  'bg-amber-500',
-  'bg-emerald-500',
-  'bg-teal-500',
-  'bg-sky-500',
-  'bg-indigo-500',
-  'bg-fuchsia-500',
-] as const;
-
-function toneFor(id: string): string {
-  // FNV-1a with a final xor-fold. A plain sum-of-char-codes would hand every
-  // UUIDv7 in one seeded batch the same tone or two adjacent ones, because they
-  // differ only in their last character.
-  let hash = 0x811c9dc5;
-  for (let index = 0; index < id.length; index += 1) {
-    hash = Math.imul(hash ^ id.charCodeAt(index), 0x01000193);
-  }
-  hash = (hash ^ (hash >>> 15)) >>> 0;
-  const tone = AVATAR_TONES[hash % AVATAR_TONES.length];
-  return tone ?? AVATAR_TONES[0];
-}
 
 function startOfDay(date: Date): number {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
@@ -108,11 +75,16 @@ function formatUnread(count: number): string {
   return count > 99 ? '99+' : String(count);
 }
 
-/** Stands in for a face where there is no name to take initials from at all. */
-function PersonGlyph() {
+/**
+ * Stands in where there is neither a picture nor a name to take initials from:
+ * a silhouette of a person, or of a group. The two paths come from
+ * `model/avatar.ts` so that every surface draws the *same* silhouette — the
+ * thread header and this row used to draw different ones.
+ */
+function AvatarGlyph({ glyph }: { readonly glyph: 'person' | 'group' }) {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" className="h-6 w-6 fill-current">
-      <path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10Zm0 2c-4.42 0-8 2.24-8 5v1h16v-1c0-2.76-3.58-5-8-5Z" />
+      <path d={glyph === 'group' ? GROUP_GLYPH_PATH : PERSON_GLYPH_PATH} />
     </svg>
   );
 }
@@ -120,10 +92,7 @@ function PersonGlyph() {
 export function ConversationListItem({ conversation, currentUserId, now }: ConversationListItemProps) {
   const label = labelFor(conversation);
   const isGroup = conversation.kind === 'group';
-  // The glyph exists because a direct row used to have no name to take initials
-  // from. It has one now, so it takes initials like a group does and the glyph
-  // falls back to what it was built for: nobody we can name.
-  const named = hasInitials(conversation);
+  const avatar = conversationAvatar(conversation);
 
   // `lastMessageAt`, `lastMessagePreview` and `lastMessageSenderId` are null
   // together, exactly when the caller can see no live message — so one branch
@@ -170,16 +139,32 @@ export function ConversationListItem({ conversation, currentUserId, now }: Conve
       <span
         aria-hidden="true"
         className={[
-          'flex h-avatar-lg w-avatar-lg shrink-0 items-center justify-center',
-          'text-base font-semibold text-white select-none',
+          'relative flex h-avatar-lg w-avatar-lg shrink-0 items-center justify-center overflow-hidden',
+          'text-base font-semibold text-accent-contrast select-none',
           // A group is a soft square, a direct chat a circle: the shape carries
           // what the literal word "group" used to, without shipping a database
           // field to the user.
-          isGroup ? 'rounded-panel' : 'rounded-pill',
-          toneFor(conversation.id),
+          AVATAR_SHAPE_CLASS[avatar.shape],
         ].join(' ')}
+        style={{ backgroundColor: avatar.color }}
       >
-        {named ? initialsOf(label) : <PersonGlyph />}
+        {avatar.initials ?? <AvatarGlyph glyph={avatar.glyph} />}
+        {avatar.imageUrl !== null && (
+          // Over the fallback, not instead of it: a group picture that 404s or
+          // whose URL has gone stale hides itself and the initials underneath
+          // come back, which is what `MessageAttachment` does for an expired
+          // signed URL. `key` remounts it if the URL changes, so a fresh one is
+          // never left hidden by the last one's failure.
+          <img
+            key={avatar.imageUrl}
+            src={avatar.imageUrl}
+            alt=""
+            onError={(event) => {
+              event.currentTarget.style.display = 'none';
+            }}
+            className="absolute inset-0 h-full w-full object-cover"
+          />
+        )}
       </span>
 
       <span className="flex min-w-0 flex-1 flex-col justify-center">
