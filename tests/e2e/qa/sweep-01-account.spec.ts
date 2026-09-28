@@ -147,8 +147,10 @@ test('FR-1.3 edit display name: saved, survives reload, header shows it', async 
  * the three checks is kept: a new avatar shows after the save and after a
  * reload, a bad input is refused and changes nothing, and clearing works.
  *
- * (Q-11, the remount that threw the form's draft away under load, was fixed
- * in `App.tsx`; the upload is saved on "Use photo", not held in a draft.)
+ * (Q-11, the remount that threw the form's draft away under load, is fixed
+ * and verified in release #11; since the upload is saved on "Use photo" and
+ * not held in a draft, this test no longer reaches Q-11 at all. The direct,
+ * deterministic check is `regress-11-q11-late-storage.spec.ts`.)
  */
 test('FR-1.3 avatar can be changed', async ({ browser, request }) => {
   const errors: string[] = [];
@@ -177,7 +179,23 @@ test('FR-1.3 avatar can be changed', async ({ browser, request }) => {
   await page.reload();
   await page.getByRole('button', { name: 'Remove photo' }).click();
   await expect(page.getByRole('button', { name: 'Remove photo' })).toBeHidden();
-  const afterClear = ((await apiFor(request, u.token).get('/me')) as { avatarUrl: string | null }).avatarUrl;
+  // The button hides as soon as the removal is shown, which can be before the
+  // PATCH has landed; under --workers=5 a single immediate read of /me raced
+  // it (release #11 regression run). "Clearing works" is the server reaching
+  // null, so wait for that, bounded, and log how long it took.
+  const tClear = Date.now();
+  let afterClear: string | null = url;
+  await expect
+    .poll(
+      async () => {
+        afterClear = ((await apiFor(request, u.token).get('/me')) as { avatarUrl: string | null }).avatarUrl;
+        return afterClear;
+      },
+      { timeout: 10000 },
+    )
+    .toBeNull()
+    .catch(() => undefined);
+  console.log(`clear reached the server after ${Date.now() - tClear}ms`);
   console.log('after non-image ->', afterBad, '; after clear ->', afterClear);
   console.log('console errors:', [...new Set(errors)]);
   expect(afterBad).toBe(url);

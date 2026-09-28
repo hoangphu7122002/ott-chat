@@ -29,6 +29,18 @@ const PDF = Buffer.from(
   '%PDF-1.1\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 100 100]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n',
 );
 
+/**
+ * What the user sent, without the group's own lines. Since release #11
+ * (D-121) creating the group and adding Binh each write a `kind: 'system'`
+ * message, so a new group's history is no longer empty. "Refused before
+ * upload" means no message of the user's reached the server.
+ */
+async function sentMessages(api: Parameters<typeof history>[0], conversationId: string) {
+  return (await history(api, conversationId)).filter(
+    (m) => (m as unknown as { kind?: string }).kind !== 'system',
+  );
+}
+
 async function open(page: Page, conversationId: string) {
   await page.goto(`/c/${conversationId}`);
   await expect(page.getByPlaceholder('Message')).toBeVisible();
@@ -106,7 +118,7 @@ test('FR-5.2 · image over 10 MB is refused before upload', async ({ browser, re
   await expect(an.getByRole('alert')).toBeVisible({ timeout: 10000 });
 
   console.log(`[FR-5.2 big] alert=${await an.getByRole('alert').innerText()} wire=${JSON.stringify(wire)}`);
-  expect((await history(anApi, conversationId)).length).toBe(0);
+  expect(await sentMessages(anApi, conversationId)).toEqual([]);
   await an.context().close();
 });
 
@@ -227,6 +239,6 @@ test('FR-5.3 · a non-mp4 video is refused', async ({ browser, request }) => {
     .locator('input[type="file"]')
     .setInputFiles({ name: `x-${id}.webm`, mimeType: 'video/webm', buffer: Buffer.alloc(100) });
   await expect(an.getByRole('alert')).toBeVisible({ timeout: 10000 });
-  expect((await history(anApi, conversationId)).length).toBe(0);
+  expect(await sentMessages(anApi, conversationId)).toEqual([]);
   await an.context().close();
 });

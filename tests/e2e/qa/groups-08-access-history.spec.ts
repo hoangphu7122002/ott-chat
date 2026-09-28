@@ -11,7 +11,9 @@ import {
   thread,
 } from '@e2e/support/fixtures';
 import type { Api } from '@e2e/support/fixtures';
+import type { APIRequestContext } from '@playwright/test';
 import { CHI, rawFor, sql } from './groups-support';
+import { solidPng } from './avatar-support';
 
 /*
  * `messageIn(page, body)` rather than `page.getByText(body)`: since T1 the
@@ -27,6 +29,7 @@ interface Conv {
 interface Msg {
   readonly seq: number;
   readonly body: string;
+  readonly kind?: string;
 }
 
 async function send(api: Api, convId: string, body: string): Promise<Msg> {
@@ -143,7 +146,14 @@ test('FR-4.2 group history pages 50 at a time and loads older through the UI', a
     items: Msg[];
     nextBeforeSeq: number | null;
   };
-  const all = [...p2.items, ...p1.items].sort((a, b) => a.seq - b.seq).map((m) => m.body);
+  // D-121 (release #11): adding Binh writes a `kind: 'system'` member_added
+  // line, which takes a seq and sits in Binh's history below m01 (his floor is
+  // taken before it). The pages still carry the 60 user messages in seq order;
+  // the system line is extra, not in place of one of them.
+  const merged = [...p2.items, ...p1.items].sort((a, b) => a.seq - b.seq);
+  const systemLines = merged.filter((m) => m.kind === 'system');
+  expect(systemLines.length, "D-121: the member_added line is in Binh's history").toBe(1);
+  const all = merged.filter((m) => m.kind !== 'system').map((m) => m.body);
   expect(all).toEqual(Array.from({ length: 60 }, (_, k) => `m${String(k + 1).padStart(2, '0')}-${id}`));
 
   // UI: Binh opens the group, sees m60 but not m01 until "Load older messages".
@@ -188,6 +198,36 @@ test('FR-4.1 a message sent from the UI is readable by every member', async ({ b
   }
 });
 
+/**
+ * A group avatar the D-122 way (release #11, QA-2): ask for a presigned POST,
+ * upload the picture to it, return the key for `PATCH { avatarKey }`. A
+ * free-text `avatarUrl` string is no longer accepted by design; only `null`,
+ * to clear, is. `upload` is the presign status, so a Member's refusal shows.
+ */
+async function groupAvatarKey(
+  request: APIRequestContext,
+  token: string,
+  convId: string,
+): Promise<{ upload: number; key: string | null }> {
+  const png = solidPng(64, 64, [30, 120, 200]);
+  const raw = rawFor(request, token);
+  const res = await raw('post', `/conversations/${convId}/avatar/upload-url`, {
+    contentType: 'image/png',
+    sizeBytes: png.length,
+  });
+  if (!res.ok()) return { upload: res.status(), key: null };
+  const { url, fields, key } = (await res.json()) as {
+    url: string;
+    fields: Record<string, string>;
+    key: string;
+  };
+  const put = await request.post(url, {
+    multipart: { ...fields, file: { name: 'avatar.png', mimeType: 'image/png', buffer: png } },
+  });
+  expect(put.ok(), `upload to the presigned POST: ${put.status()} ${await put.text()}`).toBeTruthy();
+  return { upload: res.status(), key };
+}
+
 /** FR-2.6 "change its avatar — A3 only". */
 test('FR-2.6 the Owner can change the group avatar', async ({ browser, request }) => {
   const id = runId();
@@ -200,12 +240,16 @@ test('FR-2.6 the Owner can change the group avatar', async ({ browser, request }
     memberIds: [],
   })) as Conv;
 
-  const url = `https://example.com/avatar-${id}.png`;
-  const res = await anRaw('patch', `/conversations/${conv.id}`, { name: `qa8-av-${id}`, avatarUrl: url });
+  // D-122: set by an uploaded key, not a pasted URL (see groupAvatarKey).
+  const { key } = await groupAvatarKey(request, await tokenOf(an), conv.id);
+  const res = await anRaw('patch', `/conversations/${conv.id}`, { name: `qa8-av-${id}`, avatarKey: key });
   const list = (await anApi.get('/conversations')) as Record<string, unknown>[];
   const mine = list.find((c) => c.id === conv.id) ?? {};
   console.log(`[FR-2.6 avatar] patch=${res.status()} dto=${JSON.stringify(mine)}`);
-  expect(JSON.stringify(mine), 'the group must carry the avatar the Owner set').toContain(url);
+  expect(res.status()).toBeLessThan(300);
+  expect(String(mine.avatarUrl), 'the group must carry the avatar the Owner set').toContain(
+    `/avatars/conversations/${conv.id}/`,
+  );
 });
 
 /**
@@ -247,7 +291,7 @@ test('FR-4.4 (informational) ack time for a 1-member vs 3-member group', async (
   );
 });
 
-/** FR-2.6 "A3 only" for the avatar, plus the field's own shape (fixer: http(s) URL or null). */
+/** FR-2.6 "A3 only" for the avatar, plus the field's own shape (D-122: an uploaded avatarKey, or null to clear). */
 test('FR-2.6 only the Owner can change the avatar; null clears it', async ({ browser, request }) => {
   const id = runId();
   const an = await signedInPage(browser, AN);
@@ -262,21 +306,35 @@ test('FR-2.6 only the Owner can change the avatar; null clears it', async ({ bro
   })) as Conv;
   await anApi.post(`/conversations/${conv.id}/members`, { userId: (await findUser(anApi, BINH)).id });
 
-  const url = `https://example.com/own-${id}.png`;
-  expect((await anRaw('patch', `/conversations/${conv.id}`, { avatarUrl: url })).status()).toBeLessThan(300);
-  const byMember = await binhRaw('patch', `/conversations/${conv.id}`, {
-    avatarUrl: `https://evil.example/${id}.png`,
-  });
-  const bad = await anRaw('patch', `/conversations/${conv.id}`, { avatarUrl: 'javascript:alert(1)' });
+  // D-122 (release #11, QA-2): the Owner sets the avatar with an uploaded key.
   const avatarOf = async () =>
     ((await anApi.get('/conversations')) as { id: string; avatarUrl?: string | null }[]).find(
       (c) => c.id === conv.id,
     )?.avatarUrl;
+  const own = await groupAvatarKey(request, await tokenOf(an), conv.id);
+  expect((await anRaw('patch', `/conversations/${conv.id}`, { avatarKey: own.key })).status()).toBeLessThan(
+    300,
+  );
+  const url = await avatarOf();
+  expect(url ?? '').toContain(`/avatars/conversations/${conv.id}/`);
+
+  // A Member may not: neither get an upload URL, nor set the Owner's key, nor
+  // clear it. A free-text URL is refused for anyone (D-122 retired it).
+  const memberUpload = await groupAvatarKey(request, await tokenOf(binh), conv.id);
+  const byMember = await binhRaw('patch', `/conversations/${conv.id}`, { avatarKey: own.key });
+  const memberClear = await binhRaw('patch', `/conversations/${conv.id}`, { avatarUrl: null });
+  const pasted = await anRaw('patch', `/conversations/${conv.id}`, {
+    avatarUrl: `https://example.com/own-${id}.png`,
+  });
+  const bad = await anRaw('patch', `/conversations/${conv.id}`, { avatarUrl: 'javascript:alert(1)' });
   const afterAttempts = await avatarOf();
   console.log(
-    `[FR-2.6 avatar authz] member=${byMember.status()} badUrl=${bad.status()} avatar=${afterAttempts}`,
+    `[FR-2.6 avatar authz] memberUpload=${memberUpload.upload} member=${byMember.status()} memberClear=${memberClear.status()} pasted=${pasted.status()} badUrl=${bad.status()} avatar=${afterAttempts}`,
   );
+  expect(memberUpload.upload, 'a Member asking for an avatar upload URL').toBeGreaterThanOrEqual(400);
   expect(byMember.status(), 'a Member changing the avatar').toBeGreaterThanOrEqual(400);
+  expect(memberClear.status(), 'a Member clearing the avatar').toBeGreaterThanOrEqual(400);
+  expect(pasted.status(), 'a pasted avatar URL (D-122)').toBeGreaterThanOrEqual(400);
   expect(bad.status(), 'a non-http(s) avatar').toBeGreaterThanOrEqual(400);
   expect(afterAttempts).toBe(url);
 

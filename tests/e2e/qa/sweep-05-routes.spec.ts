@@ -37,7 +37,10 @@ test('deep links + reload on every route; bad ids; unknown route', async ({ brow
     await page.goto(path);
     await page.waitForTimeout(2000);
     const text = (await page.locator('body').innerText()).replace(/\s+/g, ' ');
-    bad[path] = text.slice(0, 200);
+    // 400, not 200: release #11 added "New group" and "New message" to the
+    // shell ahead of the thread, which pushed the thread's own "This
+    // conversation does not exist" past 200 chars (the same reason as above).
+    bad[path] = text.slice(0, 400);
   }
   console.log(JSON.stringify(results, null, 1));
   console.log('BAD', JSON.stringify(bad, null, 1));

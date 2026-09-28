@@ -29,7 +29,11 @@ test('P1 sign-out: A database gone, nothing of A left in IndexedDB/localStorage'
   await page.waitForTimeout(1500); // let chat write-through land before a full navigation
   await page.goto('/contacts');
   await page.getByPlaceholder('Search by name or email').fill('binh');
-  await expect(page.locator('li', { hasText: /binh/i }).first()).toBeVisible();
+  // /b[iì]nh/i, not /binh/i: since release #11 (C3, FR-1.5) a search result
+  // shows the display name "Bình Trần" only, no longer the email, so the
+  // ASCII "binh" is no longer on screen. The same pattern checks the cache.
+  const BINH_RE = /b[iì]nh/i;
+  await expect(page.locator('li', { hasText: BINH_RE }).first()).toBeVisible();
   await page.goto('/profile');
   await page.goto('/statistics');
   await page.waitForTimeout(1500); // let debounced write-through land
@@ -44,7 +48,7 @@ test('P1 sign-out: A database gone, nothing of A left in IndexedDB/localStorage'
 
   // item: persisted TanStack cache must not contain user search results
   const queryBlob = JSON.stringify(before.contents);
-  console.log('BEFORE contains "binh" (user search results)?', /binh/i.test(queryBlob));
+  console.log('BEFORE contains "binh" (user search results)?', BINH_RE.test(queryBlob));
   console.log(
     'BEFORE stores:',
     JSON.stringify(
@@ -57,7 +61,7 @@ test('P1 sign-out: A database gone, nothing of A left in IndexedDB/localStorage'
     ),
   );
   expect(
-    /binh/i.test(queryBlob),
+    BINH_RE.test(queryBlob),
     'persisted cache holds user search results (plan T4: not user search)',
   ).toBe(false);
 
