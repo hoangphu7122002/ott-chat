@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
+import { signOutThisDevice } from '@web/modules/auth/services/signOut';
 import { supabase } from '@web/modules/auth/services/supabaseClient';
 import { LocalStorageTokenStorage } from '@web/modules/auth/services/tokenStorage';
 import type { TokenStorage } from '@web/modules/auth/services/tokenStorage';
+import { createAuthTransitions, createSessionEnd } from '@web/modules/auth/hooks/sessionEnd';
+import type { SessionEnd } from '@web/modules/auth/hooks/sessionEnd';
 import type { FailureText } from '@web/shared/i18n';
 
 export interface AuthUser {
@@ -52,30 +55,62 @@ function toAuthUser(session: Session): AuthUser {
 // effect below (its dependency array includes `tokenStorage`) on every render,
 // an infinite subscribe/unsubscribe loop.
 const defaultTokenStorage = new LocalStorageTokenStorage();
+// Same reason: nothing registers on a default, but its identity must not change.
+const defaultSessionEnd = createSessionEnd();
 
-export function useAuth(tokenStorage: TokenStorage = defaultTokenStorage): UseAuthResult {
+/** One auth transition: whose session it is, and how it changes the state. */
+interface Transition {
+  readonly userId: string | null;
+  update(previous: AuthState): AuthState;
+}
+
+export function useAuth(
+  tokenStorage: TokenStorage = defaultTokenStorage,
+  sessionEnd: SessionEnd = defaultSessionEnd,
+): UseAuthResult {
   const [state, setState] = useState<AuthState>({ status: 'loading' });
 
   useEffect(() => {
     let cancelled = false;
 
+    // D-119, release #10 T5. When the signed-in user changes — sign-out, or
+    // someone else signing in in this tab, which Supabase reports as a new
+    // session — the previous user's storage, queries and stores are reset
+    // *before* the next state renders. `loading` renders none of their screens
+    // meanwhile, so the next user can never see a frame of the previous one's data.
+    const transition = createAuthTransitions<Transition>({
+      sessionEnd,
+      userIdOf: (next) => next.userId,
+      onEnding: () => {
+        if (!cancelled) setState({ status: 'loading' });
+      },
+      apply: (next) => {
+        if (!cancelled) setState(next.update);
+      },
+    });
+
     void supabase.auth.getSession().then(({ data: { session } }) => {
       if (cancelled) return;
-      setState(
-        session ? { status: 'signedIn', user: toAuthUser(session) } : { status: 'signedOut', error: null },
-      );
+      const next: AuthState = session
+        ? { status: 'signedIn', user: toAuthUser(session) }
+        : { status: 'signedOut', error: null };
+      void transition({ userId: session?.user.id ?? null, update: () => next });
     });
 
     const { data: subscription } = supabase.auth.onAuthStateChange((_event, session) => {
       if (session) {
         void tokenStorage.set(session.access_token);
-        setState({ status: 'signedIn', user: toAuthUser(session) });
+        const user = toAuthUser(session);
+        void transition({ userId: user.id, update: () => ({ status: 'signedIn', user }) });
       } else {
         void tokenStorage.clear();
-        setState((previous) => ({
-          status: 'signedOut',
-          error: previous.status === 'signedOut' ? previous.error : null,
-        }));
+        void transition({
+          userId: null,
+          update: (previous) => ({
+            status: 'signedOut',
+            error: previous.status === 'signedOut' ? previous.error : null,
+          }),
+        });
       }
     });
 
@@ -83,7 +118,7 @@ export function useAuth(tokenStorage: TokenStorage = defaultTokenStorage): UseAu
       cancelled = true;
       subscription.subscription.unsubscribe();
     };
-  }, [tokenStorage]);
+  }, [tokenStorage, sessionEnd]);
 
   const signIn = useCallback(async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({ email, password });
@@ -105,8 +140,10 @@ export function useAuth(tokenStorage: TokenStorage = defaultTokenStorage): UseAu
   }, []);
 
   const signOut = useCallback(async () => {
-    await supabase.auth.signOut();
-    // onAuthStateChange drives the transition to signedOut.
+    // This device only (FR-9.1, Q-3): the user's other devices stay signed in.
+    await signOutThisDevice(supabase.auth);
+    // onAuthStateChange drives the transition to signedOut, and with it the
+    // wipe of this device's cache (T5).
   }, []);
 
   return { ...state, signIn, signUp, signOut };

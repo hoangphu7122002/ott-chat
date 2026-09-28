@@ -1,5 +1,7 @@
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
+import { createSessionEnd } from '@web/modules/auth/hooks/sessionEnd';
+import type { SessionEnd, SessionEndHandler } from '@web/modules/auth/hooks/sessionEnd';
 import { useAuth } from '@web/modules/auth/hooks/useAuth';
 import type { UseAuthResult } from '@web/modules/auth/hooks/useAuth';
 
@@ -15,10 +17,30 @@ import type { UseAuthResult } from '@web/modules/auth/hooks/useAuth';
  * of the same truth.
  */
 const AuthContext = createContext<UseAuthResult | null>(null);
+const SessionEndContext = createContext<SessionEnd | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const auth = useAuth();
-  return <AuthContext.Provider value={auth}>{children}</AuthContext.Provider>;
+  const [sessionEnd] = useState(createSessionEnd);
+  const auth = useAuth(undefined, sessionEnd);
+  return (
+    <SessionEndContext.Provider value={sessionEnd}>
+      <AuthContext.Provider value={auth}>{children}</AuthContext.Provider>
+    </SessionEndContext.Provider>
+  );
+}
+
+/**
+ * Runs `handler` when the signed-in user's session ends — sign-out, or another
+ * user signing in in this tab — and holds the next auth state back until it
+ * resolves (D-119, release #10 T5). For whoever holds that user's data on
+ * this device; `handler` should be stable (`useCallback`).
+ */
+export function useOnSessionEnd(handler: SessionEndHandler): void {
+  const sessionEnd = useContext(SessionEndContext);
+  if (sessionEnd === null) {
+    throw new Error('useOnSessionEnd must be used inside <AuthProvider>');
+  }
+  useEffect(() => sessionEnd.register(handler), [sessionEnd, handler]);
 }
 
 /** Throws rather than returning null: a component outside the provider is a wiring bug, not a state. */

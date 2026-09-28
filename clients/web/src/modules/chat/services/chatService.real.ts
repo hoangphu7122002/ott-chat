@@ -8,6 +8,7 @@ import type {
   MediaUploadUrlResponse,
   MediaViewUrlResponse,
 } from '@chat/contract/api/media';
+import type { SyncPageDto } from '@chat/contract/api/sync';
 import type { ChatService } from './chatService';
 
 /**
@@ -31,6 +32,8 @@ export function createRealChatService(): ChatService {
           params: { before: beforeSeq ?? undefined, limit },
         }),
       ),
+
+    sync: (since, limit) => apiCall(() => httpClient.get<SyncPageDto>('/sync', { params: { since, limit } })),
 
     openDirectConversation: (userId) =>
       apiCall(() =>

@@ -58,10 +58,15 @@ export function useMessages(conversationId: string) {
     });
   }, [loadPage, loadingMore, nextBeforeSeq]);
 
+  // Messages already in the store — hydrated from the cache (D-119), or from an
+  // earlier visit this session — are a first page as far as the pane is
+  // concerned: it scrolls to them now instead of waiting on the network.
+  const shown = loadedOnce || messages.length > 0;
+
   return {
     messages,
-    hasMore: loadedOnce && nextBeforeSeq !== null,
-    loadedOnce,
+    hasMore: shown && nextBeforeSeq !== null,
+    loadedOnce: shown,
     loadingMore,
     loadMore,
     loadError,

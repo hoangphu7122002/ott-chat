@@ -1,4 +1,8 @@
-import { QueryClient } from '@tanstack/react-query';
+import { QueryClient, defaultShouldDehydrateQuery } from '@tanstack/react-query';
+import type { Query, QueryKey } from '@tanstack/react-query';
+import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
+import type { PersistQueryClientOptions } from '@tanstack/react-query-persist-client';
+import type { ClientStorage } from '@web/shared/storage';
 
 /**
  * Server state only — things the app goes and asks for: the profile, the contact
@@ -18,6 +22,89 @@ export const queryClient = new QueryClient({
       refetchOnWindowFocus: false,
       staleTime: 30_000,
       retry: 1,
+      // A restored query must live at least as long as the persisted copy may
+      // (`maxAge` below). With the default five minutes, a query nobody is
+      // watching would be garbage-collected and then persisted as gone.
+      gcTime: 24 * 60 * 60 * 1000,
     },
   },
 });
+
+/**
+ * The first element of every query key that survives a reload (D-119):
+ * `['profile', 'me']`, `['contacts']`, `['statistics', metric, param]`.
+ *
+ * User search (`['users', 'search', term]`) is left out on purpose: it is one
+ * keystroke's answer, worthless tomorrow, and it would put other people's
+ * names on disk for no screen that needs them first.
+ */
+const PERSISTED_QUERY_ROOTS: ReadonlySet<unknown> = new Set(['profile', 'contacts', 'statistics']);
+
+export function isPersistedQueryKey(queryKey: QueryKey): boolean {
+  return PERSISTED_QUERY_ROOTS.has(queryKey[0]);
+}
+
+/** Successful queries under a persisted root; never a pending or failed one. */
+export function shouldPersistQuery(query: Query): boolean {
+  return defaultShouldDehydrateQuery(query) && isPersistedQueryKey(query.queryKey);
+}
+
+/** A day old is old enough to throw away rather than show. */
+export const QUERY_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Discards every persisted query when it changes. `clients/web/package.json`
+ * says `0.0.0` and is never bumped, so its version would never bust anything;
+ * this is the version of *what is persisted*. Bump it when the shape of a
+ * persisted query's data changes (a DTO in `profile`, `contacts` or
+ * `analytics`' contract), so a new build never renders an old shape.
+ */
+export const QUERY_CACHE_BUSTER = 'r10-1';
+
+/**
+ * Where TanStack Query keeps the persisted queries: the signed-in user's
+ * `storage.query` (D-119). One storage per user, so the key needs no user id.
+ *
+ * `null` storage (signed out, or nothing opened) gives the library's no-op
+ * persister: nothing is restored and nothing is written, which is exactly the
+ * behaviour before D-119.
+ */
+export function createQueryPersistOptions(
+  storage: ClientStorage | null,
+): Omit<PersistQueryClientOptions, 'queryClient'> {
+  return {
+    persister: createAsyncStoragePersister({
+      storage: storage?.query ?? null,
+      key: 'tanstack-query',
+      throttleTime: QUERY_PERSIST_THROTTLE_MS,
+    }),
+    maxAge: QUERY_CACHE_MAX_AGE_MS,
+    buster: QUERY_CACHE_BUSTER,
+    dehydrateOptions: { shouldDehydrateQuery: shouldPersistQuery },
+  };
+}
+
+/**
+ * How long a change may wait before it reaches disk (Q-5). The library's
+ * default is a second, and a reload inside that second restored the snapshot
+ * from *before* a save: the avatar just set was gone again. The snapshot is a
+ * profile, a contact list and a few statistics series, so writing it at most
+ * ten times a second costs nothing, and a reload faster than that is not a
+ * person's. Chosen over persisting on each mutation's success: that would
+ * need every mutation to remember, and this covers any change to the cache,
+ * a mutation's or a refetch's.
+ */
+export const QUERY_PERSIST_THROTTLE_MS = 100;
+
+/**
+ * Restored is not fresh (D-119, Q-5). What the persister restores is last
+ * visit's copy, and its `dataUpdatedAt` can be seconds old — inside
+ * `staleTime` — so without this it would render and never be asked for again.
+ * Called once the restore finishes: every persisted query is marked stale, so
+ * each screen shows the cached copy first and then the server's answer, the
+ * same "cache first, then revalidate" as the chat stores. Mounted observers
+ * refetch now; the rest refetch when they mount.
+ */
+export function revalidatePersistedQueries(client: Pick<QueryClient, 'invalidateQueries'>): Promise<void> {
+  return client.invalidateQueries({ predicate: (query) => isPersistedQueryKey(query.queryKey) });
+}

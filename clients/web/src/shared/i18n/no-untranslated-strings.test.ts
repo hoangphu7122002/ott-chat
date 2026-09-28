@@ -63,6 +63,21 @@ const ALLOWED: ReadonlyArray<{ readonly file: string; readonly value: string; re
     value: 'An Nguyen',
     why: "The same, in `createMockProfileService`. (The `.mock.` files are skipped wholesale; these two keep their mock inside the real service's file.)",
   },
+  {
+    file: 'modules/auth/hooks/sessionEnd.ts',
+    value: 'Ending the session failed',
+    why: 'A `console.error` label, not a label on screen (D-119, release #10 T5). Sign-out deliberately completes whatever the reset threw, and the user is told nothing — the only reader is a developer in the console, so translating it would hide it from the person it is for.',
+  },
+  {
+    file: 'shared/storage/staleCaches.ts',
+    value: 'Could not delete a previous user’s cache',
+    why: 'The same: a `console.warn` in the path that wipes another user’s cache. It never stops a sign-in and never reaches the DOM.',
+  },
+  {
+    file: 'shared/storage/staleCaches.ts',
+    value: 'Deleting a previous cache timed out',
+    why: 'An `Error` message inside `withTimeout`, caught by the `console.warn` above and never rendered. `Error.message` is a developer-facing string, the same call as `api/errors.ts` above.',
+  },
 ];
 
 function sourceFiles(dir: string): string[] {

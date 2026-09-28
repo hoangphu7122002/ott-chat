@@ -132,6 +132,20 @@ export function createMockChatService(currentUserId: string): ChatService {
       return { ok: true, value: { items, nextBeforeSeq } };
     },
 
+    // The mock has no change counter, so it reports new messages only — a
+    // retraction or reaction made here never reaches another tab through it.
+    sync: async (since, limit) => {
+      const newer = [...messagesByConversation.values()]
+        .flat()
+        .filter((message) => message.seq > since)
+        .sort((a, b) => a.seq - b.seq);
+      const items = newer.slice(0, limit);
+      return {
+        ok: true,
+        value: { items, nextSince: items.at(-1)?.seq ?? since, hasMore: newer.length > limit },
+      };
+    },
+
     openDirectConversation: async (userId) => {
       const existing = conversations.find((c) => c.kind === 'direct' && c.peerUserId === userId);
       if (existing) return { ok: true, value: existing };
