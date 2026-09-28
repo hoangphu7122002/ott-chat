@@ -192,13 +192,29 @@ async function dropConversationsNoLongerListed(
 }
 
 /**
+ * Subscribers told when something outside this hook needs a sync — a
+ * reaction call that failed may have been applied with only its response
+ * lost (Q-9 case 3), and a sync is how the client finds out. The same shape
+ * as `onChatReconnect`: the caller asks, the mounted `useSync` runs it
+ * through its one runner, so it still never runs two syncs at once.
+ */
+type SyncRequestListener = () => void;
+const syncRequestListeners = new Set<SyncRequestListener>();
+
+/** Asks the mounted `useSync` for a sync. A no-op when none is mounted (no storage, signed out). */
+export function requestSync(): void {
+  for (const listener of syncRequestListeners) listener();
+}
+
+/**
  * Keeps the signed-in user's cache current (FR-9.3, D-119). Mount it once, in
  * the signed-in shell. It does nothing while `useClientStorage()` is `null`:
  * with nothing cached there is nothing to bring up to date, and the app works
  * as it did before D-119.
  *
  * Syncs when the storage becomes available, when the socket reconnects, when
- * the browser comes back `online`, and when the tab becomes visible again.
+ * the browser comes back `online`, when the tab becomes visible again, and
+ * when `requestSync()` asks.
  */
 export function useSync(): void {
   const storage = useClientStorage();
@@ -221,12 +237,14 @@ export function useSync(): void {
 
     sync();
     const unsubscribeReconnect = onChatReconnect(sync);
+    syncRequestListeners.add(sync);
     window.addEventListener('online', sync);
     document.addEventListener('visibilitychange', syncIfVisible);
 
     return () => {
       runner.stop();
       unsubscribeReconnect();
+      syncRequestListeners.delete(sync);
       window.removeEventListener('online', sync);
       document.removeEventListener('visibilitychange', syncIfVisible);
     };

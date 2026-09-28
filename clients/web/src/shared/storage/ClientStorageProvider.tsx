@@ -29,8 +29,8 @@ interface Opened {
  * children render at once with `null` — there is nobody to cache for.
  *
  * One storage object per user, never flipped back to `null` for the same
- * user: the Query persister (T4) mounts once per storage identity. The only
- * change for one user is the late case, `null` → storage, once.
+ * user. The only change for one user is the late case, `null` → storage,
+ * once, and the Query provider restores it without remounting (Q-11).
  *
  * A different user, or sign-out, stops the write-through into the old storage
  * and opens the new one. Deleting the old one is sign-out's job (T5), not

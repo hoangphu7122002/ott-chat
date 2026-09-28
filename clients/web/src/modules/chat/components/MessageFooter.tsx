@@ -2,11 +2,13 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { apiErrorText } from '@web/api';
 import type { FailureText } from '@web/shared/i18n';
 import { useAuthContext } from '@web/modules/auth';
-import { removeMyReaction, setMyReaction } from '@web/modules/chat/model/reactions';
+import type { ReactionRequest } from '@web/modules/chat/model/reactionIntent';
 import { canRetract } from '@web/modules/chat/model/retraction';
-import type { ChatMessage, SentMessage } from '@web/modules/chat/model/types';
+import type { ChatMessage } from '@web/modules/chat/model/types';
 import { useMessagesStore } from '@web/stores/messagesStore';
 import { useChatService } from '@web/modules/chat/hooks/useChatService';
+import { requestSync } from '@web/modules/chat/hooks/useSync';
+import type { ChatService } from '@web/modules/chat/services';
 import { useI18n } from '@web/shared/i18n';
 
 export interface MessageFooterProps {
@@ -74,25 +76,21 @@ const HEADER_PX = 60;
  * sits at the bubble's bottom corner. Nothing about *what* a tap does changed —
  * same props, same `tap`, same optimistic write.
  *
- * **Optimistic, then let the frame reconcile.** A tap updates
- * `messagesStore` immediately, through `mergeMessages` → `merge()` — the same
- * path a `ReactionFrame` takes when it arrives back ~2.2s later
- * (`useChatSocket`'s `onFrame`, `model/reactions.ts`'s `reactionPatch`) —
- * rather than waiting on either the HTTP response or the frame to show
- * anything. If the HTTP call comes back rejected, this tap's own effect is
- * undone (done-when: "server từ chối thì nó biến mất") — but against
- * whatever the store holds *when the rejection arrives*, not a snapshot from
- * before the tap: a `ReactionFrame` for this same message (someone else's
- * reaction, or this one's own echo) can land in the gap between the
- * optimistic write and the HTTP response settling, and restoring a stale
- * snapshot would silently erase it.
+ * **Optimistic, and never a dropped tap (Q-9, Q-10).** A tap shows at once
+ * and the chip keeps showing the *last* tap while a request is in flight.
+ * One request per message: a tap during it is coalesced, and when it settles
+ * the last tap is sent if the server does not already hold it. Anything the
+ * server says in between (a `ReactionFrame`, a history page, a `/sync` item)
+ * lands under the tap rather than erasing it. A rejected call reverts to
+ * what the server last said, never a pre-tap snapshot, and asks for a sync in
+ * case it was applied with only its response lost. The rule is
+ * `model/reactionIntent.ts`; `messagesStore` holds it; this file drives it.
  */
 export function MessageFooter({ message, isMine }: MessageFooterProps) {
   const { t, text } = useI18n();
   const auth = useAuthContext();
   const chatService = useChatService();
   const mergeMessages = useMessagesStore((state) => state.mergeMessages);
-  const [pending, setPending] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pressing, setPressing] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -106,43 +104,16 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
   // for your own messages than for anyone else's.
   const [placeBelow, setPlaceBelow] = useState(false);
 
+  // The rule (one request in flight per message, the last tap wins, revert
+  // to what the server last said) is `model/reactionIntent.ts`, held by
+  // `messagesStore`. This only starts the request the store hands back.
   const tap = useCallback(
     (code: string) => {
-      if (message.status !== 'sent' || auth.status !== 'signedIn' || pending) return;
-
-      const before = message.reactions ?? [];
-      const wasMine = before.some((reaction) => reaction.mine && reaction.code === code);
-      const after = wasMine ? removeMyReaction(before) : setMyReaction(before, code);
-
-      mergeMessages(message.conversationId, [{ ...message, reactions: after }]);
-      setPending(true);
-
-      const call = wasMine
-        ? chatService.removeReaction(message.conversationId, message.id)
-        : chatService.setReaction(message.conversationId, message.id, code);
-
-      void call.then((result) => {
-        setPending(false);
-        if (result.ok) return;
-
-        // Rejected: undo only *this tap's own* effect, re-derived against the
-        // store's current reactions for this message — never the `before`
-        // snapshot, which an interleaved ReactionFrame may have already made
-        // stale (see this function's doc comment).
-        const liveMessages =
-          useMessagesStore.getState().byConversation[message.conversationId]?.messages ?? [];
-        const live = liveMessages.find(
-          (candidate): candidate is SentMessage => candidate.status === 'sent' && candidate.id === message.id,
-        );
-        if (!live) return;
-
-        const reverted = wasMine
-          ? setMyReaction(live.reactions ?? [], code)
-          : removeMyReaction(live.reactions ?? []);
-        mergeMessages(message.conversationId, [{ ...live, reactions: reverted }]);
-      });
+      if (message.status !== 'sent' || auth.status !== 'signedIn') return;
+      const send = useMessagesStore.getState().tapReaction(message.conversationId, message.id, code);
+      if (send) void driveReaction(chatService, message.conversationId, message.id, send);
     },
-    [auth.status, chatService, mergeMessages, message, pending],
+    [auth.status, chatService, message],
   );
 
   // A popover over the thread has to close the way every other popover does:
@@ -394,6 +365,36 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
       ) : null}
     </div>
   );
+}
+
+/**
+ * Sends `first`, then whatever each settle says to send next, until the last
+ * tap is what the server holds or a call fails. Outside the component, so a
+ * footer that unmounts mid-flight (the pane scrolled, the thread closed) still
+ * settles its intent instead of leaving the chip overlaid for ever.
+ */
+async function driveReaction(
+  chatService: ChatService,
+  conversationId: string,
+  messageId: string,
+  first: ReactionRequest,
+): Promise<void> {
+  let send: ReactionRequest | null = first;
+  while (send) {
+    let ok = false;
+    try {
+      const result =
+        send.code === null
+          ? await chatService.removeReaction(conversationId, messageId)
+          : await chatService.setReaction(conversationId, messageId, send.code);
+      ok = result.ok;
+    } catch {
+      ok = false;
+    }
+    const settled = useMessagesStore.getState().settleReaction(conversationId, messageId, ok);
+    if (settled.resync) requestSync();
+    send = settled.send;
+  }
 }
 
 /** Inline, because the brief forbids an icon package. */

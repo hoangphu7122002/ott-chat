@@ -45,37 +45,24 @@ test('P13 sign-out from /c/<A>: URL is /, Back stays off A, B lands on /', async
 });
 
 /**
- * ### Known defect — Q-8 is one Back press from being undone (T30)
+ * ### Q-12 — Q-8 was one Back press from being undone (T30), fixed
  *
- * **`test.fail()` means "this must not pass silently".** Playwright reports it
- * red the day the application is fixed, which is the point: the assertion below
- * is the one this file exists for and it is not weakened, only quarantined. It
- * is **not** skipped and it is **not** a flake — it reproduces every run.
+ * `leaveEndedSessionLocation` replaces only the entry the session ended on,
+ * and Sign out lives on `/profile`, so `/c/<A's conversation>` was still the
+ * entry underneath it. Measured before the fix: `/` → `/c/A` → Profile → Sign
+ * out → `/`, history length 4, and **one Back returned to `/c/A`**.
  *
- * **Mechanism.** `leaveEndedSessionLocation` (`routes/ChatRouterProvider.tsx`)
- * replaces *the location the session ended on* with `/`, and a replace is what
- * keeps Back off it. On main that location was the conversation, because
- * `Sign out` sat in the primary nav on every route. The redesign moved the
- * control behind the Profile entry (T1, so it stops colliding at 390px), so the
- * user is on `/profile` when the session ends, and `/profile` is the entry that
- * gets replaced. `/c/<A's conversation>` is still the entry underneath it.
- *
- * **Measured**, through the rail link a real user clicks, not through this
- * spec's `page.goto`: `/` → `/c/A` (history length 3) → Profile (4) → Sign out
- * → the address bar becomes `/` and history length stays 4 → **one Back returns
- * to `/c/A`** → B signs in there and stays on `/c/A`, with A's conversation id
- * in the address bar. No data of A's is rendered — B gets the empty-thread
- * state — so this is the address-bar half of Q-8, not the leak half, which is
- * why the assertions above still hold.
- *
- * **Owner:** the session that owns main, alongside Q-8 (D-119). The fix belongs
- * in `clients/web`, which this task may not touch.
+ * Fixed in `clients/web` (Q-12, fix (b)): every `/c/<id>` is tagged with who
+ * opened it (`routes/historyOwners.ts`), every tag is removed when the session
+ * ends, and a Back or Forward onto a `/c/<id>` with no tag, or someone else's,
+ * is replaced with `/`. `signOutUi`'s
+ * `page.goto('/profile')` makes the Back here a cross-document traversal, the
+ * harder of the two cases.
  */
 test('P13c sign-out from /c/<A> via /profile: Back must not return to A URL', async ({
   browser,
   request,
 }) => {
-  test.fail(true, 'Q-8 regression: the replaced entry is /profile, so /c/<A> is one Back away');
   const a = await worldFor(request, 'urlback');
   const page = await (await browser.newContext()).newPage();
   await page.goto('/');

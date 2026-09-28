@@ -1,17 +1,20 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
-import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
-import {
-  createQueryPersistOptions,
-  queryClient,
-  revalidatePersistedQueries,
-} from '@web/configs/tanstack-query.config';
+import { PersistedQueryProvider } from '@web/configs/PersistedQueryProvider';
+import { queryClient } from '@web/configs/tanstack-query.config';
 import { AuthProvider, SignInPage, useAuthContext, useOnSessionEnd } from '@web/modules/auth';
 import { ClientStorageProvider } from '@web/shared/storage';
-import { ChatRouterProvider, leaveEndedSessionLocation } from '@web/routes';
+import {
+  ChatRouterProvider,
+  chatRouter,
+  leaveEndedSessionLocation,
+  ownerTag,
+  pathKey,
+  startHistoryGuard,
+} from '@web/routes';
+import type { HistoryGuard } from '@web/routes';
 import { useClientStorage } from '@web/shared/storage';
 import { resetClientState } from '@web/shared/storage/resetClientState';
-import type { ClientStorage } from '@web/shared/storage';
 import { I18nProvider } from '@web/shared/i18n';
 
 /**
@@ -40,9 +43,9 @@ function Routes() {
  * T4). Inside the storage provider, because the persister writes to whatever
  * `useClientStorage()` holds; `null` persists nothing, as before.
  *
- * `PersistQueryClientProvider` restores and subscribes once per mount and
- * ignores a later `persistOptions`, so a different storage (another user) must
- * remount it: the `key` does that, and the old user's subscription ends with it.
+ * Remounts only when the user changes (Q-11): a storage that opens late, the
+ * one change for one user, is restored into the running tree instead of
+ * remounting it. `PersistedQueryProvider` says how.
  *
  * Also where a session ends (T5): the one place that holds both this user's
  * storage and the query client. The database is also deleted by name, so it
@@ -51,7 +54,8 @@ function Routes() {
  */
 function QueryProvider({ children }: { children: ReactNode }) {
   const storage = useClientStorage();
-  const persistOptions = useMemo(() => createQueryPersistOptions(storage), [storage]);
+  const auth = useAuthContext();
+  const userId = auth.status === 'signedIn' ? auth.user.id : null;
   useOnSessionEnd(
     useCallback(
       (previousUserId: string) => resetClientState({ storage, queryClient, previousUserId }),
@@ -59,31 +63,10 @@ function QueryProvider({ children }: { children: ReactNode }) {
     ),
   );
   return (
-    <PersistQueryClientProvider
-      key={storageKey(storage)}
-      client={queryClient}
-      persistOptions={persistOptions}
-      // Restored is not fresh (Q-5): revalidate, without holding the first render for it.
-      onSuccess={() => {
-        void revalidatePersistedQueries(queryClient);
-      }}
-    >
+    <PersistedQueryProvider userId={userId} storage={storage} client={queryClient}>
       {children}
-    </PersistQueryClientProvider>
+    </PersistedQueryProvider>
   );
-}
-
-const storageKeys = new WeakMap<ClientStorage, number>();
-let nextStorageKey = 1;
-
-function storageKey(storage: ClientStorage | null): number {
-  if (storage === null) return 0;
-  let key = storageKeys.get(storage);
-  if (key === undefined) {
-    key = nextStorageKey++;
-    storageKeys.set(storage, key);
-  }
-  return key;
 }
 
 /**
@@ -97,6 +80,67 @@ function SessionEndLocation() {
   return null;
 }
 
+/**
+ * Keeps Back off a conversation someone else opened in this tab (Q-12): Q-8's
+ * replace covers only the entry the session ended on, and the redesign put
+ * Sign out on `/profile`, one entry above the conversation.
+ * `routes/historyOwners.ts` has the rule and why it is this fix and not a
+ * reload. Directly inside auth, like `SessionEndLocation`: signed out, the
+ * router is not mounted, and that is exactly when Back must be watched.
+ */
+function SessionHistoryGuard() {
+  const auth = useAuthContext();
+  const tag =
+    auth.status === 'loading' ? undefined : auth.status === 'signedIn' ? ownerTag(auth.user.id) : null;
+  const guard = useRef<HistoryGuard | null>(null);
+
+  useEffect(() => {
+    const started = startHistoryGuard(chatRouter.history, sessionStorageOrNull(), arrivedByTraversal());
+    guard.current = started;
+    // A page restored from the back/forward cache is the previous document,
+    // with the previous session still in memory: never show it as it was.
+    // Leaving a conversation for `/` rather than reloading it, because the
+    // reload would count as a load, not a traversal.
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      window.location.replace(pathKey(window.location.pathname) === null ? window.location.href : '/');
+    };
+    window.addEventListener('pageshow', onPageShow);
+    return () => {
+      window.removeEventListener('pageshow', onPageShow);
+      started.stop();
+      guard.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    guard.current?.setCurrent(tag);
+  }, [tag]);
+
+  // Beside `resetClientState`: when a session ends, its tags go with it.
+  useOnSessionEnd(
+    useCallback(async () => {
+      guard.current?.clear();
+    }, []),
+  );
+
+  return null;
+}
+
+function sessionStorageOrNull(): Storage | null {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+/** This document was reached by Back or Forward (possibly from another document). */
+function arrivedByTraversal(): boolean {
+  const [entry] = performance.getEntriesByType('navigation');
+  return entry instanceof PerformanceNavigationTiming && entry.type === 'back_forward';
+}
+
 export function App() {
   return (
     // `I18nProvider` outermost of everything: the sign-in screen is rendered by
@@ -107,6 +151,7 @@ export function App() {
     <I18nProvider>
       <AuthProvider>
         <SessionEndLocation />
+        <SessionHistoryGuard />
         {/* Inside auth: it opens the signed-in user's cache (D-119, T2). */}
         <ClientStorageProvider>
           {/* Inside the storage: it persists to it and wipes it on sign-out (T4, T5). */}
