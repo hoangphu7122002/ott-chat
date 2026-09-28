@@ -25,7 +25,7 @@ import {
   PERSON_GLYPH_PATH,
   personAvatar,
 } from '@web/shared/model/avatar';
-import { conversationAvatar } from '@web/modules/chat/model/avatar';
+import { avatarUrlByUserId, conversationAvatar } from '@web/modules/chat/model/avatar';
 import { isNearBottom, scrollTopAfterPrepend, shouldLoadOlder } from '@web/modules/chat/model/scrollback';
 import type { ChatMessage } from '@web/modules/chat/model/types';
 
@@ -214,6 +214,8 @@ export function ConversationPage() {
   // that changes. The lookup itself stays: `ReadIndicator` names readers from
   // `lastReadSeq`, which is member state and will never be on a message.
   const namesByUserId = useMemo(() => nameByUserId(members, formerMembers), [members, formerMembers]);
+  // The same two lists, for the picture beside a run (QA-1, D-122).
+  const avatarsByUserId = useMemo(() => avatarUrlByUserId(members, formerMembers), [members, formerMembers]);
   useEffect(() => {
     reportVisible(messages);
   }, [reportVisible, messages]);
@@ -616,13 +618,24 @@ export function ConversationPage() {
           <div className="m-auto flex flex-col items-center justify-center gap-3 px-pane-x py-8 text-center">
             <span
               aria-hidden="true"
-              className={`flex h-16 w-16 items-center justify-center overflow-hidden text-lg font-semibold text-accent-contrast ${AVATAR_SHAPE_CLASS[avatar.shape]}`}
+              className={`relative flex h-16 w-16 items-center justify-center overflow-hidden text-lg font-semibold text-accent-contrast ${AVATAR_SHAPE_CLASS[avatar.shape]}`}
               style={{ backgroundColor: avatar.color }}
             >
               {avatar.initials ?? (
                 <svg viewBox="0 0 24 24" className="h-8 w-8" fill="currentColor">
                   <path d={avatar.glyph === 'group' ? GROUP_GLYPH_PATH : PERSON_GLYPH_PATH} />
                 </svg>
+              )}
+              {avatar.imageUrl !== null && (
+                <img
+                  key={avatar.imageUrl}
+                  src={avatar.imageUrl}
+                  alt=""
+                  onError={(event) => {
+                    event.currentTarget.style.display = 'none';
+                  }}
+                  className="absolute inset-0 h-full w-full object-cover"
+                />
               )}
             </span>
             <p className="text-sm font-semibold text-text-primary">{t('thread.emptyTitle')}</p>
@@ -699,6 +712,7 @@ export function ConversationPage() {
             const senderName =
               isGroup && !isMine ? personName(resolvedName, t(UNKNOWN_PERSON_KEY)) : undefined;
             const avatarName = resolvedName;
+            const avatarUrl = isMine ? undefined : avatarsByUserId.get(message.senderId);
 
             return (
               <div key={key} className="flex flex-col">
@@ -721,6 +735,7 @@ export function ConversationPage() {
                     endsRun={endsRun}
                     {...(senderName !== undefined && { senderName })}
                     {...(avatarName !== undefined && { avatarName })}
+                    {...(avatarUrl !== undefined && { avatarUrl })}
                     {...(failed && failure !== null && { failedReason: failure.reason })}
                     {...(failed && failure?.retryable === true && { onRetry: retry })}
                   />

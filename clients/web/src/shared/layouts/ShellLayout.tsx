@@ -21,6 +21,12 @@ export interface ShellLayoutProps {
    * shell still owns no data.
    */
   contactsBadge?: string | null;
+  /**
+   * Your own uploaded picture (`ProfileDto.avatarUrl`, D-122), or `null`.
+   * Passed in by the route that already reads the profile, so the shell still
+   * owns no data (QA-1: the rail drew initials only).
+   */
+  myAvatarUrl?: string | null;
   children?: ReactNode;
 }
 
@@ -168,7 +174,14 @@ const PAGE_TITLE_KEYS: Record<string, MessageKey> = {
  * The page itself never scrolls: the root is `h-full overflow-hidden` and every
  * scrolling region below it uses `scroll-pane` (which carries `min-height: 0`).
  */
-export function ShellLayout({ user, onSignOut, listPane, contactsBadge = null, children }: ShellLayoutProps) {
+export function ShellLayout({
+  user,
+  onSignOut,
+  listPane,
+  contactsBadge = null,
+  myAvatarUrl = null,
+  children,
+}: ShellLayoutProps) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const { t } = useI18n();
 
@@ -198,9 +211,9 @@ export function ShellLayout({ user, onSignOut, listPane, contactsBadge = null, c
 
   // The shell draws exactly one person: you. `AuthUser` carries no `avatarUrl`
   // — only `ProfileDto` does, and the shell owns no data (no fetch here, per
-  // the brief) — so the rail is always the generated fallback. The *colour* is
-  // the point: it is seeded on your id, so it matches you everywhere else.
-  const me = personAvatar({ userId: user.id, displayName: user.displayName });
+  // the brief) — so the route hands the picture in as `myAvatarUrl`. The
+  // fallback's *colour* is seeded on your id, so it matches you everywhere else.
+  const me = personAvatar({ userId: user.id, displayName: user.displayName, avatarUrl: myAvatarUrl });
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-app-bg text-text-primary panes:flex-row">
@@ -257,13 +270,24 @@ export function ShellLayout({ user, onSignOut, listPane, contactsBadge = null, c
           className="tap-target mt-auto flex items-center justify-center rounded-pill"
         >
           <span
-            className={`flex h-9 w-9 items-center justify-center overflow-hidden text-xs font-semibold text-accent-contrast ${AVATAR_SHAPE_CLASS[me.shape]}`}
+            className={`relative flex h-9 w-9 items-center justify-center overflow-hidden text-xs font-semibold text-accent-contrast ${AVATAR_SHAPE_CLASS[me.shape]}`}
             style={{ backgroundColor: me.color }}
           >
             {me.initials ?? (
               <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor" aria-hidden="true">
                 <path d={PERSON_GLYPH_PATH} />
               </svg>
+            )}
+            {me.imageUrl !== null && (
+              <img
+                key={me.imageUrl}
+                src={me.imageUrl}
+                alt=""
+                onError={(event) => {
+                  event.currentTarget.style.display = 'none';
+                }}
+                className="absolute inset-0 h-full w-full object-cover"
+              />
             )}
           </span>
         </Link>
