@@ -1,0 +1,69 @@
+variable "name" {
+  description = "Name for this distribution's own resources (OAC, etc), e.g. \"ott-chat-dev\""
+  type        = string
+
+  validation {
+    condition     = can(regex("^ott-", var.name))
+    error_message = "name must start with \"ott-\" (AGENTS.md rule 18)."
+  }
+}
+
+variable "bucket_name" {
+  description = "Globally-unique S3 bucket name for the web app + downloads (must start with ott-)"
+  type        = string
+
+  validation {
+    condition     = can(regex("^ott-", var.bucket_name))
+    error_message = "bucket_name must start with \"ott-\" (AGENTS.md rule 18)."
+  }
+}
+
+variable "api_domain_name" {
+  description = "Domain name (no scheme) of the shared HTTP API — infra/modules/http-api's \"domain_name\" output"
+  type        = string
+}
+
+variable "origin_secret_header_name" {
+  description = "Header name CloudFront attaches to every request it sends to API Gateway (D-99)"
+  type        = string
+}
+
+variable "origin_secret_header_value" {
+  description = "The shared secret value (from SSM via random_password) — layer 2 of defense in depth (D-43, D-99)"
+  type        = string
+  sensitive   = true
+}
+
+variable "price_class" {
+  description = "CloudFront price class"
+  type        = string
+  default     = "PriceClass_100"
+}
+
+variable "tags" {
+  description = "Extra tags merged onto every resource this module creates"
+  type        = map(string)
+  default     = {}
+}
+
+variable "media_origin" {
+  description = <<-EOT
+    D-50 and D-117 — the media bucket's origin + the /uploads/*
+    behaviour, or null.
+
+    Optional, and defaulted to null, for the same reason `modules/media`
+    exists as its own module rather than resources inlined here: CloudFront
+    has no standalone "cache behaviour" resource — every behaviour lives
+    inside this one `aws_cloudfront_distribution` block, so a bucket built by
+    a different module can only be attached by handing this module its
+    origin, its OAC id and its key group id. null keeps this module usable
+    on its own (e.g. a future second environment that has not stood up media
+    yet) without every caller having to know about a release-#6 concept.
+  EOT
+  type = object({
+    bucket_regional_domain_name = string
+    origin_access_control_id    = string
+    key_group_id                = string
+  })
+  default = null
+}

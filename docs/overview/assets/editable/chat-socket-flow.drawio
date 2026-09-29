@@ -1,0 +1,247 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net" type="device">
+  <diagram id="chat-socket-connection" name="1 Connect the sockets">
+    <mxGraphModel grid="1" page="1" pageWidth="1500" pageHeight="970">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="n1" parent="1" value="CONNECTING A AND B&#10;Source 490259a · The same connection procedure runs independently for each signed-in client." vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#f8fafc;strokeColor=#94a3b8;fontColor=#0f172a;fontSize=18;spacing=10;">
+          <mxGeometry x="35" y="20" width="1430" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="n2" parent="1" value="" edge="1" style="html=0;fontSize=15;labelBackgroundColor=#ffffff;endArrow=none;strokeColor=#475569;dashed=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="180" y="185" as="sourcePoint" />
+            <mxPoint x="180" y="780" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="n3" parent="1" value="A or B&#10;Browser WebSocket" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eff6ff;strokeColor=#94a3b8;fontColor=#0f172a;fontSize=16;spacing=10;">
+          <mxGeometry x="80" y="110" width="200" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="n4" parent="1" value="" edge="1" style="html=0;fontSize=15;labelBackgroundColor=#ffffff;endArrow=none;strokeColor=#475569;dashed=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="550" y="185" as="sourcePoint" />
+            <mxPoint x="550" y="780" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="n5" parent="1" value="API Gateway&#10;WebSocket endpoint" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eff6ff;strokeColor=#94a3b8;fontColor=#0f172a;fontSize=16;spacing=10;">
+          <mxGeometry x="450" y="110" width="200" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="n6" parent="1" value="" edge="1" style="html=0;fontSize=15;labelBackgroundColor=#ffffff;endArrow=none;strokeColor=#475569;dashed=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="920" y="185" as="sourcePoint" />
+            <mxPoint x="920" y="780" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="n7" parent="1" value="Chat WS Lambda&#10;Short-lived handler" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eff6ff;strokeColor=#94a3b8;fontColor=#0f172a;fontSize=16;spacing=10;">
+          <mxGeometry x="820" y="110" width="200" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="n8" parent="1" value="" edge="1" style="html=0;fontSize=15;labelBackgroundColor=#ffffff;endArrow=none;strokeColor=#475569;dashed=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1300" y="185" as="sourcePoint" />
+            <mxPoint x="1300" y="780" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="n9" parent="1" value="DynamoDB&#10;Connection registry" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eff6ff;strokeColor=#94a3b8;fontColor=#0f172a;fontSize=16;spacing=10;">
+          <mxGeometry x="1200" y="110" width="200" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="n10" parent="1" value="1. Open wss://…?token=JWT" edge="1" style="html=0;fontSize=15;labelBackgroundColor=#ffffff;endArrow=block;strokeColor=#475569;dashed=0;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="180" y="260" as="sourcePoint" />
+            <mxPoint x="550" y="260" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="n11" parent="1" value="2. $connect + connectionId" edge="1" style="html=0;fontSize=15;labelBackgroundColor=#ffffff;endArrow=block;strokeColor=#475569;dashed=0;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="550" y="350" as="sourcePoint" />
+            <mxPoint x="920" y="350" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="n12" parent="1" value="3. Verify JWT&#10;Resolve authenticated userId" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#ecfdf5;strokeColor=#94a3b8;fontColor=#0f172a;fontSize=15;spacing=10;">
+          <mxGeometry x="805" y="390" width="230" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="n13" parent="1" value="4. Save connectionId → userId&#10;connectedAt, lastHeartbeat, expiresAt" edge="1" style="html=0;fontSize=15;labelBackgroundColor=#ffffff;endArrow=block;strokeColor=#475569;dashed=0;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="920" y="525" as="sourcePoint" />
+            <mxPoint x="1300" y="525" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="n14" parent="1" value="5. Return successful handshake" edge="1" style="html=0;fontSize=15;labelBackgroundColor=#ffffff;endArrow=block;strokeColor=#475569;dashed=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="920" y="610" as="sourcePoint" />
+            <mxPoint x="550" y="610" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="n15" parent="1" value="6. Browser onopen; socket ready" edge="1" style="html=0;fontSize=15;labelBackgroundColor=#ffffff;endArrow=block;strokeColor=#475569;dashed=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="550" y="690" as="sourcePoint" />
+            <mxPoint x="180" y="690" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="n16" parent="1" value="API Gateway keeps the socket open&#10;The Lambda invocation finishes after handling the event.&#10;A and B each connect to the server endpoint.&#10;B can receive messages on several tabs / devices." vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eff6ff;strokeColor=#94a3b8;fontColor=#0f172a;fontSize=17;spacing=10;">
+          <mxGeometry x="40" y="805" width="680" height="120" as="geometry" />
+        </mxCell>
+        <mxCell id="n17" parent="1" value="How the server finds B later&#10;DynamoDB maps each connectionId to a userId.&#10;The userId-index finds all active connections for B.&#10;No conversation subscription frame is required." vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#ecfdf5;strokeColor=#94a3b8;fontColor=#0f172a;fontSize=17;spacing=10;">
+          <mxGeometry x="760" y="805" width="700" height="120" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="chat-message-delivery" name="2 A sends a message to B">
+    <mxGraphModel grid="1" page="1" pageWidth="1960" pageHeight="1330">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="n1" parent="1" value="A SENDS “HELLO” TO B&#10;HTTP stores the message; queued work delivers it through B’s existing WebSocket. Time flows downward." vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#f8fafc;strokeColor=#94a3b8;fontColor=#0f172a;fontSize=18;spacing=10;">
+          <mxGeometry x="35" y="20" width="1890" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="n2" parent="1" value="" edge="1" style="html=0;fontSize=15;labelBackgroundColor=#ffffff;endArrow=none;strokeColor=#475569;dashed=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="125" y="185" as="sourcePoint" />
+            <mxPoint x="125" y="1170" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="n3" parent="1" value="User A&#10;React client" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eff6ff;strokeColor=#94a3b8;fontColor=#0f172a;fontSize=16;spacing=10;">
+          <mxGeometry x="25" y="110" width="200" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="n4" parent="1" value="" edge="1" style="html=0;fontSize=15;labelBackgroundColor=#ffffff;endArrow=none;strokeColor=#475569;dashed=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="365" y="185" as="sourcePoint" />
+            <mxPoint x="365" y="1170" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="n5" parent="1" value="Chat HTTP&#10;via CloudFront + API" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eff6ff;strokeColor=#94a3b8;fontColor=#0f172a;fontSize=16;spacing=10;">
+          <mxGeometry x="265" y="110" width="200" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="n6" parent="1" value="" edge="1" style="html=0;fontSize=15;labelBackgroundColor=#ffffff;endArrow=none;strokeColor=#475569;dashed=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="605" y="185" as="sourcePoint" />
+            <mxPoint x="605" y="1170" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="n7" parent="1" value="PostgreSQL&#10;Durable messages" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eff6ff;strokeColor=#94a3b8;fontColor=#0f172a;fontSize=16;spacing=10;">
+          <mxGeometry x="505" y="110" width="200" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="n8" parent="1" value="" edge="1" style="html=0;fontSize=15;labelBackgroundColor=#ffffff;endArrow=none;strokeColor=#475569;dashed=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="845" y="185" as="sourcePoint" />
+            <mxPoint x="845" y="1170" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="n9" parent="1" value="SNS → SQS&#10;Realtime queue" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eff6ff;strokeColor=#94a3b8;fontColor=#0f172a;fontSize=16;spacing=10;">
+          <mxGeometry x="745" y="110" width="200" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="n10" parent="1" value="" edge="1" style="html=0;fontSize=15;labelBackgroundColor=#ffffff;endArrow=none;strokeColor=#475569;dashed=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1085" y="185" as="sourcePoint" />
+            <mxPoint x="1085" y="1170" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="n11" parent="1" value="Realtime Lambda&#10;Event consumer" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eff6ff;strokeColor=#94a3b8;fontColor=#0f172a;fontSize=16;spacing=10;">
+          <mxGeometry x="985" y="110" width="200" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="n12" parent="1" value="" edge="1" style="html=0;fontSize=15;labelBackgroundColor=#ffffff;endArrow=none;strokeColor=#475569;dashed=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1325" y="185" as="sourcePoint" />
+            <mxPoint x="1325" y="1170" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="n13" parent="1" value="DynamoDB&#10;Connection lookup" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eff6ff;strokeColor=#94a3b8;fontColor=#0f172a;fontSize=16;spacing=10;">
+          <mxGeometry x="1225" y="110" width="200" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="n14" parent="1" value="" edge="1" style="html=0;fontSize=15;labelBackgroundColor=#ffffff;endArrow=none;strokeColor=#475569;dashed=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1565" y="185" as="sourcePoint" />
+            <mxPoint x="1565" y="1170" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="n15" parent="1" value="WebSocket API&#10;AWS-managed socket" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eff6ff;strokeColor=#94a3b8;fontColor=#0f172a;fontSize=16;spacing=10;">
+          <mxGeometry x="1465" y="110" width="200" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="n16" parent="1" value="" edge="1" style="html=0;fontSize=15;labelBackgroundColor=#ffffff;endArrow=none;strokeColor=#475569;dashed=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1815" y="185" as="sourcePoint" />
+            <mxPoint x="1815" y="1170" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="n17" parent="1" value="User B&#10;React client" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eff6ff;strokeColor=#94a3b8;fontColor=#0f172a;fontSize=16;spacing=10;">
+          <mxGeometry x="1715" y="110" width="200" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="n18" parent="1" value="1. POST message&#10;clientMsgId + JWT" edge="1" style="html=0;fontSize=15;labelBackgroundColor=#ffffff;endArrow=block;strokeColor=#475569;dashed=0;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="125" y="260" as="sourcePoint" />
+            <mxPoint x="365" y="260" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="n19" parent="1" value="2. Check permission&#10;Membership, blocks, content" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eff6ff;strokeColor=#94a3b8;fontColor=#0f172a;fontSize=14;spacing=10;">
+          <mxGeometry x="250" y="300" width="230" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="n20" parent="1" value="3. INSERT message" edge="1" style="html=0;fontSize=15;labelBackgroundColor=#ffffff;endArrow=block;strokeColor=#475569;dashed=0;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="365" y="420" as="sourcePoint" />
+            <mxPoint x="605" y="420" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="n21" parent="1" value="Stored id + seq" edge="1" style="html=0;fontSize=15;labelBackgroundColor=#ffffff;endArrow=block;strokeColor=#475569;dashed=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="605" y="490" as="sourcePoint" />
+            <mxPoint x="365" y="490" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="n22" parent="1" value="4. Attempt MessageSent publication" edge="1" style="html=0;fontSize=15;labelBackgroundColor=#ffffff;endArrow=block;strokeColor=#475569;dashed=0;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="365" y="565" as="sourcePoint" />
+            <mxPoint x="845" y="565" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="n23" parent="1" value="5. HTTP success&#10;A merges stored message" edge="1" style="html=0;fontSize=15;labelBackgroundColor=#ffffff;endArrow=block;strokeColor=#475569;dashed=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="365" y="645" as="sourcePoint" />
+            <mxPoint x="125" y="645" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="n24" parent="1" value="6. SQS invokes consumer" edge="1" style="html=0;fontSize=15;labelBackgroundColor=#ffffff;endArrow=block;strokeColor=#475569;dashed=0;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="845" y="720" as="sourcePoint" />
+            <mxPoint x="1085" y="720" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="n25" parent="1" value="7. Claim event; read message and current members" edge="1" style="html=0;fontSize=15;labelBackgroundColor=#ffffff;endArrow=block;strokeColor=#475569;dashed=0;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1085" y="800" as="sourcePoint" />
+            <mxPoint x="605" y="800" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="n26" parent="1" value="8. Find A/B connections" edge="1" style="html=0;fontSize=15;labelBackgroundColor=#ffffff;endArrow=block;strokeColor=#475569;dashed=0;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1085" y="875" as="sourcePoint" />
+            <mxPoint x="1325" y="875" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="n27" parent="1" value="9. PostToConnection(connectionId, message frame)" edge="1" style="html=0;fontSize=15;labelBackgroundColor=#ffffff;endArrow=block;strokeColor=#475569;dashed=0;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1085" y="960" as="sourcePoint" />
+            <mxPoint x="1565" y="960" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="n28" parent="1" value="10. WebSocket frame" edge="1" style="html=0;fontSize=15;labelBackgroundColor=#ffffff;endArrow=block;strokeColor=#475569;dashed=0;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1565" y="1040" as="sourcePoint" />
+            <mxPoint x="1815" y="1040" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="n29" parent="1" value="B displays “Hello”&#10;Merge by id; sort by seq" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#ecfdf5;strokeColor=#94a3b8;fontColor=#0f172a;fontSize=15;spacing=10;">
+          <mxGeometry x="1700" y="1080" width="230" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="n30" parent="1" value="A receives the socket frame too&#10;Fan-out includes all current members and their devices.&#10;The client merges HTTP and socket copies without duplication." vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#eff6ff;strokeColor=#94a3b8;fontColor=#0f172a;fontSize=15;spacing=10;">
+          <mxGeometry x="40" y="1200" width="600" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="n31" parent="1" value="HTTP success means the message is stored&#10;The HTTP reply and B’s frame may arrive in either order.&#10;The reply does not confirm that B received or read it." vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#fff7ed;strokeColor=#94a3b8;fontColor=#0f172a;fontSize=15;spacing=10;">
+          <mxGeometry x="670" y="1200" width="600" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="n32" parent="1" value="If B is offline&#10;Storage succeeds; there may be no socket to push to.&#10;B fetches missed data through history / sync after reconnecting." vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#ecfdf5;strokeColor=#94a3b8;fontColor=#0f172a;fontSize=15;spacing=10;">
+          <mxGeometry x="1300" y="1200" width="620" height="90" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
