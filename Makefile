@@ -154,7 +154,7 @@ test-e2e-qa: ## the evaluator suite (tests/e2e/qa) against the local stack; live
 test-e2e-dev: ## the @smoke e2e against the deployed dev stack (needs AWS_PROFILE)
 	@url="$${PLAYWRIGHT_BASE_URL:-}"; \
 	if [ -z "$$url" ]; then \
-		host=$$(terraform -chdir=terraform/live/dev output -raw cloudfront_domain_name 2>/dev/null); \
+		host=$$(terraform -chdir=terraform output -raw cloudfront_domain_name 2>/dev/null); \
 		[ -n "$$host" ] || { echo "cannot resolve the dev URL — set AWS_PROFILE, or pass PLAYWRIGHT_BASE_URL=https://…" >&2; exit 1; }; \
 		url="https://$$host"; \
 	fi; \

@@ -211,4 +211,4 @@ These preserve earlier explanations and review history. Their implementation cla
 
 Project references: [glossary](../../GLOSSARY.md), [requirements](../requirements.md), [data model](../reference/data-model.md), and [architecture decisions](../ADR).
 
-The separate [module-based Terraform guide](terraform/README.md) explains the AWS resources, S3 state, module inputs and deployment boundary.
+The separate [module-based Terraform guide](../../terraform/README.md) explains the AWS resources, S3 state, module inputs and deployment boundary.

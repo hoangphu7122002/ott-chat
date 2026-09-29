@@ -11,6 +11,10 @@
 set -euo pipefail
 
 ENV_NAME="${1:-dev}"
+if [ "$ENV_NAME" != dev ]; then
+  echo "terraform/ currently has only the dev environment" >&2
+  exit 1
+fi
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
@@ -37,7 +41,7 @@ if [ -z "$supabase_url" ] || [ -z "$supabase_key" ]; then
 fi
 
 echo "── reading terraform outputs ──"
-tf() { terraform -chdir="terraform/live/$ENV_NAME" output -raw "$1"; }
+tf() { terraform -chdir=terraform output -raw "$1"; }
 bucket=$(tf web_bucket_name)
 distribution=$(tf web_distribution_id)
 domain=$(tf cloudfront_domain_name)

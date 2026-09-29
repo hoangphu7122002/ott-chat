@@ -50,8 +50,8 @@ STAMP=$(date +%s)
 TODAY=$(python3 -c 'import datetime; print(datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d"))')
 
 echo "── addresses ──────────────────────────────────────────────────"
-BASE="https://$(terraform -chdir=terraform/live/dev output -raw cloudfront_domain_name)/api/v1"
-EVENTS_TOPIC_ARN="$(terraform -chdir=terraform/live/dev output -raw events_topic_arn)"
+BASE="https://$(terraform -chdir=terraform output -raw cloudfront_domain_name)/api/v1"
+EVENTS_TOPIC_ARN="$(terraform -chdir=terraform output -raw events_topic_arn)"
 echo "http:  $BASE"
 echo "topic: $EVENTS_TOPIC_ARN"
 echo "today (UTC): $TODAY"

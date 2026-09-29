@@ -66,7 +66,7 @@ resource "aws_dynamodb_table" "connections" {
 
 data "archive_file" "placeholder" {
   type        = "zip"
-  output_path = "${path.module}/.build/${var.name}.zip"
+  output_path = "${path.root}/placeholder-${var.name}.zip"
 
   source {
     filename = "index.mjs"

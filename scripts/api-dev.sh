@@ -20,7 +20,7 @@ set -a; . ./.env; set +a
 : "${AWS_PROFILE:?set AWS_PROFILE — see docs/ops/aws-account.md}"
 export AWS_REGION="${AWS_REGION:-ap-southeast-1}"
 
-base="https://$(terraform -chdir=terraform/live/dev output -raw cloudfront_domain_name)/api/v1"
+base="https://$(terraform -chdir=terraform output -raw cloudfront_domain_name)/api/v1"
 
 token=$(curl -s -X POST "$DEV_SUPABASE_URL/auth/v1/token?grant_type=password" \
   -H "apikey: $DEV_SUPABASE_ANON_KEY" -H "Content-Type: application/json" \

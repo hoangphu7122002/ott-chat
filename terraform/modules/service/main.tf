@@ -1,6 +1,5 @@
-# One Lambda function plus everything it needs, on its own — ten lines to call
-# this from infra/live/dev/<service>.tf (D-76), no shared file for four people
-# to collide in.
+# One HTTP Lambda, role, alias and API routes. The root creates one instance
+# per HTTP entrypoint.
 #
 # Terraform provisions the function; it does not deploy code (ADR-003, D-70).
 # The zip below is a placeholder so `apply` has something to create the
@@ -14,7 +13,7 @@ locals {
 
 data "archive_file" "placeholder" {
   type        = "zip"
-  output_path = "${path.module}/.build/${var.name}.zip"
+  output_path = "${path.root}/placeholder-${var.name}.zip"
 
   source {
     filename = "index.mjs"
@@ -140,7 +139,7 @@ resource "aws_lambda_permission" "apigw" {
 }
 
 resource "aws_iam_role_policy" "extra" {
-  count = var.extra_policy_json == null ? 0 : 1
+  count = var.attach_extra_policy ? 1 : 0
 
   name   = "${var.name}-extra"
   role   = aws_iam_role.this.id

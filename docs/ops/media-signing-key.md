@@ -53,7 +53,7 @@ half is `SecureString`, matching `database-url`, `supabase-jwt-secret` and
 every other value already under `/ott-chat/dev/`.
 
 **`terraform plan` cannot fully resolve until both parameters exist** —
-`terraform/live/dev/ssm.tf` reads them with
+`terraform/main.tf` reads them with
 `data "aws_ssm_parameter"`, and a data source is evaluated at plan time, not
 apply time. This is the same bootstrapping order every other SSM-backed
 value in this project already requires (D-55, AGENTS rule 4); it is not specific to media.

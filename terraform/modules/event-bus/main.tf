@@ -145,7 +145,7 @@ data "archive_file" "placeholder" {
   for_each = var.consumers
 
   type        = "zip"
-  output_path = "${path.module}/.build/${each.key}.zip"
+  output_path = "${path.root}/placeholder-${var.name}-${each.key}.zip"
 
   source {
     filename = "index.mjs"
@@ -228,7 +228,7 @@ resource "aws_iam_role_policy" "queue_consume" {
 }
 
 resource "aws_iam_role_policy" "extra" {
-  for_each = { for key, consumer in var.consumers : key => consumer if consumer.extra_policy_json != null }
+  for_each = { for key, consumer in var.consumers : key => consumer if consumer.attach_extra_policy }
 
   name   = "extra"
   role   = aws_iam_role.this[each.key].id
@@ -291,4 +291,6 @@ resource "aws_lambda_event_source_mapping" "this" {
   # whole batch — one poisoned record must not re-deliver the nine that
   # already succeeded.
   function_response_types = ["ReportBatchItemFailures"]
+
+  depends_on = [aws_iam_role_policy.queue_consume, aws_iam_role_policy.extra]
 }

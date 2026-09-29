@@ -1,0 +1,8 @@
+# The repository .gitignore ignores directories named bootstrap. Restore this
+# Terraform root while keeping state and input values private.
+!bootstrap/
+!bootstrap/**
+**/terraform.tfvars
+bootstrap/.terraform/
+bootstrap/*.tfstate
+bootstrap/*.tfstate.*

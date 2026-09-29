@@ -50,7 +50,7 @@ never in a chat message, never in a `.tfvars` file.
 run Terraform:
 
 ```
-cd terraform/live/dev
+cd terraform
 terraform init
 terraform plan          # always read this
 terraform apply
@@ -58,7 +58,9 @@ terraform apply
 
 That creates and destroys Lambda functions, DynamoDB tables, SQS queues, SNS
 topics, S3 buckets, API Gateway routes, CloudFront behaviour and the IAM roles
-the functions run as. It writes `dev/terraform.tfstate` in the state bucket.
+the functions run as. This root uses `overview/dev/terraform.tfstate` in the
+state bucket. The former root used `dev/terraform.tfstate`; review the state
+addresses and plan before applying the new root.
 
 You can also:
 
@@ -78,9 +80,9 @@ same powers over `dev`. The difference is production:
 
 | | Developer | SRE |
 |---|---|---|
-| `terraform apply` on `live/dev` | ✅ | ✅ |
+| `terraform apply` on dev | ✅ | ✅ |
 | Create IAM roles named `ott-*` | ✅ | ✅ |
-| Write `dev/terraform.tfstate` | ✅ | ✅ |
+| Write `overview/dev/terraform.tfstate` | ✅ | ✅ |
 | `/ott-chat/prod/*` secrets | ❌ | ✅ |
 | `prod/terraform.tfstate` | ❌ not even readable | ✅ |
 | Anything named `ott-*-prod` | ❌ | ✅ |

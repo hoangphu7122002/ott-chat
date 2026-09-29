@@ -11,17 +11,9 @@ Terraform manages **infrastructure only** (D-70). Function code is shipped by
 ## Layout
 
 ```
-terraform/
-├─ bootstrap/     state bucket, GitHub OIDC provider and CI role, Actions variables.
-│                 Applied by hand, once, by an admin — it cannot be backed by the
-│                 bucket it creates.
-├─ config/        values, not resources. Modules that create nothing.
-│   ├─ general/     project name, resource prefix
-│   ├─ aws/         account, region, SSM prefix, per environment
-│   └─ github/      org and repo — names only, no GitHub provider
-├─ modules/       what this project builds: service · http-api · frontend
-└─ live/
-    └─ dev/       the environment. One root, one state key.
+terraform/         dev environment root; backend and values are in versions.tf
+├─ bootstrap/     state bucket; local state, applied once by an admin
+└─ modules/       service · http-api · frontend · websocket · event-bus · media
 ```
 
 Modelled on `service-poc/terraform`.
@@ -67,9 +59,9 @@ that never needed it cannot leak one.
 
 ```bash
 export AWS_PROFILE=workflow-agent-810           # docs/ops/aws-account.md
-terraform -chdir=terraform/live/dev init -backend-config=backend.hcl
-terraform -chdir=terraform/live/dev plan
-terraform -chdir=terraform/live/dev apply
+terraform -chdir=terraform init
+terraform -chdir=terraform plan
+terraform -chdir=terraform apply
 ```
 
 `bootstrap` also needs a GitHub token, borrowed from your own session for the
@@ -215,7 +207,7 @@ When a resource moves address — a rename, or wrapping it in `for_each` — use
 `terraform state mv` rather than letting it be destroyed and recreated:
 
 ```bash
-terraform -chdir=terraform/live/dev state mv 'module.identity' 'module.service["identity"]'
+terraform -chdir=terraform state mv 'module.identity' 'module.service["identity"]'
 ```
 
 Skipping that has already produced a `ConflictException` mid-apply, because

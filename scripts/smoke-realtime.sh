@@ -39,8 +39,8 @@ signin() {
 }
 
 echo "── addresses ──────────────────────────────────────────────────"
-BASE="https://$(terraform -chdir=terraform/live/dev output -raw cloudfront_domain_name)/api/v1"
-WS="$(terraform -chdir=terraform/live/dev output -raw chat_ws_url)"
+BASE="https://$(terraform -chdir=terraform output -raw cloudfront_domain_name)/api/v1"
+WS="$(terraform -chdir=terraform output -raw chat_ws_url)"
 echo "http: $BASE"
 echo "ws:   $WS"
 

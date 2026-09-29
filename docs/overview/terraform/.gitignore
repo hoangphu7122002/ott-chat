@@ -1,7 +1,0 @@
-# This example commits only non-secret tfvars. State and generated zips stay ignored.
-!**/terraform.tfvars
-!bootstrap/
-!bootstrap/**
-bootstrap/.terraform/
-bootstrap/*.tfstate
-bootstrap/*.tfstate.*
