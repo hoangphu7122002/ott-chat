@@ -1,5 +1,5 @@
 variable "name" {
-  description = "Full function/table-family name, e.g. \"ott-chat-ws-dev\" (AGENTS.md rule 18 — must start with \"ott-\"). The caller builds this from config/, not this module."
+  description = "Full function/table-family name, e.g. \"ott-chat-ws-dev\" (AGENTS.md rule 18 — must start with \"ott-\"). The stack builds this name."
   type        = string
 
   validation {
@@ -9,7 +9,7 @@ variable "name" {
 }
 
 variable "table_name" {
-  description = "Full DynamoDB table name, e.g. \"ott-connections-dev\" (rule 18 — must start with \"ott-\"). The caller builds this from config/."
+  description = "Full DynamoDB table name, e.g. \"ott-connections-dev\" (rule 18 — must start with \"ott-\"). The stack builds this name."
   type        = string
 
   validation {

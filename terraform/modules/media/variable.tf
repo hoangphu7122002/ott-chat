@@ -23,8 +23,8 @@ variable "signing_public_key_pem" {
     PEM-encoded RSA public key for CloudFront signed URLs (D-50, D-117).
 
     Not generated here. A human generates the RSA key pair out of band and
-    writes both halves to SSM with scripts/put-secrets.sh (AGENTS rule 4);
-    the root reads this half back from SSM with
+    writes both halves to SSM with terraform/put-secrets.sh (AGENTS rule 4);
+    the stack reads this half back from SSM with
     data "aws_ssm_parameter", the same as every other secret in this project,
     and passes it straight through. The private half never reaches this
     module — CloudFront's key group only ever needs the public key.

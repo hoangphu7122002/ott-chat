@@ -1,5 +1,6 @@
-# S3 (private, OAC only) + one CloudFront distribution with exactly three
-# behaviours (D-98): /* -> S3, /downloads/* -> S3, /api/v1/* -> API Gateway.
+# S3 (private, OAC only) + one CloudFront distribution. The default web
+# behaviour and /downloads/* use the web bucket; /api/v1/* uses API Gateway;
+# /uploads/* and /avatars/* use the media bucket when configured.
 # No custom domain (D-98) — the CloudFront default *.cloudfront.net URL and
 # certificate are the address; nothing to provision for TLS.
 

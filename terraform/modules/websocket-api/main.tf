@@ -186,9 +186,9 @@ resource "aws_lambda_function" "this" {
       # because unlike every other AWS service this one is addressed per-API
       # rather than per-region.
       #
-      # Set here rather than passed in from `live/`, which would be circular:
+      # Set here rather than passed in from the root, which would be circular:
       # the caller would need this module's own output to build its input.
-      # `realtime` derives the same value from `module.chat_ws.ws_url` because
+      # `realtime` derives the same value from `module.websocket.ws_url` because
       # it is a different function in a different module — from outside, the
       # output is the right source.
       #

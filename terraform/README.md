@@ -1,144 +1,181 @@
 # OTT Chat Terraform infrastructure
 
-This directory is the **Terraform root for the dev environment**. Run the
-commands below from `terraform/`. The root `main.tf` calls the
-modules in `modules/` to create AWS infrastructure. `bootstrap/` is a small,
-separate Terraform root used to create the S3 bucket that holds the main root's
-state.
-
-Terraform manages infrastructure. Lambda code and the web application are
-deployed separately. This root does not create Supabase PostgreSQL or Auth.
-
-## Directory layout
+`live/dev` and `live/prod` are separate Terraform roots. Both call the same
+`modules/stack` module, so a resource or route change is declared once. Terraform
+provisions infrastructure; `scripts/deploy-service.sh` and `scripts/deploy-web.sh`
+ship application code separately. Supabase PostgreSQL and Auth are not created here.
 
 | Path | Purpose |
 | --- | --- |
-| `bootstrap/` | Creates the S3 state bucket `ott-tfstate-810412312423` |
-| `modules/` | HTTP API, Lambda service, WebSocket, event bus, frontend, and media modules |
-| `main.tf` | Connects the modules and shared resources |
-| `versions.tf` | Terraform/provider versions, AWS account guard, and S3 backend |
-| `variable.tf`, `terraform.tfvars` | Non-secret values for dev |
-| `output.tf` | URLs, bucket names, distribution IDs, and ARNs |
+| `bootstrap/` | Creates `ott-tfstate-810412312423` using local state |
+| `config/general/` | Resource-free account, region, project, and name prefix values |
+| `modules/stack/` | Shared environment wiring, IAM, routes, and outputs |
+| `modules/{service,http-api,websocket-api,event-bus,frontend,media}/` | AWS resource modules |
+| `live/dev/` | Dev root and its own backend key |
+| `live/prod/` | Prod root with its own state key |
+| `put-secrets.sh`, `.env.example` | Human-run SSM setup and its input template |
 
-Terraform does **not** automatically read `terraform.tfvars` files inside
-child modules. Those files are examples; `main.tf` passes the actual module
-values. Do not put passwords, tokens, or private keys in any `tfvars` file.
+The stack declares eight Lambda functions: three HTTP entrypoints (`identity`,
+`chat`, `analytics`), one WebSocket entrypoint (`chat-ws`), and four SQS consumers
+(`notification`, `analytics`, `moderation`, `realtime`). Media HTTP routes run in
+`chat`. Both environments use the same topology and differ by the root's fixed
+environment name, resource suffix, SSM path, tags, and backend key.
 
-## Where is Terraform state stored?
+## State and account guard
 
-State records which AWS resources Terraform manages. There are two separate
-state files:
+Both roots use the S3 bucket `ott-tfstate-810412312423` in `ap-southeast-1`
+with encryption and S3 lockfiles. Dev uses `dev/terraform.tfstate`; prod uses
+`prod/terraform.tfstate`. These are separate destinations for state when each
+environment is first applied. No existing Terraform state is being migrated.
+The AWS provider accepts only account `810412312423`; resource names begin with
+`ott-`. Backend values are literal because Terraform initializes the backend
+before evaluating modules.
 
-1. `bootstrap/` uses **local state** to create the S3 bucket. The bucket does
-   not exist before this step, so it cannot store the state of its own creation.
-   Keep this local state safe and out of Git.
-2. The main root uses the **S3 backend** declared in `versions.tf`:
+`bootstrap/` uses local state to create the bucket. Keep its state safe and out
+of Git. The bucket blocks public access, uses encryption and versioning, and
+denies plain HTTP. Main state can include SSM secret values; restrict access to
+the bucket. Never commit state or put secrets in `tfvars`.
 
-   | Setting | Value |
-   | --- | --- |
-   | Bucket | `ott-tfstate-810412312423` |
-   | Key (object path in the bucket) | `overview/dev/terraform.tfstate` |
-   | Region | `ap-southeast-1` |
-| Concurrent-run lock | S3 lockfile (`use_lockfile = true`) |
+## 1. Check the account and create the state bucket
 
-The previous root used `dev/terraform.tfstate`. Moving Terraform files does
-not move state: inspect both state keys and the plan before any apply. This
-root also uses different resource addresses, so existing resources may need
-state moves or imports.
-
-Once the bucket exists, `terraform init` connects the main root to this
-backend. Terraform then reads and writes its state in S3 automatically. **Do
-not upload the state manually with `aws s3 cp`.** The state object may not
-appear immediately after `init`; Terraform writes it when it creates or
-imports resources.
-
-The bucket blocks public access, uses encryption and versioning, and denies
-plain HTTP. State can contain secret values read from SSM, so restrict access
-to the bucket.
-
-## First-time setup
-
-You need Terraform **1.10 or newer**, the AWS CLI, and access to AWS account
-`810412312423`. The example profile is documented in
-[`docs/ops/aws-account.md`](../docs/ops/aws-account.md).
-
-**1. Check the AWS account.**
+Use Terraform 1.10 or newer, AWS CLI, OpenSSL, and credentials for account
+`810412312423` in region `ap-southeast-1`. `workflow-agent-810` is the profile
+documented in [`docs/ops/aws-account.md`](../docs/ops/aws-account.md). Run the
+examples from the repository root:
 
 ```bash
 export AWS_PROFILE=workflow-agent-810
 aws sts get-caller-identity
+terraform -chdir=terraform/bootstrap init
+terraform -chdir=terraform/bootstrap plan
 ```
 
-The returned `Account` must be `810412312423`. The AWS provider also
-rejects another account, but check before creating anything.
+Confirm that the account is `810412312423`. Apply `bootstrap/` by hand only if
+the bucket does not already exist. If it exists but is not in this root's state,
+inspect its owner and import it into `bootstrap/` before applying. A human
+reviews and applies the bootstrap plan; this repository does not apply it
+automatically. The main roots cannot initialize their S3 backend until the
+bucket exists.
 
-**2. Create the state bucket if it does not already exist.**
+## 2. Prepare one environment's SSM inputs
+
+`modules/stack/main.tf` reads seven SSM parameters during `plan`. The web
+deployment workflow reads one more, `supabase-anon-key`. Run
+[`put-secrets.sh`](put-secrets.sh) to write all eight under `/ott-chat/dev/` or
+`/ott-chat/prod/`:
+
+| SSM suffix | Type | Input in `terraform/.env.<env>` | Used by |
+| --- | --- | --- | --- |
+| `database-url` | SecureString | `DATABASE_URL` | Lambda PostgreSQL clients |
+| `supabase-url` | String | `SUPABASE_URL` | JWT issuer and web build |
+| `supabase-jwt-secret` | SecureString | `SUPABASE_JWT_SECRET` | JWT verification |
+| `supabase-anon-key` | String | `SUPABASE_ANON_KEY` | Web build workflow |
+| `origin-verify-header` | SecureString | `ORIGIN_VERIFY_HEADER` | CloudFront and HTTP Lambdas |
+| `service-token` | SecureString | `SERVICE_TOKEN` | Moderation-to-chat call |
+| `media-signing-public-key` | String | `MEDIA_SIGNING_PUBLIC_KEY_FILE` | CloudFront trusted key group |
+| `media-signing-private-key` | SecureString | `MEDIA_SIGNING_PRIVATE_KEY_FILE` | Chat signed viewing URLs |
+
+The last two inputs are **paths to PEM files**, not their contents. The script
+checks that they are a matching pair, reads their PEM text, and writes that
+text to SSM. Terraform base64-encodes the private PEM when injecting it into
+the chat Lambda's `MEDIA_CF_PRIVATE_KEY_B64` environment variable. Do not put a
+base64 value into `media-signing-private-key`.
+
+For dev, copy the template and fill it with values from the dev Supabase
+project and a new key pair:
 
 ```bash
-terraform -chdir=bootstrap init
-terraform -chdir=bootstrap plan
-terraform -chdir=bootstrap apply
+cp terraform/.env.example terraform/.env.dev
+key_dir=$(mktemp -d)
+openssl genrsa -out "$key_dir/media-private.pem" 2048
+openssl pkey -in "$key_dir/media-private.pem" -pubout -out "$key_dir/media-public.pem"
+printf 'PEM files: %s\n' "$key_dir"
+openssl rand -hex 32  # paste this as ORIGIN_VERIFY_HEADER
+openssl rand -hex 32  # paste a different value as SERVICE_TOKEN
 ```
 
-Read the full plan before confirming `apply`. If the bucket already exists,
-do not apply a plan that tries to create it again. Check who manages the bucket;
-import it into `bootstrap/` only if this root will manage it. Preserve the
-local `bootstrap/` state so Terraform can manage the bucket later.
+Edit `terraform/.env.dev`: set the six text values and the absolute paths of
+the two PEM files. Quote values with shell metacharacters, because the file is
+sourced as Bash. The `DATABASE_URL` must be the hosted project's connection
+string, with the connection settings required by the application. `SUPABASE_URL`,
+`SUPABASE_JWT_SECRET`, and `SUPABASE_ANON_KEY` must belong to that same project.
+`ORIGIN_VERIFY_HEADER` and `SERVICE_TOKEN` must be different. For prod, create
+`terraform/.env.prod` with prod values and a separate key pair.
 
-**3. Prepare secrets in SSM Parameter Store.**
-
-The main root needs these parameters under `/ott-chat/dev/`:
-
-- `database-url`
-- `supabase-url`
-- `supabase-jwt-secret`
-- `origin-verify-header`
-- `service-token`
-- `media-signing-public-key`
-- `media-signing-private-key`
-
-See [`docs/ops/media-signing-key.md`](../docs/ops/media-signing-key.md) for
-the media signing keys. `origin-verify-header` and `service-token` must be
-different random values. Do not commit these values or put them in `tfvars`.
-
-**4. Connect the main root to S3 and review the plan.**
+Both `.env.dev` and `.env.prod` are gitignored. Keep them local and remove them
+and the PEM files when they are no longer needed; SSM is the durable source of
+truth. The script prints parameter names, never values. It requires an explicit
+AWS profile, verifies the account number, and pins the region before writing:
 
 ```bash
-terraform init
-terraform fmt -recursive -check
-terraform validate
-terraform plan
+AWS_PROFILE=workflow-agent-810 terraform/put-secrets.sh dev
 ```
 
-`init` downloads the required providers and modules and configures the
-backend. `plan` needs access to AWS, the state bucket, and the SSM parameters
-from step 3. Read every planned addition, change, and deletion before running
-`terraform apply` yourself. CI does not apply infrastructure changes.
-
-## If AWS resources already exist
-
-Terraform only knows about resources recorded in **this root's state**. If AWS
-already has resources with the same names but they are absent from this state,
-`plan` may propose creating duplicates and `apply` may fail with a name
-conflict. Check the state and plan first:
+The default mode **creates only**: it checks all eight names and stops before
+writing if any already exists. `--overwrite` is an
+explicit choice for an intentional update of **all eight** input values:
 
 ```bash
-terraform state list
-terraform plan
+AWS_PROFILE=workflow-agent-810 terraform/put-secrets.sh dev --overwrite
 ```
 
-To manage existing resources, import each one at its correct Terraform
-resource address, then review the plan again. Do not use `terraform apply` as
-a substitute for importing resources. Changing the backend key does not move
-resources into a new state.
+If a write fails partway through, inspect which names exist before retrying.
+Overwriting the origin header, service token, or media key can require a code
+redeploy or key rotation sequence. The seven Terraform data sources need to
+find their parameters before `plan`; `terraform init` and `validate` do not
+create them. The private PEM is sensitive, but its value also enters Terraform
+state through the SSM data source and the Lambda configuration. Restrict access
+to the state bucket accordingly.
 
-## Outputs and environments
+## 3. Initialize and plan dev
 
-After creating the infrastructure, run `terraform output` to see the web
-bucket, CloudFront distribution ID and domain, WebSocket URL, SNS event topic
-ARN, and HTTP API endpoint.
+```bash
+terraform fmt -recursive -check terraform
+terraform -chdir=terraform/live/dev init
+terraform -chdir=terraform/live/dev validate
+terraform -chdir=terraform/live/dev plan
+```
 
-`terraform.tfvars` and the backend key currently describe **dev**. Do not
-change only `environment = "prod"` while keeping the
-`overview/dev/terraform.tfstate` key: that would mix environments in one
-state. Another environment needs its own backend key and SSM path.
+Read the entire plan before applying. With no previous state, it should propose
+creating the dev resources under `module.stack`. If resource names already
+exist in AWS, investigate ownership before applying; an empty state cannot
+manage them automatically. After an apply, inspect outputs with:
+
+```bash
+terraform -chdir=terraform/live/dev output
+```
+
+Outputs keep the names used by the repo's scripts, but callers must change
+`-chdir=terraform` to `-chdir=terraform/live/dev`. Those callers remain outside
+this directory and have not been changed here.
+
+## 4. Plan prod separately
+
+`live/prod` is a complete root, but adding files does not deploy it. Prepare
+`/ott-chat/prod/` parameters before planning. Its backend key is separate from
+dev's.
+
+```bash
+terraform fmt -recursive -check terraform
+terraform -chdir=terraform/live/prod init
+terraform -chdir=terraform/live/prod validate
+terraform -chdir=terraform/live/prod plan
+```
+
+Do not copy dev state into prod or change only an environment suffix while
+keeping the dev backend key. A human reviews and applies infrastructure plans;
+CI does not apply Terraform.
+
+## Ownership and common failures
+
+- Terraform creates Lambda functions with placeholder zips and `live` aliases;
+  service deploy scripts publish the application bundles and move those aliases.
+  Applying infrastructure alone does not deploy working application code.
+- `ParameterNotFound` during a plan means the requested environment's SSM
+  prefix is incomplete. Check `terraform/.env.<env>` and rerun `put-secrets.sh`
+  only for the intended account and environment.
+- `NoSuchBucket` during `init` means bootstrap has not created the state bucket
+  in account `810412312423`, or the selected AWS profile points elsewhere.
+- A plan proposing to replace or destroy infrastructure needs investigation
+  before apply. No deployment or state changes occur merely from editing these
+  files.

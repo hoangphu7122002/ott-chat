@@ -3,7 +3,7 @@ output "bucket_name" {
 }
 
 output "bucket_arn" {
-  description = "For function IAM policies and the CloudFront bucket policy in the root."
+  description = "For function IAM policies and the CloudFront bucket policy in modules/stack."
   value       = aws_s3_bucket.media.arn
 }
 

@@ -19,7 +19,7 @@ variable "bucket_name" {
 }
 
 variable "api_domain_name" {
-  description = "Domain name (no scheme) of the shared HTTP API — infra/modules/http-api's \"domain_name\" output"
+  description = "Domain name (no scheme) from modules/http-api's domain_name output"
   type        = string
 }
 

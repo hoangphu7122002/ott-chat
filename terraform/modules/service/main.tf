@@ -1,4 +1,4 @@
-# One HTTP Lambda, role, alias and API routes. The root creates one instance
+# One HTTP Lambda, role, alias and API routes. The stack creates one instance
 # per HTTP entrypoint.
 #
 # Terraform provisions the function; it does not deploy code (ADR-003, D-70).

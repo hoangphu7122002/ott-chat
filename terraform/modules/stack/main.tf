@@ -1,9 +1,8 @@
 locals {
-  prefix     = "ott"
-  name       = "${local.prefix}-chat-${var.environment}"
+  name       = "${var.resource_prefix}-chat-${var.environment}"
   ssm_prefix = "/ott-chat/${var.environment}"
   tags = {
-    Project     = "ott-chat"
+    Project     = var.project_name
     Environment = var.environment
   }
 
@@ -78,23 +77,23 @@ data "aws_ssm_parameter" "media_private_key" {
 }
 
 module "http_api" {
-  source = "./modules/http-api"
+  source = "../http-api"
   name   = local.name
   tags   = local.tags
 }
 
 module "media" {
-  source                 = "./modules/media"
-  name                   = "ott-media-${var.environment}"
-  bucket_name            = "ott-media-${var.environment}-${var.aws_account_id}"
+  source                 = "../media"
+  name                   = "${var.resource_prefix}-media-${var.environment}"
+  bucket_name            = "${var.resource_prefix}-media-${var.environment}-${var.aws_account_id}"
   signing_public_key_pem = data.aws_ssm_parameter.media_public_key.value
   tags                   = local.tags
 }
 
 module "frontend" {
-  source                     = "./modules/frontend"
+  source                     = "../frontend"
   name                       = local.name
-  bucket_name                = "ott-chat-web-${var.environment}-${var.aws_account_id}"
+  bucket_name                = "${var.resource_prefix}-chat-web-${var.environment}-${var.aws_account_id}"
   api_domain_name            = module.http_api.domain_name
   origin_secret_header_name  = local.edge_environment.ORIGIN_VERIFY_HEADER_NAME
   origin_secret_header_value = local.edge_environment.ORIGIN_VERIFY_HEADER_VALUE
@@ -107,9 +106,9 @@ module "frontend" {
 }
 
 module "websocket" {
-  source      = "./modules/websocket-api"
-  name        = "ott-chat-ws-${var.environment}"
-  table_name  = "ott-connections-${var.environment}"
+  source      = "../websocket-api"
+  name        = "${var.resource_prefix}-chat-ws-${var.environment}"
+  table_name  = "${var.resource_prefix}-connections-${var.environment}"
   stage_name  = var.environment
   environment = local.database_environment
   tags        = local.tags
@@ -143,7 +142,7 @@ data "aws_iam_policy_document" "identity_extra" {
 
 module "service" {
   for_each = local.http_routes
-  source   = "./modules/service"
+  source   = "../service"
 
   name                   = "${each.key}-${var.environment}"
   route_keys             = each.value
@@ -181,8 +180,8 @@ data "aws_iam_policy_document" "realtime_extra" {
 }
 
 module "event_bus" {
-  source = "./modules/event-bus"
-  name   = "ott-events-${var.environment}"
+  source = "../event-bus"
+  name   = "${var.resource_prefix}-events-${var.environment}"
   consumers = {
     notification = { environment = local.database_environment }
     analytics    = { environment = local.database_environment }

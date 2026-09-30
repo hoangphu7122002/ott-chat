@@ -1,5 +1,5 @@
 # Private upload bucket and CloudFront signing primitives. The frontend
-# module owns the one distribution; the root adds its media bucket policy
+# module owns the one distribution; modules/stack adds its media bucket policy
 # after both modules exist, avoiding a circular module dependency.
 
 resource "aws_s3_bucket" "media" {
@@ -39,10 +39,10 @@ resource "aws_cloudfront_origin_access_control" "media" {
   signing_protocol                  = "sigv4"
 }
 
-# The root owns the bucket policy because it needs the distribution ARN.
+# The stack owns the bucket policy because it needs the distribution ARN.
 # --- CloudFront signed URLs (D-50) — the first asymmetric secret in this
 #     project (D-117). The public key and key group are Terraform resources;
-#     the private key is read from SSM by the root. ---
+#     the private key is read from SSM by the stack. ---
 
 # Rotation: write a new PEM to SSM (docs/ops/media-signing-key.md) and re-apply
 # with an updated `signing_public_key_pem`. Do NOT delete this resource first —
@@ -72,4 +72,4 @@ resource "aws_cloudfront_key_group" "media" {
   items   = [aws_cloudfront_public_key.media_signing.id]
 }
 
-# The root adds POST-only CORS after the CloudFront domain is known.
+# The stack adds POST-only CORS after the CloudFront domain is known.

@@ -4,7 +4,7 @@ variable "name" {
 }
 
 variable "http_api_id" {
-  description = "id of the shared HTTP API (infra/modules/http-api) this service routes off"
+  description = "ID of the shared HTTP API from modules/http-api"
   type        = string
 }
 

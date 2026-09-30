@@ -14,7 +14,7 @@ terraform {
 
   backend "s3" {
     bucket       = "ott-tfstate-810412312423"
-    key          = "overview/dev/terraform.tfstate"
+    key          = "dev/terraform.tfstate"
     region       = "ap-southeast-1"
     encrypt      = true
     use_lockfile = true
@@ -22,13 +22,13 @@ terraform {
 }
 
 provider "aws" {
-  region              = var.aws_region
-  allowed_account_ids = [var.aws_account_id]
+  region              = module.config_general.aws_region
+  allowed_account_ids = [module.config_general.aws_account_id]
 
   default_tags {
     tags = {
-      Project     = "ott-chat"
-      Environment = var.environment
+      Project     = module.config_general.project_name
+      Environment = "dev"
       ManagedBy   = "terraform"
     }
   }
