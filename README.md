@@ -21,11 +21,18 @@ packaged desktop app.
 | [`AGENTS.md`](AGENTS.md) | entry point — hard rules, stack, layout, how work is driven |
 | [`docs/requirements.md`](docs/requirements.md) | the brief, FR/NFR, traceability matrix |
 | [`docs/architecture.md`](docs/architecture.md) | the system as built |
+| [`terraform/draw.drawio`](terraform/draw.drawio) | editable AWS cloud architecture diagram |
 | [`docs/decisions.md`](docs/decisions.md) | why — D-01 … D-99 |
 | [`docs/ADR/`](docs/ADR/) | six construction records: layout · runtime · CI/CD · local dev · testing · packaging |
 | [`docs/course/`](docs/course/) | course material, and the map from concepts to this system |
 | [`docs/roadmap.md`](docs/roadmap.md) | nine weekly releases, open questions |
 | [`docs/ops/`](docs/ops/) | AWS account, and how development is driven through Servant |
+
+## Cloud architecture
+
+![OTT Chat AWS cloud architecture](terraform/draw.png)
+
+[Edit the Draw.io source](terraform/draw.drawio).
 
 ## Getting started
 

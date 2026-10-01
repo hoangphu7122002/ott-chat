@@ -1,5 +1,13 @@
 # OTT Chat Terraform infrastructure
 
+## Cloud architecture diagram
+
+![OTT Chat AWS cloud architecture](draw.png)
+
+[Edit the source diagram](draw.drawio). Both environments instantiate the same
+stack. The diagram uses AWS service icons and shows Supabase and clients outside
+the AWS account boundary.
+
 `live/dev` and `live/prod` are separate Terraform roots. Both call the same
 `modules/stack` module, so a resource or route change is declared once. Terraform
 provisions infrastructure; `scripts/deploy-service.sh` and `scripts/deploy-web.sh`
@@ -20,6 +28,28 @@ The stack declares eight Lambda functions: three HTTP entrypoints (`identity`,
 (`notification`, `analytics`, `moderation`, `realtime`). Media HTTP routes run in
 `chat`. Both environments use the same topology and differ by the root's fixed
 environment name, resource suffix, SSM path, tags, and backend key.
+
+## Review notes (2026-10-01)
+
+- The source of truth for the diagram is `modules/stack/main.tf` and its six
+  resource modules. `docs/architecture.md` and the root README still describe
+  nine functions and a maintenance job; the current Terraform stack declares
+  eight functions and no EventBridge maintenance schedule. The architecture
+  document also puts message sends on WebSocket; the deployed `chat-ws`
+  entrypoint handles connection lifecycle, heartbeat, and typing, while HTTP
+  chat publishes message events.
+- Some deployment callers still use the old `terraform/` root. In particular,
+  `scripts/deploy-web.sh`, several smoke scripts, and the PR workflow's plan
+  step run `terraform -chdir=terraform`; the configured roots are now
+  `terraform/live/dev` and `terraform/live/prod`. Update those callers before
+  relying on their outputs or CI Terraform plan.
+- The four DLQ depth alarms are provisioned, but `alarm_actions` defaults to an
+  empty list and the stack does not override it. They have no notification
+  destination until one is configured.
+- Terraform reads sensitive SSM values during planning and injects them into
+  Lambda configuration, so the encrypted state bucket contains those values.
+  The bucket's access controls protect state; this is a deliberate exposure
+  described in the infrastructure skill.
 
 ## State and account guard
 
