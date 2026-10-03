@@ -1,5 +1,5 @@
 import {
-  authenticate,
+  authenticateAdmin,
   errorResponse,
   okResponse,
   type HttpRequest,
@@ -36,7 +36,7 @@ export async function getRegistrationsPerDay(
     return notImplemented('release #8', 'ticket #60 — new registrations per day');
   }
 
-  const caller = await authenticate(request, deps.verifyAccessToken);
+  const caller = await authenticateAdmin(request, deps.verifyAccessToken, deps.isAdmin);
   if (!caller.ok) return errorResponse(caller.error);
 
   const range = parseRangeQuery(request.query, deps.clock.now());

@@ -2,6 +2,7 @@ import { systemClock } from '@ott/kernel';
 import { verifyAccessToken } from '@ott/platform';
 import { db } from '@ott/platform/postgres';
 import { createStatisticsReader } from '@analytics/adapters/outbound/store/statistics.js';
+import { createIsAdmin } from '@analytics/adapters/outbound/store/is-admin.js';
 import { createHandler } from './main.js';
 
 /**
@@ -27,4 +28,5 @@ export const handler = createHandler({
   statistics: createStatisticsReader(db),
   clock: systemClock,
   verifyAccessToken,
+  isAdmin: createIsAdmin(db),
 });

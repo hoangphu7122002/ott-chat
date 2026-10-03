@@ -13,7 +13,7 @@ const verifyAccessToken: VerifyAccessToken = async (token) => {
 };
 
 function makeDeps(overrides: Partial<AnalyticsDeps> = {}): AnalyticsDeps {
-  return { clock, verifyAccessToken, ...overrides };
+  return { clock, verifyAccessToken, isAdmin: async () => ok(true), ...overrides };
 }
 
 function requestWith(overrides: Partial<HttpRequest> = {}): HttpRequest {

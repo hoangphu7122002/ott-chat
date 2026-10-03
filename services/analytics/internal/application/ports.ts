@@ -80,6 +80,28 @@ export interface MyActivity {
   };
 }
 
+/** Keyset position in the by-user ordering (messagesSent desc, userId asc): the last row of the previous page. */
+export interface UserActivityCursor {
+  readonly messagesSent: number;
+  readonly userId: string;
+}
+
+/** One user's totals over a range (D-125). `activeDays` counts days with a message or a reaction. */
+export interface UserActivity {
+  readonly userId: string;
+  readonly displayName: string;
+  readonly email: string;
+  readonly messagesSent: number;
+  readonly reactionsGiven: number;
+  readonly activeDays: number;
+}
+
+export interface UserActivityPage {
+  readonly items: readonly UserActivity[];
+  /** Where the next page starts; `null` on the last page. */
+  readonly next: UserActivityCursor | null;
+}
+
 /**
  * Release #8 (FR-6.1 … FR-6.6) — the read side of the six `/analytics/*`
  * routes `contract/api/statistics.ts` declares. One method per figure,
@@ -125,4 +147,15 @@ export interface StatisticsReader {
 
   /** D-124 (release #12, ticket S1). `userId` is the verified caller's — the one method on this port keyed by user. */
   myActivity(userId: string, range: StatisticsRange): Promise<Result<MyActivity, AppError>>;
+
+  /**
+   * D-125 (release #13, ticket S2). Every user with activity in the range and a
+   * live profile, busiest first (`messagesSent` desc, then `userId`), one page
+   * of `limit` after `cursor` (`null` = first page).
+   */
+  activityByUser(
+    range: StatisticsRange,
+    limit: number,
+    cursor: UserActivityCursor | null,
+  ): Promise<Result<UserActivityPage, AppError>>;
 }

@@ -59,5 +59,23 @@ const identity = pgSchema('identity');
 
 export const profiles = identity.table('profiles', {
   id: uuid('id').notNull(),
+  email: text('email').notNull(),
+  displayName: text('display_name').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull(),
+  deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
+});
+
+/**
+ * `identity.admins` (D-125) — who may use the admin app. `isAdmin` reads one
+ * row by `user_id` and requires `deleted_at is null`; a revoked admin is a row
+ * with `deleted_at` set. Rows are written by hand, never by this service.
+ *
+ * `profiles.deletedAt` above is declared for `activityByUser` (a deleted
+ * account is not listed among current users). `registrationsPerDay` still
+ * never filters it — see the note on `profiles`.
+ */
+export const admins = identity.table('admins', {
+  userId: uuid('user_id').notNull(),
+  email: text('email').notNull(),
+  deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
 });

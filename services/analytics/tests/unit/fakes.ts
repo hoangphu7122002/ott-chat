@@ -10,6 +10,8 @@ import type {
   ReactionCount,
   StatisticsReader,
   TopGroup,
+  UserActivityCursor,
+  UserActivityPage,
 } from '@analytics/application/ports.js';
 
 interface UserActivityRow extends Record<ContentCountColumn, number> {
@@ -95,6 +97,8 @@ export class FakeStatisticsReader implements StatisticsReader {
     kinds: [],
     totals: { messagesSent: 0, reactionsGiven: 0, activeDays: 0 },
   };
+  userActivityPage: UserActivityPage = { items: [], next: null };
+  lastActivityByUser: { limit: number; cursor: UserActivityCursor | null } | undefined;
   error: AppError | undefined;
 
   /** The `userId` `myActivity` was last given, or `undefined` if it was never called. */
@@ -153,5 +157,15 @@ export class FakeStatisticsReader implements StatisticsReader {
     this.calls.push({ method: 'myActivity', range });
     this.lastMyActivityUserId = userId;
     return this.error === undefined ? ok(this.myActivityResult) : err(this.error);
+  }
+
+  async activityByUser(
+    range: StatisticsRange,
+    limit: number,
+    cursor: UserActivityCursor | null,
+  ): Promise<Result<UserActivityPage, AppError>> {
+    this.calls.push({ method: 'activityByUser', range, limit });
+    this.lastActivityByUser = { limit, cursor };
+    return this.error === undefined ? ok(this.userActivityPage) : err(this.error);
   }
 }

@@ -17,6 +17,7 @@ function makeDeps(overrides: Partial<AnalyticsDeps> = {}): AnalyticsDeps {
     statistics: new FakeStatisticsReader(),
     clock: fixedClock(NOW),
     verifyAccessToken: verifyAsAlice,
+    isAdmin: async () => ok(true),
     ...overrides,
   };
 }
@@ -33,7 +34,7 @@ function requestWith(overrides: Partial<HttpRequest> = {}): HttpRequest {
 
 /** `AnalyticsDeps.statistics` is optional — a literal omitting the key, not `{ statistics: undefined }` (`exactOptionalPropertyTypes`). */
 function depsWithoutStatistics(): AnalyticsDeps {
-  return { clock: fixedClock(NOW), verifyAccessToken: verifyAsAlice };
+  return { clock: fixedClock(NOW), verifyAccessToken: verifyAsAlice, isAdmin: async () => ok(true) };
 }
 
 describe('getMyActivity', () => {

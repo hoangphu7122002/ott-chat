@@ -1,3 +1,4 @@
+import { ok } from '@ott/kernel';
 import { describe, expect, it } from 'vitest';
 import { analyticsApp } from '@analytics/adapters/inbound/http/routes.js';
 import { FakeStatisticsReader } from '@analytics/tests/unit/fakes.js';
@@ -38,6 +39,7 @@ describe('analyticsApp', () => {
       verifyAccessToken: async () => {
         throw new Error('not called — neither stub handler touches a caller');
       },
+      isAdmin: async () => ok(true),
     };
     const stillUnbuilt = analyticsApp.routes.filter((route) =>
       STILL_UNBUILT.has(`${route.method} ${route.path}`),
@@ -58,15 +60,10 @@ describe('analyticsApp', () => {
         ok: true as const,
         value: { userId: 'user-1', email: 'alice@example.com' },
       }),
+      isAdmin: async () => ok(true),
     };
-    // Release #13's seam: S2 fills it in and moves it into `built`.
-    const SEAM_ONLY = new Set(['get /admin/by-user']);
-    const built = analyticsApp.routes.filter(
-      (route) =>
-        !STILL_UNBUILT.has(`${route.method} ${route.path}`) &&
-        !SEAM_ONLY.has(`${route.method} ${route.path}`),
-    );
-    expect(built).toHaveLength(5);
+    const built = analyticsApp.routes.filter((route) => !STILL_UNBUILT.has(`${route.method} ${route.path}`));
+    expect(built).toHaveLength(6);
     for (const route of built) {
       const response = await route.handler(deps, {
         headers: { authorization: 'Bearer x' },
