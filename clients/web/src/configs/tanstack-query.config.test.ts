@@ -18,7 +18,7 @@ import { profileQueryKey } from '@web/modules/profile/hooks/useProfile';
 import { createMemoryClientStorage } from '@web/shared/storage';
 
 const searchKey = ['users', 'search', 'an'] as const;
-const statisticsKey = ['statistics', 'dau', 30] as const;
+const statisticsKey = ['statistics', 'my-activity', 30] as const;
 
 describe('persisted TanStack Query (D-119, release #10 T4)', () => {
   it('persists profile, contacts and statistics, and never user search', () => {

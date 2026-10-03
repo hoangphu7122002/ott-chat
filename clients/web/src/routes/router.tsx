@@ -1,4 +1,4 @@
-import { Outlet, createRootRoute, createRoute, createRouter } from '@tanstack/react-router';
+import { Navigate, Outlet, createRootRoute, createRoute, createRouter } from '@tanstack/react-router';
 import { useAuthContext } from '@web/modules/auth';
 import { NoConversationSelected, ShellLayout } from '@web/shared/layouts/ShellLayout';
 import { ConversationListPage } from '@web/modules/chat/pages/ConversationListPage';
@@ -8,7 +8,6 @@ import { useSync } from '@web/modules/chat/hooks/useSync';
 import { ProfilePage } from '@web/modules/profile/pages/ProfilePage';
 import { useProfileQuery } from '@web/modules/profile';
 import { ContactsPage } from '@web/modules/contacts/pages/ContactsPage';
-import { StatisticsPage } from '@web/modules/analytics/pages/StatisticsPage';
 import { MyActivityPage } from '@web/modules/analytics/pages/MyActivityPage';
 import { PersonProfilePage } from '@web/modules/people/pages/PersonProfilePage';
 import { FriendRequestsPage } from '@web/modules/people/pages/FriendRequestsPage';
@@ -120,22 +119,20 @@ const contactsRoute = createRoute({
   component: ContactsPage,
 });
 
-// R8 T4 (#61): the first page in this app that is not about a conversation.
+// D-124, D-125: the caller's own activity is the only figures the user web
+// shows; the system-wide ones live in the admin app.
 const statisticsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/statistics',
-  component: StatisticsPage,
+  component: MyActivityPage,
 });
 
-// D-124, release #12 W1: the caller's own activity, beside the system-wide
-// page above. A sibling route rather than a child of `statisticsRoute` — the
-// two pages share no outlet, only the `StatisticsTabs` link row each renders
-// for itself — so `/statistics/me` deep-links, reloads and Backs like any
-// other route here.
+// Old links to the former "Mine" tab keep working: replace, so Back does not
+// bounce off this redirect.
 const myActivityRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/statistics/me',
-  component: MyActivityPage,
+  component: () => <Navigate to="/statistics" replace />,
 });
 
 // Release #11 C3 (D-120): another person's profile, and the friend-request inbox.

@@ -1,14 +1,5 @@
 import { apiCall, httpClient } from '@web/api';
-import type {
-  ByKindDto,
-  DauDto,
-  MessagesPerDayDto,
-  MyActivityDto,
-  ReactionsDto,
-  RegistrationsPerDayDto,
-  StatisticsRangeQuery,
-  TopGroupsDto,
-} from '@web/modules/analytics/types';
+import type { MyActivityDto, StatisticsRangeQuery } from '@web/modules/analytics/types';
 import { utcDayRange } from '@web/modules/analytics/model';
 import type { AnalyticsService } from './analyticsService';
 
@@ -40,29 +31,6 @@ function rangeOf(days: number): StatisticsRangeQuery {
  */
 export function createRealAnalyticsService(): AnalyticsService {
   return {
-    getMessagesPerDay: (days) =>
-      apiCall(() =>
-        httpClient.get<MessagesPerDayDto>('/analytics/messages-per-day', { params: rangeOf(days) }),
-      ),
-
-    getDau: (days) => apiCall(() => httpClient.get<DauDto>('/analytics/dau', { params: rangeOf(days) })),
-
-    getByKind: (days) =>
-      apiCall(() => httpClient.get<ByKindDto>('/analytics/by-kind', { params: rangeOf(days) })),
-
-    getReactions: (days) =>
-      apiCall(() => httpClient.get<ReactionsDto>('/analytics/reactions', { params: rangeOf(days) })),
-
-    getTopGroups: (limit, days) =>
-      apiCall(() =>
-        httpClient.get<TopGroupsDto>('/analytics/top-groups', { params: { ...rangeOf(days), limit } }),
-      ),
-
-    getRegistrationsPerDay: (days) =>
-      apiCall(() =>
-        httpClient.get<RegistrationsPerDayDto>('/analytics/registrations-per-day', { params: rangeOf(days) }),
-      ),
-
     getMyActivity: (days) =>
       apiCall(() => httpClient.get<MyActivityDto>('/analytics/me', { params: rangeOf(days) })),
   };

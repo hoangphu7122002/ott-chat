@@ -173,15 +173,7 @@ export const vi: Record<MessageKey, string> = {
   'profile.save': 'Lưu',
   'profile.saving': 'Đang lưu…',
 
-  /* Statistics. `stats.topGroupsEmpty` no longer blames a release that has
-     since deployed (T27) — an empty window is an empty window. */
-  'stats.messagesPerDay': 'Tin nhắn mỗi ngày',
-  'stats.dau': 'Người dùng hoạt động mỗi ngày',
-  'stats.byKind': 'Phân bố theo loại nội dung',
-  'stats.reactions': 'Số lượt cảm xúc theo loại',
-  'stats.topGroups': 'Nhóm hoạt động nhiều nhất',
-  'stats.topGroupsEmpty': 'Chưa có dữ liệu — không có nhóm nào hoạt động trong khoảng thời gian này.',
-  'stats.registrations': 'Đăng ký mới mỗi ngày',
+  /* Statistics (the caller's own figures; system-wide ones moved to the admin app, D-125). */
   'chart.loading': 'Đang tải…',
   'chart.loadFailed': 'Không tải được số liệu này.',
   'chart.empty': 'Chưa có dữ liệu.',
@@ -193,9 +185,6 @@ export const vi: Record<MessageKey, string> = {
      đọc viết và nói rõ bằng lời rằng dữ liệu tính theo ngày UTC. */
   'stats.window.label': 'Khoảng thời gian',
   'stats.windowDays': '{days} ngày',
-  'stats.tile.messages': 'Tin nhắn đã gửi',
-  'stats.tile.activePeak': 'Người hoạt động, ngày cao nhất',
-  'stats.tile.registrations': 'Đăng ký mới',
   'stats.vsPrevious': 'so với {days} ngày trước đó',
   'stats.delta.none': 'Không đổi',
   'stats.delta.increase': 'tăng',
@@ -211,9 +200,6 @@ export const vi: Record<MessageKey, string> = {
   'stats.reaction.wow': 'Wow',
   'stats.reaction.sad': 'Buồn',
   'stats.reaction.angry': 'Phẫn nộ',
-  'stats.unknownCode': 'Mã ứng dụng không nhận ra: {code}',
-  'stats.unknownCodesNote':
-    'Nhãn bắt đầu bằng … là mã cảm xúc ứng dụng chưa có tên. Sáu ký tự cuối được hiển thị vì đó là phần phân biệt các mã này; trỏ vào cột để xem mã đầy đủ.',
   'chart.rangeUtc': '{from} – {to}, ngày tính theo giờ UTC',
   'chart.noActivity': 'Không có hoạt động nào trong khoảng này.',
   'chart.summary': '{title}: cao nhất {peak} ngày {peakDay}, {last} ngày {lastDay}.',
@@ -380,10 +366,7 @@ export const vi: Record<MessageKey, string> = {
   'browse.search.loadMore': 'Xem thêm kết quả',
   'browse.search.result': 'Tin nhắn của {name}, {date}. Xem trong cuộc trò chuyện',
 
-  // stats.me.* — release #12 W1 (D-124), plus the tab labels above both pages.
-  'stats.tabs.label': 'Chế độ xem thống kê',
-  'stats.tab.system': 'Hệ thống',
-  'stats.tab.mine': 'Của tôi',
+  // stats.me.* — release #12 W1 (D-124).
   'stats.me.tile.messages': 'Tin nhắn đã gửi',
   'stats.me.tile.reactions': 'Cảm xúc đã thả',
   'stats.me.tile.activeDays': 'Ngày hoạt động',

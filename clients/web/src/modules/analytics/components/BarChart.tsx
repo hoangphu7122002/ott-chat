@@ -104,7 +104,7 @@ export function BarChart({ categories }: BarChartProps) {
             <span className={`flex w-full ${TRACK_CLASS} items-end justify-center`}>
               {/* Capped and centred so a card with four categories draws bars
                   rather than four slabs; `minHeight` rather than a floor inside
-                  the scale, which is shared with `RankedList` where 0 must
+                  the scale, which is shared with the other bar charts where 0 must
                   stay 0. */}
               <span
                 className={`w-full max-w-10 rounded-t-[4px] ${category.count === 0 ? 'bg-hairline' : 'bg-accent'}`}
