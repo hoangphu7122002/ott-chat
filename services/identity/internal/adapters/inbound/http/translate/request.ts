@@ -1,5 +1,10 @@
 import { idSchema, parseWith } from '@ott/platform/http';
-import type { AppError, Result } from '@ott/kernel';
+import { ok, type AppError, type Result } from '@ott/kernel';
+import {
+  ADMIN_ACCOUNT_PAGE_DEFAULT,
+  ADMIN_ACCOUNT_PAGE_MAX,
+  ADMIN_REASON_MAX_LENGTH,
+} from '@identity/domain/admin-account.js';
 import { z } from 'zod';
 
 /**
@@ -59,3 +64,30 @@ export const parseFriendRequestsQuery = (
 
 export const parseSearchQuery = (query: unknown): Result<{ q: string; limit: number }, AppError> =>
   parseWith(searchQuerySchema, query);
+
+const adminUsersQuerySchema = z.object({
+  q: z.string().trim().optional(),
+  limit: z.coerce.number().int().min(1).max(ADMIN_ACCOUNT_PAGE_MAX).default(ADMIN_ACCOUNT_PAGE_DEFAULT),
+  cursor: z.string().min(1).optional(),
+});
+const adminLockBodySchema = z
+  .object({ reason: z.string().trim().max(ADMIN_REASON_MAX_LENGTH).optional() })
+  .optional();
+
+/** D-126. An empty `q` is no filter; `cursor` is opaque and checked by the store. */
+export const parseAdminUsersQuery = (
+  query: unknown,
+): Result<{ q: string | null; limit: number; cursor: string | null }, AppError> => {
+  const parsed = parseWith(adminUsersQuerySchema, query);
+  if (!parsed.ok) return parsed;
+  const { q, limit, cursor } = parsed.value;
+  return ok({ q: q === undefined || q.length === 0 ? null : q, limit, cursor: cursor ?? null });
+};
+
+/** An absent body or an empty reason is no reason (`null`). */
+export const parseAdminLockBody = (body: unknown): Result<{ reason: string | null }, AppError> => {
+  const parsed = parseWith(adminLockBodySchema, body);
+  if (!parsed.ok) return parsed;
+  const reason = parsed.value?.reason;
+  return ok({ reason: reason === undefined || reason.length === 0 ? null : reason });
+};

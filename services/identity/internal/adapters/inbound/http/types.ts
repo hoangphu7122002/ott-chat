@@ -1,6 +1,7 @@
 import type { Clock } from '@ott/kernel';
 import type { HttpHandler, VerifyAccessToken } from '@ott/platform/http';
 import type {
+  AdminAccountRepository,
   AdminDirectory,
   AvatarStorage,
   BlockRepository,
@@ -21,6 +22,8 @@ export interface IdentityDeps {
   readonly blocks: BlockRepository;
   /** D-125: who may use the admin app. */
   readonly admins: AdminDirectory;
+  /** D-126: the accounts list, lock and unlock. */
+  readonly adminAccounts: AdminAccountRepository;
   /**
    * D-122, profile avatars. Absent where no bucket is configured (`make dev`
    * without LocalStack, an environment before release #11's Terraform): the

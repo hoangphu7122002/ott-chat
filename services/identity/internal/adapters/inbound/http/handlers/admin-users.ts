@@ -1,27 +1,61 @@
 import type { HttpRequest, HttpResponse } from '@ott/platform/http';
-import { ErrorCode } from '@ott/kernel';
-import { statusForError } from '@ott/platform/http';
+import { authenticateAdmin, errorResponse, noContentResponse, okResponse } from '@ott/platform/http';
+import { listAdminAccounts, lockAccount, unlockAccount } from '@identity/application/admin-accounts.js';
+import type { AdminAccount } from '@identity/domain/admin-account.js';
+import {
+  parseAdminLockBody,
+  parseAdminUsersQuery,
+} from '@identity/adapters/inbound/http/translate/request.js';
 import type { IdentityDeps } from '@identity/adapters/inbound/http/types.js';
+import type { AdminUserDto, AdminUserPageDto } from '@identity/contract/api/admin.js';
 
 /**
- * `GET /admin/users`, `POST /admin/users/:userId/lock|unlock` — **ticket S3 owns this file** (D-126). Admin only, through
- * `authenticateAdmin`.
+ * `GET /admin/users`, `POST /admin/users/:userId/lock|unlock` (D-126). Admin
+ * only, through `authenticateAdmin`: 401 without a token, 403 for a non-admin.
  */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- seam stub
-export function getAdminUsers(_deps: IdentityDeps, _request: HttpRequest): Promise<HttpResponse> {
-  return notYet();
-}
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- seam stub
-export function postAdminLock(_deps: IdentityDeps, _request: HttpRequest): Promise<HttpResponse> {
-  return notYet();
-}
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- seam stub
-export function postAdminUnlock(_deps: IdentityDeps, _request: HttpRequest): Promise<HttpResponse> {
-  return notYet();
+const toDto = (account: AdminAccount): AdminUserDto => ({
+  userId: account.userId,
+  email: account.email,
+  displayName: account.displayName,
+  createdAt: account.createdAt.toISOString(),
+  lockedUntil: account.lockedUntil === null ? null : account.lockedUntil.toISOString(),
+  deleted: account.deleted,
+  isAdmin: account.isAdmin,
+});
+
+const caller = (deps: IdentityDeps, request: HttpRequest) =>
+  authenticateAdmin(request, deps.verifyAccessToken, (userId) => deps.admins.isAdmin(userId));
+
+export async function getAdminUsers(deps: IdentityDeps, request: HttpRequest): Promise<HttpResponse> {
+  const admin = await caller(deps, request);
+  if (!admin.ok) return errorResponse(admin.error);
+  const input = parseAdminUsersQuery(request.query);
+  if (!input.ok) return errorResponse(input.error);
+  const page = await listAdminAccounts(deps, input.value);
+  if (!page.ok) return errorResponse(page.error);
+  const dto: AdminUserPageDto = { items: page.value.items.map(toDto), nextCursor: page.value.nextCursor };
+  return okResponse(dto);
 }
 
-const notYet = (): Promise<HttpResponse> =>
-  Promise.resolve({
-    status: statusForError(ErrorCode.Internal),
-    body: { error: { code: ErrorCode.Internal, message: 'not implemented yet — release #14, ticket S3' } },
+export async function postAdminLock(deps: IdentityDeps, request: HttpRequest): Promise<HttpResponse> {
+  const admin = await caller(deps, request);
+  if (!admin.ok) return errorResponse(admin.error);
+  const body = parseAdminLockBody(request.body);
+  if (!body.ok) return errorResponse(body.error);
+  const done = await lockAccount(deps, {
+    actorId: admin.value.userId,
+    targetId: request.params['userId'] ?? '',
+    reason: body.value.reason,
   });
+  return done.ok ? noContentResponse() : errorResponse(done.error);
+}
+
+export async function postAdminUnlock(deps: IdentityDeps, request: HttpRequest): Promise<HttpResponse> {
+  const admin = await caller(deps, request);
+  if (!admin.ok) return errorResponse(admin.error);
+  const done = await unlockAccount(deps, {
+    actorId: admin.value.userId,
+    targetId: request.params['userId'] ?? '',
+  });
+  return done.ok ? noContentResponse() : errorResponse(done.error);
+}
