@@ -14,6 +14,7 @@ import {
 } from './handlers/people.js';
 import { postMeAvatarUploadUrl } from './handlers/avatar.js';
 import { getAdminMe } from './handlers/admin.js';
+import { getAdminUsers, postAdminLock, postAdminUnlock } from './handlers/admin-users.js';
 import type { IdentityDeps } from './types.js';
 
 const routes: readonly Route<IdentityDeps>[] = requireUuidParams([
@@ -41,6 +42,11 @@ const routes: readonly Route<IdentityDeps>[] = requireUuidParams([
 
   // release #13 (D-125) — the admin app asks whether its user is an admin.
   { method: 'get', path: '/admin/me', handler: getAdminMe },
+
+  // release #14 ticket S3 (D-126) — accounts: list, lock, unlock.
+  { method: 'get', path: '/admin/users', handler: getAdminUsers },
+  { method: 'post', path: '/admin/users/:userId/lock', handler: postAdminLock },
+  { method: 'post', path: '/admin/users/:userId/unlock', handler: postAdminUnlock },
 ]);
 
 // Checked once, at load: a table that cannot behave predictably fails the

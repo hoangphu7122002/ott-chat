@@ -1274,3 +1274,44 @@ D-118 kept them open because no role existed. A system-wide count was the
 safest figure to show to everyone, but the product never asked ordinary users
 to see it, and the user (2026-10-03) asked for it to be removed from the
 user web. Now that a role exists, the figures belong to the actor UC-11 names.
+
+---
+
+## 26. D-126 — Lock is Supabase's `banned_until`; moderation is reviewed, not redone
+
+Release #14, web-admin phase 2.
+
+### Lock
+
+- `POST /admin/users/:id/lock` sets `auth.users.banned_until` (far future), and
+  unlock clears it. GoTrue already refuses a password grant and a token
+  refresh for a banned user, so a locked account stops at sign-in and at its
+  next refresh. Identity writes the column directly through its own database
+  connection. This needs no service-role key: no new secret, no new
+  dependency. `auth` is Supabase's schema, and identity is the service that
+  owns authentication in this system (FR-1), so it is the one service allowed
+  to touch it.
+- **Cost:** an access token already issued keeps working until it expires, at
+  most one hour. Checking a lock list on every request in six services would
+  remove that window, but it costs a database read per request everywhere, for
+  a prototype with no abuse yet. If that changes, the check belongs in
+  `authenticate` (platform), behind a short cache.
+- An admin cannot lock themself or another admin (409). Removing an admin is
+  a psql change to `identity.admins` (D-125), never an API call.
+- Every lock and unlock writes `identity.admin_audit` in the same transaction.
+
+### Moderation log
+
+- `GET /admin/moderation` (chat) lists what moderation retracted
+  (`retracted_by IS NULL`, with a reason), including the original body, so an
+  admin can judge the call. It is read-only: overturning a decision is not in
+  scope.
+- The route is `ANY /api/v1/admin/moderation` → chat. API Gateway matches the
+  exact route ahead of identity's `/admin/{proxy+}`.
+
+### Deferred
+
+Account deletion. `identity.account_deletions` exists, but the sweep crosses
+chat's schema (memberships, owned groups), and D-06 lets a service write only
+its own schema. It needs an event or a chat service route, so it is its own
+release.

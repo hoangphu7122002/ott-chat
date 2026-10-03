@@ -18,6 +18,7 @@ import {
   postMessages,
   postOwner,
 } from './handlers.js';
+import { getAdminModeration } from './handlers/admin-moderation.js';
 import type { ChatDeps } from './types.js';
 
 const routes: readonly Route<ChatDeps>[] = requireUuidParams([
@@ -74,6 +75,9 @@ const routes: readonly Route<ChatDeps>[] = requireUuidParams([
 
   // release #11, B4 — group avatar upload (FR-2.6, D-122). Owner only.
   { method: 'post', path: '/conversations/:id/avatar/upload-url', handler: postConversationAvatarUploadUrl },
+
+  // release #14 ticket S4 (D-126) — admin only: what moderation retracted.
+  { method: 'get', path: '/admin/moderation', handler: getAdminModeration },
 ]);
 
 // Checked once, at load: `/conversations/:id/members/:userId` and

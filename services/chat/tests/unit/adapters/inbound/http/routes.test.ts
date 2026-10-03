@@ -41,6 +41,7 @@ describe('chatApp', () => {
         'get /conversations/:id/messages/search',
         // Release #11, B4 — group avatar upload (FR-2.6, D-122).
         'post /conversations/:id/avatar/upload-url',
+        'get /admin/moderation', // D-126, release #14 ticket S4
       ].sort(),
     );
   });
