@@ -187,15 +187,7 @@ export const en = {
   'profile.save': 'Save',
   'profile.saving': 'Saving…',
 
-  /* Statistics. `stats.topGroupsEmpty` no longer blames a release that has
-     since deployed (T27) — an empty window is an empty window. */
-  'stats.messagesPerDay': 'Messages per day',
-  'stats.dau': 'Daily active users',
-  'stats.byKind': 'Distribution by content type',
-  'stats.reactions': 'Reaction counts by type',
-  'stats.topGroups': 'Most active groups',
-  'stats.topGroupsEmpty': 'No data yet — no group has been active in this window.',
-  'stats.registrations': 'New registrations per day',
+  /* Statistics (the caller's own figures; system-wide ones moved to the admin app, D-125). */
   'chart.loading': 'Loading…',
   'chart.loadFailed': 'Could not load this figure.',
   'chart.empty': 'No data yet.',
@@ -212,9 +204,6 @@ export const en = {
      pasting `(UTC)` under a local-looking date. */
   'stats.window.label': 'Time range',
   'stats.windowDays': '{days} days',
-  'stats.tile.messages': 'Messages sent',
-  'stats.tile.activePeak': 'Active people, busiest day',
-  'stats.tile.registrations': 'New sign-ups',
   'stats.vsPrevious': 'vs. the {days} days before',
   'stats.delta.none': 'No change',
   'stats.delta.increase': 'up by',
@@ -230,9 +219,6 @@ export const en = {
   'stats.reaction.wow': 'Wow',
   'stats.reaction.sad': 'Sad',
   'stats.reaction.angry': 'Angry',
-  'stats.unknownCode': 'Code this app does not recognise: {code}',
-  'stats.unknownCodesNote':
-    'A label beginning with … is a reaction code this app has no name for. Its last six characters are shown, because that is the part that tells these codes apart; point at a bar for the whole code.',
   'chart.rangeUtc': '{from} – {to}, days counted in UTC',
   'chart.noActivity': 'Nothing happened on any day in this window.',
   'chart.summary': '{title}: highest {peak} on {peakDay}, {last} on {lastDay}.',
@@ -396,10 +382,7 @@ export const en = {
   'browse.search.loadMore': 'More results',
   'browse.search.result': 'Message from {name}, {date}. Show it in the chat',
 
-  // stats.me.* — release #12 W1 (D-124), plus the tab labels above both pages.
-  'stats.tabs.label': 'Statistics view',
-  'stats.tab.system': 'System',
-  'stats.tab.mine': 'Mine',
+  // stats.me.* — release #12 W1 (D-124).
   'stats.me.tile.messages': 'Messages sent',
   'stats.me.tile.reactions': 'Reactions given',
   'stats.me.tile.activeDays': 'Active days',

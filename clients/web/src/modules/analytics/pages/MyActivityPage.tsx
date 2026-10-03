@@ -1,12 +1,5 @@
 import { useState } from 'react';
-import {
-  BarChart,
-  ChartCard,
-  LineChart,
-  RangePicker,
-  StatTile,
-  StatisticsTabs,
-} from '@web/modules/analytics/components';
+import { BarChart, ChartCard, LineChart, RangePicker, StatTile } from '@web/modules/analytics/components';
 import { STATISTICS_WINDOW_DAYS, useMyActivityQuery } from '@web/modules/analytics/hooks/useStatistics';
 import type { StatisticsWindow } from '@web/modules/analytics/hooks/useStatistics';
 import { CONTENT_KIND_LABEL_KEYS, formatUtcDay, utcDayRange } from '@web/modules/analytics/model';
@@ -14,15 +7,15 @@ import type { BarChartCategory } from '@web/modules/analytics/components';
 import { INTL_LOCALE, useI18n } from '@web/shared/i18n';
 
 /**
- * `/statistics/me` (D-124, release #12 W1) — the caller's own activity, beside
- * `/statistics`'s system-wide figures (`StatisticsTabs` sits above both).
+ * `/statistics` (D-124, D-125) — the caller's own activity, the only figures the
+ * user web shows. System-wide figures live in the admin app.
  *
  * **Not admin-facing, and never can be**: `AnalyticsService.getMyActivity`
  * takes no `userId` — the route answers the verified caller's own rows and
  * nobody else's (D-124) — so there is no prop or parameter through which this
  * screen could be pointed at another person's figures.
  *
- * Three states, same as `StatisticsPage`'s own cards:
+ * Three states:
  *
  * - **Loading**: every tile shows `—`, every chart shows `chart.loading` — never a
  *   zero, which would read as "no activity" while the answer just has not
@@ -61,8 +54,6 @@ export function MyActivityPage() {
 
   return (
     <div className="pb-4">
-      <StatisticsTabs />
-
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="min-w-0 text-sm text-text-secondary">
           {windowFrom !== undefined &&
