@@ -73,6 +73,11 @@ export interface BlockRepository {
   list(blockerId: string): Promise<Result<Block[], AppError>>;
 }
 
+/** Who may use the admin app (D-125). A revoked (soft-deleted) row is no admin. */
+export interface AdminDirectory {
+  isAdmin(userId: string): Promise<Result<boolean, AppError>>;
+}
+
 /**
  * Where profile pictures are stored (D-122). The bytes never pass through this
  * service (AGENTS rule 10): it presigns an upload the browser sends straight

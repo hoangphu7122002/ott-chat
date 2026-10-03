@@ -4,6 +4,7 @@ import { handleRequest, type HttpResponse, type VerifyAccessToken } from '@ott/p
 import { identityApp } from '@identity/adapters/inbound/http/routes.js';
 import type { IdentityDeps } from '@identity/adapters/inbound/http/types.js';
 import {
+  FakeAdminDirectory,
   FakeBlockRepository,
   FakeFriendRequestRepository,
   FakeProfileRepository,
@@ -28,6 +29,7 @@ const makeDeps = (): IdentityDeps => ({
   profiles: new FakeProfileRepository([profile(AN, 'An'), profile(BINH, 'Bình')]),
   requests: new FakeFriendRequestRepository(),
   blocks: new FakeBlockRepository(),
+  admins: new FakeAdminDirectory(),
   clock,
   verifyAccessToken: verify,
 });

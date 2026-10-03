@@ -1,6 +1,7 @@
 import type { Clock } from '@ott/kernel';
 import type { HttpHandler, VerifyAccessToken } from '@ott/platform/http';
 import type {
+  AdminDirectory,
   AvatarStorage,
   BlockRepository,
   FriendRequestRepository,
@@ -18,6 +19,8 @@ export interface IdentityDeps {
   /** D-120: friend requests and the friendships they become. */
   readonly requests: FriendRequestRepository;
   readonly blocks: BlockRepository;
+  /** D-125: who may use the admin app. */
+  readonly admins: AdminDirectory;
   /**
    * D-122, profile avatars. Absent where no bucket is configured (`make dev`
    * without LocalStack, an environment before release #11's Terraform): the

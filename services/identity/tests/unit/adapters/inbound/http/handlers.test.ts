@@ -14,6 +14,7 @@ import { createDisplayName } from '@identity/domain/display-name.js';
 import { createEmail } from '@identity/domain/email.js';
 import type { Profile } from '@identity/domain/profile.js';
 import {
+  FakeAdminDirectory,
   FakeBlockRepository,
   FakeFriendRequestRepository,
   FakeProfileRepository,
@@ -58,6 +59,7 @@ function makeDeps(overrides: Partial<IdentityDeps> = {}): IdentityDeps {
     profiles: new FakeProfileRepository([alice, bob]),
     requests: new FakeFriendRequestRepository(),
     blocks: new FakeBlockRepository(),
+    admins: new FakeAdminDirectory(),
     clock: fixedClock(new Date('2026-01-01T00:00:00.000Z')),
     verifyAccessToken: verifyAsAlice,
     ...overrides,
