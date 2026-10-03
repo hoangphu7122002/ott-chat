@@ -3,8 +3,15 @@ import { test, expect } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
 import { runId, signIn } from '@e2e/support/fixtures';
 import { freshUser } from '@e2e/qa/r12-me-support';
+import { dropAdmins, freshAdmin } from '@e2e/qa/r13-admin-support';
 
 /**
+ * D-125 (release #13): the six system routes are admin-only and the System
+ * page left the user web, so the original assertions (any signed-in user gets
+ * 200 on the six routes; /statistics renders the System page) are replaced by
+ * their D-125 equivalents: an admin still gets 200 on all six, and /statistics
+ * on the user web renders Mine without load failures.
+ *
  * Plan §2 item 3 — "`/statistics` still shows the system-wide figures, and
  * every existing stats spec passes."
  *
@@ -19,6 +26,8 @@ import { freshUser } from '@e2e/qa/r12-me-support';
  */
 
 const OUT = tmpdir();
+const admins: string[] = [];
+test.afterAll(() => dropAdmins(admins));
 
 const SYSTEM_ENDPOINTS = [
   '/analytics/messages-per-day?days=30',
@@ -29,11 +38,10 @@ const SYSTEM_ENDPOINTS = [
   '/analytics/registrations-per-day?from=2026-08-29&to=2026-09-27',
 ] as const;
 
-test('FR-6/D-124: every existing /analytics/* route still answers 200 after /me is added', async ({
-  request,
-}) => {
+test('FR-6/D-125: every system /analytics/* route still answers 200 for an admin', async ({ request }) => {
   const id = runId();
-  const a = await freshUser(request, `sys${id}`);
+  const a = await freshAdmin(request, `sys${id}`);
+  admins.push(a.id);
   const bad: string[] = [];
   for (const path of SYSTEM_ENDPOINTS) {
     const r = await request.get(`/api/v1${path}`, { headers: { Authorization: `Bearer ${a.token}` } });
@@ -43,7 +51,7 @@ test('FR-6/D-124: every existing /analytics/* route still answers 200 after /me 
   expect(bad, 'no existing system route may regress').toEqual([]);
 });
 
-test('FR-6: /statistics (System) still renders for a signed-in user, no load failures', async ({
+test('FR-6/D-125: /statistics (Mine) renders for a signed-in user, no load failures', async ({
   browser,
   request,
 }) => {
@@ -66,8 +74,8 @@ test('FR-6: /statistics (System) still renders for a signed-in user, no load fai
 
   expect(body, 'no figure may fail to load on the system page').not.toContain('Could not load');
   expect(
-    calls.some((c) => c.startsWith('501')),
-    'no analytics route should still answer 501 on the system page',
+    calls.some((c) => !c.startsWith('200') && !c.startsWith('304')),
+    'every analytics call on the user web must succeed (only /analytics/me is open to a user)',
   ).toBe(false);
   await ctx.close();
 });

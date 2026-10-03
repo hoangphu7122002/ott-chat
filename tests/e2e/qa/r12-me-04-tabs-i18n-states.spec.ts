@@ -9,7 +9,6 @@ import {
   freshUser,
   gotoMine,
   gotoSystem,
-  mineControl,
   seedMyActivityRow,
   sendTexts,
   systemControl,
@@ -19,7 +18,10 @@ import {
 
 const OUT = tmpdir();
 
-test('W1: /statistics/me deep-links, survives reload, and Back returns to /statistics', async ({
+// D-125 (release #13): there are no tabs any more. The two tests that exercised
+// the System <-> Mine tab control are replaced by: /statistics/me redirects to
+// /statistics (which is Mine), and survives a reload.
+test('D-125: /statistics/me redirects to /statistics, survives reload, Back does not trap', async ({
   browser,
   request,
 }) => {
@@ -30,29 +32,22 @@ test('W1: /statistics/me deep-links, survives reload, and Back returns to /stati
   const page = await ctx.newPage();
   await signIn(page, a.email);
 
-  // Deep link straight to the personal view.
   await gotoMine(page);
   console.log('deep-linked URL:', page.url());
-  expect(page.url()).toContain('/statistics/me');
+  expect(page.url(), '/statistics/me must redirect to /statistics').toMatch(/\/statistics\/?$/);
 
-  // Reload must keep the same view, not bounce to System.
   await page.reload();
   await page.waitForLoadState('networkidle').catch(() => undefined);
-  console.log('URL after reload:', page.url());
-  expect(page.url(), 'a reload on /statistics/me must stay on /statistics/me').toContain('/statistics/me');
+  expect(page.url()).toMatch(/\/statistics\/?$/);
 
-  // Now go to System via the tab control, then Back should return here.
-  await gotoSystem(page);
-  console.log('URL after gotoSystem:', page.url());
-  await gotoMine(page);
+  await page.goto('/profile');
   await page.goBack();
   await page.waitForLoadState('networkidle').catch(() => undefined);
-  console.log('URL after Back:', page.url());
-  expect(page.url(), 'Back from Mine must land on System').not.toContain('/statistics/me');
+  expect(page.url(), 'Back lands on /statistics, not a redirect loop').toMatch(/\/statistics\/?$/);
   await ctx.close();
 });
 
-test('W1: the tab control itself switches views (System <-> Mine), if it exists yet', async ({
+test('D-125: no Mine/System tab control on /statistics (the page is Mine only)', async ({
   browser,
   request,
 }) => {
@@ -62,31 +57,7 @@ test('W1: the tab control itself switches views (System <-> Mine), if it exists 
   const page = await ctx.newPage();
   await signIn(page, a.email);
   await gotoSystem(page);
-  await page.waitForLoadState('networkidle').catch(() => undefined);
-
-  const mine = mineControl(page);
-  const mineCount = await mine.count();
-  console.log('Mine control matches:', mineCount);
-  test.info().annotations.push({
-    type: mineCount > 0 ? 'diagnostic' : 'not-asserted',
-    description:
-      mineCount > 0
-        ? 'a Mine tab/link/button was found from /statistics'
-        : 'no control named "Mine" (en) / "Của tôi" (vi) found yet on /statistics — W1 may not be merged, or uses different wording',
-  });
-  if (mineCount === 0) {
-    test.skip(true, 'no Mine control found on /statistics yet');
-  }
-  await mine.first().click();
-  await page.waitForLoadState('networkidle').catch(() => undefined);
-  console.log('URL after clicking Mine:', page.url());
-  expect(page.url()).toContain('/statistics/me');
-
-  const system = systemControl(page);
-  await system.first().click();
-  await page.waitForLoadState('networkidle').catch(() => undefined);
-  console.log('URL after clicking System:', page.url());
-  expect(page.url()).not.toContain('/statistics/me');
+  expect(await systemControl(page).count(), 'no System control').toBe(0);
   await ctx.close();
 });
 

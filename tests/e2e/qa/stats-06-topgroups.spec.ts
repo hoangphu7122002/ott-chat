@@ -2,19 +2,35 @@ import { tmpdir } from 'node:os';
 import { test, expect } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { signedInPage, tokenOf, apiFor, groupWith, runId, AN, BINH } from '@e2e/support/fixtures';
+import { groupWith, runId, BINH } from '@e2e/support/fixtures';
+import { ADMIN_URL, adminSettled, adminSignIn, dropAdmins, freshAdmin } from '@e2e/qa/r13-admin-support';
 import { PG } from './groups-support';
 import { REAL_ANALYTICS } from './ui-support';
 
+// D-125 (release #13): the six system routes are admin-only and the System page
+// moved from the user web to the admin app (http://localhost:5174). The intent
+// of this file is unchanged — the system figures are right — so it now runs as
+// a fresh admin (an `identity.admins` row inserted by SQL), via the API and the
+// admin app, instead of as the plain user `AN`.
+
 const OUT = tmpdir();
+const admins: string[] = [];
+test.afterAll(() => dropAdmins(admins));
 // The same guarded URL the groups specs use, not a second hardcoded one: this
 // file's copy also defaulted to the shared `postgres` database while its HTTP
 // went to this worktree's API. See `groups-support.ts` (T24).
 const sql = (q: string): string => execFileSync('psql', [PG, '-tAc', q]).toString().trim();
 
-test('FR-6: do the charts expose any number at all (axis / label / tooltip)?', async ({ browser }) => {
-  const page = await signedInPage(browser, AN);
-  await page.goto('/statistics');
+test('FR-6: do the charts expose any number at all (axis / label / tooltip)?', async ({
+  browser,
+  request,
+}) => {
+  const admin = await freshAdmin(request, 'st06a');
+  admins.push(admin.id);
+  const page = await (await browser.newContext()).newPage();
+  await adminSignIn(page, admin.email);
+  await adminSettled(page);
+  await page.goto(ADMIN_URL);
   await page.waitForLoadState('networkidle');
   await page.waitForTimeout(1500);
 
@@ -50,8 +66,10 @@ test('FR-6.4: does "Most active groups" render at all when the rollup HAS a row 
   request,
 }) => {
   const id = runId();
-  const page = await signedInPage(browser, AN);
-  const api = apiFor(request, await tokenOf(page));
+  const admin = await freshAdmin(request, 'st06b');
+  admins.push(admin.id);
+  const api = admin.api;
+  const page = await (await browser.newContext()).newPage();
   const name = `qa-top-${id}`;
   const cid = await groupWith(api, name, [BINH]);
 
@@ -73,7 +91,9 @@ test('FR-6.4: does "Most active groups" render at all when the rollup HAS a row 
   };
   console.log('top-groups after seeding my own group:', JSON.stringify(after));
 
-  await page.goto('/statistics');
+  await adminSignIn(page, admin.email);
+  await adminSettled(page);
+  await page.goto(ADMIN_URL);
   await page.waitForLoadState('networkidle');
   await page.waitForTimeout(1500);
   const body = await page.locator('body').innerText();
@@ -91,9 +111,8 @@ test('FR-6.4: does "Most active groups" render at all when the rollup HAS a row 
   sql(`delete from analytics.daily_conversation_activity where conversation_id = '${cid}'`);
 
   expect(after.groups.length, 'the API must rank my group once the rollup has a row').toBeGreaterThan(0);
-  // The API is right; the screen is not reading it. `VITE_USE_MOCK_ANALYTICS`
-  // is `true` in the generated `clients/web/.env.local`, so /statistics draws
-  // `analyticsService.mock.ts` — which is why `body` names "Study group" and
+  // Historic note (release #8): the screen then drew `analyticsService.mock.ts`
+  // because `VITE_USE_MOCK_ANALYTICS` was `true` in `clients/web/.env.local` — which is why `body` names "Study group" and
   // "Course project" and never this run's group, whatever the rollup says.
   // See REAL_ANALYTICS in ui-support.ts; flip the flag and this asserts again.
   if (REAL_ANALYTICS) {
@@ -107,10 +126,11 @@ test('FR-6.4: does "Most active groups" render at all when the rollup HAS a row 
   }
 });
 
-test('FR-6.4: most active groups are ranked by message count', async ({ browser, request }) => {
+test('FR-6.4: most active groups are ranked by message count', async ({ request }) => {
   const id = runId();
-  const page = await signedInPage(browser, AN);
-  const api = apiFor(request, await tokenOf(page));
+  const admin = await freshAdmin(request, 'st06c');
+  admins.push(admin.id);
+  const api = admin.api;
   const lo = await groupWith(api, `qa-rank-lo-${id}`, [BINH]);
   const hi = await groupWith(api, `qa-rank-hi-${id}`, [BINH]);
   const today = sql(`select current_date`);

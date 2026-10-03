@@ -1,17 +1,28 @@
 import { tmpdir } from 'node:os';
 import { test, expect } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
-import { signedInPage, tokenOf, apiFor, groupWith, runId, AN, BINH } from '@e2e/support/fixtures';
+import { groupWith, runId, BINH } from '@e2e/support/fixtures';
+import { ADMIN_URL, adminSettled, adminSignIn, dropAdmins, freshAdmin } from '@e2e/qa/r13-admin-support';
+
+// D-125 (release #13): the six system routes are admin-only and the System page
+// moved from the user web to the admin app (http://localhost:5174). The intent
+// of this file is unchanged — the system figures are right — so it now runs as
+// a fresh admin (an `identity.admins` row inserted by SQL), via the API and the
+// admin app, instead of as the plain user `AN`.
 
 const OUT = tmpdir();
+const admins: string[] = [];
+test.afterAll(() => dropAdmins(admins));
 
 test('FR-6: each figure, its markup, and whether sending a message moves it', async ({
   browser,
   request,
 }) => {
   const id = runId();
-  const page = await signedInPage(browser, AN);
-  const api = apiFor(request, await tokenOf(page));
+  const admin = await freshAdmin(request, 'st05');
+  admins.push(admin.id);
+  const api = admin.api;
+  const page = await (await browser.newContext()).newPage();
 
   const snap = async (label: string) => {
     const endpoints = [
@@ -61,7 +72,9 @@ test('FR-6: each figure, its markup, and whether sending a message moves it', as
   page.on('response', (r) => {
     if (r.url().includes('/analytics/')) statuses.push(`${r.status()} ${r.url().split('/api/v1')[1]}`);
   });
-  await page.goto('/statistics');
+  await adminSignIn(page, admin.email);
+  await adminSettled(page);
+  await page.goto(ADMIN_URL);
   await page.waitForLoadState('networkidle');
   await page.waitForTimeout(2000);
   console.log('--- analytics responses on the page ---\n' + statuses.join('\n'));
@@ -89,12 +102,10 @@ test('FR-6: each figure, its markup, and whether sending a message moves it', as
   expect(body, 'no figure may fail to load').not.toMatch(/Could not load|Loading…/);
 });
 
-test('FR-6: a range in the far past — is a day with no activity a zero, or omitted?', async ({
-  browser,
-  request,
-}) => {
-  const page = await signedInPage(browser, AN);
-  const api = apiFor(request, await tokenOf(page));
+test('FR-6: a range in the far past — is a day with no activity a zero, or omitted?', async ({ request }) => {
+  const admin = await freshAdmin(request, 'st05b');
+  admins.push(admin.id);
+  const api = admin.api;
 
   for (const path of [
     '/analytics/messages-per-day?days=30',

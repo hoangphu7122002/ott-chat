@@ -1,19 +1,27 @@
 import { test, expect } from '@playwright/test';
-import { signedInPage, AN, apiFor, tokenOf, runId, PASSWORD } from '@e2e/support/fixtures';
+import { runId, PASSWORD } from '@e2e/support/fixtures';
+import { dropAdmins, freshAdmin } from '@e2e/qa/r13-admin-support';
 import { mirrorProfileRow } from './sweep-support';
 
 const SUPABASE = 'http://127.0.0.1:54321';
 const ANON =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0';
 
+// D-125 (release #13): the six system routes are admin-only and the System page
+// moved from the user web to the admin app (http://localhost:5174). The intent
+// of this file is unchanged — the system figures are right — so it now runs as
+// a fresh admin (an `identity.admins` row inserted by SQL), via the API and the
+// admin app, instead of as the plain user `AN`.
+
+const admins: string[] = [];
+test.afterAll(() => dropAdmins(admins));
+
 type Series = { points: { day: string; count: number }[] };
 
-test("FR-6.6: a registration I make shows up in today's registrations count", async ({
-  browser,
-  request,
-}) => {
-  const page = await signedInPage(browser, AN);
-  const api = apiFor(request, await tokenOf(page));
+test("FR-6.6: a registration I make shows up in today's registrations count", async ({ request }) => {
+  const admin = await freshAdmin(request, 'st09a');
+  admins.push(admin.id);
+  const api = admin.api;
   const today = new Date().toISOString().slice(0, 10);
   const q = `/analytics/registrations-per-day?from=${today}&to=${today}`;
   const count = async () => ((await api.get(q)) as Series).points.find((p) => p.day === today)?.count ?? 0;
@@ -38,10 +46,11 @@ test("FR-6.6: a registration I make shows up in today's registrations count", as
   expect(after - before).toBeGreaterThanOrEqual(1);
 });
 
-test('FR-6.6: the window the page asks for (days=30) is answered', async ({ browser, request }) => {
-  const page = await signedInPage(browser, AN);
+test('FR-6.6: the window the page asks for (days=30) is answered', async ({ request }) => {
+  const admin = await freshAdmin(request, 'st09b');
+  admins.push(admin.id);
   const res = await request.get('/api/v1/analytics/registrations-per-day?days=30', {
-    headers: { Authorization: `Bearer ${await tokenOf(page)}` },
+    headers: { Authorization: `Bearer ${admin.token}` },
   });
   console.log('days=30 ->', res.status(), (await res.text()).slice(0, 200));
   expect(res.status()).toBe(200);
