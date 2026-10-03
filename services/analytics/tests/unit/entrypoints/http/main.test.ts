@@ -10,6 +10,7 @@ function makeDeps(): AnalyticsDeps {
   return {
     clock: fixedClock(new Date('2026-01-01T00:00:00.000Z')),
     verifyAccessToken: verifyAsAlice,
+    isAdmin: async () => ok(true),
   };
 }
 

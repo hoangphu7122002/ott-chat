@@ -11,7 +11,7 @@ import type {
   ReactionsDto,
 } from '@analytics/contract/api/statistics.js';
 import {
-  authenticate,
+  authenticateAdmin,
   errorResponse,
   okResponse,
   type HttpRequest,
@@ -44,7 +44,7 @@ async function withCaller(
   request: HttpRequest,
   run: (caller: VerifiedCaller) => Promise<HttpResponse>,
 ): Promise<HttpResponse> {
-  const caller = await authenticate(request, deps.verifyAccessToken);
+  const caller = await authenticateAdmin(request, deps.verifyAccessToken, deps.isAdmin);
   if (!caller.ok) return errorResponse(caller.error);
   return run(caller.value);
 }

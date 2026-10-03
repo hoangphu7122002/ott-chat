@@ -1,5 +1,5 @@
 import type { Clock } from '@ott/kernel';
-import type { HttpHandler, VerifyAccessToken } from '@ott/platform/http';
+import type { HttpHandler, IsAdmin, VerifyAccessToken } from '@ott/platform/http';
 import type { StatisticsReader } from '@analytics/application/ports.js';
 
 /**
@@ -19,6 +19,8 @@ export interface AnalyticsDeps {
   readonly statistics?: StatisticsReader;
   readonly clock: Clock;
   readonly verifyAccessToken: VerifyAccessToken;
+  /** D-125: answers from `identity.admins`; gates the six system routes and `/admin/*`. */
+  readonly isAdmin: IsAdmin;
 }
 
 export type AnalyticsHandler = HttpHandler<AnalyticsDeps>;

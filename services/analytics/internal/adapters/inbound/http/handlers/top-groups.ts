@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import {
-  authenticate,
+  authenticateAdmin,
   errorResponse,
   okResponse,
   parseWith,
@@ -71,7 +71,7 @@ export async function getTopGroups(deps: AnalyticsDeps, request: HttpRequest): P
     return notImplemented('release #8', 'ticket #59 — most active groups');
   }
 
-  const caller = await authenticate(request, deps.verifyAccessToken);
+  const caller = await authenticateAdmin(request, deps.verifyAccessToken, deps.isAdmin);
   if (!caller.ok) return errorResponse(caller.error);
 
   const parsed = parseWith(topGroupsQuerySchema, request.query);

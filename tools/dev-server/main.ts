@@ -479,14 +479,16 @@ async function loadChatDeps(localBucket: boolean): Promise<ChatDeps | undefined>
  */
 async function loadAnalyticsDeps(): Promise<AnalyticsDeps | undefined> {
   try {
-    const [{ createStatisticsReader }, { db }] = await Promise.all([
+    const [{ createStatisticsReader }, { createIsAdmin }, { db }] = await Promise.all([
       import('@analytics/adapters/outbound/store/statistics.js'),
+      import('@analytics/adapters/outbound/store/is-admin.js'),
       import('@ott/platform/postgres'),
     ]);
     return {
       statistics: createStatisticsReader(db),
       clock: systemClock,
       verifyAccessToken,
+      isAdmin: createIsAdmin(db),
     };
   } catch (cause) {
     console.warn('[dev-server] could not load analytics — its routes are not mounted.', cause);

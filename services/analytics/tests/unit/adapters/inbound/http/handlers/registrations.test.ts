@@ -20,6 +20,7 @@ const request = (
 const baseDeps = (statistics?: AnalyticsDeps['statistics']): AnalyticsDeps => ({
   clock: { now: () => new Date('2030-01-04T00:00:00.000Z') },
   verifyAccessToken: async () => ok(CALLER),
+  isAdmin: async () => ok(true),
   ...(statistics === undefined ? {} : { statistics }),
 });
 
