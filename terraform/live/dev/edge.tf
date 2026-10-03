@@ -44,6 +44,9 @@ module "admin_frontend" {
   name        = "ott-admin-dev"
   bucket_name = "${module.config_general.stack_name}-admin-${local.environment}-${module.config_aws.account_id}"
 
+  aliases             = [local.admin_host]
+  acm_certificate_arn = aws_acm_certificate_validation.admin.certificate_arn
+
   api_domain_name            = module.http_api.domain_name
   origin_secret_header_name  = local.origin_verify_header_name
   origin_secret_header_value = random_password.origin_verify.result
