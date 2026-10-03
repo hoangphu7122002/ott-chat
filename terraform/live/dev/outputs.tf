@@ -46,3 +46,18 @@ output "media_cloudfront_key_pair_id" {
   description = "The CloudFront key-pair id spelled out for a human checking the console against MEDIA_CF_KEY_PAIR_ID (chat's Lambda environment, media.tf)."
   value       = module.media.public_key_id
 }
+
+output "admin_cloudfront_domain_name" {
+  description = "Release #13 (D-125) — the admin console's public URL, https:// + this value"
+  value       = module.admin_frontend.distribution_domain_name
+}
+
+output "admin_bucket_name" {
+  description = "Where `make deploy-admin` syncs the built admin app."
+  value       = module.admin_frontend.bucket_name
+}
+
+output "admin_distribution_id" {
+  description = "Needed to invalidate the admin cache after a sync."
+  value       = module.admin_frontend.distribution_id
+}

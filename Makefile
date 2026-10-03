@@ -201,5 +201,8 @@ deploy-service: ## ship one service's code: make deploy-service SERVICE=identity
 deploy-web: ## build the web app and put it behind CloudFront (AWS_PROFILE required)
 	./scripts/deploy-web.sh dev
 
+deploy-admin: ## build the admin app and put it behind its own CloudFront (AWS_PROFILE required)
+	./scripts/deploy-admin.sh dev
+
 clean: ## remove build output
 	rm -rf **/dist **/*.tsbuildinfo
