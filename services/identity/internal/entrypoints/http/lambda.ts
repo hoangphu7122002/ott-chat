@@ -1,6 +1,7 @@
 import { systemClock } from '@ott/kernel';
 import { verifyAccessToken } from '@ott/platform';
 import { db } from '@ott/platform/postgres';
+import { createAdminDirectory } from '@identity/adapters/outbound/store/admin-directory.js';
 import { createBlockRepository } from '@identity/adapters/outbound/store/block-repository.js';
 import { createFriendRequestRepository } from '@identity/adapters/outbound/store/friend-request-repository.js';
 import { createPublicObjectStoreFromConfig } from '@ott/platform/storage';
@@ -40,6 +41,7 @@ export const handler = createHandler({
   profiles: createProfileRepository(db),
   requests: createFriendRequestRepository(db),
   blocks: createBlockRepository(db),
+  admins: createAdminDirectory(db),
   clock: systemClock,
   verifyAccessToken,
   ...avatars,

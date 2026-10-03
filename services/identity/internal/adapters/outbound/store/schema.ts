@@ -109,6 +109,14 @@ export const blocks = identity.table(
   (table) => [primaryKey({ columns: [table.blockerId, table.blockedId], name: 'blocks_pkey' })],
 );
 
+/** D-125 — who may use the admin app. Rows are written by hand, never by the API. */
+export const admins = identity.table('admins', {
+  userId: uuid('user_id').primaryKey().notNull(),
+  email: text('email').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+  deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
+});
+
 /** NFR-10 — the record that the application-level deletion sweep ran. */
 export const accountDeletions = identity.table('account_deletions', {
   userId: uuid('user_id').primaryKey().notNull(),

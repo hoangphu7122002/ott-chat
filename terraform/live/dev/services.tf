@@ -24,6 +24,8 @@ locals {
         "ANY /api/v1/contacts/{proxy+}",
         # release #11 B2 — other people (D-120): a profile, friend requests, blocks.
         "ANY /api/v1/users/{proxy+}",
+        # release #13 (D-125): `GET /admin/me`, the admin app's "am I an admin" check.
+        "ANY /api/v1/admin/{proxy+}",
         "ANY /api/v1/friend-requests",
         "ANY /api/v1/friend-requests/{proxy+}",
         "ANY /api/v1/friends/{proxy+}",

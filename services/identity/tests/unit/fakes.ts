@@ -3,6 +3,7 @@ import type { Block } from '@identity/domain/block.js';
 import { isLive, type FriendRequest } from '@identity/domain/friend-request.js';
 import type { Profile } from '@identity/domain/profile.js';
 import type {
+  AdminDirectory,
   AvatarStorage,
   BlockRepository,
   FriendRequestRepository,
@@ -216,5 +217,18 @@ export class FakeAvatarStorage implements AvatarStorage {
 
   publicUrl(key: string): string {
     return `https://cdn.test/${key}`;
+  }
+}
+
+/** Admins are whoever was seeded; `failWith` makes every lookup fail. */
+export class FakeAdminDirectory implements AdminDirectory {
+  constructor(
+    private readonly adminIds: readonly string[] = [],
+    private readonly failWith?: AppError,
+  ) {}
+
+  async isAdmin(userId: string): Promise<Result<boolean, AppError>> {
+    if (this.failWith !== undefined) return err(this.failWith);
+    return ok(this.adminIds.includes(userId));
   }
 }

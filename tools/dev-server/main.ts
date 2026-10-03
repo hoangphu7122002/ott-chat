@@ -119,12 +119,14 @@ async function loadIdentityDeps(localBucket: boolean): Promise<IdentityDeps | un
       { createProfileRepository },
       { createFriendRequestRepository },
       { createBlockRepository },
+      { createAdminDirectory },
       { db },
       avatars,
     ] = await Promise.all([
       import('@identity/adapters/outbound/store/profile-repository.js'),
       import('@identity/adapters/outbound/store/friend-request-repository.js'),
       import('@identity/adapters/outbound/store/block-repository.js'),
+      import('@identity/adapters/outbound/store/admin-directory.js'),
       import('@ott/platform/postgres'),
       loadAvatarDeps(localBucket),
     ]);
@@ -132,6 +134,7 @@ async function loadIdentityDeps(localBucket: boolean): Promise<IdentityDeps | un
       profiles: createProfileRepository(db),
       requests: createFriendRequestRepository(db),
       blocks: createBlockRepository(db),
+      admins: createAdminDirectory(db),
       clock: systemClock,
       verifyAccessToken,
       ...avatars,

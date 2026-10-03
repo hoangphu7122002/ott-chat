@@ -39,6 +39,12 @@ from (values
 ) as u(id, email, display_name, password)
 on conflict (id) do nothing;
 
+-- ─── admins (D-125) ─────────────────────────────────────────────────────────
+-- An may use the admin app, in every environment the seed reaches.
+insert into identity.admins (user_id, email) values
+  ('00000000-0000-4000-8000-00000000000a', 'an@example.com')
+on conflict do nothing;
+
 -- ─── friends and requests (D-120) ───────────────────────────────────────────
 -- An and Bình are friends; An has asked Chi, who has not answered. The same
 -- outcome the 20260929020000 data migration gives the old contact seed.
