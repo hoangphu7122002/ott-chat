@@ -11,6 +11,7 @@ import {
 import { createConversationRepository } from '@chat/adapters/outbound/store/conversation-repository.js';
 import { createMembershipRepository } from '@chat/adapters/outbound/store/membership-repository.js';
 import { createMessageRepository } from '@chat/adapters/outbound/store/message-repository.js';
+import { createIsAdmin } from '@chat/adapters/outbound/store/is-admin.js';
 import { createTransactionRunner } from '@chat/adapters/outbound/store/transaction-runner.js';
 import { listMedia, searchMessages, type BrowsePage } from '@chat/application/browse-conversation.js';
 import type { GalleryKind } from '@chat/domain/gallery-kind.js';
@@ -232,6 +233,7 @@ describe('over HTTP, with the real store', () => {
     memberships: createMembershipRepository(db),
     messages: createMessageRepository(db),
     transaction: createTransactionRunner(db),
+    isAdmin: createIsAdmin(db),
     browse: browser,
     clock: fixedClock(new Date('2026-09-29T00:00:00.000Z')),
     verifyAccessToken,
