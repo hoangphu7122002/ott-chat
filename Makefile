@@ -44,13 +44,17 @@ env-local: ## write .env and clients/web/.env.local from the running stack (neve
 # allows as a redirect; password sign-in works on any port.
 API_PORT ?= 3000
 WEB_PORT ?= 5173
+ADMIN_PORT ?= 5174
 
-.PHONY: dev-api dev-web
+.PHONY: dev-api dev-web dev-admin
 dev-api: ## run only the API (tools/dev-server) on API_PORT (default 3000)
 	PORT=$(API_PORT) pnpm dev
 
 dev-web: ## run only the web app on WEB_PORT (default 5173), proxying /api to API_PORT
 	cd clients/web && VITE_PORT=$(WEB_PORT) VITE_API_TARGET=http://127.0.0.1:$(API_PORT) pnpm dev
+
+dev-admin: ## run only the admin app on ADMIN_PORT (default 5174), proxying /api to API_PORT
+	cd clients/admin && VITE_PORT=$(ADMIN_PORT) VITE_API_TARGET=http://127.0.0.1:$(API_PORT) pnpm dev
 
 dev: dev-up env-local ## start the local stack, then the app
 	# --include-workspace-root, or the API never starts: `pnpm -r` skips the root

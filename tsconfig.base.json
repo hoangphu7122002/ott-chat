@@ -66,6 +66,7 @@
       "@realtime/tests/*": ["services/realtime/tests/*"],
       "@realtime/*": ["services/realtime/*"],
       "@web/*": ["clients/web/src/*"],
+      "@admin/*": ["clients/admin/src/*"],
       "@e2e/*": ["tests/e2e/*"]
     }
   }

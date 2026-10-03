@@ -21,6 +21,10 @@ export default defineConfig({
       // this happened the first time.
       'clients/web/tests/**/*.test.ts',
       'clients/web/src/**/*.test.ts',
+
+      // The admin app (release #13, A1): same two globs, same reason.
+      'clients/admin/tests/**/*.test.ts',
+      'clients/admin/src/**/*.test.ts',
     ],
     // `@web/modules/auth` builds its Supabase client at module load from
     // `getConfig()`, which throws without these. A real clone reads them from
