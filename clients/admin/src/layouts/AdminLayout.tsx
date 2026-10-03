@@ -1,5 +1,7 @@
 import { useState } from 'react';
+import { AccountsPage } from '@admin/modules/accounts/pages/AccountsPage';
 import { DashboardPage } from '@admin/modules/analytics/pages/DashboardPage';
+import { ModerationPage } from '@admin/modules/moderation/pages/ModerationPage';
 import { UsersPage } from '@admin/modules/users/pages/UsersPage';
 import { LocaleSwitch, useI18n } from '@admin/shared/i18n';
 import type { MessageKey } from '@admin/shared/i18n';
@@ -7,12 +9,14 @@ import type { MessageKey } from '@admin/shared/i18n';
 const SECTIONS = [
   { id: 'dashboard', label: 'nav.dashboard' },
   { id: 'users', label: 'nav.users' },
+  { id: 'accounts', label: 'nav.accounts' },
+  { id: 'moderation', label: 'nav.moderation' },
 ] as const satisfies readonly { id: string; label: MessageKey }[];
 
 type SectionId = (typeof SECTIONS)[number]['id'];
 
 /**
- * The frame the app lives in: a nav and the section it points at. Two sections,
+ * The frame the app lives in: a nav and the section it points at. Four sections,
  * held in state rather than a router — nothing links into them from outside yet.
  */
 export function AdminLayout({ name, onSignOut }: { readonly name: string; readonly onSignOut: () => void }) {
@@ -60,7 +64,10 @@ export function AdminLayout({ name, onSignOut }: { readonly name: string; readon
       </header>
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-4">
-        {section === 'dashboard' ? <DashboardPage /> : <UsersPage />}
+        {section === 'dashboard' && <DashboardPage />}
+        {section === 'users' && <UsersPage />}
+        {section === 'accounts' && <AccountsPage />}
+        {section === 'moderation' && <ModerationPage />}
       </main>
     </div>
   );

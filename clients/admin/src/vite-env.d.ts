@@ -6,6 +6,7 @@ interface ImportMetaEnv {
   readonly VITE_SUPABASE_ANON_KEY?: string;
   readonly VITE_USE_MOCK_IDENTITY?: string;
   readonly VITE_USE_MOCK_ANALYTICS?: string;
+  readonly VITE_USE_MOCK_ADMIN?: string;
 }
 
 interface ImportMeta {

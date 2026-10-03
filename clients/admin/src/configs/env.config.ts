@@ -12,6 +12,8 @@ export interface AppConfig {
 export interface FeatureFlags {
   readonly USE_MOCK_IDENTITY: boolean;
   readonly USE_MOCK_ANALYTICS: boolean;
+  /** Accounts and the moderation log (D-126). */
+  readonly USE_MOCK_ADMIN: boolean;
 }
 
 type EnvSource = Readonly<Record<string, unknown>>;
@@ -33,6 +35,7 @@ export function readFeatureFlags(env: EnvSource): FeatureFlags {
   return {
     USE_MOCK_IDENTITY: asFlag(env['VITE_USE_MOCK_IDENTITY']),
     USE_MOCK_ANALYTICS: asFlag(env['VITE_USE_MOCK_ANALYTICS']),
+    USE_MOCK_ADMIN: asFlag(env['VITE_USE_MOCK_ADMIN']),
   };
 }
 
