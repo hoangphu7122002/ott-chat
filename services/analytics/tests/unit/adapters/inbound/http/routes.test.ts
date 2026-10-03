@@ -7,7 +7,7 @@ describe('analyticsApp', () => {
     expect(analyticsApp.basePath).toBe('/api/v1/analytics');
   });
 
-  it('covers exactly the seven documented routes, each declared and answering 501', () => {
+  it('covers exactly the eight documented routes, each declared and answering 501', () => {
     const signature = analyticsApp.routes.map((route) => `${route.method} ${route.path}`).sort();
     expect(signature).toEqual(
       [
@@ -18,6 +18,7 @@ describe('analyticsApp', () => {
         'get /top-groups', // FR-6.4, ticket #59
         'get /registrations-per-day', // FR-6.6, ticket #60
         'get /me', // D-124, release #12 ticket S1
+        'get /admin/by-user', // D-125, release #13 ticket S2
       ].sort(),
     );
   });
@@ -58,7 +59,13 @@ describe('analyticsApp', () => {
         value: { userId: 'user-1', email: 'alice@example.com' },
       }),
     };
-    const built = analyticsApp.routes.filter((route) => !STILL_UNBUILT.has(`${route.method} ${route.path}`));
+    // Release #13's seam: S2 fills it in and moves it into `built`.
+    const SEAM_ONLY = new Set(['get /admin/by-user']);
+    const built = analyticsApp.routes.filter(
+      (route) =>
+        !STILL_UNBUILT.has(`${route.method} ${route.path}`) &&
+        !SEAM_ONLY.has(`${route.method} ${route.path}`),
+    );
     expect(built).toHaveLength(5);
     for (const route of built) {
       const response = await route.handler(deps, {

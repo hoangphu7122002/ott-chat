@@ -27,6 +27,7 @@ describe('identityApp', () => {
         'put /blocks/:userId',
         'delete /blocks/:userId',
         'post /me/avatar/upload-url',
+        'get /admin/me', // D-125, release #13 ticket S1
       ].sort(),
     );
   });

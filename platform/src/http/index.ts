@@ -6,6 +6,7 @@ export * from './origin.js';
 export * from './service-token.js';
 export * from './respond.js';
 export * from './authenticate.js';
+export * from './authenticate-admin.js';
 export * from './router.js';
 export * from './validate.js';
 export * from './handle.js';

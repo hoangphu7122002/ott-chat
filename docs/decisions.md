@@ -1235,3 +1235,42 @@ One more branch in six handlers, and a query parameter whose absence means
 "everyone". A reader skimming a handler could not tell which answer it gives
 without reading the parameter parsing. A separate route has a separate
 contract, and a test can assert that it has no user parameter at all.
+
+---
+
+## 25. D-125 — Admins are a hand-written list; system statistics are admin-only
+
+Release #13, the admin app (UC-11's actor A4). Supabase Auth users are shared
+with banhloc-be-anh, so "admin" cannot be a Supabase role or a claim that a
+sibling project could also grant.
+
+### The decision
+
+- **`identity.admins (user_id, email, created_at, deleted_at)`.** It is
+  ott-chat's own list, written by hand with psql and never by the API. Being in
+  `bbl_admin.admins` grants nothing here, and the reverse is also true.
+- **One gate**, `authenticateAdmin` (`@ott/platform/http`): a valid token, or
+  401; then a live `identity.admins` row, or 403. Each service answers
+  `IsAdmin` itself. Identity reads its own table, and analytics reads it as an
+  external table (D-06).
+- **System statistics are admin-only.** The six D-118 routes
+  (`/analytics/messages-per-day`, `/dau`, `/by-kind`, `/reactions`,
+  `/top-groups`, `/registrations-per-day`) now go through the gate. The user
+  web shows only "Mine" (D-124). `GET /analytics/me` stays open to every
+  signed-in user.
+- **The per-user breakdown D-118 deferred** is `GET /analytics/admin/by-user`,
+  behind the same gate.
+- **A separate app, `clients/admin`**, on its own CloudFront distribution
+  (`ott-admin-dev`) built by the same `frontend` module. It sends `/api/v1/*`
+  to the same HTTP API, so everything stays same-origin and needs no CORS,
+  exactly as for the web (D-96). This follows banhloc-be-anh's `clients/admin`.
+- `GET /api/v1/admin/me` (identity) is how the admin app learns whether its
+  user is an admin. User management (lock, delete) will live under the same
+  `/admin/*` prefix later.
+
+### Why not reuse D-118's argument and leave the aggregates open
+
+D-118 kept them open because no role existed. A system-wide count was the
+safest figure to show to everyone, but the product never asked ordinary users
+to see it, and the user (2026-10-03) asked for it to be removed from the
+user web. Now that a role exists, the figures belong to the actor UC-11 names.

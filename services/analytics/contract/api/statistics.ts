@@ -151,3 +151,24 @@ export interface MyActivityDto {
     readonly activeDays: number;
   };
 }
+
+/**
+ * `GET /analytics/admin/by-user?from=&to=&limit=&cursor=` — admin only (D-125):
+ * each user's own activity over the range, busiest first (`messagesSent`
+ * desc, then `userId`). The per-user breakdown D-118 deferred until a real
+ * admin role existed. Users with no activity in the range are not listed.
+ * `limit` 1–100 (default 50); `nextCursor` is opaque, `null` on the last page.
+ */
+export interface AdminUserActivityDto {
+  readonly userId: string;
+  readonly displayName: string;
+  readonly email: string;
+  readonly messagesSent: number;
+  readonly reactionsGiven: number;
+  readonly activeDays: number;
+}
+
+export interface AdminUserActivityPageDto {
+  readonly items: readonly AdminUserActivityDto[];
+  readonly nextCursor: string | null;
+}

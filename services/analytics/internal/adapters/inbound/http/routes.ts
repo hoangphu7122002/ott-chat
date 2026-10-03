@@ -2,6 +2,7 @@ import { getDau, getByKind, getMessagesPerDay, getReactions } from './handlers/r
 import { getRegistrationsPerDay } from './handlers/registrations.js';
 import { getTopGroups } from './handlers/top-groups.js';
 import { getMyActivity } from './handlers/me.js';
+import { getAdminByUser } from './handlers/admin.js';
 import { assertRoutesAreUnambiguous, type HttpApp, type Route } from '@ott/platform/http';
 import type { AnalyticsDeps } from './types.js';
 
@@ -27,6 +28,9 @@ const routes: readonly Route<AnalyticsDeps>[] = [
 
   // release #12 ticket S1 — the caller's own activity (D-124).
   { method: 'get', path: '/me', handler: getMyActivity },
+
+  // release #13 ticket S2 — admin only (D-125): each user's activity.
+  { method: 'get', path: '/admin/by-user', handler: getAdminByUser },
 ];
 
 // Checked once, at load — proves the table stays unambiguous as tickets fill it in.
