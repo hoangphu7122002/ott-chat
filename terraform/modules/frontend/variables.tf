@@ -67,3 +67,15 @@ variable "media_origin" {
   })
   default = null
 }
+
+variable "aliases" {
+  type        = list(string)
+  default     = []
+  description = "Custom hostnames for the distribution (needs acm_certificate_arn). Empty = D-98, cloudfront.net only."
+}
+
+variable "acm_certificate_arn" {
+  type        = string
+  default     = ""
+  description = "us-east-1 ACM certificate covering every alias."
+}

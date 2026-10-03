@@ -54,3 +54,6 @@ __pycache__/
 venv/
 .venv/
 
+
+# terraform saved plans hold secret values
+*.tfplan

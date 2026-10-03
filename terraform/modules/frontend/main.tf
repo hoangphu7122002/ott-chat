@@ -271,10 +271,16 @@ resource "aws_cloudfront_distribution" "this" {
     }
   }
 
-  # No custom domain (D-98) — the default CloudFront certificate is already
-  # valid TLS for *.cloudfront.net, so there is nothing to provision.
+  # Optional custom domain (chat.phufamily.com, family zone in Route53). With
+  # no certificate this is D-98 unchanged: the default *.cloudfront.net cert.
+  # The cloudfront.net name keeps answering either way.
+  aliases = var.aliases
+
   viewer_certificate {
-    cloudfront_default_certificate = true
+    cloudfront_default_certificate = var.acm_certificate_arn == ""
+    acm_certificate_arn            = var.acm_certificate_arn == "" ? null : var.acm_certificate_arn
+    ssl_support_method             = var.acm_certificate_arn == "" ? null : "sni-only"
+    minimum_protocol_version       = var.acm_certificate_arn == "" ? "TLSv1" : "TLSv1.2_2021"
   }
 
   tags = var.tags
