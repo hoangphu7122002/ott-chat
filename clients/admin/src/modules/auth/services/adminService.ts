@@ -6,6 +6,9 @@ import { authSession } from './authSession';
 
 export type { AdminMeDto };
 
+/** The mock session's admin; the mock accounts list carries this id so "yourself" is testable. */
+export const MOCK_ADMIN_USER_ID = 'mock-admin-1';
+
 /** `GET /admin/me` — am I an admin? (D-125). 200, 403 not an admin, 401 no valid token. */
 export interface AdminService {
   getMe(): Promise<ApiResult<AdminMeDto>>;
@@ -27,7 +30,7 @@ function createMockAdminService(): AdminService {
       if (email.toLowerCase().includes('nonadmin')) {
         return { ok: false, error: { code: 'FORBIDDEN', message: 'Not an admin.', status: 403 } };
       }
-      return { ok: true, value: { userId: 'mock-admin-1', email, displayName: 'Mock Admin' } };
+      return { ok: true, value: { userId: MOCK_ADMIN_USER_ID, email, displayName: 'Mock Admin' } };
     },
   };
 }

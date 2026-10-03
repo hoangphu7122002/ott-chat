@@ -25,6 +25,8 @@ export interface I18n {
   readonly t: (key: MessageKey, vars?: Vars) => string;
   /** `Intl.NumberFormat` at the active locale: `128,473` / `128.473`. */
   readonly formatNumber: (value: number) => string;
+  /** `Intl.DateTimeFormat` at the active locale, date and time, in the viewer's time zone. */
+  readonly formatDateTime: (iso: string) => string;
 }
 
 const I18nContext = createContext<I18n | null>(null);
@@ -66,11 +68,16 @@ export function I18nProvider({ children, initialLocale }: I18nProviderProps) {
   const value = useMemo<I18n>(() => {
     const catalogue = CATALOGUES[locale];
     const numbers = new Intl.NumberFormat(INTL_LOCALE[locale]);
+    const dates = new Intl.DateTimeFormat(INTL_LOCALE[locale], { dateStyle: 'medium', timeStyle: 'short' });
     return {
       locale,
       setLocale,
       t: (key, vars) => translate(catalogue, key, vars),
       formatNumber: (n) => numbers.format(n),
+      formatDateTime: (iso) => {
+        const date = new Date(iso);
+        return Number.isNaN(date.getTime()) ? iso : dates.format(date);
+      },
     };
   }, [locale, setLocale]);
 
