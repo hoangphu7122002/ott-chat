@@ -1,5 +1,5 @@
 import type { Clock } from '@ott/kernel';
-import type { HttpHandler, ServiceTokenConfig, VerifyAccessToken } from '@ott/platform/http';
+import type { HttpHandler, IsAdmin, ServiceTokenConfig, VerifyAccessToken } from '@ott/platform/http';
 import type {
   BlockChecker,
   CommonGroupsReader,
@@ -12,6 +12,7 @@ import type {
   MediaUrlSigner,
   MembershipRepository,
   MessageRepository,
+  ModerationLog,
   ReactionRepository,
   ReadStateRepository,
   SyncReader,
@@ -108,6 +109,12 @@ export interface ChatDeps {
    * upload route and `PATCH { avatarKey }` answer 404, everything else works.
    */
   readonly avatars?: AvatarStorage;
+
+  /** D-125 — `identity.admins`, for `authenticateAdmin`. Required: an admin route must never run without it. */
+  readonly isAdmin: IsAdmin;
+
+  /** D-126 — the moderation log. Absent answers 500 on `/admin/moderation` only. */
+  readonly moderationLog?: ModerationLog;
 
   readonly clock: Clock;
   readonly verifyAccessToken: VerifyAccessToken;

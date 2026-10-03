@@ -27,6 +27,7 @@ import type { SystemEvent } from '@chat/domain/system-event.js';
 // Additive, release #6: `forbidden` and `Attachment` are new to this file;
 // everything above this line predates this ticket and is left exactly as it was.
 import { fixedClock, forbidden } from '@ott/kernel';
+import type { IsAdmin } from '@ott/platform/http';
 import type { ChatEvent } from '@chat/contract/events/chat-event.js';
 import type { Attachment } from '@chat/domain/media.js';
 
@@ -745,7 +746,11 @@ export const systemMessages = (messages: FakeMessageRepository): readonly Messag
  * stores, so a group admin route writes through the same fakes the test
  * reads. An explicit `transaction` in `deps` wins.
  */
-export const withTransaction = <D extends GroupStores>(deps: D): D & { transaction: TransactionRunner } => ({
+export const withTransaction = <D extends GroupStores>(
+  deps: D,
+): D & { transaction: TransactionRunner; isAdmin: IsAdmin } => ({
   transaction: new FakeTransactionRunner(deps),
+  // D-125 — nobody is an admin unless a test says so (`isAdmin` in `deps` wins).
+  isAdmin: () => Promise.resolve(ok(false)),
   ...deps,
 });

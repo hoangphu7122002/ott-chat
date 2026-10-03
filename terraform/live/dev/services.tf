@@ -54,6 +54,10 @@ locals {
         # FR-9.3, D-19 — delta sync spans every conversation the caller is in,
         # so it is a noun of its own rather than a path under /conversations.
         "ANY /api/v1/sync",
+        # D-126 — the admin moderation log. The exact route wins over identity's
+        # `/admin/{proxy+}`, so this one path is chat's while the rest of
+        # `/admin/*` stays identity's.
+        "ANY /api/v1/admin/moderation",
       ]
       needs_supabase = true
       # chat announces a new message to whoever is connected (T3's fan-out), so

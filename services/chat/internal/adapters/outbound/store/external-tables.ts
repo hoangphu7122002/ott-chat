@@ -65,3 +65,13 @@ export const blocks = identity.table('blocks', {
   blockedId: uuid('blocked_id').notNull(),
   deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
 });
+
+/**
+ * `identity.admins` (D-125, D-126) — who may use the admin app. `isAdmin` reads
+ * one row by `user_id` and requires `deleted_at is null`; a revoked admin is a
+ * row with `deleted_at` set. Written by hand, never by this service.
+ */
+export const admins = identity.table('admins', {
+  userId: uuid('user_id').notNull(),
+  deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
+});

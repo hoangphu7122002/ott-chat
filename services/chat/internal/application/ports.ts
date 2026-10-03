@@ -599,3 +599,39 @@ export interface AvatarStorage {
   head(key: string): Promise<Result<{ contentType: string; sizeBytes: number } | null, AppError>>;
   publicUrl(key: string): string;
 }
+
+/**
+ * D-126 — the moderation log: messages moderation retracted (FR-7.2), i.e.
+ * `retracted_by IS NULL` with a reason, newest retraction first. A sender's own
+ * retraction (FR-5.6) is never listed. `body` is the original text, which the
+ * row keeps after a retraction. `retractedAt` is kept as the database's own
+ * timestamp string so a keyset cursor loses no microseconds.
+ */
+export interface ModerationLogEntry {
+  readonly messageId: string;
+  readonly conversationId: string;
+  /** The group's name, or null for a direct conversation. */
+  readonly conversationName: string | null;
+  readonly senderId: string;
+  readonly senderName: string;
+  readonly body: string | null;
+  readonly reason: string;
+  readonly sentAt: string;
+  readonly retractedAt: string;
+}
+
+/** Keyset position: ordered by `retractedAt` descending, then `messageId` ascending. */
+export interface ModerationCursor {
+  readonly retractedAt: string;
+  readonly messageId: string;
+}
+
+export interface ModerationLogPage {
+  readonly items: readonly ModerationLogEntry[];
+  /** The position after the last item when more remain, else null. */
+  readonly next: ModerationCursor | null;
+}
+
+export interface ModerationLog {
+  list(limit: number, after: ModerationCursor | null): Promise<Result<ModerationLogPage, AppError>>;
+}

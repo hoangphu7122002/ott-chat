@@ -6,6 +6,7 @@ import type { ChatDeps } from '@chat/adapters/inbound/http/types.js';
 import { createConversationRepository } from '@chat/adapters/outbound/store/conversation-repository.js';
 import { createMembershipRepository } from '@chat/adapters/outbound/store/membership-repository.js';
 import { createMessageRepository } from '@chat/adapters/outbound/store/message-repository.js';
+import { createIsAdmin } from '@chat/adapters/outbound/store/is-admin.js';
 import { createTransactionRunner } from '@chat/adapters/outbound/store/transaction-runner.js';
 import type { MessageDto, MessagePageDto } from '@chat/contract/api/message.js';
 import { addTestMember, createTestGroupConversation, createTestProfile, db } from './support.js';
@@ -54,6 +55,7 @@ const depsFor = (callerId: string): ChatDeps => ({
   memberships: createMembershipRepository(db),
   messages: createMessageRepository(db),
   transaction: createTransactionRunner(db),
+  isAdmin: createIsAdmin(db),
   clock: { now: () => new Date() },
   // The one fake: a token is not what this file is about, and minting a real
   // one would tie the test to Supabase's signing key for no gain.
