@@ -1,0 +1,10 @@
+export { I18nProvider, useI18n } from './I18nProvider';
+export type { I18n, I18nProviderProps } from './I18nProvider';
+export { LocaleSwitch } from './LocaleSwitch';
+export { en } from './en';
+export type { MessageKey } from './en';
+export { vi } from './vi';
+export { INTL_LOCALE, LOCALES, resolveInitialLocale } from './locale';
+export type { Locale } from './locale';
+export { interpolate, translate } from './translate';
+export type { Catalogue, Vars } from './translate';
