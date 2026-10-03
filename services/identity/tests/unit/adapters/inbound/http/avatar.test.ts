@@ -9,6 +9,7 @@ import { createEmail } from '@identity/domain/email.js';
 import type { Profile } from '@identity/domain/profile.js';
 import {
   FakeAvatarStorage,
+  FakeAdminAccountRepository,
   FakeAdminDirectory,
   FakeBlockRepository,
   FakeFriendRequestRepository,
@@ -42,6 +43,7 @@ function makeDeps(overrides: Partial<IdentityDeps> = {}): IdentityDeps {
     requests: new FakeFriendRequestRepository(),
     blocks: new FakeBlockRepository(),
     admins: new FakeAdminDirectory(),
+    adminAccounts: new FakeAdminAccountRepository(),
     clock: fixedClock(new Date('2026-01-01T00:00:00.000Z')),
     verifyAccessToken,
     ...overrides,

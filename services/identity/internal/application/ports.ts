@@ -1,4 +1,5 @@
 import type { AppError, Clock, Result } from '@ott/kernel';
+import type { AdminAccount, AdminAccountPage } from '@identity/domain/admin-account.js';
 import type { AvatarUrl } from '@identity/domain/avatar-url.js';
 import type { Block } from '@identity/domain/block.js';
 import type { DisplayName } from '@identity/domain/display-name.js';
@@ -76,6 +77,22 @@ export interface BlockRepository {
 /** Who may use the admin app (D-125). A revoked (soft-deleted) row is no admin. */
 export interface AdminDirectory {
   isAdmin(userId: string): Promise<Result<boolean, AppError>>;
+}
+
+/**
+ * The admin app's view of accounts, and the two actions on them (D-126).
+ * `lock` and `unlock` write `identity.admin_audit` in the same transaction as
+ * the change to `auth.users.banned_until`: both happen or neither.
+ */
+export interface AdminAccountRepository {
+  /** Newest first, keyset-paged. `q` matches email or display name, accent-insensitive; `null` is no filter. */
+  list(q: string | null, limit: number, cursor: string | null): Promise<Result<AdminAccountPage, AppError>>;
+  /** The account, or `null` when `userId` names no account. */
+  find(userId: string): Promise<Result<AdminAccount | null, AppError>>;
+  /** Bans `targetId` for a very long time and audits it. NOT_FOUND when there is no such user. */
+  lock(actorId: string, targetId: string, reason: string | null): Promise<Result<void, AppError>>;
+  /** Clears the ban and audits it. NOT_FOUND when there is no such user. */
+  unlock(actorId: string, targetId: string): Promise<Result<void, AppError>>;
 }
 
 /**

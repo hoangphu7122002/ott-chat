@@ -1,8 +1,10 @@
 import { appError, err, ErrorCode, notFound, ok, type AppError, type Result } from '@ott/kernel';
+import type { AdminAccount } from '@identity/domain/admin-account.js';
 import type { Block } from '@identity/domain/block.js';
 import { isLive, type FriendRequest } from '@identity/domain/friend-request.js';
 import type { Profile } from '@identity/domain/profile.js';
 import type {
+  AdminAccountRepository,
   AdminDirectory,
   AvatarStorage,
   BlockRepository,
@@ -230,5 +232,33 @@ export class FakeAdminDirectory implements AdminDirectory {
   async isAdmin(userId: string): Promise<Result<boolean, AppError>> {
     if (this.failWith !== undefined) return err(this.failWith);
     return ok(this.adminIds.includes(userId));
+  }
+}
+
+/** In-memory admin accounts; records every lock and unlock it is asked to perform. */
+export class FakeAdminAccountRepository implements AdminAccountRepository {
+  readonly audit: { action: 'lock' | 'unlock'; actorId: string; targetId: string; reason: string | null }[] =
+    [];
+  lastList: { q: string | null; limit: number; cursor: string | null } | undefined;
+
+  constructor(private readonly accounts: AdminAccount[] = []) {}
+
+  async list(q: string | null, limit: number, cursor: string | null) {
+    this.lastList = { q, limit, cursor };
+    return ok({ items: this.accounts.slice(0, limit), nextCursor: null });
+  }
+
+  async find(userId: string): Promise<Result<AdminAccount | null, AppError>> {
+    return ok(this.accounts.find((a) => a.userId === userId) ?? null);
+  }
+
+  async lock(actorId: string, targetId: string, reason: string | null): Promise<Result<void, AppError>> {
+    this.audit.push({ action: 'lock', actorId, targetId, reason });
+    return ok(undefined);
+  }
+
+  async unlock(actorId: string, targetId: string): Promise<Result<void, AppError>> {
+    this.audit.push({ action: 'unlock', actorId, targetId, reason: null });
+    return ok(undefined);
   }
 }
