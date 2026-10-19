@@ -146,7 +146,7 @@ public final class SyncStore {
         emit(.dropped(dropped))
     }
 
-    private func emit(_ update: SyncUpdate) {
+    func emit(_ update: SyncUpdate) {
         for handler in handlers { handler(update) }
     }
 }

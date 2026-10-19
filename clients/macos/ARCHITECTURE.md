@@ -18,11 +18,11 @@ OttApp ──► OttAdapters ──► OttApplication ──► OttDomain ──
 | `OttApplication` | `application` | Stores (`SessionStore`, `SocketStore`, `SyncStore`, `LiveController`), the **PORTS** (`AuthPort`, `TokenStorePort`, `SessionGatewayPort`, `ChatAPIPort`, `PeopleAPIPort`, `AdminAPIPort`, `RealtimePort`, `SystemSignalsPort`, `AccessTokenPort`, `CachePort`), `Backoff`, `APIError`, `AuthError` | Domain, Kernel |
 | `OttPlatform` | `shared/platform` | Generic I/O: `HTTPTransport` (URLSession), `URLBuilder`, `KeychainStore`, `JSONCoding` | Kernel |
 | `OttAdapters` | `adapters/outbound` | Implements the ports: `APIClient` (bearer, refresh once, retry once; all three API ports), `SupabaseAuthAdapter`, `KeychainTokenStore`, `InMemoryTokenStore`, `URLSessionRealtimeAdapter` (WebSocket), `SQLiteCacheAdapter` (system SQLite3, one file per user), `SystemSignalsAdapter` (NWPathMonitor, wake, activation) | Application, Domain, Platform, Kernel |
-| `OttAdapters` | `adapters/outbound` | Implements the ports: `APIClient` (bearer, refresh once, retry once; all three API ports), `SupabaseAuthAdapter`, `KeychainTokenStore`, `InMemoryTokenStore` | Application, Domain, Platform, Kernel |
 | `OttComposition` | composition root (shared) | `ClientComposition` / `AdminComposition`: adapters wired into stores, backend settings from environment | Application, Domain, Kernel, Adapters, Platform |
+| `OttAppUI` (folder `Sources/OttApp`) | composition root + UI | `Composition/` wires adapters into stores (`AppComposition`, `LiveController`, `ShellComposition`); `Features/{Auth,Chat,People,Admin}/{Views,ViewModels}`; `Shell/`; `Preview/` fixtures and `SnapshotCatalog` | all of the above |
+| `OttApp` (folder `Sources/OttAppMain`) | executable | `OttChatApp.main()` only. UI is a library so `SnapshotTool` can link the same views (SwiftPM does not link one executable into another) | OttAppUI |
 | `OttAdminUI` | admin views | SwiftUI views of the admin app (Dashboard, Users, Accounts, Moderation, sign-in, guard screens) | Application, Domain, Kernel |
 | `OttAdmin` | admin app root | `@main`, launch, hands wired stores to `OttAdminUI`; `Resources/AdminInfo.plist` | Application, Kernel, Composition, AdminUI |
-| `OttApp` | composition root + UI | `Composition/` wires adapters into stores; `Features/{Auth,Chat,People,Admin}/{Views,ViewModels}` | all of the above |
 
 Each layer target has feature folders (`Auth/`, `Chat/`, `People/`, `Admin/`, plus `Shared/` or a
 technical name where nothing is feature-specific), so the tree reads screaming at every level.
@@ -109,6 +109,15 @@ compiler cannot help):
 `Application Support/ott-chat/<userId>.sqlite`, starts `SocketStore` and runs `SyncStore`; sign-out runs its hook, which stops
 both and deletes that file. The merge, sync and cursor rules are pure and live in `OttDomain` (`MessageMerge`, `SyncRules`),
 ported from `clients/web/src/modules/chat/model/{merge,sync}.ts`. The cursor moves only from a page's `nextSince`.
+
+`ChatMessage` (one struct, `OttDomain/Chat/ChatMessage.swift`) is both what the thread draws and what sync and the cache
+exchange: `status` is `.sending`, `.failed` or `.sent`; `sentMessage` gives the `MessageDto` back for the cache. `MessageMerge`
+is the one merge (sent keyed by server id, pending by `clientMsgId`; sent replaces pending, stale pending is dropped).
+
+`ChatStore.ingest(from:)` subscribes to `live.socket` and `live.sync`; stores paint from `cachedConversations()` /
+`cachedMessages` first and call `live.remember(...)` after REST loads and acknowledged sends. `AppModel` joins the chat store
+to the shell: `badge.update` on list changes, `notifications.messageArrived` for live frames from others,
+`conversationRead`, and the selection shared with `NavigationStore`. The composer's attach button uses M4's `AttachmentStore`.
 
 ## Adding a feature
 

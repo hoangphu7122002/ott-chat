@@ -1,0 +1,88 @@
+import Observation
+import OttApplication
+import OttDomain
+import OttKernel
+
+/// What the window needs from the composition root, without knowing about adapters: the
+/// session and a way to build the chat store for whoever is signed in.
+///
+/// It also joins the pieces that do not know each other: the chat store feeds the Mac shell
+/// (Dock badge, banners, selection shared with `NavigationStore`) and the live controller feeds
+/// the chat store.
+@MainActor
+@Observable
+final class AppModel {
+    let session: SessionStore
+    /// True until the first `restore()` settles, so a stored session never flashes the sign-in form.
+    private(set) var launching = true
+
+    @ObservationIgnored private let chatPort: any ChatAPIPort
+    @ObservationIgnored private let live: LiveController?
+    @ObservationIgnored private let shell: ShellComposition?
+    @ObservationIgnored private let media: MediaServices?
+    @ObservationIgnored private let time: any TimeSource
+    @ObservationIgnored private var chats: [String: ChatStore] = [:]
+
+    init(composition: AppComposition, time: any TimeSource = SystemTimeSource()) {
+        session = composition.session; chatPort = composition.chat
+        live = composition.live; shell = composition.shell; media = composition.media; self.time = time
+        // The chat state must not outlive the account; the SQLite wipe is `LiveController.signOut`.
+        session.addSignOutHook { [weak self] in self?.dropChats() }
+    }
+
+    func launch() async {
+        shell?.start()
+        await session.restore()
+        launching = false
+    }
+
+    /// One store per signed-in user, created on first use.
+    func chat(for user: AuthUser) -> ChatStore {
+        if let existing = chats[user.id] { return existing }
+        let store = ChatStore(chat: chatPort, myUserId: user.id, live: live, time: time)
+        if let live { store.ingest(from: live) }
+        if let shell { wire(store, to: shell) }
+        chats[user.id] = store
+        return store
+    }
+
+    /// A store for the composer's attach button, one per chat window. nil without media services.
+    func makeAttachmentStore() -> AttachmentStore? { media?.makeAttachmentStore() }
+
+    func signOut() async { await session.signOut() }
+
+    private func wire(_ store: ChatStore, to shell: ShellComposition) {
+        store.onListChanged = { shell.badge.update(conversations: $0) }
+        store.onConversationRead = { id in Task { await shell.notifications.conversationRead(id) } }
+        store.onSelectionChanged = { shell.navigation.select($0) }
+        store.onIncomingMessage = { [weak store] message in
+            let conversation = store?.list.conversation(id: message.conversationId)
+            let title = conversation.map(ConversationDisplay.title) ?? "ott chat"
+            let isGroup = conversation.map { $0.kind != .direct } ?? false
+            Task { await shell.notifications.messageArrived(message, conversationTitle: title, isGroup: isGroup) }
+        }
+        follow(shell.navigation, with: store)
+    }
+
+    /// A notification tap or a quick-reply opens a conversation through `NavigationStore`; the
+    /// chat store follows. The other direction is `onSelectionChanged`.
+    private func follow(_ navigation: NavigationStore, with store: ChatStore) {
+        withObservationTracking {
+            _ = navigation.selectedConversationId
+        } onChange: { [weak self, weak store] in
+            Task { @MainActor in
+                guard let self, let store, self.chats.values.contains(where: { $0 === store }) else { return }
+                if navigation.selectedConversationId != store.selectedId {
+                    await store.select(navigation.selectedConversationId)
+                }
+                self.follow(navigation, with: store)
+            }
+        }
+    }
+
+    private func dropChats() {
+        for store in chats.values { store.reset() }
+        chats = [:]
+        shell?.badge.clear()
+    }
+}
