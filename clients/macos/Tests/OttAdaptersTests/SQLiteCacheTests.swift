@@ -162,7 +162,7 @@ import OttDomain
         #expect(files().contains("user-2.sqlite"))
 
         // The wiped store is closed...
-        await #expect(throws: CacheError.notOpen) { try await cache.messages(conversationId: "c1") }
+        await #expect(throws: CacheError.notOpen) { try await self.cache.messages(conversationId: "c1") }
 
         // ...and a fresh open of the same user starts empty.
         try await cache.open(userId: "user-1")
@@ -183,16 +183,16 @@ import OttDomain
     // MARK: guards
 
     @Test func callsBeforeOpenThrowNotOpen() async {
-        await #expect(throws: CacheError.notOpen) { try await cache.conversations() }
-        await #expect(throws: CacheError.notOpen) { try await cache.saveSyncCursor(1) }
+        await #expect(throws: CacheError.notOpen) { try await self.cache.conversations() }
+        await #expect(throws: CacheError.notOpen) { try await self.cache.saveSyncCursor(1) }
         await cache.close()
-        await #expect(throws: CacheError.notOpen) { try await cache.highestSeq() }
+        await #expect(throws: CacheError.notOpen) { try await self.cache.highestSeq() }
     }
 
     @Test func aUserIdThatCouldEscapeTheDirectoryIsRefused() async {
         for bad in ["", "..", ".", "../x", "a/b", "a\\b", "ü", String(repeating: "a", count: 129)] {
-            await #expect(throws: CacheError.invalidUserId, "\(bad)") { try await cache.open(userId: bad) }
-            await #expect(throws: CacheError.invalidUserId, "\(bad)") { try await cache.wipe(userId: bad) }
+            await #expect(throws: CacheError.invalidUserId, "\(bad)") { try await self.cache.open(userId: bad) }
+            await #expect(throws: CacheError.invalidUserId, "\(bad)") { try await self.cache.wipe(userId: bad) }
         }
         #expect(cache.fileURL(userId: "d9e1c5b0-6a1d-4f6e-8c1a-0b2f3a4b5c6d") != nil)
     }
