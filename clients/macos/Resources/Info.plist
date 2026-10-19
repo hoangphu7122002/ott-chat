@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>vn.phufamily.ottchat</string>
+  <key>CFBundleName</key><string>ott chat</string>
+  <key>CFBundleDisplayName</key><string>ott chat</string>
+  <key>CFBundleExecutable</key><string>OttApp</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>0.1.0</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>CFBundleURLTypes</key>
+  <array><dict><key>CFBundleURLName</key><string>vn.phufamily.ottchat</string>
+    <key>CFBundleURLSchemes</key><array><string>ottchat</string></array></dict></array>
+  <key>NSUserNotificationsUsageDescription</key><string>Shows new messages while ott chat is in the background.</string>
+</dict>
+</plist>
