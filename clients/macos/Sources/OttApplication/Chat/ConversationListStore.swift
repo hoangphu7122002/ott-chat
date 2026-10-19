@@ -38,6 +38,7 @@ public final class ConversationListStore {
             conversations = try await chat.conversations()
             state = .loaded
         } catch {
+            if Task.isCancelled { return }
             if conversations.isEmpty { state = .failed(Self.message(error)) } else { state = .loaded }
         }
     }

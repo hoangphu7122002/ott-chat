@@ -51,13 +51,13 @@ public enum ConversationDisplay {
         if calendar.isDate(date, inSameDayAs: now) { return clock(date, calendar, locale) }
         if let y = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: y) { return "Yesterday" }
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day ?? 99
-        let f = DateFormatter(); f.calendar = calendar; f.locale = locale
+        let f = DateFormatter(); f.calendar = calendar; f.timeZone = calendar.timeZone; f.locale = locale
         if days < 7 { f.setLocalizedDateFormatFromTemplate("EEE"); return f.string(from: date) }
         f.setLocalizedDateFormatFromTemplate("d MMM"); return f.string(from: date)
     }
 
     public static func clock(_ date: Date, _ calendar: Calendar = .current, _ locale: Locale = Locale(identifier: "en_GB")) -> String {
-        let f = DateFormatter(); f.calendar = calendar; f.locale = locale
+        let f = DateFormatter(); f.calendar = calendar; f.timeZone = calendar.timeZone; f.locale = locale
         f.setLocalizedDateFormatFromTemplate("HH:mm"); return f.string(from: date)
     }
 
@@ -66,7 +66,7 @@ public enum ConversationDisplay {
         guard let date = OttDates.parse(iso) else { return "" }
         if calendar.isDate(date, inSameDayAs: now) { return "Today" }
         if let y = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: y) { return "Yesterday" }
-        let f = DateFormatter(); f.calendar = calendar; f.locale = locale
+        let f = DateFormatter(); f.calendar = calendar; f.timeZone = calendar.timeZone; f.locale = locale
         f.setLocalizedDateFormatFromTemplate("EEEE d MMMM"); return f.string(from: date)
     }
 }

@@ -21,7 +21,7 @@ struct AccountMenu: View {
     private var label: some View {
         HStack(spacing: 6) {
             AvatarView(name: user.email ?? "?", size: 22)
-            if isRefreshing { ProgressView().controlSize(.mini) }
+            if isRefreshing { Spinner(size: .mini) }
         }
     }
 

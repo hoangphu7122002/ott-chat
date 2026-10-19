@@ -76,6 +76,7 @@ public final class ThreadStore {
             load = .loaded
             await markReadIfNeeded()
         } catch {
+            if Task.isCancelled { return }
             members = await membersResult
             load = .failed(Self.message(error))
         }
@@ -90,6 +91,7 @@ public final class ThreadStore {
             messages = MessageMerge.merge(messages, page.items.map(ChatMessage.init(sent:)))
             nextBeforeSeq = page.nextBeforeSeq
         } catch {
+            if Task.isCancelled { return }
             olderError = Self.message(error)
         }
     }

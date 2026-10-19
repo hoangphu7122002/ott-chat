@@ -82,3 +82,21 @@ struct LinkButtonStyle: ButtonStyle {
         configuration.label.foregroundStyle(Color.accentColor).opacity(configuration.isPressed ? 0.6 : 1)
     }
 }
+
+/// `ProgressView` in the app, a static glyph in snapshots (AppKit-backed, so it cannot render).
+struct Spinner: View {
+    enum Size { case mini, small, regular }
+    var size: Size = .regular
+    @Environment(\.snapshotMode) private var snapshot
+
+    var body: some View {
+        if snapshot {
+            Image(systemName: "circle.dotted").font(.system(size: points)).foregroundStyle(.secondary)
+        } else {
+            ProgressView().controlSize(controlSize)
+        }
+    }
+
+    private var points: CGFloat { switch size { case .mini: 10; case .small: 14; case .regular: 22 } }
+    private var controlSize: ControlSize { switch size { case .mini: .mini; case .small: .small; case .regular: .regular } }
+}

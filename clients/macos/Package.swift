@@ -39,6 +39,7 @@ let package = Package(
         .executableTarget(name: "SnapshotTool", dependencies: ["OttAppUI", "OttApplication", "OttDomain", "OttKernel"]),
 
         .testTarget(name: "OttDomainTests", dependencies: ["OttDomain", "OttKernel"], resources: [.copy("Fixtures")]),
+        .testTarget(name: "OttAppTests", dependencies: ["OttAppUI", "OttApplication", "OttDomain", "OttKernel"]),
         .testTarget(name: "OttApplicationTests", dependencies: ["OttApplication", "OttDomain", "OttKernel"]),
         .testTarget(
             name: "OttAdaptersTests",

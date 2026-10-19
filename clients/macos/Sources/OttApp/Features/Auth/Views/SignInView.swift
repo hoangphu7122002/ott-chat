@@ -42,7 +42,7 @@ struct SignInView: View {
             } label: {
                 ZStack {
                     Text("Sign in").opacity(model.isSigningIn ? 0 : 1)
-                    if model.isSigningIn { ProgressView().controlSize(.small) }
+                    if model.isSigningIn { Spinner(size: .small) }
                 }
                 .frame(maxWidth: .infinity)
             }

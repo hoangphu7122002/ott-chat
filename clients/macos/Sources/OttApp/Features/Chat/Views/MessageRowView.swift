@@ -116,7 +116,7 @@ struct MessageRowView: View {
         switch message.status {
         case .sending:
             HStack(spacing: 5) {
-                ProgressView().controlSize(.mini)
+                Spinner(size: .mini)
                 Text("Sending…")
             }
             .font(.caption2).foregroundStyle(.secondary)

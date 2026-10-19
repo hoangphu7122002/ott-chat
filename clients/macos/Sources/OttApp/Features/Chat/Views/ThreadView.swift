@@ -120,7 +120,7 @@ struct ThreadBody: View {
 
     @ViewBuilder private var top: some View {
         if store.loadingOlder {
-            HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Loading earlier messages").font(.caption).foregroundStyle(.secondary) }
+            HStack(spacing: 6) { Spinner(size: .small); Text("Loading earlier messages").font(.caption).foregroundStyle(.secondary) }
                 .frame(maxWidth: .infinity).padding(.vertical, 8)
         } else if let error = store.olderError {
             HStack(spacing: 8) {

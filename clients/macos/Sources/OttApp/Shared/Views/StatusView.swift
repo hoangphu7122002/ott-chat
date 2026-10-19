@@ -15,7 +15,7 @@ struct StatusView: View {
         VStack(spacing: 10) {
             switch kind {
             case .loading:
-                ProgressView().controlSize(.regular)
+                Spinner()
             case .empty:
                 Image(systemName: systemImage ?? "bubble.left.and.bubble.right")
                     .font(.system(size: 34, weight: .light)).foregroundStyle(.secondary)
