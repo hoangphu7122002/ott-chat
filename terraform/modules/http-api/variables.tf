@@ -13,3 +13,9 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "cors_allow_origins" {
+  description = "Origins allowed by CORS (D-127). Empty = no cors_configuration (same-origin web only). Bearer tokens, so credentials are always off."
+  type        = list(string)
+  default     = []
+}
