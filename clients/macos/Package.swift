@@ -8,7 +8,10 @@
 //   OttApplication  use cases, stores, PORTS           OttDomain, OttKernel
 //   OttPlatform     generic I/O (HTTP, Keychain)       OttKernel
 //   OttAdapters     implements the ports               OttApplication, OttDomain, OttPlatform, OttKernel
+//   OttComposition  shared wiring (adapters -> stores) Application, Adapters, Platform, Kernel
 //   OttApp          UI + composition root              everything it wires
+//   OttAdminUI      admin views (SwiftUI, no wiring)   Application, Domain, Kernel
+//   OttAdmin        admin app: composition root        Application, Kernel, Composition, AdminUI
 import PackageDescription
 
 let package = Package(
@@ -17,6 +20,8 @@ let package = Package(
     products: [
         .executable(name: "OttApp", targets: ["OttApp"]),
         .executable(name: "SnapshotTool", targets: ["SnapshotTool"]),
+        .executable(name: "OttAdmin", targets: ["OttAdmin"]),
+        .executable(name: "AdminSnapshotTool", targets: ["AdminSnapshotTool"]),
     ],
     targets: [
         .target(name: "OttKernel"),
@@ -25,10 +30,18 @@ let package = Package(
         .target(name: "OttPlatform", dependencies: ["OttKernel"]),
         .target(name: "OttAdapters", dependencies: ["OttApplication", "OttDomain", "OttPlatform", "OttKernel"]),
 
-        .executableTarget(
-            name: "OttApp",
+        .target(
+            name: "OttComposition",
             dependencies: ["OttApplication", "OttDomain", "OttKernel", "OttAdapters", "OttPlatform"]
         ),
+
+        .executableTarget(
+            name: "OttApp",
+            dependencies: ["OttApplication", "OttDomain", "OttKernel", "OttAdapters", "OttPlatform", "OttComposition"]
+        ),
+        .target(name: "OttAdminUI", dependencies: ["OttApplication", "OttDomain", "OttKernel"]),
+        .executableTarget(name: "OttAdmin", dependencies: ["OttApplication", "OttKernel", "OttComposition", "OttAdminUI"]),
+        .executableTarget(name: "AdminSnapshotTool", dependencies: ["OttApplication", "OttDomain", "OttKernel", "OttAdminUI"]),
         .executableTarget(name: "SnapshotTool", dependencies: ["OttApplication", "OttDomain", "OttKernel", "OttApp"]),
 
         .testTarget(name: "OttDomainTests", dependencies: ["OttDomain", "OttKernel"], resources: [.copy("Fixtures")]),
