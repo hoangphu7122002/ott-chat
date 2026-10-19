@@ -39,19 +39,25 @@ import OttKernel
     }
 
     @Test func aReconnectSyncsButTheFirstOpenDoesNot() async {
+        var opens: [Bool] = []
+        socket.addEventHandler { if case let .opened(isReconnect) = $0 { opens.append(isReconnect) } }
         cache.seed(cursor: 10)
         await live.begin(userId: "user-1")
         #expect(chat.syncCalls.count == 1)
 
         realtime.emit(.opened)
-        try? await Task.sleep(for: .milliseconds(50))
+        // Handlers run in registration order: once the event is seen here, LiveController has seen it too.
+        #expect(await yieldUntil { opens == [false] })
         #expect(chat.syncCalls.count == 1)
 
+        // Closed and networkUp travel on separate streams: wait for the backoff before the signal.
         realtime.emit(.closed(reason: nil))
+        #expect(await yieldUntil { socket.state == .backoff(attempt: 0) })
         signals.emit(.networkUp)
-        _ = await waitUntil { realtime.connectTokens.count == 2 }
+        #expect(await yieldUntil { realtime.connectTokens.count == 2 })
         realtime.emit(.opened)
-        #expect(await waitUntil { chat.syncCalls.count == 2 })
+        #expect(await yieldUntil { chat.syncCalls.count == 2 })
+        #expect(opens == [false, true])
     }
 
     @Test func activationSyncs() async {

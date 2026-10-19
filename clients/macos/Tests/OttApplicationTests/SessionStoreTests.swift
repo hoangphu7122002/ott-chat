@@ -193,13 +193,16 @@ private final class Gate: @unchecked Sendable {
         let stored = makeTokens(expiresIn: -10)
         let rig = makeRig(stored: stored)
         let gate = Gate()
+        let entered = Gate()
         rig.auth.onRefresh = { _ in
+            entered.open()
             await gate.wait()
             return makeTokens(access: "access-1", refresh: "refresh-1")
         }
 
         let task = Task { await rig.store.restore() }
-        #expect(await waitUntil { rig.store.state == .refreshing(stored.user) })
+        await entered.wait()  // restore moves to .refreshing before it calls the gateway
+        #expect(rig.store.state == .refreshing(stored.user))
         gate.open()
         await task.value
 
