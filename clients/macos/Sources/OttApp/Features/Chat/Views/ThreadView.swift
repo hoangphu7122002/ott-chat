@@ -9,9 +9,9 @@ struct ThreadView: View {
 
     @State private var composer: ComposerViewModel
 
-    init(store: ThreadStore, conversation: ConversationDto?) {
+    init(store: ThreadStore, conversation: ConversationDto?, attachments: AttachmentStore? = nil) {
         self.store = store; self.conversation = conversation
-        _composer = State(initialValue: ComposerViewModel(thread: store))
+        _composer = State(initialValue: ComposerViewModel(thread: store, attachments: attachments))
     }
 
     var body: some View {

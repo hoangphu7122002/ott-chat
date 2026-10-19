@@ -7,6 +7,8 @@ struct ChatShellView: View {
     let chat: ChatStore
     let user: AuthUser
     let isRefreshing: Bool
+    /// M4: backs the composer's attach button; nil hides it.
+    var attachments: AttachmentStore?
     let signOut: () -> Void
 
     var body: some View {
@@ -21,12 +23,16 @@ struct ChatShellView: View {
             .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 420)
         } detail: {
             if let thread = chat.selectedThread {
-                ThreadView(store: thread, conversation: chat.selectedConversation).id(thread.conversationId)
+                ThreadView(store: thread, conversation: chat.selectedConversation, attachments: attachments).id(thread.conversationId)
             } else {
                 StatusView(kind: .empty, title: "Select a conversation", message: "Pick one from the list to read and reply.")
             }
         }
-        .task { await chat.start() }
+        .task {
+            // A stored message shows in its thread without waiting for the socket or sync.
+            attachments?.onSent = { [chat] message in chat.ingest([message]) }
+            await chat.start()
+        }
     }
 }
 

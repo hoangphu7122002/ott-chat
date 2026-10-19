@@ -1,3 +1,4 @@
+import Foundation
 import Observation
 import OttApplication
 
@@ -9,8 +10,21 @@ final class ComposerViewModel {
     var draft = ""
 
     private let thread: ThreadStore
+    /// M4: uploads and sends files. nil in previews, where the attach button is hidden.
+    let attachments: AttachmentStore?
 
-    init(thread: ThreadStore) { self.thread = thread }
+    init(thread: ThreadStore, attachments: AttachmentStore? = nil) {
+        self.thread = thread; self.attachments = attachments
+    }
+
+    /// The files of this conversation that are still being sent or failed (sent ones are drawn by the thread).
+    var pendingAttachments: [Attachment] {
+        (attachments?.items(in: thread.conversationId) ?? []).filter { $0.state != .sent }
+    }
+
+    func attach(_ url: URL) {
+        attachments?.attach(conversationId: thread.conversationId, fileURL: url)
+    }
 
     var canSend: Bool { !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 

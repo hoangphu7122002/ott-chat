@@ -6,10 +6,12 @@ import SwiftUI
 struct RootView: View {
     let model: AppModel
     @State private var signIn: SignInViewModel
+    @State private var attachments: AttachmentStore?
 
     init(model: AppModel) {
         self.model = model
         _signIn = State(initialValue: SignInViewModel(session: model.session))
+        _attachments = State(initialValue: model.makeAttachmentStore())
     }
 
     var body: some View {
@@ -33,7 +35,7 @@ struct RootView: View {
     }
 
     private func shell(_ user: AuthUser, refreshing: Bool) -> some View {
-        ChatShellView(chat: model.chat(for: user), user: user, isRefreshing: refreshing) {
+        ChatShellView(chat: model.chat(for: user), user: user, isRefreshing: refreshing, attachments: attachments) {
             Task { await model.signOut() }
         }
     }

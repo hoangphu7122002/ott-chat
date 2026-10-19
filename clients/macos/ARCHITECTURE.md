@@ -73,6 +73,15 @@ Two conventions on top, both checked by `ArchitectureTests`:
 both and deletes that file. The merge, sync and cursor rules are pure and live in `OttDomain` (`MessageMerge`, `SyncRules`),
 ported from `clients/web/src/modules/chat/model/{merge,sync}.ts`. The cursor moves only from a page's `nextSince`.
 
+`ChatMessage` (one struct, `OttDomain/Chat/ChatMessage.swift`) is both what the thread draws and what sync and the cache
+exchange: `status` is `.sending`, `.failed` or `.sent`; `sentMessage` gives the `MessageDto` back for the cache. `MessageMerge`
+is the one merge (sent keyed by server id, pending by `clientMsgId`; sent replaces pending, stale pending is dropped).
+
+`ChatStore.ingest(from:)` subscribes to `live.socket` and `live.sync`; stores paint from `cachedConversations()` /
+`cachedMessages` first and call `live.remember(...)` after REST loads and acknowledged sends. `AppModel` joins the chat store
+to the shell: `badge.update` on list changes, `notifications.messageArrived` for live frames from others,
+`conversationRead`, and the selection shared with `NavigationStore`. The composer's attach button uses M4's `AttachmentStore`.
+
 ## Adding a feature
 
 1. DTO in `OttDomain/<Feature>/`. Add a fixture and a decode test.

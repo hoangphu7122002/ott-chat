@@ -57,8 +57,13 @@ struct MessageRowView: View {
             if message.isRetracted {
                 Text("Message retracted").italic().foregroundStyle(.secondary)
             } else {
-                Text(message.body).textSelection(.enabled)
-                    .foregroundStyle(row.isMine && isFailed == false ? Color.white : Color.primary)
+                VStack(alignment: .leading, spacing: 4) {
+                    if let media = message.media { MediaChip(media: media, isMine: row.isMine && !isFailed) }
+                    if !message.body.isEmpty {
+                        Text(message.body).textSelection(.enabled)
+                    }
+                }
+                .foregroundStyle(row.isMine && isFailed == false ? Color.white : Color.primary)
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 7)
@@ -196,5 +201,29 @@ struct DayHeaderView: View {
             .background(Capsule().fill(Color.primary.opacity(0.07)))
             .frame(maxWidth: .infinity)
             .padding(.vertical, 6)
+    }
+}
+
+/// An attachment in a bubble: icon, file name and size. (Inline image preview and download are the
+/// next step; `MediaServices.downloader` already gives the signed view URL.)
+struct MediaChip: View {
+    let media: MediaDto
+    let isMine: Bool
+
+    private var symbol: String {
+        if media.contentType.hasPrefix("image/") { return "photo" }
+        if media.contentType.hasPrefix("video/") { return "play.rectangle" }
+        return "doc"
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbol)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(media.filename ?? "Attachment").lineLimit(1)
+                Text(ByteCountFormatter.string(fromByteCount: Int64(media.sizeBytes), countStyle: .file)).font(.caption2).opacity(0.7)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
