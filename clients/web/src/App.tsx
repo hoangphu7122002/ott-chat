@@ -11,6 +11,7 @@ import {
   ownerTag,
   pathKey,
   startHistoryGuard,
+  startNativeShell,
 } from '@web/routes';
 import type { HistoryGuard } from '@web/routes';
 import { useClientStorage } from '@web/shared/storage';
@@ -140,6 +141,16 @@ function SessionHistoryGuard() {
   return null;
 }
 
+/**
+ * K2: the Capacitor shell's adapters (system bars, hardware Back, deep links),
+ * mounted once for the whole app, signed in or not: a link opened while signed
+ * out waits in the router's history and survives sign-in. A no-op in a browser.
+ */
+function NativeShell() {
+  useEffect(() => startNativeShell(chatRouter.history), []);
+  return null;
+}
+
 function sessionStorageOrNull(): Storage | null {
   try {
     return window.sessionStorage;
@@ -165,6 +176,7 @@ export function App() {
       <AuthProvider>
         <SessionEndLocation />
         <SessionHistoryGuard />
+        <NativeShell />
         {/* Inside auth: it opens the signed-in user's cache (D-119, T2). */}
         <ClientStorageProvider>
           {/* Inside the storage: it persists to it and wipes it on sign-out (T4, T5). */}

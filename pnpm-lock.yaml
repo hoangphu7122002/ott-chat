@@ -150,16 +150,16 @@ importers:
   clients/web:
     dependencies:
       '@capacitor/app':
-        specifier: 8.1.2
+        specifier: ^8.1.2
         version: 8.1.2(@capacitor/core@8.5.3)
       '@capacitor/core':
-        specifier: 8.5.3
+        specifier: ^8.5.3
         version: 8.5.3
       '@capacitor/preferences':
-        specifier: 8.0.1
+        specifier: ^8.0.1
         version: 8.0.1(@capacitor/core@8.5.3)
       '@capacitor/status-bar':
-        specifier: 8.0.4
+        specifier: ^8.0.4
         version: 8.0.4(@capacitor/core@8.5.3)
       '@ott/kernel':
         specifier: workspace:*

@@ -5,7 +5,7 @@ export interface SignOutDeps {
   /** Ends this device's session in the app: the token, the cache, the history tags. */
   readonly endLocalSession: () => Promise<void>;
   /** Removes Supabase's own session record, whatever its `signOut()` call did or did not do. */
-  readonly clearAuthStorage: () => void;
+  readonly clearAuthStorage: () => void | Promise<void>;
 }
 
 /**
@@ -45,7 +45,9 @@ export async function signOutThisDevice({
 }: SignOutDeps): Promise<void> {
   const error = await callSignOut(auth);
   if (error !== null) {
-    clearAuthStorage();
+    // A native shell's store clears asynchronously; the web's returns nothing, so no extra tick there.
+    const cleared = clearAuthStorage();
+    if (cleared) await cleared;
     await endLocalSession();
   }
 }

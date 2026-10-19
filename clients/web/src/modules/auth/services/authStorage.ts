@@ -1,4 +1,6 @@
 import type { SupportedStorage } from '@supabase/supabase-js';
+import { createSecureStore, isNativeApp } from '@web/shared/platform';
+import type { SecureStore } from '@web/shared/platform';
 
 /**
  * Supabase's own session storage (D-97, QA-6) — handed to `createClient` as
@@ -19,8 +21,36 @@ import type { SupportedStorage } from '@supabase/supabase-js';
  * Supabase's key happens to be, without this module hard-coding its format.
  */
 export interface AuthStorage extends SupportedStorage {
-  /** Removes every key this storage has ever set. */
-  clearAll(): void;
+  /**
+   * Removes every key this storage has ever set. Returns a promise only on a
+   * native shell, where the removal is asynchronous; on the web it is the same
+   * synchronous call it always was.
+   */
+  clearAll(): void | Promise<void>;
+}
+
+/**
+ * K2: Supabase's session storage for the current platform. The web gets exactly
+ * what it always had (`createAuthStorage()` over `localStorage`, synchronous);
+ * a native shell gets one backed by `SecureStore` (Capacitor Preferences),
+ * because a WebView's `localStorage` can be evicted by the OS and is not where a
+ * device keeps a credential. Supabase accepts an async `getItem`/`setItem`.
+ */
+export function createDefaultAuthStorage(
+  deps: { isNative?: () => boolean; store?: () => SecureStore } = {},
+): AuthStorage {
+  const { isNative = isNativeApp, store = createSecureStore } = deps;
+  return isNative() ? createSecureAuthStorage(store()) : createAuthStorage();
+}
+
+/** `AuthStorage` over a `SecureStore`; `clearAll` clears the whole store (it holds nothing but auth). */
+export function createSecureAuthStorage(store: SecureStore): AuthStorage {
+  return {
+    getItem: (key) => store.get(key),
+    setItem: (key, value) => store.set(key, value),
+    removeItem: (key) => store.remove(key),
+    clearAll: () => store.clear(),
+  };
 }
 
 export function createAuthStorage(storage: Storage = defaultBackingStorage()): AuthStorage {
