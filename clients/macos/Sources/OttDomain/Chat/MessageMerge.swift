@@ -5,38 +5,33 @@ import Foundation
 /// (a history page, an optimistic send, a server response), so there is one answer to "what is the
 /// list right now".
 ///
-/// - A `sent` message replaces the `sending` copy that shares its `clientMsgId`.
-/// - A `sending` message whose `clientMsgId` already has a `sent` copy is stale and dropped.
-/// - Two `sent` messages with the same `id`: the later one wins (a changed message arrives whole).
-/// - Order: `sent` by `seq`, then `sending` by `createdAt`.
+/// - A sent message replaces the pending (`sending` / `failed`) copy that shares its `clientMsgId`.
+/// - A pending message whose `clientMsgId` already has a sent copy is stale and dropped.
+/// - Two sent messages with the same `id`: the later one wins (a changed message arrives whole).
+/// - Order: sent by `seq`, then pending by `createdAt`; ties keep insertion order.
 public enum MessageMerge {
     public static func merge(_ current: [ChatMessage], _ incoming: [ChatMessage]) -> [ChatMessage] {
         // An insertion-ordered map, so ties sort the way the web `Map` plus stable `sort` does.
         var order: [String] = []
         var byKey: [String: ChatMessage] = [:]
+        var sentClientMsgIds = Set<String>()
 
         func put(_ message: ChatMessage) {
             let k = key(message)
             if byKey.updateValue(message, forKey: k) == nil { order.append(k) }
-        }
-        func remove(_ k: String) {
-            byKey[k] = nil
-            order.removeAll { $0 == k }
+            if message.isSent { sentClientMsgIds.insert(message.clientMsgId) }
         }
 
         for message in current { put(message) }
 
         for message in incoming {
-            switch message {
-            case let .sent(dto):
+            if message.isSent {
                 for k in order {
-                    if case let .sending(copy)? = byKey[k], copy.clientMsgId == dto.clientMsgId { remove(k) }
+                    if let existing = byKey[k], !existing.isSent, existing.clientMsgId == message.clientMsgId { byKey[k] = nil }
                 }
-            case let .sending(draft):
-                let hasSentCopy = byKey.values.contains { existing in
-                    if case let .sent(dto) = existing { dto.clientMsgId == draft.clientMsgId } else { false }
-                }
-                if hasSentCopy { continue }
+                order.removeAll { byKey[$0] == nil }
+            } else if sentClientMsgIds.contains(message.clientMsgId) {
+                continue
             }
             put(message)
         }
@@ -48,25 +43,23 @@ public enum MessageMerge {
         }.map(\.message)
     }
 
-    /// The highest server `seq` among `sent` messages; 0 when none is known (every real `seq` is >= 1).
+    /// The highest server `seq` among sent messages; 0 when none is known (every real `seq` is >= 1).
     public static func highestKnownSeq(_ messages: [ChatMessage]) -> Int {
         messages.reduce(0) { max($0, $1.seq ?? 0) }
     }
 
     private static func key(_ message: ChatMessage) -> String {
-        switch message {
-        case let .sent(dto): "sent:\(dto.id)"
-        case let .sending(draft): "sending:\(draft.clientMsgId)"
-        }
+        if let serverId = message.serverId { return "sent:\(serverId)" }
+        return "pending:\(message.clientMsgId)"
     }
 
     /// true: a before b. false: b before a. nil: tie, keep insertion order.
     private static func precedes(_ a: ChatMessage, _ b: ChatMessage) -> Bool? {
-        switch (a, b) {
-        case let (.sent(x), .sent(y)): x.seq == y.seq ? nil : x.seq < y.seq
-        case (.sent, .sending): true
-        case (.sending, .sent): false
-        case let (.sending(x), .sending(y)): x.createdAt == y.createdAt ? nil : x.createdAt < y.createdAt
+        switch (a.seq, b.seq) {
+        case let (x?, y?): x == y ? nil : x < y
+        case (_?, nil): true
+        case (nil, _?): false
+        case (nil, nil): a.createdAt == b.createdAt ? nil : a.createdAt < b.createdAt
         }
     }
 }

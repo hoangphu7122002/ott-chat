@@ -18,7 +18,8 @@ OttApp ──► OttAdapters ──► OttApplication ──► OttDomain ──
 | `OttApplication` | `application` | Stores (`SessionStore`, `SocketStore`, `SyncStore`, `LiveController`), the **PORTS** (`AuthPort`, `TokenStorePort`, `SessionGatewayPort`, `ChatAPIPort`, `PeopleAPIPort`, `AdminAPIPort`, `RealtimePort`, `SystemSignalsPort`, `AccessTokenPort`, `CachePort`), `Backoff`, `APIError`, `AuthError` | Domain, Kernel |
 | `OttPlatform` | `shared/platform` | Generic I/O: `HTTPTransport` (URLSession), `URLBuilder`, `KeychainStore`, `JSONCoding` | Kernel |
 | `OttAdapters` | `adapters/outbound` | Implements the ports: `APIClient` (bearer, refresh once, retry once; all three API ports), `SupabaseAuthAdapter`, `KeychainTokenStore`, `InMemoryTokenStore`, `URLSessionRealtimeAdapter` (WebSocket), `SQLiteCacheAdapter` (system SQLite3, one file per user), `SystemSignalsAdapter` (NWPathMonitor, wake, activation) | Application, Domain, Platform, Kernel |
-| `OttApp` | composition root + UI | `Composition/` wires adapters into stores; `Features/{Auth,Chat,People,Admin}/{Views,ViewModels}` | all of the above |
+| `OttAppUI` (folder `Sources/OttApp`) | composition root + UI | `Composition/` wires adapters into stores (`AppComposition`, `LiveController`, `ShellComposition`); `Features/{Auth,Chat,People,Admin}/{Views,ViewModels}`; `Shell/`; `Preview/` fixtures and `SnapshotCatalog` | all of the above |
+| `OttApp` (folder `Sources/OttAppMain`) | executable | `OttChatApp.main()` only. UI is a library so `SnapshotTool` can link the same views (SwiftPM does not link one executable into another) | OttAppUI |
 
 Each layer target has feature folders (`Auth/`, `Chat/`, `People/`, `Admin/`, plus `Shared/` or a
 technical name where nothing is feature-specific), so the tree reads screaming at every level.

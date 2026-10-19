@@ -20,11 +20,11 @@ func sent(
     id: String = "m1", conversationId: String = "c1", clientMsgId: String = "client-1", seq: Int = 1,
     body: String = "hi", reactions: [ReactionSummaryDto]? = nil, retractedAt: String? = nil
 ) -> ChatMessage {
-    .sent(dto(id: id, conversationId: conversationId, clientMsgId: clientMsgId, seq: seq, body: body, reactions: reactions, retractedAt: retractedAt))
+    ChatMessage(sent: dto(id: id, conversationId: conversationId, clientMsgId: clientMsgId, seq: seq, body: body, reactions: reactions, retractedAt: retractedAt))
 }
 
 func sending(clientMsgId: String = "client-1", createdAt: String = "2026-09-28T00:00:00.000Z") -> ChatMessage {
-    .sending(SendingMessage(clientMsgId: clientMsgId, conversationId: "c1", senderId: "u1", kind: .text, body: "hi", createdAt: createdAt))
+    ChatMessage(pendingClientMsgId: clientMsgId, conversationId: "c1", senderId: "u1", body: "hi", createdAt: createdAt)
 }
 
 @Suite struct MessageMergeTests {

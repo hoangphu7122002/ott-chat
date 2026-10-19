@@ -10,7 +10,7 @@ public enum SyncRules {
     public static func foldSyncPage(_ page: SyncPageDto) -> [String: [ChatMessage]] {
         var byConversation: [String: [ChatMessage]] = [:]
         for item in page.items {
-            byConversation[item.conversationId] = MessageMerge.merge(byConversation[item.conversationId] ?? [], [.sent(item)])
+            byConversation[item.conversationId] = MessageMerge.merge(byConversation[item.conversationId] ?? [], [ChatMessage(sent: item)])
         }
         return byConversation
     }

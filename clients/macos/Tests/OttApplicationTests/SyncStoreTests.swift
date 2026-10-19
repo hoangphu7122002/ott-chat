@@ -147,7 +147,7 @@ private func page(_ items: [MessageDto], nextSince: Int, hasMore: Bool) -> SyncP
         await store.request()
 
         #expect(updates == [
-            .messages(conversationId: "a", [.sent(message("m1", in: "a", seq: 11, body: "", retractedAt: "2026-09-28T01:00:00.000Z"))]),
+            .messages(conversationId: "a", [ChatMessage(sent: message("m1", in: "a", seq: 11, body: "", retractedAt: "2026-09-28T01:00:00.000Z"))]),
             .conversations([conversation("a")]),
             .dropped(["gone"]),
         ])
