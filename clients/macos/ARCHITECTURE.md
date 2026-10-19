@@ -18,11 +18,15 @@ OttApp ──► OttAdapters ──► OttApplication ──► OttDomain ──
 | `OttApplication` | `application` | Stores (`SessionStore`), the **PORTS** (`AuthPort`, `TokenStorePort`, `SessionGatewayPort`, `ChatAPIPort`, `PeopleAPIPort`, `AdminAPIPort`), `APIError`, `AuthError` | Domain, Kernel |
 | `OttPlatform` | `shared/platform` | Generic I/O: `HTTPTransport` (URLSession), `URLBuilder`, `KeychainStore`, `JSONCoding` | Kernel |
 | `OttAdapters` | `adapters/outbound` | Implements the ports: `APIClient` (bearer, refresh once, retry once; all three API ports), `SupabaseAuthAdapter`, `KeychainTokenStore`, `InMemoryTokenStore` | Application, Domain, Platform, Kernel |
+| `OttComposition` | composition root (shared) | `ClientComposition` / `AdminComposition`: adapters wired into stores, backend settings from environment | Application, Domain, Kernel, Adapters, Platform |
+| `OttAdminUI` | admin views | SwiftUI views of the admin app (Dashboard, Users, Accounts, Moderation, sign-in, guard screens) | Application, Domain, Kernel |
+| `OttAdmin` | admin app root | `@main`, launch, hands wired stores to `OttAdminUI`; `Resources/AdminInfo.plist` | Application, Kernel, Composition, AdminUI |
 | `OttApp` | composition root + UI | `Composition/` wires adapters into stores; `Features/{Auth,Chat,People,Admin}/{Views,ViewModels}` | all of the above |
 
 Each layer target has feature folders (`Auth/`, `Chat/`, `People/`, `Admin/`, plus `Shared/` or a
 technical name where nothing is feature-specific), so the tree reads screaming at every level.
-`SnapshotTool` renders view states and depends on the same layers as `OttApp`.
+`AdminSnapshotTool` renders every admin state to `build/snapshots/admin-*.png` through `NSHostingView` with fake ports
+(`cd clients/macos && swift run AdminSnapshotTool`). `SnapshotTool` renders view states and depends on the same layers as `OttApp`.
 
 ## The five rules and how each is enforced
 

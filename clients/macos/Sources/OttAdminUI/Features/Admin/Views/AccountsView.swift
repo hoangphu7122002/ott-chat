@@ -9,7 +9,7 @@ struct AccountsView: View {
 
     private let name = Column.flex(minimum: 110)
     private let email = Column.flex(minimum: 150)
-    private let created = Column.fixed(140)
+    private let created = Column.fixed(175)
     private let status = Column.fixed(230)
     private let actions = Column.fixed(70)
 
@@ -80,7 +80,8 @@ struct AccountsView: View {
             Text(user.email).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).column(email)
             Text(AdminFormat.dateTime(user.createdAt)).foregroundStyle(.secondary).lineLimit(1).column(created)
             StatusBadges(status: store.status(of: user)).column(status)
-            Group {
+            HStack(spacing: 0) {
+                Spacer(minLength: 0)
                 if let action = store.action(for: user) {
                     Button(action == .lock ? "Lock" : "Unlock") { store.request(user) }
                         .controlSize(.small)

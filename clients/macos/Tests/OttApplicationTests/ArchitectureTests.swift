@@ -81,4 +81,18 @@ import Testing
             #expect(used.isEmpty, "views and view models talk to application stores only: \(file.lastPathComponent) imports \(used.sorted())")
         }
     }
+
+    /// Admin views see application stores and domain types only; wiring is OttComposition's job.
+    @Test func adminViewsImportApplicationAndDomainOnly() throws {
+        try assertImports("OttAdminUI", allowed: ["Foundation", "SwiftUI", "Charts", "AppKit", "OttApplication", "OttDomain", "OttKernel"], rule: "admin views")
+    }
+
+    /// The admin executable is a composition root over OttComposition: it never names an adapter.
+    @Test func adminAppNeverImportsAdaptersOrPlatform() throws {
+        try assertImports("OttAdmin", allowed: ["Foundation", "SwiftUI", "OttApplication", "OttKernel", "OttComposition", "OttAdminUI"], rule: "admin app")
+    }
+
+    @Test func snapshotToolUsesFakesNotAdapters() throws {
+        try assertImports("AdminSnapshotTool", allowed: ["Foundation", "AppKit", "SwiftUI", "OttAdminUI", "OttApplication", "OttDomain", "OttKernel"], rule: "snapshot tool")
+    }
 }

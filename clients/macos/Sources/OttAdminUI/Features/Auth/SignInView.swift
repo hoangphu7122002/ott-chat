@@ -70,6 +70,7 @@ struct CenteredCard<Content: View>: View {
         ZStack {
             Color(nsColor: .windowBackgroundColor)
             content
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(24)
                 .frame(width: 360)
                 .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
