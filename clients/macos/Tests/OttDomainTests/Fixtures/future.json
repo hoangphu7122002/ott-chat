@@ -1,0 +1,65 @@
+{
+  "conversation": {
+    "id": "c0000000-0000-4000-8000-000000000003",
+    "kind": "channel",
+    "name": "New kind",
+    "avatarUrl": null,
+    "ownerId": null,
+    "createdAt": "2026-10-03T08:00:00.000Z",
+    "lastMessageAt": null,
+    "lastMessagePreview": null,
+    "lastMessageSenderId": null,
+    "lastMessageSenderDisplayName": null,
+    "unreadCount": 0,
+    "peerUserId": null,
+    "peerDisplayName": null,
+    "futureField": {
+      "ignored": true
+    }
+  },
+  "message": {
+    "id": "m0000000-0000-4000-8000-000000000007",
+    "conversationId": "c0000000-0000-4000-8000-000000000002",
+    "senderId": "33333333-3333-4333-8333-333333333333",
+    "senderDisplayName": "Cúc",
+    "kind": "voice",
+    "body": "",
+    "clientMsgId": "cm-7",
+    "seq": 16,
+    "createdAt": "2026-10-19T08:07:00.000Z",
+    "system": {
+      "type": "pinned",
+      "actorId": "33333333-3333-4333-8333-333333333333"
+    }
+  },
+  "member": {
+    "userId": "33333333-3333-4333-8333-333333333333",
+    "role": "guest",
+    "joinedAtSeq": 5,
+    "lastReadSeq": 0,
+    "displayName": null
+  },
+  "friendRequest": {
+    "id": "f0000000-0000-4000-8000-000000000002",
+    "fromUserId": "11111111-1111-4111-8111-111111111111",
+    "toUserId": "33333333-3333-4333-8333-333333333333",
+    "status": "expired",
+    "createdAt": "2026-10-08T08:00:00.000Z",
+    "other": {
+      "id": "33333333-3333-4333-8333-333333333333",
+      "displayName": "Cúc",
+      "avatarUrl": null
+    }
+  },
+  "friendship": "blocked_by_them",
+  "contentKind": {
+    "kind": "sticker",
+    "count": 1
+  },
+  "errorCode": {
+    "error": {
+      "code": "TEAPOT",
+      "message": "short and stout"
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "messagesPerDay": [
+    {
+      "day": "2026-10-18",
+      "count": 4
+    }
+  ],
+  "kinds": [
+    {
+      "kind": "text",
+      "count": 4
+    },
+    {
+      "kind": "reaction",
+      "count": 2
+    }
+  ],
+  "totals": {
+    "messagesSent": 4,
+    "reactionsGiven": 2,
+    "activeDays": 1
+  }
+}
