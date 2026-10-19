@@ -83,3 +83,13 @@ func waitUntil(timeout: TimeInterval = 3, _ condition: @MainActor () -> Bool) as
     }
     return condition()
 }
+
+/// Yields to the scheduler until `condition` holds, at most `maxYields` times. No clock involved.
+@MainActor
+func yieldUntil(maxYields: Int = 20_000, _ condition: @MainActor () -> Bool) async -> Bool {
+    for _ in 0..<maxYields {
+        if condition() { return true }
+        await Task.yield()
+    }
+    return condition()
+}

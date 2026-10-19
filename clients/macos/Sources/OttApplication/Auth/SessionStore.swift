@@ -62,6 +62,10 @@ public final class SessionStore {
     @ObservationIgnored private let time: any TimeSource
     @ObservationIgnored private var signOutHooks: [@MainActor () async -> Void] = []
     @ObservationIgnored private var wiping = false
+    /// `restore()` moves to `.refreshing` itself, so the `refreshStarted` its own refresh announces is
+    /// already accounted for. Events arrive on another task, so without this a late one lands after
+    /// `restore()` returned and flips `signedIn` back to `refreshing` until the `refreshed` follows.
+    @ObservationIgnored private var restoreRefreshStarts = 0
     @ObservationIgnored private var eventTask: Task<Void, Never>?
 
     public init(gateway: any SessionGatewayPort, auth: any AuthPort, tokenStore: any TokenStorePort, time: any TimeSource = SystemTimeSource()) {
@@ -122,6 +126,7 @@ public final class SessionStore {
         await gateway.setTokens(stored)
         if stored.expires(within: SessionPolicy.refreshLeeway, now: time.now()) {
             guard transition(to: .refreshing(stored.user)) else { return }
+            restoreRefreshStarts += 1
             do {
                 let fresh = try await gateway.refreshNow()
                 transition(to: .signedIn(fresh.user))
@@ -146,6 +151,7 @@ public final class SessionStore {
     func handle(_ event: SessionEvent) async {
         switch event {
         case .refreshStarted:
+            if restoreRefreshStarts > 0 { restoreRefreshStarts -= 1; return }
             if case let .signedIn(user) = state { transition(to: .refreshing(user)) }
         case let .refreshed(tokens):
             persistenceError = nil
