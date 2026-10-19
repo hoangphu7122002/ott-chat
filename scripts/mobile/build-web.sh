@@ -11,7 +11,8 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 
 API_BASE_URL="${OTT_API_BASE_URL:-https://chat.phufamily.com/api/v1}"
-WS_URL="${OTT_WS_URL:-wss://chat.phufamily.com/ws}"
+# The WebSocket API is not behind CloudFront: read its real address from terraform.
+WS_URL="${OTT_WS_URL:-$(terraform -chdir=terraform/live/dev output -raw chat_ws_url)}"
 
 if [ "${OTT_MOBILE_MOCK:-}" = "1" ]; then
   echo "── mock build: placeholder Supabase values, no AWS call ──"
