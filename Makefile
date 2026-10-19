@@ -210,3 +210,15 @@ deploy-admin: ## build the admin app and put it behind its own CloudFront (AWS_P
 
 clean: ## remove build output
 	rm -rf **/dist **/*.tsbuildinfo
+
+mac-cert: ## create the self-signed "ott-chat Dev" signing identity (once)
+	./scripts/macos/make-cert.sh
+
+mac-build: ## build and sign clients/macos/build/OttApp.app
+	./scripts/macos/bundle.sh OttApp
+
+mac-run: ## build, sign and open the macOS app
+	./scripts/macos/run.sh
+
+mac-test: ## swift test for the macOS packages
+	cd clients/macos && swift test
