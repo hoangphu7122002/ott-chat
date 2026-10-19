@@ -20,6 +20,18 @@
 | L10 | **One state store per concern**, as explicit enums. Session: `signedOut / signingIn / signedIn / refreshing / error`. Socket: `disconnected / connecting / open / backoff`. Buttons enable from state. | Impossible states can't happen, and the stores are testable. |
 | L11 | Swift handles only the UI, network, Keychain and notifications. Heavy work belongs to the server or a child process. | Keeps the Swift side small and testable. |
 
+## 0b. Architecture: ADR-001 in Swift
+
+SwiftPM **targets are the boundaries**, so the compiler enforces ADR-001's rules:
+- `OttKernel`: pure helpers.
+- `OttDomain`: DTOs, entities and rules; Foundation only (rule 1).
+- `OttApplication`: use cases and stores, plus the **port protocols** (D-62). It imports neither adapters nor platform (rules 2 and 5).
+- `OttPlatform`: generic I/O.
+- `OttAdapters`: implements the ports; adapters never call each other (rule 3).
+- `OttApp` / `OttAdmin`: composition root and SwiftUI, organized as screaming feature folders (`Features/Chat`, `Features/Auth`…).
+
+The details are in `clients/macos/ARCHITECTURE.md`.
+
 ## 1. Shape
 
 ```
