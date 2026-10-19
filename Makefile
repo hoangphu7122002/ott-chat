@@ -226,4 +226,15 @@ mac-run: ## build, sign and open the macOS app
 	./scripts/macos/run.sh
 
 mac-test: ## swift test for the macOS packages
-	cd clients/macos && swift test
+	cd clients/macos && swift test --explicit-target-dependency-import-check error
+
+mobile-build: ## build clients/web for the Capacitor shell (SSM config, AWS_PROFILE required) and sync android
+	pnpm --filter @ott/mobile build:web
+	pnpm --filter @ott/mobile sync
+
+mobile-sync: ## copy clients/web/dist into the Android project (cap sync)
+	pnpm --filter @ott/mobile sync
+
+mobile-android: ## build the debug APK (needs JDK 17 + Android SDK, see clients/mobile/README.md)
+	pnpm --filter @ott/mobile android:debug
+	cd clients/macos && swift test --explicit-target-dependency-import-check error

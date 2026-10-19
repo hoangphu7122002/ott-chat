@@ -37,6 +37,24 @@ describe('signOutThisDevice (FR-1.2, FR-9.1, Q-3)', () => {
     expect(deps.clearAuthStorage).not.toHaveBeenCalled();
   });
 
+  it('K2: waits for an asynchronous (native) clearAuthStorage before ending the local session', async () => {
+    const order: string[] = [];
+    const deps = {
+      auth: { signOut: async () => ({ error: authError('network down') }) },
+      clearAuthStorage: async () => {
+        await Promise.resolve();
+        order.push('cleared');
+      },
+      endLocalSession: async () => {
+        order.push('ended');
+      },
+    };
+
+    await signOutThisDevice(deps);
+
+    expect(order).toEqual(['cleared', 'ended']);
+  });
+
   describe('QA-6, D-119 §19: the local session ends even when Supabase cannot confirm it did', () => {
     it('signOut() returns an error — GoTrueClient._signOut can return one without ever removing its own session', async () => {
       const cause = authError('network error');

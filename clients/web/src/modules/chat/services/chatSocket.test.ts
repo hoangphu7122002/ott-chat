@@ -301,6 +301,28 @@ describe('resolveWsUrl', () => {
     );
   });
 
+  it('K2 native shell: with no override, the socket goes to the API origin, not https://localhost', () => {
+    expect(
+      resolveWsUrl(undefined, { protocol: 'https:', host: 'localhost' }, 'https://chat.phufamily.com/api/v1'),
+    ).toBe('wss://chat.phufamily.com/ws');
+    expect(
+      resolveWsUrl('/realtime', { protocol: 'https:', host: 'localhost' }, 'http://10.0.2.2:3100/api/v1'),
+    ).toBe('ws://10.0.2.2:3100/realtime');
+  });
+
+  it('K2: a relative API base falls back to the page origin, and an absolute override still wins', () => {
+    expect(resolveWsUrl(undefined, { protocol: 'http:', host: 'localhost:5173' }, '/api/v1')).toBe(
+      'ws://localhost:5173/ws',
+    );
+    expect(
+      resolveWsUrl(
+        'wss://ws.example/prod',
+        { protocol: 'https:', host: 'localhost' },
+        'https://api.example/v1',
+      ),
+    ).toBe('wss://ws.example/prod');
+  });
+
   it('passes an already-absolute override through unchanged — the packaged desktop build (VITE_WS_URL)', () => {
     expect(resolveWsUrl('wss://ws.ott-chat.example/prod', { protocol: 'http:', host: 'localhost' })).toBe(
       'wss://ws.ott-chat.example/prod',

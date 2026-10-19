@@ -8,7 +8,7 @@ public struct AuthUser: Codable, Sendable, Hashable, Identifiable {
 }
 
 /// What the Keychain keeps for one signed-in user.
-public struct AuthTokens: Codable, Sendable, Hashable {
+public struct AuthTokens: Codable, Sendable, Hashable, CustomStringConvertible, CustomDebugStringConvertible {
     public let accessToken: String
     public let refreshToken: String
     public let expiresAt: Date
@@ -17,6 +17,10 @@ public struct AuthTokens: Codable, Sendable, Hashable {
     public init(accessToken: String, refreshToken: String, expiresAt: Date, user: AuthUser) {
         self.accessToken = accessToken; self.refreshToken = refreshToken; self.expiresAt = expiresAt; self.user = user
     }
+
+    /// Never prints the tokens: logs, `dump` of a wrapping value and test failure output all go here.
+    public var description: String { "AuthTokens(user: \(user.id), expiresAt: \(expiresAt), tokens: <redacted>)" }
+    public var debugDescription: String { description }
 
     public func expires(within seconds: TimeInterval, now: Date) -> Bool {
         expiresAt.timeIntervalSince(now) <= seconds

@@ -1,12 +1,12 @@
 import Foundation
 import OttAdapters
 import OttApplication
-import OttKernel
+import OttComposition
 import OttPlatform
 
-/// The composition root: the only place that wires adapters into application stores
-/// (ARCHITECTURE.md). Features/ import OttApplication and OttDomain, never OttAdapters or
-/// OttPlatform.
+/// The composition root of the chat app. The wiring itself is shared with OttAdmin and lives in
+/// `OttComposition`; this is the only place in OttApp that names an adapters type (ARCHITECTURE.md).
+/// Features/ import OttApplication and OttDomain, never OttAdapters or OttPlatform.
 @MainActor
 struct AppComposition {
     let session: SessionStore

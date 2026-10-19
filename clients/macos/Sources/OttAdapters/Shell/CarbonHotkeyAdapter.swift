@@ -1,3 +1,4 @@
+#if os(macOS)
 import Carbon.HIToolbox
 import Foundation
 import OttApplication
@@ -63,3 +64,15 @@ public final class CarbonHotkeyAdapter: HotkeyPort {
         return UInt32(result)
     }
 }
+#else
+import OttApplication
+
+/// iOS has no global hotkey: no-op.
+@MainActor
+public final class CarbonHotkeyAdapter: HotkeyPort {
+    public init() {}
+    public func presses() -> AsyncStream<Void> { AsyncStream { _ in } }
+    public func register(_ combo: HotkeyCombo) throws {}
+    public func unregister() {}
+}
+#endif

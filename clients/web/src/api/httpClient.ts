@@ -1,7 +1,7 @@
 import axios from 'axios';
 import type { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from 'axios';
 import { getConfig } from '@web/configs';
-import { LocalStorageTokenStorage } from '@web/modules/auth/services/tokenStorage';
+import { createTokenStorage } from '@web/modules/auth/services/tokenStorage';
 import type { TokenStorage } from '@web/modules/auth/services/tokenStorage';
 import { refreshAccessToken } from '@web/modules/auth/services/refreshAccessToken';
 import { toApiError } from './errors';
@@ -28,7 +28,7 @@ export type RefreshAccessToken = () => Promise<string | null>;
 type RetriableConfig = InternalAxiosRequestConfig & { _retriedAfterRefresh?: boolean };
 
 export function createHttpClient(
-  tokenStorage: TokenStorage = new LocalStorageTokenStorage(),
+  tokenStorage: TokenStorage = createTokenStorage(),
   refresh: RefreshAccessToken = refreshAccessToken,
 ): AxiosInstance {
   const client = axios.create({
