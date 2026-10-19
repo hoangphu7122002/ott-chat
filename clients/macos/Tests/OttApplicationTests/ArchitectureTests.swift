@@ -58,6 +58,9 @@ import Testing
             "SupabaseAuthAdapter": ["Auth/SupabaseAuthAdapter.swift"],
             "KeychainTokenStore": ["Auth/KeychainTokenStore.swift"],
             "InMemoryTokenStore": ["Auth/InMemoryTokenStore.swift"],
+            "URLSessionRealtimeAdapter": ["Realtime/URLSessionRealtimeAdapter.swift"],
+            "SQLiteCacheAdapter": ["Cache/SQLiteCacheAdapter.swift"],
+            "SystemSignalsAdapter": ["System/SystemSignalsAdapter.swift"],
         ]
         for (unit, paths) in units {
             let others = units.keys.filter { $0 != unit }

@@ -13,15 +13,29 @@ struct AppComposition {
     let chat: any ChatAPIPort
     let people: any PeopleAPIPort
     let admin: any AdminAPIPort
+    /// Socket, sync and cache of the signed-in user. Already bound to `session`: restore or
+    /// sign-in starts it, sign-out stops it and deletes the cache file. Views read
+    /// `live.socket.state`, `live.sync.status` and add handlers for frames and sync updates.
+    let live: LiveController
 
-    static func live(config: APIConfig, keychainService: String = KeychainTokenStore.defaultService) -> AppComposition {
+    static func live(
+        config: APIConfig,
+        keychainService: String = KeychainTokenStore.defaultService,
+        cacheDirectory: URL = SQLiteCacheAdapter.defaultDirectory()
+    ) -> AppComposition {
         let transport = HTTPTransport()
         let tokenStore = KeychainTokenStore(service: keychainService)
         let auth = SupabaseAuthAdapter(supabaseURL: config.supabaseURL, anonKey: config.supabaseAnonKey, transport: transport)
         let api = APIClient(config: config, auth: auth, tokenStore: tokenStore, transport: transport)
-        return AppComposition(
-            session: SessionStore(gateway: api, auth: auth, tokenStore: tokenStore),
-            chat: api, people: api, admin: api
-        )
+        let session = SessionStore(gateway: api, auth: auth, tokenStore: tokenStore)
+
+        let cache = SQLiteCacheAdapter(directory: cacheDirectory)
+        let socket = SocketStore(realtime: URLSessionRealtimeAdapter(baseURL: config.wsURL), tokenProvider: api, signals: SystemSignalsAdapter())
+        let live = LiveController(socket: socket, sync: SyncStore(chat: api, cache: cache), cache: cache)
+        // Before the session reports signedOut: stop the socket and delete <userId>.sqlite.
+        session.addSignOutHook { await live.signOut() }
+        live.bind(to: session)
+
+        return AppComposition(session: session, chat: api, people: api, admin: api, live: live)
     }
 }
