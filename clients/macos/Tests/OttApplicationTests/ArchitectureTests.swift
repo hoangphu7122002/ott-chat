@@ -66,6 +66,9 @@ import Testing
             "ActivationObserver": ["Shell/ActivationObserver.swift"],
             "CarbonHotkeyAdapter": ["Shell/CarbonHotkeyAdapter.swift"],
             "SMLoginItemAdapter": ["Shell/SMLoginItemAdapter.swift"],
+            "URLSessionRealtimeAdapter": ["Realtime/URLSessionRealtimeAdapter.swift"],
+            "SQLiteCacheAdapter": ["Cache/SQLiteCacheAdapter.swift"],
+            "SystemSignalsAdapter": ["System/SystemSignalsAdapter.swift"],
         ]
         for (unit, paths) in units {
             let others = units.keys.filter { $0 != unit }

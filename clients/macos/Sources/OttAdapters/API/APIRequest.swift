@@ -7,9 +7,23 @@ public struct APIConfig: Sendable, Hashable {
     public let apiBaseURL: URL
     public let supabaseURL: URL
     public let supabaseAnonKey: String
+    /// The realtime socket, without the token. Absolute `ws:` / `wss:`.
+    public let wsURL: URL
 
-    public init(apiBaseURL: URL, supabaseURL: URL, supabaseAnonKey: String) {
+    /// - Parameter wsURL: defaults to `/ws` on the API host, as the web client does (same origin
+    ///   behind CloudFront); `VITE_WS_URL` is the web override.
+    public init(apiBaseURL: URL, supabaseURL: URL, supabaseAnonKey: String, wsURL: URL? = nil) {
         self.apiBaseURL = apiBaseURL; self.supabaseURL = supabaseURL; self.supabaseAnonKey = supabaseAnonKey
+        self.wsURL = wsURL ?? Self.defaultWSURL(for: apiBaseURL)
+    }
+
+    /// `https://host/api/v1` becomes `wss://host/ws`; `http` becomes `ws`.
+    static func defaultWSURL(for apiBaseURL: URL) -> URL {
+        var components = URLComponents(url: apiBaseURL, resolvingAgainstBaseURL: false) ?? URLComponents()
+        components.scheme = components.scheme == "https" ? "wss" : "ws"
+        components.path = "/ws"
+        components.query = nil
+        return components.url ?? apiBaseURL
     }
 
     /// The local stack: API on :3000, Supabase on :54321.
