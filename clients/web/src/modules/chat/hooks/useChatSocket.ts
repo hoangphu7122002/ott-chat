@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { getConfig } from '@web/configs';
-import { LocalStorageTokenStorage, useAuthContext } from '@web/modules/auth';
+import { createTokenStorage, useAuthContext } from '@web/modules/auth';
+import { isNativeApp } from '@web/shared/platform';
 import { useConversationsStore } from '@web/stores/conversationsStore';
 import { useMessagesStore } from '@web/stores/messagesStore';
 import { hasCaughtUpOnBackfill, highestKnownSeq } from '@web/modules/chat/model/backfill';
@@ -123,10 +124,14 @@ export function useChatSocket(): void {
   useEffect(() => {
     if (auth.status !== 'signedIn') return;
 
-    const tokenStorage = new LocalStorageTokenStorage();
+    const tokenStorage = createTokenStorage();
 
     const socket = createChatSocket({
-      wsUrl: resolveWsUrl(getConfig().wsUrl, window.location),
+      wsUrl: resolveWsUrl(
+        getConfig().wsUrl,
+        window.location,
+        isNativeApp() ? getConfig().apiBaseUrl : undefined,
+      ),
       getAccessToken: () => tokenStorage.get(),
 
       onFrame: (frame) => {

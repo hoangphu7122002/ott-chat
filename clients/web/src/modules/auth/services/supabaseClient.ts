@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { getConfig } from '@web/configs';
-import { createAuthStorage } from './authStorage';
+import { createDefaultAuthStorage } from './authStorage';
 
 /**
  * The one permitted direct Supabase call site (AGENTS.md rule 5): authentication
@@ -17,7 +17,7 @@ import { createAuthStorage } from './authStorage';
  * record when its network `signOut()` call could not be trusted to have done
  * so — see `authStorage.ts`.
  */
-export const authStorage = createAuthStorage();
+export const authStorage = createDefaultAuthStorage();
 
 export const supabase = createClient(getConfig().supabaseUrl, getConfig().supabaseAnonKey, {
   auth: {

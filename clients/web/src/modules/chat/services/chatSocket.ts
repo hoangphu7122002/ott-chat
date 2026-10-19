@@ -188,10 +188,33 @@ export interface Origin {
  * (`VITE_WS_URL`, the packaged desktop build — same reasoning as
  * `VITE_API_BASE_URL`) passes through unchanged.
  */
-export function resolveWsUrl(configuredUrl: string | undefined, origin: Origin): string {
+export function resolveWsUrl(
+  configuredUrl: string | undefined,
+  origin: Origin,
+  nativeApiBaseUrl?: string,
+): string {
   const value = configuredUrl && configuredUrl.length > 0 ? configuredUrl : '/ws';
   if (/^wss?:\/\//i.test(value)) return value;
 
+  // K2: a Capacitor shell's own origin is `https://localhost`, which hosts no
+  // socket, so a relative path must resolve against the API's origin instead.
+  // Passed only on a native shell: on the web the page's origin stays the answer.
+  const apiOrigin = nativeApiBaseUrl === undefined ? null : absoluteOrigin(nativeApiBaseUrl);
+  if (apiOrigin !== null) {
+    return `${apiOrigin.protocol === 'https:' ? 'wss:' : 'ws:'}//${apiOrigin.host}${value}`;
+  }
+
   const scheme = origin.protocol === 'https:' ? 'wss:' : 'ws:';
   return `${scheme}//${origin.host}${value}`;
+}
+
+/** The origin of an absolute `http(s)` URL, or `null` for a relative or unparseable one. */
+function absoluteOrigin(url: string): Origin | null {
+  if (!/^https?:\/\//i.test(url)) return null;
+  try {
+    const { protocol, host } = new URL(url);
+    return { protocol, host };
+  } catch {
+    return null;
+  }
 }

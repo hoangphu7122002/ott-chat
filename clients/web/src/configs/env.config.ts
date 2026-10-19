@@ -3,7 +3,10 @@
  * The web build defaults to the relative `/api/v1` — same origin, no CORS.
  * The packaged desktop build has no origin of its own, so it sets
  * `VITE_API_BASE_URL` to an absolute URL at build time; a literal here would
- * make that build call itself and 404.
+ * make that build call itself and 404. The Capacitor Android/iOS shell (K2) is the
+ * same case: its origin is `https://localhost`, so `VITE_API_BASE_URL` must be an
+ * absolute URL there (axios `baseURL` takes one as is), and the socket URL is
+ * derived from it when `VITE_WS_URL` is unset (`resolveWsUrl`).
  */
 export interface AppConfig {
   apiBaseUrl: string;

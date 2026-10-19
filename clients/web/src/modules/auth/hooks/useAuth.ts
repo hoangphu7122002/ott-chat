@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { signOutThisDevice } from '@web/modules/auth/services/signOut';
 import { authStorage, supabase } from '@web/modules/auth/services/supabaseClient';
-import { LocalStorageTokenStorage } from '@web/modules/auth/services/tokenStorage';
+import { createTokenStorage } from '@web/modules/auth/services/tokenStorage';
 import type { TokenStorage } from '@web/modules/auth/services/tokenStorage';
 import { createAuthTransitions, createSessionEnd } from '@web/modules/auth/hooks/sessionEnd';
 import type { SessionEnd } from '@web/modules/auth/hooks/sessionEnd';
@@ -54,7 +54,7 @@ function toAuthUser(session: Session): AuthUser {
 // change identity on every render — a fresh instance there would re-trigger the
 // effect below (its dependency array includes `tokenStorage`) on every render,
 // an infinite subscribe/unsubscribe loop.
-const defaultTokenStorage = new LocalStorageTokenStorage();
+const defaultTokenStorage = createTokenStorage();
 // Same reason: nothing registers on a default, but its identity must not change.
 const defaultSessionEnd = createSessionEnd();
 
