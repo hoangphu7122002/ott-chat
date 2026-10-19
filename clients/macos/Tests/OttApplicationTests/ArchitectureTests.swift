@@ -47,7 +47,7 @@ import Testing
     }
 
     @Test func platformKnowsNothingOfTheApp() throws {
-        try assertImports("OttPlatform", allowed: ["Foundation", "Security", "OttKernel"], rule: "platform is generic")
+        try assertImports("OttPlatform", allowed: ["Foundation", "Security", "OttKernel", "CoreGraphics", "ImageIO", "AVFoundation"], rule: "platform is generic (system frameworks, never AppKit)")
     }
 
     /// Rule 3. Each adapter below is one unit (the API client spans its feature extensions).
@@ -58,6 +58,9 @@ import Testing
             "SupabaseAuthAdapter": ["Auth/SupabaseAuthAdapter.swift"],
             "KeychainTokenStore": ["Auth/KeychainTokenStore.swift"],
             "InMemoryTokenStore": ["Auth/InMemoryTokenStore.swift"],
+            "S3MediaTransfer": ["Media/S3MediaTransfer.swift"],
+            "ImageIOProcessing": ["Media/ImageIOProcessing.swift"],
+            "AVFoundationVideoPoster": ["Media/AVFoundationVideoPoster.swift"],
         ]
         for (unit, paths) in units {
             let others = units.keys.filter { $0 != unit }
