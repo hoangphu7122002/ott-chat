@@ -57,3 +57,6 @@ venv/
 
 # terraform saved plans hold secret values
 *.tfplan
+
+# macOS app bundles (release #15)
+clients/macos/build/
