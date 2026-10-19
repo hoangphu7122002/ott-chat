@@ -13,7 +13,7 @@ import PackageDescription
 
 let package = Package(
     name: "OttChat",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v14), .iOS(.v17)],
     products: [
         .executable(name: "OttApp", targets: ["OttApp"]),
         .executable(name: "SnapshotTool", targets: ["SnapshotTool"]),

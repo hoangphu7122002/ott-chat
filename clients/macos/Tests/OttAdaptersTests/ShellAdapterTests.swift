@@ -1,3 +1,4 @@
+#if os(macOS)
 import Carbon.HIToolbox
 import Foundation
 import Testing
@@ -37,3 +38,4 @@ import OttApplication
         #expect(await adapter.requestAuthorization() == false)
     }
 }
+#endif

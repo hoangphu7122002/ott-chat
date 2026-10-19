@@ -50,6 +50,32 @@ import Testing
         try assertImports("OttPlatform", allowed: ["Foundation", "Security", "OttKernel", "CoreGraphics", "ImageIO", "AVFoundation"], rule: "platform is generic (system frameworks, never AppKit)")
     }
 
+    /// iOS readiness (release #16, I0): the shared layers compile for iOS, so a macOS-only framework
+    /// import must sit inside `#if os(macOS)`. Checkable without Xcode.
+    @Test func sharedLayersImportNoMacOnlyFrameworkOutsideMacGuard() throws {
+        let macOnly: Set<String> = ["AppKit", "Carbon", "ServiceManagement", "Cocoa"]
+        let importLine = try NSRegularExpression(pattern: #"^\s*(?:@_exported\s+|@preconcurrency\s+)?import\s+([A-Za-z0-9_]+)"#)
+        for layer in ["OttKernel", "OttDomain", "OttApplication", "OttPlatform"] {
+            for file in try swiftFiles(layer) {
+                let text = try String(contentsOf: file, encoding: .utf8)
+                var stack: [Bool] = [] // true = inside a macOS-only branch
+                for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+                    let t = line.trimmingCharacters(in: .whitespaces)
+                    if t.hasPrefix("#if") {
+                        stack.append(t.replacingOccurrences(of: " ", with: "") == "#ifos(macOS)")
+                    } else if t.hasPrefix("#else") || t.hasPrefix("#elseif") {
+                        if !stack.isEmpty { stack[stack.count - 1] = false }
+                    } else if t.hasPrefix("#endif") {
+                        if !stack.isEmpty { stack.removeLast() }
+                    } else if let m = importLine.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)),
+                              let r = Range(m.range(at: 1), in: t), macOnly.contains(String(t[r])) {
+                        #expect(stack.contains(true), "\(layer)/\(file.lastPathComponent) imports \(t[r]) outside #if os(macOS)")
+                    }
+                }
+            }
+        }
+    }
+
     /// Rule 3. Each adapter below is one unit (the API client spans its feature extensions).
     /// No unit may mention another unit's types: shared code belongs in OttPlatform.
     @Test func rule3_adaptersNeverCallEachOther() throws {

@@ -40,6 +40,22 @@ Mac-only concerns sit behind ports in `OttApplication` and are implemented in `O
 `NavigationStore` holds the selected conversation. `OttApp/Shell/` has the AppKit glue
 (`MainWindowController`, `QuickReplyPresenter`) and `Composition/ShellComposition.swift` wires it.
 
+## iOS target (release #16, I1)
+
+I0 made the package multiplatform (`.macOS(.v14)`, `.iOS(.v17)`). The iOS app target itself is I1 and
+**needs Xcode** (an `.xcodeproj` / app bundle); this machine has none, so only macOS is built here.
+
+- **Shared (compiles for iOS):** `OttKernel`, `OttDomain`, `OttApplication` (stores, ports),
+  `OttPlatform` (URLSession, Keychain, ImageIO/CoreGraphics, AVFoundation; never NSImage), and the
+  portable adapters (`APIClient`, `SupabaseAuthAdapter`, token stores, `UserNotificationsAdapter`).
+- **macOS-only, behind `#if os(macOS)` with a no-op `#else` of the same name:** `DockBadgeAdapter`
+  (AppKit), `CarbonHotkeyAdapter` (Carbon), `SMLoginItemAdapter` (ServiceManagement),
+  `ActivationObserver` (AppKit/NSWorkspace). The composition compiles per platform.
+- **macOS-only target:** `OttApp` (AppKit shell, quick-reply panel) and `SnapshotTool`. I1 adds an iOS
+  app target beside it.
+- **Check without Xcode:** `ArchitectureTests.sharedLayersImportNoMacOnlyFrameworkOutsideMacGuard`
+  fails if a shared layer imports AppKit, Carbon or ServiceManagement outside `#if os(macOS)`.
+
 ## The five rules and how each is enforced
 
 | # | Rule (ADR-001) | Here | Enforced by |
