@@ -37,9 +37,16 @@ struct QuickReplyView: View {
             HStack {
                 if case .sending = store.state { ProgressView().controlSize(.small) }
                 Spacer()
-                Button(sendTitle) { Task { await store.send() } }
-                    .keyboardShortcut(.return, modifiers: [])
-                    .disabled(!store.state.canSend)
+                Button { Task { await store.send() } } label: {
+                    Text(sendTitle)
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(Color.white)
+                        .padding(.horizontal, 14).padding(.vertical, 5)
+                        .background(Capsule().fill(store.state.canSend ? Color.accentColor : Color.gray.opacity(0.5)))
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut(.return, modifiers: [])
+                .disabled(!store.state.canSend)
             }
         }
         .padding(14)
@@ -52,7 +59,7 @@ struct QuickReplyView: View {
     @ViewBuilder private var field: some View {
         if staticDraft {
             Text(store.state.draft.isEmpty ? "Reply" : store.state.draft)
-                .foregroundStyle(store.state.draft.isEmpty ? .secondary : .primary)
+                .foregroundStyle(store.state.draft.isEmpty ? Color.secondary : Color.primary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(8)
                 .background(.background, in: RoundedRectangle(cornerRadius: 8))

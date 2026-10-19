@@ -24,6 +24,22 @@ Each layer target has feature folders (`Auth/`, `Chat/`, `People/`, `Admin/`, pl
 technical name where nothing is feature-specific), so the tree reads screaming at every level.
 `SnapshotTool` renders view states and depends on the same layers as `OttApp`.
 
+## Shell ports (M5)
+
+Mac-only concerns sit behind ports in `OttApplication` and are implemented in `OttAdapters`:
+
+| Port (application) | Store | Adapter |
+|---|---|---|
+| `NotificationPort` | `NotificationStore` (+ pure `NotificationRules`) | `UserNotificationsAdapter` |
+| `BadgePort` | `BadgeStore` (+ pure `BadgeRules`) | `DockBadgeAdapter` |
+| `HotkeyPort` | `HotkeyStore` | `CarbonHotkeyAdapter` (`RegisterEventHotKey`) |
+| `LoginItemPort` | `LaunchAtLoginStore` | `SMLoginItemAdapter` (`SMAppService.mainApp`) |
+| `ActivationPort` (active, wake) | none: M2 stores subscribe | `ActivationObserver` |
+| `TextMessageSenderPort` | `QuickReplyStore` | `APIClient` (extension) |
+
+`NavigationStore` holds the selected conversation. `OttApp/Shell/` has the AppKit glue
+(`MainWindowController`, `QuickReplyPresenter`) and `Composition/ShellComposition.swift` wires it.
+
 ## The five rules and how each is enforced
 
 | # | Rule (ADR-001) | Here | Enforced by |

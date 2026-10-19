@@ -58,6 +58,11 @@ import Testing
             "SupabaseAuthAdapter": ["Auth/SupabaseAuthAdapter.swift"],
             "KeychainTokenStore": ["Auth/KeychainTokenStore.swift"],
             "InMemoryTokenStore": ["Auth/InMemoryTokenStore.swift"],
+            "UserNotificationsAdapter": ["Notifications/UserNotificationsAdapter.swift"],
+            "DockBadgeAdapter": ["Notifications/DockBadgeAdapter.swift"],
+            "ActivationObserver": ["Shell/ActivationObserver.swift"],
+            "CarbonHotkeyAdapter": ["Shell/CarbonHotkeyAdapter.swift"],
+            "SMLoginItemAdapter": ["Shell/SMLoginItemAdapter.swift"],
         ]
         for (unit, paths) in units {
             let others = units.keys.filter { $0 != unit }
