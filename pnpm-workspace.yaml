@@ -3,3 +3,4 @@ packages:
   - 'platform'
   - 'services/*'
   - 'clients/*'
+  - 'tools/keepalive'

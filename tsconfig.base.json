@@ -20,6 +20,7 @@
       "@identity/entrypoints/*": ["services/identity/internal/entrypoints/*"],
       "@identity/contract/*": ["services/identity/contract/*"],
       "@identity/*": ["services/identity/*"],
+      "@keepalive/*": ["tools/keepalive/src/*"],
       "@kernel/*": ["kernel/src/*"],
       "@platform/*": ["platform/src/*"],
       "@identity/tests/*": ["services/identity/tests/*"],

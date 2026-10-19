@@ -205,6 +205,11 @@ deploy-service: ## ship one service's code: make deploy-service SERVICE=identity
 deploy-web: ## build the web app and put it behind CloudFront (AWS_PROFILE required)
 	./scripts/deploy-web.sh dev
 
+deploy-keepalive: ## ship the Supabase keepalive Lambda code (AWS_PROFILE required)
+	./scripts/deploy-keepalive.sh dev
+
+.PHONY: deploy-keepalive
+
 deploy-admin: ## build the admin app and put it behind its own CloudFront (AWS_PROFILE required)
 	./scripts/deploy-admin.sh dev
 
