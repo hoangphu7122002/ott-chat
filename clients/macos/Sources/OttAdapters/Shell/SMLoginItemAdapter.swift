@@ -1,3 +1,4 @@
+#if os(macOS)
 import Foundation
 import OttApplication
 import ServiceManagement
@@ -28,3 +29,14 @@ public struct SMLoginItemAdapter: LoginItemPort {
         SMAppService.openSystemSettingsLoginItems()
     }
 }
+#else
+import OttApplication
+
+/// iOS has no login items: unavailable.
+public struct SMLoginItemAdapter: LoginItemPort {
+    public init() {}
+    public var status: LoginItemStatus { .unavailable }
+    public func setEnabled(_ enabled: Bool) throws {}
+    public func openSettings() {}
+}
+#endif

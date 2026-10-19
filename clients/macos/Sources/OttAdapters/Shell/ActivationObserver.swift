@@ -1,3 +1,4 @@
+#if os(macOS)
 import AppKit
 import OttApplication
 import OttKernel
@@ -46,3 +47,15 @@ public final class ActivationObserver: ActivationPort {
         tokens.append((center, token))
     }
 }
+#else
+import OttApplication
+
+/// iOS: no activation source wired yet (I1); a quiet stream.
+@MainActor
+public final class ActivationObserver: ActivationPort {
+    public private(set) var isAppActive: Bool = true
+    public init() {}
+    public func events() -> AsyncStream<ActivationEvent> { AsyncStream { _ in } }
+    public func start() {}
+}
+#endif
