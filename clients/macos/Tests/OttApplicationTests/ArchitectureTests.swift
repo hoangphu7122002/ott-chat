@@ -17,8 +17,17 @@ import Testing
     }
 
     private func imports(_ file: URL) throws -> Set<String> {
-        let text = try String(contentsOf: file, encoding: .utf8)
-        let pattern = try NSRegularExpression(pattern: #"^\s*(?:@_exported\s+)?import\s+(?:(?:struct|class|enum|protocol|func|var|let|typealias)\s+)?([A-Za-z0-9_]+)"#, options: .anchorsMatchLines)
+        Self.importedModules(in: try String(contentsOf: file, encoding: .utf8))
+    }
+
+    /// Every module a source text imports, whatever the attributes (`@testable`, `@_exported`,
+    /// `@preconcurrency`...) or access level (`public import`, SE-0409) in front of `import`.
+    static func importedModules(in text: String) -> Set<String> {
+        let kinds = "(?:(?:struct|class|enum|protocol|func|var|let|typealias)\\s+)?"
+        let pattern = try! NSRegularExpression(
+            pattern: #"^\s*(?:@\w+\s+)*(?:public|package|internal|fileprivate|private)?\s*import\s+"# + kinds + #"(\w+)"#,
+            options: .anchorsMatchLines
+        )
         let range = NSRange(text.startIndex..., in: text)
         return Set(pattern.matches(in: text, range: range).compactMap { match in
             Range(match.range(at: 1), in: text).map { String(text[$0]) }
@@ -50,29 +59,75 @@ import Testing
         try assertImports("OttPlatform", allowed: ["Foundation", "Security", "OttKernel"], rule: "platform is generic")
     }
 
-    /// Rule 3. Each adapter below is one unit (the API client spans its feature extensions).
-    /// No unit may mention another unit's types: shared code belongs in OttPlatform.
+    /// Rule 3. Each adapter below is one unit (the API client spans its feature extensions). A path
+    /// is a directory prefix (`API/`) or one file. Every file under OttAdapters must belong to
+    /// exactly one unit, so a new adapter cannot slip past the check: register it here.
+    static let adapterUnits: [String: [String]] = [
+        "APIClient": ["API/", "Chat/", "People/", "Admin/"],
+        "SupabaseAuthAdapter": ["Auth/SupabaseAuthAdapter.swift"],
+        "KeychainTokenStore": ["Auth/KeychainTokenStore.swift"],
+        "InMemoryTokenStore": ["Auth/InMemoryTokenStore.swift"],
+    ]
+
+    /// Files (paths relative to OttAdapters) that no unit claims.
+    static func unclaimed(_ files: [String], units: [String: [String]]) -> [String] {
+        let claims = units.values.flatMap { $0 }
+        return files.filter { file in !claims.contains { file.hasPrefix($0) } }.sorted()
+    }
+
+    /// The unit that owns `file`, nil when none does.
+    static func unit(of file: String, units: [String: [String]]) -> String? {
+        units.first { $0.value.contains { file.hasPrefix($0) } }?.key
+    }
+
+    private func adapterFiles() throws -> [(relative: String, url: URL)] {
+        let root = Self.sources.appendingPathComponent("OttAdapters").standardizedFileURL.path + "/"
+        return try swiftFiles("OttAdapters").map { url in
+            (String(url.standardizedFileURL.path.dropFirst(root.count)), url)
+        }
+    }
+
+    @Test func rule3_everyAdapterFileBelongsToAUnit() throws {
+        let files = try adapterFiles()
+        #expect(!files.isEmpty, "no sources under OttAdapters")
+        let orphans = Self.unclaimed(files.map(\.relative), units: Self.adapterUnits)
+        #expect(orphans.isEmpty, "rule 3: register these files in ArchitectureTests.adapterUnits: \(orphans)")
+    }
+
+    @Test func rule3_orphanDetectionFlagsAnUnregisteredAdapter() {
+        let orphans = Self.unclaimed(["API/APIClient.swift", "Auth/SupabaseAuthAdapter.swift", "Cache/SQLiteStore.swift"], units: Self.adapterUnits)
+        #expect(orphans == ["Cache/SQLiteStore.swift"])
+        #expect(Self.unit(of: "Chat/APIClient+Chat.swift", units: Self.adapterUnits) == "APIClient")
+    }
+
     @Test func rule3_adaptersNeverCallEachOther() throws {
-        let units: [String: [String]] = [
-            "APIClient": ["API", "Chat", "People", "Admin"],
-            "SupabaseAuthAdapter": ["Auth/SupabaseAuthAdapter.swift"],
-            "KeychainTokenStore": ["Auth/KeychainTokenStore.swift"],
-            "InMemoryTokenStore": ["Auth/InMemoryTokenStore.swift"],
-        ]
-        for (unit, paths) in units {
-            let others = units.keys.filter { $0 != unit }
-            for path in paths {
-                let url = Self.sources.appendingPathComponent("OttAdapters").appendingPathComponent(path)
-                let files = url.pathExtension == "swift" ? [url] : try swiftFiles("OttAdapters/\(path)")
-                #expect(!files.isEmpty, "no sources for \(unit)")
-                for file in files {
-                    let text = try String(contentsOf: file, encoding: .utf8)
-                    for other in others {
-                        #expect(!text.contains(other), "rule 3: \(unit) (\(file.lastPathComponent)) mentions \(other)")
-                    }
-                }
+        for (relative, url) in try adapterFiles() {
+            guard let unit = Self.unit(of: relative, units: Self.adapterUnits) else { continue }  // reported above
+            let text = try String(contentsOf: url, encoding: .utf8)
+            for other in Self.adapterUnits.keys where other != unit {
+                #expect(!text.contains(other), "rule 3: \(unit) (\(relative)) mentions \(other)")
             }
         }
+    }
+
+    @Test func importScannerSeesEveryFormOfImport() {
+        let text = """
+        import Foundation
+        @testable import OttAdapters
+        @_exported public import OttPlatform
+        public import OttDomain
+        package import OttKernel
+        internal import Observation
+        fileprivate import Security
+        private import Dispatch
+        @preconcurrency import Combine
+        import struct Foundation.Date
+          import   OttApp
+        let notAnImport = "import Fake"
+        """
+        #expect(Self.importedModules(in: text) == [
+            "Foundation", "OttAdapters", "OttPlatform", "OttDomain", "OttKernel", "Observation", "Security", "Dispatch", "Combine", "OttApp",
+        ])
     }
 
     @Test func onlyCompositionImportsAdaptersOrPlatform() throws {

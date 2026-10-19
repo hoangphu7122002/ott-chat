@@ -226,4 +226,4 @@ mac-run: ## build, sign and open the macOS app
 	./scripts/macos/run.sh
 
 mac-test: ## swift test for the macOS packages
-	cd clients/macos && swift test
+	cd clients/macos && swift test --explicit-target-dependency-import-check error

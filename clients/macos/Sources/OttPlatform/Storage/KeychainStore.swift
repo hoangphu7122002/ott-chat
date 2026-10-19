@@ -62,10 +62,16 @@ public struct KeychainStore: Sendable {
         guard status == errSecSuccess || status == errSecItemNotFound else { throw KeychainError(status: status) }
     }
 
-    /// Deletes every item under this service.
+    /// Deletes every item under this service. `SecItemDelete` on the bare service query removes
+    /// only the first match, so delete per account, then sweep until nothing is left.
     public func deleteAll() throws {
-        let status = SecItemDelete(baseQuery() as CFDictionary)
-        guard status == errSecSuccess || status == errSecItemNotFound else { throw KeychainError(status: status) }
+        for account in try accounts() { try delete(account: account) }
+        // Items without an account attribute are invisible to `accounts()`; sweep them too.
+        for _ in 0..<64 {
+            let status = SecItemDelete(baseQuery() as CFDictionary)
+            if status == errSecItemNotFound { return }
+            guard status == errSecSuccess else { throw KeychainError(status: status) }
+        }
     }
 
     private func baseQuery() -> [String: Any] {

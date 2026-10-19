@@ -32,14 +32,28 @@ public protocol SessionGatewayPort: Sendable {
     @discardableResult func refreshNow() async throws -> AuthTokens
 }
 
-public enum SessionEvent: Sendable, Equatable {
+public enum SessionEvent: Sendable, Equatable, CustomStringConvertible {
     case refreshStarted
-    /// A refresh succeeded; the tokens are already saved.
+    /// A refresh succeeded; the tokens are installed. A failed save follows as `.persistenceFailed`.
     case refreshed(AuthTokens)
+    /// The token store refused a save or a clear. Carries a non-secret description only; the next
+    /// refresh saves again, and a failed clear is repeated by the next sign-out.
+    case persistenceFailed(String)
     /// A refresh failed for a transient reason (offline, 5xx). The session is kept.
     case refreshFailedTransiently
     /// The session is over (refresh rejected, or a fresh token was refused). Tokens are wiped.
     case sessionLost
+
+    /// Names the event only: `.refreshed` carries tokens, which must never reach a log.
+    public var description: String {
+        switch self {
+        case .refreshStarted: "refreshStarted"
+        case .refreshed: "refreshed"
+        case let .persistenceFailed(message): "persistenceFailed(\(message))"
+        case .refreshFailedTransiently: "refreshFailedTransiently"
+        case .sessionLost: "sessionLost"
+        }
+    }
 }
 
 /// What `AuthPort` throws.
