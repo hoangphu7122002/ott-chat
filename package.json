@@ -9,7 +9,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit && pnpm -r typecheck",
     "lint": "eslint .",
-    "lint:arch": "depcruise --config .dependency-cruiser.cjs kernel platform services clients",
+    "lint:arch": "depcruise --config .dependency-cruiser.cjs kernel platform services clients tools/keepalive",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test:unit": "vitest run --config vitest.unit.config.ts",

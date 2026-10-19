@@ -1,0 +1,10 @@
+{
+  "name": "@ott/keepalive",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@aws-sdk/client-ssm": "^3.716.0",
+    "postgres": "^3.4.9"
+  }
+}

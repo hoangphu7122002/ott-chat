@@ -11,6 +11,7 @@ export default defineConfig({
       'kernel/tests/**/*.test.ts',
       'platform/tests/**/*.test.ts',
       'services/*/tests/unit/**/*.test.ts',
+      'tools/keepalive/tests/unit/**/*.test.ts',
 
       // Issue #24, closed in release #7. `clients/web` had its own config that
       // nothing ran, and its `include` reached only `clients/web/tests/**` —
