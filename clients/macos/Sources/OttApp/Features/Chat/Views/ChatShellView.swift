@@ -40,8 +40,8 @@ struct SidebarHeader: View {
         HStack(spacing: 8) {
             Text("Chats").font(.title2.weight(.bold))
             Spacer()
-            Button(action: reload) { Image(systemName: "arrow.clockwise") }
-                .buttonStyle(.borderless).help("Reload conversations").accessibilityLabel("Reload")
+            Button(action: reload) { Image(systemName: "arrow.clockwise").foregroundStyle(.secondary) }
+                .buttonStyle(.plain).help("Reload conversations").accessibilityLabel("Reload")
             AccountMenu(user: user, isRefreshing: isRefreshing, signOut: signOut)
         }
         .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 4)

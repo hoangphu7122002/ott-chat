@@ -1,0 +1,3 @@
+import OttAppUI
+
+OttChatApp.main()

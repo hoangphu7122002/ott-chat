@@ -8,7 +8,8 @@
 //   OttApplication  use cases, stores, PORTS           OttDomain, OttKernel
 //   OttPlatform     generic I/O (HTTP, Keychain)       OttKernel
 //   OttAdapters     implements the ports               OttApplication, OttDomain, OttPlatform, OttKernel
-//   OttApp          UI + composition root              everything it wires
+//   OttAppUI        UI + composition root (Sources/OttApp)  everything it wires
+//   OttApp          executable: calls OttChatApp.main()     OttAppUI
 import PackageDescription
 
 let package = Package(
@@ -25,11 +26,17 @@ let package = Package(
         .target(name: "OttPlatform", dependencies: ["OttKernel"]),
         .target(name: "OttAdapters", dependencies: ["OttApplication", "OttDomain", "OttPlatform", "OttKernel"]),
 
-        .executableTarget(
-            name: "OttApp",
-            dependencies: ["OttApplication", "OttDomain", "OttKernel", "OttAdapters", "OttPlatform"]
+        // The UI and the composition root. A library (not the executable) so SnapshotTool can link
+        // the same views: SwiftPM does not link one executable target into another. The folder
+        // keeps the name OttApp so the tree still reads Features/ and Composition/.
+        .target(
+            name: "OttAppUI",
+            dependencies: ["OttApplication", "OttDomain", "OttKernel", "OttAdapters", "OttPlatform"],
+            path: "Sources/OttApp"
         ),
-        .executableTarget(name: "SnapshotTool", dependencies: ["OttApplication", "OttDomain", "OttKernel", "OttApp"]),
+        // Three lines: `OttChatApp.main()`. Keeps the product and binary named OttApp.
+        .executableTarget(name: "OttApp", dependencies: ["OttAppUI"], path: "Sources/OttAppMain"),
+        .executableTarget(name: "SnapshotTool", dependencies: ["OttAppUI", "OttApplication", "OttDomain", "OttKernel"]),
 
         .testTarget(name: "OttDomainTests", dependencies: ["OttDomain", "OttKernel"], resources: [.copy("Fixtures")]),
         .testTarget(name: "OttApplicationTests", dependencies: ["OttApplication", "OttDomain", "OttKernel"]),

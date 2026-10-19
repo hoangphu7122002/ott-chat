@@ -29,7 +29,7 @@ struct StatusView: View {
                     .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             }
             if let actionTitle, let action {
-                Button(actionTitle, action: action).buttonStyle(.bordered).padding(.top, 4)
+                Button(actionTitle, action: action).buttonStyle(SecondaryButtonStyle()).padding(.top, 4)
             }
         }
         .padding(24)

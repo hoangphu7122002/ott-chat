@@ -2,16 +2,15 @@ import SwiftUI
 
 // The app. Views import OttApplication and OttDomain only; Composition/ is the single place
 // that imports OttAdapters. The main window plus the Dock icon is the primary UI (plan L5).
-@main
-struct OttChatApp: App {
+public struct OttChatApp: App {
     @State private var model: AppModel
 
-    init() {
+    public init() {
         let composition = AppComposition.fromEnvironment()
         _model = State(initialValue: AppModel(session: composition.session, chat: composition.chat))
     }
 
-    var body: some Scene {
+    public var body: some Scene {
         WindowGroup("ott chat") {
             RootView(model: model)
         }

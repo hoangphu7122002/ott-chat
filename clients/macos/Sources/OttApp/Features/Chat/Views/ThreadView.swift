@@ -125,7 +125,7 @@ struct ThreadBody: View {
         } else if let error = store.olderError {
             HStack(spacing: 8) {
                 Text(error).font(.caption).foregroundStyle(.red).lineLimit(2)
-                Button("Retry", action: onNeedOlder).buttonStyle(.link).font(.caption)
+                Button("Retry", action: onNeedOlder).buttonStyle(LinkButtonStyle()).font(.caption)
             }.frame(maxWidth: .infinity).padding(.vertical, 8)
         } else if store.hasMore {
             Color.clear.frame(height: 1).onAppear(perform: onNeedOlder)
@@ -169,7 +169,7 @@ struct ErrorBanner: View {
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
             Text(text).font(.callout).lineLimit(2)
             Spacer()
-            Button("Dismiss", action: dismiss).buttonStyle(.link)
+            Button("Dismiss", action: dismiss).buttonStyle(LinkButtonStyle())
         }
         .padding(.horizontal, 16).padding(.vertical, 8)
         .background(Color.orange.opacity(0.12))

@@ -123,8 +123,8 @@ struct MessageRowView: View {
         case let .failed(reason, retryable):
             HStack(spacing: 8) {
                 Label(reason, systemImage: "exclamationmark.circle.fill").foregroundStyle(.red)
-                if retryable { Button("Retry", action: actions.retry).buttonStyle(.link) }
-                Button("Delete", action: actions.discard).buttonStyle(.link).foregroundStyle(.secondary)
+                if retryable { Button("Retry", action: actions.retry).buttonStyle(LinkButtonStyle()) }
+                Button("Delete", action: actions.discard).buttonStyle(LinkButtonStyle()).foregroundStyle(.secondary)
             }
             .font(.caption)
         case .sent:

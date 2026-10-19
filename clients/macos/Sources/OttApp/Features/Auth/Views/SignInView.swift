@@ -13,17 +13,20 @@ struct SignInView: View {
 
             VStack(alignment: .leading, spacing: 12) {
                 labelled("Email") {
-                    TextField("", text: $model.email, prompt: Text("you@example.com"))
-                        .textContentType(.username).focused($focus, equals: .email)
-                        .onSubmit { focus = .password }
+                    FieldBox {
+                        OttTextField(text: $model.email, prompt: "you@example.com")
+                            .textContentType(.username).focused($focus, equals: .email)
+                            .onSubmit { focus = .password }
+                    }
                 }
                 labelled("Password") {
-                    SecureField("", text: $model.password)
-                        .textContentType(.password).focused($focus, equals: .password)
-                        .onSubmit { Task { await model.submit() } }
+                    FieldBox {
+                        OttTextField(text: $model.password, prompt: "Password", secure: true)
+                            .textContentType(.password).focused($focus, equals: .password)
+                            .onSubmit { Task { await model.submit() } }
+                    }
                 }
             }
-            .textFieldStyle(.roundedBorder)
             .disabled(model.isSigningIn)
 
             if let error = model.errorMessage {
@@ -43,7 +46,7 @@ struct SignInView: View {
                 }
                 .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent).controlSize(.large)
+            .buttonStyle(PrimaryButtonStyle())
             .keyboardShortcut(.defaultAction)
             .disabled(!model.canSubmit)
         }
