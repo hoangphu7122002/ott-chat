@@ -1315,3 +1315,50 @@ Account deletion. `identity.account_deletions` exists, but the sweep crosses
 chat's schema (memberships, owned groups), and D-06 lets a service write only
 its own schema. It needs an event or a chat service route, so it is its own
 release.
+
+## 27. D-127 — CORS for the native shells only
+
+Release #16, Capacitor apps (K3).
+
+### Why
+
+The Android and iOS shells are web views with their own origin:
+`https://localhost` and `capacitor://localhost`. They call
+`https://chat.phufamily.com/api/v1/*`, so for the first time since D-98 a
+browser-like client is cross-origin to the API.
+
+### Allow-list of exactly two origins
+
+- The list is those two origins, no wildcard, no pattern. A request from any
+  other origin gets no `Access-Control-Allow-Origin`, so a browser refuses to
+  let the page read the response.
+- The web app needs no entry: it is same-origin behind CloudFront.
+- It is set on the HTTP API (`cors_configuration`), so API Gateway answers the
+  preflight itself. The preflight never reaches a Lambda, so the origin-verify
+  check (D-99, which runs in the handler) is not involved and not weakened.
+- CloudFront `/api/v1/*` needed no change: it allows OPTIONS, uses
+  CachingDisabled, and its AllViewerExceptHostHeader origin request policy
+  already forwards `Origin` and `Access-Control-Request-*`.
+- Methods GET, POST, PUT, PATCH, DELETE, OPTIONS; headers authorization,
+  content-type, x-requested-with; preflight cached 600 s.
+
+### No credentials
+
+- Auth is a bearer token in `Authorization` (Supabase JWT), never a cookie, so
+  `allow_credentials = false`. Ambient credentials are never sent cross-origin,
+  and the allow-list cannot be combined with cookies by accident.
+
+### What changes relative to D-96 and D-98
+
+- D-98's "no CORS needed" now holds for the web app only. D-22 (CORS for the
+  packaged app) is back in force, scoped to the two native origins.
+- D-96 (the API URL is a build-time variable) is unchanged: the native builds
+  bake in `https://chat.phufamily.com`.
+- CORS is not access control; it only stops other pages from reading
+  responses. Authorisation is still the token (D-99, D-43).
+
+### WebSocket
+
+The realtime API does not inspect `Origin`: no server code reads it, and
+API Gateway WebSocket does not enforce it. The `$connect` route authenticates
+by token, so there is nothing to allow-list.
