@@ -6,12 +6,8 @@ import OttApplication
 /// the quick-reply panel and the activation events. Wired here, the only place that may import
 /// adapters.
 ///
-/// Wiring left for others:
-/// - M2: call `badge.update(conversations:)` whenever the conversation list changes (and
-///   `badge.clear()` on sign-out); call `notifications.messageArrived(...)` for each live
-///   incoming message; subscribe `SyncStore` and `SocketStore` to `activation.events()`.
-/// - M3: bind the chat views to `navigation.selectedConversationId`; call `start()` once from the
-///   app's launch path.
+/// Wired by `AppModel` (the chat store feeds `badge`, `notifications` and `navigation`);
+/// `start()` runs once from the launch path.
 @MainActor
 final class ShellComposition {
     let navigation: NavigationStore

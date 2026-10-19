@@ -7,7 +7,7 @@ public struct OttChatApp: App {
 
     public init() {
         let composition = AppComposition.fromEnvironment()
-        _model = State(initialValue: AppModel(session: composition.session, chat: composition.chat))
+        _model = State(initialValue: AppModel(composition: composition))
     }
 
     public var body: some Scene {

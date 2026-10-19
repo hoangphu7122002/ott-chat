@@ -32,12 +32,14 @@ public final class ThreadStore {
 
     @ObservationIgnored private let chat: any ChatAPIPort
     @ObservationIgnored private let time: any TimeSource
+    /// Cache read before the network answers, write-through after it. nil: REST only.
+    @ObservationIgnored private let live: LiveController?
     @ObservationIgnored private var lastReadSent = 0
     @ObservationIgnored private var onActivity: (@MainActor (MessageDto, Bool) -> Void)?
     @ObservationIgnored private var onRead: (@MainActor (String) -> Void)?
 
-    public init(conversationId: String, myUserId: String, chat: any ChatAPIPort, time: any TimeSource = SystemTimeSource()) {
-        self.conversationId = conversationId; self.myUserId = myUserId; self.chat = chat; self.time = time
+    public init(conversationId: String, myUserId: String, chat: any ChatAPIPort, live: LiveController? = nil, time: any TimeSource = SystemTimeSource()) {
+        self.conversationId = conversationId; self.myUserId = myUserId; self.chat = chat; self.live = live; self.time = time
     }
 
     /// `ChatStore` connects the sidebar: it hears about each stored message and each read mark.
@@ -67,6 +69,14 @@ public final class ThreadStore {
     /// First page plus members. Members failing is not fatal: names fall back, receipts hide.
     public func open() async {
         load = .loading
+        // Paint first from the cache; the network then confirms or corrects it.
+        if messages.isEmpty, let live {
+            let cached = await live.cachedMessages(conversationId: conversationId)
+            if !cached.isEmpty {
+                messages = MessageMerge.merge(messages, cached.map(ChatMessage.init(sent:)))
+                load = .loaded
+            }
+        }
         async let membersResult: MemberPageDto? = try? await chat.members(conversationId: conversationId)
         do {
             let page = try await chat.messages(conversationId: conversationId, beforeSeq: nil, limit: Self.pageSize)
@@ -74,11 +84,12 @@ public final class ThreadStore {
             nextBeforeSeq = page.nextBeforeSeq
             members = await membersResult
             load = .loaded
+            await live?.remember(messages: page.items, conversationId: conversationId)
             await markReadIfNeeded()
         } catch {
             if Task.isCancelled { return }
             members = await membersResult
-            load = .failed(Self.message(error))
+            if messages.isEmpty { load = .failed(Self.message(error)) } else { load = .loaded }
         }
     }
 
@@ -90,6 +101,7 @@ public final class ThreadStore {
             let page = try await chat.messages(conversationId: conversationId, beforeSeq: cursor, limit: Self.pageSize)
             messages = MessageMerge.merge(messages, page.items.map(ChatMessage.init(sent:)))
             nextBeforeSeq = page.nextBeforeSeq
+            await live?.remember(messages: page.items, conversationId: conversationId)
         } catch {
             if Task.isCancelled { return }
             olderError = Self.message(error)
@@ -105,6 +117,11 @@ public final class ThreadStore {
         messages = MessageMerge.merge(messages, mine.map(ChatMessage.init(sent:)))
         if load == .loading { return }
         Task { await markReadIfNeeded() }
+    }
+
+    /// Someone's read mark moved: the receipts come from the member list, so fetch it again.
+    public func reloadMembers() async {
+        if let fresh = try? await chat.members(conversationId: conversationId) { members = fresh }
     }
 
     /// A reaction frame carries the message's whole summary, never a delta.
@@ -153,6 +170,7 @@ public final class ThreadStore {
             )
             messages = MessageMerge.merge(messages, [ChatMessage(sent: stored)])
             onActivity?(stored, false)
+            await live?.remember(messages: [stored], conversationId: conversationId)
         } catch {
             let failure = SendFailure.describe(error)
             if let message = messages.first(where: { $0.clientMsgId == clientMsgId }), !message.isSent {
@@ -190,6 +208,7 @@ public final class ThreadStore {
             let updated = try await chat.retractMessage(conversationId: conversationId, messageId: serverId)
             messages = MessageMerge.merge(messages, [ChatMessage(sent: updated)])
             onActivity?(updated, false)
+            await live?.remember(messages: [updated], conversationId: conversationId)
         } catch {
             actionError = "Could not retract the message. \(Self.message(error))"
         }

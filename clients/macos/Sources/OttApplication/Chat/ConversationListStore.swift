@@ -18,6 +18,8 @@ public final class ConversationListStore {
     public var query: String = ""
 
     @ObservationIgnored private let chat: any ChatAPIPort
+    /// Told after every change to `conversations` (the Dock badge follows the unread total).
+    @ObservationIgnored public var onChange: (@MainActor ([ConversationDto]) -> Void)?
 
     public init(chat: any ChatAPIPort) { self.chat = chat }
 
@@ -37,11 +39,37 @@ public final class ConversationListStore {
         do {
             conversations = try await chat.conversations()
             state = .loaded
+            changed()
         } catch {
             if Task.isCancelled { return }
             if conversations.isEmpty { state = .failed(Self.message(error)) } else { state = .loaded }
         }
     }
+
+    /// Paints rows held locally (the cache) before the network answers. Never overwrites rows already shown.
+    public func seed(_ cached: [ConversationDto]) {
+        guard conversations.isEmpty, !cached.isEmpty else { return }
+        conversations = cached
+        state = .loaded
+        changed()
+    }
+
+    /// The server's current list from a sync run.
+    public func replace(_ list: [ConversationDto]) {
+        conversations = list
+        if state != .loaded { state = .loaded }
+        changed()
+    }
+
+    /// Conversations the user is no longer in.
+    public func remove(ids: [String]) {
+        let gone = Set(ids)
+        guard conversations.contains(where: { gone.contains($0.id) }) else { return }
+        conversations.removeAll { gone.contains($0.id) }
+        changed()
+    }
+
+    private func changed() { onChange?(conversations) }
 
     /// Updates one row from a message that just arrived or was sent, without a refetch.
     /// `unread` is true when somebody else wrote it in a thread that is not open.
@@ -57,6 +85,7 @@ public final class ConversationListStore {
             unreadCount: countsAsUnread ? c.unreadCount + 1 : c.unreadCount,
             peerUserId: c.peerUserId, peerDisplayName: c.peerDisplayName, peerAvatarUrl: c.peerAvatarUrl
         )
+        changed()
     }
 
     public func markRead(conversationId: String) {
@@ -69,10 +98,12 @@ public final class ConversationListStore {
             lastMessageSystem: c.lastMessageSystem, lastMessageSystemPeople: c.lastMessageSystemPeople,
             unreadCount: 0, peerUserId: c.peerUserId, peerDisplayName: c.peerDisplayName, peerAvatarUrl: c.peerAvatarUrl
         )
+        changed()
     }
 
     public func reset() {
         state = .idle; conversations = []; query = ""
+        changed()
     }
 
     static func message(_ error: any Error) -> String {

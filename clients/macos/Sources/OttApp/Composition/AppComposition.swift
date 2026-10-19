@@ -18,6 +18,8 @@ struct AppComposition {
     /// sign-in starts it, sign-out stops it and deletes the cache file. Views read
     /// `live.socket.state`, `live.sync.status` and add handlers for frames and sync updates.
     let live: LiveController
+    /// Upload, download and profile services (M4). `makeAttachmentStore()` backs the composer's attach button.
+    let media: MediaServices
 
     static func live(
         config: APIConfig,
@@ -41,7 +43,8 @@ struct AppComposition {
             session: session,
             chat: api, people: api, admin: api,
             shell: ShellComposition(sender: api, currentUserId: { session.user?.id }),
-            live: live
+            live: live,
+            media: MediaWiring.live(chat: api, people: api)
         )
     }
 }
