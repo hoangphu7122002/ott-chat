@@ -9,3 +9,5 @@ docs
 *.md
 
 # generated from the live schema
+# Native project: generated/maintained by Capacitor + Android Studio, not hand-formatted
+clients/mobile/android
