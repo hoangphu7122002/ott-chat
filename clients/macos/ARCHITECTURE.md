@@ -15,9 +15,9 @@ OttApp ──► OttAdapters ──► OttApplication ──► OttDomain ──
 |---|---|---|---|
 | `OttKernel` | `shared/kernel` | No I/O, no business meaning: `WireEnum`, `ErrorCode` / `AppError`, `TimeSource`, `OttDates`, `Ids` | nothing |
 | `OttDomain` | `domain` | Codable DTOs mirroring `services/*/contract/api`, `AuthUser` / `AuthTokens`, enums with an `unknown` fallback | Kernel |
-| `OttApplication` | `application` | Stores (`SessionStore`), the **PORTS** (`AuthPort`, `TokenStorePort`, `SessionGatewayPort`, `ChatAPIPort`, `PeopleAPIPort`, `AdminAPIPort`), `APIError`, `AuthError` | Domain, Kernel |
+| `OttApplication` | `application` | Stores (`SessionStore`, `SocketStore`, `SyncStore`, `LiveController`), the **PORTS** (`AuthPort`, `TokenStorePort`, `SessionGatewayPort`, `ChatAPIPort`, `PeopleAPIPort`, `AdminAPIPort`, `RealtimePort`, `SystemSignalsPort`, `AccessTokenPort`, `CachePort`), `Backoff`, `APIError`, `AuthError` | Domain, Kernel |
 | `OttPlatform` | `shared/platform` | Generic I/O: `HTTPTransport` (URLSession), `URLBuilder`, `KeychainStore`, `JSONCoding` | Kernel |
-| `OttAdapters` | `adapters/outbound` | Implements the ports: `APIClient` (bearer, refresh once, retry once; all three API ports), `SupabaseAuthAdapter`, `KeychainTokenStore`, `InMemoryTokenStore` | Application, Domain, Platform, Kernel |
+| `OttAdapters` | `adapters/outbound` | Implements the ports: `APIClient` (bearer, refresh once, retry once; all three API ports), `SupabaseAuthAdapter`, `KeychainTokenStore`, `InMemoryTokenStore`, `URLSessionRealtimeAdapter` (WebSocket), `SQLiteCacheAdapter` (system SQLite3, one file per user), `SystemSignalsAdapter` (NWPathMonitor, wake, activation) | Application, Domain, Platform, Kernel |
 | `OttApp` | composition root + UI | `Composition/` wires adapters into stores; `Features/{Auth,Chat,People,Admin}/{Views,ViewModels}` | all of the above |
 
 Each layer target has feature folders (`Auth/`, `Chat/`, `People/`, `Admin/`, plus `Shared/` or a
@@ -48,6 +48,13 @@ Two conventions on top, both checked by `ArchitectureTests`:
 | `OttDomainTests` | Every DTO decodes its fixture and re-encodes to the same JSON (a dropped or renamed field fails); unknown server values do not crash | fixtures |
 | `OttApplicationTests` | `SessionStore` transitions against fake ports, no network; `ArchitectureTests` | nothing |
 | `OttAdaptersTests` | `APIClient` through a `URLProtocol` stub (bearer, 401, one shared refresh, error mapping), `SupabaseAuthAdapter`, port routes, store plus real adapters. Keychain round trip is opt-in: `OTT_KEYCHAIN_TESTS=1 swift test` | a few fixtures (copies of the domain ones) |
+
+## Realtime, sync and cache (M2)
+
+`LiveController` (bound to `SessionStore` in `AppComposition`) is the only wiring the views need: a user appears, it opens
+`Application Support/ott-chat/<userId>.sqlite`, starts `SocketStore` and runs `SyncStore`; sign-out runs its hook, which stops
+both and deletes that file. The merge, sync and cursor rules are pure and live in `OttDomain` (`MessageMerge`, `SyncRules`),
+ported from `clients/web/src/modules/chat/model/{merge,sync}.ts`. The cursor moves only from a page's `nextSince`.
 
 ## Adding a feature
 
