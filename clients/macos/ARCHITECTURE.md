@@ -1,0 +1,58 @@
+# clients/macos architecture
+
+The Swift package mirrors [ADR-001](../../docs/ADR/ADR-001-codebase-architecture.md): Screaming at the
+top, Clean inside, closed layers. **SwiftPM targets are the boundaries**, so a wrong-way import is a
+compile error, not a lint finding.
+
+```
+OttApp ──► OttAdapters ──► OttApplication ──► OttDomain ──► OttKernel
+   │            │                                              ▲
+   │            └──────────► OttPlatform ──────────────────────┘
+   └──► OttApplication / OttDomain   (views and view models)
+```
+
+| Target | ADR-001 ring | Holds | Depends on |
+|---|---|---|---|
+| `OttKernel` | `shared/kernel` | No I/O, no business meaning: `WireEnum`, `ErrorCode` / `AppError`, `TimeSource`, `OttDates`, `Ids` | nothing |
+| `OttDomain` | `domain` | Codable DTOs mirroring `services/*/contract/api`, `AuthUser` / `AuthTokens`, enums with an `unknown` fallback | Kernel |
+| `OttApplication` | `application` | Stores (`SessionStore`), the **PORTS** (`AuthPort`, `TokenStorePort`, `SessionGatewayPort`, `ChatAPIPort`, `PeopleAPIPort`, `AdminAPIPort`), `APIError`, `AuthError` | Domain, Kernel |
+| `OttPlatform` | `shared/platform` | Generic I/O: `HTTPTransport` (URLSession), `URLBuilder`, `KeychainStore`, `JSONCoding` | Kernel |
+| `OttAdapters` | `adapters/outbound` | Implements the ports: `APIClient` (bearer, refresh once, retry once; all three API ports), `SupabaseAuthAdapter`, `KeychainTokenStore`, `InMemoryTokenStore` | Application, Domain, Platform, Kernel |
+| `OttApp` | composition root + UI | `Composition/` wires adapters into stores; `Features/{Auth,Chat,People,Admin}/{Views,ViewModels}` | all of the above |
+
+Each layer target has feature folders (`Auth/`, `Chat/`, `People/`, `Admin/`, plus `Shared/` or a
+technical name where nothing is feature-specific), so the tree reads screaming at every level.
+`SnapshotTool` renders view states and depends on the same layers as `OttApp`.
+
+## The five rules and how each is enforced
+
+| # | Rule (ADR-001) | Here | Enforced by |
+|---|---|---|---|
+| 1 | `domain` imports nothing but the standard library | `OttDomain` imports only Foundation and `OttKernel` | Target dependencies (Package.swift) + `ArchitectureTests` scans imports |
+| 2 | `application` never imports `adapters` | `OttApplication` cannot see `OttAdapters` | Target dependencies: it is a compile error |
+| 3 | `adapters` never import each other | The adapters share one target, so the compiler cannot see this | **Convention**, checked by `ArchitectureTests.rule3`: no adapter unit mentions another's type. Shared code goes to `OttPlatform` |
+| 4 | No service touches another service's `internal/` | Not applicable inside one client. The equivalent: the app talks to the backend only through `/api/v1`, and to Supabase only to sign in (AGENTS.md rule 5) | `SupabaseAuthAdapter` is the only Supabase caller; everything else is `APIClient` |
+| 5 | `application` never imports `shared/platform` | `OttApplication` cannot see `OttPlatform` | Target dependencies: it is a compile error |
+
+Two conventions on top, both checked by `ArchitectureTests`:
+
+- **Views and view models import `OttApplication` and `OttDomain` only.** Only `OttApp/Composition/`
+  may import `OttAdapters` or `OttPlatform`. (Same target as the views, so by test, not by compiler.)
+- **Ports live in `OttApplication`, never beside their implementation** (D-62). `SessionStore` takes
+  `any AuthPort`, `any TokenStorePort`, `any SessionGatewayPort` and `any TimeSource`.
+
+## Tests
+
+| Target | What it proves | Needs |
+|---|---|---|
+| `OttDomainTests` | Every DTO decodes its fixture and re-encodes to the same JSON (a dropped or renamed field fails); unknown server values do not crash | fixtures |
+| `OttApplicationTests` | `SessionStore` transitions against fake ports, no network; `ArchitectureTests` | nothing |
+| `OttAdaptersTests` | `APIClient` through a `URLProtocol` stub (bearer, 401, one shared refresh, error mapping), `SupabaseAuthAdapter`, port routes, store plus real adapters. Keychain round trip is opt-in: `OTT_KEYCHAIN_TESTS=1 swift test` | a few fixtures (copies of the domain ones) |
+
+## Adding a feature
+
+1. DTO in `OttDomain/<Feature>/`. Add a fixture and a decode test.
+2. Port method in `OttApplication/<Feature>/`. Store or use case beside it, tested with a fake port.
+3. Implementation in `OttAdapters/<Feature>/` (an extension on `APIClient` for a new route).
+4. Views and view models in `OttApp/Features/<Feature>/`, talking to the store only.
+5. Wire it in `OttApp/Composition/AppComposition.swift`.

@@ -1,0 +1,24 @@
+{
+  "kinds": [
+    {
+      "kind": "text",
+      "count": 500
+    },
+    {
+      "kind": "image",
+      "count": 40
+    },
+    {
+      "kind": "video",
+      "count": 3
+    },
+    {
+      "kind": "document",
+      "count": 7
+    },
+    {
+      "kind": "reaction",
+      "count": 90
+    }
+  ]
+}

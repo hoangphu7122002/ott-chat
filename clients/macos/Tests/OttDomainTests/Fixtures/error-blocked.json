@@ -1,0 +1,11 @@
+{
+  "error": {
+    "code": "FORBIDDEN",
+    "message": "you cannot message this person",
+    "detail": {
+      "reason": "BLOCKED",
+      "attempts": 2,
+      "flag": true
+    }
+  }
+}

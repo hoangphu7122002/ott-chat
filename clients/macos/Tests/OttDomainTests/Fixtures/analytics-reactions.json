@@ -1,0 +1,12 @@
+{
+  "reactions": [
+    {
+      "code": "like",
+      "count": 50
+    },
+    {
+      "code": "love",
+      "count": 22
+    }
+  ]
+}
