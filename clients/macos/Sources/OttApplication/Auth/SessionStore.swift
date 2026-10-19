@@ -52,6 +52,9 @@ public enum SessionState: Sendable, Equatable {
 @Observable
 public final class SessionStore {
     public private(set) var state: SessionState = .signedOut
+    /// Set when the token store refused a write (the session still works this launch, but would
+    /// not survive a restart). Non-secret text; cleared by the next successful refresh or sign-in.
+    public private(set) var persistenceError: String?
 
     @ObservationIgnored private let gateway: any SessionGatewayPort
     @ObservationIgnored private let auth: any AuthPort
@@ -88,8 +91,10 @@ public final class SessionStore {
         guard transition(to: .signingIn) else { return }
         do {
             let tokens = try await auth.signIn(email: email, password: password)
-            try? tokenStore.save(tokens)
+            // Install first: it bumps the gateway's session generation, so a refresh still pending
+            // for the previous session cannot save its tokens over these.
             await gateway.setTokens(tokens)
+            do { try tokenStore.save(tokens); persistenceError = nil } catch { persistenceError = error.localizedDescription }
             transition(to: .signedIn(tokens.user))
         } catch {
             transition(to: .error(Self.message(for: error)))
@@ -143,7 +148,10 @@ public final class SessionStore {
         case .refreshStarted:
             if case let .signedIn(user) = state { transition(to: .refreshing(user)) }
         case let .refreshed(tokens):
+            persistenceError = nil
             if case .refreshing = state { transition(to: .signedIn(tokens.user)) }
+        case let .persistenceFailed(message):
+            persistenceError = message
         case .refreshFailedTransiently:
             if case let .refreshing(user) = state { transition(to: .signedIn(user)) }
         case .sessionLost:
@@ -156,7 +164,7 @@ public final class SessionStore {
         wiping = true
         defer { wiping = false }
         await gateway.setTokens(nil)
-        try? tokenStore.clear()
+        do { try tokenStore.clear() } catch { persistenceError = error.localizedDescription }
         for hook in signOutHooks { await hook() }
         transition(to: .signedOut)
     }

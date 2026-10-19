@@ -17,7 +17,8 @@ public enum SystemEventDto: Codable, Sendable, Hashable {
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: Key.self)
-        let type = try c.decode(String.self, forKey: .type)
+        // A missing type must not fail the page it sits in.
+        let type = try c.decodeIfPresent(String.self, forKey: .type) ?? ""
         func actor() throws -> String { try c.decode(String.self, forKey: .actorId) }
         do {
             switch type {

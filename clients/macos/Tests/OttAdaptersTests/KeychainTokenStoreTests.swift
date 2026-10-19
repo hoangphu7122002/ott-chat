@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import OttAdapters
 import OttDomain
+import OttPlatform
 
 #if canImport(Security)
 /// Touches the real login Keychain, so it is opt-in: `OTT_KEYCHAIN_TESTS=1 swift test`.
@@ -45,6 +46,19 @@ struct KeychainTokenStoreTests {
         let store = makeStore()
         try store.clear()
         try store.clear()
+    }
+
+    /// Review finding 2: `SecItemDelete` without `kSecMatchLimitAll` removes one item on macOS.
+    @Test func deleteAllRemovesEveryItemUnderTheService() throws {
+        let keychain = KeychainStore(service: "vn.phufamily.ottchat.tests.\(UUID().uuidString)")
+        defer { try? keychain.deleteAll() }
+        for account in ["a", "b", "c"] { try keychain.write(account: account, data: Data(account.utf8)) }
+        #expect(try keychain.accounts().sorted() == ["a", "b", "c"])
+
+        try keychain.deleteAll()
+
+        #expect(try keychain.accounts().isEmpty)
+        #expect(try keychain.readFirst() == nil)
     }
 }
 #endif

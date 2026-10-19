@@ -23,6 +23,10 @@ public actor APIClient: SessionGatewayPort {
     private let time: any TimeSource
     private var tokens: AuthTokens?
     private var refreshTask: Task<AuthTokens, any Error>?
+    /// Bumped by every `setTokens`. A refresh that started under an older generation belongs to a
+    /// session that has since ended (sign-out, another sign-in): it must not install, save or
+    /// wipe anything when it finishes.
+    private var generation = 0
 
     public init(
         config: APIConfig,
@@ -41,6 +45,8 @@ public actor APIClient: SessionGatewayPort {
 
     /// Installs tokens (after sign-in or restore). Does not write the store: the caller owns that.
     public func setTokens(_ tokens: AuthTokens?) {
+        generation += 1
+        refreshTask = nil
         self.tokens = tokens
     }
 
@@ -50,7 +56,7 @@ public actor APIClient: SessionGatewayPort {
     @discardableResult
     public func refreshNow() async throws -> AuthTokens {
         guard let current = tokens else { throw APIError.notSignedIn }
-        return try await refresh(replacing: current.accessToken)
+        return try await refresh(replacing: current.accessToken, generation: generation)
     }
 
     // MARK: - Requests
@@ -77,10 +83,11 @@ public actor APIClient: SessionGatewayPort {
 
     private func perform(_ request: APIRequest) async throws -> Data {
         guard var current = tokens else { throw APIError.notSignedIn }
+        let gen = generation
 
         if current.expires(within: SessionPolicy.refreshLeeway, now: time.now()) {
             do {
-                current = try await refresh(replacing: current.accessToken)
+                current = try await refresh(replacing: current.accessToken, generation: gen)
             } catch APIError.sessionExpired {
                 throw APIError.sessionExpired
             } catch {
@@ -90,10 +97,10 @@ public actor APIClient: SessionGatewayPort {
 
         var response = try await transmit(request, bearer: current.accessToken)
         if response.status == 401 {
-            let fresh = try await refresh(replacing: current.accessToken)
+            let fresh = try await refresh(replacing: current.accessToken, generation: gen)
             response = try await transmit(request, bearer: fresh.accessToken)
             if response.status == 401 {
-                endSession()
+                if generation == gen { endSession() }
                 throw APIError.sessionExpired
             }
         }
@@ -117,31 +124,40 @@ public actor APIClient: SessionGatewayPort {
         }
     }
 
-    /// One refresh at a time. `stale` is the access token the caller just used.
-    private func refresh(replacing stale: String) async throws -> AuthTokens {
+    /// One refresh at a time. `stale` is the access token the caller just used; `generation` is
+    /// the session generation the caller started under.
+    private func refresh(replacing stale: String, generation gen: Int) async throws -> AuthTokens {
+        guard gen == generation else { throw APIError.notSignedIn }
         // Someone else already replaced the token this caller used: just use theirs.
         if let current = tokens, current.accessToken != stale { return current }
         if let inFlight = refreshTask { return try await inFlight.value }
         guard let current = tokens else { throw APIError.notSignedIn }
 
-        let task = Task { try await self.performRefresh(current) }
+        let task = Task { try await self.performRefresh(current, generation: gen) }
         refreshTask = task
         return try await task.value
     }
 
-    private func performRefresh(_ current: AuthTokens) async throws -> AuthTokens {
-        defer { refreshTask = nil }
+    private func performRefresh(_ current: AuthTokens, generation gen: Int) async throws -> AuthTokens {
+        // A newer session may own `refreshTask` by the time this one ends.
+        defer { if generation == gen { refreshTask = nil } }
         eventContinuation.yield(.refreshStarted)
         do {
             let fresh = try await auth.refresh(refreshToken: current.refreshToken)
+            guard generation == gen else { throw APIError.notSignedIn }
             tokens = fresh
-            try? tokenStore.save(fresh)
+            let saved = persist { try tokenStore.save(fresh) }
             eventContinuation.yield(.refreshed(fresh))
+            if let saved { eventContinuation.yield(.persistenceFailed(saved)) }
             return fresh
         } catch let error as AuthError where error.endsSession {
+            guard generation == gen else { throw APIError.notSignedIn }
             endSession()
             throw APIError.sessionExpired
+        } catch let error as APIError {
+            throw error
         } catch {
+            guard generation == gen else { throw APIError.notSignedIn }
             eventContinuation.yield(.refreshFailedTransiently)
             throw APIError.transport(error.localizedDescription)
         }
@@ -150,8 +166,14 @@ public actor APIClient: SessionGatewayPort {
     private func endSession() {
         guard tokens != nil else { return }
         tokens = nil
-        try? tokenStore.clear()
+        let failed = persist { try tokenStore.clear() }
         eventContinuation.yield(.sessionLost)
+        if let failed { eventContinuation.yield(.persistenceFailed(failed)) }
+    }
+
+    /// Runs a token-store write; returns a non-secret description when it fails.
+    private func persist(_ write: () throws -> Void) -> String? {
+        do { try write(); return nil } catch { return error.localizedDescription }
     }
 
     // MARK: - Error mapping

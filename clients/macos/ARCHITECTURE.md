@@ -58,20 +58,37 @@ I0 made the package multiplatform (`.macOS(.v14)`, `.iOS(.v17)`). The iOS app ta
 
 ## The five rules and how each is enforced
 
+Two mechanisms, and only these two:
+
+- **Compiler.** A target can import only what `Package.swift` lists for it. SwiftPM alone does not
+  guarantee that (modules built for another target sit in the same build directory and an unlisted
+  import can still resolve), so **every `swift build` and `swift test` here passes
+  `--explicit-target-dependency-import-check error`**: an import of an undeclared target fails the
+  build. It is set in `make mac-test` (Makefile) and in `scripts/macos/bundle.sh`, which is what
+  `make mac-build`, `make mac-run` and `scripts/macos/check-signature-stable.sh` run. A hand-typed
+  `swift build` without the flag does not enforce it; the `ArchitectureTests` import scan below
+  still catches the same imports in `make mac-test`.
+- **`ArchitectureTests`** (in `OttApplicationTests`). Scans the source tree. Its import regex is
+  `^\s*(?:@\w+\s+)*(?:public|package|internal|fileprivate|private)?\s*import\s+(\w+)` (plus the
+  optional `struct`/`func`/... kind word), so `@testable`, `@_exported`, `@preconcurrency` and
+  access-level imports all count; `importScannerSeesEveryFormOfImport` pins this.
+
 | # | Rule (ADR-001) | Here | Enforced by |
 |---|---|---|---|
-| 1 | `domain` imports nothing but the standard library | `OttDomain` imports only Foundation and `OttKernel` | Target dependencies (Package.swift) + `ArchitectureTests` scans imports |
-| 2 | `application` never imports `adapters` | `OttApplication` cannot see `OttAdapters` | Target dependencies: it is a compile error |
-| 3 | `adapters` never import each other | The adapters share one target, so the compiler cannot see this | **Convention**, checked by `ArchitectureTests.rule3`: no adapter unit mentions another's type. Shared code goes to `OttPlatform` |
-| 4 | No service touches another service's `internal/` | Not applicable inside one client. The equivalent: the app talks to the backend only through `/api/v1`, and to Supabase only to sign in (AGENTS.md rule 5) | `SupabaseAuthAdapter` is the only Supabase caller; everything else is `APIClient` |
-| 5 | `application` never imports `shared/platform` | `OttApplication` cannot see `OttPlatform` | Target dependencies: it is a compile error |
+| 1 | `domain` imports nothing but the standard library | `OttDomain` imports only Foundation and `OttKernel` | Compiler (target dependencies + the import check) **and** `ArchitectureTests.rule1_domainImportsOnlyFoundationAndKernel` |
+| 2 | `application` never imports `adapters` | `OttApplication` cannot see `OttAdapters` | Compiler (not a dependency; the import check closes the build-directory hole) **and** `ArchitectureTests.rules2and5_...` |
+| 3 | `adapters` never import each other | The adapters share one target, so the compiler cannot see this | **Test only**: `ArchitectureTests.rule3_*`. It enumerates **every** file under `Sources/OttAdapters`; each must belong to exactly one unit in `ArchitectureTests.adapterUnits` (a new file that no unit claims fails `rule3_everyAdapterFileBelongsToAUnit`), and no unit's files may mention another unit's name. Shared code goes to `OttPlatform` |
+| 4 | No service touches another service's `internal/` | Not applicable inside one client. The equivalent: the app talks to the backend only through `/api/v1`, and to Supabase only to sign in (AGENTS.md rule 5) | **Convention** (no automated check): `SupabaseAuthAdapter` is the only Supabase caller; everything else is `APIClient` |
+| 5 | `application` never imports `shared/platform` | `OttApplication` cannot see `OttPlatform` | Compiler (same as rule 2) **and** `ArchitectureTests.rules2and5_...` |
 
-Two conventions on top, both checked by `ArchitectureTests`:
+Two conventions on top, both checked by `ArchitectureTests` only (same target as the views, so the
+compiler cannot help):
 
 - **Views and view models import `OttApplication` and `OttDomain` only.** Only `OttApp/Composition/`
-  may import `OttAdapters` or `OttPlatform`. (Same target as the views, so by test, not by compiler.)
+  may import `OttAdapters` or `OttPlatform` (`onlyCompositionImportsAdaptersOrPlatform`).
 - **Ports live in `OttApplication`, never beside their implementation** (D-62). `SessionStore` takes
-  `any AuthPort`, `any TokenStorePort`, `any SessionGatewayPort` and `any TimeSource`.
+  `any AuthPort`, `any TokenStorePort`, `any SessionGatewayPort` and `any TimeSource`. Not checked
+  automatically; review catches it.
 
 ## Tests
 
