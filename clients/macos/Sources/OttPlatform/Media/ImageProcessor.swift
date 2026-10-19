@@ -7,6 +7,7 @@ public enum ImageGeometry {
     /// A square in source pixels (origin top-left).
     public struct Crop: Sendable, Hashable {
         public let x: Int, y: Int, size: Int
+        public init(x: Int, y: Int, size: Int) { self.x = x; self.y = y; self.size = size }
     }
 
     /// The largest square that fits, placed by `panX`/`panY` (0...1 of the free range, 0.5 centred).
