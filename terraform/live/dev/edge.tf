@@ -9,7 +9,7 @@ module "http_api" {
   name = "ott-chat-dev"
 
   # D-127: the Capacitor shells (Android, iOS) and nothing else.
-  cors_allow_origins = ["https://localhost", "capacitor://localhost"]
+  cors_allow_origins = ["https://localhost"]
 }
 
 # S3 + CloudFront, three behaviours, no custom domain (D-98).

@@ -1362,3 +1362,5 @@ browser-like client is cross-origin to the API.
 The realtime API does not inspect `Origin`: no server code reads it, and
 API Gateway WebSocket does not enforce it. The `$connect` route authenticates
 by token, so there is nothing to allow-list.
+
+**Amendment (2026-10-19, at apply).** API Gateway HTTP API rejects `capacitor://localhost` ("Invalid format for origin"); it accepts only http(s) origins. The allow-list is therefore **`https://localhost` only** (Android Capacitor, `androidScheme: 'https'`). iOS does not use Capacitor in this project (release #16: iOS is the native Swift app, which sends no `Origin` and needs no CORS). If a Capacitor iOS shell is ever added, it must use `CapacitorHttp` (native HTTP, outside CORS) rather than a custom-scheme origin.
