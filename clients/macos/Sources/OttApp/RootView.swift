@@ -6,12 +6,10 @@ import SwiftUI
 struct RootView: View {
     let model: AppModel
     @State private var signIn: SignInViewModel
-    @State private var attachments: AttachmentStore?
 
     init(model: AppModel) {
         self.model = model
         _signIn = State(initialValue: SignInViewModel(session: model.session))
-        _attachments = State(initialValue: model.makeAttachmentStore())
     }
 
     var body: some View {
@@ -22,10 +20,10 @@ struct RootView: View {
                 switch model.session.state {
                 case .signedOut, .signingIn, .error:
                     SignInView(model: signIn)
-                case let .signedIn(user):
-                    shell(user, refreshing: false)
-                case let .refreshing(user):
-                    shell(user, refreshing: true)
+                case let .signedIn(user), let .refreshing(user):
+                    // One branch: a token refresh flips `signedIn` and `refreshing` all day, and two
+                    // branches would rebuild the window each time (draft, scroll and selection lost).
+                    shell(user, refreshing: isRefreshing)
                 }
             }
         }
@@ -34,8 +32,12 @@ struct RootView: View {
         .task { await model.launch() }
     }
 
+    private var isRefreshing: Bool {
+        if case .refreshing = model.session.state { true } else { false }
+    }
+
     private func shell(_ user: AuthUser, refreshing: Bool) -> some View {
-        ChatShellView(chat: model.chat(for: user), user: user, isRefreshing: refreshing, attachments: attachments) {
+        ChatShellView(chat: model.chat(for: user), user: user, isRefreshing: refreshing, attachments: model.attachments(for: user)) {
             Task { await model.signOut() }
         }
     }

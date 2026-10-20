@@ -28,11 +28,7 @@ struct ChatShellView: View {
                 StatusView(kind: .empty, title: "Select a conversation", message: "Pick one from the list to read and reply.")
             }
         }
-        .task {
-            // A stored message shows in its thread without waiting for the socket or sync.
-            attachments?.onSent = { [chat] message in chat.ingest([message]) }
-            await chat.start()
-        }
+        .task { await chat.start() }
     }
 }
 

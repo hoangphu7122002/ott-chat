@@ -22,6 +22,7 @@ final class AppModel {
     @ObservationIgnored private let media: MediaServices?
     @ObservationIgnored private let time: any TimeSource
     @ObservationIgnored private var chats: [String: ChatStore] = [:]
+    @ObservationIgnored private var attachmentStores: [String: AttachmentStore] = [:]
 
     init(composition: AppComposition, time: any TimeSource = SystemTimeSource()) {
         session = composition.session; chatPort = composition.chat
@@ -46,8 +47,17 @@ final class AppModel {
         return store
     }
 
-    /// A store for the composer's attach button, one per chat window. nil without media services.
-    func makeAttachmentStore() -> AttachmentStore? { media?.makeAttachmentStore() }
+    /// The composer's attach button store, one per signed-in user like the chat store, so the next
+    /// account never sees this one's files. nil without media services.
+    func attachments(for user: AuthUser) -> AttachmentStore? {
+        if let existing = attachmentStores[user.id] { return existing }
+        guard let store = media?.makeAttachmentStore() else { return nil }
+        // A stored message shows in its thread without waiting for the socket or sync.
+        let chatStore = chat(for: user)
+        store.onSent = { [weak chatStore] message in chatStore?.ingest([message]) }
+        attachmentStores[user.id] = store
+        return store
+    }
 
     func signOut() async { await session.signOut() }
 
@@ -83,6 +93,8 @@ final class AppModel {
     private func dropChats() {
         for store in chats.values { store.reset() }
         chats = [:]
+        for store in attachmentStores.values { store.reset() }
+        attachmentStores = [:]
         shell?.badge.clear()
     }
 }
