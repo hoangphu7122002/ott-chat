@@ -19,11 +19,11 @@ clients/mobile/
 This repo does not install system software. Do these yourself:
 
 ```bash
-brew install --cask temurin@17
+brew install --cask temurin@21   # Capacitor 8 needs JDK 21, not 17
 brew install --cask android-commandlinetools
 
 # in ~/.zshrc
-export JAVA_HOME="$(/usr/libexec/java_home -v 17)"
+export JAVA_HOME="$(/usr/libexec/java_home -v 21)"
 export ANDROID_HOME="$HOME/Library/Android/sdk"
 export PATH="$PATH:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator"
 

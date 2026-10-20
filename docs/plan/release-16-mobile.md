@@ -6,7 +6,7 @@
 - No React Native: one web UI serves both web and Android, and one Swift core serves macOS and iOS.
 
 **Machine today:** no Java, no Android SDK, no Xcode. Agents scaffold, configure and test what they can. The native builds need these manual installs:
-- Android: `brew install --cask temurin@17 android-commandlinetools`, then `sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"`, and set `ANDROID_HOME`.
+- Android: `brew install --cask temurin@21 android-commandlinetools` (Capacitor 8 needs JDK 21, not 17), then `sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"`, and set `ANDROID_HOME`.
 - iOS: install Xcode from the App Store (free), then `sudo xcode-select -s /Applications/Xcode.app`.
 
 ## 1. Tickets (agent team)
