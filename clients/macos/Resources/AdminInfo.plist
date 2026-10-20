@@ -4,6 +4,7 @@
 <dict>
   <key>CFBundleIdentifier</key><string>vn.phufamily.ottchat.admin</string>
   <key>CFBundleName</key><string>ott-chat admin</string>
+  <key>CFBundleIconFile</key><string>AdminIcon</string>
   <key>CFBundleDisplayName</key><string>ott-chat admin</string>
   <key>CFBundleExecutable</key><string>OttAdmin</string>
   <key>CFBundlePackageType</key><string>APPL</string>

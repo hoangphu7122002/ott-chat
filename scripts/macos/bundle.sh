@@ -8,8 +8,8 @@ NAME="${1:-OttApp}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 MAC="$ROOT/clients/macos"
 case "$NAME" in
-  OttApp)   PLIST="$MAC/Resources/Info.plist" ;;
-  OttAdmin) PLIST="$MAC/Resources/AdminInfo.plist" ;;
+  OttApp)   PLIST="$MAC/Resources/Info.plist";      ICON="$MAC/Resources/AppIcon.icns" ;;
+  OttAdmin) PLIST="$MAC/Resources/AdminInfo.plist"; ICON="$MAC/Resources/AdminIcon.icns" ;;
   *) echo "usage: bundle.sh [OttApp|OttAdmin]" >&2; exit 2 ;;
 esac
 if [ ! -f "$PLIST" ]; then
@@ -33,6 +33,8 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/$NAME" "$APP/Contents/MacOS/$NAME"
 cp "$PLIST" "$APP/Contents/Info.plist"
+# Named by CFBundleIconFile in the plist; regenerate with scripts/macos/make-icons.sh.
+cp "$ICON" "$APP/Contents/Resources/"
 # SwiftPM resource bundles (<Package>_<Target>.bundle), looked up at runtime through Bundle.module.
 for b in "$BIN"/*_*.bundle; do
   [ -e "$b" ] || continue
