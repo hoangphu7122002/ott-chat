@@ -23,7 +23,13 @@ struct ComposerView: View {
                 }
                 OttTextField(text: $model.draft, prompt: "Message", vertical: true)
                     .focused($focused)
-                    .onSubmit { Task { await model.send() } }
+                    // A vertical field takes Return as a newline and never fires onSubmit. Return
+                    // sends, Shift-Return falls through to the field and breaks the line.
+                    .onKeyPress(.return, phases: .down) { press in
+                        guard !press.modifiers.contains(.shift) else { return .ignored }
+                        if model.canSend { Task { await model.send() } }
+                        return .handled
+                    }
                     .padding(.horizontal, 12).padding(.vertical, 8)
                     .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.primary.opacity(0.07)))
                 Button { Task { await model.send() } } label: {
