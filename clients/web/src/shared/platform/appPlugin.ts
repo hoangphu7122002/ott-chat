@@ -17,9 +17,21 @@ export interface AppPluginDeps {
   loadApp?: () => Promise<AppPluginLike>;
 }
 
-/** Dynamic, so the web bundle never needs `@capacitor/app` at runtime. */
-export const loadAppPlugin = async (): Promise<AppPluginLike> =>
-  (await import('@capacitor/app')).App as AppPluginLike;
+/**
+ * Dynamic, so the web bundle never needs `@capacitor/app` at runtime.
+ *
+ * The plugin is a Proxy that answers every property, `then` included, so
+ * resolving a promise with it makes the runtime call `App.then()`, which throws
+ * "not implemented on android". A plain wrapper object is what gets resolved.
+ */
+export const loadAppPlugin = async (): Promise<AppPluginLike> => {
+  const app = (await import('@capacitor/app')).App as AppPluginLike;
+  return {
+    addListener: ((event: never, cb: never) => app.addListener(event, cb)) as AppPluginLike['addListener'],
+    getLaunchUrl: () => app.getLaunchUrl(),
+    minimizeApp: () => app.minimizeApp(),
+  };
+};
 
 export function resolveAppDeps(deps: AppPluginDeps): Required<AppPluginDeps> {
   return { isNative: deps.isNative ?? isNativeApp, loadApp: deps.loadApp ?? loadAppPlugin };

@@ -59,8 +59,17 @@ export interface PreferencesLike {
  * so a web bundle never loads it (Vite splits it into its own chunk).
  */
 export function createNativeSecureStore(
-  loadPreferences: () => Promise<PreferencesLike> = async () =>
-    (await import('@capacitor/preferences')).Preferences,
+  loadPreferences: () => Promise<PreferencesLike> = async () => {
+    // A plain wrapper, never the plugin Proxy itself: resolving a promise with
+    // the Proxy calls its `then`, which throws (see loadAppPlugin).
+    const prefs = (await import('@capacitor/preferences')).Preferences;
+    return {
+      get: (o) => prefs.get(o),
+      set: (o) => prefs.set(o),
+      remove: (o) => prefs.remove(o),
+      clear: () => prefs.clear(),
+    };
+  },
 ): SecureStore {
   let loaded: Promise<PreferencesLike> | null = null;
   const preferences = () => (loaded ??= loadPreferences());
