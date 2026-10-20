@@ -9,6 +9,7 @@ import Testing
 @MainActor
 @Suite struct ChatStoreLiveTests {
     private let realtime = FakeRealtime()
+    private let signals = FakeSignals()
     private let cache = FakeCache()
     private let port = FakeChatPort()
     private let live: LiveController
@@ -16,7 +17,7 @@ import Testing
 
     init() async {
         let socket = SocketStore(
-            realtime: realtime, tokenProvider: FakeTokenProvider(), signals: FakeSignals(),
+            realtime: realtime, tokenProvider: FakeTokenProvider(), signals: signals,
             sleeper: FakeSleeper(), random: { 0 }, heartbeatInterval: nil
         )
         live = LiveController(socket: socket, sync: SyncStore(chat: FakeChatAPI(), cache: cache), cache: cache)
@@ -122,5 +123,99 @@ import Testing
         await chat.select("c1")
         #expect(selected == ["c1"])
         #expect(read.contains("c1"))
+    }
+
+    // MARK: - Read marks only while the person can see the thread
+
+    @Test func aMessageInAThreadThatIsOpenButNotSelectedStaysUnread() async {
+        port.conversationsResult = .success([convo("c1", name: "One", at: "2026-10-01T00:00:00.000Z"), convo("c2", name: "Two")])
+        port.pages[nil] = MessagePageDto(items: [dto(seq: 1)], nextBeforeSeq: nil)
+        await chat.start()
+        await chat.select("c1")
+        await chat.select("c2")
+        let reads = port.reads
+        realtime.emit(.frame(.message(dto(seq: 2))))
+        #expect(await waitUntil { chat.list.conversation(id: "c1")?.unreadCount == 1 })
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(port.reads == reads)
+        #expect(chat.list.conversation(id: "c1")?.unreadCount == 1)
+    }
+
+    @Test func aMessageWhileTheAppIsInactiveIsReadWhenItBecomesActive() async {
+        port.conversationsResult = .success([convo("c1", name: "One", at: "2026-10-01T00:00:00.000Z")])
+        port.pages[nil] = MessagePageDto(items: [dto(seq: 1)], nextBeforeSeq: nil)
+        await chat.start()
+        await chat.select("c1")
+        signals.emit(.deactivated)
+        #expect(await waitUntil { !live.socket.isActive })
+        realtime.emit(.frame(.message(dto(seq: 2))))
+        #expect(await waitUntil { chat.list.conversation(id: "c1")?.unreadCount == 1 })
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(port.reads == [1])
+        var read: [String] = []
+        chat.onConversationRead = { read.append($0) }
+        signals.emit(.activated)
+        #expect(await waitUntil { port.reads == [1, 2] })
+        #expect(read == ["c1"])
+    }
+
+    @Test func aMessageInTheSelectedThreadOfTheActiveAppIsReadAtOnce() async {
+        port.conversationsResult = .success([convo("c1", name: "One", at: "2026-10-01T00:00:00.000Z")])
+        port.pages[nil] = MessagePageDto(items: [dto(seq: 1)], nextBeforeSeq: nil)
+        await chat.start()
+        await chat.select("c1")
+        realtime.emit(.frame(.message(dto(seq: 2))))
+        #expect(await waitUntil { port.reads == [1, 2] })
+        #expect(chat.list.conversation(id: "c1")?.unreadCount == 0)
+    }
+
+    // MARK: - A failed load behind a cache paint
+
+    @Test func aFailedLoadBehindTheCacheIsStaleCanPageBackAndRetriesOnSelect() async {
+        cache.seed(conversationId: "c1", [dto(seq: 5), dto(seq: 6)])
+        port.pageError = .transport("offline")
+        await chat.select("c1")
+        let thread = chat.thread(for: "c1")
+        #expect(thread.load == .loaded)
+        #expect(thread.isStale)
+        #expect(thread.nextBeforeSeq == 5)
+        port.pageError = nil
+        port.pages[5] = MessagePageDto(items: [dto(seq: 4)], nextBeforeSeq: nil)
+        await thread.loadOlder()
+        #expect(thread.messages.map(\.seq) == [4, 5, 6])
+
+        port.pages[nil] = MessagePageDto(items: [dto(seq: 6), dto(seq: 5)], nextBeforeSeq: 5)
+        await chat.select("c1")
+        #expect(!thread.isStale)
+    }
+
+    @Test func aSocketReconnectRetriesTheStaleSelectedThread() async {
+        cache.seed(conversationId: "c1", [dto(seq: 5)])
+        port.pageError = .transport("offline")
+        await chat.select("c1")
+        let thread = chat.thread(for: "c1")
+        #expect(thread.isStale)
+        port.pageError = nil
+        port.pages[nil] = MessagePageDto(items: [dto(seq: 5)], nextBeforeSeq: nil)
+        realtime.emit(.closed(reason: nil))
+        #expect(await waitUntil { live.socket.state == .backoff(attempt: 0) })
+        signals.emit(.networkUp)
+        #expect(await waitUntil { realtime.connectTokens.count == 2 })
+        realtime.emit(.opened)
+        #expect(await waitUntil { !thread.isStale })
+        #expect(!thread.hasMore)
+    }
+
+    // MARK: - Sign-out
+
+    @Test func resetUnsubscribesFromTheLiveSources() async {
+        port.conversationsResult = .success([convo("c1", name: "One", at: "2026-10-01T00:00:00.000Z")])
+        await chat.start()
+        chat.reset()
+        realtime.emit(.frame(.message(dto(seq: 9))))
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(chat.list.conversations.isEmpty)
+        live.sync.emit(.conversations([convo("c1", name: "Synced")]))
+        #expect(chat.list.conversations.isEmpty)
     }
 }

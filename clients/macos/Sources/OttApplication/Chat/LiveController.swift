@@ -80,23 +80,30 @@ public final class LiveController {
 
     // MARK: - For the views (M3)
 
+    // Every call names the user it is for. A store of the previous account can still be awaiting the
+    // network when the next one signs in; its answer must not reach (or read) the new user's cache.
+
     /// What the cache holds, to paint before the network answers.
-    public func cachedConversations() async -> [ConversationDto] {
-        (try? await cache.conversations()) ?? []
+    public func cachedConversations(for userId: String) async -> [ConversationDto] {
+        guard activeUserId == userId else { return [] }
+        return (try? await cache.conversations()) ?? []
     }
 
     /// Oldest first.
-    public func cachedMessages(conversationId: String) async -> [MessageDto] {
-        (try? await cache.messages(conversationId: conversationId)) ?? []
+    public func cachedMessages(conversationId: String, for userId: String) async -> [MessageDto] {
+        guard activeUserId == userId else { return [] }
+        return (try? await cache.messages(conversationId: conversationId)) ?? []
     }
 
     /// Write-through after the views load the list from the API. Best effort.
-    public func remember(conversations: [ConversationDto]) async {
+    public func remember(conversations: [ConversationDto], for userId: String) async {
+        guard activeUserId == userId else { return }
         try? await cache.replaceConversations(conversations)
     }
 
     /// Write-through after the views load a history page, or after an acknowledged send. Best effort.
-    public func remember(messages: [MessageDto], conversationId: String) async {
+    public func remember(messages: [MessageDto], conversationId: String, for userId: String) async {
+        guard activeUserId == userId else { return }
         try? await cache.saveMessages(conversationId: conversationId, messages)
     }
 
@@ -105,7 +112,8 @@ public final class LiveController {
     private func handle(_ event: SocketEvent) {
         switch event {
         case let .frame(.message(message)):
-            Task { try? await cache.saveMessages(conversationId: message.conversationId, [message]) }
+            let mine = generation
+            Task { if mine == generation { try? await cache.saveMessages(conversationId: message.conversationId, [message]) } }
         case .frame:
             break
         case let .opened(isReconnect):

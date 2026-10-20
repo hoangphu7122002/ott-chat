@@ -11,6 +11,8 @@ final class FakeChatPort: ChatAPIPort, @unchecked Sendable {
     var conversationsResult: Result<[ConversationDto], APIError> = .success([])
     var pages: [Int?: MessagePageDto] = [:]               // keyed by beforeSeq
     var pageError: APIError?
+    /// Runs after a history request is made and before it answers: the window a socket frame can land in.
+    var pageGate: (@Sendable () async -> Void)?
     var membersResult: MemberPageDto?
     var sendError: APIError?
     var sendGate: (@Sendable () async -> Void)?
@@ -28,6 +30,7 @@ final class FakeChatPort: ChatAPIPort, @unchecked Sendable {
 
     func conversations() async throws -> [ConversationDto] { try conversationsResult.get() }
     func messages(conversationId: String, beforeSeq: Int?, limit: Int?) async throws -> MessagePageDto {
+        await pageGate?()
         if let pageError { throw pageError }
         return pages[beforeSeq] ?? MessagePageDto(items: [], nextBeforeSeq: nil)
     }
@@ -99,6 +102,31 @@ func convo(_ id: String, name: String, preview: String? = nil, at time: String? 
         #expect(thread.messages.map(\.seq) == [2, 3])
         #expect(thread.hasMore)
         #expect(port.reads == [3])
+    }
+
+    @Test func aReactionFrameDuringTheRequestSurvivesTheOlderPage() async {
+        let port = FakeChatPort()
+        let thread = store(port)
+        let like = [ReactionSummaryDto(code: "like", count: 1, mine: false)]
+        port.pages[nil] = MessagePageDto(items: [dto(seq: 1)], nextBeforeSeq: nil)
+        // Not held yet: the frame finds no row, yet its summary must beat the page that predates it.
+        port.pageGate = { await MainActor.run { thread.ingestReactions(messageId: "m1", reactions: like) } }
+        await thread.open()
+        #expect(thread.messages.first?.reactions == like)
+        // Held now: a second load whose page predates a newer frame keeps the frame's summary too.
+        let love = [ReactionSummaryDto(code: "love", count: 2, mine: true)]
+        port.pageGate = { await MainActor.run { thread.ingestReactions(messageId: "m1", reactions: love) } }
+        await thread.open()
+        #expect(thread.messages.first?.reactions == love)
+    }
+
+    @Test func aPageThatBeganAfterTheFrameWins() async {
+        let port = FakeChatPort()
+        let thread = store(port)
+        thread.ingestReactions(messageId: "m1", reactions: [ReactionSummaryDto(code: "like", count: 1, mine: false)])
+        port.pages[nil] = MessagePageDto(items: [dto(seq: 1, reactions: [])], nextBeforeSeq: nil)
+        await thread.open()
+        #expect(thread.messages.first?.reactions.isEmpty == true)
     }
 
     @Test func openFailureShowsErrorAndRetryRecovers() async {

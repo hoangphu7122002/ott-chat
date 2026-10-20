@@ -21,6 +21,9 @@ public final class ThreadStore {
     public let myUserId: String
 
     public private(set) var load: Load = .loading
+    /// The cache painted the thread but the network did not confirm it (offline, server error).
+    /// `ChatStore` retries on select and on a socket reconnect; a successful `open` clears it.
+    public private(set) var isStale = false
     public private(set) var messages: [ChatMessage] = []
     public private(set) var members: MemberPageDto?
     /// Cursor for the next older page. nil once history is exhausted.
@@ -37,14 +40,24 @@ public final class ThreadStore {
     @ObservationIgnored private var lastReadSent = 0
     @ObservationIgnored private var onActivity: (@MainActor (MessageDto, Bool) -> Void)?
     @ObservationIgnored private var onRead: (@MainActor (String) -> Void)?
+    /// Whether the person can see this thread right now (selected, app active). Read marks wait for it.
+    @ObservationIgnored private var isReading: @MainActor () -> Bool = { true }
+    /// Counts requests and reaction frames, and keeps the last frame of each message with the count it
+    /// arrived at. A REST response that began before a frame carries older reactions for that message
+    /// and must not overwrite them.
+    @ObservationIgnored private var reactionClock = 0
+    @ObservationIgnored private var reactionFrames: [String: (stamp: Int, reactions: [ReactionSummaryDto])] = [:]
 
     public init(conversationId: String, myUserId: String, chat: any ChatAPIPort, live: LiveController? = nil, time: any TimeSource = SystemTimeSource()) {
         self.conversationId = conversationId; self.myUserId = myUserId; self.chat = chat; self.live = live; self.time = time
     }
 
     /// `ChatStore` connects the sidebar: it hears about each stored message and each read mark.
-    func connect(onActivity: @escaping @MainActor (MessageDto, Bool) -> Void, onRead: @escaping @MainActor (String) -> Void) {
-        self.onActivity = onActivity; self.onRead = onRead
+    func connect(
+        onActivity: @escaping @MainActor (MessageDto, Bool) -> Void, onRead: @escaping @MainActor (String) -> Void,
+        isReading: @escaping @MainActor () -> Bool
+    ) {
+        self.onActivity = onActivity; self.onRead = onRead; self.isReading = isReading
     }
 
     // MARK: - Derived
@@ -68,28 +81,34 @@ public final class ThreadStore {
 
     /// First page plus members. Members failing is not fatal: names fall back, receipts hide.
     public func open() async {
-        load = .loading
+        // A retry over a painted thread keeps showing it instead of going back to the spinner.
+        if load != .loaded { load = .loading }
         // Paint first from the cache; the network then confirms or corrects it.
         if messages.isEmpty, let live {
-            let cached = await live.cachedMessages(conversationId: conversationId)
+            let cached = await live.cachedMessages(conversationId: conversationId, for: myUserId)
             if !cached.isEmpty {
                 messages = MessageMerge.merge(messages, cached.map(ChatMessage.init(sent:)))
+                // The cache holds only the newest messages: older ones are still a page away. Without
+                // this the cursor stays nil and a failed first load could never page back.
+                if nextBeforeSeq == nil, let lowest = MessageMerge.lowestKnownSeq(messages), lowest > 1 { nextBeforeSeq = lowest }
                 load = .loaded
             }
         }
         async let membersResult: MemberPageDto? = try? await chat.members(conversationId: conversationId)
+        let began = beginRequest()
         do {
             let page = try await chat.messages(conversationId: conversationId, beforeSeq: nil, limit: Self.pageSize)
-            messages = MessageMerge.merge(messages, page.items.map(ChatMessage.init(sent:)))
+            messages = MessageMerge.merge(messages, fresh(page.items, since: began))
             nextBeforeSeq = page.nextBeforeSeq
             members = await membersResult
             load = .loaded
-            await live?.remember(messages: page.items, conversationId: conversationId)
+            isStale = false
+            await live?.remember(messages: page.items, conversationId: conversationId, for: myUserId)
             await markReadIfNeeded()
         } catch {
             if Task.isCancelled { return }
-            members = await membersResult
-            if messages.isEmpty { load = .failed(Self.message(error)) } else { load = .loaded }
+            members = await membersResult ?? members
+            if messages.isEmpty { load = .failed(Self.message(error)) } else { load = .loaded; isStale = true }
         }
     }
 
@@ -97,11 +116,12 @@ public final class ThreadStore {
         guard let cursor = nextBeforeSeq, !loadingOlder, load == .loaded else { return }
         loadingOlder = true; olderError = nil
         defer { loadingOlder = false }
+        let began = beginRequest()
         do {
             let page = try await chat.messages(conversationId: conversationId, beforeSeq: cursor, limit: Self.pageSize)
-            messages = MessageMerge.merge(messages, page.items.map(ChatMessage.init(sent:)))
+            messages = MessageMerge.merge(messages, fresh(page.items, since: began))
             nextBeforeSeq = page.nextBeforeSeq
-            await live?.remember(messages: page.items, conversationId: conversationId)
+            await live?.remember(messages: page.items, conversationId: conversationId, for: myUserId)
         } catch {
             if Task.isCancelled { return }
             olderError = Self.message(error)
@@ -126,8 +146,25 @@ public final class ThreadStore {
 
     /// A reaction frame carries the message's whole summary, never a delta.
     public func ingestReactions(messageId: String, reactions: [ReactionSummaryDto]) {
+        reactionClock += 1
+        reactionFrames[messageId] = (reactionClock, reactions)
         guard let index = messages.firstIndex(where: { $0.serverId == messageId }) else { return }
         messages[index] = messages[index].with(reactions: reactions)
+    }
+
+    /// Marks the start of a REST request, for `fresh`.
+    private func beginRequest() -> Int {
+        reactionClock += 1
+        return reactionClock
+    }
+
+    /// A page that began before a reaction frame is older than the frame: keep the reactions we hold.
+    private func fresh(_ items: [MessageDto], since began: Int) -> [ChatMessage] {
+        items.map { dto in
+            let message = ChatMessage(sent: dto)
+            guard let frame = reactionFrames[dto.id], frame.stamp > began else { return message }
+            return message.with(reactions: frame.reactions)
+        }
     }
 
     // MARK: - Sending
@@ -170,7 +207,7 @@ public final class ThreadStore {
             )
             messages = MessageMerge.merge(messages, [ChatMessage(sent: stored)])
             onActivity?(stored, false)
-            await live?.remember(messages: [stored], conversationId: conversationId)
+            await live?.remember(messages: [stored], conversationId: conversationId, for: myUserId)
         } catch {
             let failure = SendFailure.describe(error)
             if let message = messages.first(where: { $0.clientMsgId == clientMsgId }), !message.isSent {
@@ -208,7 +245,7 @@ public final class ThreadStore {
             let updated = try await chat.retractMessage(conversationId: conversationId, messageId: serverId)
             messages = MessageMerge.merge(messages, [ChatMessage(sent: updated)])
             onActivity?(updated, false)
-            await live?.remember(messages: [updated], conversationId: conversationId)
+            await live?.remember(messages: [updated], conversationId: conversationId, for: myUserId)
         } catch {
             actionError = "Could not retract the message. \(Self.message(error))"
         }
@@ -218,7 +255,15 @@ public final class ThreadStore {
 
     // MARK: - Read marks
 
+    /// The app became active with this thread selected: what arrived meanwhile counts as read now.
+    func markReadIfReading() async {
+        if load == .loaded { await markReadIfNeeded() }
+    }
+
+    /// Only while the person can see the thread: a message that lands in a thread that is open in the
+    /// background (not selected, or the app inactive) stays unread until they look.
     private func markReadIfNeeded() async {
+        guard isReading() else { return }
         let highest = messages.compactMap { $0.isSent ? $0.seq : nil }.max()
         guard let highest, highest > lastReadSent else { onRead?(conversationId); return }
         lastReadSent = highest

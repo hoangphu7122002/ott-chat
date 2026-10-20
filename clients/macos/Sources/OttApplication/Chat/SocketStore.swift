@@ -28,6 +28,11 @@ public enum SocketState: Sendable, Equatable {
     }
 }
 
+/// Returned by `addEventHandler` / `addUpdateHandler`; hand it back to the matching `remove...` to unsubscribe.
+public struct HandlerToken: Hashable, Sendable {
+    let id: Int
+}
+
 /// What the socket store tells whoever is listening (`SocketStore.addEventHandler`).
 public enum SocketEvent: Sendable, Equatable {
     /// A frame arrived on the open socket.
@@ -63,11 +68,13 @@ public final class SocketStore {
     @ObservationIgnored private let random: @Sendable () -> Double
     @ObservationIgnored private let heartbeatInterval: Duration?
 
-    @ObservationIgnored private var handlers: [@MainActor (SocketEvent) -> Void] = []
+    @ObservationIgnored private var handlers: [(token: HandlerToken, call: @MainActor (SocketEvent) -> Void)] = []
+    @ObservationIgnored private var nextHandlerId = 0
     @ObservationIgnored private var wanted = false
     @ObservationIgnored private var hasOpened = false
     @ObservationIgnored private var attempt = 0
-    @ObservationIgnored private var isActive = true
+    /// Whether the app is the active one; follows the system signals. True until told otherwise.
+    @ObservationIgnored public private(set) var isActive = true
     /// Bumped by every start of a connect, a backoff or a forced reconnect, and by `stop`. A task
     /// that wakes under a newer epoch than its own is stale and does nothing.
     @ObservationIgnored private var epoch = 0
@@ -109,9 +116,18 @@ public final class SocketStore {
         realtimeTask?.cancel(); signalsTask?.cancel(); pending?.cancel(); heartbeat?.cancel()
     }
 
-    /// Several listeners are allowed: the chat state, the sync trigger. Handlers live as long as the store.
-    public func addEventHandler(_ handler: @escaping @MainActor (SocketEvent) -> Void) {
-        handlers.append(handler)
+    /// Several listeners are allowed: the chat state, the sync trigger. A handler lives until
+    /// `removeEventHandler`; a per-user listener must remove itself when its user signs out.
+    @discardableResult
+    public func addEventHandler(_ handler: @escaping @MainActor (SocketEvent) -> Void) -> HandlerToken {
+        nextHandlerId += 1
+        let token = HandlerToken(id: nextHandlerId)
+        handlers.append((token, handler))
+        return token
+    }
+
+    public func removeEventHandler(_ token: HandlerToken) {
+        handlers.removeAll { $0.token == token }
     }
 
     // MARK: - Actions
@@ -249,7 +265,7 @@ public final class SocketStore {
     // MARK: - Internals
 
     private func emit(_ event: SocketEvent) {
-        for handler in handlers { handler(event) }
+        for handler in handlers { handler.call(event) }
     }
 
     @discardableResult

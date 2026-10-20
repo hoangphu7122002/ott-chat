@@ -43,7 +43,8 @@ public final class SyncStore {
     @ObservationIgnored private let chat: any ChatAPIPort
     @ObservationIgnored private let cache: any CachePort
     @ObservationIgnored private let pageSize: Int
-    @ObservationIgnored private var handlers: [@MainActor (SyncUpdate) -> Void] = []
+    @ObservationIgnored private var handlers: [(token: HandlerToken, call: @MainActor (SyncUpdate) -> Void)] = []
+    @ObservationIgnored private var nextHandlerId = 0
     @ObservationIgnored private var current: Task<Void, Never>?
     @ObservationIgnored private var again = false
     /// Bumped by `stop`. A run from an older generation writes nothing more (sign-out: a late page
@@ -55,8 +56,16 @@ public final class SyncStore {
         self.chat = chat; self.cache = cache; self.pageSize = pageSize
     }
 
-    public func addUpdateHandler(_ handler: @escaping @MainActor (SyncUpdate) -> Void) {
-        handlers.append(handler)
+    @discardableResult
+    public func addUpdateHandler(_ handler: @escaping @MainActor (SyncUpdate) -> Void) -> HandlerToken {
+        nextHandlerId += 1
+        let token = HandlerToken(id: nextHandlerId)
+        handlers.append((token, handler))
+        return token
+    }
+
+    public func removeUpdateHandler(_ token: HandlerToken) {
+        handlers.removeAll { $0.token == token }
     }
 
     /// Allows runs again (a user signed in).
@@ -147,6 +156,6 @@ public final class SyncStore {
     }
 
     func emit(_ update: SyncUpdate) {
-        for handler in handlers { handler(update) }
+        for handler in handlers { handler.call(update) }
     }
 }

@@ -34,10 +34,17 @@ public final class ChatStore {
     @ObservationIgnored private let live: LiveController?
     @ObservationIgnored private let time: any TimeSource
     @ObservationIgnored private var threads: [String: ThreadStore] = [:]
+    /// The live handlers `ingest(from:)` added; `reset` removes them so a signed-out store goes quiet.
+    @ObservationIgnored private var liveSubscription: (live: LiveController, socket: HandlerToken, sync: HandlerToken)?
 
     public init(chat: any ChatAPIPort, myUserId: String, live: LiveController? = nil, time: any TimeSource = SystemTimeSource()) {
         self.chat = chat; self.myUserId = myUserId; self.live = live; self.time = time
         list = ConversationListStore(chat: chat)
+    }
+
+    /// The person can see the conversation: it is selected and the app is the active one.
+    private func isReading(_ conversationId: String) -> Bool {
+        selectedId == conversationId && (live?.socket.isActive ?? true)
     }
 
     public var selectedThread: ThreadStore? { selectedId.map(thread(for:)) }
@@ -51,7 +58,8 @@ public final class ChatStore {
             onRead: { [weak self] id in
                 self?.list.markRead(conversationId: id)
                 self?.onConversationRead?(id)
-            }
+            },
+            isReading: { [weak self] in self?.isReading(conversationId) ?? false }
         )
         threads[conversationId] = store
         return store
@@ -64,9 +72,9 @@ public final class ChatStore {
         if changed { onSelectionChanged?(conversationId) }
         guard let conversationId else { return }
         let store = thread(for: conversationId)
-        if store.load != .loaded {
+        if store.load != .loaded || store.isStale {
             await store.open()
-        } else {
+        } else if isReading(conversationId) {
             list.markRead(conversationId: conversationId)
             onConversationRead?(conversationId)
         }
@@ -74,21 +82,32 @@ public final class ChatStore {
 
     /// Paints the list from the cache, then loads it and writes it back.
     public func start() async {
-        if let live { list.seed(await live.cachedConversations()) }
+        if let live { list.seed(await live.cachedConversations(for: myUserId)) }
         await reloadList()
     }
 
     public func reloadList() async {
         await list.load()
-        if let live, list.state == .loaded { await live.remember(conversations: list.conversations) }
+        if let live, list.state == .loaded { await live.remember(conversations: list.conversations, for: myUserId) }
     }
 
     // MARK: Live
 
-    /// Subscribes to the socket and the sync. Call once per store.
+    /// Subscribes to the socket and the sync until `reset`. Replaces an earlier subscription.
     public func ingest(from live: LiveController) {
-        live.socket.addEventHandler { [weak self] event in self?.handle(event) }
-        live.sync.addUpdateHandler { [weak self] update in self?.handle(update) }
+        unsubscribe()
+        liveSubscription = (
+            live,
+            live.socket.addEventHandler { [weak self] event in self?.handle(event) },
+            live.sync.addUpdateHandler { [weak self] update in self?.handle(update) }
+        )
+    }
+
+    private func unsubscribe() {
+        guard let subscription = liveSubscription else { return }
+        subscription.live.socket.removeEventHandler(subscription.socket)
+        subscription.live.sync.removeUpdateHandler(subscription.sync)
+        liveSubscription = nil
     }
 
     private func handle(_ event: SocketEvent) {
@@ -104,9 +123,16 @@ public final class ChatStore {
         case .frame:
             break
         case let .opened(isReconnect):
-            if isReconnect { Task { await reloadList() } }
+            if isReconnect {
+                Task { await reloadList() }
+                // The thread on screen was painted from the cache when the network failed: try again.
+                if let thread = selectedThread, thread.isStale { Task { await thread.open() } }
+            }
         case .activated:
-            break
+            // Whatever arrived while the app was inactive is seen now.
+            if let selectedId, let thread = threads[selectedId] {
+                Task { await thread.markReadIfReading() }
+            }
         }
     }
 
@@ -127,7 +153,7 @@ public final class ChatStore {
 
     public func ingest(_ messages: [MessageDto]) {
         for message in messages {
-            let open = message.conversationId == selectedId
+            let open = isReading(message.conversationId)
             if let store = threads[message.conversationId] { store.ingest([message]) }
             let mine = message.senderId == myUserId
             list.apply(message, countsAsUnread: !mine && !open)
@@ -140,6 +166,7 @@ public final class ChatStore {
 
     /// Forget everything: runs on sign-out so the next account never sees this one's chats.
     public func reset() {
+        unsubscribe()
         selectedId = nil; threads = [:]; list.reset()
         onSelectionChanged?(nil)
     }

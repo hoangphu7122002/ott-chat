@@ -103,10 +103,34 @@ import OttKernel
 
     @Test func writeThroughAndHydration() async {
         await live.begin(userId: "user-1")
-        await live.remember(conversations: [conversation("a")])
-        await live.remember(messages: [message("m1", in: "a", seq: 1)], conversationId: "a")
-        #expect(await live.cachedConversations().map(\.id) == ["a"])
-        #expect(await live.cachedMessages(conversationId: "a").map(\.id) == ["m1"])
+        await live.remember(conversations: [conversation("a")], for: "user-1")
+        await live.remember(messages: [message("m1", in: "a", seq: 1)], conversationId: "a", for: "user-1")
+        #expect(await live.cachedConversations(for: "user-1").map(\.id) == ["a"])
+        #expect(await live.cachedMessages(conversationId: "a", for: "user-1").map(\.id) == ["m1"])
+    }
+
+    @Test func aPreviousUsersLateAnswerNeverReachesTheNextUsersCache() async {
+        await live.begin(userId: "user-1")
+        await live.signOut()
+        await live.begin(userId: "user-2")
+        await live.remember(conversations: [conversation("a")], for: "user-1")
+        await live.remember(messages: [message("m1", in: "a", seq: 1)], conversationId: "a", for: "user-1")
+        #expect(cache.storedMessages("a").isEmpty)
+        #expect(!cache.log.contains { $0.hasPrefix("conversations:") })
+        #expect(await live.cachedConversations(for: "user-1").isEmpty)
+        #expect(await live.cachedMessages(conversationId: "a", for: "user-1").isEmpty)
+    }
+
+    @Test func aRemovedHandlerHearsNothingMore() async {
+        var heard = 0
+        let token = socket.addEventHandler { _ in heard += 1 }
+        await live.begin(userId: "user-1")
+        realtime.emit(.opened)
+        #expect(await waitUntil { heard == 1 })
+        socket.removeEventHandler(token)
+        realtime.emit(.frame(.message(message("m5", in: "c9", seq: 5))))
+        #expect(await waitUntil { cache.storedMessages("c9").count == 1 })
+        #expect(heard == 1)
     }
 
     // The composition root wires `bind` and the sign-out hook; this runs both against a real SessionStore.
