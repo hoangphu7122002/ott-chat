@@ -37,6 +37,8 @@ public enum ClientEnvironment {
     public static let apiBaseURLKey = "OTT_API_BASE_URL"
     public static let supabaseURLKey = "OTT_SUPABASE_URL"
     public static let anonKeyKey = "OTT_SUPABASE_ANON_KEY"
+    /// The deployed socket lives on its own API Gateway host, not under the API's origin.
+    public static let wsURLKey = "OTT_WS_URL"
 
     public enum ConfigError: Error, Equatable, LocalizedError {
         case missing(String)
@@ -66,7 +68,8 @@ public enum ClientEnvironment {
         return APIConfig(
             apiBaseURL: try url(apiBaseURLKey, fallback: "http://127.0.0.1:3000/api/v1"),
             supabaseURL: try url(supabaseURLKey, fallback: "http://127.0.0.1:54321"),
-            supabaseAnonKey: anonKey
+            supabaseAnonKey: anonKey,
+            wsURL: value(wsURLKey).flatMap(URL.init(string:))
         )
     }
 }
