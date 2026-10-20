@@ -12,6 +12,9 @@ const config: CapacitorConfig = {
   appName: 'ott chat',
   webDir: '../web/dist',
   server: { androidScheme: 'https' },
+  // The bridge's debug logging prints every plugin result to logcat, and the
+  // Preferences results are the session tokens.
+  loggingBehavior: 'none',
 };
 
 export default config;

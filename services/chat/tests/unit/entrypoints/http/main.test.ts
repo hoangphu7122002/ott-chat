@@ -71,6 +71,13 @@ describe('createHandler', () => {
     expect(result.statusCode).toBe(401);
   });
 
+  it('answers a CORS preflight with 204, unauthenticated (D-127)', async () => {
+    const handler = createHandler(makeDeps());
+    const result = await handler(event({ headers: {}, requestContext: { http: { method: 'OPTIONS' } } }));
+    expect(result.statusCode).toBe(204);
+    expect(result.body).toBeUndefined();
+  });
+
   it('returns 404 for a path outside /api/v1', async () => {
     const handler = createHandler(makeDeps());
     const result = await handler(event({ rawPath: '/health' }));

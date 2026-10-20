@@ -44,6 +44,11 @@ export async function handleRequest<Deps>(
   raw: RawRequest,
   onUnexpected?: (cause: unknown) => void,
 ): Promise<HttpResponse> {
+  // A CORS preflight from the native shell (D-127). The routes are `ANY`, so API
+  // Gateway hands OPTIONS to the integration instead of answering it, then adds
+  // the configured CORS headers to whatever comes back. It only needs a 2xx.
+  if (raw.method.toUpperCase() === 'OPTIONS') return { status: 204 };
+
   const method = asMethod(raw.method);
   if (method === undefined) {
     return errorResponse(appError(ErrorCode.NotFound, 'unknown route'));
