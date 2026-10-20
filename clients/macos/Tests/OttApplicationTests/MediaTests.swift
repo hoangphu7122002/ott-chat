@@ -217,6 +217,45 @@ import OttKernel
         #expect(chat.sent.count == 1)
     }
 
+    @Test func aFailedAttachmentRetriesFromItsCopyAfterThePickedFileIsGone() async throws {
+        let (store, chat, transfer) = make()
+        transfer.failuresBeforeSuccess = [0]
+        let original = try tempFile(named: "doc.pdf")
+        let id = store.attach(conversationId: "c1", fileURL: original)
+        let copy = try #require(store.attachment(id)?.file?.fileURL)
+        #expect(copy != original)
+        await store.finished(id)
+        // The importer's access has ended and the file may be moved or deleted by now.
+        try FileManager.default.removeItem(at: original)
+
+        store.retry(id)
+        await store.finished(id)
+        #expect(store.attachment(id)?.state == .sent)
+        #expect(chat.sent.count == 1)
+        // Sent: the copy is not needed any more.
+        #expect(!FileManager.default.fileExists(atPath: copy.path))
+    }
+
+    @Test func removeAndResetDeleteTheCopiesAndResetForgetsEverything() async throws {
+        let (store, chat, _) = make()
+        chat.sendError = APIError.transport("offline")
+        store.onSent = { _ in }
+        let first = store.attach(conversationId: "c1", fileURL: try tempFile(named: "a.pdf"))
+        let second = store.attach(conversationId: "c1", fileURL: try tempFile(named: "b.pdf"))
+        await store.finished(first)
+        await store.finished(second)
+        let firstCopy = try #require(store.attachment(first)?.file?.fileURL)
+        let secondCopy = try #require(store.attachment(second)?.file?.fileURL)
+        #expect(FileManager.default.fileExists(atPath: firstCopy.path))
+
+        store.remove(first)
+        #expect(!FileManager.default.fileExists(atPath: firstCopy.path))
+        store.reset()
+        #expect(store.items.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: secondCopy.path))
+        #expect(store.onSent == nil)
+    }
+
     @Test func aFailedSendRetriesWithoutUploadingAgainAndKeepsTheClientMsgId() async throws {
         let (store, chat, transfer) = make()
         chat.sendError = APIError.transport("offline")

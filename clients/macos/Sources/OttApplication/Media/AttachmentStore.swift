@@ -79,6 +79,12 @@ public final class AttachmentStore {
     @ObservationIgnored private let uploader: any MediaUploading
     @ObservationIgnored private let chat: any ChatAPIPort
     @ObservationIgnored private var tasks: [String: Task<Void, Never>] = [:]
+    /// Where each attachment's private copy of its file lives (`stagingDirectory/<id>/`).
+    @ObservationIgnored private var staged: Set<String> = []
+
+    /// Picked files are copied here. The importer's security scope ends with the pick, but a retry
+    /// minutes later still has to read the file.
+    public static let stagingDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("ott-attachments", isDirectory: true)
 
     public init(uploader: any MediaUploading, chat: any ChatAPIPort) {
         self.uploader = uploader; self.chat = chat
@@ -105,7 +111,12 @@ public final class AttachmentStore {
     public func picked(_ id: String, fileURL: URL) {
         guard attachment(id)?.state == .picking else { return }
         do {
-            let file = try PickedFile.inspect(fileURL)
+            // The URL may be security-scoped (file importer): read it now, and keep only our copy.
+            let scoped = fileURL.startAccessingSecurityScopedResource()
+            defer { if scoped { fileURL.stopAccessingSecurityScopedResource() } }
+            var file = try PickedFile.inspect(fileURL)
+            // A file over the input cap is refused by the uploader anyway: no point copying it.
+            if file.sizeBytes <= MediaUploader.imageInputMaxBytes { file = try stage(file, id: id) }
             update(id) { $0.file = file }
         } catch {
             transition(id, to: .failed(.from(error)))
@@ -132,6 +143,17 @@ public final class AttachmentStore {
         tasks[id]?.cancel()
         tasks[id] = nil
         items.removeAll { $0.id == id }
+        unstage(id)
+    }
+
+    /// Sign-out: the next account must not see, retry or send this one's files. Cancels work in
+    /// flight, forgets every attachment and its copy, and drops the `onSent` hook.
+    public func reset() {
+        for task in tasks.values { task.cancel() }
+        tasks = [:]
+        items = []
+        for id in staged { unstage(id) }
+        onSent = nil
     }
 
     public func clearSent() { items.removeAll { $0.state == .sent } }
@@ -169,6 +191,7 @@ public final class AttachmentStore {
             update(id) { $0.sentMessage = message }
             transition(id, to: .sent)
             tasks[id] = nil
+            unstage(id)
             onSent?(message)
         } catch is CancellationError {
             tasks[id] = nil
@@ -176,6 +199,20 @@ public final class AttachmentStore {
             transition(id, to: .failed(.from(error)))
             tasks[id] = nil
         }
+    }
+
+    private func stage(_ file: PickedFile, id: String) throws -> PickedFile {
+        let directory = Self.stagingDirectory.appendingPathComponent(id, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let copy = directory.appendingPathComponent(file.filename)
+        staged.insert(id)
+        try FileManager.default.copyItem(at: file.fileURL, to: copy)
+        return PickedFile(fileURL: copy, filename: file.filename, contentType: file.contentType, sizeBytes: file.sizeBytes)
+    }
+
+    private func unstage(_ id: String) {
+        guard staged.remove(id) != nil else { return }
+        try? FileManager.default.removeItem(at: Self.stagingDirectory.appendingPathComponent(id, isDirectory: true))
     }
 
     private func apply(_ stage: UploadStage, to id: String) {

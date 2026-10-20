@@ -44,10 +44,8 @@ struct ComposerView: View {
         .onAppear { focused = true }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.png, .jpeg, .webP, .gif, .mpeg4Movie, .pdf]) { result in
             guard case let .success(url) = result else { return }
-            // The importer hands a security-scoped URL; the pipeline reads the file at once.
-            let scoped = url.startAccessingSecurityScopedResource()
+            // The importer hands a security-scoped URL; the store copies the file before it returns.
             model.attach(url)
-            if scoped { DispatchQueue.main.asyncAfter(deadline: .now() + 30) { url.stopAccessingSecurityScopedResource() } }
         }
     }
 }
