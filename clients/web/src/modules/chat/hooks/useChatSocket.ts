@@ -11,6 +11,7 @@ import { createChatSocket, resolveWsUrl } from '@web/modules/chat/services/chatS
 import type { ChatSocket } from '@web/modules/chat/services/chatSocket';
 import type { ChatService } from '@web/modules/chat/services/chatService';
 import type { ClientFrame, SocketFrame } from '@chat/contract/api/socket';
+import { createConversationRefresher } from './conversationRefresh';
 import { useChatService } from './useChatService';
 
 const BACKFILL_PAGE_SIZE = 50;
@@ -125,6 +126,7 @@ export function useChatSocket(): void {
     if (auth.status !== 'signedIn') return;
 
     const tokenStorage = createTokenStorage();
+    const refresher = createConversationRefresher(chatService);
 
     const socket = createChatSocket({
       wsUrl: resolveWsUrl(
@@ -138,6 +140,7 @@ export function useChatSocket(): void {
         if (frame.type === 'message') {
           const message: SentMessage = { ...frame.message, status: 'sent' };
           useMessagesStore.getState().mergeMessages(message.conversationId, [message]);
+          refresher.schedule();
           return;
         }
 
@@ -190,6 +193,7 @@ export function useChatSocket(): void {
     // Sign-out (or unmount) closes it — no subscription leaks across sessions,
     // the same lifecycle reasoning that makes auth a Context.
     return () => {
+      refresher.cancel();
       socket.disconnect();
       // Only clear the module-level handle if this effect's own instance is
       // still the current one — StrictMode's synchronous mount→cleanup→mount

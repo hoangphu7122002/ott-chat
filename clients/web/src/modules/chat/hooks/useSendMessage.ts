@@ -5,6 +5,7 @@ import type { SendMessageRequest } from '@chat/contract/api/message';
 import type { SendingMessage, SentMessage } from '@web/modules/chat/model/types';
 import { describeSendFailure } from '@web/modules/chat/model/send-failure';
 import type { SendFailure } from '@web/modules/chat/model/send-failure';
+import { useConversationsStore } from '@web/stores/conversationsStore';
 import { useChatService } from './useChatService';
 
 interface FailedSend {
@@ -44,6 +45,9 @@ export function useSendMessage(conversationId: string) {
       if (result.ok) {
         const sent: SentMessage = { ...result.value, status: 'sent' };
         mergeMessages(conversationId, [sent]);
+        void chatService.listConversations().then((list) => {
+          if (list.ok) useConversationsStore.getState().setConversations(list.value);
+        });
         return;
       }
 
