@@ -32,6 +32,19 @@ func sending(clientMsgId: String = "client-1", createdAt: String = "2026-09-28T0
         #expect(MessageMerge.merge([], [sent()]) == [sent()])
     }
 
+    // a retract is final: a stale copy cannot bring the body back
+
+    @Test func aStaleCopyNeverUndoesARetract() {
+        let retracted = sent(body: "", retractedAt: "2026-09-28T00:05:00.000Z")
+        let result = MessageMerge.merge([retracted], [sent(body: "secret")])
+        #expect(result == [retracted])
+    }
+
+    @Test func aRetractStillReplacesTheLiveCopy() {
+        let retracted = sent(body: "", retractedAt: "2026-09-28T00:05:00.000Z")
+        #expect(MessageMerge.merge([sent(body: "secret")], [retracted]) == [retracted])
+    }
+
     // order (FR-3.3): server-assigned seq, never arrival order
 
     @Test func sortsSentMessagesBySeqNotArrival() {
