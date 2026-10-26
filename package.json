@@ -2,7 +2,7 @@
   "name": "ott-chat",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@9.15.0",
+  "packageManager": "pnpm@10.34.7+sha512.ba98abc585539933375b5971f4bc6d6c73a1b4b7edc4a879e7d102fe5423d1e02309d67c60a11f04955093a96e521ad9c3b138cdd654ca5be563f378b3ae48bd",
   "engines": {
     "node": ">=22"
   },
@@ -15,7 +15,10 @@
     "test:unit": "vitest run --config vitest.unit.config.ts",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:e2e": "playwright test",
-    "dev": "tsx watch --env-file-if-exists=.env tools/dev-server/main.ts"
+    "dev": "tsx watch --env-file-if-exists=.env tools/dev-server/main.ts",
+    "audit:prod": "pnpm audit --prod --audit-level high",
+    "secrets:scan": "scripts/secrets-scan.sh",
+    "guard:files": "scripts/guard-files.sh"
   },
   "devDependencies": {
     "@aws-sdk/client-apigatewaymanagementapi": "^3.716.0",

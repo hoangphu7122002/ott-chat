@@ -16,7 +16,7 @@ help: ## show this
 .PHONY: install
 install: ## install dependencies and wire up the git hooks
 	@corepack enable pnpm
-	pnpm install
+	pnpm install --frozen-lockfile
 	@git config core.hooksPath .githooks
 	@echo "→ git hooks enabled (.githooks/pre-push runs lint + unit tests)"
 
@@ -98,11 +98,18 @@ db-push-dev: ## apply migrations to the cloud dev project
 
 # ─── gate ───────────────────────────────────────────────────────────────────
 .PHONY: lint
-lint: ## types + eslint + formatting + the five architecture rules
+lint: ## types + eslint + formatting + the five architecture rules + file guard
 	pnpm typecheck
 	pnpm lint
 	pnpm format:check
 	pnpm lint:arch
+	pnpm guard:files
+
+.PHONY: supply-chain
+supply-chain: ## webshell/stray-executable guard + prod audit (high/critical) + gitleaks over all history
+	pnpm guard:files
+	pnpm audit:prod
+	pnpm secrets:scan
 
 .PHONY: lint-arch-verify
 lint-arch-verify: ## prove the five architecture rules still fire (run after ANY module-resolution change)
@@ -186,6 +193,8 @@ ci-full: ## the whole pipeline locally: stack up, database from zero, every test
 	@$(MAKE) --no-print-directory test-unit
 	@echo "── 5/5  integration ──────────────────────────────────────────"
 	@$(MAKE) --no-print-directory test-integration
+	@echo "── +    supply chain ─────────────────────────────────────────"
+	@$(MAKE) --no-print-directory supply-chain
 	@echo ""
 	@echo "✅ ci-full passed — this is what the pipeline would have run"
 

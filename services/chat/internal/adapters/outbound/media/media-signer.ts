@@ -35,6 +35,9 @@ export interface MediaSignerConfig {
   readonly privateKey: string;
 }
 
+/** The part of a media key after `mediaKeyPrefix`: a uuid, nothing else that could be a path. */
+const MEDIA_KEY_NAME = /^[A-Za-z0-9-]{1,64}$/;
+
 /** Every failure here becomes this shape — never thrown — same rule `event-publisher.ts` follows. */
 const toInternalError = (op: string, error: unknown): AppError => {
   const name = error instanceof Error ? error.name : undefined;
@@ -136,8 +139,15 @@ export const createMediaSigner = (s3: S3Client, config: MediaSignerConfig): Medi
     callerId: string,
     key: string,
   ): Promise<Result<{ contentType: string; sizeBytes: number }, AppError>> {
-    if (!key.startsWith(mediaKeyPrefix(callerId))) {
+    const prefix = mediaKeyPrefix(callerId);
+    if (!key.startsWith(prefix)) {
       return err(forbidden('key does not belong to the caller'));
+    }
+    // Exactly one plain segment after the prefix — the shape `uploadUrl` mints.
+    // A `..`, a second `/` or an encoded byte can never name an object this
+    // service created, and must not reach S3 or a CloudFront URL.
+    if (!MEDIA_KEY_NAME.test(key.slice(prefix.length))) {
+      return err(forbidden('not a media key'));
     }
 
     try {

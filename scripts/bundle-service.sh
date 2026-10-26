@@ -27,7 +27,7 @@ mkdir -p "$OUT"
 # @ott/platform) and third-party ones alike end up inside index.mjs. The one
 # exception is @aws-sdk/*, which the Node 22 runtime already provides — bundling
 # it would add megabytes to ship a copy of what is already there.
-npx esbuild "$ENTRY" \
+pnpm exec esbuild "$ENTRY" \
   --bundle \
   --platform=node \
   --target=node22 \
@@ -39,6 +39,10 @@ npx esbuild "$ENTRY" \
   --banner:js="import{createRequire as __cr}from'module';const require=__cr(import.meta.url);"
 
 ( cd "$OUT" && zip -q -r function.zip index.mjs )
+
+# Refuse to hand on a zip that holds more than the bundle, or a bundle that
+# gained dynamic code execution (docs/design/supply-chain.md).
+"$ROOT/scripts/guard-files.sh" "$OUT/function.zip" >/dev/null
 
 size=$(du -h "$OUT/function.zip" | cut -f1)
 echo "→ $OUT/function.zip ($size)"

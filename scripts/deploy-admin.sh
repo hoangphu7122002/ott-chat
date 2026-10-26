@@ -50,6 +50,9 @@ VITE_USE_MOCK_CHAT=false \
 VITE_USE_MOCK_ANALYTICS=false \
   pnpm --filter @ott/admin build
 
+# Static assets only, no eval/new Function — before anything reaches the bucket.
+./scripts/guard-files.sh clients/admin/dist
+
 echo "── syncing to s3://$bucket ──"
 # Hashed assets are immutable and cached for a year; index.html never is, or a
 # deploy would be invisible until someone's cache expired.

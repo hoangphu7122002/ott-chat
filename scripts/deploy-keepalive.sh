@@ -21,7 +21,7 @@ rm -rf "$OUT"
 mkdir -p "$OUT"
 
 # Same esbuild shape as bundle-service.sh: one file, @aws-sdk/* left to the runtime.
-npx esbuild tools/keepalive/src/handler.ts \
+pnpm exec esbuild tools/keepalive/src/handler.ts \
   --bundle \
   --platform=node \
   --target=node22 \
@@ -33,6 +33,7 @@ npx esbuild tools/keepalive/src/handler.ts \
   --banner:js="import{createRequire as __cr}from'module';const require=__cr(import.meta.url);"
 
 ( cd "$OUT" && zip -q -r function.zip index.mjs )
+./scripts/guard-files.sh "$OUT/function.zip" >/dev/null
 echo "→ $OUT/function.zip ($(du -h "$OUT/function.zip" | cut -f1))"
 
 echo "── uploading to $FN ──"

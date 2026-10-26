@@ -1,0 +1,61 @@
+# Dependabot version updates (docs/design/supply-chain.md). Free on private repos.
+#
+# Security updates are a repository SETTING, not this file:
+#   Settings → Code security → Dependabot alerts + Dependabot security updates
+#   (or: gh api -X PUT repos/hoangphu7122002/ott-chat/vulnerability-alerts
+#        gh api -X PUT repos/hoangphu7122002/ott-chat/automated-security-fixes)
+#
+# Weekly, minor + patch grouped into one PR per ecosystem; majors arrive one per
+# PR so each gets read. `cooldown` mirrors pnpm's minimumReleaseAge: nothing
+# younger than a few days is proposed (security updates ignore cooldown).
+version: 2
+
+updates:
+  - package-ecosystem: npm # pnpm workspace: one lockfile at the root covers every package
+    directory: /
+    schedule: { interval: weekly, day: monday, time: '06:00', timezone: Asia/Ho_Chi_Minh }
+    open-pull-requests-limit: 10
+    cooldown: { default-days: 3, semver-major-days: 14 }
+    versioning-strategy: increase-if-necessary
+    groups:
+      npm-minor-patch:
+        update-types: [minor, patch]
+    commit-message: { prefix: 'chore(deps)' }
+
+  - package-ecosystem: github-actions # actions are pinned to commit SHAs; Dependabot bumps SHA + comment
+    directory: /
+    schedule: { interval: weekly, day: monday, time: '06:00', timezone: Asia/Ho_Chi_Minh }
+    cooldown: { default-days: 7 }
+    groups:
+      actions-minor-patch:
+        update-types: [minor, patch]
+    commit-message: { prefix: 'chore(ci)' }
+
+  - package-ecosystem: terraform # providers; .terraform.lock.hcl is committed
+    directories: [/terraform/bootstrap, /terraform/live/*, /terraform/modules/*]
+    schedule: { interval: weekly, day: monday, time: '06:00', timezone: Asia/Ho_Chi_Minh }
+    cooldown: { default-days: 7 }
+    groups:
+      terraform-minor-patch:
+        update-types: [minor, patch]
+    commit-message: { prefix: 'chore(infra)' }
+
+  - package-ecosystem: docker-compose # localstack image for the local stack
+    directory: /
+    schedule: { interval: weekly, day: monday, time: '06:00', timezone: Asia/Ho_Chi_Minh }
+    cooldown: { default-days: 7 }
+    groups:
+      compose-minor-patch:
+        update-types: [minor, patch]
+    commit-message: { prefix: 'chore(dev)' }
+
+  - package-ecosystem: gradle # Capacitor Android shell + Gradle wrapper
+    directory: /clients/mobile/android
+    schedule: { interval: weekly, day: monday, time: '06:00', timezone: Asia/Ho_Chi_Minh }
+    cooldown: { default-days: 7 }
+    groups:
+      gradle-minor-patch:
+        update-types: [minor, patch]
+    commit-message: { prefix: 'chore(mobile)' }
+
+# Not listed: swift (clients/macos/Package.swift declares no dependencies).

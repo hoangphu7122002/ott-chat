@@ -41,8 +41,8 @@ jobs:
       database: ${{ steps.filter.outputs.database }}
       terraform: ${{ steps.filter.outputs.terraform }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: dorny/paths-filter@v3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
         id: filter
         with:
           filters: |
@@ -69,10 +69,10 @@ jobs:
     if: needs.changes.outputs.code == 'true' || needs.changes.outputs.database == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -82,9 +82,9 @@ jobs:
       # Postgres from zero, the same way `make db-reset` does locally — a
       # migration that only works against a database someone also touched by
       # hand is the failure this catches (D-64).
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
         with:
-          version: latest
+          version: 2.67.1 # pinned: a CLI fetched as "latest" is code nobody reviewed
       - run: supabase start
       - run: supabase db reset
 
@@ -100,6 +100,40 @@ jobs:
       - run: make test-unit
       - run: make test-integration
 
+  # Supply chain (docs/design/supply-chain.md). Runs on EVERY pull request, with
+  # no path filter: a lockfile, a workflow or a stray .php can arrive in any PR.
+  supply-chain:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0 # gitleaks reads every commit
+
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+
+      # No install needed for any of the three — `pnpm audit` reads the lockfile.
+      - name: webshell / stray executable guard
+        run: scripts/guard-files.sh
+
+      - name: dependency audit (prod, high + critical)
+        run: pnpm audit:prod
+
+      # The binary, checksum-verified — not a third-party action (gitleaks-action
+      # needs a paid licence for organisations, and is one more thing to trust).
+      - name: install gitleaks
+        run: |
+          v=8.30.1
+          sum=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+          curl -sSfL -o /tmp/gl.tgz "https://github.com/gitleaks/gitleaks/releases/download/v$v/gitleaks_${v}_linux_x64.tar.gz"
+          echo "$sum  /tmp/gl.tgz" | sha256sum -c -
+          tar -xzf /tmp/gl.tgz -C /usr/local/bin gitleaks
+
+      - name: secret scan (all history)
+        run: pnpm secrets:scan
+
   # Infrastructure is reviewed as a plan, never applied from a pull request.
   terraform-plan:
     needs: changes
@@ -110,14 +144,14 @@ jobs:
       id-token: write
       pull-requests: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
 
-      - uses: hashicorp/setup-terraform@v3
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
 
       - name: terraform plan
         id: plan

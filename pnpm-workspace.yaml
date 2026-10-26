@@ -4,3 +4,30 @@ packages:
   - 'services/*'
   - 'clients/*'
   - 'tools/keepalive'
+
+# ─── supply chain (docs/design/supply-chain.md) ─────────────────────────────
+# pnpm 10 runs NO dependency lifecycle scripts unless the package is listed here.
+# Keep this list as short as possible; review a package's install script first.
+onlyBuiltDependencies:
+  - esbuild # postinstall verifies/links the platform binary (Lambda bundles, Vite, tsx, vitest)
+
+# A new dependency that ships a build script and is in neither list fails
+# `pnpm install` instead of being silently skipped — someone has to decide.
+strictDepBuilds: true
+
+# Never resolve a version published less than one day ago (minutes). Hijacked
+# releases (chalk/debug, Shai-Hulud, 2025) were pulled within hours.
+# Urgent patch: see docs/design/supply-chain.md § "Bypassing the release-age gate".
+minimumReleaseAge: 1440
+
+# Security floors for transitive dependencies (remove once the parent's range excludes the bad version).
+overrides:
+  follow-redirects: '>=1.16.1' # GHSA-8r9p-f939-6h3c, via clients/admin > axios
+
+# Accepted advisories — every entry needs a reason and a review date.
+auditConfig:
+  ignoreGhsas:
+    # zod <4.6.6 memory exhaustion on oversized constrained collections. No 3.x fix;
+    # zod 4 is a migration across every service. Bounded by API Gateway's payload cap.
+    # Review: 2026-12-31 or when zod 4 lands.
+    - GHSA-mrhx-c7xc-m3w5

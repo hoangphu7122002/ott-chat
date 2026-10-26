@@ -1364,3 +1364,26 @@ API Gateway WebSocket does not enforce it. The `$connect` route authenticates
 by token, so there is nothing to allow-list.
 
 **Amendment (2026-10-19, at apply).** API Gateway HTTP API rejects `capacitor://localhost` ("Invalid format for origin"); it accepts only http(s) origins. The allow-list is therefore **`https://localhost` only** (Android Capacitor, `androidScheme: 'https'`). iOS does not use Capacitor in this project (release #16: iOS is the native Swift app, which sends no `Origin` and needs no CORS). If a Capacitor iOS shell is ever added, it must use `CapacitorHttp` (native HTTP, outside CORS) rather than a custom-scheme origin.
+
+---
+
+## 28. D-128 — Supply chain: no dependency runs code unless allow-listed
+
+*(2026-10-27)*
+
+### Why
+
+A poisoned npm release runs its `postinstall` on every machine and CI runner that installs it,
+before any test or review. pnpm 9 ran every package's lifecycle scripts.
+
+### Decision
+
+- pnpm 10, pinned with its hash. Build scripts run only for `onlyBuiltDependencies` (today:
+  `esbuild`); `strictDepBuilds` makes a new one fail install until reviewed.
+- `minimumReleaseAge` one day; `--frozen-lockfile` everywhere; `pnpm exec`, never `npx`.
+- `pnpm audit` (prod, high+critical), gitleaks over all history, and a file guard against
+  webshells, stray executables, `eval`/`new Function` in bundles and extra files in Lambda zips.
+- Dependabot weekly; GitHub Actions pinned to commit SHAs.
+
+All free. Details, and how to add a dependency with a build script or take an urgent patch:
+[`docs/design/supply-chain.md`](design/supply-chain.md).

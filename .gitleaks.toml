@@ -1,0 +1,31 @@
+# gitleaks — secret scanning (docs/design/supply-chain.md).
+#   pnpm secrets:scan          working tree + staged (fast, before a commit)
+#   pnpm secrets:scan:history  every commit on every branch
+#
+# Secrets live only in SSM (AGENTS.md rule 4). A finding is a real secret until
+# proven otherwise: rotate it in SSM first, then remove it from git.
+#
+# Every allowlist entry below names ONE known-public value. Never allowlist a
+# path or a whole rule — a real key pasted into a test file must still fail.
+
+title = "ott-chat"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Supabase CLI's public local-dev anon key (iss=supabase-demo, role=anon) — identical on every machine, only valid against `supabase start`"
+regexTarget = "match"
+regexes = ['''eyJ[A-Za-z0-9_-]+\.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24i[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+''']
+
+[[allowlists]]
+description = "Deliberately invalid JWT in an e2e test ({\"sub\":\"x\",\"exp\":1}, 10-char signature)"
+regexTarget = "match"
+regexes = ['''eyJ[A-Za-z0-9_-]+\.eyJzdWIiOiJ4IiwiZXhwIjoxfQ\.[A-Za-z0-9_-]{1,16}\b''']
+
+[[allowlists]]
+description = "Placeholder token in the macOS realtime adapter URL-encoding test"
+condition = "AND"
+paths = ['''clients/macos/Tests/OttAdaptersTests/RealtimeAdapterTests\.swift''']
+regexTarget = "match"
+regexes = ['''abc\.DEF-ghi_123''']

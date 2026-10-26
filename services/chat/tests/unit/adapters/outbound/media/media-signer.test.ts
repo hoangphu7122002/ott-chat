@@ -138,6 +138,21 @@ describe('createMediaSigner', () => {
       expect(send).not.toHaveBeenCalled();
     });
 
+    it.each(['../user-2/x', 'a/b', '%2e%2e', 'a b', ''])(
+      'refuses a key whose name after the caller’s prefix is not one plain segment (%s)',
+      async (name) => {
+        const send = vi.fn();
+        const signer = createMediaSigner({ send } as unknown as S3Client, config);
+
+        const result = await signer.verify('user-1', `${mediaKeyPrefix('user-1')}${name}`);
+
+        expect(result.ok).toBe(false);
+        if (result.ok) return;
+        expect(result.error.code).toBe('FORBIDDEN');
+        expect(send).not.toHaveBeenCalled();
+      },
+    );
+
     it('returns what S3 actually reports for content type and size', async () => {
       const send = vi.fn(async () => ({ ContentType: 'image/png', ContentLength: 12345 }));
       const fakeS3 = { send } as unknown as S3Client;

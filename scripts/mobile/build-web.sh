@@ -42,4 +42,5 @@ VITE_USE_MOCK_IDENTITY=false \
 VITE_USE_MOCK_CHAT=false \
 VITE_USE_MOCK_ANALYTICS=false \
   pnpm --filter @ott/web build
+./scripts/guard-files.sh clients/web/dist
 echo "── done: clients/web/dist ──"
