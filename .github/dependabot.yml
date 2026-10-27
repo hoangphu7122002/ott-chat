@@ -14,7 +14,7 @@ updates:
   - package-ecosystem: npm # pnpm workspace: one lockfile at the root covers every package
     directory: /
     schedule: { interval: weekly, day: monday, time: '06:00', timezone: Asia/Ho_Chi_Minh }
-    open-pull-requests-limit: 10
+    open-pull-requests-limit: 5
     cooldown: { default-days: 3, semver-major-days: 14 }
     versioning-strategy: increase-if-necessary
     groups:
