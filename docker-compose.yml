@@ -5,7 +5,7 @@
 # Postgres and Auth are NOT here — `supabase start` runs the real thing.
 services:
   localstack:
-    image: localstack/localstack:4.0
+    image: localstack/localstack:4.14
     ports:
       - '4566:4566'
     environment:
