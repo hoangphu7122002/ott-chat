@@ -17,6 +17,11 @@ resource "aws_iam_openid_connect_provider" "github" {
   thumbprint_list = [data.tls_certificate.github.certificates[0].sha1_fingerprint]
 }
 
+locals {
+  github_owner_id      = "74962711"
+  github_repository_id = "1379719883"
+}
+
 data "aws_iam_policy_document" "github_ci_trust" {
   statement {
     sid     = "GitHubActionsOIDC"
@@ -36,10 +41,21 @@ data "aws_iam_policy_document" "github_ci_trust" {
 
     # Scoped to this repository, any branch/tag/PR/environment (D-72 needs both
     # merge-to-main and tag-push to assume this role). Nothing wider.
+    #
+    # Two spellings of the same repository. GitHub's immutable subject
+    # (`use_immutable_subject`, on by default for new repos and switched on here)
+    # puts the numeric owner and repository ids into `sub`, so a renamed or
+    # re-created repo can't inherit this trust. Keep the name form too: it is what
+    # a repo without the setting sends, and removing it is a separate decision.
+    # The ids are stable: `gh api repos/<owner>/<repo> -q .id` and
+    # `gh api users/<owner> -q .id`.
     condition {
       test     = "StringLike"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${module.config_github.full_name}:*"]
+      values = [
+        "repo:${module.config_github.full_name}:*",
+        "repo:${module.config_github.organization}@${local.github_owner_id}/${module.config_github.repository}@${local.github_repository_id}:*",
+      ]
     }
   }
 }
