@@ -1,6 +1,9 @@
 import type { AppError, Result } from '@ott/kernel';
 import type { ChatEvent } from '@chat/contract/events/chat-event.js';
 import type { MessageSentEvent } from '@chat/contract/events/message-sent.js';
+import type { ConversationChangedEvent } from '@chat/contract/events/conversation-changed.js';
+import type { AdminChangedEvent } from '@identity/contract/events/admin-changed.js';
+import type { ProfileChangedEvent } from '@identity/contract/events/profile-changed.js';
 import type { DailyCount, StatisticsRange } from '@analytics/domain/daily-series.js';
 import type { MessageKind } from '@analytics/domain/message-kind.js';
 
@@ -42,6 +45,22 @@ export interface AnalyticsWriter {
 }
 
 /** One content-count column's kind, plus the fifth bucket `daily_user_activity.reactions_given` covers (FR-6.3). */
+/**
+ * The state analytics keeps a copy of instead of reading another service's
+ * tables (D-129): who a user is, whether they are an admin, what a
+ * conversation is called. Every one is a full snapshot (D-130).
+ */
+export type DirectoryEvent = ProfileChangedEvent | AdminChangedEvent | ConversationChangedEvent;
+
+export interface DirectoryWriter {
+  /**
+   * Newest-wins by `occurredAt`: `'stale'` when the copy already holds a later
+   * snapshot (a duplicate, or one that arrived out of order), which is not an
+   * error and must not be retried.
+   */
+  apply(event: DirectoryEvent): Promise<Result<'applied' | 'stale', AppError>>;
+}
+
 export type ContentKind = MessageKind | 'reaction';
 
 export interface ContentKindCount {

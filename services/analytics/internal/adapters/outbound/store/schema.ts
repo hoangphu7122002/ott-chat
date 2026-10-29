@@ -1,4 +1,14 @@
-import { bigint, date, pgSchema, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import {
+  bigint,
+  boolean,
+  date,
+  pgSchema,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uuid,
+} from 'drizzle-orm/pg-core';
 
 /**
  * analytics's tables, as Drizzle sees them. Hand-written, on purpose — see
@@ -73,3 +83,31 @@ export const processedEvents = pgTable(
   },
   (table) => [primaryKey({ columns: [table.eventId, table.handler], name: 'processed_events_pkey' })],
 );
+
+/**
+ * analytics' own copy of the users it reports on (D-129) — fed by identity's
+ * ProfileChanged and AdminChanged (D-130), replacing the reads of
+ * `identity.profiles` and `identity.admins` this service made while it shared
+ * their database. `email`, `displayName` and `createdAt` are null for a row an
+ * AdminChanged created before its ProfileChanged arrived.
+ */
+export const users = analytics.table('users', {
+  id: uuid('id').primaryKey(),
+  email: text('email'),
+  displayName: text('display_name'),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }),
+  deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
+  isAdmin: boolean('is_admin').notNull().default(false),
+  profileAt: timestamp('profile_at', { withTimezone: true, mode: 'string' }),
+  adminAt: timestamp('admin_at', { withTimezone: true, mode: 'string' }),
+});
+
+/** analytics' own copy of chat's conversations (D-129), fed by ConversationChanged. */
+export const conversations = analytics.table('conversations', {
+  id: uuid('id').primaryKey(),
+  kind: text('kind').notNull(),
+  name: text('name'),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull(),
+  deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
+  sourceAt: timestamp('source_at', { withTimezone: true, mode: 'string' }).notNull(),
+});

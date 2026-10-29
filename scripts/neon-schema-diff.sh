@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The guard for the double-write period: a service's schema must be identical
 # in the Supabase database (supabase/migrations — what runs today) and in its
-# own database (services/<svc>/migrations — where it is going).
+# own database (services/<svc>/db/migrations — where it is going).
 #
 # Both sides are local and both are dumped by the same pg_dump flags, so a
 # difference is a migration written on one side only. Run it after
@@ -22,7 +22,9 @@ selectors() {
 normalise() { grep -vE '^(--|SET |SELECT pg_catalog.set_config|\\restrict |\\unrestrict )' | grep -v '^$'; }
 
 fail=0
-for svc in chat analytics; do
+# Only services still in their double-write period. analytics was cut over
+# (D-129): its schema now lives in services/analytics/db/migrations alone.
+for svc in chat; do
   # shellcheck disable=SC2046 # selectors is a list of flags on purpose
   docker exec "$supabase_db" pg_dump -U postgres -d postgres --schema-only --no-owner --no-privileges \
     $(selectors "$svc") | normalise >"/tmp/ott-schema-supabase-$svc.sql"

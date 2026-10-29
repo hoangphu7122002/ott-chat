@@ -2,24 +2,40 @@ import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 
 /**
- * The one place that knows which database this is.
+ * The one place that knows how a database is opened.
  *
- * ⚠️ `prepare: false` is not optional. Supabase's pooler runs in **transaction
- * mode**, where a connection returns to the pool after every statement, so a
- * prepared statement created on one is gone by the next. Locally the app connects
- * straight to Postgres and prepared statements work — which means getting this
- * wrong is green on a laptop and broken in the cloud.
+ * ⚠️ `prepare: false` is not optional. Supabase's pooler and Neon's `-pooler`
+ * endpoint both run PgBouncer-style **transaction mode**, where a connection
+ * returns to the pool after every transaction, so a prepared statement created
+ * on one is gone by the next. Locally the app connects straight to Postgres and
+ * prepared statements work — which means getting this wrong is green on a
+ * laptop and broken in the cloud.
+ */
+const open = (url: string) => {
+  const sql = postgres(url, {
+    prepare: false,
+    max: 1, // one connection per Lambda container; the pooler multiplexes, not us
+  });
+  return { sql, db: drizzle(sql) };
+};
+
+const DEFAULT_LOCAL_URL = 'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
+
+/**
+ * The function's database, from `DATABASE_URL`. On Lambda that is the only one
+ * there is: each function's environment names its own service's database.
  *
  * Created at module top level, never inside a handler (AGENTS.md rule 8).
  */
-const DEFAULT_LOCAL_URL = 'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
+export const { sql, db } = open(process.env.DATABASE_URL ?? DEFAULT_LOCAL_URL);
 
-export const sql = postgres(process.env.DATABASE_URL ?? DEFAULT_LOCAL_URL, {
-  prepare: false,
-  max: 1, // one connection per Lambda container; the pooler multiplexes, not us
-});
-
-export const db = drizzle(sql);
+/**
+ * A second, named database — for the one process that hosts more than one
+ * service (`tools/dev-server`), and for a service's own integration tests, once
+ * that service has a database of its own. A Lambda never needs this.
+ */
+export const openDatabase = (url: string) => open(url);
 
 /** What an adapter is handed. Named for the role, not the vendor. */
 export type Database = typeof db;
+export type Sql = typeof sql;

@@ -1,6 +1,10 @@
 import { err, invalid, ok, type AppError, type Result } from '@ott/kernel';
-import { parseChatEvent } from '@analytics/adapters/inbound/sqs/translate.js';
+import { parseAnalyticsEvent } from '@analytics/adapters/inbound/sqs/translate.js';
 import { recordChatEvent, type RecordChatEventPorts } from '@analytics/application/record-chat-event.js';
+import {
+  recordDirectoryEvent,
+  type RecordDirectoryEventPorts,
+} from '@analytics/application/record-directory-event.js';
 
 /**
  * A minimal, hand-written slice of the SQS event/result shape — just the
@@ -21,7 +25,7 @@ export interface SqsBatchResponse {
   readonly batchItemFailures: readonly { readonly itemIdentifier: string }[];
 }
 
-export type AnalyticsDeps = RecordChatEventPorts;
+export type AnalyticsDeps = RecordChatEventPorts & RecordDirectoryEventPorts;
 
 function parseJsonBody(body: string): Result<unknown, AppError> {
   try {
@@ -35,12 +39,12 @@ async function processRecord(
   deps: AnalyticsDeps,
   record: SqsRecord,
   onError: (cause: unknown) => void,
-): Promise<Result<'applied' | 'duplicate' | 'ignored', AppError>> {
+): Promise<Result<'applied' | 'duplicate' | 'ignored' | 'stale', AppError>> {
   try {
     const rawBody = parseJsonBody(record.body);
     if (!rawBody.ok) return rawBody;
 
-    const event = parseChatEvent(rawBody.value);
+    const event = parseAnalyticsEvent(rawBody.value);
     if (!event.ok) return event;
 
     // An event type this consumer does not roll up — acknowledged, not
@@ -48,7 +52,9 @@ async function processRecord(
     // times and park it in the DLQ for a human to find nothing wrong with.
     if (event.value === 'ignored') return ok('ignored' as const);
 
-    return await recordChatEvent(deps, event.value);
+    return event.value.stream === 'directory'
+      ? await recordDirectoryEvent(deps, event.value.event)
+      : await recordChatEvent(deps, event.value.event);
   } catch (cause) {
     onError(cause);
     return err(invalid('unexpected error processing sqs record'));

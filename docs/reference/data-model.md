@@ -11,14 +11,17 @@ This is the map, not the procedure.
 
 ## Who owns what
 
-One database, one schema per service. **A service writes only its own schema**, and may read
-across (AGENTS rule 6).
+One Supabase database, one schema per service — **except a service that has been moved to a
+database of its own (D-129)**: today `analytics`, in the Neon project `ott-analytics-<env>`, with
+its schema in `services/analytics/db/migrations/`. A service writes only its own schema; one that
+still shares the Supabase database may read across (AGENTS rule 6), one that has moved reads
+nothing but its own and keeps copies instead (D-130).
 
 | Schema | Owner | Holds |
 | --- | --- | --- |
 | `identity` | identity service | who a user is, who they know, and the record of their deletion |
 | `chat` | chat service | conversations, membership, messages, reactions |
-| `analytics` | analytics worker | daily rollups; snapshots, referencing nothing |
+| `analytics` | analytics worker | **own database (Neon), D-129.** daily rollups, and copies of users (`users`) and conversations (`conversations`) fed by events. The `analytics` schema left in Supabase is frozen |
 | `public` | shared | `processed_events` only — the SQS idempotency ledger |
 | `auth` | Supabase GoTrue | not ours. Do not write to it. |
 
@@ -37,7 +40,7 @@ does not read it.
 | chat | `identity.profiles` | the sender's, peer's and members' display names, joined into the statement that already fetches the row |
 | realtime | `identity.profiles`, `chat.conversation_members`, `chat.messages`, `chat.reactions` | it rebuilds a `MessageDto` by hand — it may not import chat's translator (AGENTS rule 4) — so it must read the same columns chat does |
 | notification | `chat.conversation_members` | who to notify |
-| analytics | `identity.profiles`, `chat.conversations` | the daily rollups |
+| ~~analytics~~ | — | reads nothing across since D-129: `analytics.users` and `analytics.conversations` are its own copies, fed by `ProfileChanged`, `AdminChanged`, `ConversationChanged` (D-130) |
 
 Two properties of these declarations are load-bearing, and both are easy to undo by accident:
 

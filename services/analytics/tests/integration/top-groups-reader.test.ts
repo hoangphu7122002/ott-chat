@@ -6,7 +6,7 @@ const reader = createTopGroupsReader(db);
 
 /**
  * `topGroups` end to end, against the real database — the join
- * `daily_conversation_activity` ⋈ `chat.conversations` this ticket (FR-6.4)
+ * `daily_conversation_activity` ⋈ `analytics.conversations` this ticket (FR-6.4)
  * is the first to write. Each test picks its own day (`randomDay`) so a
  * ranking test is never thrown off by another test's rows for "today".
  */

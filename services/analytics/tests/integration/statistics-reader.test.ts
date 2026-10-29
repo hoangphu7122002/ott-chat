@@ -3,7 +3,7 @@ import { createRegistrationsReader } from '@analytics/adapters/outbound/store/st
 import { db, deleteProfile, insertProfile, randomId } from './support.js';
 
 /**
- * `registrationsPerDay` (FR-6.6) against the real `identity.profiles` table.
+ * `registrationsPerDay` (FR-6.6) against `analytics.users`, analytics' copy of the profiles (D-129).
  * Dated in 2030 — far from anything `now()` mints elsewhere in this shared
  * database — so this suite never counts a row another service's tests
  * inserted, and every id is deleted afterward so a re-run starts clean

@@ -142,11 +142,17 @@ jobs:
           - service: identity
             entrypoint: http
             changed: ${{ needs.changes.outputs.identity }}
+          - service: identity
+            entrypoint: outbox
+            changed: ${{ needs.changes.outputs.identity }}
           - service: chat
             entrypoint: http
             changed: ${{ needs.changes.outputs.chat }}
           - service: chat
             entrypoint: ws
+            changed: ${{ needs.changes.outputs.chat }}
+          - service: chat
+            entrypoint: outbox
             changed: ${{ needs.changes.outputs.chat }}
           - service: notification
             entrypoint: sqs

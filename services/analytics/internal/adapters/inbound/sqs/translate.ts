@@ -3,6 +3,7 @@ import { ok } from '@ott/kernel';
 import { parseWith } from '@ott/platform/http';
 import type { AppError, Result } from '@ott/kernel';
 import type { ChatEvent } from '@chat/contract/events/chat-event.js';
+import type { DirectoryEvent } from '@analytics/application/ports.js';
 
 /**
  * Shape only — is this a `ChatEvent` at all. A queue delivers whatever chat
@@ -38,6 +39,46 @@ const reactionAddedSchema = z.object({
 
 const chatEventSchema = z.discriminatedUnion('type', [messageSentSchema, reactionAddedSchema]);
 
+// The snapshots analytics keeps a copy of (D-129, D-130). Nullable fields are
+// `nullable()`, not `optional()`: the outbox triggers always write the key.
+const profileChangedSchema = z.object({
+  ...envelope,
+  type: z.literal('ProfileChanged'),
+  userId: z.string(),
+  email: z.string(),
+  displayName: z.string(),
+  avatarUrl: z.string().nullable(),
+  createdAt: z.string(),
+  deletedAt: z.string().nullable(),
+});
+
+const adminChangedSchema = z.object({
+  ...envelope,
+  type: z.literal('AdminChanged'),
+  userId: z.string(),
+  email: z.string(),
+  isAdmin: z.boolean(),
+});
+
+const conversationChangedSchema = z.object({
+  ...envelope,
+  type: z.literal('ConversationChanged'),
+  conversationId: z.string(),
+  kind: z.enum(['direct', 'group']),
+  name: z.string().nullable(),
+  ownerId: z.string().nullable(),
+  createdAt: z.string(),
+  deletedAt: z.string().nullable(),
+});
+
+const directoryEventSchema = z.discriminatedUnion('type', [
+  profileChangedSchema,
+  adminChangedSchema,
+  conversationChangedSchema,
+]);
+
+const DIRECTORY_TYPES = new Set(['ProfileChanged', 'AdminChanged', 'ConversationChanged']);
+
 /**
  * Just enough to read `type` off anything that parses as an object, so
  * "malformed" can be told apart from "an event this consumer does not roll
@@ -61,8 +102,17 @@ const ROLLED_UP_TYPES = new Set(['MessageSent', 'ReactionAdded']);
  * union, never a breaking change to either arm". True of the type. It was
  * not true of this file.
  */
-export const parseChatEvent = (raw: unknown): Result<ChatEvent | 'ignored', AppError> => {
+export type AnalyticsEvent =
+  | { readonly stream: 'rollup'; readonly event: ChatEvent }
+  | { readonly stream: 'directory'; readonly event: DirectoryEvent };
+
+export const parseAnalyticsEvent = (raw: unknown): Result<AnalyticsEvent | 'ignored', AppError> => {
   const loose = looseEnvelopeSchema.safeParse(raw);
+  if (loose.success && DIRECTORY_TYPES.has(loose.data.type)) {
+    const parsed = parseWith(directoryEventSchema, raw);
+    return parsed.ok ? ok({ stream: 'directory', event: parsed.value }) : parsed;
+  }
   if (loose.success && !ROLLED_UP_TYPES.has(loose.data.type)) return ok('ignored');
-  return parseWith(chatEventSchema, raw);
+  const parsed = parseWith(chatEventSchema, raw);
+  return parsed.ok ? ok({ stream: 'rollup', event: parsed.value }) : parsed;
 };

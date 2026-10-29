@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Applies services/<svc>/migrations/*.sql to that service's own database, in
+# Applies services/<svc>/db/migrations/*.sql to that service's own database, in
 # filename order, each file and its bookkeeping row in ONE transaction — a file
 # that fails leaves nothing behind and is retried whole next time.
 #
@@ -17,7 +17,7 @@ export PGOPTIONS='-c client_min_messages=warning'
 
 svc="${1:?usage: service-migrate.sh <service> [local|cloud]}"
 target="${2:-local}"
-dir="services/$svc/migrations"
+dir="services/$svc/db/migrations"
 [ -d "$dir" ] || { echo "no $dir" >&2; exit 1; }
 
 case "$target" in
@@ -37,18 +37,27 @@ case "$target" in
   *) echo "target must be local or cloud" >&2; exit 1 ;;
 esac
 
+# The version is the 14-digit timestamp alone, as Supabase does it, so the
+# description after it can be corrected without the file looking new.
 psql "$url" -q -v ON_ERROR_STOP=1 -c "
   create table if not exists public.service_migrations (
     version    text primary key,
     applied_at timestamptz not null default now()
-  )" >/dev/null
+  );
+  update public.service_migrations set version = left(version, 14)
+   where version ~ '^[0-9]{14}_'" >/dev/null
 
 applied=$(psql "$url" -Atc 'select version from public.service_migrations')
 count=0
 for file in "$dir"/*.sql; do
-  version=$(basename "$file" .sql)
+  name=$(basename "$file")
+  # <14-digit UTC timestamp>_<service>_<what>.sql — the service in the name, as
+  # in supabase/migrations, so a file read out of context says whose it is.
+  [[ "$name" =~ ^[0-9]{14}_${svc}_[a-z0-9_]+\.sql$ ]] || {
+    echo "✗ $file: name must be <YYYYMMDDHHMMSS>_${svc}_<what>.sql" >&2; exit 1; }
+  version=${name:0:14}
   if grep -qxF "$version" <<<"$applied"; then continue; fi
-  echo "· $svc ($target): $version"
+  echo "· $svc ($target): $name"
   { cat "$file"; printf "\ninsert into public.service_migrations (version) values ('%s');\n" "$version"; } \
     | psql "$url" -q -v ON_ERROR_STOP=1 --single-transaction >/dev/null
   count=$((count + 1))

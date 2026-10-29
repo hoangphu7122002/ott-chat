@@ -4,3 +4,4 @@
 // requiring DATABASE_URL to be set, so it is reached at `@ott/platform/postgres`.
 export * from './client.js';
 export * from './errors.js';
+export * from './outbox.js';

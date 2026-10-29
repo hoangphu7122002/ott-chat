@@ -132,5 +132,6 @@ module "service" {
     each.value.needs_media ? local.media_lambda_environment : {},
     # R11 B4: MEDIA_BUCKET + AVATAR_PUBLIC_BASE_URL for identity and chat (media.tf).
     lookup(local.avatar_lambda_environment, each.key, {}),
+    lookup(local.service_database_environment, each.key, {}),
   )
 }

@@ -32,6 +32,7 @@ export default defineConfig({
     // `clients/web/.env.local` (gitignored); a CI run has none, so importing
     // that module in a test would throw before the test body ran. Fake and
     // non-secret on purpose.
+    exclude: ['**/node_modules/**', 'platform/tests/integration/**'],
     env: {
       VITE_SUPABASE_URL: 'http://127.0.0.1:54321',
       VITE_SUPABASE_ANON_KEY: 'test-anon-key',

@@ -17,6 +17,7 @@ import { chatApp } from '@chat/adapters/inbound/http/routes.js';
 import { analyticsApp } from '@analytics/adapters/inbound/http/routes.js';
 import type { ChatDeps } from '@chat/adapters/inbound/http/types.js';
 import type { AnalyticsDeps } from '@analytics/adapters/inbound/http/types.js';
+import type { Database, Sql } from '@ott/platform/postgres';
 
 /**
  * The whole system on the host, no AWS (ADR-004): every service's `HttpApp` is
@@ -474,9 +475,10 @@ async function loadChatDeps(localBucket: boolean): Promise<ChatDeps | undefined>
 }
 
 /**
- * `analytics`'s read side (release #8). It reads its own rollup tables plus
- * two it does not own (`chat.conversations`, `identity.profiles` — D-06
- * allows a cross-schema read), so the one pool is all it needs.
+ * `analytics`'s read side (release #8). Since D-129 it has a database of its
+ * own and reads nothing else, so it gets its own pool: `ANALYTICS_DATABASE_URL`,
+ * by default the local stand-in's pooler (docker-compose.yml) — transaction
+ * mode, as in the cloud.
  *
  * This was missing for a day: release #8 gave `analytics` an HTTP entrypoint
  * and wired it into API Gateway and the deploy matrix, and nobody wired it
@@ -492,11 +494,11 @@ async function loadChatDeps(localBucket: boolean): Promise<ChatDeps | undefined>
  */
 async function loadAnalyticsDeps(): Promise<AnalyticsDeps | undefined> {
   try {
-    const [{ createStatisticsReader }, { createIsAdmin }, { db }] = await Promise.all([
+    const [{ createStatisticsReader }, { createIsAdmin }] = await Promise.all([
       import('@analytics/adapters/outbound/store/statistics.js'),
       import('@analytics/adapters/outbound/store/is-admin.js'),
-      import('@ott/platform/postgres'),
     ]);
+    const { db } = await analyticsDatabase();
     return {
       statistics: createStatisticsReader(db),
       clock: systemClock,
@@ -506,6 +508,59 @@ async function loadAnalyticsDeps(): Promise<AnalyticsDeps | undefined> {
   } catch (cause) {
     console.warn('[dev-server] could not load analytics — its routes are not mounted.', cause);
     return undefined;
+  }
+}
+
+const ANALYTICS_LOCAL_URL = 'postgresql://analytics_owner:local@127.0.0.1:54439/analytics';
+let analyticsDb: { readonly db: Database; readonly sql: Sql } | undefined;
+async function analyticsDatabase() {
+  if (analyticsDb === undefined) {
+    const { openDatabase } = await import('@ott/platform/postgres');
+    analyticsDb = openDatabase(process.env.ANALYTICS_DATABASE_URL ?? ANALYTICS_LOCAL_URL);
+  }
+  return analyticsDb;
+}
+
+/**
+ * The outbox relay (D-130), in-process. In the cloud a scheduled Lambda per
+ * service drains its outbox to SNS, and SQS hands each event to analytics'
+ * consumer. Locally there is no topic in the way: every few seconds this drains
+ * `identity.outbox` and `chat.outbox` straight into the same consumer handler,
+ * so a profile or group changed in the local app reaches analytics' copy the
+ * way it would in the cloud — same relay code, same consumer code.
+ */
+async function startLocalOutboxRelay(): Promise<void> {
+  try {
+    const [{ relayOutbox, sql }, { createHandler }, { createAnalyticsWriter }, { createDirectoryWriter }] =
+      await Promise.all([
+        import('@ott/platform/postgres'),
+        import('@analytics/entrypoints/sqs/main.js'),
+        import('@analytics/adapters/outbound/store/analytics-writer.js'),
+        import('@analytics/adapters/outbound/store/directory-writer.js'),
+      ]);
+    const { db } = await analyticsDatabase();
+    const consume = createHandler({
+      analytics: createAnalyticsWriter(db),
+      directory: createDirectoryWriter(db),
+    });
+    const deliver = async (event: { eventId: string; payload: unknown }): Promise<void> => {
+      const result = await consume({
+        Records: [{ messageId: event.eventId, body: JSON.stringify(event.payload) }],
+      });
+      if (result.batchItemFailures.length > 0) throw new Error(`analytics refused ${event.eventId}`);
+    };
+    let running = false;
+    setInterval(() => {
+      if (running) return;
+      running = true;
+      Promise.all(['identity', 'chat'].map((schema) => relayOutbox(sql, schema, deliver)))
+        .catch((cause: unknown) => console.warn('[dev-server] outbox relay:', cause))
+        .finally(() => {
+          running = false;
+        });
+    }, 3000).unref();
+  } catch (cause) {
+    console.warn('[dev-server] outbox relay not started.', cause);
   }
 }
 
@@ -535,6 +590,7 @@ async function main(): Promise<void> {
     console.warn('[dev-server] no service was mounted — check the warnings above.');
   }
   mount(app, mounts);
+  await startLocalOutboxRelay();
 
   app.use((_req: Request, res: Response) => {
     res.status(404).json({ error: { code: 'NOT_FOUND', message: 'no such route' } });
