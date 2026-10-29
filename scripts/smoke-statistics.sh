@@ -44,8 +44,11 @@ set -a; . ./.env; set +a
 : "${AWS_PROFILE:?set AWS_PROFILE — see docs/ops/aws-account.md}"
 export AWS_REGION="${AWS_REGION:-ap-southeast-1}"
 
-PASSWORD='correct-horse-8'
-EMAIL='an@example.com'
+# Every figure here is admin-only since D-125, so the account must be an admin
+# of the deployed stack. The seed's `an` is one locally but not on dev;
+# override with SMOKE_EMAIL / SMOKE_PASSWORD.
+EMAIL="${SMOKE_EMAIL:-an@example.com}"
+PASSWORD="${SMOKE_PASSWORD:-correct-horse-8}"
 STAMP=$(date +%s)
 TODAY=$(python3 -c 'import datetime; print(datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d"))')
 
