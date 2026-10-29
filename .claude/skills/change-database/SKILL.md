@@ -7,6 +7,14 @@ One shared PostgreSQL database, one `supabase/migrations/` folder for the whole 
 schema per service. Migrations are **forward-only**: there is no down migration, and recovery is
 a new migration (D-93).
 
+> ⚠️ **`chat` and `analytics` are moving to their own databases** (Neon, one project each —
+> `terraform/live/dev/neon.tf`). Until a service is cut over, a change to its schema is written
+> **twice**: in `supabase/migrations/` (what runs today) **and** as a new file in
+> `services/<svc>/migrations/` (where it is going), same SQL, forward-only in both.
+> `make neon-schema-diff` fails when the two disagree, and `make ci-full` runs it.
+> Locally: `make neon-reset` rebuilds those databases, `make neon-migrate` applies new files.
+> `identity` stays on Supabase and is written once.
+
 ---
 
 ## 1. Write the file
@@ -188,4 +196,5 @@ is the failure `make ci-full` exists to catch. It resets from zero every time fo
 - [ ] No `ON DELETE CASCADE`; cross-schema goes through `*_refs`
 - [ ] `security definer` functions have `set search_path = ''` and fully qualified names
 - [ ] `schema.ts` updated by hand and `tests/integration/schema.test.ts` passes
+- [ ] `chat` / `analytics` change also written in `services/<svc>/migrations/`; `make neon-schema-diff` green
 - [ ] `make ci-full` green from a zero database
