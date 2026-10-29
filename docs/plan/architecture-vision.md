@@ -4,16 +4,18 @@ Written for: the team, and §6 of the report (trade-off analysis).
 **Status:** proposal · **Date:** 2026-10-29 · **Builds on:** D-129, D-130,
 [`compute-migration.md`](./compute-migration.md)
 
-Nothing here is built yet. The document gives **five architectures, each
+Nothing here is built yet. The document gives **seven stages, each
 upgrading the one before**:
 
 | Stage | Name | What it adds |
 |---|---|---|
-| 0 | today | the deployed system after D-129/D-130 |
+| 0 | today | the deployed system after D-129/D-130 — the starting point |
+| 0.5 | **Foundation** | safe deploys and a measured baseline: the gate every later stage passes |
 | 1 | **HA** | a second region that can take over |
 | 2 | **Security** | Stage 1 with the doors closed |
 | 3 | **Fault tolerance** | Stage 2 that notices, recovers and proves it can |
 | 4 | **Compute** | the HTTP services on ECS Fargate in a VPC, serverless edge kept |
+| 5 | **Operate** | an SLA derived from measured SLOs; optimisation driven by the numbers |
 
 Each stage is a complete, deployable architecture. Stopping after any of
 them leaves a coherent system.
@@ -29,7 +31,18 @@ them leaves a coherent system.
 2. **The ceiling is the data tier, not compute.** Lambda, API Gateway and SQS
    cost nothing idle, so a second region's compute is nearly free. Moving a
    Postgres database across regions is what costs money or engineering time.
-3. **Stage 1 (HA):** Supabase is replaced, because it cannot be made highly
+3. **Stage 0.5 (Foundation):** before changing production, make changes safe
+   and measurable:
+   - canary deploys with automatic rollback;
+   - contract checks (`oasdiff`, event `schemaVersion`);
+   - a load test that records the **baseline**: delivery is 4.2 s today against
+     NFR-1's 200 ms;
+   - `traceId` carried through events;
+   - budget and quota alarms.
+
+   About $0. Every later stage counts as done only if it passes this gate
+   without regressing the baseline.
+4. **Stage 1 (HA):** Supabase is replaced, because it cannot be made highly
    available on a budget. **Cognito** (multi-AZ, 99.9 % SLA, managed
    multi-Region replication) takes Auth, and a **Neon** project takes the
    identity schema ([`cognito-migration.md`](./cognito-migration.md)). Then a
@@ -37,7 +50,7 @@ them leaves a coherent system.
    replicates itself; the Neon data reaches Sydney through hourly backups
    copied across regions.
    **RTO ≤ 2 h, RPO ≤ 1 h**, for about $3–5/month.
-4. **Stage 2 (Security):**
+5. **Stage 2 (Security):**
    - secrets out of Lambda environments;
    - asymmetric JWT;
    - least-privilege database roles;
@@ -46,19 +59,24 @@ them leaves a coherent system.
    - audit and alerting.
 
    About $0 extra, or about $8–14 with WAF and GuardDuty.
-5. **Stage 3 (Fault tolerance):**
+6. **Stage 3 (Fault tolerance):**
    - no event can be lost (the whole outbox);
    - clients recover by themselves;
    - SLOs raise alarms;
    - a monthly restore drill shows the RTO is real.
 
    About $1 extra.
-6. **Stage 4 (Compute):** the three HTTP services in one container on ECS
+7. **Stage 4 (Compute):** the three HTTP services in one container on ECS
    Fargate, in a two-AZ VPC. They are reached through API Gateway's **VPC Link**
    rather than an ALB, and leave through public IPs rather than a NAT Gateway.
    Everything event-driven stays on Lambda. About $20 extra, the only stage
    with a real fixed cost.
-7. **Rejected: active-active.** Chat's global `seq` ordering does not survive
+8. **Stage 5 (Operate):** an SLA, but only after 30–90 days of SLO data, and
+   no higher than the product of the dependencies' SLAs. Neon Free has none,
+   so it caps the composite until the database is on a plan that has one.
+   - An error-budget policy decides features against reliability work.
+   - Cost and performance are tuned from measurements.
+9. **Rejected: active-active.** Chat's global `seq` ordering does not survive
    two writers. Aurora DSQL has no triggers. Supabase Auth cannot be
    replicated on a budget (§3.2).
 
@@ -127,6 +145,10 @@ them leaves a coherent system.
 | F9 | Neon quota exhausted | that database is down until month end | **Stage 3** |
 | F10 | A backup that never restores | discovered on the worst day | **Stage 3** (drill) |
 | F11 | A media object deleted or overwritten | gone (no versioning) | Stage 1 (media) · Stage 3 (web) |
+| F12 | **A bad deploy** | reaches 100 % of requests at once; rollback is by hand | **Stage 0.5** (canary) |
+| F13 | **A breaking API or event change** | packaged apps (macOS, Android) cannot be force-updated; old consumers fail | **Stage 0.5** (contracts) |
+| F14 | A surprise bill, or a quota silently hit | found on the invoice | **Stage 0.5** (budgets, quota alarm) |
+| F15 | "Faster" or "more reliable" with no before/after | nothing to show | **Stage 0.5** (baseline) |
 
 ---
 
@@ -191,7 +213,68 @@ project** in another region, fed by logical replication or by dump and restore.
 
 ---
 
-## 4. Stage 1 — HA: a region that can take over
+## 4. Stage 0.5 — Foundation: change safely, measure first
+
+```
+┌─ CHANGE · every pull request ──────────────────────────────────────────────────────┐
+│ make ci-full: types · lint · arch rules · unit · integration · supply chain        │
+│ ★ oasdiff against the published OpenAPI: a breaking change fails (NFR-17/20)       │
+│ ★ event contract check: every event carries schemaVersion; a change bumps it       │
+└─────────┬──────────────────────────────────────────────────────────────────────────┘
+          ▼
+┌─ DEPLOY · canary, not all at once ─────────────────────────────────────────────────┐
+│ ★ Lambda alias `live`: 10 % to the new version ─► 5 min ─► 100 %                   │
+│ ★ automatic rollback when the 5xx / Errors alarm fires during the canary           │
+│ migrations first, forward-only (D-93) — the old code survives the new schema       │
+└─────────┬──────────────────────────────────────────────────────────────────────────┘
+          ▼
+┌─ VERIFY · the gate every later stage must pass ────────────────────────────────────┐
+│ smokes: realtime · moderation · statistics (deployed stack)                        │
+│ ★ load test (k6): 200 sockets + sends ─► NFR-1 delivery p50/p95, NFR-3             │
+│ ★ BASELINE recorded: delivery p50/p95 · API p95 · error rate · cost/month          │
+└─────────┬──────────────────────────────────────────────────────────────────────────┘
+          ▼
+┌─ OBSERVE · what the stages after this are measured with ───────────────────────────┐
+│ ★ traceId in every event envelope ─► one message followed across SNS/SQS           │
+│ ★ SLI dashboard: availability · latency · delivery · event lag · DLQ               │
+│ ★ AWS Budgets ($10 / $30 alerts) · ★ Neon CU-hour quota alarm                      │
+│ ★ requirements.md: NFR-16 restated; new NFRs for RPO/RTO and privacy               │
+└────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+★ = new in this stage. No new runtime component: this stage changes **how
+anything reaches production, and how we know it worked**. Everything after it
+is a production change, and none of them can show it improved anything without
+a baseline taken first.
+
+| # | Change | Gives | Cost |
+|---|---|---|---|
+| F1 | **Canary deploys**: `deploy-service.sh` shifts the `live` alias 10 % → 100 % over 5 minutes (CodeDeploy for Lambda, or the alias's routing config), rolling back on the function's 5xx/Errors alarm | a bad deploy reaches 10 % of requests for minutes, not everyone | $0 |
+| F2 | **API contract**: OpenAPI generated from the route tables and published per release; `oasdiff` fails a PR that breaks it (NFR-17/20, D-28 un-deferred) | a packaged app that cannot be force-updated keeps working | $0 |
+| F3 | **Event contract**: `schemaVersion` on every event envelope; consumers ignore a version they do not know instead of failing; a contract test per producer | events can evolve (Stage 1 changes identity's, Stage 3 chat's) without breaking a consumer | $0 |
+| F4 | **Load test** (k6 script in `tests/load`): 200 sockets + a send rate, against dev | NFR-1 and NFR-3 measured, not asserted | $0 (run from a laptop) |
+| F5 | **Baseline record** in `docs/ops/baseline.md`: delivery p50/p95, API p95, error rate, cost per month, with the date and commit | the yardstick every stage's done-when compares with | $0 |
+| F6 | **`traceId` in every event envelope**, logged by every consumer (NFR-14) | one message followed from send to socket across SNS/SQS | $0 |
+| F7 | **AWS Budgets** ($10 and $30 alerts) and the **Neon CU-hour quota** alarm, by email | no surprise bill; no database suspended unnoticed | $0 (two budgets are free) |
+| F8 | **requirements.md updated**: NFR-16 restated as the costs in §10; new NFRs for RPO/RTO (§2) and privacy (data export, retention) | the requirements say what the architecture now promises | $0 |
+
+**Done when:**
+- a deliberately broken Lambda version is rolled back by the canary on its own;
+- a PR that removes a response field fails `oasdiff`;
+- a consumer given `schemaVersion: 99` acknowledges it and does not fail;
+- `docs/ops/baseline.md` holds the first load-test numbers;
+- a test alarm reaches an inbox.
+
+**The gate it gives Stages 1–5.** A stage is done only when, on top of its own
+done-when:
+- the smokes pass;
+- the load test does **not regress** the baseline (and Stage 4 must improve
+  NFR-1);
+- every deploy went through the canary.
+
+---
+
+## 5. Stage 1 — HA: a region that can take over
 
 ```
 ┌─ CLIENTS ──────────────────────────────────────────────────────────────────────────┐
@@ -234,7 +317,7 @@ replication and every AWS service used here are available there. Keeping the *wh
 region avoids cross-region calls after a failover. A US standby works the same
 way: choose `us-east-1` for everything.
 
-### 4.1 Compute and edge — nearly free
+### 5.1 Compute and edge — nearly free
 
 1. **Custom domains** for both APIs in both regions, each with an ACM
    certificate in its region. Clients keep one address through a failover.
@@ -254,7 +337,7 @@ way: choose `us-east-1` for everything.
 5. **Outbox relays run only in the active region**, gated by an
    `ACTIVE_REGION` SSM parameter. Two relays never drain the same database.
 
-### 4.2 Data — the actual decision
+### 5.2 Data — the actual decision
 
 | Database | Stage 1 baseline | Optional upgrade |
 |---|---|---|
@@ -290,7 +373,7 @@ versioned in this stage.
 - Clients read their auth settings (region, pool id, client id) from
   `/config.json` behind CloudFront, so a failover changes one file.
 
-### 4.3 Failover runbook (target ≤ 2 h)
+### 5.3 Failover runbook (target ≤ 2 h)
 
 1. Declare the incident. Freeze writes in Singapore if it is still reachable:
    set chat's writers to concurrency 0, as `cutover-chat.sh pause` does.
@@ -324,7 +407,7 @@ versioned in this stage.
 
 ---
 
-## 5. Stage 2 — Security: the same system, doors closed
+## 6. Stage 2 — Security: the same system, doors closed
 
 ```
 ┌─ CLIENTS ──────────────────────────────────────────────────────────────────────────┐
@@ -391,7 +474,7 @@ header, service token, TLS), rather than trusted for being inside a network.
 
 ---
 
-## 6. Stage 3 — Fault tolerance: notice, recover, prove it
+## 7. Stage 3 — Fault tolerance: notice, recover, prove it
 
 ```
 ┌─ WRITE PATH · chat ────────────────────────────────────────────────────────────────┐
@@ -439,7 +522,7 @@ header, service token, TLS), rather than trusted for being inside a network.
 
 ---
 
-## 7. Stage 4 — Compute: containers in a VPC, without the fixed costs
+## 8. Stage 4 — Compute: containers in a VPC, without the fixed costs
 
 ```
 ┌─ CLIENTS ──────────────────────────────────────────────────────────────────────────┐
@@ -479,7 +562,7 @@ header, service token, TLS), rather than trusted for being inside a network.
 
 ★ = new in this stage.
 
-### 7.1 The choices, and what each saves
+### 8.1 The choices, and what each saves
 
 | Choice | Instead of | Saves / month | Why it is safe here |
 |---|---|---|---|
@@ -506,7 +589,7 @@ header, service token, TLS), rather than trusted for being inside a network.
 - Splitting it later is a Terraform change (three ECS services, three Cloud
   Map names) for about $40/month more.
 
-### 7.2 Building it
+### 8.2 Building it
 
 | # | Step | Done when |
 |---|---|---|
@@ -529,29 +612,103 @@ thirds. It is not used on anything that claims HA.
 - Logs: `awslogs` at 14 days' retention. Container Insights is not free;
   leave it off.
 
-## 8. Cost by stage
+## 9. Stage 5 — Operate: an SLA, and optimising with the numbers
+
+```
+┌─ MEASURE · 30–90 days of SLIs from Stage 0.5 and Stage 3 ──────────────────────────┐
+│ monthly availability · p95 latency · delivery p95 · error-budget burn              │
+└─────────┬──────────────────────────────────────────────────────────────────────────┘
+          ▼
+┌─ ★ COMMIT · the SLA, derived, never guessed ───────────────────────────────────────┐
+│ composite = product of serial dependencies: API GW × compute × Cognito × Neon      │
+│ SLA ≤ measured SLO − buffer   (e.g. SLO 99.5 % ─► SLA 99.0 %)                      │
+│ a dependency with no SLA (Neon Free) caps it: nothing can be promised over it      │
+└─────────┬──────────────────────────────────────────────────────────────────────────┘
+          ▼
+┌─ ★ ERROR-BUDGET POLICY ────────────────────────────────────────────────────────────┐
+│ budget left  ─► ship features          budget spent ─► reliability work only       │
+│ each incident ─► blameless review ─► a fix, a test or an alarm                     │
+└─────────┬──────────────────────────────────────────────────────────────────────────┘
+          ▼
+┌─ ★ OPTIMISE · with the numbers, not before them ───────────────────────────────────┐
+│ cost: right-size Fargate · Neon CU · Spot ratio · idle windows · $ per MAU         │
+│ performance: the slowest spans in the traces · cold paths · DB query plans         │
+│ capacity triggers: split the container · upgrade Neon · rethink WebSocket          │
+└────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+★ = new in this stage.
+
+**SLI → SLO → SLA, in that order:**
+
+| | What it is | Where it is set |
+|---|---|---|
+| SLI | a measured number: non-5xx ratio, p95 latency, delivery p95 | Stage 0.5 (measured), Stage 3 (alarmed) |
+| SLO | an internal target with an error budget: 99.5 %/month ≈ 3.6 h | Stage 3 |
+| **SLA** | an external promise with a consequence | **here**, from ≥ 30 days of SLO data |
+
+**The ceiling, worked.** Serial dependencies multiply:
+
+| Dependency | Published SLA |
+|---|---|
+| API Gateway | 99.95 % (≈) |
+| Lambda or ECS | 99.95 % / 99.99 % (≈) |
+| Cognito | 99.9 % |
+| SNS · SQS | 99.9 % (≈) |
+| Neon Free | **none** |
+| **Product, without the database** | **≈ 99.7 %** |
+
+With a database that publishes no SLA, **no SLA can honestly be offered**. Two
+ways past it:
+- Put the database on a plan that has one. Whether Neon's paid plans do, and at
+  what level, is open question 4.
+- Lean on Stage 1's standby. Two independent regions in parallel raise the
+  composite, but only for failures that a failover covers within the RTO.
+
+Until then, Stage 5 publishes **SLOs** (internal) and the measured history, not
+an SLA.
+
+| # | Change | Gives | Cost |
+|---|---|---|---|
+| O1 | Monthly SLO report from the Stage 3 metrics: availability, latency, delivery, error-budget burn | the evidence an SLA rests on | $0 |
+| O2 | **Error-budget policy**: budget left → features; budget spent → reliability only until it recovers; a blameless review after each incident | reliability is decided by data, not argument | $0 |
+| O3 | **SLA** = measured SLO − buffer, capped by the composite above | a promise that can be kept | $0, or the DB plan's price |
+| O4 | **Cost optimisation**: right-size Fargate (from the ECS service's CPU and memory metrics; Container Insights stays off), Neon CU, the Spot ratio, idle windows; track $ per MAU | the §10 numbers become measured ones | — |
+| O5 | **Performance optimisation** from traces (F6): the slowest spans, cold paths, query plans | NFR-1/2 held as load grows | — |
+| O6 | **Capacity triggers**, written down in advance: split the container (deploys collide), upgrade Neon (CU-hours > 70 % or p95 query time), rethink WebSocket (API Gateway connection-minutes > a fixed fleet) | scaling decisions made before they are urgent | — |
+
+**Done when:**
+- three monthly SLO reports exist;
+- the error-budget policy has been applied at least once;
+- the SLA, or the reason none is offered yet, is written in `requirements.md`;
+- each capacity trigger has an alarm.
+
+---
+
+## 10. Cost by stage
 
 Estimates in Singapore. Items marked ≈ were not verified against current
 pricing pages; confirm them when building.
 
-| Item | Stage 0 | + Stage 1 | + Stage 2 | + Stage 3 | + Stage 4 |
-|---|---|---|---|---|---|
-| Today's stack | ≈ $0.50 | | | | |
-| Route 53 hosted zone + 2 health checks | | ≈ $1.50–3 | | | |
-| Canary, backup and standby Lambdas; standby stack idle | | ≈ $0 | | | |
-| S3 backups, versioning, CRR (MB scale) | | < $1 | | | |
-| Cognito Essentials (≤ 10,000 MAU free) + multi-Region replication ($0.0045/MAU) | | ≈ $0.05 (10 users) – $4.50 (1,000) | | | |
-| Neon `ott-identity` + Neon standby projects (Free) · Supabase removed | | $0 | | | |
-| SSM/KMS (AWS-managed keys), CloudTrail management events | | | $0 | | |
-| CloudWatch alarms beyond the free 10, custom metrics | | | | ≈ $1 | |
-| Fargate ARM: 1 on-demand + 1 Spot (0.25 vCPU / 0.5 GB) | | | | | ≈ $12 |
-| Public IPv4 × 2 ($0.005/h each) · Cloud Map · ECR · logs | | | | | ≈ $8 |
-| **Cumulative / month** | **≈ $0.50** | **≈ $3–5** | **≈ $3–5** | **≈ $4–6** | **≈ $24–26** |
-| *Optional:* Neon Launch for chat replication · WAF · GuardDuty · scale-to-zero at night | | ≈ $19–25 | ≈ $9–14 | | −≈ $8 (dev only) |
-
+| Item | 0 | + 0.5 | + 1 | + 2 | + 3 | + 4 | + 5 |
+|---|---|---|---|---|---|---|---|
+| Today's stack | ≈ $0.50 | | | | | | |
+| AWS Budgets (2 free) · canary via alias routing / CodeDeploy · k6 from a laptop · SLI dashboard (3 free) | | ≈ $0 | | | | | |
+| Route 53 hosted zone + 2 health checks | | | ≈ $1.50–3 | | | | |
+| Canary, backup and standby Lambdas; standby stack idle | | | ≈ $0 | | | | |
+| S3 backups, versioning, CRR (MB scale) | | | < $1 | | | | |
+| Cognito Essentials (≤ 10,000 MAU free) + multi-Region replication ($0.0045/MAU) | | | ≈ $0.05 (10 users) – $4.50 (1,000) | | | | |
+| Neon `ott-identity` + Neon standby projects (Free) · Supabase removed | | | $0 | | | | |
+| SSM/KMS (AWS-managed keys), CloudTrail management events | | | | $0 | | | |
+| CloudWatch alarms beyond the free 10, custom metrics | | | | | ≈ $1 | | |
+| Fargate ARM: 1 on-demand + 1 Spot (0.25 vCPU / 0.5 GB) | | | | | | ≈ $12 | |
+| Public IPv4 × 2 ($0.005/h each) · Cloud Map · ECR · logs | | | | | | ≈ $8 | |
+| SLO reports, error-budget policy, optimisation | | | | | | | $0 |
+| **Cumulative / month** | **≈ $0.50** | **≈ $0.50** | **≈ $3–5** | **≈ $3–5** | **≈ $4–6** | **≈ $24–26** | **≈ $24–26** + a DB plan with an SLA, if one is published |
+| *Optional:* Neon Launch for chat replication · WAF · GuardDuty · scale-to-zero at night | | | ≈ $19–25 | ≈ $9–14 | | −≈ $8 (dev only) | |
 ---
 
-## 9. Decisions this would record
+## 11. Decisions this would record
 
 - **D-131:** warm standby in `ap-southeast-2`; manual failover of the data
   tier; RPO 1 h and RTO 2 h as targets. *(Stage 1)*
@@ -564,6 +721,11 @@ pricing pages; confirm them when building.
 - **D-134:** all of chat's events go through the outbox; the relay is a safety
   net, not the delivery path. *(Stage 3)*
 - **D-135:** active-active rejected, for the reasons in §3.2.
+- **D-137:** a Stage 0.5 foundation — canary deploys, API and event contracts,
+  a recorded baseline — is the gate for every architecture change after it.
+  *(Stage 0.5)*
+- **D-138:** an SLA is derived from measured SLOs and capped by the dependencies'
+  composite; none is offered over a dependency without one. *(Stage 5)*
 - **D-136:** the HTTP services run on ECS Fargate in a VPC behind API Gateway's
   VPC Link: no ALB, no NAT Gateway, one container; event-driven work stays on
   Lambda. Variance from AGENTS rule 1 and D-02/D-42, scoped to this.
@@ -571,7 +733,7 @@ pricing pages; confirm them when building.
 
 ---
 
-## 10. Open questions
+## 12. Open questions
 
 1. Cognito multi-Region failover mechanics: does the replica pool keep the
    pool id and issuer? Does a refresh token issued in Singapore work in
@@ -581,7 +743,9 @@ pricing pages; confirm them when building.
    either way.)
 3. Measure Neon logical replication's actual CU-hours at this load before
    paying for Launch.
-4. Re-check Aurora DSQL in 2027: foreign keys and sequences were added
+4. Which Neon plan publishes an uptime SLA, and at what level? That decides
+   whether Stage 5 can publish an SLA at all.
+5. Re-check Aurora DSQL in 2027: foreign keys and sequences were added
    recently; triggers are what still blocks it.
 
 ---
