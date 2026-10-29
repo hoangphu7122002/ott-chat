@@ -1,39 +1,42 @@
 ---
 name: change-database
-description: Change the schema: forward-only migrations, no foreign keys, no CHECK constraints, and the seed traps that cost an afternoon. Use before writing any SQL.
+description: Change the schema: migrations live with their owning service (db/migrations), forward-only, no foreign keys, no CHECK constraints, and the seed traps that cost an afternoon. Use before writing any SQL.
 ---
 
-One shared PostgreSQL database, one `supabase/migrations/` folder for the whole system, one
-schema per service. Migrations are **forward-only**: there is no down migration, and recovery is
-a new migration (D-93).
+**A database per service, and each schema's migrations beside the code that owns it** (D-129).
+There is no central migrations folder. Migrations are **forward-only**: there is no down migration,
+and recovery is a new migration (D-93).
 
-> ⚠️ **Where a migration goes depends on whose schema it changes** (D-129):
->
-> | Schema | Database | Migration goes in |
-> | --- | --- | --- |
-> | `identity` (+ `public`, `auth`) | Supabase | `supabase/migrations/` only |
-> | `analytics` | Neon `ott-analytics-<env>` — **cut over** | `services/analytics/db/migrations/` only. The `analytics` schema left in Supabase is frozen |
-> | `chat` | Neon `ott-chat-<env>` — **cut over** | `services/chat/db/migrations/` only. The `chat` schema left in Supabase is frozen |
->
-> A service still being moved is written in **both** places until its cut-over, and
-> `make neon-schema-diff` (run by `make ci-full`) fails when they disagree — none is, today.
-> A service migration is named `<YYYYMMDDHHMMSS>_<svc>_<what>.sql` (the script refuses anything
-> else). Locally: `make neon-reset` rebuilds the service databases, `make neon-migrate` applies new
-> files; `make neon-migrate-cloud` applies them to Neon.
+| Owner | Schema | Database | Migrations | Seed |
+| --- | --- | --- | --- | --- |
+| platform | `public.processed_events`, extensions | Supabase | `platform/db/migrations/` | — |
+| identity | `identity` (+ the trigger on `auth.users`) | Supabase | `services/identity/db/migrations/` | `services/identity/db/seed.sql` |
+| notification | `notification` | Supabase | `services/notification/db/migrations/` | — |
+| chat | `chat` | Neon `ott-chat-<env>` (local `neon-chat`) | `services/chat/db/migrations/` | `services/chat/db/seed.sql` |
+| analytics | `analytics` | Neon `ott-analytics-<env>` (local `neon-analytics`) | `services/analytics/db/migrations/` | — |
+
+`supabase/migrations/` is empty (a README points here); the old files are in git history and each
+owner's `*_baseline.sql` is the schema they had built. The `chat` and `analytics` schemas left in
+Supabase are frozen.
+
+A service **being moved** to its own database is written in both places until its cut-over, and
+`make neon-schema-diff` (run by `make ci-full`) fails when they disagree — none is, today.
 
 ---
 
 ## 1. Write the file
 
 ```bash
-supabase migration new add_conversation_pinning
-# → supabase/migrations/20260922103000_add_conversation_pinning.sql
+make db-new SVC=chat NAME=add_conversation_pinning
+# → services/chat/db/migrations/20261030103000_chat_add_conversation_pinning.sql
 ```
 
-Never edit the Supabase dashboard, and never edit a migration that has been pushed. The
+The name is `<YYYYMMDDHHMMSS>_<owner>_<what>.sql`; `scripts/service-migrate.sh` refuses anything
+else. Never edit a dashboard, and never edit a migration that has been applied anywhere — the
 timestamp ordering *is* the history.
 
-You do not need a `schema_migrations` table — Supabase tracks applied migrations itself.
+Applied migrations are recorded per owner in `public.service_migrations (service, version)` in
+the database they ran in. One file and its ledger row run in one transaction.
 
 ---
 
@@ -121,15 +124,14 @@ as $$ … $$;
 controls `search_path` and can shadow any unqualified name inside the function. Qualify every
 identifier (`identity.profiles`, not `profiles`).
 
-Write `drop trigger if exists` before `create trigger`, so a re-run is clean. `supabase db reset`
-prints a `NOTICE … does not exist, skipping` on a fresh database — that is the correct output,
-not a warning to fix.
+Write `drop trigger if exists` before `create trigger`, so a re-run is clean. On a fresh database
+that prints a `NOTICE … does not exist, skipping` — the correct output, not a warning to fix.
 
 ---
 
 ## 4. Working on a branch, or beside other people
 
-`supabase db reset` rebuilds the `postgres` database — the one every other
+`make db-reset` rebuilds the `postgres` database — the one every other
 checkout and every parallel agent Task is also using. In a wave of five Tasks
 that is five processes resetting one database under each other. **File scopes
 are disjoint; local resources are not.**
@@ -161,8 +163,10 @@ anything with a browser in it.
 
 ```bash
 make dev-up
-supabase db reset            # rebuilds from zero, then runs supabase/seed.sql
+make db-migrate              # applies every owner's new files to the local databases
+make db-reset                # or: every database from zero, migrated and seeded
 # then hand-edit store/schema.ts if columns changed
+make db-migrate-cloud        # dev, once merged (AWS_PROFILE)
 ```
 
 `schema.ts` is **generated**. Do not hand-edit it; it is eslint-ignored precisely so a generated
@@ -172,7 +176,8 @@ file cannot fail lint over formatting.
 
 ## 5. Seed data
 
-`supabase/seed.sql` creates test accounts in `auth.users` directly. Two things that will waste an
+`services/identity/db/seed.sql` creates test accounts in `auth.users` directly (chat's demo
+conversations are `services/chat/db/seed.sql`, in chat's database). Two things that will waste an
 afternoon:
 
 - **GoTrue token columns must be `''`, not `NULL`.** It scans them into Go `string`s; a NULL is a
@@ -197,10 +202,10 @@ is the failure `make ci-full` exists to catch. It resets from zero every time fo
 
 ## Checklist
 
-- [ ] `supabase migration new`, never a dashboard edit, never an edit to a pushed migration
+- [ ] `make db-new SVC=… NAME=…` in the owner's folder; never a dashboard edit, never an edit to an applied migration
 - [ ] `TEXT`, `deleted_at`, service schema, not `public`
 - [ ] No `ON DELETE CASCADE`; cross-schema goes through `*_refs`
 - [ ] `security definer` functions have `set search_path = ''` and fully qualified names
 - [ ] `schema.ts` updated by hand and `tests/integration/schema.test.ts` passes
-- [ ] Right folder for the schema (table above); `make neon-schema-diff` green
+- [ ] The owner's folder (table above); a schema still being moved also written in Supabase, `make neon-schema-diff` green
 - [ ] `make ci-full` green from a zero database

@@ -1,6 +1,6 @@
 # Reference — the data model, at a glance
 
-**Derived from `supabase/migrations/`, which is the source of truth.** This file exists so that
+**Derived from the migrations — `services/<svc>/db/migrations/` and `platform/db/migrations/` — which are the source of truth.** This file exists so that
 "which service owns this table, and what may reference it" can be answered without reading six
 migration files. When they disagree, the migrations win — and this file needs updating.
 
@@ -163,7 +163,7 @@ that the application-level sweep ran, and since D-104 that sweep is the *only* t
 ## Regenerating
 
 ```bash
-supabase db reset     # rebuild from zero
+make db-reset         # every database from zero, migrated and seeded
 # then update services/*/internal/adapters/outbound/store/schema.ts by hand
 ```
 

@@ -69,7 +69,7 @@ services/<name>/
 └─ tests/             unit/ · integration/
 kernel/              pure; no I/O. Importable by domain and application.
 platform/            touches the outside world; adapters only.  src/http/ · src/postgres/
-clients/web · tools/dev-server · supabase/migrations · terraform · docs · scripts (.sh only) · tests/e2e
+clients/web · tools/dev-server · services/*/db/migrations · terraform · docs · scripts (.sh only) · tests/e2e
 ```
 
 Every import uses an `@` alias declared in `tsconfig.base.json`. **Never `../..`** — eslint
@@ -91,7 +91,7 @@ architecture graph.
 | `glossary-keeper` | reads a diff for business nouns used against their definition, or missing one |
 
 `settings.json` pre-approves the read-only and local commands, and asks before anything that
-leaves this machine — `git push`, `gh pr create`, `supabase db push`, `terraform apply`, `aws`.
+leaves this machine — `git push`, `gh pr create`, `make db-migrate-cloud`, `terraform apply`, `aws`.
 
 ## How this project is developed
 
@@ -163,9 +163,11 @@ the hook is not wired: `core.hooksPath` is git configuration and does not surviv
     the repo is what makes this possible; a shape change then fails to compile on both sides
     instead of drifting. Swagger UI is generated from handler annotations for documentation and
     manual testing only (D-60). **Not yet implemented: `contract/` is still empty.**
-15. **Schema changes are SQL migration files in git**, in one timestamped folder
-    `supabase/migrations/`. Never edit the Supabase dashboard. Tables go in a per-service
-    schema, never in `public` — Supabase exposes `public` through PostgREST (D-64, D-65).
+15. **Schema changes are SQL migration files in git, beside the code that owns the schema**:
+    `services/<svc>/db/migrations/` (`platform/db/migrations/` for the shared ledger), named
+    `<timestamp>_<owner>_<what>.sql`, applied by `scripts/service-migrate.sh` (D-129). Never edit a
+    database dashboard. Tables go in the owner's schema, never in `public` — Supabase exposes
+    `public` through PostgREST (D-64, D-65).
 16. **Migrations are forward-only.** Recovery is a new migration; reverting a Lambda alias does
     not revert schema (D-93).
 17. **Dependencies point inward.** `domain` imports only the standard library · `application`
