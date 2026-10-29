@@ -1,25 +1,27 @@
-# Architecture vision — region-level HA, security, fault tolerance
+# Architecture vision — region-level HA, realtime, security, fault tolerance
 
 Written for: the team, and §6 of the report (trade-off analysis).
-**Status:** proposal · **Date:** 2026-10-29 · **Builds on:** D-129, D-130,
+**Status:** proposal · **Date:** 2026-10-30 · **Builds on:** D-129, D-130,
 [`compute-migration.md`](./compute-migration.md)
 
-Nothing here is built yet. The document gives **eight stages, each
-upgrading the one before**:
+Nothing here is built yet. The aim is a **better architecture, not a bigger
+one**: every stage removes a named failure mode or closes a measured gap, and
+anything that only adds parts is cut (§3.4). The stages, each upgrading the one
+before:
 
 | Stage | Name | What it adds |
 |---|---|---|
 | 0 | today | the deployed system after D-129/D-130 — the starting point |
-| 0.5 | **Foundation** | safe deploys and a measured baseline: the gate every later stage passes |
-| 1 | **HA** | a second region that can take over |
-| 2 | **Security** | Stage 1 with the doors closed |
-| 3 | **Fault tolerance** | Stage 2 that notices, recovers and proves it can |
-| 4 | **Compute** | the HTTP services on ECS Fargate in a VPC, serverless edge kept |
-| 5 | **Realtime** | managed pub/sub (AppSync Events) published right after commit, and an offline path (push) |
-| 6 | **Operate** | an SLA derived from measured SLOs on the final architecture; optimisation driven by the numbers |
+| 0.5 | **Foundation** | verified deploys and a measured baseline: the gate every later stage passes |
+| 1 | **HA** | Supabase replaced by Cognito + Neon; a second region that can take over |
+| 2 | **Realtime** | managed pub/sub (AppSync Events) published right after commit — NFR-1 met |
+| 3 | **Security** | the same system with the doors closed |
+| 4 | **Fault tolerance** | it notices, recovers, and proves it can |
+| 5 | **Operate** | SLOs, an error-budget policy, and capacity triggers decided by the numbers |
+| 6 | **Compute** *(a target, not a step)* | the HTTP services on ECS Fargate in a VPC — **built only when Stage 5's measurements trigger it** |
 
 Each stage is a complete, deployable architecture. Stopping after any of
-them leaves a coherent system.
+them leaves a coherent system. Stages 0.5–5 cost **≈ $4–6/month** in total.
 
 ---
 
@@ -34,11 +36,11 @@ them leaves a coherent system.
    Postgres database across regions is what costs money or engineering time.
 3. **Stage 0.5 (Foundation):** before changing production, make changes safe
    and measurable:
-   - canary deploys with automatic rollback;
+   - every deploy runs the smokes and rolls itself back when they fail;
    - contract checks (`oasdiff`, event `schemaVersion`);
    - a load test that records the **baseline**: delivery is 4.2 s today against
      NFR-1's 200 ms;
-   - `traceId` carried through events;
+   - X-Ray tracing across the event path;
    - budget and quota alarms.
 
    About $0. Every later stage counts as done only if it passes this gate
@@ -51,41 +53,41 @@ them leaves a coherent system.
    replicates itself; the Neon data reaches Sydney through hourly backups
    copied across regions.
    **RTO ≤ 2 h, RPO ≤ 1 h**, for about $3–5/month.
-5. **Stage 2 (Security):**
+5. **Stage 2 (Realtime):** the one NFR far off — delivery is 4.2 s against
+   200 ms. **AWS AppSync Events** replaces the API Gateway WebSocket,
+   `chat-ws`, the connections table and the `realtime` fan-out. chat publishes
+   to each member's `/inbox/{uid}` channel right after commit; AppSync does the
+   fan-out. It comes **before** security and fault tolerance so that neither
+   hardens a WebSocket stack about to be deleted. About $0 net.
+6. **Stage 3 (Security):**
    - secrets out of Lambda environments;
-   - asymmetric JWT;
+   - asymmetric JWT (Cognito's);
    - least-privilege database roles;
    - throttling;
-   - one-time WebSocket tickets;
    - audit and alerting.
 
    About $0 extra, or about $8–14 with WAF and GuardDuty.
-6. **Stage 3 (Fault tolerance):**
+7. **Stage 4 (Fault tolerance):**
    - no event can be lost (the whole outbox);
    - clients recover by themselves;
-   - SLOs raise alarms;
+   - a few alarms that matter, not many that cry wolf;
    - a monthly restore drill shows the RTO is real.
 
    About $1 extra.
-7. **Stage 4 (Compute):** the three HTTP services in one container on ECS
-   Fargate, in a two-AZ VPC. They are reached through API Gateway's **VPC Link**
-   rather than an ALB, and leave through public IPs rather than a NAT Gateway.
-   Everything event-driven stays on Lambda. About $20 extra, the only stage
-   with a real fixed cost.
-8. **Stage 5 (Realtime):** the one NFR still far off — delivery is 4.2 s
-   against 200 ms. **AWS AppSync Events** replaces the API Gateway WebSocket,
-   `chat-ws`, the connections table and the `realtime` fan-out. chat publishes
-   to each member's `/inbox/{uid}` channel right after commit; AppSync does the
-   fan-out. Members with no heartbeat get a push (FCM/APNS). Costs the same or
-   less than today's WebSocket, and removes three components.
-9. **Stage 6 (Operate):** an SLA, but only after 30–90 days of SLO data, and
-   no higher than the product of the dependencies' SLAs. Neon Free has none,
-   so it caps the composite until the database is on a plan that has one.
-   - An error-budget policy decides features against reliability work.
-   - Cost and performance are tuned from measurements.
+8. **Stage 5 (Operate):** SLOs from 30–90 days of data, an error-budget
+   policy, and **capacity triggers written down in advance**. No SLA yet:
+   Neon Free publishes none, and the product's SLA cannot exceed its
+   dependencies' (§9).
+9. **Stage 6 (Compute), a target after measurement:** the three HTTP services
+   in one container on ECS Fargate, in a two-AZ VPC, reached through API
+   Gateway's **VPC Link** (no ALB) and leaving through public IPs (no NAT
+   Gateway). About $20/month — **five times everything before it** — and it
+   does not raise the HA ceiling. So it is designed now and built only when a
+   Stage 5 trigger fires: cold starts measurably breaking the API p95, Lambda
+   costing more than a Fargate pair, or connections exhausting Neon.
 10. **Rejected: active-active.** Chat's global `seq` ordering does not survive
    two writers. Aurora DSQL has no triggers. Supabase Auth cannot be
-   replicated on a budget (§3.2).
+   replicated on a budget (§3.2). **Cut as over-engineering:** §3.4.
 
 ---
 
@@ -145,17 +147,18 @@ them leaves a coherent system.
 | F2 | **Region outage** | everything down, no way back | **Stage 1** |
 | F3 | **Supabase AZ outage, loss or corruption** — one instance in one AZ, no failover, no backup on Free | nobody can sign in; identity data gone | **Stage 1** (replaced by Cognito + Neon) |
 | F4 | Neon project lost, or a bad `DELETE` | history gone; Neon Free restores 6 h back (≤ 1 GB) | **Stage 1** (backups) |
-| F5 | Leaked Lambda configuration | DB URLs, JWT secret, CloudFront key, service token in plain env | **Stage 2** |
-| F6 | Flood, brute force, token in a log | no rate limit; JWT in the WebSocket query string | **Stage 2** |
-| F7 | An alarm fires | nobody is told (`alarm_actions = []`) | **Stage 2** |
-| F8 | `MessageSent`/reaction publish fails | live delivery and counts miss it | **Stage 3** |
-| F9 | Neon quota exhausted | that database is down until month end | **Stage 3** |
-| F10 | A backup that never restores | discovered on the worst day | **Stage 3** (drill) |
-| F11 | A media object deleted or overwritten | gone (no versioning) | Stage 1 (media) · Stage 3 (web) |
-| F12 | **A bad deploy** | reaches 100 % of requests at once; rollback is by hand | **Stage 0.5** (canary) |
+| F5 | Leaked Lambda configuration | DB URLs, JWT secret, CloudFront key, service token in plain env | **Stage 3** |
+| F6 | Flood, brute force, token in a log | no rate limit; JWT in the WebSocket query string | **Stage 3** (throttling) · Stage 2 (no token in a URL) |
+| F7 | An alarm fires | nobody is told (`alarm_actions = []`) | **Stage 3** |
+| F8 | `MessageSent`/reaction publish fails | live delivery and counts miss it | **Stage 4** |
+| F9 | Neon quota exhausted | that database is down until month end | **Stage 0.5** (alarm) · Stage 4 (early warning) |
+| F10 | A backup that never restores | discovered on the worst day | **Stage 4** (drill) |
+| F11 | A media object deleted or overwritten | gone (no versioning) | Stage 1 (media) · Stage 4 (web) |
+| F12 | **A bad deploy** | reaches every request; rollback is by hand | **Stage 0.5** (smokes + automatic rollback) |
 | F13 | **A breaking API or event change** | packaged apps (macOS, Android) cannot be force-updated; old consumers fail | **Stage 0.5** (contracts) |
 | F14 | A surprise bill, or a quota silently hit | found on the invoice | **Stage 0.5** (budgets, quota alarm) |
 | F15 | "Faster" or "more reliable" with no before/after | nothing to show | **Stage 0.5** (baseline) |
+| F16 | **Live delivery 4.2 s** against NFR-1's 200 ms | messages feel late; four hops, two of them queues, one a cold start | **Stage 2** |
 
 ---
 
@@ -168,15 +171,15 @@ them leaves a coherent system.
 | Region outage, chat, optional | ≤ 30 min | seconds | Stage 1 + Neon logical replication |
 | Accidental delete or corruption | ≤ 1 h | ≤ 1 h (≤ 6 h in place on Neon) | Stage 1 |
 | Provider account loss | ≤ 1 day | ≤ 1 h | Stage 1 (backups in **our** S3, two regions) |
-| An RTO that has been **proven**, not estimated | measured monthly | — | Stage 3 |
+| An RTO that has been **proven**, not estimated | measured monthly | — | Stage 4 |
 
 | SLO (monthly) | SLI | Target | Alerted from |
 |---|---|---|---|
-| API availability | non-5xx ÷ all (API Gateway) | **99.5 %** (≈ 3.6 h budget) | Stage 3 |
-| API latency | API Gateway p95 | **< 500 ms** | Stage 3 |
-| Live delivery | post time − `occurredAt` (realtime) | **p50 < 200 ms (NFR-1), p95 < 1 s** (4.2 s today) | Stage 3 (alarm) · met by Stage 5 |
-| Event lag | `ApproximateAgeOfOldestMessage` | **< 60 s** | Stage 3 |
-| Event loss | DLQ depth | **0** | Stage 2 (email) |
+| API availability | non-5xx ÷ all (API Gateway) | **99.5 %** (≈ 3.6 h budget) | Stage 4 |
+| API latency | API Gateway p95 | **< 500 ms** | Stage 4 |
+| Live delivery | post time − `occurredAt` (realtime) | **p50 < 200 ms (NFR-1), p95 < 1 s** (4.2 s today) | met by Stage 2 · alarmed in Stage 4 |
+| Event lag | `ApproximateAgeOfOldestMessage` | **< 60 s** | Stage 4 |
+| Event loss | DLQ depth | **0** | Stage 3 (email) |
 
 ---
 
@@ -218,6 +221,25 @@ They are **same-region only** and share the primary's storage. They add read
 capacity, not a second copy of the data. Cross-region means a **second
 project** in another region, fed by logical replication or by dump and restore.
 
+### 3.4 What was cut, and why
+
+An earlier draft of this vision had more in it. These were removed because
+they added parts without closing a failure mode or a measured gap at this
+scale (≈ 10–200 users):
+
+| Cut | Why | Instead |
+|---|---|---|
+| **ECS Fargate as a step** | ≈ $20/month, five times everything else; does not raise the HA ceiling; its main gain (no cold start on HTTP) is unmeasured | **Stage 6, a target** built when a Stage 5 trigger fires |
+| **Canary at 10 % traffic** | with a handful of users, 10 % of requests is zero; the alarm that should roll it back never sees a failure | smokes against the new version, then automatic rollback of the alias (Stage 0.5) |
+| **WebSocket hardening and failover**: one-time tickets, latency tuning of the Lambda fan-out, a custom `ws.` domain per region | Stage 2 deletes that stack; the work would be thrown away | Realtime moved before Security and Fault tolerance |
+| **SnapStart for consumers** | after Stage 2 no consumer is on a path a user waits for; it also forces container-image packaging | — |
+| **SNS → EventBridge with archive/replay** | a bus migration for a replay the outbox tables and `cutover-* copy` already give | open question 6 |
+| **Push notifications (FCM/APNS)** | a product feature, not an architecture property; adds device tokens, a Lambda and $99/year | product backlog |
+| **Multi-window burn-rate alarms** | at this traffic a 1-hour window holds a few dozen requests; one failure crosses 14.4× | single-threshold alarms on availability, p95, DLQ and lag (Stage 4) |
+| **Backups to Glacier IR** | MB-scale dumps; Glacier IR bills a 90-day minimum | S3 Standard, Object Lock 30 days, CRR |
+| **A scheduled Lambda for the restore drill** | a monthly task run by a person needs no infrastructure | `make dr-drill` |
+| **A published SLA** | no customers to promise to, and Neon Free publishes no SLA to build on | SLOs; an SLA is a capacity trigger (Stage 5) |
+
 ---
 
 ## 4. Stage 0.5 — Foundation: change safely, measure first
@@ -229,20 +251,20 @@ project** in another region, fed by logical replication or by dump and restore.
 │ ★ event contract check: every event carries schemaVersion; a change bumps it       │
 └─────────┬──────────────────────────────────────────────────────────────────────────┘
           ▼
-┌─ DEPLOY · canary, not all at once ─────────────────────────────────────────────────┐
-│ ★ Lambda alias `live`: 10 % to the new version ─► 5 min ─► 100 %                   │
-│ ★ automatic rollback when the 5xx / Errors alarm fires during the canary           │
+┌─ DEPLOY · verified, rolled back on its own ────────────────────────────────────────┐
 │ migrations first, forward-only (D-93) — the old code survives the new schema       │
+│ new version ─► ★ smokes against the deployed stack ─► alias `live` moves           │
+│ ★ smokes fail, or the Errors alarm fires within 10 min ─► alias moves back         │
 └─────────┬──────────────────────────────────────────────────────────────────────────┘
           ▼
 ┌─ VERIFY · the gate every later stage must pass ────────────────────────────────────┐
-│ smokes: realtime · moderation · statistics (deployed stack)                        │
+│ smokes: realtime · moderation · statistics                                         │
 │ ★ load test (k6): 200 sockets + sends ─► NFR-1 delivery p50/p95, NFR-3             │
 │ ★ BASELINE recorded: delivery p50/p95 · API p95 · error rate · cost/month          │
 └─────────┬──────────────────────────────────────────────────────────────────────────┘
           ▼
 ┌─ OBSERVE · what the stages after this are measured with ───────────────────────────┐
-│ ★ traceId in every event envelope ─► one message followed across SNS/SQS           │
+│ ★ X-Ray active tracing: one message followed across SNS ─► SQS ─► λ                │
 │ ★ SLI dashboard: availability · latency · delivery · event lag · DLQ               │
 │ ★ AWS Budgets ($10 / $30 alerts) · ★ Neon CU-hour quota alarm                      │
 │ ★ requirements.md: NFR-16 restated; new NFRs for RPO/RTO and privacy               │
@@ -256,9 +278,9 @@ a baseline taken first.
 
 | # | Change | Gives | Cost |
 |---|---|---|---|
-| F1 | **Canary deploys**: `deploy-service.sh` shifts the `live` alias 10 % → 100 % over 5 minutes (CodeDeploy for Lambda, or the alias's routing config), rolling back on the function's 5xx/Errors alarm | a bad deploy reaches 10 % of requests for minutes, not everyone | $0 |
+| F1 | **Verified deploys**: `deploy-service.sh` publishes the new version, runs the smokes against it, then moves the `live` alias; it moves the alias back when the smokes fail or the function's Errors alarm fires within 10 minutes. (A 10 % canary was cut: at this traffic it sees no requests, §3.4) | a bad deploy is undone in minutes without a person | $0 |
 | F2 | **API contract**: OpenAPI generated from the route tables and published per release; `oasdiff` fails a PR that breaks it (NFR-17/20, D-28 un-deferred) | a packaged app that cannot be force-updated keeps working | $0 |
-| F3 | **Event contract**: `schemaVersion` on every event envelope; consumers ignore a version they do not know instead of failing; a contract test per producer | events can evolve (Stage 1 changes identity's, Stage 3 chat's) without breaking a consumer | $0 |
+| F3 | **Event contract**: `schemaVersion` on every event envelope; consumers ignore a version they do not know instead of failing; a contract test per producer | events can evolve (Stage 1 changes identity's, Stage 4 chat's) without breaking a consumer | $0 |
 | F4 | **Load test** (k6 script in `tests/load`): 200 sockets + a send rate, against dev | NFR-1 and NFR-3 measured, not asserted | $0 (run from a laptop) |
 | F5 | **Baseline record** in `docs/ops/baseline.md`: delivery p50/p95, API p95, error rate, cost per month, with the date and commit | the yardstick every stage's done-when compares with | $0 |
 | F6 | **X-Ray across the event path** (NFR-14): active tracing on every function, and the X-Ray SDK on publishers. SNS→Lambda and SQS→Lambda link traces natively, so a message is followed from send to socket without hand-carried ids; `traceId` stays in the envelope only for logs | one message followed end to end | ≈ $0 (100,000 traces/month free) |
@@ -266,7 +288,7 @@ a baseline taken first.
 | F8 | **requirements.md updated**: NFR-16 restated as the costs in §11; new NFRs for RPO/RTO (§2) and privacy (data export, retention) | the requirements say what the architecture now promises | $0 |
 
 **Done when:**
-- a deliberately broken Lambda version is rolled back by the canary on its own;
+- a deliberately broken Lambda version is rolled back on its own;
 - a PR that removes a response field fails `oasdiff`;
 - a consumer given `schemaVersion: 99` acknowledges it and does not fail;
 - `docs/ops/baseline.md` holds the first load-test numbers;
@@ -275,9 +297,9 @@ a baseline taken first.
 **The gate it gives Stages 1–6.** A stage is done only when, on top of its own
 done-when:
 - the smokes pass;
-- the load test does **not regress** the baseline (Stages 4 and 5 must improve
+- the load test does **not regress** the baseline (Stage 2 must improve
   NFR-1);
-- every deploy went through the canary.
+- every deploy went through the verified path.
 
 ---
 
@@ -285,7 +307,7 @@ done-when:
 
 ```
 ┌─ CLIENTS ──────────────────────────────────────────────────────────────────────────┐
-│ web · macOS · Android  ─►  ★ api.chat.phufamily.com · ★ ws.chat.phufamily.com      │
+│ web · macOS · Android  ─►  ★ api.chat.phufamily.com · /config.json (CloudFront)    │
 └─────────────────────────────────────────┬──────────────────────────────────────────┘
                                           ▼
 ┌─ ★ DNS · Route 53 failover records ────────────────────────────────────────────────┐
@@ -294,7 +316,7 @@ done-when:
 └─────────┬────────────────────────────────────────────────────────────────┬─────────┘
           ▼                                                                ▼
 ┌─ ACTIVE · ap-southeast-1 ────────────┐      ┌─ ★ STANDBY · ap-southeast-2 Sydney ──┐
-│ ★ custom domains (HTTP + WS), ACM    │      │ same Terraform, same code            │
+│ ★ custom domain (HTTP API), ACM      │      │ same Terraform, same code            │
 │ λ services · SNS/SQS/DLQ · DynamoDB  │      │ deployed + health-checked, idle ≈ $0 │
 │ outbox relays ON (★ ACTIVE_REGION)   │      │ outbox relays OFF                    │
 │ ★ λ backup: hourly pg_dump ─► S3     │      │                                      │
@@ -310,6 +332,7 @@ done-when:
 └──────────────────────────────────────┘      └──────────────────────────────────────┘
      Cognito: managed multi-Region replication, credentials included (Essentials add-on)
      Neon: dumps travel through the S3 backups (CRR) and are restored into the standby
+     WebSocket: no custom domain, no failover work — Stage 2 replaces it
 ```
 
 ★ = new in this stage.
@@ -326,7 +349,7 @@ way: choose `us-east-1` for everything.
 
 ### 5.1 Compute and edge — nearly free
 
-1. **Custom domains** for both APIs in both regions, each with an ACM
+1. **A custom domain** for the HTTP API in both regions, each with an ACM
    certificate in its region. Clients keep one address through a failover.
 2. **Route 53 failover records** use health checks on **CloudWatch alarms fed
    by a canary**: a Lambda that signs in and sends to a probe conversation.
@@ -337,10 +360,11 @@ way: choose `us-east-1` for everything.
    that control plane lives only in `us-east-1`. The data tier is switched by a
    person on purpose: an automatic failover onto an empty database is worse
    than none.
-4. **WebSocket:** a region loss drops every socket. Clients reconnect to `ws.…`,
-   authenticate again on `$connect`, and catch up with `/sync?since=<seq>`.
-   **The connections table is not replicated.** It holds rebuildable TTL'd
-   state, so a Global Table would cost money and buy nothing.
+4. **WebSocket: no failover work here.** Stage 2 replaces it with AppSync
+   Events, which gets its own custom domain. Until then the standby's
+   WebSocket URL is served in `/config.json`, and clients catch up with
+   `/sync?since=<seq>` after reconnecting. The connections table is not
+   replicated: it holds rebuildable TTL'd state.
 5. **Outbox relays run only in the active region**, gated by an
    `ACTIVE_REGION` SSM parameter. Two relays never drain the same database.
 
@@ -355,7 +379,7 @@ way: choose `us-east-1` for everything.
 | **Neon analytics** | daily dump; rollups can be rebuilt and copies reseeded from events | — |
 
 Backups go to an S3 bucket with **versioning**, **Object Lock (governance, 30
-days)**, a lifecycle rule moving them to Glacier IR after 7 days, and **CRR to
+days)**, noncurrent versions expiring after 30 days, and **CRR to
 Sydney**. CRR needs versioning on both buckets, which is why media is also
 versioned in this stage.
 - A Lambda's limits (15 min, up to 10 GB of `/tmp`) suit MB-scale databases.
@@ -414,23 +438,112 @@ versioned in this stage.
 
 ---
 
-## 6. Stage 2 — Security: the same system, doors closed
+## 6. Stage 2 — Realtime: delivered in milliseconds
+
+```
+┌─ CLIENTS · web · macOS · Android ──────────────────────────────────────────────────┐
+│ subscribe  wss ─► ★ AppSync Events  /inbox/{uid}   (Cognito access token)          │
+│ catch up after any gap: GET /sync?since=<last seq>  (unchanged, FR-9)              │
+│ heartbeat every 60 s over HTTP ─► presence (below)                                 │
+└─────────┬──────────────────────────────────────────────────────────────────────────┘
+          ▲ delivered (managed fan-out)
+┌─ ★ AppSync Events API · namespace `inbox` · ★ events.chat.phufamily.com ───────────┐
+│ onSubscribe: the channel uid must equal the token uid ─► else rejected             │
+│ onPublish: passes through · WAF-capable · CloudWatch metrics and logs              │
+└────────────────────────────────────────────────────────────────────────────────────┘
+          ▲ ★ HTTP publish (IAM), batched, right after commit — the fast path
+┌─ λ chat (as today) ────────────────────────┐    ┌─ presence · DynamoDB (TTL) ──────┐
+│ commit the message                         │    │ lastHeartbeat per user, 60 s TTL │
+│ ─► publish to every member inbox           │    │ who is online, shown in the UI   │
+│ ─► typing / read receipts the same way     │    │ (D-10, pull presence, kept)      │
+│     (typing: 1 per 3 s, groups < 10, D-11) │    │                                  │
+└─────────┬──────────────────────────────────┘    └──────────────────────────────────┘
+          │ SNS MessageSent (unchanged) ─► notification · analytics · moderation
+          ▼
+┌─ REMOVED ──────────────────────────────────────────────────────────────────────────┐
+│ API GW WebSocket · λ chat-ws · DynamoDB ott-connections · λ realtime fan-out       │
+│ the per-connection PostToConnection loop · the JWT in the WebSocket URL            │
+└────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+★ = new in this stage.
+
+**Why a stage of its own, and why this early.** Delivery is the one NFR far
+off: **4.2 s
+measured against NFR-1's 200 ms**. The path today is chat → SNS → SQS →
+`realtime` Lambda (cold) → look up connections in DynamoDB → one
+`PostToConnection` per socket. Every hop is a queue or a cold start, and the
+fan-out is our own code. It comes straight after Stage 1 because it needs
+Cognito, and because Security and Fault tolerance would otherwise harden a
+WebSocket stack that this stage deletes.
+
+**AWS AppSync Events** (GA 03/2025) is managed WebSocket pub/sub.
+- AWS runs the connections and the broadcast. Clients subscribe to channels
+  grouped in namespaces.
+- **Cognito is a built-in auth mode**: it fits the Stage 1 move. The token
+  travels in the connection header, never in a URL.
+- An `onSubscribe` handler can reject a subscription. Each user subscribes only
+  to their own `/inbox/{uid}`, checked against the token's `uid` claim, with no
+  database lookup.
+- A backend publishes over HTTP (IAM), in batches.
+- Logs, metrics and WAF are built in.
+
+| Choice | Instead of | Why |
+|---|---|---|
+| **One inbox channel per user**, published by chat | one channel per conversation | authorising a conversation channel needs a membership lookup on every subscribe; an inbox needs only the token. Multi-device works: each device subscribes to the same inbox |
+| **Publish right after commit**, from the chat Lambda that wrote the message | SNS → SQS → Lambda | no queue and no consumer cold start on the user-visible path: the publisher is the request already running. A missed publish is caught by the client's `/sync` today and by the outbox from Stage 4 (T1) |
+| **Typing and read receipts** through the same inbox publish | separate WebSocket routes | one delivery mechanism. D-11's limits stay: 1 typing event per 3 s, none in groups of 10 or more |
+| **Presence kept as pull** (HTTP heartbeat → DynamoDB TTL, D-10) | AppSync connection state | AppSync does not expose who is connected |
+
+**Cost.**
+- AppSync Events: **$1 per million operations** (each publish, each delivered
+  message, subscribe and connect; metered in 5 KB increments), and **$0.08 per
+  million connection-minutes**.
+- API Gateway WebSocket charges ≈ $1 per million messages and ≈ $0.25 per
+  million connection-minutes.
+- At 200 users online 8 h a day (≈ 2.9 M connection-minutes), that is ≈ $0.23
+  against ≈ $0.72. **About the same or less**, and the DynamoDB connections
+  table and two Lambdas go away.
+- Push notifications for offline members are a product feature, not part of
+  this stage (§3.4).
+
+### 6.1 Building it
+
+| # | Step | Done when |
+|---|---|---|
+| R1 | Terraform: Event API (Cognito + IAM auth), namespace `inbox` with the `onSubscribe` rule, a custom domain (`events.chat.phufamily.com`) for failover | subscribing to another user's inbox is rejected |
+| R2 | `ConnectionPoster` port gets an **AppSync publisher** adapter in chat; publish after commit to every member's inbox, batched. **Dual-run**: the old fan-out still runs | both paths deliver; the load test shows the new one's latency |
+| R3 | Clients subscribe to their inbox over the AppSync protocol (web and Android: a small WebSocket client or Amplify's `events`; macOS: `URLSessionWebSocketTask` behind the existing port). Behind a remote config flag | each client receives over AppSync with the flag on |
+| R4 | Typing and read receipts move to the inbox publish; heartbeat to HTTP | the old WebSocket routes see no traffic |
+| R5 | Remove the API Gateway WebSocket, `chat-ws`, `ott-connections`, the `realtime` service, and `smoke-realtime.sh`'s old path | NFR-1 met in the load test: **p50 < 200 ms**, p95 < 1 s |
+
+**Pitfalls to check while building:**
+- batch publish limits and the Event API quotas;
+- how a client resubscribes after a region failover (custom domain plus
+  reconnect);
+- message size billing in 5 KB increments (a `MessageDto` with media metadata
+  must stay under 5 KB);
+- a cold chat Lambda adds its start to the sender's request, not to delivery;
+  watch the API p95 (a Stage 6 trigger).
+
+---
+
+## 7. Stage 3 — Security: the same system, doors closed
 
 ```
 ┌─ CLIENTS ──────────────────────────────────────────────────────────────────────────┐
 │ web · macOS · Android        ★ Android tokens in the Keystore, not Preferences     │
-└─────────┬───────────────────────────────────────────────────────────┬──────────────┘
-          │ HTTPS                                                     │ WSS ?ticket=<one-time> ★
-          ▼                                                           │
-┌─ EDGE · CloudFront ──────────────────────────────┐                  │
-│ ★ AWS WAF (optional): rate rule + managed set    │                  │
-│ origin-verify header, only CloudFront has it     │                  │
-└─────────┬────────────────────────────────────────┘                  │
-          ▼                                                           ▼
+│ HTTPS ─► CloudFront          WSS ─► AppSync (Cognito token, never in a URL)        │
+└─────────┬──────────────────────────────────────────────────────────────────────────┘
+          ▼
+┌─ EDGE · CloudFront ────────────────────────────────────────────────────────────────┐
+│ ★ AWS WAF (optional): rate rule + managed set                                      │
+│ origin-verify header, only CloudFront has it                                       │
+└─────────┬──────────────────────────────────────────────────────────────────────────┘
+          ▼
 ┌─ COMPUTE · both regions (same Terraform) ──────────────────────────────────────────┐
 │ ★ API GW throttling per route  +  per-user limit (DynamoDB, TTL)                   │
-│ ★ POST /ws-ticket ─► 30 s single-use ticket ─► $connect checks and burns it        │
-│ ★ JWT verified with JWKS (asymmetric): no signing secret in any Lambda             │
+│ ★ JWT verified with Cognito JWKS (RS256): no signing secret in any Lambda          │
 │ ★ env holds SSM names only; values read at cold start, KMS-decrypted               │
 │ one IAM role per function, least privilege (D-43)                                  │
 └─────────┬──────────────────────────────────────────────────────────────────────────┘
@@ -452,20 +565,19 @@ lives in the same Terraform.
 | # | Change | Removes | Cost |
 |---|---|---|---|
 | S1 | Secrets out of Lambda env: SSM SecureString read at cold start, through the Parameters & Secrets extension or the SDK; env holds only names | F5 — DB URLs, the CloudFront private key and the service token, readable with `lambda:GetFunctionConfiguration` and visible in tfstate | $0 |
-| S2 | **Asymmetric JWT (JWKS)**, done by construction once Cognito signs (RS256); remove the last `SUPABASE_JWT_SECRET` | a leaked shared secret forging any user | $0 |
+| S2 | **Asymmetric JWT (JWKS)**, done by construction once Cognito signs (RS256, Stage 1); remove the last `SUPABASE_JWT_SECRET` and the HS256 path | a leaked shared secret forging any user | $0 |
 | S3 | **Least-privilege DB roles**: `*_app` with DML on its own schema; `*_owner` only for migrations; one role per service on `ott-identity` too | one compromised function reaching all data | $0 |
 | S4 | **API Gateway throttling** per route, plus a per-user limit in DynamoDB (D-44, never built) | F6 — spam, brute force, a runaway bill | $0 |
-| S5 | **WebSocket one-time ticket** (`POST /ws-ticket`, 30 s, single use) instead of the JWT in the query string; close sockets when the token expires | F6 — tokens in access logs; a socket outliving a ban | $0 |
-| S6 | **Alerting and audit**: one SNS topic with email wired to every alarm; CloudTrail management events to an Object-Locked bucket | F7 | $0 |
-| S7 | Android tokens in the Keystore (Capacitor secure storage) instead of Preferences | token theft from a rooted or backed-up device | $0 |
-| S8 | Neon Free has no IP allow-list (Scale only): long random passwords, `sslmode=require`, a rotation runbook | — | $0 |
-| S9 | *Optional:* AWS WAF in front of CloudFront (rate rule + managed common rules) | L7 floods, common exploits | ≈ $8–10 |
-| S10 | *Optional:* GuardDuty after its 30-day trial | anomalous API use | ≈ $1–4 |
+| S5 | **Alerting and audit**: one SNS topic with email wired to every alarm; CloudTrail management events to an Object-Locked bucket | F7 | $0 |
+| S6 | Android tokens in the Keystore (Capacitor secure storage) instead of Preferences | token theft from a rooted or backed-up device | $0 |
+| S7 | Neon Free has no IP allow-list (Scale only): long random passwords, `sslmode=require`, a rotation runbook | — | $0 |
+| S8 | *Optional:* AWS WAF in front of CloudFront (rate rule + managed common rules) | L7 floods, common exploits | ≈ $8–10 |
+| S9 | *Optional:* GuardDuty after its 30-day trial | anomalous API use | ≈ $1–4 |
 
 **No VPC for the Lambda tier** (D-42 stands):
 - Nothing listens on a port.
-- The databases are SaaS reached over TLS either way; PrivateLink to Neon or
-  Supabase is Business/Enterprise only.
+- The databases are SaaS reached over TLS either way; PrivateLink to Neon is
+  Business/Enterprise only.
 - A NAT gateway costs ≈ $43/month per AZ in Singapore and buys no protection
   here.
 
@@ -476,17 +588,16 @@ header, service token, TLS), rather than trusted for being inside a network.
 - no secret value appears in any `aws lambda get-function-configuration`;
 - a forged HS256 token is refused;
 - `chat_app` cannot write `analytics.*`;
-- a `?token=` URL no longer opens a socket;
 - an alarm reaches an inbox.
 
 ---
 
-## 7. Stage 3 — Fault tolerance: notice, recover, prove it
+## 8. Stage 4 — Fault tolerance: notice, recover, prove it
 
 ```
 ┌─ WRITE PATH · chat ────────────────────────────────────────────────────────────────┐
 │ λ chat ── one transaction ──► chat.messages + ★ chat.outbox (MessageSent, …)       │
-│ after commit: publish at once and mark the row (fast path, as today)               │
+│ after commit: publish to AppSync + SNS at once, mark the row (fast path)           │
 └─────────┬──────────────────────────────────────────────────────────────────────────┘
           ▼ ★ λ chat-outbox, every minute: republishes rows the fast path missed
 ┌─ BUS · SNS ─► SQS + DLQ per consumer ──────────────────────────────────────────────┐
@@ -494,17 +605,17 @@ header, service token, TLS), rather than trusted for being inside a network.
 │ retries ×4 with visibility timeout, then DLQ · redrive after a fix (D-57)          │
 └─────────┬─────────────────────────────────────────────────┬────────────────────────┘
           ▼                                                 ▼
-┌─ CLIENT RECOVERY ────────────────────────┐    ┌─ ★ SLO LOOP ───────────────────────┐
-│ socket dropped (10 min idle, 2 h,        │    │ canary λ 1/min ─► metrics          │
-│ region failover)                         │    │ burn-rate alarms 1 h×14.4, 6 h×6   │
-│ ─► reconnect with backoff                │    │ DLQ > 0 · oldest age > 60 s        │
+┌─ CLIENT RECOVERY ────────────────────────┐    ┌─ ★ ALARMS (few, not noisy) ────────┐
+│ subscription dropped (network,           │    │ canary λ 1/min ─► availability     │
+│ app in background, region failover)      │    │ API p95 · delivery p95             │
+│ ─► resubscribe with backoff              │    │ DLQ > 0 · oldest age > 60 s        │
 │ ─► ★ GET /sync?since=<last seq>          │    │ outbox backlog > 5 min             │
 │ ★ checked on web, macOS, Android         │    │ ─► email + Route 53 health check   │
 └──────────────────────────────────────────┘    └────────────────────────────────────┘
 ┌─ ★ DATA SAFETY ────────────────────────────────────────────────────────────────────┐
 │ S3 web versioned · old versions expire after 30 d · backups Object Lock (30 d)     │
-│ monthly restore drill λ: newest dump ─► scratch Neon branch ─► neon-check + smokes │
-│    ─► records the measured RTO; a drill that fails pages like an outage            │
+│ monthly restore drill (make dr-drill): newest dump ─► scratch Neon branch          │
+│    ─► neon-check + smokes ─► the measured RTO is written down                      │
 │ Neon quota alarm at 80 CU-h · backup freshness alarm (newest dump > 2 h)           │
 └────────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -513,40 +624,95 @@ header, service token, TLS), rather than trusted for being inside a network.
 
 | # | Change | Gives | Cost |
 |---|---|---|---|
-| T1 | **`MessageSent` and reaction events through `chat.outbox`**, in the send's own transaction. The use case still publishes at once after commit, for latency. The once-a-minute relay republishes only rows that publish missed | F8: no event lost, and live delivery stays at seconds, not a minute | $0 |
-| T2 | **Client recovery** checked on all three clients: reconnect with backoff after API Gateway's 10-minute idle and 2-hour limits, or a failover, then `/sync?since=<last seq>` | no message missed across a drop | $0 |
-| T3 | **SLO loop**: canary metrics; multi-window burn-rate alarms (1 h at 14.4×, 6 h at 6×); DLQ, SQS age and outbox-backlog alarms. They feed the Stage 2 email and the Stage 1 health check | §2's SLOs watched, not hoped for | ≈ $1 (alarms beyond the free 10) |
-| T4 | **Realtime latency**: SQS batching window 0, more memory for realtime, and the fast path of T1 | p95 delivery < 3 s (4.2 s today) | $0 |
-| T5 | **Monthly restore drill** (a scheduled Lambda): restore the newest dump into a scratch Neon branch, run `neon-check` and the smokes, and record the time. A failed drill pages like an outage | F10: the RPO/RTO in §2 are measured | $0 |
-| T6 | **Early warnings**: Neon quota at 80 CU-h; backup freshness (newest dump > 2 h); Cognito replication health | F9 seen before it bites | $0 |
-| T7 | S3 web versioning; noncurrent versions expire after 30 days | F11 for the SPA | cents |
-| T8 | **EventBridge with an archive** in place of the SNS topic: one rule and one SQS + DLQ per consumer, as now; events kept for replay | after a DR restore, copies (`chat.users`, `analytics.*`) and a new consumer **rebuild by replay**, not by a one-off copy script | ≈ $1 per million events + archive storage (≈) |
+| T1 | **`MessageSent` and reaction events through `chat.outbox`**, in the send's own transaction. The use case still publishes at once after commit (AppSync and SNS), for latency. The once-a-minute relay republishes only rows that publish missed | F8: no event lost, and live delivery stays in milliseconds, not a minute | $0 |
+| T2 | **Client recovery** checked on all three clients: resubscribe with backoff after a network drop, the app returning from background, or a failover, then `/sync?since=<last seq>` | no message missed across a drop | $0 |
+| T3 | **A few alarms that matter**: availability from the canary, API p95, delivery p95, DLQ > 0, oldest message > 60 s, outbox backlog. Single thresholds; burn-rate windows were cut (§3.4). They feed the Stage 3 email and the Stage 1 health check | §2's SLOs watched, not hoped for | ≈ $0–1 |
+| T4 | **Monthly restore drill** (`make dr-drill`, run by a person): restore the newest dump into a scratch Neon branch, run `neon-check` and the smokes, and record the time. A failed drill pages like an outage | F10: the RPO/RTO in §2 are measured | $0 |
+| T5 | **Early warnings**: Neon quota at 80 CU-h; backup freshness (newest dump > 2 h); Cognito replication health | F9 seen before it bites | $0 |
+| T6 | S3 web versioning; noncurrent versions expire after 30 days | F11 for the SPA | cents |
 
 **Done when:**
 - killing the SNS publish in a test leaves every event delivered within a
   minute;
 - the drill has passed twice in a row;
-- each SLO alarm has fired once on purpose and reached an inbox.
+- each alarm has fired once on purpose and reached an inbox.
 
 ---
 
-## 8. Stage 4 — Compute: containers in a VPC, without the fixed costs
+## 9. Stage 5 — Operate: decided by the numbers
+
+```
+┌─ MEASURE · 30–90 days of SLIs from Stage 0.5 and Stage 4 ──────────────────────────┐
+│ monthly availability · p95 latency · delivery p95 · error-budget burn · $/MAU      │
+└─────────┬──────────────────────────────────────────────────────────────────────────┘
+          ▼
+┌─ ★ ERROR-BUDGET POLICY ────────────────────────────────────────────────────────────┐
+│ budget left  ─► ship features          budget spent ─► reliability work only       │
+│ each incident ─► blameless review ─► a fix, a test or an alarm                     │
+└─────────┬──────────────────────────────────────────────────────────────────────────┘
+          ▼
+┌─ ★ OPTIMISE · with the numbers, not before them ───────────────────────────────────┐
+│ cost: Lambda memory · Neon CU · idle windows · $ per MAU                           │
+│ performance: the slowest spans in X-Ray · cold paths · DB query plans              │
+└─────────┬──────────────────────────────────────────────────────────────────────────┘
+          ▼
+┌─ ★ CAPACITY TRIGGERS · written down now, acted on when an alarm says so ───────────┐
+│ API p95 > 500 ms from cold starts, or λ cost > a Fargate pair ─► Stage 6           │
+│ Neon CU-h > 70 % or query p95 rising ─► a paid Neon plan                           │
+│ an external promise needed ─► SLA = measured SLO − buffer, on a DB with an SLA     │
+└────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+★ = new in this stage.
+
+**SLOs, not an SLA.** The SLIs are measured from Stage 0.5 and alarmed from
+Stage 4; this stage turns them into monthly SLOs (99.5 % ≈ 3.6 h of budget)
+and lets the numbers decide what is built next. An **SLA** is not offered: an
+SLA cannot exceed the product of the serial dependencies' SLAs (API Gateway,
+Lambda, Cognito, SNS/SQS multiply to ≈ 99.7 %), and Neon Free publishes none,
+so there is nothing honest to promise over it. It becomes a trigger below,
+answered by a database plan with an SLA (open question 4).
+
+| # | Change | Gives | Cost |
+|---|---|---|---|
+| O1 | Monthly SLO report from the Stage 4 metrics: availability, latency, delivery, error-budget burn, $ per MAU | the evidence every trigger below reads | $0 |
+| O2 | **Error-budget policy**: budget left → features; budget spent → reliability only until it recovers; a blameless review after each incident | reliability is decided by data, not argument | $0 |
+| O3 | **Optimisation** from the report and X-Ray (F6): Lambda memory, Neon CU, the slowest spans, query plans | NFR-1/2 held as load grows | — |
+| O4 | **Capacity triggers**, written down now, each with an alarm: | scaling decisions made before they are urgent, and not before they are needed | — |
+
+| Trigger (measured over a month) | Action |
+|---|---|
+| API p95 > 500 ms, and X-Ray shows cold starts are the cause | **Stage 6** (ECS), or provisioned concurrency on the hot routes if that is cheaper |
+| Lambda + API Gateway cost > a Fargate pair (≈ $20) | **Stage 6** |
+| Neon connections exhausted under Lambda concurrency | **Stage 6** (a real pool), or the Neon pooler's limits raised |
+| Neon CU-hours > 70 % of the quota, or query p95 rising | a paid Neon plan |
+| a user or the course needs an external promise | an **SLA** = measured SLO − buffer, only over a database plan that publishes one |
+| deploys of identity, chat and analytics collide | split deploy pipelines (already separate on Lambda) |
+
+**Done when:**
+- three monthly SLO reports exist;
+- the error-budget policy has been applied at least once;
+- each trigger has an alarm, and `requirements.md` states the SLOs and why
+  no SLA is offered yet.
+
+---
+
+## 10. Stage 6 — Compute: a target after measurement
 
 ```
 ┌─ CLIENTS ──────────────────────────────────────────────────────────────────────────┐
-│ web · macOS · Android                                                              │
-└─────────┬───────────────────────────────────────────────────────────┬──────────────┘
-          │ HTTPS                                                     │ WSS
-          ▼                                                           │
-┌─ EDGE · CloudFront ──────────────────────────────┐                  │
-│ /api/v1/* ─► api.chat.phufamily.com              │                  │
-└─────────┬────────────────────────────────────────┘                  │
-          ▼                                                           ▼
-┌─ API Gateway HTTP · custom domain ───────────────────┐  ┌─ API Gateway WebSocket ──┐
-│ per route: ★ VPC Link (default)                      │  │ λ chat-ws (unchanged)    │
-│            λ (fallback, one switch)                  │  │ DynamoDB connections     │
-│ throttling · it is the load balancer                 │  │                          │
-└─────────┬────────────────────────────────────────────┘  └──────────────────────────┘
+│ web · macOS · Android        realtime: AppSync Events (Stage 2, unchanged)         │
+└─────────┬──────────────────────────────────────────────────────────────────────────┘
+          │ HTTPS
+          ▼
+┌─ EDGE · CloudFront ────────────────────────────────────────────────────────────────┐
+│ /api/v1/* ─► api.chat.phufamily.com                                                │
+└─────────┬──────────────────────────────────────────────────────────────────────────┘
+          ▼
+┌─ API Gateway HTTP · custom domain ─────────────────────────────────────────────────┐
+│ per route: ★ VPC Link (default)  ·  λ (fallback, one switch)                       │
+│ throttling · it is the load balancer                                               │
+└─────────┬──────────────────────────────────────────────────────────────────────────┘
           │ ★ VPC Link (free)
           ▼
 ┌─ ★ VPC 10.20.0.0/16 · ap-southeast-1 ──────────────────────────────────────────────┐
@@ -560,32 +726,42 @@ header, service token, TLS), rather than trusted for being inside a network.
 │ ★ gateway endpoints S3 + DynamoDB (free) · no NAT Gateway, no ALB                  │
 └────────────────────────────────────────────────────────────────────────────────────┘
 ┌─ SERVERLESS · unchanged, outside the VPC ──────────────────────────────────────────┐
-│ λ chat-ws · λ consumers ×5 · λ outbox relays · λ backup · λ canary · SNS/SQS/DLQ   │
+│ λ consumers · λ outbox relays · λ backup · λ canary · SNS/SQS/DLQ · AppSync        │
 │ λ identity / chat / analytics stay deployed: the fallback, and the standby region  │
 └────────────────────────────────────────────────────────────────────────────────────┘
 ┌─ DATA ─────────────────────────────────────────────────────────────────────────────┐
-│ Cognito (or Supabase until C7) · Neon identity · Neon chat · Neon analytics        │
+│ Cognito · Neon identity · Neon chat · Neon analytics                               │
 └────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ★ = new in this stage.
 
-### 8.1 The choices, and what each saves
+**Built only when a Stage 5 trigger fires** (§9, O4). Until then the HTTP
+services stay on Lambda, which scales to zero and is already multi-AZ. The
+design is written down now so that, when the numbers call for it, the move is
+a known change and not a project. If the course itself requires a containerised
+deployment, this is the design to build, at the cost in §11.
+
+**What it gives, and what it does not.**
+- No cold start on any HTTP request, and a long-lived process with a real
+  connection pool.
+- Two AZs serve every HTTP request, as Lambda already does.
+- It does **not** raise the HA ceiling: the data tier sets it (§2).
+- It is the only stage with a real fixed cost: ≈ $20/month against ≈ $5 for
+  everything before it.
+
+### 10.1 The choices, and what each saves
 
 | Choice | Instead of | Saves / month | Why it is safe here |
 |---|---|---|---|
 | **API Gateway HTTP API → VPC Link → Cloud Map** | an ALB | ≈ $20 | API Gateway already terminates TLS, throttles and routes; the VPC Link is free. Cloud Map tracks the healthy tasks |
-| **Public subnets + task public IP**, inbound locked to the VPC Link's SG | NAT Gateway (≈ $43 per AZ) | ≈ $43–86 | the tasks only call out (Neon, Cognito, SNS) over TLS; nothing can reach them except the VPC Link |
+| **Public subnets + task public IP**, inbound locked to the VPC Link's SG | NAT Gateway (≈ $43 per AZ) | ≈ $43–86 | the tasks only call out (Neon, Cognito, SNS, AppSync) over TLS; nothing can reach them except the VPC Link |
 | **Gateway endpoints** for S3 and DynamoDB | interface endpoints (≈ $7–9 each per AZ) | ≈ $30 | gateway endpoints are free |
 | **One container** with identity + chat + analytics | three ECS services | ≈ $40 | the same three `HttpApp`s `tools/dev-server` already mounts in one process; each keeps its own database and contract |
 | **1 FARGATE + 1 FARGATE_SPOT, ARM, 0.25 vCPU / 0.5 GB** | 2 × on-demand x86 | ≈ 35 % of compute | the on-demand task (`base 1`) survives a Spot reclaim; Spot gives 2 minutes' notice and the task drains on `SIGTERM` |
-| **Lambda kept** for WebSocket, consumers, relays, backup, canary | moving them into ECS | the whole point | they are event-shaped and scale to zero; a container would only add a poll loop |
-| **SnapStart for the Lambda consumers**, packaged as container images (Node supported since 2026 for images, not zips) | provisioned concurrency | the warm-pool bill | cold starts drop to sub-second; mind the `afterRestore` hook (reopen DB connections, re-seed randomness) |
+| **Lambda kept** for consumers, relays, backup, canary | moving them into ECS | the whole point | they are event-shaped and scale to zero; a container would only add a poll loop |
 
-**What it gives, and what it does not.**
-- Two AZs serve every HTTP request, with no cold starts. A long-lived process
-  can keep a real connection pool (more than one connection).
-- It does **not** raise the HA ceiling: the data tier sets it (§2).
+**Rollback and standby.**
 - The Lambda functions stay deployed. API Gateway's integration is chosen **per
   route**, so rolling back a route is one switch. In the **standby region**
   (Stage 1), the same routes stay on Lambda: a warm standby with no container
@@ -598,7 +774,7 @@ header, service token, TLS), rather than trusted for being inside a network.
 - Splitting it later is a Terraform change (three ECS services, three Cloud
   Map names) for about $40/month more.
 
-### 8.2 Building it
+### 10.2 Building it
 
 | # | Step | Done when |
 |---|---|---|
@@ -621,168 +797,6 @@ thirds. It is not used on anything that claims HA.
 - Logs: `awslogs` at 14 days' retention. Container Insights is not free;
   leave it off.
 
-## 9. Stage 5 — Realtime: delivered in milliseconds, online or not
-
-```
-┌─ CLIENTS · web · macOS · Android ──────────────────────────────────────────────────┐
-│ subscribe  wss ─► ★ AppSync Events  /inbox/{uid}   (Cognito access token)          │
-│ catch up after any gap: GET /sync?since=<last seq>  (unchanged, FR-9)              │
-│ heartbeat every 60 s over HTTP ─► presence (below)                                 │
-└─────────┬──────────────────────────────────────────────────────────────────────────┘
-          ▲ delivered (managed fan-out)
-┌─ ★ AppSync Events API · namespace `inbox` ─────────────────────────────────────────┐
-│ onSubscribe: the channel uid must equal the token uid ─► else rejected             │
-│ onPublish: passes through · WAF-capable · CloudWatch metrics and logs              │
-└────────────────────────────────────────────────────────────────────────────────────┘
-          ▲ ★ HTTP publish (IAM), batched, right after commit — the fast path
-┌─ chat · ECS task (warm, Stage 4) ──────────┐    ┌─ ★ presence · DynamoDB (TTL) ────┐
-│ commit message + chat.outbox               │    │ lastHeartbeat per user, 60 s TTL │
-│ ─► publish to every member inbox           │    │ who is online ─► who gets a push │
-│ ─► typing / read receipts the same way     │    │ (D-10, pull presence, kept)      │
-│     (typing: 1 per 3 s, groups < 10, D-11) │    │                                  │
-└─────────┬──────────────────────────────────┘    └──────────────────────────────────┘
-          │ SNS MessageSent (unchanged) ─► notification · analytics · moderation
-          ▼
-┌─ ★ OFFLINE PATH ───────────────────────────────────────────────────────────────────┐
-│ member with no heartbeat ─► λ push ─► FCM (Android, web) · APNS (macOS)            │
-│ the outbox relay republishes anything the fast path missed (Stage 3, T1)           │
-└────────────────────────────────────────────────────────────────────────────────────┘
-┌─ REMOVED ──────────────────────────────────────────────────────────────────────────┐
-│ API GW WebSocket · λ chat-ws · DynamoDB ott-connections · λ realtime fan-out       │
-│ the per-connection PostToConnection loop                                           │
-└────────────────────────────────────────────────────────────────────────────────────┘
-```
-
-★ = new in this stage.
-
-**Why a stage of its own.** Delivery is the one NFR still far off: **4.2 s
-measured against NFR-1's 200 ms**. The path today is chat → SNS → SQS →
-`realtime` Lambda (cold) → look up connections in DynamoDB → one
-`PostToConnection` per socket. Every hop is a queue or a cold start, and the
-fan-out is our own code.
-
-**AWS AppSync Events** (GA 03/2025) is managed WebSocket pub/sub.
-- AWS runs the connections and the broadcast. Clients subscribe to channels
-  grouped in namespaces.
-- **Cognito is a built-in auth mode**: it fits the Stage 1 move.
-- An `onSubscribe` handler can reject a subscription. Each user subscribes only
-  to their own `/inbox/{uid}`, checked against the token's `uid` claim, with no
-  database lookup.
-- A backend publishes over HTTP (IAM), in batches.
-- Logs, metrics and WAF are built in.
-
-| Choice | Instead of | Why |
-|---|---|---|
-| **One inbox channel per user**, published by chat | one channel per conversation | authorising a conversation channel needs a membership lookup on every subscribe; an inbox needs only the token. Multi-device works: each device subscribes to the same inbox |
-| **Publish right after commit**, from chat's warm ECS task | SNS → SQS → Lambda | no queue and no cold start on the user-visible path. The outbox (Stage 3, T1) still guarantees the event; the relay republishes what the fast path missed |
-| **Typing and read receipts** through the same inbox publish | separate WebSocket routes | one delivery mechanism. D-11's limits stay: 1 typing event per 3 s, none in groups of 10 or more |
-| **Presence kept as pull** (HTTP heartbeat → DynamoDB TTL, D-10) | AppSync connection state | AppSync does not expose who is connected; presence also decides who gets a push |
-| **Offline path**: a member with no heartbeat in 60 s gets a push through FCM (Android, web) or APNS (macOS) | in-app only (today) | the offline half every chat reference design has (D-20's adapter shape) |
-
-**Cost.**
-- AppSync Events: **$1 per million operations** (each publish, each delivered
-  message, subscribe and connect; metered in 5 KB increments), and **$0.08 per
-  million connection-minutes**.
-- API Gateway WebSocket charges ≈ $1 per million messages and ≈ $0.25 per
-  million connection-minutes.
-- At 200 users online 8 h a day (≈ 2.9 M connection-minutes), that is ≈ $0.23
-  against ≈ $0.72. **About the same or less**, and the DynamoDB connections
-  table and two Lambdas go away.
-- FCM is free. APNS needs the Apple Developer Program ($99/year), which macOS
-  distribution needs anyway.
-
-### Building it
-
-| # | Step | Done when |
-|---|---|---|
-| R1 | Terraform: Event API (Cognito + IAM auth), namespace `inbox` with the `onSubscribe` rule, a custom domain (`events.chat.phufamily.com`) for failover | subscribing to another user's inbox is rejected |
-| R2 | `ConnectionPoster` port gets an **AppSync publisher** adapter in chat; publish after commit to every member's inbox, batched. **Dual-run**: the old fan-out still runs | both paths deliver; the load test shows the new one's latency |
-| R3 | Clients subscribe to their inbox over the AppSync protocol (web and Android: a small WebSocket client or Amplify's `events`; macOS: `URLSessionWebSocketTask` behind the existing port). Behind a remote config flag | each client receives over AppSync with the flag on |
-| R4 | Typing and read receipts move to the inbox publish; heartbeat to HTTP | the old WebSocket routes see no traffic |
-| R5 | Offline path: `λ push` on MessageSent for members without a heartbeat; device tokens in identity | a backgrounded Android client gets the push within 10 s |
-| R6 | Remove the API Gateway WebSocket, `chat-ws`, `ott-connections`, the `realtime` service, and `smoke-realtime.sh`'s old path | NFR-1 met in the load test: **p50 < 200 ms**, p95 < 1 s |
-
-**Pitfalls to check while building:**
-- batch publish limits and the Event API quotas;
-- how a client resubscribes after a region failover (custom domain plus
-  reconnect);
-- message size billing in 5 KB increments (a `MessageDto` with media metadata
-  must stay under 5 KB);
-- APNS for a sandboxed macOS app.
-
----
-
-## 10. Stage 6 — Operate: an SLA, and optimising with the numbers
-
-```
-┌─ MEASURE · 30–90 days of SLIs from Stage 0.5 and Stage 3 ──────────────────────────┐
-│ monthly availability · p95 latency · delivery p95 · error-budget burn              │
-└─────────┬──────────────────────────────────────────────────────────────────────────┘
-          ▼
-┌─ ★ COMMIT · the SLA, derived, never guessed ───────────────────────────────────────┐
-│ composite = product of serial dependencies: API GW × compute × Cognito × Neon      │
-│ SLA ≤ measured SLO − buffer   (e.g. SLO 99.5 % ─► SLA 99.0 %)                      │
-│ a dependency with no SLA (Neon Free) caps it: nothing can be promised over it      │
-└─────────┬──────────────────────────────────────────────────────────────────────────┘
-          ▼
-┌─ ★ ERROR-BUDGET POLICY ────────────────────────────────────────────────────────────┐
-│ budget left  ─► ship features          budget spent ─► reliability work only       │
-│ each incident ─► blameless review ─► a fix, a test or an alarm                     │
-└─────────┬──────────────────────────────────────────────────────────────────────────┘
-          ▼
-┌─ ★ OPTIMISE · with the numbers, not before them ───────────────────────────────────┐
-│ cost: right-size Fargate · Neon CU · Spot ratio · idle windows · $ per MAU         │
-│ performance: the slowest spans in the traces · cold paths · DB query plans         │
-│ capacity triggers: split the container · upgrade Neon · rethink WebSocket          │
-└────────────────────────────────────────────────────────────────────────────────────┘
-```
-
-★ = new in this stage.
-
-**SLI → SLO → SLA, in that order:**
-
-| | What it is | Where it is set |
-|---|---|---|
-| SLI | a measured number: non-5xx ratio, p95 latency, delivery p95 | Stage 0.5 (measured), Stage 3 (alarmed) |
-| SLO | an internal target with an error budget: 99.5 %/month ≈ 3.6 h | Stage 3 |
-| **SLA** | an external promise with a consequence | **here**, from ≥ 30 days of SLO data |
-
-**The ceiling, worked.** Serial dependencies multiply:
-
-| Dependency | Published SLA |
-|---|---|
-| API Gateway | 99.95 % (≈) |
-| Lambda or ECS | 99.95 % / 99.99 % (≈) |
-| Cognito | 99.9 % |
-| SNS · SQS | 99.9 % (≈) |
-| Neon Free | **none** |
-| **Product, without the database** | **≈ 99.7 %** |
-
-With a database that publishes no SLA, **no SLA can honestly be offered**. Two
-ways past it:
-- Put the database on a plan that has one. Whether Neon's paid plans do, and at
-  what level, is open question 4.
-- Lean on Stage 1's standby. Two independent regions in parallel raise the
-  composite, but only for failures that a failover covers within the RTO.
-
-Until then, Stage 6 publishes **SLOs** (internal) and the measured history, not
-an SLA.
-
-| # | Change | Gives | Cost |
-|---|---|---|---|
-| O1 | Monthly SLO report from the Stage 3 metrics: availability, latency, delivery, error-budget burn | the evidence an SLA rests on | $0 |
-| O2 | **Error-budget policy**: budget left → features; budget spent → reliability only until it recovers; a blameless review after each incident | reliability is decided by data, not argument | $0 |
-| O3 | **SLA** = measured SLO − buffer, capped by the composite above | a promise that can be kept | $0, or the DB plan's price |
-| O4 | **Cost optimisation**: right-size Fargate (from the ECS service's CPU and memory metrics; Container Insights stays off), Neon CU, the Spot ratio, idle windows; track $ per MAU | the §11 numbers become measured ones | — |
-| O5 | **Performance optimisation** from traces (F6): the slowest spans, cold paths, query plans | NFR-1/2 held as load grows | — |
-| O6 | **Capacity triggers**, written down in advance: split the container (deploys collide), upgrade Neon (CU-hours > 70 % or p95 query time), rethink WebSocket (API Gateway connection-minutes > a fixed fleet) | scaling decisions made before they are urgent | — |
-
-**Done when:**
-- three monthly SLO reports exist;
-- the error-budget policy has been applied at least once;
-- the SLA, or the reason none is offered yet, is written in `requirements.md`;
-- each capacity trigger has an alarm.
-
 ---
 
 ## 11. Cost by stage
@@ -790,22 +804,23 @@ an SLA.
 Estimates in Singapore. Items marked ≈ were not verified against current
 pricing pages; confirm them when building.
 
-| Item | 0 | + 0.5 | + 1 | + 2 | + 3 | + 4 | + 5 | + 6 |
+| Item | 0 | + 0.5 | + 1 | + 2 | + 3 | + 4 | + 5 | + 6 *(if triggered)* |
 |---|---|---|---|---|---|---|---|---|
 | Today's stack | ≈ $0.50 | | | | | | | |
-| AWS Budgets (2 free) · canary via alias routing / CodeDeploy · k6 from a laptop · SLI dashboard (3 free) | | ≈ $0 | | | | | | |
+| AWS Budgets (2 free) · verified deploys · k6 from a laptop · X-Ray (100,000 traces free) · SLI dashboard (3 free) | | ≈ $0 | | | | | | |
 | Route 53 hosted zone + 2 health checks | | | ≈ $1.50–3 | | | | | |
 | Canary, backup and standby Lambdas; standby stack idle | | | ≈ $0 | | | | | |
 | S3 backups, versioning, CRR (MB scale) | | | < $1 | | | | | |
 | Cognito Essentials (≤ 10,000 MAU free) + multi-Region replication ($0.0045/MAU) | | | ≈ $0.05 (10 users) – $4.50 (1,000) | | | | | |
 | Neon `ott-identity` + Neon standby projects (Free) · Supabase removed | | | $0 | | | | | |
-| SSM/KMS (AWS-managed keys), CloudTrail management events | | | | $0 | | | | |
-| CloudWatch alarms beyond the free 10, custom metrics | | | | | ≈ $1 | | | |
-| Fargate ARM: 1 on-demand + 1 Spot (0.25 vCPU / 0.5 GB) | | | | | | ≈ $12 | | |
-| Public IPv4 × 2 ($0.005/h each) · Cloud Map · ECR · logs | | | | | | ≈ $8 | | |
-| SLO reports, error-budget policy, optimisation | | | | | | | | $0 |
-| **Cumulative / month** | **≈ $0.50** | **≈ $0.50** | **≈ $3–5** | **≈ $3–5** | **≈ $4–6** | **≈ $24–26** | **≈ $24–26** | **≈ $24–26** + a DB plan with an SLA, if one is published |
-| *Optional:* Neon Launch for chat replication · WAF · GuardDuty · scale-to-zero at night | | | ≈ $19–25 | ≈ $9–14 | | −≈ $8 (dev only) | APNS $99/year (macOS, optional) | |
+| AppSync Events ($1/M ops, $0.08/M connection-min) − API GW WebSocket, `chat-ws`, `realtime`, connections table | | | | ≈ ±$0 (≈ $0.23 vs ≈ $0.72 at 200 users) | | | | |
+| SSM/KMS (AWS-managed keys), CloudTrail management events | | | | | $0 | | | |
+| CloudWatch alarms beyond the free 10 | | | | | | ≈ $0–1 | | |
+| SLO reports, error-budget policy, triggers | | | | | | | $0 | |
+| Fargate ARM: 1 on-demand + 1 Spot (0.25 vCPU / 0.5 GB) | | | | | | | | ≈ $12 |
+| Public IPv4 × 2 ($0.005/h each) · Cloud Map · ECR · logs | | | | | | | | ≈ $8 |
+| **Cumulative / month** | **≈ $0.50** | **≈ $0.50** | **≈ $3–5** | **≈ $3–5** | **≈ $3–5** | **≈ $4–6** | **≈ $4–6** | **≈ $24–26** |
+| *Optional:* Neon Launch for chat replication · WAF · GuardDuty · scale-to-zero at night | | | ≈ $19–25 | | ≈ $9–14 | | | −≈ $8 (dev only) |
 
 ---
 
@@ -817,23 +832,26 @@ pricing pages; confirm them when building.
   the providers' windows. *(Stage 1)*
 - **D-133:** Supabase replaced by Cognito (Auth) and Neon (identity), because
   it offers no affordable AZ- or region-level HA; Cognito multi-Region
-  replication for the standby. *(Stage 1)* Secrets read from SSM at cold
-  start. *(Stage 2)*
-- **D-134:** all of chat's events go through the outbox; the relay is a safety
-  net, not the delivery path. *(Stage 3)*
-- **D-135:** active-active rejected, for the reasons in §3.2.
-- **D-137:** a Stage 0.5 foundation — canary deploys, API and event contracts,
-  a recorded baseline — is the gate for every architecture change after it.
-  *(Stage 0.5)*
-- **D-138:** an SLA is derived from measured SLOs and capped by the dependencies'
-  composite; none is offered over a dependency without one. *(Stage 6)*
+  replication for the standby. *(Stage 1)*
 - **D-139:** AppSync Events replaces the API Gateway WebSocket, `chat-ws`,
   the connections table and the `realtime` fan-out; one inbox channel per user,
-  published by chat right after commit; push for members offline. *(Stage 5)*
-- **D-136:** the HTTP services run on ECS Fargate in a VPC behind API Gateway's
-  VPC Link: no ALB, no NAT Gateway, one container; event-driven work stays on
-  Lambda. Variance from AGENTS rule 1 and D-02/D-42, scoped to this.
-  *(Stage 4)*
+  published by chat right after commit. Built before Security and Fault
+  tolerance so neither hardens the stack it removes. *(Stage 2)*
+- **D-134:** all of chat's events go through the outbox; the relay is a safety
+  net, not the delivery path. *(Stage 4)*
+- **D-135:** active-active rejected, for the reasons in §3.2.
+- **D-136:** compute moves to ECS Fargate (VPC Link, no ALB, no NAT, one
+  container) **only when a measured trigger fires** (§9, O4); until then the
+  HTTP services stay on Lambda. *(Stage 6)*
+- **D-137:** a Stage 0.5 foundation — verified deploys with automatic
+  rollback, API and event contracts, a recorded baseline — is the gate for
+  every architecture change after it. *(Stage 0.5)*
+- **D-138:** no SLA is offered over a dependency without one; SLOs and
+  capacity triggers instead. *(Stage 5)*
+- **D-140:** cut as over-engineering at this scale: a 10 % canary, WebSocket
+  hardening before its replacement, SnapStart for consumers, an EventBridge
+  migration for replay, push notifications, burn-rate alarms, Glacier for MB
+  backups (§3.4).
 
 ---
 
@@ -848,10 +866,12 @@ pricing pages; confirm them when building.
 3. Measure Neon logical replication's actual CU-hours at this load before
    paying for Launch.
 4. Which Neon plan publishes an uptime SLA, and at what level? That decides
-   whether Stage 6 can publish an SLA at all.
+   whether an SLA can be offered at all (Stage 5, O4).
 5. AppSync Events: batch publish limits and quotas; resubscribe after a
    region failover; a Swift client for macOS without Amplify.
-6. Re-check Aurora DSQL in 2027: foreign keys and sequences were added
+6. Replay: if a new consumer or a DR restore ever needs history the outbox
+   no longer holds, revisit EventBridge with an archive (cut in §3.4).
+7. Re-check Aurora DSQL in 2027: foreign keys and sequences were added
    recently; triggers are what still blocks it.
 
 ---
@@ -898,6 +918,5 @@ Verified in a deep-research pass (three-way adversarial verification) on
 - AppSync Events overview: https://docs.aws.amazon.com/appsync/latest/eventapi/event-api-welcome.html
 - AppSync Events handlers: https://docs.aws.amazon.com/appsync/latest/eventapi/channel-namespace-handlers.html
 - Four ways to do serverless WebSockets: https://theburningmonk.com/2024/04/here-are-four-ways-you-can-implement-websockets-using-serverless/
-- Lambda SnapStart for container images: https://aws.amazon.com/about-aws/whats-new/2026/07/aws-lambda-snapstart-container/
 - X-Ray service integrations (SNS/SQS trace linking): https://docs.aws.amazon.com/xray/latest/devguide/xray-services.html
 - Chat system design reference: https://handbook-hld.pages.dev/curriculum/case-studies/chat-system/
