@@ -4,7 +4,7 @@ Written for: the team, and §6 of the report (trade-off analysis).
 **Status:** proposal · **Date:** 2026-10-29 · **Builds on:** D-129, D-130,
 [`compute-migration.md`](./compute-migration.md)
 
-Nothing here is built yet. The document gives **four architectures, each
+Nothing here is built yet. The document gives **five architectures, each
 upgrading the one before**:
 
 | Stage | Name | What it adds |
@@ -13,6 +13,7 @@ upgrading the one before**:
 | 1 | **HA** | a second region that can take over |
 | 2 | **Security** | Stage 1 with the doors closed |
 | 3 | **Fault tolerance** | Stage 2 that notices, recovers and proves it can |
+| 4 | **Compute** | the HTTP services on ECS Fargate in a VPC, serverless edge kept |
 
 Each stage is a complete, deployable architecture. Stopping after any of
 them leaves a coherent system.
@@ -46,7 +47,12 @@ them leaves a coherent system.
    - a monthly restore drill shows the RTO is real.
 
    About $1 extra.
-6. **Rejected: active-active.** Chat's global `seq` ordering does not survive
+6. **Stage 4 (Compute):** the three HTTP services in one container on ECS
+   Fargate, in a two-AZ VPC. They are reached through API Gateway's **VPC Link**
+   rather than an ALB, and leave through public IPs rather than a NAT Gateway.
+   Everything event-driven stays on Lambda. About $20 extra, the only stage
+   with a real fixed cost.
+7. **Rejected: active-active.** Chat's global `seq` ordering does not survive
    two writers. Aurora DSQL has no triggers. Supabase Auth cannot be
    replicated on a budget (§3.2).
 
@@ -416,39 +422,114 @@ header, service token, TLS), rather than trusted for being inside a network.
 
 ---
 
-## 7. Compute: ECS and VPC stays a separate, optional decision
+## 7. Stage 4 — Compute: containers in a VPC, without the fixed costs
 
-The ECS/VPC design in the earlier analysis remains the cheapest highly
-available shape for containers:
-- API Gateway HTTP API → **VPC Link + Cloud Map**, no ALB;
-- two AZs, ARM, one Fargate task plus one Fargate Spot task;
-- public IPv4 or `fck-nat`, no NAT Gateway;
-- S3 and DynamoDB gateway endpoints;
-- cost: **≈ $20/month** for one combined container, **≈ $60/month** for three
-  services.
+```
+┌─ CLIENTS ──────────────────────────────────────────────────────────────────────────┐
+│ web · macOS · Android                                                              │
+└─────────┬───────────────────────────────────────────────────────────┬──────────────┘
+          │ HTTPS                                                     │ WSS
+          ▼                                                           │
+┌─ EDGE · CloudFront ──────────────────────────────┐                  │
+│ /api/v1/* ─► api.chat.phufamily.com              │                  │
+└─────────┬────────────────────────────────────────┘                  │
+          ▼                                                           ▼
+┌─ API Gateway HTTP · custom domain ───────────────────┐  ┌─ API Gateway WebSocket ──┐
+│ per route: ★ VPC Link (default)                      │  │ λ chat-ws (unchanged)    │
+│            λ (fallback, one switch)                  │  │ DynamoDB connections     │
+│ throttling · it is the load balancer                 │  │                          │
+└─────────┬────────────────────────────────────────────┘  └──────────────────────────┘
+          │ ★ VPC Link (free)
+          ▼
+┌─ ★ VPC 10.20.0.0/16 · ap-southeast-1 ──────────────────────────────────────────────┐
+│ ★ Cloud Map  api.ott.internal  (SRV) ◄── ECS service registers each task           │
+│ ┌─ public subnet · AZ a ───────────────┐  ┌─ public subnet · AZ b ───────────────┐ │
+│ │ ★ task api · FARGATE (base 1)        │  │ ★ task api · FARGATE_SPOT            │ │
+│ │ identity + chat + analytics          │  │ identity + chat + analytics          │ │
+│ │ :8080  /healthz                      │  │ :8080  /healthz                      │ │
+│ └──────────────────────────────────────┘  └──────────────────────────────────────┘ │
+│ SG: inbound 8080 only from the VPC Link SG · outbound 443 via the task public IP   │
+│ ★ gateway endpoints S3 + DynamoDB (free) · no NAT Gateway, no ALB                  │
+└────────────────────────────────────────────────────────────────────────────────────┘
+┌─ SERVERLESS · unchanged, outside the VPC ──────────────────────────────────────────┐
+│ λ chat-ws · λ consumers ×5 · λ outbox relays · λ backup · λ canary · SNS/SQS/DLQ   │
+│ λ identity / chat / analytics stay deployed: the fallback, and the standby region  │
+└────────────────────────────────────────────────────────────────────────────────────┘
+┌─ DATA ─────────────────────────────────────────────────────────────────────────────┐
+│ Cognito (or Supabase until C7) · Neon identity · Neon chat · Neon analytics        │
+└────────────────────────────────────────────────────────────────────────────────────┘
+```
 
-**It raises no ceiling in §2.** The data tier sets the ceiling. It also adds a
-second deployment model (compute-migration.md §C). Adopt it under its own
-decision, only if the brief rewards containers.
+★ = new in this stage.
 
----
+### 7.1 The choices, and what each saves
+
+| Choice | Instead of | Saves / month | Why it is safe here |
+|---|---|---|---|
+| **API Gateway HTTP API → VPC Link → Cloud Map** | an ALB | ≈ $20 | API Gateway already terminates TLS, throttles and routes; the VPC Link is free. Cloud Map tracks the healthy tasks |
+| **Public subnets + task public IP**, inbound locked to the VPC Link's SG | NAT Gateway (≈ $43 per AZ) | ≈ $43–86 | the tasks only call out (Neon, Cognito, SNS) over TLS; nothing can reach them except the VPC Link |
+| **Gateway endpoints** for S3 and DynamoDB | interface endpoints (≈ $7–9 each per AZ) | ≈ $30 | gateway endpoints are free |
+| **One container** with identity + chat + analytics | three ECS services | ≈ $40 | the same three `HttpApp`s `tools/dev-server` already mounts in one process; each keeps its own database and contract |
+| **1 FARGATE + 1 FARGATE_SPOT, ARM, 0.25 vCPU / 0.5 GB** | 2 × on-demand x86 | ≈ 35 % of compute | the on-demand task (`base 1`) survives a Spot reclaim; Spot gives 2 minutes' notice and the task drains on `SIGTERM` |
+| **Lambda kept** for WebSocket, consumers, relays, backup, canary | moving them into ECS | the whole point | they are event-shaped and scale to zero; a container would only add a poll loop |
+
+**What it gives, and what it does not.**
+- Two AZs serve every HTTP request, with no cold starts. A long-lived process
+  can keep a real connection pool (more than one connection).
+- It does **not** raise the HA ceiling: the data tier sets it (§2).
+- The Lambda functions stay deployed. API Gateway's integration is chosen **per
+  route**, so rolling back a route is one switch. In the **standby region**
+  (Stage 1), the same routes stay on Lambda: a warm standby with no container
+  bill.
+
+**One container, three services — the trade-off, named.**
+- Deploy granularity drops: a chat change redeploys identity's code too.
+- Contracts, databases, event flows and ownership stay per service. The
+  architecture rules still hold; only the packaging is shared.
+- Splitting it later is a Terraform change (three ECS services, three Cloud
+  Map names) for about $40/month more.
+
+### 7.2 Building it
+
+| # | Step | Done when |
+|---|---|---|
+| E1 | **The server:** `services/api-server/main.ts`, built from `tools/dev-server`'s mounts without the dev-only parts (LocalStack fallbacks, the in-process relay); `/healthz`; graceful `SIGTERM`; each service on its own `DATABASE_URL` (`IDENTITY_`, `CHAT_`, `ANALYTICS_`). A pool of a few connections through each Neon pooler, `prepare: false` kept | the same e2e suite passes against it locally |
+| E2 | **The image:** a multi-stage Dockerfile, `node:22-alpine`, `linux/arm64`, esbuild bundle, non-root user, read-only root FS; pushed to ECR with a lifecycle rule (keep 10) | the image is under 100 MB and starts in under 2 s |
+| E3 | **Terraform `modules/ecs-api`:** VPC, 2 public subnets, IGW, SGs, gateway endpoints, ECS cluster with capacity providers (`FARGATE` base 1, `FARGATE_SPOT` weight 1), task definition with **secrets from SSM** (the agent injects them; Stage 2's S1 for free), service of 2 spread across AZs, deployment circuit breaker with rollback, Cloud Map SRV registration, VPC Link, target tracking on CPU 60 % (2–4 tasks) | `terraform plan` shows only new resources; both tasks are healthy in different AZs |
+| E4 | **Route by route:** switch one route (`GET /api/v1/me`) to the VPC Link, run the smokes, then the rest of identity, chat and analytics | the three smokes pass with every HTTP route on ECS; switching a route back works |
+| E5 | **Deploy:** `scripts/deploy-api-image.sh` (buildx arm64 → ECR → new task definition → wait for a stable service), added to the deploy matrix | a code change reaches both tasks with no failed request in the canary |
+| E6 | **Chaos check:** stop the Spot task, then the whole AZ a task | API availability holds; the canary sees no 5xx; ECS replaces the task |
+
+**Dev-only saving (optional):** scheduled scaling to 0 tasks outside demo hours,
+with the routes switched to Lambda. This cuts the compute line by about two
+thirds. It is not used on anything that claims HA.
+
+**Pitfalls to check while building:**
+- HTTP API's Cloud Map integration needs **SRV** records (port included).
+- A task in a public subnet needs `assignPublicIp = ENABLED`, or it cannot
+  pull from ECR.
+- Spot capacity can be briefly unavailable; `base 1` on `FARGATE` covers that.
+- Logs: `awslogs` at 14 days' retention. Container Insights is not free;
+  leave it off.
 
 ## 8. Cost by stage
 
 Estimates in Singapore. Items marked ≈ were not verified against current
 pricing pages; confirm them when building.
 
-| Item | Stage 0 | + Stage 1 | + Stage 2 | + Stage 3 |
-|---|---|---|---|---|
-| Today's stack | ≈ $0.50 | | | |
-| Route 53 hosted zone + 2 health checks | | ≈ $1.50–3 | | |
-| Canary, backup and standby Lambdas; standby stack idle | | ≈ $0 | | |
-| S3 backups, versioning, CRR (MB scale) | | < $1 | | |
-| Neon standby (Free) · Supabase standby (Free) | | $0 | | |
-| SSM/KMS (AWS-managed keys), CloudTrail management events | | | $0 | |
-| CloudWatch alarms beyond the free 10, custom metrics | | | | ≈ $1 |
-| **Cumulative / month** | **≈ $0.50** | **≈ $3–5** | **≈ $3–5** | **≈ $4–6** |
-| *Optional:* Neon Launch for chat replication · WAF · GuardDuty · ECS | | ≈ $19–25 | ≈ $9–14 | ≈ $20 (ECS) |
+| Item | Stage 0 | + Stage 1 | + Stage 2 | + Stage 3 | + Stage 4 |
+|---|---|---|---|---|---|
+| Today's stack | ≈ $0.50 | | | | |
+| Route 53 hosted zone + 2 health checks | | ≈ $1.50–3 | | | |
+| Canary, backup and standby Lambdas; standby stack idle | | ≈ $0 | | | |
+| S3 backups, versioning, CRR (MB scale) | | < $1 | | | |
+| Neon standby (Free) · Supabase standby (Free) | | $0 | | | |
+| SSM/KMS (AWS-managed keys), CloudTrail management events | | | $0 | | |
+| CloudWatch alarms beyond the free 10, custom metrics | | | | ≈ $1 | |
+| Fargate ARM: 1 on-demand + 1 Spot (0.25 vCPU / 0.5 GB) | | | | | ≈ $12 |
+| Public IPv4 × 2 ($0.005/h each) · Cloud Map · ECR · logs | | | | | ≈ $8 |
+| **Cumulative / month** | **≈ $0.50** | **≈ $3–5** | **≈ $3–5** | **≈ $4–6** | **≈ $24–26** |
+| *Optional:* Neon Launch for chat replication · WAF · GuardDuty · scale-to-zero at night | | ≈ $19–25 | ≈ $9–14 | | −≈ $8 (dev only) |
 
 ---
 
@@ -463,6 +544,10 @@ pricing pages; confirm them when building.
 - **D-134:** all of chat's events go through the outbox; the relay is a safety
   net, not the delivery path. *(Stage 3)*
 - **D-135:** active-active rejected, for the reasons in §3.2.
+- **D-136:** the HTTP services run on ECS Fargate in a VPC behind API Gateway's
+  VPC Link: no ALB, no NAT Gateway, one container; event-driven work stays on
+  Lambda. Variance from AGENTS rule 1 and D-02/D-42, scoped to this.
+  *(Stage 4)*
 
 ---
 
