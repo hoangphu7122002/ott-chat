@@ -1,5 +1,6 @@
 import { db } from '@ott/platform/postgres';
 import { createAnalyticsWriter } from '@analytics/adapters/outbound/store/analytics-writer.js';
+import { createDirectoryWriter } from '@analytics/adapters/outbound/store/directory-writer.js';
 import { createHandler } from './main.js';
 
 /**
@@ -13,4 +14,5 @@ import { createHandler } from './main.js';
  */
 export const handler = createHandler({
   analytics: createAnalyticsWriter(db),
+  directory: createDirectoryWriter(db),
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { parseChatEvent } from '@analytics/adapters/inbound/sqs/translate.js';
+import { parseAnalyticsEvent } from '@analytics/adapters/inbound/sqs/translate.js';
 
-describe('parseChatEvent', () => {
+describe('parseAnalyticsEvent', () => {
   it('accepts a well-formed MessageSent event', () => {
     const raw = {
       eventId: 'evt-1',
@@ -14,9 +14,9 @@ describe('parseChatEvent', () => {
       preview: 'hi',
     };
 
-    const result = parseChatEvent(raw);
+    const result = parseAnalyticsEvent(raw);
 
-    expect(result).toEqual({ ok: true, value: raw });
+    expect(result).toEqual({ ok: true, value: { stream: 'rollup', event: raw } });
   });
 
   it('accepts a well-formed ReactionAdded event', () => {
@@ -31,9 +31,9 @@ describe('parseChatEvent', () => {
       reaction: 'heart',
     };
 
-    const result = parseChatEvent(raw);
+    const result = parseAnalyticsEvent(raw);
 
-    expect(result).toEqual({ ok: true, value: raw });
+    expect(result).toEqual({ ok: true, value: { stream: 'rollup', event: raw } });
   });
 
   it('ignores an event type it does not roll up, rather than failing on it', () => {
@@ -46,7 +46,7 @@ describe('parseChatEvent', () => {
     // Release #5's T0 promised "a third event later is an addition to this
     // union, never a breaking change to either arm". True of the type; this
     // parser is where it stopped being true.
-    const result = parseChatEvent({
+    const result = parseAnalyticsEvent({
       eventId: 'evt-3',
       occurredAt: '2026-09-25T10:00:00.000Z',
       type: 'SomethingElse',
@@ -55,7 +55,7 @@ describe('parseChatEvent', () => {
   });
 
   it('ignores ReactionRemoved — a reaction taken back is not a reaction given (FR-6.5)', () => {
-    const result = parseChatEvent({
+    const result = parseAnalyticsEvent({
       eventId: 'evt-4',
       occurredAt: '2026-09-25T10:00:00.000Z',
       type: 'ReactionRemoved',
@@ -71,12 +71,12 @@ describe('parseChatEvent', () => {
     // The distinction the old test conflated: "I do not act on this" and
     // "this is not an event" are different answers, and only the second
     // belongs in the DLQ.
-    const result = parseChatEvent('not an object at all');
+    const result = parseAnalyticsEvent('not an object at all');
     expect(result.ok).toBe(false);
   });
 
   it('rejects a MessageSent event missing a required field', () => {
-    const result = parseChatEvent({
+    const result = parseAnalyticsEvent({
       eventId: 'evt-1',
       occurredAt: '2026-09-25T10:00:00.000Z',
       type: 'MessageSent',
@@ -90,8 +90,8 @@ describe('parseChatEvent', () => {
   });
 
   it('rejects a non-object body', () => {
-    expect(parseChatEvent('not an object').ok).toBe(false);
-    expect(parseChatEvent(null).ok).toBe(false);
+    expect(parseAnalyticsEvent('not an object').ok).toBe(false);
+    expect(parseAnalyticsEvent(null).ok).toBe(false);
   });
 
   it('D-121 — parses a system MessageSent, so it is acknowledged, never sent to the DLQ', () => {
@@ -105,6 +105,70 @@ describe('parseChatEvent', () => {
       kind: 'system',
       preview: '',
     };
-    expect(parseChatEvent(raw)).toEqual({ ok: true, value: raw });
+    expect(parseAnalyticsEvent(raw)).toEqual({ ok: true, value: { stream: 'rollup', event: raw } });
+  });
+
+  describe('directory events (D-129, D-130)', () => {
+    const envelope = { eventId: 'evt-d', occurredAt: '2026-09-25T10:00:00.000Z' };
+    const profile = {
+      ...envelope,
+      type: 'ProfileChanged',
+      userId: 'user-1',
+      email: 'a@example.test',
+      displayName: 'A',
+      avatarUrl: null,
+      createdAt: '2026-09-01T00:00:00.000Z',
+      deletedAt: null,
+    };
+    const admin = {
+      ...envelope,
+      type: 'AdminChanged',
+      userId: 'user-1',
+      email: 'a@example.test',
+      isAdmin: true,
+    };
+    const conversation = {
+      ...envelope,
+      type: 'ConversationChanged',
+      conversationId: 'conv-1',
+      kind: 'group',
+      name: 'Team',
+      ownerId: 'user-1',
+      createdAt: '2026-09-01T00:00:00.000Z',
+      deletedAt: null,
+    };
+
+    it.each([
+      ['ProfileChanged', profile],
+      ['AdminChanged', admin],
+      ['ConversationChanged', conversation],
+    ])('parses a valid %s onto the directory stream', (_name, raw) => {
+      expect(parseAnalyticsEvent(raw)).toEqual({ ok: true, value: { stream: 'directory', event: raw } });
+    });
+
+    it('accepts null for the nullable fields', () => {
+      const raw = { ...conversation, name: null, ownerId: null, deletedAt: '2026-09-26T00:00:00.000Z' };
+      expect(parseAnalyticsEvent(raw)).toEqual({ ok: true, value: { stream: 'directory', event: raw } });
+    });
+
+    it.each([
+      ['ProfileChanged missing displayName', { ...profile, displayName: undefined }],
+      ['ProfileChanged with avatarUrl key absent', { ...profile, avatarUrl: undefined }],
+      ['ProfileChanged with wrong-typed email', { ...profile, email: 5 }],
+      ['AdminChanged missing isAdmin', { ...admin, isAdmin: undefined }],
+      ['AdminChanged with string isAdmin', { ...admin, isAdmin: 'true' }],
+      ['ConversationChanged missing conversationId', { ...conversation, conversationId: undefined }],
+      ['ConversationChanged with unknown kind', { ...conversation, kind: 'channel' }],
+    ])('fails on %s, never ignores it', (_name, raw) => {
+      const result = parseAnalyticsEvent(raw);
+      expect(result.ok).toBe(false);
+    });
+
+    it('still ignores an unknown type', () => {
+      expect(parseAnalyticsEvent({ ...envelope, type: 'SomethingNew' })).toEqual({
+        ok: true,
+        value: 'ignored',
+      });
+    });
   });
 });

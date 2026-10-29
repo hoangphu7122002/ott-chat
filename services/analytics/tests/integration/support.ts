@@ -1,7 +1,14 @@
 import { uuidv7 } from '@ott/kernel';
-import { db, sql } from '@ott/platform/postgres';
+import { openDatabase } from '@ott/platform/postgres';
 
-export { db, sql };
+/**
+ * analytics' own database (D-129) — the local stand-in from
+ * docker-compose.yml, direct rather than pooled so a failing test's statement
+ * is the one reported. Not `@ott/platform/postgres`'s `db`, which is the
+ * Supabase database every other service's tests use.
+ */
+const ANALYTICS_LOCAL_URL = 'postgresql://analytics_owner:local@127.0.0.1:54433/analytics';
+export const { db, sql } = openDatabase(process.env['ANALYTICS_DATABASE_URL'] ?? ANALYTICS_LOCAL_URL);
 
 /**
  * `analytics.daily_*` carries no foreign key to `identity.profiles` (D-47), so
@@ -72,9 +79,9 @@ export const countConversationActivityRow = async (
 };
 
 /**
- * A minimal row in `chat.conversations` — enough for `topGroups`'s join to
- * resolve a name and filter by kind/deletion. No FK (D-104), so this does not
- * need chat's own membership or messages to exist first.
+ * A row in analytics' copy of the conversations (`analytics.conversations`,
+ * D-129) — what ConversationChanged would have written. Enough for
+ * `topGroups`'s join to resolve a name and filter by kind/deletion.
  */
 export const addConversation = async (
   id: string,
@@ -85,12 +92,14 @@ export const addConversation = async (
   } = {},
 ): Promise<void> => {
   await sql`
-    insert into chat.conversations (id, kind, name, deleted_at)
+    insert into analytics.conversations (id, kind, name, created_at, deleted_at, source_at)
     values (
       ${id},
       ${options.kind ?? 'group'},
       ${options.name === undefined ? 'a group' : options.name},
-      ${options.deleted === true ? sql`now()` : null}
+      now(),
+      ${options.deleted === true ? sql`now()` : null},
+      now()
     )
   `;
 };
@@ -107,9 +116,9 @@ export const bumpConversationActivity = async (
 };
 
 /**
- * A minimal row in `identity.profiles` (ticket #60, FR-6.6) — enough for
- * `statistics-reader.ts#registrationsPerDay` to read. No FK (D-104), so this
- * does not need a real Supabase Auth user first; a random id and an explicit
+ * A row in analytics' copy of the users (`analytics.users`, D-129) — what
+ * ProfileChanged would have written. Enough for
+ * `statistics-reader.ts#registrationsPerDay` to read; a random id and an explicit
  * `createdAt` (a full UTC ISO timestamp) are enough, and every assertion
  * filters by the range the test asks for, which keeps tests safe to run in
  * parallel (D-90) as long as they use distinct days or ids.
@@ -120,14 +129,14 @@ export const insertProfile = async (
   options: { readonly deleted?: boolean } = {},
 ): Promise<void> => {
   await sql`
-    insert into identity.profiles (id, email, display_name, created_at, deleted_at)
+    insert into analytics.users (id, email, display_name, created_at, deleted_at, profile_at)
     values (
       ${id}, ${`${id}@example.test`}, ${'test profile'}, ${createdAt},
-      ${options.deleted === true ? sql`now()` : null}
+      ${options.deleted === true ? sql`now()` : null}, now()
     )
   `;
 };
 
 export const deleteProfile = async (id: string): Promise<void> => {
-  await sql`delete from identity.profiles where id = ${id}`;
+  await sql`delete from analytics.users where id = ${id}`;
 };

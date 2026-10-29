@@ -7,7 +7,7 @@ export default defineConfig({
   plugins: [tsconfigPaths()],
   test: {
     name: 'integration',
-    include: ['services/*/tests/integration/**/*.test.ts'],
+    include: ['services/*/tests/integration/**/*.test.ts', 'platform/tests/integration/**/*.test.ts'],
     testTimeout: 30_000,
     hookTimeout: 60_000,
     // Tests isolate by creating their own data with random ids (D-90), so they

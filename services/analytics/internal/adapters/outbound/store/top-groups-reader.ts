@@ -3,14 +3,12 @@ import { err, ok, type AppError, type Result } from '@ott/kernel';
 import { toAppError, type Database } from '@ott/platform/postgres';
 import type { StatisticsRange } from '@analytics/domain/daily-series.js';
 import type { StatisticsReader, TopGroup } from '@analytics/application/ports.js';
-import { dailyConversationActivity } from './schema.js';
-import { chatConversations } from './external-tables.js';
+import { conversations, dailyConversationActivity } from './schema.js';
 
 /**
  * FR-6.4's read side: ranks `analytics.daily_conversation_activity` by
- * `SUM(messages_sent)` over `range`, joined to `chat.conversations` for the
- * name (a cross-schema *read*, D-06 — the same pattern T3 will use for
- * `identity.profiles`).
+ * `SUM(messages_sent)` over `range`, joined to analytics' own copy of the
+ * conversations (`analytics.conversations`, D-129) for the name.
  *
  * Only `topGroups`, not the full `StatisticsReader` — T1 (#58) and T3 (#60)
  * each own the other five methods, and nothing wires a real adapter into
@@ -34,20 +32,20 @@ export const createTopGroupsReader = (db: Database): Pick<StatisticsReader, 'top
       const rows = await db
         .select({
           conversationId: dailyConversationActivity.conversationId,
-          name: chatConversations.name,
+          name: conversations.name,
           messageCount,
         })
         .from(dailyConversationActivity)
-        .innerJoin(chatConversations, eq(chatConversations.id, dailyConversationActivity.conversationId))
+        .innerJoin(conversations, eq(conversations.id, dailyConversationActivity.conversationId))
         .where(
           and(
             gte(dailyConversationActivity.day, range.from),
             lte(dailyConversationActivity.day, range.to),
-            eq(chatConversations.kind, 'group'),
-            isNull(chatConversations.deletedAt),
+            eq(conversations.kind, 'group'),
+            isNull(conversations.deletedAt),
           ),
         )
-        .groupBy(dailyConversationActivity.conversationId, chatConversations.name)
+        .groupBy(dailyConversationActivity.conversationId, conversations.name)
         .orderBy(desc(messageCount))
         .limit(limit);
 

@@ -1387,3 +1387,61 @@ before any test or review. pnpm 9 ran every package's lifecycle scripts.
 
 All free. Details, and how to add a dependency with a build script or take an urgent patch:
 [`docs/design/supply-chain.md`](design/supply-chain.md).
+
+## 29. D-129 — A database per service, starting with analytics (Neon)
+
+*(2026-10-29)*
+
+### Why
+
+One Supabase database held every schema, and every function connected as the same user. "A
+service writes only its own schema" (D-06) was a convention nothing enforced, and the cross-schema
+reads it allowed made all six services one architecture quantum (Richards & Ford, ch. 7): a
+change to `chat.conversations` could break `analytics` with no contract between them.
+
+### Decision
+
+- Each service that leaves Supabase gets its **own Neon project** (free plan, Singapore, 0.25 CU,
+  scale-to-zero) — `terraform/live/dev/neon.tf`. Its functions' `DATABASE_URL` points there; the
+  pooled endpoint matches `platform/src/postgres/client.ts` unchanged (`prepare: false`).
+- A service that has moved **reads no other service's tables**. What it needs from another
+  service it keeps a **copy** of, fed by that service's events (D-130). `analytics` keeps
+  `analytics.users` and `analytics.conversations`.
+- Its schema lives in `services/<svc>/db/migrations/` (`scripts/service-migrate.sh`). Until a
+  service is cut over its migrations are written twice and `make neon-schema-diff` proves the two
+  agree.
+- **analytics is cut over. chat is next** (it joins `identity.profiles` and `identity.blocks`, and
+  `realtime`/`notification` read `chat.*`). **identity stays on Supabase** — Supabase Auth creates
+  its profiles.
+
+### Cost of it
+
+- A copy is **eventually consistent**: a new name or a granted admin reaches analytics within
+  about a minute (one relay run).
+- Local development runs one Postgres per moved service (`docker-compose.yml`) next to Supabase.
+- Neon free gives 100 CU-hours a month per project; exhausting it suspends that database until
+  the month ends. Not pinged by keepalive for that reason.
+
+## 30. D-130 — Events that carry state go through a transactional outbox
+
+*(2026-10-29)*
+
+### Why
+
+A copy (D-129) is only as good as the events that feed it. chat publishes inline after its
+commit, best-effort: a failed publish loses the event, and for a rollup that is one miscount, but
+for a copy it is a row that stays wrong forever. And identity published nothing — a profile is
+created by Supabase Auth's own transaction, where no service code runs.
+
+### Decision
+
+- Each publishing service has `<schema>.outbox`. A **trigger** writes the event in the same
+  transaction as the change, so no code path — including sign-up — can change a row and skip the
+  event.
+- A scheduled Lambda per service (`entrypoints/outbox`, `rate(1 minute)`) drains it to the SNS
+  topic with `platform/src/postgres/outbox.ts`. At-least-once.
+- Events carried this way are **full snapshots** (`ProfileChanged`, `AdminChanged`,
+  `ConversationChanged`), applied **newest-wins by `occurredAt`** — a duplicate or a reordering
+  changes nothing, so consumers need no `processed_events` claim for them.
+- `MessageSent` and the reaction events stay inline for now; moving them onto the outbox is part of
+  chat's cut-over.

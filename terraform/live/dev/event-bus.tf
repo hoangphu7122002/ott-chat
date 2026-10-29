@@ -33,8 +33,9 @@ module "event_bus" {
       environment = local.supabase_environment
     }
     # FR-6 analytics intake — rolls into analytics.daily_* (T3).
+    # Its own database since D-129 (neon.tf).
     analytics = {
-      environment = local.supabase_environment
+      environment = merge(local.supabase_environment, local.service_database_environment["analytics"])
     }
     # FR-7.1/7.2 — scans and retracts via chat's own use case (T4).
     #

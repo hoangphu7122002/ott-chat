@@ -5,6 +5,8 @@ import { contentCountColumnFor, type ContentCountColumn } from '@analytics/domai
 import type { DailyCount, StatisticsRange } from '@analytics/domain/daily-series.js';
 import type {
   AnalyticsWriter,
+  DirectoryEvent,
+  DirectoryWriter,
   ContentKindCount,
   MyActivity,
   ReactionCount,
@@ -67,6 +69,34 @@ export class FakeAnalyticsWriter implements AnalyticsWriter {
 
   private userKey(day: string, userId: string): string {
     return `${day}:${userId}`;
+  }
+}
+
+/**
+ * Hand-written fake modelling the real `DirectoryWriter` contract: newest-wins
+ * by `occurredAt`, 'stale' when the held snapshot is newer or equal. A user has
+ * two clocks (profile, admin); a conversation has one.
+ */
+export class FakeDirectoryWriter implements DirectoryWriter {
+  readonly profileAt = new Map<string, string>();
+  readonly adminAt = new Map<string, string>();
+  readonly conversationAt = new Map<string, string>();
+  readonly applied: DirectoryEvent[] = [];
+  error: AppError | undefined;
+
+  async apply(event: DirectoryEvent): Promise<Result<'applied' | 'stale', AppError>> {
+    if (this.error !== undefined) return err(this.error);
+    const [clock, key] =
+      event.type === 'ProfileChanged'
+        ? ([this.profileAt, event.userId] as const)
+        : event.type === 'AdminChanged'
+          ? ([this.adminAt, event.userId] as const)
+          : ([this.conversationAt, event.conversationId] as const);
+    const held = clock.get(key);
+    if (held !== undefined && Date.parse(held) >= Date.parse(event.occurredAt)) return ok('stale');
+    clock.set(key, event.occurredAt);
+    this.applied.push(event);
+    return ok('applied');
   }
 }
 

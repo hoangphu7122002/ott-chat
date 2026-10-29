@@ -9,7 +9,7 @@ const isAdmin = createIsAdmin(db);
 
 /**
  * `activityByUser` and `isAdmin` (D-125) against real Postgres: the
- * aggregation, the `identity.profiles` join, the keyset ordering and the
+ * aggregation, the `analytics.users` join, the keyset ordering and the
  * soft-delete filters, none of which the unit fake can prove. A random day per
  * test is the isolation key (`randomDay`, D-90): ranges are `[day, day+2]`.
  */
@@ -146,8 +146,8 @@ describe('activityByUser', () => {
 describe('isAdmin', () => {
   const insertAdmin = async (userId: string, deleted: boolean): Promise<void> => {
     await sql`
-      insert into identity.admins (user_id, email, deleted_at)
-      values (${userId}, ${`${userId}@example.test`}, ${deleted ? sql`now()` : null})`;
+      insert into analytics.users (id, is_admin, admin_at)
+      values (${userId}, ${!deleted}, now())`;
   };
 
   it('is true for a live row, false for a deleted row, false for a missing row', async () => {

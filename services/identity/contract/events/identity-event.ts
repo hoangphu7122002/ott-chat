@@ -1,0 +1,5 @@
+import type { AdminChangedEvent } from './admin-changed.js';
+import type { ProfileChangedEvent } from './profile-changed.js';
+
+/** Everything identity publishes. Published from `identity.outbox` (D-130). */
+export type IdentityEvent = ProfileChangedEvent | AdminChangedEvent;

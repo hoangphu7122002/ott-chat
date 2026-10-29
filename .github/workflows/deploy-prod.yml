@@ -94,8 +94,10 @@ jobs:
         run: |
           set -euo pipefail
           ./scripts/deploy-service.sh identity     ${{ vars.PROD_ENVIRONMENT }} http
+          ./scripts/deploy-service.sh identity     ${{ vars.PROD_ENVIRONMENT }} outbox
           ./scripts/deploy-service.sh chat         ${{ vars.PROD_ENVIRONMENT }} http
           ./scripts/deploy-service.sh chat         ${{ vars.PROD_ENVIRONMENT }} ws
+          ./scripts/deploy-service.sh chat         ${{ vars.PROD_ENVIRONMENT }} outbox
           ./scripts/deploy-service.sh notification ${{ vars.PROD_ENVIRONMENT }} sqs
           ./scripts/deploy-service.sh analytics    ${{ vars.PROD_ENVIRONMENT }} http
           ./scripts/deploy-service.sh analytics    ${{ vars.PROD_ENVIRONMENT }} sqs

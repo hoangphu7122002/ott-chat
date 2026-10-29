@@ -108,10 +108,10 @@ neon-reset: ## rebuild the local per-service databases from zero and migrate the
 	docker compose up -d --wait neon-chat neon-analytics neon-pooler
 	@$(MAKE) --no-print-directory neon-migrate
 
-neon-migrate: ## apply services/<svc>/migrations to the local per-service databases
+neon-migrate: ## apply services/<svc>/db/migrations to the local per-service databases
 	@for s in $(NEON_SERVICES); do ./scripts/service-migrate.sh $$s local || exit 1; done
 
-neon-migrate-cloud: ## apply services/<svc>/migrations to the Neon projects (AWS_PROFILE required)
+neon-migrate-cloud: ## apply services/<svc>/db/migrations to the Neon projects (AWS_PROFILE required)
 	@for s in $(NEON_SERVICES); do ./scripts/service-migrate.sh $$s cloud || exit 1; done
 
 neon-schema-diff: ## each service's schema is the same in Supabase and in its own database (local)

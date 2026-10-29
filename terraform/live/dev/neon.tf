@@ -2,10 +2,10 @@
 # its own compute, its own CU-hour quota, its own autoscaling. A database per
 # service in the physical sense, not just a schema per service.
 #
-# Created here, not yet wired to any Lambda: services still read DATABASE_URL
-# from Supabase until their cross-schema reads are gone (chat joins
-# identity.profiles, analytics reads chat.conversations). Switching a service
-# over is then a change to its environment, nothing else.
+# A service is cut over by pointing its functions' DATABASE_URL here
+# (`service_database_environment` below), once it no longer reads another
+# service's tables. analytics is cut over; chat is not yet — it still joins
+# identity.profiles — so its project exists but nothing uses it.
 #
 # Not in keepalive.tf on purpose. A Neon free project scales to zero after
 # 5 idle minutes and resumes on the next connection; a scheduled ping would
@@ -66,4 +66,15 @@ resource "aws_ssm_parameter" "neon_database_url_direct" {
   name  = "${module.config_aws.ssm_prefix}/neon/${each.key}-database-url-direct"
   type  = "SecureString"
   value = neon_project.service[each.key].connection_uri
+}
+
+# DATABASE_URL for the services that have been cut over, merged last into
+# their functions' environments (services.tf for HTTP, event-bus.tf for the
+# consumer), so it wins over `supabase_environment`'s. The rest of that map —
+# SUPABASE_URL and the JWT settings — they still need: Supabase is still where
+# users sign in.
+locals {
+  service_database_environment = {
+    analytics = { DATABASE_URL = aws_ssm_parameter.neon_database_url["analytics"].value }
+  }
 }
