@@ -31,7 +31,8 @@ ssm() {
 }
 
 mapping_uuid() {
-  aws lambda list-event-source-mappings --region ap-southeast-1 --function-name "$FN" \
+  # The queue triggers the `live` alias, not the bare function.
+  aws lambda list-event-source-mappings --region ap-southeast-1 --function-name "$FN:live" \
     --query 'EventSourceMappings[0].UUID' --output text
 }
 
