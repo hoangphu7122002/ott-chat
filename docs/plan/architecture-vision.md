@@ -24,12 +24,18 @@ them leaves a coherent system.
 
 1. **Today the system survives an AZ, not a region.** Every AWS service it uses
    is multi-AZ by default, but everything sits in `ap-southeast-1`. Supabase
-   and both Neon projects are single-region, and none has an outside backup.
+   is worse still: **one Postgres instance in one AZ, with no failover** — an AZ
+   outage takes sign-in down. Neither Supabase nor Neon has an outside backup.
 2. **The ceiling is the data tier, not compute.** Lambda, API Gateway and SQS
    cost nothing idle, so a second region's compute is nearly free. Moving a
    Postgres database across regions is what costs money or engineering time.
-3. **Stage 1 (HA):** a warm standby in Sydney, failed over by Route 53 health
-   checks. The data reaches it through hourly backups copied across regions.
+3. **Stage 1 (HA):** Supabase is replaced, because it cannot be made highly
+   available on a budget. **Cognito** (multi-AZ, 99.9 % SLA, managed
+   multi-Region replication) takes Auth, and a **Neon** project takes the
+   identity schema ([`cognito-migration.md`](./cognito-migration.md)). Then a
+   warm standby in Sydney, failed over by Route 53 health checks. Cognito
+   replicates itself; the Neon data reaches Sydney through hourly backups
+   copied across regions.
    **RTO ≤ 2 h, RPO ≤ 1 h**, for about $3–5/month.
 4. **Stage 2 (Security):**
    - secrets out of Lambda environments;
@@ -112,13 +118,13 @@ them leaves a coherent system.
 |---|---|---|---|
 | F1 | AZ outage | none | — |
 | F2 | **Region outage** | everything down, no way back | **Stage 1** |
-| F3 | **Supabase project lost or corrupted** | nobody can sign in; identity data gone | **Stage 1** (backups) |
+| F3 | **Supabase AZ outage, loss or corruption** — one instance in one AZ, no failover, no backup on Free | nobody can sign in; identity data gone | **Stage 1** (replaced by Cognito + Neon) |
 | F4 | Neon project lost, or a bad `DELETE` | history gone; Neon Free restores 6 h back (≤ 1 GB) | **Stage 1** (backups) |
 | F5 | Leaked Lambda configuration | DB URLs, JWT secret, CloudFront key, service token in plain env | **Stage 2** |
 | F6 | Flood, brute force, token in a log | no rate limit; JWT in the WebSocket query string | **Stage 2** |
 | F7 | An alarm fires | nobody is told (`alarm_actions = []`) | **Stage 2** |
 | F8 | `MessageSent`/reaction publish fails | live delivery and counts miss it | **Stage 3** |
-| F9 | Neon quota exhausted · Supabase paused | that database is down until month end, or until a manual restore | **Stage 3** |
+| F9 | Neon quota exhausted | that database is down until month end | **Stage 3** |
 | F10 | A backup that never restores | discovered on the worst day | **Stage 3** (drill) |
 | F11 | A media object deleted or overwritten | gone (no versioning) | Stage 1 (media) · Stage 3 (web) |
 
@@ -205,13 +211,15 @@ project** in another region, fed by logical replication or by dump and restore.
 │ S3 media (★ versioned: CRR needs it) │─CRR─►│ S3 media replica                     │
 │ ★ S3 backups (versioned, Obj. Lock)  │─CRR─►│ S3 backups replica (Object Lock)     │
 └──────────────────────────────────────┘      └──────────────────────────────────────┘
-┌─ DATA · primary ─────────────────────┐      ┌─ ★ DATA · standby (restore) ─────────┐
-│ Supabase SG · identity + Auth        │──1h─►│ Supabase Sydney (Free, kept awake)   │
+┌─ DATA · primary ─────────────────────┐      ┌─ ★ DATA · standby ───────────────────┐
+│ ★ Cognito user pool SG (Essentials)  │─sync►│ Cognito replica pool Sydney          │
+│ ★ Neon ott-identity SG               │──1h─►│ Neon ott-identity Sydney (empty)     │
 │ Neon ott-chat SG                     │──1h─►│ Neon ott-chat Sydney (empty, Free)   │
 │ Neon ott-analytics SG                │─24h─►│ Neon ott-analytics Sydney (empty)    │
 │ optional: chat logical replication   │─────►│ Neon ott-chat replica (Launch plan)  │
 └──────────────────────────────────────┘      └──────────────────────────────────────┘
-     dumps travel through the S3 backups (CRR); restored into the standby on the day
+     Cognito: managed multi-Region replication, credentials included (Essentials add-on)
+     Neon: dumps travel through the S3 backups (CRR) and are restored into the standby
 ```
 
 ★ = new in this stage.
@@ -221,8 +229,8 @@ S3 Singapore → S3 Sydney, which covers GET only and so suits the SPA.
 `/api/v1/*` points at `api.chat.phufamily.com`, so it follows the DNS
 failover.
 
-**Standby region: Sydney (`ap-southeast-2`).** Neon, Supabase and every AWS
-service used here are available there. Keeping the *whole* standby in one
+**Standby region: Sydney (`ap-southeast-2`).** Neon, Cognito multi-Region
+replication and every AWS service used here are available there. Keeping the *whole* standby in one
 region avoids cross-region calls after a failover. A US standby works the same
 way: choose `us-east-1` for everything.
 
@@ -250,7 +258,9 @@ way: choose `us-east-1` for everything.
 
 | Database | Stage 1 baseline | Optional upgrade |
 |---|---|---|
-| **Supabase** (identity + Auth) | hourly `pg_dump` of `auth.users`, `auth.identities`, `identity.*` → S3 → restored into a **standby Free project in Sydney**; the restore job also keeps the standby from pausing | Supabase Pro + PITR ≈ $100/month (rejected) |
+| **Auth → Cognito** (replaces Supabase Auth) | **Cognito multi-Region replication** to a standby pool in Sydney: credentials, configuration and federation, near real time (Essentials add-on, $0.0045/MAU) | — |
+| **identity → Neon `ott-identity`** (replaces Supabase Postgres) | hourly dump → S3 (CRR); an empty Free project waits in Sydney | logical replication, as for chat |
+| ~~Supabase~~ | **dropped from Stage 1**: one instance in one AZ, no failover. Its only HA is Multigres (private alpha, no SLA, paid plans) or Enterprise. Replicas are paid, asynchronous, never promoted automatically, and Auth cannot use them | — |
 | **Neon chat** | hourly dump → S3 (CRR); an empty Free project waits in Sydney | **Neon-to-Neon logical replication**: RPO seconds, RTO ≈ 30 min |
 | **Neon analytics** | daily dump; rollups can be rebuilt and copies reseeded from events | — |
 
@@ -271,20 +281,23 @@ versioned in this stage.
 - **DDL and sequences are not replicated.** Run migrations on both sides, and
   advance `seq` before promoting.
 
-**The JWT question.** Each Supabase project signs its own tokens.
-- Services accept an **issuer list** (primary + standby). `verifyAccessToken`
-  is already a port.
-- Users signed in before a failover must sign in again. Their password works,
-  because `auth.users` carries the hash.
-- Stage 2 moves the signing to asymmetric keys, so services need no secret
-  for either project.
+**Identity through a failover.**
+- Cognito signs with RS256 and publishes its JWKS. `verifyAccessToken` accepts
+  a **list of issuers**, so it also trusts the replica pool if its issuer
+  differs. Whether it does is cognito-migration.md, open question 1.
+- Users keep their passwords, because the replication carries credentials.
+- Our user ids survive in the `uid` claim (cognito-migration.md §3).
+- Clients read their auth settings (region, pool id, client id) from
+  `/config.json` behind CloudFront, so a failover changes one file.
 
 ### 4.3 Failover runbook (target ≤ 2 h)
 
 1. Declare the incident. Freeze writes in Singapore if it is still reachable:
    set chat's writers to concurrency 0, as `cutover-chat.sh pause` does.
-2. Restore the latest dumps into the Sydney Supabase and Neon projects with
-   `scripts/dr-restore.sh`, built from the cut-over scripts.
+2. Restore the latest dumps into the Sydney Neon projects (identity, chat,
+   analytics) with `scripts/dr-restore.sh`, built from the cut-over scripts.
+   Switch auth to the Cognito replica pool: `/config.json`, plus the issuer if
+   it differs.
 3. **Advance `seq`:** `setval(..., restored_max + 1_000_000)`, so no message
    written after the backup can collide with a later one.
 4. Set `ACTIVE_REGION` to `ap-southeast-2`. The Sydney outbox relays start.
@@ -301,9 +314,13 @@ versioned in this stage.
 | Copies behind the restored source | reseed them from the restored source, as `cutover-*.sh copy` already does |
 | Messages after the last backup | lost (RPO = 1 h) — the reason for the optional replica |
 
-**Done when:** a dump exists in Sydney less than an hour old; Route 53 fails
-over when the canary's alarm is forced; Sydney serves the three smokes after
-a restore.
+**Done when:**
+- Supabase is gone: cognito-migration.md C1–C7, with every user signing in
+  through Cognito with their old password;
+- the Cognito replica pool in Sydney signs an existing user in;
+- a Neon dump exists in Sydney less than an hour old;
+- Route 53 fails over when the canary's alarm is forced;
+- Sydney serves the three smokes after a restore.
 
 ---
 
@@ -345,8 +362,8 @@ lives in the same Terraform.
 | # | Change | Removes | Cost |
 |---|---|---|---|
 | S1 | Secrets out of Lambda env: SSM SecureString read at cold start, through the Parameters & Secrets extension or the SDK; env holds only names | F5 — DB URLs, the CloudFront private key and the service token, readable with `lambda:GetFunctionConfiguration` and visible in tfstate | $0 |
-| S2 | **Asymmetric JWT (JWKS)**; services hold no signing secret | a leaked `SUPABASE_JWT_SECRET` forging any user | $0 |
-| S3 | **Least-privilege DB roles**: `*_app` with DML on its own schema; `*_owner` only for migrations; one role per service on Supabase too | one compromised function reaching all data | $0 |
+| S2 | **Asymmetric JWT (JWKS)**, done by construction once Cognito signs (RS256); remove the last `SUPABASE_JWT_SECRET` | a leaked shared secret forging any user | $0 |
+| S3 | **Least-privilege DB roles**: `*_app` with DML on its own schema; `*_owner` only for migrations; one role per service on `ott-identity` too | one compromised function reaching all data | $0 |
 | S4 | **API Gateway throttling** per route, plus a per-user limit in DynamoDB (D-44, never built) | F6 — spam, brute force, a runaway bill | $0 |
 | S5 | **WebSocket one-time ticket** (`POST /ws-ticket`, 30 s, single use) instead of the JWT in the query string; close sockets when the token expires | F6 — tokens in access logs; a socket outliving a ban | $0 |
 | S6 | **Alerting and audit**: one SNS topic with email wired to every alarm; CloudTrail management events to an Object-Locked bucket | F7 | $0 |
@@ -411,7 +428,7 @@ header, service token, TLS), rather than trusted for being inside a network.
 | T3 | **SLO loop**: canary metrics; multi-window burn-rate alarms (1 h at 14.4×, 6 h at 6×); DLQ, SQS age and outbox-backlog alarms. They feed the Stage 2 email and the Stage 1 health check | §2's SLOs watched, not hoped for | ≈ $1 (alarms beyond the free 10) |
 | T4 | **Realtime latency**: SQS batching window 0, more memory for realtime, and the fast path of T1 | p95 delivery < 3 s (4.2 s today) | $0 |
 | T5 | **Monthly restore drill** (a scheduled Lambda): restore the newest dump into a scratch Neon branch, run `neon-check` and the smokes, and record the time. A failed drill pages like an outage | F10: the RPO/RTO in §2 are measured | $0 |
-| T6 | **Early warnings**: Neon quota at 80 CU-h; backup freshness (newest dump > 2 h); Supabase pause risk | F9 seen before it bites | $0 |
+| T6 | **Early warnings**: Neon quota at 80 CU-h; backup freshness (newest dump > 2 h); Cognito replication health | F9 seen before it bites | $0 |
 | T7 | S3 web versioning; noncurrent versions expire after 30 days | F11 for the SPA | cents |
 
 **Done when:**
@@ -523,7 +540,8 @@ pricing pages; confirm them when building.
 | Route 53 hosted zone + 2 health checks | | ≈ $1.50–3 | | | |
 | Canary, backup and standby Lambdas; standby stack idle | | ≈ $0 | | | |
 | S3 backups, versioning, CRR (MB scale) | | < $1 | | | |
-| Neon standby (Free) · Supabase standby (Free) | | $0 | | | |
+| Cognito Essentials (≤ 10,000 MAU free) + multi-Region replication ($0.0045/MAU) | | ≈ $0.05 (10 users) – $4.50 (1,000) | | | |
+| Neon `ott-identity` + Neon standby projects (Free) · Supabase removed | | $0 | | | |
 | SSM/KMS (AWS-managed keys), CloudTrail management events | | | $0 | | |
 | CloudWatch alarms beyond the free 10, custom metrics | | | | ≈ $1 | |
 | Fargate ARM: 1 on-demand + 1 Spot (0.25 vCPU / 0.5 GB) | | | | | ≈ $12 |
@@ -539,8 +557,10 @@ pricing pages; confirm them when building.
   tier; RPO 1 h and RTO 2 h as targets. *(Stage 1)*
 - **D-132:** backups owned by the project in S3 (Object Lock, CRR), not only
   the providers' windows. *(Stage 1)*
-- **D-133:** asymmetric JWT and an issuer list across Supabase projects;
-  secrets read from SSM at cold start. *(Stage 2)*
+- **D-133:** Supabase replaced by Cognito (Auth) and Neon (identity), because
+  it offers no affordable AZ- or region-level HA; Cognito multi-Region
+  replication for the standby. *(Stage 1)* Secrets read from SSM at cold
+  start. *(Stage 2)*
 - **D-134:** all of chat's events go through the outbox; the relay is a safety
   net, not the delivery path. *(Stage 3)*
 - **D-135:** active-active rejected, for the reasons in §3.2.
@@ -553,13 +573,12 @@ pricing pages; confirm them when building.
 
 ## 10. Open questions
 
-1. Does the Supabase account still have a free slot? Free allows **2 active
-   projects across all orgs**, and the family-shop projects may use one. A
-   paused project does not count.
-2. What is the cheapest correct way to move `auth.users` and `auth.identities`
-   into the standby: a scheduled dump of those two tables, or Supabase's
-   migration tooling? Does the standby need its own Site URL and redirect
-   settings?
+1. Cognito multi-Region failover mechanics: does the replica pool keep the
+   pool id and issuer? Does a refresh token issued in Singapore work in
+   Sydney? (cognito-migration.md §8.1)
+2. The `uid` claim through replication: is the pre-token-generation trigger
+   replicated, or must it be deployed in Sydney too? (It is in Terraform
+   either way.)
 3. Measure Neon logical replication's actual CU-hours at this load before
    paying for Launch.
 4. Re-check Aurora DSQL in 2027: foreign keys and sequences were added
@@ -597,6 +616,10 @@ Verified in a deep-research pass (three-way adversarial verification) on
 - ≈ S3 replication cost:
   https://aws.amazon.com/blogs/storage/monitor-data-transfer-costs-related-to-amazon-s3-replication
 - ≈ Supabase Pro and compute: https://makerkit.dev/blog/saas/supabase-pricing
+- Supabase Multigres (HA, private alpha, no SLA): https://supabase.com/docs/guides/database/multigres.md
+- Cognito pricing (Essentials, multi-Region replication add-on): https://aws.amazon.com/cognito/pricing/
+- Cognito multi-Region replication: https://aws.amazon.com/about-aws/whats-new/2026/06/amazon-cognito-multi-region/
+- Cognito 99.9 % SLA: https://aws.amazon.com/about-aws/whats-new/2019/01/amazon-cognito-announces-99-9-service-level-agreement/
 - ≈ AWS WAF pricing: https://aws.amazon.com/waf/pricing
 - ECS without an ALB:
   https://aws.amazon.com/blogs/architecture/field-notes-integrating-http-apis-with-aws-cloud-map-and-amazon-ecs-services
