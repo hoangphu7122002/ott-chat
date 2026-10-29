@@ -4,9 +4,6 @@ import {
   FakeConnectionPoster,
   FakeConnectionRepository,
   FakeEventStore,
-  FakeMembershipRepository,
-  FakeMessageRepository,
-  FakeReactionRepository,
 } from '@realtime/tests/unit/fakes.js';
 
 const NOW = new Date('2026-09-25T10:00:00.000Z');
@@ -26,9 +23,6 @@ const storedMessage = {
 function makeDeps() {
   return {
     events: new FakeEventStore(),
-    messages: new FakeMessageRepository([storedMessage]),
-    reactions: new FakeReactionRepository({ m1: [{ userId: 'r1', code: 'heart' }] }),
-    memberships: new FakeMembershipRepository({ c1: ['sender', 'r1'] }),
     connections: new FakeConnectionRepository([
       { userId: 'sender', connectionId: 'conn-sender', connectedAt: NOW },
       { userId: 'r1', connectionId: 'conn-r1', connectedAt: NOW },
@@ -46,6 +40,8 @@ const messageSentBody = JSON.stringify({
   senderId: 'sender',
   kind: 'text',
   preview: 'hi',
+  message: storedMessage,
+  memberIds: ['sender', 'r1'],
 });
 
 const reactionAddedBody = JSON.stringify({
@@ -57,6 +53,8 @@ const reactionAddedBody = JSON.stringify({
   reactorId: 'r1',
   recipientId: 'sender',
   reaction: 'heart',
+  reactions: [{ userId: 'r1', code: 'heart' }],
+  memberIds: ['sender', 'r1'],
 });
 
 describe('processRecord', () => {
@@ -78,6 +76,21 @@ describe('processRecord', () => {
     expect(deps.poster.posted).toHaveLength(2);
     const frame = deps.poster.posted[0]?.frame;
     expect(frame?.type).toBe('reaction');
+  });
+
+  it('acknowledges a thin MessageSent / ReactionAdded (pre-D-129) without posting and without failing', async () => {
+    const deps = makeDeps();
+    const thin = (body: string) => {
+      const rest = JSON.parse(body) as Record<string, unknown>;
+      delete rest['message'];
+      delete rest['memberIds'];
+      delete rest['reactions'];
+      return JSON.stringify(rest);
+    };
+
+    expect((await processRecord(deps, thin(messageSentBody))).ok).toBe(true);
+    expect((await processRecord(deps, thin(reactionAddedBody))).ok).toBe(true);
+    expect(deps.poster.posted).toHaveLength(0);
   });
 
   it('fails on a malformed body without touching any port', async () => {

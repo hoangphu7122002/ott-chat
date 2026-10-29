@@ -4,9 +4,6 @@ import {
   FakeConnectionPoster,
   FakeConnectionRepository,
   FakeEventStore,
-  FakeMembershipRepository,
-  FakeMessageRepository,
-  FakeReactionRepository,
 } from '@realtime/tests/unit/fakes.js';
 
 const NOW = new Date('2026-09-25T10:00:00.000Z');
@@ -26,9 +23,6 @@ const storedMessage = (id: string) => ({
 function makeDeps() {
   return {
     events: new FakeEventStore(),
-    messages: new FakeMessageRepository([storedMessage('m1'), storedMessage('m2')]),
-    reactions: new FakeReactionRepository(),
-    memberships: new FakeMembershipRepository({ c1: ['sender', 'r1'] }),
     connections: new FakeConnectionRepository([
       { userId: 'sender', connectionId: 'conn-sender', connectedAt: NOW },
       { userId: 'r1', connectionId: 'conn-r1', connectedAt: NOW },
@@ -47,6 +41,8 @@ const goodBody = (messageId: string, eventId: string) =>
     senderId: 'sender',
     kind: 'text',
     preview: 'hi',
+    message: storedMessage(messageId),
+    memberIds: ['sender', 'r1'],
   });
 
 describe('createHandler (SQS entrypoint)', () => {
@@ -77,7 +73,7 @@ describe('createHandler (SQS entrypoint)', () => {
 
   it('treats an unexpected throw the same as a Result failure — isolated, not fatal to the batch', async () => {
     const deps = makeDeps();
-    deps.memberships.listMembers = () => {
+    deps.connections.listForUsers = () => {
       throw new Error('boom');
     };
     const handler = createHandler(deps);

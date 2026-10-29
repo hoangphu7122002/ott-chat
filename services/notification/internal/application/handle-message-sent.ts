@@ -1,22 +1,18 @@
 import { uuidv7, type AppError, type Result } from '@ott/kernel';
 import type { MessageSentEvent } from '@chat/contract/events/message-sent.js';
-import {
-  HANDLER_NAME,
-  type Clock,
-  type ConversationMembership,
-  type EventStore,
-  type NotificationRepository,
-} from './ports.js';
+import { HANDLER_NAME, type Clock, type EventStore, type NotificationRepository } from './ports.js';
 
 /**
- * FR-8.1 — an in-app notification of a new message, one row per active
- * recipient. The unread *count* is a query chat already answers
- * synchronously (D-41, `conversation_members.last_read_seq`); this consumer's
- * job is only the notification record.
+ * FR-8.1 — an in-app notification of a new message, one row per recipient.
+ * The unread *count* is a query chat already answers synchronously (D-41,
+ * `conversation_members.last_read_seq`); this consumer's job is only the
+ * notification record.
  *
- * `MessageSentEvent` carries no recipient list — recipients are "every
- * active member of the conversation except the sender", read from chat's
- * membership table (D-06 cross-schema read).
+ * D-129: chat owns its own database and nobody else reads it, so the event
+ * carries `memberIds` (every current member, the sender included).
+ * Recipients are those minus the sender. An old thin event published before
+ * the cut-over has no `memberIds`: it is acknowledged and ignored, not
+ * failed — there is nobody to address.
  *
  * Insert-before-act (D-56): the event is claimed before any notification is
  * written, so a crash between claiming and writing is retried from
@@ -25,7 +21,6 @@ import {
 export async function handleMessageSent(
   ports: {
     events: EventStore;
-    membership: ConversationMembership;
     notifications: NotificationRepository;
     clock: Clock;
   },
@@ -40,11 +35,12 @@ export async function handleMessageSent(
   if (!claim.ok) return claim;
   if (claim.value === 'duplicate') return { ok: true, value: undefined };
 
-  const recipients = await ports.membership.listActiveRecipients(event.conversationId, event.senderId);
-  if (!recipients.ok) return recipients;
+  // Thin pre-D-129 event: no member list to fan out to. Acknowledged, not failed.
+  if (event.memberIds === undefined) return { ok: true, value: undefined };
+  const recipients = event.memberIds.filter((id) => id !== event.senderId);
 
   const now = ports.clock.now();
-  const notifications = recipients.value.map((recipientId) => ({
+  const notifications = recipients.map((recipientId) => ({
     id: uuidv7(now.getTime()),
     recipientId,
     conversationId: event.conversationId,

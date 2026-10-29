@@ -1,4 +1,7 @@
 import type { AppError, Result } from '@ott/kernel';
+import type { AdminChangedEvent } from '@identity/contract/events/admin-changed.js';
+import type { BlockChangedEvent } from '@identity/contract/events/block-changed.js';
+import type { ProfileChangedEvent } from '@identity/contract/events/profile-changed.js';
 import type { SocketFrame } from '@chat/contract/api/socket.js';
 import type { ChatEvent } from '@chat/contract/events/chat-event.js';
 import type { Conversation } from '@chat/domain/conversation.js';
@@ -413,6 +416,14 @@ export interface ConnectionPoster {
  *
  * Nothing implements this yet — T1 wires an SNS adapter into the send path.
  */
+/**
+ * Adds to an event, from chat's own tables, what its consumers need so that
+ * none of them reads those tables (D-129): the message as the API shows it,
+ * the current `memberIds`, a message's `reactions`. The publisher adapter
+ * calls it; no use case does — they publish the thin event.
+ */
+export type EventEnricher = (event: ChatEvent) => Promise<Result<ChatEvent, AppError>>;
+
 export interface EventPublisher {
   publish(event: ChatEvent): Promise<Result<void, AppError>>;
 }
@@ -634,4 +645,16 @@ export interface ModerationLogPage {
 
 export interface ModerationLog {
   list(limit: number, after: ModerationCursor | null): Promise<Result<ModerationLogPage, AppError>>;
+}
+
+/**
+ * The state chat keeps a copy of instead of reading identity's tables (D-129):
+ * who a user is, whether they are an admin, who has blocked whom. Every one is
+ * a full snapshot (D-130), applied newest-wins.
+ */
+export type DirectoryEvent = ProfileChangedEvent | AdminChangedEvent | BlockChangedEvent;
+
+export interface DirectoryWriter {
+  /** `'stale'` when the copy already holds a later snapshot; not an error, not retried. */
+  apply(event: DirectoryEvent): Promise<Result<'applied' | 'stale', AppError>>;
 }

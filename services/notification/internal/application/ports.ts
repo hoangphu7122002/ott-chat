@@ -25,17 +25,6 @@ export interface EventStore {
   claim(eventId: string, handler: string): Promise<Result<'claimed' | 'duplicate', AppError>>;
 }
 
-/**
- * What this consumer needs from chat's membership table to fan a `MessageSent`
- * event out to recipients. A cross-schema *read* (D-06) — chat owns
- * `conversation_members`, but reading it does not reach into chat's
- * `internal/` (rule 4 is about code, not about tables in a shared database).
- */
-export interface ConversationMembership {
-  /** Active (non-removed) member ids, excluding `excludingUserId` (the sender). */
-  listActiveRecipients(conversationId: string, excludingUserId: string): Promise<Result<string[], AppError>>;
-}
-
 export interface MessageNotification {
   readonly id: string;
   readonly recipientId: string;

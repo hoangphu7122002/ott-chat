@@ -22,9 +22,13 @@ selectors() {
 normalise() { grep -vE '^(--|SET |SELECT pg_catalog.set_config|\\restrict |\\unrestrict )' | grep -v '^$'; }
 
 fail=0
-# Only services still in their double-write period. analytics was cut over
-# (D-129): its schema now lives in services/analytics/db/migrations alone.
-for svc in chat; do
+# Only services still in their double-write period. Both that had one —
+# analytics and chat — are cut over (D-129) and their schemas live in
+# services/<svc>/db/migrations alone, so the list is empty. Kept for the next
+# service that moves: name it here for as long as it is written twice.
+DOUBLE_WRITTEN=()
+[ "${#DOUBLE_WRITTEN[@]}" -gt 0 ] || { echo "✓ no service is in its double-write period"; exit 0; }
+for svc in "${DOUBLE_WRITTEN[@]}"; do
   # shellcheck disable=SC2046 # selectors is a list of flags on purpose
   docker exec "$supabase_db" pg_dump -U postgres -d postgres --schema-only --no-owner --no-privileges \
     $(selectors "$svc") | normalise >"/tmp/ott-schema-supabase-$svc.sql"

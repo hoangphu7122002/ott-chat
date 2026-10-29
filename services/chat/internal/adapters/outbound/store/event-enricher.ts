@@ -1,0 +1,59 @@
+import { and, eq, isNull } from 'drizzle-orm';
+import { err, ok } from '@ott/kernel';
+import { toAppError, type Database } from '@ott/platform/postgres';
+import type { EventEnricher } from '@chat/application/ports.js';
+import { toMessageDto } from '@chat/adapters/translate/message-dto.js';
+import { toMessage } from './rows.js';
+import { conversationMembers as members, messages, reactions, users } from './schema.js';
+import { messageSystemPeopleSql } from './system-people.js';
+
+/**
+ * Adds to an event what its consumers need so that none of them reads chat's
+ * tables (D-129): the message as the API shows it, the conversation's current
+ * members, a message's reactions. `realtime` fans out from these and
+ * `notification` addresses from them; before chat had its own database, each
+ * of them queried `chat.*` for the same thing.
+ *
+ * Read after the use case's commit, in the publisher, so no use case has to
+ * know which consumer needs what — they still publish the thin event.
+ *
+ * The message goes through `toMessageDto`, the HTTP routes' own translator, so
+ * a socket frame and an API response cannot drift apart (realtime used to
+ * rebuild the DTO by hand from the same columns).
+ */
+
+export const createEventEnricher =
+  (db: Database): EventEnricher =>
+  async (event) => {
+    try {
+      const memberIds = (
+        await db
+          .select({ userId: members.userId })
+          .from(members)
+          .where(and(eq(members.conversationId, event.conversationId), isNull(members.deletedAt)))
+      ).map((row) => row.userId);
+
+      if (event.type === 'MessageSent') {
+        const rows = await db
+          .select({ messages, senderDisplayName: users.displayName, systemPeople: messageSystemPeopleSql })
+          .from(messages)
+          .leftJoin(users, eq(users.id, messages.senderId))
+          .where(and(eq(messages.id, event.messageId), isNull(messages.deletedAt)))
+          .limit(1);
+        const row = rows[0];
+        // Gone by the time it is published: nothing to show, as realtime's own
+        // read used to conclude. The event still goes out for the counters.
+        if (row === undefined) return ok({ ...event, memberIds });
+        const message = toMessageDto(toMessage(row.messages, row.senderDisplayName, row.systemPeople));
+        return ok({ ...event, message, memberIds });
+      }
+
+      const reactionRows = await db
+        .select({ userId: reactions.userId, code: reactions.reaction })
+        .from(reactions)
+        .where(eq(reactions.messageId, event.messageId));
+      return ok({ ...event, reactions: reactionRows, memberIds });
+    } catch (error) {
+      return err(toAppError('enrichEvent', error));
+    }
+  };

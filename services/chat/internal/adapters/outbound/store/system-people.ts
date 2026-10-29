@@ -3,7 +3,7 @@ import type { SystemPerson } from '@chat/domain/system-event.js';
 import { messages } from './schema.js';
 
 /**
- * QA-3 / QA-5 — the current `identity.profiles` name of every user id a
+ * QA-3 / QA-5 — the current `chat.users` name of every user id a
  * system event names (the actor, `userId`, each of `userIds`), as one `jsonb`
  * array of `{ id, displayName }`, or `NULL` when `event` is `NULL` or nothing
  * resolved.
@@ -21,7 +21,7 @@ import { messages } from './schema.js';
  */
 export const systemPeopleOf = (event: SQL): SQL<unknown> => sql`(
   select jsonb_agg(jsonb_build_object('id', p.id, 'displayName', p.display_name) order by p.id)
-    from identity.profiles p
+    from chat.users p
    where ${event} is not null
      and p.id = any (array(
        select ids.id::uuid

@@ -6,18 +6,17 @@ import type { Attachment } from '@chat/domain/media.js';
 import type { Message } from '@chat/domain/message.js';
 import { SYSTEM_KIND, type MessageKind } from '@chat/domain/message-kind.js';
 import type { SystemEvent } from '@chat/domain/system-event.js';
-import { profiles } from './external-tables.js';
-import { messages } from './schema.js';
+import { messages, users } from './schema.js';
 import { toMessage } from './rows.js';
 import { messageSystemPeopleSql } from './system-people.js';
 
 /**
- * The sender's name, from `identity.profiles`, **inside the statement that
+ * The sender's name, from `chat.users` (chat's copy of the profiles, D-129), **inside the statement that
  * already touches the row** (T13). A service writes only its own schema but may
  * read and join across (AGENTS rule 6, D-06), and with no foreign keys anywhere
  * (D-104) a join needs none — the same read `conversation-repository.ts`'s
  * `listForUser` and `membership-repository.ts`'s `listMembersWithNames` do, from
- * the same one declaration in `external-tables.ts`.
+ * the same one declaration in `schema.ts`.
  *
  * A correlated scalar subquery rather than a `left join`, because the two
  * places it is used are an `insert … returning` and an `update … returning`,
@@ -31,13 +30,13 @@ import { messageSystemPeopleSql } from './system-people.js';
  * `select`. Both are `left`/outer on purpose: an id with no profile row must
  * read back as a message with no name, never as no message.
  *
- * `identity.profiles.deleted_at` is not filtered, and is not even declared —
- * see `external-tables.ts`. A soft-deleted sender keeps their name on the
+ * `chat.users` has no `deleted_at` at all —
+ * see `schema.ts`. A soft-deleted sender keeps their name on the
  * messages they already sent.
  */
 const senderDisplayNameSql = sql<
   string | null
->`(select ${profiles.displayName} from ${profiles} where ${profiles.id} = ${messages.senderId})`;
+>`(select ${users.displayName} from ${users} where ${users.id} = ${messages.senderId})`;
 
 /**
  * `send`'s return type is left to infer (no `: MessageRepository`
@@ -62,11 +61,11 @@ export const createMessageRepository = (db: Executor) => {
   const findById = async (messageId: string): Promise<Result<Message, AppError>> => {
     try {
       const rows = await db
-        .select({ messages, senderDisplayName: profiles.displayName, systemPeople: messageSystemPeopleSql })
+        .select({ messages, senderDisplayName: users.displayName, systemPeople: messageSystemPeopleSql })
         .from(messages)
         // One statement, not two: the name comes back with the row (T13), and
         // so do a system line's people (QA-5).
-        .leftJoin(profiles, eq(profiles.id, messages.senderId))
+        .leftJoin(users, eq(users.id, messages.senderId))
         .where(eq(messages.id, messageId))
         .limit(1);
       const row = rows[0];
@@ -210,14 +209,14 @@ export const createMessageRepository = (db: Executor) => {
     ): Promise<Result<Message[], AppError>> {
       try {
         const rows = await db
-          .select({ messages, senderDisplayName: profiles.displayName, systemPeople: messageSystemPeopleSql })
+          .select({ messages, senderDisplayName: users.displayName, systemPeople: messageSystemPeopleSql })
           .from(messages)
           // One statement for the page **and** every sender's name (T13), and
           // every system line's people (QA-5), each a primary-key probe per row. The
           // alternative — a page, then one lookup per distinct sender — is the
           // N+1 on the hottest read path in the app, and the page is already
           // capped at `limit`, so the join costs one index probe per row.
-          .leftJoin(profiles, eq(profiles.id, messages.senderId))
+          .leftJoin(users, eq(users.id, messages.senderId))
           .where(
             and(
               eq(messages.conversationId, conversationId),

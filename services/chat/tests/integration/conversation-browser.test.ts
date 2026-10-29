@@ -318,7 +318,22 @@ describe('EXPLAIN (migration 20260929050000)', () => {
   it('the gallery reads messages_conversation_kind_seq_idx', async () => {
     const { conversationId } = await groupWithMember();
     const kind: GalleryKind = { value: 'image' };
-    const plan = await planOf(mediaPageQuery(db, conversationId, kind, 1_000_000, 0, 31));
+    // On chat's own database (D-129) a conversation with no rows is costed the
+    // same through either index, and the history one wins the tie. Give it the
+    // shape the kind index exists for — many messages, few of this kind — with
+    // fresh statistics, and remove them afterwards (as the search test does).
+    await sql`
+      insert into chat.messages (id, conversation_id, sender_id, kind, body, client_msg_id)
+      select gen_random_uuid(), ${conversationId}, gen_random_uuid(),
+             case when g % 100 = 0 then 'image' else 'text' end, 'x ' || g, gen_random_uuid()
+        from generate_series(1, 1000) g`;
+    let plan: string;
+    try {
+      await sql`analyze chat.messages`;
+      plan = await planOf(mediaPageQuery(db, conversationId, kind, 1_000_000, 0, 31));
+    } finally {
+      await sql`delete from chat.messages where conversation_id = ${conversationId}`;
+    }
     console.info(`gallery plan:\n${plan}`);
     expect(plan).toContain('messages_conversation_kind_seq_idx');
   });

@@ -374,7 +374,7 @@ describe('the conversation repository: listForUser', () => {
 
     expect(entryFor(await repository.listForUser(userId), id)?.lastMessage?.senderDisplayName).toBe('Bình');
 
-    await sql`update identity.profiles set display_name = 'Bình Trần' where id = ${sender.id}`;
+    await sql`update chat.users set display_name = 'Bình Trần' where id = ${sender.id}`;
 
     expect(entryFor(await repository.listForUser(userId), id)?.lastMessage?.senderDisplayName).toBe(
       'Bình Trần',
@@ -510,7 +510,7 @@ describe('the conversation repository: listForUser resolves names', () => {
     const an = await createTestProfile({ displayName: 'An' });
     const binh = await createTestProfile({ displayName: 'Bình' });
     const url = `https://cdn.test/avatars/users/${binh.id}/a.webp`;
-    await sql`update identity.profiles set avatar_url = ${url} where id = ${binh.id}`;
+    await sql`update chat.users set avatar_url = ${url} where id = ${binh.id}`;
     const { id } = await createTestDirectConversation();
     await addTestMember(id, an.id);
     await addTestMember(id, binh.id);

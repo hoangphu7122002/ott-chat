@@ -8,6 +8,7 @@ import { findTier1Term } from '@moderation/contract/policy.js';
 import { db } from '@ott/platform/postgres';
 import { createPublicObjectStoreFromConfig } from '@ott/platform/storage';
 import { createConnectionRepository } from '@chat/adapters/outbound/connections/connection-repository.js';
+import { createEventEnricher } from '@chat/adapters/outbound/store/event-enricher.js';
 import { createEventPublisher } from '@chat/adapters/outbound/events/event-publisher.js';
 import { createMediaSignerFromEnv } from '@chat/adapters/outbound/media/media-signer.js';
 import { createBlockChecker } from '@chat/adapters/outbound/store/block-checker.js';
@@ -69,7 +70,7 @@ const eventsTopicArn = process.env['EVENTS_TOPIC_ARN'];
 const events =
   eventsTopicArn === undefined || eventsTopicArn.length === 0
     ? {}
-    : { events: createEventPublisher(new SNSClient({}), eventsTopicArn) };
+    : { events: createEventPublisher(new SNSClient({}), eventsTopicArn, createEventEnricher(db)) };
 
 /**
  * D-115 — the secret `moderation` presents when it asks chat to retract a
@@ -164,7 +165,7 @@ export const handler = createHandler({
   // above this needs no env-var gate: it is always wired.
   reactions: createReactionRepository(db),
   readState: createReadStateRepository(db),
-  // D-120 — identity.blocks, read at send time (D-06 read). Absent fails closed.
+  // D-120 — `chat.blocks`, chat's copy (D-129), read at send time. Absent fails closed.
   blocks: createBlockChecker(db),
   commonGroups: createCommonGroupsReader(db),
   sync: createSyncReader(db),

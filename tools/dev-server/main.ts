@@ -409,7 +409,6 @@ async function loadChatDeps(localBucket: boolean): Promise<ChatDeps | undefined>
       { createModerationLog },
       { DynamoDBClient },
       { DynamoDBDocumentClient },
-      { db },
       media,
       avatars,
       { findTier1Term },
@@ -429,12 +428,13 @@ async function loadChatDeps(localBucket: boolean): Promise<ChatDeps | undefined>
       import('@chat/adapters/outbound/store/moderation-log.js'),
       import('@aws-sdk/client-dynamodb'),
       import('@aws-sdk/lib-dynamodb'),
-      import('@ott/platform/postgres'),
       loadMediaDeps(),
       loadAvatarDeps(localBucket),
       import('@moderation/contract/policy.js'),
     ]);
     const dynamo = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+    // D-129 — chat's own database, not the Supabase one identity uses.
+    const { db } = await serviceDatabase('chat');
     return {
       conversations: createConversationRepository(db),
       memberships: createMembershipRepository(db),
@@ -498,7 +498,7 @@ async function loadAnalyticsDeps(): Promise<AnalyticsDeps | undefined> {
       import('@analytics/adapters/outbound/store/statistics.js'),
       import('@analytics/adapters/outbound/store/is-admin.js'),
     ]);
-    const { db } = await analyticsDatabase();
+    const { db } = await serviceDatabase('analytics');
     return {
       statistics: createStatisticsReader(db),
       clock: systemClock,
@@ -511,49 +511,77 @@ async function loadAnalyticsDeps(): Promise<AnalyticsDeps | undefined> {
   }
 }
 
-const ANALYTICS_LOCAL_URL = 'postgresql://analytics_owner:local@127.0.0.1:54439/analytics';
-let analyticsDb: { readonly db: Database; readonly sql: Sql } | undefined;
-async function analyticsDatabase() {
-  if (analyticsDb === undefined) {
+/**
+ * The databases of the services that have one of their own (D-129). Locally
+ * they are the stand-ins in docker-compose.yml, reached through their pooler —
+ * transaction mode, as in the cloud. `<SERVICE>_DATABASE_URL` overrides.
+ */
+const SERVICE_DATABASES = {
+  chat: { env: 'CHAT_DATABASE_URL', local: 'postgresql://chat_owner:local@127.0.0.1:54439/chat' },
+  analytics: {
+    env: 'ANALYTICS_DATABASE_URL',
+    local: 'postgresql://analytics_owner:local@127.0.0.1:54439/analytics',
+  },
+} as const;
+const serviceDatabases = new Map<string, { readonly db: Database; readonly sql: Sql }>();
+async function serviceDatabase(service: keyof typeof SERVICE_DATABASES) {
+  let opened = serviceDatabases.get(service);
+  if (opened === undefined) {
     const { openDatabase } = await import('@ott/platform/postgres');
-    analyticsDb = openDatabase(process.env.ANALYTICS_DATABASE_URL ?? ANALYTICS_LOCAL_URL);
+    const { env, local } = SERVICE_DATABASES[service];
+    opened = openDatabase(process.env[env] ?? local);
+    serviceDatabases.set(service, opened);
   }
-  return analyticsDb;
+  return opened;
 }
 
 /**
  * The outbox relay (D-130), in-process. In the cloud a scheduled Lambda per
- * service drains its outbox to SNS, and SQS hands each event to analytics'
+ * service drains its outbox to SNS, and SQS hands each event to every
  * consumer. Locally there is no topic in the way: every few seconds this drains
- * `identity.outbox` and `chat.outbox` straight into the same consumer handler,
- * so a profile or group changed in the local app reaches analytics' copy the
- * way it would in the cloud — same relay code, same consumer code.
+ * `identity.outbox` (Supabase) and `chat.outbox` (chat's own database) straight
+ * into the consumers that keep copies — analytics' and chat's — so a profile,
+ * block or group changed in the local app reaches their copies the way it
+ * would in the cloud: same relay code, same consumer code.
  */
 async function startLocalOutboxRelay(): Promise<void> {
   try {
-    const [{ relayOutbox, sql }, { createHandler }, { createAnalyticsWriter }, { createDirectoryWriter }] =
-      await Promise.all([
-        import('@ott/platform/postgres'),
-        import('@analytics/entrypoints/sqs/main.js'),
-        import('@analytics/adapters/outbound/store/analytics-writer.js'),
-        import('@analytics/adapters/outbound/store/directory-writer.js'),
-      ]);
-    const { db } = await analyticsDatabase();
-    const consume = createHandler({
-      analytics: createAnalyticsWriter(db),
-      directory: createDirectoryWriter(db),
-    });
+    const [
+      { relayOutbox, sql: identitySql },
+      analyticsSqs,
+      { createAnalyticsWriter },
+      { createDirectoryWriter: createAnalyticsDirectory },
+      chatSqs,
+      { createDirectoryWriter: createChatDirectory },
+    ] = await Promise.all([
+      import('@ott/platform/postgres'),
+      import('@analytics/entrypoints/sqs/main.js'),
+      import('@analytics/adapters/outbound/store/analytics-writer.js'),
+      import('@analytics/adapters/outbound/store/directory-writer.js'),
+      import('@chat/entrypoints/sqs/main.js'),
+      import('@chat/adapters/outbound/store/directory-writer.js'),
+    ]);
+    const analytics = await serviceDatabase('analytics');
+    const chat = await serviceDatabase('chat');
+    const consumers = [
+      analyticsSqs.createHandler({
+        analytics: createAnalyticsWriter(analytics.db),
+        directory: createAnalyticsDirectory(analytics.db),
+      }),
+      chatSqs.createHandler({ directory: createChatDirectory(chat.db) }),
+    ];
     const deliver = async (event: { eventId: string; payload: unknown }): Promise<void> => {
-      const result = await consume({
-        Records: [{ messageId: event.eventId, body: JSON.stringify(event.payload) }],
-      });
-      if (result.batchItemFailures.length > 0) throw new Error(`analytics refused ${event.eventId}`);
+      const record = { messageId: event.eventId, body: JSON.stringify(event.payload) };
+      for (const consume of consumers) {
+        const result = await consume({ Records: [record] });
+        if (result.batchItemFailures.length > 0) throw new Error(`a consumer refused ${event.eventId}`);
+      }
     };
     let running = false;
     setInterval(() => {
       if (running) return;
       running = true;
-      Promise.all(['identity', 'chat'].map((schema) => relayOutbox(sql, schema, deliver)))
+      Promise.all([relayOutbox(identitySql, 'identity', deliver), relayOutbox(chat.sql, 'chat', deliver)])
         .catch((cause: unknown) => console.warn('[dev-server] outbox relay:', cause))
         .finally(() => {
           running = false;

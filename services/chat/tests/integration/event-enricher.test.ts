@@ -1,0 +1,135 @@
+import { describe, expect, it } from 'vitest';
+import { uuidv7 } from '@ott/kernel';
+import { createEventEnricher } from '@chat/adapters/outbound/store/event-enricher.js';
+import type { ChatEvent } from '@chat/contract/events/chat-event.js';
+import {
+  addTestMember,
+  createTestGroupConversation,
+  createTestMessage,
+  createTestProfile,
+  db,
+  softDeleteTestMember,
+  sql,
+} from './support.js';
+
+const enrich = createEventEnricher(db);
+
+const messageSent = (conversationId: string, messageId: string, senderId: string): ChatEvent => ({
+  type: 'MessageSent',
+  eventId: uuidv7(),
+  occurredAt: new Date().toISOString(),
+  messageId,
+  conversationId,
+  senderId,
+  kind: 'text',
+  preview: 'hi',
+});
+
+const reactionAdded = (conversationId: string, messageId: string, reactorId: string): ChatEvent => ({
+  type: 'ReactionAdded',
+  eventId: uuidv7(),
+  occurredAt: new Date().toISOString(),
+  messageId,
+  conversationId,
+  reactorId,
+  recipientId: reactorId,
+  reaction: 'heart',
+});
+
+describe('event enricher (D-129)', () => {
+  it('MessageSent gets the message DTO with the sender name from chat.users, and current members only', async () => {
+    const { id: conversationId } = await createTestGroupConversation();
+    const sender = await createTestProfile({ displayName: 'Ada Sender' });
+    const other = await createTestProfile();
+    const departed = await createTestProfile();
+    await addTestMember(conversationId, sender.id);
+    await addTestMember(conversationId, other.id);
+    await addTestMember(conversationId, departed.id);
+    await softDeleteTestMember(conversationId, departed.id);
+    const message = await createTestMessage(conversationId, { senderId: sender.id, body: 'xin chào' });
+
+    const result = await enrich(messageSent(conversationId, message.id, sender.id));
+
+    expect(result.ok).toBe(true);
+    if (!result.ok || result.value.type !== 'MessageSent') return;
+    expect(result.value.message).toMatchObject({
+      id: message.id,
+      conversationId,
+      senderId: sender.id,
+      senderDisplayName: 'Ada Sender',
+      body: 'xin chào',
+    });
+    expect([...(result.value.memberIds ?? [])].sort()).toEqual([sender.id, other.id].sort());
+  });
+
+  it('a sender chat has no user row for gets a null name, not a failure', async () => {
+    const { id: conversationId } = await createTestGroupConversation();
+    const message = await createTestMessage(conversationId);
+
+    const result = await enrich(messageSent(conversationId, message.id, uuidv7()));
+
+    expect(result.ok).toBe(true);
+    if (!result.ok || result.value.type !== 'MessageSent') return;
+    expect(result.value.message?.senderDisplayName).toBeNull();
+  });
+
+  it('a deleted message has no `message`, but memberIds are still there', async () => {
+    const { id: conversationId } = await createTestGroupConversation();
+    const member = await createTestProfile();
+    await addTestMember(conversationId, member.id);
+    const message = await createTestMessage(conversationId, { senderId: member.id });
+    await sql`update chat.messages set deleted_at = now() where id = ${message.id}`;
+
+    const result = await enrich(messageSent(conversationId, message.id, member.id));
+
+    expect(result.ok).toBe(true);
+    if (!result.ok || result.value.type !== 'MessageSent') return;
+    expect(result.value.message).toBeUndefined();
+    expect(result.value.memberIds).toEqual([member.id]);
+  });
+
+  it('ReactionAdded gets every reaction on the message and the current members', async () => {
+    const { id: conversationId } = await createTestGroupConversation();
+    const [one, two] = [uuidv7(), uuidv7()];
+    await addTestMember(conversationId, one);
+    await addTestMember(conversationId, two);
+    const message = await createTestMessage(conversationId, { senderId: one });
+    await sql`insert into chat.reactions (message_id, user_id, reaction) values (${message.id}, ${one}, 'heart')`;
+    await sql`insert into chat.reactions (message_id, user_id, reaction) values (${message.id}, ${two}, 'thumbs_up')`;
+
+    const result = await enrich(reactionAdded(conversationId, message.id, two));
+
+    expect(result.ok).toBe(true);
+    if (!result.ok || result.value.type !== 'ReactionAdded') return;
+    expect([...(result.value.reactions ?? [])].sort((a, b) => a.userId.localeCompare(b.userId))).toEqual(
+      [
+        { userId: one, code: 'heart' },
+        { userId: two, code: 'thumbs_up' },
+      ].sort((a, b) => a.userId.localeCompare(b.userId)),
+    );
+    expect([...(result.value.memberIds ?? [])].sort()).toEqual([one, two].sort());
+  });
+
+  it('ReactionRemoved with no reactions left carries an empty list, not an absent one', async () => {
+    const { id: conversationId } = await createTestGroupConversation();
+    const member = uuidv7();
+    await addTestMember(conversationId, member);
+    const message = await createTestMessage(conversationId, { senderId: member });
+    const event: ChatEvent = {
+      type: 'ReactionRemoved',
+      eventId: uuidv7(),
+      occurredAt: new Date().toISOString(),
+      messageId: message.id,
+      conversationId,
+      reactorId: member,
+      recipientId: member,
+    };
+
+    const result = await enrich(event);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok || result.value.type !== 'ReactionRemoved') return;
+    expect(result.value.reactions).toEqual([]);
+    expect(result.value.memberIds).toEqual([member]);
+  });
+});

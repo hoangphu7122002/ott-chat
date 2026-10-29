@@ -2,11 +2,7 @@ import type { MessageDto } from '@chat/contract/api/message.js';
 import { isErr, isOk } from '@ott/kernel';
 import { describe, expect, it } from 'vitest';
 import { announceMessage } from '@realtime/application/announce-message.js';
-import {
-  FakeConnectionPoster,
-  FakeConnectionRepository,
-  FakeMembershipRepository,
-} from '@realtime/tests/unit/fakes.js';
+import { FakeConnectionPoster, FakeConnectionRepository } from '@realtime/tests/unit/fakes.js';
 
 const NOW = new Date('2026-01-01T00:00:00Z');
 
@@ -23,56 +19,42 @@ const message: MessageDto = {
 };
 
 describe('announceMessage', () => {
-  it('reaches a member who joined after this message — membership is read fresh, not filtered by seq', async () => {
-    const memberships = new FakeMembershipRepository();
-    memberships.add('conv-1', 'late-joiner');
+  it('posts the event-carried message, unchanged, to every listed member (D-129)', async () => {
     const connections = new FakeConnectionRepository([
       { userId: 'late-joiner', connectionId: 'conn-late', connectedAt: NOW },
     ]);
     const poster = new FakeConnectionPoster();
 
-    const result = await announceMessage(
-      { memberships, connections, poster },
-      { conversationId: 'conv-1', message },
-    );
+    const result = await announceMessage({ connections, poster }, { message, memberIds: ['late-joiner'] });
 
     expect(isOk(result)).toBe(true);
-    expect(poster.posted.map((p) => p.connectionId)).toContain('conn-late');
+    expect(poster.posted).toEqual([{ connectionId: 'conn-late', frame: { type: 'message', message } }]);
   });
 
-  it('a removed member receives nothing (FR-2.4)', async () => {
-    const memberships = new FakeMembershipRepository();
-    memberships.add('conv-1', 'removed-user');
-    memberships.remove('conv-1', 'removed-user');
+  it('a user not in memberIds receives nothing (FR-2.4)', async () => {
     const connections = new FakeConnectionRepository([
       { userId: 'removed-user', connectionId: 'conn-removed', connectedAt: NOW },
     ]);
     const poster = new FakeConnectionPoster();
 
-    await announceMessage({ memberships, connections, poster }, { conversationId: 'conv-1', message });
+    await announceMessage({ connections, poster }, { message, memberIds: ['someone-else'] });
 
     expect(poster.posted).toHaveLength(0);
   });
 
   it("the sender's other devices receive it too (FR-9.1)", async () => {
-    const memberships = new FakeMembershipRepository();
-    memberships.add('conv-1', 'user-1');
     const connections = new FakeConnectionRepository([
       { userId: 'user-1', connectionId: 'conn-phone', connectedAt: NOW },
       { userId: 'user-1', connectionId: 'conn-laptop', connectedAt: NOW },
     ]);
     const poster = new FakeConnectionPoster();
 
-    await announceMessage({ memberships, connections, poster }, { conversationId: 'conv-1', message });
+    await announceMessage({ connections, poster }, { message, memberIds: ['user-1'] });
 
-    const posted = poster.posted.map((p) => p.connectionId).sort();
-    expect(posted).toEqual(['conn-laptop', 'conn-phone']);
+    expect(poster.posted.map((p) => p.connectionId).sort()).toEqual(['conn-laptop', 'conn-phone']);
   });
 
   it('a failed post is not an error — the stale connection is forgotten, and posting to everyone else still happens', async () => {
-    const memberships = new FakeMembershipRepository();
-    memberships.add('conv-1', 'user-1');
-    memberships.add('conv-1', 'user-2');
     const connections = new FakeConnectionRepository([
       { userId: 'user-1', connectionId: 'conn-stale', connectedAt: NOW },
       { userId: 'user-2', connectionId: 'conn-live', connectedAt: NOW },
@@ -80,8 +62,8 @@ describe('announceMessage', () => {
     const poster = new FakeConnectionPoster(new Set(['conn-stale']));
 
     const result = await announceMessage(
-      { memberships, connections, poster },
-      { conversationId: 'conv-1', message },
+      { connections, poster },
+      { message, memberIds: ['user-1', 'user-2'] },
     );
 
     expect(isOk(result)).toBe(true);
@@ -90,48 +72,23 @@ describe('announceMessage', () => {
   });
 
   it('a poster that throws is treated the same as a failed post — forgotten, not surfaced', async () => {
-    const memberships = new FakeMembershipRepository();
-    memberships.add('conv-1', 'user-1');
     const connections = new FakeConnectionRepository([
       { userId: 'user-1', connectionId: 'conn-broken', connectedAt: NOW },
     ]);
     const poster = new FakeConnectionPoster(new Set(), new Set(['conn-broken']));
 
-    const result = await announceMessage(
-      { memberships, connections, poster },
-      { conversationId: 'conv-1', message },
-    );
+    const result = await announceMessage({ connections, poster }, { message, memberIds: ['user-1'] });
 
     expect(isOk(result)).toBe(true);
     expect(connections.forgotten).toEqual(['conn-broken']);
   });
 
-  it("propagates a failure to read who to tell — this function's own Result never masks a membership lookup failure", async () => {
-    const memberships = new FakeMembershipRepository();
-    memberships.fail();
-    const connections = new FakeConnectionRepository();
-    const poster = new FakeConnectionPoster();
-
-    const result = await announceMessage(
-      { memberships, connections, poster },
-      { conversationId: 'conv-1', message },
-    );
-
-    expect(isErr(result)).toBe(true);
-    expect(poster.posted).toHaveLength(0);
-  });
-
-  it("propagates a failure to read who to tell — this function's own Result never masks a connection lookup failure", async () => {
-    const memberships = new FakeMembershipRepository();
-    memberships.add('conv-1', 'user-1');
+  it("propagates a failure to look up connections — this function's own Result never masks it", async () => {
     const connections = new FakeConnectionRepository();
     connections.fail();
     const poster = new FakeConnectionPoster();
 
-    const result = await announceMessage(
-      { memberships, connections, poster },
-      { conversationId: 'conv-1', message },
-    );
+    const result = await announceMessage({ connections, poster }, { message, memberIds: ['user-1'] });
 
     expect(isErr(result)).toBe(true);
     expect(poster.posted).toHaveLength(0);

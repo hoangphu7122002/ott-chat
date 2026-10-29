@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { err, invalid, ok, type AppError, type Result } from '@ott/kernel';
 import { parseWith } from '@ott/platform/http';
+import type { MessageDto } from '@chat/contract/api/message.js';
 import type { MessageSentEvent } from '@chat/contract/events/message-sent.js';
 import type { ReactionAddedEvent } from '@chat/contract/events/reaction-added.js';
 import type { ReactionRemovedEvent } from '@chat/contract/events/reaction-removed.js';
@@ -17,6 +18,25 @@ import type { ReactionRemovedEvent } from '@chat/contract/events/reaction-remove
  */
 const envelopeSchema = z.object({ eventId: z.string(), occurredAt: z.string() });
 
+/**
+ * D-129 — state the event carries so this consumer reads no other service's
+ * tables. All optional: an event published before the cut-over still parses
+ * and is acknowledged and ignored by the use case rather than failing the
+ * batch.
+ */
+const memberIdsSchema = z.array(z.string());
+const reactionsSchema = z.array(z.object({ userId: z.string(), code: z.string() }));
+
+/**
+ * The message is chat's own `MessageDto`, built by chat's publisher. Chat is
+ * the trusted producer on this bus, so only the identity fields are checked
+ * and the rest passes through untouched — re-validating every `MessageDto`
+ * field here would duplicate (and drift from) `contract/api/message.ts`.
+ */
+const messageSchema = z
+  .object({ id: z.string(), conversationId: z.string() })
+  .passthrough() as unknown as z.ZodType<MessageDto>;
+
 const messageSentSchema = envelopeSchema.extend({
   type: z.literal('MessageSent'),
   messageId: z.string(),
@@ -26,14 +46,16 @@ const messageSentSchema = envelopeSchema.extend({
   // sockets like any message. Realtime is the one consumer that acts on it.
   kind: z.enum(['text', 'image', 'video', 'document', 'system']),
   preview: z.string(),
+  message: messageSchema.optional(),
+  memberIds: memberIdsSchema.optional(),
 });
 
 /**
  * Release #7, T1: `ReactionAdded` used to be ignored here — "realtime has
  * nothing to announce for a reaction, only a message" was true until that
  * ticket and is not anymore. `reaction` is validated as shape only; this
- * consumer never reads it, because `handleReactionChanged` re-reads
- * `chat.reactions` fresh rather than trusting anything on the event.
+ * consumer never reads it: the whole reaction list the event carries
+ * (`reactions`, D-129) is what gets rebroadcast.
  */
 const reactionAddedSchema = envelopeSchema.extend({
   type: z.literal('ReactionAdded'),
@@ -42,6 +64,8 @@ const reactionAddedSchema = envelopeSchema.extend({
   reactorId: z.string(),
   recipientId: z.string(),
   reaction: z.string(),
+  reactions: reactionsSchema.optional(),
+  memberIds: memberIdsSchema.optional(),
 });
 
 /**
@@ -54,8 +78,8 @@ const looseEnvelopeSchema = z.object({ type: z.string() }).passthrough();
 
 /**
  * `ReactionRemoved` (release #8) — a reactor took their reaction back. This
- * consumer treats it **identically** to `ReactionAdded`: it re-reads the
- * message's whole reaction summary and rebroadcasts it, so which direction
+ * consumer treats it **identically** to `ReactionAdded`: it rebuilds the
+ * message's whole reaction summary from the event and rebroadcasts it, so which direction
  * the change went is not information it needs.
  *
  * That is also why the two are separate event types rather than one with an
@@ -70,9 +94,25 @@ const reactionRemovedSchema = envelopeSchema.extend({
   conversationId: z.string(),
   reactorId: z.string(),
   recipientId: z.string(),
+  reactions: reactionsSchema.optional(),
+  memberIds: memberIdsSchema.optional(),
 });
 
 const ACTIONABLE_TYPES = new Set(['MessageSent', 'ReactionAdded', 'ReactionRemoved']);
+
+/**
+ * zod reports an absent optional as `undefined`; the contract's optional
+ * fields (exactOptionalPropertyTypes) want the key absent instead.
+ */
+const withoutUndefined = <T extends object>(value: T): { [K in keyof T]: Exclude<T[K], undefined> } =>
+  Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as {
+    [K in keyof T]: Exclude<T[K], undefined>;
+  };
+
+const parseEvent = <T extends object>(schema: z.ZodType<T>, raw: unknown) => {
+  const parsed = parseWith(schema, raw);
+  return parsed.ok ? ok(withoutUndefined(parsed.value)) : parsed;
+};
 
 /**
  * Parses one SQS record's body into an event this consumer acts on, or
@@ -93,8 +133,8 @@ export function parseEventBody(
 
   const loose = looseEnvelopeSchema.safeParse(raw);
   if (loose.success && !ACTIONABLE_TYPES.has(loose.data.type)) return ok('ignored');
-  if (loose.success && loose.data.type === 'ReactionAdded') return parseWith(reactionAddedSchema, raw);
-  if (loose.success && loose.data.type === 'ReactionRemoved') return parseWith(reactionRemovedSchema, raw);
+  if (loose.success && loose.data.type === 'ReactionAdded') return parseEvent(reactionAddedSchema, raw);
+  if (loose.success && loose.data.type === 'ReactionRemoved') return parseEvent(reactionRemovedSchema, raw);
 
-  return parseWith(messageSentSchema, raw);
+  return parseEvent(messageSentSchema, raw);
 }

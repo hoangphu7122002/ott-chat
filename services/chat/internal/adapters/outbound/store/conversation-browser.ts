@@ -3,8 +3,7 @@ import { err, ok } from '@ott/kernel';
 import { toAppError, type Database } from '@ott/platform/postgres';
 import type { ConversationBrowser } from '@chat/application/ports.js';
 import type { GalleryKind } from '@chat/domain/gallery-kind.js';
-import { profiles } from './external-tables.js';
-import { messages } from './schema.js';
+import { messages, users } from './schema.js';
 import { toMessage } from './rows.js';
 import { messageSystemPeopleSql } from './system-people.js';
 
@@ -76,11 +75,11 @@ export const mediaPageQuery = (
   limit: number,
 ) =>
   db
-    .select({ messages, senderDisplayName: profiles.displayName, systemPeople: messageSystemPeopleSql })
+    .select({ messages, senderDisplayName: users.displayName, systemPeople: messageSystemPeopleSql })
     .from(messages)
     // The sender's name in the same statement, as `historyBefore` does (T13),
     // and a system line's people (QA-5).
-    .leftJoin(profiles, eq(profiles.id, messages.senderId))
+    .leftJoin(users, eq(users.id, messages.senderId))
     .where(and(pageConditions(conversationId, beforeSeq, joinedAtSeq), eq(messages.kind, kind.value)))
     .orderBy(desc(messages.seq))
     .limit(limit);
@@ -95,11 +94,11 @@ export const searchPageQuery = (
   limit: number,
 ) =>
   db
-    .select({ messages, senderDisplayName: profiles.displayName, systemPeople: messageSystemPeopleSql })
+    .select({ messages, senderDisplayName: users.displayName, systemPeople: messageSystemPeopleSql })
     .from(messages)
     // The sender's name in the same statement, as `historyBefore` does (T13),
     // and a system line's people (QA-5).
-    .leftJoin(profiles, eq(profiles.id, messages.senderId))
+    .leftJoin(users, eq(users.id, messages.senderId))
     .where(
       and(
         pageConditions(conversationId, beforeSeq, joinedAtSeq),

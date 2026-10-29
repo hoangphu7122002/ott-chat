@@ -1410,14 +1410,21 @@ change to `chat.conversations` could break `analytics` with no contract between 
 - Its schema lives in `services/<svc>/db/migrations/` (`scripts/service-migrate.sh`). Until a
   service is cut over its migrations are written twice and `make neon-schema-diff` proves the two
   agree.
-- **analytics is cut over. chat is next** (it joins `identity.profiles` and `identity.blocks`, and
-  `realtime`/`notification` read `chat.*`). **identity stays on Supabase** — Supabase Auth creates
-  its profiles.
+- **analytics and chat are cut over.** chat keeps `chat.users` and `chat.blocks` (identity's
+  ProfileChanged, AdminChanged, BlockChanged, consumed by chat's own SQS consumer). **identity
+  stays on Supabase** — Supabase Auth creates its profiles.
+- A service that consumed another's tables now consumes its **events**: chat's publisher adds to
+  `MessageSent` the message as the API shows it and the current `memberIds`, and to the reaction
+  events the message's `reactions` (`adapters/outbound/events/event-enricher.ts`). `realtime` fans
+  out and `notification` addresses from those, reading no `chat.*` table.
 
 ### Cost of it
 
-- A copy is **eventually consistent**: a new name or a granted admin reaches analytics within
-  about a minute (one relay run).
+- A copy is **eventually consistent**: a new name, a granted admin or a block reaches analytics
+  and chat within about a minute (one relay run). A block takes effect in chat that long after it
+  is made — accepted: before, it was immediate.
+- Events are bigger: a `MessageSent` carries the message and the member list. Well inside SNS's
+  256 KB at this scale; a group of thousands would need the list replaced by a lookup.
 - Local development runs one Postgres per moved service (`docker-compose.yml`) next to Supabase.
 - Neon free gives 100 CU-hours a month per project; exhausting it suspends that database until
   the month ends. Not pinged by keepalive for that reason.

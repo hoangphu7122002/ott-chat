@@ -1,64 +1,43 @@
 import { appError, err, ErrorCode, ok, type AppError, type Result } from '@ott/kernel';
 import type { ReactionSummaryDto } from '@chat/contract/api/message.js';
 import type { SocketFrame } from '@chat/contract/api/socket.js';
-import type {
-  ConnectionPoster,
-  ConnectionRepository,
-  MembershipRepository,
-  ReactionRepository,
-  ReactionRow,
-} from './ports.js';
+import type { ConnectionPoster, ConnectionRepository, ReactionRow } from './ports.js';
 
 export interface AnnounceReactionInput {
   readonly conversationId: string;
   readonly messageId: string;
+  /** Every current member — carried by the event (D-129). */
+  readonly memberIds: readonly string[];
+  /** Every reaction on the message after the change — carried by the event (D-129). */
+  readonly reactions: readonly ReactionRow[];
 }
 
 /**
  * Fan-out for a reaction change already committed by chat's `setReaction` /
- * `removeReaction` (release #7, T1). Same shape as `announceMessage`
- * (release #5, T7): this function's own `Result` reflects only a failure to
- * **read** who to tell or what the reactions now are, never a failure to
+ * `removeReaction`. Same shape as `announceMessage`: this function's own
+ * `Result` reflects only a failure to look up connections, never a failure to
  * push a frame (D-110).
  *
  * ```
- * memberships.listMembers(conversationId)   ← chat's own table, cross-schema read
- * reactions.listForMessage(messageId)       ← chat's own table, cross-schema read
+ * input.memberIds, input.reactions   ← carried by the event (D-129)
  *   → connections.listForUsers(memberIds)
  *   → post one ReactionFrame per connection, grouped and counted **per recipient**
  * ```
  *
  * **`ReactionFrame` carries the message's whole current summary, never a
  * delta** (`contract/api/socket.ts`) — a client that missed a frame cannot
- * reconstruct a count from deltas, and there is no frame-sequence protocol
- * here to tell it that it missed one. So this reads every reactor fresh from
- * `chat.reactions`, the same way `announceMessage` reads membership fresh
- * rather than trusting anything about what changed.
+ * reconstruct a count from deltas. The event carries every reactor after the
+ * change, so the summary is rebuilt from it, not from what changed.
  *
  * **`mine` is computed once per recipient, not once for the whole fan-out.**
  * `ReactionSummaryDto.mine` means "did *this reader* react", and every
- * member gets their own connections and their own `mine` — the one thing
- * this fan-out does that `announceMessage`'s uniform `MessageDto` never had
- * to (a message has one author; a reaction summary has one "mine" per
- * viewer).
+ * member gets their own connections and their own `mine`.
  */
 export const announceReaction = async (
-  ports: {
-    memberships: MembershipRepository;
-    connections: ConnectionRepository;
-    reactions: ReactionRepository;
-    poster: ConnectionPoster;
-  },
+  ports: { connections: ConnectionRepository; poster: ConnectionPoster },
   input: AnnounceReactionInput,
 ): Promise<Result<void, AppError>> => {
-  const members = await ports.memberships.listMembers(input.conversationId);
-  if (!members.ok) return members;
-
-  const rows = await ports.reactions.listForMessage(input.messageId);
-  if (!rows.ok) return rows;
-
-  const memberIds = members.value.map((member) => member.userId);
-  const connections = await ports.connections.listForUsers(memberIds);
+  const connections = await ports.connections.listForUsers(input.memberIds);
   if (!connections.ok) return connections;
 
   await Promise.all(
@@ -67,7 +46,7 @@ export const announceReaction = async (
         type: 'reaction',
         conversationId: input.conversationId,
         messageId: input.messageId,
-        reactions: summarise(rows.value, connection.userId),
+        reactions: summarise(input.reactions, connection.userId),
       };
       return postOrForget(ports, connection.connectionId, frame);
     }),

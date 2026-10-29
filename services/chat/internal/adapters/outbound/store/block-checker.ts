@@ -2,10 +2,10 @@ import { and, eq, isNull, or } from 'drizzle-orm';
 import { err, ok, type AppError, type Result } from '@ott/kernel';
 import { toAppError, type Database } from '@ott/platform/postgres';
 import type { BlockChecker } from '@chat/application/ports.js';
-import { blocks } from './external-tables.js';
+import { blocks } from './schema.js';
 
 /**
- * D-120, a D-06 read of `identity.blocks`: one query, both directions, live
+ * D-120, over chat's copy of `identity.blocks` (`chat.blocks`, D-129): one query, both directions, live
  * rows only. Served by identity's primary key one way and its
  * `blocks_blocked_idx` the other.
  */

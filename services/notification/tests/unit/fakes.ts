@@ -1,7 +1,6 @@
 import { ok, type AppError, type Result } from '@ott/kernel';
 import { withinCoalesceWindow } from '@notification/domain/coalesce-window.js';
 import type {
-  ConversationMembership,
   EventStore,
   MessageNotification,
   NotificationRepository,
@@ -22,19 +21,6 @@ export class FakeEventStore implements EventStore {
   /** Test helper: how many distinct (eventId, handler) pairs were ever claimed. */
   get size(): number {
     return this.claimed.size;
-  }
-}
-
-/** Models "every member except a soft-deleted one" without a database. */
-export class FakeConversationMembership implements ConversationMembership {
-  constructor(private readonly membersByConversation: Map<string, string[]> = new Map()) {}
-
-  async listActiveRecipients(
-    conversationId: string,
-    excludingUserId: string,
-  ): Promise<Result<string[], AppError>> {
-    const members = this.membersByConversation.get(conversationId) ?? [];
-    return ok(members.filter((id) => id !== excludingUserId));
   }
 }
 

@@ -1,16 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { fixedClock } from '@ott/kernel';
 import { processRecord } from '@notification/adapters/inbound/sqs/handlers.js';
-import {
-  FakeConversationMembership,
-  FakeEventStore,
-  FakeNotificationRepository,
-} from '@notification/tests/unit/fakes.js';
+import { FakeEventStore, FakeNotificationRepository } from '@notification/tests/unit/fakes.js';
 
 function makeDeps() {
   return {
     events: new FakeEventStore(),
-    membership: new FakeConversationMembership(new Map([['c1', ['sender', 'r1']]])),
     notifications: new FakeNotificationRepository(),
     clock: fixedClock(new Date('2026-09-25T10:00:00.000Z')),
   };
@@ -25,6 +20,7 @@ const messageSentBody = JSON.stringify({
   senderId: 'sender',
   kind: 'text',
   preview: 'hi',
+  memberIds: ['sender', 'r1'],
 });
 
 const reactionAddedBody = JSON.stringify({

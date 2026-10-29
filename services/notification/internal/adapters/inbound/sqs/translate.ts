@@ -24,6 +24,10 @@ const messageSentSchema = envelopeSchema.extend({
   // DLQ; `handleMessageSent` is what ignores it.
   kind: z.enum(['text', 'image', 'video', 'document', 'system']),
   preview: z.string(),
+  // D-129 — every current member, the sender included. Optional so a thin
+  // event from before the cut-over still parses; `handleMessageSent`
+  // acknowledges and ignores it.
+  memberIds: z.array(z.string()).optional(),
 });
 
 const reactionAddedSchema = envelopeSchema.extend({
@@ -67,5 +71,10 @@ export function parseEventBody(body: string): Result<ChatEvent | 'ignored', AppE
     return ok('ignored');
   }
 
-  return parseWith(knownEventSchema, raw);
+  const parsed = parseWith(knownEventSchema, raw);
+  if (!parsed.ok) return parsed;
+  // zod reports an absent optional as `undefined`; the contract's `memberIds?`
+  // (exactOptionalPropertyTypes) wants the key absent instead.
+  const { memberIds, ...event } = parsed.value as typeof parsed.value & { memberIds?: string[] | undefined };
+  return ok(memberIds === undefined ? event : { ...event, memberIds });
 }

@@ -1,6 +1,6 @@
 # The outbox relays (D-130): once a minute, drain a service's `<schema>.outbox`
-# into the event bus. identity and chat each own one; both still live in the
-# Supabase database, so both read `supabase_environment`'s DATABASE_URL.
+# into the event bus. identity and chat each own one, in their own database:
+# identity's in Supabase, chat's in its Neon project (D-129).
 #
 # Code: scripts/deploy-service.sh <svc> dev outbox
 # (services/<svc>/internal/entrypoints/outbox/lambda.ts).
@@ -20,7 +20,11 @@ module "outbox_relay" {
   schedule_expression = "rate(1 minute)"
   policy_json         = data.aws_iam_policy_document.events_publish.json
 
-  environment = merge(local.supabase_environment, local.events_environment)
+  environment = merge(
+    local.supabase_environment,
+    local.events_environment,
+    lookup(local.service_database_environment, each.key, {}),
+  )
 
   tags = local.common_tags
 }

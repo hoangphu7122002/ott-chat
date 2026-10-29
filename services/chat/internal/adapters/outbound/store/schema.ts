@@ -1,5 +1,6 @@
 import {
   bigint,
+  boolean,
   index,
   jsonb,
   pgSchema,
@@ -147,4 +148,36 @@ export const reactions = chat.table(
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
   },
   (table) => [primaryKey({ columns: [table.messageId, table.userId], name: 'reactions_pkey' })],
+);
+
+/**
+ * chat's own copy of who users are (D-129) — fed by identity's ProfileChanged
+ * and AdminChanged (D-130), replacing the reads of `identity.profiles` and
+ * `identity.admins` chat made while it shared their database.
+ *
+ * No `deleted_at`, on purpose, as before: a person who deleted their profile
+ * keeps their name on the messages they already sent. `displayName` is null
+ * for a row an AdminChanged created before its ProfileChanged arrived — every
+ * reader already left-joins and tolerates a missing name.
+ */
+export const users = chat.table('users', {
+  id: uuid('id').primaryKey(),
+  displayName: text('display_name'),
+  /** D-122 — the public URL of their picture, or null. */
+  avatarUrl: text('avatar_url'),
+  isAdmin: boolean('is_admin').notNull().default(false),
+  profileAt: timestamp('profile_at', { withTimezone: true, mode: 'string' }),
+  adminAt: timestamp('admin_at', { withTimezone: true, mode: 'string' }),
+});
+
+/** chat's own copy of `identity.blocks` (D-129, D-120), fed by BlockChanged. */
+export const blocks = chat.table(
+  'blocks',
+  {
+    blockerId: uuid('blocker_id').notNull(),
+    blockedId: uuid('blocked_id').notNull(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
+    sourceAt: timestamp('source_at', { withTimezone: true, mode: 'string' }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.blockerId, table.blockedId], name: 'blocks_pkey' })],
 );
