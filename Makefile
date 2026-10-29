@@ -99,6 +99,24 @@ neon-check: ## the per-service databases, local stand-ins (docker compose): dire
 neon-check-cloud: ## the same checks against the Neon projects (AWS_PROFILE required)
 	./scripts/neon-check.sh cloud
 
+NEON_SERVICES := chat analytics
+
+.PHONY: neon-reset neon-migrate neon-migrate-cloud neon-schema-diff
+neon-reset: ## rebuild the local per-service databases from zero and migrate them
+	docker compose rm -sfv neon-pooler neon-chat neon-analytics
+	docker volume rm -f ott-chat_neon-chat ott-chat_neon-analytics
+	docker compose up -d --wait neon-chat neon-analytics neon-pooler
+	@$(MAKE) --no-print-directory neon-migrate
+
+neon-migrate: ## apply services/<svc>/migrations to the local per-service databases
+	@for s in $(NEON_SERVICES); do ./scripts/service-migrate.sh $$s local || exit 1; done
+
+neon-migrate-cloud: ## apply services/<svc>/migrations to the Neon projects (AWS_PROFILE required)
+	@for s in $(NEON_SERVICES); do ./scripts/service-migrate.sh $$s cloud || exit 1; done
+
+neon-schema-diff: ## each service's schema is the same in Supabase and in its own database (local)
+	./scripts/neon-schema-diff.sh
+
 .PHONY: db-push-dev
 db-push-dev: ## apply migrations to the cloud dev project
 	supabase db push --linked
@@ -194,6 +212,8 @@ ci-full: ## the whole pipeline locally: stack up, database from zero, every test
 	@$(MAKE) --no-print-directory dev-up
 	@echo "── 2/5  database from zero ────────────────────────────────────"
 	supabase db reset
+	@$(MAKE) --no-print-directory neon-reset
+	@$(MAKE) --no-print-directory neon-schema-diff
 	@echo "── 3/5  lint · types · formatting · architecture rules ────────"
 	@$(MAKE) --no-print-directory lint
 	@echo "── 4/5  unit ─────────────────────────────────────────────────"
