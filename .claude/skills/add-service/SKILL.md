@@ -111,7 +111,9 @@ globs `services/*/tests/integration/**`. Nothing to add — but **check** a test
 ## 6. Migrations
 
 The new schema is a migration like any other — see [`adding-a-migration.md`](../change-database/SKILL.md).
-One `supabase/migrations/` folder for the whole system, not one per service (D-64).
+A new service gets its own `services/<svc>/db/migrations/` folder, and — if it is not sharing the
+Supabase database — its own database (D-129). Add it to `DB_OWNERS` in the Makefile and to the
+case in `scripts/service-migrate.sh`.
 
 ---
 

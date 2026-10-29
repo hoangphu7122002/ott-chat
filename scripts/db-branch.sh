@@ -4,6 +4,11 @@
 #   ./scripts/db-branch.sh t2-chat-store
 #   → DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/ott_t2_chat_store
 #
+# It holds the owners that live in the Supabase database — platform, identity,
+# notification. chat and analytics have their own databases (D-129); point
+# CHAT_DATABASE_URL / ANALYTICS_DATABASE_URL at a database you created on the
+# neon-* stand-ins and run `OTT_DB_URL=… ./scripts/service-migrate.sh chat`.
+#
 # ## Why this exists
 #
 # `supabase db reset` rebuilds the `postgres` database — the one every other
@@ -79,14 +84,12 @@ printf '%s\n' "$auth_ddl" | psql "$branch" -q -v ON_ERROR_STOP=1
 
 psql "$branch" -q -c "create extension if not exists pgcrypto"
 
-echo "· applying migrations"
-for f in supabase/migrations/*.sql; do
-  psql "$branch" -q -v ON_ERROR_STOP=1 -f "$f" >/dev/null
+echo "· applying migrations (the owners that live in the Supabase database)"
+for owner in platform identity notification; do
+  OTT_DB_URL="$branch" ./scripts/service-migrate.sh "$owner" >/dev/null
 done
-
 echo "· seeding"
-psql "$branch" -q -v ON_ERROR_STOP=1 -f supabase/seed.sql >/dev/null
-
+psql "$branch" -q -v ON_ERROR_STOP=1 -f services/identity/db/seed.sql >/dev/null
 echo
 echo "DATABASE_URL=$branch"
 echo

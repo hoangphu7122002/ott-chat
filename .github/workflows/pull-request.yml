@@ -89,7 +89,7 @@ jobs:
         with:
           version: 2.67.1 # pinned: a CLI fetched as "latest" is code nobody reviewed
       - run: supabase start
-      - run: supabase db reset
+      - run: make db-reset
 
       - name: types, lint, formatting, architecture rules
         run: make lint

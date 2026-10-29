@@ -67,7 +67,7 @@ services/<name>/
       outbound/store/  repositories (Drizzle), row mappers, generated schema
     entrypoints/http/  main.ts (testable factory) + lambda.ts (what AWS invokes)
   tests/           unit/ (no I/O) · integration/ (real database)
-clients/web      tools/dev-server      supabase/migrations      terraform/      docs/
+clients/web      tools/dev-server      services/*/db/migrations      terraform/      docs/
 ```
 
 Dependencies point **inward**, and CI enforces five edges of it (AGENTS.md rule 17).
@@ -81,7 +81,8 @@ starts by checking whether its nouns are already defined, and adding them if not
 ## Local accounts
 
 `an@example.com` · `binh@example.com` · `chi@example.com` — password
-`correct-horse-8`. Created by `supabase/seed.sql`, which runs on `supabase db reset`.
+`correct-horse-8`. Created by `services/identity/db/seed.sql` (chat's demo conversations by
+`services/chat/db/seed.sql`), which `make db-reset` runs after the migrations.
 
 ## Where to go next
 

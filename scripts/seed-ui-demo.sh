@@ -3,7 +3,8 @@
 #
 # ## Why this exists
 #
-# `supabase/seed.sql` proves the app *works*: four text messages, inserted in
+# The base seeds (`services/identity/db/seed.sql`, `services/chat/db/seed.sql`)
+# prove the app *works*: four text messages, inserted in
 # one instant, from one run. It cannot show whether the app *looks* like a
 # messenger, and the redesign is judged on a screenshot. With that data none of
 # these render at all — not broken, never reached:
@@ -20,16 +21,28 @@
 # So this writes one. It is a *demo* seed, not a fixture: nothing here is
 # asserted on by a test, and it may be re-run whenever the dates go stale.
 #
+# ## Two databases (D-129)
+#
+# Chat has its own Postgres. So this is two transactions, one per database:
+# identity rows (`auth.users`, `identity.*`) go to DATABASE_URL — the local
+# Supabase — and chat rows (`chat.*`, including chat's own copy of the people,
+# `chat.users`) go to CHAT_DATABASE_URL. In the running system chat learns the
+# people from events; the seed writes `chat.users` directly so names render now.
+# The two are not atomic together; both are idempotent, so a failure between
+# them is cured by re-running.
+#
 # ## Safety
 #
-# **This refuses to run against anything whose host is not 127.0.0.1.** That is
+# **This refuses to run against anything whose host is not 127.0.0.1**
+# (either URL). That is
 # the first thing it does, before it opens a connection, and it is not a
 # formality: this repo has a cloud dev database, its URL travels in the same
 # environment variable, and a seed that *can* reach it is a seed that
 # eventually will. See `guard_database_url` for what "host" means precisely
 # here — a URL has three places to hide one.
 #
-# It also refuses the local `postgres` database by default. On this machine
+# It also refuses the local `postgres` database by default (identity URL only;
+# the chat database has its own name). On this machine
 # that database is shared with whatever else is running against the local
 # Supabase stack, and a seed is not the thing that should decide to write
 # there. `SEED_ALLOW_DEFAULT_DB=1` overrides it deliberately.
@@ -57,6 +70,8 @@ cd "$ROOT"
 
 # The UI-redesign worktree's own database. NOT `postgres`: that one is shared.
 DEFAULT_URL="postgresql://postgres:postgres@127.0.0.1:54322/ott_ui_redesign"
+# Chat's own database (D-129), direct connection.
+DEFAULT_CHAT_URL="postgresql://chat_owner:local@127.0.0.1:54432/chat"
 
 LOCALSTACK_ENDPOINT="${LOCALSTACK_ENDPOINT:-http://127.0.0.1:4566}"
 MEDIA_BUCKET_NAME="${MEDIA_BUCKET:-ott-media}"
@@ -117,13 +132,13 @@ die() {
 # regex, not `localhost` (which resolves through the machine's own resolver
 # and is therefore not a fact this script can check).
 guard_database_url() {
-  local url="$1" rest authority hostport host query path dbname
+  local label="$1" url="$2" guard_default="$3" rest authority hostport host query path dbname
 
-  [ -n "$url" ] || die "DATABASE_URL is empty"
+  [ -n "$url" ] || die "$label is empty"
 
   case "$url" in
     postgres://* | postgresql://*) ;;
-    *) die "refusing: DATABASE_URL is not a postgres:// or postgresql:// URL" ;;
+    *) die "refusing: $label is not a postgres:// or postgresql:// URL" ;;
   esac
 
   rest="${url#*://}"
@@ -135,7 +150,7 @@ guard_database_url() {
   esac
   case "$query" in
     *host=* | *hostaddr=*)
-      die "refusing: DATABASE_URL carries a host= / hostaddr= query parameter, which overrides the host in the URL"
+      die "refusing: $label carries a host= / hostaddr= query parameter, which overrides the host in the URL"
       ;;
   esac
 
@@ -152,7 +167,7 @@ guard_database_url() {
   esac
 
   if [ "$host" != "127.0.0.1" ]; then
-    die "refusing: DATABASE_URL host is '${host:-<empty>}', not 127.0.0.1.
+    die "refusing: $label host is '${host:-<empty>}', not 127.0.0.1.
      This script only ever writes to the local Postgres. If you meant the local
      stack, say 127.0.0.1 literally — 'localhost' and a hostname are not facts
      this script can check."
@@ -161,15 +176,15 @@ guard_database_url() {
   path="${rest#"$authority"}"
   path="${path%%\?*}"
   dbname="${path#/}"
-  [ -n "$dbname" ] || die "refusing: DATABASE_URL names no database"
+  [ -n "$dbname" ] || die "refusing: $label names no database"
 
-  if [ "$dbname" = "postgres" ] && [ "${SEED_ALLOW_DEFAULT_DB:-0}" != "1" ]; then
+  if [ "$guard_default" = 1 ] && [ "$dbname" = "postgres" ] && [ "${SEED_ALLOW_DEFAULT_DB:-0}" != "1" ]; then
     die "refusing: '$dbname' is the local stack's shared database, not this
-     worktree's. Point DATABASE_URL at ott_ui_redesign, or set
+     worktree's. Point $label at ott_ui_redesign, or set
      SEED_ALLOW_DEFAULT_DB=1 if you really mean the shared one."
   fi
 
-  DB_NAME="$dbname"
+  GUARDED_DB_NAME="$dbname"
 }
 
 # libpq reads these too, and any of them can move a connection the URL made
@@ -177,13 +192,20 @@ guard_database_url() {
 unset PGHOST PGHOSTADDR PGPORT PGDATABASE PGSERVICE PGSERVICEFILE PGUSER PGPASSWORD || true
 
 DB_URL="${DATABASE_URL:-$DEFAULT_URL}"
-guard_database_url "$DB_URL"
+guard_database_url DATABASE_URL "$DB_URL" 1
+DB_NAME="$GUARDED_DB_NAME"
+CHAT_URL="${CHAT_DATABASE_URL:-$DEFAULT_CHAT_URL}"
+guard_database_url CHAT_DATABASE_URL "$CHAT_URL" 0
+CHAT_DB_NAME="$GUARDED_DB_NAME"
 
 command -v psql >/dev/null 2>&1 || die "psql is not on PATH"
 psql "$DB_URL" -tAc 'select 1' >/dev/null 2>&1 ||
-  die "cannot reach $DB_NAME on 127.0.0.1:54322 — 'make dev-up' first, and check the database exists"
+  die "cannot reach identity database $DB_NAME (DATABASE_URL) — 'make dev-up' first, and check the database exists"
+psql "$CHAT_URL" -tAc 'select 1' >/dev/null 2>&1 ||
+  die "cannot reach chat database $CHAT_DB_NAME (CHAT_DATABASE_URL) — 'make dev-up' first, and check the database exists"
 
-echo "· database   $DB_NAME on 127.0.0.1"
+echo "· identity   $DB_NAME on 127.0.0.1"
+echo "· chat       $CHAT_DB_NAME on 127.0.0.1"
 
 # ─── which timezone the separators are read in ──────────────────────────────
 # "Today" and "Yesterday" are drawn by the browser in the machine's local
@@ -192,7 +214,7 @@ echo "· database   $DB_NAME on 127.0.0.1"
 # fallback because that is what this project is for.
 SEED_TZ="${SEED_TZ:-$(readlink /etc/localtime 2>/dev/null | sed 's#.*/zoneinfo/##')}"
 SEED_TZ="${SEED_TZ:-Asia/Ho_Chi_Minh}"
-psql "$DB_URL" -tAc "select now() at time zone '$SEED_TZ'" >/dev/null 2>&1 ||
+psql "$CHAT_URL" -tAc "select now() at time zone '$SEED_TZ'" >/dev/null 2>&1 ||
   SEED_TZ="Asia/Ho_Chi_Minh"
 echo "· timezone   $SEED_TZ"
 
@@ -351,31 +373,15 @@ SIZE_DOC_LINH=0
 [ "$HAVE_DOC" = 1 ] && SIZE_DOC_AN="$(sizeof "$KEY_DOC_AN")"
 [ "$HAVE_DOC" = 1 ] && SIZE_DOC_LINH="$(sizeof "$KEY_DOC_LINH")"
 
-# ─── the seed ───────────────────────────────────────────────────────────────
-# One transaction (`--single-transaction`): the reset and the insert are the
-# same operation, and a half-reset database is worse than a stale one. The SQL
-# is a quoted heredoc — no shell interpolation into SQL at all; everything
-# variable travels as a psql `-v` binding and is read back as `:'name'`.
+# ─── the seed, identity part ────────────────────────────────────────────────
+# One transaction in the identity database (`--single-transaction`). The SQL is
+# a quoted heredoc — no shell interpolation into SQL at all.
 #
 # `scripts/` is `.sh` only (AGENTS layout), which is why this is inline rather
 # than a `.sql` beside it.
-psql "$DB_URL" --quiet --no-psqlrc -v ON_ERROR_STOP=1 --single-transaction \
-  -v tz="$SEED_TZ" \
-  -v have_image="$HAVE_IMAGE" -v have_video="$HAVE_VIDEO" -v have_doc="$HAVE_DOC" \
-  -v want_tidy="$WANT_TIDY" \
-  -v key_image="$KEY_IMAGE" -v key_video="$KEY_VIDEO" -v key_poster="$KEY_POSTER" \
-  -v key_doc_an="$KEY_DOC_AN" -v key_doc_linh="$KEY_DOC_LINH" \
-  -v size_image="$SIZE_IMAGE" -v size_video="$SIZE_VIDEO" \
-  -v size_doc_an="$SIZE_DOC_AN" -v size_doc_linh="$SIZE_DOC_LINH" \
-  -f - <<'SQL'
-\set QUIET on
--- `date_trunc('day', now())` is what decides which calendar day a message
--- falls on, and the browser draws "Hôm nay"/"Hôm qua" in the machine's local
--- timezone. Both have to agree or a separator lands a day out.
-set time zone :'tz';
-
+psql "$DB_URL" --quiet --no-psqlrc -v ON_ERROR_STOP=1 --single-transaction -f - <<'SQL'
 -- ─── who is in the demo ─────────────────────────────────────────────────────
--- An, Bình and Chi come from `supabase/seed.sql`. Linh is added here, through
+-- An, Bình and Chi come from `services/identity/db/seed.sql`. Linh is added here, through
 -- `auth.users` and therefore through the `on_auth_user_created` trigger — the
 -- same path a real signup takes — so the profile cannot exist without the
 -- account. Her name is long on purpose: "Nguyễn Thị Hoàng Phương Thảo Linh"
@@ -408,6 +414,42 @@ insert into identity.contacts (owner_id, contact_id) values
   ('00000000-0000-4000-8000-00000000000a', '00000000-0000-4000-8000-00000000000d'),
   ('00000000-0000-4000-8000-00000000000d', '00000000-0000-4000-8000-00000000000a')
 on conflict do nothing;
+SQL
+
+# ─── the seed, chat part ───────────────────────────────────────────────────────────────
+# One transaction (`--single-transaction`): the reset and the insert are the
+# same operation, and a half-reset database is worse than a stale one. The SQL
+# is a quoted heredoc — no shell interpolation into SQL at all; everything
+# variable travels as a psql `-v` binding and is read back as `:'name'`.
+#
+# `scripts/` is `.sh` only (AGENTS layout), which is why this is inline rather
+# than a `.sql` beside it.
+psql "$CHAT_URL" --quiet --no-psqlrc -v ON_ERROR_STOP=1 --single-transaction \
+  -v tz="$SEED_TZ" \
+  -v have_image="$HAVE_IMAGE" -v have_video="$HAVE_VIDEO" -v have_doc="$HAVE_DOC" \
+  -v want_tidy="$WANT_TIDY" \
+  -v key_image="$KEY_IMAGE" -v key_video="$KEY_VIDEO" -v key_poster="$KEY_POSTER" \
+  -v key_doc_an="$KEY_DOC_AN" -v key_doc_linh="$KEY_DOC_LINH" \
+  -v size_image="$SIZE_IMAGE" -v size_video="$SIZE_VIDEO" \
+  -v size_doc_an="$SIZE_DOC_AN" -v size_doc_linh="$SIZE_DOC_LINH" \
+  -f - <<'SQL'
+\set QUIET on
+-- `date_trunc('day', now())` is what decides which calendar day a message
+-- falls on, and the browser draws "Hôm nay"/"Hôm qua" in the machine's local
+-- timezone. Both have to agree or a separator lands a day out.
+set time zone :'tz';
+
+-- ─── chat's copy of the people ──────────────────────────────────────────────
+-- Everyone this demo creates or references. An, Bình and Chi are the base
+-- seed's (services/chat/db/seed.sql writes the same rows); Linh is added by the
+-- identity part above. `do nothing`: a row the relay or the base seed already
+-- wrote is newer or equal, and a re-run must not touch it.
+insert into chat.users (id, display_name, is_admin, profile_at, admin_at) values
+  ('00000000-0000-4000-8000-00000000000a', 'An Nguyễn', true,  now(), now()),
+  ('00000000-0000-4000-8000-00000000000b', 'Bình Trần', false, now(), null),
+  ('00000000-0000-4000-8000-00000000000c', 'Chi Lê',    false, now(), null),
+  ('00000000-0000-4000-8000-00000000000d', 'Nguyễn Thị Hoàng Phương Thảo Linh', false, now(), null)
+on conflict (id) do nothing;
 
 -- ─── reset: this script's own rows, and only those ──────────────────────────
 -- A hard DELETE, which the rest of the system never does (NFR-10). It is
@@ -696,7 +738,7 @@ update chat.conversation_members cm
 -- different naming schemes (`e2e group 17905…`, `t9 haha …`, `Group-<uuid>`,
 -- `Busy Group`, `first`, `probe`…), and a regex chasing them is a regex that
 -- will be wrong again next week. So: everything that is not the base seed
--- (`supabase/seed.sql`) and not this file's three is hidden.
+-- (the base seeds) and not this file's three is hidden.
 --
 -- That is safe only because it is a soft delete in a local demo database that
 -- this script's own guard refuses to point anywhere else. An e2e run creates

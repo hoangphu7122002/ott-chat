@@ -91,7 +91,9 @@ jobs:
               - 'kernel/**'
               - 'scripts/deploy-web.sh'
             database:
-              - 'supabase/migrations/**'
+              - 'platform/db/migrations/**'
+              - 'services/*/db/migrations/**'
+              - 'scripts/service-migrate.sh'
 
   # Schema first. A function deployed against a database that has not caught up
   # fails on its first request; a database ahead of its functions is the state
@@ -106,18 +108,11 @@ jobs:
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
-      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
-        with:
-          version: 2.67.1 # pinned: a CLI fetched as "latest" is code nobody reviewed
-
-      # The connection string comes out of SSM, never a GitHub secret — that is
-      # AGENTS.md rule 4, and it is the one place this pipeline deliberately
-      # differs from the reference it was modelled on.
-      - name: push migrations
-        run: |
-          DB_URL=$(aws ssm get-parameter --name /ott-chat/${{ vars.DEV_ENVIRONMENT }}/database-url \
-            --with-decryption --query Parameter.Value --output text)
-          supabase db push --db-url "$DB_URL"
+      # Every owner's migrations into the database it lives in (D-129). The
+      # connection strings come out of SSM, never a GitHub secret — AGENTS.md
+      # rule 4 — read by the script itself.
+      - name: apply migrations
+        run: OTT_ENV=${{ vars.DEV_ENVIRONMENT }} make db-migrate-cloud
 
   services:
     needs: [changes, migrate]

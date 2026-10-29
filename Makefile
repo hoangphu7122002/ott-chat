@@ -62,14 +62,40 @@ dev: dev-up env-local ## start the local stack, then the app
 	pnpm -r --parallel --include-workspace-root dev
 
 # ─── database ───────────────────────────────────────────────────────────────
-.PHONY: db-reset
-db-reset: ## rebuild the local database from zero — the check CI runs on every PR (D-64)
-	supabase db reset
+# Every schema's migrations live with the code that owns it (D-129):
+#   platform/db/migrations                 Supabase: public.processed_events, extensions
+#   services/identity/db/migrations        Supabase (until cognito-migration.md C3)
+#   services/notification/db/migrations    Supabase
+#   services/chat/db/migrations            Neon ott-chat      (local: neon-chat)
+#   services/analytics/db/migrations       Neon ott-analytics (local: neon-analytics)
+# `supabase start` still runs locally — for Auth and the Postgres the first three
+# live in — but it no longer owns any migration or seed.
+DB_OWNERS := platform identity notification chat analytics
 
-.PHONY: db-new
-db-new: ## scaffold a migration: make db-new NAME=chat_create_messages
-	@test -n "$(NAME)" || { echo "NAME= is required, e.g. make db-new NAME=chat_create_messages"; exit 1; }
-	supabase migration new $(NAME)
+.PHONY: db-reset db-migrate db-migrate-cloud db-seed db-new
+db-reset: ## rebuild every local database from zero, migrate and seed it — the check CI runs on every PR (D-64)
+	supabase db reset
+	docker compose rm -sfv neon-pooler neon-chat neon-analytics
+	docker volume rm -f ott-chat_neon-chat ott-chat_neon-analytics
+	docker compose up -d --wait neon-chat neon-analytics neon-pooler
+	@$(MAKE) --no-print-directory db-migrate
+	@$(MAKE) --no-print-directory db-seed
+
+db-migrate: ## apply every owner's new migrations to the local databases
+	@for s in $(DB_OWNERS); do ./scripts/service-migrate.sh $$s local || exit 1; done
+
+db-migrate-cloud: ## apply every owner's new migrations to dev (AWS_PROFILE required)
+	@for s in $(DB_OWNERS); do ./scripts/service-migrate.sh $$s cloud || exit 1; done
+
+db-seed: ## the local demo data: identity's people (Supabase), then chat's conversations (chat's database)
+	psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -q -v ON_ERROR_STOP=1 -f services/identity/db/seed.sql
+	psql postgresql://chat_owner:local@127.0.0.1:54432/chat -q -v ON_ERROR_STOP=1 -f services/chat/db/seed.sql
+
+db-new: ## scaffold a migration: make db-new SVC=chat NAME=create_pins
+	@test -n "$(SVC)" -a -n "$(NAME)" || { echo "usage: make db-new SVC=<$(DB_OWNERS)> NAME=what_it_does" >&2; exit 1; }
+	@dir=$$( [ "$(SVC)" = platform ] && echo platform/db/migrations || echo services/$(SVC)/db/migrations ); \
+	  test -d $$dir || { echo "no $$dir" >&2; exit 1; }; \
+	  f=$$dir/$$(date -u +%Y%m%d%H%M%S)_$(SVC)_$(NAME).sql; touch $$f; echo "→ $$f"
 
 .PHONY: db-pull
 
@@ -99,27 +125,9 @@ neon-check: ## the per-service databases, local stand-ins (docker compose): dire
 neon-check-cloud: ## the same checks against the Neon projects (AWS_PROFILE required)
 	./scripts/neon-check.sh cloud
 
-NEON_SERVICES := chat analytics
-
-.PHONY: neon-reset neon-migrate neon-migrate-cloud neon-schema-diff
-neon-reset: ## rebuild the local per-service databases from zero and migrate them
-	docker compose rm -sfv neon-pooler neon-chat neon-analytics
-	docker volume rm -f ott-chat_neon-chat ott-chat_neon-analytics
-	docker compose up -d --wait neon-chat neon-analytics neon-pooler
-	@$(MAKE) --no-print-directory neon-migrate
-
-neon-migrate: ## apply services/<svc>/db/migrations to the local per-service databases
-	@for s in $(NEON_SERVICES); do ./scripts/service-migrate.sh $$s local || exit 1; done
-
-neon-migrate-cloud: ## apply services/<svc>/db/migrations to the Neon projects (AWS_PROFILE required)
-	@for s in $(NEON_SERVICES); do ./scripts/service-migrate.sh $$s cloud || exit 1; done
-
-neon-schema-diff: ## each service's schema is the same in Supabase and in its own database (local)
+.PHONY: neon-schema-diff
+neon-schema-diff: ## a service being moved: its schema is the same in both databases (none is, today)
 	./scripts/neon-schema-diff.sh
-
-.PHONY: db-push-dev
-db-push-dev: ## apply migrations to the cloud dev project
-	supabase db push --linked
 
 # ─── gate ───────────────────────────────────────────────────────────────────
 .PHONY: lint
@@ -211,8 +219,7 @@ ci-full: ## the whole pipeline locally: stack up, database from zero, every test
 	@echo "── 1/5  dependencies ──────────────────────────────────────────"
 	@$(MAKE) --no-print-directory dev-up
 	@echo "── 2/5  database from zero ────────────────────────────────────"
-	supabase db reset
-	@$(MAKE) --no-print-directory neon-reset
+	@$(MAKE) --no-print-directory db-reset
 	@$(MAKE) --no-print-directory neon-schema-diff
 	@echo "── 3/5  lint · types · formatting · architecture rules ────────"
 	@$(MAKE) --no-print-directory lint

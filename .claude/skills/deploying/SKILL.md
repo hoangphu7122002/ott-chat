@@ -15,7 +15,7 @@ catches a red branch and `make ci-full` is the only gate.
 export AWS_PROFILE=workflow-agent-810
 
 # 1. schema first
-supabase db push --db-url "$DEV_DATABASE_URL"        # or: make db-push-dev
+make db-migrate-cloud        # every owner, into the database it lives in (D-129)
 
 # 2. service code
 make deploy-service SERVICE=identity
@@ -183,6 +183,6 @@ The trigger would be a new requirement, not one of the existing ones. See
 1. `terraform/bootstrap` — once, by hand (two-step; see its README)
 2. `scripts/put-secrets.sh <env>` — SSM, from `.env`
 3. `terraform -chdir=terraform/live/<env> apply`
-4. `supabase db push --db-url …` then seed if it is not production
+4. `OTT_ENV=<env> make db-migrate-cloud` then seed if it is not production
 5. `make deploy-service` for each, then `make deploy-web`
 6. `make api-dev`

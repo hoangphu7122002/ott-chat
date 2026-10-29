@@ -5,7 +5,7 @@
 #
 # Both sides are local and both are dumped by the same pg_dump flags, so a
 # difference is a migration written on one side only. Run it after
-# `supabase db reset` and `make neon-reset`, which is what `make ci-full` does.
+# `make db-reset`, which is what `make ci-full` does.
 set -euo pipefail
 
 supabase_db=$(docker ps --format '{{.Names}}' | grep -x 'supabase_db_ott-chat' || true)

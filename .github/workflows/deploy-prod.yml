@@ -75,11 +75,8 @@ jobs:
       # Schema first, and forward-only. Reverting a Lambda alias does not revert
       # a migration (D-93), which is why every migration is written to survive
       # running ahead of the code that uses it.
-      - name: push migrations
-        run: |
-          DB_URL=$(aws ssm get-parameter --name /ott-chat/${{ vars.PROD_ENVIRONMENT }}/database-url \
-            --with-decryption --query Parameter.Value --output text)
-          supabase db push --db-url "$DB_URL"
+      - name: apply migrations
+        run: OTT_ENV=${{ vars.PROD_ENVIRONMENT }} make db-migrate-cloud
 
       # Every function this repository builds code for. A function missing from
       # this list keeps running the placeholder zip Terraform created it with,
