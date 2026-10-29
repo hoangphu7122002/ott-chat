@@ -20,3 +20,60 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
+
+  # The two Neon projects (terraform/live/dev/neon.tf), one Postgres server each,
+  # so a service that has moved cannot reach another's tables even by accident —
+  # the property the cloud has, which one shared local server would hide.
+  # Database and role names match the cloud; the password is local-only.
+  #   direct  chat       postgresql://chat_owner:local@127.0.0.1:54432/chat
+  #   direct  analytics  postgresql://analytics_owner:local@127.0.0.1:54433/analytics
+  #   pooled  either     postgresql://<svc>_owner:local@127.0.0.1:54439/<svc>
+  neon-chat:
+    image: postgres:17.11-alpine
+    ports:
+      - '54432:5432'
+    environment:
+      POSTGRES_USER: chat_owner
+      POSTGRES_PASSWORD: local
+      POSTGRES_DB: chat
+    volumes:
+      - neon-chat:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'chat_owner', '-d', 'chat']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  neon-analytics:
+    image: postgres:17.11-alpine
+    ports:
+      - '54433:5432'
+    environment:
+      POSTGRES_USER: analytics_owner
+      POSTGRES_PASSWORD: local
+      POSTGRES_DB: analytics
+    volumes:
+      - neon-analytics:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'analytics_owner', '-d', 'analytics']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # Neon's `-pooler` endpoint: PgBouncer, transaction mode (scripts/neon-local/).
+  neon-pooler:
+    image: edoburu/pgbouncer:v1.25.1-p0
+    ports:
+      - '54439:5432'
+    volumes:
+      - ./scripts/neon-local/pgbouncer.ini:/etc/pgbouncer/pgbouncer.ini:ro
+      - ./scripts/neon-local/userlist.txt:/etc/pgbouncer/userlist.txt:ro
+    depends_on:
+      neon-chat:
+        condition: service_healthy
+      neon-analytics:
+        condition: service_healthy
+
+volumes:
+  neon-chat:
+  neon-analytics:

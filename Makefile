@@ -92,6 +92,13 @@ verify-clean: ## run the gate isolated: own worktree at origin/main, own databas
 db-branch-drop: ## remove one: make db-branch-drop NAME=t2-chat-store
 	./scripts/db-branch-drop.sh $(NAME)
 
+.PHONY: neon-check neon-check-cloud
+neon-check: ## the per-service databases, local stand-ins (docker compose): direct, pooled, app driver, isolation
+	./scripts/neon-check.sh
+
+neon-check-cloud: ## the same checks against the Neon projects (AWS_PROFILE required)
+	./scripts/neon-check.sh cloud
+
 .PHONY: db-push-dev
 db-push-dev: ## apply migrations to the cloud dev project
 	supabase db push --linked
