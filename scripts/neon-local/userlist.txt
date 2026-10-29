@@ -1,0 +1,2 @@
+"chat_owner" "local"
+"analytics_owner" "local"
