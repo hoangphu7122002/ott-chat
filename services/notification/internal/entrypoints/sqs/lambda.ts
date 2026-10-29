@@ -1,6 +1,5 @@
 import { systemClock } from '@ott/kernel';
 import { db } from '@ott/platform/postgres';
-import { createConversationMembership } from '@notification/adapters/outbound/store/conversation-membership.js';
 import { createEventStore } from '@notification/adapters/outbound/store/event-store.js';
 import { createNotificationRepository } from '@notification/adapters/outbound/store/notification-repository.js';
 import { createHandler } from './main.js';
@@ -21,7 +20,6 @@ import { createHandler } from './main.js';
  */
 export const handler = createHandler({
   events: createEventStore(db),
-  membership: createConversationMembership(db),
   notifications: createNotificationRepository(db),
   clock: systemClock,
 });

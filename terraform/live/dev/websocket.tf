@@ -24,7 +24,8 @@ module "chat_ws" {
   # The table name is per-environment, so the function is told rather than
   # told to guess — the repository reads CONNECTIONS_TABLE and falls back to the
   # unsuffixed name only so LocalStack integration tests need no wiring.
-  environment = merge(local.supabase_environment, {
+  # DATABASE_URL is chat's own database (D-129): $connect reads membership.
+  environment = merge(local.supabase_environment, local.service_database_environment["chat"], {
     CONNECTIONS_TABLE = local.connections_table
   })
 }

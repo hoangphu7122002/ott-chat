@@ -39,7 +39,7 @@ const story = async () => {
   ).toBe(true);
   expect((await leaveGroup(ports, { conversationId: id, userId: oli.id })).ok).toBe(true);
   // Renamed after every line was written: the names must be today's (FR-1.3).
-  await sql`update identity.profiles set display_name = 'Ada Renamed' where id = ${ada.id}`;
+  await sql`update chat.users set display_name = 'Ada Renamed' where id = ${ada.id}`;
   return { id, oli: oli.id, ada: ada.id, bo: bo.id };
 };
 

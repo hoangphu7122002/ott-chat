@@ -6,8 +6,6 @@ import {
   FakeConnectionPoster,
   FakeConnectionRepository,
   FakeEventStore,
-  FakeMembershipRepository,
-  FakeMessageRepository,
 } from '@realtime/tests/unit/fakes.js';
 
 const NOW = new Date('2026-01-01T00:00:00Z');
@@ -39,26 +37,22 @@ const storedMessage = {
   createdAt: NOW.toISOString(),
 };
 
+const event: MessageSentEvent = { ...baseEvent, message: storedMessage, memberIds: ['sender', 'r1'] };
+
 function makeDeps() {
-  const memberships = new FakeMembershipRepository({ c1: ['sender', 'r1'] });
   const connections = new FakeConnectionRepository([
     { userId: 'sender', connectionId: 'conn-sender', connectedAt: NOW },
     { userId: 'r1', connectionId: 'conn-r1', connectedAt: NOW },
+    { userId: 'outsider', connectionId: 'conn-out', connectedAt: NOW },
   ]);
-  return {
-    events: new FakeEventStore(),
-    messages: new FakeMessageRepository([storedMessage]),
-    memberships,
-    connections,
-    poster: new FakeConnectionPoster(),
-  };
+  return { events: new FakeEventStore(), connections, poster: new FakeConnectionPoster() };
 }
 
 describe('handleMessageSent', () => {
-  it('reads the full message row (never the truncated event preview) and announces it to every member, sender included', async () => {
+  it('announces the event-carried message (never the truncated preview) to every event-carried member, sender included, and only them (D-129)', async () => {
     const deps = makeDeps();
 
-    const result = await handleMessageSent(deps, baseEvent);
+    const result = await handleMessageSent(deps, event);
 
     expect(result.ok).toBe(true);
     const posted = deps.poster.posted;
@@ -69,8 +63,8 @@ describe('handleMessageSent', () => {
   it('skips a duplicate delivery of the same event', async () => {
     const deps = makeDeps();
 
-    await handleMessageSent(deps, baseEvent);
-    const second = await handleMessageSent(deps, baseEvent);
+    await handleMessageSent(deps, event);
+    const second = await handleMessageSent(deps, event);
 
     expect(second.ok).toBe(true);
     expect(deps.poster.posted).toHaveLength(2); // not 4 — the second delivery was a no-op
@@ -79,15 +73,24 @@ describe('handleMessageSent', () => {
   it("claims under this consumer's own handler name", async () => {
     const deps = makeDeps();
 
-    await handleMessageSent(deps, baseEvent);
+    await handleMessageSent(deps, event);
 
-    const duplicate = await deps.events.claim(baseEvent.eventId, HANDLER_NAME);
+    const duplicate = await deps.events.claim(event.eventId, HANDLER_NAME);
     expect(duplicate).toEqual({ ok: true, value: 'duplicate' });
   });
 
-  it('a message no longer found (retracted before this consumer ran) is a no-op, not an error', async () => {
+  it('an event without a message (deleted before publish) is acknowledged, posting nothing', async () => {
     const deps = makeDeps();
-    deps.messages = new FakeMessageRepository([]);
+    const withoutMessage: MessageSentEvent = { ...baseEvent, memberIds: ['sender', 'r1'] };
+
+    const result = await handleMessageSent(deps, withoutMessage);
+
+    expect(result.ok).toBe(true);
+    expect(deps.poster.posted).toHaveLength(0);
+  });
+
+  it('a thin event from before the cut-over (no message, no memberIds) is acknowledged and ignored, not failed', async () => {
+    const deps = makeDeps();
 
     const result = await handleMessageSent(deps, baseEvent);
 
@@ -95,13 +98,21 @@ describe('handleMessageSent', () => {
     expect(deps.poster.posted).toHaveLength(0);
   });
 
-  it("propagates a failure to read the message — this consumer's own Result never masks it", async () => {
+  it('an event with a message but no memberIds is ignored too', async () => {
     const deps = makeDeps();
-    deps.messages.fail();
 
-    const result = await handleMessageSent(deps, baseEvent);
+    const result = await handleMessageSent(deps, { ...baseEvent, message: storedMessage });
+
+    expect(result.ok).toBe(true);
+    expect(deps.poster.posted).toHaveLength(0);
+  });
+
+  it("propagates a failure to look up connections — this consumer's own Result never masks it", async () => {
+    const deps = makeDeps();
+    deps.connections.fail();
+
+    const result = await handleMessageSent(deps, event);
 
     expect(result.ok).toBe(false);
-    expect(deps.poster.posted).toHaveLength(0);
   });
 });

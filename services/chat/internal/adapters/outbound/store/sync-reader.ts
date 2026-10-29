@@ -2,8 +2,7 @@ import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import { err, ok, type AppError, type Result } from '@ott/kernel';
 import { toAppError, type Database } from '@ott/platform/postgres';
 import type { SyncEntry, SyncReader } from '@chat/application/ports.js';
-import { profiles } from './external-tables.js';
-import { conversationMembers as members, messages } from './schema.js';
+import { conversationMembers as members, messages, users } from './schema.js';
 import { toMessage } from './rows.js';
 import { messageSystemPeopleSql } from './system-people.js';
 
@@ -17,7 +16,7 @@ import { messageSystemPeopleSql } from './system-people.js';
  * same sequence as `seq` and is bumped by triggers on a retraction or a
  * reaction (migration 20260928130000), so one number covers both.
  *
- * The sender's name rides along on the same `left join identity.profiles` that
+ * The sender's name rides along on the same `left join chat.users` that
  * `message-repository.ts` uses (T13, AGENTS rule 6 / D-06) — still one
  * statement. Without it a message that arrived through `/sync` would be the one
  * message in the thread with no name on it, which is precisely the disagreement
@@ -35,7 +34,7 @@ export const createSyncReader = (db: Database): SyncReader => ({
         .select({
           message: messages,
           syncSeq,
-          senderDisplayName: profiles.displayName,
+          senderDisplayName: users.displayName,
           systemPeople: messageSystemPeopleSql,
         })
         .from(messages)
@@ -47,7 +46,7 @@ export const createSyncReader = (db: Database): SyncReader => ({
             isNull(members.deletedAt),
           ),
         )
-        .leftJoin(profiles, eq(profiles.id, messages.senderId))
+        .leftJoin(users, eq(users.id, messages.senderId))
         .where(and(isNull(messages.deletedAt), gt(syncSeq, since), gt(messages.seq, members.joinedAtSeq)))
         .orderBy(syncSeq)
         .limit(limit);

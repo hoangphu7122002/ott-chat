@@ -1,16 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { fixedClock } from '@ott/kernel';
 import { createHandler } from '@notification/entrypoints/sqs/main.js';
-import {
-  FakeConversationMembership,
-  FakeEventStore,
-  FakeNotificationRepository,
-} from '@notification/tests/unit/fakes.js';
+import { FakeEventStore, FakeNotificationRepository } from '@notification/tests/unit/fakes.js';
 
 function makeDeps() {
   return {
     events: new FakeEventStore(),
-    membership: new FakeConversationMembership(new Map([['c1', ['sender', 'r1']]])),
     notifications: new FakeNotificationRepository(),
     clock: fixedClock(new Date('2026-09-25T10:00:00.000Z')),
   };
@@ -25,6 +20,7 @@ const goodBody = JSON.stringify({
   senderId: 'sender',
   kind: 'text',
   preview: 'hi',
+  memberIds: ['sender', 'r1'],
 });
 
 describe('createHandler (SQS entrypoint)', () => {
@@ -55,6 +51,7 @@ describe('createHandler (SQS entrypoint)', () => {
             senderId: 'sender',
             kind: 'text',
             preview: 'hi again',
+            memberIds: ['sender', 'r1'],
           }),
         },
       ],
@@ -67,7 +64,7 @@ describe('createHandler (SQS entrypoint)', () => {
 
   it('treats an unexpected throw the same as a Result failure — isolated, not fatal to the batch', async () => {
     const deps = makeDeps();
-    deps.membership.listActiveRecipients = () => {
+    deps.notifications.createMessageNotifications = () => {
       throw new Error('boom');
     };
     const handler = createHandler(deps);

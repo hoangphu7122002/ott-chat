@@ -7,8 +7,7 @@ import type {
   ModerationLogEntry,
   ModerationLogPage,
 } from '@chat/application/ports.js';
-import { profiles } from './external-tables.js';
-import { conversations, messages } from './schema.js';
+import { conversations, messages, users } from './schema.js';
 
 /**
  * D-126 — the moderation log: `chat.messages` rows moderation retracted
@@ -19,7 +18,7 @@ import { conversations, messages } from './schema.js';
  * `retracted_at` is compared as the database's own string (microsecond
  * precision) — round-tripping it through a JS `Date` would truncate to
  * milliseconds and break the tie rule. Names are read at read time: the
- * sender's from `identity.profiles` (a soft-deleted profile still resolves,
+ * sender's from `chat.users` (chat's copy of the profiles, D-129) (a soft-deleted profile still resolves,
  * like everywhere in chat), the conversation's from `chat.conversations`.
  * A soft-deleted *message* is not listed; a soft-deleted conversation still is
  * — the log is history, and its name must keep resolving.
@@ -34,7 +33,7 @@ export const createModerationLog = (db: Database): ModerationLog => ({
           conversationId: cols.conversationId,
           conversationName: conversations.name,
           senderId: cols.senderId,
-          senderName: profiles.displayName,
+          senderName: users.displayName,
           body: cols.body,
           reason: cols.retractedReason,
           sentAt: cols.createdAt,
@@ -42,7 +41,7 @@ export const createModerationLog = (db: Database): ModerationLog => ({
         })
         .from(messages)
         .leftJoin(conversations, eq(conversations.id, messages.conversationId))
-        .leftJoin(profiles, eq(profiles.id, messages.senderId))
+        .leftJoin(users, eq(users.id, messages.senderId))
         .where(
           and(
             isNull(messages.deletedAt),

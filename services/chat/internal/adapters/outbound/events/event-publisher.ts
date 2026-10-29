@@ -1,7 +1,7 @@
 import { PublishCommand, type SNSClient } from '@aws-sdk/client-sns';
 import { appError, err, ErrorCode, ok, type AppError, type Result } from '@ott/kernel';
 import type { ChatEvent } from '@chat/contract/events/chat-event.js';
-import type { EventPublisher } from '@chat/application/ports.js';
+import type { EventEnricher, EventPublisher } from '@chat/application/ports.js';
 
 /**
  * Puts one event on the topic every consumer this release adds will
@@ -20,9 +20,21 @@ import type { EventPublisher } from '@chat/application/ports.js';
  * A publish failure becomes an `err`, exactly like every adapter here — never
  * thrown — but `EventPublisher`'s own contract (`ports.ts`) is what makes
  * that failure harmless: the caller must never let it reach its own `Result`.
+ *
+ * `enrich` adds the state consumers need (D-129, `store/event-enricher.ts`). A
+ * failure to enrich is a failure to publish — the same best-effort `Result`
+ * the port already promises — never a thin event sent in its place, which
+ * realtime could not deliver.
  */
-export const createEventPublisher = (client: SNSClient, topicArn: string): EventPublisher => ({
-  async publish(event: ChatEvent): Promise<Result<void, AppError>> {
+export const createEventPublisher = (
+  client: SNSClient,
+  topicArn: string,
+  enrich: EventEnricher,
+): EventPublisher => ({
+  async publish(draft: ChatEvent): Promise<Result<void, AppError>> {
+    const enriched = await enrich(draft);
+    if (!enriched.ok) return enriched;
+    const event = enriched.value;
     try {
       await client.send(
         new PublishCommand({

@@ -1,17 +1,11 @@
 import type { AppError, Result } from '@ott/kernel';
 import { handleMessageSent } from '@notification/application/handle-message-sent.js';
 import { handleReactionAdded } from '@notification/application/handle-reaction-added.js';
-import type {
-  Clock,
-  ConversationMembership,
-  EventStore,
-  NotificationRepository,
-} from '@notification/application/ports.js';
+import type { Clock, EventStore, NotificationRepository } from '@notification/application/ports.js';
 import { parseEventBody } from './translate.js';
 
 export interface NotificationDeps {
   readonly events: EventStore;
-  readonly membership: ConversationMembership;
   readonly notifications: NotificationRepository;
   readonly clock: Clock;
 }

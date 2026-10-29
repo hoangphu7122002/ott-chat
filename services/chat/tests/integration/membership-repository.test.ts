@@ -162,7 +162,7 @@ describe('the membership repository: listMembersWithNames', () => {
     const withAvatar = await createTestProfile({ displayName: 'An' });
     const without = await createTestProfile({ displayName: 'Bình' });
     const url = `https://cdn.test/avatars/users/${withAvatar.id}/a.webp`;
-    await sql`update identity.profiles set avatar_url = ${url} where id = ${withAvatar.id}`;
+    await sql`update chat.users set avatar_url = ${url} where id = ${withAvatar.id}`;
     await repository.add(conversationId, withAvatar.id, { value: 'member' }, 0, new Date());
     await repository.add(conversationId, without.id, { value: 'member' }, 0, new Date());
     await softDeleteTestMember(conversationId, withAvatar.id);

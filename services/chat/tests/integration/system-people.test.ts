@@ -107,7 +107,7 @@ describe('lastMessageSystemPeople (QA-3)', () => {
     const bix = await createTestProfile({ displayName: 'Bix' });
     const id = await group(olin.id, [ari.id, bix.id]);
     await removeMember(ports, { conversationId: id, callerId: olin.id, targetUserId: ari.id });
-    await sql`update identity.profiles set display_name = 'Ari Renamed' where id = ${ari.id}`;
+    await sql`update chat.users set display_name = 'Ari Renamed' where id = ${ari.id}`;
 
     expect(byId((await rowFor(bix.id, id)).lastMessageSystemPeople)[ari.id]).toBe('Ari Renamed');
   });

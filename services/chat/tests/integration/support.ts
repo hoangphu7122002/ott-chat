@@ -1,61 +1,53 @@
 import { uuidv7 } from '@ott/kernel';
-import { db, sql } from '@ott/platform/postgres';
-
-export { db, sql };
+import { openDatabase } from '@ott/platform/postgres';
 
 /**
- * `chat.*` has no foreign key to `identity.profiles` (D-104), so a test never
- * needs a real profile row — a fresh id is a valid "user" as far as this
- * schema is concerned. Each call is random (D-90): every assertion filters by
- * the id this returns, so tests run safely in parallel.
+ * chat's own database (D-129) — the local stand-in from docker-compose.yml,
+ * direct rather than pooled so a failing test's statement is the one reported.
+ * Not `@ott/platform/postgres`'s `db`, which is the Supabase database.
+ */
+const CHAT_LOCAL_URL = 'postgresql://chat_owner:local@127.0.0.1:54432/chat';
+export const { db, sql } = openDatabase(process.env['CHAT_DATABASE_URL'] ?? CHAT_LOCAL_URL);
+
+/**
+ * `chat.*` has no foreign key to `chat.users` (D-104), so a test never needs a
+ * real user row — a fresh id is a valid "user" as far as this schema is
+ * concerned. Each call is random (D-90): every assertion filters by the id
+ * this returns, so tests run safely in parallel.
  */
 export const testUserId = (): string => uuidv7();
 
 /**
- * A real `identity.profiles` row, for the one thing chat reads across the
- * schema boundary: a display name (T10, AGENTS rule 6).
- *
- * Chat does not own this table and must not insert into it, so this goes
- * through the same door the real signup path does — `auth.users`, and the
- * `handle_new_user` trigger writes the profile. That is also the only way:
- * there is no direct insert, by design, because an account can never exist
- * without a profile. Same helper, same reasoning, as identity's own
- * `tests/integration/support.ts`.
- *
- * Every other helper here still uses a bare `testUserId()`: with no foreign
- * key to `identity.profiles` (D-104), a membership or a message can name an id
- * that has no profile at all, and most of these tests are about what chat does
- * with its own rows. A test only needs this when it is about the name.
+ * A `chat.users` row — chat's copy of a profile (D-129), what a ProfileChanged
+ * would have written. A test only needs this when it is about the name.
  */
 export const createTestProfile = async (
   overrides: { readonly displayName?: string } = {},
 ): Promise<{ readonly id: string; readonly displayName: string }> => {
   const id = uuidv7();
-  const email = `chat-test-${id}@example.test`;
   const displayName = overrides.displayName ?? `Người dùng ${id.slice(0, 8)}`;
-  // postgres.js will not encode a bare object into jsonb — it has to be a
-  // string. Serialising explicitly is the fix.
-  await sql`insert into auth.users (id, email, raw_user_meta_data)
-            values (${id}, ${email}, ${JSON.stringify({ display_name: displayName })})`;
-
-  const rows = await sql<{ display_name: string }[]>`
-    select display_name from identity.profiles where id = ${id}`;
-  const written = rows[0]?.display_name;
-  if (written === undefined) throw new Error(`profile for ${id} was not created by the trigger`);
-
-  return { id, displayName: written };
+  await sql`insert into chat.users (id, display_name, profile_at) values (${id}, ${displayName}, now())`;
+  return { id, displayName };
 };
 
 /**
- * Soft-deletes a profile, filtered by its own id (D-90).
- *
- * What this sets up is the case the whole design turns on: a soft-deleted
- * profile must **still resolve** to its name. Nothing here is ever
- * hard-deleted precisely so a reference stays resolvable (AGENTS rule 6,
- * NFR-10), and a member who left still sent the messages they sent.
+ * What a profile's soft delete looks like in chat's copy: nothing visible.
+ * `chat.users` has no `deleted_at` — the row stays so a departed person keeps
+ * their name on messages they sent (AGENTS rule 6, NFR-10); ProfileChanged just
+ * carries a newer snapshot. This bumps `profile_at` to model that arrival.
  */
 export const softDeleteTestProfile = async (id: string): Promise<void> => {
-  await sql`update identity.profiles set deleted_at = now() where id = ${id}`;
+  await sql`update chat.users set profile_at = now() where id = ${id}`;
+};
+
+/** Sets a user's avatar URL in chat's copy, as a ProfileChanged would. */
+export const setTestAvatar = async (id: string, url: string): Promise<void> => {
+  await sql`update chat.users set avatar_url = ${url}, profile_at = now() where id = ${id}`;
+};
+
+/** Sets a user's display name in chat's copy, as a ProfileChanged would. */
+export const setTestDisplayName = async (id: string, name: string): Promise<void> => {
+  await sql`update chat.users set display_name = ${name}, profile_at = now() where id = ${id}`;
 };
 
 /** Inserts a direct conversation row directly, bypassing the repository under test. */

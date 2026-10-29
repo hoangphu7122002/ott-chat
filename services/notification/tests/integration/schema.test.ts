@@ -9,8 +9,8 @@ import * as schema from '@notification/adapters/outbound/store/schema.js';
  * against the live database rather than trusting it.
  *
  * Scoped to `schema.ts` only — `external-tables.ts` declares columns on
- * tables this service does not own (`chat.conversation_members`,
- * `public.processed_events`), and holding those to an *exact* match would
+ * a table this service does not own
+ * (`public.processed_events`), and holding that to an *exact* match would
  * be asserting a complete shape this service has no business asserting.
  * `external-tables.test.ts` checks those instead, one direction only.
  */

@@ -107,4 +107,86 @@ describe('parseEventBody', () => {
       value: expect.objectContaining({ type: 'MessageSent', kind: 'system' }),
     });
   });
+
+  describe('D-129 — state carried by the event', () => {
+    const base = { eventId: 'e1', occurredAt: '2026-09-25T10:00:00.000Z', conversationId: 'c1' };
+    const message = { id: 'm1', conversationId: 'c1', body: 'hi', seq: 3, extra: { kept: true } };
+
+    it('keeps message (every field) and memberIds on MessageSent', () => {
+      const result = parseEventBody(
+        JSON.stringify({
+          ...base,
+          type: 'MessageSent',
+          messageId: 'm1',
+          senderId: 's1',
+          kind: 'text',
+          preview: 'hi',
+          message,
+          memberIds: ['s1', 'r1'],
+        }),
+      );
+      expect(result).toEqual({
+        ok: true,
+        value: expect.objectContaining({ message, memberIds: ['s1', 'r1'] }),
+      });
+    });
+
+    it('keeps reactions and memberIds on ReactionAdded and ReactionRemoved', () => {
+      const carried = { reactions: [{ userId: 'r1', code: 'heart' }], memberIds: ['r1', 'o1'] };
+      const fields = { ...base, messageId: 'm1', reactorId: 'r1', recipientId: 'o1', ...carried };
+      expect(parseEventBody(JSON.stringify({ ...fields, type: 'ReactionAdded', reaction: 'heart' }))).toEqual(
+        {
+          ok: true,
+          value: expect.objectContaining(carried),
+        },
+      );
+      expect(parseEventBody(JSON.stringify({ ...fields, type: 'ReactionRemoved' }))).toEqual({
+        ok: true,
+        value: expect.objectContaining(carried),
+      });
+    });
+
+    it('rejects malformed carried state instead of passing it on', () => {
+      const bad = (extra: Record<string, unknown>) =>
+        parseEventBody(
+          JSON.stringify({
+            ...base,
+            type: 'ReactionRemoved',
+            messageId: 'm1',
+            reactorId: 'r1',
+            recipientId: 'o1',
+            ...extra,
+          }),
+        ).ok;
+      expect(bad({ memberIds: 'r1' })).toBe(false);
+      expect(bad({ reactions: [{ userId: 'r1' }] })).toBe(false);
+      expect(
+        parseEventBody(
+          JSON.stringify({
+            ...base,
+            type: 'MessageSent',
+            messageId: 'm1',
+            senderId: 's1',
+            kind: 'text',
+            preview: '',
+            message: { id: 1 },
+          }),
+        ).ok,
+      ).toBe(false);
+    });
+
+    it('still parses a thin event from before the cut-over', () => {
+      const result = parseEventBody(
+        JSON.stringify({
+          ...base,
+          type: 'MessageSent',
+          messageId: 'm1',
+          senderId: 's1',
+          kind: 'text',
+          preview: 'hi',
+        }),
+      );
+      expect(result.ok).toBe(true);
+    });
+  });
 });

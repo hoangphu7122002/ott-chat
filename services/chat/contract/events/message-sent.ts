@@ -1,3 +1,4 @@
+import type { MessageDto } from '@chat/contract/api/message.js';
 import type { EventEnvelope } from './envelope.js';
 
 /**
@@ -38,4 +39,15 @@ export interface MessageSentEvent extends EventEnvelope {
    */
   readonly kind: 'text' | 'image' | 'video' | 'document' | 'system';
   readonly preview: string;
+
+  /**
+   * D-129 — what a consumer needs to act without reading chat's tables, which
+   * live in chat's own database. Added by the publisher from chat's store at
+   * publish time (adapters/outbound/store/event-enricher.ts), never by a use
+   * case. Optional only so an event published before the cut-over still
+   * parses; every event chat publishes now carries them.
+   */
+  readonly message?: MessageDto;
+  /** Every current member of the conversation, the sender included. */
+  readonly memberIds?: readonly string[];
 }

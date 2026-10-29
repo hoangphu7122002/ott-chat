@@ -34,8 +34,7 @@ export interface SqsBatchResponse {
  *
  *   export const handler = createHandler({
  *     events: createEventStore(db),
- *     membership: createConversationMembership(db),
- *     notifications: createNotificationRepository(db),
+ * *     notifications: createNotificationRepository(db),
  *     clock: systemClock,
  *   });
  *

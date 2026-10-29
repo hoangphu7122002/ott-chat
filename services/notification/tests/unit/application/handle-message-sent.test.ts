@@ -3,11 +3,7 @@ import { fixedClock } from '@ott/kernel';
 import type { MessageSentEvent } from '@chat/contract/events/message-sent.js';
 import { handleMessageSent } from '@notification/application/handle-message-sent.js';
 import { HANDLER_NAME } from '@notification/application/ports.js';
-import {
-  FakeConversationMembership,
-  FakeEventStore,
-  FakeNotificationRepository,
-} from '@notification/tests/unit/fakes.js';
+import { FakeEventStore, FakeNotificationRepository } from '@notification/tests/unit/fakes.js';
 
 const baseEvent: MessageSentEvent = {
   type: 'MessageSent',
@@ -18,19 +14,19 @@ const baseEvent: MessageSentEvent = {
   senderId: 'sender',
   kind: 'text',
   preview: 'hello',
+  memberIds: ['sender', 'r1', 'r2'],
 };
 
-function makeDeps(members: string[] = ['sender', 'r1', 'r2']) {
+function makeDeps() {
   return {
     events: new FakeEventStore(),
-    membership: new FakeConversationMembership(new Map([['c1', members]])),
     notifications: new FakeNotificationRepository(),
     clock: fixedClock(new Date('2026-09-25T10:05:00.000Z')),
   };
 }
 
 describe('handleMessageSent', () => {
-  it('creates a notification for every active recipient except the sender', async () => {
+  it('creates a notification for every event-carried member except the sender (D-129)', async () => {
     const deps = makeDeps();
 
     const result = await handleMessageSent(deps, baseEvent);
@@ -68,5 +64,25 @@ describe('handleMessageSent', () => {
     expect(result.ok).toBe(true);
     expect(deps.notifications.messageNotifications).toHaveLength(0);
     expect(deps.events.size).toBe(0);
+  });
+
+  it('a conversation where the sender is the only member notifies nobody', async () => {
+    const deps = makeDeps();
+
+    const result = await handleMessageSent(deps, { ...baseEvent, memberIds: ['sender'] });
+
+    expect(result.ok).toBe(true);
+    expect(deps.notifications.messageNotifications).toHaveLength(0);
+  });
+
+  it('a thin event from before the cut-over (no memberIds) is acknowledged and ignored, not failed', async () => {
+    const deps = makeDeps();
+    const thin: MessageSentEvent = { ...baseEvent };
+    delete (thin as { memberIds?: unknown }).memberIds;
+
+    const result = await handleMessageSent(deps, thin);
+
+    expect(result.ok).toBe(true);
+    expect(deps.notifications.messageNotifications).toHaveLength(0);
   });
 });

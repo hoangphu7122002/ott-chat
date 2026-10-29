@@ -1,4 +1,5 @@
 import type { EventEnvelope } from './envelope.js';
+import type { ReactionRowDto } from './reaction-row.js';
 
 /**
  * A reactor took their reaction back (FR-5.5).
@@ -41,4 +42,16 @@ export interface ReactionRemovedEvent extends EventEnvelope {
   readonly reactorId: string;
   /** The message's owner — carried so a consumer never has to read chat's tables to find them. */
   readonly recipientId: string;
+
+  /**
+   * D-129 — what a consumer needs to act without reading chat's tables, which
+   * live in chat's own database. Added by the publisher from chat's store at
+   * publish time (adapters/outbound/store/event-enricher.ts), never by a use
+   * case. Optional only so an event published before the cut-over still
+   * parses; every event chat publishes now carries them.
+   */
+  /** Every reaction on the message after this change: who, and which code. */
+  readonly reactions?: readonly ReactionRowDto[];
+  /** Every current member of the conversation. */
+  readonly memberIds?: readonly string[];
 }

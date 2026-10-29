@@ -4,8 +4,8 @@
 #
 # A service is cut over by pointing its functions' DATABASE_URL here
 # (`service_database_environment` below), once it no longer reads another
-# service's tables. analytics is cut over; chat is not yet — it still joins
-# identity.profiles — so its project exists but nothing uses it.
+# service's tables. analytics and chat are cut over; identity stays on
+# Supabase, where its users sign in.
 #
 # Not in keepalive.tf on purpose. A Neon free project scales to zero after
 # 5 idle minutes and resumes on the next connection; a scheduled ping would
@@ -69,12 +69,13 @@ resource "aws_ssm_parameter" "neon_database_url_direct" {
 }
 
 # DATABASE_URL for the services that have been cut over, merged last into
-# their functions' environments (services.tf for HTTP, event-bus.tf for the
-# consumer), so it wins over `supabase_environment`'s. The rest of that map —
+# their functions' environments (services.tf for HTTP, websocket.tf for
+# chat-ws, event-bus.tf for the consumers, outbox.tf for the relay), so it wins over `supabase_environment`'s. The rest of that map —
 # SUPABASE_URL and the JWT settings — they still need: Supabase is still where
 # users sign in.
 locals {
   service_database_environment = {
     analytics = { DATABASE_URL = aws_ssm_parameter.neon_database_url["analytics"].value }
+    chat      = { DATABASE_URL = aws_ssm_parameter.neon_database_url["chat"].value }
   }
 }

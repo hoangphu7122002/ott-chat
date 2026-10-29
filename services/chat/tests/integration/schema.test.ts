@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getTableColumns, getTableName, is, sql, Table } from 'drizzle-orm';
-import { db } from '@ott/platform/postgres';
+import { db } from './support.js';
 import * as schema from '@chat/adapters/outbound/store/schema.js';
 
 /**
@@ -42,15 +42,10 @@ describe('schema.ts matches the database', () => {
     expect(tables.length).toBeGreaterThan(0);
   });
 
-  // Sixty seconds, not thirty. `information_schema` on a Supabase database is
-  // large — every extension's objects are in it — and the pool is `max: 1`
-  // (Supavisor transaction mode), so this one query queues behind whatever the
-  // other integration suites are doing. Slow because it is honest, not because
-  // it is wrong.
+  // Sixty seconds: chat's own database is small, but the first query on a cold
+  // connection can still be slow under parallel suites.
   it('declares exactly the columns the database has, for every table', { timeout: 60_000 }, async () => {
-    // One query for the whole schema rather than one per table. The pool is
-    // `max: 1` (Supavisor transaction mode), so N parallel round trips queue
-    // behind each other and the suite times out rather than failing.
+    // One query for the whole schema rather than one per table.
     const rows = await db.execute<{ table_name: string; column_name: string }>(sql`
       select table_name, column_name from information_schema.columns
       where table_schema = ${'chat'}
@@ -75,5 +70,19 @@ describe('schema.ts matches the database', () => {
       // worth knowing before someone assumes it is populated.
       expect({ [name]: declared }).toEqual({ [name]: actual });
     }
+  });
+
+  it('chat owns users, blocks and the outbox in its own database (D-129, D-130)', async () => {
+    const rows = await db.execute<{ table_name: string }>(sql`
+      select table_name from information_schema.tables where table_schema = ${'chat'}
+    `);
+    const present = new Set(rows.map((row) => row.table_name));
+    for (const name of ['users', 'blocks', 'outbox']) {
+      expect(present.has(name), `chat.${name} is missing from chat's database`).toBe(true);
+    }
+    // users and blocks are declared in schema.ts; the outbox is written only by
+    // the relay's own SQL, so its columns are not described there.
+    const declared = tables.map((table) => getTableName(table));
+    expect(declared).toEqual(expect.arrayContaining(['users', 'blocks']));
   });
 });

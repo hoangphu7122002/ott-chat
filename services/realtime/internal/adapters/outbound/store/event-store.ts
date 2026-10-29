@@ -1,7 +1,22 @@
+import { pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { err, ok, type AppError, type Result } from '@ott/kernel';
 import { toAppError, type Database } from '@ott/platform/postgres';
 import type { EventStore } from '@realtime/application/ports.js';
-import { processedEvents } from './external-tables.js';
+
+/**
+ * `public.processed_events` — shared by every consumer of the event bus
+ * (D-56). `realtime` owns no schema of its own and, since D-129, reads no
+ * other service's tables: everything it fans out is carried by the event.
+ */
+const processedEvents = pgTable(
+  'processed_events',
+  {
+    eventId: uuid('event_id').notNull(),
+    handler: text('handler').notNull(),
+    processedAt: timestamp('processed_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.eventId, table.handler] })],
+);
 
 /**
  * `public.processed_events` — the insert-before-act half of D-56, identical

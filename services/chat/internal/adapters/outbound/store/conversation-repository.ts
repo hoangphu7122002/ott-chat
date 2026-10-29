@@ -261,7 +261,7 @@ export const createConversationRepository = (db: Executor): ConversationReposito
    *    where the count is. The **preview** deliberately keeps the caller's own
    *    messages: the row must show the last thing anyone said, including you.
    *
-   * **Names come from `identity.profiles`, in this same statement** (T10). A
+   * **Names come from `chat.users`, in this same statement** (T10). A
    * service writes only its own schema but may read and join across (AGENTS
    * rule 6, D-06), and there are no foreign keys anywhere (D-104), so a join
    * needs none — the same thing `services/analytics` does for `topGroups` and
@@ -280,7 +280,7 @@ export const createConversationRepository = (db: Executor): ConversationReposito
    *    inside the lateral is what keeps it null for a group, and what stops
    *    Postgres doing the work for one.
    *
-   * Neither join filters `identity.profiles.deleted_at`, and the `peer` lateral
+   * Neither join filters on deletion (`chat.users` has no `deleted_at`), and the `peer` lateral
    * does not filter `other.deleted_at` either. That is the point of a soft
    * delete here: nothing is ever hard-deleted so that a reference stays
    * resolvable (AGENTS rule 6, NFR-10). Someone who left a direct conversation
@@ -289,7 +289,7 @@ export const createConversationRepository = (db: Executor): ConversationReposito
    * direct conversation somehow holds more than one other member — a live one,
    * then the earliest to join, then by id so the answer is stable.
    *
-   * `left join`, never `inner`: with no foreign key to `identity.profiles`, an
+   * `left join`, never `inner`: with no foreign key to `chat.users`, an
    * id with no profile row is possible, and it must read back as a row with no
    * name rather than disappear out of somebody's conversation list.
    *
@@ -304,7 +304,7 @@ export const createConversationRepository = (db: Executor): ConversationReposito
    * is history, not something to read. Still one statement.
    *
    * QA-3: the `sys_people` lateral resolves every id the newest system event
-   * names (actor, `userId`, `userIds`) to its current `identity.profiles`
+   * names (actor, `userId`, `userIds`) to its current `chat.users`
    * name, as one `jsonb` array — so the row can name the object of the line,
    * not only its actor. It runs only where `last.system_event` is set, and
    * looks profiles up by primary key. Ids are cast to `uuid` only after
@@ -349,7 +349,7 @@ export const createConversationRepository = (db: Executor): ConversationReposito
                  m.created_at,
                  m.system_event
             from chat.messages m
-            left join identity.profiles sp on sp.id = m.sender_id
+            left join chat.users sp on sp.id = m.sender_id
            where m.conversation_id = c.id
              and m.deleted_at is null
              and m.seq > cm.joined_at_seq
@@ -373,7 +373,7 @@ export const createConversationRepository = (db: Executor): ConversationReposito
         left join lateral (
           select other.user_id, pp.display_name, pp.avatar_url
             from chat.conversation_members other
-            left join identity.profiles pp on pp.id = other.user_id
+            left join chat.users pp on pp.id = other.user_id
            where c.kind = 'direct'
              and other.conversation_id = c.id
              and other.user_id <> ${userId}

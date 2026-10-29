@@ -6,8 +6,9 @@ import { toAppError } from './errors.js';
 
 /**
  * The same `ott-connections` table `chat-ws` registers into — this is a new
- * adapter reading a shared resource, never an import of chat's code (same
- * principle as the Postgres cross-schema reads in `adapters/outbound/store/`).
+ * adapter reading a shared resource, never an import of chat's code. (Its
+ * Postgres tables are no longer read at all — the events carry that state,
+ * D-129 — so this DynamoDB table is the one shared resource left.)
  * `chat-ws` keeps owning `register` (T7 draws the line at delivery, not
  * connection lifecycle); this adapter only ever reads and evicts.
  */

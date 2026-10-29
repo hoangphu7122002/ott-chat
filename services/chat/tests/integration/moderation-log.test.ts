@@ -119,7 +119,7 @@ describe('the moderation log (D-126)', () => {
   });
 });
 
-describe('isAdmin over identity.admins (D-125)', () => {
+describe('isAdmin over chat.users.is_admin (D-125, D-129)', () => {
   const isAdmin = createIsAdmin(db);
 
   it('true for a live row, false for revoked or missing', async () => {
@@ -128,9 +128,9 @@ describe('isAdmin over identity.admins (D-125)', () => {
       createTestProfile(),
       createTestProfile(),
     ]);
-    await sql`insert into identity.admins (user_id, email) values (${live.id}, ${`a-${live.id}@example.test`})`;
-    await sql`insert into identity.admins (user_id, email, deleted_at)
-              values (${revoked.id}, ${`a-${revoked.id}@example.test`}, now())`;
+    await sql`update chat.users set is_admin = true, admin_at = now() where id = ${live.id}`;
+    // Revoked: an AdminChanged with isAdmin false leaves the row, flag off.
+    await sql`update chat.users set is_admin = false, admin_at = now() where id = ${revoked.id}`;
 
     const results = await Promise.all([isAdmin(live.id), isAdmin(revoked.id), isAdmin(stranger.id)]);
     expect(results.map((r) => r.ok && r.value)).toEqual([true, false, false]);

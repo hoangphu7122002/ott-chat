@@ -15,13 +15,13 @@ import {
 const blocks = createBlockChecker(db);
 const common = createCommonGroupsReader(db);
 
-/** identity owns the table; a test may write it directly, the way a real block is written by identity. */
+/** chat's copy of identity's blocks (D-129); a test writes it directly, the way a BlockChanged would. */
 const block = async (blockerId: string, blockedId: string, deleted = false): Promise<void> => {
-  await sql`insert into identity.blocks (blocker_id, blocked_id, deleted_at)
-            values (${blockerId}, ${blockedId}, ${deleted ? new Date().toISOString() : null})`;
+  await sql`insert into chat.blocks (blocker_id, blocked_id, deleted_at, source_at)
+            values (${blockerId}, ${blockedId}, ${deleted ? new Date().toISOString() : null}, now())`;
 };
 
-describe('the block checker: a D-06 read of identity.blocks (D-120)', () => {
+describe('the block checker: a read of chat.blocks (D-120, D-129)', () => {
   it('sees a block from either side', async () => {
     const [an, binh] = [testUserId(), testUserId()];
     await block(binh, an);

@@ -22,6 +22,27 @@ describe('parseEventBody', () => {
     });
   });
 
+  it('D-129 — keeps memberIds on MessageSent, and rejects a malformed list', () => {
+    const event = {
+      type: 'MessageSent',
+      eventId: 'e1',
+      occurredAt: '2026-09-25T10:00:00.000Z',
+      messageId: 'm1',
+      conversationId: 'c1',
+      senderId: 's1',
+      kind: 'text',
+      preview: 'hi',
+    };
+
+    expect(parseEventBody(JSON.stringify({ ...event, memberIds: ['s1', 'r1'] }))).toEqual({
+      ok: true,
+      value: expect.objectContaining({ memberIds: ['s1', 'r1'] }),
+    });
+    expect(parseEventBody(JSON.stringify({ ...event, memberIds: 'r1' })).ok).toBe(false);
+    // a thin pre-cut-over event still parses
+    expect(parseEventBody(JSON.stringify(event)).ok).toBe(true);
+  });
+
   it('parses a well-formed ReactionAdded event', () => {
     const body = JSON.stringify({
       type: 'ReactionAdded',

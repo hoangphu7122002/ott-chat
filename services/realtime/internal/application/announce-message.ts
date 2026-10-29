@@ -2,48 +2,37 @@ import { appError, err, ErrorCode, ok, type AppError, type Result } from '@ott/k
 import type { MessageDto } from '@chat/contract/api/message.js';
 import type { SocketFrame } from '@chat/contract/api/socket.js';
 import type { Connection } from '@realtime/domain/connection.js';
-import type { ConnectionPoster, ConnectionRepository, MembershipRepository } from './ports.js';
+import type { ConnectionPoster, ConnectionRepository } from './ports.js';
 
 export interface AnnounceMessageInput {
-  readonly conversationId: string;
   readonly message: MessageDto;
+  /** Every current member, the sender included — carried by the event (D-129). */
+  readonly memberIds: readonly string[];
 }
 
 /**
- * Fan-out for a message already committed by chat's `sendMessage` (release
- * #4, T3 — moved here in T7 once T1 gave publishing a queue instead of an
- * inline call). The socket is a delivery optimisation, never the system of
- * record (D-110): this function's own `Result` only ever reflects a failure
- * to *read* who to tell — membership or connection lookup — never a failure
- * to push a frame.
+ * Fan-out for a message already committed by chat's `sendMessage`. The socket
+ * is a delivery optimisation, never the system of record (D-110): this
+ * function's own `Result` only ever reflects a failure to *look up
+ * connections*, never a failure to push a frame.
  *
  * ```
- * memberships.listMembers(conversationId)   ← chat's own table, cross-schema read
+ * input.memberIds   ← carried by the event (D-129), never read from chat
  *   → connections.listForUsers(memberIds)
  *   → post to each; forget the ones that fail
  * ```
  *
- * Membership is read fresh, right now — not filtered by this message's
- * `seq` — so a member who joined *after* `seq` still receives it (they are a
- * member now; history is a different concern) and a removed member receives
- * nothing (FR-2.4, AGENTS rule 12: never a replicated copy). Because the
- * sender is themselves a member, every connection `listForUsers` returns for
- * them — their other devices included — receives the announcement too
- * (FR-9.1).
+ * `memberIds` is chat's membership at publish time, not filtered by this
+ * message's `seq` — so a member who joined *after* `seq` still receives it
+ * and a removed member receives nothing (FR-2.4). Because the sender is
+ * themselves a member, every connection `listForUsers` returns for them —
+ * their other devices included — receives the announcement too (FR-9.1).
  */
 export const announceMessage = async (
-  ports: {
-    memberships: MembershipRepository;
-    connections: ConnectionRepository;
-    poster: ConnectionPoster;
-  },
+  ports: { connections: ConnectionRepository; poster: ConnectionPoster },
   input: AnnounceMessageInput,
 ): Promise<Result<void, AppError>> => {
-  const members = await ports.memberships.listMembers(input.conversationId);
-  if (!members.ok) return members;
-
-  const memberIds = members.value.map((member) => member.userId);
-  const connections = await ports.connections.listForUsers(memberIds);
+  const connections = await ports.connections.listForUsers(input.memberIds);
   if (!connections.ok) return connections;
 
   const frame: SocketFrame = { type: 'message', message: input.message };

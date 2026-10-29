@@ -33,6 +33,11 @@ module "event_bus" {
       environment = local.supabase_environment
     }
     # FR-6 analytics intake — rolls into analytics.daily_* (T3).
+    # chat keeps copies of identity's users and blocks (D-129) — the only
+    # thing it consumes; its own events arrive too and are ignored.
+    chat = {
+      environment = merge(local.supabase_environment, local.service_database_environment["chat"])
+    }
     # Its own database since D-129 (neon.tf).
     analytics = {
       environment = merge(local.supabase_environment, local.service_database_environment["analytics"])

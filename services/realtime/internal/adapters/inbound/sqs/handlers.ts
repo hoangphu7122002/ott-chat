@@ -1,21 +1,11 @@
 import type { AppError, Result } from '@ott/kernel';
 import { handleMessageSent } from '@realtime/application/handle-message-sent.js';
 import { handleReactionChanged } from '@realtime/application/handle-reaction-changed.js';
-import type {
-  ConnectionPoster,
-  ConnectionRepository,
-  EventStore,
-  MembershipRepository,
-  MessageRepository,
-  ReactionRepository,
-} from '@realtime/application/ports.js';
+import type { ConnectionPoster, ConnectionRepository, EventStore } from '@realtime/application/ports.js';
 import { parseEventBody } from './translate.js';
 
 export interface RealtimeDeps {
   readonly events: EventStore;
-  readonly messages: MessageRepository;
-  readonly reactions: ReactionRepository;
-  readonly memberships: MembershipRepository;
   readonly connections: ConnectionRepository;
   readonly poster: ConnectionPoster;
 }
@@ -33,9 +23,9 @@ export async function processRecord(deps: RealtimeDeps, body: string): Promise<R
   if (!parsed.ok) return parsed;
   if (parsed.value === 'ignored') return { ok: true, value: undefined };
 
-  // Both directions land here: `handleReactionChanged` re-reads the message's
-  // whole summary, so "added" and "removed" are the same job for this
-  // consumer (contract/events/reaction-removed.ts).
+  // Both directions land here: the event carries the message's whole reaction
+  // list, so "added" and "removed" are the same job for this consumer
+  // (contract/events/reaction-removed.ts).
   if (parsed.value.type === 'ReactionAdded' || parsed.value.type === 'ReactionRemoved') {
     return handleReactionChanged(deps, parsed.value);
   }

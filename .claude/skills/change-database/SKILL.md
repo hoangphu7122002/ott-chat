@@ -13,8 +13,10 @@ a new migration (D-93).
 > | --- | --- | --- |
 > | `identity` (+ `public`, `auth`) | Supabase | `supabase/migrations/` only |
 > | `analytics` | Neon `ott-analytics-<env>` — **cut over** | `services/analytics/db/migrations/` only. The `analytics` schema left in Supabase is frozen |
-> | `chat` | Supabase today, Neon `ott-chat-<env>` next | **both**, same SQL, until chat is cut over. `make neon-schema-diff` fails when they disagree; `make ci-full` runs it |
+> | `chat` | Neon `ott-chat-<env>` — **cut over** | `services/chat/db/migrations/` only. The `chat` schema left in Supabase is frozen |
 >
+> A service still being moved is written in **both** places until its cut-over, and
+> `make neon-schema-diff` (run by `make ci-full`) fails when they disagree — none is, today.
 > A service migration is named `<YYYYMMDDHHMMSS>_<svc>_<what>.sql` (the script refuses anything
 > else). Locally: `make neon-reset` rebuilds the service databases, `make neon-migrate` applies new
 > files; `make neon-migrate-cloud` applies them to Neon.
@@ -200,5 +202,5 @@ is the failure `make ci-full` exists to catch. It resets from zero every time fo
 - [ ] No `ON DELETE CASCADE`; cross-schema goes through `*_refs`
 - [ ] `security definer` functions have `set search_path = ''` and fully qualified names
 - [ ] `schema.ts` updated by hand and `tests/integration/schema.test.ts` passes
-- [ ] Right folder for the schema (table above); a `chat` change in both, `make neon-schema-diff` green
+- [ ] Right folder for the schema (table above); `make neon-schema-diff` green
 - [ ] `make ci-full` green from a zero database

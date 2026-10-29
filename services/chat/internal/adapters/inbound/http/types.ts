@@ -110,7 +110,7 @@ export interface ChatDeps {
    */
   readonly avatars?: AvatarStorage;
 
-  /** D-125 — `identity.admins`, for `authenticateAdmin`. Required: an admin route must never run without it. */
+  /** D-125 — the admin flag in `chat.users` (D-129), for `authenticateAdmin`. Required: an admin route must never run without it. */
   readonly isAdmin: IsAdmin;
 
   /** D-126 — the moderation log. Absent answers 500 on `/admin/moderation` only. */
