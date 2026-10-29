@@ -14,7 +14,19 @@ terraform {
       source  = "hashicorp/archive"
       version = "~> 2.4"
     }
+    # Community provider, sponsored but not maintained by Neon — pinned exactly,
+    # because an upgrade can change defaults and force a project replacement.
+    neon = {
+      source  = "kislerdm/neon"
+      version = "= 0.18.0"
+    }
   }
+}
+
+# The org API key lives in SSM (rule 4) and is read here rather than passed as a
+# variable, the same way the Supabase connection details are (ssm.tf).
+provider "neon" {
+  api_key = data.aws_ssm_parameter.neon_api_key.value
 }
 
 provider "aws" {

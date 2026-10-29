@@ -1,0 +1,69 @@
+# One Neon project per service that moves off the shared Supabase database:
+# its own compute, its own CU-hour quota, its own autoscaling. A database per
+# service in the physical sense, not just a schema per service.
+#
+# Created here, not yet wired to any Lambda: services still read DATABASE_URL
+# from Supabase until their cross-schema reads are gone (chat joins
+# identity.profiles, analytics reads chat.conversations). Switching a service
+# over is then a change to its environment, nothing else.
+#
+# Not in keepalive.tf on purpose. A Neon free project scales to zero after
+# 5 idle minutes and resumes on the next connection; a scheduled ping would
+# only burn the project's 100 CU-hours a month.
+
+data "aws_ssm_parameter" "neon_api_key" {
+  name = "${module.config_aws.ssm_prefix}/neon-api-key"
+}
+
+locals {
+  neon_org_id = "org-flat-silence-33254315"
+
+  # Each database keeps the service's schema name inside it, so the drizzle
+  # schemas (`pgSchema('chat')`) do not change when the host does.
+  neon_services = toset(["chat", "analytics"])
+}
+
+resource "neon_project" "service" {
+  for_each = local.neon_services
+
+  name       = "ott-${each.key}-${local.environment}"
+  org_id     = local.neon_org_id
+  region_id  = "aws-${module.config_aws.region}"
+  pg_version = 17 # matches supabase/config.toml
+
+  # Free plan maximum; the provider's one-day default is refused on Free.
+  history_retention_seconds = 21600
+
+  branch {
+    name          = "main"
+    database_name = each.key
+    role_name     = "${each.key}_owner"
+  }
+
+  # 0.25 CU fixed: anything larger spends the 100 CU-hours a month in fewer
+  # hours, and nothing at this scale needs more.
+  primary_compute {
+    autoscaling_limit_min_cu = 0.25
+    autoscaling_limit_max_cu = 0.25
+  }
+}
+
+# Pooled (PgBouncer, transaction mode) — what platform/src/postgres/client.ts
+# already expects from Supavisor: `prepare: false`, `max: 1`.
+resource "aws_ssm_parameter" "neon_database_url" {
+  for_each = local.neon_services
+
+  name  = "${module.config_aws.ssm_prefix}/neon/${each.key}-database-url"
+  type  = "SecureString"
+  value = neon_project.service[each.key].connection_uri_pooler
+}
+
+# Direct, for migrations: DDL and session settings do not belong behind a
+# transaction-mode pooler.
+resource "aws_ssm_parameter" "neon_database_url_direct" {
+  for_each = local.neon_services
+
+  name  = "${module.config_aws.ssm_prefix}/neon/${each.key}-database-url-direct"
+  type  = "SecureString"
+  value = neon_project.service[each.key].connection_uri
+}
