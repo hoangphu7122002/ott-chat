@@ -38,18 +38,36 @@ step costs, and what it buys, measured from what is deployed today.
 ### 1.1 The deployed system (after D-129/D-130)
 
 ```
-                         CloudFront (web, media, /api/v1 → HTTP API)
-                                │
-        ┌─────────── ap-southeast-1 (Singapore) — the only region ───────────┐
-        │  API GW HTTP ─► λ identity · λ chat · λ analytics                   │
-        │  API GW WebSocket ─► λ chat-ws ─► DynamoDB ott-connections          │
-        │  SNS topic ─► SQS+DLQ ─► λ notification · analytics · moderation    │
-        │                          · realtime · chat                          │
-        │  λ identity-outbox · λ chat-outbox (EventBridge, 1/min) ─► SNS      │
-        │  S3 web · S3 media · SSM SecureString · CloudWatch                  │
-        └─────────────────────────────────────────────────────────────────────┘
-        Supabase Free (Singapore) — identity schema + Auth (+ frozen chat/analytics)
-        Neon Free ott-chat-dev (Singapore) · Neon Free ott-analytics-dev (Singapore)
+┌─ CLIENTS ──────────────────────────────────────────────────────────────────────────┐
+│ web (React/Vite)            macOS (SwiftUI)            Android (Capacitor)         │
+└─────────┬───────────────────────────────────────────────────────────┬──────────────┘
+          │ HTTPS                                                     │ WSS
+          ▼                                                           │ (direct, not via CDN)
+┌─ EDGE · CloudFront ──────────────────────────────┐                  │
+│ /*          → S3 web (SPA)                       │                  │
+│ /media/*    → S3 media (signed URL)              │                  │
+│ /api/v1/*   → API GW HTTP + X-Origin-Verify      │                  │
+└─────────┬────────────────────────────────────────┘                  │
+          ▼                                                           ▼
+┌─ COMPUTE · ap-southeast-1 Singapore — one region, multi-AZ ────────────────────────┐
+│ API GW HTTP ───────► λ identity     λ chat     λ analytics                         │
+│ API GW WebSocket ──► λ chat-ws ──► DynamoDB ott-connections (TTL)                  │
+│ EventBridge 1/min ─► λ identity-outbox     λ chat-outbox                           │
+└─────────┬──────────────────────────────────────────────────────────────────────────┘
+          │ publish   inline : MessageSent, ReactionAdded/Removed (enriched)
+          ▼           outbox : Profile/Admin/Block/ConversationChanged
+┌─ ASYNC · SNS ott-events ─► one SQS + DLQ per consumer ─────────────────────────────┐
+│ λ realtime  (fan-out to open sockets)      λ notification     λ moderation         │
+│ λ analytics (rollups + copies)             λ chat (copies of users, blocks)        │
+└─────────┬──────────────────────────────────────────────────────────────────────────┘
+          ▼
+┌─ DATA · one database per service (D-129) ──────────────────────────────────────────┐
+│ ┌ Supabase Free · SG ──┐  ┌ Neon Free · SG ──────┐  ┌ Neon Free · SG ──────┐       │
+│ │ identity + Auth      │  │ ott-chat             │  │ ott-analytics        │       │
+│ │ identity.outbox      │  │ chat.outbox, copies  │  │ rollups, copies      │       │
+│ └──────────────────────┘  └──────────────────────┘  └──────────────────────┘       │
+│ S3 web · S3 media          SSM SecureString            CloudWatch alarms           │
+└────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ### 1.2 What already holds
@@ -148,22 +166,36 @@ replication or by dump and restore.
 ### 4.1 Shape
 
 ```
-                     Route 53 (chat.phufamily.com)
-          failover records + health checks on CloudWatch alarms
-               │                                   │
-   api.… / ws.… PRIMARY                     api.… / ws.… SECONDARY
-   ┌──────── ap-southeast-1 ────────┐       ┌──────── ap-southeast-2 (standby) ───┐
-   │ HTTP API + WS API (custom      │       │ same Terraform, same code            │
-   │ domain, ACM cert)              │       │ HTTP API + WS API, λ all functions   │
-   │ λ services, SNS/SQS, DynamoDB  │       │ SNS/SQS deployed; outbox relays OFF  │
-   │ S3 media ── CRR ──────────────────────►│ S3 media replica                     │
-   │ λ backup (hourly) ─► S3 backups ─CRR──►│ S3 backups (Object Lock)             │
-   └────────────────────────────────┘       └─────────────────────────────────────┘
-   Supabase (SG) ── hourly dump ──► restored ──► Supabase standby (Sydney, Free)
-   Neon chat (SG)      ── hourly dump ──► restore on the day ─► Neon chat (Sydney, empty, Free)
-   Neon analytics (SG) ── daily dump  ──► restore on the day ─► Neon analytics (Sydney, empty, Free)
-   CloudFront: web origin group S3-SG → S3-Sydney (GET only); /api/v1 → api.… (DNS fails over)
+┌─ CLIENTS ──────────────────────────────────────────────────────────────────────────┐
+│ web · macOS · Android  ─►  api.chat.phufamily.com  ·  ws.chat.phufamily.com        │
+└─────────────────────────────────────────┬──────────────────────────────────────────┘
+                                          ▼
+┌─ DNS · Route 53 failover records ──────────────────────────────────────────────────┐
+│ health check ◄─ CloudWatch alarm ◄─ canary λ (sign in + send, every minute)        │
+│ PRIMARY ◄──────────────────────────────────────────────────────────► SECONDARY     │
+└─────────┬────────────────────────────────────────────────────────────────┬─────────┘
+          ▼                                                                ▼
+┌─ ACTIVE · ap-southeast-1 ────────────┐      ┌─ STANDBY · ap-southeast-2 Sydney ────┐
+│ HTTP API + WS API, custom domain     │      │ same Terraform, same code            │
+│ λ services · SNS/SQS/DLQ · DynamoDB  │      │ deployed + health-checked, idle ≈ $0 │
+│ outbox relays ON  (ACTIVE_REGION)    │      │ outbox relays OFF                    │
+│ λ backup: hourly pg_dump ─► S3       │      │                                      │
+│ S3 media                             │─CRR─►│ S3 media replica                     │
+│ S3 backups (versioned, Object Lock)  │─CRR─►│ S3 backups replica (Object Lock)     │
+└──────────────────────────────────────┘      └──────────────────────────────────────┘
+
+┌─ DATA · primary ─────────────────────┐      ┌─ DATA · standby (restore) ───────────┐
+│ Supabase SG · identity + Auth        │──1h─►│ Supabase Sydney (Free, kept awake)   │
+│ Neon ott-chat SG                     │──1h─►│ Neon ott-chat Sydney (empty, Free)   │
+│ Neon ott-analytics SG                │─24h─►│ Neon ott-analytics Sydney (empty)    │
+│ optional: chat logical replication   │─────►│ Neon ott-chat replica (Launch plan)  │
+└──────────────────────────────────────┘      └──────────────────────────────────────┘
+     dumps go via S3 backups (CRR above); restored into the standby on the day
 ```
+
+CloudFront stays the one front door. Its web origin is an **origin group**,
+S3 Singapore → S3 Sydney, which covers GET only, so it suits the SPA. `/api/v1/*`
+points at `api.chat.phufamily.com`, so it follows the DNS failover.
 
 **Standby region: Sydney (`ap-southeast-2`).** Neon, Supabase and every AWS
 service used here are available there. It is closer than the US for the people
