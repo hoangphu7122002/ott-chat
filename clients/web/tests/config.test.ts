@@ -19,6 +19,18 @@ describe('readConfig', () => {
     });
 
     expect(config.apiBaseUrl).toBe('https://api.ott-chat.example/v1');
+    expect(config.authRedirectUrl).toBe('https://api.ott-chat.example');
+  });
+
+  it('uses an explicit VITE_AUTH_REDIRECT_URL when set for packaged builds (D-22, D-96)', () => {
+    const config = readConfig({
+      VITE_API_BASE_URL: 'https://api.ott-chat.example/v1',
+      VITE_AUTH_REDIRECT_URL: 'ottchat://auth/callback',
+      VITE_SUPABASE_URL: 'http://127.0.0.1:54321',
+      VITE_SUPABASE_ANON_KEY: 'anon-key',
+    });
+
+    expect(config.authRedirectUrl).toBe('ottchat://auth/callback');
   });
 
   it('throws when VITE_SUPABASE_URL is missing, rather than signing in against nothing', () => {

@@ -18,6 +18,15 @@ export interface AppConfig {
    * (`modules/chat/services/chatSocket.ts`), against the page's real origin.
    */
   wsUrl: string | undefined;
+  /**
+   * FR-1.2, FR-1.7, D-22, D-96: redirect target for OAuth and password-reset
+   * links. Packaged builds (Tauri `tauri://localhost`, Capacitor
+   * `https://localhost`) differ from the web origin, so `VITE_AUTH_REDIRECT_URL`
+   * overrides `window.location.origin`; when unset, falls back to the origin of
+   * an absolute `VITE_API_BASE_URL`, or finally `window.location.origin` on the
+   * web.
+   */
+  authRedirectUrl: string | undefined;
   supabaseUrl: string;
   supabaseAnonKey: string;
 }
@@ -34,15 +43,33 @@ function required(env: EnvSource, key: string): string {
   return value;
 }
 
+function httpOriginOf(url: string): string | undefined {
+  if (!/^https?:\/\//i.test(url)) return undefined;
+  try {
+    return new URL(url).origin;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Pure — takes the env source as a parameter so it is testable without import.meta.env. */
 export function readConfig(env: EnvSource): AppConfig {
   const apiBaseUrl = typeof env.VITE_API_BASE_URL === 'string' ? env.VITE_API_BASE_URL : '/api/v1';
   const wsUrl =
     typeof env.VITE_WS_URL === 'string' && env.VITE_WS_URL.length > 0 ? env.VITE_WS_URL : undefined;
+  const explicitRedirect =
+    typeof env.VITE_AUTH_REDIRECT_URL === 'string' && env.VITE_AUTH_REDIRECT_URL.length > 0
+      ? env.VITE_AUTH_REDIRECT_URL
+      : undefined;
+  const authRedirectUrl =
+    explicitRedirect ??
+    httpOriginOf(apiBaseUrl) ??
+    (typeof window !== 'undefined' ? window.location.origin : undefined);
 
   return {
     apiBaseUrl,
     wsUrl,
+    authRedirectUrl,
     supabaseUrl: required(env, 'VITE_SUPABASE_URL'),
     supabaseAnonKey: required(env, 'VITE_SUPABASE_ANON_KEY'),
   };

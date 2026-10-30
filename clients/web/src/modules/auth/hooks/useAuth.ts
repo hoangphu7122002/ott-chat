@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
+import { getConfig } from '@web/configs';
 import { signOutThisDevice } from '@web/modules/auth/services/signOut';
 import { authStorage, supabase } from '@web/modules/auth/services/supabaseClient';
 import { createTokenStorage } from '@web/modules/auth/services/tokenStorage';
@@ -209,7 +210,7 @@ export function useAuth(
   );
 
   const signInWithOAuth = useCallback(async (provider: 'google' = 'google') => {
-    const redirectTo = typeof window !== 'undefined' ? window.location.origin : undefined;
+    const redirectTo = getConfig().authRedirectUrl;
     const { error } = await supabase.auth.signInWithOAuth({
       provider,
       ...(redirectTo !== undefined ? { options: { redirectTo } } : {}),
@@ -257,7 +258,7 @@ export function useAuth(
   }, []);
 
   const requestPasswordReset = useCallback(async (email: string): Promise<FailureText | null> => {
-    const redirectTo = typeof window !== 'undefined' ? window.location.origin : undefined;
+    const redirectTo = getConfig().authRedirectUrl;
     const { error } = await supabase.auth.resetPasswordForEmail(
       email,
       redirectTo !== undefined ? { redirectTo } : undefined,
