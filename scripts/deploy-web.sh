@@ -14,7 +14,8 @@ ENV_NAME="${1:-dev}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-: "${AWS_PROFILE:?set AWS_PROFILE — see docs/ops/aws-account.md}"
+# AWS_PROFILE locally; the OIDC role's env credentials in CI.
+[ -n "${AWS_PROFILE:-}${AWS_ACCESS_KEY_ID:-}" ] || { echo "set AWS_PROFILE — see docs/ops/aws-account.md" >&2; exit 1; }
 export AWS_REGION="${AWS_REGION:-ap-southeast-1}"
 
 if [ ! -f .env ]; then
