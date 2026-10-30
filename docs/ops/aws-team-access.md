@@ -86,7 +86,8 @@ same powers over `dev`. The difference is production:
 | Anything named `ott-*-prod` | ❌ | ✅ |
 | Change the state bucket's own policy | ❌ | ✅ |
 
-Production does not exist yet — `terraform/live/prod` has never been written.
+Production does not exist, and is not planned (D-141): dev is the only
+environment.
 The fence went up before there was anything behind it, which is the only
 sensible order.
 

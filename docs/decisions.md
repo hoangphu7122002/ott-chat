@@ -1452,3 +1452,21 @@ created by Supabase Auth's own transaction, where no service code runs.
   changes nothing, so consumers need no `processed_events` claim for them.
 - `MessageSent` and the reaction events stay inline for now; moving them onto the outbox is part of
   chat's cut-over.
+
+## 31. D-141 — Dev is the only environment
+
+*(2026-10-30)*
+
+### Why
+
+A second environment doubles every recurring line in the bill (Neon projects, Cognito, CloudFront,
+alarms) for a course project with no users outside the team. `terraform/live/prod` was never
+written, so the prod workflow could not have run anyway.
+
+### Decision
+
+- `deploy-prod.yml`, `create-release.yml` and the `PROD_ENVIRONMENT` variable are removed. Dev is
+  what the demo, the load tests and the vision's stages run against.
+- The prod fence in the IAM policies (`/ott-chat/prod/*`, `ott-*-prod`) stays: it costs nothing
+  and protects the name if an environment is ever added.
+- Bringing prod back: `terraform/live/prod`, then restore the two workflows from git history.

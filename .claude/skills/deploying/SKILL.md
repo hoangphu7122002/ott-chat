@@ -90,14 +90,12 @@ which CloudFront serves from the same origin (D-96).
 
 ## Through GitHub Actions
 
-Four workflows in `.github/workflows/`, shaped like the reference project's:
+Two workflows in `.github/workflows/`, shaped like the reference project's:
 
 | Workflow | Trigger | What it does |
 |---|---|---|
 | `pull-request.yml` | PR → `main` | lint, arch rules, unit + integration on a database from zero; `terraform plan` if `terraform/**` changed |
 | `deploy-dev.yml` | push `main`, or by hand | migrations → changed services → web → smoke |
-| `deploy-prod.yml` | tag `v*.*.*`, or by hand with a typed confirmation | everything the tag contains, no path filtering |
-| `create-release.yml` | by hand | works out the next version, tags it. Pushing the tag triggers prod |
 
 ### Two things this does differently from the reference
 
@@ -133,12 +131,9 @@ detected as drift and put back by the next apply.
 
 ## Prod
 
-A tag, never a branch, and a typed confirmation for a manual run. Not ceremony:
-packaged apps cannot be force-updated (rule 13) and migrations are forward-only,
-so a bad production deploy is not undone — it is followed by another one. A tag
-makes "what is in production" something you can name.
-
-`terraform/live/prod` does not exist yet.
+There is none (D-141): dev is the only environment, to keep the bill at dev's.
+Adding one later means `terraform/live/prod`, a `deploy-prod.yml` and a
+`PROD_ENVIRONMENT` variable; the last two are in git history.
 
 ## Proving a deploy
 

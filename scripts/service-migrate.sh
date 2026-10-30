@@ -11,7 +11,7 @@
 #   analytics      services/analytics/db/migrations         Neon ott-analytics
 #
 #   ./scripts/service-migrate.sh chat              local stand-in (Supabase CLI or docker-compose.yml)
-#   ./scripts/service-migrate.sh chat cloud        dev, URL from SSM (AWS_PROFILE; OTT_ENV=prod for prod)
+#   ./scripts/service-migrate.sh chat cloud        dev, URL from SSM (AWS credentials)
 #   OTT_DB_URL=postgresql://… ./scripts/service-migrate.sh identity    any database (db-branch.sh)
 #
 # Files apply in name order, each with its ledger row in ONE transaction, so a

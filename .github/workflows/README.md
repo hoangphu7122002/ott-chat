@@ -9,8 +9,8 @@ hook that `make install` wires — and **nothing downstream catches a red branch
 |---|---|---|
 | `pull-request.yml` | PR → `main` | `make lint`, `make lint-arch-verify`, unit + integration against a database built from zero. `terraform plan` when `terraform/**` changed |
 | `deploy-dev.yml` | push `main`, or by hand | migrations → changed services → web → smoke |
-| `deploy-prod.yml` | tag `v*.*.*`, or by hand with a typed confirmation | everything the tag contains, no path filtering |
-| `create-release.yml` | by hand | works out the next version, tags it, writes notes. Pushing the tag is what triggers prod |
+
+There is no production environment: dev is the only one (D-141).
 
 ## Two things this does differently from the reference it was modelled on
 
@@ -54,7 +54,7 @@ the same apply that creates the role, so it cannot drift from it:
 |---|---|
 | `AWS_REGION` | `ap-southeast-1` |
 | `AWS_ROLE_ARN` | the `ott-github-ci` role |
-| `DEV_ENVIRONMENT` / `PROD_ENVIRONMENT` | `dev` / `prod` |
+| `DEV_ENVIRONMENT` | `dev` |
 
 Variables, not secrets — a region and a role ARN are not sensitive, and putting
 them in `secrets` only makes the logs unreadable.
