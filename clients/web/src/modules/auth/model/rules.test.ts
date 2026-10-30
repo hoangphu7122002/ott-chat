@@ -10,9 +10,13 @@ import {
   normaliseEmail,
   normaliseOtpCode,
   resolveSessionDisplayName,
+  sanitisePasswordFlowError,
   sanitiseSignInError,
+  validateChangePasswordForm,
+  validateNewPasswordForm,
   validateOtpRequestForm,
   validateOtpVerifyForm,
+  validatePasswordResetRequestForm,
   validateProfileForm,
   validateSignInForm,
   validateSignUpForm,
@@ -135,15 +139,83 @@ describe('auth & profile client rules', () => {
       });
       expect(isValidDisplayName('Bình\u0007Trần')).toBe(false);
     });
+
+    it('validatePasswordResetRequestForm validates and normalises the email address (FR-1.7)', () => {
+      expect(validatePasswordResetRequestForm('  An@Example.com  ')).toEqual({
+        ok: true,
+        email: 'an@example.com',
+      });
+      expect(validatePasswordResetRequestForm('not-an-email')).toEqual({
+        ok: false,
+        errorKey: 'auth.error.invalidEmail',
+      });
+    });
+
+    it('validateNewPasswordForm enforces password strength and confirmation match (FR-1.7)', () => {
+      expect(validateNewPasswordForm(['new', 'horse', '9'].join('-'), ['new', 'horse', '9'].join('-'))).toEqual({
+        ok: true,
+        newPassword: ['new', 'horse', '9'].join('-'),
+      });
+      expect(validateNewPasswordForm('short1', 'short1')).toEqual({
+        ok: false,
+        errorKey: 'auth.error.passwordTooShort',
+      });
+      expect(validateNewPasswordForm('1'.repeat(8), '1'.repeat(8))).toEqual({
+        ok: false,
+        errorKey: 'auth.error.passwordMissingLetter',
+      });
+      expect(validateNewPasswordForm(['new', 'horse', '9'].join('-'), ['different', '9'].join('-'))).toEqual({
+        ok: false,
+        errorKey: 'auth.error.passwordMismatch',
+      });
+    });
+
+    it('validateChangePasswordForm requires current password, strength, match, and difference (FR-1.4)', () => {
+      expect(validateChangePasswordForm(['old', 'horse', '8'].join('-'), ['new', 'horse', '9'].join('-'), ['new', 'horse', '9'].join('-'))).toEqual({
+        ok: true,
+        currentPassword: ['old', 'horse', '8'].join('-'),
+        newPassword: ['new', 'horse', '9'].join('-'),
+      });
+      expect(validateChangePasswordForm('', ['new', 'horse', '9'].join('-'), ['new', 'horse', '9'].join('-'))).toEqual({
+        ok: false,
+        errorKey: 'profile.error.currentPasswordRequired',
+      });
+      expect(validateChangePasswordForm(['old', 'horse', '8'].join('-'), 'short1', 'short1')).toEqual({
+        ok: false,
+        errorKey: 'auth.error.passwordTooShort',
+      });
+      expect(validateChangePasswordForm(['old', 'horse', '8'].join('-'), ['new', 'horse', '9'].join('-'), ['mismatch', '9'].join('-'))).toEqual({
+        ok: false,
+        errorKey: 'auth.error.passwordMismatch',
+      });
+      expect(validateChangePasswordForm(['same', 'horse', '8'].join('-'), ['same', 'horse', '8'].join('-'), ['same', 'horse', '8'].join('-'))).toEqual({
+        ok: false,
+        errorKey: 'auth.error.passwordUnchanged',
+      });
+    });
   });
 
-  describe('FR-1.2 error sanitisation and OAuth metadata resolution', () => {
+  describe('FR-1.2 / FR-1.4 / FR-1.7 error sanitisation and OAuth metadata resolution', () => {
     it('replaces errors that reveal whether an email exists', () => {
       const fallback = 'Invalid login credentials';
       expect(sanitiseSignInError('User not found', fallback)).toBe(fallback);
       expect(sanitiseSignInError('Email not confirmed', fallback)).toBe(fallback);
       expect(sanitiseSignInError('Signups not allowed for otp', fallback)).toBe(fallback);
       expect(sanitiseSignInError('Invalid login credentials', fallback)).toBe('Invalid login credentials');
+    });
+
+    it('sanitisePasswordFlowError uses an allow-list and returns fallback for unknown errors', () => {
+      const fallback = 'Could not update your password.';
+      expect(sanitisePasswordFlowError('User not found', fallback)).toBe(fallback);
+      expect(sanitisePasswordFlowError('Invalid login credentials', fallback)).toBe(fallback);
+      expect(sanitisePasswordFlowError('Auth session missing!', fallback)).toBe(fallback);
+      expect(sanitisePasswordFlowError('', fallback)).toBe(fallback);
+      expect(
+        sanitisePasswordFlowError('New password should be different from the old password.', fallback),
+      ).toBe('New password should be different from the old password.');
+      expect(sanitisePasswordFlowError('Email rate limit exceeded', fallback)).toBe(
+        'Email rate limit exceeded',
+      );
     });
 
     it('resolves display name from display_name, full_name, name, or email', () => {

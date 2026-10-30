@@ -416,6 +416,32 @@ export const en = {
   'auth.error.invalidOtpCode': 'Enter the 6-digit code from your email.',
   'auth.error.invalidCredentials': 'Invalid login credentials',
   'profile.displayNameInvalid': 'Display name must be 1–50 characters.',
+
+  // auth.* / profile.* — password reset & change password (FR-1.4, FR-1.7).
+  'auth.forgotPassword': 'Forgot password?',
+  'auth.forgotTagline': 'Enter your email and we will send a link to reset your password.',
+  'auth.sendResetLink': 'Send reset link',
+  'auth.sendingResetLink': 'Sending link…',
+  'auth.resetLinkSentNotice': 'If an account exists for that email, we sent a password reset link.',
+  'auth.backToSignIn': 'Back to sign in',
+  'auth.resetPasswordTagline': 'Choose a new password for your account.',
+  'auth.newPassword': 'New password',
+  'auth.confirmPassword': 'Confirm new password',
+  'auth.updatePassword': 'Set new password',
+  'auth.updatingPassword': 'Setting password…',
+  'auth.error.passwordMismatch': 'Passwords do not match.',
+  'auth.error.passwordUnchanged': 'New password must be different from your current password.',
+  'auth.error.passwordUpdateFailed': 'Could not update your password. Request a new link and try again.',
+  'profile.passwordSection': 'Change password',
+  'profile.currentPassword': 'Current password',
+  'profile.newPassword': 'New password',
+  'profile.confirmPassword': 'Confirm new password',
+  'profile.changePassword': 'Change password',
+  'profile.changingPassword': 'Changing password…',
+  'profile.passwordChanged': 'Password updated.',
+  'profile.error.currentPasswordRequired': 'Enter your current password.',
+  'profile.error.currentPasswordWrong': 'Current password is incorrect.',
+  'profile.error.passwordUpdateFailed': 'Could not change your password. Try again.',
 };
 
 export type MessageKey = keyof typeof en;

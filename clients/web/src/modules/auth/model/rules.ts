@@ -182,6 +182,89 @@ export function validateProfileForm(displayName: string): ValidationResult<{ rea
 }
 
 /**
+ * FR-1.7: Password reset request validates the email address only.
+ */
+export function validatePasswordResetRequestForm(
+  email: string,
+): ValidationResult<{ readonly email: string }> {
+  const normalisedEmail = normaliseEmail(email);
+  if (normalisedEmail === null) {
+    return { ok: false, errorKey: 'auth.error.invalidEmail' };
+  }
+  return { ok: true, email: normalisedEmail };
+}
+
+/**
+ * FR-1.7: Password recovery form enforces the domain password strength rule
+ * and requires the confirmation field to match.
+ */
+export function validateNewPasswordForm(
+  newPassword: string,
+  confirmPassword: string,
+): ValidationResult<{ readonly newPassword: string }> {
+  const violation = checkPasswordStrength(newPassword);
+  if (violation !== null) {
+    return { ok: false, errorKey: passwordViolationKey(violation) };
+  }
+  if (newPassword !== confirmPassword) {
+    return { ok: false, errorKey: 'auth.error.passwordMismatch' };
+  }
+  return { ok: true, newPassword };
+}
+
+/**
+ * FR-1.4: Change password requires the current password, enforces strength on
+ * the new password, requires confirmation to match, and rejects setting the
+ * same password.
+ */
+export function validateChangePasswordForm(
+  currentPassword: string,
+  newPassword: string,
+  confirmPassword: string,
+): ValidationResult<{ readonly currentPassword: string; readonly newPassword: string }> {
+  if (currentPassword.length === 0) {
+    return { ok: false, errorKey: 'profile.error.currentPasswordRequired' };
+  }
+  const violation = checkPasswordStrength(newPassword);
+  if (violation !== null) {
+    return { ok: false, errorKey: passwordViolationKey(violation) };
+  }
+  if (newPassword !== confirmPassword) {
+    return { ok: false, errorKey: 'auth.error.passwordMismatch' };
+  }
+  if (newPassword === currentPassword) {
+    return { ok: false, errorKey: 'auth.error.passwordUnchanged' };
+  }
+  return { ok: true, currentPassword, newPassword };
+}
+
+/**
+ * Known-safe provider messages for password reset / change flows (FR-1.4, FR-1.7).
+ * Allow-list rather than deny-list: any error not in this set falls back to
+ * `fallbackMessage` so provider internals or account-existence hints never leak.
+ */
+const SAFE_PASSWORD_FLOW_MESSAGES: ReadonlySet<string> = new Set([
+  'new password should be different from the old password',
+  'over_email_send_rate_limit',
+  'for security purposes, you can only request this once every 60 seconds',
+  'email rate limit exceeded',
+  'same_password',
+]);
+
+/**
+ * Allow-list error sanitiser for FR-1.4 and FR-1.7 password flows: returns
+ * `fallbackMessage` unless `rawMessage` is in the short known-safe set.
+ */
+export function sanitisePasswordFlowError(rawMessage: string, fallbackMessage: string): string {
+  const trimmed = rawMessage.trim();
+  const key = trimmed.toLowerCase().replace(/\.+$/, '');
+  if (SAFE_PASSWORD_FLOW_MESSAGES.has(key)) {
+    return trimmed;
+  }
+  return fallbackMessage;
+}
+
+/**
  * FR-1.2: sign-in and OTP errors must never reveal whether an email exists.
  * If the provider error mentions account existence or confirmation state,
  * replace it with `fallbackMessage`.
