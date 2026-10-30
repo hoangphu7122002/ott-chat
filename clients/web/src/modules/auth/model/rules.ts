@@ -344,3 +344,62 @@ export function hasEmailPasswordIdentity(user: SessionProviderInfo | null | unde
 
   return true;
 }
+
+export interface AuthSessionUser {
+  readonly id: string;
+  readonly email: string;
+  readonly displayName: string;
+  /**
+   * FR-1.4: `false` when the account signed in only through an OAuth provider
+   * (e.g. Google) and has no `email` identity / password set yet.
+   */
+  readonly hasPassword?: boolean;
+}
+
+export type AuthSessionState<U extends AuthSessionUser = AuthSessionUser> =
+  | { readonly status: 'loading' }
+  | { readonly status: 'signedOut'; readonly error: string | null }
+  | { readonly status: 'passwordRecovery'; readonly user: U; readonly error: string | null }
+  | { readonly status: 'signedIn'; readonly user: U };
+
+/**
+ * FR-1.7: Pure state transition for `onAuthStateChange` events when a session
+ * is present. Enters `passwordRecovery` on `PASSWORD_RECOVERY` and stays in
+ * `passwordRecovery` across subsequent `TOKEN_REFRESHED` / `SIGNED_IN` /
+ * `INITIAL_SESSION` events for the same user until `completePasswordRecovery`
+ * explicitly transitions to `signedIn`.
+ */
+export function nextAuthStateForSession<U extends AuthSessionUser>(
+  previous: AuthSessionState<U>,
+  event: string,
+  user: U,
+): AuthSessionState<U> {
+  if (event === 'PASSWORD_RECOVERY') {
+    return { status: 'passwordRecovery', user, error: null };
+  }
+  if (previous.status === 'passwordRecovery' && previous.user.id === user.id) {
+    return { status: 'passwordRecovery', user, error: previous.error };
+  }
+  return { status: 'signedIn', user };
+}
+
+/**
+ * FR-1.7: Pure state transition for the result of `completePasswordRecovery`
+ * (`supabase.auth.updateUser({ password })`). Transitions `passwordRecovery`
+ * to `signedIn` on success, or records the sanitised error while staying in
+ * `passwordRecovery` on failure.
+ */
+export function nextAuthStateAfterPasswordRecovery<U extends AuthSessionUser>(
+  previous: AuthSessionState<U>,
+  result: { readonly ok: true; readonly user?: U } | { readonly ok: false; readonly error: string },
+): AuthSessionState<U> {
+  if (!result.ok) {
+    return previous.status === 'passwordRecovery'
+      ? { ...previous, error: result.error }
+      : { status: 'signedOut', error: result.error };
+  }
+  if (result.user !== undefined) {
+    return { status: 'signedIn', user: result.user };
+  }
+  return previous.status === 'passwordRecovery' ? { status: 'signedIn', user: previous.user } : previous;
+}

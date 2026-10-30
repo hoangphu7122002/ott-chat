@@ -20,6 +20,8 @@ export {
   normaliseDisplayName,
   normaliseEmail,
   normaliseOtpCode,
+  nextAuthStateAfterPasswordRecovery,
+  nextAuthStateForSession,
   passwordViolationKey,
   resolveSessionDisplayName,
   sanitisePasswordFlowError,
@@ -33,4 +35,10 @@ export {
   validateSignInForm,
   validateSignUpForm,
 } from './model/rules';
-export type { PasswordViolation, SessionProviderInfo, ValidationResult } from './model/rules';
+export type {
+  AuthSessionState,
+  AuthSessionUser,
+  PasswordViolation,
+  SessionProviderInfo,
+  ValidationResult,
+} from './model/rules';

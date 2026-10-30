@@ -8,6 +8,8 @@ import { createAuthTransitions, createSessionEnd } from '@web/modules/auth/hooks
 import type { SessionEnd } from '@web/modules/auth/hooks/sessionEnd';
 import {
   hasEmailPasswordIdentity,
+  nextAuthStateAfterPasswordRecovery,
+  nextAuthStateForSession,
   resolveSessionDisplayName,
   sanitisePasswordFlowError,
   sanitiseSignInError,
@@ -158,19 +160,9 @@ export function useAuth(
       if (session) {
         void tokenStorage.set(session.access_token);
         const user = toAuthUser(session);
-        if (event === 'PASSWORD_RECOVERY') {
-          void transition({
-            userId: user.id,
-            update: () => ({ status: 'passwordRecovery', user, error: null }),
-          });
-          return;
-        }
         void transition({
           userId: user.id,
-          update: (previous) =>
-            previous.status === 'passwordRecovery' && previous.user.id === user.id && event !== 'USER_UPDATED'
-              ? { status: 'passwordRecovery', user, error: previous.error }
-              : { status: 'signedIn', user },
+          update: (previous) => nextAuthStateForSession(previous, event, user),
         });
       } else {
         void endLocalSession();
@@ -291,24 +283,23 @@ export function useAuth(
     const { data, error } = await supabase.auth.updateUser({ password: newPassword });
     if (error) {
       const sanitised = sanitisePasswordFlowError(error.message, en['auth.error.passwordUpdateFailed']);
-      setState((previous) =>
-        previous.status === 'passwordRecovery'
-          ? { ...previous, error: sanitised }
-          : { status: 'signedOut', error: sanitised },
-      );
+      setState((previous) => nextAuthStateAfterPasswordRecovery(previous, { ok: false, error: sanitised }));
       return false;
     }
-    setState((previous) => {
-      if (data.user) {
-        const displayName = resolveSessionDisplayName(data.user.user_metadata, data.user.email);
-        const hasPassword = hasEmailPasswordIdentity(data.user);
-        return {
-          status: 'signedIn',
-          user: { id: data.user.id, email: data.user.email ?? '', displayName, hasPassword },
-        };
-      }
-      return previous.status === 'passwordRecovery' ? { status: 'signedIn', user: previous.user } : previous;
-    });
+    const updatedUser: AuthUser | undefined = data.user
+      ? {
+          id: data.user.id,
+          email: data.user.email ?? '',
+          displayName: resolveSessionDisplayName(data.user.user_metadata, data.user.email),
+          hasPassword: hasEmailPasswordIdentity(data.user),
+        }
+      : undefined;
+    setState((previous) =>
+      nextAuthStateAfterPasswordRecovery(previous, {
+        ok: true,
+        ...(updatedUser !== undefined ? { user: updatedUser } : {}),
+      }),
+    );
     return true;
   }, []);
 

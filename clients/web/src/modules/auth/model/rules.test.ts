@@ -10,6 +10,8 @@ import {
   isValidPassword,
   normaliseEmail,
   normaliseOtpCode,
+  nextAuthStateAfterPasswordRecovery,
+  nextAuthStateForSession,
   resolveSessionDisplayName,
   sanitisePasswordFlowError,
   sanitiseSignInError,
@@ -264,6 +266,84 @@ describe('auth & profile client rules', () => {
       ).toBe(true);
       expect(hasEmailPasswordIdentity({})).toBe(true);
       expect(hasEmailPasswordIdentity(null)).toBe(true);
+    });
+  });
+
+  describe('FR-1.7 password-recovery state machine', () => {
+    const userA = { id: 'u-1', email: 'an@example.com', displayName: 'An', hasPassword: true };
+    const userB = { id: 'u-2', email: 'binh@example.com', displayName: 'Bình', hasPassword: true };
+
+    it('transitions into passwordRecovery on PASSWORD_RECOVERY event', () => {
+      const initial = { status: 'signedOut' as const, error: null };
+      const state = nextAuthStateForSession(initial, 'PASSWORD_RECOVERY', userA);
+      expect(state).toEqual({
+        status: 'passwordRecovery',
+        user: userA,
+        error: null,
+      });
+    });
+
+    it('stays in passwordRecovery on TOKEN_REFRESHED and SIGNED_IN for the same user', () => {
+      const recoveryState = nextAuthStateForSession(
+        { status: 'signedOut', error: null },
+        'PASSWORD_RECOVERY',
+        userA,
+      );
+      const afterRefresh = nextAuthStateForSession(recoveryState, 'TOKEN_REFRESHED', userA);
+      expect(afterRefresh).toEqual({
+        status: 'passwordRecovery',
+        user: userA,
+        error: null,
+      });
+      const afterSignedIn = nextAuthStateForSession(afterRefresh, 'SIGNED_IN', userA);
+      expect(afterSignedIn).toEqual({
+        status: 'passwordRecovery',
+        user: userA,
+        error: null,
+      });
+      // Even USER_UPDATED from onAuthStateChange keeps passwordRecovery until completePasswordRecovery succeeds
+      const afterUserUpdated = nextAuthStateForSession(afterSignedIn, 'USER_UPDATED', userA);
+      expect(afterUserUpdated).toEqual({
+        status: 'passwordRecovery',
+        user: userA,
+        error: null,
+      });
+      // Different user signing in switches to signedIn for that user
+      expect(nextAuthStateForSession(afterSignedIn, 'SIGNED_IN', userB)).toEqual({
+        status: 'signedIn',
+        user: userB,
+      });
+    });
+
+    it('leaves passwordRecovery to signedIn only after completePasswordRecovery succeeds', () => {
+      const recoveryState = nextAuthStateForSession(
+        { status: 'signedOut', error: null },
+        'PASSWORD_RECOVERY',
+        userA,
+      );
+      // Failed update keeps passwordRecovery with the sanitised error
+      const afterFailure = nextAuthStateAfterPasswordRecovery(recoveryState, {
+        ok: false,
+        error: 'Could not update your password.',
+      });
+      expect(afterFailure).toEqual({
+        status: 'passwordRecovery',
+        user: userA,
+        error: 'Could not update your password.',
+      });
+      // Subsequent TOKEN_REFRESHED preserves the recovery error
+      expect(nextAuthStateForSession(afterFailure, 'TOKEN_REFRESHED', userA)).toEqual(afterFailure);
+
+      // Successful completePasswordRecovery transitions to signedIn
+      const updatedUserA = { ...userA, displayName: 'An Updated' };
+      const afterSuccess = nextAuthStateAfterPasswordRecovery(afterFailure, {
+        ok: true,
+        user: updatedUserA,
+      });
+      expect(afterSuccess).toEqual({
+        status: 'signedIn',
+        user: updatedUserA,
+      });
     });
   });
 });
