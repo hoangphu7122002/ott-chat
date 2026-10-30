@@ -221,6 +221,13 @@ otp_expiry = 3600
 # admin_email = "admin@email.com"
 # sender_name = "Admin"
 
+# The email one-time-code sign-in (FR-1.2) sends this template; without `{{ .Token }}` in it the
+# email carries only a link and the app's 6-digit code box has nothing to receive.
+# The hosted project needs the same body pasted into Authentication > Email Templates > Magic Link.
+[auth.email.template.magic_link]
+subject = "Your ott-chat sign-in code"
+content_path = "./supabase/templates/magic_link.html"
+
 # Uncomment to customize email template
 # [auth.email.template.invite]
 # subject = "You have been invited"
