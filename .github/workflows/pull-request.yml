@@ -90,6 +90,8 @@ jobs:
           version: 2.67.1 # pinned: a CLI fetched as "latest" is code nobody reviewed
       - run: supabase start
       - run: make db-reset
+      # SNS/SQS/DynamoDB/S3 for the adapter tests (make test-integration).
+      - run: docker compose up -d --wait localstack
 
       - name: types, lint, formatting, architecture rules
         run: make lint
