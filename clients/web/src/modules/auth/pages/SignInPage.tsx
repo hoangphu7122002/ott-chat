@@ -4,6 +4,7 @@ import {
   DISPLAY_NAME_MAX,
   OTP_CODE_LENGTH,
   PASSWORD_MIN_LENGTH,
+  shouldShowGoogleSignIn,
   validateNewPasswordForm,
   validateOtpRequestForm,
   validateOtpVerifyForm,
@@ -11,6 +12,7 @@ import {
   validateSignInForm,
   validateSignUpForm,
 } from '@web/modules/auth/model/rules';
+import type { AuthFormMode } from '@web/modules/auth/model/rules';
 import { useI18n } from '@web/shared/i18n';
 import type { FailureText, MessageKey } from '@web/shared/i18n';
 
@@ -100,8 +102,6 @@ export interface SignInPageProps {
   onCompletePasswordRecovery?(newPassword: string): Promise<boolean>;
 }
 
-type Mode = 'signIn' | 'signUp' | 'otpRequest' | 'otpVerify' | 'forgotPassword' | 'resetPassword';
-
 export function SignInPage({
   error,
   onSignIn,
@@ -114,7 +114,7 @@ export function SignInPage({
   onCompletePasswordRecovery,
 }: SignInPageProps) {
   const { t, text } = useI18n();
-  const [mode, setMode] = useState<Mode>(() => (passwordRecovery ? 'resetPassword' : 'signIn'));
+  const [mode, setMode] = useState<AuthFormMode>(() => (passwordRecovery ? 'resetPassword' : 'signIn'));
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -437,7 +437,7 @@ export function SignInPage({
             {submitting ? busyLabel : idleLabel}
           </button>
 
-          {onSignInWithOAuth !== undefined && !isOtpVerify && !isForgotPassword && !isResetPassword && (
+          {shouldShowGoogleSignIn(mode, onSignInWithOAuth !== undefined) && (
             <button
               type="button"
               onClick={handleGoogleSignIn}

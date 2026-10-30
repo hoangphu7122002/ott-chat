@@ -33,6 +33,20 @@ describe('readConfig', () => {
     expect(config.authRedirectUrl).toBe('ottchat://auth/callback');
   });
 
+  it('defaults googleSignInEnabled to false and enables it only when VITE_GOOGLE_SIGN_IN is "true" (FR-1.2)', () => {
+    const base = {
+      VITE_SUPABASE_URL: 'http://127.0.0.1:54321',
+      VITE_SUPABASE_ANON_KEY: 'anon-key',
+    };
+
+    expect(readConfig(base).googleSignInEnabled).toBe(false);
+    expect(readConfig({ ...base, VITE_GOOGLE_SIGN_IN: 'true' }).googleSignInEnabled).toBe(true);
+    expect(readConfig({ ...base, VITE_GOOGLE_SIGN_IN: true }).googleSignInEnabled).toBe(true);
+    expect(readConfig({ ...base, VITE_GOOGLE_SIGN_IN: 'false' }).googleSignInEnabled).toBe(false);
+    expect(readConfig({ ...base, VITE_GOOGLE_SIGN_IN: '1' }).googleSignInEnabled).toBe(false);
+    expect(readConfig({ ...base, VITE_GOOGLE_SIGN_IN: '' }).googleSignInEnabled).toBe(false);
+  });
+
   it('throws when VITE_SUPABASE_URL is missing, rather than signing in against nothing', () => {
     expect(() => readConfig({ VITE_SUPABASE_ANON_KEY: 'anon-key' })).toThrow(/VITE_SUPABASE_URL/);
   });

@@ -356,6 +356,20 @@ export interface AuthSessionUser {
   readonly hasPassword?: boolean;
 }
 
+export type AuthFormMode =
+  'signIn' | 'signUp' | 'otpRequest' | 'otpVerify' | 'forgotPassword' | 'resetPassword';
+
+/**
+ * FR-1.2: Decides whether the "Continue with Google" button is rendered on
+ * `SignInPage`. Shown only when Google OAuth is enabled (`hasGoogleSignIn`)
+ * and the form is in a mode where starting an OAuth flow makes sense
+ * (`signIn`, `signUp`, or `otpRequest`).
+ */
+export function shouldShowGoogleSignIn(mode: AuthFormMode, hasGoogleSignIn: boolean): boolean {
+  if (!hasGoogleSignIn) return false;
+  return mode === 'signIn' || mode === 'signUp' || mode === 'otpRequest';
+}
+
 export type AuthSessionState<U extends AuthSessionUser = AuthSessionUser> =
   | { readonly status: 'loading' }
   | { readonly status: 'signedOut'; readonly error: string | null }

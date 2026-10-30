@@ -26,6 +26,7 @@ export {
   resolveSessionDisplayName,
   sanitisePasswordFlowError,
   sanitiseSignInError,
+  shouldShowGoogleSignIn,
   validateChangePasswordForm,
   validateNewPasswordForm,
   validateOtpRequestForm,
@@ -36,6 +37,7 @@ export {
   validateSignUpForm,
 } from './model/rules';
 export type {
+  AuthFormMode,
   AuthSessionState,
   AuthSessionUser,
   PasswordViolation,

@@ -15,6 +15,7 @@ import {
   resolveSessionDisplayName,
   sanitisePasswordFlowError,
   sanitiseSignInError,
+  shouldShowGoogleSignIn,
   validateChangePasswordForm,
   validateNewPasswordForm,
   validateOtpRequestForm,
@@ -266,6 +267,18 @@ describe('auth & profile client rules', () => {
       ).toBe(true);
       expect(hasEmailPasswordIdentity({})).toBe(true);
       expect(hasEmailPasswordIdentity(null)).toBe(true);
+    });
+
+    it('shouldShowGoogleSignIn hides Google OAuth when disabled or on verification/reset screens (FR-1.2)', () => {
+      expect(shouldShowGoogleSignIn('signIn', false)).toBe(false);
+      expect(shouldShowGoogleSignIn('signUp', false)).toBe(false);
+      expect(shouldShowGoogleSignIn('otpRequest', false)).toBe(false);
+      expect(shouldShowGoogleSignIn('signIn', true)).toBe(true);
+      expect(shouldShowGoogleSignIn('signUp', true)).toBe(true);
+      expect(shouldShowGoogleSignIn('otpRequest', true)).toBe(true);
+      expect(shouldShowGoogleSignIn('otpVerify', true)).toBe(false);
+      expect(shouldShowGoogleSignIn('forgotPassword', true)).toBe(false);
+      expect(shouldShowGoogleSignIn('resetPassword', true)).toBe(false);
     });
   });
 

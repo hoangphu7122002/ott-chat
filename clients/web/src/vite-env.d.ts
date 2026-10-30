@@ -3,6 +3,10 @@
 interface ImportMetaEnv {
   /** Absolute in the packaged desktop build; unset (defaults to `/api/v1`) on the web (D-96). */
   readonly VITE_API_BASE_URL?: string;
+  /** Redirect target for OAuth and password-reset links in packaged builds (FR-1.2, FR-1.7). */
+  readonly VITE_AUTH_REDIRECT_URL?: string;
+  /** Set to `'true'` only when Google OAuth is enabled in Supabase Auth (FR-1.2). */
+  readonly VITE_GOOGLE_SIGN_IN?: string;
   readonly VITE_SUPABASE_URL: string;
   readonly VITE_SUPABASE_ANON_KEY: string;
 }

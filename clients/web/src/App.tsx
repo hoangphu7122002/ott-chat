@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
+import { getConfig } from '@web/configs';
 import { PersistedQueryProvider } from '@web/configs/PersistedQueryProvider';
 import { queryClient } from '@web/configs/tanstack-query.config';
 import { AuthProvider, SignInPage, useAuthContext, useOnSessionEnd } from '@web/modules/auth';
@@ -36,12 +37,14 @@ function Routes() {
     return <ChatRouterProvider />;
   }
 
+  const googleSignInEnabled = getConfig().googleSignInEnabled;
+
   return (
     <SignInPage
       error={auth.error}
       onSignIn={auth.signIn}
       onSignUp={auth.signUp}
-      onSignInWithOAuth={auth.signInWithOAuth}
+      {...(googleSignInEnabled ? { onSignInWithOAuth: auth.signInWithOAuth } : {})}
       onRequestEmailOtp={auth.requestEmailOtp}
       onVerifyEmailOtp={auth.verifyEmailOtp}
       onRequestPasswordReset={auth.requestPasswordReset}

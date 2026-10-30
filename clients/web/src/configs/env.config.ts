@@ -27,6 +27,13 @@ export interface AppConfig {
    * web.
    */
   authRedirectUrl: string | undefined;
+  /**
+   * FR-1.2: whether Google OAuth sign-in is enabled in Supabase Auth
+   * (`VITE_GOOGLE_SIGN_IN=true`). Defaults to `false` so clicking "Continue
+   * with Google" cannot navigate to Supabase's `Unsupported provider: provider
+   * is not enabled` error page when `[auth.external.google]` has `enabled = false`.
+   */
+  googleSignInEnabled: boolean;
   supabaseUrl: string;
   supabaseAnonKey: string;
 }
@@ -65,11 +72,13 @@ export function readConfig(env: EnvSource): AppConfig {
     explicitRedirect ??
     httpOriginOf(apiBaseUrl) ??
     (typeof window !== 'undefined' ? window.location.origin : undefined);
+  const googleSignInEnabled = env.VITE_GOOGLE_SIGN_IN === 'true' || env.VITE_GOOGLE_SIGN_IN === true;
 
   return {
     apiBaseUrl,
     wsUrl,
     authRedirectUrl,
+    googleSignInEnabled,
     supabaseUrl: required(env, 'VITE_SUPABASE_URL'),
     supabaseAnonKey: required(env, 'VITE_SUPABASE_ANON_KEY'),
   };
