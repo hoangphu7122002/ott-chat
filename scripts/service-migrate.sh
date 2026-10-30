@@ -41,8 +41,8 @@ case "$svc" in
 esac
 [ -d "$dir" ] || { echo "no $dir" >&2; exit 1; }
 
+# Credentials from AWS_PROFILE locally, from the OIDC role's env vars in CI.
 ssm() {
-  : "${AWS_PROFILE:?set AWS_PROFILE to read the URL from SSM}"
   aws ssm get-parameter --region ap-southeast-1 --with-decryption --name "$1" \
     --query Parameter.Value --output text
 }
