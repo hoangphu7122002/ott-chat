@@ -442,6 +442,8 @@ export const en = {
   'profile.error.currentPasswordRequired': 'Enter your current password.',
   'profile.error.currentPasswordWrong': 'Current password is incorrect.',
   'profile.error.passwordUpdateFailed': 'Could not change your password. Try again.',
+  'profile.oauthPasswordHint':
+    'You signed in with Google; set a password with “Forgot password?” on the sign-in screen to enable password sign-in.',
 };
 
 export type MessageKey = keyof typeof en;

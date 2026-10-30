@@ -116,6 +116,7 @@ export function ProfilePage() {
   }
 
   const value = displayName ?? profile.data.displayName;
+  const hasPassword = auth.status === 'signedIn' ? (auth.user.hasPassword ?? true) : true;
   // Seeded on your id, exactly like every other person in the app — not on
   // anything about this screen.
   const me = personAvatar({
@@ -276,85 +277,94 @@ export function ProfilePage() {
       </form>
 
       {/* FR-1.4 — Change password. Re-authenticates with the current password
-          before updating to the new password. */}
-      <form
-        noValidate
-        onSubmit={handlePasswordSubmit}
-        className="space-y-4 rounded-panel border border-hairline bg-panel-bg p-4"
-      >
-        <h2 className="text-base font-semibold text-text-primary">{t('profile.passwordSection')}</h2>
-
-        <label className="block text-sm font-medium text-text-secondary">
-          {t('profile.currentPassword')}
-          <input
-            type="password"
-            required
-            autoComplete="current-password"
-            value={currentPassword}
-            onChange={(event) => {
-              setCurrentPassword(event.target.value);
-              if (passwordError !== null) setPasswordError(null);
-              if (passwordSuccess) setPasswordSuccess(false);
-            }}
-            className={fieldClass}
-          />
-        </label>
-
-        <label className="block text-sm font-medium text-text-secondary">
-          {t('profile.newPassword')}
-          <input
-            type="password"
-            required
-            minLength={PASSWORD_MIN_LENGTH}
-            autoComplete="new-password"
-            value={newPassword}
-            onChange={(event) => {
-              setNewPassword(event.target.value);
-              if (passwordError !== null) setPasswordError(null);
-              if (passwordSuccess) setPasswordSuccess(false);
-            }}
-            className={fieldClass}
-          />
-        </label>
-
-        <label className="block text-sm font-medium text-text-secondary">
-          {t('profile.confirmPassword')}
-          <input
-            type="password"
-            required
-            minLength={PASSWORD_MIN_LENGTH}
-            autoComplete="new-password"
-            value={confirmPassword}
-            onChange={(event) => {
-              setConfirmPassword(event.target.value);
-              if (passwordError !== null) setPasswordError(null);
-              if (passwordSuccess) setPasswordSuccess(false);
-            }}
-            className={fieldClass}
-          />
-        </label>
-
-        {passwordError !== null && (
-          <p role="alert" className="text-sm text-danger">
-            {text(passwordError)}
-          </p>
-        )}
-
-        {passwordSuccess && (
-          <p role="status" className="text-sm text-text-secondary">
-            {t('profile.passwordChanged')}
-          </p>
-        )}
-
-        <button
-          type="submit"
-          disabled={changingPassword}
-          aria-busy={changingPassword}
-          className="tap-target inline-flex items-center justify-center rounded-field bg-accent px-5 text-sm font-semibold text-accent-contrast transition-colors hover:bg-accent-strong disabled:opacity-50"
+          before updating to the new password. For accounts signed in only via
+          Google (no `email` identity), hides the password fields and tells the
+          user how to set an initial password via "Forgot password?". */}
+      {hasPassword ? (
+        <form
+          noValidate
+          onSubmit={handlePasswordSubmit}
+          className="space-y-4 rounded-panel border border-hairline bg-panel-bg p-4"
         >
-          {changingPassword ? t('profile.changingPassword') : t('profile.changePassword')}
-        </button>
-      </form>
+          <h2 className="text-base font-semibold text-text-primary">{t('profile.passwordSection')}</h2>
+
+          <label className="block text-sm font-medium text-text-secondary">
+            {t('profile.currentPassword')}
+            <input
+              type="password"
+              required
+              autoComplete="current-password"
+              value={currentPassword}
+              onChange={(event) => {
+                setCurrentPassword(event.target.value);
+                if (passwordError !== null) setPasswordError(null);
+                if (passwordSuccess) setPasswordSuccess(false);
+              }}
+              className={fieldClass}
+            />
+          </label>
+
+          <label className="block text-sm font-medium text-text-secondary">
+            {t('profile.newPassword')}
+            <input
+              type="password"
+              required
+              minLength={PASSWORD_MIN_LENGTH}
+              autoComplete="new-password"
+              value={newPassword}
+              onChange={(event) => {
+                setNewPassword(event.target.value);
+                if (passwordError !== null) setPasswordError(null);
+                if (passwordSuccess) setPasswordSuccess(false);
+              }}
+              className={fieldClass}
+            />
+          </label>
+
+          <label className="block text-sm font-medium text-text-secondary">
+            {t('profile.confirmPassword')}
+            <input
+              type="password"
+              required
+              minLength={PASSWORD_MIN_LENGTH}
+              autoComplete="new-password"
+              value={confirmPassword}
+              onChange={(event) => {
+                setConfirmPassword(event.target.value);
+                if (passwordError !== null) setPasswordError(null);
+                if (passwordSuccess) setPasswordSuccess(false);
+              }}
+              className={fieldClass}
+            />
+          </label>
+
+          {passwordError !== null && (
+            <p role="alert" className="text-sm text-danger">
+              {text(passwordError)}
+            </p>
+          )}
+
+          {passwordSuccess && (
+            <p role="status" className="text-sm text-text-secondary">
+              {t('profile.passwordChanged')}
+            </p>
+          )}
+
+          <button
+            type="submit"
+            disabled={changingPassword}
+            aria-busy={changingPassword}
+            className="tap-target inline-flex items-center justify-center rounded-field bg-accent px-5 text-sm font-semibold text-accent-contrast transition-colors hover:bg-accent-strong disabled:opacity-50"
+          >
+            {changingPassword ? t('profile.changingPassword') : t('profile.changePassword')}
+          </button>
+        </form>
+      ) : (
+        <section className="space-y-2 rounded-panel border border-hairline bg-panel-bg p-4">
+          <h2 className="text-base font-semibold text-text-primary">{t('profile.passwordSection')}</h2>
+          <p className="text-sm text-text-secondary">{t('profile.oauthPasswordHint')}</p>
+        </section>
+      )}
     </div>
   );
 }

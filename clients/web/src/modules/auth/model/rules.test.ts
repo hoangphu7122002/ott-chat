@@ -3,6 +3,7 @@ import {
   DISPLAY_NAME_MAX,
   PASSWORD_MAX_LENGTH,
   checkPasswordStrength,
+  hasEmailPasswordIdentity,
   isValidDisplayName,
   isValidEmail,
   isValidOtpCode,
@@ -231,6 +232,38 @@ describe('auth & profile client rules', () => {
       expect(resolveSessionDisplayName({ full_name: 'Google User' }, 'g@example.com')).toBe('Google User');
       expect(resolveSessionDisplayName({ name: 'OAuth Name' }, 'g@example.com')).toBe('OAuth Name');
       expect(resolveSessionDisplayName({}, 'an@example.com')).toBe('an@example.com');
+    });
+
+    it('hasEmailPasswordIdentity detects whether a session user has an email identity (FR-1.4)', () => {
+      expect(hasEmailPasswordIdentity({ identities: [{ provider: 'google' }] })).toBe(false);
+      expect(
+        hasEmailPasswordIdentity({
+          identities: [{ provider: 'google' }, { provider: 'email' }],
+        }),
+      ).toBe(true);
+      expect(
+        hasEmailPasswordIdentity({
+          identities: [],
+          app_metadata: { providers: ['google'] },
+        }),
+      ).toBe(false);
+      expect(
+        hasEmailPasswordIdentity({
+          app_metadata: { providers: ['google', 'email'] },
+        }),
+      ).toBe(true);
+      expect(
+        hasEmailPasswordIdentity({
+          app_metadata: { provider: 'google' },
+        }),
+      ).toBe(false);
+      expect(
+        hasEmailPasswordIdentity({
+          app_metadata: { provider: 'email' },
+        }),
+      ).toBe(true);
+      expect(hasEmailPasswordIdentity({})).toBe(true);
+      expect(hasEmailPasswordIdentity(null)).toBe(true);
     });
   });
 });

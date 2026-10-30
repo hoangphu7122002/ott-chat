@@ -7,6 +7,7 @@ import type { TokenStorage } from '@web/modules/auth/services/tokenStorage';
 import { createAuthTransitions, createSessionEnd } from '@web/modules/auth/hooks/sessionEnd';
 import type { SessionEnd } from '@web/modules/auth/hooks/sessionEnd';
 import {
+  hasEmailPasswordIdentity,
   resolveSessionDisplayName,
   sanitisePasswordFlowError,
   sanitiseSignInError,
@@ -18,6 +19,11 @@ export interface AuthUser {
   id: string;
   email: string;
   displayName: string;
+  /**
+   * FR-1.4: `false` when the account signed in only through an OAuth provider
+   * (e.g. Google) and has no `email` identity / password set yet.
+   */
+  hasPassword?: boolean;
 }
 
 export type AuthState =
@@ -70,8 +76,9 @@ export type UseAuthResult = AuthState & {
 function toAuthUser(session: Session): AuthUser {
   const { user } = session;
   const displayName = resolveSessionDisplayName(user.user_metadata, user.email);
+  const hasPassword = hasEmailPasswordIdentity(user);
 
-  return { id: user.id, email: user.email ?? '', displayName };
+  return { id: user.id, email: user.email ?? '', displayName, hasPassword };
 }
 
 /**
@@ -294,9 +301,10 @@ export function useAuth(
     setState((previous) => {
       if (data.user) {
         const displayName = resolveSessionDisplayName(data.user.user_metadata, data.user.email);
+        const hasPassword = hasEmailPasswordIdentity(data.user);
         return {
           status: 'signedIn',
-          user: { id: data.user.id, email: data.user.email ?? '', displayName },
+          user: { id: data.user.id, email: data.user.email ?? '', displayName, hasPassword },
         };
       }
       return previous.status === 'passwordRecovery' ? { status: 'signedIn', user: previous.user } : previous;

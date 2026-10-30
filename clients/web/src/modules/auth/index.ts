@@ -12,6 +12,7 @@ export {
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
   checkPasswordStrength,
+  hasEmailPasswordIdentity,
   isValidDisplayName,
   isValidEmail,
   isValidOtpCode,
@@ -32,4 +33,4 @@ export {
   validateSignInForm,
   validateSignUpForm,
 } from './model/rules';
-export type { PasswordViolation, ValidationResult } from './model/rules';
+export type { PasswordViolation, SessionProviderInfo, ValidationResult } from './model/rules';

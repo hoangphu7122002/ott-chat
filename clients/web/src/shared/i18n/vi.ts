@@ -427,4 +427,6 @@ export const vi: Record<MessageKey, string> = {
   'profile.error.currentPasswordRequired': 'Hãy nhập mật khẩu hiện tại.',
   'profile.error.currentPasswordWrong': 'Mật khẩu hiện tại không đúng.',
   'profile.error.passwordUpdateFailed': 'Không đổi được mật khẩu. Hãy thử lại.',
+  'profile.oauthPasswordHint':
+    'Bạn đã đăng nhập bằng Google; hãy đặt mật khẩu qua mục “Quên mật khẩu?” ở màn hình đăng nhập để bật đăng nhập bằng mật khẩu.',
 };

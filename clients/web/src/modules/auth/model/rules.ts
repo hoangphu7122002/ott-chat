@@ -310,3 +310,37 @@ export function resolveSessionDisplayName(
   const fallback = email?.trim() ?? '';
   return fallback.length > 0 ? fallback : '?';
 }
+
+export interface SessionProviderInfo {
+  readonly app_metadata?: Record<string, unknown> | undefined;
+  readonly identities?: ReadonlyArray<{ readonly provider?: string | undefined }> | null | undefined;
+}
+
+/**
+ * FR-1.4: Returns `true` when the session user has an `email` identity
+ * ( inspects `identities` and `app_metadata.providers` / `app_metadata.provider`),
+ * `false` when the account is OAuth-only (e.g. signed in only with Google and
+ * has no password). Defaults to `true` when provider metadata is absent so
+ * legacy/mock sessions still render the password form.
+ */
+export function hasEmailPasswordIdentity(user: SessionProviderInfo | null | undefined): boolean {
+  if (!user) return true;
+
+  if (Array.isArray(user.identities) && user.identities.length > 0) {
+    return user.identities.some(
+      (identity) => typeof identity.provider === 'string' && identity.provider.toLowerCase() === 'email',
+    );
+  }
+
+  const providers = user.app_metadata?.providers;
+  if (Array.isArray(providers) && providers.length > 0) {
+    return providers.some((p) => typeof p === 'string' && p.toLowerCase() === 'email');
+  }
+
+  const primaryProvider = user.app_metadata?.provider;
+  if (typeof primaryProvider === 'string' && primaryProvider.length > 0) {
+    return primaryProvider.toLowerCase() === 'email';
+  }
+
+  return true;
+}
