@@ -44,6 +44,9 @@ function Routes() {
       onSignInWithOAuth={auth.signInWithOAuth}
       onRequestEmailOtp={auth.requestEmailOtp}
       onVerifyEmailOtp={auth.verifyEmailOtp}
+      onRequestPasswordReset={auth.requestPasswordReset}
+      passwordRecovery={auth.status === 'passwordRecovery'}
+      onCompletePasswordRecovery={auth.completePasswordRecovery}
     />
   );
 }

@@ -1,6 +1,12 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { DISPLAY_NAME_MAX, validateProfileForm } from '@web/modules/auth/model/rules';
+import {
+  DISPLAY_NAME_MAX,
+  PASSWORD_MIN_LENGTH,
+  useAuthContext,
+  validateChangePasswordForm,
+  validateProfileForm,
+} from '@web/modules/auth';
 import {
   useProfileAvatarUpload,
   useProfileQuery,
@@ -10,7 +16,7 @@ import { AvatarPicker } from '@web/shared/upload';
 import type { Avatar } from '@web/shared/model/avatar';
 import { AVATAR_SHAPE_CLASS, PERSON_GLYPH_PATH, personAvatar } from '@web/shared/model/avatar';
 import { LocaleSwitch, useI18n } from '@web/shared/i18n';
-import type { MessageKey } from '@web/shared/i18n';
+import type { FailureText, MessageKey } from '@web/shared/i18n';
 
 /**
  * Thin view (ADR-007 §1): request, render, done. Profile has no client-side rule
@@ -82,7 +88,8 @@ const fieldClass =
   'text-text-primary placeholder:text-text-muted';
 
 export function ProfilePage() {
-  const { t } = useI18n();
+  const { t, text } = useI18n();
+  const auth = useAuthContext();
   const profile = useProfileQuery();
   const updateProfile = useUpdateProfileMutation();
   // Its own mutation, so a failed removal and a failed name save never share one error line.
@@ -90,6 +97,13 @@ export function ProfilePage() {
   const avatarUpload = useProfileAvatarUpload();
   const [displayName, setDisplayName] = useState<string | null>(null);
   const [validationError, setValidationError] = useState<MessageKey | null>(null);
+
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState<FailureText | null>(null);
+  const [passwordSuccess, setPasswordSuccess] = useState(false);
 
   if (profile.isPending) return <p className="text-sm text-text-secondary">{t('profile.loading')}</p>;
 
@@ -121,6 +135,31 @@ export function ProfilePage() {
     // The name only. The photo saves on its own (below), the moment it is
     // uploaded, so Save never re-sends an avatar and cannot overwrite one.
     updateProfile.mutate({ displayName: check.displayName });
+  };
+
+  const handlePasswordSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setPasswordSuccess(false);
+    const check = validateChangePasswordForm(currentPassword, newPassword, confirmPassword);
+    if (!check.ok) {
+      setPasswordError({ key: check.errorKey });
+      return;
+    }
+    setPasswordError(null);
+    setChangingPassword(true);
+    void auth
+      .changePassword(check.currentPassword, check.newPassword)
+      .then((failure) => {
+        if (failure !== null) {
+          setPasswordError(failure);
+          return;
+        }
+        setCurrentPassword('');
+        setNewPassword('');
+        setConfirmPassword('');
+        setPasswordSuccess(true);
+      })
+      .finally(() => setChangingPassword(false));
   };
 
   return (
@@ -233,6 +272,87 @@ export function ProfilePage() {
           className="tap-target inline-flex items-center justify-center rounded-field bg-accent px-5 text-sm font-semibold text-accent-contrast transition-colors hover:bg-accent-strong disabled:opacity-50"
         >
           {updateProfile.isPending ? t('profile.saving') : t('profile.save')}
+        </button>
+      </form>
+
+      {/* FR-1.4 — Change password. Re-authenticates with the current password
+          before updating to the new password. */}
+      <form
+        noValidate
+        onSubmit={handlePasswordSubmit}
+        className="space-y-4 rounded-panel border border-hairline bg-panel-bg p-4"
+      >
+        <h2 className="text-base font-semibold text-text-primary">{t('profile.passwordSection')}</h2>
+
+        <label className="block text-sm font-medium text-text-secondary">
+          {t('profile.currentPassword')}
+          <input
+            type="password"
+            required
+            autoComplete="current-password"
+            value={currentPassword}
+            onChange={(event) => {
+              setCurrentPassword(event.target.value);
+              if (passwordError !== null) setPasswordError(null);
+              if (passwordSuccess) setPasswordSuccess(false);
+            }}
+            className={fieldClass}
+          />
+        </label>
+
+        <label className="block text-sm font-medium text-text-secondary">
+          {t('profile.newPassword')}
+          <input
+            type="password"
+            required
+            minLength={PASSWORD_MIN_LENGTH}
+            autoComplete="new-password"
+            value={newPassword}
+            onChange={(event) => {
+              setNewPassword(event.target.value);
+              if (passwordError !== null) setPasswordError(null);
+              if (passwordSuccess) setPasswordSuccess(false);
+            }}
+            className={fieldClass}
+          />
+        </label>
+
+        <label className="block text-sm font-medium text-text-secondary">
+          {t('profile.confirmPassword')}
+          <input
+            type="password"
+            required
+            minLength={PASSWORD_MIN_LENGTH}
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={(event) => {
+              setConfirmPassword(event.target.value);
+              if (passwordError !== null) setPasswordError(null);
+              if (passwordSuccess) setPasswordSuccess(false);
+            }}
+            className={fieldClass}
+          />
+        </label>
+
+        {passwordError !== null && (
+          <p role="alert" className="text-sm text-danger">
+            {text(passwordError)}
+          </p>
+        )}
+
+        {passwordSuccess && (
+          <p role="status" className="text-sm text-text-secondary">
+            {t('profile.passwordChanged')}
+          </p>
+        )}
+
+        <button
+          type="submit"
+          disabled={changingPassword}
+          aria-busy={changingPassword}
+          className="tap-target inline-flex items-center justify-center rounded-field bg-accent px-5 text-sm font-semibold text-accent-contrast transition-colors hover:bg-accent-strong disabled:opacity-50"
+        >
+          {changingPassword ? t('profile.changingPassword') : t('profile.changePassword')}
         </button>
       </form>
     </div>

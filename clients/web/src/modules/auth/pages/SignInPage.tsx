@@ -1,11 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
   DISPLAY_NAME_MAX,
   OTP_CODE_LENGTH,
   PASSWORD_MIN_LENGTH,
+  validateNewPasswordForm,
   validateOtpRequestForm,
   validateOtpVerifyForm,
+  validatePasswordResetRequestForm,
   validateSignInForm,
   validateSignUpForm,
 } from '@web/modules/auth/model/rules';
@@ -90,9 +92,15 @@ export interface SignInPageProps {
   onRequestEmailOtp?(email: string): Promise<FailureText | null>;
   /** FR-1.2 — Verify the 6-digit one-time code sent to `email`. */
   onVerifyEmailOtp?(email: string, code: string): Promise<void>;
+  /** FR-1.7 — Request a password reset email link. Never reveals whether the email exists. */
+  onRequestPasswordReset?(email: string): Promise<FailureText | null>;
+  /** FR-1.7 — True when the user arrived via a password recovery link (`PASSWORD_RECOVERY` event). */
+  passwordRecovery?: boolean;
+  /** FR-1.7 — Set the new password during a recovery session. */
+  onCompletePasswordRecovery?(newPassword: string): Promise<boolean>;
 }
 
-type Mode = 'signIn' | 'signUp' | 'otpRequest' | 'otpVerify';
+type Mode = 'signIn' | 'signUp' | 'otpRequest' | 'otpVerify' | 'forgotPassword' | 'resetPassword';
 
 export function SignInPage({
   error,
@@ -101,11 +109,15 @@ export function SignInPage({
   onSignInWithOAuth,
   onRequestEmailOtp,
   onVerifyEmailOtp,
+  onRequestPasswordReset,
+  passwordRecovery = false,
+  onCompletePasswordRecovery,
 }: SignInPageProps) {
   const { t, text } = useI18n();
-  const [mode, setMode] = useState<Mode>('signIn');
+  const [mode, setMode] = useState<Mode>(() => (passwordRecovery ? 'resetPassword' : 'signIn'));
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -113,10 +125,20 @@ export function SignInPage({
   const [validationError, setValidationError] = useState<MessageKey | null>(null);
   const [notice, setNotice] = useState<FailureText | null>(null);
 
+  useEffect(() => {
+    if (passwordRecovery) {
+      setMode('resetPassword');
+      setValidationError(null);
+      setNotice(null);
+    }
+  }, [passwordRecovery]);
+
   const isSignUp = mode === 'signUp';
   const isOtpRequest = mode === 'otpRequest';
   const isOtpVerify = mode === 'otpVerify';
   const isOtp = isOtpRequest || isOtpVerify;
+  const isForgotPassword = mode === 'forgotPassword';
+  const isResetPassword = mode === 'resetPassword';
 
   const clearFeedback = () => {
     setValidationError(null);
@@ -126,6 +148,37 @@ export function SignInPage({
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     clearFeedback();
+
+    if (isResetPassword) {
+      const check = validateNewPasswordForm(password, confirmPassword);
+      if (!check.ok) {
+        setValidationError(check.errorKey);
+        return;
+      }
+      if (!onCompletePasswordRecovery) return;
+      setSubmitting(true);
+      void onCompletePasswordRecovery(check.newPassword).finally(() => setSubmitting(false));
+      return;
+    }
+
+    if (isForgotPassword) {
+      const check = validatePasswordResetRequestForm(email);
+      if (!check.ok) {
+        setValidationError(check.errorKey);
+        return;
+      }
+      if (!onRequestPasswordReset) return;
+      setSubmitting(true);
+      void onRequestPasswordReset(check.email)
+        .then((sentNotice) => {
+          if (sentNotice !== null) {
+            setEmail(check.email);
+            setNotice(sentNotice);
+          }
+        })
+        .finally(() => setSubmitting(false));
+      return;
+    }
 
     if (isOtpRequest) {
       const check = validateOtpRequestForm(email);
@@ -200,29 +253,41 @@ export function SignInPage({
     clearFeedback();
   };
 
-  const tagline = isSignUp
-    ? t('auth.signUpTagline')
-    : isOtpRequest
-      ? t('auth.otpTagline')
-      : isOtpVerify
-        ? t('auth.otpVerifyTagline', { email })
-        : t('auth.signInTagline');
+  const tagline = isResetPassword
+    ? t('auth.resetPasswordTagline')
+    : isForgotPassword
+      ? t('auth.forgotTagline')
+      : isSignUp
+        ? t('auth.signUpTagline')
+        : isOtpRequest
+          ? t('auth.otpTagline')
+          : isOtpVerify
+            ? t('auth.otpVerifyTagline', { email })
+            : t('auth.signInTagline');
 
-  const idleLabel = isSignUp
-    ? t('auth.createAccount')
-    : isOtpRequest
-      ? t('auth.sendCode')
-      : isOtpVerify
-        ? t('auth.verifyCode')
-        : t('auth.signIn');
+  const idleLabel = isResetPassword
+    ? t('auth.updatePassword')
+    : isForgotPassword
+      ? t('auth.sendResetLink')
+      : isSignUp
+        ? t('auth.createAccount')
+        : isOtpRequest
+          ? t('auth.sendCode')
+          : isOtpVerify
+            ? t('auth.verifyCode')
+            : t('auth.signIn');
 
-  const busyLabel = isSignUp
-    ? t('auth.creatingAccount')
-    : isOtpRequest
-      ? t('auth.sendingCode')
-      : isOtpVerify
-        ? t('auth.verifyingCode')
-        : t('auth.signingIn');
+  const busyLabel = isResetPassword
+    ? t('auth.updatingPassword')
+    : isForgotPassword
+      ? t('auth.sendingResetLink')
+      : isSignUp
+        ? t('auth.creatingAccount')
+        : isOtpRequest
+          ? t('auth.sendingCode')
+          : isOtpVerify
+            ? t('auth.verifyingCode')
+            : t('auth.signingIn');
 
   const displayedError = validationError !== null ? t(validationError) : error;
 
@@ -242,30 +307,32 @@ export function SignInPage({
           onSubmit={handleSubmit}
           className="space-y-4 rounded-panel border border-hairline bg-panel-bg p-5 shadow-panel sm:p-6"
         >
-          <label className="block text-sm font-medium text-text-secondary">
-            {t('auth.email')}
-            <input
-              type="email"
-              required
-              autoComplete="email"
-              placeholder={t('auth.emailPlaceholder')}
-              value={email}
-              onChange={(event) => {
-                setEmail(event.target.value);
-                if (validationError !== null) setValidationError(null);
-              }}
-              className={fieldClass}
-            />
-          </label>
-
-          {!isOtp && (
+          {!isResetPassword && (
             <label className="block text-sm font-medium text-text-secondary">
-              {t('auth.password')}
+              {t('auth.email')}
+              <input
+                type="email"
+                required
+                autoComplete="email"
+                placeholder={t('auth.emailPlaceholder')}
+                value={email}
+                onChange={(event) => {
+                  setEmail(event.target.value);
+                  if (validationError !== null) setValidationError(null);
+                }}
+                className={fieldClass}
+              />
+            </label>
+          )}
+
+          {!isOtp && !isForgotPassword && (
+            <label className="block text-sm font-medium text-text-secondary">
+              {isResetPassword ? t('auth.newPassword') : t('auth.password')}
               <input
                 type="password"
                 required
-                minLength={isSignUp ? PASSWORD_MIN_LENGTH : undefined}
-                autoComplete={isSignUp ? 'new-password' : 'current-password'}
+                minLength={isSignUp || isResetPassword ? PASSWORD_MIN_LENGTH : undefined}
+                autoComplete={isSignUp || isResetPassword ? 'new-password' : 'current-password'}
                 value={password}
                 onChange={(event) => {
                   setPassword(event.target.value);
@@ -274,6 +341,39 @@ export function SignInPage({
                 className={fieldClass}
               />
             </label>
+          )}
+
+          {isResetPassword && (
+            <label className="block text-sm font-medium text-text-secondary">
+              {t('auth.confirmPassword')}
+              <input
+                type="password"
+                required
+                minLength={PASSWORD_MIN_LENGTH}
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(event) => {
+                  setConfirmPassword(event.target.value);
+                  if (validationError !== null) setValidationError(null);
+                }}
+                className={fieldClass}
+              />
+            </label>
+          )}
+
+          {mode === 'signIn' && onRequestPasswordReset !== undefined && (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('forgotPassword');
+                  clearFeedback();
+                }}
+                className="text-sm font-medium text-text-secondary underline underline-offset-2 hover:text-text-primary"
+              >
+                {t('auth.forgotPassword')}
+              </button>
+            </div>
           )}
 
           {isSignUp && (
@@ -337,7 +437,7 @@ export function SignInPage({
             {submitting ? busyLabel : idleLabel}
           </button>
 
-          {onSignInWithOAuth !== undefined && !isOtpVerify && (
+          {onSignInWithOAuth !== undefined && !isOtpVerify && !isForgotPassword && !isResetPassword && (
             <button
               type="button"
               onClick={handleGoogleSignIn}
@@ -350,7 +450,7 @@ export function SignInPage({
             </button>
           )}
 
-          {onRequestEmailOtp !== undefined && (
+          {onRequestEmailOtp !== undefined && !isForgotPassword && !isResetPassword && (
             <div className="flex flex-wrap items-center justify-center gap-3 text-center text-sm">
               <button
                 type="button"
@@ -375,11 +475,26 @@ export function SignInPage({
             </div>
           )}
 
+          {isForgotPassword && (
+            <div className="flex items-center justify-center text-center text-sm">
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('signIn');
+                  clearFeedback();
+                }}
+                className="font-medium text-text-secondary underline underline-offset-2 hover:text-text-primary"
+              >
+                {t('auth.usePasswordInstead')}
+              </button>
+            </div>
+          )}
+
           {/* FR-1.1 / UC-02. The toggle is a link-weight control, never a second
               primary button — and in the default (sign-in) mode its label is
               "Create an account", which does not match `/sign in/i`, so the
               gate's submit-button selector stays unambiguous. */}
-          {!isOtp && (
+          {!isOtp && !isForgotPassword && !isResetPassword && (
             <p className="text-center text-sm text-text-secondary">
               {isSignUp ? t('auth.haveAccount') : t('auth.newHere')}{' '}
               <button

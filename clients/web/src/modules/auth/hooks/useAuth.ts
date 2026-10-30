@@ -6,7 +6,11 @@ import { createTokenStorage } from '@web/modules/auth/services/tokenStorage';
 import type { TokenStorage } from '@web/modules/auth/services/tokenStorage';
 import { createAuthTransitions, createSessionEnd } from '@web/modules/auth/hooks/sessionEnd';
 import type { SessionEnd } from '@web/modules/auth/hooks/sessionEnd';
-import { resolveSessionDisplayName, sanitiseSignInError } from '@web/modules/auth/model/rules';
+import {
+  resolveSessionDisplayName,
+  sanitisePasswordFlowError,
+  sanitiseSignInError,
+} from '@web/modules/auth/model/rules';
 import { en } from '@web/shared/i18n';
 import type { FailureText } from '@web/shared/i18n';
 
@@ -19,6 +23,7 @@ export interface AuthUser {
 export type AuthState =
   | { status: 'loading' }
   | { status: 'signedOut'; error: string | null }
+  | { status: 'passwordRecovery'; user: AuthUser; error: string | null }
   | { status: 'signedIn'; user: AuthUser };
 
 export type UseAuthResult = AuthState & {
@@ -43,6 +48,22 @@ export type UseAuthResult = AuthState & {
   requestEmailOtp(email: string): Promise<FailureText | null>;
   /** FR-1.2: Verify the 6-digit one-time code sent to `email`. */
   verifyEmailOtp(email: string, code: string): Promise<void>;
+  /**
+   * FR-1.7: Request a password-reset link to `email`. Always resolves to the
+   * uniform "if an account exists, we sent a link" notice unless rate-limited
+   * (FR-1.2: never reveals whether the email exists).
+   */
+  requestPasswordReset(email: string): Promise<FailureText | null>;
+  /**
+   * FR-1.7: Complete a password recovery session by setting the new password.
+   */
+  completePasswordRecovery(newPassword: string): Promise<boolean>;
+  /**
+   * FR-1.4: Change the signed-in user's password after re-authenticating with
+   * `currentPassword` first. Resolves to `null` on success, or a `FailureText`
+   * to display on failure.
+   */
+  changePassword(currentPassword: string, newPassword: string): Promise<FailureText | null>;
   signOut(): Promise<void>;
 };
 
@@ -126,11 +147,24 @@ export function useAuth(
       void transition({ userId: session?.user.id ?? null, update: () => next });
     });
 
-    const { data: subscription } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: subscription } = supabase.auth.onAuthStateChange((event, session) => {
       if (session) {
         void tokenStorage.set(session.access_token);
         const user = toAuthUser(session);
-        void transition({ userId: user.id, update: () => ({ status: 'signedIn', user }) });
+        if (event === 'PASSWORD_RECOVERY') {
+          void transition({
+            userId: user.id,
+            update: () => ({ status: 'passwordRecovery', user, error: null }),
+          });
+          return;
+        }
+        void transition({
+          userId: user.id,
+          update: (previous) =>
+            previous.status === 'passwordRecovery' && previous.user.id === user.id && event !== 'USER_UPDATED'
+              ? { status: 'passwordRecovery', user, error: previous.error }
+              : { status: 'signedIn', user },
+        });
       } else {
         void endLocalSession();
       }
@@ -223,6 +257,81 @@ export function useAuth(
     }
   }, []);
 
+  const requestPasswordReset = useCallback(async (email: string): Promise<FailureText | null> => {
+    const redirectTo = typeof window !== 'undefined' ? window.location.origin : undefined;
+    const { error } = await supabase.auth.resetPasswordForEmail(
+      email,
+      redirectTo !== undefined ? { redirectTo } : undefined,
+    );
+    if (error) {
+      const fallback = en['auth.resetLinkSentNotice'];
+      const sanitised = sanitisePasswordFlowError(error.message, fallback);
+      // FR-1.2 & FR-1.7: unless the error is in the known-safe allow-list
+      // (e.g. rate limit), show the uniform "if an account exists, we sent a link"
+      // notice so account existence is never revealed.
+      if (sanitised === fallback) {
+        setState({ status: 'signedOut', error: null });
+        return { key: 'auth.resetLinkSentNotice' };
+      }
+      setState({ status: 'signedOut', error: sanitised });
+      return null;
+    }
+    setState({ status: 'signedOut', error: null });
+    return { key: 'auth.resetLinkSentNotice' };
+  }, []);
+
+  const completePasswordRecovery = useCallback(async (newPassword: string): Promise<boolean> => {
+    const { data, error } = await supabase.auth.updateUser({ password: newPassword });
+    if (error) {
+      const sanitised = sanitisePasswordFlowError(error.message, en['auth.error.passwordUpdateFailed']);
+      setState((previous) =>
+        previous.status === 'passwordRecovery'
+          ? { ...previous, error: sanitised }
+          : { status: 'signedOut', error: sanitised },
+      );
+      return false;
+    }
+    setState((previous) => {
+      if (data.user) {
+        const displayName = resolveSessionDisplayName(data.user.user_metadata, data.user.email);
+        return {
+          status: 'signedIn',
+          user: { id: data.user.id, email: data.user.email ?? '', displayName },
+        };
+      }
+      return previous.status === 'passwordRecovery' ? { status: 'signedIn', user: previous.user } : previous;
+    });
+    return true;
+  }, []);
+
+  const changePassword = useCallback(
+    async (currentPassword: string, newPassword: string): Promise<FailureText | null> => {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      const email = session?.user.email;
+      if (!email) {
+        return { key: 'profile.error.passwordUpdateFailed' };
+      }
+      // FR-1.4: Verify the current password by re-authenticating BEFORE updating.
+      const { error: verifyError } = await supabase.auth.signInWithPassword({
+        email,
+        password: currentPassword,
+      });
+      if (verifyError) {
+        return { key: 'profile.error.currentPasswordWrong' };
+      }
+      const { error: updateError } = await supabase.auth.updateUser({ password: newPassword });
+      if (updateError) {
+        const fallback = en['profile.error.passwordUpdateFailed'];
+        const sanitised = sanitisePasswordFlowError(updateError.message, fallback);
+        return sanitised === fallback ? { key: 'profile.error.passwordUpdateFailed' } : { text: sanitised };
+      }
+      return null;
+    },
+    [],
+  );
+
   const signOut = useCallback(async () => {
     // This device only (FR-9.1, Q-3): the user's other devices stay signed in.
     // Normally onAuthStateChange drives the transition to signedOut, and with
@@ -243,6 +352,9 @@ export function useAuth(
     signInWithOAuth,
     requestEmailOtp,
     verifyEmailOtp,
+    requestPasswordReset,
+    completePasswordRecovery,
+    changePassword,
     signOut,
   };
 }
