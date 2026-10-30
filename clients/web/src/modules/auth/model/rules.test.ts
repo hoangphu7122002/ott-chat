@@ -196,12 +196,20 @@ describe('auth & profile client rules', () => {
   });
 
   describe('FR-1.2 / FR-1.4 / FR-1.7 error sanitisation and OAuth metadata resolution', () => {
-    it('replaces errors that reveal whether an email exists', () => {
+    it('sanitiseSignInError uses an allow-list: replaces existence leaks and unknown errors, keeps safe messages', () => {
       const fallback = 'Invalid login credentials';
+      // Leaked-existence wording -> fallback
       expect(sanitiseSignInError('User not found', fallback)).toBe(fallback);
       expect(sanitiseSignInError('Email not confirmed', fallback)).toBe(fallback);
       expect(sanitiseSignInError('Signups not allowed for otp', fallback)).toBe(fallback);
-      expect(sanitiseSignInError('Invalid login credentials', fallback)).toBe('Invalid login credentials');
+      // Unknown provider message -> fallback
+      expect(sanitiseSignInError('Some unexpected internal database error', fallback)).toBe(fallback);
+      expect(sanitiseSignInError('Invalid login credentials', fallback)).toBe(fallback);
+      expect(sanitiseSignInError('', fallback)).toBe(fallback);
+      // Known-safe message (rate limit / network / timeout) -> kept as-is
+      expect(sanitiseSignInError('Email rate limit exceeded', fallback)).toBe('Email rate limit exceeded');
+      expect(sanitiseSignInError('Failed to fetch.', fallback)).toBe('Failed to fetch.');
+      expect(sanitiseSignInError('Request timed out', fallback)).toBe('Request timed out');
     });
 
     it('sanitisePasswordFlowError uses an allow-list and returns fallback for unknown errors', () => {

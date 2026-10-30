@@ -33,9 +33,23 @@ const HAS_LETTER = /\p{L}/u;
 const HAS_DIGIT = /\d/;
 const OTP_PATTERN = /^\d{6}$/;
 
-/** Patterns that reveal whether an email address is registered (FR-1.2). */
-const EXISTENCE_LEAK_PATTERN =
-  /not found|no user|does not exist|not registered|email not confirmed|signups not allowed/i;
+/**
+ * Known-safe provider messages for sign-in, OAuth, and OTP flows (FR-1.2).
+ * Allow-list rather than deny-list: any error not in this set falls back to
+ * `fallbackMessage` so account-existence hints (`User not found`, `Email not
+ * confirmed`, `Signups not allowed for otp`, etc.) or provider internals never
+ * leak.
+ */
+const SAFE_SIGN_IN_MESSAGES: ReadonlySet<string> = new Set([
+  'over_email_send_rate_limit',
+  'for security purposes, you can only request this once every 60 seconds',
+  'email rate limit exceeded',
+  'too_many_requests',
+  'request rate limit reached',
+  'failed to fetch',
+  'network request failed',
+  'request timed out',
+]);
 
 export function isValidEmail(input: string): boolean {
   const normalised = input.trim().toLowerCase();
@@ -266,15 +280,16 @@ export function sanitisePasswordFlowError(rawMessage: string, fallbackMessage: s
 
 /**
  * FR-1.2: sign-in and OTP errors must never reveal whether an email exists.
- * If the provider error mentions account existence or confirmation state,
- * replace it with `fallbackMessage`.
+ * Allow-list rather than deny-list: returns `rawMessage` only if it is in the
+ * short known-safe set (`SAFE_SIGN_IN_MESSAGES`), otherwise `fallbackMessage`.
  */
 export function sanitiseSignInError(rawMessage: string, fallbackMessage: string): string {
   const trimmed = rawMessage.trim();
-  if (trimmed.length === 0 || EXISTENCE_LEAK_PATTERN.test(trimmed)) {
-    return fallbackMessage;
+  const key = trimmed.toLowerCase().replace(/\.+$/, '');
+  if (SAFE_SIGN_IN_MESSAGES.has(key)) {
+    return trimmed;
   }
-  return trimmed;
+  return fallbackMessage;
 }
 
 /**
