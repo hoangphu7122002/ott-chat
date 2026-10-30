@@ -1,0 +1,214 @@
+import type { MessageKey } from '@web/shared/i18n';
+import {
+  DISPLAY_NAME_MAX,
+  DISPLAY_NAME_MIN,
+  isValidDisplayName,
+  normaliseDisplayName,
+} from '@web/modules/chat/model/display-name';
+
+export { DISPLAY_NAME_MAX, DISPLAY_NAME_MIN, isValidDisplayName, normaliseDisplayName };
+
+/**
+ * Client-side mirror of `services/identity/internal/domain/` (`email.ts`,
+ * `display-name.ts`, `password.ts`) for sign-in, sign-up, email one-time code,
+ * and profile forms (FR-1.1, FR-1.2, FR-1.3).
+ * Email validation is also mirrored in `clients/admin/src/modules/auth/model/access.ts`.
+ *
+ * Pure: no JSX, no hooks, no network. Returns `MessageKey` identifiers so all
+ * user-facing sentences come from `shared/i18n`.
+ */
+
+export const EMAIL_MAX_LENGTH = 254;
+export const EMAIL_LOCAL_MAX_LENGTH = 64;
+export const PASSWORD_MIN_LENGTH = 8;
+export const PASSWORD_MAX_LENGTH = 72;
+export const OTP_CODE_LENGTH = 6;
+
+export type PasswordViolation = 'too_short' | 'too_long' | 'missing_letter' | 'missing_digit';
+
+const LOCAL_PART_PATTERN = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+$/;
+const DOMAIN_LABEL_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+const TLD_PATTERN = /^(?:[a-z]{2,}|xn--[a-z0-9]+)$/;
+const HAS_LETTER = /\p{L}/u;
+const HAS_DIGIT = /\d/;
+const OTP_PATTERN = /^\d{6}$/;
+
+/** Patterns that reveal whether an email address is registered (FR-1.2). */
+const EXISTENCE_LEAK_PATTERN =
+  /not found|no user|does not exist|not registered|email not confirmed|signups not allowed/i;
+
+export function isValidEmail(input: string): boolean {
+  const normalised = input.trim().toLowerCase();
+  if (normalised.length === 0 || normalised.length > EMAIL_MAX_LENGTH) return false;
+  const parts = normalised.split('@');
+  if (parts.length !== 2) return false;
+  const [local, domain] = parts;
+  if (local === undefined || domain === undefined) return false;
+  if (local.length === 0 || local.length > EMAIL_LOCAL_MAX_LENGTH) return false;
+  if (local.startsWith('.') || local.endsWith('.') || local.includes('..')) return false;
+  if (!LOCAL_PART_PATTERN.test(local)) return false;
+
+  const labels = domain.split('.');
+  if (labels.length < 2) return false;
+  for (const label of labels) {
+    if (!DOMAIN_LABEL_PATTERN.test(label)) return false;
+  }
+  const tld = labels[labels.length - 1];
+  return tld !== undefined && TLD_PATTERN.test(tld);
+}
+
+export function normaliseEmail(input: string): string | null {
+  const normalised = input.trim().toLowerCase();
+  return isValidEmail(normalised) ? normalised : null;
+}
+
+export function checkPasswordStrength(input: string): PasswordViolation | null {
+  if (input.length < PASSWORD_MIN_LENGTH) return 'too_short';
+  if (input.length > PASSWORD_MAX_LENGTH) return 'too_long';
+  if (!HAS_LETTER.test(input)) return 'missing_letter';
+  if (!HAS_DIGIT.test(input)) return 'missing_digit';
+  return null;
+}
+
+export function isValidPassword(input: string): boolean {
+  return checkPasswordStrength(input) === null;
+}
+
+export function passwordViolationKey(violation: PasswordViolation): MessageKey {
+  switch (violation) {
+    case 'too_short':
+      return 'auth.error.passwordTooShort';
+    case 'too_long':
+      return 'auth.error.passwordTooLong';
+    case 'missing_letter':
+      return 'auth.error.passwordMissingLetter';
+    case 'missing_digit':
+      return 'auth.error.passwordMissingDigit';
+  }
+}
+
+export function isValidOtpCode(input: string): boolean {
+  return OTP_PATTERN.test(input.trim());
+}
+
+export function normaliseOtpCode(input: string): string | null {
+  const trimmed = input.trim();
+  return OTP_PATTERN.test(trimmed) ? trimmed : null;
+}
+
+export type ValidationResult<T> =
+  ({ readonly ok: true } & T) | { readonly ok: false; readonly errorKey: MessageKey };
+
+/**
+ * Sign-in validates the email address and non-empty password only — never
+ * password strength rules, so an existing password or a wrong-password attempt
+ * reaches the auth provider and receives the uniform FR-1.2 response.
+ */
+export function validateSignInForm(
+  email: string,
+  password: string,
+): ValidationResult<{ readonly email: string; readonly password: string }> {
+  const normalisedEmail = normaliseEmail(email);
+  if (normalisedEmail === null) {
+    return { ok: false, errorKey: 'auth.error.invalidEmail' };
+  }
+  if (password.length === 0) {
+    return { ok: false, errorKey: 'auth.error.passwordRequired' };
+  }
+  return { ok: true, email: normalisedEmail, password };
+}
+
+/**
+ * Sign-up validates email, password strength, and optional display name
+ * (when provided). If display name is omitted or empty, the DB trigger
+ * derives it from the email address (FR-1.1).
+ */
+export function validateSignUpForm(
+  email: string,
+  password: string,
+  displayName?: string,
+): ValidationResult<{
+  readonly email: string;
+  readonly password: string;
+  readonly displayName?: string;
+}> {
+  const normalisedEmail = normaliseEmail(email);
+  if (normalisedEmail === null) {
+    return { ok: false, errorKey: 'auth.error.invalidEmail' };
+  }
+  const violation = checkPasswordStrength(password);
+  if (violation !== null) {
+    return { ok: false, errorKey: passwordViolationKey(violation) };
+  }
+  if (displayName !== undefined && displayName.length > 0) {
+    const normalisedName = normaliseDisplayName(displayName);
+    if (normalisedName === null) {
+      return { ok: false, errorKey: 'auth.error.invalidDisplayName' };
+    }
+    return { ok: true, email: normalisedEmail, password, displayName: normalisedName };
+  }
+  return { ok: true, email: normalisedEmail, password };
+}
+
+export function validateOtpRequestForm(email: string): ValidationResult<{ readonly email: string }> {
+  const normalisedEmail = normaliseEmail(email);
+  if (normalisedEmail === null) {
+    return { ok: false, errorKey: 'auth.error.invalidEmail' };
+  }
+  return { ok: true, email: normalisedEmail };
+}
+
+export function validateOtpVerifyForm(
+  email: string,
+  code: string,
+): ValidationResult<{ readonly email: string; readonly code: string }> {
+  const normalisedEmail = normaliseEmail(email);
+  if (normalisedEmail === null) {
+    return { ok: false, errorKey: 'auth.error.invalidEmail' };
+  }
+  const normalisedCode = normaliseOtpCode(code);
+  if (normalisedCode === null) {
+    return { ok: false, errorKey: 'auth.error.invalidOtpCode' };
+  }
+  return { ok: true, email: normalisedEmail, code: normalisedCode };
+}
+
+export function validateProfileForm(displayName: string): ValidationResult<{ readonly displayName: string }> {
+  const normalised = normaliseDisplayName(displayName);
+  if (normalised === null) {
+    return { ok: false, errorKey: 'profile.displayNameInvalid' };
+  }
+  return { ok: true, displayName: normalised };
+}
+
+/**
+ * FR-1.2: sign-in and OTP errors must never reveal whether an email exists.
+ * If the provider error mentions account existence or confirmation state,
+ * replace it with `fallbackMessage`.
+ */
+export function sanitiseSignInError(rawMessage: string, fallbackMessage: string): string {
+  const trimmed = rawMessage.trim();
+  if (trimmed.length === 0 || EXISTENCE_LEAK_PATTERN.test(trimmed)) {
+    return fallbackMessage;
+  }
+  return trimmed;
+}
+
+/**
+ * Resolves a session user's display name across email sign-up (`display_name`)
+ * and OAuth providers (`full_name` / `name`), capped to `DISPLAY_NAME_MAX`.
+ */
+export function resolveSessionDisplayName(
+  metadata: Record<string, unknown> | undefined,
+  email: string | undefined,
+): string {
+  for (const key of ['display_name', 'full_name', 'name'] as const) {
+    const candidate = metadata?.[key];
+    if (typeof candidate === 'string') {
+      const trimmed = candidate.trim().slice(0, DISPLAY_NAME_MAX);
+      if (trimmed.length > 0) return trimmed;
+    }
+  }
+  const fallback = email?.trim() ?? '';
+  return fallback.length > 0 ? fallback : '?';
+}

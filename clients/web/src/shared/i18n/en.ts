@@ -389,6 +389,33 @@ export const en = {
   'stats.me.messagesPerDay': 'Your messages per day',
   'stats.me.byKind': 'Your activity by content type',
   'stats.me.empty': 'No activity in this period',
+
+  // auth.* / profile.* — OAuth, Email OTP & validators (FR-1.1, FR-1.2, FR-1.3).
+  'auth.displayNamePlaceholder': 'Your name (optional)',
+  'auth.continueWithGoogle': 'Continue with Google',
+  'auth.redirectingToGoogle': 'Redirecting to Google…',
+  'auth.useEmailCode': 'Email me a one-time code',
+  'auth.usePasswordInstead': 'Use password instead',
+  'auth.otpTagline': 'Enter your email to receive a 6-digit login code.',
+  'auth.otpVerifyTagline': 'Enter the 6-digit code sent to {email}.',
+  'auth.sendCode': 'Send code',
+  'auth.sendingCode': 'Sending code…',
+  'auth.otpCode': 'One-time code',
+  'auth.otpCodePlaceholder': '123456',
+  'auth.verifyCode': 'Verify code',
+  'auth.verifyingCode': 'Verifying…',
+  'auth.codeSentNotice': 'If that address can receive mail, a 6-digit code is on its way.',
+  'auth.resendCode': 'Send a new code',
+  'auth.error.invalidEmail': 'Enter a valid email address.',
+  'auth.error.passwordRequired': 'Enter your password.',
+  'auth.error.passwordTooShort': 'Password must be at least 8 characters.',
+  'auth.error.passwordTooLong': 'Password must be at most 72 characters.',
+  'auth.error.passwordMissingLetter': 'Password must include at least one letter.',
+  'auth.error.passwordMissingDigit': 'Password must include at least one digit.',
+  'auth.error.invalidDisplayName': 'Display name must be 1–50 characters.',
+  'auth.error.invalidOtpCode': 'Enter the 6-digit code from your email.',
+  'auth.error.invalidCredentials': 'Invalid login credentials',
+  'profile.displayNameInvalid': 'Display name must be 1–50 characters.',
 };
 
 export type MessageKey = keyof typeof en;

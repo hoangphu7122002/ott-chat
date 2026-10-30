@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { MemberDto } from '@chat/contract/api/member';
 import { en } from '@web/shared/i18n';
-import { UNKNOWN_PERSON_KEY, initialsOf, nameByUserId, personName } from './display-name';
+import {
+  DISPLAY_NAME_MAX,
+  UNKNOWN_PERSON_KEY,
+  initialsOf,
+  isValidDisplayName,
+  nameByUserId,
+  normaliseDisplayName,
+  personName,
+} from './display-name';
 
 /** The wording a caller hands in. The key is what this module owns; the words are `en.ts`'s. */
 const UNKNOWN = en[UNKNOWN_PERSON_KEY];
@@ -76,5 +84,17 @@ describe('initialsOf', () => {
 
   it('never returns an empty string', () => {
     expect(initialsOf('   ')).toBe('?');
+  });
+});
+
+describe('isValidDisplayName / normaliseDisplayName', () => {
+  it('accepts 1–50 trimmed characters and rejects blank, >50 or control characters', () => {
+    expect(isValidDisplayName('  An Nguyễn  ')).toBe(true);
+    expect(normaliseDisplayName('  An Nguyễn  ')).toBe('An Nguyễn');
+    expect(isValidDisplayName('a'.repeat(DISPLAY_NAME_MAX))).toBe(true);
+    expect(isValidDisplayName('a'.repeat(DISPLAY_NAME_MAX + 1))).toBe(false);
+    expect(isValidDisplayName('   ')).toBe(false);
+    expect(normaliseDisplayName('   ')).toBeNull();
+    expect(isValidDisplayName('An\nNguyễn')).toBe(false);
   });
 });

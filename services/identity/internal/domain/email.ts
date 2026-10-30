@@ -3,6 +3,7 @@ import { type AppError, type Result, invalid, ok, err } from '@ott/kernel';
 /**
  * A validated, normalised email address (FR-1.1, FR-1.2). Always lower-case —
  * two callers spelling the same address differently must resolve to the same identity.
+ * Mirrored in `clients/web/src/modules/auth/model/rules.ts` and `clients/admin/src/modules/auth/model/access.ts`.
  */
 export interface Email {
   readonly value: string;
