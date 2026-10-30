@@ -204,6 +204,13 @@ jobs:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
 
+      # deploy-web.sh reads the bucket and distribution from `terraform output`.
+      # No wrapper: it decorates stdout, which `$(terraform output -raw …)` captures.
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with:
+          terraform_wrapper: false
+      - run: terraform -chdir=terraform/live/${{ vars.DEV_ENVIRONMENT }} init -input=false -backend-config=backend.hcl
+
       # deploy-web.sh reads .env, which does not exist on a runner. The values it
       # needs are public (the anon key ships inside the bundle) but they still
       # come from SSM, so there is one source of truth rather than two.
