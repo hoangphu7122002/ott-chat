@@ -6,8 +6,9 @@ plan enhancements. Tracked as issue #172.
 
 Scope of this pass: the hard rules in [`AGENTS.md`](../../AGENTS.md) (checked mechanically) and the
 course metrics the report is graded on (coupling and stability, see
-[`course/MAPPING.md`](../course/MAPPING.md)). Not yet done: connascence classification and a
-requirement-by-requirement gap check.
+[`course/MAPPING.md`](../course/MAPPING.md)), then connascence and the fallacies of distributed
+computing where the code shows evidence. Not yet done: a requirement-by-requirement gap check, and the
+second auditor's review.
 
 ## 1. Rules that hold
 
@@ -73,10 +74,52 @@ path, so that is expected, but it is the first place to look for a Single Respon
 8. **The email rule exists in three places** (identity domain, web client, admin client) since the auth
    rework (#170). Each copy points at the others. To be folded into R01 (#85).
 
-## 4. Not yet audited
+9. **Rule 12 and D-49 conflict with D-129.** Membership is clean: `chat` reads only
+   `chat.conversation_members`, which it owns. But two other authorisation decisions read copies that
+   identity feeds through an SQS consumer: `IsAdmin` reads `chat.users.is_admin`, and `blockedBetween` reads
+   `chat.blocks`. D-129 states the cost itself: "a block takes effect in chat that long after it is made —
+   accepted", about a minute. So the system accepts eventually consistent authorisation data in two places
+   while rule 12 and D-49 say it never does, and `AGENTS.md` was not amended. A revoked admin keeps admin
+   routes for up to that minute. Either state the exception and its bound in rule 12, or have revocation
+   bypass the copy.
+10. **Test coverage in `chat`, by direct naming.** Of 31 use cases, six are named by no test:
+    `commit-group-change`, `head-seq`, `publish-message-sent`, `record-directory-event`,
+    `refuse-across-block` and `require-group-owner`. Most are exercised through their callers (the
+    directory consumer has unit and integration tests). One is not confirmed: no unit test sends a message
+    across a block, so the block refusal in `send-message` is not shown by a unit test; integration cover
+    was not established. `read-presence` and `record-heartbeat` have no failure-path assertion.
 
-- Connascence classification between modules (course requirement).
-- Rule 12, membership reads in the chat adapters (only the use-case side was sampled).
-- Failure-path coverage in `chat`.
-- The 8 fallacies of distributed computing against the current deployment.
+## 4. Connascence
+
+Classified by the course's scale, from the strongest (hardest to change) to the weakest.
+
+| Instance | Kind | Strength and reach |
+| --- | --- | --- |
+| The email rule in identity, web and admin | algorithm | three copies must change together; comments cross-reference them, nothing enforces it. Reach: 3 packages |
+| `chat.users` and `chat.blocks` against identity's profiles and blocks | value / timing | the copy must equal the source, up to about a minute late (D-129). Reach: 2 services |
+| Event payloads between services | type | held in each service's `contract/`, imported by the consumer, so a shape change fails to compile; this is the weak, good form |
+| Migrations "written twice" until a service is cut over (D-129) | algorithm | `make neon-schema-diff` proves the two agree; enforced, not hoped for |
+| `kernel` types used by every service | type | the weakest form, at the widest reach; acceptable because `kernel` is pure and stable (I = 0%) |
+
+1. The strongest remaining coupling is the email rule: connascence of algorithm, unenforced.
+2. The widest is the data copies, which trade connascence of value across a boundary for the removal of
+   cross-schema reads, the decision D-129 records.
+3. Folding the email rule into the shared client package (R01, #85) removes the second.
+
+## 5. Distributed-computing fallacies, where the code shows evidence
+
+| Fallacy | Evidence |
+| --- | --- |
+| The network is reliable | transactional outbox with at-least-once delivery and newest-wins snapshots (D-130); consumers return `batchItemFailures` |
+| Latency is zero | copies are about a minute behind and the decision says so (D-129, finding 9) |
+| Bandwidth is infinite | events carry the message and the member list; D-129 notes the 256 KB SNS limit as the bound |
+| Transport cost is zero | Neon free tier gives 100 compute-hours a month per project; exhausting it suspends that database (D-129) |
+
+The other four (the network is secure, topology does not change, there is one administrator, the network is
+homogeneous) were not examined in this pass.
+
+## 6. Not yet audited
+
+- The four fallacies listed above.
+- Integration cover of the block refusal (finding 10).
 - Review by the second auditor.
