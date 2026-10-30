@@ -7,8 +7,9 @@ plan enhancements. Tracked as issue #172.
 Scope of this pass: the hard rules in [`AGENTS.md`](../../AGENTS.md) (checked mechanically) and the
 course metrics the report is graded on (coupling and stability, see
 [`course/MAPPING.md`](../course/MAPPING.md)), then connascence and the fallacies of distributed
-computing where the code shows evidence. Not yet done: a requirement-by-requirement gap check, and the
-second auditor's review.
+computing where the code shows evidence, and a mechanical requirement trace (finding 11). Not yet done:
+a behavioural check that each traced requirement meets its acceptance column, and the second auditor's
+review.
 
 ## 1. Rules that hold
 
@@ -89,6 +90,15 @@ path, so that is expected, but it is the first place to look for a Single Respon
     across a block, so the block refusal in `send-message` is not shown by a unit test; integration cover
     was not established. `read-presence` and `record-heartbeat` have no failure-path assertion.
 
+11. **Requirement trace.** Of the 52 requirement ids in `docs/requirements.md`, 49 appear in code or
+    tests, or in commit messages. Three appear nowhere: **FR-1.4** change password
+    (Should), **FR-1.7** password reset by email (Should) and FR-8.3 email for offline recipients
+    (Could). A search by behaviour, not id, found no `resetPasswordForEmail`, no password update call and
+    no forgot-password page in `clients/` or `services/`. The table marks FR-1.4 and FR-1.7 "Supabase", and
+    FR-1.7 as "it now comes for free", but Supabase supplies the mechanism, not the screens, so a user
+    cannot reset a forgotten password today. Four more ids (FR-5.1, FR-5.3, FR-5.7, FR-6.2) are in code
+    but never cited in a commit message, which weakens the traceability the report relies on.
+
 ## 4. Connascence
 
 Classified by the course's scale, from the strongest (hardest to change) to the weakest.
@@ -122,4 +132,5 @@ homogeneous) were not examined in this pass.
 
 - The four fallacies listed above.
 - Integration cover of the block refusal (finding 10).
+- Whether each traced requirement meets its acceptance column; the trace shows only that it is mentioned.
 - Review by the second auditor.
