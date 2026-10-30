@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { isErr, isOk } from '@ott/kernel';
-import { EMAIL_LOCAL_MAX_LENGTH, EMAIL_MAX_LENGTH, createEmail, isValidEmail } from '@identity/domain/email.js';
+import {
+  EMAIL_LOCAL_MAX_LENGTH,
+  EMAIL_MAX_LENGTH,
+  createEmail,
+  isValidEmail,
+} from '@identity/domain/email.js';
 
 describe('Email', () => {
   it('normalises a valid address to lower case', () => {

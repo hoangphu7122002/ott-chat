@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
+import { DISPLAY_NAME_MAX, validateProfileForm } from '@web/modules/auth/model/rules';
 import {
   useProfileAvatarUpload,
   useProfileQuery,
@@ -9,6 +10,7 @@ import { AvatarPicker } from '@web/shared/upload';
 import type { Avatar } from '@web/shared/model/avatar';
 import { AVATAR_SHAPE_CLASS, PERSON_GLYPH_PATH, personAvatar } from '@web/shared/model/avatar';
 import { LocaleSwitch, useI18n } from '@web/shared/i18n';
+import type { MessageKey } from '@web/shared/i18n';
 
 /**
  * Thin view (ADR-007 §1): request, render, done. Profile has no client-side rule
@@ -87,6 +89,7 @@ export function ProfilePage() {
   const removePhoto = useUpdateProfileMutation();
   const avatarUpload = useProfileAvatarUpload();
   const [displayName, setDisplayName] = useState<string | null>(null);
+  const [validationError, setValidationError] = useState<MessageKey | null>(null);
 
   if (profile.isPending) return <p className="text-sm text-text-secondary">{t('profile.loading')}</p>;
 
@@ -109,9 +112,15 @@ export function ProfilePage() {
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const check = validateProfileForm(value);
+    if (!check.ok) {
+      setValidationError(check.errorKey);
+      return;
+    }
+    setValidationError(null);
     // The name only. The photo saves on its own (below), the moment it is
     // uploaded, so Save never re-sends an avatar and cannot overwrite one.
-    updateProfile.mutate({ displayName: value });
+    updateProfile.mutate({ displayName: check.displayName });
   };
 
   return (
@@ -173,6 +182,7 @@ export function ProfilePage() {
       </div>
 
       <form
+        noValidate
         onSubmit={handleSubmit}
         className="space-y-4 rounded-panel border border-hairline bg-panel-bg p-4"
       >
@@ -192,13 +202,23 @@ export function ProfilePage() {
           <input
             type="text"
             required
+            maxLength={DISPLAY_NAME_MAX + 10}
             value={value}
-            onChange={(event) => setDisplayName(event.target.value)}
+            onChange={(event) => {
+              setDisplayName(event.target.value);
+              if (validationError !== null) setValidationError(null);
+            }}
             className={fieldClass}
           />
         </label>
 
-        {updateProfile.isError && (
+        {validationError !== null && (
+          <p role="alert" className="text-sm text-danger">
+            {t(validationError)}
+          </p>
+        )}
+
+        {validationError === null && updateProfile.isError && (
           <p role="alert" className="text-sm text-danger">
             {/* `updateProfile.error` is a plain `Error` from TanStack Query,
                 not an `ApiError` — its `message` is whatever `profileService`

@@ -36,7 +36,16 @@ function Routes() {
     return <ChatRouterProvider />;
   }
 
-  return <SignInPage error={auth.error} onSignIn={auth.signIn} onSignUp={auth.signUp} />;
+  return (
+    <SignInPage
+      error={auth.error}
+      onSignIn={auth.signIn}
+      onSignUp={auth.signUp}
+      onSignInWithOAuth={auth.signInWithOAuth}
+      onRequestEmailOtp={auth.requestEmailOtp}
+      onVerifyEmailOtp={auth.verifyEmailOtp}
+    />
+  );
 }
 
 /**

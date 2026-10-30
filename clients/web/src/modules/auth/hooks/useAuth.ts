@@ -6,6 +6,8 @@ import { createTokenStorage } from '@web/modules/auth/services/tokenStorage';
 import type { TokenStorage } from '@web/modules/auth/services/tokenStorage';
 import { createAuthTransitions, createSessionEnd } from '@web/modules/auth/hooks/sessionEnd';
 import type { SessionEnd } from '@web/modules/auth/hooks/sessionEnd';
+import { resolveSessionDisplayName, sanitiseSignInError } from '@web/modules/auth/model/rules';
+import { en } from '@web/shared/i18n';
 import type { FailureText } from '@web/shared/i18n';
 
 export interface AuthUser {
@@ -26,21 +28,27 @@ export type UseAuthResult = AuthState & {
    * needs confirming before it can sign in (prod has email confirmation on);
    * `null` when sign-up signed the user straight in, or failed — a failure is
    * `error` on the signed-out state, the same as for sign-in.
-   */
-  /**
+   *
    * A `FailureText` rather than a sentence (T22): "check your email" is ours
    * and is a key; a Supabase rejection is Supabase's words and is quoted.
    */
-  signUp(email: string, password: string): Promise<FailureText | null>;
+  signUp(email: string, password: string, displayName?: string): Promise<FailureText | null>;
+  /** FR-1.2: OAuth sign-in (Google) via Supabase Auth. */
+  signInWithOAuth(provider?: 'google'): Promise<void>;
+  /**
+   * FR-1.2: Request a 6-digit one-time login code to `email`. Resolves to the
+   * notice to show when the code step should open, or `null` when rate-limited
+   * or rejected. Never reveals whether the email exists.
+   */
+  requestEmailOtp(email: string): Promise<FailureText | null>;
+  /** FR-1.2: Verify the 6-digit one-time code sent to `email`. */
+  verifyEmailOtp(email: string, code: string): Promise<void>;
   signOut(): Promise<void>;
 };
 
 function toAuthUser(session: Session): AuthUser {
   const { user } = session;
-  const displayName =
-    typeof user.user_metadata.display_name === 'string' && user.user_metadata.display_name.length > 0
-      ? (user.user_metadata.display_name as string)
-      : (user.email ?? 'Unknown');
+  const displayName = resolveSessionDisplayName(user.user_metadata, user.email);
 
   return { id: user.id, email: user.email ?? '', displayName };
 }
@@ -138,20 +146,81 @@ export function useAuth(
   const signIn = useCallback(async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) {
-      setState({ status: 'signedOut', error: error.message });
+      setState({
+        status: 'signedOut',
+        error: sanitiseSignInError(error.message, en['auth.error.invalidCredentials']),
+      });
     }
     // On success, onAuthStateChange above drives the transition to signedIn.
   }, []);
 
-  const signUp = useCallback(async (email: string, password: string): Promise<FailureText | null> => {
-    const { data, error } = await supabase.auth.signUp({ email, password });
+  const signUp = useCallback(
+    async (email: string, password: string, displayName?: string): Promise<FailureText | null> => {
+      const trimmedName = displayName?.trim();
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        ...(trimmedName !== undefined && trimmedName.length > 0
+          ? { options: { data: { display_name: trimmedName } } }
+          : {}),
+      });
+      if (error) {
+        setState({ status: 'signedOut', error: error.message });
+        return null;
+      }
+      // With confirmations off (local), a session comes back and
+      // onAuthStateChange signs the user in. With them on, it does not.
+      return data.session === null ? { key: 'auth.checkYourEmail' } : null;
+    },
+    [],
+  );
+
+  const signInWithOAuth = useCallback(async (provider: 'google' = 'google') => {
+    const redirectTo = typeof window !== 'undefined' ? window.location.origin : undefined;
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider,
+      ...(redirectTo !== undefined ? { options: { redirectTo } } : {}),
+    });
     if (error) {
-      setState({ status: 'signedOut', error: error.message });
+      setState({
+        status: 'signedOut',
+        error: sanitiseSignInError(error.message, en['auth.error.invalidCredentials']),
+      });
+    }
+  }, []);
+
+  const requestEmailOtp = useCallback(async (email: string): Promise<FailureText | null> => {
+    const { error } = await supabase.auth.signInWithOtp({
+      email,
+      options: { shouldCreateUser: true },
+    });
+    if (error) {
+      const sanitised = sanitiseSignInError(error.message, en['auth.error.invalidCredentials']);
+      // FR-1.2: if the provider error only leaked whether the account exists,
+      // advance to the code prompt with the uniform notice rather than exposing it.
+      if (sanitised === en['auth.error.invalidCredentials'] && error.message !== sanitised) {
+        setState({ status: 'signedOut', error: null });
+        return { key: 'auth.codeSentNotice' };
+      }
+      setState({ status: 'signedOut', error: sanitised });
       return null;
     }
-    // With confirmations off (local), a session comes back and
-    // onAuthStateChange signs the user in. With them on, it does not.
-    return data.session === null ? { key: 'auth.checkYourEmail' } : null;
+    setState({ status: 'signedOut', error: null });
+    return { key: 'auth.codeSentNotice' };
+  }, []);
+
+  const verifyEmailOtp = useCallback(async (email: string, code: string) => {
+    const { error } = await supabase.auth.verifyOtp({
+      email,
+      token: code,
+      type: 'email',
+    });
+    if (error) {
+      setState({
+        status: 'signedOut',
+        error: sanitiseSignInError(error.message, en['auth.error.invalidCredentials']),
+      });
+    }
   }, []);
 
   const signOut = useCallback(async () => {
@@ -167,5 +236,13 @@ export function useAuth(
     });
   }, []);
 
-  return { ...state, signIn, signUp, signOut };
+  return {
+    ...state,
+    signIn,
+    signUp,
+    signInWithOAuth,
+    requestEmailOtp,
+    verifyEmailOtp,
+    signOut,
+  };
 }
