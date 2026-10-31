@@ -90,7 +90,9 @@ describe('auth & profile client rules', () => {
         email: 'an@example.com',
         password: ['correct', 'horse', '8'].join('-'),
       });
-      expect(validateSignUpForm('an@example.com', ['correct', 'horse', '8'].join('-'), '  An Nguyễn  ')).toEqual({
+      expect(
+        validateSignUpForm('an@example.com', ['correct', 'horse', '8'].join('-'), '  An Nguyễn  '),
+      ).toEqual({
         ok: true,
         email: 'an@example.com',
         password: ['correct', 'horse', '8'].join('-'),
@@ -105,7 +107,11 @@ describe('auth & profile client rules', () => {
         errorKey: 'auth.error.invalidDisplayName',
       });
       expect(
-        validateSignUpForm('an@example.com', ['correct', 'horse', '8'].join('-'), 'a'.repeat(DISPLAY_NAME_MAX + 1)),
+        validateSignUpForm(
+          'an@example.com',
+          ['correct', 'horse', '8'].join('-'),
+          'a'.repeat(DISPLAY_NAME_MAX + 1),
+        ),
       ).toEqual({
         ok: false,
         errorKey: 'auth.error.invalidDisplayName',
@@ -156,7 +162,9 @@ describe('auth & profile client rules', () => {
     });
 
     it('validateNewPasswordForm enforces password strength and confirmation match (FR-1.7)', () => {
-      expect(validateNewPasswordForm(['new', 'horse', '9'].join('-'), ['new', 'horse', '9'].join('-'))).toEqual({
+      expect(
+        validateNewPasswordForm(['new', 'horse', '9'].join('-'), ['new', 'horse', '9'].join('-')),
+      ).toEqual({
         ok: true,
         newPassword: ['new', 'horse', '9'].join('-'),
       });
@@ -175,12 +183,20 @@ describe('auth & profile client rules', () => {
     });
 
     it('validateChangePasswordForm requires current password, strength, match, and difference (FR-1.4)', () => {
-      expect(validateChangePasswordForm(['old', 'horse', '8'].join('-'), ['new', 'horse', '9'].join('-'), ['new', 'horse', '9'].join('-'))).toEqual({
+      expect(
+        validateChangePasswordForm(
+          ['old', 'horse', '8'].join('-'),
+          ['new', 'horse', '9'].join('-'),
+          ['new', 'horse', '9'].join('-'),
+        ),
+      ).toEqual({
         ok: true,
         currentPassword: ['old', 'horse', '8'].join('-'),
         newPassword: ['new', 'horse', '9'].join('-'),
       });
-      expect(validateChangePasswordForm('', ['new', 'horse', '9'].join('-'), ['new', 'horse', '9'].join('-'))).toEqual({
+      expect(
+        validateChangePasswordForm('', ['new', 'horse', '9'].join('-'), ['new', 'horse', '9'].join('-')),
+      ).toEqual({
         ok: false,
         errorKey: 'profile.error.currentPasswordRequired',
       });
@@ -188,11 +204,23 @@ describe('auth & profile client rules', () => {
         ok: false,
         errorKey: 'auth.error.passwordTooShort',
       });
-      expect(validateChangePasswordForm(['old', 'horse', '8'].join('-'), ['new', 'horse', '9'].join('-'), ['mismatch', '9'].join('-'))).toEqual({
+      expect(
+        validateChangePasswordForm(
+          ['old', 'horse', '8'].join('-'),
+          ['new', 'horse', '9'].join('-'),
+          ['mismatch', '9'].join('-'),
+        ),
+      ).toEqual({
         ok: false,
         errorKey: 'auth.error.passwordMismatch',
       });
-      expect(validateChangePasswordForm(['same', 'horse', '8'].join('-'), ['same', 'horse', '8'].join('-'), ['same', 'horse', '8'].join('-'))).toEqual({
+      expect(
+        validateChangePasswordForm(
+          ['same', 'horse', '8'].join('-'),
+          ['same', 'horse', '8'].join('-'),
+          ['same', 'horse', '8'].join('-'),
+        ),
+      ).toEqual({
         ok: false,
         errorKey: 'auth.error.passwordUnchanged',
       });
