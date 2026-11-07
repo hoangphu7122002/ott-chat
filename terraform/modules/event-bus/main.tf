@@ -280,6 +280,34 @@ resource "aws_lambda_alias" "live" {
   }
 }
 
+# Errors alarm per consumer, watched by scripts/deploy-service.sh after it moves
+# `live`. Same shape and "<function>-errors" name as modules/service. A consumer
+# that reports a bad record through batchItemFailures has not thrown, so this
+# counts only invocations that failed as a whole — the ones a bad deploy causes.
+resource "aws_cloudwatch_metric_alarm" "errors" {
+  for_each = var.consumers
+
+  alarm_name          = "${aws_lambda_function.this[each.key].function_name}-errors"
+  alarm_description   = "${aws_lambda_function.this[each.key].function_name} threw at least once in a minute. deploy-service.sh rolls the live alias back on this during its watch."
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  evaluation_periods  = 1
+  metric_name         = "Errors"
+  namespace           = "AWS/Lambda"
+  period              = 60
+  statistic           = "Sum"
+  threshold           = 1
+  treat_missing_data  = "notBreaching"
+
+  dimensions = {
+    FunctionName = aws_lambda_function.this[each.key].function_name
+  }
+
+  alarm_actions = var.alarm_actions
+  ok_actions    = var.alarm_actions
+
+  tags = var.tags
+}
+
 resource "aws_lambda_event_source_mapping" "this" {
   for_each = var.consumers
 
