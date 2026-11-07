@@ -139,6 +139,36 @@ resource "aws_lambda_permission" "apigw" {
   source_arn    = "${var.http_api_execution_arn}/*/*"
 }
 
+# --- Errors alarm: what scripts/deploy-service.sh watches after moving `live` ---
+# Named "<function>-errors", the convention modules/scheduled-function already
+# uses, so the deploy script finds every function's alarm without asking
+# Terraform. FunctionName alone aggregates every version, which here means the
+# alias: nothing else invokes these functions. A one-minute period because the
+# deploy watch is ten minutes long; a day-long period would never fire inside it.
+resource "aws_cloudwatch_metric_alarm" "errors" {
+  alarm_name          = "${local.function_name}-errors"
+  alarm_description   = "${local.function_name} threw at least once in a minute. deploy-service.sh rolls the live alias back on this during its watch."
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  evaluation_periods  = 1
+  metric_name         = "Errors"
+  namespace           = "AWS/Lambda"
+  period              = 60
+  statistic           = "Sum"
+  threshold           = 1
+  treat_missing_data  = "notBreaching"
+
+  dimensions = {
+    FunctionName = aws_lambda_function.this.function_name
+  }
+
+  # Empty until an SNS topic exists (vision Stage 0.5 F7 / Stage 3 S5). The
+  # deploy script reads the alarm's state directly, so it does not need one.
+  alarm_actions = var.alarm_actions
+  ok_actions    = var.alarm_actions
+
+  tags = var.tags
+}
+
 resource "aws_iam_role_policy" "extra" {
   count = var.extra_policy_json == null ? 0 : 1
 

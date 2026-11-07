@@ -242,8 +242,8 @@ hooks: ## enable the git hooks in this clone (also done by make install)
 api-dev: ## sign in to the dev stack and call it — prints the URL and a token (AWS_PROFILE required)
 	./scripts/api-dev.sh $(PATH_SUFFIX)
 
-deploy-service: ## ship one service's code: make deploy-service SERVICE=identity
-	./scripts/deploy-service.sh $(SERVICE) dev
+deploy-service: ## ship, smoke and watch one function; rolls back on failure: make deploy-service SERVICE=chat [ENTRYPOINT=ws] [FLAGS=--no-wait]
+	./scripts/deploy-service.sh $(SERVICE) dev $(or $(ENTRYPOINT),http) $(FLAGS)
 
 deploy-web: ## build the web app and put it behind CloudFront (AWS_PROFILE required)
 	./scripts/deploy-web.sh dev

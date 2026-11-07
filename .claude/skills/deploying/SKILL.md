@@ -79,6 +79,51 @@ Publishing a version is what makes rollback one call:
 aws lambda update-alias --function-name ott-identity-dev --name live --function-version 3
 ```
 
+### A deploy verifies itself and rolls back on its own
+
+After moving `live`, the script proves the new version works and moves the alias
+back when it does not (vision Stage 0.5, F1):
+
+| Step | Fails → |
+|---|---|
+| bundle, upload, publish | alias never moved; nobody affected |
+| smoke for that function (table below) | alias back to the previous version, exit 1 |
+| `<function>-errors` alarm watched for 10 min | alias back to the previous version, exit 1 |
+
+| Function | Smoke |
+|---|---|
+| `identity:http` | `smoke-identity.sh` — sign in, `GET /me` is 200 with that profile |
+| `chat:http`, `chat:ws`, `realtime:sqs` | `smoke-realtime.sh` |
+| `analytics:http`, `analytics:sqs` | `smoke-statistics.sh` |
+| `moderation:sqs` | `smoke-moderation.sh` |
+| `notification:sqs`, every `outbox` | none — the alarm watch is their only check |
+
+```bash
+make deploy-service SERVICE=chat                          # smoke + 10-min watch
+make deploy-service SERVICE=chat ENTRYPOINT=ws FLAGS=--no-wait
+WATCH_MINUTES=3 ./scripts/deploy-service.sh analytics dev
+```
+
+Things that look like failures and are not:
+
+- **The smoke runs after the alias moves, not before.** A smoke goes through
+  CloudFront → API Gateway → `live`; nothing reaches an unaliased version. So a
+  broken version serves real requests for the minute or two a smoke takes.
+- **The smoke's prerequisites are checked before anything is uploaded.** No
+  `.env` or no `AWS_PROFILE` stops the deploy at the start, rather than failing
+  the smoke and rolling back a good version. CI passes `--no-smoke` for this
+  reason and keeps the watch.
+- **An alarm already in ALARM before the deploy skips the watch.** It cannot say
+  anything about the new version, and the deploy may be the fix.
+- **No alarm found** means `terraform apply` has not created it yet; the watch
+  is skipped with a message, not treated as a pass that checked something.
+- **Unchanged code and configuration** publish no new version; the script says so
+  and stops.
+
+The watch reads the alarm's state directly, so it works before any SNS topic
+exists. The rolled-back version is kept: `aws lambda invoke --qualifier <v>` or
+its logs show what went wrong.
+
 `deploy-web.sh` builds, syncs to S3 and invalidates CloudFront. Hashed assets are
 cached for a year; `index.html` is not, or a deploy stays invisible until
 someone's cache expires. It reads Supabase values from `.env` rather than taking

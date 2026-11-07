@@ -56,3 +56,13 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "alarm_actions" {
+  description = <<-EOT
+    SNS topic ARNs notified when the Errors alarm changes state. Empty by
+    default: no on-call topic exists yet (vision Stage 0.5 F7). The alarm is
+    created either way, because scripts/deploy-service.sh reads its state.
+  EOT
+  type        = list(string)
+  default     = []
+}
