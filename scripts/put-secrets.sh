@@ -34,6 +34,16 @@ put() { # <ssm-suffix> <env-var-name>
   echo "  ✓ $name"
 }
 
+put_optional() { # <ssm-suffix> <env-var-name>
+  local name="/ott-chat/$ENV_NAME/$1" var="$2" value="${!2:-}"
+  if [ -z "$value" ]; then
+    echo "  ℹ $var is empty in .env — $name skipped"
+    return
+  fi
+  aws ssm put-parameter --name "$name" --type SecureString --value "$value" --overwrite >/dev/null
+  echo "  ✓ $name"
+}
+
 missing=0
 echo "── writing /ott-chat/$ENV_NAME/* ──"
 put database-url        "${prefix}_DATABASE_URL"
@@ -47,6 +57,9 @@ put supabase-jwt-secret "${prefix}_SUPABASE_JWT_SECRET"
 # for why), so it is written to SSM exactly as it already is, no re-encoding
 # here to get subtly out of step with what the Lambda expects to decode.
 put media-cf-private-key "${prefix}_MEDIA_CF_PRIVATE_KEY_B64"
+
+# E02 — AI provider (D-142, #62). OpenAI API key for moderation, embeddings, and text generation.
+put_optional ai-provider-openai-api-key "${prefix}_OPENAI_API_KEY"
 
 if [ "$missing" -gt 0 ]; then
   echo

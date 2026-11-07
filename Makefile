@@ -70,7 +70,7 @@ dev: dev-up env-local ## start the local stack, then the app
 #   services/analytics/db/migrations       Neon ott-analytics (local: neon-analytics)
 # `supabase start` still runs locally — for Auth and the Postgres the first three
 # live in — but it no longer owns any migration or seed.
-DB_OWNERS := platform identity notification chat analytics
+DB_OWNERS := platform identity notification chat analytics ai
 
 .PHONY: db-reset db-migrate db-migrate-cloud db-seed db-new
 db-reset: ## rebuild every local database from zero, migrate and seed it — the check CI runs on every PR (D-64)

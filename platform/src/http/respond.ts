@@ -16,6 +16,8 @@ const STATUS_BY_CODE: Record<ErrorCode, number> = {
   INVALID: 400,
   CONFLICT: 409,
   INTERNAL: 500,
+  RATE_LIMITED: 429,
+  UNAVAILABLE: 503,
 };
 
 export const statusForError = (code: ErrorCode): number => STATUS_BY_CODE[code];
@@ -53,12 +55,21 @@ export const errorResponse = (error: AppError): HttpResponse => {
       body: { error: { code: error.code, message: INTERNAL_ERROR_MESSAGE } },
     };
   }
+  const headers: Record<string, string> = {};
+  if (error.code === 'RATE_LIMITED' && typeof error.detail?.retryAfterSec === 'number') {
+    headers['retry-after'] = String(error.detail.retryAfterSec);
+  }
   return {
     status: statusForError(error.code),
+    ...(Object.keys(headers).length > 0 ? { headers } : {}),
     body: { error: { code: error.code, message: error.message, detail: error.detail } },
   };
 };
 
-export const okResponse = (body: unknown, status = 200): HttpResponse => ({ status, body });
+export const okResponse = (
+  body: unknown,
+  status = 200,
+  headers?: Readonly<Record<string, string>>,
+): HttpResponse => (headers !== undefined ? { status, headers, body } : { status, body });
 
 export const noContentResponse = (): HttpResponse => ({ status: 204 });

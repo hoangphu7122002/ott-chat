@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { err, isErr, isOk, map, ok, unwrapOr } from '@kernel/result.js';
-import { ErrorCode, forbidden, notFound } from '@kernel/errors.js';
+import { ErrorCode, forbidden, notFound, rateLimited, unavailable } from '@kernel/errors.js';
 import { uuidv7, uuidv7Time } from '@kernel/id.js';
 import { fixedClock } from '@kernel/clock.js';
 
@@ -25,6 +25,15 @@ describe('AppError', () => {
   it('carries a code a boundary can map to a transport status', () => {
     expect(notFound('conversation').code).toBe(ErrorCode.NotFound);
     expect(forbidden('not a member').message).toBe('not a member');
+    expect(rateLimited('too fast', 5)).toEqual({
+      code: ErrorCode.RateLimited,
+      message: 'too fast',
+      detail: { retryAfterSec: 5 },
+    });
+    expect(unavailable('service down')).toEqual({
+      code: ErrorCode.Unavailable,
+      message: 'service down',
+    });
   });
 });
 

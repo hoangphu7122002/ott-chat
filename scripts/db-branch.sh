@@ -85,7 +85,7 @@ printf '%s\n' "$auth_ddl" | psql "$branch" -q -v ON_ERROR_STOP=1
 psql "$branch" -q -c "create extension if not exists pgcrypto"
 
 echo "· applying migrations (the owners that live in the Supabase database)"
-for owner in platform identity notification; do
+for owner in platform identity notification ai; do
   OTT_DB_URL="$branch" ./scripts/service-migrate.sh "$owner" >/dev/null
 done
 echo "· seeding"

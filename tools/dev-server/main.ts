@@ -5,6 +5,7 @@ import { verifyAccessToken } from '@ott/platform';
 import {
   handleRequest,
   matchRoute,
+  readServiceTokenConfig,
   stripBasePath,
   type HttpApp,
   type HttpMethod,
@@ -15,8 +16,10 @@ import { identityApp } from '@identity/adapters/inbound/http/routes.js';
 import type { IdentityDeps } from '@identity/adapters/inbound/http/types.js';
 import { chatApp } from '@chat/adapters/inbound/http/routes.js';
 import { analyticsApp } from '@analytics/adapters/inbound/http/routes.js';
+import { aiApp } from '@ai/adapters/inbound/http/routes.js';
 import type { ChatDeps } from '@chat/adapters/inbound/http/types.js';
 import type { AnalyticsDeps } from '@analytics/adapters/inbound/http/types.js';
+import type { AiDeps } from '@ai/adapters/inbound/http/types.js';
 import type { Database, Sql } from '@ott/platform/postgres';
 
 /**
@@ -75,6 +78,11 @@ function normalize(source: Record<string, unknown>): Record<string, string | und
 }
 
 function sendResponse(res: Response, response: HttpResponse): void {
+  if (response.headers !== undefined) {
+    for (const [k, v] of Object.entries(response.headers)) {
+      res.setHeader(k, v);
+    }
+  }
   if (response.body === undefined) {
     res.status(response.status).end();
     return;
@@ -511,6 +519,48 @@ async function loadAnalyticsDeps(): Promise<AnalyticsDeps | undefined> {
   }
 }
 
+async function loadAiDeps(): Promise<AiDeps | undefined> {
+  try {
+    const [
+      { randomUUID },
+      { db },
+      { createConsentRepository, createResultCacheRepository, createUsageRepository },
+      {
+        createDeferredTranscriptionAdapter,
+        createEmbeddingAdapter,
+        createHttpExecutor,
+        createModerationAdapter,
+        createTextAdapter,
+      },
+    ] = await Promise.all([
+      import('node:crypto'),
+      import('@ott/platform/postgres'),
+      import('@ai/adapters/outbound/store/index.js'),
+      import('@ai/adapters/outbound/openai/index.js'),
+    ]);
+    const executor = createHttpExecutor({ apiKey: process.env['OPENAI_API_KEY'] ?? '' });
+    return {
+      featureFlags: {
+        isFeatureEnabled: async () => process.env['AI_KILL_SWITCH_GLOBAL'] !== 'true',
+      },
+      consentStore: createConsentRepository(db),
+      usageStore: createUsageRepository(db, systemClock),
+      resultCache: createResultCacheRepository(db, systemClock),
+      moderationProvider: createModerationAdapter(executor),
+      textProvider: createTextAdapter(executor),
+      embeddingProvider: createEmbeddingAdapter(executor),
+      transcriptionProvider: createDeferredTranscriptionAdapter(),
+      clock: systemClock,
+      newId: randomUUID,
+      verifyAccessToken,
+      serviceToken: readServiceTokenConfig(process.env),
+    };
+  } catch (cause) {
+    console.warn('[dev-server] could not load ai — its routes are not mounted.', cause);
+    return undefined;
+  }
+}
+
 /**
  * The databases of the services that have one of their own (D-129). Locally
  * they are the stand-ins in docker-compose.yml, reached through their pooler —
@@ -605,6 +655,9 @@ async function buildMounts(): Promise<readonly ServiceMount[]> {
 
   const analyticsDeps = await loadAnalyticsDeps();
   if (analyticsDeps !== undefined) mounts.push(serviceMount(analyticsApp, analyticsDeps));
+
+  const aiDeps = await loadAiDeps();
+  if (aiDeps !== undefined) mounts.push(serviceMount(aiApp, aiDeps));
 
   return mounts;
 }
