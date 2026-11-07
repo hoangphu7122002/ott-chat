@@ -22,7 +22,7 @@ minimumReleaseAge: 1440
 
 # Security floors for transitive dependencies (remove once the parent's range excludes the bad version).
 overrides:
-  follow-redirects: '>=1.16.1' # GHSA-8r9p-f939-6h3c, via clients/admin > axios
+  follow-redirects: '>=1.16.2' # GHSA-8r9p-f939-6h3c, GHSA-mrwp-f3q8-3g9p, via clients/admin > axios
   seroval: '>=1.6.8' # GHSA seroval fromJSON event-loop DoS, via clients/web > @tanstack/react-router
 
 # Accepted advisories — every entry needs a reason and a review date.
