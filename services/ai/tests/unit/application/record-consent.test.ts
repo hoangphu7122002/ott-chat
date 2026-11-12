@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { checkConsent, recordConsent } from '@ai/application/record-consent.js';
+import { CURRENT_PRIVACY_NOTICE_VERSION } from '@ai/domain/consent.js';
 import { FakeConsentStore } from '@ai/tests/unit/fakes.js';
 
 describe('recordConsent and checkConsent Use Cases', () => {
@@ -14,7 +15,7 @@ describe('recordConsent and checkConsent Use Cases', () => {
         userId: 'usr-1',
         feature: 'smart_reply',
         provider: 'openai',
-        noticeVersion: '2026-11-01',
+        noticeVersion: CURRENT_PRIVACY_NOTICE_VERSION,
         consented: true,
       },
     );
@@ -22,7 +23,7 @@ describe('recordConsent and checkConsent Use Cases', () => {
     expect(recordRes.ok).toBe(true);
     if (recordRes.ok) {
       expect(recordRes.value.consented).toBe(true);
-      expect(recordRes.value.noticeVersion).toBe('2026-11-01');
+      expect(recordRes.value.noticeVersion).toBe(CURRENT_PRIVACY_NOTICE_VERSION);
       expect(recordRes.value.recordedAt).toBe('2026-11-05T00:00:00.000Z');
     }
 
@@ -38,7 +39,7 @@ describe('recordConsent and checkConsent Use Cases', () => {
     expect(checkRes.ok).toBe(true);
     if (checkRes.ok) {
       expect(checkRes.value.hasConsent).toBe(true);
-      expect(checkRes.value.noticeVersion).toBe('2026-11-01');
+      expect(checkRes.value.noticeVersion).toBe(CURRENT_PRIVACY_NOTICE_VERSION);
     }
   });
 
@@ -51,7 +52,7 @@ describe('recordConsent and checkConsent Use Cases', () => {
         userId: 'usr-1',
         feature: 'summarize',
         provider: 'openai',
-        noticeVersion: '2026-11-01',
+        noticeVersion: CURRENT_PRIVACY_NOTICE_VERSION,
         consented: true,
       },
     );
@@ -63,7 +64,7 @@ describe('recordConsent and checkConsent Use Cases', () => {
         userId: 'usr-1',
         feature: 'summarize',
         provider: 'openai',
-        noticeVersion: '2026-11-01',
+        noticeVersion: CURRENT_PRIVACY_NOTICE_VERSION,
         consented: false,
       },
     );

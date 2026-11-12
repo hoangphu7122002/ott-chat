@@ -14,6 +14,12 @@ import type {
   MediaGalleryPageDto,
   MessageSearchPageDto,
 } from '@chat/contract/api/conversation-browse';
+import type {
+  SummarizeConversationRequest,
+  SummarizeConversationResponse,
+  TranslateMessageRequest,
+  TranslateMessageResponse,
+} from '@chat/contract/api/ai';
 import type { ApiResult } from '@web/api';
 
 /**
@@ -200,4 +206,14 @@ export interface ChatService {
 
   /** `GET /api/v1/conversations?commonWith=<userId>` — groups the caller and `userId` are both in now. */
   listConversationsInCommonWith(userId: string): Promise<ApiResult<readonly ConversationDto[]>>;
+
+  // --- E18: Summarize & translate on demand (FR-10, D-143) ---
+
+  /** `POST /api/v1/ai/translate` — translates one live text message on demand (FR-10.2). */
+  translateMessage(request: TranslateMessageRequest): Promise<ApiResult<TranslateMessageResponse>>;
+
+  /** `POST /api/v1/ai/summarize` — summarizes messages within `[fromSeq, toSeq]` (FR-10.3). */
+  summarizeConversation(
+    request: SummarizeConversationRequest,
+  ): Promise<ApiResult<SummarizeConversationResponse>>;
 }

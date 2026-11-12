@@ -7,6 +7,9 @@ import type { Membership } from '@chat/domain/membership.js';
 import type { Message } from '@chat/domain/message.js';
 import type { MessageKind } from '@chat/domain/message-kind.js';
 import type {
+  AiTextGenerateOptions,
+  AiTextGenerateResult,
+  AiTextPort,
   AvatarStorage,
   ConnectionRepository,
   ConversationListEntry,
@@ -417,6 +420,24 @@ export class FakeMessageRepository implements MessageRepository {
     return ok(page);
   }
 
+  async listInRange(
+    conversationId: string,
+    fromSeq: number,
+    toSeq: number,
+    joinedAtSeq: number,
+    limit: number,
+  ): Promise<Result<Message[], AppError>> {
+    const list = this.messages
+      .filter((m) => m.conversationId === conversationId)
+      .filter((m) => m.deletedAt === null && m.retractedAt === null)
+      .filter((m) => m.kind.value === 'text' && m.body.trim().length > 0)
+      .filter((m) => m.seq > joinedAtSeq)
+      .filter((m) => m.seq >= fromSeq && m.seq <= toSeq)
+      .sort((a, b) => a.seq - b.seq)
+      .slice(0, limit);
+    return ok(list);
+  }
+
   // Additive, R6 T6: the rest of this class predates this ticket and is left
   // exactly as it was.
   async mediaBelongsToConversation(
@@ -754,3 +775,46 @@ export const withTransaction = <D extends GroupStores>(
   isAdmin: () => Promise.resolve(ok(false)),
   ...deps,
 });
+
+export class FakeAiTextPort implements AiTextPort {
+  readonly calls: {
+    feature: 'summarize' | 'translate';
+    prompt: string;
+    callerUserId: string;
+    idempotencyKey: string;
+    options?: AiTextGenerateOptions | undefined;
+  }[] = [];
+  private result: AiTextGenerateResult = {
+    text: 'mock ai generated text',
+    cached: false,
+    model: 'gpt-4o-mini',
+  };
+  private error: AppError | null = null;
+
+  setResult(result: Partial<AiTextGenerateResult> & { text: string }): void {
+    this.result = {
+      text: result.text,
+      cached: result.cached ?? false,
+      model: result.model ?? 'gpt-4o-mini',
+    };
+    this.error = null;
+  }
+
+  setError(error: AppError): void {
+    this.error = error;
+  }
+
+  async generate(
+    feature: 'summarize' | 'translate',
+    prompt: string,
+    callerUserId: string,
+    idempotencyKey: string,
+    options?: AiTextGenerateOptions,
+  ): Promise<Result<AiTextGenerateResult, AppError>> {
+    this.calls.push({ feature, prompt, callerUserId, idempotencyKey, options });
+    if (this.error !== null) {
+      return err(this.error);
+    }
+    return ok(this.result);
+  }
+}

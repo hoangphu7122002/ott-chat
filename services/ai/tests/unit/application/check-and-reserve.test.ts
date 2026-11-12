@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { checkAndReserve } from '@ai/application/check-and-reserve.js';
+import { CURRENT_PRIVACY_NOTICE_VERSION } from '@ai/domain/consent.js';
 import { FakeConsentStore, FakeFeatureFlagReader, FakeUsageStore } from '@ai/tests/unit/fakes.js';
 
 describe('checkAndReserve Guardrail Use Case', () => {
@@ -90,7 +91,7 @@ describe('checkAndReserve Guardrail Use Case', () => {
       userId: 'usr-1',
       feature: 'smart_reply',
       provider: 'openai',
-      noticeVersion: '2026-11-01',
+      noticeVersion: CURRENT_PRIVACY_NOTICE_VERSION,
       consentedAt: new Date('2026-11-05T00:00:00Z'),
     });
     const usage = new FakeUsageStore();

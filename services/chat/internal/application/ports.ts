@@ -237,6 +237,19 @@ export interface MessageRepository {
     limit: number,
   ): Promise<Result<Message[], AppError>>;
 
+  /**
+   * Release #18 (FR-10.3) — list live non-empty text messages in a closed seq range [fromSeq, toSeq],
+   * strictly greater than joinedAtSeq, ordered ascending by seq, up to limit.
+   * Filters out deleted_at IS NOT NULL, retracted_at IS NOT NULL, non-text kinds, and whitespace-only bodies.
+   */
+  listInRange(
+    conversationId: string,
+    fromSeq: number,
+    toSeq: number,
+    joinedAtSeq: number,
+    limit: number,
+  ): Promise<Result<Message[], AppError>>;
+
   /** One message by id, or `NotFound`. Used by retraction, which must know who sent it before deciding who may withdraw it. */
   findById(messageId: string): Promise<Result<Message, AppError>>;
 
@@ -657,4 +670,30 @@ export type DirectoryEvent = ProfileChangedEvent | AdminChangedEvent | BlockChan
 export interface DirectoryWriter {
   /** `'stale'` when the copy already holds a later snapshot; not an error, not retried. */
   apply(event: DirectoryEvent): Promise<Result<'applied' | 'stale', AppError>>;
+}
+
+/**
+ * Release #18 (FR-10.2, FR-10.3, D-143) — Port for generating translations and summaries
+ * via the AI Gateway service.
+ */
+export interface AiTextGenerateOptions {
+  readonly systemPrompt?: string;
+  readonly maxTokens?: number;
+  readonly temperature?: number;
+}
+
+export interface AiTextGenerateResult {
+  readonly text: string;
+  readonly cached: boolean;
+  readonly model: string;
+}
+
+export interface AiTextPort {
+  generate(
+    feature: 'summarize' | 'translate',
+    prompt: string,
+    callerUserId: string,
+    idempotencyKey: string,
+    options?: AiTextGenerateOptions,
+  ): Promise<Result<AiTextGenerateResult, AppError>>;
 }

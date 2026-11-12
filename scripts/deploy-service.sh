@@ -80,6 +80,7 @@ case "$SERVICE:$ENTRYPOINT" in
   chat:http | chat:ws | realtime:sqs)  SMOKES=(smoke-realtime) ;;
   analytics:http | analytics:sqs)      SMOKES=(smoke-statistics) ;;
   moderation:sqs)                      SMOKES=(smoke-moderation) ;;
+  ai:http)                             SMOKES=(smoke-ai) ;;
   *)                                   SMOKES=() ;;
 esac
 

@@ -87,6 +87,15 @@ data "aws_iam_policy_document" "events_publish" {
   }
 }
 
+data "aws_iam_policy_document" "ai_ssm" {
+  statement {
+    sid       = "ReadAiSsmParameters"
+    effect    = "Allow"
+    actions   = ["ssm:GetParameter"]
+    resources = ["arn:aws:ssm:${module.config_aws.region}:${module.config_aws.account_id}:parameter/ott-chat/${local.environment}/ai-*"]
+  }
+}
+
 locals {
   # EVENTS_TOPIC_ARN is how T1's adapter finds the topic — an env var, same
   # as every other cross-module value in this root (e.g. realtime_environment
@@ -95,8 +104,8 @@ locals {
     EVENTS_TOPIC_ARN = local.event_bus_topic_arn
   }
 
-  # A service can opt into `realtime`, `publishes_events`, both or neither
-  # (services.tf). Combining them here — rather than two `extra_policy_json`
+  # A service can opt into `realtime`, `publishes_events`, `reads_ai_ssm`,
+  # or any combination (services.tf). Combining them here — rather than
   # ternaries fighting over one field — keeps "one role per function" (D-43
   # layer 6) true even for the one service that needs more than one thing.
   #
@@ -105,7 +114,7 @@ locals {
   # which is unknown until apply, and a `for_each` key set cannot depend on
   # an unknown value ("Invalid for_each argument" — this failed exactly that
   # way before the key set was made static).
-  services_with_extra_policy = { for key, svc in local.services : key => true if svc.realtime || svc.publishes_events }
+  services_with_extra_policy = { for key, svc in local.services : key => true if svc.realtime || svc.publishes_events || svc.reads_ai_ssm }
 }
 
 data "aws_iam_policy_document" "combined_extra" {
@@ -114,6 +123,7 @@ data "aws_iam_policy_document" "combined_extra" {
   source_policy_documents = compact([
     local.services[each.key].realtime ? data.aws_iam_policy_document.realtime.json : "",
     local.services[each.key].publishes_events ? data.aws_iam_policy_document.events_publish.json : "",
+    local.services[each.key].reads_ai_ssm ? data.aws_iam_policy_document.ai_ssm.json : "",
   ])
 }
 

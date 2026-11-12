@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { err, ok, unavailable } from '@ott/kernel';
 import { executeText } from '@ai/application/execute-text.js';
+import { CURRENT_PRIVACY_NOTICE_VERSION } from '@ai/domain/consent.js';
 import {
   FakeConsentStore,
   FakeFeatureFlagReader,
@@ -19,7 +20,7 @@ describe('executeText Use Case', () => {
       userId: 'usr-1',
       feature: 'smart_reply',
       provider: 'openai',
-      noticeVersion: '2026-11-01',
+      noticeVersion: CURRENT_PRIVACY_NOTICE_VERSION,
       consentedAt: new Date('2026-11-05T00:00:00Z'),
     });
     const usage = new FakeUsageStore();
@@ -100,7 +101,7 @@ describe('executeText Use Case', () => {
       userId: 'usr-1',
       feature: 'summarize',
       provider: 'openai',
-      noticeVersion: '2026-11-01',
+      noticeVersion: CURRENT_PRIVACY_NOTICE_VERSION,
       consentedAt: new Date('2026-11-05T00:00:00Z'),
     });
     const usage = new FakeUsageStore();
@@ -177,7 +178,7 @@ describe('executeText Use Case', () => {
       userId: 'usr-1',
       feature: 'smart_reply',
       provider: 'openai',
-      noticeVersion: '2026-11-01',
+      noticeVersion: CURRENT_PRIVACY_NOTICE_VERSION,
       consentedAt: new Date('2026-11-05T00:00:00Z'),
     });
     const usage = new FakeUsageStore();

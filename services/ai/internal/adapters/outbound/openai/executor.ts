@@ -6,42 +6,43 @@ import {
   unavailable,
   type AppError,
   type Result,
-  ok,
   err,
 } from '@ott/kernel';
 import { classifyProviderError, ProviderErrorClassification } from '@ai/domain/index.js';
 import { createRedactor } from './redact.js';
 
 export interface HttpExecutorConfig {
-  readonly apiKey: string;
+  readonly apiKey: string | (() => Promise<string>);
   readonly baseUrl?: string;
   readonly timeoutMs?: number;
   readonly maxRetries?: number;
   readonly maxRetryWaitMs?: number;
 }
 
-export interface RequestOptions {
+export interface RequestOptions<T> {
   readonly endpoint: string;
   readonly body: unknown;
+  readonly parse: (raw: unknown) => Result<T, AppError>;
   readonly idempotencyKey?: string;
 }
 
 export interface HttpExecutor {
-  post<T>(options: RequestOptions): Promise<Result<T, AppError>>;
+  post<T>(options: RequestOptions<T>): Promise<Result<T, AppError>>;
 }
 
 const DEFAULT_BASE_URL = 'https://api.openai.com/v1';
-const DEFAULT_TIMEOUT_MS = 10_000; // 10s
-const DEFAULT_MAX_RETRIES = 2; // 3 total attempts
-const DEFAULT_MAX_RETRY_WAIT_MS = 1_500; // Cap backoff so Lambda stays fast
+const DEFAULT_TIMEOUT_MS = 7_000; // 7s
+const DEFAULT_MAX_RETRIES = 1; // 2 total attempts (worst-case 7s + 1s + 7s = 15s)
+const DEFAULT_MAX_RETRY_WAIT_MS = 1_000; // Cap backoff so Lambda stays within 20s timeout
 
 export const createHttpExecutor = (config: HttpExecutorConfig): HttpExecutor => {
-  const apiKey = config.apiKey;
+  const apiKeySource = config.apiKey;
   const baseUrl = config.baseUrl ?? DEFAULT_BASE_URL;
   const timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const maxRetries = config.maxRetries ?? DEFAULT_MAX_RETRIES;
   const maxRetryWaitMs = config.maxRetryWaitMs ?? DEFAULT_MAX_RETRY_WAIT_MS;
-  const redactor = createRedactor([apiKey]);
+  const staticRedactor =
+    typeof apiKeySource === 'string' && apiKeySource ? createRedactor([apiKeySource]) : null;
 
   function calculateBackoffMs(attempt: number, retryAfterSec?: number): number {
     if (retryAfterSec !== undefined) {
@@ -60,6 +61,7 @@ export const createHttpExecutor = (config: HttpExecutorConfig): HttpExecutor => 
 
   function toAppError(
     classified: ReturnType<typeof classifyProviderError>,
+    redactor: (text: string) => string,
     errorBodyText?: string,
   ): AppError {
     const combined = errorBodyText ? `${classified.message}: ${errorBodyText}` : classified.message;
@@ -81,7 +83,12 @@ export const createHttpExecutor = (config: HttpExecutorConfig): HttpExecutor => 
   }
 
   return {
-    async post<T>(options: RequestOptions): Promise<Result<T, AppError>> {
+    async post<T>(options: RequestOptions<T>): Promise<Result<T, AppError>> {
+      const apiKey = (typeof apiKeySource === 'function' ? await apiKeySource() : apiKeySource).trim();
+      if (apiKey === '') {
+        return err(unavailable('AI provider is not configured'));
+      }
+      const redactor = staticRedactor ?? createRedactor([apiKey]);
       const url = `${baseUrl}${options.endpoint}`;
       let attempts = 0;
 
@@ -109,8 +116,13 @@ export const createHttpExecutor = (config: HttpExecutorConfig): HttpExecutor => 
           clearTimeout(timer);
 
           if (response.ok) {
-            const json = (await response.json()) as T;
-            return ok(json);
+            let raw: unknown;
+            try {
+              raw = await response.json();
+            } catch {
+              return err(unavailable('AI provider returned invalid JSON response'));
+            }
+            return options.parse(raw);
           }
 
           const errorBodyText = await response.text();
@@ -125,7 +137,7 @@ export const createHttpExecutor = (config: HttpExecutorConfig): HttpExecutor => 
           }
 
           // Map to domain AppError with redacted message
-          return err(toAppError(classified, errorBodyText));
+          return err(toAppError(classified, redactor, errorBodyText));
         } catch (e: unknown) {
           clearTimeout(timer);
           const isAbort = e instanceof Error && (e.name === 'AbortError' || controller.signal.aborted);

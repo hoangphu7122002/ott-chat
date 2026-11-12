@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { toApiError } from './errors';
+import { extractRateLimitDetail, toApiError } from './errors';
 
 const axiosLike = (status: number, data: unknown) => ({
   isAxiosError: true,
@@ -52,5 +52,37 @@ describe('toApiError', () => {
       axiosLike(403, { error: { code: 'FORBIDDEN', message: 'x', detail: { reason: 7, n: 1 } } }),
     );
     expect(error.detail).toEqual({ n: 1 });
+  });
+});
+
+describe('extractRateLimitDetail', () => {
+  it('returns undefined when error is not a rate limit error', () => {
+    expect(extractRateLimitDetail({ code: 'FORBIDDEN', message: 'forbidden', status: 403 })).toBeUndefined();
+  });
+
+  it('extracts valid retryAfterSec, resetAt, and scope from 429 error detail', () => {
+    const detail = extractRateLimitDetail({
+      code: 'RATE_LIMITED',
+      message: 'Quota exceeded',
+      status: 429,
+      detail: { retryAfterSec: 120, resetAt: '2026-11-11T00:00:00.000Z', scope: 'user_daily' },
+    });
+    expect(detail).toEqual({
+      retryAfterSec: 120,
+      resetAt: '2026-11-11T00:00:00.000Z',
+      scope: 'user_daily',
+    });
+  });
+
+  it('ignores malformed fields while keeping valid ones', () => {
+    const detail = extractRateLimitDetail({
+      code: 'RATE_LIMITED',
+      message: 'Quota exceeded',
+      status: 429,
+      detail: { retryAfterSec: -5, resetAt: 'not-a-date', scope: 'global_monthly' },
+    });
+    expect(detail).toEqual({ scope: 'global_monthly' });
+    expect('retryAfterSec' in (detail ?? {})).toBe(false);
+    expect('resetAt' in (detail ?? {})).toBe(false);
   });
 });

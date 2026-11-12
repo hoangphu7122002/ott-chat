@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { appError, err, ErrorCode, fixedClock, ok, rateLimited } from '@ott/kernel';
 import { SERVICE_TOKEN_HEADER } from '@ott/platform/http';
+import { AI_PRIVACY_NOTICE_VERSION } from '@ai/contract/api/ai.js';
 import { createHandler } from '@ai/entrypoints/http/main.js';
 import type { AiDeps } from '@ai/adapters/inbound/http/types.js';
 import {
@@ -81,7 +82,7 @@ describe('AI HTTP Inbound Adapter & Entrypoint', () => {
       userId: 'usr-1',
       feature: 'smart_reply',
       provider: 'openai',
-      noticeVersion: '2026-11-01',
+      noticeVersion: AI_PRIVACY_NOTICE_VERSION,
       consentedAt: new Date('2026-11-05T00:00:00Z'),
     });
 
@@ -114,7 +115,7 @@ describe('AI HTTP Inbound Adapter & Entrypoint', () => {
       body: JSON.stringify({
         feature: 'smart_reply',
         provider: 'openai',
-        noticeVersion: '2026-11-01',
+        noticeVersion: AI_PRIVACY_NOTICE_VERSION,
         consented: true,
       }),
     });
@@ -131,5 +132,91 @@ describe('AI HTTP Inbound Adapter & Entrypoint', () => {
     expect(getRes.statusCode).toBe(200);
     const body = JSON.parse(getRes.body ?? '{}') as { hasConsent: boolean };
     expect(body.hasConsent).toBe(true);
+  });
+
+  it('GET /api/v1/ai/status rejects missing JWT with 401 and returns feature flags + consent on 200', async () => {
+    const featureFlags = new FakeFeatureFlagReader();
+    featureFlags.setFeature('translate', true);
+    featureFlags.setFeature('summarize', false);
+
+    const consentStore = new FakeConsentStore();
+    await consentStore.recordConsent({
+      userId: 'usr-1',
+      feature: 'translate',
+      provider: 'openai',
+      noticeVersion: AI_PRIVACY_NOTICE_VERSION,
+      consentedAt: new Date('2026-11-10T00:00:00Z'),
+    });
+
+    const handler = createHandler(makeDeps({ featureFlags, consentStore }));
+
+    const unauthRes = await handler({
+      rawPath: '/api/v1/ai/status',
+      headers: {},
+      requestContext: { http: { method: 'GET' } },
+    });
+    expect(unauthRes.statusCode).toBe(401);
+
+    const okRes = await handler({
+      rawPath: '/api/v1/ai/status',
+      headers: { authorization: 'Bearer valid-jwt' },
+      requestContext: { http: { method: 'GET' } },
+    });
+    expect(okRes.statusCode).toBe(200);
+    expect(JSON.parse(okRes.body ?? '{}')).toEqual({
+      translate: { enabled: true, hasConsent: true },
+      summarize: { enabled: false, hasConsent: false },
+      noticeVersion: AI_PRIVACY_NOTICE_VERSION,
+    });
+  });
+
+  it('POST /api/v1/ai/embed accepts string or non-empty string[] and rejects invalid input arrays with 400', async () => {
+    const consentStore = new FakeConsentStore();
+    await consentStore.recordConsent({
+      userId: 'usr-1',
+      feature: 'embedding',
+      provider: 'openai',
+      noticeVersion: AI_PRIVACY_NOTICE_VERSION,
+      consentedAt: new Date('2026-11-10T00:00:00Z'),
+    });
+    const handler = createHandler(makeDeps({ consentStore }));
+
+    const okString = await handler({
+      rawPath: '/api/v1/ai/embed',
+      headers: { 'x-ott-service-token': 'secret-svc-token' },
+      requestContext: { http: { method: 'POST' } },
+      body: JSON.stringify({
+        input: 'hello world',
+        callerUserId: 'usr-1',
+        idempotencyKey: 'idem-emb-str',
+      }),
+    });
+    expect(okString.statusCode).toBe(200);
+
+    const okArray = await handler({
+      rawPath: '/api/v1/ai/embed',
+      headers: { 'x-ott-service-token': 'secret-svc-token' },
+      requestContext: { http: { method: 'POST' } },
+      body: JSON.stringify({
+        input: ['hello', 'world'],
+        callerUserId: 'usr-1',
+        idempotencyKey: 'idem-emb-arr',
+      }),
+    });
+    expect(okArray.statusCode).toBe(200);
+
+    for (const badInput of ['', [], ['ok', 123], ['ok', '']]) {
+      const badRes = await handler({
+        rawPath: '/api/v1/ai/embed',
+        headers: { 'x-ott-service-token': 'secret-svc-token' },
+        requestContext: { http: { method: 'POST' } },
+        body: JSON.stringify({
+          input: badInput,
+          callerUserId: 'usr-1',
+          idempotencyKey: 'idem-emb-bad',
+        }),
+      });
+      expect(badRes.statusCode).toBe(400);
+    }
   });
 });

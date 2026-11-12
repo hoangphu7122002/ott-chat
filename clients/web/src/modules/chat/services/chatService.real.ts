@@ -18,6 +18,12 @@ import type {
   MediaViewUrlResponse,
 } from '@chat/contract/api/media';
 import type { SyncPageDto } from '@chat/contract/api/sync';
+import type {
+  SummarizeConversationRequest,
+  SummarizeConversationResponse,
+  TranslateMessageRequest,
+  TranslateMessageResponse,
+} from '@chat/contract/api/ai';
 import type { ChatService } from './chatService';
 
 /**
@@ -201,6 +207,21 @@ export function createRealChatService(currentUserId: string): ChatService {
         httpClient.get<readonly ConversationDto[]>('/conversations', {
           params: { [COMMON_WITH_QUERY_PARAM]: userId },
         }),
+      ),
+
+    // --- E18: Summarize & translate on demand (D-143) ---
+
+    translateMessage: (request) =>
+      apiCall(() =>
+        httpClient.post<TranslateMessageResponse>('/ai/translate', request satisfies TranslateMessageRequest),
+      ),
+
+    summarizeConversation: (request) =>
+      apiCall(() =>
+        httpClient.post<SummarizeConversationResponse>(
+          '/ai/summarize',
+          request satisfies SummarizeConversationRequest,
+        ),
       ),
   };
 }

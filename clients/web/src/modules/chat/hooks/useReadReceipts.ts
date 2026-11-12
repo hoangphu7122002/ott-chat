@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MemberDto } from '@chat/contract/api/member';
 import { useChatService } from '@web/modules/chat/hooks/useChatService';
 import { highestVisibleSeq, ownReadSeq, shouldSendRead } from '@web/modules/chat/model/read-position';
@@ -26,6 +26,12 @@ export interface UseReadReceipts {
    * has since left still resolves to a name rather than to a UUID.
    */
   readonly formerMembers: readonly MemberDto[];
+  /**
+   * True only after a fresh `listMembers` response for the current
+   * `conversationId` has succeeded. Gates initial unread snapshot and
+   * `reportVisible` so stale cached store rows cannot race ahead of the server.
+   */
+  readonly membersReady: boolean;
 }
 
 /**
@@ -58,39 +64,64 @@ export function useReadReceipts(conversationId: string | null, callerId: string)
     conversationId === null ? EMPTY : (state.formerMembersByConversation[conversationId] ?? EMPTY),
   );
 
+  const [readyConversationId, setReadyConversationId] = useState<string | null>(null);
+  const membersReady = conversationId !== null && readyConversationId === conversationId;
+
   // Not state: changing it must never re-render, and a stale closure reading
   // it would re-send a mark that has already gone.
   const sentUpTo = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pending = useRef<number | null>(null);
+  const epochRef = useRef(0);
 
-  const refreshMembers = useCallback(async () => {
-    if (conversationId === null) return;
-    const result = await chatService.listMembers(conversationId);
-    if (!result.ok) return;
-    // Both lists off the one response — no second request. `items` is still
-    // the only thing anything counts; `formerMembers` is names for history.
-    setMembers(conversationId, result.value.items, result.value.formerMembers);
-    // FR-3.6: take the server's word for our own mark, rather than assuming
-    // the gap while this tab was away was empty.
-    sentUpTo.current = Math.max(sentUpTo.current, ownReadSeq(result.value.items, callerId));
-  }, [chatService, conversationId, callerId]);
+  const refreshMembers = useCallback(
+    async (expectedEpoch?: number) => {
+      if (conversationId === null) return;
+      const result = await chatService.listMembers(conversationId);
+      if (expectedEpoch !== undefined && epochRef.current !== expectedEpoch) return;
+      if (!result.ok) return;
+      // Both lists off the one response — no second request. `items` is still
+      // the only thing anything counts; `formerMembers` is names for history.
+      setMembers(conversationId, result.value.items, result.value.formerMembers);
+      // FR-3.6: take the server's word for our own mark, rather than assuming
+      // the gap while this tab was away was empty.
+      sentUpTo.current = Math.max(sentUpTo.current, ownReadSeq(result.value.items, callerId));
+      setReadyConversationId(conversationId);
+    },
+    [chatService, conversationId, callerId, setMembers],
+  );
 
   useEffect(() => {
+    const epoch = ++epochRef.current;
     sentUpTo.current = 0;
-    void refreshMembers();
-  }, [refreshMembers]);
+    pending.current = null;
+    if (timer.current !== null) {
+      clearTimeout(timer.current);
+      timer.current = null;
+    }
+    setReadyConversationId(null);
 
-  useEffect(
-    () => () => {
-      if (timer.current !== null) clearTimeout(timer.current);
-    },
-    [],
-  );
+    if (conversationId === null) {
+      return () => {
+        epochRef.current += 1;
+      };
+    }
+
+    void refreshMembers(epoch);
+
+    return () => {
+      epochRef.current += 1;
+      if (timer.current !== null) {
+        clearTimeout(timer.current);
+        timer.current = null;
+      }
+      pending.current = null;
+    };
+  }, [conversationId, refreshMembers]);
 
   const reportVisible = useCallback(
     (visible: readonly ChatMessage[]) => {
-      if (conversationId === null) return;
+      if (conversationId === null || readyConversationId !== conversationId) return;
 
       const candidate = highestVisibleSeq(visible);
       if (!shouldSendRead(candidate, sentUpTo.current)) return;
@@ -101,8 +132,10 @@ export function useReadReceipts(conversationId: string | null, callerId: string)
       pending.current = candidate;
       if (timer.current !== null) clearTimeout(timer.current);
 
+      const scheduledEpoch = epochRef.current;
       timer.current = setTimeout(() => {
         timer.current = null;
+        if (epochRef.current !== scheduledEpoch) return;
         const seq = pending.current;
         pending.current = null;
         if (!shouldSendRead(seq, sentUpTo.current)) return;
@@ -113,18 +146,19 @@ export function useReadReceipts(conversationId: string | null, callerId: string)
         // second identical request behind the first.
         sentUpTo.current = seq;
         void chatService.markRead(conversationId, seq).then((result) => {
+          if (epochRef.current !== scheduledEpoch) return;
           if (!result.ok) {
             // Let a later scroll retry it. The mark is monotonic server-side,
             // so a re-send of the same seq is free.
             sentUpTo.current = Math.min(sentUpTo.current, seq - 1);
             return;
           }
-          void refreshMembers();
+          void refreshMembers(scheduledEpoch);
         });
       }, DEBOUNCE_MS);
     },
-    [chatService, conversationId, refreshMembers],
+    [chatService, conversationId, readyConversationId, refreshMembers],
   );
 
-  return { reportVisible, members, formerMembers };
+  return { reportVisible, members, formerMembers, membersReady };
 }

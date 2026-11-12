@@ -105,12 +105,12 @@ export interface TranscribeResponse {
 }
 
 // ── Consent DTOs ──
-export const AI_PRIVACY_NOTICE_VERSION = '2026-11-01';
+export const AI_PRIVACY_NOTICE_VERSION = '2026-11-10';
 export const CURRENT_PRIVACY_NOTICE_VERSION = AI_PRIVACY_NOTICE_VERSION;
 
 export const AI_PRIVACY_NOTICE_TEXT = {
-  en: 'To use AI features (smart reply, conversation summary, audio transcription, message search), selected text or audio is processed by OpenAI under our strict data privacy policy. Your credentials, personal profile, contacts, and unselected messages are never sent to external AI providers.',
-  vi: 'Để sử dụng các tính năng AI (trả lời thông minh, tóm tắt cuộc trò chuyện, chuyển giọng nói thành văn bản, tìm kiếm tin nhắn), nội dung được bạn chọn sẽ được xử lý bởi OpenAI theo chính sách bảo mật dữ liệu nghiêm ngặt. Thông tin xác thực, hồ sơ cá nhân, danh bạ và các tin nhắn không được chọn sẽ không bao giờ được gửi tới các nhà cung cấp AI bên thứ ba.',
+  en: 'To use AI features (message translation, conversation summary, smart reply, audio transcription, message search), selected text or audio is processed by OpenAI (outside the Singapore region) under our strict data privacy policy. Your credentials, personal profile, contacts, and unselected messages are never sent to external AI providers.',
+  vi: 'Để sử dụng các tính năng AI (dịch tin nhắn, tóm tắt cuộc trò chuyện, trả lời thông minh, chuyển giọng nói thành văn bản, tìm kiếm tin nhắn), nội dung được bạn chọn sẽ được xử lý bởi OpenAI (bên ngoài khu vực Singapore) theo chính sách bảo mật dữ liệu nghiêm ngặt. Thông tin xác thực, hồ sơ cá nhân, danh bạ và các tin nhắn không được chọn sẽ không bao giờ được gửi tới các nhà cung cấp AI bên thứ ba.',
 } as const;
 
 export interface RecordConsentRequest {
@@ -142,6 +142,18 @@ export interface CheckConsentResponse {
   readonly consentedAt?: string | undefined;
 }
 
+// ── AI Status DTOs ──
+export interface AiFeatureStatusDto {
+  readonly enabled: boolean;
+  readonly hasConsent: boolean;
+}
+
+export interface AiStatusResponse {
+  readonly summarize: AiFeatureStatusDto;
+  readonly translate: AiFeatureStatusDto;
+  readonly noticeVersion: string;
+}
+
 // ── Cross-Service Caller Port Contracts (D-142) ──
 export interface ModerationVerdict {
   readonly flagged: boolean;
@@ -163,8 +175,8 @@ export interface TextModelPort {
     prompt: string,
     callerUserId: string,
     idempotencyKey: string,
-    options?: { systemPrompt?: string; maxTokens?: number },
-  ): Promise<Result<string, AppError>>;
+    options?: { systemPrompt?: string; maxTokens?: number; temperature?: number },
+  ): Promise<Result<TextGenerateResponse, AppError>>;
 }
 
 export interface EmbeddingPort {

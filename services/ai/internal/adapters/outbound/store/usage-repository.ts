@@ -1,5 +1,5 @@
 import { and, eq, isNull, lte, sql } from 'drizzle-orm';
-import { err, invalid, ok, rateLimited, type AppError, type Clock, type Result } from '@ott/kernel';
+import { appError, err, ErrorCode, invalid, ok, type AppError, type Clock, type Result } from '@ott/kernel';
 import { toAppError, type Database } from '@ott/platform/postgres';
 import { DEFAULT_BUDGET_LIMITS } from '@ai/domain/index.js';
 import type { ReservedLedger, UsageReservation, UsageStore } from '@ai/application/ports.js';
@@ -11,6 +11,18 @@ type DailyRow = {
   readonly scope: string;
   readonly total_cost_micro_usd: string | number;
 };
+
+function nextUtcMidnight(now: Date): Date {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0, 0));
+}
+
+function nextUtcMonthStart(now: Date): Date {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1, 0, 0, 0, 0));
+}
+
+function secondsUntil(now: Date, target: Date): number {
+  return Math.max(1, Math.ceil((target.getTime() - now.getTime()) / 1000));
+}
 
 export const createUsageRepository = (db: Database, clock?: Clock): UsageStore => {
   const getNow = () => clock?.now() ?? new Date();
@@ -101,17 +113,38 @@ export const createUsageRepository = (db: Database, clock?: Clock): UsageStore =
 
           const toAdd = reservation.reservedCostMicroUsd;
           if (userDayCost + toAdd > DEFAULT_BUDGET_LIMITS.userDailyCapMicroUsd) {
-            outcome = err(rateLimited('User daily AI quota exceeded', 86_400));
+            const resetDate = nextUtcMidnight(now);
+            outcome = err(
+              appError(ErrorCode.RateLimited, 'User daily AI quota exceeded', {
+                retryAfterSec: secondsUntil(now, resetDate),
+                resetAt: resetDate.toISOString(),
+                scope: 'user_daily',
+              }),
+            );
             tx.rollback();
             return;
           }
           if (globalDayCost + toAdd > DEFAULT_BUDGET_LIMITS.globalDailyBudgetMicroUsd) {
-            outcome = err(rateLimited('Global daily AI budget exceeded', 3_600));
+            const resetDate = nextUtcMidnight(now);
+            outcome = err(
+              appError(ErrorCode.RateLimited, 'Global daily AI budget exceeded', {
+                retryAfterSec: secondsUntil(now, resetDate),
+                resetAt: resetDate.toISOString(),
+                scope: 'global_daily',
+              }),
+            );
             tx.rollback();
             return;
           }
           if (globalMonthCost + toAdd > DEFAULT_BUDGET_LIMITS.globalMonthlyBudgetMicroUsd) {
-            outcome = err(rateLimited('Global monthly AI budget exceeded', 86_400));
+            const resetDate = nextUtcMonthStart(now);
+            outcome = err(
+              appError(ErrorCode.RateLimited, 'Global monthly AI budget exceeded', {
+                retryAfterSec: secondsUntil(now, resetDate),
+                resetAt: resetDate.toISOString(),
+                scope: 'global_monthly',
+              }),
+            );
             tx.rollback();
             return;
           }

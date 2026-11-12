@@ -48,6 +48,15 @@ module.exports = {
       to: { path: 'services/([^/]+)/internal/', pathNot: 'services/$1/internal/' },
     },
     {
+      name: 'rule-4-clients-never-reach-service-internal',
+      comment:
+        'A client may read a service contract/ (D-68), never its internal/. ' +
+        'Importing internal/ leaks server domain, store, or adapter code into client bundles.',
+      severity: 'error',
+      from: { path: 'clients/[^/]+/' },
+      to: { path: 'services/[^/]+/internal/' },
+    },
+    {
       name: 'rule-5-application-never-imports-shared-platform',
       comment:
         'platform/ touches the outside world — logger sinks, JWKS, config, AWS. A use case ' +

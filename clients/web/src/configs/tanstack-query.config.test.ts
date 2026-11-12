@@ -13,19 +13,22 @@ import {
   isPersistedQueryKey,
   revalidatePersistedQueries,
 } from '@web/configs/tanstack-query.config';
+import { aiStatusQueryKey } from '@web/modules/chat/hooks/useAiStatus';
 import { contactsQueryKey } from '@web/modules/contacts/hooks/useContacts';
 import { profileQueryKey } from '@web/modules/profile/hooks/useProfile';
 import { createMemoryClientStorage } from '@web/shared/storage';
 
 const searchKey = ['users', 'search', 'an'] as const;
 const statisticsKey = ['statistics', 'my-activity', 30] as const;
+const aiStatusKey = aiStatusQueryKey('u1');
 
 describe('persisted TanStack Query (D-119, release #10 T4)', () => {
-  it('persists profile, contacts and statistics, and never user search', () => {
+  it('persists profile, contacts and statistics, and never user search or AI status', () => {
     expect(isPersistedQueryKey(profileQueryKey)).toBe(true);
     expect(isPersistedQueryKey(contactsQueryKey)).toBe(true);
     expect(isPersistedQueryKey(statisticsKey)).toBe(true);
     expect(isPersistedQueryKey(searchKey)).toBe(false);
+    expect(isPersistedQueryKey(aiStatusKey)).toBe(false);
   });
 
   it('writes only the persisted queries to storage.query, and a new client restores them', async () => {

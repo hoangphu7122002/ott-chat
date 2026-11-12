@@ -12,6 +12,7 @@ import type { ClientStorage } from '@web/shared/storage/clientStorage';
 import { databaseName, openClientStorage } from '@web/shared/storage/indexedDbStorage';
 import { resetClientState } from '@web/shared/storage/resetClientState';
 import { CACHE_OWNER_KEY, openOwnClientStorage } from '@web/shared/storage/staleCaches';
+import { useAiResultsStore } from '@web/stores/aiResultsStore';
 import { useConversationsStore } from '@web/stores/conversationsStore';
 import { useMessagesStore } from '@web/stores/messagesStore';
 import { useReadStateStore } from '@web/stores/readStateStore';
@@ -52,6 +53,22 @@ function signedInAsAn(): QueryClient {
   useConversationsStore.getState().setConversations([conversation]);
   useMessagesStore.getState().mergeMessages('c1', [message]);
   useReadStateStore.getState().setMembers('c1', [member]);
+  useAiResultsStore.getState().resolveTranslation({
+    messageId: 'm1',
+    targetLang: 'en',
+    text: 'only An should ever see this translation',
+    cached: false,
+  });
+  useAiResultsStore.getState().resolveSummary({
+    conversationId: 'c1',
+    fromSeq: 1,
+    toSeq: 3,
+    messageCount: 3,
+    targetLang: 'vi',
+    summary: 'Tóm tắt chỉ dành cho An',
+    cached: false,
+  });
+  useAiResultsStore.getState().dismissUnreadBanner('c1');
   const queryClient = new QueryClient();
   queryClient.setQueryData(['profile', 'me'], { displayName: 'An' });
   return queryClient;
@@ -63,6 +80,10 @@ function expectNothingLeft(queryClient: QueryClient) {
   expect(useConversationsStore.getState().loaded).toBe(false);
   expect(useMessagesStore.getState().byConversation).toEqual({});
   expect(useReadStateStore.getState().membersByConversation).toEqual({});
+  expect(useAiResultsStore.getState().translationsByMessage).toEqual({});
+  expect(useAiResultsStore.getState().summariesByConversation).toEqual({});
+  expect(useAiResultsStore.getState().dismissedUnreadByConversation).toEqual({});
+  expect(useAiResultsStore.getState().pendingConsent).toBeNull();
   expect(queryClient.getQueryCache().getAll()).toEqual([]);
 }
 
@@ -96,6 +117,7 @@ describe('resetClientState (D-119, release #10 T5)', () => {
     // A fresh, empty IndexedDB per test; no jsdom, so the global is ours to set.
     vi.stubGlobal('indexedDB', new IDBFactory());
     vi.stubGlobal('localStorage', memoryLocalStorage());
+    useAiResultsStore.getState().reset();
     useConversationsStore.getState().reset();
     useMessagesStore.getState().reset();
     useReadStateStore.getState().reset();

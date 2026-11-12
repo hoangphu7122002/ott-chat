@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { SSMClient } from '@aws-sdk/client-ssm';
+import { GetParameterCommand, SSMClient } from '@aws-sdk/client-ssm';
 import { systemClock } from '@ott/kernel';
 import { verifyAccessToken } from '@ott/platform';
 import { readServiceTokenConfig } from '@ott/platform/http';
 import { db } from '@ott/platform/postgres';
+import { ssmAiApiKeyParam } from '@ai/contract/api/ai.js';
 import {
   createDeferredTranscriptionAdapter,
   createEmbeddingAdapter,
@@ -25,11 +26,37 @@ import { createHandler } from './main.js';
  * module load time, outside the request handler.
  */
 const env = process.env['OTT_ENV'] ?? 'dev';
-const openAiApiKey = process.env['OPENAI_API_KEY'] ?? '';
+const envApiKey = process.env['OPENAI_API_KEY']?.trim() ?? '';
 const serviceToken = readServiceTokenConfig(process.env);
 
 const ssmClient = new SSMClient({});
-const executor = createHttpExecutor({ apiKey: openAiApiKey });
+
+let cachedApiKey: string | undefined = envApiKey !== '' ? envApiKey : undefined;
+let inflightApiKey: Promise<string> | undefined;
+
+function getOpenAiApiKey(): Promise<string> {
+  if (cachedApiKey !== undefined) {
+    return Promise.resolve(cachedApiKey);
+  }
+  if (inflightApiKey === undefined) {
+    inflightApiKey = ssmClient
+      .send(new GetParameterCommand({ Name: ssmAiApiKeyParam(env, 'openai'), WithDecryption: true }))
+      .then((res) => {
+        const value = res.Parameter?.Value?.trim() ?? '';
+        if (value !== '') {
+          cachedApiKey = value;
+        }
+        return value;
+      })
+      .catch(() => '')
+      .finally(() => {
+        inflightApiKey = undefined;
+      });
+  }
+  return inflightApiKey;
+}
+
+const executor = createHttpExecutor({ apiKey: getOpenAiApiKey });
 
 export const handler = createHandler({
   featureFlags: createFeatureFlagReader({ env, client: ssmClient, clock: systemClock }),

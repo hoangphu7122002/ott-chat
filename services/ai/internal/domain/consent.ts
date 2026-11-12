@@ -1,7 +1,7 @@
 import { requiresUserConsent, type AiFeature, type AiProvider } from './feature.js';
 
 /** Current active privacy notice version for AI features */
-export const CURRENT_PRIVACY_NOTICE_VERSION = '2026-11-01';
+export const CURRENT_PRIVACY_NOTICE_VERSION = '2026-11-10';
 
 export interface ConsentRecord {
   readonly userId: string;

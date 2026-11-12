@@ -60,3 +60,6 @@ venv/
 
 # macOS app bundles (release #15)
 clients/macos/build/
+
+# personal study notes — mine, not the project's. Delete this line to track them.
+notes/
