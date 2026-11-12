@@ -144,8 +144,8 @@ module "service" {
   http_api_id            = module.http_api.api_id
   http_api_execution_arn = module.http_api.execution_arn
 
-  memory_size = lookup(each.value, "memory_size", 128)
-  timeout     = lookup(each.value, "timeout", 10)
+  memory_size = try(each.value.memory_size, 128)
+  timeout     = try(each.value.timeout, 10)
 
   # Only the service that declares it gets extra permissions, so identity
   # cannot reach DynamoDB, a socket or the event topic it has no business
