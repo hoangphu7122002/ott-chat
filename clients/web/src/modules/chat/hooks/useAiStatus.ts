@@ -58,7 +58,21 @@ export function useAiStatus() {
         }),
       ]);
 
-      if (result.ok) {
+      let finalSiblingResult = siblingResult;
+      if (result.ok && !finalSiblingResult.ok) {
+        finalSiblingResult = await aiService.recordConsent({
+          feature: otherFeature,
+          noticeVersion,
+          consented: true,
+        });
+      }
+
+      if (result.ok || finalSiblingResult.ok) {
+        const resolvedNoticeVersion = result.ok
+          ? result.value.noticeVersion
+          : finalSiblingResult.ok
+            ? finalSiblingResult.value.noticeVersion
+            : noticeVersion;
         queryClient.setQueryData<AiStatusResponse>(aiStatusQueryKey(userId), (prev) => {
           const base: AiStatusResponse = prev ?? {
             summarize: { enabled: true, hasConsent: false },
@@ -67,13 +81,13 @@ export function useAiStatus() {
           };
           return {
             ...base,
-            noticeVersion: result.value.noticeVersion,
-            [feature]: { ...base[feature], hasConsent: true },
-            ...(siblingResult.ok ? { [otherFeature]: { ...base[otherFeature], hasConsent: true } } : {}),
+            noticeVersion: resolvedNoticeVersion,
+            ...(result.ok ? { [feature]: { ...base[feature], hasConsent: true } } : {}),
+            ...(finalSiblingResult.ok ? { [otherFeature]: { ...base[otherFeature], hasConsent: true } } : {}),
           };
         });
-        void queryClient.invalidateQueries({ queryKey: aiStatusQueryKey(userId) });
       }
+      void queryClient.invalidateQueries({ queryKey: aiStatusQueryKey(userId) });
       return result;
     },
     [query.data?.noticeVersion, queryClient, userId],

@@ -250,7 +250,10 @@ export function ConversationPage() {
   // bubble would be fifty observers to compute one number. It is debounced and
   // only ever moves forward, so re-reporting on every render costs nothing —
   // see `useReadReceipts`, where all three guards live.
-  const { reportVisible, members, formerMembers } = useReadReceipts(conversationId, myUserId ?? '');
+  const { reportVisible, members, formerMembers, membersReady } = useReadReceipts(
+    conversationId,
+    myUserId ?? '',
+  );
 
   // One `userId -> displayName` lookup for the whole thread, over the members
   // page that `useReadReceipts` already fetched — no extra request. It spans
@@ -266,8 +269,9 @@ export function ConversationPage() {
   // The same two lists, for the picture beside a run (QA-1, D-122).
   const avatarsByUserId = useMemo(() => avatarUrlByUserId(members, formerMembers), [members, formerMembers]);
   useEffect(() => {
+    if (!membersReady) return;
     reportVisible(messages);
-  }, [reportVisible, messages]);
+  }, [membersReady, reportVisible, messages]);
 
   // E18: Summarize & translate integration (FR-10.2, FR-10.3).
   const { summarizeEnabled, requestSummarize } = useConversationSummary();
@@ -278,22 +282,28 @@ export function ConversationPage() {
   const initialReadSeqRef = useRef<{ readonly conversationId: string; readonly lastReadSeq: number } | null>(
     null,
   );
-  const [snapshottedLastReadSeq, setSnapshottedLastReadSeq] = useState<number | null>(null);
+  const [readSeqSnapshot, setReadSeqSnapshot] = useState<{
+    readonly conversationId: string;
+    readonly lastReadSeq: number;
+  } | null>(null);
+  const snapshottedLastReadSeq =
+    readSeqSnapshot?.conversationId === conversationId ? readSeqSnapshot.lastReadSeq : null;
 
   useEffect(() => {
     initialReadSeqRef.current = null;
-    setSnapshottedLastReadSeq(null);
+    setReadSeqSnapshot(null);
     useAiResultsStore.getState().closeConsentPrompt();
   }, [conversationId]);
 
   useEffect(() => {
-    if (myUserId === null) return;
+    if (myUserId === null || !membersReady) return;
     if (initialReadSeqRef.current?.conversationId === conversationId) return;
     const me = members.find((m) => m.userId === myUserId);
     if (!me) return;
-    initialReadSeqRef.current = { conversationId, lastReadSeq: me.lastReadSeq };
-    setSnapshottedLastReadSeq(me.lastReadSeq);
-  }, [conversationId, members, myUserId]);
+    const snapshot = { conversationId, lastReadSeq: me.lastReadSeq };
+    initialReadSeqRef.current = snapshot;
+    setReadSeqSnapshot(snapshot);
+  }, [conversationId, members, membersReady, myUserId]);
 
   useEffect(() => {
     useAiResultsStore.getState().pruneRetractedMessages(messages);
