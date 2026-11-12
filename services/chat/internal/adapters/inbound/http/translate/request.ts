@@ -157,37 +157,74 @@ export const parseHistoryQuery = (query: unknown): Result<HistoryQuery, AppError
 export const parseSetReactionBody = (body: unknown): Result<SetReactionRequest, AppError> =>
   parseWith(setReactionBodySchema, body);
 
-const targetLangSchema = z.enum(['vi', 'en']);
+const targetLangSchema = z.string().trim().min(1);
 
-const translateMessageBodySchema: z.ZodType<TranslateMessageRequest, z.ZodTypeDef, unknown> = z
+export type TranslateMessageBody = {
+  readonly messageId: string;
+  readonly conversationId: string;
+  readonly targetLang: string;
+};
+
+export type SummarizeConversationBody = {
+  readonly conversationId: string;
+  readonly fromSeq: number;
+  readonly toSeq: number;
+  readonly targetLang?: string;
+};
+
+type AssertKeysMatch<A, B> = [Exclude<keyof A, keyof B>] extends [never]
+  ? [Exclude<keyof B, keyof A>] extends [never]
+    ? true
+    : never
+  : never;
+
+type Assert<T extends true> = T;
+
+// Compile-time two-way key and assignability agreement with contract types (D-68, F-16).
+export type _TranslateAgreement = Assert<
+  AssertKeysMatch<TranslateMessageBody, TranslateMessageRequest> extends true
+    ? TranslateMessageRequest extends TranslateMessageBody
+      ? true
+      : never
+    : never
+>;
+
+export type _SummarizeAgreement = Assert<
+  AssertKeysMatch<SummarizeConversationBody, SummarizeConversationRequest> extends true
+    ? SummarizeConversationRequest extends SummarizeConversationBody
+      ? true
+      : never
+    : never
+>;
+
+const translateMessageBodySchema: z.ZodType<TranslateMessageBody, z.ZodTypeDef, unknown> = z
   .object({
     messageId: idSchema,
     conversationId: idSchema,
     targetLang: targetLangSchema,
   })
-  .transform((value): TranslateMessageRequest => ({
+  .transform((value): TranslateMessageBody => ({
     messageId: value.messageId,
     conversationId: value.conversationId,
     targetLang: value.targetLang,
   }));
 
-const summarizeConversationBodySchema: z.ZodType<SummarizeConversationRequest, z.ZodTypeDef, unknown> = z
+const summarizeConversationBodySchema: z.ZodType<SummarizeConversationBody, z.ZodTypeDef, unknown> = z
   .object({
     conversationId: idSchema,
     fromSeq: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER),
     toSeq: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER),
     targetLang: targetLangSchema.optional(),
   })
-  .transform((value): SummarizeConversationRequest => ({
+  .transform((value): SummarizeConversationBody => ({
     conversationId: value.conversationId,
     fromSeq: value.fromSeq,
     toSeq: value.toSeq,
     ...(value.targetLang === undefined ? {} : { targetLang: value.targetLang }),
   }));
 
-export const parseTranslateMessageBody = (body: unknown): Result<TranslateMessageRequest, AppError> =>
+export const parseTranslateMessageBody = (body: unknown): Result<TranslateMessageBody, AppError> =>
   parseWith(translateMessageBodySchema, body);
 
-export const parseSummarizeConversationBody = (
-  body: unknown,
-): Result<SummarizeConversationRequest, AppError> => parseWith(summarizeConversationBodySchema, body);
+export const parseSummarizeConversationBody = (body: unknown): Result<SummarizeConversationBody, AppError> =>
+  parseWith(summarizeConversationBodySchema, body);

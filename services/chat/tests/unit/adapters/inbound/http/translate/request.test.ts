@@ -10,7 +10,6 @@ import {
   parseTranslateMessageBody,
   parseUpdateGroupBody,
 } from '@chat/adapters/inbound/http/translate/request.js';
-import type { SummarizeConversationRequest, TranslateMessageRequest } from '@chat/contract/api/ai.js';
 import type { SetReactionRequest } from '@chat/contract/api/message.js';
 
 describe('parseCreateConversationBody', () => {
@@ -230,32 +229,51 @@ describe('parseTranslateMessageBody & parseSummarizeConversationBody (FR-10.2, F
   const MSG_UUID = '01900000-0000-7000-8000-000000001001';
   const CONV_UUID = '01900000-0000-7000-8000-000000000001';
 
-  it('parses valid TranslateMessageRequest and omits optional conversationId when absent', () => {
-    const res = parseTranslateMessageBody({ messageId: MSG_UUID, targetLang: 'en' });
+  it('parses valid TranslateMessageRequest with required conversationId and rejects missing conversationId', () => {
+    const res = parseTranslateMessageBody({
+      messageId: MSG_UUID,
+      conversationId: CONV_UUID,
+      targetLang: 'en',
+    });
     expect(res.ok).toBe(true);
     if (res.ok) {
-      const typed: TranslateMessageRequest = res.value;
-      expect(typed).toEqual({ messageId: MSG_UUID, targetLang: 'en' });
-      expect('conversationId' in typed).toBe(false);
+      expect(res.value).toEqual({
+        messageId: MSG_UUID,
+        conversationId: CONV_UUID,
+        targetLang: 'en',
+      });
     }
+    expect(parseTranslateMessageBody({ messageId: MSG_UUID, targetLang: 'en' }).ok).toBe(false);
   });
 
-  it('rejects non-UUID messageId or unsupported targetLang', () => {
-    expect(parseTranslateMessageBody({ messageId: 'not-a-uuid', targetLang: 'en' }).ok).toBe(false);
-    expect(parseTranslateMessageBody({ messageId: MSG_UUID, targetLang: 'ja' }).ok).toBe(false);
+  it('rejects non-UUID messageId or conversationId and empty targetLang, while accepting unknown targetLang at shape layer', () => {
+    expect(
+      parseTranslateMessageBody({ messageId: 'not-a-uuid', conversationId: CONV_UUID, targetLang: 'en' }).ok,
+    ).toBe(false);
+    expect(
+      parseTranslateMessageBody({ messageId: MSG_UUID, conversationId: 'not-a-uuid', targetLang: 'en' }).ok,
+    ).toBe(false);
+    expect(
+      parseTranslateMessageBody({ messageId: MSG_UUID, conversationId: CONV_UUID, targetLang: '' }).ok,
+    ).toBe(false);
+    expect(
+      parseTranslateMessageBody({ messageId: MSG_UUID, conversationId: CONV_UUID, targetLang: '   ' }).ok,
+    ).toBe(false);
+    expect(
+      parseTranslateMessageBody({ messageId: MSG_UUID, conversationId: CONV_UUID, targetLang: 'ja' }).ok,
+    ).toBe(true);
   });
 
   it('parses valid SummarizeConversationRequest and omits optional targetLang when absent', () => {
     const res = parseSummarizeConversationBody({ conversationId: CONV_UUID, fromSeq: 2, toSeq: 20 });
     expect(res.ok).toBe(true);
     if (res.ok) {
-      const typed: SummarizeConversationRequest = res.value;
-      expect(typed).toEqual({ conversationId: CONV_UUID, fromSeq: 2, toSeq: 20 });
-      expect('targetLang' in typed).toBe(false);
+      expect(res.value).toEqual({ conversationId: CONV_UUID, fromSeq: 2, toSeq: 20 });
+      expect('targetLang' in res.value).toBe(false);
     }
   });
 
-  it('rejects non-UUID conversationId or non-positive seq', () => {
+  it('rejects non-UUID conversationId or non-positive seq, while accepting unknown targetLang at shape layer', () => {
     expect(parseSummarizeConversationBody({ conversationId: 'bad', fromSeq: 1, toSeq: 5 }).ok).toBe(false);
     expect(parseSummarizeConversationBody({ conversationId: CONV_UUID, fromSeq: 0, toSeq: 5 }).ok).toBe(
       false,
@@ -263,5 +281,12 @@ describe('parseTranslateMessageBody & parseSummarizeConversationBody (FR-10.2, F
     expect(parseSummarizeConversationBody({ conversationId: CONV_UUID, fromSeq: 1.5, toSeq: 5 }).ok).toBe(
       false,
     );
+    expect(
+      parseSummarizeConversationBody({ conversationId: CONV_UUID, fromSeq: 1, toSeq: 5, targetLang: 'ja' })
+        .ok,
+    ).toBe(true);
+    expect(
+      parseSummarizeConversationBody({ conversationId: CONV_UUID, fromSeq: 1, toSeq: 5, targetLang: '' }).ok,
+    ).toBe(false);
   });
 });

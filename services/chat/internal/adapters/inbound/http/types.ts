@@ -119,6 +119,7 @@ export interface ChatDeps {
 
   /** D-143 — on-demand AI generation port via services/ai. Absent answers 503 on `/ai/translate` & `/ai/summarize`. */
   readonly aiText?: AiTextPort;
+  /** Injected ID generator for AI operations (FR-10.2). Optional on deps for non-AI test compatibility; absent fails closed (503) on `/ai/translate` & `/ai/summarize`. */
   readonly newId?: () => string;
 
   readonly clock: Clock;

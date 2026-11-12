@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { SNSClient } from '@aws-sdk/client-sns';
@@ -185,6 +186,7 @@ export const handler = createHandler({
   isAdmin: createIsAdmin(db),
   moderationLog: createModerationLog(db),
   clock: systemClock,
+  newId: randomUUID,
   verifyAccessToken,
   ...events,
   ...serviceToken,

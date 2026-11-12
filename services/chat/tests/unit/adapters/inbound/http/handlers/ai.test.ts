@@ -36,7 +36,7 @@ const seedMsg: Message = {
   retractedReason: null,
 };
 
-function makeDeps(overrides: Partial<ChatDeps> = {}, withAi = true): ChatDeps {
+function makeDeps(overrides: Partial<ChatDeps> = {}, withAi = true, withNewId = true): ChatDeps {
   const aiText = new FakeAiTextPort();
   aiText.setResult({ text: 'Translated or summarized text', cached: false });
   return withTransaction({
@@ -54,7 +54,7 @@ function makeDeps(overrides: Partial<ChatDeps> = {}, withAi = true): ChatDeps {
     ]),
     messages: new FakeMessageRepository([seedMsg]),
     ...(withAi ? { aiText } : {}),
-    newId: () => 'attempt-1',
+    ...(withNewId ? { newId: () => 'attempt-1' } : {}),
     clock: fixedClock(new Date('2026-11-10T00:00:00Z')),
     verifyAccessToken,
     ...overrides,
@@ -91,6 +91,21 @@ describe('AI Chat HTTP Handlers (FR-10.2, FR-10.3)', () => {
     ).toBe(503);
   });
 
+  it('returns 503 when deps.newId is not configured', async () => {
+    const withoutNewId = makeDeps({}, true, false);
+    expect(
+      (
+        await postAiTranslate(
+          withoutNewId,
+          req({ messageId: MSG_1, conversationId: CONV_1, targetLang: 'en' }),
+        )
+      ).status,
+    ).toBe(503);
+    expect(
+      (await postAiSummarize(withoutNewId, req({ conversationId: CONV_1, fromSeq: 2, toSeq: 5 }))).status,
+    ).toBe(503);
+  });
+
   it('returns 400 for invalid Zod payload shape or missing conversationId', async () => {
     const deps = makeDeps();
     expect(
@@ -101,6 +116,18 @@ describe('AI Chat HTTP Handlers (FR-10.2, FR-10.3)', () => {
     expect((await postAiSummarize(deps, req({ conversationId: 'bad', fromSeq: 0, toSeq: 5 }))).status).toBe(
       400,
     );
+  });
+
+  it('returns 400 when targetLang is not supported by domain vocabulary (e.g. fr)', async () => {
+    const deps = makeDeps();
+    expect(
+      (await postAiTranslate(deps, req({ messageId: MSG_1, conversationId: CONV_1, targetLang: 'fr' })))
+        .status,
+    ).toBe(400);
+    expect(
+      (await postAiSummarize(deps, req({ conversationId: CONV_1, fromSeq: 2, toSeq: 5, targetLang: 'fr' })))
+        .status,
+    ).toBe(400);
   });
 
   it('returns 200 on valid translate and summarize requests', async () => {

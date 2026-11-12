@@ -484,6 +484,7 @@ async function loadChatDeps(
         serviceToken: localServiceToken.token,
       }),
       clock: systemClock,
+      newId: randomUUID,
       verifyAccessToken,
       ...media,
       ...avatars,

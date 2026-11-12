@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { unavailable } from '@ott/kernel';
 import { errorResponse, okResponse, type HttpRequest, type HttpResponse } from '@ott/platform/http';
 import { summarizeConversation } from '@chat/application/summarize-conversation.js';
@@ -15,7 +14,7 @@ const aiNotConfiguredError = unavailable('AI features are not configured in this
 /** `POST /api/v1/ai/translate` — FR-10.2 on-demand message translation (D-143). */
 export async function postAiTranslate(deps: ChatDeps, request: HttpRequest): Promise<HttpResponse> {
   return withCaller(deps, request, async (caller) => {
-    if (deps.aiText === undefined) return errorResponse(aiNotConfiguredError);
+    if (deps.aiText === undefined || deps.newId === undefined) return errorResponse(aiNotConfiguredError);
     const parsed = parseTranslateMessageBody(request.body);
     if (!parsed.ok) return errorResponse(parsed.error);
 
@@ -24,7 +23,7 @@ export async function postAiTranslate(deps: ChatDeps, request: HttpRequest): Pro
         memberships: deps.memberships,
         messages: deps.messages,
         aiText: deps.aiText,
-        newId: deps.newId ?? randomUUID,
+        newId: deps.newId,
       },
       {
         callerId: caller.userId,
@@ -40,7 +39,7 @@ export async function postAiTranslate(deps: ChatDeps, request: HttpRequest): Pro
 /** `POST /api/v1/ai/summarize` — FR-10.3 on-demand conversation summary (D-143). */
 export async function postAiSummarize(deps: ChatDeps, request: HttpRequest): Promise<HttpResponse> {
   return withCaller(deps, request, async (caller) => {
-    if (deps.aiText === undefined) return errorResponse(aiNotConfiguredError);
+    if (deps.aiText === undefined || deps.newId === undefined) return errorResponse(aiNotConfiguredError);
     const parsed = parseSummarizeConversationBody(request.body);
     if (!parsed.ok) return errorResponse(parsed.error);
 
@@ -49,7 +48,7 @@ export async function postAiSummarize(deps: ChatDeps, request: HttpRequest): Pro
         memberships: deps.memberships,
         messages: deps.messages,
         aiText: deps.aiText,
-        newId: deps.newId ?? randomUUID,
+        newId: deps.newId,
       },
       {
         callerId: caller.userId,
