@@ -100,6 +100,7 @@ All 52 decisions, grouped (ids are non-contiguous — some were merged or withdr
 | D-55 | Hard rules kept from v1.0 | No NAT/ALB/VPC endpoint · Terraform only · never commit tfstate · secrets only in SSM · `TEXT` not `VARCHAR(n)` · `deleted_at` on every table and filtered in every query · initialise outside the handler · SQS consumers idempotent and returning `batchItemFailures` · media never through Lambda. |
 | D-56 | Idempotency key is **`(event_id, handler)`**, not `event_id` | Three consumers receive the same event; each must be deduplicated independently. |
 | D-57 | Every queue has a DLQ, an alarm, and a **`redrive_allow_policy`** | Without the allow policy the messages cannot be moved back. Without the alarm they expire silently after 14 days. Redrive is manual and deliberate: alarm → inspect → fix → deploy → redrive. |
+| D-142 | **AI provider seam, cost guardrails, kill switch, and privacy notice** | E02 · AI provider + cost guardrails (#62). Gateway with atomic ledger reservation, 60s TTL, fail-closed SSM kill switch, per-feature privacy consent, 2-pass secret redactor, and provider 429/503 normalization. Replaces planned D-127 (which collided with CORS). |
 
 ---
 
@@ -1470,3 +1471,67 @@ written, so the prod workflow could not have run anyway.
 - The prod fence in the IAM policies (`/ott-chat/prod/*`, `ott-*-prod`) stays: it costs nothing
   and protects the name if an environment is ever added.
 - Bringing prod back: `terraform/live/prod`, then restore the two workflows from git history.
+
+## 32. D-142 — AI provider seam, cost guardrails, kill switch, and privacy notice
+
+*(2026-11-05 — E02 · AI provider + cost guardrails, #62)*
+
+### Why
+
+The original ticket planned D-127 for cost guardrails, but D-127 was previously assigned to CORS
+for native shells (tauri/capacitor). D-131 through D-140 were assigned to system vision stages,
+and D-141 to dev-only environment. D-142 is assigned to AI provider guardrails.
+
+Integrating external AI APIs (OpenAI) introduces committed spend risks against NFR-16 ($0/month target)
+and privacy obligations:
+1. Upstream AI billing can spike rapidly if messages trigger unconstrained LLM calls.
+2. Provider outages or rate limits can stall Lambdas unless retry waits are capped.
+3. User privacy requires explicit opt-in consent for generative processing of personal messages.
+4. AGENTS.md Rule 10 strictly forbids media from passing through Lambda, meaning audio transcription
+   cannot pass multipart audio directly through the API gateway.
+
+### Decision
+
+1. **AI Gateway (`services/ai`) owns spend and consent, not content.**
+   - Chat owns embeddings, transcripts, and message vectors.
+   - Moderation owns moderation audit decisions.
+   - AI service maintains only `ai.usage_ledger`, `ai.usage_daily`, `ai.consent`, and `ai.result_cache`.
+   - `ai.result_cache` stores only SHA-256 prompt hashes and classification JSON — never raw prompt or message text.
+2. **Atomic Reservation with TTL Reaping.**
+   - Before executing an LLM call, `checkAndReserve` estimates worst-case cost and atomically reserves quota.
+   - If user daily cap ($0.05 / 50,000 micro-USD) or global budget ($2.00 / 2,000,000 micro-USD/day) is exceeded,
+     returns `429 RATE_LIMITED` with `Retry-After`.
+   - Reservations expire after 60 seconds; crashed Lambdas do not permanently lock user quotas or deadlock retries.
+3. **Fail-Closed Kill Switch & Credentials via SSM Parameter Store.**
+   - Reads `/ott-chat/{env}/ai-kill-switch-global` and `/ott-chat/{env}/ai-kill-switch-{feature}`.
+   - Stores the provider API key in `/ott-chat/{env}/ai-provider-openai-api-key` (`SecureString`, provisioned via `scripts/put-secrets.sh`).
+   - 30-second in-memory cache to prevent SSM rate limits and latency spikes.
+   - Fail-closed: missing or erroring credentials safely shut down AI features with `503 UNAVAILABLE`.
+4. **Error Taxonomy & Secret Redaction.**
+   - Upstream 429 with `insufficient_quota` is mapped to `503 UNAVAILABLE` (not 429 caller quota).
+   - Retry ceiling `maxRetryWaitMs` (1,500ms sync) prevents Lambda timeouts on upstream `Retry-After: 60s`.
+   - Two-pass secret redactor strips API keys, Bearer tokens, and secrets from all error messages and logs.
+5. **Transcription Deferred.**
+   - Transcription port stand-in created, but execution through Lambda is deferred in Phase 0 to preserve Rule 10.
+6. **Provider per Feature & Model Selection.**
+   | Feature | Provider | Default Model | Pricing (micro-USD) | Consent Required |
+   | --- | --- | --- | --- | --- |
+   | `moderation` | OpenAI | `omni-moderation-latest` | $0.00 (free) | No |
+   | `smart_reply` | OpenAI | `gpt-4o-mini` | $0.15/1M in, $0.60/1M out | Yes |
+   | `summarize` | OpenAI | `gpt-4o-mini` | $0.15/1M in, $0.60/1M out | Yes |
+   | `translate` | OpenAI | `gpt-4o-mini` | $0.15/1M in, $0.60/1M out | Yes |
+   | `embedding` | OpenAI | `text-embedding-3-small` | $0.02/1M tokens | Yes |
+   | `transcription` | OpenAI | `whisper-1` | $0.006/min (deferred) | Yes |
+7. **Privacy Stance: Data Sent vs Data Never Sent.**
+   - **Data Sent:** Plain text of the user-selected prompt/message for the specific feature request only.
+   - **Data Never Sent:** User credentials, session tokens, JWTs, emails, profile information, contacts, or unselected background messages.
+8. **Privacy Notice Text & Client Placement.**
+   - Notice version: `2026-11-01` (`CURRENT_PRIVACY_NOTICE_VERSION`).
+   - Copy (EN): *"To use AI features (smart reply, conversation summary, audio transcription, message search), selected text or audio is processed by OpenAI under our strict data privacy policy. Your credentials, personal profile, contacts, and unselected messages are never sent to external AI providers."*
+   - Copy (VI): *"Để sử dụng các tính năng AI (trả lời thông minh, tóm tắt cuộc trò chuyện, chuyển giọng nói thành văn bản, tìm kiếm tin nhắn), nội dung được bạn chọn sẽ được xử lý bởi OpenAI theo chính sách bảo mật dữ liệu nghiêm ngặt. Thông tin xác thực, hồ sơ cá nhân, danh bạ và các tin nhắn không được chọn sẽ không bao giờ được gửi tới các nhà cung cấp AI bên thứ ba."*
+   - Client Placement:
+     - Web (`clients/web`): Modal prompt triggered before the first invocation of smart reply, summary, or vector search.
+     - Mobile (`clients/mobile`): Native dialog sheet on first attempt to enable or use generative AI actions.
+     - macOS (`clients/macos`): Consent sheet shown before first inline suggestion or thread summarization.
+
+

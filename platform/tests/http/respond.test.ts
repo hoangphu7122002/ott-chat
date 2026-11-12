@@ -17,6 +17,8 @@ describe('statusForError', () => {
     [ErrorCode.Invalid, 400],
     [ErrorCode.Conflict, 409],
     [ErrorCode.Internal, 500],
+    [ErrorCode.RateLimited, 429],
+    [ErrorCode.Unavailable, 503],
   ])('maps %s to %i', (code, status) => {
     expect(statusForError(code)).toBe(status);
   });
@@ -28,6 +30,15 @@ describe('errorResponse', () => {
     expect(response.status).toBe(400);
     expect(response.body).toEqual({
       error: { code: 'INVALID', message: 'bad input', detail: { field: 'displayName' } },
+    });
+  });
+
+  it('injects retry-after header when rate-limited with retryAfterSec', () => {
+    const response = errorResponse(appError(ErrorCode.RateLimited, 'quota exceeded', { retryAfterSec: 30 }));
+    expect(response.status).toBe(429);
+    expect(response.headers).toEqual({ 'retry-after': '30' });
+    expect(response.body).toEqual({
+      error: { code: 'RATE_LIMITED', message: 'quota exceeded', detail: { retryAfterSec: 30 } },
     });
   });
 });
@@ -62,6 +73,14 @@ describe('okResponse', () => {
 
   it('accepts an explicit status', () => {
     expect(okResponse({ a: 1 }, 201)).toEqual({ status: 201, body: { a: 1 } });
+  });
+
+  it('accepts headers', () => {
+    expect(okResponse({ a: 1 }, 200, { 'x-trace': '123' })).toEqual({
+      status: 200,
+      headers: { 'x-trace': '123' },
+      body: { a: 1 },
+    });
   });
 });
 

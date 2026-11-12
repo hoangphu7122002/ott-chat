@@ -258,3 +258,35 @@ Deciding what you may do. **Ours**, in every service, on every call.
 
 - Authorisation must never read eventually-consistent data (D-49). This is the reason
   the chat service owns its own membership instead of learning about it from an event.
+
+---
+
+## AI Gateway (D-142)
+
+#### AI Gateway
+The single edge service (`services/ai`) that coordinates calls to third-party AI providers
+(OpenAI), tracks spend against budgets, and enforces user privacy consent.
+
+- Other services access AI capabilities only through ports; no service directly invokes vendor SDKs.
+- Never stores raw user prompts, message content, or auth tokens in cache or logs.
+
+#### Usage Ledger
+The transactional record (`ai.usage_ledger`) that tracks atomic quota reservation, actual
+micro-USD settlement, and token consumption per caller and feature.
+
+- Every call reserves quota before execution and settles or cancels after the call completes.
+- Unsettled reservations expire after 60 seconds (TTL) and are reaped automatically.
+
+#### Kill Switch
+A fail-closed SSM Parameter Store switch (`/ott-chat/<env>/ai-kill-switch-...`) that instantly disables
+an AI feature or all AI traffic without requiring code deployment.
+
+- Defaults to fail-closed: missing credentials or upstream errors disable the feature immediately.
+- Cached locally for at most 30 seconds to protect SSM read quotas.
+
+#### AI Consent
+Explicit user opt-in for third-party processing of their messages by generative AI features.
+
+- Moderation is platform-safety enforcement and requires no user consent.
+- Generative features (smart reply, summarize, embedding, transcription) require active consent matching or exceeding the current privacy notice version.
+- Revoking consent takes effect immediately on subsequent AI requests.

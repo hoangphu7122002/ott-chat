@@ -26,7 +26,7 @@
 set -euo pipefail
 export PGOPTIONS='-c client_min_messages=warning'
 
-svc="${1:?usage: service-migrate.sh <platform|identity|notification|chat|analytics> [local|cloud]}"
+svc="${1:?usage: service-migrate.sh <platform|identity|notification|chat|analytics|ai> [local|cloud]}"
 target="${2:-local}"
 
 SUPABASE_LOCAL=postgresql://postgres:postgres@127.0.0.1:54322/postgres
@@ -37,6 +37,7 @@ case "$svc" in
   notification) dir=services/notification/db/migrations; home=supabase; sentinel="select to_regnamespace('notification') is not null" ;;
   chat)         dir=services/chat/db/migrations;         home=neon;     sentinel="select to_regnamespace('chat') is not null" ;;
   analytics)    dir=services/analytics/db/migrations;    home=neon;     sentinel="select to_regnamespace('analytics') is not null" ;;
+  ai)           dir=services/ai/db/migrations;           home=supabase; sentinel="select to_regnamespace('ai') is not null" ;;
   *) echo "unknown owner: $svc" >&2; exit 1 ;;
 esac
 [ -d "$dir" ] || { echo "no $dir" >&2; exit 1; }

@@ -9,6 +9,8 @@ export const ErrorCode = {
   Conflict: 'CONFLICT',
   Invalid: 'INVALID',
   Internal: 'INTERNAL',
+  RateLimited: 'RATE_LIMITED',
+  Unavailable: 'UNAVAILABLE',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
@@ -29,3 +31,6 @@ export const appError = (
 export const notFound = (what: string): AppError => appError(ErrorCode.NotFound, `${what} not found`);
 export const forbidden = (why: string): AppError => appError(ErrorCode.Forbidden, why);
 export const invalid = (why: string): AppError => appError(ErrorCode.Invalid, why);
+export const rateLimited = (why: string, retryAfterSec?: number): AppError =>
+  appError(ErrorCode.RateLimited, why, retryAfterSec !== undefined ? { retryAfterSec } : undefined);
+export const unavailable = (why: string): AppError => appError(ErrorCode.Unavailable, why);
