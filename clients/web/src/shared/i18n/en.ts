@@ -404,6 +404,7 @@ export const en = {
   'ai.summarize.basedOn_other': 'Based on {count} messages',
   'ai.summarize.loading': 'Summarizing…',
   'ai.summarize.close': 'Close summary',
+  'ai.summarize.truncated': 'Partial (length limit)',
   'ai.badge.generated': 'AI-generated',
   'ai.badge.cached': 'Cached',
   'ai.lang.vi': 'VI',
@@ -420,6 +421,10 @@ export const en = {
   'ai.error.unavailable': 'AI features are temporarily unavailable.',
   'ai.error.consentRequired': 'Please agree to the updated AI notice first.',
   'ai.error.retry': 'Retry',
+  'ai.status.summaryReady': 'Conversation summary ready',
+  'ai.status.summaryFailed': 'Could not summarize conversation',
+  'ai.status.translationReady': 'Message translation ready',
+  'ai.status.translationFailed': 'Could not translate message',
 };
 
 export type MessageKey = keyof typeof en;

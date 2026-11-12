@@ -46,6 +46,9 @@ export function SummaryCard({ conversationId }: SummaryCardProps) {
           {activeResult?.cached === true && (
             <span className="text-[11px] text-text-muted">{t('ai.badge.cached')}</span>
           )}
+          {activeResult?.truncated === true && (
+            <span className="text-[11px] text-text-muted">{t('ai.summarize.truncated')}</span>
+          )}
         </div>
 
         <div className="flex items-center gap-1">
@@ -93,7 +96,7 @@ export function SummaryCard({ conversationId }: SummaryCardProps) {
             <button
               type="button"
               onClick={() => requestSummarize(conversationId, summary.fromSeq, summary.toSeq, activeLang)}
-              className="rounded-pill px-2 py-0.5 font-semibold text-accent ring-1 ring-accent/40 hover:bg-accent-soft"
+              className="tap-target inline-flex items-center justify-center rounded-pill px-2.5 font-semibold text-accent ring-1 ring-accent/40 hover:bg-accent-soft panes:min-h-8"
             >
               {t('ai.error.retry')}
             </button>

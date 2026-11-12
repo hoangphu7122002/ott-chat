@@ -13,7 +13,9 @@ import {
   computeFallbackSummaryRange,
   computeUnreadSummaryRange,
   defaultTargetLang,
+  resolveAiStatusAnnouncement,
 } from '@web/modules/chat/model/ai';
+import type { AiLoadingSnapshot } from '@web/modules/chat/model/ai';
 import { isSystemMessage, layoutThread } from '@web/modules/chat/model/thread-layout';
 import { useChatSocket } from '@web/modules/chat/hooks/useChatSocket';
 import { useMessages } from '@web/modules/chat/hooks/useMessages';
@@ -404,6 +406,32 @@ export function ConversationPage() {
     lastAnnouncedSeq.current = null;
     setAnnouncement('');
   }, [conversationId]);
+
+  // EVAL D13: announce AI summary/translation transitions politely once settled.
+  const translationsByMessage = useAiResultsStore((state) => state.translationsByMessage);
+  const sentMessageIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const message of messages) {
+      if (message.status === 'sent') ids.add(message.id);
+    }
+    return ids;
+  }, [messages]);
+  const aiLoadingRef = useRef<AiLoadingSnapshot | null>(null);
+  useEffect(() => {
+    const { announcementKey, startedLoading, next } = resolveAiStatusAnnouncement(
+      aiLoadingRef.current,
+      conversationId,
+      summaryState,
+      translationsByMessage,
+      sentMessageIds,
+    );
+    aiLoadingRef.current = next;
+    if (announcementKey !== null) {
+      setAnnouncement(t(announcementKey));
+    } else if (startedLoading) {
+      setAnnouncement('');
+    }
+  }, [conversationId, summaryState, translationsByMessage, sentMessageIds, t]);
 
   // Scroll. A thread opens at its newest message — the pane used to open at
   // the top with the newest message clipped under the composer (T3) — and

@@ -3,7 +3,7 @@ import { ErrorCode } from '@ott/kernel';
 import type { ApiError } from '@web/api';
 import { apiErrorText, extractRateLimitDetail } from '@web/api';
 import type { FailureText, Locale } from '@web/shared/i18n';
-import type { AiLang } from '@web/stores/aiResultsStore';
+import type { AiLang, ConversationSummaryState, MessageTranslationState } from '@web/stores/aiResultsStore';
 import type { ChatMessage, SentMessage } from './types';
 
 const MIN_UNREAD_BANNER_COUNT = 3;
@@ -158,4 +158,95 @@ export function describeAiError(error: ApiError, locale: Locale): FailureText {
   }
 
   return apiErrorText(error);
+}
+
+export type AiStatusAnnouncementKey =
+  | 'ai.status.summaryReady'
+  | 'ai.status.summaryFailed'
+  | 'ai.status.translationReady'
+  | 'ai.status.translationFailed';
+
+export interface AiLoadingSnapshot {
+  readonly conversationId: string;
+  readonly summaryLoading: boolean;
+  readonly loadingTranslationIds: ReadonlySet<string>;
+}
+
+function snapshotAiLoading(
+  conversationId: string,
+  summaryState: ConversationSummaryState | undefined,
+  translationsByMessage: Readonly<Record<string, MessageTranslationState>>,
+  sentMessageIds: ReadonlySet<string>,
+): AiLoadingSnapshot {
+  const loadingTranslationIds = new Set<string>();
+  for (const id of sentMessageIds) {
+    if (translationsByMessage[id]?.loading === true) {
+      loadingTranslationIds.add(id);
+    }
+  }
+  return {
+    conversationId,
+    summaryLoading: summaryState?.loading === true,
+    loadingTranslationIds,
+  };
+}
+
+/**
+ * Computes a polite screen-reader announcement key (`EVAL D13`) when the active
+ * conversation's summary or a message translation in it transitions from
+ * `loading: true` to settled (`error` or ready). Never announces on initial mount
+ * or across conversation switches, and never exposes internal `seq` numbers.
+ */
+export function resolveAiStatusAnnouncement(
+  prev: AiLoadingSnapshot | null,
+  conversationId: string,
+  summaryState: ConversationSummaryState | undefined,
+  translationsByMessage: Readonly<Record<string, MessageTranslationState>>,
+  sentMessageIds: ReadonlySet<string>,
+): {
+  readonly announcementKey: AiStatusAnnouncementKey | null;
+  readonly startedLoading: boolean;
+  readonly next: AiLoadingSnapshot;
+} {
+  const next = snapshotAiLoading(conversationId, summaryState, translationsByMessage, sentMessageIds);
+  if (prev === null || prev.conversationId !== conversationId) {
+    return { announcementKey: null, startedLoading: false, next };
+  }
+
+  let startedLoading = !prev.summaryLoading && next.summaryLoading;
+  if (!startedLoading) {
+    for (const id of next.loadingTranslationIds) {
+      if (!prev.loadingTranslationIds.has(id)) {
+        startedLoading = true;
+        break;
+      }
+    }
+  }
+
+  let announcementKey: AiStatusAnnouncementKey | null = null;
+  if (prev.summaryLoading && summaryState !== undefined && !summaryState.loading) {
+    if (summaryState.error !== null) {
+      announcementKey = 'ai.status.summaryFailed';
+    } else if (summaryState.results[summaryState.targetLang] !== undefined) {
+      announcementKey = 'ai.status.summaryReady';
+    }
+  }
+
+  if (announcementKey === null) {
+    for (const id of prev.loadingTranslationIds) {
+      if (!sentMessageIds.has(id)) continue;
+      const entry = translationsByMessage[id];
+      if (entry === undefined || entry.loading) continue;
+      if (entry.error !== null) {
+        announcementKey = 'ai.status.translationFailed';
+        break;
+      }
+      if (entry.results[entry.activeLang] !== undefined) {
+        announcementKey = 'ai.status.translationReady';
+        break;
+      }
+    }
+  }
+
+  return { announcementKey, startedLoading, next };
 }

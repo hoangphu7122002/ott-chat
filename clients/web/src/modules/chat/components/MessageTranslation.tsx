@@ -96,7 +96,7 @@ export function MessageTranslation({ message, isMine }: MessageTranslationProps)
           <button
             type="button"
             onClick={() => requestTranslate(message.id, message.conversationId, activeLang)}
-            className="rounded-pill px-2 py-0.5 font-semibold text-accent ring-1 ring-accent/40 hover:bg-accent-soft"
+            className="tap-target inline-flex items-center justify-center rounded-pill px-2.5 font-semibold text-accent ring-1 ring-accent/40 hover:bg-accent-soft panes:min-h-8"
           >
             {t('ai.error.retry')}
           </button>

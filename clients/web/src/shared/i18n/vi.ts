@@ -388,6 +388,7 @@ export const vi: Record<MessageKey, string> = {
   'ai.summarize.basedOn_other': 'Dựa trên {count} tin nhắn',
   'ai.summarize.loading': 'Đang tóm tắt…',
   'ai.summarize.close': 'Đóng tóm tắt',
+  'ai.summarize.truncated': 'Tóm tắt một phần (giới hạn độ dài)',
   'ai.badge.generated': 'Do AI tạo',
   'ai.badge.cached': 'Từ bộ nhớ đệm',
   'ai.lang.vi': 'VI',
@@ -404,4 +405,8 @@ export const vi: Record<MessageKey, string> = {
   'ai.error.unavailable': 'Tính năng AI hiện tạm ngưng.',
   'ai.error.consentRequired': 'Vui lòng đồng ý với thông báo AI mới nhất.',
   'ai.error.retry': 'Thử lại',
+  'ai.status.summaryReady': 'Đã có bản tóm tắt cuộc trò chuyện',
+  'ai.status.summaryFailed': 'Không thể tóm tắt cuộc trò chuyện',
+  'ai.status.translationReady': 'Đã dịch tin nhắn',
+  'ai.status.translationFailed': 'Không thể dịch tin nhắn',
 };
