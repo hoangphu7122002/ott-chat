@@ -234,9 +234,9 @@ export const createMessageRepository = (db: Executor) => {
     },
 
     /**
-     * Release #18 (FR-10.3) — list live text messages in a closed seq range [fromSeq, toSeq],
+     * Release #18 (FR-10.3) — list live non-empty text messages in a closed seq range [fromSeq, toSeq],
      * strictly greater than joinedAtSeq, ordered ascending by seq, up to limit.
-     * Filters out deleted_at IS NOT NULL, retracted_at IS NOT NULL, and non-text kinds.
+     * Filters out deleted_at IS NOT NULL, retracted_at IS NOT NULL, non-text kinds, and whitespace-only bodies.
      */
     async listInRange(
       conversationId: string,
@@ -256,6 +256,7 @@ export const createMessageRepository = (db: Executor) => {
               isNull(messages.deletedAt),
               isNull(messages.retractedAt),
               eq(messages.kind, 'text'),
+              sql`coalesce(${messages.body}, '') ~ '[^[:space:]]'`,
               gt(messages.seq, joinedAtSeq),
               gte(messages.seq, fromSeq),
               lte(messages.seq, toSeq),

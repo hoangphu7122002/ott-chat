@@ -860,6 +860,14 @@ describe('the message repository: listInRange (E18 FR-10.3)', () => {
       uuidv7(),
       new Date(),
     );
+    const whitespaceMsg = await repository.send(
+      conversationId,
+      sender.id,
+      { value: 'text' },
+      '   \n\t  ',
+      uuidv7(),
+      new Date(),
+    );
     const live2 = await repository.send(
       conversationId,
       sender.id,
@@ -883,6 +891,7 @@ describe('the message repository: listInRange (E18 FR-10.3)', () => {
       !imageMsg.ok ||
       !retractedMsg.ok ||
       !deletedMsg.ok ||
+      !whitespaceMsg.ok ||
       !live2.ok ||
       !live3.ok
     ) {

@@ -430,7 +430,7 @@ export class FakeMessageRepository implements MessageRepository {
     const list = this.messages
       .filter((m) => m.conversationId === conversationId)
       .filter((m) => m.deletedAt === null && m.retractedAt === null)
-      .filter((m) => m.kind.value === 'text')
+      .filter((m) => m.kind.value === 'text' && m.body.trim().length > 0)
       .filter((m) => m.seq > joinedAtSeq)
       .filter((m) => m.seq >= fromSeq && m.seq <= toSeq)
       .sort((a, b) => a.seq - b.seq)

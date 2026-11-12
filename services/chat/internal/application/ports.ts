@@ -238,9 +238,9 @@ export interface MessageRepository {
   ): Promise<Result<Message[], AppError>>;
 
   /**
-   * Release #18 (FR-10.3) — list live text messages in a closed seq range [fromSeq, toSeq],
+   * Release #18 (FR-10.3) — list live non-empty text messages in a closed seq range [fromSeq, toSeq],
    * strictly greater than joinedAtSeq, ordered ascending by seq, up to limit.
-   * Filters out deleted_at IS NOT NULL, retracted_at IS NOT NULL, and non-text kinds.
+   * Filters out deleted_at IS NOT NULL, retracted_at IS NOT NULL, non-text kinds, and whitespace-only bodies.
    */
   listInRange(
     conversationId: string,

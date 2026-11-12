@@ -203,6 +203,37 @@ describe('summarizeConversation Use Case (FR-10.3, D-143)', () => {
     expect(aiText.calls).toHaveLength(0);
   });
 
+  it('rejects > 200 non-empty text messages even when preceded by whitespace-only text messages', async () => {
+    const messages = new FakeMessageRepository([
+      makeMsg({ id: 'ws-1', seq: 2, body: '   ' }),
+      makeMsg({ id: 'ws-2', seq: 3, body: '\n\t  ' }),
+      ...Array.from({ length: 201 }, (_, i) =>
+        makeMsg({ id: `real-${i}`, seq: i + 4, body: `Real message ${i + 1}` }),
+      ),
+    ]);
+    const memberships = new FakeMembershipRepository([
+      {
+        conversationId: CONV_1,
+        userId: USER_ALICE,
+        role: { value: 'member' },
+        joinedAtSeq: 1,
+        lastReadSeq: 204,
+        lastDeliveredSeq: 204,
+        deletedAt: null,
+      },
+    ]);
+    const aiText = new FakeAiTextPort();
+
+    const res = await summarizeConversation(
+      { memberships, messages, aiText, newId: () => 'ws-mixed-1' },
+      { callerId: USER_ALICE, conversationId: CONV_1, fromSeq: 2, toSeq: 204 },
+    );
+
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error.code).toBe(ErrorCode.Invalid);
+    expect(aiText.calls).toHaveLength(0);
+  });
+
   it('sets truncated: true and reports includedCount when prompt exceeds MAX_SUMMARIZE_PROMPT_CHARS', async () => {
     const longBody = 'x'.repeat(1_400);
     const seedMessages = Array.from({ length: 20 }, (_, i) =>
