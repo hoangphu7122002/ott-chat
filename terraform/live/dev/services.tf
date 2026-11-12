@@ -87,6 +87,8 @@ locals {
       needs_media  = true
       reads_ai_ssm = false
       calls_ai     = true
+      memory_size  = 256
+      timeout      = 25
     }
 
     # FR-6 — activity statistics. Second entrypoint on the same service tree as
@@ -118,6 +120,8 @@ locals {
       needs_media           = false
       reads_ai_ssm          = true
       calls_ai              = false
+      memory_size           = 256
+      timeout               = 20
     }
   }
 
@@ -139,6 +143,9 @@ module "service" {
 
   http_api_id            = module.http_api.api_id
   http_api_execution_arn = module.http_api.execution_arn
+
+  memory_size = lookup(each.value, "memory_size", 128)
+  timeout     = lookup(each.value, "timeout", 10)
 
   # Only the service that declares it gets extra permissions, so identity
   # cannot reach DynamoDB, a socket or the event topic it has no business

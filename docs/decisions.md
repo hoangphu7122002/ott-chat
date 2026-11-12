@@ -1587,6 +1587,9 @@ However, direct implementation in client-to-AI or chat-to-OpenAI faces four arch
    - AI translation and summary results are stored strictly in memory (`aiResultsStore`) on the client and are never
      persisted to IndexedDB.
    - `aiResultsStore.reset()` is registered in `resetClientState.ts` so logging out or switching accounts purges all AI results.
+6. **Scope (#78 / PR #179):**
+   - Covers backend (`services/chat`, `services/ai`, Terraform, CI, smoke checks) and `clients/web` only;
+     the `clients/macos` consent sheet and AI translate/summarize UI noted in `D-142 §8` are deferred to a separate ticket.
 
 
 

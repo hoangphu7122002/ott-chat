@@ -31,9 +31,9 @@ export interface HttpExecutor {
 }
 
 const DEFAULT_BASE_URL = 'https://api.openai.com/v1';
-const DEFAULT_TIMEOUT_MS = 10_000; // 10s
-const DEFAULT_MAX_RETRIES = 2; // 3 total attempts
-const DEFAULT_MAX_RETRY_WAIT_MS = 1_500; // Cap backoff so Lambda stays fast
+const DEFAULT_TIMEOUT_MS = 7_000; // 7s
+const DEFAULT_MAX_RETRIES = 1; // 2 total attempts (worst-case 7s + 1s + 7s = 15s)
+const DEFAULT_MAX_RETRY_WAIT_MS = 1_000; // Cap backoff so Lambda stays within 20s timeout
 
 export const createHttpExecutor = (config: HttpExecutorConfig): HttpExecutor => {
   const apiKeySource = config.apiKey;

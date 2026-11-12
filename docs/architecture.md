@@ -28,17 +28,19 @@
    │  API Gateway HTTP API    │        │  API Gateway WebSocket    │
    │   /users/*   /chat/*     │        │   $connect · $disconnect  │
    │   /media/*   /stats/*    │        │   sendMessage             │
+   │   /ai/*                  │        │                           │
    └────────────┬─────────────┘        └─────────────┬─────────────┘
                 ▼                                    ▼
 ┌────────────────────────────────────────────────────────────────────────────┐
-│           CORE — TypeScript · Node 22 · Lambda · arm64 · 9 functions        │
+│           CORE — TypeScript · Node 22 · Lambda · arm64 · 10 functions      │
 │                                                                            │
 │   identity        chat-http       media          analytics-query           │
 │   profile         groups          presign        reads analytics.* only    │
 │   contacts        history                                                  │
-│   search                                                                   │
+│   search          /ai/translate · /ai/summarize                            │
 │                                                                            │
-│                   chat-ws   send · reactions · typing · presence           │
+│   ai-http   /ai/* (status · consent · generate · moderate)                 │
+│   chat-ws   send · reactions · typing · presence                           │
 └──────────────────────────────┬─────────────────────────────────────────────┘
                                │ SNS "domain-events"  — every consumer
                                │ gets every event; filtering is in code
@@ -52,7 +54,7 @@
 
 ┌─ DATA ─────────────────────────────────────────────────────────────────────┐
 │  Supabase PostgreSQL + Supavisor pooler                                    │
-│    auth.users (Supabase-managed)   ···►  identity.*  chat.*  analytics.*   │
+│    auth.users (Supabase-managed)  ···► identity.* chat.* analytics.* ai.*  │
 │  DynamoDB   connections   — WebSocket routing + presence, TTL              │
 │  S3         web + downloads · media                                        │
 └────────────────────────────────────────────────────────────────────────────┘
@@ -67,7 +69,7 @@ directly because a CDN cannot cache a socket and would only add a hop.
 **CORS:** the web app is **same-origin** with the API, so it needs none. The Tauri app is not —
 its origin is `tauri://localhost` — so the allowlist exists for the packaged app alone (D-22).
 
-**6 logical services · 9 Lambda functions · 3 events**
+**7 logical services · 10 Lambda functions · 3 events**
 
 ### 1.1 Services and functions
 
@@ -77,6 +79,7 @@ its origin is `tauri://localhost` — so the allowlist exists for the packaged a
 | **chat** | `chat-http` | CloudFront → APIGW | `chat.conversations`, `chat.conversation_members`, `chat.messages`, `chat.reactions` |
 | | `chat-ws` | APIGW WS (all routes, switch on `routeKey`) | same |
 | **media** | `media` | CloudFront → APIGW | S3 media keys |
+| **ai** | `ai-http` | CloudFront → APIGW (`/api/v1/ai/*`) | `ai.usage_ledger`, `ai.usage_daily`, `ai.consent`, `ai.result_cache` |
 | **notification** | `notification` | SQS | `identity.notifications` |
 | **analytics** | `analytics` | SQS | `analytics.*` |
 | | `analytics-query` | CloudFront → APIGW | reads `analytics.*` only |

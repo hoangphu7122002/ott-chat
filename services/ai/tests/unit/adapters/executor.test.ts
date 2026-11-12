@@ -20,6 +20,7 @@ describe('createHttpExecutor', () => {
   const originalFetch = globalThis.fetch;
 
   afterEach(() => {
+    vi.useRealTimers();
     globalThis.fetch = originalFetch;
   });
 
@@ -205,6 +206,91 @@ describe('createHttpExecutor', () => {
     expect(attempts).toBe(1);
     if (!res.ok) {
       expect(res.error.code).toBe('UNAVAILABLE');
+    }
+  });
+
+  it('defaults to max 2 attempts (1 retry) and caps retry wait at 1_000ms', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+
+    let attempts = 0;
+    globalThis.fetch = vi.fn().mockImplementation(() => {
+      attempts++;
+      return Promise.resolve({
+        ok: false,
+        status: 429,
+        text: async () => 'rate limited',
+        headers: new Headers({ 'retry-after': '60' }),
+      });
+    });
+
+    const executor = createHttpExecutor({
+      apiKey: secretKey,
+      baseUrl: 'https://mock.api',
+    });
+
+    const start = Date.now();
+    const pending = executor.post({
+      endpoint: '/chat/completions',
+      body: {},
+      parse: parseIdPayload,
+    });
+
+    await vi.runAllTimersAsync();
+    const res = await pending;
+    const elapsedMs = Date.now() - start;
+
+    expect(res.ok).toBe(false);
+    expect(attempts).toBe(2);
+    expect(elapsedMs).toBeLessThanOrEqual(1_000);
+  });
+
+  it('defaults to 7_000ms per-attempt timeout when no timeoutMs override is passed', async () => {
+    vi.useFakeTimers();
+
+    let attempts = 0;
+    globalThis.fetch = vi.fn().mockImplementation((_url, init?: RequestInit) => {
+      attempts++;
+      return new Promise((_resolve, reject) => {
+        const signal = init?.signal;
+        if (signal?.aborted) {
+          reject(new DOMException('The operation was aborted.', 'AbortError'));
+          return;
+        }
+        signal?.addEventListener(
+          'abort',
+          () => reject(new DOMException('The operation was aborted.', 'AbortError')),
+          { once: true },
+        );
+      });
+    });
+
+    const executor = createHttpExecutor({
+      apiKey: secretKey,
+      baseUrl: 'https://mock.api',
+    });
+
+    const pending = executor.post({
+      endpoint: '/chat/completions',
+      body: {},
+      parse: parseIdPayload,
+    });
+
+    await vi.advanceTimersByTimeAsync(6_999);
+    expect(attempts).toBe(1);
+
+    await vi.advanceTimersByTimeAsync(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(attempts).toBe(2);
+
+    await vi.advanceTimersByTimeAsync(7_000);
+    const res = await pending;
+
+    expect(res.ok).toBe(false);
+    expect(attempts).toBe(2);
+    if (!res.ok) {
+      expect(res.error.code).toBe('UNAVAILABLE');
+      expect(res.error.message).toContain('7000ms');
     }
   });
 });

@@ -4,7 +4,7 @@ import { SERVICE_TOKEN_HEADER } from '@ott/platform/http';
 import { AI_PROVIDERS, type TextGenerateRequest, type TextGenerateResponse } from '@ai/contract/api/ai.js';
 import type { AiTextGenerateOptions, AiTextGenerateResult, AiTextPort } from '@chat/application/ports.js';
 
-const REQUEST_TIMEOUT_MS = 20_000;
+const REQUEST_TIMEOUT_MS = 18_000;
 
 const textGenerateResponseSchema: z.ZodType<TextGenerateResponse> = z.object({
   text: z.string(),
