@@ -62,7 +62,7 @@ describe('translateMessage Use Case (FR-10.2, D-143)', () => {
     expect(aiText.calls[0]?.feature).toBe('translate');
     expect(aiText.calls[0]?.callerUserId).toBe(USER_ALICE);
     expect(aiText.calls[0]?.idempotencyKey).toBe('attempt-uuid-1');
-    expect(aiText.calls[0]?.options?.maxTokens).toBe(512);
+    expect(aiText.calls[0]?.options?.maxTokens).toBe(2048);
     expect(aiText.calls[0]?.options?.temperature).toBe(0.1);
   });
 

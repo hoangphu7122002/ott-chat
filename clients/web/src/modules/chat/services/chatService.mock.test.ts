@@ -357,5 +357,60 @@ describe('createMockChatService', () => {
       expect(repeat.ok).toBe(true);
       if (repeat.ok) expect(repeat.value.cached).toBe(true);
     });
+
+    it('summarizes sparse seq spans > 200 when eligible message count <= 200 and rejects > 200 eligible messages', async () => {
+      const sparseService = createMockChatService('me');
+      const sparseRes = await sparseService.summarizeConversation({
+        conversationId: 'seed-direct-1',
+        fromSeq: 1,
+        toSeq: 1000,
+        targetLang: 'vi',
+      });
+      expect(sparseRes.ok).toBe(true);
+      if (sparseRes.ok) {
+        expect(sparseRes.value.messageCount).toBe(3);
+        expect('truncated' in sparseRes.value).toBe(false);
+      }
+
+      const crowdedService = createMockChatService('me');
+      for (let i = 1; i <= 201; i += 1) {
+        await crowdedService.sendMessage('seed-direct-1', {
+          kind: 'text',
+          body: `Message ${i}`,
+          clientMsgId: `crowded-${i}`,
+        });
+      }
+      const tooManyRes = await crowdedService.summarizeConversation({
+        conversationId: 'seed-direct-1',
+        fromSeq: 1,
+        toSeq: 204,
+        targetLang: 'vi',
+      });
+      expect(tooManyRes.ok).toBe(false);
+      if (!tooManyRes.ok) expect(tooManyRes.error.code).toBe('INVALID');
+    });
+
+    it('marks truncated: true when prompt char budget is exceeded in mock summarizeConversation', async () => {
+      const service = createMockChatService('me');
+      const longBody = 'x'.repeat(1_400);
+      for (let i = 1; i <= 15; i += 1) {
+        await service.sendMessage('seed-direct-1', {
+          kind: 'text',
+          body: longBody,
+          clientMsgId: `long-${i}`,
+        });
+      }
+      const res = await service.summarizeConversation({
+        conversationId: 'seed-direct-1',
+        fromSeq: 1,
+        toSeq: 18,
+        targetLang: 'vi',
+      });
+      expect(res.ok).toBe(true);
+      if (res.ok) {
+        expect(res.value.truncated).toBe(true);
+        expect(res.value.messageCount).toBeLessThan(18);
+      }
+    });
   });
 });

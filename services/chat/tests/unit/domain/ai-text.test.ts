@@ -5,7 +5,6 @@ import {
   buildTranslatePrompt,
   isLikelyTargetLanguage,
   MAX_SUMMARIZE_PROMPT_CHARS,
-  MAX_SUMMARIZE_RANGE,
   MAX_TRANSLATE_CHARS,
   parseTargetLang,
   validateSummarizeRange,
@@ -51,8 +50,12 @@ describe('domain/ai-text', () => {
   });
 
   describe('validateSummarizeRange', () => {
-    it('accepts up to 200 messages strictly after joinedAtSeq', () => {
+    it('accepts sparse global seq ranges strictly after joinedAtSeq', () => {
       expect(validateSummarizeRange(2, 201, 1)).toEqual({ ok: true, value: { fromSeq: 2, toSeq: 201 } });
+      expect(validateSummarizeRange(100, 1000, 50)).toEqual({
+        ok: true,
+        value: { fromSeq: 100, toSeq: 1000 },
+      });
     });
 
     it('rejects ranges starting at or below joinedAtSeq with FORBIDDEN', () => {
@@ -61,10 +64,11 @@ describe('domain/ai-text', () => {
       if (!res.ok) expect(res.error.code).toBe(ErrorCode.Forbidden);
     });
 
-    it('rejects > MAX_SUMMARIZE_RANGE or inverted / non-positive bounds as INVALID', () => {
-      expect(validateSummarizeRange(1, MAX_SUMMARIZE_RANGE + 1, 0).ok).toBe(false);
+    it('rejects inverted, non-positive, or non-integer bounds as INVALID', () => {
       expect(validateSummarizeRange(10, 5, 0).ok).toBe(false);
       expect(validateSummarizeRange(0, 5, 0).ok).toBe(false);
+      expect(validateSummarizeRange(-1, 5, 0).ok).toBe(false);
+      expect(validateSummarizeRange(1.5, 5, 0).ok).toBe(false);
     });
   });
 
@@ -130,13 +134,22 @@ describe('domain/ai-text', () => {
       expect(res.userPrompt).not.toContain('user-bob');
     });
 
-    it('truncates transcript before exceeding MAX_SUMMARIZE_PROMPT_CHARS', () => {
+    it('truncates transcript before exceeding MAX_SUMMARIZE_PROMPT_CHARS and reports truncated flag', () => {
+      const exactLineBody = 'y'.repeat(1_188); // "Speaker 1: " (11) + 1188 + "\n" (1) = 1200 chars/msg
+      const exactFitMessages = Array.from({ length: 10 }, (_, i) =>
+        makeTextMessage(`fit-${i}`, 'user-0', exactLineBody, i + 1),
+      );
+      const exactRes = buildSummarizePrompt(exactFitMessages, 'vi');
+      expect(exactRes.includedCount).toBe(10);
+      expect(exactRes.truncated).toBe(false);
+
       const longBody = 'x'.repeat(1_400);
       const messages = Array.from({ length: 20 }, (_, i) =>
         makeTextMessage(`m${i}`, `user-${i % 3}`, longBody, i + 1),
       );
       const res = buildSummarizePrompt(messages, 'vi');
       expect(res.includedCount).toBeLessThan(20);
+      expect(res.truncated).toBe(true);
       expect(res.userPrompt.length).toBeLessThanOrEqual(MAX_SUMMARIZE_PROMPT_CHARS + 50);
     });
   });

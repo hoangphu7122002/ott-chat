@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { appError, ErrorCode, unavailable } from '@ott/kernel';
 import { summarizeConversation } from '@chat/application/summarize-conversation.js';
+import { buildSummarizePrompt } from '@chat/domain/ai-text.js';
 import type { Message } from '@chat/domain/message.js';
 import { FakeAiTextPort, FakeMembershipRepository, FakeMessageRepository } from '@chat/tests/unit/fakes.js';
 
@@ -121,9 +122,11 @@ describe('summarizeConversation Use Case (FR-10.3, D-143)', () => {
     if (!preJoin.ok) expect(preJoin.error.code).toBe(ErrorCode.Forbidden);
   });
 
-  it('rejects > 200 messages or empty text range with 400 and avoids AI calls', async () => {
+  it('summarizes sparse global seq ranges (> 200 seq span) when actual text message count <= 200', async () => {
     const messages = new FakeMessageRepository([
-      makeMsg({ id: 'm2', seq: 2, kind: { value: 'image' }, body: '' }),
+      makeMsg({ id: 'm10', seq: 10, senderId: USER_ALICE, body: 'Chốt phạm vi release' }),
+      makeMsg({ id: 'm250', seq: 250, senderId: USER_BOB, body: 'Đồng ý phương án A' }),
+      makeMsg({ id: 'm500', seq: 500, senderId: USER_ALICE, body: 'Triển khai trong tuần này nhé' }),
     ]);
     const memberships = new FakeMembershipRepository([
       {
@@ -131,8 +134,53 @@ describe('summarizeConversation Use Case (FR-10.3, D-143)', () => {
         userId: USER_ALICE,
         role: { value: 'member' },
         joinedAtSeq: 1,
-        lastReadSeq: 2,
-        lastDeliveredSeq: 2,
+        lastReadSeq: 500,
+        lastDeliveredSeq: 500,
+        deletedAt: null,
+      },
+    ]);
+    const aiText = new FakeAiTextPort();
+    aiText.setResult({ text: '- Chốt phương án A.', cached: false });
+
+    const res = await summarizeConversation(
+      { memberships, messages, aiText, newId: () => 'sum-sparse-1' },
+      { callerId: USER_ALICE, conversationId: CONV_1, fromSeq: 10, toSeq: 500, targetLang: 'vi' },
+    );
+
+    expect(res).toEqual({
+      ok: true,
+      value: {
+        conversationId: CONV_1,
+        fromSeq: 10,
+        toSeq: 500,
+        messageCount: 3,
+        targetLang: 'vi',
+        summary: '- Chốt phương án A.',
+        cached: false,
+      },
+    });
+    if (res.ok) {
+      expect('truncated' in res.value).toBe(false);
+    }
+    expect(aiText.calls).toHaveLength(1);
+  });
+
+  it('rejects > 200 actual eligible messages or empty text range with 400 and avoids AI calls', async () => {
+    const tooManyMessages = Array.from({ length: 201 }, (_, i) =>
+      makeMsg({ id: `m-${i + 2}`, seq: i + 2, body: `Message ${i + 2}` }),
+    );
+    const messages = new FakeMessageRepository([
+      makeMsg({ id: 'm-img', seq: 1, kind: { value: 'image' }, body: '' }),
+      ...tooManyMessages,
+    ]);
+    const memberships = new FakeMembershipRepository([
+      {
+        conversationId: CONV_1,
+        userId: USER_ALICE,
+        role: { value: 'member' },
+        joinedAtSeq: 0,
+        lastReadSeq: 202,
+        lastDeliveredSeq: 202,
         deletedAt: null,
       },
     ]);
@@ -144,14 +192,50 @@ describe('summarizeConversation Use Case (FR-10.3, D-143)', () => {
     );
     expect(tooWide.ok).toBe(false);
     if (!tooWide.ok) expect(tooWide.error.code).toBe(ErrorCode.Invalid);
+    expect(aiText.calls).toHaveLength(0);
 
     const emptyText = await summarizeConversation(
       { memberships, messages, aiText, newId: () => 'id-2' },
-      { callerId: USER_ALICE, conversationId: CONV_1, fromSeq: 2, toSeq: 2 },
+      { callerId: USER_ALICE, conversationId: CONV_1, fromSeq: 1, toSeq: 1 },
     );
     expect(emptyText.ok).toBe(false);
     if (!emptyText.ok) expect(emptyText.error.code).toBe(ErrorCode.Invalid);
     expect(aiText.calls).toHaveLength(0);
+  });
+
+  it('sets truncated: true and reports includedCount when prompt exceeds MAX_SUMMARIZE_PROMPT_CHARS', async () => {
+    const longBody = 'x'.repeat(1_400);
+    const seedMessages = Array.from({ length: 20 }, (_, i) =>
+      makeMsg({ id: `long-${i}`, seq: i + 2, senderId: i % 2 === 0 ? USER_ALICE : USER_BOB, body: longBody }),
+    );
+    const messages = new FakeMessageRepository(seedMessages);
+    const memberships = new FakeMembershipRepository([
+      {
+        conversationId: CONV_1,
+        userId: USER_ALICE,
+        role: { value: 'member' },
+        joinedAtSeq: 1,
+        lastReadSeq: 21,
+        lastDeliveredSeq: 21,
+        deletedAt: null,
+      },
+    ]);
+    const aiText = new FakeAiTextPort();
+    aiText.setResult({ text: '- Tóm tắt rút gọn.', cached: false });
+
+    const res = await summarizeConversation(
+      { memberships, messages, aiText, newId: () => 'sum-trunc-1' },
+      { callerId: USER_ALICE, conversationId: CONV_1, fromSeq: 2, toSeq: 21, targetLang: 'vi' },
+    );
+    const expectedPrompt = buildSummarizePrompt(seedMessages, 'vi');
+
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.value.truncated).toBe(true);
+      expect(res.value.messageCount).toBe(expectedPrompt.includedCount);
+      expect(res.value.messageCount).toBeLessThan(20);
+    }
+    expect(aiText.calls).toHaveLength(1);
   });
 
   it('propagates AI RateLimited and Unavailable errors', async () => {

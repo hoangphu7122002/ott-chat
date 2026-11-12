@@ -663,9 +663,6 @@ export function createMockChatService(currentUserId: string): ChatService {
       if (request.fromSeq <= memberRow.joinedAtSeq) {
         return failure(ErrorCode.Forbidden, 'cannot summarize messages sent before you joined');
       }
-      if (request.toSeq - request.fromSeq + 1 > 200) {
-        return failure(ErrorCode.Invalid, 'too many messages in range');
-      }
 
       const all = messagesByConversation.get(request.conversationId) ?? [];
       const eligible = all
@@ -683,6 +680,9 @@ export function createMockChatService(currentUserId: string): ChatService {
       if (eligible.length === 0) {
         return failure(ErrorCode.Invalid, 'no text messages in range');
       }
+      if (eligible.length > 200) {
+        return failure(ErrorCode.Invalid, 'cannot summarize more than 200 messages at once');
+      }
 
       const targetLang = request.targetLang ?? 'vi';
       const cacheKey = `${request.conversationId}:${request.fromSeq}:${request.toSeq}:${targetLang}`;
@@ -692,26 +692,42 @@ export function createMockChatService(currentUserId: string): ChatService {
       }
 
       const speakerMap = new Map<string, string>();
+      let totalChars = 0;
+      let includedCount = 0;
+      let truncated = false;
+      let lastIncluded: MessageDto | undefined;
+
       for (const m of eligible) {
-        if (!speakerMap.has(m.senderId)) {
-          speakerMap.set(m.senderId, `Speaker ${speakerMap.size + 1}`);
+        const speaker = speakerMap.get(m.senderId) ?? `Speaker ${speakerMap.size + 1}`;
+        const collapsed = m.body.replace(/\s+/g, ' ').trim();
+        const clipped = collapsed.length > 1_500 ? `${collapsed.slice(0, 1_499)}…` : collapsed;
+        const lineLen = `${speaker}: ${clipped}`.length;
+        if (includedCount > 0 && totalChars + lineLen + 1 > 12_000) {
+          truncated = true;
+          break;
         }
+        speakerMap.set(m.senderId, speaker);
+        totalChars += lineLen + 1;
+        includedCount += 1;
+        lastIncluded = m;
       }
+
       const speakers = [...speakerMap.values()];
-      const preview = eligible.at(-1)?.body.trim() ?? '';
+      const preview = lastIncluded?.body.trim() ?? '';
       const summary =
         targetLang === 'vi'
-          ? `- Thành viên tham gia: ${speakers.join(', ')}\n- Tổng số tin nhắn văn bản: ${eligible.length}\n- Điểm gần nhất: ${preview}`
-          : `- Participants: ${speakers.join(', ')}\n- Text messages summarized: ${eligible.length}\n- Latest point: ${preview}`;
+          ? `- Thành viên tham gia: ${speakers.join(', ')}\n- Tổng số tin nhắn văn bản: ${includedCount}\n- Điểm gần nhất: ${preview}`
+          : `- Participants: ${speakers.join(', ')}\n- Text messages summarized: ${includedCount}\n- Latest point: ${preview}`;
 
       const result: SummarizeConversationResponse = {
         conversationId: request.conversationId,
         fromSeq: request.fromSeq,
         toSeq: request.toSeq,
-        messageCount: eligible.length,
+        messageCount: includedCount,
         targetLang,
         summary,
         cached: false,
+        ...(truncated ? { truncated: true } : {}),
       };
       summaryCache.set(cacheKey, result);
       return { ok: true, value: result };

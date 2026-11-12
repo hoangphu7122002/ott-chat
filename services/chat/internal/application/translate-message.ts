@@ -92,7 +92,7 @@ export async function translateMessage(
   const { systemPrompt, userPrompt } = buildTranslatePrompt(validated.value, lang.value);
   const aiRes = await ports.aiText.generate('translate', userPrompt, input.callerId, ports.newId(), {
     systemPrompt,
-    maxTokens: 512,
+    maxTokens: 2048,
     temperature: 0.1,
   });
   if (!aiRes.ok) return aiRes;

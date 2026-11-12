@@ -37,9 +37,6 @@ export function validateSummarizeRange(
   if (fromSeq <= joinedAtSeq) {
     return err(forbidden('cannot summarize messages sent before you joined'));
   }
-  if (toSeq - fromSeq + 1 > MAX_SUMMARIZE_RANGE) {
-    return err(invalid(`cannot summarize more than ${MAX_SUMMARIZE_RANGE} messages at once`));
-  }
   return ok({ fromSeq, toSeq });
 }
 
@@ -269,7 +266,12 @@ export function buildTranslatePrompt(
 export function buildSummarizePrompt(
   messages: readonly Message[],
   targetLang: AiTargetLang,
-): { readonly systemPrompt: string; readonly userPrompt: string; readonly includedCount: number } {
+): {
+  readonly systemPrompt: string;
+  readonly userPrompt: string;
+  readonly includedCount: number;
+  readonly truncated: boolean;
+} {
   const langLabel = targetLang === 'vi' ? 'Vietnamese' : 'English';
   const systemPrompt = [
     `You are a conversation summarizer. Summarize the chat transcript inside <chat_transcript> tags clearly and concisely in ${langLabel}.`,
@@ -282,6 +284,7 @@ export function buildSummarizePrompt(
   const speakerMap = new Map<string, number>();
   const lines: string[] = [];
   let totalChars = 0;
+  let truncated = false;
 
   for (const message of messages) {
     let speakerNum = speakerMap.get(message.senderId);
@@ -302,6 +305,7 @@ export function buildSummarizePrompt(
     const line = `Speaker ${speakerNum}: ${safeBody}`;
 
     if (lines.length > 0 && totalChars + line.length + 1 > MAX_SUMMARIZE_PROMPT_CHARS) {
+      truncated = true;
       break;
     }
 
@@ -310,5 +314,5 @@ export function buildSummarizePrompt(
   }
 
   const userPrompt = `<chat_transcript>\n${lines.join('\n')}\n</chat_transcript>`;
-  return { systemPrompt, userPrompt, includedCount: lines.length };
+  return { systemPrompt, userPrompt, includedCount: lines.length, truncated };
 }

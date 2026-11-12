@@ -32,4 +32,5 @@ export interface SummarizeConversationResponse {
   readonly targetLang: 'vi' | 'en';
   readonly summary: string;
   readonly cached: boolean;
+  readonly truncated?: boolean;
 }

@@ -54,7 +54,7 @@ export async function summarizeConversation(
     range.value.fromSeq,
     range.value.toSeq,
     membership.joinedAtSeq,
-    MAX_SUMMARIZE_RANGE,
+    MAX_SUMMARIZE_RANGE + 1,
   );
   if (!msgsRes.ok) return msgsRes;
 
@@ -64,8 +64,11 @@ export async function summarizeConversation(
   if (eligible.length === 0) {
     return err(invalid('no text messages available to summarize in this range'));
   }
+  if (eligible.length > MAX_SUMMARIZE_RANGE) {
+    return err(invalid(`cannot summarize more than ${MAX_SUMMARIZE_RANGE} messages at once`));
+  }
 
-  const { systemPrompt, userPrompt, includedCount } = buildSummarizePrompt(eligible, lang.value);
+  const { systemPrompt, userPrompt, includedCount, truncated } = buildSummarizePrompt(eligible, lang.value);
   if (includedCount === 0) {
     return err(invalid('no text messages available to summarize in this range'));
   }
@@ -85,5 +88,6 @@ export async function summarizeConversation(
     targetLang: lang.value,
     summary: aiRes.value.text,
     cached: aiRes.value.cached,
+    ...(truncated ? { truncated: true } : {}),
   });
 }
