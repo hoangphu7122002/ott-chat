@@ -111,6 +111,24 @@ export async function postGenerate(deps: AiDeps, request: HttpRequest): Promise<
   return result.ok ? okResponse(result.value) : errorResponse(result.error);
 }
 
+function parseEmbedInput(value: unknown): string | readonly string[] | undefined {
+  if (typeof value === 'string') {
+    return value.length > 0 ? value : undefined;
+  }
+  if (!Array.isArray(value) || value.length === 0) {
+    return undefined;
+  }
+  const items: string[] = [];
+  for (let i = 0; i < value.length; i++) {
+    const item: unknown = value[i];
+    if (typeof item !== 'string' || item.length === 0) {
+      return undefined;
+    }
+    items.push(item);
+  }
+  return items;
+}
+
 export async function postEmbed(deps: AiDeps, request: HttpRequest): Promise<HttpResponse> {
   const denied = requireServiceAuth(deps, request);
   if (denied) return denied;
@@ -120,14 +138,10 @@ export async function postEmbed(deps: AiDeps, request: HttpRequest): Promise<Htt
   }
 
   const { input, callerUserId, idempotencyKey } = request.body;
-  const isValidInput =
-    (typeof input === 'string' && input.length > 0) ||
-    (Array.isArray(input) &&
-      input.length > 0 &&
-      input.every((item): item is string => typeof item === 'string' && item.length > 0));
+  const parsedInput = parseEmbedInput(input);
 
   if (
-    !isValidInput ||
+    parsedInput === undefined ||
     typeof callerUserId !== 'string' ||
     callerUserId.length === 0 ||
     typeof idempotencyKey !== 'string' ||
@@ -137,7 +151,7 @@ export async function postEmbed(deps: AiDeps, request: HttpRequest): Promise<Htt
   }
 
   const dto: EmbedRequest = {
-    input: input as string | readonly string[],
+    input: parsedInput,
     callerUserId,
     idempotencyKey,
   };

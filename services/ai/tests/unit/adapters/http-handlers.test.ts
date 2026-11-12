@@ -169,4 +169,54 @@ describe('AI HTTP Inbound Adapter & Entrypoint', () => {
       noticeVersion: AI_PRIVACY_NOTICE_VERSION,
     });
   });
+
+  it('POST /api/v1/ai/embed accepts string or non-empty string[] and rejects invalid input arrays with 400', async () => {
+    const consentStore = new FakeConsentStore();
+    await consentStore.recordConsent({
+      userId: 'usr-1',
+      feature: 'embedding',
+      provider: 'openai',
+      noticeVersion: AI_PRIVACY_NOTICE_VERSION,
+      consentedAt: new Date('2026-11-10T00:00:00Z'),
+    });
+    const handler = createHandler(makeDeps({ consentStore }));
+
+    const okString = await handler({
+      rawPath: '/api/v1/ai/embed',
+      headers: { 'x-ott-service-token': 'secret-svc-token' },
+      requestContext: { http: { method: 'POST' } },
+      body: JSON.stringify({
+        input: 'hello world',
+        callerUserId: 'usr-1',
+        idempotencyKey: 'idem-emb-str',
+      }),
+    });
+    expect(okString.statusCode).toBe(200);
+
+    const okArray = await handler({
+      rawPath: '/api/v1/ai/embed',
+      headers: { 'x-ott-service-token': 'secret-svc-token' },
+      requestContext: { http: { method: 'POST' } },
+      body: JSON.stringify({
+        input: ['hello', 'world'],
+        callerUserId: 'usr-1',
+        idempotencyKey: 'idem-emb-arr',
+      }),
+    });
+    expect(okArray.statusCode).toBe(200);
+
+    for (const badInput of ['', [], ['ok', 123], ['ok', '']]) {
+      const badRes = await handler({
+        rawPath: '/api/v1/ai/embed',
+        headers: { 'x-ott-service-token': 'secret-svc-token' },
+        requestContext: { http: { method: 'POST' } },
+        body: JSON.stringify({
+          input: badInput,
+          callerUserId: 'usr-1',
+          idempotencyKey: 'idem-emb-bad',
+        }),
+      });
+      expect(badRes.statusCode).toBe(400);
+    }
+  });
 });

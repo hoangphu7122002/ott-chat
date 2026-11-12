@@ -6,7 +6,6 @@ import {
   unavailable,
   type AppError,
   type Result,
-  ok,
   err,
 } from '@ott/kernel';
 import { classifyProviderError, ProviderErrorClassification } from '@ai/domain/index.js';
@@ -20,14 +19,15 @@ export interface HttpExecutorConfig {
   readonly maxRetryWaitMs?: number;
 }
 
-export interface RequestOptions {
+export interface RequestOptions<T> {
   readonly endpoint: string;
   readonly body: unknown;
+  readonly parse: (raw: unknown) => Result<T, AppError>;
   readonly idempotencyKey?: string;
 }
 
 export interface HttpExecutor {
-  post<T>(options: RequestOptions): Promise<Result<T, AppError>>;
+  post<T>(options: RequestOptions<T>): Promise<Result<T, AppError>>;
 }
 
 const DEFAULT_BASE_URL = 'https://api.openai.com/v1';
@@ -83,7 +83,7 @@ export const createHttpExecutor = (config: HttpExecutorConfig): HttpExecutor => 
   }
 
   return {
-    async post<T>(options: RequestOptions): Promise<Result<T, AppError>> {
+    async post<T>(options: RequestOptions<T>): Promise<Result<T, AppError>> {
       const apiKey = (typeof apiKeySource === 'function' ? await apiKeySource() : apiKeySource).trim();
       if (apiKey === '') {
         return err(unavailable('AI provider is not configured'));
@@ -116,8 +116,13 @@ export const createHttpExecutor = (config: HttpExecutorConfig): HttpExecutor => 
           clearTimeout(timer);
 
           if (response.ok) {
-            const json = (await response.json()) as T;
-            return ok(json);
+            let raw: unknown;
+            try {
+              raw = await response.json();
+            } catch {
+              return err(unavailable('AI provider returned invalid JSON response'));
+            }
+            return options.parse(raw);
           }
 
           const errorBodyText = await response.text();

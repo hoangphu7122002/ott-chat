@@ -1,18 +1,37 @@
+import { z } from 'zod';
 import { appError, err, ErrorCode, ok, unavailable, type AppError, type Result } from '@ott/kernel';
 import { SERVICE_TOKEN_HEADER } from '@ott/platform/http';
-import type { TextGenerateRequest, TextGenerateResponse } from '@ai/contract/api/ai.js';
+import { AI_PROVIDERS, type TextGenerateRequest, type TextGenerateResponse } from '@ai/contract/api/ai.js';
 import type { AiTextGenerateOptions, AiTextGenerateResult, AiTextPort } from '@chat/application/ports.js';
 
 const REQUEST_TIMEOUT_MS = 20_000;
 
-const KNOWN_ERROR_CODES = new Set<string>(Object.values(ErrorCode));
+const textGenerateResponseSchema: z.ZodType<TextGenerateResponse> = z.object({
+  text: z.string(),
+  inputTokens: z.number(),
+  outputTokens: z.number(),
+  provider: z.enum(AI_PROVIDERS),
+  model: z.string(),
+  cached: z.boolean(),
+});
 
-interface ErrorEnvelope {
-  readonly error?: {
-    readonly code?: string;
-    readonly message?: string;
-    readonly detail?: Record<string, string | number | boolean>;
-  };
+const errorDetailValueSchema = z.union([z.string(), z.number(), z.boolean()]);
+
+const errorEnvelopeSchema = z.object({
+  error: z
+    .object({
+      code: z.string().optional(),
+      message: z.string().optional(),
+      detail: z.record(z.string(), errorDetailValueSchema).optional(),
+    })
+    .optional(),
+});
+
+type ErrorEnvelope = z.infer<typeof errorEnvelopeSchema>;
+
+function toKnownErrorCode(rawCode: string | undefined): ErrorCode | undefined {
+  if (rawCode === undefined) return undefined;
+  return Object.values(ErrorCode).find((code) => code === rawCode);
 }
 
 /**
@@ -66,17 +85,28 @@ export const createAiHttpClient = (deps: {
       clearTimeout(timer);
 
       if (response.ok) {
-        const data = (await response.json()) as TextGenerateResponse;
+        let raw: unknown;
+        try {
+          raw = await response.json();
+        } catch {
+          return err(unavailable('AI service returned invalid JSON'));
+        }
+        const parsed = textGenerateResponseSchema.safeParse(raw);
+        if (!parsed.success) {
+          return err(unavailable('AI service returned malformed response'));
+        }
         return ok({
-          text: data.text,
-          cached: data.cached,
-          model: data.model,
+          text: parsed.data.text,
+          cached: parsed.data.cached,
+          model: parsed.data.model,
         });
       }
 
       let parsedError: ErrorEnvelope | undefined;
       try {
-        parsedError = (await response.json()) as ErrorEnvelope;
+        const rawError: unknown = await response.json();
+        const parsed = errorEnvelopeSchema.safeParse(rawError);
+        parsedError = parsed.success ? parsed.data : undefined;
       } catch {
         parsedError = undefined;
       }
@@ -91,9 +121,9 @@ export const createAiHttpClient = (deps: {
         return err(unavailable(msg));
       }
 
-      const rawCode = bodyErr?.code;
-      if (rawCode && KNOWN_ERROR_CODES.has(rawCode) && rawCode !== ErrorCode.Internal) {
-        return err(appError(rawCode as ErrorCode, msg, bodyErr?.detail));
+      const knownCode = toKnownErrorCode(bodyErr?.code);
+      if (knownCode !== undefined && knownCode !== ErrorCode.Internal) {
+        return err(appError(knownCode, msg, bodyErr?.detail));
       }
 
       return err(unavailable('AI service is temporarily unavailable'));

@@ -12,6 +12,7 @@ describe('createAiHttpClient', () => {
             text: 'Hello',
             inputTokens: 5,
             outputTokens: 2,
+            provider: 'openai',
             cached: true,
             model: 'gpt-4o-mini',
           }),
@@ -116,5 +117,109 @@ describe('createAiHttpClient', () => {
     const res = await client.generate('summarize', 'p', 'u', 'i1');
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.error.code).toBe(ErrorCode.Unavailable);
+  });
+
+  it('fails closed with UNAVAILABLE when HTTP 200 returns unexpected or incomplete JSON shape', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ unexpected: true }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            inputTokens: 5,
+            outputTokens: 2,
+            provider: 'openai',
+            model: 'gpt-4o-mini',
+            cached: false,
+          }),
+          {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          },
+        ),
+      );
+
+    const client = createAiHttpClient({
+      baseUrl: 'https://cdn.example.com',
+      serviceToken: 'svc-secret',
+      fetchImpl: fetchMock,
+    });
+
+    const unexpectedRes = await client.generate('translate', 'p', 'u', 'i-unexpected');
+    expect(unexpectedRes.ok).toBe(false);
+    if (!unexpectedRes.ok) expect(unexpectedRes.error.code).toBe(ErrorCode.Unavailable);
+
+    const missingTextRes = await client.generate('translate', 'p', 'u', 'i-missing-text');
+    expect(missingTextRes.ok).toBe(false);
+    if (!missingTextRes.ok) expect(missingTextRes.error.code).toBe(ErrorCode.Unavailable);
+  });
+
+  it('fails closed with UNAVAILABLE when HTTP 200 returns invalid JSON', async () => {
+    const fetchMock = vi.fn<typeof fetch>(
+      async () =>
+        new Response('<html>gateway error</html>', {
+          status: 200,
+          headers: { 'content-type': 'text/html' },
+        }),
+    );
+
+    const client = createAiHttpClient({
+      baseUrl: 'https://cdn.example.com',
+      serviceToken: 'svc-secret',
+      fetchImpl: fetchMock,
+    });
+
+    const res = await client.generate('summarize', 'p', 'u', 'i-bad-json');
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error.code).toBe(ErrorCode.Unavailable);
+  });
+
+  it('fails closed to UNAVAILABLE on unknown/INTERNAL error codes and malformed error envelopes', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: { code: 'UNKNOWN_UPSTREAM', message: 'strange error' } }), {
+          status: 500,
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: { code: 'INTERNAL', message: 'raw stack trace' } }), {
+          status: 500,
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: { code: 123, message: 456 } }), {
+          status: 503,
+        }),
+      );
+
+    const client = createAiHttpClient({
+      baseUrl: 'https://cdn.example.com',
+      serviceToken: 'svc-secret',
+      fetchImpl: fetchMock,
+    });
+
+    const rUnknown = await client.generate('translate', 'p', 'u', 'i-unk');
+    expect(rUnknown.ok).toBe(false);
+    if (!rUnknown.ok) expect(rUnknown.error.code).toBe(ErrorCode.Unavailable);
+
+    const rInternal = await client.generate('translate', 'p', 'u', 'i-int');
+    expect(rInternal.ok).toBe(false);
+    if (!rInternal.ok) {
+      expect(rInternal.error.code).toBe(ErrorCode.Unavailable);
+      expect(rInternal.error.message).not.toContain('raw stack trace');
+    }
+
+    const rMalformedErr = await client.generate('translate', 'p', 'u', 'i-mal-err');
+    expect(rMalformedErr.ok).toBe(false);
+    if (!rMalformedErr.ok) {
+      expect(rMalformedErr.error.code).toBe(ErrorCode.Unavailable);
+      expect(rMalformedErr.error.message).toBe('AI service responded 503');
+    }
   });
 });
