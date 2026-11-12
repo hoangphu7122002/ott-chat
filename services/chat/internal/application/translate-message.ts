@@ -30,8 +30,8 @@ export interface TranslateMessagePorts {
 export interface TranslateMessageInput {
   readonly callerId: string;
   readonly messageId: string;
+  readonly conversationId: string;
   readonly targetLang: string;
-  readonly conversationId?: string;
 }
 
 /**
@@ -48,41 +48,24 @@ export async function translateMessage(
   const lang = parseTargetLang(input.targetLang);
   if (!lang.ok) return lang;
 
-  let verifiedMembership: { joinedAtSeq: number } | undefined;
-  if (input.conversationId !== undefined) {
-    // Rule 12: when conversationId is provided, verify membership first so non-members
-    // cannot probe whether any messageId exists.
-    const preMembershipRes = await ports.memberships.find(input.conversationId, input.callerId);
-    if (!preMembershipRes.ok) return preMembershipRes;
-    if (preMembershipRes.value === null || isMembershipDeleted(preMembershipRes.value)) {
-      return err(forbidden('not a member of this conversation'));
-    }
-    verifiedMembership = preMembershipRes.value;
+  // Rule 12: verify membership in the target conversation first so non-members
+  // cannot probe whether any messageId exists across conversations.
+  const membershipRes = await ports.memberships.find(input.conversationId, input.callerId);
+  if (!membershipRes.ok) return membershipRes;
+  const membership = membershipRes.value;
+  if (membership === null || isMembershipDeleted(membership)) {
+    return err(forbidden('not a member of this conversation'));
   }
 
   const messageRes = await ports.messages.findById(input.messageId);
   if (!messageRes.ok) return messageRes;
   const message = messageRes.value;
 
-  if (isDeleted(message)) return err(notFound('message'));
-  if (input.conversationId !== undefined && message.conversationId !== input.conversationId) {
+  if (isDeleted(message) || message.conversationId !== input.conversationId) {
     return err(notFound('message'));
   }
 
-  let joinedAtSeq: number;
-  if (verifiedMembership !== undefined) {
-    joinedAtSeq = verifiedMembership.joinedAtSeq;
-  } else {
-    // Rule 12: authorization reads chat's own membership table immediately.
-    const membershipRes = await ports.memberships.find(message.conversationId, input.callerId);
-    if (!membershipRes.ok) return membershipRes;
-    const membership = membershipRes.value;
-    if (membership === null || isMembershipDeleted(membership)) {
-      return err(forbidden('not a member of this conversation'));
-    }
-    joinedAtSeq = membership.joinedAtSeq;
-  }
-  if (message.seq <= joinedAtSeq) {
+  if (message.seq <= membership.joinedAtSeq) {
     return err(forbidden('cannot translate messages sent before you joined'));
   }
 

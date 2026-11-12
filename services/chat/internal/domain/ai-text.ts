@@ -23,7 +23,7 @@ export function validateTranslateLength(text: string): Result<string, AppError> 
   if (text.length > MAX_TRANSLATE_CHARS) {
     return err(invalid(`message body exceeds maximum translate length of ${MAX_TRANSLATE_CHARS} characters`));
   }
-  return ok(text);
+  return ok(trimmed);
 }
 
 export function validateSummarizeRange(
@@ -262,7 +262,7 @@ export function buildTranslatePrompt(
     'Output ONLY the translated text without quotes, commentary, or labels.',
   ].join('\n');
 
-  const userPrompt = `<message>\n${sanitizeXmlBreakout(text, 'message')}\n</message>`;
+  const userPrompt = `<message>\n${sanitizeXmlBreakout(text.trim(), 'message')}\n</message>`;
   return { systemPrompt, userPrompt };
 }
 

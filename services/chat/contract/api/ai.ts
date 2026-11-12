@@ -5,9 +5,8 @@
 
 export interface TranslateMessageRequest {
   readonly messageId: string;
+  readonly conversationId: string;
   readonly targetLang: 'vi' | 'en';
-  /** Optional conversation hint; if omitted, looked up by messageId */
-  readonly conversationId?: string;
 }
 
 export interface TranslateMessageResponse {

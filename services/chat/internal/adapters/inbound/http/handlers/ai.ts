@@ -29,8 +29,8 @@ export async function postAiTranslate(deps: ChatDeps, request: HttpRequest): Pro
       {
         callerId: caller.userId,
         messageId: parsed.value.messageId,
+        conversationId: parsed.value.conversationId,
         targetLang: parsed.value.targetLang,
-        ...(parsed.value.conversationId !== undefined ? { conversationId: parsed.value.conversationId } : {}),
       },
     );
     return respondFrom(result, (res) => okResponse(res));

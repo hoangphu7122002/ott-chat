@@ -162,13 +162,13 @@ const targetLangSchema = z.enum(['vi', 'en']);
 const translateMessageBodySchema: z.ZodType<TranslateMessageRequest, z.ZodTypeDef, unknown> = z
   .object({
     messageId: idSchema,
+    conversationId: idSchema,
     targetLang: targetLangSchema,
-    conversationId: idSchema.optional(),
   })
   .transform((value): TranslateMessageRequest => ({
     messageId: value.messageId,
+    conversationId: value.conversationId,
     targetLang: value.targetLang,
-    ...(value.conversationId === undefined ? {} : { conversationId: value.conversationId }),
   }));
 
 const summarizeConversationBodySchema: z.ZodType<SummarizeConversationRequest, z.ZodTypeDef, unknown> = z

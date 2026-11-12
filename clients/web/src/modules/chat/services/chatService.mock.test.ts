@@ -329,9 +329,10 @@ describe('createMockChatService', () => {
         targetLang: 'vi',
       });
       expect(res.ok).toBe(false);
+      if (!res.ok) expect(res.error.code).toBe('CONFLICT');
     });
 
-    it('summarizes a range of text messages and caches subsequent identical requests', async () => {
+    it('summarizes a range of text messages with anonymized Speaker labels and caches subsequent identical requests', async () => {
       const service = createMockChatService('me');
       const first = await service.summarizeConversation({
         conversationId: 'seed-direct-1',
@@ -343,6 +344,8 @@ describe('createMockChatService', () => {
       if (first.ok) {
         expect(first.value.messageCount).toBe(3);
         expect(first.value.cached).toBe(false);
+        expect(first.value.summary).toContain('Speaker 1');
+        expect(first.value.summary).not.toContain('Nguyễn Hoàng An');
       }
 
       const repeat = await service.summarizeConversation({

@@ -19,7 +19,7 @@ const LANGS: readonly AiLang[] = ['vi', 'en'];
  */
 export function MessageTranslation({ message, isMine }: MessageTranslationProps) {
   const { t, text, locale } = useI18n();
-  const { translateEnabled, runTranslate } = useMessageTranslation();
+  const { translateEnabled, requestTranslate } = useMessageTranslation();
   const translation = useAiResultsStore((state) =>
     message.status === 'sent' ? state.translationsByMessage[message.id] : undefined,
   );
@@ -65,7 +65,7 @@ export function MessageTranslation({ message, isMine }: MessageTranslationProps)
                 disabled={translation.loading}
                 aria-pressed={selected}
                 aria-label={t('ai.lang.switchTo', { lang: label })}
-                onClick={() => void runTranslate(message.id, message.conversationId, lang)}
+                onClick={() => requestTranslate(message.id, message.conversationId, lang)}
                 className={`tap-target inline-flex items-center justify-center rounded-pill px-2 text-[11px] font-semibold transition-colors panes:min-h-7 panes:min-w-7 ${
                   selected
                     ? 'bg-accent-soft text-accent ring-1 ring-accent'
@@ -95,7 +95,7 @@ export function MessageTranslation({ message, isMine }: MessageTranslationProps)
           <span>{text(describeAiError(translation.error, locale))}</span>
           <button
             type="button"
-            onClick={() => void runTranslate(message.id, message.conversationId, activeLang)}
+            onClick={() => requestTranslate(message.id, message.conversationId, activeLang)}
             className="rounded-pill px-2 py-0.5 font-semibold text-accent ring-1 ring-accent/40 hover:bg-accent-soft"
           >
             {t('ai.error.retry')}

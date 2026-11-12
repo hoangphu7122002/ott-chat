@@ -586,29 +586,25 @@ export function createMockChatService(currentUserId: string): ChatService {
     translateMessage: async (
       request: TranslateMessageRequest,
     ): Promise<ApiResult<TranslateMessageResponse>> => {
-      let found: MessageDto | undefined;
-      if (request.conversationId !== undefined) {
-        found = (messagesByConversation.get(request.conversationId) ?? []).find(
-          (m) => m.id === request.messageId,
-        );
-      } else {
-        for (const list of messagesByConversation.values()) {
-          const match = list.find((m) => m.id === request.messageId);
-          if (match) {
-            found = match;
-            break;
-          }
-        }
-      }
-
-      if (!found) return failure(ErrorCode.NotFound, 'message not found');
-
-      const memberRow = rosterOf(found.conversationId).items.find((m) => m.userId === currentUserId);
-      if (!memberRow || found.seq <= memberRow.joinedAtSeq) {
+      const memberRow = rosterOf(request.conversationId).items.find((m) => m.userId === currentUserId);
+      if (!memberRow) {
         return failure(ErrorCode.Forbidden, 'not a member');
       }
 
-      if (found.retractedAt !== undefined || found.kind !== 'text' || found.body.trim().length === 0) {
+      const found = (messagesByConversation.get(request.conversationId) ?? []).find(
+        (m) => m.id === request.messageId,
+      );
+      if (!found) return failure(ErrorCode.NotFound, 'message not found');
+
+      if (found.seq <= memberRow.joinedAtSeq) {
+        return failure(ErrorCode.Forbidden, 'cannot translate messages sent before you joined');
+      }
+
+      if (found.retractedAt !== undefined) {
+        return failure(ErrorCode.Conflict, 'retracted messages cannot be translated');
+      }
+
+      if (found.kind !== 'text' || found.body.trim().length === 0) {
         return failure(ErrorCode.Invalid, 'message cannot be translated');
       }
 
@@ -664,6 +660,12 @@ export function createMockChatService(currentUserId: string): ChatService {
 
       const memberRow = rosterOf(request.conversationId).items.find((m) => m.userId === currentUserId);
       if (!memberRow) return failure(ErrorCode.Forbidden, 'not a member');
+      if (request.fromSeq <= memberRow.joinedAtSeq) {
+        return failure(ErrorCode.Forbidden, 'cannot summarize messages sent before you joined');
+      }
+      if (request.toSeq - request.fromSeq + 1 > 200) {
+        return failure(ErrorCode.Invalid, 'too many messages in range');
+      }
 
       const all = messagesByConversation.get(request.conversationId) ?? [];
       const eligible = all
@@ -681,9 +683,6 @@ export function createMockChatService(currentUserId: string): ChatService {
       if (eligible.length === 0) {
         return failure(ErrorCode.Invalid, 'no text messages in range');
       }
-      if (eligible.length > 200) {
-        return failure(ErrorCode.Invalid, 'too many messages in range');
-      }
 
       const targetLang = request.targetLang ?? 'vi';
       const cacheKey = `${request.conversationId}:${request.fromSeq}:${request.toSeq}:${targetLang}`;
@@ -692,12 +691,18 @@ export function createMockChatService(currentUserId: string): ChatService {
         return { ok: true, value: { ...hit, cached: true } };
       }
 
-      const names = [...new Set(eligible.map((m) => m.senderDisplayName ?? nameOf(m.senderId) ?? 'User'))];
+      const speakerMap = new Map<string, string>();
+      for (const m of eligible) {
+        if (!speakerMap.has(m.senderId)) {
+          speakerMap.set(m.senderId, `Speaker ${speakerMap.size + 1}`);
+        }
+      }
+      const speakers = [...speakerMap.values()];
       const preview = eligible.at(-1)?.body.trim() ?? '';
       const summary =
         targetLang === 'vi'
-          ? `- Thành viên tham gia: ${names.join(', ')}\n- Tổng số tin nhắn văn bản: ${eligible.length}\n- Điểm gần nhất: ${preview}`
-          : `- Participants: ${names.join(', ')}\n- Text messages summarized: ${eligible.length}\n- Latest point: ${preview}`;
+          ? `- Thành viên tham gia: ${speakers.join(', ')}\n- Tổng số tin nhắn văn bản: ${eligible.length}\n- Điểm gần nhất: ${preview}`
+          : `- Participants: ${speakers.join(', ')}\n- Text messages summarized: ${eligible.length}\n- Latest point: ${preview}`;
 
       const result: SummarizeConversationResponse = {
         conversationId: request.conversationId,

@@ -17,7 +17,7 @@ const LANGS: readonly AiLang[] = ['vi', 'en'];
  */
 export function SummaryCard({ conversationId }: SummaryCardProps) {
   const { t, tp, text, locale } = useI18n();
-  const { summarizeEnabled, runSummarize } = useConversationSummary();
+  const { summarizeEnabled, requestSummarize } = useConversationSummary();
   const summary = useAiResultsStore((state) => state.summariesByConversation[conversationId]);
   const setSummaryVisible = useAiResultsStore((state) => state.setSummaryVisible);
 
@@ -59,7 +59,7 @@ export function SummaryCard({ conversationId }: SummaryCardProps) {
                 disabled={summary.loading}
                 aria-pressed={selected}
                 aria-label={t('ai.lang.switchTo', { lang: label })}
-                onClick={() => void runSummarize(conversationId, summary.fromSeq, summary.toSeq, lang)}
+                onClick={() => requestSummarize(conversationId, summary.fromSeq, summary.toSeq, lang)}
                 className={`tap-target inline-flex items-center justify-center rounded-pill px-2 text-xs font-semibold transition-colors panes:min-h-8 panes:min-w-8 ${
                   selected
                     ? 'bg-accent-soft text-accent ring-1 ring-accent'
@@ -92,7 +92,7 @@ export function SummaryCard({ conversationId }: SummaryCardProps) {
             <span>{text(describeAiError(summary.error, locale))}</span>
             <button
               type="button"
-              onClick={() => void runSummarize(conversationId, summary.fromSeq, summary.toSeq, activeLang)}
+              onClick={() => requestSummarize(conversationId, summary.fromSeq, summary.toSeq, activeLang)}
               className="rounded-pill px-2 py-0.5 font-semibold text-accent ring-1 ring-accent/40 hover:bg-accent-soft"
             >
               {t('ai.error.retry')}

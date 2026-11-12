@@ -46,7 +46,7 @@ describe('translateMessage Use Case (FR-10.2, D-143)', () => {
 
     const res = await translateMessage(
       { memberships, messages, aiText, newId: () => 'attempt-uuid-1' },
-      { callerId: USER_ALICE, messageId: msgId, targetLang: 'en' },
+      { callerId: USER_ALICE, messageId: msgId, conversationId: CONV_1, targetLang: 'en' },
     );
 
     expect(res).toEqual({
@@ -86,7 +86,7 @@ describe('translateMessage Use Case (FR-10.2, D-143)', () => {
 
     const res = await translateMessage(
       { memberships, messages, aiText, newId: () => 'unused' },
-      { callerId: USER_ALICE, messageId: msgId, targetLang: 'vi' },
+      { callerId: USER_ALICE, messageId: msgId, conversationId: CONV_1, targetLang: 'vi' },
     );
 
     expect(res).toEqual({
@@ -138,7 +138,7 @@ describe('translateMessage Use Case (FR-10.2, D-143)', () => {
 
     const res = await translateMessage(
       { memberships, messages, aiText, newId: () => 'id-1' },
-      { callerId: USER_ALICE, messageId: msgId, targetLang: 'en' },
+      { callerId: USER_ALICE, messageId: msgId, conversationId: CONV_1, targetLang: 'en' },
     );
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.error.code).toBe(ErrorCode.Forbidden);
@@ -166,21 +166,21 @@ describe('translateMessage Use Case (FR-10.2, D-143)', () => {
 
     const retractedRes = await translateMessage(
       { memberships, messages, aiText, newId: () => 'id-1' },
-      { callerId: USER_ALICE, messageId: retractedId, targetLang: 'en' },
+      { callerId: USER_ALICE, messageId: retractedId, conversationId: CONV_1, targetLang: 'en' },
     );
     expect(retractedRes.ok).toBe(false);
     if (!retractedRes.ok) expect(retractedRes.error.code).toBe(ErrorCode.Conflict);
 
     const imageRes = await translateMessage(
       { memberships, messages, aiText, newId: () => 'id-2' },
-      { callerId: USER_ALICE, messageId: imageId, targetLang: 'en' },
+      { callerId: USER_ALICE, messageId: imageId, conversationId: CONV_1, targetLang: 'en' },
     );
     expect(imageRes.ok).toBe(false);
     if (!imageRes.ok) expect(imageRes.error.code).toBe(ErrorCode.Invalid);
     expect(aiText.calls).toHaveLength(0);
   });
 
-  it('returns 404 when message is soft-deleted or belongs to another conversation when conversationId is passed', async () => {
+  it('returns 404 when message is soft-deleted or belongs to another conversation', async () => {
     const deletedId = '01900000-0000-7000-8000-000000001007';
     const otherMsgId = '01900000-0000-7000-8000-000000001008';
     const messages = new FakeMessageRepository([
@@ -202,7 +202,7 @@ describe('translateMessage Use Case (FR-10.2, D-143)', () => {
 
     const deletedRes = await translateMessage(
       { memberships, messages, aiText, newId: () => 'id-1' },
-      { callerId: USER_ALICE, messageId: deletedId, targetLang: 'en' },
+      { callerId: USER_ALICE, messageId: deletedId, conversationId: CONV_1, targetLang: 'en' },
     );
     expect(deletedRes.ok).toBe(false);
     if (!deletedRes.ok) expect(deletedRes.error.code).toBe(ErrorCode.NotFound);
@@ -240,7 +240,7 @@ describe('translateMessage Use Case (FR-10.2, D-143)', () => {
 
     const limitedRes = await translateMessage(
       { memberships, messages, aiText, newId: () => 'id-1' },
-      { callerId: USER_ALICE, messageId: msgId, targetLang: 'en' },
+      { callerId: USER_ALICE, messageId: msgId, conversationId: CONV_1, targetLang: 'en' },
     );
     expect(limitedRes.ok).toBe(false);
     if (!limitedRes.ok) {
@@ -255,7 +255,7 @@ describe('translateMessage Use Case (FR-10.2, D-143)', () => {
     aiText.setError(unavailable('Kill switch active'));
     const unavailRes = await translateMessage(
       { memberships, messages, aiText, newId: () => 'id-2' },
-      { callerId: USER_ALICE, messageId: msgId, targetLang: 'en' },
+      { callerId: USER_ALICE, messageId: msgId, conversationId: CONV_1, targetLang: 'en' },
     );
     expect(unavailRes.ok).toBe(false);
     if (!unavailRes.ok) expect(unavailRes.error.code).toBe(ErrorCode.Unavailable);

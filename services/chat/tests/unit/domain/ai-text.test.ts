@@ -42,8 +42,9 @@ describe('domain/ai-text', () => {
   });
 
   describe('validateTranslateLength', () => {
-    it('rejects whitespace-only text and text exceeding MAX_TRANSLATE_CHARS', () => {
+    it('rejects whitespace-only text, trims valid text, and rejects text exceeding MAX_TRANSLATE_CHARS', () => {
       expect(validateTranslateLength('   \n\t ').ok).toBe(false);
+      expect(validateTranslateLength('  hello world  ')).toEqual({ ok: true, value: 'hello world' });
       expect(validateTranslateLength('a'.repeat(MAX_TRANSLATE_CHARS)).ok).toBe(true);
       expect(validateTranslateLength('a'.repeat(MAX_TRANSLATE_CHARS + 1)).ok).toBe(false);
     });

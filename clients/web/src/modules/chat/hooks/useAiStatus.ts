@@ -44,11 +44,19 @@ export function useAiStatus() {
       }
       const aiService = createAiService(userId);
       const noticeVersion = query.data?.noticeVersion ?? AI_PRIVACY_NOTICE_VERSION;
-      const result = await aiService.recordConsent({
-        feature,
-        noticeVersion,
-        consented: true,
-      });
+      const otherFeature = feature === 'translate' ? 'summarize' : 'translate';
+      const [result, siblingResult] = await Promise.all([
+        aiService.recordConsent({
+          feature,
+          noticeVersion,
+          consented: true,
+        }),
+        aiService.recordConsent({
+          feature: otherFeature,
+          noticeVersion,
+          consented: true,
+        }),
+      ]);
 
       if (result.ok) {
         queryClient.setQueryData<AiStatusResponse>(aiStatusQueryKey(userId), (prev) => {
@@ -61,6 +69,7 @@ export function useAiStatus() {
             ...base,
             noticeVersion: result.value.noticeVersion,
             [feature]: { ...base[feature], hasConsent: true },
+            ...(siblingResult.ok ? { [otherFeature]: { ...base[otherFeature], hasConsent: true } } : {}),
           };
         });
         void queryClient.invalidateQueries({ queryKey: aiStatusQueryKey(userId) });

@@ -71,7 +71,10 @@ function req(
 describe('AI Chat HTTP Handlers (FR-10.2, FR-10.3)', () => {
   it('returns 401 without Bearer JWT', async () => {
     const deps = makeDeps();
-    expect((await postAiTranslate(deps, req({ messageId: MSG_1, targetLang: 'en' }, {}))).status).toBe(401);
+    expect(
+      (await postAiTranslate(deps, req({ messageId: MSG_1, conversationId: CONV_1, targetLang: 'en' }, {})))
+        .status,
+    ).toBe(401);
     expect(
       (await postAiSummarize(deps, req({ conversationId: CONV_1, fromSeq: 2, toSeq: 5 }, {}))).status,
     ).toBe(401);
@@ -79,15 +82,22 @@ describe('AI Chat HTTP Handlers (FR-10.2, FR-10.3)', () => {
 
   it('returns 503 when deps.aiText is not configured', async () => {
     const withoutAi = makeDeps({}, false);
-    expect((await postAiTranslate(withoutAi, req({ messageId: MSG_1, targetLang: 'en' }))).status).toBe(503);
+    expect(
+      (await postAiTranslate(withoutAi, req({ messageId: MSG_1, conversationId: CONV_1, targetLang: 'en' })))
+        .status,
+    ).toBe(503);
     expect(
       (await postAiSummarize(withoutAi, req({ conversationId: CONV_1, fromSeq: 2, toSeq: 5 }))).status,
     ).toBe(503);
   });
 
-  it('returns 400 for invalid Zod payload shape', async () => {
+  it('returns 400 for invalid Zod payload shape or missing conversationId', async () => {
     const deps = makeDeps();
-    expect((await postAiTranslate(deps, req({ messageId: 'bad', targetLang: 'fr' }))).status).toBe(400);
+    expect(
+      (await postAiTranslate(deps, req({ messageId: 'bad', conversationId: CONV_1, targetLang: 'fr' })))
+        .status,
+    ).toBe(400);
+    expect((await postAiTranslate(deps, req({ messageId: MSG_1, targetLang: 'en' }))).status).toBe(400);
     expect((await postAiSummarize(deps, req({ conversationId: 'bad', fromSeq: 0, toSeq: 5 }))).status).toBe(
       400,
     );
@@ -95,7 +105,10 @@ describe('AI Chat HTTP Handlers (FR-10.2, FR-10.3)', () => {
 
   it('returns 200 on valid translate and summarize requests', async () => {
     const deps = makeDeps();
-    const tr = await postAiTranslate(deps, req({ messageId: MSG_1, targetLang: 'en' }));
+    const tr = await postAiTranslate(
+      deps,
+      req({ messageId: MSG_1, conversationId: CONV_1, targetLang: 'en' }),
+    );
     expect(tr.status).toBe(200);
     expect(tr.body).toEqual({
       messageId: MSG_1,
@@ -128,7 +141,10 @@ describe('AI Chat HTTP Handlers (FR-10.2, FR-10.3)', () => {
     );
     const deps = makeDeps({ aiText });
 
-    const tr = await postAiTranslate(deps, req({ messageId: MSG_1, targetLang: 'en' }));
+    const tr = await postAiTranslate(
+      deps,
+      req({ messageId: MSG_1, conversationId: CONV_1, targetLang: 'en' }),
+    );
     expect(tr.status).toBe(429);
     expect(tr.headers?.['retry-after']).toBe('720');
     expect(tr.body).toEqual({
