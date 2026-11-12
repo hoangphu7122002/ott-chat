@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { err, ok, unavailable } from '@ott/kernel';
 import { executeEmbedding } from '@ai/application/execute-embedding.js';
+import { CURRENT_PRIVACY_NOTICE_VERSION } from '@ai/domain/consent.js';
 import {
   FakeConsentStore,
   FakeEmbeddingProvider,
@@ -18,7 +19,7 @@ describe('executeEmbedding Use Case', () => {
       userId: 'usr-1',
       feature: 'embedding',
       provider: 'openai',
-      noticeVersion: '2026-11-01',
+      noticeVersion: CURRENT_PRIVACY_NOTICE_VERSION,
       consentedAt: new Date('2026-11-05T00:00:00Z'),
     });
     const usage = new FakeUsageStore();
@@ -67,7 +68,7 @@ describe('executeEmbedding Use Case', () => {
       userId: 'usr-1',
       feature: 'embedding',
       provider: 'openai',
-      noticeVersion: '2026-11-01',
+      noticeVersion: CURRENT_PRIVACY_NOTICE_VERSION,
       consentedAt: new Date('2026-11-05T00:00:00Z'),
     });
     const usage = new FakeUsageStore();

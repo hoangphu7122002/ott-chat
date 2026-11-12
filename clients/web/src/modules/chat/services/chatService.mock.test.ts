@@ -269,4 +269,90 @@ describe('createMockChatService', () => {
       expect(first.ok && first.value.peerUserId).toBe('user-9');
     });
   });
+
+  describe('translateMessage / summarizeConversation (E18)', () => {
+    it('translates a text message, returns cached: true on repeat, and marks same-language as skipped', async () => {
+      const service = createMockChatService('me');
+      const enMsg = await service.sendMessage('seed-direct-1', {
+        kind: 'text',
+        body: 'Good morning everyone!',
+        clientMsgId: 'tr-1',
+      });
+      const viMsg = await service.sendMessage('seed-direct-1', {
+        kind: 'text',
+        body: 'Hôm nay họp lúc mấy giờ vậy bạn?',
+        clientMsgId: 'tr-2',
+      });
+      if (!enMsg.ok || !viMsg.ok) throw new Error('setup failed');
+
+      const first = await service.translateMessage({
+        conversationId: 'seed-direct-1',
+        messageId: enMsg.value.id,
+        targetLang: 'vi',
+      });
+      expect(first.ok).toBe(true);
+      if (first.ok) {
+        expect(first.value.cached).toBe(false);
+        expect(first.value.skipped).toBeUndefined();
+      }
+
+      const second = await service.translateMessage({
+        conversationId: 'seed-direct-1',
+        messageId: enMsg.value.id,
+        targetLang: 'vi',
+      });
+      expect(second.ok).toBe(true);
+      if (second.ok) expect(second.value.cached).toBe(true);
+
+      const skipped = await service.translateMessage({
+        conversationId: 'seed-direct-1',
+        messageId: viMsg.value.id,
+        targetLang: 'vi',
+      });
+      expect(skipped.ok).toBe(true);
+      if (skipped.ok) expect(skipped.value.skipped).toBe(true);
+    });
+
+    it('rejects translating retracted messages', async () => {
+      const service = createMockChatService('me');
+      const sent = await service.sendMessage('seed-direct-1', {
+        kind: 'text',
+        body: 'secret text',
+        clientMsgId: 'tr-retract',
+      });
+      if (!sent.ok) throw new Error('setup failed');
+      await service.retractMessage('seed-direct-1', sent.value.id);
+
+      const res = await service.translateMessage({
+        conversationId: 'seed-direct-1',
+        messageId: sent.value.id,
+        targetLang: 'vi',
+      });
+      expect(res.ok).toBe(false);
+    });
+
+    it('summarizes a range of text messages and caches subsequent identical requests', async () => {
+      const service = createMockChatService('me');
+      const first = await service.summarizeConversation({
+        conversationId: 'seed-direct-1',
+        fromSeq: 1,
+        toSeq: 3,
+        targetLang: 'vi',
+      });
+      expect(first.ok).toBe(true);
+      if (first.ok) {
+        expect(first.value.messageCount).toBe(3);
+        expect(first.value.cached).toBe(false);
+      }
+
+      const repeat = await service.summarizeConversation({
+        conversationId: 'seed-direct-1',
+        fromSeq: 1,
+        toSeq: 3,
+        targetLang: 'vi',
+      });
+      expect(repeat.ok).toBe(true);
+      if (repeat.ok) expect(repeat.value.cached).toBe(true);
+    });
+  });
 });

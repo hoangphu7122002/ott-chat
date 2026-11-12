@@ -1,4 +1,4 @@
-import { and, desc, eq, getTableColumns, gt, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, gt, gte, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import { err, notFound, ok, uuidv7, type AppError, type Result } from '@ott/kernel';
 import { toAppError } from '@ott/platform/postgres';
 import type { Executor } from './executor.js';
@@ -230,6 +230,42 @@ export const createMessageRepository = (db: Executor) => {
         return ok(rows.map((row) => toMessage(row.messages, row.senderDisplayName, row.systemPeople)));
       } catch (error) {
         return err(toAppError('historyBefore', error));
+      }
+    },
+
+    /**
+     * Release #18 (FR-10.3) — list live text messages in a closed seq range [fromSeq, toSeq],
+     * strictly greater than joinedAtSeq, ordered ascending by seq, up to limit.
+     * Filters out deleted_at IS NOT NULL, retracted_at IS NOT NULL, and non-text kinds.
+     */
+    async listInRange(
+      conversationId: string,
+      fromSeq: number,
+      toSeq: number,
+      joinedAtSeq: number,
+      limit: number,
+    ): Promise<Result<Message[], AppError>> {
+      try {
+        const rows = await db
+          .select({ messages, senderDisplayName: users.displayName, systemPeople: messageSystemPeopleSql })
+          .from(messages)
+          .leftJoin(users, eq(users.id, messages.senderId))
+          .where(
+            and(
+              eq(messages.conversationId, conversationId),
+              isNull(messages.deletedAt),
+              isNull(messages.retractedAt),
+              eq(messages.kind, 'text'),
+              gt(messages.seq, joinedAtSeq),
+              gte(messages.seq, fromSeq),
+              lte(messages.seq, toSeq),
+            ),
+          )
+          .orderBy(asc(messages.seq))
+          .limit(limit);
+        return ok(rows.map((row) => toMessage(row.messages, row.senderDisplayName, row.systemPeople)));
+      } catch (error) {
+        return err(toAppError('listInRange', error));
       }
     },
 

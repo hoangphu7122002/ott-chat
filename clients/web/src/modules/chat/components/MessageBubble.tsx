@@ -4,6 +4,7 @@ import type { FailureText } from '@web/shared/i18n';
 import { AVATAR_SHAPE_CLASS, PERSON_GLYPH_PATH, personAvatar } from '@web/shared/model/avatar';
 import { MessageAttachment } from './MessageAttachment';
 import { MessageFooter } from './MessageFooter';
+import { MessageTranslation } from './MessageTranslation';
 import { ReadIndicator } from './ReadIndicator';
 import { SystemLine } from './SystemLine';
 
@@ -287,6 +288,11 @@ export function MessageBubble({
             )}
           </div>
         )}
+
+        {/* Outside the bubble (E18 FR-10.2), above the read receipt: kept out of
+            the colored bubble so `bubble()` and `bodiesInThread()` stay anchored to
+            the original message paragraph. */}
+        <MessageTranslation message={message} isMine={isMine} />
 
         {/* Outside the bubble too, and for the same reason (EVAL D9): "Seen by
             Nguyễn Thị Hoàng Phương Thảo Li…" was rendered *inside* it, so the

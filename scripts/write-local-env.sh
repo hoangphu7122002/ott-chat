@@ -50,6 +50,11 @@ SUPABASE_JWT_ISSUER=$api_url/auth/v1
 SUPABASE_JWT_SECRET=$jwt_secret
 AWS_REGION=ap-southeast-1
 LOG_LEVEL=info
+# Optional OpenAI API key for local generative AI testing (empty = fail-closed 503).
+OPENAI_API_KEY=
+AI_KILL_SWITCH_GLOBAL=false
+AI_KILL_SWITCH_SUMMARIZE=false
+AI_KILL_SWITCH_TRANSLATE=false
 ENV
   echo "· .env written"
 fi
@@ -73,6 +78,7 @@ VITE_USE_MOCK_CHAT=false
 # The mock is still there and still works; set this to \`true\` by hand to use
 # it deliberately. What it must not be is the default.
 VITE_USE_MOCK_ANALYTICS=false
+VITE_USE_MOCK_AI=false
 ENV
   echo "· clients/web/.env.local written"
 fi

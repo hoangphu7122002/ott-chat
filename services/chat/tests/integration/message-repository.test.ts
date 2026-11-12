@@ -809,3 +809,131 @@ describe('the message repository: the sender name travels with the message (T13)
     expect(secondRetraction).toBe(2);
   });
 });
+
+describe('the message repository: listInRange (E18 FR-10.3)', () => {
+  it('returns live non-retracted text messages in [fromSeq, toSeq] strictly above joinedAtSeq in ascending seq order', async () => {
+    const { id: conversationId } = await createTestGroupConversation();
+    const sender = await createTestProfile({ displayName: 'Trần Văn Minh' });
+
+    const beforeJoin = await repository.send(
+      conversationId,
+      sender.id,
+      { value: 'text' },
+      'before join text',
+      uuidv7(),
+      new Date(),
+    );
+    const live1 = await repository.send(
+      conversationId,
+      sender.id,
+      { value: 'text' },
+      'first after join',
+      uuidv7(),
+      new Date(),
+    );
+    const imageMsg = await repository.send(
+      conversationId,
+      sender.id,
+      { value: 'image' },
+      '',
+      uuidv7(),
+      new Date(),
+      {
+        key: `uploads/${sender.id}/photo.png`,
+        contentType: 'image/png',
+        sizeBytes: 1234,
+      },
+    );
+    const retractedMsg = await repository.send(
+      conversationId,
+      sender.id,
+      { value: 'text' },
+      'will retract',
+      uuidv7(),
+      new Date(),
+    );
+    const deletedMsg = await repository.send(
+      conversationId,
+      sender.id,
+      { value: 'text' },
+      'will delete',
+      uuidv7(),
+      new Date(),
+    );
+    const live2 = await repository.send(
+      conversationId,
+      sender.id,
+      { value: 'text' },
+      'second after join',
+      uuidv7(),
+      new Date(),
+    );
+    const live3 = await repository.send(
+      conversationId,
+      sender.id,
+      { value: 'text' },
+      'third after join',
+      uuidv7(),
+      new Date(),
+    );
+
+    if (
+      !beforeJoin.ok ||
+      !live1.ok ||
+      !imageMsg.ok ||
+      !retractedMsg.ok ||
+      !deletedMsg.ok ||
+      !live2.ok ||
+      !live3.ok
+    ) {
+      throw new Error('failed to seed test messages');
+    }
+
+    await repository.retract(retractedMsg.value.id, sender.id, null, new Date());
+    await sql`update chat.messages set deleted_at = now() where id = ${deletedMsg.value.id}`;
+
+    // System message inside range should also be filtered out by `kind = 'text'`.
+    const sysRows = await sql<{ seq: string }[]>`
+      insert into chat.messages (id, conversation_id, sender_id, kind, body, client_msg_id)
+      values (${uuidv7()}, ${conversationId}, ${sender.id}, 'system', '', ${uuidv7()})
+      returning seq
+    `;
+    const sysSeq = Number(sysRows[0]?.seq ?? live3.value.seq);
+
+    const listed = await repository.listInRange(
+      conversationId,
+      beforeJoin.value.seq,
+      sysSeq,
+      beforeJoin.value.seq,
+      50,
+    );
+    expect(listed.ok).toBe(true);
+    if (!listed.ok) return;
+
+    expect(listed.value.map((m) => m.id)).toEqual([live1.value.id, live2.value.id, live3.value.id]);
+    expect(listed.value.map((m) => m.seq)).toEqual([live1.value.seq, live2.value.seq, live3.value.seq]);
+    expect(listed.value[0]?.senderDisplayName).toBe('Trần Văn Minh');
+
+    const capped = await repository.listInRange(
+      conversationId,
+      live1.value.seq,
+      live3.value.seq,
+      beforeJoin.value.seq,
+      2,
+    );
+    expect(capped.ok).toBe(true);
+    if (!capped.ok) return;
+    expect(capped.value.map((m) => m.id)).toEqual([live1.value.id, live2.value.id]);
+
+    const preJoinOnly = await repository.listInRange(
+      conversationId,
+      1,
+      beforeJoin.value.seq,
+      beforeJoin.value.seq,
+      10,
+    );
+    expect(preJoinOnly.ok).toBe(true);
+    if (!preJoinOnly.ok) return;
+    expect(preJoinOnly.value).toEqual([]);
+  });
+});

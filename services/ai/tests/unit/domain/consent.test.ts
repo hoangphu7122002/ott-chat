@@ -43,15 +43,15 @@ describe('AI Consent Rules', () => {
       userId: 'usr-1',
       feature: 'smart_reply' as const,
       provider: 'openai' as const,
-      noticeVersion: '2026-01-01',
+      noticeVersion: '2026-11-01',
       consentedAt: new Date(),
     };
-    expect(isConsentValid(oldNotice, 'smart_reply', '2026-11-01')).toBe(false);
+    expect(isConsentValid(oldNotice, 'smart_reply')).toBe(false);
 
     const currentNotice = {
       ...oldNotice,
-      noticeVersion: '2026-11-01',
+      noticeVersion: CURRENT_PRIVACY_NOTICE_VERSION,
     };
-    expect(isConsentValid(currentNotice, 'smart_reply', '2026-11-01')).toBe(true);
+    expect(isConsentValid(currentNotice, 'smart_reply')).toBe(true);
   });
 });

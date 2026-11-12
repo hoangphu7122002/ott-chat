@@ -3,6 +3,7 @@ import type { AppError, Result } from '@ott/kernel';
 import { z } from 'zod';
 import type { UpdateGroupRequest } from '@chat/contract/api/conversation.js';
 import type { MediaDto, SetReactionRequest } from '@chat/contract/api/message.js';
+import type { SummarizeConversationRequest, TranslateMessageRequest } from '@chat/contract/api/ai.js';
 
 /**
  * Shape only — is this the JSON the route expects at all. How long a group
@@ -155,3 +156,38 @@ export const parseHistoryQuery = (query: unknown): Result<HistoryQuery, AppError
 
 export const parseSetReactionBody = (body: unknown): Result<SetReactionRequest, AppError> =>
   parseWith(setReactionBodySchema, body);
+
+const targetLangSchema = z.enum(['vi', 'en']);
+
+const translateMessageBodySchema: z.ZodType<TranslateMessageRequest, z.ZodTypeDef, unknown> = z
+  .object({
+    messageId: idSchema,
+    targetLang: targetLangSchema,
+    conversationId: idSchema.optional(),
+  })
+  .transform((value): TranslateMessageRequest => ({
+    messageId: value.messageId,
+    targetLang: value.targetLang,
+    ...(value.conversationId === undefined ? {} : { conversationId: value.conversationId }),
+  }));
+
+const summarizeConversationBodySchema: z.ZodType<SummarizeConversationRequest, z.ZodTypeDef, unknown> = z
+  .object({
+    conversationId: idSchema,
+    fromSeq: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+    toSeq: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+    targetLang: targetLangSchema.optional(),
+  })
+  .transform((value): SummarizeConversationRequest => ({
+    conversationId: value.conversationId,
+    fromSeq: value.fromSeq,
+    toSeq: value.toSeq,
+    ...(value.targetLang === undefined ? {} : { targetLang: value.targetLang }),
+  }));
+
+export const parseTranslateMessageBody = (body: unknown): Result<TranslateMessageRequest, AppError> =>
+  parseWith(translateMessageBodySchema, body);
+
+export const parseSummarizeConversationBody = (
+  body: unknown,
+): Result<SummarizeConversationRequest, AppError> => parseWith(summarizeConversationBodySchema, body);

@@ -1,6 +1,7 @@
 import type { Clock } from '@ott/kernel';
 import type { HttpHandler, IsAdmin, ServiceTokenConfig, VerifyAccessToken } from '@ott/platform/http';
 import type {
+  AiTextPort,
   BlockChecker,
   CommonGroupsReader,
   AvatarStorage,
@@ -115,6 +116,10 @@ export interface ChatDeps {
 
   /** D-126 — the moderation log. Absent answers 500 on `/admin/moderation` only. */
   readonly moderationLog?: ModerationLog;
+
+  /** D-143 — on-demand AI generation port via services/ai. Absent answers 503 on `/ai/translate` & `/ai/summarize`. */
+  readonly aiText?: AiTextPort;
+  readonly newId?: () => string;
 
   readonly clock: Clock;
   readonly verifyAccessToken: VerifyAccessToken;

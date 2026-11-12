@@ -235,6 +235,93 @@ describe('Usage Repository Integration', () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.error.code).toBe('RATE_LIMITED');
+    expect(result.error.detail).toEqual({
+      retryAfterSec: 43_200,
+      resetAt: '2026-11-06T00:00:00.000Z',
+      scope: 'user_daily',
+    });
+  });
+
+  it('rejects reservation with global_daily and global_monthly scopes and resetAt', async () => {
+    const isolatedNow = new Date('2031-03-15T12:00:00.000Z');
+    const isolatedDay = '2031-03-15';
+    const isolatedMonth = '2031-03-01';
+    const isolatedRepo = createUsageRepository(db, fixedClock(isolatedNow));
+    const userId = randomUUID();
+
+    try {
+      await db.execute(sql`
+        INSERT INTO ai.usage_daily (scope, day, total_cost_micro_usd, total_requests, created_at, updated_at)
+        VALUES
+          ('global', ${isolatedDay}::date, ${DEFAULT_BUDGET_LIMITS.globalDailyBudgetMicroUsd}, 1, ${isolatedNow.toISOString()}::timestamptz, ${isolatedNow.toISOString()}::timestamptz),
+          ('global_month', ${isolatedMonth}::date, 0, 0, ${isolatedNow.toISOString()}::timestamptz, ${isolatedNow.toISOString()}::timestamptz)
+        ON CONFLICT (scope, day) DO UPDATE
+        SET total_cost_micro_usd = EXCLUDED.total_cost_micro_usd,
+            deleted_at = NULL
+      `);
+
+      const dailyRes = await isolatedRepo.reserveUsage({
+        id: randomUUID(),
+        callerService: 'chat',
+        callerUserId: userId,
+        feature: 'translate',
+        provider: 'openai',
+        model: 'gpt-4o-mini',
+        reservedCostMicroUsd: 100,
+        idempotencyKey: randomUUID(),
+        expiresAt: new Date(isolatedNow.getTime() + 60_000),
+      });
+
+      expect(dailyRes.ok).toBe(false);
+      if (!dailyRes.ok) {
+        expect(dailyRes.error.code).toBe('RATE_LIMITED');
+        expect(dailyRes.error.detail).toEqual({
+          retryAfterSec: 43_200,
+          resetAt: '2031-03-16T00:00:00.000Z',
+          scope: 'global_daily',
+        });
+      }
+
+      await db.execute(sql`
+        UPDATE ai.usage_daily
+        SET total_cost_micro_usd = CASE
+          WHEN scope = 'global' THEN 0
+          WHEN scope = 'global_month' THEN ${DEFAULT_BUDGET_LIMITS.globalMonthlyBudgetMicroUsd}
+          ELSE total_cost_micro_usd
+        END
+        WHERE (scope = 'global' AND day = ${isolatedDay}::date)
+           OR (scope = 'global_month' AND day = ${isolatedMonth}::date)
+      `);
+
+      const monthlyRes = await isolatedRepo.reserveUsage({
+        id: randomUUID(),
+        callerService: 'chat',
+        callerUserId: userId,
+        feature: 'summarize',
+        provider: 'openai',
+        model: 'gpt-4o-mini',
+        reservedCostMicroUsd: 100,
+        idempotencyKey: randomUUID(),
+        expiresAt: new Date(isolatedNow.getTime() + 60_000),
+      });
+
+      expect(monthlyRes.ok).toBe(false);
+      if (!monthlyRes.ok) {
+        expect(monthlyRes.error.code).toBe('RATE_LIMITED');
+        expect(monthlyRes.error.detail).toEqual({
+          retryAfterSec: 1_425_600,
+          resetAt: '2031-04-01T00:00:00.000Z',
+          scope: 'global_monthly',
+        });
+      }
+    } finally {
+      await db.execute(sql`
+        DELETE FROM ai.usage_daily
+        WHERE (scope = 'global' AND day = ${isolatedDay}::date)
+           OR (scope = 'global_month' AND day = ${isolatedMonth}::date)
+           OR (scope = ${`user:${userId}`} AND day = ${isolatedDay}::date)
+      `);
+    }
   });
 
   it('reaps expired reservations on subsequent reserveUsage', async () => {

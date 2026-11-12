@@ -18,7 +18,7 @@ export const createTextAdapter = (executor: HttpExecutor, model = 'gpt-4o-mini')
         model,
         messages,
         max_completion_tokens: params.maxTokens ?? 256,
-        temperature: params.temperature ?? 0.7,
+        temperature: params.temperature ?? 0.2,
       },
     });
 

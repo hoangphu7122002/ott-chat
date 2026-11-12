@@ -17,6 +17,7 @@ import {
 } from '@ai/contract/api/ai.js';
 import { isAiFeature, isAiProvider } from '@ai/domain/index.js';
 import {
+  checkAiStatus,
   checkConsent,
   executeEmbedding,
   executeModeration,
@@ -234,5 +235,13 @@ export async function postConsent(deps: AiDeps, request: HttpRequest): Promise<H
     consented,
   });
 
+  return result.ok ? okResponse(result.value) : errorResponse(result.error);
+}
+
+export async function getAiStatus(deps: AiDeps, request: HttpRequest): Promise<HttpResponse> {
+  const caller = await authenticate(request, deps.verifyAccessToken);
+  if (!caller.ok) return errorResponse(caller.error);
+
+  const result = await checkAiStatus(deps, caller.value.userId);
   return result.ok ? okResponse(result.value) : errorResponse(result.error);
 }

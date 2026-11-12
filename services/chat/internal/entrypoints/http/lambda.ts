@@ -7,6 +7,7 @@ import { readServiceTokenConfig } from '@ott/platform/http';
 import { findTier1Term } from '@moderation/contract/policy.js';
 import { db } from '@ott/platform/postgres';
 import { createPublicObjectStoreFromConfig } from '@ott/platform/storage';
+import { createAiHttpClient } from '@chat/adapters/outbound/ai/ai-http-client.js';
 import { createConnectionRepository } from '@chat/adapters/outbound/connections/connection-repository.js';
 import { createEventEnricher } from '@chat/adapters/outbound/store/event-enricher.js';
 import { createEventPublisher } from '@chat/adapters/outbound/events/event-publisher.js';
@@ -85,6 +86,12 @@ const events =
  */
 const serviceTokenConfig = readServiceTokenConfig(process.env);
 const serviceToken = serviceTokenConfig === undefined ? {} : { serviceToken: serviceTokenConfig };
+
+const aiApiBaseUrl = process.env['AI_API_BASE_URL'];
+const aiText =
+  aiApiBaseUrl === undefined || aiApiBaseUrl.length === 0 || serviceTokenConfig === undefined
+    ? {}
+    : { aiText: createAiHttpClient({ baseUrl: aiApiBaseUrl, serviceToken: serviceTokenConfig.token }) };
 
 // ─── release #6: media (FR-5.2 … FR-5.4, D-50, D-53, NFR-8) ────────────────
 //
@@ -181,6 +188,7 @@ export const handler = createHandler({
   verifyAccessToken,
   ...events,
   ...serviceToken,
+  ...aiText,
   ...media,
   ...avatars,
   policy,

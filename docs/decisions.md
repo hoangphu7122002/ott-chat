@@ -101,6 +101,7 @@ All 52 decisions, grouped (ids are non-contiguous — some were merged or withdr
 | D-56 | Idempotency key is **`(event_id, handler)`**, not `event_id` | Three consumers receive the same event; each must be deduplicated independently. |
 | D-57 | Every queue has a DLQ, an alarm, and a **`redrive_allow_policy`** | Without the allow policy the messages cannot be moved back. Without the alarm they expire silently after 14 days. Redrive is manual and deliberate: alarm → inspect → fix → deploy → redrive. |
 | D-142 | **AI provider seam, cost guardrails, kill switch, and privacy notice** | E02 · AI provider + cost guardrails (#62). Gateway with atomic ledger reservation, 60s TTL, fail-closed SSM kill switch, per-feature privacy consent, 2-pass secret redactor, and provider 429/503 normalization. Replaces planned D-127 (which collided with CORS). |
+| D-143 | **On-demand message translation and conversation summary** | E18 · Summarize & translate on demand (#78). API Gateway route ownership (chat owns user endpoints /ai/translate & /ai/summarize and calls ai /ai/generate internally), cache-before-cap semantics, Speaker N anonymization, and Vietnamese short-circuit detection. |
 
 ---
 
@@ -1526,12 +1527,66 @@ and privacy obligations:
    - **Data Sent:** Plain text of the user-selected prompt/message for the specific feature request only.
    - **Data Never Sent:** User credentials, session tokens, JWTs, emails, profile information, contacts, or unselected background messages.
 8. **Privacy Notice Text & Client Placement.**
-   - Notice version: `2026-11-01` (`CURRENT_PRIVACY_NOTICE_VERSION`).
-   - Copy (EN): *"To use AI features (smart reply, conversation summary, audio transcription, message search), selected text or audio is processed by OpenAI under our strict data privacy policy. Your credentials, personal profile, contacts, and unselected messages are never sent to external AI providers."*
-   - Copy (VI): *"Để sử dụng các tính năng AI (trả lời thông minh, tóm tắt cuộc trò chuyện, chuyển giọng nói thành văn bản, tìm kiếm tin nhắn), nội dung được bạn chọn sẽ được xử lý bởi OpenAI theo chính sách bảo mật dữ liệu nghiêm ngặt. Thông tin xác thực, hồ sơ cá nhân, danh bạ và các tin nhắn không được chọn sẽ không bao giờ được gửi tới các nhà cung cấp AI bên thứ ba."*
+   - Notice version: `2026-11-10` (`CURRENT_PRIVACY_NOTICE_VERSION`, updated from `2026-11-01` to add translation and external processing region notice).
+   - Copy (EN): *"To use AI features (message translation, conversation summary, smart reply, audio transcription, message search), selected text or audio is processed by OpenAI (outside the Singapore region) under our strict data privacy policy. Your credentials, personal profile, contacts, and unselected messages are never sent to external AI providers."*
+   - Copy (VI): *"Để sử dụng các tính năng AI (dịch tin nhắn, tóm tắt cuộc trò chuyện, trả lời thông minh, chuyển giọng nói thành văn bản, tìm kiếm tin nhắn), nội dung được bạn chọn sẽ được xử lý bởi OpenAI (bên ngoài khu vực Singapore) theo chính sách bảo mật dữ liệu nghiêm ngặt. Thông tin xác thực, hồ sơ cá nhân, danh bạ và các tin nhắn không được chọn sẽ không bao giờ được gửi tới các nhà cung cấp AI bên thứ ba."*
    - Client Placement:
-     - Web (`clients/web`): Modal prompt triggered before the first invocation of smart reply, summary, or vector search.
+     - Web (`clients/web`): Modal prompt triggered before the first invocation of smart reply, summary, translation, or vector search.
      - Mobile (`clients/mobile`): Native dialog sheet on first attempt to enable or use generative AI actions.
      - macOS (`clients/macos`): Consent sheet shown before first inline suggestion or thread summarization.
+
+---
+
+## 33. D-143 — On-demand message translation and conversation summary
+
+*(2026-11-10 — E18 · Summarize & translate on demand, #78)*
+
+### Why
+
+Users in 1-to-1 or group conversations frequently need inline message translation (Vietnamese ↔ English)
+and thread summaries (e.g. catch up on unread messages or recent group activity).
+However, direct implementation in client-to-AI or chat-to-OpenAI faces four architectural and security hazards:
+1. **Database ownership & authorization (D-129, Rule 12):** `chat` owns message rows and group memberships on Neon DB;
+   `ai` runs against Supabase DB and must never read `chat`'s database or evaluate membership rules.
+2. **PII and Data Minimization:** Sending member IDs, actual user names, or full message metadata to external AI
+   providers leaks user identities.
+3. **Prompt Injection & Unsafe Data:** Group chats contain untrusted, adversarial text that could alter LLM instructions.
+4. **Latency & Cost Waste:** Unnecessary LLM calls for text already in the target language or previously translated/summarized.
+
+### Decision
+
+1. **Route Ownership and Boundary Seam:**
+   - User-facing endpoints `POST /api/v1/ai/translate` and `POST /api/v1/ai/summarize` are handled by **`services/chat`**.
+   - `services/chat` authenticates the caller, verifies membership in the conversation, confirms `seq > joinedAtSeq`
+     (rejecting non-members and pre-join access with 403 Forbidden per FR-2.3/FR-4.3), and filters out soft-deleted,
+     retracted, system, and attachment messages.
+   - `services/chat` then invokes `POST /api/v1/ai/generate` on `services/ai` via CloudFront with `x-ott-service-token`.
+   - `services/ai` handles status, consent, and generation (`ANY /api/v1/ai/{proxy+}`). On API Gateway v2, the exact routes
+     for `/ai/translate` and `/ai/summarize` override the `{proxy+}` greedy route without conflict.
+
+2. **Speaker Anonymization & Prompt Enclosure:**
+   - For summaries, member UUIDs are mapped deterministically to `Speaker 1`, `Speaker 2`, ... in order of first appearance.
+     This strips PII before data leaves the chat boundary, while ensuring identical segments generate identical prompts
+     and share the SHA-256 result cache across all conversation members.
+   - User messages are enclosed within XML delimiter tags (`<message>`, `<chat_transcript>`) accompanied by strict system
+     instructions that the enclosed content is untrusted data and must not be interpreted as system directives.
+
+3. **Cache-Before-Cap Semantics:**
+   - In `services/ai`, the SHA-256 prompt result cache (TTL 24 hours) is evaluated before atomic quota reservation.
+   - A cache hit returns `{ text, cached: true }` at $0 cost and zero quota deduction.
+   - A cache miss proceeds to atomic user daily cap ($0.05) and system daily budget ($2.00) checks; exceeding either
+     returns `429 RATE_LIMITED` with `detail: { retryAfterSec, resetAt, scope }`.
+
+4. **Safe Language Short-Circuit:**
+   - A pure domain function `isLikelyTargetLanguage(text, targetLang)` detects when translation can be safely skipped:
+     - For target `vi`: requires distinctive Vietnamese diacritics (`ă, â, đ, ê, ô, ơ, ư` or tonal marks).
+     - For target `en`: requires a clear density of common English function words without unaccented Vietnamese keywords.
+   - When detected with high confidence, returns `{ text, cached: false, skipped: true }` immediately with zero provider calls.
+
+5. **Client State Lifecycle (D-119):**
+   - AI translation and summary results are stored strictly in memory (`aiResultsStore`) on the client and are never
+     persisted to IndexedDB.
+   - `aiResultsStore.reset()` is registered in `resetClientState.ts` so logging out or switching accounts purges all AI results.
+
 
 

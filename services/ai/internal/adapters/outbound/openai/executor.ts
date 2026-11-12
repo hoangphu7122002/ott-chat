@@ -13,7 +13,7 @@ import { classifyProviderError, ProviderErrorClassification } from '@ai/domain/i
 import { createRedactor } from './redact.js';
 
 export interface HttpExecutorConfig {
-  readonly apiKey: string;
+  readonly apiKey: string | (() => Promise<string>);
   readonly baseUrl?: string;
   readonly timeoutMs?: number;
   readonly maxRetries?: number;
@@ -36,12 +36,13 @@ const DEFAULT_MAX_RETRIES = 2; // 3 total attempts
 const DEFAULT_MAX_RETRY_WAIT_MS = 1_500; // Cap backoff so Lambda stays fast
 
 export const createHttpExecutor = (config: HttpExecutorConfig): HttpExecutor => {
-  const apiKey = config.apiKey;
+  const apiKeySource = config.apiKey;
   const baseUrl = config.baseUrl ?? DEFAULT_BASE_URL;
   const timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const maxRetries = config.maxRetries ?? DEFAULT_MAX_RETRIES;
   const maxRetryWaitMs = config.maxRetryWaitMs ?? DEFAULT_MAX_RETRY_WAIT_MS;
-  const redactor = createRedactor([apiKey]);
+  const staticRedactor =
+    typeof apiKeySource === 'string' && apiKeySource ? createRedactor([apiKeySource]) : null;
 
   function calculateBackoffMs(attempt: number, retryAfterSec?: number): number {
     if (retryAfterSec !== undefined) {
@@ -60,6 +61,7 @@ export const createHttpExecutor = (config: HttpExecutorConfig): HttpExecutor => 
 
   function toAppError(
     classified: ReturnType<typeof classifyProviderError>,
+    redactor: (text: string) => string,
     errorBodyText?: string,
   ): AppError {
     const combined = errorBodyText ? `${classified.message}: ${errorBodyText}` : classified.message;
@@ -82,6 +84,11 @@ export const createHttpExecutor = (config: HttpExecutorConfig): HttpExecutor => 
 
   return {
     async post<T>(options: RequestOptions): Promise<Result<T, AppError>> {
+      const apiKey = (typeof apiKeySource === 'function' ? await apiKeySource() : apiKeySource).trim();
+      if (apiKey === '') {
+        return err(unavailable('AI provider is not configured'));
+      }
+      const redactor = staticRedactor ?? createRedactor([apiKey]);
       const url = `${baseUrl}${options.endpoint}`;
       let attempts = 0;
 
@@ -125,7 +132,7 @@ export const createHttpExecutor = (config: HttpExecutorConfig): HttpExecutor => 
           }
 
           // Map to domain AppError with redacted message
-          return err(toAppError(classified, errorBodyText));
+          return err(toAppError(classified, redactor, errorBodyText));
         } catch (e: unknown) {
           clearTimeout(timer);
           const isAbort = e instanceof Error && (e.name === 'AbortError' || controller.signal.aborted);

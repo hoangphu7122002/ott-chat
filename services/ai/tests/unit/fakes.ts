@@ -5,6 +5,7 @@ import type {
   EmbeddingPort,
   ModerationPort,
   ModerationVerdict,
+  TextGenerateResponse,
   TextModelPort,
   TranscriptionPort,
 } from '@ai/contract/api/ai.js';
@@ -227,11 +228,35 @@ export class FakeModerationPort implements ModerationPort {
 }
 
 export class FakeTextModelPort implements TextModelPort {
-  readonly calls: { feature: string; prompt: string; callerUserId: string; idempotencyKey: string }[] = [];
-  private response = 'mock generated text';
+  readonly calls: {
+    feature: string;
+    prompt: string;
+    callerUserId: string;
+    idempotencyKey: string;
+    options?: { systemPrompt?: string; maxTokens?: number; temperature?: number } | undefined;
+  }[] = [];
+  private response: TextGenerateResponse = {
+    text: 'mock generated text',
+    inputTokens: 10,
+    outputTokens: 20,
+    provider: 'openai',
+    model: 'gpt-4o-mini',
+    cached: false,
+  };
 
-  setResponse(response: string): void {
-    this.response = response;
+  setResponse(response: TextGenerateResponse | string): void {
+    if (typeof response === 'string') {
+      this.response = {
+        text: response,
+        inputTokens: 10,
+        outputTokens: 20,
+        provider: 'openai',
+        model: 'gpt-4o-mini',
+        cached: false,
+      };
+    } else {
+      this.response = response;
+    }
   }
 
   async generate(
@@ -239,8 +264,9 @@ export class FakeTextModelPort implements TextModelPort {
     prompt: string,
     callerUserId: string,
     idempotencyKey: string,
-  ): Promise<Result<string, AppError>> {
-    this.calls.push({ feature, prompt, callerUserId, idempotencyKey });
+    options?: { systemPrompt?: string; maxTokens?: number; temperature?: number },
+  ): Promise<Result<TextGenerateResponse, AppError>> {
+    this.calls.push({ feature, prompt, callerUserId, idempotencyKey, options });
     return ok(this.response);
   }
 }

@@ -5,9 +5,12 @@ import {
   parseHistoryQuery,
   parseSendMessageBody,
   parseSetReactionBody,
+  parseSummarizeConversationBody,
   parseTransferOwnershipBody,
+  parseTranslateMessageBody,
   parseUpdateGroupBody,
 } from '@chat/adapters/inbound/http/translate/request.js';
+import type { SummarizeConversationRequest, TranslateMessageRequest } from '@chat/contract/api/ai.js';
 import type { SetReactionRequest } from '@chat/contract/api/message.js';
 
 describe('parseCreateConversationBody', () => {
@@ -220,5 +223,45 @@ describe('ids and positions are shape-checked before any store sees them (W-14)'
 
   it('rejects a history cursor past the safe-integer range', () => {
     expect(parseHistoryQuery({ before: '1e30' }).ok).toBe(false);
+  });
+});
+
+describe('parseTranslateMessageBody & parseSummarizeConversationBody (FR-10.2, FR-10.3)', () => {
+  const MSG_UUID = '01900000-0000-7000-8000-000000001001';
+  const CONV_UUID = '01900000-0000-7000-8000-000000000001';
+
+  it('parses valid TranslateMessageRequest and omits optional conversationId when absent', () => {
+    const res = parseTranslateMessageBody({ messageId: MSG_UUID, targetLang: 'en' });
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      const typed: TranslateMessageRequest = res.value;
+      expect(typed).toEqual({ messageId: MSG_UUID, targetLang: 'en' });
+      expect('conversationId' in typed).toBe(false);
+    }
+  });
+
+  it('rejects non-UUID messageId or unsupported targetLang', () => {
+    expect(parseTranslateMessageBody({ messageId: 'not-a-uuid', targetLang: 'en' }).ok).toBe(false);
+    expect(parseTranslateMessageBody({ messageId: MSG_UUID, targetLang: 'ja' }).ok).toBe(false);
+  });
+
+  it('parses valid SummarizeConversationRequest and omits optional targetLang when absent', () => {
+    const res = parseSummarizeConversationBody({ conversationId: CONV_UUID, fromSeq: 2, toSeq: 20 });
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      const typed: SummarizeConversationRequest = res.value;
+      expect(typed).toEqual({ conversationId: CONV_UUID, fromSeq: 2, toSeq: 20 });
+      expect('targetLang' in typed).toBe(false);
+    }
+  });
+
+  it('rejects non-UUID conversationId or non-positive seq', () => {
+    expect(parseSummarizeConversationBody({ conversationId: 'bad', fromSeq: 1, toSeq: 5 }).ok).toBe(false);
+    expect(parseSummarizeConversationBody({ conversationId: CONV_UUID, fromSeq: 0, toSeq: 5 }).ok).toBe(
+      false,
+    );
+    expect(parseSummarizeConversationBody({ conversationId: CONV_UUID, fromSeq: 1.5, toSeq: 5 }).ok).toBe(
+      false,
+    );
   });
 });

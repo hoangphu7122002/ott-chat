@@ -1,5 +1,6 @@
 import { assertRoutesAreUnambiguous, requireUuidParams, type HttpApp, type Route } from '@ott/platform/http';
 import {
+  getAiStatus,
   getConsent,
   postConsent,
   postEmbed,
@@ -10,6 +11,7 @@ import {
 import type { AiDeps } from './types.js';
 
 const routes: readonly Route<AiDeps>[] = requireUuidParams([
+  { method: 'get', path: '/ai/status', handler: getAiStatus },
   { method: 'post', path: '/ai/moderate', handler: postModerate },
   { method: 'post', path: '/ai/generate', handler: postGenerate },
   { method: 'post', path: '/ai/embed', handler: postEmbed },

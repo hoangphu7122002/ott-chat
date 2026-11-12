@@ -1,11 +1,19 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { Link, Outlet, getRouteApi } from '@tanstack/react-router';
+import { AiConsentDialog } from '@web/modules/chat/components/AiConsentDialog';
 import { Composer } from '@web/modules/chat/components/Composer';
+import { SummaryCard } from '@web/modules/chat/components/SummaryCard';
 import { TypingIndicator } from '@web/modules/chat/components/TypingIndicator';
 import { MessageBubble } from '@web/modules/chat/components/MessageBubble';
 import { SystemLine } from '@web/modules/chat/components/SystemLine';
+import { useConversationSummary } from '@web/modules/chat/hooks/useConversationSummary';
 import { useRefreshGroup } from '@web/modules/chat/hooks/useGroupAdmin';
+import {
+  computeFallbackSummaryRange,
+  computeUnreadSummaryRange,
+  defaultTargetLang,
+} from '@web/modules/chat/model/ai';
 import { isSystemMessage, layoutThread } from '@web/modules/chat/model/thread-layout';
 import { useChatSocket } from '@web/modules/chat/hooks/useChatSocket';
 import { useMessages } from '@web/modules/chat/hooks/useMessages';
@@ -15,6 +23,7 @@ import { useReadReceipts } from '@web/modules/chat/hooks/useReadReceipts';
 import { useTyping } from '@web/modules/chat/hooks/useTyping';
 import { useSendMessage } from '@web/modules/chat/hooks/useSendMessage';
 import { useAuthContext } from '@web/modules/auth';
+import { useAiResultsStore } from '@web/stores/aiResultsStore';
 import { useConversationsStore } from '@web/stores/conversationsStore';
 import { UNKNOWN_PERSON_KEY, nameByUserId, personName } from '@web/modules/chat/model/display-name';
 import { useI18n } from '@web/shared/i18n';
@@ -82,6 +91,46 @@ function BackArrowIcon() {
   );
 }
 
+/** Inline summarize icon (`BRIEF.md`). */
+function SummarizeIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      className="h-5 w-5"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M12 3.5 13.8 8.7 19 10.5 13.8 12.3 12 17.5 10.2 12.3 5 10.5 10.2 8.7 12 3.5Z"
+      />
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M18.5 15.5 19.3 17.3 21 18 19.3 18.7 18.5 20.5 17.7 18.7 16 18 17.7 17.3 18.5 15.5Z"
+      />
+    </svg>
+  );
+}
+
+function BannerDismissIcon() {
+  return (
+    <svg
+      viewBox="0 0 20 20"
+      aria-hidden="true"
+      className="size-4"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+    >
+      <path strokeLinecap="round" d="M5 5l10 10M15 5 5 15" />
+    </svg>
+  );
+}
+
 /**
  * The title a screen reader and a browser tab see, and when it is honest.
  *
@@ -131,7 +180,7 @@ function PeerProfileLink({
 }
 
 export function ConversationPage() {
-  const { t, text, tp } = useI18n();
+  const { t, text, tp, locale } = useI18n();
   const { conversationId } = routeApi.useParams();
   const auth = useAuthContext();
   const myUserId = auth.status === 'signedIn' ? auth.user.id : null;
@@ -219,6 +268,54 @@ export function ConversationPage() {
   useEffect(() => {
     reportVisible(messages);
   }, [reportVisible, messages]);
+
+  // E18: Summarize & translate integration (FR-10.2, FR-10.3).
+  const { summarizeEnabled, requestSummarize } = useConversationSummary();
+  const summaryState = useAiResultsStore((state) => state.summariesByConversation[conversationId]);
+  const bannerDismissed = useAiResultsStore(
+    (state) => state.dismissedUnreadByConversation[conversationId] === true,
+  );
+  const initialReadSeqRef = useRef<{ readonly conversationId: string; readonly lastReadSeq: number } | null>(
+    null,
+  );
+  const [snapshottedLastReadSeq, setSnapshottedLastReadSeq] = useState<number | null>(null);
+
+  useEffect(() => {
+    initialReadSeqRef.current = null;
+    setSnapshottedLastReadSeq(null);
+    useAiResultsStore.getState().closeConsentPrompt();
+  }, [conversationId]);
+
+  useEffect(() => {
+    if (myUserId === null) return;
+    if (initialReadSeqRef.current?.conversationId === conversationId) return;
+    const me = members.find((m) => m.userId === myUserId);
+    if (!me) return;
+    initialReadSeqRef.current = { conversationId, lastReadSeq: me.lastReadSeq };
+    setSnapshottedLastReadSeq(me.lastReadSeq);
+  }, [conversationId, members, myUserId]);
+
+  useEffect(() => {
+    useAiResultsStore.getState().pruneRetractedMessages(messages);
+  }, [messages]);
+
+  const unreadRange = useMemo(
+    () =>
+      loadedOnce
+        ? computeUnreadSummaryRange({
+            messages,
+            members,
+            myUserId,
+            initialLastReadSeq: snapshottedLastReadSeq,
+          })
+        : null,
+    [loadedOnce, members, messages, myUserId, snapshottedLastReadSeq],
+  );
+
+  const fallbackSummaryRange = useMemo(
+    () => computeFallbackSummaryRange(messages, members, myUserId),
+    [members, messages, myUserId],
+  );
 
   // C1: a system line that arrives while the thread is open (from history,
   // `/sync` or the socket) means the group changed. Re-read members and the
@@ -563,18 +660,65 @@ export function ConversationPage() {
 
         {/* C1: the conversation info drawer is a route, so this is a link. */}
         {conversation !== undefined && (
-          <Link
-            to="/c/$conversationId/info"
-            params={{ conversationId }}
-            aria-label={t('group.info.open')}
-            title={t('group.info.open')}
-            className="tap-target -mr-2 ml-auto flex shrink-0 items-center justify-center rounded-pill text-text-secondary hover:bg-surface-hover"
-            activeProps={{ className: 'text-accent' }}
-          >
-            <InfoIcon />
-          </Link>
+          <div className="-mr-2 ml-auto flex shrink-0 items-center gap-0.5">
+            {summarizeEnabled && fallbackSummaryRange !== null && (
+              <button
+                type="button"
+                aria-label={t('ai.summarize.label')}
+                title={t('ai.summarize.label')}
+                onClick={() => {
+                  const target = unreadRange ?? fallbackSummaryRange;
+                  requestSummarize(conversationId, target.fromSeq, target.toSeq, defaultTargetLang(locale));
+                }}
+                className="tap-target flex shrink-0 items-center justify-center rounded-pill text-text-secondary hover:bg-surface-hover"
+              >
+                <SummarizeIcon />
+              </button>
+            )}
+            <Link
+              to="/c/$conversationId/info"
+              params={{ conversationId }}
+              aria-label={t('group.info.open')}
+              title={t('group.info.open')}
+              className="tap-target flex shrink-0 items-center justify-center rounded-pill text-text-secondary hover:bg-surface-hover"
+              activeProps={{ className: 'text-accent' }}
+            >
+              <InfoIcon />
+            </Link>
+          </div>
         )}
       </header>
+
+      {summarizeEnabled && unreadRange !== null && !bannerDismissed && !summaryState?.visible && (
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-hairline bg-accent-soft px-pane-x py-1.5">
+          <button
+            type="button"
+            onClick={() =>
+              requestSummarize(
+                conversationId,
+                unreadRange.fromSeq,
+                unreadRange.toSeq,
+                defaultTargetLang(locale),
+              )
+            }
+            className="inline-flex min-h-tap items-center gap-2 rounded-field px-2 text-xs font-semibold text-accent hover:underline panes:min-h-8"
+          >
+            <SummarizeIcon />
+            <span>{t('ai.summarize.unreadBanner', { count: unreadRange.count })}</span>
+          </button>
+          <button
+            type="button"
+            aria-label={t('ai.summarize.dismissBanner')}
+            title={t('ai.summarize.dismissBanner')}
+            onClick={() => useAiResultsStore.getState().dismissUnreadBanner(conversationId)}
+            className="tap-target inline-flex shrink-0 items-center justify-center rounded-pill text-text-secondary hover:bg-panel-bg/60 hover:text-text-primary panes:min-h-8 panes:min-w-8"
+          >
+            <BannerDismissIcon />
+          </button>
+        </div>
+      )}
+
+      <SummaryCard conversationId={conversationId} />
 
       {/* The composer is the primary control on this screen and it is the last
           tab stop on it (EVAL D12). This is the first, and it is invisible
@@ -753,6 +897,7 @@ export function ConversationPage() {
 
       {/* `/c/$conversationId/info` — the info drawer (C1, plan §5). */}
       <Outlet />
+      <AiConsentDialog />
     </div>
   );
 }

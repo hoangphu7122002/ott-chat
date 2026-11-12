@@ -42,6 +42,10 @@ describe('chatApp', () => {
         // Release #11, B4 — group avatar upload (FR-2.6, D-122).
         'post /conversations/:id/avatar/upload-url',
         'get /admin/moderation', // D-126, release #14 ticket S4
+
+        // E18 (FR-10.2, FR-10.3, D-143) — message translation & conversation summary.
+        'post /ai/translate',
+        'post /ai/summarize',
       ].sort(),
     );
   });

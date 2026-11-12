@@ -98,4 +98,24 @@ describe('createHttpExecutor', () => {
       expect(res.error.message).toContain('[REDACTED]');
     }
   });
+
+  it('fails closed with UNAVAILABLE and makes zero fetch calls when apiKey is empty', async () => {
+    const fetchSpy = vi.fn();
+    globalThis.fetch = fetchSpy;
+
+    const staticEmpty = createHttpExecutor({ apiKey: '   ', baseUrl: 'https://mock.api' });
+    const asyncEmpty = createHttpExecutor({
+      apiKey: async () => '',
+      baseUrl: 'https://mock.api',
+    });
+
+    const r1 = await staticEmpty.post({ endpoint: '/chat/completions', body: {} });
+    const r2 = await asyncEmpty.post({ endpoint: '/chat/completions', body: {} });
+
+    expect(r1.ok).toBe(false);
+    expect(r2.ok).toBe(false);
+    if (!r1.ok) expect(r1.error.code).toBe('UNAVAILABLE');
+    if (!r2.ok) expect(r2.error.code).toBe('UNAVAILABLE');
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
 });

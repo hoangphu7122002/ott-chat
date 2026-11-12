@@ -215,6 +215,15 @@ Served from pre-aggregated tables in the `analytics` schema, never by aggregatin
 | FR-9.2 | Read state shared across devices | **S** | Reading on the phone clears the badge on the desktop |
 | FR-9.3 | **Delta sync after being offline** | **M** | `GET /v1/sync?since=<seq>` returns everything changed since, without refetching history (D-19) |
 
+### FR-10 · AI features and guardrails  *(new)*
+
+| Id | Requirement | Priority | Acceptance criteria |
+|---|---|---|---|
+| FR-10.1 | AI spend guardrails & fail-closed kill switches | **M** | Atomic quota reservation, per-user daily cap ($0.05), system daily budget ($2.00) returning 429 RATE_LIMITED with `retryAfterSec` and `resetAt`. SSM kill switches disable features within 30s without redeployment (D-142). |
+| FR-10.2 | Translate message on demand | **S** | A user can translate a single text message in their conversation to `vi` or `en`. Rejects non-members and pre-join messages with 403; short-circuits identical target language; caches translation for 24 hours (D-143). |
+| FR-10.3 | Summarize conversation on demand | **S** | A user can request an AI summary of unread messages or up to 200 messages in their conversation. Rejects pre-join messages with 403; filters out retracted/deleted/attachment messages; anonymizes speakers to `Speaker N`; caches summary for 24 hours (D-143). |
+
+
 ---
 
 ## 3. Non-functional requirements
@@ -324,6 +333,8 @@ The only flow whose latency a user perceives, and the axis of every architectura
 | UC-11 | View activity reports | A4 | FR-6.1 … FR-6.6 |
 | UC-12 | Moderate and retract a violating message | A5 | FR-7.1, FR-7.2 |
 | UC-13 | **Catch up after being offline on a second device** | A2 | FR-9.1 … FR-9.3 |
+| UC-14 | Translate a message on demand | A2 | FR-10.2 |
+| UC-15 | Summarize conversation messages on demand | A2 | FR-10.3 |
 
 ---
 
@@ -367,3 +378,4 @@ When any of these is answered, record it here **and** in [`roadmap.md`](./roadma
 | 0.1 | 2026-09-20 | First draft from the brief |
 | 1.1 | 2026-09-21 | C-6 updated: backend runtime is TypeScript/Node, which is on the brief's own list (decisions.md D-68) |
 | **1.0** | **2026-09-21** | Rewritten after the architecture review. FR-1 split into authentication (Supabase) vs authorisation (team) and FR-1.8/1.9 added · FR-2 ownership moved to chat · FR-3.7 message status and FR-3.8 `client_msg_id` added · FR-4.4 added · FR-5.3 capped at 25 MB mp4, FR-5.8/5.9 added · FR-6.6 no longer event-driven, FR-6.7 added · FR-8.1 now synchronous · **FR-9 multi-device and delta sync added** · NFR-8 rewritten for range requests · NFR-11 now native · NFR-17…20 added · C-6/C-7/C-8/C-10 rewritten · §1.3 exclusions updated, "one active session" removed · UC-13 added |
+| **1.2** | **2026-11-10** | Added FR-10 (FR-10.1 AI guardrails, FR-10.2 On-demand message translation, FR-10.3 On-demand conversation summary; UC-14, UC-15) under D-142/D-143 |

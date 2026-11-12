@@ -1,0 +1,161 @@
+import type { MemberDto } from '@chat/contract/api/member';
+import { ErrorCode } from '@ott/kernel';
+import type { ApiError } from '@web/api';
+import { apiErrorText, extractRateLimitDetail } from '@web/api';
+import type { FailureText, Locale } from '@web/shared/i18n';
+import type { AiLang } from '@web/stores/aiResultsStore';
+import type { ChatMessage, SentMessage } from './types';
+
+const MIN_UNREAD_BANNER_COUNT = 3;
+const MAX_SUMMARY_MESSAGES = 200;
+const FALLBACK_SUMMARY_LIMIT = 50;
+
+export interface SummaryRange {
+  readonly fromSeq: number;
+  readonly toSeq: number;
+  readonly count: number;
+}
+
+export function defaultTargetLang(locale: Locale): AiLang {
+  return locale === 'en' ? 'en' : 'vi';
+}
+
+export function alternateAiLang(lang: AiLang): AiLang {
+  return lang === 'vi' ? 'en' : 'vi';
+}
+
+export function canTranslateMessage(message: ChatMessage, translateEnabled: boolean): boolean {
+  return (
+    translateEnabled &&
+    message.status === 'sent' &&
+    message.kind === 'text' &&
+    message.retractedAt === undefined &&
+    message.body.trim().length > 0
+  );
+}
+
+function liveTextMessages(messages: readonly ChatMessage[], joinedAtSeq = 0): SentMessage[] {
+  return messages.filter(
+    (m): m is SentMessage =>
+      m.status === 'sent' &&
+      m.kind === 'text' &&
+      m.retractedAt === undefined &&
+      m.body.trim().length > 0 &&
+      m.seq > joinedAtSeq,
+  );
+}
+
+export function canSummarizeThread(
+  messages: readonly ChatMessage[],
+  summarizeEnabled: boolean,
+  joinedAtSeq = 0,
+): boolean {
+  return summarizeEnabled && liveTextMessages(messages, joinedAtSeq).length > 0;
+}
+
+/**
+ * Computes the unread text message range `[fromSeq, toSeq]` using the snapshotted
+ * `initialLastReadSeq` captured BEFORE `useReadReceipts` advances `lastReadSeq`
+ * after its 800ms debounce timer (E18 plan Wave 3).
+ * Caps at `MAX_SUMMARY_MESSAGES` (200) newest unread messages to match server bounds.
+ */
+export function computeUnreadSummaryRange({
+  messages,
+  members,
+  myUserId,
+  initialLastReadSeq,
+}: {
+  readonly messages: readonly ChatMessage[];
+  readonly members: readonly MemberDto[];
+  readonly myUserId: string | null;
+  readonly initialLastReadSeq: number | null;
+}): SummaryRange | null {
+  if (myUserId === null || initialLastReadSeq === null) return null;
+  const me = members.find((m) => m.userId === myUserId);
+  const floorSeq = Math.max(initialLastReadSeq, me?.joinedAtSeq ?? 0);
+
+  const unread = liveTextMessages(messages, floorSeq).sort((a, b) => a.seq - b.seq);
+  if (unread.length < MIN_UNREAD_BANNER_COUNT) return null;
+
+  const windowed = unread.slice(-MAX_SUMMARY_MESSAGES);
+  const first = windowed[0];
+  const last = windowed.at(-1);
+  if (!first || !last) return null;
+
+  return {
+    fromSeq: first.seq,
+    toSeq: last.seq,
+    count: unread.length,
+  };
+}
+
+/**
+ * Computes a manual summary range covering up to the last 50 live text messages
+ * visible in the thread (when the header Summarize button is used directly).
+ */
+export function computeFallbackSummaryRange(
+  messages: readonly ChatMessage[],
+  members: readonly MemberDto[],
+  myUserId: string | null,
+): SummaryRange | null {
+  const me = myUserId === null ? undefined : members.find((m) => m.userId === myUserId);
+  const eligible = liveTextMessages(messages, me?.joinedAtSeq ?? 0).sort((a, b) => a.seq - b.seq);
+  if (eligible.length === 0) return null;
+
+  const windowed = eligible.slice(-FALLBACK_SUMMARY_LIMIT);
+  const first = windowed[0];
+  const last = windowed.at(-1);
+  if (!first || !last) return null;
+
+  return {
+    fromSeq: first.seq,
+    toSeq: last.seq,
+    count: windowed.length,
+  };
+}
+
+export function isConsentMissingError(error: ApiError): boolean {
+  return (
+    (error.code === ErrorCode.Forbidden || error.status === 403) && /consent|privacy/i.test(error.message)
+  );
+}
+
+export function isServiceUnavailableError(error: ApiError): boolean {
+  return error.code === ErrorCode.Unavailable || error.status === 503;
+}
+
+function formatResetTime(resetAt: string, locale: Locale): string {
+  const date = new Date(resetAt);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleTimeString(locale === 'vi' ? 'vi-VN' : 'en-US', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+/**
+ * Maps AI gateway & chat errors to friendly, locale-aware `FailureText` messages.
+ */
+export function describeAiError(error: ApiError, locale: Locale): FailureText {
+  const rateLimit = extractRateLimitDetail(error);
+  if (rateLimit !== undefined) {
+    const resetTime = rateLimit.resetAt !== undefined ? formatResetTime(rateLimit.resetAt, locale) : '';
+    if (resetTime !== '' && rateLimit.scope === 'user_daily') {
+      return { key: 'ai.error.rateLimitUserDaily', vars: { resetTime } };
+    }
+    if (resetTime !== '' && (rateLimit.scope === 'global_daily' || rateLimit.scope === 'global_monthly')) {
+      return { key: 'ai.error.rateLimitGlobal', vars: { resetTime } };
+    }
+    return { key: 'ai.error.rateLimitGeneric' };
+  }
+
+  if (isServiceUnavailableError(error)) {
+    return { key: 'ai.error.unavailable' };
+  }
+
+  if (isConsentMissingError(error)) {
+    return { key: 'ai.error.consentRequired' };
+  }
+
+  return apiErrorText(error);
+}

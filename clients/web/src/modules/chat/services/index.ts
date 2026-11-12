@@ -1,8 +1,12 @@
 import { createServiceAdapter } from '@web/api';
+import { createMockAiService } from './aiService.mock';
+import { createRealAiService } from './aiService.real';
+import type { AiService } from './aiService';
 import { createMockChatService } from './chatService.mock';
 import { createRealChatService } from './chatService.real';
 import type { ChatService } from './chatService';
 
+export type { AiService } from './aiService';
 export type { ChatService } from './chatService';
 
 /**
@@ -35,4 +39,24 @@ function sharedMock(currentUserId: string): ChatService {
     mocks.set(currentUserId, mock);
   }
   return mock;
+}
+
+const aiMocks = new Map<string, AiService>();
+function sharedAiMock(currentUserId: string): AiService {
+  let mock = aiMocks.get(currentUserId);
+  if (!mock) {
+    mock = createMockAiService(currentUserId);
+    aiMocks.set(currentUserId, mock);
+  }
+  return mock;
+}
+
+/**
+ * Picks the mock or real `AiService` behind `USE_MOCK_AI` (`ADR-007 §4`).
+ */
+export function createAiService(currentUserId: string): AiService {
+  return createServiceAdapter(
+    { mock: () => sharedAiMock(currentUserId), real: () => createRealAiService() },
+    { featureFlagKey: 'USE_MOCK_AI' },
+  );
 }
