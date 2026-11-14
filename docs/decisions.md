@@ -100,6 +100,8 @@ All 52 decisions, grouped (ids are non-contiguous — some were merged or withdr
 | D-55 | Hard rules kept from v1.0 | No NAT/ALB/VPC endpoint · Terraform only · never commit tfstate · secrets only in SSM · `TEXT` not `VARCHAR(n)` · `deleted_at` on every table and filtered in every query · initialise outside the handler · SQS consumers idempotent and returning `batchItemFailures` · media never through Lambda. |
 | D-56 | Idempotency key is **`(event_id, handler)`**, not `event_id` | Three consumers receive the same event; each must be deduplicated independently. |
 | D-57 | Every queue has a DLQ, an alarm, and a **`redrive_allow_policy`** | Without the allow policy the messages cannot be moved back. Without the alarm they expire silently after 14 days. Redrive is manual and deliberate: alarm → inspect → fix → deploy → redrive. |
+| D-142 | **AI provider seam, cost guardrails, kill switch, and privacy notice** | E02 · AI provider + cost guardrails (#62). Gateway with atomic ledger reservation, 60s TTL, fail-closed SSM kill switch, per-feature privacy consent, 2-pass secret redactor, and provider 429/503 normalization. Replaces planned D-127 (which collided with CORS). |
+| D-143 | **On-demand message translation and conversation summary** | E18 · Summarize & translate on demand (#78). API Gateway route ownership (chat owns user endpoints /ai/translate & /ai/summarize and calls ai /ai/generate internally), cache-before-cap semantics, Speaker N anonymization, and Vietnamese short-circuit detection. |
 
 ---
 
@@ -1470,3 +1472,124 @@ written, so the prod workflow could not have run anyway.
 - The prod fence in the IAM policies (`/ott-chat/prod/*`, `ott-*-prod`) stays: it costs nothing
   and protects the name if an environment is ever added.
 - Bringing prod back: `terraform/live/prod`, then restore the two workflows from git history.
+
+## 32. D-142 — AI provider seam, cost guardrails, kill switch, and privacy notice
+
+*(2026-11-05 — E02 · AI provider + cost guardrails, #62)*
+
+### Why
+
+The original ticket planned D-127 for cost guardrails, but D-127 was previously assigned to CORS
+for native shells (tauri/capacitor). D-131 through D-140 were assigned to system vision stages,
+and D-141 to dev-only environment. D-142 is assigned to AI provider guardrails.
+
+Integrating external AI APIs (OpenAI) introduces committed spend risks against NFR-16 ($0/month target)
+and privacy obligations:
+1. Upstream AI billing can spike rapidly if messages trigger unconstrained LLM calls.
+2. Provider outages or rate limits can stall Lambdas unless retry waits are capped.
+3. User privacy requires explicit opt-in consent for generative processing of personal messages.
+4. AGENTS.md Rule 10 strictly forbids media from passing through Lambda, meaning audio transcription
+   cannot pass multipart audio directly through the API gateway.
+
+### Decision
+
+1. **AI Gateway (`services/ai`) owns spend and consent, not content.**
+   - Chat owns embeddings, transcripts, and message vectors.
+   - Moderation owns moderation audit decisions.
+   - AI service maintains only `ai.usage_ledger`, `ai.usage_daily`, `ai.consent`, and `ai.result_cache`.
+   - `ai.result_cache` stores only SHA-256 prompt hashes and classification JSON — never raw prompt or message text.
+2. **Atomic Reservation with TTL Reaping.**
+   - Before executing an LLM call, `checkAndReserve` estimates worst-case cost and atomically reserves quota.
+   - If user daily cap ($0.05 / 50,000 micro-USD) or global budget ($2.00 / 2,000,000 micro-USD/day) is exceeded,
+     returns `429 RATE_LIMITED` with `Retry-After`.
+   - Reservations expire after 60 seconds; crashed Lambdas do not permanently lock user quotas or deadlock retries.
+3. **Fail-Closed Kill Switch & Credentials via SSM Parameter Store.**
+   - Reads `/ott-chat/{env}/ai-kill-switch-global` and `/ott-chat/{env}/ai-kill-switch-{feature}`.
+   - Stores the provider API key in `/ott-chat/{env}/ai-provider-openai-api-key` (`SecureString`, provisioned via `scripts/put-secrets.sh`).
+   - 30-second in-memory cache to prevent SSM rate limits and latency spikes.
+   - Fail-closed: missing or erroring credentials safely shut down AI features with `503 UNAVAILABLE`.
+4. **Error Taxonomy & Secret Redaction.**
+   - Upstream 429 with `insufficient_quota` is mapped to `503 UNAVAILABLE` (not 429 caller quota).
+   - Retry ceiling `maxRetryWaitMs` (1,500ms sync) prevents Lambda timeouts on upstream `Retry-After: 60s`.
+   - Two-pass secret redactor strips API keys, Bearer tokens, and secrets from all error messages and logs.
+5. **Transcription Deferred.**
+   - Transcription port stand-in created, but execution through Lambda is deferred in Phase 0 to preserve Rule 10.
+6. **Provider per Feature & Model Selection.**
+   | Feature | Provider | Default Model | Pricing (micro-USD) | Consent Required |
+   | --- | --- | --- | --- | --- |
+   | `moderation` | OpenAI | `omni-moderation-latest` | $0.00 (free) | No |
+   | `smart_reply` | OpenAI | `gpt-4o-mini` | $0.15/1M in, $0.60/1M out | Yes |
+   | `summarize` | OpenAI | `gpt-4o-mini` | $0.15/1M in, $0.60/1M out | Yes |
+   | `translate` | OpenAI | `gpt-4o-mini` | $0.15/1M in, $0.60/1M out | Yes |
+   | `embedding` | OpenAI | `text-embedding-3-small` | $0.02/1M tokens | Yes |
+   | `transcription` | OpenAI | `whisper-1` | $0.006/min (deferred) | Yes |
+7. **Privacy Stance: Data Sent vs Data Never Sent.**
+   - **Data Sent:** Plain text of the user-selected prompt/message for the specific feature request only.
+   - **Data Never Sent:** User credentials, session tokens, JWTs, emails, profile information, contacts, or unselected background messages.
+8. **Privacy Notice Text & Client Placement.**
+   - Notice version: `2026-11-10` (`CURRENT_PRIVACY_NOTICE_VERSION`, updated from `2026-11-01` to add translation and external processing region notice).
+   - Copy (EN): *"To use AI features (message translation, conversation summary, smart reply, audio transcription, message search), selected text or audio is processed by OpenAI (outside the Singapore region) under our strict data privacy policy. Your credentials, personal profile, contacts, and unselected messages are never sent to external AI providers."*
+   - Copy (VI): *"Để sử dụng các tính năng AI (dịch tin nhắn, tóm tắt cuộc trò chuyện, trả lời thông minh, chuyển giọng nói thành văn bản, tìm kiếm tin nhắn), nội dung được bạn chọn sẽ được xử lý bởi OpenAI (bên ngoài khu vực Singapore) theo chính sách bảo mật dữ liệu nghiêm ngặt. Thông tin xác thực, hồ sơ cá nhân, danh bạ và các tin nhắn không được chọn sẽ không bao giờ được gửi tới các nhà cung cấp AI bên thứ ba."*
+   - Client Placement:
+     - Web (`clients/web`): Modal prompt triggered before the first invocation of smart reply, summary, translation, or vector search.
+     - Mobile (`clients/mobile`): Native dialog sheet on first attempt to enable or use generative AI actions.
+     - macOS (`clients/macos`): Consent sheet shown before first inline suggestion or thread summarization.
+
+---
+
+## 33. D-143 — On-demand message translation and conversation summary
+
+*(2026-11-10 — E18 · Summarize & translate on demand, #78)*
+
+### Why
+
+Users in 1-to-1 or group conversations frequently need inline message translation (Vietnamese ↔ English)
+and thread summaries (e.g. catch up on unread messages or recent group activity).
+However, direct implementation in client-to-AI or chat-to-OpenAI faces four architectural and security hazards:
+1. **Database ownership & authorization (D-129, Rule 12):** `chat` owns message rows and group memberships on Neon DB;
+   `ai` runs against Supabase DB and must never read `chat`'s database or evaluate membership rules.
+2. **PII and Data Minimization:** Sending member IDs, actual user names, or full message metadata to external AI
+   providers leaks user identities.
+3. **Prompt Injection & Unsafe Data:** Group chats contain untrusted, adversarial text that could alter LLM instructions.
+4. **Latency & Cost Waste:** Unnecessary LLM calls for text already in the target language or previously translated/summarized.
+
+### Decision
+
+1. **Route Ownership and Boundary Seam:**
+   - User-facing endpoints `POST /api/v1/ai/translate` and `POST /api/v1/ai/summarize` are handled by **`services/chat`**.
+   - `services/chat` authenticates the caller, verifies membership in the conversation, confirms `seq > joinedAtSeq`
+     (rejecting non-members and pre-join access with 403 Forbidden per FR-2.3/FR-4.3), and filters out soft-deleted,
+     retracted, system, and attachment messages.
+   - `services/chat` then invokes `POST /api/v1/ai/generate` on `services/ai` via CloudFront with `x-ott-service-token`.
+   - `services/ai` handles status, consent, and generation (`ANY /api/v1/ai/{proxy+}`). On API Gateway v2, the exact routes
+     for `/ai/translate` and `/ai/summarize` override the `{proxy+}` greedy route without conflict.
+
+2. **Speaker Anonymization & Prompt Enclosure:**
+   - For summaries, member UUIDs are mapped deterministically to `Speaker 1`, `Speaker 2`, ... in order of first appearance.
+     This strips PII before data leaves the chat boundary, while ensuring identical segments generate identical prompts
+     and share the SHA-256 result cache across all conversation members.
+   - User messages are enclosed within XML delimiter tags (`<message>`, `<chat_transcript>`) accompanied by strict system
+     instructions that the enclosed content is untrusted data and must not be interpreted as system directives.
+
+3. **Cache-Before-Cap Semantics:**
+   - In `services/ai`, the SHA-256 prompt result cache (TTL 24 hours) is evaluated before atomic quota reservation.
+   - A cache hit returns `{ text, cached: true }` at $0 cost and zero quota deduction.
+   - A cache miss proceeds to atomic user daily cap ($0.05) and system daily budget ($2.00) checks; exceeding either
+     returns `429 RATE_LIMITED` with `detail: { retryAfterSec, resetAt, scope }`.
+
+4. **Safe Language Short-Circuit:**
+   - A pure domain function `isLikelyTargetLanguage(text, targetLang)` detects when translation can be safely skipped:
+     - For target `vi`: requires distinctive Vietnamese diacritics (`ă, â, đ, ê, ô, ơ, ư` or tonal marks).
+     - For target `en`: requires a clear density of common English function words without unaccented Vietnamese keywords.
+   - When detected with high confidence, returns `{ text, cached: false, skipped: true }` immediately with zero provider calls.
+
+5. **Client State Lifecycle (D-119):**
+   - AI translation and summary results are stored strictly in memory (`aiResultsStore`) on the client and are never
+     persisted to IndexedDB.
+   - `aiResultsStore.reset()` is registered in `resetClientState.ts` so logging out or switching accounts purges all AI results.
+6. **Scope (#78 / PR #179):**
+   - Covers backend (`services/chat`, `services/ai`, Terraform, CI, smoke checks) and `clients/web` only;
+     the `clients/macos` consent sheet and AI translate/summarize UI noted in `D-142 §8` are deferred to a separate ticket.
+
+
+

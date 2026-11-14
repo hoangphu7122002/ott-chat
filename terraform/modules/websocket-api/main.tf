@@ -226,6 +226,30 @@ resource "aws_lambda_alias" "live" {
   }
 }
 
+# --- Errors alarm, watched by scripts/deploy-service.sh after it moves `live`.
+#     Same shape and "<function>-errors" name as modules/service. ---
+resource "aws_cloudwatch_metric_alarm" "errors" {
+  alarm_name          = "${local.function_name}-errors"
+  alarm_description   = "${local.function_name} threw at least once in a minute. deploy-service.sh rolls the live alias back on this during its watch."
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  evaluation_periods  = 1
+  metric_name         = "Errors"
+  namespace           = "AWS/Lambda"
+  period              = 60
+  statistic           = "Sum"
+  threshold           = 1
+  treat_missing_data  = "notBreaching"
+
+  dimensions = {
+    FunctionName = aws_lambda_function.this.function_name
+  }
+
+  alarm_actions = var.alarm_actions
+  ok_actions    = var.alarm_actions
+
+  tags = var.tags
+}
+
 # --- the WebSocket API: its own resource, own stage, own deploy (not the
 #     HTTP API with another route) ---
 resource "aws_apigatewayv2_api" "this" {

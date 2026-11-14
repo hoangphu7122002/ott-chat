@@ -22,6 +22,7 @@ nothing but its own and keeps copies instead (D-130).
 | `identity` | identity service | who a user is, who they know, and the record of their deletion |
 | `chat` | chat service | **own database (Neon), D-129.** conversations, membership, messages, reactions, `outbox`, and copies of users (`users`) and blocks (`blocks`) fed by identity's events. The `chat` schema left in Supabase is frozen |
 | `analytics` | analytics worker | **own database (Neon), D-129.** daily rollups, and copies of users (`users`) and conversations (`conversations`) fed by events. The `analytics` schema left in Supabase is frozen |
+| `ai` | AI gateway | `usage_ledger`, `usage_daily`, `consent`, `result_cache` (D-142). Tracks micro-USD spend, daily rollups, user consent notices, and deterministic response caches (hashes only, no raw text). |
 | `public` | shared | `processed_events` only — the SQS idempotency ledger |
 | `auth` | Supabase GoTrue | not ours. Do not write to it. |
 

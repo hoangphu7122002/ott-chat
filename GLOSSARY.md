@@ -258,3 +258,52 @@ Deciding what you may do. **Ours**, in every service, on every call.
 
 - Authorisation must never read eventually-consistent data (D-49). This is the reason
   the chat service owns its own membership instead of learning about it from an event.
+
+---
+
+## AI Gateway (D-142)
+
+#### AI Gateway
+The single edge service (`services/ai`) that coordinates calls to third-party AI providers
+(OpenAI), tracks spend against budgets, and enforces user privacy consent.
+
+- Other services access AI capabilities only through ports; no service directly invokes vendor SDKs.
+- Never stores raw user prompts, message content, or auth tokens in cache or logs.
+
+#### Usage Ledger
+The transactional record (`ai.usage_ledger`) that tracks atomic quota reservation, actual
+micro-USD settlement, and token consumption per caller and feature.
+
+- Every call reserves quota before execution and settles or cancels after the call completes.
+- Unsettled reservations expire after 60 seconds (TTL) and are reaped automatically.
+
+#### Kill Switch
+A fail-closed SSM Parameter Store switch (`/ott-chat/<env>/ai-kill-switch-...`) that instantly disables
+an AI feature or all AI traffic without requiring code deployment.
+
+- Defaults to fail-closed: missing credentials or upstream errors disable the feature immediately.
+- Cached locally for at most 30 seconds to protect SSM read quotas.
+
+#### AI Consent
+Explicit user opt-in for third-party processing of their messages by generative AI features.
+
+- Moderation is platform-safety enforcement and requires no user consent.
+- Generative features (smart reply, summarize, embedding, transcription) require active consent matching or exceeding the current privacy notice version.
+- Revoking consent takes effect immediately on subsequent AI requests.
+
+#### Translation
+An on-demand generation of a message's body into a target language (`vi` or `en`) via the AI Gateway.
+
+- Never called for retracted, deleted, or non-text messages.
+- The caller must be a member of the message's conversation and the message `seq` must exceed `joined_at_seq`.
+- Short-circuits with zero provider calls when the text is already with high confidence in the target language.
+- Cached for 24 hours keyed by model and sha256 of the normalized prompt. Does not persist raw text to long-term storage or client IndexedDB.
+
+#### Summary
+An on-demand, privacy-preserving synthesis of a conversation segment (`fromSeq` to `toSeq`) via the AI Gateway.
+
+- Only members of the conversation may request it, bounded strictly by `fromSeq > joined_at_seq` and a window of at most 200 messages.
+- Filters out all retracted, deleted, system, and attachment messages before constructing the prompt.
+- User identities are anonymized to deterministic labels (`Speaker 1`, `Speaker 2`, ...) before leaving the chat service seam, preventing PII transmission and enabling cross-member cache sharing.
+- Cached for 24 hours keyed by model and sha256 of the prompt. Never persisted in client IndexedDB.
+

@@ -122,3 +122,48 @@ export function apiErrorText(error: ApiError): FailureText {
   if (error.clientText === 'unknown') return { key: 'error.unknown' };
   return { text: error.message };
 }
+
+export type RateLimitScope = 'user_daily' | 'global_daily' | 'global_monthly';
+
+export interface RateLimitDetail {
+  readonly retryAfterSec?: number;
+  readonly resetAt?: string;
+  readonly scope?: RateLimitScope;
+}
+
+/**
+ * Extracts structured rate-limit metadata (`retryAfterSec`, `resetAt`, `scope`)
+ * from an `ApiError` produced by the AI or chat API (FR-10.1, D-142).
+ * Returns `undefined` for non-rate-limit errors so callers only branch on 429s.
+ */
+export function extractRateLimitDetail(error: ApiError): RateLimitDetail | undefined {
+  if (error.code !== ErrorCode.RateLimited && error.status !== 429) {
+    return undefined;
+  }
+
+  const detail = error.detail;
+  if (detail === undefined) return {};
+
+  const rawRetryAfter = detail['retryAfterSec'];
+  const rawResetAt = detail['resetAt'];
+  const rawScope = detail['scope'];
+
+  const retryAfterSec =
+    typeof rawRetryAfter === 'number' && Number.isFinite(rawRetryAfter) && rawRetryAfter >= 0
+      ? rawRetryAfter
+      : undefined;
+  const resetAt =
+    typeof rawResetAt === 'string' && rawResetAt.length > 0 && !Number.isNaN(Date.parse(rawResetAt))
+      ? rawResetAt
+      : undefined;
+  const scope: RateLimitScope | undefined =
+    rawScope === 'user_daily' || rawScope === 'global_daily' || rawScope === 'global_monthly'
+      ? rawScope
+      : undefined;
+
+  return {
+    ...(retryAfterSec !== undefined ? { retryAfterSec } : {}),
+    ...(resetAt !== undefined ? { resetAt } : {}),
+    ...(scope !== undefined ? { scope } : {}),
+  };
+}

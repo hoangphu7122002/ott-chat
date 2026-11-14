@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import express from 'express';
 import type { Express, NextFunction, Request, Response } from 'express';
 import { appError, err, ErrorCode, ok, systemClock } from '@ott/kernel';
@@ -5,18 +6,23 @@ import { verifyAccessToken } from '@ott/platform';
 import {
   handleRequest,
   matchRoute,
+  readServiceTokenConfig,
+  SERVICE_TOKEN_HEADER,
   stripBasePath,
   type HttpApp,
   type HttpMethod,
   type HttpResponse,
   type RawRequest,
+  type ServiceTokenConfig,
 } from '@ott/platform/http';
 import { identityApp } from '@identity/adapters/inbound/http/routes.js';
 import type { IdentityDeps } from '@identity/adapters/inbound/http/types.js';
 import { chatApp } from '@chat/adapters/inbound/http/routes.js';
 import { analyticsApp } from '@analytics/adapters/inbound/http/routes.js';
+import { aiApp } from '@ai/adapters/inbound/http/routes.js';
 import type { ChatDeps } from '@chat/adapters/inbound/http/types.js';
 import type { AnalyticsDeps } from '@analytics/adapters/inbound/http/types.js';
+import type { AiDeps } from '@ai/adapters/inbound/http/types.js';
 import type { Database, Sql } from '@ott/platform/postgres';
 
 /**
@@ -75,6 +81,11 @@ function normalize(source: Record<string, unknown>): Record<string, string | und
 }
 
 function sendResponse(res: Response, response: HttpResponse): void {
+  if (response.headers !== undefined) {
+    for (const [k, v] of Object.entries(response.headers)) {
+      res.setHeader(k, v);
+    }
+  }
   if (response.body === undefined) {
     res.status(response.status).end();
     return;
@@ -391,7 +402,10 @@ async function loadAvatarDeps(localBucket: boolean) {
  * follows, and `CONNECTIONS_TABLE`'s default (`ott-connections`) is what
  * `scripts/localstack-init` provisions.
  */
-async function loadChatDeps(localBucket: boolean): Promise<ChatDeps | undefined> {
+async function loadChatDeps(
+  localBucket: boolean,
+  localServiceToken: ServiceTokenConfig,
+): Promise<ChatDeps | undefined> {
   try {
     const [
       { createConversationRepository },
@@ -407,6 +421,7 @@ async function loadChatDeps(localBucket: boolean): Promise<ChatDeps | undefined>
       { createTransactionRunner },
       { createIsAdmin },
       { createModerationLog },
+      { createAiHttpClient },
       { DynamoDBClient },
       { DynamoDBDocumentClient },
       media,
@@ -426,6 +441,7 @@ async function loadChatDeps(localBucket: boolean): Promise<ChatDeps | undefined>
       import('@chat/adapters/outbound/store/transaction-runner.js'),
       import('@chat/adapters/outbound/store/is-admin.js'),
       import('@chat/adapters/outbound/store/moderation-log.js'),
+      import('@chat/adapters/outbound/ai/ai-http-client.js'),
       import('@aws-sdk/client-dynamodb'),
       import('@aws-sdk/lib-dynamodb'),
       loadMediaDeps(),
@@ -463,7 +479,12 @@ async function loadChatDeps(localBucket: boolean): Promise<ChatDeps | undefined>
       // D-125 / D-126 — the admin gate and the moderation log.
       isAdmin: createIsAdmin(db),
       moderationLog: createModerationLog(db),
+      aiText: createAiHttpClient({
+        baseUrl: process.env['AI_API_BASE_URL'] ?? `http://127.0.0.1:${PORT}`,
+        serviceToken: localServiceToken.token,
+      }),
       clock: systemClock,
+      newId: randomUUID,
       verifyAccessToken,
       ...media,
       ...avatars,
@@ -507,6 +528,51 @@ async function loadAnalyticsDeps(): Promise<AnalyticsDeps | undefined> {
     };
   } catch (cause) {
     console.warn('[dev-server] could not load analytics — its routes are not mounted.', cause);
+    return undefined;
+  }
+}
+
+async function loadAiDeps(localServiceToken: ServiceTokenConfig): Promise<AiDeps | undefined> {
+  try {
+    const [
+      { randomUUID },
+      { db },
+      { createConsentRepository, createResultCacheRepository, createUsageRepository },
+      {
+        createDeferredTranscriptionAdapter,
+        createEmbeddingAdapter,
+        createHttpExecutor,
+        createModerationAdapter,
+        createTextAdapter,
+      },
+    ] = await Promise.all([
+      import('node:crypto'),
+      import('@ott/platform/postgres'),
+      import('@ai/adapters/outbound/store/index.js'),
+      import('@ai/adapters/outbound/openai/index.js'),
+    ]);
+    const executor = createHttpExecutor({ apiKey: process.env['OPENAI_API_KEY'] ?? '' });
+    return {
+      featureFlags: {
+        isFeatureEnabled: async (feature) => {
+          if (process.env['AI_KILL_SWITCH_GLOBAL'] === 'true') return false;
+          return process.env[`AI_KILL_SWITCH_${feature.toUpperCase()}`] !== 'true';
+        },
+      },
+      consentStore: createConsentRepository(db),
+      usageStore: createUsageRepository(db, systemClock),
+      resultCache: createResultCacheRepository(db, systemClock),
+      moderationProvider: createModerationAdapter(executor),
+      textProvider: createTextAdapter(executor),
+      embeddingProvider: createEmbeddingAdapter(executor),
+      transcriptionProvider: createDeferredTranscriptionAdapter(),
+      clock: systemClock,
+      newId: randomUUID,
+      verifyAccessToken,
+      serviceToken: localServiceToken,
+    };
+  } catch (cause) {
+    console.warn('[dev-server] could not load ai — its routes are not mounted.', cause);
     return undefined;
   }
 }
@@ -596,15 +662,22 @@ async function buildMounts(): Promise<readonly ServiceMount[]> {
   const mounts: ServiceMount[] = [];
 
   const localBucket = await prepareLocalBucket();
+  const localServiceToken: ServiceTokenConfig = readServiceTokenConfig(process.env) ?? {
+    headerName: SERVICE_TOKEN_HEADER,
+    token: randomUUID(),
+  };
 
   const identityDeps = await loadIdentityDeps(localBucket);
   if (identityDeps !== undefined) mounts.push(serviceMount(identityApp, identityDeps));
 
-  const chatDeps = await loadChatDeps(localBucket);
+  const chatDeps = await loadChatDeps(localBucket, localServiceToken);
   if (chatDeps !== undefined) mounts.push(serviceMount(chatApp, chatDeps));
 
   const analyticsDeps = await loadAnalyticsDeps();
   if (analyticsDeps !== undefined) mounts.push(serviceMount(analyticsApp, analyticsDeps));
+
+  const aiDeps = await loadAiDeps(localServiceToken);
+  if (aiDeps !== undefined) mounts.push(serviceMount(aiApp, aiDeps));
 
   return mounts;
 }

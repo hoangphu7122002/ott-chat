@@ -70,7 +70,7 @@ dev: dev-up env-local ## start the local stack, then the app
 #   services/analytics/db/migrations       Neon ott-analytics (local: neon-analytics)
 # `supabase start` still runs locally — for Auth and the Postgres the first three
 # live in — but it no longer owns any migration or seed.
-DB_OWNERS := platform identity notification chat analytics
+DB_OWNERS := platform identity notification chat analytics ai
 
 .PHONY: db-reset db-migrate db-migrate-cloud db-seed db-new
 db-reset: ## rebuild every local database from zero, migrate and seed it — the check CI runs on every PR (D-64)
@@ -242,8 +242,8 @@ hooks: ## enable the git hooks in this clone (also done by make install)
 api-dev: ## sign in to the dev stack and call it — prints the URL and a token (AWS_PROFILE required)
 	./scripts/api-dev.sh $(PATH_SUFFIX)
 
-deploy-service: ## ship one service's code: make deploy-service SERVICE=identity
-	./scripts/deploy-service.sh $(SERVICE) dev
+deploy-service: ## ship, smoke and watch one function; rolls back on failure: make deploy-service SERVICE=chat [ENTRYPOINT=ws] [FLAGS=--no-wait]
+	./scripts/deploy-service.sh $(SERVICE) dev $(or $(ENTRYPOINT),http) $(FLAGS)
 
 deploy-web: ## build the web app and put it behind CloudFront (AWS_PROFILE required)
 	./scripts/deploy-web.sh dev

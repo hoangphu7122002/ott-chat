@@ -1,5 +1,6 @@
 import { deleteDB } from 'idb';
 import type { QueryClient } from '@tanstack/react-query';
+import { useAiResultsStore } from '@web/stores/aiResultsStore';
 import { useConversationsStore } from '@web/stores/conversationsStore';
 import { useMessagesStore } from '@web/stores/messagesStore';
 import { useReadStateStore } from '@web/stores/readStateStore';
@@ -65,6 +66,7 @@ export async function resetClientState({
     if (deleteFailure) throw deleteFailure;
   } finally {
     queryClient.clear();
+    useAiResultsStore.getState().reset();
     useConversationsStore.getState().reset();
     useMessagesStore.getState().reset();
     useReadStateStore.getState().reset();

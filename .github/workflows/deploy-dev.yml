@@ -42,6 +42,7 @@ jobs:
       analytics: ${{ steps.filter.outputs.analytics }}
       moderation: ${{ steps.filter.outputs.moderation }}
       realtime: ${{ steps.filter.outputs.realtime }}
+      ai: ${{ steps.filter.outputs.ai }}
       services: ${{ steps.filter.outputs.services }}
       web: ${{ steps.filter.outputs.web }}
       database: ${{ steps.filter.outputs.database }}
@@ -81,6 +82,9 @@ jobs:
             realtime:
               - *shared
               - 'services/realtime/**'
+            ai:
+              - *shared
+              - 'services/ai/**'
             # The job-level gate. Without it, a consumer-only change would skip
             # the whole `services` job before any matrix leg got to decide.
             services:
@@ -164,6 +168,9 @@ jobs:
           - service: realtime
             entrypoint: sqs
             changed: ${{ needs.changes.outputs.realtime }}
+          - service: ai
+            entrypoint: http
+            changed: ${{ needs.changes.outputs.ai }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         if: matrix.changed == 'true'
@@ -183,8 +190,10 @@ jobs:
           aws-region: ${{ vars.AWS_REGION }}
 
       # Publishes a version and moves the `live` alias, so a rollback is one API
-      # call rather than a rebuild.
-      - run: ./scripts/deploy-service.sh ${{ matrix.service }} dev ${{ matrix.entrypoint }}
+      # call rather than a rebuild. --no-smoke: the smokes need .env, which CI
+      # does not have; the `smoke` job below checks the chain instead. The
+      # Errors-alarm watch still runs and rolls the alias back on its own.
+      - run: ./scripts/deploy-service.sh ${{ matrix.service }} dev ${{ matrix.entrypoint }} --no-smoke
         if: matrix.changed == 'true'
 
   web:

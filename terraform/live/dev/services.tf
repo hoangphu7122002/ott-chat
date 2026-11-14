@@ -37,6 +37,8 @@ locals {
       publishes_events      = false
       accepts_service_calls = false
       needs_media           = false
+      reads_ai_ssm          = false
+      calls_ai              = false
     }
 
     # FR-2, FR-3, FR-4 — conversations, groups, membership, history.
@@ -58,6 +60,11 @@ locals {
         # `/admin/{proxy+}`, so this one path is chat's while the rest of
         # `/admin/*` stays identity's.
         "ANY /api/v1/admin/moderation",
+        # FR-10.2, FR-10.3, D-143 — user-facing translate/summarize endpoints; exact
+        # routes override ai service's `/ai/{proxy+}` so chat enforces membership
+        # and `joined_at_seq` before delegating generation to ai.
+        "ANY /api/v1/ai/translate",
+        "ANY /api/v1/ai/summarize",
       ]
       needs_supabase = true
       # chat announces a new message to whoever is connected (T3's fan-out), so
@@ -77,7 +84,11 @@ locals {
       # signs viewing URLs (T2), so it alone gets the media bucket, the
       # CloudFront domain and the signing key. `local.media_lambda_environment`
       # is declared in media.tf, this ticket's own file.
-      needs_media = true
+      needs_media  = true
+      reads_ai_ssm = false
+      calls_ai     = true
+      memory_size  = 256
+      timeout      = 25
     }
 
     # FR-6 — activity statistics. Second entrypoint on the same service tree as
@@ -93,6 +104,24 @@ locals {
       publishes_events      = false
       accepts_service_calls = false
       needs_media           = false
+      reads_ai_ssm          = false
+      calls_ai              = false
+    }
+
+    # D-142, FR-10 — AI gateway: status, consent, and internal generate/moderate endpoints.
+    ai = {
+      route_keys = [
+        "ANY /api/v1/ai/{proxy+}",
+      ]
+      needs_supabase        = true
+      realtime              = false
+      publishes_events      = false
+      accepts_service_calls = true
+      needs_media           = false
+      reads_ai_ssm          = true
+      calls_ai              = false
+      memory_size           = 256
+      timeout               = 20
     }
   }
 
@@ -115,6 +144,9 @@ module "service" {
   http_api_id            = module.http_api.api_id
   http_api_execution_arn = module.http_api.execution_arn
 
+  memory_size = try(each.value.memory_size, 128)
+  timeout     = try(each.value.timeout, 10)
+
   # Only the service that declares it gets extra permissions, so identity
   # cannot reach DynamoDB, a socket or the event topic it has no business
   # touching. Today only chat sets either flag, so it is the only
@@ -128,6 +160,11 @@ module "service" {
     each.value.realtime ? local.realtime_environment : {},
     each.value.publishes_events ? local.events_environment : {},
     each.value.accepts_service_calls ? { SERVICE_TOKEN = aws_ssm_parameter.service_token.value } : {},
+    each.value.reads_ai_ssm ? { OTT_ENV = local.environment } : {},
+    each.value.calls_ai ? {
+      AI_API_BASE_URL = "https://${module.frontend.distribution_domain_name}"
+      SERVICE_TOKEN   = aws_ssm_parameter.service_token.value
+    } : {},
     # Release #6, T4: local.media_lambda_environment is declared in media.tf.
     each.value.needs_media ? local.media_lambda_environment : {},
     # R11 B4: MEDIA_BUCKET + AVATAR_PUBLIC_BASE_URL for identity and chat (media.tf).

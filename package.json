@@ -26,6 +26,7 @@
     "@aws-sdk/client-s3": "^3.716.0",
     "@aws-sdk/client-sns": "^3.716.0",
     "@aws-sdk/client-sqs": "^3.716.0",
+    "@aws-sdk/client-ssm": "^3.716.0",
     "@aws-sdk/lib-dynamodb": "^3.716.0",
     "@aws-sdk/s3-request-presigner": "^3.716.0",
     "@eslint/js": "^9.17.0",

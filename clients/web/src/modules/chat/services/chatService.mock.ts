@@ -9,6 +9,12 @@ import type { MemberDto } from '@chat/contract/api/member';
 import type { MessageDto, ReactionSummaryDto } from '@chat/contract/api/message';
 import type { SystemEventDto } from '@chat/contract/api/system-event';
 import type { MediaGalleryKind } from '@chat/contract/api/conversation-browse';
+import type {
+  SummarizeConversationRequest,
+  SummarizeConversationResponse,
+  TranslateMessageRequest,
+  TranslateMessageResponse,
+} from '@chat/contract/api/ai';
 import { ErrorCode } from '@ott/kernel';
 import type { ApiResult } from '@web/api';
 import type { ChatService } from './chatService';
@@ -170,6 +176,9 @@ export function createMockChatService(currentUserId: string): ChatService {
   const readMarks = new Map<string, number>();
   /** Who is in each conversation now, and who was — `MemberPageDto`'s two lists, kept apart. */
   const rosters = new Map<string, Roster>();
+  /** In-memory caches for E18 mock AI results so repeated requests simulate `cached: true`. */
+  const translationCache = new Map<string, TranslateMessageResponse>();
+  const summaryCache = new Map<string, SummarizeConversationResponse>();
 
   const nameOf = (userId: string): string | null =>
     userId === currentUserId ? SEED_CURRENT_USER_NAME : (MOCK_PEOPLE[userId] ?? null);
@@ -573,6 +582,156 @@ export function createMockChatService(currentUserId: string): ChatService {
         return items.some((m) => m.userId === userId) && items.some((m) => m.userId === currentUserId);
       }),
     }),
+
+    translateMessage: async (
+      request: TranslateMessageRequest,
+    ): Promise<ApiResult<TranslateMessageResponse>> => {
+      const memberRow = rosterOf(request.conversationId).items.find((m) => m.userId === currentUserId);
+      if (!memberRow) {
+        return failure(ErrorCode.Forbidden, 'not a member');
+      }
+
+      const found = (messagesByConversation.get(request.conversationId) ?? []).find(
+        (m) => m.id === request.messageId,
+      );
+      if (!found) return failure(ErrorCode.NotFound, 'message not found');
+
+      if (found.seq <= memberRow.joinedAtSeq) {
+        return failure(ErrorCode.Forbidden, 'cannot translate messages sent before you joined');
+      }
+
+      if (found.retractedAt !== undefined) {
+        return failure(ErrorCode.Conflict, 'retracted messages cannot be translated');
+      }
+
+      if (found.kind !== 'text' || found.body.trim().length === 0) {
+        return failure(ErrorCode.Invalid, 'message cannot be translated');
+      }
+
+      const trimmed = found.body.trim();
+      if (isMockSameLanguage(trimmed, request.targetLang)) {
+        return {
+          ok: true,
+          value: {
+            messageId: found.id,
+            targetLang: request.targetLang,
+            text: trimmed,
+            cached: false,
+            skipped: true,
+          },
+        };
+      }
+
+      const cacheKey = `${found.id}:${request.targetLang}`;
+      const hit = translationCache.get(cacheKey);
+      if (hit) {
+        return { ok: true, value: { ...hit, cached: true } };
+      }
+
+      const translated = mockTranslateBody(trimmed, request.targetLang);
+      const result: TranslateMessageResponse = {
+        messageId: found.id,
+        targetLang: request.targetLang,
+        text: translated,
+        cached: false,
+      };
+      translationCache.set(cacheKey, result);
+      return { ok: true, value: result };
+    },
+
+    summarizeConversation: async (
+      request: SummarizeConversationRequest,
+    ): Promise<ApiResult<SummarizeConversationResponse>> => {
+      if (
+        !Number.isInteger(request.fromSeq) ||
+        !Number.isInteger(request.toSeq) ||
+        request.fromSeq < 1 ||
+        request.toSeq < request.fromSeq
+      ) {
+        return failure(ErrorCode.Invalid, 'invalid sequence range');
+      }
+
+      if (
+        !conversations.some((c) => c.id === request.conversationId) &&
+        !messagesByConversation.has(request.conversationId)
+      ) {
+        return failure(ErrorCode.NotFound, 'conversation not found');
+      }
+
+      const memberRow = rosterOf(request.conversationId).items.find((m) => m.userId === currentUserId);
+      if (!memberRow) return failure(ErrorCode.Forbidden, 'not a member');
+      if (request.fromSeq <= memberRow.joinedAtSeq) {
+        return failure(ErrorCode.Forbidden, 'cannot summarize messages sent before you joined');
+      }
+
+      const all = messagesByConversation.get(request.conversationId) ?? [];
+      const eligible = all
+        .filter(
+          (m) =>
+            m.kind === 'text' &&
+            m.retractedAt === undefined &&
+            m.body.trim().length > 0 &&
+            m.seq >= request.fromSeq &&
+            m.seq <= request.toSeq &&
+            m.seq > memberRow.joinedAtSeq,
+        )
+        .sort((a, b) => a.seq - b.seq);
+
+      if (eligible.length === 0) {
+        return failure(ErrorCode.Invalid, 'no text messages in range');
+      }
+      if (eligible.length > 200) {
+        return failure(ErrorCode.Invalid, 'cannot summarize more than 200 messages at once');
+      }
+
+      const targetLang = request.targetLang ?? 'vi';
+      const cacheKey = `${request.conversationId}:${request.fromSeq}:${request.toSeq}:${targetLang}`;
+      const hit = summaryCache.get(cacheKey);
+      if (hit) {
+        return { ok: true, value: { ...hit, cached: true } };
+      }
+
+      const speakerMap = new Map<string, string>();
+      let totalChars = 0;
+      let includedCount = 0;
+      let truncated = false;
+      let lastIncluded: MessageDto | undefined;
+
+      for (const m of eligible) {
+        const speaker = speakerMap.get(m.senderId) ?? `Speaker ${speakerMap.size + 1}`;
+        const collapsed = m.body.replace(/\s+/g, ' ').trim();
+        const clipped = collapsed.length > 1_500 ? `${collapsed.slice(0, 1_499)}…` : collapsed;
+        const lineLen = `${speaker}: ${clipped}`.length;
+        if (includedCount > 0 && totalChars + lineLen + 1 > 12_000) {
+          truncated = true;
+          break;
+        }
+        speakerMap.set(m.senderId, speaker);
+        totalChars += lineLen + 1;
+        includedCount += 1;
+        lastIncluded = m;
+      }
+
+      const speakers = [...speakerMap.values()];
+      const preview = lastIncluded?.body.trim() ?? '';
+      const summary =
+        targetLang === 'vi'
+          ? `- Thành viên tham gia: ${speakers.join(', ')}\n- Tổng số tin nhắn văn bản: ${includedCount}\n- Điểm gần nhất: ${preview}`
+          : `- Participants: ${speakers.join(', ')}\n- Text messages summarized: ${includedCount}\n- Latest point: ${preview}`;
+
+      const result: SummarizeConversationResponse = {
+        conversationId: request.conversationId,
+        fromSeq: request.fromSeq,
+        toSeq: request.toSeq,
+        messageCount: includedCount,
+        targetLang,
+        summary,
+        cached: false,
+        ...(truncated ? { truncated: true } : {}),
+      };
+      summaryCache.set(cacheKey, result);
+      return { ok: true, value: result };
+    },
   };
 }
 
@@ -698,4 +857,16 @@ function pageBackwards(
 /** Accent-insensitive, as the server's search is: "tran" finds "Trần", "dung" finds "Đúng". */
 function fold(text: string): string {
   return text.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+}
+
+const MOCK_VI_DIACRITICS = /[ăâđêôơưàáạảãầấậẩẫằắặẳẵèéẹẻẽềếệểễìíịỉĩòóọỏõồốộổỗờớợởỡùúụủũừứựửữỳýỵỷỹ]/i;
+
+function isMockSameLanguage(text: string, targetLang: 'vi' | 'en'): boolean {
+  const hasVi = MOCK_VI_DIACRITICS.test(text);
+  if (targetLang === 'vi') return hasVi;
+  return !hasVi && /^[a-zA-Z0-9\s.,!?'"’—–\-:;()/]+$/.test(text);
+}
+
+function mockTranslateBody(text: string, targetLang: 'vi' | 'en'): string {
+  return targetLang === 'vi' ? `[Bản dịch VI] ${text}` : `[EN translation] ${text}`;
 }

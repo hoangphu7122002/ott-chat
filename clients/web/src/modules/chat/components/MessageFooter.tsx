@@ -7,7 +7,9 @@ import { canRetract } from '@web/modules/chat/model/retraction';
 import type { ChatMessage } from '@web/modules/chat/model/types';
 import { useMessagesStore } from '@web/stores/messagesStore';
 import { useChatService } from '@web/modules/chat/hooks/useChatService';
+import { useMessageTranslation } from '@web/modules/chat/hooks/useMessageTranslation';
 import { requestSync } from '@web/modules/chat/hooks/useSync';
+import { canTranslateMessage, defaultTargetLang } from '@web/modules/chat/model/ai';
 import type { ChatService } from '@web/modules/chat/services';
 import { useI18n } from '@web/shared/i18n';
 
@@ -87,9 +89,10 @@ const HEADER_PX = 60;
  * `model/reactionIntent.ts`; `messagesStore` holds it; this file drives it.
  */
 export function MessageFooter({ message, isMine }: MessageFooterProps) {
-  const { t, text } = useI18n();
+  const { t, text, locale } = useI18n();
   const auth = useAuthContext();
   const chatService = useChatService();
+  const { translateEnabled, requestTranslate } = useMessageTranslation();
   const mergeMessages = useMessagesStore((state) => state.mergeMessages);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pressing, setPressing] = useState(false);
@@ -193,6 +196,13 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
     },
     [tap],
   );
+
+  const showTranslate = canTranslateMessage(message, translateEnabled);
+  const handleTranslate = useCallback(() => {
+    if (message.status !== 'sent') return;
+    setPickerOpen(false);
+    requestTranslate(message.id, message.conversationId, defaultTargetLang(locale));
+  }, [locale, message, requestTranslate]);
 
   const [retracting, setRetracting] = useState(false);
   const [retractError, setRetractError] = useState<FailureText | null>(null);
@@ -344,22 +354,33 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
             ))}
           </div>
 
-          {/* FR-5.6, UC-09 — retracting your own message (main, `0b2524f`).
-                It lives behind the same press the picker does rather than as a
-                seventh control on every bubble: the brief's whole complaint
-                about this row was that it shipped six affordances to a message
-                nobody had touched. Its accessible name stays `retract message`,
-                which `tests/e2e/qa/react-09.spec.ts` matches on. */}
-          {canRetract(message, isMine) && (
-            <button
-              type="button"
-              onClick={retract}
-              disabled={retracting}
-              aria-label={t('reaction.retractLabel')}
-              className="mt-1 h-tap rounded-field border-t border-hairline px-3 text-left text-sm font-medium text-danger hover:bg-surface-hover disabled:opacity-60 panes:h-9"
-            >
-              {retracting ? t('reaction.retracting') : t('reaction.retract')}
-            </button>
+          {/* FR-5.6, UC-09 — retracting your own message (main, `0b2524f`), and
+                E18 FR-10.2 on-demand translation. Both live inside the message
+                action popover so un-touched bubbles keep zero idle chrome. */}
+          {(showTranslate || canRetract(message, isMine)) && (
+            <div className="mt-1 flex flex-col border-t border-hairline pt-1">
+              {showTranslate && (
+                <button
+                  type="button"
+                  onClick={handleTranslate}
+                  className="flex h-tap items-center gap-2 rounded-field px-3 text-left text-sm font-medium text-text-primary hover:bg-surface-hover panes:h-9"
+                >
+                  <TranslateIcon />
+                  <span>{t('ai.translate.action')}</span>
+                </button>
+              )}
+              {canRetract(message, isMine) && (
+                <button
+                  type="button"
+                  onClick={retract}
+                  disabled={retracting}
+                  aria-label={t('reaction.retractLabel')}
+                  className="flex h-tap items-center rounded-field px-3 text-left text-sm font-medium text-danger hover:bg-surface-hover disabled:opacity-60 panes:h-9"
+                >
+                  {retracting ? t('reaction.retracting') : t('reaction.retract')}
+                </button>
+              )}
+            </div>
           )}
         </div>
       ) : null}
@@ -412,6 +433,27 @@ function SmileyIcon() {
       <path d="M7 11.5c.8 1 1.8 1.5 3 1.5s2.2-.5 3-1.5" strokeLinecap="round" />
       <circle cx="7.4" cy="8.2" r=".9" fill="currentColor" stroke="none" />
       <circle cx="12.6" cy="8.2" r=".9" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+/** Inline translate icon (`BRIEF.md`). */
+function TranslateIcon() {
+  return (
+    <svg
+      viewBox="0 0 20 20"
+      className="size-4 shrink-0 text-text-secondary"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      aria-hidden="true"
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M3.5 5.5h7M7 3.5v2m1.8 0c-.4 3-2 5.4-4.3 6.8M5.8 8.3c.9 1.3 2 2.4 3.3 3.2"
+      />
+      <path strokeLinecap="round" strokeLinejoin="round" d="m10.8 16.5 2.7-7 2.7 7m-4.5-2.2h3.6" />
     </svg>
   );
 }

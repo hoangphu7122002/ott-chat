@@ -181,6 +181,11 @@ the hook is not wired: `core.hooksPath` is git configuration and does not surviv
     `application`; `platform` touches the outside world and is for `adapters` only. Anything
     every service's HTTP layer would otherwise copy — the router, the status map, the bearer-token
     reader — belongs in `@ott/platform/http`, not in a service.
+20. **AI guardrails and spend limits.** Every call to an external AI provider must pass through
+    atomic quota reservation with bounded retry, exponential backoff, and ceiling `maxRetryWaitMs`.
+    Moderation is free; all paid generative features require explicit user consent under the current
+    privacy notice version. Raw prompts and message content must never be stored in AI cache or logs;
+    secrets and tokens must be redacted using two-pass redaction before error propagation (D-142).
 
 ---
 
