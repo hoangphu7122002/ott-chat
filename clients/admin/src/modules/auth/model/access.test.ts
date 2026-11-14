@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AdminMeDto } from '@identity/contract/api/admin';
 import type { ApiResult } from '@admin/api/errors';
-import { checkAccess, classifyAdminMe } from './access';
+import { canSubmitAdminSignIn, checkAccess, classifyAdminMe, isValidAdminEmail } from './access';
 
 const me: AdminMeDto = { userId: 'u1', email: 'a@x.test', displayName: 'A' };
 const failed = (status?: number): ApiResult<AdminMeDto> => ({
@@ -49,5 +49,15 @@ describe('checkAccess', () => {
       'admin',
     );
     expect(endSession).not.toHaveBeenCalled();
+  });
+});
+
+describe('admin sign-in validators', () => {
+  it('validates email format and non-empty password', () => {
+    expect(isValidAdminEmail('an@example.com')).toBe(true);
+    expect(isValidAdminEmail('not-an-email')).toBe(false);
+    expect(canSubmitAdminSignIn('an@example.com', 'pw')).toBe(true);
+    expect(canSubmitAdminSignIn('an@example.com', '')).toBe(false);
+    expect(canSubmitAdminSignIn('bad', 'pw')).toBe(false);
   });
 });

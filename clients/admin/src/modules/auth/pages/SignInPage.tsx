@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { LocaleSwitch, useI18n } from '@admin/shared/i18n';
 import { useAuth } from '@admin/modules/auth/AuthProvider';
+import { canSubmitAdminSignIn } from '@admin/modules/auth/model/access';
 
 export function SignInPage({ expired }: { readonly expired: boolean }) {
   const { t } = useI18n();
@@ -13,9 +14,14 @@ export function SignInPage({ expired }: { readonly expired: boolean }) {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    const normalisedEmail = email.trim().toLowerCase();
+    if (!canSubmitAdminSignIn(normalisedEmail, password)) {
+      setFailed(true);
+      return;
+    }
     setSubmitting(true);
     setFailed(false);
-    const ok = await signIn(email.trim(), password).catch(() => false);
+    const ok = await signIn(normalisedEmail, password).catch(() => false);
     // On success the guard moves on and this page unmounts; only a refusal stays here.
     if (!ok) {
       setFailed(true);

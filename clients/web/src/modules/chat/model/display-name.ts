@@ -94,3 +94,24 @@ export function nameByUserId(
  * directly: they answer the whole question, including the colour and the shape.
  */
 export { initialsOf } from '@web/shared/model/avatar';
+
+/**
+ * Display-name rules mirrored from `services/identity/internal/domain/display-name.ts`
+ * (FR-1.3): 1–50 characters after trimming, with no control characters.
+ */
+export const DISPLAY_NAME_MIN = 1;
+export const DISPLAY_NAME_MAX = 50;
+
+const CONTROL_CHAR_PATTERN = /\p{Cc}/u;
+
+export function isValidDisplayName(input: string): boolean {
+  const trimmed = input.trim();
+  if (trimmed.length < DISPLAY_NAME_MIN || trimmed.length > DISPLAY_NAME_MAX) {
+    return false;
+  }
+  return !CONTROL_CHAR_PATTERN.test(trimmed);
+}
+
+export function normaliseDisplayName(input: string): string | null {
+  return isValidDisplayName(input) ? input.trim() : null;
+}

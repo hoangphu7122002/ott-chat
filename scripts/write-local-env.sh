@@ -78,6 +78,8 @@ VITE_USE_MOCK_CHAT=false
 # The mock is still there and still works; set this to \`true\` by hand to use
 # it deliberately. What it must not be is the default.
 VITE_USE_MOCK_ANALYTICS=false
+# Set to \`true\` only after enabling \`[auth.external.google]\` in \`supabase/config.toml\` (FR-1.2).
+# VITE_GOOGLE_SIGN_IN=false
 VITE_USE_MOCK_AI=false
 ENV
   echo "· clients/web/.env.local written"

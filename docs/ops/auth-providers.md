@@ -1,0 +1,42 @@
+# Auth providers: Google sign-in and the emailed code
+
+What FR-1.2 needs from the environment, beyond the code. None of it is in `supabase/config.toml`
+as enabled, because an enabled provider with unset variables stops `supabase start` for everyone.
+
+## Google sign-in
+
+Local stack:
+
+1. In Google Cloud, create a project, set the OAuth consent screen (Internal is enough for a
+   school account) and create an OAuth client of type **Web application**.
+2. Authorised redirect URI: `http://127.0.0.1:54321/auth/v1/callback`.
+3. Export `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID` and `SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET` in the
+   shell that runs `supabase start`. A non-interactive shell does not read `~/.zshrc`.
+4. Set `enabled = true` under `[auth.external.google]` in `supabase/config.toml` **locally** and do
+   not commit it. Restart with `supabase stop && supabase start` (never `--no-backup`).
+5. Start the web app with `VITE_GOOGLE_SIGN_IN=true`. Without it the "Continue with Google" button
+   is hidden, because the provider is off by default.
+
+Hosted project (a person with access to the Supabase dashboard must do this):
+
+- Authentication > Providers > Google: enable, paste the client id and secret.
+- Authentication > URL Configuration: add the deployed site URL and redirect URLs.
+- The OAuth client needs the hosted callback `https://<project-ref>.supabase.co/auth/v1/callback`
+  as an authorised redirect URI.
+- The client secret belongs in SSM (AGENTS.md rule 3), never in the repo.
+
+Avatars: Google's `picture` is deliberately not copied into `avatar_url` (D-122 / QA-2).
+
+## The emailed code
+
+`supabase/templates/magic_link.html` puts the 6-digit `{{ .Token }}` in the mail. The local stack
+reads it from `[auth.email.template.magic_link]`; the hosted project does not. Paste the same body
+into Authentication > Email Templates > Magic Link, or the email carries only a link.
+
+Local mail goes to Mailpit (`http://127.0.0.1:54324`), not a real inbox. To send real mail, enable
+`[auth.email.smtp]` locally with credentials from the environment (`pass = "env(...)"`), and raise
+`[auth.rate_limit] email_sent` above 2. Do not commit either change.
+
+## Not yet verified
+
+Real mail delivery, code expiry and hosted rate limits, and the hosted Google provider.
