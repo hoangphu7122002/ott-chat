@@ -107,6 +107,22 @@ This table links the three primary views in this documentation suite: **Static M
 
 ---
 
+## 6. Service-Level Architecture Suites (Micro Views)
+
+Each backend domain service owns a self-contained four-document architecture suite mirroring the system-level views at module, runtime connector, and infrastructure granularity:
+
+| Service | Source Path | Overview | Module Views | Component-and-Connector Views | Allocation Views |
+|---|---|---|---|---|---|
+| **Identity** | `services/identity` | [README](./identity/README.md) | [01-module-views](./identity/01-module-views.md) | [02-component-and-connector-views](./identity/02-component-and-connector-views.md) | [03-allocation-views](./identity/03-allocation-views.md) |
+| **Chat** | `services/chat` | [README](./chat/README.md) | [01-module-views](./chat/01-module-views.md) | [02-component-and-connector-views](./chat/02-component-and-connector-views.md) | [03-allocation-views](./chat/03-allocation-views.md) |
+| **Realtime** | `services/realtime` | [README](./realtime/README.md) | [01-module-views](./realtime/01-module-views.md) | [02-component-and-connector-views](./realtime/02-component-and-connector-views.md) | [03-allocation-views](./realtime/03-allocation-views.md) |
+| **Notification** | `services/notification` | [README](./notification/README.md) | [01-module-views](./notification/01-module-views.md) | [02-component-and-connector-views](./notification/02-component-and-connector-views.md) | [03-allocation-views](./notification/03-allocation-views.md) |
+| **Moderation** | `services/moderation` | [README](./moderation/README.md) | [01-module-views](./moderation/01-module-views.md) | [02-component-and-connector-views](./moderation/02-component-and-connector-views.md) | [03-allocation-views](./moderation/03-allocation-views.md) |
+| **Analytics** | `services/analytics` | [README](./analytics/README.md) | [01-module-views](./analytics/01-module-views.md) | [02-component-and-connector-views](./analytics/02-component-and-connector-views.md) | [03-allocation-views](./analytics/03-allocation-views.md) |
+| **AI** | `services/ai` | [README](./ai/README.md) | [01-module-views](./ai/01-module-views.md) | [02-component-and-connector-views](./ai/02-component-and-connector-views.md) | [03-allocation-views](./ai/03-allocation-views.md) |
+
+---
+
 ## Navigation
 
 - **Next:** [01-module-views.md](./01-module-views.md) — Static decomposition, dependency constraints & coupling metrics, Port–Adapter generalizations, and global schema ownership.
