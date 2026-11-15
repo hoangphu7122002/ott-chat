@@ -1,5 +1,5 @@
 import { ok, type AppError, type Result } from '@ott/kernel';
-import type { EmbedRequest, EmbedResponse } from '@ai/contract/api/ai.js';
+import type { AiProvider, EmbedRequest, EmbedResponse } from '@ai/contract/api/ai.js';
 import { calculateEmbeddingCost, defaultModelForFeature } from '@ai/domain/index.js';
 import { checkAndReserve, type CheckAndReserveDeps } from './check-and-reserve.js';
 import type { EmbeddingProviderPort } from './ports.js';
@@ -7,6 +7,7 @@ import type { EmbeddingProviderPort } from './ports.js';
 export interface ExecuteEmbeddingDeps extends CheckAndReserveDeps {
   readonly embeddingProvider: EmbeddingProviderPort;
   readonly newId: () => string;
+  readonly provider?: AiProvider | undefined;
 }
 
 export async function executeEmbedding(
@@ -14,7 +15,8 @@ export async function executeEmbedding(
   request: EmbedRequest,
   callerService = 'chat',
 ): Promise<Result<EmbedResponse, AppError>> {
-  const model = defaultModelForFeature('embedding');
+  const provider = deps.provider ?? 'openai';
+  const model = defaultModelForFeature('embedding', provider);
   const texts = Array.isArray(request.input) ? request.input : [request.input];
   const totalChars = texts.reduce((sum, t) => sum + t.length, 0);
 
@@ -25,7 +27,7 @@ export async function executeEmbedding(
     callerService,
     callerUserId: request.callerUserId,
     feature: 'embedding',
-    provider: 'openai',
+    provider: model.provider,
     model: model.id,
     promptLengthChars: totalChars,
     idempotencyKey: request.idempotencyKey,
@@ -60,7 +62,7 @@ export async function executeEmbedding(
   return ok({
     embeddings,
     totalTokens,
-    provider: 'openai',
+    provider: model.provider,
     model: providerResult.value.model,
   });
 }

@@ -265,7 +265,7 @@ Deciding what you may do. **Ours**, in every service, on every call.
 
 #### AI Gateway
 The single edge service (`services/ai`) that coordinates calls to third-party AI providers
-(OpenAI), tracks spend against budgets, and enforces user privacy consent.
+(OpenAI and Google Gemini, selected via `AI_PROVIDER`), tracks spend against budgets, and enforces user privacy consent.
 
 - Other services access AI capabilities only through ports; no service directly invokes vendor SDKs.
 - Never stores raw user prompts, message content, or auth tokens in cache or logs.

@@ -58,8 +58,9 @@ put supabase-jwt-secret "${prefix}_SUPABASE_JWT_SECRET"
 # here to get subtly out of step with what the Lambda expects to decode.
 put media-cf-private-key "${prefix}_MEDIA_CF_PRIVATE_KEY_B64"
 
-# E02 — AI provider (D-142, #62). OpenAI API key for moderation, embeddings, and text generation.
+# E02 — AI provider (D-142, #62). Provider API keys for moderation, embeddings, and text generation.
 put_optional ai-provider-openai-api-key "${prefix}_OPENAI_API_KEY"
+put_optional ai-provider-google-api-key "${prefix}_GEMINI_API_KEY"
 
 if [ "$missing" -gt 0 ]; then
   echo

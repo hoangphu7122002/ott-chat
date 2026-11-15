@@ -219,4 +219,35 @@ describe('AI HTTP Inbound Adapter & Entrypoint', () => {
       expect(badRes.statusCode).toBe(400);
     }
   });
+
+  it('POST /api/v1/ai/consent defaults to deps.provider (google) when body omits provider', async () => {
+    const deps = makeDeps({ provider: 'google' });
+    const handler = createHandler(deps);
+
+    const postRes = await handler({
+      rawPath: '/api/v1/ai/consent',
+      headers: { authorization: 'Bearer valid-jwt' },
+      requestContext: { http: { method: 'POST' } },
+      body: JSON.stringify({
+        feature: 'translate',
+        noticeVersion: AI_PRIVACY_NOTICE_VERSION,
+        consented: true,
+      }),
+    });
+
+    expect(postRes.statusCode).toBe(200);
+    const posted = JSON.parse(postRes.body ?? '{}') as { provider: string };
+    expect(posted.provider).toBe('google');
+
+    const getRes = await handler({
+      rawPath: '/api/v1/ai/consent',
+      headers: { authorization: 'Bearer valid-jwt' },
+      queryStringParameters: { feature: 'translate' },
+      requestContext: { http: { method: 'GET' } },
+    });
+
+    expect(getRes.statusCode).toBe(200);
+    const checked = JSON.parse(getRes.body ?? '{}') as { hasConsent: boolean };
+    expect(checked.hasConsent).toBe(true);
+  });
 });

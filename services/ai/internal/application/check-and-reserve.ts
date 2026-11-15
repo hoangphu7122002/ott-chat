@@ -80,6 +80,7 @@ export async function checkAndReserve(
     params.feature,
     params.promptLengthChars,
     params.maxOutputTokens,
+    params.provider,
   );
 
   // 4. Atomic quota reservation with TTL

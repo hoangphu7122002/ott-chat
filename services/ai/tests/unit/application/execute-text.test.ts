@@ -252,4 +252,55 @@ describe('executeText Use Case', () => {
       expect(killed.error.code).toBe('UNAVAILABLE');
     }
   });
+
+  it('executes with provider: google using gemini-2.5-flash consent, pricing, and response metadata', async () => {
+    const flags = new FakeFeatureFlagReader();
+    const consent = new FakeConsentStore();
+    await consent.recordConsent({
+      userId: 'usr-1',
+      feature: 'translate',
+      provider: 'google',
+      noticeVersion: CURRENT_PRIVACY_NOTICE_VERSION,
+      consentedAt: new Date('2026-11-15T00:00:00Z'),
+    });
+    const usage = new FakeUsageStore();
+    const cache = new FakeResultCacheStore();
+    const textProvider = new FakeTextProvider();
+    textProvider.setResult(
+      ok({
+        text: 'Xin chào thế giới',
+        inputTokens: 1_000,
+        outputTokens: 500,
+        model: 'gemini-2.5-flash',
+      }),
+    );
+
+    const res = await executeText(
+      {
+        featureFlags: flags,
+        consentStore: consent,
+        usageStore: usage,
+        resultCache: cache,
+        textProvider,
+        provider: 'google',
+        clock,
+        newId: () => 'res-google-txt-1',
+      },
+      {
+        feature: 'translate',
+        prompt: 'Hello world',
+        callerUserId: 'usr-1',
+        idempotencyKey: 'idem-google-txt-1',
+      },
+    );
+
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.value.provider).toBe('google');
+      expect(res.value.model).toBe('gemini-2.5-flash');
+    }
+    expect(usage.reservations[0]?.provider).toBe('google');
+    // gemini-2.5-flash: 1000 input (300) + 500 output (1250) = 1550 micro-USD
+    expect(usage.settlements[0]?.actualCostMicroUsd).toBe(1_550);
+  });
 });

@@ -1505,9 +1505,10 @@ and privacy obligations:
    - Reservations expire after 60 seconds; crashed Lambdas do not permanently lock user quotas or deadlock retries.
 3. **Fail-Closed Kill Switch & Credentials via SSM Parameter Store.**
    - Reads `/ott-chat/{env}/ai-kill-switch-global` and `/ott-chat/{env}/ai-kill-switch-{feature}`.
-   - Stores the provider API key in `/ott-chat/{env}/ai-provider-openai-api-key` (`SecureString`, provisioned via `scripts/put-secrets.sh`).
+   - Stores the provider API key in `/ott-chat/{env}/ai-provider-openai-api-key` or `/ott-chat/{env}/ai-provider-google-api-key` (`SecureString`, provisioned via `scripts/put-secrets.sh`), selected at cold start via `AI_PROVIDER` (`openai` | `google`, default `openai`).
    - 30-second in-memory cache to prevent SSM rate limits and latency spikes.
    - Fail-closed: missing or erroring credentials safely shut down AI features with `503 UNAVAILABLE`.
+   - Google Gemini adapter imports `@google/genai/web` (pure `fetch`, avoiding `google-auth-library`/`child_process` flagged by `guard-files.sh`), with SDK `retryOptions: { attempts: 1 }` so bounded retries stay within Lambda timeout.
 4. **Error Taxonomy & Secret Redaction.**
    - Upstream 429 with `insufficient_quota` is mapped to `503 UNAVAILABLE` (not 429 caller quota).
    - Retry ceiling `maxRetryWaitMs` (1,500ms sync) prevents Lambda timeouts on upstream `Retry-After: 60s`.
@@ -1517,19 +1518,19 @@ and privacy obligations:
 6. **Provider per Feature & Model Selection.**
    | Feature | Provider | Default Model | Pricing (micro-USD) | Consent Required |
    | --- | --- | --- | --- | --- |
-   | `moderation` | OpenAI | `omni-moderation-latest` | $0.00 (free) | No |
-   | `smart_reply` | OpenAI | `gpt-4o-mini` | $0.15/1M in, $0.60/1M out | Yes |
-   | `summarize` | OpenAI | `gpt-4o-mini` | $0.15/1M in, $0.60/1M out | Yes |
-   | `translate` | OpenAI | `gpt-4o-mini` | $0.15/1M in, $0.60/1M out | Yes |
-   | `embedding` | OpenAI | `text-embedding-3-small` | $0.02/1M tokens | Yes |
-   | `transcription` | OpenAI | `whisper-1` | $0.006/min (deferred) | Yes |
+   | `moderation` | OpenAI / Google | `omni-moderation-latest` / `gemini-2.5-flash` | $0.00 (free) | No |
+   | `smart_reply` | OpenAI / Google | `gpt-4o-mini` / `gemini-2.5-flash` | $0.15/$0.60 or $0.30/$2.50 per 1M | Yes |
+   | `summarize` | OpenAI / Google | `gpt-4o-mini` / `gemini-2.5-flash` | $0.15/$0.60 or $0.30/$2.50 per 1M | Yes |
+   | `translate` | OpenAI / Google | `gpt-4o-mini` / `gemini-2.5-flash` | $0.15/$0.60 or $0.30/$2.50 per 1M | Yes |
+   | `embedding` | OpenAI / Google | `text-embedding-3-small` / `text-embedding-004` | $0.02/1M or $0.025/1M tokens | Yes |
+   | `transcription` | OpenAI / Google | `whisper-1` / `gemini-2.5-flash` | $0.006/min (deferred) | Yes |
 7. **Privacy Stance: Data Sent vs Data Never Sent.**
    - **Data Sent:** Plain text of the user-selected prompt/message for the specific feature request only.
    - **Data Never Sent:** User credentials, session tokens, JWTs, emails, profile information, contacts, or unselected background messages.
 8. **Privacy Notice Text & Client Placement.**
-   - Notice version: `2026-11-10` (`CURRENT_PRIVACY_NOTICE_VERSION`, updated from `2026-11-01` to add translation and external processing region notice).
-   - Copy (EN): *"To use AI features (message translation, conversation summary, smart reply, audio transcription, message search), selected text or audio is processed by OpenAI (outside the Singapore region) under our strict data privacy policy. Your credentials, personal profile, contacts, and unselected messages are never sent to external AI providers."*
-   - Copy (VI): *"Để sử dụng các tính năng AI (dịch tin nhắn, tóm tắt cuộc trò chuyện, trả lời thông minh, chuyển giọng nói thành văn bản, tìm kiếm tin nhắn), nội dung được bạn chọn sẽ được xử lý bởi OpenAI (bên ngoài khu vực Singapore) theo chính sách bảo mật dữ liệu nghiêm ngặt. Thông tin xác thực, hồ sơ cá nhân, danh bạ và các tin nhắn không được chọn sẽ không bao giờ được gửi tới các nhà cung cấp AI bên thứ ba."*
+   - Notice version: `2026-11-15` (`CURRENT_PRIVACY_NOTICE_VERSION`, updated from `2026-11-10` to include Google Gemini alongside OpenAI).
+   - Copy (EN): *"To use AI features (message translation, conversation summary, smart reply, audio transcription, message search), selected text or audio is processed by a third-party AI provider (OpenAI or Google Gemini, outside the Singapore region) under our strict data privacy policy. Your credentials, personal profile, contacts, and unselected messages are never sent to external AI providers."*
+   - Copy (VI): *"Để sử dụng các tính năng AI (dịch tin nhắn, tóm tắt cuộc trò chuyện, trả lời thông minh, chuyển giọng nói thành văn bản, tìm kiếm tin nhắn), nội dung được bạn chọn sẽ được xử lý bởi nhà cung cấp AI bên thứ ba (OpenAI hoặc Google Gemini, bên ngoài khu vực Singapore) theo chính sách bảo mật dữ liệu nghiêm ngặt. Thông tin xác thực, hồ sơ cá nhân, danh bạ và các tin nhắn không được chọn sẽ không bao giờ được gửi tới các nhà cung cấp AI bên thứ ba."*
    - Client Placement:
      - Web (`clients/web`): Modal prompt triggered before the first invocation of smart reply, summary, translation, or vector search.
      - Mobile (`clients/mobile`): Native dialog sheet on first attempt to enable or use generative AI actions.
