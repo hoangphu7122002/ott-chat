@@ -14,7 +14,7 @@ export const AI_FEATURES = [
 ] as const;
 export type AiFeature = (typeof AI_FEATURES)[number];
 
-export const AI_PROVIDERS = ['openai'] as const;
+export const AI_PROVIDERS = ['openai', 'google'] as const;
 export type AiProvider = (typeof AI_PROVIDERS)[number];
 
 export const SSM_AI_KILL_SWITCH_PREFIX = '/ott-chat';
@@ -105,12 +105,12 @@ export interface TranscribeResponse {
 }
 
 // ── Consent DTOs ──
-export const AI_PRIVACY_NOTICE_VERSION = '2026-11-10';
+export const AI_PRIVACY_NOTICE_VERSION = '2026-11-15';
 export const CURRENT_PRIVACY_NOTICE_VERSION = AI_PRIVACY_NOTICE_VERSION;
 
 export const AI_PRIVACY_NOTICE_TEXT = {
-  en: 'To use AI features (message translation, conversation summary, smart reply, audio transcription, message search), selected text or audio is processed by OpenAI (outside the Singapore region) under our strict data privacy policy. Your credentials, personal profile, contacts, and unselected messages are never sent to external AI providers.',
-  vi: 'Để sử dụng các tính năng AI (dịch tin nhắn, tóm tắt cuộc trò chuyện, trả lời thông minh, chuyển giọng nói thành văn bản, tìm kiếm tin nhắn), nội dung được bạn chọn sẽ được xử lý bởi OpenAI (bên ngoài khu vực Singapore) theo chính sách bảo mật dữ liệu nghiêm ngặt. Thông tin xác thực, hồ sơ cá nhân, danh bạ và các tin nhắn không được chọn sẽ không bao giờ được gửi tới các nhà cung cấp AI bên thứ ba.',
+  en: 'To use AI features (message translation, conversation summary, smart reply, audio transcription, message search), selected text or audio is processed by a third-party AI provider (OpenAI or Google Gemini, outside the Singapore region) under our strict data privacy policy. Your credentials, personal profile, contacts, and unselected messages are never sent to external AI providers.',
+  vi: 'Để sử dụng các tính năng AI (dịch tin nhắn, tóm tắt cuộc trò chuyện, trả lời thông minh, chuyển giọng nói thành văn bản, tìm kiếm tin nhắn), nội dung được bạn chọn sẽ được xử lý bởi nhà cung cấp AI bên thứ ba (OpenAI hoặc Google Gemini, bên ngoài khu vực Singapore) theo chính sách bảo mật dữ liệu nghiêm ngặt. Thông tin xác thực, hồ sơ cá nhân, danh bạ và các tin nhắn không được chọn sẽ không bao giờ được gửi tới các nhà cung cấp AI bên thứ ba.',
 } as const;
 
 export interface RecordConsentRequest {

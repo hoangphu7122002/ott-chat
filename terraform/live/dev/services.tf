@@ -125,6 +125,9 @@ locals {
     }
   }
 
+  # Active AI gateway provider (`openai` | `google`, D-142). Switch to `"google"` when using Gemini SSM key.
+  ai_provider = "openai"
+
   # Every service is told how to prove a request came through CloudFront (D-99);
   # only the ones that talk to Postgres are handed a connection string, so an
   # unrelated function cannot leak one it never needed.
@@ -160,7 +163,10 @@ module "service" {
     each.value.realtime ? local.realtime_environment : {},
     each.value.publishes_events ? local.events_environment : {},
     each.value.accepts_service_calls ? { SERVICE_TOKEN = aws_ssm_parameter.service_token.value } : {},
-    each.value.reads_ai_ssm ? { OTT_ENV = local.environment } : {},
+    each.value.reads_ai_ssm ? {
+      OTT_ENV     = local.environment
+      AI_PROVIDER = local.ai_provider
+    } : {},
     each.value.calls_ai ? {
       AI_API_BASE_URL = "https://${module.frontend.distribution_domain_name}"
       SERVICE_TOKEN   = aws_ssm_parameter.service_token.value

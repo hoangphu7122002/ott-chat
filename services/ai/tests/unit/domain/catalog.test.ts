@@ -26,12 +26,56 @@ describe('AI Model Catalog', () => {
     expect(emb?.pricing.outputPer1MTokens).toBe(0);
   });
 
-  it('selects correct default models per feature', () => {
+  it('selects correct default models per feature for openai and google', () => {
     expect(defaultModelForFeature('moderation').id).toBe('omni-moderation-latest');
     expect(defaultModelForFeature('smart_reply').id).toBe('gpt-4o-mini');
     expect(defaultModelForFeature('summarize').id).toBe('gpt-4o-mini');
     expect(defaultModelForFeature('translate').id).toBe('gpt-4o-mini');
     expect(defaultModelForFeature('embedding').id).toBe('text-embedding-3-small');
     expect(defaultModelForFeature('transcription').id).toBe('whisper-1');
+
+    expect(defaultModelForFeature('moderation', 'google')).toMatchObject({
+      id: 'gemini-2.5-flash',
+      provider: 'google',
+      pricing: { inputPer1MTokens: 0, outputPer1MTokens: 0 },
+    });
+    expect(defaultModelForFeature('smart_reply', 'google')).toMatchObject({
+      id: 'gemini-2.5-flash',
+      provider: 'google',
+    });
+    expect(defaultModelForFeature('summarize', 'google')).toMatchObject({
+      id: 'gemini-2.5-flash',
+      provider: 'google',
+    });
+    expect(defaultModelForFeature('translate', 'google')).toMatchObject({
+      id: 'gemini-2.5-flash',
+      provider: 'google',
+    });
+    expect(defaultModelForFeature('embedding', 'google')).toMatchObject({
+      id: 'text-embedding-004',
+      provider: 'google',
+      pricing: { inputPer1MTokens: 25_000, outputPer1MTokens: 0 },
+    });
+    expect(defaultModelForFeature('transcription', 'google')).toMatchObject({
+      id: 'gemini-2.5-flash',
+      provider: 'google',
+      capability: 'transcription',
+    });
+  });
+
+  it('registers Google Gemini models with conservative micro-USD pricing', () => {
+    expect(KNOWN_MODELS['gemini-2.5-flash']?.pricing).toEqual({
+      inputPer1MTokens: 300_000,
+      outputPer1MTokens: 2_500_000,
+    });
+    expect(KNOWN_MODELS['gemini-2.5-flash-moderation']?.pricing).toEqual({
+      inputPer1MTokens: 0,
+      outputPer1MTokens: 0,
+    });
+    expect(KNOWN_MODELS['text-embedding-004']?.pricing).toEqual({
+      inputPer1MTokens: 25_000,
+      outputPer1MTokens: 0,
+    });
+    expect(KNOWN_MODELS['gemini-2.5-flash-transcription']?.provider).toBe('google');
   });
 });

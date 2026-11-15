@@ -8,7 +8,7 @@ export const AI_FEATURES = [
 ] as const;
 export type AiFeature = (typeof AI_FEATURES)[number];
 
-export const AI_PROVIDERS = ['openai'] as const;
+export const AI_PROVIDERS = ['openai', 'google'] as const;
 export type AiProvider = (typeof AI_PROVIDERS)[number];
 
 export function isAiFeature(value: string): value is AiFeature {

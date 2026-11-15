@@ -1,4 +1,4 @@
-import type { AiFeature } from './feature.js';
+import type { AiFeature, AiProvider } from './feature.js';
 import { defaultModelForFeature, KNOWN_MODELS } from './catalog.js';
 
 /**
@@ -28,8 +28,9 @@ export function estimateWorstCaseCost(
   feature: AiFeature,
   promptLengthChars: number,
   maxOutputTokens?: number,
+  provider: AiProvider = 'openai',
 ): number {
-  const model = defaultModelForFeature(feature);
+  const model = defaultModelForFeature(feature, provider);
   if (model.pricing.inputPer1MTokens === 0 && model.pricing.outputPer1MTokens === 0) {
     return 0;
   }

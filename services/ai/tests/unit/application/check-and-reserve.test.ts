@@ -115,4 +115,38 @@ describe('checkAndReserve Guardrail Use Case', () => {
       expect(res.value.reservedCostMicroUsd).toBeGreaterThan(0);
     }
   });
+
+  it('estimates worst-case reservation cost using params.provider pricing', async () => {
+    const flags = new FakeFeatureFlagReader();
+    const consent = new FakeConsentStore();
+    await consent.recordConsent({
+      userId: 'usr-1',
+      feature: 'summarize',
+      provider: 'google',
+      noticeVersion: CURRENT_PRIVACY_NOTICE_VERSION,
+      consentedAt: new Date('2026-11-05T00:00:00Z'),
+    });
+    const usage = new FakeUsageStore();
+
+    const res = await checkAndReserve(
+      { featureFlags: flags, consentStore: consent, usageStore: usage, clock },
+      {
+        id: 'res-google-1',
+        callerService: 'chat',
+        callerUserId: 'usr-1',
+        feature: 'summarize',
+        provider: 'google',
+        model: 'gemini-2.5-flash',
+        promptLengthChars: 3000,
+        idempotencyKey: 'idem-google-1',
+      },
+    );
+
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.value.reservedCostMicroUsd).toBe(3_081);
+    }
+    expect(usage.reservations[0]?.provider).toBe('google');
+    expect(usage.reservations[0]?.model).toBe('gemini-2.5-flash');
+  });
 });

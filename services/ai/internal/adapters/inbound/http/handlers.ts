@@ -200,7 +200,7 @@ export async function getConsent(deps: AiDeps, request: HttpRequest): Promise<Ht
   if (!caller.ok) return errorResponse(caller.error);
 
   const feature = request.query['feature'];
-  const provider = request.query['provider'] ?? 'openai';
+  const provider = request.query['provider'] ?? deps.provider ?? 'openai';
 
   if (typeof feature !== 'string' || !isAiFeature(feature)) {
     return errorResponse(invalid('valid feature query parameter is required'));
@@ -226,7 +226,12 @@ export async function postConsent(deps: AiDeps, request: HttpRequest): Promise<H
     return errorResponse(invalid('request body must be a JSON object'));
   }
 
-  const { feature, provider = 'openai', noticeVersion = AI_PRIVACY_NOTICE_VERSION, consented } = request.body;
+  const {
+    feature,
+    provider = deps.provider ?? 'openai',
+    noticeVersion = AI_PRIVACY_NOTICE_VERSION,
+    consented,
+  } = request.body;
 
   if (typeof feature !== 'string' || !isAiFeature(feature)) {
     return errorResponse(invalid('valid feature is required'));

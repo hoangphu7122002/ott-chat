@@ -1,5 +1,6 @@
 import type { Clock } from '@ott/kernel';
 import type { HttpHandler, ServiceTokenConfig, VerifyAccessToken } from '@ott/platform/http';
+import type { AiProvider } from '@ai/contract/api/ai.js';
 import type {
   ConsentStore,
   EmbeddingProviderPort,
@@ -20,6 +21,7 @@ export interface AiDeps {
   readonly textProvider: TextProviderPort;
   readonly embeddingProvider: EmbeddingProviderPort;
   readonly transcriptionProvider: TranscriptionProviderPort;
+  readonly provider?: AiProvider | undefined;
   readonly clock: Clock;
   readonly newId: () => string;
   readonly verifyAccessToken: VerifyAccessToken;

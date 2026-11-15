@@ -31,9 +31,19 @@ export function classifyProviderError(
     }
   }
 
-  // Check for quota exceeded or insufficient balance (e.g. OpenAI 429 with insufficient_quota)
+  // Check for quota exceeded or insufficient balance (e.g. OpenAI 429 with insufficient_quota,
+  // or Google Gemini 429 RESOURCE_EXHAUSTED with quota/billing exhaustion)
   if (status === 429) {
-    if (bodyText && (bodyText.includes('insufficient_quota') || bodyText.includes('quota_exceeded'))) {
+    const lowerBody = bodyText?.toLowerCase() ?? '';
+    const isGoogleQuotaExhausted =
+      lowerBody.includes('resource_exhausted') &&
+      (lowerBody.includes('quota') || lowerBody.includes('billing'));
+    if (
+      bodyText &&
+      (bodyText.includes('insufficient_quota') ||
+        bodyText.includes('quota_exceeded') ||
+        isGoogleQuotaExhausted)
+    ) {
       return {
         classification: ProviderErrorClassification.QuotaExceeded,
         isRetryable: false,
@@ -48,7 +58,7 @@ export function classifyProviderError(
     };
   }
 
-  if (status === 401 || status === 403) {
+  if (status === 401 || status === 403 || (status === 400 && bodyText?.includes('API_KEY_INVALID'))) {
     return {
       classification: ProviderErrorClassification.AuthenticationFailed,
       isRetryable: false,

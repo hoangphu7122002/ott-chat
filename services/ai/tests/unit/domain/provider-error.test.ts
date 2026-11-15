@@ -31,9 +31,23 @@ describe('Provider Error Classification', () => {
     expect(error503.isRetryable).toBe(true);
   });
 
-  it('maps 400 to InvalidRequest (non-retryable)', () => {
+  it('maps 400 to InvalidRequest (non-retryable) unless API_KEY_INVALID', () => {
     const error = classifyProviderError(400, 'Bad Request');
     expect(error.classification).toBe(ProviderErrorClassification.InvalidRequest);
     expect(error.isRetryable).toBe(false);
+
+    const badKey = classifyProviderError(400, 'API_KEY_INVALID: API key not valid');
+    expect(badKey.classification).toBe(ProviderErrorClassification.AuthenticationFailed);
+    expect(badKey.isRetryable).toBe(false);
+  });
+
+  it('maps Google 429 RESOURCE_EXHAUSTED with quota/billing to QuotaExceeded (non-retryable)', () => {
+    const quotaErr = classifyProviderError(429, 'RESOURCE_EXHAUSTED: Quota exceeded for billing account');
+    expect(quotaErr.classification).toBe(ProviderErrorClassification.QuotaExceeded);
+    expect(quotaErr.isRetryable).toBe(false);
+
+    const rateErr = classifyProviderError(429, 'RESOURCE_EXHAUSTED: Too many requests per minute');
+    expect(rateErr.classification).toBe(ProviderErrorClassification.RateLimited);
+    expect(rateErr.isRetryable).toBe(true);
   });
 });

@@ -534,24 +534,46 @@ async function loadAnalyticsDeps(): Promise<AnalyticsDeps | undefined> {
 
 async function loadAiDeps(localServiceToken: ServiceTokenConfig): Promise<AiDeps | undefined> {
   try {
+    const activeProvider = process.env['AI_PROVIDER'] === 'google' ? 'google' : 'openai';
     const [
       { randomUUID },
       { db },
       { createConsentRepository, createResultCacheRepository, createUsageRepository },
-      {
-        createDeferredTranscriptionAdapter,
-        createEmbeddingAdapter,
-        createHttpExecutor,
-        createModerationAdapter,
-        createTextAdapter,
-      },
+      { createDeferredTranscriptionAdapter, ...openAiAdapters },
     ] = await Promise.all([
       import('node:crypto'),
       import('@ott/platform/postgres'),
       import('@ai/adapters/outbound/store/index.js'),
       import('@ai/adapters/outbound/openai/index.js'),
     ]);
-    const executor = createHttpExecutor({ apiKey: process.env['OPENAI_API_KEY'] ?? '' });
+
+    const providers =
+      activeProvider === 'google'
+        ? await (async () => {
+            const {
+              createGoogleEmbeddingAdapter,
+              createGoogleGenAiExecutor,
+              createGoogleModerationAdapter,
+              createGoogleTextAdapter,
+            } = await import('@ai/adapters/outbound/google/index.js');
+            const executor = createGoogleGenAiExecutor({ apiKey: process.env['GEMINI_API_KEY'] ?? '' });
+            return {
+              moderationProvider: createGoogleModerationAdapter(executor),
+              textProvider: createGoogleTextAdapter(executor),
+              embeddingProvider: createGoogleEmbeddingAdapter(executor),
+            };
+          })()
+        : (() => {
+            const executor = openAiAdapters.createHttpExecutor({
+              apiKey: process.env['OPENAI_API_KEY'] ?? '',
+            });
+            return {
+              moderationProvider: openAiAdapters.createModerationAdapter(executor),
+              textProvider: openAiAdapters.createTextAdapter(executor),
+              embeddingProvider: openAiAdapters.createEmbeddingAdapter(executor),
+            };
+          })();
+
     return {
       featureFlags: {
         isFeatureEnabled: async (feature) => {
@@ -562,10 +584,9 @@ async function loadAiDeps(localServiceToken: ServiceTokenConfig): Promise<AiDeps
       consentStore: createConsentRepository(db),
       usageStore: createUsageRepository(db, systemClock),
       resultCache: createResultCacheRepository(db, systemClock),
-      moderationProvider: createModerationAdapter(executor),
-      textProvider: createTextAdapter(executor),
-      embeddingProvider: createEmbeddingAdapter(executor),
+      ...providers,
       transcriptionProvider: createDeferredTranscriptionAdapter(),
+      provider: activeProvider,
       clock: systemClock,
       newId: randomUUID,
       verifyAccessToken,

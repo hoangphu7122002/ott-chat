@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { ok, type AppError, type Result } from '@ott/kernel';
-import type { TextGenerateRequest, TextGenerateResponse } from '@ai/contract/api/ai.js';
+import type { AiProvider, TextGenerateRequest, TextGenerateResponse } from '@ai/contract/api/ai.js';
 import { calculateTextCost, defaultModelForFeature } from '@ai/domain/index.js';
 import { checkAndReserve, checkFeatureAndConsent, type CheckAndReserveDeps } from './check-and-reserve.js';
 import type { ResultCacheStore, TextProviderPort } from './ports.js';
@@ -9,6 +9,7 @@ export interface ExecuteTextDeps extends CheckAndReserveDeps {
   readonly textProvider: TextProviderPort;
   readonly resultCache: ResultCacheStore;
   readonly newId: () => string;
+  readonly provider?: AiProvider | undefined;
 }
 
 const CACHE_TTL_SECONDS = 86_400; // 24 hours
@@ -22,17 +23,19 @@ export async function executeText(
   request: TextGenerateRequest,
   callerService = 'chat',
 ): Promise<Result<TextGenerateResponse, AppError>> {
+  const provider = deps.provider ?? 'openai';
+  const model = defaultModelForFeature(request.feature, provider);
+
   // 1. Check kill switch and user consent BEFORE reading cache
   const access = await checkFeatureAndConsent(deps, {
     callerUserId: request.callerUserId,
     feature: request.feature,
-    provider: 'openai',
+    provider: model.provider,
   });
   if (!access.ok) {
     return access;
   }
 
-  const model = defaultModelForFeature(request.feature);
   const promptHash = hashPrompt(`${request.systemPrompt ?? ''}\n${request.prompt}`);
   const cacheKey = `txt:${request.feature}:${model.id}:${promptHash}`;
 
@@ -49,7 +52,7 @@ export async function executeText(
         text: parsed.text,
         inputTokens: parsed.inputTokens,
         outputTokens: parsed.outputTokens,
-        provider: 'openai',
+        provider: model.provider,
         model: model.id,
         cached: true,
       });
@@ -66,7 +69,7 @@ export async function executeText(
     callerService,
     callerUserId: request.callerUserId,
     feature: request.feature,
-    provider: 'openai',
+    provider: model.provider,
     model: model.id,
     promptLengthChars: totalPromptChars,
     maxOutputTokens: request.maxTokens,
@@ -108,7 +111,7 @@ export async function executeText(
   await deps.resultCache.set(
     cacheKey,
     request.feature,
-    'openai',
+    model.provider,
     model.id,
     JSON.stringify({ text, inputTokens, outputTokens }),
     CACHE_TTL_SECONDS,
@@ -118,7 +121,7 @@ export async function executeText(
     text,
     inputTokens,
     outputTokens,
-    provider: 'openai',
+    provider: model.provider,
     model: providerResult.value.model,
     cached: false,
   });

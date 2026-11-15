@@ -33,4 +33,13 @@ describe('AI Pricing Calculation', () => {
     const summarizeWorst = estimateWorstCaseCost('summarize', 60_000); // ~20,000 input tokens
     expect(summarizeWorst).toBeGreaterThan(replyWorst);
   });
+
+  it('estimates google gemini-2.5-flash worst-case cost using Google pricing', () => {
+    const openAiWorst = estimateWorstCaseCost('summarize', 3000, undefined, 'openai');
+    const googleWorst = estimateWorstCaseCost('summarize', 3000, undefined, 'google');
+    // 1000 input ($0.30/1M = 300) + 1000 output ($2.50/1M = 2500) => IEEE-754 ceil(2800 * 1.1) = 3081
+    expect(googleWorst).toBe(3_081);
+    expect(googleWorst).toBeGreaterThan(openAiWorst);
+    expect(estimateWorstCaseCost('moderation', 3000, undefined, 'google')).toBe(0);
+  });
 });

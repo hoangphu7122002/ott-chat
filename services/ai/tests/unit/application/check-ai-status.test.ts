@@ -67,4 +67,30 @@ describe('checkAiStatus Use Case', () => {
     const res = await checkAiStatus({ featureFlags, consentStore }, 'usr-1');
     expect(res.ok).toBe(false);
   });
+
+  it('checks consent against deps.provider when configured to google', async () => {
+    const featureFlags = new FakeFeatureFlagReader();
+    const consentStore = new FakeConsentStore();
+
+    await consentStore.recordConsent({
+      userId: 'usr-1',
+      feature: 'translate',
+      provider: 'google',
+      noticeVersion: AI_PRIVACY_NOTICE_VERSION,
+      consentedAt: new Date('2026-11-15T00:00:00Z'),
+    });
+
+    const googleRes = await checkAiStatus({ featureFlags, consentStore, provider: 'google' }, 'usr-1');
+    expect(googleRes.ok).toBe(true);
+    if (googleRes.ok) {
+      expect(googleRes.value.translate.hasConsent).toBe(true);
+      expect(googleRes.value.summarize.hasConsent).toBe(false);
+    }
+
+    const openAiRes = await checkAiStatus({ featureFlags, consentStore, provider: 'openai' }, 'usr-1');
+    expect(openAiRes.ok).toBe(true);
+    if (openAiRes.ok) {
+      expect(openAiRes.value.translate.hasConsent).toBe(false);
+    }
+  });
 });

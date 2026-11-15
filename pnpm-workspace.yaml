@@ -11,6 +11,9 @@ packages:
 onlyBuiltDependencies:
   - esbuild # postinstall verifies/links the platform binary (Lambda bundles, Vite, tsx, vitest)
 
+ignoredBuiltDependencies:
+  - protobufjs # postinstall only prints a semver version-scheme warning (transitive via @google/genai)
+
 # A new dependency that ships a build script and is in neither list fails
 # `pnpm install` instead of being silently skipped — someone has to decide.
 strictDepBuilds: true

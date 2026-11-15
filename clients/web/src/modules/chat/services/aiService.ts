@@ -7,7 +7,9 @@ import type {
 } from '@ai/contract/api/ai';
 import type { ApiResult } from '@web/api';
 
-export type ClientConsentRequest = Omit<RecordConsentRequest, 'userId'>;
+export type ClientConsentRequest = Omit<RecordConsentRequest, 'userId' | 'provider'> & {
+  readonly provider?: AiProvider;
+};
 
 export interface RecordAiConsentInput {
   readonly feature: AiFeature;

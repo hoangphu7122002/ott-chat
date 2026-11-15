@@ -33,4 +33,23 @@ describe('Two-Pass Secret Redactor', () => {
     expect(redactor(raw)).toContain('[REDACTED]');
     expect(redactor(raw)).not.toContain(val);
   });
+
+  it('redacts Google AIza keys, x-goog-api-key headers, and ?key= query params', () => {
+    const googleKey = ['AIza', 'Sy', 'Z'.repeat(33)].join('');
+    const headerVal = ['goog', 'hdr', 'secret', '999'].join('-');
+    const queryVal = ['query', 'secret', '888'].join('-');
+    const googleRedactor = createRedactor();
+
+    const rawKey = `Error with ${googleKey}`;
+    expect(googleRedactor(rawKey)).not.toContain(googleKey);
+    expect(googleRedactor(rawKey)).toContain('[REDACTED]');
+
+    const rawHeader = `{"x-goog-api-key": "${headerVal}"}`;
+    expect(googleRedactor(rawHeader)).toBe('{"x-goog-api-key": "[REDACTED]"}');
+
+    const rawUrl = `https://generativelanguage.googleapis.com/v1beta/models?key=${queryVal}&alt=json`;
+    expect(googleRedactor(rawUrl)).toBe(
+      'https://generativelanguage.googleapis.com/v1beta/models?key=[REDACTED]&alt=json',
+    );
+  });
 });

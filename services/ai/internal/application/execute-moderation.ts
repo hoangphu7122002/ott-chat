@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { ok, type AppError, type Result } from '@ott/kernel';
-import type { ModerateRequest, ModerateResponse } from '@ai/contract/api/ai.js';
+import type { AiProvider, ModerateRequest, ModerateResponse } from '@ai/contract/api/ai.js';
 import { defaultModelForFeature } from '@ai/domain/index.js';
 import { checkAndReserve, checkFeatureAndConsent, type CheckAndReserveDeps } from './check-and-reserve.js';
 import type { ModerationProviderPort, ResultCacheStore } from './ports.js';
@@ -9,6 +9,7 @@ export interface ExecuteModerationDeps extends CheckAndReserveDeps {
   readonly moderationProvider: ModerationProviderPort;
   readonly resultCache: ResultCacheStore;
   readonly newId: () => string;
+  readonly provider?: AiProvider | undefined;
 }
 
 const CACHE_TTL_SECONDS = 86_400; // 24 hours
@@ -22,17 +23,19 @@ export async function executeModeration(
   request: ModerateRequest,
   callerService = 'moderation',
 ): Promise<Result<ModerateResponse, AppError>> {
+  const provider = deps.provider ?? 'openai';
+  const model = defaultModelForFeature('moderation', provider);
+
   // 1. Check kill switch and consent BEFORE reading cache
   const access = await checkFeatureAndConsent(deps, {
     callerUserId: request.callerUserId,
     feature: 'moderation',
-    provider: 'openai',
+    provider: model.provider,
   });
   if (!access.ok) {
     return access;
   }
 
-  const model = defaultModelForFeature('moderation');
   const contentHash = hashPrompt(request.content);
   const cacheKey = `mod:${model.id}:${contentHash}`;
 
@@ -49,7 +52,7 @@ export async function executeModeration(
         flagged: parsed.flagged,
         categories: parsed.categories,
         categoryScores: parsed.categoryScores,
-        provider: 'openai',
+        provider: model.provider,
         model: model.id,
         cached: true,
       });
@@ -65,7 +68,7 @@ export async function executeModeration(
     callerService,
     callerUserId: request.callerUserId,
     feature: 'moderation',
-    provider: 'openai',
+    provider: model.provider,
     model: model.id,
     promptLengthChars: request.content.length,
     idempotencyKey: request.idempotencyKey,
@@ -100,7 +103,7 @@ export async function executeModeration(
   await deps.resultCache.set(
     cacheKey,
     'moderation',
-    'openai',
+    model.provider,
     model.id,
     JSON.stringify({ flagged, categories, categoryScores }),
     CACHE_TTL_SECONDS,
@@ -110,7 +113,7 @@ export async function executeModeration(
     flagged,
     categories,
     categoryScores,
-    provider: 'openai',
+    provider: model.provider,
     model: providerResult.value.model,
     cached: false,
   });
