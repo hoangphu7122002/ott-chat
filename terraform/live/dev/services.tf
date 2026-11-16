@@ -126,7 +126,7 @@ locals {
   }
 
   # Active AI gateway provider (`openai` | `google`, D-142). Switch to `"google"` when using Gemini SSM key.
-  ai_provider = "openai"
+  ai_provider = "google"
 
   # Every service is told how to prove a request came through CloudFront (D-99);
   # only the ones that talk to Postgres are handed a connection string, so an
