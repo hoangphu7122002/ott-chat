@@ -131,12 +131,13 @@ neon-schema-diff: ## a service being moved: its schema is the same in both datab
 
 # ─── gate ───────────────────────────────────────────────────────────────────
 .PHONY: lint
-lint: ## types + eslint + formatting + the five architecture rules + file guard
+lint: ## types + eslint + formatting + the five architecture rules + file guard + deploy-matrix guard
 	pnpm typecheck
 	pnpm lint
 	pnpm format:check
 	pnpm lint:arch
 	pnpm guard:files
+	pnpm guard:deploy-matrix
 
 .PHONY: supply-chain
 supply-chain: ## webshell/stray-executable guard + prod audit (high/critical) + gitleaks over all history

@@ -169,6 +169,11 @@ Adding a service means adding a filter **and** a matrix entry — two places, on
 purpose. Generating one from the other works right up until a service needs to
 deploy differently.
 
+`scripts/check-deploy-matrix.sh` (part of `make lint`) fails when an
+`entrypoints/<ep>/lambda.ts` has no matrix leg or its service has no filter.
+`chat:sqs` went without one for a release: its only deploy was by hand, and a
+function CI never deploys keeps old code with no error, alarm or DLQ to say so.
+
 ### Variables
 
 Owned by `terraform/bootstrap`, not by a script: `AWS_ROLE_ARN` is produced by

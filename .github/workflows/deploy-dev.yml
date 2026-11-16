@@ -153,6 +153,11 @@ jobs:
           - service: chat
             entrypoint: outbox
             changed: ${{ needs.changes.outputs.chat }}
+          # chat's copy of identity's users and blocks (D-129). Missing from
+          # this list until 2026-11: its only deploy was by hand, on 2026-10-29.
+          - service: chat
+            entrypoint: sqs
+            changed: ${{ needs.changes.outputs.chat }}
           - service: notification
             entrypoint: sqs
             changed: ${{ needs.changes.outputs.notification }}
