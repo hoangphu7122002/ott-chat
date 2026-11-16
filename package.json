@@ -18,7 +18,8 @@
     "dev": "tsx watch --env-file-if-exists=.env tools/dev-server/main.ts",
     "audit:prod": "pnpm audit --prod --audit-level high",
     "secrets:scan": "scripts/secrets-scan.sh",
-    "guard:files": "scripts/guard-files.sh"
+    "guard:files": "scripts/guard-files.sh",
+    "guard:deploy-matrix": "scripts/check-deploy-matrix.sh"
   },
   "devDependencies": {
     "@aws-sdk/client-apigatewaymanagementapi": "^3.716.0",
