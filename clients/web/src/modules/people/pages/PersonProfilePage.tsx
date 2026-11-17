@@ -20,11 +20,13 @@ import { blockAwareErrorText, pendingRequestWith, profileActions } from '@web/mo
 import type { ProfileAction } from '@web/modules/people/model/people';
 import type { FriendshipState, UserProfileDto } from '@web/modules/people/types';
 import { ConfirmDialog, useUndoToast } from '@web/shared/feedback';
+import { Button, buttonClass, cardClass } from '@web/shared/ui';
+import type { ButtonVariant } from '@web/shared/ui';
 import { groupAvatar, personAvatar } from '@web/shared/model/avatar';
 import { useI18n } from '@web/shared/i18n';
 import type { FailureText, MessageKey } from '@web/shared/i18n';
 
-const routeApi = getRouteApi('/u/$userId');
+const routeApi = getRouteApi('/contacts-layout/u/$userId');
 
 const ACTION_LABEL: Readonly<Record<ProfileAction, MessageKey>> = {
   addFriend: 'people.addFriend',
@@ -47,14 +49,11 @@ const STATE_LINE: Readonly<Partial<Record<FriendshipState, MessageKey>>> = {
 /** The one action that is the point of each state; the rest are drawn quieter. */
 const PRIMARY: ReadonlySet<ProfileAction> = new Set(['addFriend', 'acceptRequest', 'message', 'unblock']);
 
-const primaryClass =
-  'tap-target rounded-field bg-accent px-4 text-sm font-semibold text-accent-contrast transition-colors hover:bg-accent-strong disabled:opacity-50';
-const secondaryClass =
-  'tap-target rounded-field border border-hairline px-4 text-sm font-semibold text-text-primary transition-colors hover:bg-surface-hover disabled:opacity-50';
-const dangerClass =
-  'tap-target rounded-field px-4 text-sm font-semibold text-danger transition-colors hover:bg-surface-hover disabled:opacity-50';
-const cardClass = 'overflow-hidden rounded-panel border border-hairline bg-panel-bg';
-const sectionTitleClass = 'block px-1 pb-2 text-xs font-semibold uppercase tracking-wide text-text-muted';
+/** What each action is drawn as: one filled, the quiet ones outlined, the destructive ones red text. */
+function variantOf(action: ProfileAction): ButtonVariant {
+  if (PRIMARY.has(action)) return 'primary';
+  return action === 'block' || action === 'unfriend' ? 'danger-text' : 'secondary';
+}
 
 /**
  * Another person's profile (release #11 C3, D-120): who they are, the groups
@@ -83,7 +82,7 @@ export function PersonProfilePage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-xl space-y-6">
+    <div className="w-full space-y-6">
       <ProfileCard person={person.data} isMe={isMe} />
       {!isMe && <GroupsInCommon userId={userId} />}
     </div>
@@ -96,39 +95,46 @@ function ProfileCard({ person, isMe }: { readonly person: UserProfileDto; readon
   const stateLine = STATE_LINE[state];
 
   return (
-    <section
-      aria-labelledby="person-name"
-      className={`${cardClass} flex flex-col items-center gap-3 px-4 py-6 text-center`}
-    >
-      <AvatarBadge
-        size="xl"
-        avatar={personAvatar({
-          userId: person.id,
-          displayName: person.displayName,
-          avatarUrl: person.avatarUrl,
-        })}
-      />
-      <h2
-        id="person-name"
-        tabIndex={-1}
-        className="max-w-full break-words text-lg font-semibold text-text-primary focus:outline-none"
-      >
-        {person.displayName}
-      </h2>
+    <section aria-labelledby="person-name" className={`${cardClass} text-center`}>
+      {/* A banner of the brand wash for the avatar to overlap — decorative, and a
+          token colour, so it is soft blue on white and deep blue on near-black. */}
+      <div aria-hidden="true" className="h-28 bg-accent-soft" />
+      <div className="flex flex-col items-center gap-3 px-6 pb-8">
+        <AvatarBadge
+          size="xl"
+          className="-mt-12 rounded-pill ring-4 ring-panel-bg"
+          avatar={personAvatar({
+            userId: person.id,
+            displayName: person.displayName,
+            avatarUrl: person.avatarUrl,
+          })}
+        />
+        <h2
+          id="person-name"
+          tabIndex={-1}
+          className="max-w-full break-words text-xl font-semibold text-text-primary focus:outline-none"
+        >
+          {person.displayName}
+        </h2>
 
-      {isMe ? (
-        <>
-          <p className="text-sm text-text-secondary">{t('people.isYou')}</p>
-          <Link to="/profile" className="text-sm font-semibold text-accent-fg hover:underline">
-            {t('people.editProfile')}
-          </Link>
-        </>
-      ) : (
-        <>
-          {stateLine !== undefined && <p className="text-sm text-text-secondary">{t(stateLine)}</p>}
-          <ProfileActions person={person} renderError={text} />
-        </>
-      )}
+        {isMe ? (
+          <>
+            <p className="text-sm text-text-secondary">{t('people.isYou')}</p>
+            <Link to="/profile" className={buttonClass('secondary')}>
+              {t('people.editProfile')}
+            </Link>
+          </>
+        ) : (
+          <>
+            {stateLine !== undefined && (
+              <p className="rounded-pill bg-surface-hover px-3 py-0.5 text-sm font-medium text-text-secondary">
+                {t(stateLine)}
+              </p>
+            )}
+            <ProfileActions person={person} renderError={text} />
+          </>
+        )}
+      </div>
     </section>
   );
 }
@@ -232,21 +238,15 @@ function ProfileActions({
     <div className="flex w-full flex-col items-center gap-3">
       <div className="flex flex-wrap justify-center gap-2">
         {profileActions(state).map((action) => (
-          <button
+          <Button
             key={action}
-            type="button"
+            variant={variantOf(action)}
+            size="lg"
             onClick={() => perform(action)}
             disabled={busy || (needsRequest(action) && request === undefined)}
-            className={
-              PRIMARY.has(action)
-                ? primaryClass
-                : action === 'block' || action === 'unfriend'
-                  ? dangerClass
-                  : secondaryClass
-            }
           >
             {t(ACTION_LABEL[action])}
-          </button>
+          </Button>
         ))}
       </div>
 
@@ -293,8 +293,14 @@ function GroupsInCommon({ userId }: { readonly userId: string }) {
 
   return (
     <section aria-labelledby="groups-in-common">
-      <h3 id="groups-in-common" className={sectionTitleClass}>
+      <h3
+        id="groups-in-common"
+        className="block px-1 pb-2 text-xs font-semibold tracking-wide text-text-muted uppercase"
+      >
         {t('people.groupsInCommon')}
+        {groups.isSuccess && groups.data.length > 0 && (
+          <span className="ml-1 tabular-nums">({groups.data.length})</span>
+        )}
       </h3>
       {groups.isPending && <p className="px-1 text-sm text-text-secondary">{t('people.requestsLoading')}</p>}
       {groups.isError && (
@@ -312,7 +318,7 @@ function GroupsInCommon({ userId }: { readonly userId: string }) {
               <Link
                 to="/c/$conversationId"
                 params={{ conversationId: group.id }}
-                className="flex min-w-0 items-center gap-3 px-4 py-2 hover:bg-surface-hover"
+                className="flex min-h-16 min-w-0 items-center gap-3 px-4 py-2 hover:bg-surface-hover"
               >
                 <AvatarBadge
                   avatar={groupAvatar({
@@ -321,7 +327,7 @@ function GroupsInCommon({ userId }: { readonly userId: string }) {
                     avatarUrl: group.avatarUrl,
                   })}
                 />
-                <span className="ellipsis min-w-0 flex-1 text-sm text-text-primary">
+                <span className="ellipsis min-w-0 flex-1 text-base text-text-primary">
                   {group.name ?? t('row.unnamedGroup')}
                 </span>
               </Link>

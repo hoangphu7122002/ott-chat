@@ -138,6 +138,34 @@ export async function expectOneH1(page: Page): Promise<void> {
 }
 
 /**
+ * Heading levels never jump down by more than one inside `<main>` (no h1 → h3):
+ * a screen-reader user navigating by heading would be told a level is missing.
+ */
+export async function expectNoSkippedHeadings(page: Page): Promise<void> {
+  const levels = await page.evaluate(() =>
+    Array.from(document.querySelectorAll('main h1, main h2, main h3, main h4'))
+      .filter((heading) => (heading as HTMLElement).offsetParent !== null)
+      .map((heading) => Number(heading.tagName.slice(1))),
+  );
+  let previous = 0;
+  for (const level of levels) {
+    expect(level, `heading levels ${levels.join(',')} skip a level`).toBeLessThanOrEqual(previous + 1);
+    previous = level;
+  }
+}
+
+/** The nav rail's width (`--spacing-rail`, 4rem) — what a non-chat page loses off the viewport. */
+export const RAIL_PX = 64;
+
+/**
+ * The width at which Contacts and Profile/Statistics switch layout, measured on
+ * the PANE (a container query), not the viewport: 48rem of pane. Contacts gets the
+ * pane's full width; Profile and Statistics sit inside a 16px gutter each side.
+ */
+export const TWO_PANE_PX = 768;
+export const GUTTERS_PX = 32;
+
+/**
  * The control is fully on screen: not clipped off any edge, not pushed below the
  * fold. For a composer this is "not hidden behind the keyboard's side of the
  * page" as far as a desktop browser can say; the keyboard itself is the manual
