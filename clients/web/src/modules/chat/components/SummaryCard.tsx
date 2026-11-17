@@ -63,7 +63,7 @@ export function SummaryCard({ conversationId }: SummaryCardProps) {
                 aria-pressed={selected}
                 aria-label={t('ai.lang.switchTo', { lang: label })}
                 onClick={() => requestSummarize(conversationId, summary.fromSeq, summary.toSeq, lang)}
-                className={`tap-target inline-flex items-center justify-center rounded-pill px-2 text-xs font-semibold transition-colors panes:min-h-8 panes:min-w-8 ${
+                className={`tap-target inline-flex items-center justify-center rounded-pill px-2 text-xs font-semibold transition-colors pointer-fine:min-h-8 pointer-fine:min-w-8 ${
                   selected
                     ? 'bg-accent-soft text-accent ring-1 ring-accent'
                     : 'bg-surface-hover text-text-secondary hover:text-text-primary'
@@ -78,7 +78,7 @@ export function SummaryCard({ conversationId }: SummaryCardProps) {
             onClick={() => setSummaryVisible(conversationId, false)}
             aria-label={t('ai.summarize.close')}
             title={t('ai.summarize.close')}
-            className="tap-target inline-flex items-center justify-center rounded-pill text-text-secondary hover:bg-surface-hover hover:text-text-primary panes:min-h-8 panes:min-w-8"
+            className="tap-target inline-flex items-center justify-center rounded-pill text-text-secondary hover:bg-surface-hover hover:text-text-primary pointer-fine:min-h-8 pointer-fine:min-w-8"
           >
             <CloseIcon />
           </button>
@@ -96,7 +96,7 @@ export function SummaryCard({ conversationId }: SummaryCardProps) {
             <button
               type="button"
               onClick={() => requestSummarize(conversationId, summary.fromSeq, summary.toSeq, activeLang)}
-              className="tap-target inline-flex items-center justify-center rounded-pill px-2.5 font-semibold text-accent ring-1 ring-accent/40 hover:bg-accent-soft panes:min-h-8"
+              className="tap-target inline-flex items-center justify-center rounded-pill px-2.5 font-semibold text-accent ring-1 ring-accent/40 hover:bg-accent-soft pointer-fine:min-h-8"
             >
               {t('ai.error.retry')}
             </button>

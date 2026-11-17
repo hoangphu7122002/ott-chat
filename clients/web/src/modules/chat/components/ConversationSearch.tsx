@@ -60,11 +60,12 @@ export function ConversationSearch({ value, onChange }: ConversationSearchProps)
           }}
           aria-label={t('list.search')}
           placeholder={t('list.search')}
-          // 44px below the two-pane breakpoint is the T0 touch floor; 36px above
-          // it, where the pointer is a mouse and a 44px field looks like a form.
+          // 44px for a finger is the T0 touch floor — a tablet is wider than the pane breakpoint and
+          // still touch, so the field shrinks to 36px only under a fine (mouse) pointer, where
+          // a 44px field looks like a form.
           // `pr-11` reserves the room the clear button occupies.
           className={[
-            'h-tap w-full rounded-field bg-surface-hover pr-11 pl-9 text-[15px] text-text-primary panes:h-9',
+            'h-tap w-full rounded-field bg-surface-hover pr-11 pl-9 text-[15px] text-text-primary pointer-fine:h-9',
             // No `outline-none` anywhere here: the focus ring comes from the
             // one `:focus-visible` rule in `styles/index.css`, and a utility
             // would out-specify it and take the ring off a keyboard user.

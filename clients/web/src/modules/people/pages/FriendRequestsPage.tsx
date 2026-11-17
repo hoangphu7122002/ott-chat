@@ -66,7 +66,7 @@ function PersonLink({ userId, name }: { readonly userId: string; readonly name: 
     <Link
       to="/u/$userId"
       params={{ userId }}
-      className="ellipsis min-w-0 flex-1 text-sm font-medium text-text-primary hover:underline"
+      className="-my-3 ellipsis min-w-0 flex-1 py-3 text-sm font-medium text-text-primary hover:underline"
     >
       {name}
     </Link>
