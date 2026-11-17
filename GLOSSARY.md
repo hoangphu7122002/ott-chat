@@ -158,6 +158,17 @@ An emotion attached to a message by one user.
 - Stored as a **code** (`heart`), never a character (`❤️`). A stored character is a
   rendering decision frozen into data, and it cannot be counted by type (FR-6.5).
 
+#### Reply
+A normal message that carries a pointer to the message it answers (FR-5.7) — the
+**original**. Not a thread and not a new content type: it is sorted by its own **seq**
+like any message, and the original stays where it was.
+
+- The original must be in the **same conversation** and sent **after the replier
+  joined**; the use case checks it, since no foreign key does (D-104).
+- What a reply quotes (sender, a short preview, retracted or not) is read with the reply,
+  never stored on it. A reader who joined after the original is never shown it through a
+  quote.
+
 #### Retract
 Hide a message from everyone while keeping a trace of it.
 
