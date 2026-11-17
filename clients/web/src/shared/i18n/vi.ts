@@ -269,7 +269,6 @@ export const vi: Record<MessageKey, string> = {
   'group.add.partial': 'Đã thêm {added}/{total} người. {reason}',
   'group.rename.action': 'Đổi tên nhóm',
   'group.leave.action': 'Rời nhóm',
-  'group.leave.confirm': 'Rời nhóm này? Bạn sẽ không nhận tin nhắn của nhóm nữa.',
   'group.leave.ownerMustTransfer':
     'Bạn là trưởng nhóm. Hãy chuyển quyền trưởng nhóm cho người khác trước khi rời nhóm.',
   'group.leave.ownerAlone':

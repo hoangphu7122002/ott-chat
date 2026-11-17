@@ -3,6 +3,7 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type * as AuthModule from '@web/modules/auth';
 import { I18nProvider } from '@web/shared/i18n';
 
 /**
@@ -37,7 +38,7 @@ vi.mock('@web/modules/profile/hooks/useProfile', () => {
 });
 
 vi.mock('@web/modules/auth', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@web/modules/auth')>()),
+  ...(await importOriginal<typeof AuthModule>()),
   useAuthContext: () => ({
     status: 'signedIn',
     user: { id: 'u1', email: 'an@example.com', displayName: 'An', hasPassword: true },

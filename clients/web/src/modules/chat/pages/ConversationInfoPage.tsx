@@ -72,10 +72,15 @@ export function ConversationInfoPage() {
   }, [close]);
 
   // Focus moves into the drawer when it opens, so a keyboard or screen-reader
-  // user lands on it rather than behind it.
+  // user lands on it rather than behind it — and goes back to the control that
+  // opened it when it closes (WCAG 2.4.3), instead of falling to the page body.
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     headingRef.current?.focus();
+    return () => {
+      if (opener?.isConnected === true) opener.focus();
+    };
   }, []);
 
   const me = auth.status === 'signedIn' ? auth.user : null;

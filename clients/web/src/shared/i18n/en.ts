@@ -287,7 +287,6 @@ export const en = {
   'group.add.partial': 'Added {added} of {total}. {reason}',
   'group.rename.action': 'Rename group',
   'group.leave.action': 'Leave group',
-  'group.leave.confirm': 'Leave this group? You will stop getting its messages.',
   'group.leave.ownerMustTransfer': 'You own this group. Make someone else the owner before you leave.',
   'group.leave.ownerAlone': 'You are the only member. Add someone and make them the owner before you leave.',
   'group.members.loading': 'Loading members…',
