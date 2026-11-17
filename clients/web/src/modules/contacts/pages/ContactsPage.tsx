@@ -9,8 +9,10 @@ import {
 import { incomingBadge } from '@web/modules/people/model/people';
 import type { FriendRequestDto } from '@web/modules/people/types';
 import { useOpenDirectConversation } from '@web/modules/chat';
-import { AVATAR_SHAPE_CLASS, PERSON_GLYPH_PATH, personAvatar } from '@web/shared/model/avatar';
+import { personAvatar } from '@web/shared/model/avatar';
+import { AvatarView } from '@web/shared/components/AvatarView';
 import { UNKNOWN_PERSON_KEY, personName } from '@web/modules/chat/model/display-name';
+import { EmptyState, emptyActionClass } from '@web/shared/components/EmptyState';
 import { useI18n } from '@web/shared/i18n';
 import type { Avatar } from '@web/shared/model/avatar';
 
@@ -39,30 +41,7 @@ import type { Avatar } from '@web/shared/model/avatar';
  * initials rather than to the browser's broken-image glyph.
  */
 function PersonAvatar({ avatar }: { readonly avatar: Avatar }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={`relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden text-xs font-semibold text-accent-contrast ${AVATAR_SHAPE_CLASS[avatar.shape]}`}
-      style={{ backgroundColor: avatar.color }}
-    >
-      {avatar.initials ?? (
-        <svg className="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
-          <path d={PERSON_GLYPH_PATH} />
-        </svg>
-      )}
-      {avatar.imageUrl !== null && (
-        <img
-          key={avatar.imageUrl}
-          src={avatar.imageUrl}
-          alt=""
-          onError={(event) => {
-            event.currentTarget.style.display = 'none';
-          }}
-          className="absolute inset-0 h-full w-full object-cover"
-        />
-      )}
-    </span>
-  );
+  return <AvatarView avatar={avatar} size="md" />;
 }
 
 function SearchIcon() {
@@ -79,11 +58,18 @@ function SearchIcon() {
   );
 }
 
+const SEARCH_ID = 'contacts-search';
+
+/** The empty state's button: the thing to do about no contacts is search for one. */
+function focusSearch(): void {
+  document.getElementById(SEARCH_ID)?.focus();
+}
+
 const rowClass = 'flex min-w-0 items-center gap-3 px-4 py-2';
 const cardClass = 'overflow-hidden rounded-panel border border-hairline bg-panel-bg';
 const sectionTitleClass = 'block px-1 pb-2 text-xs font-semibold uppercase tracking-wide text-text-muted';
 const messageButtonClass =
-  'tap-target shrink-0 rounded-field px-3 text-sm font-semibold text-accent transition-colors hover:bg-accent-soft disabled:opacity-50';
+  'tap-target shrink-0 rounded-field px-3 text-sm font-semibold text-accent-fg transition-colors hover:bg-accent-soft disabled:opacity-50';
 
 export function ContactsPage() {
   const { t, text, tp } = useI18n();
@@ -116,7 +102,7 @@ export function ContactsPage() {
             <span className="sr-only">{tp('people.requestsNew', incomingCount)}</span>
             <span
               aria-hidden="true"
-              className="flex h-5 min-w-5 items-center justify-center rounded-pill bg-badge-bg px-1.5 text-[11px] leading-none font-semibold text-badge-text tabular-nums"
+              className="flex h-5 min-w-5 items-center justify-center rounded-pill bg-badge-bg px-1.5 text-micro leading-none font-semibold text-badge-text tabular-nums"
             >
               {badge}
             </span>
@@ -133,6 +119,7 @@ export function ContactsPage() {
               <SearchIcon />
             </span>
             <input
+              id={SEARCH_ID}
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
@@ -192,7 +179,7 @@ export function ContactsPage() {
                         })
                       }
                       disabled={addContact.isPending}
-                      className="tap-target shrink-0 rounded-field px-3 text-sm font-semibold text-accent transition-colors hover:bg-accent-soft disabled:opacity-50"
+                      className="tap-target shrink-0 rounded-field px-3 text-sm font-semibold text-accent-fg transition-colors hover:bg-accent-soft disabled:opacity-50"
                     >
                       {t('contacts.add')}
                     </button>
@@ -217,7 +204,19 @@ export function ContactsPage() {
         {contacts.isSuccess && (
           <ul className={`${cardClass} divide-y divide-hairline`}>
             {contacts.data.length === 0 && (
-              <li className="px-4 py-3 text-sm text-text-muted">{t('contacts.empty')}</li>
+              <li>
+                <EmptyState
+                  illustration="contacts"
+                  compact
+                  action={
+                    <button type="button" onClick={focusSearch} className={emptyActionClass}>
+                      {t('contacts.emptyCta')}
+                    </button>
+                  }
+                >
+                  {t('contacts.empty')}
+                </EmptyState>
+              </li>
             )}
             {contacts.data.map((contact) => (
               <li key={contact.contactId} className={rowClass}>

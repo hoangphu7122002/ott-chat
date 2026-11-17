@@ -37,7 +37,7 @@ const light = declarations(blockOf(/@theme static \{([\s\S]*?)\n\}/));
 const darkByAttribute = declarations(blockOf(/:root\[data-theme='dark'\] \{([\s\S]*?)\n\}/));
 const darkBySystem = declarations(
   blockOf(
-    /@media \(prefers-color-scheme: dark\) \{\s*:root:not\(\[data-theme='light'\]\) \{([\s\S]*?)\n  \}/,
+    /@media \(prefers-color-scheme: dark\) \{\s*:root:not\(\[data-theme='light'\]\) \{([\s\S]*?)\n {2}\}/,
   ),
 );
 const dark = { ...light, ...darkByAttribute };

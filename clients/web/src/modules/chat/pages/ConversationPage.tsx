@@ -594,7 +594,7 @@ export function ConversationPage() {
           >
             <BackArrowIcon />
           </Link>
-          <h2 className="ellipsis text-sm font-semibold text-text-primary">{title ?? ''}</h2>
+          <h2 className="ellipsis text-base font-bold text-text-primary">{title ?? ''}</h2>
         </header>
         <div
           role="alert"
@@ -667,7 +667,7 @@ export function ConversationPage() {
                * is "Chats", and an open conversation is a section of it. One `h1`
                * per screen either way — which is what was actually missing.
                */}
-              <h2 className="ellipsis text-sm font-semibold text-text-primary">{title}</h2>
+              <h2 className="ellipsis text-base font-bold text-text-primary">{title}</h2>
               {isGroup && members.length > 0 && (
                 <p className="ellipsis text-xs text-text-secondary">{tp('thread.members', members.length)}</p>
               )}

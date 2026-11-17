@@ -7,6 +7,7 @@ import { CreateGroupDialog } from '@web/modules/chat/components/info/CreateGroup
 import { useChatSocket } from '@web/modules/chat/hooks/useChatSocket';
 import { useConversations } from '@web/modules/chat/hooks/useConversations';
 import { filterConversations } from '@web/modules/chat/model/search';
+import { EmptyState, emptyActionClass } from '@web/shared/components/EmptyState';
 import { useI18n } from '@web/shared/i18n';
 
 export function ConversationListPage() {
@@ -55,7 +56,7 @@ export function ConversationListPage() {
   // different name because it is a different control, and the header's is the
   // one that survives a non-empty list.
   const newMessage = (
-    <Link to="/contacts" className="tap-area text-sm font-semibold text-accent hover:underline">
+    <Link to="/contacts" className="tap-area text-sm font-semibold text-accent-fg hover:underline">
       {t('list.newMessage')}
     </Link>
   );
@@ -66,12 +67,12 @@ export function ConversationListPage() {
     // it. No bg-slate-* here: the list is chrome, so it is panel-bg.
     <div className="flex h-full min-h-0 flex-col bg-panel-bg">
       <header className="flex h-header shrink-0 items-center justify-between gap-2 border-b border-hairline px-pane-x">
-        <h1 className="ellipsis text-lg font-semibold text-text-primary">{t('list.title')}</h1>
+        <h1 className="ellipsis text-lg font-bold text-text-primary">{t('list.title')}</h1>
         <div className="flex shrink-0 items-center gap-3">
           <button
             type="button"
             onClick={() => setCreatingGroup(true)}
-            className="tap-target flex items-center text-sm font-semibold text-accent hover:underline"
+            className="tap-target flex items-center text-sm font-semibold text-accent-fg hover:underline"
           >
             {t('group.new')}
           </button>
@@ -102,31 +103,19 @@ export function ConversationListPage() {
             {t('list.loading')}
           </p>
         ) : conversations.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 px-pane-x py-10 text-center">
-            <span
-              aria-hidden="true"
-              className="flex h-14 w-14 items-center justify-center rounded-full bg-accent-soft text-accent"
-            >
-              <svg viewBox="0 0 24 24" fill="none" className="h-7 w-7">
-                <path
-                  d="M4 11.5c0-3.6 3.6-6.5 8-6.5s8 2.9 8 6.5-3.6 6.5-8 6.5a9.6 9.6 0 0 1-2.6-.35L5.5 19.5l.9-2.9C5 15.4 4 13.6 4 11.5Z"
-                  stroke="currentColor"
-                  strokeWidth="1.6"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </span>
-            <p className="text-sm text-text-muted">{t('list.empty')}</p>
-            {/* A call to action with a button's weight, not a third line of
-                prose — this is the only thing there is to do on this screen.
-                `min-h-tap` because at 390 the empty state IS the screen. */}
-            <Link
-              to="/contacts"
-              className="flex min-h-tap items-center rounded-field bg-accent px-5 text-sm font-semibold text-accent-contrast hover:bg-accent-strong"
-            >
-              {t('list.startConversation')}
-            </Link>
-          </div>
+          <EmptyState
+            illustration="chats"
+            action={
+              // A call to action with a button's weight, not a third line of
+              // prose — this is the only thing there is to do on this screen.
+              // `min-h-tap` because at 390 the empty state IS the screen.
+              <Link to="/contacts" className={emptyActionClass}>
+                {t('list.startConversation')}
+              </Link>
+            }
+          >
+            {t('list.empty')}
+          </EmptyState>
         ) : matches.length === 0 ? (
           // A claim about the *query*, never about the account. "No
           // conversations yet." says the user has none; this says none of the

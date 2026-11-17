@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
 import { Link, useRouterState } from '@tanstack/react-router';
 import type { AuthUser } from '@web/modules/auth';
-import { AVATAR_SHAPE_CLASS, PERSON_GLYPH_PATH, personAvatar } from '@web/shared/model/avatar';
+import { AvatarView } from '@web/shared/components/AvatarView';
+import { EmptyState } from '@web/shared/components/EmptyState';
+import { personAvatar } from '@web/shared/model/avatar';
 import { useI18n } from '@web/shared/i18n';
 import type { MessageKey } from '@web/shared/i18n';
 import { useVisualViewportHeight } from '@web/shared/layouts/useVisualViewportHeight';
@@ -120,12 +122,12 @@ function SignOutIcon({ className = iconBase }: IconProps) {
  * one accessible name, which e2e selectors pin, and the count is said in words
  * on the Contacts screen's own Friend requests entry.
  */
-function NavBadge({ value }: { readonly value: string | null }) {
+function NavBadge({ value, ringClass }: { readonly value: string | null; readonly ringClass: string }) {
   if (value === null) return null;
   return (
     <span
       aria-hidden="true"
-      className="absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-pill bg-badge-bg px-1 text-[10px] leading-none font-semibold text-badge-text tabular-nums"
+      className={`absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-pill bg-badge-bg px-1 text-micro leading-none font-semibold text-badge-text tabular-nums ring-2 ${ringClass}`}
     >
       {value}
     </span>
@@ -231,10 +233,12 @@ export function ShellLayout({
         {t('nav.skipToContent')}
       </a>
 
-      {/* Desktop/tablet: the icon rail. Replaces the old text nav entirely. */}
+      {/* Desktop/tablet: the narrow icon rail — brand blue with white icons, like
+          Zalo's. Icon-only: the name is the link's `aria-label` (and its tooltip),
+          so a screen reader and every e2e selector still find "Chats" by name. */}
       <nav
         aria-label={t('nav.landmark')}
-        className="hidden w-[4.5rem] shrink-0 flex-col items-center gap-1 border-r border-hairline bg-panel-bg py-3 panes:flex"
+        className="hidden w-rail shrink-0 flex-col items-center gap-1.5 bg-rail-bg py-3 panes:flex"
       >
         {NAV_ITEMS.map(({ to, labelKey, Icon }) => {
           const label = t(labelKey);
@@ -245,53 +249,31 @@ export function ShellLayout({
               aria-label={label}
               title={label}
               aria-current={isActive(to) ? 'page' : undefined}
-              className={`tap-target flex flex-col items-center justify-center gap-0.5 rounded-panel px-2 py-2 transition-colors hover:bg-surface-hover ${
-                isActive(to) ? 'bg-accent-soft text-accent' : 'text-text-secondary'
+              className={`flex size-11 items-center justify-center rounded-panel transition-colors ${
+                isActive(to)
+                  ? 'bg-rail-active-bg text-rail-active-icon'
+                  : 'text-rail-icon hover:bg-rail-hover-bg'
               }`}
             >
               <span className="relative">
                 <Icon />
-                <NavBadge value={badgeFor(to)} />
+                <NavBadge value={badgeFor(to)} ringClass="ring-rail-bg" />
               </span>
-              <span className="text-[10px] leading-none">{label}</span>
             </Link>
           );
         })}
 
         {/* The signed-in user lives at the foot of the rail, not in the nav.
             Drawn by `shared/model/avatar` like every other person in the app
-            (T25): this button had its own `initialsOf` — the fourth copy, which
-            uppercased without the `vi-VN` locale so `đặng` read `DV` — and a
-            flat `bg-accent`, so you were blue `AN` here and brown `AN` on your
-            own profile in the same screenshot. Seeded on `user.id`, which is
-            the same id `ProfilePage` seeds on, so the two cannot disagree. */}
+            (T25): seeded on `user.id`, which is the same id `ProfilePage` seeds
+            on, so the two cannot disagree. */}
         <Link
           to="/profile"
           aria-label={t('nav.signedInAs', { name: user.displayName })}
           title={user.displayName}
-          className="tap-target mt-auto flex items-center justify-center rounded-pill"
+          className="mt-auto flex size-11 items-center justify-center rounded-pill"
         >
-          <span
-            className={`relative flex h-9 w-9 items-center justify-center overflow-hidden text-xs font-semibold text-accent-contrast ${AVATAR_SHAPE_CLASS[me.shape]}`}
-            style={{ backgroundColor: me.color }}
-          >
-            {me.initials ?? (
-              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor" aria-hidden="true">
-                <path d={PERSON_GLYPH_PATH} />
-              </svg>
-            )}
-            {me.imageUrl !== null && (
-              <img
-                key={me.imageUrl}
-                src={me.imageUrl}
-                alt=""
-                onError={(event) => {
-                  event.currentTarget.style.display = 'none';
-                }}
-                className="absolute inset-0 h-full w-full object-cover"
-              />
-            )}
-          </span>
+          <AvatarView avatar={me} size="md" />
         </Link>
       </nav>
 
@@ -301,7 +283,7 @@ export function ShellLayout({
           <aside
             aria-label={t('list.landmark')}
             className={`min-h-0 min-w-0 flex-col overflow-hidden border-hairline bg-panel-bg panes:flex panes:border-r ${
-              inThread ? 'hidden' : 'flex'
+              inThread ? 'hidden' : 'flex max-panes:animate-pane-back'
             }`}
           >
             {listPane}
@@ -330,7 +312,7 @@ export function ShellLayout({
             id="main-content"
             tabIndex={-1}
             className={`min-h-0 min-w-0 flex-col overflow-hidden bg-thread-bg focus:outline-none panes:flex ${
-              inThread ? 'flex' : 'hidden'
+              inThread ? 'flex max-panes:animate-pane-in' : 'hidden'
             }`}
           >
             <section
@@ -348,7 +330,7 @@ export function ShellLayout({
           className="flex min-h-0 min-w-0 flex-1 flex-col bg-panel-bg focus:outline-none"
         >
           <header className="flex h-header shrink-0 items-center justify-between gap-3 border-b border-hairline px-pane-x">
-            <h1 className="ellipsis text-base font-semibold">{pageTitle}</h1>
+            <h1 className="ellipsis text-lg font-bold">{pageTitle}</h1>
 
             {/* Sign out lives behind the Profile entry at every width — never in
                 the primary nav, which is what used to collide at 390px. */}
@@ -369,7 +351,7 @@ export function ShellLayout({
             )}
           </header>
 
-          <div className="scroll-pane flex-1 px-pane-x py-4">
+          <div className="scroll-pane flex-1 bg-thread-bg px-pane-x py-4">
             <div className={`mx-auto w-full ${isWideRoute ? 'max-w-[88rem]' : 'max-w-3xl'}`}>{children}</div>
           </div>
         </main>
@@ -391,14 +373,14 @@ export function ShellLayout({
                 aria-label={label}
                 aria-current={isActive(to) ? 'page' : undefined}
                 className={`tap-target flex flex-1 flex-col items-center justify-center gap-0.5 py-1.5 ${
-                  isActive(to) ? 'text-accent' : 'text-text-secondary'
+                  isActive(to) ? 'text-accent-fg' : 'text-text-secondary'
                 }`}
               >
                 <span className="relative">
                   <Icon />
-                  <NavBadge value={badgeFor(to)} />
+                  <NavBadge value={badgeFor(to)} ringClass="ring-panel-bg" />
                 </span>
-                <span className="text-[11px] leading-none">{label}</span>
+                <span className="text-micro leading-none">{label}</span>
               </Link>
             );
           })}
@@ -417,11 +399,8 @@ export function NoConversationSelected() {
   const { t } = useI18n();
 
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-3 px-pane-x text-center">
-      <span className="flex h-16 w-16 items-center justify-center rounded-pill bg-accent-soft text-accent">
-        <ChatsIcon className="h-8 w-8" />
-      </span>
-      <p className="text-sm text-text-muted">{t('nav.noConversationSelected')}</p>
+    <div className="flex h-full items-center justify-center">
+      <EmptyState illustration="chats">{t('nav.noConversationSelected')}</EmptyState>
     </div>
   );
 }

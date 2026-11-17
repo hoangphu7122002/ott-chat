@@ -14,6 +14,7 @@ import {
 import { blockAwareErrorText } from '@web/modules/people/model/people';
 import type { FriendRequestDirection } from '@web/modules/people/types';
 import { personAvatar } from '@web/shared/model/avatar';
+import { EmptyState, emptyActionClass } from '@web/shared/components/EmptyState';
 import { useI18n } from '@web/shared/i18n';
 import type { FailureText, MessageKey } from '@web/shared/i18n';
 
@@ -123,7 +124,21 @@ function RequestList({
       {requests.isSuccess && (
         <ul className={`${cardClass} divide-y divide-hairline`}>
           {requests.data.length === 0 && (
-            <li className="px-4 py-3 text-sm text-text-muted">{t(EMPTY[direction])}</li>
+            <li>
+              <EmptyState
+                illustration="requests"
+                compact
+                {...(direction === 'incoming' && {
+                  action: (
+                    <Link to="/contacts" className={emptyActionClass}>
+                      {t('contacts.emptyCta')}
+                    </Link>
+                  ),
+                })}
+              >
+                {t(EMPTY[direction])}
+              </EmptyState>
+            </li>
           )}
           {requests.data.map((request) => (
             <li key={request.id} className={rowClass}>
