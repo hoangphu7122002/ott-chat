@@ -84,3 +84,21 @@ export function seenByCount(members: readonly MemberDto[], seq: number, callerId
 export function ownReadSeq(members: readonly MemberDto[], callerId: string): number {
   return members.find((member) => member.userId === callerId)?.lastReadSeq ?? 0;
 }
+
+/**
+ * Applies a `ReadFrame` to a conversation's members: raises `userId`'s
+ * `lastReadSeq` to `seq`, never lowers it. Returns the **same array** when
+ * nothing changes — a replayed or reordered frame, a lower mark, or someone not
+ * in the list (a member this client has not loaded yet; the next `listMembers`
+ * brings them with their mark) — so a store can tell "no change" by identity
+ * and skip a re-render.
+ */
+export function withAdvancedRead(
+  members: readonly MemberDto[],
+  userId: string,
+  seq: number,
+): readonly MemberDto[] {
+  const target = members.find((member) => member.userId === userId);
+  if (target === undefined || target.lastReadSeq >= seq) return members;
+  return members.map((member) => (member === target ? { ...member, lastReadSeq: seq } : member));
+}

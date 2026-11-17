@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { MemberDto } from '@chat/contract/api/member';
+import { withAdvancedRead } from '@web/modules/chat/model/read-position';
 
 /**
  * Who is in the open conversation and how far each has read (FR-3.7, FR-9.2)
@@ -33,6 +34,12 @@ interface ReadStateStore {
     members: readonly MemberDto[],
     formerMembers?: readonly MemberDto[],
   ): void;
+  /**
+   * A `ReadFrame` landed: raise one member's `lastReadSeq` in place (FR-3.7).
+   * The one write that does not come from `useReadReceipts`; it is
+   * `withAdvancedRead`'s rule — monotonic, and a no-op for anyone not loaded.
+   */
+  advanceRead(conversationId: string, userId: string, lastReadSeq: number): void;
   clear(conversationId: string): void;
   /** Forgets every conversation — sign-out (D-119). */
   reset(): void;
@@ -52,6 +59,16 @@ export const useReadStateStore = create<ReadStateStore>((set) => ({
         [conversationId]: formerMembers,
       },
     }));
+  },
+
+  advanceRead: (conversationId, userId, lastReadSeq) => {
+    set((state) => {
+      const current = state.membersByConversation[conversationId];
+      if (current === undefined) return state;
+      const next = withAdvancedRead(current, userId, lastReadSeq);
+      if (next === current) return state;
+      return { membersByConversation: { ...state.membersByConversation, [conversationId]: next } };
+    });
   },
 
   clear: (conversationId) => {

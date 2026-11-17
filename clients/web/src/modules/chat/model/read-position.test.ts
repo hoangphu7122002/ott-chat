@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { MemberDto } from '@chat/contract/api/member';
-import { highestVisibleSeq, ownReadSeq, seenByCount, shouldSendRead } from './read-position';
+import {
+  highestVisibleSeq,
+  ownReadSeq,
+  seenByCount,
+  shouldSendRead,
+  withAdvancedRead,
+} from './read-position';
 import type { ChatMessage } from './types';
 
 const sent = (seq: number): ChatMessage => ({
@@ -87,5 +93,39 @@ describe('ownReadSeq', () => {
 
   it('is 0 when the caller is not in the list rather than throwing', () => {
     expect(ownReadSeq([member('a', 3)], 'me')).toBe(0);
+  });
+});
+
+describe('withAdvancedRead (a ReadFrame applied to the members)', () => {
+  it('raises that member’s mark and leaves everyone else alone', () => {
+    const members = [member('a', 3), member('b', 1)];
+
+    const next = withAdvancedRead(members, 'b', 6);
+
+    expect(next.map((m) => [m.userId, m.lastReadSeq])).toEqual([
+      ['a', 3],
+      ['b', 6],
+    ]);
+    expect(next[0]).toBe(members[0]);
+  });
+
+  it('never lowers a mark — a late or replayed frame is a no-op, by identity', () => {
+    const members = [member('a', 5)];
+
+    expect(withAdvancedRead(members, 'a', 5)).toBe(members);
+    expect(withAdvancedRead(members, 'a', 2)).toBe(members);
+  });
+
+  it('ignores someone who is not in the list rather than inventing a row', () => {
+    const members = [member('a', 5)];
+
+    expect(withAdvancedRead(members, 'stranger', 9)).toBe(members);
+  });
+
+  it('moves "seen by" the moment the frame lands', () => {
+    const before = [member('me', 9), member('them', 2)];
+    expect(seenByCount(before, 7, 'me')).toBe(0);
+
+    expect(seenByCount(withAdvancedRead(before, 'them', 7), 7, 'me')).toBe(1);
   });
 });

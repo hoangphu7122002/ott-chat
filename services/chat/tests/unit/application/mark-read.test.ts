@@ -115,16 +115,22 @@ describe('markRead: announcing the advance (FR-3.7)', () => {
       publish: () => Promise.reject(new Error('adapter blew up')),
     };
 
-    const first = await markRead({ ...ports, events: failing }, {
-      conversationId: 'convo-1',
-      callerId: 'member-1',
-      seq: 5,
-    });
-    const second = await markRead({ ...ports, events: throwing }, {
-      conversationId: 'convo-1',
-      callerId: 'member-1',
-      seq: 6,
-    });
+    const first = await markRead(
+      { ...ports, events: failing },
+      {
+        conversationId: 'convo-1',
+        callerId: 'member-1',
+        seq: 5,
+      },
+    );
+    const second = await markRead(
+      { ...ports, events: throwing },
+      {
+        conversationId: 'convo-1',
+        callerId: 'member-1',
+        seq: 6,
+      },
+    );
 
     expect(first.ok).toBe(true);
     expect(second.ok).toBe(true);
