@@ -15,6 +15,7 @@ import {
   resolveSessionDisplayName,
   sanitisePasswordFlowError,
   sanitiseSignInError,
+  sanitiseSignUpError,
   shouldShowGoogleSignIn,
   validateChangePasswordForm,
   validateNewPasswordForm,
@@ -228,34 +229,61 @@ describe('auth & profile client rules', () => {
   });
 
   describe('FR-1.2 / FR-1.4 / FR-1.7 error sanitisation and OAuth metadata resolution', () => {
-    it('sanitiseSignInError uses an allow-list: replaces existence leaks and unknown errors, keeps safe messages', () => {
-      const fallback = 'Invalid login credentials';
+    it('sanitiseSignInError uses an allow-list: replaces existence leaks and unknown errors, keys the safe ones', () => {
+      const fallback = 'auth.error.invalidCredentials' as const;
       // Leaked-existence wording -> fallback
       expect(sanitiseSignInError('User not found', fallback)).toBe(fallback);
-      expect(sanitiseSignInError('Email not confirmed', fallback)).toBe(fallback);
       expect(sanitiseSignInError('Signups not allowed for otp', fallback)).toBe(fallback);
       // Unknown provider message -> fallback
       expect(sanitiseSignInError('Some unexpected internal database error', fallback)).toBe(fallback);
       expect(sanitiseSignInError('Invalid login credentials', fallback)).toBe(fallback);
       expect(sanitiseSignInError('', fallback)).toBe(fallback);
-      // Known-safe message (rate limit / network / timeout) -> kept as-is
-      expect(sanitiseSignInError('Email rate limit exceeded', fallback)).toBe('Email rate limit exceeded');
-      expect(sanitiseSignInError('Failed to fetch.', fallback)).toBe('Failed to fetch.');
-      expect(sanitiseSignInError('Request timed out', fallback)).toBe('Request timed out');
+      // The caller picks the fallback: a wrong one-time code is not a wrong password
+      expect(sanitiseSignInError('Token has expired or is invalid', 'auth.error.invalidOtp')).toBe(
+        'auth.error.invalidOtp',
+      );
+      // Known-safe messages -> a catalogue key, never the provider's English (BUG-8)
+      expect(sanitiseSignInError('Email not confirmed', fallback)).toBe('auth.error.emailNotConfirmed');
+      expect(sanitiseSignInError('Email rate limit exceeded', fallback)).toBe('auth.error.rateLimited');
+      expect(sanitiseSignInError('over_email_send_rate_limit', fallback)).toBe('auth.error.rateLimited');
+      expect(
+        sanitiseSignInError('For security purposes, you can only request this after 42 seconds.', fallback),
+      ).toBe('auth.error.rateLimited');
+      expect(
+        sanitiseSignInError(
+          'For security purposes, you can only request this once every 60 seconds',
+          fallback,
+        ),
+      ).toBe('auth.error.rateLimited');
+      expect(sanitiseSignInError('Failed to fetch.', fallback)).toBe('auth.error.network');
+      expect(sanitiseSignInError('Request timed out', fallback)).toBe('auth.error.network');
     });
 
     it('sanitisePasswordFlowError uses an allow-list and returns fallback for unknown errors', () => {
-      const fallback = 'Could not update your password.';
+      const fallback = 'auth.error.passwordUpdateFailed' as const;
       expect(sanitisePasswordFlowError('User not found', fallback)).toBe(fallback);
       expect(sanitisePasswordFlowError('Invalid login credentials', fallback)).toBe(fallback);
       expect(sanitisePasswordFlowError('Auth session missing!', fallback)).toBe(fallback);
       expect(sanitisePasswordFlowError('', fallback)).toBe(fallback);
       expect(
         sanitisePasswordFlowError('New password should be different from the old password.', fallback),
-      ).toBe('New password should be different from the old password.');
-      expect(sanitisePasswordFlowError('Email rate limit exceeded', fallback)).toBe(
-        'Email rate limit exceeded',
+      ).toBe('auth.error.passwordUnchanged');
+      expect(sanitisePasswordFlowError('same_password', fallback)).toBe('auth.error.passwordUnchanged');
+      expect(sanitisePasswordFlowError('Email rate limit exceeded', fallback)).toBe('auth.error.rateLimited');
+      // "Email not confirmed" is a sign-in answer, not a password-flow one
+      expect(sanitisePasswordFlowError('Email not confirmed', fallback)).toBe(fallback);
+    });
+
+    it('sanitiseSignUpError names a duplicate email and keys the rest (FR-1.1)', () => {
+      expect(sanitiseSignUpError('User already registered')).toBe('auth.error.emailTaken');
+      expect(sanitiseSignUpError('Password should be at least 6 characters.')).toBe(
+        'auth.error.passwordTooShort',
       );
+      expect(sanitiseSignUpError('For security purposes, you can only request this after 42 seconds.')).toBe(
+        'auth.error.rateLimited',
+      );
+      expect(sanitiseSignUpError('Failed to fetch')).toBe('auth.error.network');
+      expect(sanitiseSignUpError('Database error saving new user')).toBe('auth.error.signUpFailed');
     });
 
     it('resolves display name from display_name, full_name, name, or email', () => {
@@ -365,12 +393,12 @@ describe('auth & profile client rules', () => {
       // Failed update keeps passwordRecovery with the sanitised error
       const afterFailure = nextAuthStateAfterPasswordRecovery(recoveryState, {
         ok: false,
-        error: 'Could not update your password.',
+        error: 'auth.error.passwordUpdateFailed',
       });
       expect(afterFailure).toEqual({
         status: 'passwordRecovery',
         user: userA,
-        error: 'Could not update your password.',
+        error: 'auth.error.passwordUpdateFailed',
       });
       // Subsequent TOKEN_REFRESHED preserves the recovery error
       expect(nextAuthStateForSession(afterFailure, 'TOKEN_REFRESHED', userA)).toEqual(afterFailure);

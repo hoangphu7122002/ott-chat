@@ -414,7 +414,14 @@ export const en = {
   'auth.error.passwordMissingDigit': 'Password must include at least one digit.',
   'auth.error.invalidDisplayName': 'Display name must be 1–50 characters.',
   'auth.error.invalidOtpCode': 'Enter the 6-digit code from your email.',
-  'auth.error.invalidCredentials': 'Invalid login credentials',
+  'auth.error.invalidCredentials': 'Incorrect email or password.',
+  'auth.error.emailNotConfirmed':
+    'Your email is not confirmed yet. Open the confirmation link we emailed you, then sign in.',
+  'auth.error.invalidOtp': 'That code is wrong or has expired. Check the latest email, or send a new code.',
+  'auth.error.rateLimited': 'Too many attempts. Wait a minute, then try again.',
+  'auth.error.network': 'Could not reach the server. Check your connection and try again.',
+  'auth.error.emailTaken': 'An account with this email already exists. Sign in instead.',
+  'auth.error.signUpFailed': 'Could not create your account. Try again.',
   'profile.displayNameInvalid': 'Display name must be 1–50 characters.',
 
   // auth.* / profile.* — password reset & change password (FR-1.4, FR-1.7).

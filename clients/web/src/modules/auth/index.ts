@@ -26,6 +26,7 @@ export {
   resolveSessionDisplayName,
   sanitisePasswordFlowError,
   sanitiseSignInError,
+  sanitiseSignUpError,
   shouldShowGoogleSignIn,
   validateChangePasswordForm,
   validateNewPasswordForm,
