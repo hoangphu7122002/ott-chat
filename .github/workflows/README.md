@@ -8,7 +8,7 @@ hook that `make install` wires — and **nothing downstream catches a red branch
 | Workflow | Trigger | What it does |
 |---|---|---|
 | `pull-request.yml` | PR → `main` | `make lint`, `make lint-arch-verify`, unit + integration against a database built from zero. `terraform plan` when `terraform/**` changed |
-| `deploy-dev.yml` | push `main`, or by hand | migrations → changed services → web → smoke |
+| `deploy-dev.yml` | push `main`, or by hand | migrations → changed services → web + admin → smoke |
 
 There is no production environment: dev is the only one (D-141).
 

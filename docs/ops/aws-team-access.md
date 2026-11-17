@@ -9,6 +9,21 @@ the same account and you cannot touch it (see §4).
 
 ---
 
+## 0. Where the app lives
+
+| | URL |
+|---|---|
+| Web (users) | **https://chat.phufamily.com** |
+| Admin (D-125) | **https://admin.chat.phufamily.com** — its own CloudFront; `/admin/` on the web domain is *not* it |
+
+`/ott-chat/dev/public-url` in SSM holds the web address. The `*.cloudfront.net`
+names still answer, but give people these.
+
+**Admin demo account:** `admin.demo@phufamily.com`, a row in `identity.admins`
+(dev). The password is handed over privately, like the AWS ones below. Being an
+admin is that row, nothing else: insert it to grant, set `deleted_at` to revoke;
+the `AdminChanged` event carries it to analytics within about a minute.
+
 ## 1. Signing in
 
 **https://ott-chat-hcmut.signin.aws.amazon.com/console**

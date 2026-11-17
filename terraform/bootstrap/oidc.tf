@@ -125,14 +125,15 @@ data "aws_iam_policy_document" "github_ci_deploy" {
     sid       = "PublishWebBundle"
     effect    = "Allow"
     actions   = ["s3:ListBucket"]
-    resources = ["arn:aws:s3:::ott-chat-web-*"]
+    # The admin app (D-125) has its own bucket, ott-chat-admin-<env>-<account>.
+    resources = ["arn:aws:s3:::ott-chat-web-*", "arn:aws:s3:::ott-chat-admin-*"]
   }
 
   statement {
     sid       = "PublishWebObjects"
     effect    = "Allow"
     actions   = ["s3:PutObject", "s3:DeleteObject", "s3:GetObject"]
-    resources = ["arn:aws:s3:::ott-chat-web-*/*"]
+    resources = ["arn:aws:s3:::ott-chat-web-*/*", "arn:aws:s3:::ott-chat-admin-*/*"]
   }
 
   statement {

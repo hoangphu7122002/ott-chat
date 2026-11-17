@@ -64,5 +64,6 @@ module "admin_frontend" {
 resource "aws_ssm_parameter" "public_url" {
   name  = "${module.config_aws.ssm_prefix}/public-url"
   type  = "String"
-  value = "https://${module.frontend.distribution_domain_name}"
+  # The custom domain (domain.tf), not the cloudfront.net name: what people type.
+  value = "https://${local.chat_host}"
 }
