@@ -1,179 +1,205 @@
-"""Chapter 11 figures. Re-draw with:  ~/Triton/.venv/bin/python report/scripts/ch11_figs.py
+"""Chapter 11 figures, drawn with the servant-thesis kit (scripts/servant_kit/kit.py via _kit11_13.py).
 
-Every fact drawn here is from the repository (paths in the chapter text and in report/qa/11-factcheck.md).
-Cost bars use the estimates in docs/plan/architecture-vision.md section 11 and docs/decisions.md D-02; they are
-modelled, not billed amounts.
+Run:  python3 report/scripts/ch11_figs.py          (needs Google Chrome for the PNG)
+Out:  report/figures/fig-ch11-*.png ; grayscale copies in $OTT_GRAY_DIR (default /tmp/ott-fig-gray)
+Facts: see report/qa/11-factcheck.md. Cost bars use the estimates in docs/plan/architecture-vision.md section 11 and
+docs/decisions.md D-02 (modelled, not invoiced).
 """
 from __future__ import annotations
 
+import math
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _figs_11_13 import *  # noqa: E402,F401,F403
+from _kit11_13 import Fig, KIND, STYLE  # noqa: E402
 
 
-# ---- 1. the seven layers of D-43, with what is actually built -------------------------------------------------------
 def fig_layers():
-    fig, ax = canvas(6.8, 4.8, 100, 70)
-    label(ax, 16, 67, "layer (D-43)", fs=7.2, color=NOTE)
-    label(ax, 56, 67, "what it stops, and where it lives", fs=7.2, color=NOTE)
-    label(ax, 90, 67, "state", fs=7.2, color=NOTE)
+    c = Fig(1000, 900)
+    c.title("11-1 · The seven security layers", "a request meets them in this order; six are built, one is a documented gap (D-43, D-100)")
     rows = [
-        ("1  CloudFront entry", "one public front door for the web app and /api/v1\n(terraform/modules/frontend)", "in place;\nWebSocket direct", CREAM, "-"),
-        ("2  origin-verify header", "an API Gateway URL refuses a caller that skipped CloudFront\n(D-99, platform/src/http/origin.ts)", "in place", CREAM, "-"),
-        ("3  JWT verification", "signature, issuer, expiry on every route but sign-up and sign-in\n(platform/src/jwt.ts)", "in place", CREAM, "-"),
-        ("4  authorisation", "membership, owner, admin list and block checks in the use case\n(D-49, D-125)", "in place", CREAM, "-"),
-        ("5  input validation", "request schema at the handler; presigned POST limits on uploads\n(D-17)", "in place", CREAM, "-"),
-        ("6  IAM role per function", "logs plus only what that service needs\n(terraform/modules/service)", "in place", CREAM, "-"),
-        ("7  narrow Postgres roles", "one login for all schemas since D-100;\nvision Stage 3 S3 would add roles", "not built", WHITE, "--"),
+        ("1  CloudFront entry", "one public front door for the web app; the WebSocket endpoint is reached directly", "managed", "CONFIG"),
+        ("2  origin-verify header", "API Gateway refuses a caller that skipped CloudFront (D-99)", "service", "CODE"),
+        ("3  JWT verification", "signature, issuer and expiry on every route but sign-up and sign-in", "service", "CODE"),
+        ("4  authorisation", "membership, owner, admin list and block checks inside the use case", "service", "CODE"),
+        ("5  input validation", "request schema at the handler; presigned-POST limits on uploads", "service", "CODE"),
+        ("6  IAM role per function", "logs plus only what that service needs (terraform/modules/service)", "managed", "CONFIG"),
+        ("7  narrow Postgres roles", "not built: one login for all schemas since D-100", "gap", "GAP"),
     ]
-    y = 58
-    for name, what, state, fc, ls in rows:
-        box(ax, 1, y, 29, 6.6, name, fc=GREY, fs=6.9, bold=True)
-        box(ax, 33, y, 48, 6.6, what, fc=WHITE, fs=5.9)
-        box(ax, 83, y, 16, 6.6, state, fc=fc, fs=6.3, ls=ls)
-        if y > 12:
-            arrow(ax, 15.5, y - 0.4, 15.5, y - 1.7)
-        y -= 8.4
-    note(ax, 50, 1.2, "Layers 1 to 6 hold at the time of writing; layer 7 is a convention kept by review and by the five architecture lint rules.", fs=6.3)
-    save(fig, "fig-ch11-layers.png")
+    y = 140
+    for i, (t, d, k, tg) in enumerate(rows):
+        c.card(500, y, 800, 62, t, [d], k, tag_text=tg)
+        if i < len(rows) - 1:
+            c.arrow("path", [(500, y + 31), (500, y + 53)])
+        y += 84
+    end = c.legend2(y - 8, [("service", "code we wrote", "CODE"), ("managed", "AWS setting in Terraform", "CONFIG"), ("gap", "gap, not built", "GAP")],
+                    [("path", "the request passes through the next layer")],
+                    "layers 1 to 6 hold; layer 7 is a convention kept by review and by the five lint rules.")
+    c.H = end + 30
+    c.out_png("fig-ch11-layers.png")
 
 
-# ---- 2. one request, hop by hop: who checks what ----------------------------------------------------------------------
-def fig_trust_path():
-    fig, ax = canvas(6.8, 4.9, 100, 74)
-    label(ax, 1, 71, "HTTP path", fs=7.4, ha="left", bold=True)
-    hops = [("client", "bearer token in\nthe Authorization\nheader", 1), ("CloudFront", "adds the\norigin-verify\nheader", 21), ("API Gateway\nHTTP API", "routes by path;\nno authorizer", 41),
-            ("Lambda\nhandler", "origin header, JWT,\nvalidation, use case", 61), ("database", "TLS,\none login", 81)]
-    for name, what, x in hops:
-        box(ax, x, 54, 17, 11, name, fc=GREY, fs=7.2, bold=True)
-        note(ax, x + 8.5, 48.5, what, fs=6.3)
-    for x in (18.5, 38.5, 58.5, 78.5):
-        arrow(ax, x, 59.5, x + 2.5, 59.5)
-    label(ax, 1, 40, "WebSocket path (live delivery)", fs=7.4, ha="left", bold=True)
-    box(ax, 1, 25, 17, 10, "client", fc=GREY, fs=7.2, bold=True)
-    box(ax, 31, 25, 20, 10, "API Gateway\nWebSocket", fc=GREY, fs=7.2, bold=True)
-    box(ax, 63, 25, 17, 10, "chat-ws\n$connect", fc=GREY, fs=7.2, bold=True)
-    arrow(ax, 18.5, 30, 30.5, 30)
-    arrow(ax, 51.5, 30, 62.5, 30)
-    note(ax, 24.5, 37, "directly, not through CloudFront", fs=6.3)
-    note(ax, 71.5, 21.5, "verifies the JWT from\nthe query string ?token=", fs=6.3)
-    label(ax, 1, 14.5, "service call (D-115)", fs=7.4, ha="left", bold=True)
-    box(ax, 1, 1, 17, 9, "moderation\nconsumer", fc=CREAM, fs=7.0, bold=True)
-    box(ax, 31, 1, 20, 9, "CloudFront", fc=GREY, fs=7.2, bold=True)
-    box(ax, 63, 1, 17, 9, "chat handler", fc=GREY, fs=7.0, bold=True)
-    arrow(ax, 18.5, 5.5, 30.5, 5.5, ls="--")
-    arrow(ax, 51.5, 5.5, 62.5, 5.5, ls="--")
-    note(ax, 24.5, 12.2, "X-Ott-Service-Token", fs=6.2)
-    note(ax, 90, 5.5, "checks the\nservice token,\nnot a bearer", fs=6.2)
-    save(fig, "fig-ch11-trust-path.png")
+def fig_trust():
+    c = Fig(1000, 700)
+    c.title("11-2 · Who checks what, hop by hop", "three paths through the system; the token in a WebSocket URL and the shared service token are the weak spots")
+    xs = [105, 305, 505, 705, 895]
+    W, Hh = 150, 66
+    # lane 1
+    c.text(44, 112, "HTTP path", 18, "bold", "start", "#455a64")
+    lane1 = [("client", [], "client", "BROWSER"), ("CloudFront", [], "managed", "CONFIG"), ("API Gateway", ["HTTP API"], "managed", "CONFIG"), ("Lambda", ["handler"], "service", "CODE"), ("database", [], "store", "STORE")]
+    notes1 = ["bearer token in\nthe header", "adds the origin-\nverify header", "routes by path,\nno authorizer", "checks header, token,\ninput, use case", "TLS, one login\nfor all schemas"]
+    for x, (t, l, k, tg), nt in zip(xs, lane1, notes1):
+        c.card(x, 175, W, Hh, t, l, k, tag_text=tg)
+        for j, ln in enumerate(nt.split("\n")):
+            c.note(x, 235 + 20 * j, ln, 15.5)
+    for a, b in zip(xs[:-1], xs[1:]):
+        c.arrow("path", [(a + W / 2 + 2, 175), (b - W / 2 - 2, 175)])
+    # lane 2
+    c.text(44, 322, "WebSocket path (live delivery)", 18, "bold", "start", "#455a64")
+    lane2 = [(xs[0], "client", [], "client", "BROWSER"), (xs[2], "API Gateway", ["WebSocket"], "managed", "CONFIG"), (xs[3] + 70, "chat-ws", ["$connect"], "service", "CODE")]
+    for x, t, l, k, tg in lane2:
+        c.card(x, 385, W, Hh, t, l, k, tag_text=tg)
+    c.arrow("path", [(xs[0] + 77, 385), (xs[2] - 77, 385)])
+    c.arrow("path", [(xs[2] + 77, 385), (xs[3] + 70 - 77, 385)])
+    c.note(xs[1] + 10, 430, "directly, not through CloudFront", 15.5)
+    c.note(xs[3] + 70, 440, "verifies the JWT taken from", 15.5)
+    c.note(xs[3] + 70, 460, "the query string ?token=", 15.5)
+    # lane 3
+    c.text(44, 520, "service-to-service call (D-115)", 18, "bold", "start", "#455a64")
+    lane3 = [(xs[0], "moderation", ["consumer"], "service", "CODE"), (xs[2], "CloudFront", [], "managed", "CONFIG"), (xs[3] + 70, "chat", ["handler"], "service", "CODE")]
+    for x, t, l, k, tg in lane3:
+        c.card(x, 585, W, Hh, t, l, k, tag_text=tg)
+    c.arrow("learn", [(xs[0] + 77, 585), (xs[2] - 77, 585)])
+    c.arrow("learn", [(xs[2] + 77, 585), (xs[3] + 70 - 77, 585)])
+    c.note(xs[1] + 10, 630, "header X-Ott-Service-Token", 15.5)
+    c.note(xs[3] + 70, 640, "checks the service token", 15.5)
+    end = c.legend2(690, [("client", "browser", "BROWSER"), ("managed", "AWS setting", "CONFIG"), ("service", "code we wrote", "CODE"), ("store", "database", "STORE")],
+                    [("path", "request carrying the user's token"), ("learn", "request carrying the service token")],
+                    "every hop checks something, but two secrets travel in places they should not (a URL, a shared value).")
+    c.H = end + 30
+    c.out_png("fig-ch11-trust-path.png")
 
 
-# ---- 3. where a secret lives and who reads it ---------------------------------------------------------------------------
 def fig_secrets():
-    fig, ax = canvas(6.8, 4.0, 100, 58)
-    box(ax, 1, 42, 22, 12, "person with admin\nprofile", fc=GREY, fs=7.2, bold=True)
-    box(ax, 33, 42, 26, 12, "SSM Parameter Store\n/ott-chat/dev/*\n(SecureString)", fc=CREAM, fs=7.2, bold=True)
-    box(ax, 70, 42, 29, 12, "Terraform apply\n(admin, by hand)", fc=GREY, fs=7.2, bold=True)
-    arrow(ax, 23.8, 48, 32.2, 48)
-    note(ax, 28, 56.2, "scripts/put-secrets.sh", fs=6.3)
-    arrow(ax, 69.2, 48, 59.8, 48)
-    note(ax, 64.5, 56.2, "data source, read-only", fs=6.3)
-    box(ax, 1, 22, 28, 12, "direct readers:\nai function (cold start),\nCI role (OIDC, read-only)", fc=GREEN, fs=6.7)
-    arrow(ax, 38, 41.2, 22, 34.8)
-    for x, t, ls in ((36, "Lambda environment\nvariables", "-"), (58, "CloudFront origin\ncustom header", "-"), (80, "Terraform state\n(S3, private)", "--")):
-        box(ax, x, 6, 19, 11, t, fc=GREY if ls == "-" else WHITE, fs=6.4, ls=ls)
-    arrow(ax, 80, 41.2, 46, 18.2)
-    arrow(ax, 84, 41.2, 67, 18.2)
-    arrow(ax, 90, 41.2, 90, 18.2, ls="--")
-    note(ax, 50, 1.0, "Terraform copies each secret into the places on the bottom row at apply time; Lambdas get them as environment variables (vision F5).", fs=6.2)
-    save(fig, "fig-ch11-secrets.png")
+    c = Fig(1000, 700)
+    c.title("11-3 · Where a secret lives and who reads it", "SSM holds the value; Terraform copies it to three places at apply time (vision finding F5)")
+    c.card(150, 150, 220, 70, "admin profile", ["scripts/put-secrets.sh"], "client", tag_text="HUMAN")
+    c.card(500, 150, 240, 80, "SSM Parameter Store", ["/ott-chat/dev/*", "SecureString"], "managed", tag_text="CONFIG")
+    c.card(850, 150, 220, 70, "terraform apply", ["admin, by hand"], "service", tag_text="IaC")
+    c.arrow("path", [(262, 150), (378, 150)], "writes", 320, 138)
+    c.arrow("path", [(622, 150), (738, 150)], "reads", 680, 138)
+    c.card(250, 340, 360, 90, "direct readers", ["ai function at cold start", "CI role, read-only"], "managed", tag_text="CONFIG")
+    c.arrow("path", [(520, 196), (330, 288)], "reads", 460, 250)
+    for x, t, ls, k, tg, w in ((470, "Lambda environment", ["variables per function"], "managed", "CONFIG", 220),
+                               (710, "CloudFront", ["origin custom header"], "managed", "CONFIG", 200),
+                               (905, "Terraform state", ["S3, private"], "store", "STORE", 170)):
+        c.card(x, 490, w, 86, t, ls, k, tag_text=tg)
+    c.arrow("supply", [(800, 192), (500, 445)])
+    c.arrow("supply", [(850, 192), (730, 445)])
+    c.arrow("supply", [(890, 192), (900, 440)])
+    c.note(780, 330, "copies made at apply time", 16)
+    end = c.legend2(590, [("client", "person", "HUMAN"), ("managed", "AWS setting", "CONFIG"), ("service", "tool or code", "IaC"), ("store", "data at rest", "STORE")],
+                    [("path", "the value is written or read"), ("supply", "copy made at apply time")],
+                    "SSM is the source, but the copies in function settings and in state are why a leak of either is a leak of the secret.")
+    c.H = end + 30
+    c.out_png("fig-ch11-secrets.png")
 
 
-# ---- 4. IAM fences as a matrix ---------------------------------------------------------------------------------------------
 def fig_iam():
-    fig, ax = canvas(6.8, 4.6, 100, 68)
-    cols = ["logs\n(own group)", "SNS publish\n(event topic)", "DynamoDB +\nexecute-api", "SSM read\nai-*", "SQS read\n(own queue)"]
+    c = Fig(1000, 700)
+    c.title("11-4 · Permissions held by each function role", "a chip means the role holds that permission; no chip means it has none (terraform/modules/service, event-bus.tf, websocket.tf)")
+    cols = ["logs (own group)", "SNS publish", "DynamoDB + sockets", "SSM read ai-*", "SQS read (own queue)"]
+    cx = [380, 520, 660, 790, 920]
+    for x, t in zip(cx, cols):
+        for j, w in enumerate(t.replace(" (", "\n(").replace(" + ", " +\n").split("\n")):
+            c.text(x, 108 + 20 * j, w, 16, "bold")
     rows = [
-        ("identity, analytics (HTTP)", [1, 0, 0, 0, 0]),
-        ("chat (HTTP)", [1, 1, 1, 0, 0]),
-        ("ai", [1, 0, 0, 1, 0]),
-        ("chat-ws (WebSocket)", [1, 0, 1, 0, 0]),
-        ("realtime consumer", [1, 0, 1, 0, 1]),
-        ("notification, moderation,\nanalytics, chat consumers", [1, 0, 0, 0, 1]),
+        ("identity, analytics (HTTP)", [0]),
+        ("chat (HTTP)", [0, 1, 2]),
+        ("ai", [0, 3]),
+        ("chat-ws (WebSocket)", [0, 2]),
+        ("realtime consumer", [0, 2, 4]),
+        ("other consumers", [0, 4]),
     ]
-    x0, cw, y0, rh = 31, 13.6, 50, 7.6
-    for j, c in enumerate(cols):
-        label(ax, x0 + cw * j + cw / 2, 60, c, fs=6.6)
-    for i, (name, vals) in enumerate(rows):
-        y = y0 - i * rh
-        box(ax, 1, y, 28, rh - 1.4, name, fc=GREY, fs=6.7, bold=True)
-        for j, v in enumerate(vals):
-            box(ax, x0 + cw * j + 0.6, y, cw - 1.2, rh - 1.4, "granted" if v else "no", fc=CREAM if v else WHITE, fs=6.4, ls="-" if v else "--", bold=bool(v))
-    label(ax, 1, 4.6, "CI role (GitHub OIDC): update code of ott-* functions, put objects in the two web buckets, invalidate CloudFront,\nread SSM under /ott-chat/*, read and write the state bucket. It cannot run terraform apply (D-70).", fs=6.5, ha="left")
-    note(ax, 50, -0.8, "From terraform/modules/service, event-bus.tf, websocket.tf and bootstrap/oidc.tf. Consumers also get their SQS grants from the event-bus module.", fs=6.2)
-    save(fig, "fig-ch11-iam.png")
+    y = 190
+    for name, have in rows:
+        c.card(150, y, 250, 52, name, [], "service", tag=False, ts=17)
+        for j in have:
+            c.card(cx[j], y, 110, 40, "granted", [], "managed", tag=False, ts=15)
+        y += 66
+    c.text(44, y + 4, "CI role (GitHub OIDC): update code of ott-* functions, put objects in the web buckets, invalidate CloudFront,", 16, anchor="start")
+    c.text(44, y + 28, "read SSM under /ott-chat/*, use the state bucket. It cannot run terraform apply (D-70).", 16, anchor="start")
+    end = c.legend2(y + 70, [("service", "function role", "ROLE"), ("managed", "permission granted", "GRANT")],
+                    [],
+                    "least privilege holds per function: a service that does not publish events cannot reach the topic.")
+    c.H = end + 30
+    c.out_png("fig-ch11-iam.png")
 
 
-# ---- 5. monthly cost, as modelled (not invoiced) ------------------------------------------------------------------------
 def fig_cost():
-    fig, ax = plt.subplots(figsize=(6.8, 3.2))
-    # (label, low, high, hatch) in USD per month, from architecture-vision.md section 11 and D-02
-    items = [
-        ("today (stack of Chapter 3)", 0.10, 1.00, ""),
-        ("vision, cumulative to Stage 1 (HA)", 3, 5, "////"),
-        ("vision, cumulative to Stage 5 (Operate)", 4, 6, "////"),
-        ("vision, cumulative with Stage 6 (ECS)", 24, 26, "////"),
-        ("D-02: ECS with ALB and Redis, 8 services", 100, 104, "xxxx"),
-    ]
-    for i, (name, lo, hi, h) in enumerate(items):
-        y = len(items) - 1 - i
-        ax.barh(y, hi - lo, left=lo, color="#FFFFFF" if h == "" else "#F2F2F2", edgecolor=INK, hatch=h, lw=1.1, height=0.55)
-        txt = "\\$102 (about)" if lo == 100 else f"\\${lo:g} to \\${hi:g}"
-        ax.text(hi * 1.25, y, txt, va="center", fontsize=7.4)
-    ax.set_xscale("log")
-    ax.set_yticks(range(len(items)))
-    ax.set_yticklabels([n for n, *_ in reversed(items)], fontsize=7.4)
-    ax.set_xlim(0.05, 600)
-    ax.set_xticks([0.1, 1, 10, 100])
-    ax.set_xticklabels(["0.1", "1", "10", "100"])
-    ax.set_xlabel("US dollars per month, log scale (estimates, not an invoice)", fontsize=7.6)
-    for sp in ("top", "right"):
-        ax.spines[sp].set_visible(False)
-    ax.tick_params(axis="x", labelsize=7.4)
-    save(fig, "fig-ch11-cost.png")
+    c = Fig(1000, 700)
+    c.title("11-5 · Estimated monthly cost, today and in the plans", "US dollars per month on a log scale; estimates from our own notes, not an invoice")
+    x0, x1 = 400, 940
+    lo, hi = math.log10(0.05), math.log10(300)
+
+    def X(v):
+        return x0 + (math.log10(v) - lo) / (hi - lo) * (x1 - x0)
+
+    c.line([(x0, 120), (x0, 470)], "path")
+    for v in (0.1, 1, 10, 100):
+        c.line([(X(v), 470), (X(v), 478)], "path")
+        c.text(X(v), 500, f"{v:g}", 16)
+        c.out.append(f'<line x1="{X(v)}" y1="120" x2="{X(v)}" y2="470" stroke="#cfd8dc" stroke-width="1" stroke-dasharray="2,5"/>')
+    c.text((x0 + x1) / 2, 526, "dollars per month (log scale)", 16, color="#37474f")
+    bars = [("today (Chapter 3 stack)", 0.10, 1.00, "service", "NOW", "$0.10 to $1.00"),
+            ("vision, cumulative to Stage 1", 3, 5, "gap", "PLAN", "$3 to $5"),
+            ("vision, cumulative to Stage 5", 4, 6, "gap", "PLAN", "$4 to $6"),
+            ("vision, cumulative with Stage 6 (ECS)", 24, 26, "gap", "PLAN", "$24 to $26"),
+            ("D-02: ECS, ALB and Redis, 8 services", 100, 104, "external", "D-02", "about $102")]
+    y = 160
+    for name, a, b, k, tg, lab in bars:
+        kk, _ = KIND[k]
+        c.text(x0 - 14, y + 6, name, 16, anchor="end")
+        w = max(X(b) - X(a), 8)
+        c.frame(kk, X(a), y - 18, w, 36, "square" if w < 90 else None)
+        if w > 90:
+            c.tag(kk, X(a), y - 18, w, 36, None, tg)
+        c.text(X(b) + 12, y + 6, lab, 16, anchor="start")
+        y += 62
+    end = c.legend2(560, [("service", "deployed, estimate", "NOW"), ("gap", "planned in the vision, not built", "PLAN"), ("external", "rejected alternative", "D-02")],
+                    [],
+                    "today's stack costs cents to about a dollar; the next real step (ECS) is built only when a measured trigger fires.")
+    c.H = end + 30
+    c.out_png("fig-ch11-cost.png")
 
 
-# ---- 6. AI spend guardrails -------------------------------------------------------------------------------------------------
-def fig_ai_guard():
-    fig, ax = canvas(6.8, 3.5, 100, 50)
-    steps = [
-        (1, 30, "request\ntranslate or\nsummarise", GREY),
-        (19, 30, "consent for\nthis feature?\nkill switch off?", GREY),
-        (37, 30, "result cache\nhit (24 h)", GREEN),
-        (55, 30, "reserve cost:\nuser $0.05/day,\nsystem $2.00/day", GREY),
-        (73, 30, "provider call,\nbounded retry\n(1,500 ms cap)", GREY),
-    ]
-    for x, y, t, fc in steps:
-        box(ax, x, y, 16.5, 13, t, fc=fc, fs=6.7)
-    for x in (17.7, 35.7, 53.7, 71.7):
-        arrow(ax, x, 36.5, x + 1.6, 36.5)
-    box(ax, 91, 30, 8.5, 13, "settle\nledger", fc=GREY, fs=6.5)
-    arrow(ax, 89.7, 36.5, 91, 36.5)
-    # exits
-    box(ax, 19, 8, 16.5, 11, "refuse: 403 or 503\n(fail closed)", fc=CREAM, fs=6.4)
-    arrow(ax, 27, 29.2, 27, 19.6)
-    box(ax, 37, 8, 16.5, 11, "return text,\n$0, no quota", fc=CREAM, fs=6.4)
-    arrow(ax, 45, 29.2, 45, 19.6)
-    box(ax, 55, 8, 16.5, 11, "refuse: 429 with\nRetry-After", fc=CREAM, fs=6.4)
-    arrow(ax, 63, 29.2, 63, 19.6)
-    box(ax, 73, 8, 16.5, 11, "reservation\nexpires after 60 s\nif the Lambda dies", fc=WHITE, fs=6.2, ls="--")
-    arrow(ax, 81, 29.2, 81, 19.6, ls="--")
-    note(ax, 50, 2.5, "Order matters: the cache is read before the reservation, so a repeat costs nothing (D-142, D-143).", fs=6.5)
-    save(fig, "fig-ch11-ai-guardrails.png")
+def fig_ai():
+    c = Fig(1000, 700)
+    c.title("11-6 · The guard on paid AI calls", "consent and kill switch first, the cache before any cost, then a daily ceiling per user and per system (D-142, D-143)")
+    xs = [100, 290, 480, 670, 860]
+    spec = [("request", ["translate or", "summarise"], "client", "USER"), ("checks", ["kill switch off?", "consent given?"], "service", "CODE"),
+            ("result cache", ["SHA-256 of prompt", "24 h"], "store", "STORE"), ("reserve cost", ["$0.05 user/day", "$2.00 system/day"], "service", "CODE"),
+            ("provider call", ["bounded retry,", "1,500 ms cap"], "external", "EXTERNAL")]
+    for x, (t, l, k, tg) in zip(xs, spec):
+        c.card(x, 190, 160, 104, t, l, k, tag_text=tg, ls=15)
+    for a, b in zip(xs[:-1], xs[1:]):
+        c.arrow("path", [(a + 82, 190), (b - 82, 190)])
+    c.card(860, 410, 160, 84, "ledger", ["settle actual cost"], "store", tag_text="STORE", ls=15)
+    c.arrow("path", [(925, 242), (925, 368)])
+    outs = [(290, "refuse", ["403 or 503,", "fail closed"]), (480, "return text", ["$0, no quota", "used"]), (670, "refuse", ["429 with", "Retry-After"])]
+    for x, t, l in outs:
+        c.card(x, 410, 160, 84, t, l, "client", tag_text="RESULT", ls=15)
+        c.arrow("learn", [(x + 40, 242), (x + 40, 368)])
+    c.note(670, 480, "a reservation expires after 60 s", 15.5)
+    c.note(670, 500, "if the Lambda dies", 15.5)
+    end = c.legend2(560, [("client", "outcome", "RESULT"), ("service", "code we wrote", "CODE"), ("store", "data at rest", "STORE"), ("external", "outside provider", "EXTERNAL")],
+                    [("path", "the call continues"), ("learn", "the call stops here")],
+                    "a repeated request costs nothing because the cache is read before any money is reserved.")
+    c.H = end + 30
+    c.out_png("fig-ch11-ai-guardrails.png")
 
 
 if __name__ == "__main__":
-    for f in (fig_layers, fig_trust_path, fig_secrets, fig_iam, fig_cost, fig_ai_guard):
+    for f in (fig_layers, fig_trust, fig_secrets, fig_iam, fig_cost, fig_ai):
         f()
