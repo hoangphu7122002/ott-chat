@@ -84,7 +84,8 @@ function GoogleMark() {
 }
 
 export interface SignInPageProps {
-  error: string | null;
+  /** A catalogue key, so the page shows it in the user's language (BUG-8). */
+  error: MessageKey | null;
   onSignIn(email: string, password: string): Promise<void>;
   /** FR-1.1 / UC-02 — a guest can register as well as sign in (actor A1). Resolves to a notice to show, if any. */
   onSignUp(email: string, password: string, displayName?: string): Promise<FailureText | null>;
@@ -289,7 +290,7 @@ export function SignInPage({
             ? t('auth.verifyingCode')
             : t('auth.signingIn');
 
-  const displayedError = validationError !== null ? t(validationError) : error;
+  const displayedError = validationError !== null ? t(validationError) : error !== null ? t(error) : null;
 
   return (
     <main className="flex min-h-full w-full flex-col items-center justify-center bg-app-bg px-5 py-10">

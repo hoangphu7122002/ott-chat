@@ -34,21 +34,17 @@ const HAS_DIGIT = /\d/;
 const OTP_PATTERN = /^\d{6}$/;
 
 /**
- * Known-safe provider messages for sign-in, OAuth, and OTP flows (FR-1.2).
- * Allow-list rather than deny-list: any error not in this set falls back to
- * `fallbackMessage` so account-existence hints (`User not found`, `Email not
- * confirmed`, `Signups not allowed for otp`, etc.) or provider internals never
- * leak.
+ * Provider messages that mean "too many requests, wait" (FR-1.2, FR-1.7).
+ * Together with `NETWORK_MESSAGES` and the password-specific ones below, this
+ * is an allow-list: anything not recognised becomes the caller's fallback key,
+ * so account-existence hints (`User not found`, `Signups not allowed for otp`,
+ * etc.) or provider internals never leak.
  */
-const SAFE_SIGN_IN_MESSAGES: ReadonlySet<string> = new Set([
+const RATE_LIMIT_MESSAGES: ReadonlySet<string> = new Set([
   'over_email_send_rate_limit',
-  'for security purposes, you can only request this once every 60 seconds',
   'email rate limit exceeded',
   'too_many_requests',
   'request rate limit reached',
-  'failed to fetch',
-  'network request failed',
-  'request timed out',
 ]);
 
 export function isValidEmail(input: string): boolean {
@@ -253,43 +249,85 @@ export function validateChangePasswordForm(
 }
 
 /**
- * Known-safe provider messages for password reset / change flows (FR-1.4, FR-1.7).
- * Allow-list rather than deny-list: any error not in this set falls back to
- * `fallbackMessage` so provider internals or account-existence hints never leak.
+ * Provider messages for password reset / change flows (FR-1.4, FR-1.7) that
+ * mean "the new password equals the old one".
  */
-const SAFE_PASSWORD_FLOW_MESSAGES: ReadonlySet<string> = new Set([
+const SAME_PASSWORD_MESSAGES: ReadonlySet<string> = new Set([
   'new password should be different from the old password',
-  'over_email_send_rate_limit',
-  'for security purposes, you can only request this once every 60 seconds',
-  'email rate limit exceeded',
   'same_password',
 ]);
 
 /**
- * Allow-list error sanitiser for FR-1.4 and FR-1.7 password flows: returns
- * `fallbackMessage` unless `rawMessage` is in the short known-safe set.
+ * Supabase's "slow down" message carries the wait, so it cannot be a set
+ * member: "…request this once every 60 seconds", "…request this after 42 seconds".
  */
-export function sanitisePasswordFlowError(rawMessage: string, fallbackMessage: string): string {
-  const trimmed = rawMessage.trim();
-  const key = trimmed.toLowerCase().replace(/\.+$/, '');
-  if (SAFE_PASSWORD_FLOW_MESSAGES.has(key)) {
-    return trimmed;
-  }
-  return fallbackMessage;
+const RATE_LIMIT_WAIT_PATTERN =
+  /^for security purposes, you can only request this (?:once every|after) \d+ seconds?$/;
+
+/** `"  Email rate limit exceeded. "` → `"email rate limit exceeded"`. */
+function providerMessageKey(rawMessage: string): string {
+  return rawMessage.trim().toLowerCase().replace(/\.+$/, '');
+}
+
+function isRateLimitMessage(key: string): boolean {
+  return RATE_LIMIT_MESSAGES.has(key) || RATE_LIMIT_WAIT_PATTERN.test(key);
+}
+
+/** Messages that mean the request never reached Supabase, or timed out on the way. */
+const NETWORK_MESSAGES: ReadonlySet<string> = new Set([
+  'failed to fetch',
+  'network request failed',
+  'request timed out',
+]);
+
+/**
+ * Translates the provider's (English) message into a catalogue key, so the
+ * sign-in page shows it in the user's language (BUG-8). Only the classes below
+ * are recognised; anything else becomes `fallbackKey`, so provider internals
+ * never reach the screen.
+ */
+function knownProviderErrorKey(key: string): MessageKey | null {
+  if (NETWORK_MESSAGES.has(key)) return 'auth.error.network';
+  if (isRateLimitMessage(key)) return 'auth.error.rateLimited';
+  return null;
+}
+
+/**
+ * Allow-list error sanitiser for FR-1.4 and FR-1.7 password flows: returns a
+ * catalogue key for a known-safe provider message, otherwise `fallbackKey`.
+ */
+export function sanitisePasswordFlowError(rawMessage: string, fallbackKey: MessageKey): MessageKey {
+  const key = providerMessageKey(rawMessage);
+  if (SAME_PASSWORD_MESSAGES.has(key)) return 'auth.error.passwordUnchanged';
+  return knownProviderErrorKey(key) ?? fallbackKey;
 }
 
 /**
  * FR-1.2: sign-in and OTP errors must never reveal whether an email exists.
- * Allow-list rather than deny-list: returns `rawMessage` only if it is in the
- * short known-safe set (`SAFE_SIGN_IN_MESSAGES`), otherwise `fallbackMessage`.
+ * Allow-list rather than deny-list: a known-safe provider message becomes its
+ * catalogue key, anything else becomes `fallbackKey`.
+ *
+ * `Email not confirmed` is on the list: Supabase checks the password before
+ * the confirmation, so the message reaches only someone who already typed the
+ * right password, and without it a user who has not clicked the confirmation
+ * link was told their password was wrong.
  */
-export function sanitiseSignInError(rawMessage: string, fallbackMessage: string): string {
-  const trimmed = rawMessage.trim();
-  const key = trimmed.toLowerCase().replace(/\.+$/, '');
-  if (SAFE_SIGN_IN_MESSAGES.has(key)) {
-    return trimmed;
-  }
-  return fallbackMessage;
+export function sanitiseSignInError(rawMessage: string, fallbackKey: MessageKey): MessageKey {
+  const key = providerMessageKey(rawMessage);
+  if (key === 'email not confirmed') return 'auth.error.emailNotConfirmed';
+  return knownProviderErrorKey(key) ?? fallbackKey;
+}
+
+/**
+ * FR-1.1: sign-up errors. A duplicate email is named (the acceptance criterion
+ * asks for "a clear error"); a weak password is reported by the client-side
+ * rule before it gets here, so the provider's wording is mapped to the same key.
+ */
+export function sanitiseSignUpError(rawMessage: string): MessageKey {
+  const key = providerMessageKey(rawMessage);
+  if (key === 'user already registered') return 'auth.error.emailTaken';
+  if (/^password should be at least \d+ characters?$/.test(key)) return 'auth.error.passwordTooShort';
+  return knownProviderErrorKey(key) ?? 'auth.error.signUpFailed';
 }
 
 /**
@@ -372,8 +410,8 @@ export function shouldShowGoogleSignIn(mode: AuthFormMode, hasGoogleSignIn: bool
 
 export type AuthSessionState<U extends AuthSessionUser = AuthSessionUser> =
   | { readonly status: 'loading' }
-  | { readonly status: 'signedOut'; readonly error: string | null }
-  | { readonly status: 'passwordRecovery'; readonly user: U; readonly error: string | null }
+  | { readonly status: 'signedOut'; readonly error: MessageKey | null }
+  | { readonly status: 'passwordRecovery'; readonly user: U; readonly error: MessageKey | null }
   | { readonly status: 'signedIn'; readonly user: U };
 
 /**
@@ -405,7 +443,7 @@ export function nextAuthStateForSession<U extends AuthSessionUser>(
  */
 export function nextAuthStateAfterPasswordRecovery<U extends AuthSessionUser>(
   previous: AuthSessionState<U>,
-  result: { readonly ok: true; readonly user?: U } | { readonly ok: false; readonly error: string },
+  result: { readonly ok: true; readonly user?: U } | { readonly ok: false; readonly error: MessageKey },
 ): AuthSessionState<U> {
   if (!result.ok) {
     return previous.status === 'passwordRecovery'

@@ -30,8 +30,17 @@ Avatars: Google's `picture` is deliberately not copied into `avatar_url` (D-122 
 ## The emailed code
 
 `supabase/templates/magic_link.html` puts the 6-digit `{{ .Token }}` in the mail. The local stack
-reads it from `[auth.email.template.magic_link]`; the hosted project does not. Paste the same body
-into Authentication > Email Templates > Magic Link, or the email carries only a link.
+reads it from `[auth.email.template.magic_link]`; the hosted project does not. On the hosted
+project, three settings must match the local stack, or the code sign-in breaks:
+
+| Where (Authentication > …) | Setting | Value | If it is wrong |
+|---|---|---|---|
+| Emails > Templates > Magic link or OTP | Body | `supabase/templates/magic_link.html` | the email carries only a link |
+| Emails > Templates > Magic link or OTP | Subject | `Your ott-chat sign-in code` | the mail is titled "Your sign-in link" while it holds a code |
+| Sign In / Providers > Email | Email OTP length | `6` | the code has 8 digits; the app accepts 6 (`OTP_CODE_LENGTH`), so the 8-digit code is cut short and every sign-in fails |
+
+The hosted project only lets you edit templates once custom SMTP is on (Emails > SMTP Settings), and
+its default email rate limit is 2 per hour, which a single tester exhausts.
 
 Local mail goes to Mailpit (`http://127.0.0.1:54324`), not a real inbox. To send real mail, enable
 `[auth.email.smtp]` locally with credentials from the environment (`pass = "env(...)"`), and raise

@@ -14,9 +14,9 @@ import {
   resolveSessionDisplayName,
   sanitisePasswordFlowError,
   sanitiseSignInError,
+  sanitiseSignUpError,
 } from '@web/modules/auth/model/rules';
-import { en } from '@web/shared/i18n';
-import type { FailureText } from '@web/shared/i18n';
+import type { FailureText, MessageKey } from '@web/shared/i18n';
 
 export interface AuthUser {
   id: string;
@@ -31,8 +31,8 @@ export interface AuthUser {
 
 export type AuthState =
   | { status: 'loading' }
-  | { status: 'signedOut'; error: string | null }
-  | { status: 'passwordRecovery'; user: AuthUser; error: string | null }
+  | { status: 'signedOut'; error: MessageKey | null }
+  | { status: 'passwordRecovery'; user: AuthUser; error: MessageKey | null }
   | { status: 'signedIn'; user: AuthUser };
 
 export type UseAuthResult = AuthState & {
@@ -182,7 +182,7 @@ export function useAuth(
     if (error) {
       setState({
         status: 'signedOut',
-        error: sanitiseSignInError(error.message, en['auth.error.invalidCredentials']),
+        error: sanitiseSignInError(error.message, 'auth.error.invalidCredentials'),
       });
     }
     // On success, onAuthStateChange above drives the transition to signedIn.
@@ -199,7 +199,7 @@ export function useAuth(
           : {}),
       });
       if (error) {
-        setState({ status: 'signedOut', error: error.message });
+        setState({ status: 'signedOut', error: sanitiseSignUpError(error.message) });
         return null;
       }
       // With confirmations off (local), a session comes back and
@@ -218,7 +218,7 @@ export function useAuth(
     if (error) {
       setState({
         status: 'signedOut',
-        error: sanitiseSignInError(error.message, en['auth.error.invalidCredentials']),
+        error: sanitiseSignInError(error.message, 'auth.error.invalidCredentials'),
       });
     }
   }, []);
@@ -229,10 +229,12 @@ export function useAuth(
       options: { shouldCreateUser: true },
     });
     if (error) {
-      const sanitised = sanitiseSignInError(error.message, en['auth.error.invalidCredentials']);
-      // FR-1.2: if the provider error only leaked whether the account exists,
-      // advance to the code prompt with the uniform notice rather than exposing it.
-      if (sanitised === en['auth.error.invalidCredentials'] && error.message !== sanitised) {
+      const sanitised = sanitiseSignInError(error.message, 'auth.error.invalidCredentials');
+      // FR-1.2: if the provider error is not a known-safe one (it may leak
+      // whether the account exists), advance to the code prompt with the
+      // uniform notice rather than exposing it. `Email not confirmed` cannot
+      // come from this call, so only rate-limit and network errors are shown.
+      if (sanitised === 'auth.error.invalidCredentials' || sanitised === 'auth.error.emailNotConfirmed') {
         setState({ status: 'signedOut', error: null });
         return { key: 'auth.codeSentNotice' };
       }
@@ -250,9 +252,11 @@ export function useAuth(
       type: 'email',
     });
     if (error) {
+      // A wrong or expired code is the usual cause, so say that rather than
+      // "email or password is wrong" (BUG-8).
       setState({
         status: 'signedOut',
-        error: sanitiseSignInError(error.message, en['auth.error.invalidCredentials']),
+        error: sanitiseSignInError(error.message, 'auth.error.invalidOtp'),
       });
     }
   }, []);
@@ -264,7 +268,7 @@ export function useAuth(
       redirectTo !== undefined ? { redirectTo } : undefined,
     );
     if (error) {
-      const fallback = en['auth.resetLinkSentNotice'];
+      const fallback: MessageKey = 'auth.resetLinkSentNotice';
       const sanitised = sanitisePasswordFlowError(error.message, fallback);
       // FR-1.2 & FR-1.7: unless the error is in the known-safe allow-list
       // (e.g. rate limit), show the uniform "if an account exists, we sent a link"
@@ -283,7 +287,7 @@ export function useAuth(
   const completePasswordRecovery = useCallback(async (newPassword: string): Promise<boolean> => {
     const { data, error } = await supabase.auth.updateUser({ password: newPassword });
     if (error) {
-      const sanitised = sanitisePasswordFlowError(error.message, en['auth.error.passwordUpdateFailed']);
+      const sanitised = sanitisePasswordFlowError(error.message, 'auth.error.passwordUpdateFailed');
       setState((previous) => nextAuthStateAfterPasswordRecovery(previous, { ok: false, error: sanitised }));
       return false;
     }
@@ -323,9 +327,7 @@ export function useAuth(
       }
       const { error: updateError } = await supabase.auth.updateUser({ password: newPassword });
       if (updateError) {
-        const fallback = en['profile.error.passwordUpdateFailed'];
-        const sanitised = sanitisePasswordFlowError(updateError.message, fallback);
-        return sanitised === fallback ? { key: 'profile.error.passwordUpdateFailed' } : { text: sanitised };
+        return { key: sanitisePasswordFlowError(updateError.message, 'profile.error.passwordUpdateFailed') };
       }
       return null;
     },

@@ -399,6 +399,13 @@ export const vi: Record<MessageKey, string> = {
   'auth.error.invalidDisplayName': 'Tên hiển thị phải từ 1 đến 50 ký tự.',
   'auth.error.invalidOtpCode': 'Hãy nhập mã 6 chữ số từ email của bạn.',
   'auth.error.invalidCredentials': 'Email hoặc mật khẩu không đúng.',
+  'auth.error.emailNotConfirmed':
+    'Email của bạn chưa được xác nhận. Hãy mở liên kết xác nhận trong email rồi đăng nhập.',
+  'auth.error.invalidOtp': 'Mã không đúng hoặc đã hết hạn. Hãy kiểm tra email mới nhất hoặc gửi lại mã.',
+  'auth.error.rateLimited': 'Bạn thao tác quá nhanh. Hãy đợi khoảng một phút rồi thử lại.',
+  'auth.error.network': 'Không kết nối được máy chủ. Hãy kiểm tra mạng rồi thử lại.',
+  'auth.error.emailTaken': 'Email này đã có tài khoản. Hãy đăng nhập.',
+  'auth.error.signUpFailed': 'Không tạo được tài khoản. Hãy thử lại.',
   'profile.displayNameInvalid': 'Tên hiển thị phải từ 1 đến 50 ký tự.',
 
   // auth.* / profile.* — password reset & change password (FR-1.4, FR-1.7).
