@@ -10,6 +10,8 @@ import { useChatService } from '@web/modules/chat/hooks/useChatService';
 import { apiErrorText } from '@web/api';
 import { useI18n } from '@web/shared/i18n';
 import type { FailureText } from '@web/shared/i18n';
+import { selectReplyDraft, useReplyStore } from '@web/stores/replyStore';
+import { ReplyComposerBar } from './ReplyComposerBar';
 
 export interface ComposerProps {
   onSend(request: SendMessageRequest): void;
@@ -102,6 +104,9 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
   const textRef = useRef<HTMLTextAreaElement>(null);
 
   const { conversationId } = routeApi.useParams();
+  // FR-5.7: what this conversation's draft is replying to, if anything.
+  const replyToId = useReplyStore(selectReplyDraft(conversationId));
+  const clearReply = useReplyStore((state) => state.clearReply);
   // Used only for the two release #6 media calls (getMediaUploadUrl below,
   // via attachMedia). Both are stateless in the mock (see chatService.mock.ts),
   // so this instance never needs to be the same one useSendMessage holds —
@@ -141,13 +146,25 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
     const trimmed = body.trim();
     if (trimmed.length === 0) return;
 
-    onSend({ kind: 'text', body: trimmed, clientMsgId: crypto.randomUUID() });
+    onSend({
+      kind: 'text',
+      body: trimmed,
+      clientMsgId: crypto.randomUUID(),
+      ...(replyToId === undefined ? {} : { replyToMessageId: replyToId }),
+    });
     setBody('');
+    clearReply(conversationId);
   };
 
   // Enter sends, Shift+Enter makes a newline. `isComposing` guards an IME:
   // picking a Vietnamese candidate with Enter must not post the message.
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    // FR-5.7: Escape drops the reply but keeps what has been typed.
+    if (event.key === 'Escape' && replyToId !== undefined) {
+      event.preventDefault();
+      clearReply(conversationId);
+      return;
+    }
     if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
     event.preventDefault();
     formRef.current?.requestSubmit();
@@ -179,7 +196,14 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
       // media message correctly posts into the conversation it was attached
       // from, even if the user has since navigated elsewhere.
       const kind: MessageKindDto = result.kind;
-      onSend({ kind, body: '', clientMsgId: crypto.randomUUID(), media: result.media });
+      onSend({
+        kind,
+        body: '',
+        clientMsgId: crypto.randomUUID(),
+        media: result.media,
+        ...(replyToId === undefined ? {} : { replyToMessageId: replyToId }),
+      });
+      if (replyToId !== undefined) clearReply(conversationId);
     });
   };
 
@@ -197,6 +221,14 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
       // button's bottom third is not tappable in standalone mode.
       style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
     >
+      {replyToId !== undefined && (
+        <ReplyComposerBar
+          conversationId={conversationId}
+          messageId={replyToId}
+          onCancel={() => clearReply(conversationId)}
+        />
+      )}
+
       {attachment.status !== 'idle' && (
         <div className="px-pane-x pt-2">
           <div

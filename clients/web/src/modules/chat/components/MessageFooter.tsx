@@ -12,6 +12,8 @@ import { requestSync } from '@web/modules/chat/hooks/useSync';
 import { canTranslateMessage, defaultTargetLang } from '@web/modules/chat/model/ai';
 import type { ChatService } from '@web/modules/chat/services';
 import { useI18n } from '@web/shared/i18n';
+import { ReplyAction, ReplyIcon, startReply } from './ReplyAction';
+import { canReplyTo } from '@web/modules/chat/model/reply-quote';
 
 export interface MessageFooterProps {
   readonly message: ChatMessage;
@@ -204,6 +206,13 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
     requestTranslate(message.id, message.conversationId, defaultTargetLang(locale));
   }, [locale, message, requestTranslate]);
 
+  // FR-5.7. The same action as the hover button, for touch: it lives in this menu.
+  const handleReply = useCallback(() => {
+    if (message.status !== 'sent') return;
+    setPickerOpen(false);
+    startReply(message.conversationId, message.id);
+  }, [message]);
+
   const [retracting, setRetracting] = useState(false);
   const [retractError, setRetractError] = useState<FailureText | null>(null);
 
@@ -315,6 +324,16 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
           </span>
         </button>
 
+        {/* FR-5.7: the desktop Reply button, one trigger-width inboard of the reaction one. */}
+        <ReplyAction
+          message={message}
+          placement={
+            hasReactions
+              ? `top-1/2 -translate-y-1/2 ${isMine ? 'right-full mr-10' : 'left-full ml-10'}`
+              : `top-0 -translate-y-[75%] ${isMine ? 'right-9' : 'left-9'}`
+          }
+        />
+
         {retractError !== null && (
           <p role="alert" className="absolute top-full mt-1 text-[11px] text-danger">
             {text(retractError)}
@@ -357,8 +376,18 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
           {/* FR-5.6, UC-09 — retracting your own message (main, `0b2524f`), and
                 E18 FR-10.2 on-demand translation. Both live inside the message
                 action popover so un-touched bubbles keep zero idle chrome. */}
-          {(showTranslate || canRetract(message, isMine)) && (
+          {(showTranslate || canRetract(message, isMine) || canReplyTo(message)) && (
             <div className="mt-1 flex flex-col border-t border-hairline pt-1">
+              {canReplyTo(message) && (
+                <button
+                  type="button"
+                  onClick={handleReply}
+                  className="flex h-tap items-center gap-2 rounded-field px-3 text-left text-sm font-medium text-text-primary hover:bg-surface-hover panes:h-9"
+                >
+                  <ReplyIcon />
+                  <span>{t('reply.action')}</span>
+                </button>
+              )}
               {showTranslate && (
                 <button
                   type="button"

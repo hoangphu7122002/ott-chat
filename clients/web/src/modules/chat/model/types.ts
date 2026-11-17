@@ -1,4 +1,4 @@
-import type { MessageDto } from '@chat/contract/api/message';
+import type { MessageDto, ReplyToDto } from '@chat/contract/api/message';
 
 /**
  * A message the client has drawn before the server has acknowledged it —
@@ -14,6 +14,8 @@ export interface SendingMessage {
   readonly kind: MessageDto['kind'];
   readonly body: string;
   readonly createdAt: string;
+  /** FR-5.7 — the pointer of a reply, so its quote draws before the server answers (the thread resolves it). */
+  readonly replyTo?: ReplyToDto;
 }
 
 /** A message the server has stored and assigned a `seq` to — from history, an ack, or (release #4) the socket. */

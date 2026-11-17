@@ -6,6 +6,7 @@ import { MessageAttachment } from './MessageAttachment';
 import { MessageFooter } from './MessageFooter';
 import { MessageTranslation } from './MessageTranslation';
 import { ReadIndicator } from './ReadIndicator';
+import { ReplyQuote } from './ReplyQuote';
 import { SystemLine } from './SystemLine';
 
 export interface MessageBubbleProps {
@@ -234,6 +235,8 @@ export function MessageBubble({
         <div
           className={`relative min-w-0 max-w-full rounded-bubble px-bubble-x py-bubble-y text-sm leading-bubble break-words ${skin} ${runCorners}`}
         >
+          {/* FR-5.7: the quoted original, above whatever this message says. */}
+          <ReplyQuote message={message} />
           <MessageAttachment message={message} isMine={isMine} />
           {/*
           FR-5.6: a retracted message "disappears for everyone, **leaving a

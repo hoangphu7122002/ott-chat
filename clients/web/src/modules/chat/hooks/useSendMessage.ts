@@ -3,6 +3,7 @@ import { useAuthContext } from '@web/modules/auth';
 import { useMessagesStore } from '@web/stores/messagesStore';
 import type { SendMessageRequest } from '@chat/contract/api/message';
 import type { SendingMessage, SentMessage } from '@web/modules/chat/model/types';
+import { pointerTo } from '@web/modules/chat/model/reply-quote';
 import { describeSendFailure } from '@web/modules/chat/model/send-failure';
 import { createSendQueue } from '@web/modules/chat/model/send-queue';
 import type { SendFailure } from '@web/modules/chat/model/send-failure';
@@ -46,6 +47,7 @@ export function useSendMessage(conversationId: string) {
         kind: request.kind,
         body: request.body,
         createdAt: new Date().toISOString(),
+        ...(request.replyToMessageId === undefined ? {} : { replyTo: pointerTo(request.replyToMessageId) }),
       };
       mergeMessages(conversationId, [sendingMessage]);
       setFailed(null);

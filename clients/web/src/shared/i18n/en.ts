@@ -117,6 +117,18 @@ export const en = {
   'reaction.retracting': 'Retracting…',
   'reaction.retractLabel': 'retract message',
 
+  /* Reply to a message (FR-5.7): the action, the bar above the composer, the quoted block. */
+  'reply.action': 'Reply',
+  'reply.actionLabel': 'Reply to message',
+  'reply.replyingTo': 'Replying to {name}',
+  'reply.cancel': 'Cancel reply',
+  'reply.jump': 'Go to the original message from {name}',
+  'reply.you': 'You',
+  'reply.media.image': 'Photo',
+  'reply.media.video': 'Video',
+  'reply.media.document': 'Document',
+  'reply.unavailable': 'Original message is not available',
+
   /* The composer, and what the attach strip says when a file will not go. */
   'composer.placeholder': 'Message',
   'composer.label': 'Message',
