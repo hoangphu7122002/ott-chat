@@ -6,6 +6,9 @@ import type { ReactNode } from 'react';
  * change to the radius or the divider lands on every list at once.
  */
 
+/** For a router `<Link>` that has to look like a {@link Card} and cannot be a `<div>`. */
+export const cardClass = 'overflow-hidden rounded-panel border border-hairline bg-panel-bg';
+
 interface WithChildren {
   readonly className?: string;
   readonly children: ReactNode;
@@ -13,11 +16,7 @@ interface WithChildren {
 
 /** A rounded, hairline-bordered surface. */
 export function Card({ className = '', children }: WithChildren) {
-  return (
-    <div className={`overflow-hidden rounded-panel border border-hairline bg-panel-bg ${className}`}>
-      {children}
-    </div>
-  );
+  return <div className={`${cardClass} ${className}`.trim()}>{children}</div>;
 }
 
 /** A `<ul>` drawn as a {@link Card}, with a hairline between rows. */

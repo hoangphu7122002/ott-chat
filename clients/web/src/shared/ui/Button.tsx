@@ -22,16 +22,26 @@ const VARIANT_CLASS: Record<ButtonVariant, string> = {
   'danger-text': 'text-danger hover:bg-surface-hover',
 };
 
+export type ButtonSize = 'md' | 'lg';
+
+const SIZE_CLASS: Record<ButtonSize, string> = {
+  /* A control on a row, beside other controls. */
+  md: 'px-3',
+  /* The one call to action on an otherwise empty screen. */
+  lg: 'px-5',
+};
+
 /**
  * The class string alone, for a router `<Link>` that has to look like a button
  * and cannot be a `<button>`.
  */
-export function buttonClass(variant: ButtonVariant = 'primary'): string {
-  return `tap-target inline-flex shrink-0 items-center justify-center gap-1.5 rounded-field px-3 text-sm font-semibold transition-colors disabled:opacity-50 ${VARIANT_CLASS[variant]}`;
+export function buttonClass(variant: ButtonVariant = 'primary', size: ButtonSize = 'md'): string {
+  return `tap-target inline-flex shrink-0 items-center justify-center gap-1.5 rounded-field text-sm font-semibold transition-colors disabled:opacity-50 ${SIZE_CLASS[size]} ${VARIANT_CLASS[variant]}`;
 }
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   readonly variant?: ButtonVariant;
+  readonly size?: ButtonSize;
   /**
    * A request is in flight. Draws a spinner, sets `aria-busy`, and swallows the
    * click — but does **not** set `disabled`, so focus is not thrown out of the
@@ -42,6 +52,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 export function Button({
   variant = 'primary',
+  size = 'md',
   loading = false,
   type = 'button',
   className = '',
@@ -55,7 +66,7 @@ export function Button({
       type={type}
       aria-busy={loading || undefined}
       onClick={loading ? undefined : onClick}
-      className={`${buttonClass(variant)} ${className}`.trim()}
+      className={`${buttonClass(variant, size)} ${className}`.trim()}
     >
       {loading && <Spinner />}
       {children}

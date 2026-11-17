@@ -1,10 +1,10 @@
 export { Button, buttonClass } from './Button';
-export type { ButtonProps, ButtonVariant } from './Button';
+export type { ButtonProps, ButtonSize, ButtonVariant } from './Button';
 export { EmptyState } from './EmptyState';
 export type { EmptyStateProps } from './EmptyState';
 export { Input } from './Input';
 export type { InputProps } from './Input';
-export { Card, CardList, ListRow, SectionTitle } from './List';
+export { Card, CardList, ListRow, SectionTitle, cardClass } from './List';
 export {
   ChartCardSkeleton,
   ConversationListSkeleton,
