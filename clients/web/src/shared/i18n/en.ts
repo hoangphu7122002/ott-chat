@@ -31,6 +31,10 @@ export const en = {
   'nav.skipToContent': 'Skip to main content',
   'nav.noConversationSelected': 'Pick a conversation to start reading',
 
+  /* The shell's connection banner (a live region, so these are spoken). */
+  'connection.offline': 'Connection lost — retrying…',
+  'connection.restored': 'Reconnected',
+
   /* The language switch. The two language names are endonyms and are NOT
      translated: someone looking for their own language looks for its own name,
      and it is what lets one e2e selector find the control in either language. */

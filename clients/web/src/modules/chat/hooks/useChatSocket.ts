@@ -3,6 +3,7 @@ import { getConfig } from '@web/configs';
 import { createTokenStorage, useAuthContext } from '@web/modules/auth';
 import { isNativeApp } from '@web/shared/platform';
 import { useConversationsStore } from '@web/stores/conversationsStore';
+import { useConnectionStore } from '@web/stores/connectionStore';
 import { useMessagesStore } from '@web/stores/messagesStore';
 import { hasCaughtUpOnBackfill, highestKnownSeq } from '@web/modules/chat/model/backfill';
 import { reactionPatch } from '@web/modules/chat/model/reactions';
@@ -135,6 +136,14 @@ export function useChatSocket(): void {
         isNativeApp() ? getConfig().apiBaseUrl : undefined,
       ),
       getAccessToken: () => tokenStorage.get(),
+
+      // The shell's offline banner reads this (`connectionStore`); the socket
+      // reports, `shared/layouts/connection` decides what it means.
+      onStatus: (status) => {
+        useConnectionStore.getState().dispatch({
+          type: status === 'open' ? 'socket-open' : status === 'closed' ? 'socket-closed' : 'socket-stopped',
+        });
+      },
 
       onFrame: (frame) => {
         if (frame.type === 'message') {
