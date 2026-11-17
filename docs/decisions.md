@@ -1506,6 +1506,7 @@ and privacy obligations:
 3. **Fail-Closed Kill Switch & Credentials via SSM Parameter Store.**
    - Reads `/ott-chat/{env}/ai-kill-switch-global` and `/ott-chat/{env}/ai-kill-switch-{feature}`.
    - Stores the provider API key in `/ott-chat/{env}/ai-provider-openai-api-key` or `/ott-chat/{env}/ai-provider-google-api-key` (`SecureString`, provisioned via `scripts/put-secrets.sh`), selected at cold start via `AI_PROVIDER` (`openai` | `google`, default `openai`).
+   - Models are configuration too: `AI_TEXT_MODEL`, `AI_MODERATION_MODEL`, `AI_EMBEDDING_MODEL` (set from `local.ai_models` in `terraform/live/dev/services.tf`), each a key of the model catalog; unset keeps the provider default. The catalog carries the price the guardrails reserve and settle, so a model it does not list, of another provider or of the wrong capability fails the cold start instead of running unpriced. Added 2026-11-17.
    - 30-second in-memory cache to prevent SSM rate limits and latency spikes.
    - Fail-closed: missing or erroring credentials safely shut down AI features with `503 UNAVAILABLE`.
    - Google Gemini adapter imports `@google/genai/web` (pure `fetch`, avoiding `google-auth-library`/`child_process` flagged by `guard-files.sh`), with SDK `retryOptions: { attempts: 1 }` so bounded retries stay within Lambda timeout.

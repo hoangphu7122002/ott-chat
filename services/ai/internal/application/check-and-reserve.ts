@@ -5,6 +5,7 @@ import {
   estimateWorstCaseCost,
   isConsentValid,
   requiresUserConsent,
+  type ModelSelection,
 } from '@ai/domain/index.js';
 import type {
   ConsentStore,
@@ -34,6 +35,8 @@ export interface CheckAndReserveDeps {
   readonly consentStore: ConsentStore;
   readonly usageStore: UsageStore;
   readonly clock: { now(): Date };
+  /** Configured models (AI_*_MODEL); absent means each provider's default. */
+  readonly models?: ModelSelection | undefined;
 }
 
 export async function checkFeatureAndConsent(
@@ -81,6 +84,7 @@ export async function checkAndReserve(
     params.promptLengthChars,
     params.maxOutputTokens,
     params.provider,
+    deps.models,
   );
 
   // 4. Atomic quota reservation with TTL

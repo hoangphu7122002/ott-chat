@@ -24,6 +24,7 @@ import {
   createResultCacheRepository,
   createUsageRepository,
 } from '@ai/adapters/outbound/store/index.js';
+import { resolveModelSelection } from '@ai/domain/index.js';
 import { createHandler } from './main.js';
 
 /**
@@ -36,6 +37,20 @@ const activeProvider: AiProvider = process.env['AI_PROVIDER'] === 'google' ? 'go
 const envApiKey =
   (activeProvider === 'google' ? process.env['GEMINI_API_KEY'] : process.env['OPENAI_API_KEY'])?.trim() ?? '';
 const serviceToken = readServiceTokenConfig(process.env);
+
+// Models come from configuration (Terraform sets AI_*_MODEL), each a catalog key;
+// unset keeps the provider's default. A model the catalog cannot price fails the
+// cold start on purpose: the Errors alarm fires and deploy-service.sh rolls the
+// alias back, rather than the function running with no cost guardrail.
+const resolvedModels = resolveModelSelection(activeProvider, {
+  text: process.env['AI_TEXT_MODEL'],
+  moderation: process.env['AI_MODERATION_MODEL'],
+  embedding: process.env['AI_EMBEDDING_MODEL'],
+});
+if (!resolvedModels.ok) {
+  throw new Error(`ai: invalid model configuration — ${resolvedModels.error}`);
+}
+const models = resolvedModels.value;
 
 const ssmClient = new SSMClient({});
 
@@ -68,16 +83,20 @@ function createProviderAdapters(provider: AiProvider) {
   if (provider === 'google') {
     const executor = createGoogleGenAiExecutor({ apiKey: getProviderApiKey });
     return {
-      moderationProvider: createGoogleModerationAdapter(executor),
-      textProvider: createGoogleTextAdapter(executor),
-      embeddingProvider: createGoogleEmbeddingAdapter(executor),
+      moderationProvider: createGoogleModerationAdapter(executor, models.moderation.id),
+      textProvider: createGoogleTextAdapter(
+        executor,
+        models.text.id,
+        models.text.thinkingHeadroomTokens ?? 0,
+      ),
+      embeddingProvider: createGoogleEmbeddingAdapter(executor, models.embedding.id),
     };
   }
   const executor = createHttpExecutor({ apiKey: getProviderApiKey });
   return {
-    moderationProvider: createModerationAdapter(executor),
-    textProvider: createTextAdapter(executor),
-    embeddingProvider: createEmbeddingAdapter(executor),
+    moderationProvider: createModerationAdapter(executor, models.moderation.id),
+    textProvider: createTextAdapter(executor, models.text.id),
+    embeddingProvider: createEmbeddingAdapter(executor, models.embedding.id),
   };
 }
 
@@ -89,6 +108,7 @@ export const handler = createHandler({
   ...createProviderAdapters(activeProvider),
   transcriptionProvider: createDeferredTranscriptionAdapter(),
   provider: activeProvider,
+  models,
   clock: systemClock,
   newId: randomUUID,
   verifyAccessToken,

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { defaultModelForFeature, KNOWN_MODELS } from '@ai/domain/catalog.js';
+import {
+  defaultModelForFeature,
+  KNOWN_MODELS,
+  modelForFeature,
+  resolveModelSelection,
+} from '@ai/domain/catalog.js';
 
 describe('AI Model Catalog', () => {
   it('omni-moderation-latest is free of cost', () => {
@@ -78,5 +83,46 @@ describe('AI Model Catalog', () => {
       outputPer1MTokens: 0,
     });
     expect(KNOWN_MODELS['gemini-3.8-flash-transcription']?.provider).toBe('google');
+  });
+
+  describe('resolveModelSelection (AI_*_MODEL)', () => {
+    it('keeps the provider defaults when nothing is configured', () => {
+      const res = resolveModelSelection('google', { text: undefined, moderation: '', embedding: '  ' });
+      expect(res.ok && res.value.text.id).toBe('gemini-3.8-flash');
+      expect(res.ok && res.value.moderation).toBe(KNOWN_MODELS['gemini-3.8-flash-moderation']);
+      expect(res.ok && res.value.embedding.id).toBe('gemini-embedding-001');
+    });
+
+    it('applies a configured catalog key, and features follow it', () => {
+      const res = resolveModelSelection('openai', {
+        text: 'gpt-4o-mini',
+        embedding: 'text-embedding-3-small',
+      });
+      expect(res.ok).toBe(true);
+      if (!res.ok) return;
+      expect(modelForFeature('summarize', 'openai', res.value).id).toBe('gpt-4o-mini');
+      expect(modelForFeature('embedding', 'openai', res.value).id).toBe('text-embedding-3-small');
+    });
+
+    it('refuses a model the catalog cannot price', () => {
+      const res = resolveModelSelection('google', { text: 'gemini-9-ultra' });
+      expect(res).toEqual({
+        ok: false,
+        error: expect.stringContaining("'gemini-9-ultra' is not in the catalog"),
+      });
+    });
+
+    it("refuses another provider's model", () => {
+      const res = resolveModelSelection('google', { text: 'gpt-4o-mini' });
+      expect(res).toEqual({ ok: false, error: expect.stringContaining('belongs to openai') });
+    });
+
+    it('refuses a model of the wrong capability', () => {
+      const res = resolveModelSelection('google', { embedding: 'gemini-3.8-flash' });
+      expect(res).toEqual({
+        ok: false,
+        error: expect.stringContaining('is a text model, not a embedding model'),
+      });
+    });
   });
 });

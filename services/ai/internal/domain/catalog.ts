@@ -130,3 +130,87 @@ export function defaultModelForFeature(feature: AiFeature, provider: AiProvider 
       return KNOWN_MODELS['whisper-1']!;
   }
 }
+
+/** The model each kind of call uses, fixed once per cold start. */
+export interface ModelSelection {
+  readonly text: ModelInfo;
+  readonly moderation: ModelInfo;
+  readonly embedding: ModelInfo;
+  readonly transcription: ModelInfo;
+}
+
+/** Catalog keys chosen by configuration (env); an absent one keeps the provider's default. */
+export interface ModelOverrides {
+  readonly text?: string | undefined;
+  readonly moderation?: string | undefined;
+  readonly embedding?: string | undefined;
+}
+
+/**
+ * Builds the selection for `provider`, applying `overrides`. Each override must
+ * name a catalog entry of that provider and capability: the catalog carries the
+ * price the cost guardrails reserve and settle, so a model it does not know is
+ * refused rather than run unpriced. Text and embedding entries must also be
+ * keyed by their own id, which is what settlement looks prices up by.
+ */
+export function resolveModelSelection(
+  provider: AiProvider,
+  overrides: ModelOverrides = {},
+): { ok: true; value: ModelSelection } | { ok: false; error: string } {
+  const pick = (slot: 'text' | 'moderation' | 'embedding', fallback: ModelInfo): ModelInfo | string => {
+    const key = overrides[slot]?.trim();
+    if (key === undefined || key === '') return fallback;
+    const model = KNOWN_MODELS[key];
+    if (model === undefined) {
+      return `${slot} model '${key}' is not in the catalog (services/ai/internal/domain/catalog.ts) — add it with its price first`;
+    }
+    if (model.provider !== provider) {
+      return `${slot} model '${key}' belongs to ${model.provider}, but the active provider is ${provider}`;
+    }
+    if (model.capability !== slot) {
+      return `'${key}' is a ${model.capability} model, not a ${slot} model`;
+    }
+    if (slot !== 'moderation' && model.id !== key) {
+      return `${slot} model '${key}' must be keyed by its id '${model.id}'`;
+    }
+    return model;
+  };
+
+  const text = pick('text', defaultModelForFeature('translate', provider));
+  const moderation = pick('moderation', defaultModelForFeature('moderation', provider));
+  const embedding = pick('embedding', defaultModelForFeature('embedding', provider));
+  for (const picked of [text, moderation, embedding]) {
+    if (typeof picked === 'string') return { ok: false, error: picked };
+  }
+
+  return {
+    ok: true,
+    value: {
+      text: text as ModelInfo,
+      moderation: moderation as ModelInfo,
+      embedding: embedding as ModelInfo,
+      transcription: defaultModelForFeature('transcription', provider),
+    },
+  };
+}
+
+/** The model a feature runs on: the configured selection when there is one, else the provider default. */
+export function modelForFeature(
+  feature: AiFeature,
+  provider: AiProvider = 'openai',
+  selection?: ModelSelection,
+): ModelInfo {
+  if (selection === undefined) return defaultModelForFeature(feature, provider);
+  switch (feature) {
+    case 'moderation':
+      return selection.moderation;
+    case 'smart_reply':
+    case 'summarize':
+    case 'translate':
+      return selection.text;
+    case 'embedding':
+      return selection.embedding;
+    case 'transcription':
+      return selection.transcription;
+  }
+}

@@ -7,6 +7,7 @@ import type { GoogleGenAiExecutor } from './executor.js';
 export const createGoogleTextAdapter = (
   executor: GoogleGenAiExecutor,
   model = 'gemini-3.8-flash',
+  thinkingHeadroomTokens = GEMINI_THINKING_HEADROOM_TOKENS,
 ): TextProviderPort => ({
   async generateText(params: TextGenerationParams): Promise<Result<TextProviderResult, AppError>> {
     return executor.execute(async (client) => {
@@ -17,10 +18,11 @@ export const createGoogleTextAdapter = (
           ...(params.systemPrompt !== undefined ? { systemInstruction: params.systemPrompt } : {}),
           // maxOutputTokens counts thinking too: the answer budget plus the
           // reasoning headroom, or a LOW-thinking call can spend it all and
-          // return no text (finishReason MAX_TOKENS).
-          maxOutputTokens: (params.maxTokens ?? 256) + GEMINI_THINKING_HEADROOM_TOKENS,
+          // return no text (finishReason MAX_TOKENS). A model the catalog gives
+          // no headroom is sent no thinking config at all.
+          maxOutputTokens: (params.maxTokens ?? 256) + thinkingHeadroomTokens,
           temperature: params.temperature ?? 0.2,
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          ...(thinkingHeadroomTokens > 0 ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
         },
       });
 

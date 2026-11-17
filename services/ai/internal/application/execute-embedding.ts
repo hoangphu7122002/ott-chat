@@ -1,6 +1,6 @@
 import { ok, type AppError, type Result } from '@ott/kernel';
 import type { AiProvider, EmbedRequest, EmbedResponse } from '@ai/contract/api/ai.js';
-import { calculateEmbeddingCost, defaultModelForFeature } from '@ai/domain/index.js';
+import { calculateEmbeddingCost, modelForFeature } from '@ai/domain/index.js';
 import { checkAndReserve, type CheckAndReserveDeps } from './check-and-reserve.js';
 import type { EmbeddingProviderPort } from './ports.js';
 
@@ -16,7 +16,7 @@ export async function executeEmbedding(
   callerService = 'chat',
 ): Promise<Result<EmbedResponse, AppError>> {
   const provider = deps.provider ?? 'openai';
-  const model = defaultModelForFeature('embedding', provider);
+  const model = modelForFeature('embedding', provider, deps.models);
   const texts = Array.isArray(request.input) ? request.input : [request.input];
   const totalChars = texts.reduce((sum, t) => sum + t.length, 0);
 

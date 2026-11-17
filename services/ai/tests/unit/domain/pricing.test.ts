@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { resolveModelSelection } from '@ai/domain/catalog.js';
 import { calculateEmbeddingCost, calculateTextCost, estimateWorstCaseCost } from '@ai/domain/pricing.js';
 
 describe('AI Pricing Calculation', () => {
@@ -42,5 +43,16 @@ describe('AI Pricing Calculation', () => {
     expect(googleWorst).toBe(18_348);
     expect(googleWorst).toBeGreaterThan(openAiWorst);
     expect(estimateWorstCaseCost('moderation', 3000, undefined, 'google')).toBe(0);
+  });
+
+  it('prices the configured model, not the provider default', () => {
+    const selection = resolveModelSelection('google', {});
+    if (!selection.ok) throw new Error(selection.error);
+    const cheaper = {
+      ...selection.value,
+      text: { ...selection.value.text, pricing: { inputPer1MTokens: 0, outputPer1MTokens: 0 } },
+    };
+    expect(estimateWorstCaseCost('summarize', 3000, undefined, 'google', cheaper)).toBe(0);
+    expect(estimateWorstCaseCost('summarize', 3000, undefined, 'google', selection.value)).toBe(18_348);
   });
 });

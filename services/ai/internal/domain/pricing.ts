@@ -1,5 +1,5 @@
 import type { AiFeature, AiProvider } from './feature.js';
-import { defaultModelForFeature, KNOWN_MODELS } from './catalog.js';
+import { KNOWN_MODELS, modelForFeature, type ModelSelection } from './catalog.js';
 
 /**
  * All monetary amounts are non-negative integers in micro-USD (1 USD = 1,000,000 micro-USD).
@@ -29,8 +29,9 @@ export function estimateWorstCaseCost(
   promptLengthChars: number,
   maxOutputTokens?: number,
   provider: AiProvider = 'openai',
+  selection?: ModelSelection,
 ): number {
-  const model = defaultModelForFeature(feature, provider);
+  const model = modelForFeature(feature, provider, selection);
   if (model.pricing.inputPer1MTokens === 0 && model.pricing.outputPer1MTokens === 0) {
     return 0;
   }

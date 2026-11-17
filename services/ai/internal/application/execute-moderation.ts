@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { ok, type AppError, type Result } from '@ott/kernel';
 import type { AiProvider, ModerateRequest, ModerateResponse } from '@ai/contract/api/ai.js';
-import { defaultModelForFeature } from '@ai/domain/index.js';
+import { modelForFeature } from '@ai/domain/index.js';
 import { checkAndReserve, checkFeatureAndConsent, type CheckAndReserveDeps } from './check-and-reserve.js';
 import type { ModerationProviderPort, ResultCacheStore } from './ports.js';
 
@@ -24,7 +24,7 @@ export async function executeModeration(
   callerService = 'moderation',
 ): Promise<Result<ModerateResponse, AppError>> {
   const provider = deps.provider ?? 'openai';
-  const model = defaultModelForFeature('moderation', provider);
+  const model = modelForFeature('moderation', provider, deps.models);
 
   // 1. Check kill switch and consent BEFORE reading cache
   const access = await checkFeatureAndConsent(deps, {
