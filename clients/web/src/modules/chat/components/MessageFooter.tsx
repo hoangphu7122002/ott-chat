@@ -176,8 +176,39 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
       longPressFired.current = true;
       setPressing(false);
       setPickerOpen(true);
+      // A long press on text also starts a selection; the menu is the answer.
+      window.getSelection()?.removeAllRanges();
     }, LONG_PRESS_MS);
   }, []);
+
+  // The trigger is hover-revealed, and on a device with no hover (a tablet, a
+  // phone) it never shows — so a finger has nothing to press. There the whole
+  // bubble is the long-press target, the way Messenger and Zalo do it. The
+  // trigger stays out of the way (`pointer-events-none` below) so it neither
+  // captures stray taps nor competes with the bubble. Native listeners, because
+  // the bubble belongs to `MessageBubble`, which this release does not open.
+  useEffect(() => {
+    const bubble = rootRef.current?.parentElement;
+    if (!bubble || !window.matchMedia('(hover: none)').matches) return;
+
+    const onDown = (event: PointerEvent) => {
+      if (event.pointerType !== 'mouse') startLongPress();
+    };
+    const onContextMenu = (event: Event) => event.preventDefault();
+
+    bubble.addEventListener('pointerdown', onDown);
+    bubble.addEventListener('pointerup', cancelLongPress);
+    bubble.addEventListener('pointercancel', cancelLongPress);
+    bubble.addEventListener('pointerleave', cancelLongPress);
+    bubble.addEventListener('contextmenu', onContextMenu);
+    return () => {
+      bubble.removeEventListener('pointerdown', onDown);
+      bubble.removeEventListener('pointerup', cancelLongPress);
+      bubble.removeEventListener('pointercancel', cancelLongPress);
+      bubble.removeEventListener('pointerleave', cancelLongPress);
+      bubble.removeEventListener('contextmenu', onContextMenu);
+    };
+  }, [message.status, startLongPress, cancelLongPress]);
 
   const togglePicker = useCallback(() => {
     // A long press has already opened it; the click that follows the release
@@ -308,7 +339,7 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
           // ↑/↓ then Enter; `getByRole('button', { name: 'Add reaction' })`,
           // which three e2e suites use, is unaffected by tabindex.
           tabIndex={-1}
-          className={`tap-target absolute z-10 inline-flex touch-none items-center justify-center transition-opacity ${triggerPlacement} ${triggerVisibility}`}
+          className={`tap-target absolute z-10 inline-flex touch-none items-center justify-center transition-opacity [@media(hover:none)]:pointer-events-none ${triggerPlacement} ${triggerVisibility}`}
         >
           <span className="inline-flex size-7 items-center justify-center rounded-pill bg-panel-bg text-text-muted shadow-popover ring-1 ring-hairline">
             <SmileyIcon />
@@ -345,7 +376,7 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
                 onClick={() => choose(code)}
                 aria-label={t('reaction.pick', { code })}
                 aria-pressed={myCode === code}
-                className={`inline-flex size-tap items-center justify-center rounded-pill text-xl leading-none transition-transform hover:scale-110 panes:size-9 ${
+                className={`inline-flex size-tap items-center justify-center rounded-pill text-xl leading-none transition-transform hover:scale-110 pointer-fine:size-9 ${
                   myCode === code ? 'bg-accent-soft ring-1 ring-accent' : 'hover:bg-surface-hover'
                 }`}
               >
@@ -363,7 +394,7 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
                 <button
                   type="button"
                   onClick={handleTranslate}
-                  className="flex h-tap items-center gap-2 rounded-field px-3 text-left text-sm font-medium text-text-primary hover:bg-surface-hover panes:h-9"
+                  className="flex h-tap items-center gap-2 rounded-field px-3 text-left text-sm font-medium text-text-primary hover:bg-surface-hover pointer-fine:h-9"
                 >
                   <TranslateIcon />
                   <span>{t('ai.translate.action')}</span>
@@ -375,7 +406,7 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
                   onClick={retract}
                   disabled={retracting}
                   aria-label={t('reaction.retractLabel')}
-                  className="flex h-tap items-center rounded-field px-3 text-left text-sm font-medium text-danger hover:bg-surface-hover disabled:opacity-60 panes:h-9"
+                  className="flex h-tap items-center rounded-field px-3 text-left text-sm font-medium text-danger hover:bg-surface-hover disabled:opacity-60 pointer-fine:h-9"
                 >
                   {retracting ? t('reaction.retracting') : t('reaction.retract')}
                 </button>
