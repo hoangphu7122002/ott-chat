@@ -1,12 +1,20 @@
-# The outbox relays (D-130): once a minute, drain a service's `<schema>.outbox`
-# into the event bus. identity and chat each own one, in their own database:
-# identity's in Supabase, chat's in its Neon project (D-129).
+# The outbox relays (D-130): drain a service's `<schema>.outbox` into the event
+# bus. identity and chat each own one, in their own database: identity's in
+# Supabase, chat's in its Neon project (D-129).
+#
+# When they run (D-144):
+#   identity - every minute. Supabase is not metered by compute.
+#   chat     - once an hour as a safety net, plus an asynchronous invoke from
+#              the chat HTTP function right after a committed conversation change
+#              (`outbox_wake` below). Neon suspends compute after 5 idle minutes,
+#              so a minute poll kept it awake 24/7 and spent the Free plan's 100
+#              CU-hours in 17 days. A write has Neon awake anyway; polling does not.
 #
 # Code: scripts/deploy-service.sh <svc> dev outbox
 # (services/<svc>/internal/entrypoints/outbox/lambda.ts).
 #
-# Cost: 2 × ~43,800 invocations a month at 256 MB and well under a second —
-# inside Lambda's perpetual free tier, like everything else here.
+# Cost: identity ~43,800 invocations a month, chat ~730 plus one per write, at
+# 256 MB and well under a second - inside Lambda's perpetual free tier.
 locals {
   # Poll interval per relay. chat's outbox lives in its Neon project, and Neon
   # only suspends compute after 5 idle minutes: a poll every minute kept it
@@ -18,13 +26,37 @@ locals {
     identity = "rate(1 minute)"
     chat     = "rate(60 minutes)"
   }
+
+  outbox_relay_names = {
+    for key, _ in local.outbox_relays :
+    key => "${module.config_general.resource_prefix}-${key}-outbox-${local.environment}"
+  }
+
+  # D-144 - what the chat HTTP function needs to wake chat's relay: its name in
+  # an env var and `lambda:InvokeFunction` on that one function. The relay is
+  # deployed to its `live` alias (scripts/deploy-service.sh), so both name it.
+  # Built from config rather than module outputs for the reason event-bus.tf
+  # gives for the topic ARN: the policy JSON must be known at plan time.
+  chat_outbox_relay_alias = "${local.outbox_relay_names["chat"]}:live"
+  outbox_wake_environment = {
+    OUTBOX_RELAY_FUNCTION_NAME = local.chat_outbox_relay_alias
+  }
+}
+
+data "aws_iam_policy_document" "outbox_wake" {
+  statement {
+    sid       = "WakeChatOutboxRelay"
+    effect    = "Allow"
+    actions   = ["lambda:InvokeFunction"]
+    resources = ["arn:aws:lambda:${module.config_aws.region}:${module.config_aws.account_id}:function:${local.chat_outbox_relay_alias}"]
+  }
 }
 
 module "outbox_relay" {
   source   = "../../modules/scheduled-function"
   for_each = local.outbox_relays
 
-  name                = "${module.config_general.resource_prefix}-${each.key}-outbox-${local.environment}"
+  name                = local.outbox_relay_names[each.key]
   description         = "Publishes ${each.key}.outbox to the event bus (D-130)."
   schedule_expression = each.value
   policy_json         = data.aws_iam_policy_document.events_publish.json
