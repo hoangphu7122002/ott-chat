@@ -468,7 +468,7 @@ export function SignInPage({
                     setOtpCode('');
                     clearFeedback();
                   }}
-                  className="tap-area inline-block font-medium text-accent underline underline-offset-2"
+                  className="tap-area inline-block font-medium text-accent-fg underline underline-offset-2"
                 >
                   {t('auth.resendCode')}
                 </button>
@@ -501,7 +501,7 @@ export function SignInPage({
               <button
                 type="button"
                 onClick={switchSignInSignUp}
-                className="tap-area inline-block font-semibold text-accent underline underline-offset-2"
+                className="tap-area inline-block font-semibold text-accent-fg underline underline-offset-2"
               >
                 {isSignUp ? t('auth.signIn') : t('auth.createAnAccount')}
               </button>

@@ -37,6 +37,14 @@ export const en = {
   'settings.language': 'Language',
   'settings.languageVi': 'Tiếng Việt',
   'settings.languageEn': 'English',
+  'settings.appearance': 'Appearance',
+  'settings.theme': 'Theme',
+  'settings.themeSystem': 'System',
+  'settings.themeLight': 'Light',
+  'settings.themeDark': 'Dark',
+  'settings.density': 'Density',
+  'settings.densityComfy': 'Comfy',
+  'settings.densityCompact': 'Compact',
 
   /* The one wording for a person identity has no profile row for (D-104).
      Not "deleted": a soft-deleted profile still resolves and keeps its name. */
@@ -169,6 +177,7 @@ export const en = {
   'contacts.loading': 'Loading contacts…',
   'contacts.loadFailed': 'Could not load your contacts.',
   'contacts.empty': 'No contacts yet.',
+  'contacts.emptyCta': 'Find people',
   'contacts.message': 'Message',
   'contacts.messageLabel': 'message {name}',
   'contacts.add': 'Add',

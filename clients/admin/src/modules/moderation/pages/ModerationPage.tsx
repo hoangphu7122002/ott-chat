@@ -21,7 +21,7 @@ function OriginalText({ body }: { readonly body: string | null }) {
           type="button"
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
-          className="mt-1 inline-flex min-h-tap items-center text-xs font-medium text-accent-strong hover:underline pointer-fine:min-h-0"
+          className="mt-1 inline-flex min-h-tap items-center text-xs font-medium text-accent-fg hover:underline pointer-fine:min-h-0"
         >
           {open ? t('moderation.collapse') : t('moderation.expand')}
         </button>

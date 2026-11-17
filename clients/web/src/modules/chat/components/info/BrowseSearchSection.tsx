@@ -94,7 +94,7 @@ export function BrowseSearchSection({ ctx }: BrowseSearchSectionProps) {
             <button
               type="button"
               onClick={search.retry}
-              className="text-sm font-semibold text-accent hover:underline"
+              className="text-sm font-semibold text-accent-fg hover:underline"
             >
               {t('browse.retry')}
             </button>
@@ -128,7 +128,7 @@ export function BrowseSearchSection({ ctx }: BrowseSearchSectionProps) {
                       segment.match ? (
                         <mark
                           key={index}
-                          className="rounded-[3px] bg-accent-soft font-semibold text-accent-strong"
+                          className="rounded-[3px] bg-accent-soft font-semibold text-accent-fg"
                         >
                           {segment.text}
                         </mark>

@@ -80,7 +80,7 @@ export function MembersSection({ ctx }: { readonly ctx: InfoSectionContext }) {
           <button
             type="button"
             onClick={() => setOpen({ kind: 'add' })}
-            className="tap-target flex items-center gap-1 rounded-field px-3 text-sm font-semibold text-accent hover:bg-surface-hover"
+            className="tap-target flex items-center gap-1 rounded-field px-3 text-sm font-semibold text-accent-fg hover:bg-surface-hover"
           >
             <span aria-hidden="true" className="text-lg leading-none">
               +
@@ -114,7 +114,7 @@ export function MembersSection({ ctx }: { readonly ctx: InfoSectionContext }) {
                 <span className="ellipsis text-sm text-text-primary" title={name}>
                   {name}
                 </span>
-                {isOwnerRow && <span className="text-xs text-accent">{t('group.members.owner')}</span>}
+                {isOwnerRow && <span className="text-xs text-accent-fg">{t('group.members.owner')}</span>}
               </div>
             </>
           );

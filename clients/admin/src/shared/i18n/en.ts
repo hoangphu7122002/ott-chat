@@ -20,6 +20,10 @@ export const en = {
   'settings.language': 'Language',
   'settings.languageVi': 'Tiếng Việt',
   'settings.languageEn': 'English',
+  'settings.theme': 'Theme',
+  'settings.themeSystem': 'System',
+  'settings.themeLight': 'Light',
+  'settings.themeDark': 'Dark',
 
   'signIn.title': 'Admin sign in',
   'signIn.email': 'Email',

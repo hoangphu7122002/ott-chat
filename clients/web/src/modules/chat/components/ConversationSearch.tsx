@@ -65,7 +65,7 @@ export function ConversationSearch({ value, onChange }: ConversationSearchProps)
           // a 44px field looks like a form.
           // `pr-11` reserves the room the clear button occupies.
           className={[
-            'h-tap w-full rounded-field bg-surface-hover pr-11 pl-9 text-[15px] text-text-primary pointer-fine:h-9',
+            'h-tap w-full rounded-field bg-surface-hover pr-11 pl-9 text-base text-text-primary pointer-fine:h-9',
             // No `outline-none` anywhere here: the focus ring comes from the
             // one `:focus-visible` rule in `styles/index.css`, and a utility
             // would out-specify it and take the ring off a keyboard user.

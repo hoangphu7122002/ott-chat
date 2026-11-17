@@ -1,195 +1,23 @@
 @import 'tailwindcss';
+/* Every colour, radius, shadow, type size, motion and density token lives in ONE
+   file shared with the other client. Only what is specific to this app is below. */
+@import '../../../theme/tokens.css';
 
-/* =============================================================================
- * Design tokens — the single source for the Zalo/Messenger redesign (T0).
- *
- * WHY @theme AND NOT PLAIN :root
- * Tailwind v4 takes its configuration from CSS. Every custom property declared
- * in @theme is emitted on :root *and* generates a matching utility, so a token
- * can be used either way:
- *     var(--color-bubble-self-bg)      →  bg-[var(--color-bubble-self-bg)]
- *     the generated utility            →  bg-bubble-self-bg
- * Prefer the generated utility. Both resolve to the same declaration, so a
- * palette change here reaches every component without touching a component.
- *
- * NAMING
- * Tokens are named for their job (bubble-self-bg), never for their value
- * (blue-500). The `--color-` / `--radius-` / `--spacing-` / `--breakpoint-`
- * prefixes are Tailwind's namespaces, not part of the meaning — they are what
- * makes `bg-*`, `rounded-*`, `p-*` and `<name>:` variants exist for these.
- *
- * PALETTE RATIONALE
- * Accent is #0068FF, which is Zalo's brand blue and within a few degrees of
- * Messenger's bubble blue — the colour a Vietnamese user already reads as
- * "this is a chat app". Incoming bubbles are the neutral #F0F2F5 that both
- * Messenger and Zalo use, on a white thread. Greys are the Facebook/Messenger
- * text ramp, adjusted so every one of them clears WCAG AA (4.5:1) on white.
- *
- * Dark mode is deliberately out of scope (see BRIEF.md). These are light-mode
- * values only; when dark mode arrives it re-declares these same names.
- * ========================================================================== */
-
-/* `static` because this is a seam: Tailwind otherwise drops theme variables it
- * cannot see used, and a token that disappears from :root breaks every
- * var(--token) reference written by hand. Every token below is always emitted. */
+/* App-specific layout tokens. */
 @theme static {
-  /* --- Typeface ----------------------------------------------------------- */
-
-  /* App-wide stack. Every family here ships Vietnamese diacritics, so `ề` and
-     `ặ` never fall back to a substitute font mid-word. */
-  --font-sans:
-    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif,
-    'Apple Color Emoji', 'Segoe UI Emoji';
-
-  /* --- Line heights ------------------------------------------------------- */
-
-  /* Body default. Vietnamese stacks a tone mark on top of a vowel mark
-     (`ể`, `ỗ`, `ặ`) and needs roughly a fifth more vertical room than Latin
-     text; the 1.25 this app shipped with clipped them. Never go below 1.4 on
-     text that can contain Vietnamese. */
-  --leading-vn: 1.6;
-  /* Inside a bubble: tighter than body so a multi-line message stays compact,
-     still tall enough to clear diacritics. */
-  --leading-bubble: 1.45;
-
-  /* --- Surfaces ----------------------------------------------------------- */
-
-  /* Behind the whole app — visible only in the seams between panes. */
-  --color-app-bg: #ebedf0;
-  /* Conversation list, headers, composer — the chrome around the messages. */
-  --color-panel-bg: #ffffff;
-  /* The scrolling message area. Separate from panel-bg on purpose: it is the
-     one surface a future wallpaper/theme would change — and until T21 it was
-     `#ffffff`, i.e. the same value, so "separate on purpose" was a comment
-     rather than a fact and the whole 1440px screen was one flat white divided
-     by a hairline (EVAL D15). A soft blue-grey is the ground both reference
-     apps put a thread on; it is darker than `--color-bubble-other-bg`
-     (`#f0f2f5`), so an incoming bubble reads as lifted off it rather than
-     painted onto it, and it makes the white list pane beside it a pane. */
-  --color-thread-bg: #e9edf3;
-  /* 1px dividers: pane edges, header underline, composer top edge. */
-  --color-hairline: #e4e6eb;
-  /* Hover on a conversation row or an icon button. */
-  --color-surface-hover: #f2f3f5;
-  /* The conversation currently open in the thread pane. */
-  --color-surface-selected: #e5efff;
-
-  /* --- Brand / accent ----------------------------------------------------- */
-
-  /* Zalo's brand blue. Send button, active states, focus ring, links. */
-  --color-accent: #0068ff;
-  /* Pressed/hover state of anything painted with accent. */
-  --color-accent-strong: #0055d4;
-  /* Text or icon drawn on top of accent. 4.75:1 on --color-accent. */
-  --color-accent-contrast: #ffffff;
-  /* Faint accent wash: selected filter chip, own-reaction pill background. */
-  --color-accent-soft: #e5efff;
-  /* Unread count badge and the unread dot in the conversation list. */
-  --color-badge-bg: #ff3b30;
-  --color-badge-text: #ffffff;
-  /* Destructive/failed: a message that did not send, a retract action. */
-  --color-danger: #d93025;
-  /* Keyboard focus outline. Must stay distinguishable from --color-hairline. */
-  --color-focus-ring: #0068ff;
-
-  /* --- Bubbles ------------------------------------------------------------ */
-
-  /* Messages you sent. Solid brand blue, the way Messenger paints outgoing —
-     replaces slate-900, which read as a code block rather than a message. */
-  --color-bubble-self-bg: #0068ff;
-  --color-bubble-self-text: #ffffff;
-  /* Metadata *inside* your own bubble (time, delivery state) — white at reduced
-     weight rather than a grey, which would vanish against blue. */
-  --color-bubble-self-meta: #cfe2ff;
-
-  /* Messages from everyone else. */
-  --color-bubble-other-bg: #f0f2f5;
-  --color-bubble-other-text: #111318;
-  --color-bubble-other-meta: #5b5f66;
-
-  /* A retracted ("message was recalled") bubble in either direction: no fill,
-     just an outline, so it reads as absence rather than content. */
-  --color-bubble-retracted-border: #d6d9de;
-  --color-bubble-retracted-text: #6e737b;
-
-  /* --- Text --------------------------------------------------------------- */
-
-  /* Message text, conversation names, headers. */
-  --color-text-primary: #111318;
-  /* Second line of a conversation row, timestamps, sender name above a run.
-     6.4:1 on white. */
-  --color-text-secondary: #5b5f66;
-  /* Lowest-weight metadata: date separators, "Seen", placeholder text.
-     4.8:1 on white — still AA, so it may carry real words. */
-  --color-text-muted: #6e737b;
-  /* Text drawn on top of accent-coloured surfaces outside bubbles. */
-  --color-text-on-accent: #ffffff;
-
-  /* --- Radii -------------------------------------------------------------- */
-
-  /* A standalone bubble, and the outer corners of a grouped run. */
-  --radius-bubble: 18px;
-  /* The corners that face the rest of the run. The contrast between this and
-     --radius-bubble is what makes consecutive messages read as one block. */
-  --radius-bubble-tight: 4px;
-  /* Composer input, search field — pill-ish, matching both reference apps. */
-  --radius-field: 20px;
-  /* Cards, popovers, the reaction picker, menus. */
-  --radius-panel: 12px;
-  /* Reaction summary pills and unread badges. */
-  --radius-pill: 999px;
-
-  /* --- Spacing ------------------------------------------------------------ */
-  /* Named entries in Tailwind's spacing namespace, so they work anywhere a
-     spacing utility does: p-*, gap-*, mt-*, w-*, min-w-*, basis-*. */
-
-  /* Vertical gap between two messages from DIFFERENT senders, or across a
-     time break — i.e. between runs. */
-  --spacing-msg-gap: 12px;
-  /* Vertical gap between consecutive messages from the SAME sender. Small on
-     purpose: this number minus msg-gap is the entire grouping effect. */
-  --spacing-msg-gap-run: 2px;
-  /* Vertical gap around a date separator. */
-  --spacing-day-gap: 20px;
-  /* Bubble padding. */
-  --spacing-bubble-x: 12px;
-  --spacing-bubble-y: 8px;
-  /* Left/right gutter of the thread and of a conversation row. */
-  --spacing-pane-x: 16px;
-  /* Avatar beside a message run. */
-  --spacing-avatar: 28px;
-  /* Avatar in a conversation list row and in the thread header. */
-  --spacing-avatar-lg: 48px;
-  /* Minimum hit area for anything tappable. Non-negotiable on mobile. */
-  --spacing-tap: 44px;
-
-  /* --- Layout ------------------------------------------------------------- */
-
-  /* Conversation list pane at desktop (≥1024px). Proportional between a floor
+  /* Conversation list pane at desktop (>=1024px). Proportional between a floor
      and the old fixed 22rem, so a 1024px tablet in landscape leaves the thread
      ~620px rather than the 600 a fixed 352px did. */
-  --spacing-conv-list: clamp(19rem, 32vw, 22rem); /* 304–352px */
-  /* Conversation list pane at tablet (768–1023px) — narrower, same content.
+  --spacing-conv-list: clamp(19rem, 32vw, 22rem); /* 304-352px */
+  /* Conversation list pane at tablet (768-1023px) - narrower, same content.
      Not narrower than this: the pane header carries a title and two actions
-     ("Chats  New group  New message"), and at 16rem the title is cut to "Ch…". */
+     ("Chats  New group  New message"), and at 16rem the title is cut to "Ch...". */
   --spacing-conv-list-tablet: 18rem; /* 288px */
-  /* Widest a bubble may get, so a long line does not run the width of a
-     1440px thread. Use alongside a percentage cap, e.g. max-w-[min(72%,var(--spacing-bubble-max))]. */
-  --spacing-bubble-max: 34rem; /* 544px */
-  /* Height of the thread/list header and of the composer bar. */
-  --spacing-header: 60px;
 
   /* The width at and above which the app shows two panes side by side.
      Below it, one pane at a time. Use as a variant: `panes:grid-cols-[...]`.
      Matches Tailwind's own md, named so the intent survives a value change. */
   --breakpoint-panes: 768px;
-
-  /* --- Elevation ---------------------------------------------------------- */
-
-  /* Anything floating over the thread: reaction picker, message menu, toast. */
-  --shadow-popover: 0 4px 16px rgb(0 0 0 / 0.12), 0 0 1px rgb(0 0 0 / 0.16);
-  /* Resting elevation for a card that sits on --color-app-bg. */
-  --shadow-panel: 0 1px 2px rgb(0 0 0 / 0.06);
 }
 
 /* =============================================================================

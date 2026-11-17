@@ -59,7 +59,7 @@ export function StatTile({ label, value, previous, days, isLoading, isError }: S
             <span className="text-text-muted">{t('stats.delta.none')}</span>
           ) : (
             <span
-              className={`font-semibold tabular-nums ${difference > 0 ? 'text-accent' : 'text-text-secondary'}`}
+              className={`font-semibold tabular-nums ${difference > 0 ? 'text-accent-fg' : 'text-text-secondary'}`}
             >
               <span aria-hidden="true">{difference > 0 ? '▲' : '▼'} </span>
               <span className="sr-only">

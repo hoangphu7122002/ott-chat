@@ -29,6 +29,14 @@ export const vi: Record<MessageKey, string> = {
   'settings.language': 'Ngôn ngữ',
   'settings.languageVi': 'Tiếng Việt',
   'settings.languageEn': 'English',
+  'settings.appearance': 'Giao diện',
+  'settings.theme': 'Chủ đề',
+  'settings.themeSystem': 'Theo hệ thống',
+  'settings.themeLight': 'Sáng',
+  'settings.themeDark': 'Tối',
+  'settings.density': 'Mật độ',
+  'settings.densityComfy': 'Thoải mái',
+  'settings.densityCompact': 'Gọn',
 
   /* The one wording for a person identity has no profile row for (D-104).
      Not "deleted": a soft-deleted profile still resolves and keeps its name. */
@@ -155,6 +163,7 @@ export const vi: Record<MessageKey, string> = {
   'contacts.loading': 'Đang tải danh bạ…',
   'contacts.loadFailed': 'Không tải được danh bạ.',
   'contacts.empty': 'Chưa có liên hệ nào.',
+  'contacts.emptyCta': 'Tìm bạn bè',
   'contacts.message': 'Nhắn tin',
   'contacts.messageLabel': 'nhắn tin cho {name}',
   'contacts.add': 'Thêm',
