@@ -17,6 +17,7 @@ Chapters: `chapters/NN-name.tex` (sections, article class). Macros in `common/ma
 - Each chapter ends with a fact-check file `qa/NN-factcheck.md` (claim -> source).
 - Do not edit code outside `report/`.
 
-## Figure style (servant-thesis / Triton)
-matplotlib, DejaVu Sans, rounded boxes with thick dark outline, light grey / light green / cream fills, dashed boxes for context, dark arrows, short italic notes, white background, ~1200 px wide, no colour dependence.
-Reference images: `~/Triton/report/figures/fig-ch01-study-map.png`, `fig-ch02-stack.png`. Reference code: `scripts/triton_style_example.py` (copy its box/arrow helpers into your own `scripts/chNN_figs.py`).
+## Figure style (the real servant-thesis style; supersedes the earlier note)
+Hand-placed diagrams drawn with `scripts/servant_kit/kit.py` (Canvas -> SVG -> PNG via Chrome, 2x). See `gen_rep_tc_labels.py`, `gen_rep_dp_layers.py` for usage; reference images in `~/Desktop/workflow-agent-board/servant-thesis/diagrams/png/report/` (rep-router-built.png, rep-test-review-gate.png).
+Rules: title "N . Name" plus italic subtitle; every box kind differs by outline shape + border style + fill pattern + text tag (RULE / AI / CONFIG / EXTERNAL / HUMAN; add ott-chat kinds such as SERVICE, QUEUE, STORE, CLIENT, but each pair must differ in at least two non-colour channels); every arrow kind differs by line style + head shape; a legend "What a box is" / "What an arrow means" in each figure; a one-line "Take-away:" at the bottom; readable in grayscale (kit can write a grayscale copy: check it). Generators live in `scripts/chNN_*.py`, output `figures/fig-chNN-name.png`.
+Text style: also run the checklist in `STYLE-human-voice.md` (AI-writing tells) on every chapter.

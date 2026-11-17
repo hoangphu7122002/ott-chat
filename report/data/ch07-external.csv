@@ -1,0 +1,30 @@
+package,importing_files,by_layer
+@aws-sdk/client-apigatewaymanagementapi,4,adapters-out:2; entrypoints:2
+@aws-sdk/client-dynamodb,4,adapters-out:1; entrypoints:3
+@aws-sdk/client-s3,2,adapters-out:1; platform/storage:1
+@aws-sdk/client-sns,4,adapters-out:1; entrypoints:3
+@aws-sdk/client-ssm,3,adapters-out:1; entrypoints:1; tools/keepalive:1
+@aws-sdk/cloudfront-signer,1,adapters-out:1
+@aws-sdk/lib-dynamodb,5,adapters-out:2; entrypoints:3
+@aws-sdk/s3-presigned-post,2,adapters-out:1; platform/storage:1
+@capacitor/app,1,clients/web:1
+@capacitor/preferences,1,clients/web:1
+@capacitor/status-bar,1,clients/web:1
+@google/genai,3,adapters-out:3
+@supabase/supabase-js,6,clients/admin:1; clients/web:5
+@tanstack/query-async-storage-persister,1,clients/web:1
+@tanstack/react-query,18,clients/admin:5; clients/web:13
+@tanstack/react-query-persist-client,4,clients/web:4
+@tanstack/react-router,17,clients/web:17
+axios,3,clients/admin:1; clients/web:2
+drizzle-orm,42,adapters-out:41; platform/postgres:1
+fake-indexeddb,3,clients/web:3
+idb,4,clients/web:4
+jose,1,platform/(root):1
+pino,1,platform/(root):1
+postgres,2,platform/postgres:1; tools/keepalive:1
+react,72,clients/admin:13; clients/web:59
+react-dom,6,clients/admin:1; clients/web:5
+vitest,85,clients/admin:15; clients/web:70
+zod,19,adapters-in:16; adapters-out:1; platform/(root):1; platform/http:1
+zustand,5,clients/web:5

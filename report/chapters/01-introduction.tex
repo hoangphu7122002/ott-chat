@@ -1,3 +1,193 @@
 \section{Introduction, brief and team}\label{sec:ch01}
 
-\todo{Chapter 01 to be written; see PLAN.md.}
+This report describes the software architecture of \emph{ott-chat}, an over-the-top (OTT) messaging system modelled on a Zalo-style messenger. We built it as the group project of the course \emph{Software Architecture} (MH\_CO5185, class MH\_CO5185\_LOP\_1, HK1 2026--2027, HCMUT). The course grades the group project at 40\,\% and the final exam at 60\,\% (\file{docs/course/README.md}). The brief asks for a working system, a weekly cloud release and a report that presents the solutions taught in the course. This chapter states the brief, the system and the team, and shows the evidence that the five development stages and the weekly releases happened. Chapters~\ref{sec:ch02} and~\ref{sec:ch03} then derive the architecture from the requirements.
+
+\subsection{What the system is}\label{sec:ch01-system}
+
+ott-chat lets a person register an account, find other people, make friends, create groups and exchange messages in real time. A message has one of five content types: text, image, video, document and emotion (a reaction to a message). The system also reports activity statistics, moderates text content after it is sent, and translates or summarises messages on demand with an external AI provider (\file{docs/requirements.md}, sections 1 and 2).
+
+We use the following terms the same way in every chapter. A \emph{service} is a business capability with its own source folder \file{services/<name>/}, its own database schema and its own public contract. A \emph{function} is one deployed unit of code on AWS Lambda; a service may have several, one per trigger (HTTP, WebSocket, queue, schedule). An \emph{entrypoint} is the source folder of one function. An \emph{event} is an asynchronous message published on the event bus. A \emph{client} is a program the user runs: the web application, the admin application, the native Apple application or the Android application. The glossary of the project (\file{GLOSSARY.md}) fixes the domain words (conversation, member, message, \texttt{seq}, retract, and so on), and the code follows it.
+
+The system on \texttt{main} at commit \texttt{54bb684} (17 November 2026) has seven backend services, 13 deployed functions and four clients. Table~\ref{tab:ch01-size} gives the size of each part. The numbers are measured: the count covers the \texttt{.ts} and \texttt{.tsx} files tracked by git, with test files and test folders left out, and the line count is \texttt{wc -l} over those files (script and command in \file{report/qa/01-factcheck.md}). Lines of code say little about effort, but they show that the hot path (\texttt{chat}) holds about half of the backend and that the web client is as large as the whole backend.
+
+\begin{table}[tbp]
+\centering\small
+\caption{Size of the system on \texttt{main} at \texttt{54bb684} (measured, TypeScript sources without tests).}\label{tab:ch01-size}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Part & Source files & Lines & Test files \\
+\midrule
+\texttt{services/chat} & 123 & 10,147 & 82 \\
+\texttt{services/identity} & 55 & 2,941 & 32 \\
+\texttt{services/analytics} & 38 & 2,290 & 28 \\
+\texttt{services/ai} & 47 & 3,651 & 28 \\
+\texttt{services/notification} & 14 & 665 & 14 \\
+\texttt{services/moderation} & 9 & 523 & 8 \\
+\texttt{services/realtime} & 14 & 751 & 12 \\
+\texttt{kernel} and \texttt{platform} & 25 & 1,179 & 14 \\
+\texttt{clients/web} & 192 & 22,362 & 75 \\
+\texttt{clients/admin} & 47 & 3,734 & 15 \\
+\texttt{clients/macos} (Swift) & 174 files & not counted & not counted \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Figure~\ref{fig:ch01-context} shows the system in its context. The five actors come from the requirements (A1 guest, A2 user, A3 group owner, A4 admin, A5 system). All human actors reach the backend through a client. The backend depends on four kinds of external party: Supabase for authentication and one PostgreSQL database, Neon for two more PostgreSQL databases, an AI vendor API, and the managed AWS services (S3, CloudFront, DynamoDB, SNS, SQS). The boundary between what we built and what we bought is a design choice that the report states again in Chapter~\ref{sec:ch03}: authentication is delegated to Supabase Auth (D-36), but every authorisation decision is ours (FR-1.9, D-49).
+
+\fig{fig-ch01-context.png}{0.92\linewidth}{System context of ott-chat. Actors A1 to A4 use one of four clients. Actor A5 (the system itself) acts through the asynchronous consumers. Sources: \file{docs/requirements.md} section 1.2; \file{docs/2026-11-15/02-component-and-connector-views.md} section 1.}{fig:ch01-context}
+
+\subsection{The brief}\label{sec:ch01-brief}
+
+The brief is restated once, in section 0 of \file{docs/requirements.md}, and we restate it here in condensed form. The title of the task is ``build an OTT system modelled on Zalo''. Its requirements are of four kinds. Table~\ref{tab:ch01-brief} lists them and marks which are binding. The original brief file is not part of the repository, so the wording comes from that section.
+
+\begin{table}[tbp]
+\centering\small
+\caption{The brief (\file{docs/requirements.md} section 0). Items 1 to 8 are binding; the technology list is only suggested.}\label{tab:ch01-brief}
+\begin{tabularx}{\linewidth}{@{}cXl@{}}
+\toprule
+Item & Requirement & Kind \\
+\midrule
+1 & Manage \textbf{accounts} and \textbf{group lists} & functional \\
+2 & 1-to-1 and group chat with five content types: \texttt{text}, \texttt{image}, \texttt{video}, \texttt{document}, \texttt{emotion} & functional \\
+3 & \textbf{Statistics} on user activity & functional \\
+4 & All five stages: requirement, design, code, test, deploy & process \\
+5 & Release modules to the cloud \textbf{weekly} & process \\
+6 & The report presents the \textbf{solutions taught in the course} & process \\
+7 & 3 to 4 members, a leader and a \textbf{task-allocation table} & organisation \\
+8 & Week 2 register the group; week 11 submit the report; week 12 grading & organisation \\
+--- & Technology list: Java Spring Boot, MySQL, NoSQL, Node.js, ASP.NET; frontend mobile or web & suggested only \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Three places in the wording carry weight and shaped the work. First, requirement~5 is a delivery requirement and not a feature: it forced us to build the cloud infrastructure and the deployment path first, and to keep them running while features were added. Second, requirement~6 says the solutions \emph{taught in the course}. The course sources are Richards and Ford~\cite{richards2020fundamentals} and Martin~\cite{martin2017clean} (slide~8 of chapter~1 of the course, \file{docs/course/README.md}). The report therefore explains each choice with their vocabulary: architecture characteristics, decisions and design principles, the two laws of architecture, SOLID, cohesion, coupling and connascence, the eight fallacies of distributed computing, and the architecture styles. Third, requirement~4 grades the \emph{test} stage, and a serverless system makes several test surfaces cloud-only; Chapter~\ref{sec:ch10} answers this.
+
+The technology list is a suggestion: every list in the brief ends in an ellipsis and the lecturer confirmed on 2026-09-21 that Java is not mandatory (\file{docs/requirements.md} sections 0 and 9). We use \texttt{nodejs}, which is on the list, with TypeScript (D-68). We deviate on two points, PostgreSQL instead of MySQL (D-05) and Supabase for authentication (D-36), and we justify each in Chapters~\ref{sec:ch03} and~\ref{sec:ch04}. The NoSQL item of the brief is covered by DynamoDB, which holds the WebSocket connections (D-112).
+
+Figure~\ref{fig:ch01-trace} maps each brief item to the requirement groups that answer it. The counts in brackets are the numbers of requirements in each group, read from the requirement tables (Chapter~\ref{sec:ch02} gives them with their priorities). Groups FR-7 to FR-10 (moderation, notifications, multi-device catch-up, AI) are not in the brief; we added them because they follow from the brief's items or from the course goals, and Chapter~\ref{sec:ch02} says why.
+
+\fig{fig-ch01-traceability.png}{0.88\linewidth}{Traceability from the brief to the requirement groups. Source: \file{docs/requirements.md} section 5 and the requirement tables of section 2.}{fig:ch01-trace}
+
+\subsection{How the report is organised}\label{sec:ch01-report}
+
+The report has 13 chapters. Figure~\ref{fig:ch01-map} shows them with the course concept each one carries. This part (Chapters~\ref{sec:ch01} to~\ref{sec:ch03}) states the requirements and the architecture as a whole. Chapters~\ref{sec:ch04} to~\ref{sec:ch08} go deep on structure, flows, principles, metrics and distributed-systems concerns. Chapters~\ref{sec:ch09} to~\ref{sec:ch12} cover delivery, testing, security and cost, and the clients. Chapter~\ref{sec:ch13} evaluates the result.
+
+\fig{fig-ch01-report-map.png}{0.92\linewidth}{Chapters of the report and the course concept each one carries. Chapters 1 to 3 (green) are the subject of this part.}{fig:ch01-map}
+
+We follow four conventions. A decision is cited by its number in \file{docs/decisions.md} (for example D-07) and a requirement by its identifier in \file{docs/requirements.md} (FR-3.3 or NFR-4). A number is marked as \emph{measured} (taken from a run, a log or a count), \emph{modelled} (computed from a stated model) or \emph{assumed} (a target or an estimate in a design document); when the text does not say, the number is a target taken from a requirement. We describe only what is on \texttt{main}; work on unmerged branches appears in Chapter~\ref{sec:ch13} as future work. Paths in typewriter font are relative to the repository root.
+
+\subsection{Team and task allocation}\label{sec:ch01-team}
+
+The brief asks for three or four members, a leader and a task-allocation table. The team has four members. The leader is the member who owns the repository, the infrastructure and the review of every pull request (\file{docs/roadmap.md} section 1, ``Lead / Infra'').
+
+\todo{Fill in the real names and student IDs of the four members, and confirm the roles in Table~\ref{tab:ch01-team}. The git history shows four identities (Table~\ref{tab:ch01-git}); a member may appear under more than one e-mail address.}
+
+\begin{table}[tbp]
+\centering\small
+\caption{Task allocation. Roles and areas are taken from the commit history and the QA report of 17 November 2026; the members must confirm them.}\label{tab:ch01-team}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}p{2.2cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{3.3cm}@{}}
+\toprule
+Member & Role & Responsibilities & Evidence \\
+\midrule
+\todo{name, ID} (member 1) & Team leader; lead and infrastructure; chat service; clients & Architecture and decision log; Terraform and release scripts; \texttt{chat}, \texttt{identity}, \texttt{analytics}, \texttt{realtime}, \texttt{notification}, \texttt{moderation}; web, admin, macOS and Android clients; review and merge of every pull request & \file{terraform/}, \file{services/}, \file{clients/}; most commits (Table~\ref{tab:ch01-git}) \\
+\addlinespace
+\todo{name, ID} (member 2) & Authentication and QA & Client sign-in rules (e-mail, one-time code, Google, password reset); the October architecture audit (issue \#172); the QA run of 17 November & \file{docs/reference/architecture-audit-2026-10.md}; QA report; FR-1 commits \\
+\addlinespace
+\todo{name, ID} (member 3) & AI service and architecture views & \texttt{ai} service, on-demand translation and summary (FR-10), the 2026-11-15 architecture views & \file{services/ai/}; \file{docs/2026-11-15/}; commits citing FR-10 and D-142, D-143 \\
+\addlinespace
+\todo{name, ID} (member 4) & Delivery pipeline and AI provider & Verified deploys with rollback, the deploy matrix check, the Gemini provider adapters, Terraform lock file & \file{scripts/deploy-service.sh}; \file{services/ai/internal/adapters/outbound/google/} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The roadmap proposed a different split at the start: lead and infrastructure, BE-1 (identity and media), BE-2 (chat) and BE-3/FE (notification, analytics, moderation and the React application) (\file{docs/roadmap.md}, ``Suggested split''). The actual allocation moved as the work changed. In the git history the first commit by a member other than the leader is dated 31 October; the first eight releases (September) were built by the leader with coding agents (Section~\ref{sec:ch01-workflow}), and the later work was split by feature (AI, authentication, delivery) among the other three members.
+
+Table~\ref{tab:ch01-git} shows the commits on \texttt{main} per author identity. It is measured with \texttt{git log --no-merges}, grouping e-mail addresses by the person they belong to. We report it as evidence of who touched the repository and not as a measure of effort: a large share of the leader's commits were written by coding agents working under the leader's git identity through the Servant workflow (Section~\ref{sec:ch01-workflow}), and a pull request squashes several commits.
+
+\begin{table}[tbp]
+\centering\small
+\caption{Non-merge commits on \texttt{main} by git identity (measured, \texttt{git log --no-merges}, 447 commits).}\label{tab:ch01-git}
+\begin{tabular}{@{}lrl@{}}
+\toprule
+Identity (grouped) & Commits & Main paths touched \\
+\midrule
+Member 1 (leader; several e-mail addresses, including agent work) & 401 & \texttt{clients/web}, \texttt{services/chat}, \texttt{clients/macos}, \texttt{services/identity}, \texttt{terraform} \\
+Member 2 & 20 & \texttt{clients/web}, \texttt{services/identity}, \texttt{docs} \\
+Member 3 & 17 & \texttt{services/ai}, \texttt{clients/web}, \texttt{services/chat}, \texttt{docs} \\
+Member 4 & 9 & \texttt{services/ai}, \texttt{terraform}, \texttt{scripts} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{How the work was driven}\label{sec:ch01-workflow}
+
+Most of the code was written through \emph{Servant}, a workflow in which a ticket moved into a column opens a task that works in its own clone and opens a pull request (\file{docs/ops/servant.md}; \file{AGENTS.md}, ``How this project is developed''). Three conditions made this safe. The repository has one deterministic gate, \texttt{make ci}, which runs the type check, the linter, the formatter, the five architecture rules and the unit and integration tests. A \texttt{pre-push} hook runs the lint and unit tests. And parallel work is fenced by file scope: each ticket names the folders it may touch, and a \emph{seam} (the shared contract between two tickets) is merged first so that two tickets never edit the same file (the skill \texttt{parallel-work} in \file{.claude/skills/}). The release plans in \file{docs/plan/release-3-chat-http.md} to \file{release-16-mobile.md} record the tickets of each release.
+
+We think this matters for the architecture. A system split into services with a public \file{contract/} folder per service and a strict dependency rule is also a system that several people and several agents can change at the same time without stepping on each other. Chapter~\ref{sec:ch06} and Chapter~\ref{sec:ch07} measure how well the structure holds.
+
+\subsection{Evidence of the five stages}\label{sec:ch01-stages}
+
+Requirement~4 asks for all five stages. Figure~\ref{fig:ch01-stages} shows each stage with the artefact that proves it, and Table~\ref{tab:ch01-stages} gives the evidence in more detail.
+
+\fig{fig-ch01-five-stages.png}{0.98\linewidth}{The five stages of the brief with their main artefacts in the repository. The dashed arrow shows that a defect returns to the code stage as a fix with its own FR id (for example, the QA fixes of 17 November).}{fig:ch01-stages}
+
+\begin{table}[tbp]
+\centering\small
+\caption{Evidence for each stage of requirement~4. Paths are in the repository; counts are measured on \texttt{main} at \texttt{54bb684}.}\label{tab:ch01-stages}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+Stage & Artefacts & Evidence of use \\
+\midrule
+Requirement & \file{docs/requirements.md} v1.2: 55 functional requirements (35 must, 17 should, 3 could) and 20 non-functional requirements, 15 use cases, a traceability matrix & 168 of the 555 commit messages cite an FR id (subject or body); the rule is in \file{AGENTS.md}, maintenance rule 2 \\
+Design & \file{docs/architecture.md}; the decision log \file{docs/decisions.md}; seven ADRs in \file{docs/ADR/}; the module, component-and-connector and allocation views in \file{docs/2026-11-15/} (one set for the system and one per service) & Decisions carry a date and a reason; reversals are recorded with both sides (D-12 by D-68 on the same day, 2026-09-21; D-15 and D-31 by D-98). 190 commit messages cite a D-number \\
+Code & Monorepo with seven services, shared \file{kernel/} and \file{platform/}, four clients; layering enforced by \file{.dependency-cruiser.cjs} & 555 commits; pull-request numbers reach \#187; \texttt{make ci} is the gate \\
+Test & Unit tests with fakes, integration tests against Docker PostgreSQL, a browser suite in \file{tests/e2e/}, smoke scripts against the deployed stack, an external QA run & 33 requirements passed, 3 partial, 4 failed and 4 unchecked on 2026-11-17 (QA report, Section~\ref{sec:ch01-qa}); Chapter~\ref{sec:ch10} \\
+Deploy & \file{terraform/live/dev/}; \file{scripts/deploy-service.sh}, \file{deploy-web.sh}, \file{deploy-admin.sh}; workflows in \file{.github/workflows/} & Eight release tags; 26 runs of the workflow \emph{Deploy to Dev}, 27 October to 17 November (Section~\ref{sec:ch01-weekly}) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsubsection{The QA run}\label{sec:ch01-qa}
+
+On 17 November a team member tested the deployed application against the brief and wrote a QA report (kept outside the repository, \texttt{ott-chat-qa-report-2026-11-17.html}). Of 44 requirement rows, 33 passed, 3 passed partially, 4 failed and 4 were not checked on the deployed system. The report found five defects. BUG-1 (live delivery failed because the web bundle was built without the WebSocket URL) and BUG-2 (messages sent in quick succession received sequence numbers in a different order from the typing order) are in the chat path; BUG-3 is the cold-start delay of 6 to 10 seconds on the first load; BUG-4 is that the admin application was not documented and no admin account was prepared; BUG-5 is a 403 for the favicon. The fixes for BUG-1, BUG-2, BUG-4 and BUG-5 are on \texttt{main} as commits \texttt{d256834}, \texttt{6ff70eb}, \texttt{54bb684} and \texttt{a4a6b6d}. BUG-3 is a cost trade-off and not a defect to fix (NFR-16, Chapter~\ref{sec:ch11}). Chapter~\ref{sec:ch10} analyses the run.
+
+\subsection{Evidence of the weekly release}\label{sec:ch01-weekly}
+
+Requirement~5 asks for a release to the cloud every week. We have three kinds of evidence, and one gap that we state here.
+
+The first kind is the release tags. Eight tags, \texttt{v1.0.0} to \texttt{v8.0.0}, mark the first eight releases. All eight were created between 25 and 27 September (Table~\ref{tab:ch01-tags}), in the first week of the project, because the infrastructure and the first services were built in one burst. The QA report notes that the tags alone do not show a weekly rhythm. We agree.
+
+\begin{table}[tbp]
+\centering\small
+\caption{Release tags (measured, \texttt{git tag -l --format}). Releases~\#10 to~\#16 have plan documents in \file{docs/plan/} but no tag.}\label{tab:ch01-tags}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Tag & Date & Content (tag subject) \\
+\midrule
+\texttt{v1.0.0} & 2026-09-25 & A live public URL \\
+\texttt{v2.0.0} & 2026-09-25 & Identity in the cloud \\
+\texttt{v3.0.0} & 2026-09-25 & Chat over HTTP \\
+\texttt{v4.0.0} & 2026-09-25 & Realtime \\
+\texttt{v5.0.0} & 2026-09-26 & The event bus \\
+\texttt{v6.0.0} & 2026-09-27 & Media \\
+\texttt{v7.0.0} & 2026-09-27 & The signals around a message (reactions, read state, presence) \\
+\texttt{v8.0.0} & 2026-09-27 & Activity statistics \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The second kind is the activity of the repository. Figure~\ref{fig:ch01-commits} shows the commits per week. The project was active in seven of the nine weeks from 21 September to 17 November. There is no commit in the weeks of 5 and 12 October, and only 5 commits in the week of 2 November.
+
+\fig{fig-ch01-commits-per-week.png}{0.9\linewidth}{Commits on \texttt{main} per ISO week (measured, \texttt{git log}, author date). The two weeks without commits are a gap in the weekly cadence.}{fig:ch01-commits}
+
+The third kind is the history of the deployment workflow. GitHub Actions ran the workflow \emph{Deploy to Dev} 26 times from 27 October to 17 November: 19 runs succeeded and 7 failed (measured, \texttt{gh run list --workflow}; per week: 12 runs in the week of 26 October, 1 in the week of 2 November, 5 in the week of 9 November and 8 in the week of 16 November). The workflow \emph{Check Pull Request} ran 92 times, with 41 successes, 49 failures and 2 cancellations; many of the failures are automated dependency-update pull requests. Both workflows are in \file{.github/workflows/}. \texttt{AGENTS.md} and \file{docs/2026-11-15/03-allocation-views.md} still describe these workflows as dormant because of a billing limit; the run history shows they were running from 27 October, so those two documents are out of date on this point.
+
+\todo{Attach the GitHub Actions run list (CSV or screenshot) to the appendix, and the deploy log of the releases made by hand between 28 September and 26 October. Without it, the weekly cadence for the weeks of 5, 12 and 19 October rests on the commit log alone.}
+
+\paragraph{The gap.} For the weeks of 5 and 12 October the repository has no commit and no workflow run. The weeks of 21 and 28 September contain all eight tags. After 27 October the cadence is weekly in the deploy history (four consecutive weeks) and in the commit log. We do not claim more. Chapter~\ref{sec:ch09} describes the release mechanism and its rollback.
+
+\subsection{State of the code that this report describes}\label{sec:ch01-state}
+
+The report describes \texttt{main} at commit \texttt{54bb684} of 17 November 2026 and the system deployed from it in the single \texttt{dev} environment (D-141). Dev is the only environment: a second environment would double every recurring cost line for a project with no users outside the team, and \texttt{terraform/live/prod} was never written. The deployed system is reachable at two addresses, the web application at \texttt{chat.phufamily.com} and the admin application at \texttt{admin.chat.phufamily.com} (\file{terraform/live/dev/domain.tf}). Work on branches that are not merged, such as further interface themes and extra chat features, is not described here.
+
+Two documents on \texttt{main} are older than the code and disagree with it: \file{docs/architecture.md} (dated 2026-09-21) shows 10 functions and three events, and \file{docs/requirements.md} section 6 calls the event bus ``three events''. The 2026-11-15 views in \file{docs/2026-11-15/} describe 13 functions and seven event types, and we follow them, after checking the function count against the source tree (Chapter~\ref{sec:ch03}). Where an older document is the only source for a decision, we cite the decision and not the old structure.
