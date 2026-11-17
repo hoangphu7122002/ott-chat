@@ -2,7 +2,7 @@
 
 Code commit measured: a4a6b6d (last commit on main that changed code; main HEAD 54bb684 only changed ops docs).
 Kinds: M = measured by a script here; D = documented in a repo document (not re-checked against code); J = our judgement.
-Re-run: `python3 report/scripts/ch04_schema.py; bash report/scripts/ch04_cross_schema.sh; python3 report/scripts/ch04_change_locality.py;
+Re-run: `python3 report/scripts/ch04_schema.py; bash report/scripts/ch04_cross_schema.sh.txt; python3 report/scripts/ch04_change_locality.py;
 python3 report/scripts/ch07_imports.py; python3 report/scripts/ch04_figs.py` (figures need Google Chrome; ch07_imports needs only Python).
 
 | Claim in the chapter | Kind | Source |

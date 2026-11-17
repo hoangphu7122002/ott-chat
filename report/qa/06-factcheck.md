@@ -2,7 +2,7 @@
 
 Code commit measured: a4a6b6d. Kinds: M measured by a script; D documented, not re-checked; J our judgement.
 Re-run: `python3 report/scripts/ch07_imports.py; OTT_TS=<repo>/node_modules/typescript node report/scripts/ch07_ast.mjs;
-python3 report/scripts/ch06_metrics.py; bash report/scripts/ch06_ocp_evidence.sh; OTT_DEPCRUISE_ROOT=<checkout with node_modules> python3 report/scripts/ch07_crosscheck.py;
+python3 report/scripts/ch06_metrics.py; bash report/scripts/ch06_ocp_evidence.sh.txt; OTT_DEPCRUISE_ROOT=<checkout with node_modules> python3 report/scripts/ch07_crosscheck.py;
 python3 report/scripts/ch06_figs.py` (ch07_ast.mjs needs the typescript package; figures need Google Chrome).
 
 | Claim | Kind | Source |
