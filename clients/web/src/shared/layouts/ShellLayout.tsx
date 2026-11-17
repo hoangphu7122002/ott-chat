@@ -4,6 +4,7 @@ import type { AuthUser } from '@web/modules/auth';
 import { AVATAR_SHAPE_CLASS, PERSON_GLYPH_PATH, personAvatar } from '@web/shared/model/avatar';
 import { useI18n } from '@web/shared/i18n';
 import type { MessageKey } from '@web/shared/i18n';
+import { useVisualViewportHeight } from '@web/shared/layouts/useVisualViewportHeight';
 
 export interface ShellLayoutProps {
   user: AuthUser;
@@ -184,6 +185,7 @@ export function ShellLayout({
 }: ShellLayoutProps) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const { t } = useI18n();
+  useVisualViewportHeight();
 
   // `/c/:id` is the only route that is "inside" a conversation. On mobile that
   // means the thread replaces the list and the tab bar steps out of the way;

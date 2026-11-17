@@ -165,9 +165,13 @@
 
   /* --- Layout ------------------------------------------------------------- */
 
-  /* Conversation list pane at desktop (≥1024px). */
-  --spacing-conv-list: 22rem; /* 352px */
-  /* Conversation list pane at tablet (768–1023px) — narrower, same content. */
+  /* Conversation list pane at desktop (≥1024px). Proportional between a floor
+     and the old fixed 22rem, so a 1024px tablet in landscape leaves the thread
+     ~620px rather than the 600 a fixed 352px did. */
+  --spacing-conv-list: clamp(19rem, 32vw, 22rem); /* 304–352px */
+  /* Conversation list pane at tablet (768–1023px) — narrower, same content.
+     Not narrower than this: the pane header carries a title and two actions
+     ("Chats  New group  New message"), and at 16rem the title is cut to "Ch…". */
   --spacing-conv-list-tablet: 18rem; /* 288px */
   /* Widest a bubble may get, so a long line does not run the width of a
      1440px thread. Use alongside a percentage cap, e.g. max-w-[min(72%,var(--spacing-bubble-max))]. */
@@ -197,6 +201,19 @@
   body,
   #root {
     height: 100%;
+  }
+
+  /* Tablets and phones. `viewport-fit=cover` (index.html) lets the page run
+     under a notch or rounded corner, so the sides keep clear of it — a
+     landscape iPad/iPhone otherwise clips the nav rail. Zero in every browser
+     that has no inset, so desktop is unchanged.
+     `--app-vh` is set only while an on-screen keyboard covers the page
+     (`useVisualViewportHeight`), so the composer rides above it on iOS. */
+  #root {
+    height: var(--app-vh, 100%);
+    box-sizing: border-box;
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
   }
 
   body {
@@ -257,4 +274,38 @@
 @utility tap-target {
   min-width: var(--spacing-tap);
   min-height: var(--spacing-tap);
+}
+
+/* Widen the hit area of a small inline control — a text link, a chip — to the
+   44px touch floor without moving anything: the extension is a transparent
+   overlay, so layout is untouched. Only under a coarse pointer; with a mouse the
+   overlay would just overlap its neighbours. The control must not sit inside an
+   `overflow: hidden` ancestor that would clip it. */
+@utility tap-area {
+  position: relative;
+  @media (pointer: coarse) {
+    &::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 100%;
+      height: 100%;
+      min-width: var(--spacing-tap);
+      min-height: var(--spacing-tap);
+      transform: translate(-50%, -50%);
+    }
+  }
+}
+
+/* iOS Safari zooms the whole page when a field under 16px takes focus, and does
+   not zoom back. Unlayered on purpose: it must beat the `text-sm` utility on the
+   field itself, and every layer loses to unlayered CSS. Fine pointers keep the
+   compact size. */
+@media (pointer: coarse) {
+  input:not([type='checkbox'], [type='radio'], [type='file'], [type='range']),
+  textarea,
+  select {
+    font-size: 16px;
+  }
 }
