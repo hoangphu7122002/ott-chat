@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   BarChart,
   ChartCard,
+  ChartDataTable,
   LineChart,
   RangePicker,
   RankedList,
@@ -19,8 +20,11 @@ import {
   CONTENT_KIND_LABEL_KEYS,
   STATISTICS_WINDOW_DAYS,
   describeReactionCode,
+  averageOf,
   formatUtcDay,
   peakOf,
+  perDay,
+  ratio,
   totalOf,
   utcDayRange,
 } from '@admin/modules/analytics/model';
@@ -85,11 +89,24 @@ export function DashboardPage() {
         <RangePicker value={days} onChange={setDays} />
       </div>
 
-      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <section aria-label={t('stats.kpi.landmark')} className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-3">
         <StatTile
           label={t('stats.tile.messages')}
           value={totalOf(messagesPerDay.data?.points ?? [])}
           previous={previousTotal(messagesPerDay.data)}
+          days={days}
+          isLoading={messagesPerDay.isPending}
+          isError={messagesPerDay.isError}
+        />
+        <StatTile
+          label={t('stats.tile.avgMessages')}
+          value={perDay(totalOf(messagesPerDay.data?.points ?? []), days)}
+          previous={
+            messagesPerDay.data === undefined
+              ? undefined
+              : perDay(totalOf(messagesPerDay.data.previous), days)
+          }
+          digits={1}
           days={days}
           isLoading={messagesPerDay.isPending}
           isError={messagesPerDay.isError}
@@ -103,6 +120,15 @@ export function DashboardPage() {
           isError={dau.isError}
         />
         <StatTile
+          label={t('stats.tile.avgActive')}
+          value={averageOf(dau.data?.points ?? [])}
+          previous={dau.data === undefined ? undefined : averageOf(dau.data.previous)}
+          digits={1}
+          days={days}
+          isLoading={dau.isPending}
+          isError={dau.isError}
+        />
+        <StatTile
           label={t('stats.tile.registrations')}
           value={totalOf(registrations.data?.points ?? [])}
           previous={previousTotal(registrations.data)}
@@ -110,7 +136,23 @@ export function DashboardPage() {
           isLoading={registrations.isPending}
           isError={registrations.isError}
         />
-      </div>
+        <StatTile
+          label={t('stats.tile.perActive')}
+          value={ratio(
+            perDay(totalOf(messagesPerDay.data?.points ?? []), days),
+            averageOf(dau.data?.points ?? []),
+          )}
+          previous={
+            messagesPerDay.data === undefined || dau.data === undefined
+              ? undefined
+              : ratio(perDay(totalOf(messagesPerDay.data.previous), days), averageOf(dau.data.previous))
+          }
+          digits={1}
+          days={days}
+          isLoading={messagesPerDay.isPending || dau.isPending}
+          isError={messagesPerDay.isError || dau.isError}
+        />
+      </section>
 
       <div className="mt-4 grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
         <ChartCard
@@ -120,6 +162,11 @@ export function DashboardPage() {
           isEmpty={(messagesPerDay.data?.points.length ?? 0) === 0}
         >
           <LineChart points={messagesPerDay.data?.points ?? []} title={t('stats.messagesPerDay')} />
+          <ChartDataTable
+            title={t('stats.messagesPerDay')}
+            points={messagesPerDay.data?.points ?? []}
+            previous={messagesPerDay.data?.previous}
+          />
         </ChartCard>
 
         <ChartCard
@@ -129,6 +176,11 @@ export function DashboardPage() {
           isEmpty={(dau.data?.points.length ?? 0) === 0}
         >
           <LineChart points={dau.data?.points ?? []} title={t('stats.dau')} />
+          <ChartDataTable
+            title={t('stats.dau')}
+            points={dau.data?.points ?? []}
+            previous={dau.data?.previous}
+          />
         </ChartCard>
 
         <ChartCard
@@ -138,6 +190,11 @@ export function DashboardPage() {
           isEmpty={(registrations.data?.points.length ?? 0) === 0}
         >
           <LineChart points={registrations.data?.points ?? []} title={t('stats.registrations')} />
+          <ChartDataTable
+            title={t('stats.registrations')}
+            points={registrations.data?.points ?? []}
+            previous={registrations.data?.previous}
+          />
         </ChartCard>
         <ChartCard
           title={t('stats.byKind')}

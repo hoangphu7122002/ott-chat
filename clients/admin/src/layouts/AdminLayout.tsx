@@ -5,6 +5,8 @@ import { ModerationPage } from '@admin/modules/moderation/pages/ModerationPage';
 import { UsersPage } from '@admin/modules/users/pages/UsersPage';
 import { LocaleSwitch, useI18n } from '@admin/shared/i18n';
 import { ThemeSwitch } from '@admin/shared/theme/ThemeSwitch';
+import { patchSearch, readChoice } from '@admin/shared/url/urlParams';
+import { replaceSearch } from '@admin/shared/url/useUrlParams';
 import type { MessageKey } from '@admin/shared/i18n';
 
 const SECTIONS = [
@@ -16,6 +18,9 @@ const SECTIONS = [
 
 type SectionId = (typeof SECTIONS)[number]['id'];
 
+const SECTION_PARAM = 'view';
+const SECTION_IDS = SECTIONS.map((s) => s.id);
+
 /**
  * Side gutters are `max(1rem, safe-area)` so a landscape tablet's notch or
  * rounded corner never clips the content (`viewport-fit=cover`, index.html).
@@ -24,7 +29,8 @@ const GUTTER = 'pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-a
 
 /**
  * The frame the app lives in: a nav and the section it points at. Four sections,
- * held in state rather than a router — nothing links into them from outside yet.
+ * held in state and mirrored to `?view=` rather than a router: a link opens one,
+ * and each list keeps its sort and filters in the same query string.
  *
  * The header is one row only from `lg` (1024px) up, where the title, four
  * sections, the signed-in name and the two controls all fit. Below that it is two
@@ -35,7 +41,15 @@ const GUTTER = 'pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-a
  */
 export function AdminLayout({ name, onSignOut }: { readonly name: string; readonly onSignOut: () => void }) {
   const { t } = useI18n();
-  const [section, setSection] = useState<SectionId>('dashboard');
+  const [section, setSection] = useState<SectionId>(() =>
+    readChoice(window.location.search, SECTION_PARAM, SECTION_IDS, 'dashboard'),
+  );
+
+  /** The section is in the URL (`?view=`), so a link opens it; the filters of the one left behind are dropped. */
+  const choose = (id: SectionId) => {
+    setSection(id);
+    replaceSearch(patchSearch('', { [SECTION_PARAM]: id }));
+  };
 
   return (
     <div className="flex min-h-full flex-col">
@@ -51,7 +65,7 @@ export function AdminLayout({ name, onSignOut }: { readonly name: string; readon
                 key={id}
                 type="button"
                 aria-current={section === id ? 'page' : undefined}
-                onClick={() => setSection(id)}
+                onClick={() => choose(id)}
                 className={`flex min-h-9 flex-1 items-center justify-center rounded-field px-3 py-1.5 text-sm font-medium pointer-coarse:min-h-tap lg:flex-none ${
                   section === id
                     ? 'bg-accent-soft text-accent-fg'
