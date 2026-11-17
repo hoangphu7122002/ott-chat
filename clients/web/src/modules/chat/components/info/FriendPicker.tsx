@@ -51,7 +51,7 @@ export function FriendPicker({
         onChange={(event) => setQuery(event.target.value)}
         placeholder={t('group.friends.search')}
         aria-label={t('group.friends.search')}
-        className="h-10 w-full shrink-0 rounded-field bg-surface-hover px-4 text-sm text-text-primary placeholder:text-text-muted focus:bg-panel-bg focus:outline-2 focus:outline-accent"
+        className="h-tap w-full pointer-fine:h-10 shrink-0 rounded-field bg-surface-hover px-4 text-sm text-text-primary placeholder:text-text-muted focus:bg-panel-bg focus:outline-2 focus:outline-accent"
       />
       {shown.length === 0 ? (
         <p role="status" className="py-4 text-center text-sm text-text-muted">

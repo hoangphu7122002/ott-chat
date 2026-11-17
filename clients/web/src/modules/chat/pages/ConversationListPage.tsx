@@ -55,7 +55,7 @@ export function ConversationListPage() {
   // different name because it is a different control, and the header's is the
   // one that survives a non-empty list.
   const newMessage = (
-    <Link to="/contacts" className="text-sm font-semibold text-accent hover:underline">
+    <Link to="/contacts" className="tap-area text-sm font-semibold text-accent hover:underline">
       {t('list.newMessage')}
     </Link>
   );

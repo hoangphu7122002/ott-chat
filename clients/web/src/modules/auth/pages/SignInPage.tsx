@@ -370,7 +370,7 @@ export function SignInPage({
                   setMode('forgotPassword');
                   clearFeedback();
                 }}
-                className="text-sm font-medium text-text-secondary underline underline-offset-2 hover:text-text-primary"
+                className="tap-area text-sm font-medium text-text-secondary underline underline-offset-2 hover:text-text-primary"
               >
                 {t('auth.forgotPassword')}
               </button>
@@ -456,7 +456,7 @@ export function SignInPage({
               <button
                 type="button"
                 onClick={toggleOtpMode}
-                className="font-medium text-text-secondary underline underline-offset-2 hover:text-text-primary"
+                className="tap-area inline-block font-medium text-text-secondary underline underline-offset-2 hover:text-text-primary"
               >
                 {isOtp ? t('auth.usePasswordInstead') : t('auth.useEmailCode')}
               </button>
@@ -468,7 +468,7 @@ export function SignInPage({
                     setOtpCode('');
                     clearFeedback();
                   }}
-                  className="font-medium text-accent underline underline-offset-2"
+                  className="tap-area inline-block font-medium text-accent underline underline-offset-2"
                 >
                   {t('auth.resendCode')}
                 </button>
@@ -484,7 +484,7 @@ export function SignInPage({
                   setMode('signIn');
                   clearFeedback();
                 }}
-                className="font-medium text-text-secondary underline underline-offset-2 hover:text-text-primary"
+                className="tap-area inline-block font-medium text-text-secondary underline underline-offset-2 hover:text-text-primary"
               >
                 {t('auth.usePasswordInstead')}
               </button>
@@ -501,7 +501,7 @@ export function SignInPage({
               <button
                 type="button"
                 onClick={switchSignInSignUp}
-                className="font-semibold text-accent underline underline-offset-2"
+                className="tap-area inline-block font-semibold text-accent underline underline-offset-2"
               >
                 {isSignUp ? t('auth.signIn') : t('auth.createAnAccount')}
               </button>

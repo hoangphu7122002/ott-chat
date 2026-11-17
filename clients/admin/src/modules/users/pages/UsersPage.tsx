@@ -39,34 +39,48 @@ export function UsersPage() {
       {rows.length > 0 && (
         <section className="rounded-panel border border-hairline bg-panel-bg">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[40rem] text-sm">
-              <thead>
-                <tr className="border-b border-hairline text-xs text-text-secondary">
-                  <th scope="col" className="px-3 py-2 text-left font-medium">
+            <table role="table" className="stack-table w-full text-sm lg:min-w-[40rem]">
+              <thead role="rowgroup">
+                <tr role="row" className="border-b border-hairline text-xs text-text-secondary">
+                  <th role="columnheader" scope="col" className="px-3 py-2 text-left font-medium">
                     {t('users.col.name')}
                   </th>
-                  <th scope="col" className="px-3 py-2 text-left font-medium">
+                  <th role="columnheader" scope="col" className="px-3 py-2 text-left font-medium">
                     {t('users.col.email')}
                   </th>
-                  <th scope="col" className="px-3 py-2 text-right font-medium">
+                  <th role="columnheader" scope="col" className="px-3 py-2 text-right font-medium">
                     {t('users.col.messages')}
                   </th>
-                  <th scope="col" className="px-3 py-2 text-right font-medium">
+                  <th role="columnheader" scope="col" className="px-3 py-2 text-right font-medium">
                     {t('users.col.reactions')}
                   </th>
-                  <th scope="col" className="px-3 py-2 text-right font-medium">
+                  <th role="columnheader" scope="col" className="px-3 py-2 text-right font-medium">
                     {t('users.col.activeDays')}
                   </th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody role="rowgroup">
                 {rows.map((user) => (
-                  <tr key={user.userId} className="border-b border-hairline last:border-b-0">
-                    <td className="max-w-56 truncate px-3 py-2">{userLabel(user)}</td>
-                    <td className="max-w-64 truncate px-3 py-2 text-text-secondary">{user.email}</td>
-                    <td className={cell}>{formatNumber(user.messagesSent)}</td>
-                    <td className={cell}>{formatNumber(user.reactionsGiven)}</td>
-                    <td className={cell}>{formatNumber(user.activeDays)}</td>
+                  <tr key={user.userId} role="row" className="border-b border-hairline last:border-b-0">
+                    <td role="cell" data-label={t('users.col.name')} className="max-w-56 truncate px-3 py-2">
+                      {userLabel(user)}
+                    </td>
+                    <td
+                      role="cell"
+                      data-label={t('users.col.email')}
+                      className="max-w-64 truncate px-3 py-2 text-text-secondary"
+                    >
+                      {user.email}
+                    </td>
+                    <td role="cell" data-label={t('users.col.messages')} className={cell}>
+                      {formatNumber(user.messagesSent)}
+                    </td>
+                    <td role="cell" data-label={t('users.col.reactions')} className={cell}>
+                      {formatNumber(user.reactionsGiven)}
+                    </td>
+                    <td role="cell" data-label={t('users.col.activeDays')} className={cell}>
+                      {formatNumber(user.activeDays)}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -88,7 +102,7 @@ export function UsersPage() {
                   type="button"
                   disabled={query.isFetchingNextPage}
                   onClick={() => void query.fetchNextPage()}
-                  className="rounded-field border border-hairline px-4 py-1.5 text-sm font-medium hover:bg-surface-hover disabled:opacity-60"
+                  className="rounded-field border border-hairline px-4 py-1.5 text-sm font-medium hover:bg-surface-hover pointer-coarse:min-h-tap disabled:opacity-60"
                 >
                   {query.isFetchingNextPage ? t('users.loadingMore') : t('users.loadMore')}
                 </button>

@@ -739,7 +739,7 @@ export function ConversationPage() {
                 defaultTargetLang(locale),
               )
             }
-            className="inline-flex min-h-tap items-center gap-2 rounded-field px-2 text-xs font-semibold text-accent hover:underline panes:min-h-8"
+            className="inline-flex min-h-tap items-center gap-2 rounded-field px-2 text-xs font-semibold text-accent hover:underline pointer-fine:min-h-8"
           >
             <SummarizeIcon />
             <span>{t('ai.summarize.unreadBanner', { count: unreadRange.count })}</span>
@@ -749,7 +749,7 @@ export function ConversationPage() {
             aria-label={t('ai.summarize.dismissBanner')}
             title={t('ai.summarize.dismissBanner')}
             onClick={() => useAiResultsStore.getState().dismissUnreadBanner(conversationId)}
-            className="tap-target inline-flex shrink-0 items-center justify-center rounded-pill text-text-secondary hover:bg-panel-bg/60 hover:text-text-primary panes:min-h-8 panes:min-w-8"
+            className="tap-target inline-flex shrink-0 items-center justify-center rounded-pill text-text-secondary hover:bg-panel-bg/60 hover:text-text-primary pointer-fine:min-h-8 pointer-fine:min-w-8"
           >
             <BannerDismissIcon />
           </button>

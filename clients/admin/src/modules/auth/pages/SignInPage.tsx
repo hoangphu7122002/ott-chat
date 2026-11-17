@@ -29,7 +29,8 @@ export function SignInPage({ expired }: { readonly expired: boolean }) {
     }
   }
 
-  const field = 'mt-1 w-full rounded-field border border-hairline bg-panel-bg px-4 py-2 text-sm';
+  const field =
+    'mt-1 w-full rounded-field border border-hairline bg-panel-bg px-4 py-2 text-sm pointer-coarse:min-h-tap';
 
   return (
     <main className="flex min-h-full items-center justify-center p-4">
@@ -75,7 +76,7 @@ export function SignInPage({ expired }: { readonly expired: boolean }) {
         <button
           type="submit"
           disabled={submitting}
-          className="mt-5 w-full rounded-field bg-accent px-4 py-2 text-sm font-semibold text-accent-contrast disabled:opacity-60"
+          className="mt-5 w-full rounded-field bg-accent px-4 py-2 text-sm font-semibold text-accent-contrast pointer-coarse:min-h-tap disabled:opacity-60"
         >
           {submitting ? t('signIn.submitting') : t('signIn.submit')}
         </button>

@@ -126,7 +126,7 @@ export function MembersSection({ ctx }: { readonly ctx: InfoSectionContext }) {
                 <Link
                   to="/u/$userId"
                   params={{ userId: member.userId }}
-                  className="flex min-w-0 flex-1 items-center gap-3 rounded-field hover:bg-surface-hover"
+                  className="flex min-h-tap min-w-0 flex-1 items-center gap-3 rounded-field hover:bg-surface-hover"
                 >
                   {person}
                 </Link>

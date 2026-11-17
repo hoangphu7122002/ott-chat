@@ -159,7 +159,7 @@ describe('E18 AI UI components', () => {
     expect(html).toContain('Tôi đồng ý');
   });
 
-  it('MessageTranslation Retry button carries tap-target and desktop panes:min-h-8 classes', async () => {
+  it('MessageTranslation Retry button carries tap-target and pointer-fine:min-h-8 classes (a mouse may shrink it; a finger may not)', async () => {
     useAiResultsStore.getState().failTranslation('m1', 'vi', {
       code: 'UNAVAILABLE',
       message: 'down',
@@ -173,10 +173,10 @@ describe('E18 AI UI components', () => {
     const retryButton = [...el.querySelectorAll('button')].find((btn) => btn.textContent === 'Retry');
     expect(retryButton).toBeDefined();
     expect(retryButton?.className).toContain('tap-target');
-    expect(retryButton?.className).toContain('panes:min-h-8');
+    expect(retryButton?.className).toContain('pointer-fine:min-h-8');
   });
 
-  it('SummaryCard Retry button carries tap-target and desktop panes:min-h-8 classes', async () => {
+  it('SummaryCard Retry button carries tap-target and pointer-fine:min-h-8 classes (a mouse may shrink it; a finger may not)', async () => {
     useAiResultsStore.getState().startSummary('c1', 12, 25, 'vi');
     useAiResultsStore.getState().failSummary('c1', {
       code: 'UNAVAILABLE',
@@ -188,7 +188,7 @@ describe('E18 AI UI components', () => {
     const retryButton = [...el.querySelectorAll('button')].find((btn) => btn.textContent === 'Retry');
     expect(retryButton).toBeDefined();
     expect(retryButton?.className).toContain('tap-target');
-    expect(retryButton?.className).toContain('panes:min-h-8');
+    expect(retryButton?.className).toContain('pointer-fine:min-h-8');
   });
 
   it('SummaryCard shows truncated badge in en and vi only when truncated is true and omits #seq', async () => {

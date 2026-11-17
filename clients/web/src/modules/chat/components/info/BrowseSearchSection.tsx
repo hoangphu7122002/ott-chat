@@ -60,7 +60,7 @@ export function BrowseSearchSection({ ctx }: BrowseSearchSectionProps) {
           aria-describedby={`${inputId}-hint`}
           placeholder={t('browse.search.placeholder')}
           autoComplete="off"
-          className="h-10 w-full rounded-field bg-surface-hover pr-10 pl-9 text-sm text-text-primary placeholder:text-text-muted focus-visible:outline-offset-0 [&::-webkit-search-cancel-button]:hidden"
+          className="h-tap w-full pointer-fine:h-10 rounded-field bg-surface-hover pr-10 pl-9 text-sm text-text-primary placeholder:text-text-muted focus-visible:outline-offset-0 [&::-webkit-search-cancel-button]:hidden"
         />
         {raw !== '' && (
           <button

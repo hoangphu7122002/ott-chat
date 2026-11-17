@@ -89,12 +89,12 @@ function ActionDialog({
   } as const;
 
   return (
-    <div className="fixed inset-0 z-10 flex items-center justify-center bg-black/40 p-4">
+    <div className="fixed inset-0 z-10 flex items-end justify-center bg-black/40 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:items-center">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="account-dialog-title"
-        className="w-full max-w-md rounded-panel bg-panel-bg p-5 shadow-panel"
+        className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-panel bg-panel-bg p-5 shadow-panel"
       >
         <h2 id="account-dialog-title" className="text-base font-semibold">
           {t(action === 'lock' ? 'accounts.lock.title' : 'accounts.unlock.title', { name })}
@@ -122,12 +122,12 @@ function ActionDialog({
           </p>
         )}
 
-        <div className="mt-5 flex justify-end gap-2">
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
           <button
             type="button"
             disabled={mutation.isPending}
             onClick={onClose}
-            className="rounded-field border border-hairline px-4 py-1.5 text-sm font-medium hover:bg-surface-hover disabled:opacity-60"
+            className="rounded-field border border-hairline px-4 py-1.5 text-sm font-medium hover:bg-surface-hover pointer-coarse:min-h-tap disabled:opacity-60"
           >
             {t('accounts.cancel')}
           </button>
@@ -135,7 +135,7 @@ function ActionDialog({
             type="button"
             disabled={mutation.isPending}
             onClick={confirm}
-            className="rounded-field bg-accent px-4 py-1.5 text-sm font-semibold text-accent-contrast disabled:opacity-60"
+            className="rounded-field bg-accent px-4 py-1.5 text-sm font-semibold text-accent-contrast pointer-coarse:min-h-tap disabled:opacity-60"
           >
             {mutation.isPending
               ? t('accounts.working')
@@ -173,7 +173,7 @@ export function AccountsPage() {
           onChange={(e) => setText(e.target.value)}
           aria-label={t('accounts.search')}
           placeholder={t('accounts.search')}
-          className="w-full max-w-xs rounded-field border border-hairline bg-panel-bg px-3 py-1.5 text-sm"
+          className="w-full rounded-field border border-hairline bg-panel-bg px-3 py-1.5 text-sm pointer-coarse:min-h-tap sm:max-w-xs"
         />
       </div>
 
@@ -198,40 +198,56 @@ export function AccountsPage() {
       {rows.length > 0 && (
         <section className="rounded-panel border border-hairline bg-panel-bg">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[48rem] text-sm">
-              <thead>
-                <tr className="border-b border-hairline text-xs text-text-secondary">
-                  <th scope="col" className={head}>
+            <table role="table" className="stack-table w-full text-sm lg:min-w-[42rem]">
+              <thead role="rowgroup">
+                <tr role="row" className="border-b border-hairline text-xs text-text-secondary">
+                  <th role="columnheader" scope="col" className={head}>
                     {t('accounts.col.name')}
                   </th>
-                  <th scope="col" className={head}>
+                  <th role="columnheader" scope="col" className={head}>
                     {t('accounts.col.email')}
                   </th>
-                  <th scope="col" className={head}>
+                  <th role="columnheader" scope="col" className={head}>
                     {t('accounts.col.created')}
                   </th>
-                  <th scope="col" className={head}>
+                  <th role="columnheader" scope="col" className={head}>
                     {t('accounts.col.status')}
                   </th>
-                  <th scope="col" className="px-3 py-2 text-right font-medium">
+                  <th role="columnheader" scope="col" className="px-3 py-2 text-right font-medium">
                     {t('accounts.col.actions')}
                   </th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody role="rowgroup">
                 {rows.map((user) => {
                   const action = actionFor(user, myUserId, now);
                   return (
-                    <tr key={user.userId} className="border-b border-hairline last:border-b-0">
-                      <td className="max-w-56 truncate px-3 py-2">{accountLabel(user)}</td>
-                      <td className="max-w-64 truncate px-3 py-2 text-text-secondary">{user.email}</td>
-                      <td className="whitespace-nowrap px-3 py-2 text-text-secondary">
+                    <tr key={user.userId} role="row" className="border-b border-hairline last:border-b-0">
+                      <td
+                        role="cell"
+                        data-label={t('accounts.col.name')}
+                        className="max-w-56 truncate px-3 py-2"
+                      >
+                        {accountLabel(user)}
+                      </td>
+                      <td
+                        role="cell"
+                        data-label={t('accounts.col.email')}
+                        className="max-w-64 truncate px-3 py-2 text-text-secondary"
+                      >
+                        {user.email}
+                      </td>
+                      <td
+                        role="cell"
+                        data-label={t('accounts.col.created')}
+                        className="whitespace-nowrap px-3 py-2 text-text-secondary"
+                      >
                         {formatDateTime(user.createdAt)}
                       </td>
-                      <td className="px-3 py-2">
+                      <td role="cell" data-label={t('accounts.col.status')} className="px-3 py-2">
                         <StatusBadges user={user} />
                       </td>
-                      <td className="px-3 py-2 text-right">
+                      <td role="cell" className="stack-actions px-3 py-2 text-right">
                         {action !== null && (
                           <button
                             type="button"
@@ -239,7 +255,7 @@ export function AccountsPage() {
                               setNotice(null);
                               setPending({ user, action });
                             }}
-                            className="rounded-field border border-hairline px-3 py-1 text-xs font-medium hover:bg-surface-hover"
+                            className="rounded-field border border-hairline px-3 py-1 text-xs font-medium hover:bg-surface-hover pointer-coarse:min-h-tap pointer-coarse:px-4 pointer-coarse:text-sm"
                           >
                             {t(action === 'lock' ? 'accounts.lock' : 'accounts.unlock')}
                           </button>
@@ -267,7 +283,7 @@ export function AccountsPage() {
                   type="button"
                   disabled={query.isFetchingNextPage}
                   onClick={() => void query.fetchNextPage()}
-                  className="rounded-field border border-hairline px-4 py-1.5 text-sm font-medium hover:bg-surface-hover disabled:opacity-60"
+                  className="rounded-field border border-hairline px-4 py-1.5 text-sm font-medium hover:bg-surface-hover pointer-coarse:min-h-tap disabled:opacity-60"
                 >
                   {query.isFetchingNextPage ? t('accounts.loadingMore') : t('accounts.loadMore')}
                 </button>

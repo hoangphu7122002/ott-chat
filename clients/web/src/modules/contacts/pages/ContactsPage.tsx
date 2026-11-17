@@ -160,7 +160,7 @@ export function ContactsPage() {
                   <Link
                     to="/u/$userId"
                     params={{ userId: user.id }}
-                    className="ellipsis block text-sm font-medium text-text-primary hover:underline"
+                    className="-my-3 ellipsis block py-3 text-sm font-medium text-text-primary hover:underline"
                   >
                     {user.displayName}
                   </Link>
@@ -250,7 +250,7 @@ export function ContactsPage() {
                   <Link
                     to="/u/$userId"
                     params={{ userId: contact.contactId }}
-                    className="ellipsis min-w-0 flex-1 text-sm text-text-primary hover:underline"
+                    className="-my-3 ellipsis min-w-0 flex-1 py-3 text-sm text-text-primary hover:underline"
                   >
                     {contact.displayName}
                   </Link>

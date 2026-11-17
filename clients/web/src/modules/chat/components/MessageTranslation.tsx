@@ -66,7 +66,7 @@ export function MessageTranslation({ message, isMine }: MessageTranslationProps)
                 aria-pressed={selected}
                 aria-label={t('ai.lang.switchTo', { lang: label })}
                 onClick={() => requestTranslate(message.id, message.conversationId, lang)}
-                className={`tap-target inline-flex items-center justify-center rounded-pill px-2 text-[11px] font-semibold transition-colors panes:min-h-7 panes:min-w-7 ${
+                className={`tap-target inline-flex items-center justify-center rounded-pill px-2 text-[11px] font-semibold transition-colors pointer-fine:min-h-7 pointer-fine:min-w-7 ${
                   selected
                     ? 'bg-accent-soft text-accent ring-1 ring-accent'
                     : 'bg-surface-hover text-text-secondary hover:text-text-primary'
@@ -79,7 +79,7 @@ export function MessageTranslation({ message, isMine }: MessageTranslationProps)
           <button
             type="button"
             onClick={() => setTranslationVisible(message.id, false)}
-            className="tap-target inline-flex items-center rounded-pill px-2 text-[11px] font-medium text-accent hover:bg-accent-soft panes:min-h-7"
+            className="tap-target inline-flex items-center rounded-pill px-2 text-[11px] font-medium text-accent hover:bg-accent-soft pointer-fine:min-h-7"
           >
             {t('ai.translate.showOriginal')}
           </button>
@@ -96,7 +96,7 @@ export function MessageTranslation({ message, isMine }: MessageTranslationProps)
           <button
             type="button"
             onClick={() => requestTranslate(message.id, message.conversationId, activeLang)}
-            className="tap-target inline-flex items-center justify-center rounded-pill px-2.5 font-semibold text-accent ring-1 ring-accent/40 hover:bg-accent-soft panes:min-h-8"
+            className="tap-target inline-flex items-center justify-center rounded-pill px-2.5 font-semibold text-accent ring-1 ring-accent/40 hover:bg-accent-soft pointer-fine:min-h-8"
           >
             {t('ai.error.retry')}
           </button>

@@ -301,7 +301,7 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
             onKeyDown={handleKeyDown}
             placeholder={t('composer.placeholder')}
             aria-label={t('composer.label')}
-            className="max-h-[120px] min-w-0 flex-1 resize-none self-center bg-transparent py-2 text-sm leading-vn text-text-primary placeholder:text-text-muted focus:outline-none"
+            className="max-h-[120px] min-h-tap min-w-0 flex-1 resize-none self-center bg-transparent py-2.5 text-sm leading-vn text-text-primary placeholder:text-text-muted focus:outline-none"
           />
         </div>
 

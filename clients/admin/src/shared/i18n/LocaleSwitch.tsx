@@ -27,7 +27,7 @@ export function LocaleSwitch() {
             lang={candidate}
             aria-pressed={active}
             onClick={() => setLocale(candidate)}
-            className={`flex items-center justify-center rounded-field px-3 py-1 text-sm font-semibold transition-colors ${
+            className={`flex items-center justify-center rounded-field px-2 py-1 text-sm font-semibold transition-colors pointer-coarse:min-h-tap pointer-coarse:min-w-tap sm:px-3 ${
               active
                 ? 'bg-panel-bg text-text-primary shadow-panel'
                 : 'text-text-secondary hover:text-text-primary'
