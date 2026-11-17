@@ -101,7 +101,7 @@ describe('markRead: announcing the advance (FR-3.7)', () => {
   });
 
   it('works with no event bus configured (make dev)', async () => {
-    const { events: _events, ...ports } = build();
+    const ports = { ...build(), events: undefined };
 
     const result = await markRead(ports, { conversationId: 'convo-1', callerId: 'member-1', seq: 5 });
 

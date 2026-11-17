@@ -61,7 +61,14 @@ describe('handleReadAdvanced (FR-3.7)', () => {
 
   it('a draft without memberIds is acknowledged and ignored, not failed', async () => {
     const deps = makeDeps();
-    const { memberIds: _memberIds, ...thin } = event;
+    const thin: ReadAdvancedEvent = {
+      type: 'ReadAdvanced',
+      eventId: 'event-thin',
+      occurredAt: NOW.toISOString(),
+      conversationId: 'conv-1',
+      readerId: 'reader',
+      lastReadSeq: 7,
+    };
 
     const result = await handleReadAdvanced(deps, thin);
 
