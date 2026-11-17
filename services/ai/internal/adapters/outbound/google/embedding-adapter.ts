@@ -5,7 +5,7 @@ import type { GoogleGenAiExecutor } from './executor.js';
 
 export const createGoogleEmbeddingAdapter = (
   executor: GoogleGenAiExecutor,
-  model = 'text-embedding-004',
+  model = 'gemini-embedding-001',
 ): EmbeddingProviderPort => ({
   async generateEmbeddings(texts: readonly string[]): Promise<Result<EmbeddingProviderResult, AppError>> {
     if (texts.length === 0) {
@@ -16,6 +16,8 @@ export const createGoogleEmbeddingAdapter = (
       const response = await client.models.embedContent({
         model,
         contents: [...texts],
+        // 768, as text-embedding-004 returned; gemini-embedding-001 defaults to 3072.
+        config: { outputDimensionality: 768 },
       });
 
       const rawEmbeddings = response.embeddings;

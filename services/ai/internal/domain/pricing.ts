@@ -47,6 +47,9 @@ export function estimateWorstCaseCost(
     }
   }
 
+  // Reasoning tokens are billed as output and the adapter allows this many on top.
+  expectedMaxOutputTokens += model.thinkingHeadroomTokens ?? 0;
+
   const totalMicroUsdExact =
     (estimatedInputTokens * model.pricing.inputPer1MTokens +
       expectedMaxOutputTokens * model.pricing.outputPer1MTokens) /

@@ -136,7 +136,7 @@ describe('checkAndReserve Guardrail Use Case', () => {
         callerUserId: 'usr-1',
         feature: 'summarize',
         provider: 'google',
-        model: 'gemini-2.5-flash',
+        model: 'gemini-3.8-flash',
         promptLengthChars: 3000,
         idempotencyKey: 'idem-google-1',
       },
@@ -144,9 +144,9 @@ describe('checkAndReserve Guardrail Use Case', () => {
 
     expect(res.ok).toBe(true);
     if (res.ok) {
-      expect(res.value.reservedCostMicroUsd).toBe(3_081);
+      expect(res.value.reservedCostMicroUsd).toBe(18_348); // see pricing.test.ts
     }
     expect(usage.reservations[0]?.provider).toBe('google');
-    expect(usage.reservations[0]?.model).toBe('gemini-2.5-flash');
+    expect(usage.reservations[0]?.model).toBe('gemini-3.8-flash');
   });
 });

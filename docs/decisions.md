@@ -1518,12 +1518,14 @@ and privacy obligations:
 6. **Provider per Feature & Model Selection.**
    | Feature | Provider | Default Model | Pricing (micro-USD) | Consent Required |
    | --- | --- | --- | --- | --- |
-   | `moderation` | OpenAI / Google | `omni-moderation-latest` / `gemini-2.5-flash` | $0.00 (free) | No |
-   | `smart_reply` | OpenAI / Google | `gpt-4o-mini` / `gemini-2.5-flash` | $0.15/$0.60 or $0.30/$2.50 per 1M | Yes |
-   | `summarize` | OpenAI / Google | `gpt-4o-mini` / `gemini-2.5-flash` | $0.15/$0.60 or $0.30/$2.50 per 1M | Yes |
-   | `translate` | OpenAI / Google | `gpt-4o-mini` / `gemini-2.5-flash` | $0.15/$0.60 or $0.30/$2.50 per 1M | Yes |
-   | `embedding` | OpenAI / Google | `text-embedding-3-small` / `text-embedding-004` | $0.02/1M or $0.025/1M tokens | Yes |
-   | `transcription` | OpenAI / Google | `whisper-1` / `gemini-2.5-flash` | $0.006/min (deferred) | Yes |
+   | `moderation` | OpenAI / Google | `omni-moderation-latest` / `gemini-3.8-flash` | $0.00 (free) | No |
+   | `smart_reply` | OpenAI / Google | `gpt-4o-mini` / `gemini-3.8-flash` | $0.15/$0.60 or $1.50/$7.50 per 1M ¹ | Yes |
+   | `summarize` | OpenAI / Google | `gpt-4o-mini` / `gemini-3.8-flash` | $0.15/$0.60 or $1.50/$7.50 per 1M ¹ | Yes |
+   | `translate` | OpenAI / Google | `gpt-4o-mini` / `gemini-3.8-flash` | $0.15/$0.60 or $1.50/$7.50 per 1M ¹ | Yes |
+   | `embedding` | OpenAI / Google | `text-embedding-3-small` / `gemini-embedding-001` (768 dims) | $0.02/1M or $0.15/1M tokens | Yes |
+   | `transcription` | OpenAI / Google | `whisper-1` / `gemini-3.8-flash` | $0.006/min (deferred) | Yes |
+
+   ¹ Gemini 3.8 Flash is $0.75/$3.75 until 2026-12-31; the ledger uses the 2027 price. Text calls run at thinking level LOW with 1024 tokens of headroom on top of the answer budget, reserved in the worst-case estimate and settled as output (Google bills thinking as output). Changed 2026-11-17: `gemini-2.5-flash` and `text-embedding-004` answer 404 to keys created after their retirement.
 7. **Privacy Stance: Data Sent vs Data Never Sent.**
    - **Data Sent:** Plain text of the user-selected prompt/message for the specific feature request only.
    - **Data Never Sent:** User credentials, session tokens, JWTs, emails, profile information, contacts, or unselected background messages.

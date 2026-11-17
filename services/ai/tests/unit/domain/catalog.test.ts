@@ -35,47 +35,48 @@ describe('AI Model Catalog', () => {
     expect(defaultModelForFeature('transcription').id).toBe('whisper-1');
 
     expect(defaultModelForFeature('moderation', 'google')).toMatchObject({
-      id: 'gemini-2.5-flash',
+      id: 'gemini-3.8-flash',
       provider: 'google',
       pricing: { inputPer1MTokens: 0, outputPer1MTokens: 0 },
     });
     expect(defaultModelForFeature('smart_reply', 'google')).toMatchObject({
-      id: 'gemini-2.5-flash',
+      id: 'gemini-3.8-flash',
       provider: 'google',
     });
     expect(defaultModelForFeature('summarize', 'google')).toMatchObject({
-      id: 'gemini-2.5-flash',
+      id: 'gemini-3.8-flash',
       provider: 'google',
     });
     expect(defaultModelForFeature('translate', 'google')).toMatchObject({
-      id: 'gemini-2.5-flash',
+      id: 'gemini-3.8-flash',
       provider: 'google',
     });
     expect(defaultModelForFeature('embedding', 'google')).toMatchObject({
-      id: 'text-embedding-004',
+      id: 'gemini-embedding-001',
       provider: 'google',
-      pricing: { inputPer1MTokens: 25_000, outputPer1MTokens: 0 },
+      pricing: { inputPer1MTokens: 150_000, outputPer1MTokens: 0 },
     });
     expect(defaultModelForFeature('transcription', 'google')).toMatchObject({
-      id: 'gemini-2.5-flash',
+      id: 'gemini-3.8-flash',
       provider: 'google',
       capability: 'transcription',
     });
   });
 
   it('registers Google Gemini models with conservative micro-USD pricing', () => {
-    expect(KNOWN_MODELS['gemini-2.5-flash']?.pricing).toEqual({
-      inputPer1MTokens: 300_000,
-      outputPer1MTokens: 2_500_000,
+    expect(KNOWN_MODELS['gemini-3.8-flash']?.pricing).toEqual({
+      inputPer1MTokens: 1_500_000,
+      outputPer1MTokens: 7_500_000,
     });
-    expect(KNOWN_MODELS['gemini-2.5-flash-moderation']?.pricing).toEqual({
+    expect(KNOWN_MODELS['gemini-3.8-flash']?.thinkingHeadroomTokens).toBe(1024);
+    expect(KNOWN_MODELS['gemini-3.8-flash-moderation']?.pricing).toEqual({
       inputPer1MTokens: 0,
       outputPer1MTokens: 0,
     });
-    expect(KNOWN_MODELS['text-embedding-004']?.pricing).toEqual({
-      inputPer1MTokens: 25_000,
+    expect(KNOWN_MODELS['gemini-embedding-001']?.pricing).toEqual({
+      inputPer1MTokens: 150_000,
       outputPer1MTokens: 0,
     });
-    expect(KNOWN_MODELS['gemini-2.5-flash-transcription']?.provider).toBe('google');
+    expect(KNOWN_MODELS['gemini-3.8-flash-transcription']?.provider).toBe('google');
   });
 });
