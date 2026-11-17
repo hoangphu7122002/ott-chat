@@ -8,6 +8,10 @@
 # `VITE_API_BASE_URL` is deliberately NOT set. The app calls the relative
 # `/api/v1` (D-96), which CloudFront serves from the same origin as the page —
 # that is why no CORS configuration exists anywhere in this repo.
+#
+# `VITE_GOOGLE_SIGN_IN=true` shows "Continue with Google" (FR-1.2). It is only
+# correct once Google is enabled under Authentication > Providers on the hosted
+# project — otherwise the button leads to a raw JSON error (docs/ops/auth-providers.md).
 set -euo pipefail
 
 ENV_NAME="${1:-dev}"
@@ -46,6 +50,7 @@ domain=$(tf cloudfront_domain_name)
 echo "── building ──"
 VITE_SUPABASE_URL="$supabase_url" \
 VITE_SUPABASE_ANON_KEY="$supabase_key" \
+VITE_GOOGLE_SIGN_IN=true \
 VITE_USE_MOCK_IDENTITY=false \
 VITE_USE_MOCK_CHAT=false \
 VITE_USE_MOCK_ANALYTICS=false \
