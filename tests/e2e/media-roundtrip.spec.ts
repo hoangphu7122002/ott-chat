@@ -107,8 +107,10 @@ test('a file picked in the composer uploads, sends, and comes back as bytes the 
   const imageName = `e2e-${runId}.png`;
   const documentName = `e2e-${runId}.pdf`;
 
-  await test.step('pick an image — the browser uploads it and sends the message', async () => {
+  await test.step('pick an image — the browser uploads it, then Send posts the message', async () => {
     await fileInput.setInputFiles({ name: imageName, mimeType: 'image/png', buffer: PNG_2X2 });
+    // The file waits as a chip until Send; Send enables once its upload is done.
+    await thread(page).getByRole('button', { name: 'Send', exact: true }).click();
     await expect(thread(page).getByAltText(imageName)).toBeVisible({ timeout: 20_000 });
   });
 
@@ -118,8 +120,9 @@ test('a file picked in the composer uploads, sends, and comes back as bytes the 
       mimeType: 'application/pdf',
       buffer: onePagePdf('ott-chat e2e'),
     });
-    // The **link**, not the text: the composer's own attach strip shows the
-    // same filename while the upload is in flight, so a bare `getByText` goes
+    await thread(page).getByRole('button', { name: 'Send', exact: true }).click();
+    // The **link**, not the text: the composer's own attachment chip shows the
+    // same filename until it is sent, so a bare `getByText` goes
     // green before anything has been sent. Only the sent bubble is an anchor
     // carrying a signed href.
     await expect(thread(page).getByRole('link', { name: documentName })).toBeVisible({
