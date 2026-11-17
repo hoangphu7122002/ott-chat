@@ -5,6 +5,7 @@ import type { StatisticsWindow } from '@web/modules/analytics/hooks/useStatistic
 import { CONTENT_KIND_LABEL_KEYS, formatUtcDay, utcDayRange } from '@web/modules/analytics/model';
 import type { BarChartCategory } from '@web/modules/analytics/components';
 import { INTL_LOCALE, useI18n } from '@web/shared/i18n';
+import { ChartCardSkeleton, SkeletonGroup, StatTileSkeleton } from '@web/shared/ui';
 
 /**
  * `/statistics` (D-124, D-125) — the caller's own activity, the only figures the
@@ -17,10 +18,10 @@ import { INTL_LOCALE, useI18n } from '@web/shared/i18n';
  *
  * Three states:
  *
- * - **Loading**: every tile shows `—`, every chart shows `chart.loading` — never a
- *   zero, which would read as "no activity" while the answer just has not
- *   arrived (`StatTile`/`ChartCard` already refuse to claim a value while
- *   `isLoading`).
+ * - **Loading**: skeleton tiles and cards at their real size — never a zero,
+ *   which would read as "no activity" while the answer just has not arrived.
+ *   (`StatTile`/`ChartCard` still refuse to claim a value while `isLoading`;
+ *   this page simply does not mount them until there is an answer.)
  * - **Empty**: once loaded, when every figure is genuinely zero, the tiles and
  *   charts are replaced by one sentence (`stats.me.empty`) rather than three
  *   flat cards and two blank pictures.
@@ -74,7 +75,24 @@ export function MyActivityPage() {
 
       {isEmpty && <p className="mt-4 text-sm text-text-secondary">{t('stats.me.empty')}</p>}
 
-      {!myActivity.isError && !isEmpty && (
+      {/* Loading: the three tiles and two cards at their real size, so the first
+          answer lands without anything moving (it used to show `—` and a line of
+          text per card, then grow). One spoken status for the whole block. */}
+      {myActivity.isPending && (
+        <SkeletonGroup label={t('chart.loading')}>
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <StatTileSkeleton />
+            <StatTileSkeleton />
+            <StatTileSkeleton />
+          </div>
+          <div className="mt-4 grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
+            <ChartCardSkeleton />
+            <ChartCardSkeleton />
+          </div>
+        </SkeletonGroup>
+      )}
+
+      {!myActivity.isPending && !myActivity.isError && !isEmpty && (
         <>
           <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
             <StatTile
