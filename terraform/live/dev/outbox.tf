@@ -8,7 +8,16 @@
 # Cost: 2 × ~43,800 invocations a month at 256 MB and well under a second —
 # inside Lambda's perpetual free tier, like everything else here.
 locals {
-  outbox_relays = toset(["identity", "chat"])
+  # Poll interval per relay. chat's outbox lives in its Neon project, and Neon
+  # only suspends compute after 5 idle minutes: a poll every minute kept it
+  # awake 24/7 and burned the Free plan's 100 CU-hours in 17 days (Nov 2026).
+  # Hourly is a safety net; chat invokes the relay itself right after a write
+  # (when Neon is awake anyway). identity's outbox is in Supabase, which is not
+  # metered by compute, so it keeps the one-minute poll.
+  outbox_relays = {
+    identity = "rate(1 minute)"
+    chat     = "rate(60 minutes)"
+  }
 }
 
 module "outbox_relay" {
@@ -17,7 +26,7 @@ module "outbox_relay" {
 
   name                = "${module.config_general.resource_prefix}-${each.key}-outbox-${local.environment}"
   description         = "Publishes ${each.key}.outbox to the event bus (D-130)."
-  schedule_expression = "rate(1 minute)"
+  schedule_expression = each.value
   policy_json         = data.aws_iam_policy_document.events_publish.json
 
   environment = merge(
