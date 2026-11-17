@@ -44,9 +44,17 @@ export interface GoogleGenAiExecutor {
   ): Promise<Result<T, AppError>>;
 }
 
-const DEFAULT_TIMEOUT_MS = 7_000; // 7s
-const DEFAULT_MAX_RETRIES = 1; // 2 total attempts (worst-case 7s + 1s + 7s = 15s)
-const DEFAULT_MAX_RETRY_WAIT_MS = 1_000; // Cap backoff so Lambda stays within 20s timeout
+// The SDK sends this as the request's server-side deadline, and Gemini 3.x
+// refuses anything under 10s (400 INVALID_ARGUMENT "Minimum allowed deadline
+// is 10s") — 7s was rejected on every call. 12s leaves margin over that floor.
+export const MIN_GEMINI_DEADLINE_MS = 10_000;
+const DEFAULT_TIMEOUT_MS = 12_000;
+// 2 attempts at most, and only after a fast failure (429/503/network): a call
+// that timed out is not retried, so the worst case is ~1s + 1s + 12s = 14s, inside
+// chat's 18s client timeout and this Lambda's 20s. Retrying a 12s timeout would
+// run to 25s and be cut off by both.
+const DEFAULT_MAX_RETRIES = 1;
+const DEFAULT_MAX_RETRY_WAIT_MS = 1_000;
 
 function defaultClientFactory(apiKey: string, timeoutMs: number): GoogleGenAiSdkClient {
   return new GoogleGenAI({
@@ -165,9 +173,12 @@ export const createGoogleGenAiExecutor = (config: GoogleExecutorConfig): GoogleG
             return err(toAppError(classified, redactor, bodyText));
           }
 
-          const message = isTimeoutError(error)
-            ? `AI provider call timed out after ${timeoutMs}ms`
-            : `Network error connecting to AI provider: ${error instanceof Error ? error.message : 'Unknown'}`;
+          if (isTimeoutError(error)) {
+            // Not retried: a second full deadline would outlast the caller.
+            return err(unavailable(`AI provider call timed out after ${timeoutMs}ms`));
+          }
+
+          const message = `Network error connecting to AI provider: ${error instanceof Error ? error.message : 'Unknown'}`;
 
           if (attempts <= maxRetries) {
             const waitMs = calculateBackoffMs(attempts, undefined);

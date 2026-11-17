@@ -3,6 +3,7 @@ import { ApiError } from '@google/genai/web';
 import { ErrorCode, ok } from '@ott/kernel';
 import {
   createGoogleGenAiExecutor,
+  MIN_GEMINI_DEADLINE_MS,
   type GoogleGenAiSdkClient,
 } from '@ai/adapters/outbound/google/executor.js';
 
@@ -57,6 +58,39 @@ describe('createGoogleGenAiExecutor', () => {
     expect(r2).toEqual(ok('second'));
     expect(clientFactory).toHaveBeenCalledTimes(1);
     expect(clientFactory).toHaveBeenCalledWith(fakeGoogleKey, 5_000);
+  });
+
+  it('gives the SDK a default deadline Gemini accepts (>= 10s)', async () => {
+    const clientFactory = vi.fn(() => makeFakeClient());
+    const executor = createGoogleGenAiExecutor({ apiKey: fakeGoogleKey, clientFactory });
+
+    await executor.execute(async () => ok('x'));
+
+    const deadline = (clientFactory.mock.calls[0] as unknown as [string, number])[1];
+    expect(deadline).toBeGreaterThanOrEqual(MIN_GEMINI_DEADLINE_MS);
+  });
+
+  it('does not retry a call that timed out, so a second deadline cannot outlast the caller', async () => {
+    const timeout = Object.assign(new Error('The operation was aborted due to timeout'), {
+      name: 'TimeoutError',
+    });
+    const operation = vi.fn(async () => {
+      throw timeout;
+    });
+    const executor = createGoogleGenAiExecutor({
+      apiKey: fakeGoogleKey,
+      clientFactory: () => makeFakeClient(),
+      maxRetries: 1,
+    });
+
+    const res = await executor.execute(operation);
+
+    expect(operation).toHaveBeenCalledTimes(1);
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error.code).toBe(ErrorCode.Unavailable);
+      expect(res.error.message).toContain('timed out');
+    }
   });
 
   it('retries on 429 RateLimited and 503 ServerUnavailable within maxRetryWaitMs cap', async () => {
