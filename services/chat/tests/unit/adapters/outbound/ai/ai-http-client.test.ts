@@ -219,7 +219,50 @@ describe('createAiHttpClient', () => {
     expect(rMalformedErr.ok).toBe(false);
     if (!rMalformedErr.ok) {
       expect(rMalformedErr.error.code).toBe(ErrorCode.Unavailable);
-      expect(rMalformedErr.error.message).toBe('AI service responded 503');
+      expect(rMalformedErr.error.message).toBe('AI service is temporarily unavailable');
     }
+  });
+
+  it("never hands the provider's own message to the caller, for summarize or translate alike", async () => {
+    const providerJson =
+      '{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT"}}';
+    const upstream = (status: number, code: string) =>
+      new Response(JSON.stringify({ error: { code, message: providerJson } }), { status });
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(upstream(400, 'INVALID'))
+      .mockResolvedValueOnce(upstream(503, 'UNAVAILABLE'))
+      .mockResolvedValueOnce(upstream(429, 'RATE_LIMITED'))
+      .mockResolvedValueOnce(upstream(400, 'INVALID'));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const client = createAiHttpClient({
+      baseUrl: 'https://cdn.example.com',
+      serviceToken: 'svc-secret',
+      fetchImpl: fetchMock,
+    });
+
+    const summarizeInvalid = await client.generate('summarize', 'p', 'u', 'i1');
+    const summarizeUnavailable = await client.generate('summarize', 'p', 'u', 'i2');
+    const translateLimited = await client.generate('translate', 'p', 'u', 'i3');
+    const translateInvalid = await client.generate('translate', 'p', 'u', 'i4');
+
+    for (const result of [summarizeInvalid, summarizeUnavailable, translateLimited, translateInvalid]) {
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.error.message).not.toContain('API key');
+    }
+    // Same answer for both features: a provider-rejected request is "unavailable" to the user.
+    if (!summarizeInvalid.ok && !translateInvalid.ok) {
+      expect(summarizeInvalid.error).toEqual(translateInvalid.error);
+      expect(summarizeInvalid.error.code).toBe(ErrorCode.Unavailable);
+      expect(summarizeInvalid.error.message).toBe('AI service is temporarily unavailable');
+    }
+    if (!translateLimited.ok) expect(translateLimited.error.code).toBe(ErrorCode.RateLimited);
+
+    // The detail went to the log instead.
+    expect(log).toHaveBeenCalledWith(
+      'ai http client: upstream error',
+      expect.objectContaining({ feature: 'summarize', status: 400, code: 'INVALID' }),
+    );
+    log.mockRestore();
   });
 });
