@@ -103,6 +103,7 @@ All 52 decisions, grouped (ids are non-contiguous — some were merged or withdr
 | D-142 | **AI provider seam, cost guardrails, kill switch, and privacy notice** | E02 · AI provider + cost guardrails (#62). Gateway with atomic ledger reservation, 60s TTL, fail-closed SSM kill switch, per-feature privacy consent, 2-pass secret redactor, and provider 429/503 normalization. Replaces planned D-127 (which collided with CORS). |
 | D-143 | **On-demand message translation and conversation summary** | E18 · Summarize & translate on demand (#78). API Gateway route ownership (chat owns user endpoints /ai/translate & /ai/summarize and calls ai /ai/generate internally), cache-before-cap semantics, Speaker N anonymization, and Vietnamese short-circuit detection. |
 | D-144 | **Chat extras: forward, pin a message, pin/mute a conversation** | FR-2.8, FR-5.10, FR-5.11. (1) **Who may pin a message: any current member**, group or direct — a pin is a shared bookmark, not moderation; the abuse bound is one pin per conversation plus a system line for every change (`message_pinned`/`message_unpinned`, D-121), which is also how other members' clients learn of it live, with no new event or socket frame. (2) **Forward is server-side**, not a client re-send: a client cannot send a media key it did not upload (FR-5.9), and forwarding must keep provenance (`messages.forwarded_from_id`, always the first link — feature-gaps.md §3). The wire carries only `forwarded: true`, never the original id. (3) **Pin/mute a conversation is per member** (`conversation_members.pinned_at/muted_at`), ordered by the server so no client re-sorts; max 5 pins. Mute is presentation: the unread count stays exact (FR-8.1). Server-side suppression of notifications is **not** done — the notification service has no read of chat preferences, and adding one would be a new cross-service dependency. No new infrastructure, $0 (NFR-16). Forward-only migration `20261118100000_chat_extras.sql`. |
+| D-145 | **chat's outbox relay runs after a write, not on a one-minute poll** | Neon's Free plan metered the poll: a relay that reads `chat.outbox` every minute keeps the compute awake 24/7 and spent 100 CU-hours in 17 days. The chat HTTP function now invokes the relay (`InvocationType: Event`) after a committed conversation change; the schedule is hourly, a safety net. At-least-once and the outbox as source of truth are unchanged. Corrects D-129's "scale-to-zero" and D-130's `rate(1 minute)`. |
 
 ---
 
@@ -1405,7 +1406,8 @@ change to `chat.conversations` could break `analytics` with no contract between 
 ### Decision
 
 - Each service that leaves Supabase gets its **own Neon project** (free plan, Singapore, 0.25 CU,
-  scale-to-zero) — `terraform/live/dev/neon.tf`. Its functions' `DATABASE_URL` points there; the
+  scale-to-zero **only while nothing polls it** — a one-minute relay poll defeated that, D-145)
+  — `terraform/live/dev/neon.tf`. Its functions' `DATABASE_URL` points there; the
   pooled endpoint matches `platform/src/postgres/client.ts` unchanged (`prepare: false`).
 - A service that has moved **reads no other service's tables**. What it needs from another
   service it keeps a **copy** of, fed by that service's events (D-130). `analytics` keeps
@@ -1424,8 +1426,9 @@ change to `chat.conversations` could break `analytics` with no contract between 
 ### Cost of it
 
 - A copy is **eventually consistent**: a new name, a granted admin or a block reaches analytics
-  and chat within about a minute (one relay run). A block takes effect in chat that long after it
-  is made — accepted: before, it was immediate.
+  and chat within about a minute (one relay run; for what chat itself publishes, seconds after the
+  write — D-145). A block takes effect in chat that long after it is made — accepted: before, it
+  was immediate.
 - Events are bigger: a `MessageSent` carries the message and the member list. Well inside SNS's
   256 KB at this scale; a group of thousands would need the list replaced by a lookup.
 - Local development runs one Postgres per moved service (`docker-compose.yml`) next to Supabase.
@@ -1448,8 +1451,9 @@ created by Supabase Auth's own transaction, where no service code runs.
 - Each publishing service has `<schema>.outbox`. A **trigger** writes the event in the same
   transaction as the change, so no code path — including sign-up — can change a row and skip the
   event.
-- A scheduled Lambda per service (`entrypoints/outbox`, `rate(1 minute)`) drains it to the SNS
-  topic with `platform/src/postgres/outbox.ts`. At-least-once.
+- A Lambda per service (`entrypoints/outbox`) drains it to the SNS topic with
+  `platform/src/postgres/outbox.ts`. At-least-once. Scheduled `rate(1 minute)` here; chat's was
+  made hourly plus invoke-on-write by D-145.
 - Events carried this way are **full snapshots** (`ProfileChanged`, `AdminChanged`,
   `ConversationChanged`), applied **newest-wins by `occurredAt`** — a duplicate or a reordering
   changes nothing, so consumers need no `processed_events` claim for them.
@@ -1596,5 +1600,54 @@ However, direct implementation in client-to-AI or chat-to-OpenAI faces four arch
    - Covers backend (`services/chat`, `services/ai`, Terraform, CI, smoke checks) and `clients/web` only;
      the `clients/macos` consent sheet and AI translate/summarize UI noted in `D-142 §8` are deferred to a separate ticket.
 
+## 34. D-145 — chat's outbox relay runs after a write, not on a one-minute poll
 
+*(2026-11-18)*
 
+### Why
+
+D-129 gave chat its own Neon project and called it scale-to-zero. It was not: D-130's relay read
+`chat.outbox` every minute, Neon suspends compute only after 5 idle minutes, so the poll kept it
+awake around the clock. The Free plan's 100 CU-hours a month lasted 17 days (Nov 2026), after which
+the database is suspended until the month turns. Identity's relay polls Supabase, which is not
+metered by compute, so it is unaffected. The poll was already cut to hourly in
+`terraform/live/dev/outbox.tf`; that alone would delay every event chat publishes by up to an hour.
+
+### Decision
+
+- **The outbox stays the source of truth** and delivery stays at-least-once. Nothing about what is
+  written, where, or by what (the `conversations_outbox` trigger, same transaction) changes.
+- After a use case **has committed** a change that fired that trigger — `createGroup`,
+  `renameGroup`, `changeGroupAvatar`, `transferOwnership`, and `openDirectConversation` when it
+  creates the conversation — it **wakes** the relay: an asynchronous (`InvocationType: Event`)
+  invoke of the chat outbox Lambda's `live` alias. Membership-only changes (add, remove, leave)
+  write no outbox row and wake nothing; a message send touches `conversations` only in columns the
+  trigger ignores.
+- The wake sits behind a port, `OutboxRelayTrigger` (`application/ports.ts`), implemented in
+  `adapters/outbound/outbox/relay-trigger.ts` on `@aws-sdk/client-lambda`. It **never throws** and
+  never waits beyond a 2 s timeout; the first failure per container is logged, later ones are not.
+  It is awaited rather than left running because Lambda freezes the container when the handler
+  returns, which can strand an in-flight request. Cost: one Event-invoke round trip (tens of ms) on
+  the rare request that writes a conversation.
+- **Debounce:** one invoke per second per container, plus one trailing invoke at the end of the
+  window for a wake that was skipped (it may have committed after the relay's read). The trailing
+  one is best-effort — a frozen container runs it when next thawed.
+- **Unset `OUTBOX_RELAY_FUNCTION_NAME`** (`make dev`, tests, the dev server — which runs its own
+  relay loop) means nothing is wired and nothing is woken.
+- **Overlapping relays are safe.** `relayOutbox` reads with `for update skip locked`, so two runs
+  split the backlog and each event is published once; proven by an integration test with two
+  connections.
+- **The hourly schedule stays**, as the safety net for a lost wake (failed invoke, throttle, a
+  container frozen before its trailing invoke) and for events written by anything that is not this
+  function.
+- Terraform: `lambda:InvokeFunction` on the relay's `live` alias ARN only, added to chat HTTP's
+  existing extra policy, and `OUTBOX_RELAY_FUNCTION_NAME` in its environment (`outbox.tf`,
+  `services.tf`, `event-bus.tf`). The ws and sqs functions are not granted it: none of them runs a
+  command that changes a conversation.
+
+### Cost of it
+
+- Another outbox-writing command added later must remember to wake the relay; if it does not, its
+  events are published within the hour, not lost.
+- A wake keeps chat's Neon awake no longer than the write that caused it already did.
+- Lambda invocations: one per conversation change plus 24 a day.

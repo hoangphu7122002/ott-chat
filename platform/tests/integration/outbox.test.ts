@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { relayOutbox, sql, type OutboxEvent } from '@ott/platform/postgres';
+import { openDatabase, relayOutbox, sql, type OutboxEvent } from '@ott/platform/postgres';
 
 /**
  * `relayOutbox` against real Postgres (D-130), on a throwaway schema shaped
@@ -120,6 +120,59 @@ describe('relayOutbox', () => {
     const ids = rows.map((r) => r['event_id']);
     expect(ids).toContain(recent);
     expect(ids).not.toContain(old);
+  });
+
+  // D-145: the relay is now woken after a write as well as polled, so two runs
+  // overlap whenever a burst of writes lands inside one run. `sql` is one
+  // connection, so the second run needs a connection of its own to be a real
+  // concurrent transaction.
+  it('two overlapping runs split the backlog: every event is published exactly once', async () => {
+    await reset();
+    const ids = [
+      await insert('A', '2026-01-01T00:00:00Z'),
+      await insert('B', '2026-01-02T00:00:00Z'),
+      await insert('C', '2026-01-03T00:00:00Z'),
+      await insert('D', '2026-01-04T00:00:00Z'),
+    ];
+    const other = openDatabase(
+      process.env['DATABASE_URL'] ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres',
+    );
+    try {
+      const first: string[] = [];
+      const second: string[] = [];
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      let firstHasItsRows!: () => void;
+      const firstReading = new Promise<void>((resolve) => (firstHasItsRows = resolve));
+
+      // Run 1 holds its two rows (locked, unpublished) until the gate opens.
+      const run1 = relayOutbox(
+        sql,
+        schema,
+        async (e) => {
+          first.push(e.eventId);
+          firstHasItsRows();
+          await gate;
+        },
+        { batchSize: 2 },
+      );
+      await firstReading;
+
+      // Run 2 starts while run 1 is mid-publish, and must take the rows run 1 has not.
+      const run2 = await relayOutbox(other.sql, schema, async (e) => void second.push(e.eventId), {
+        batchSize: 2,
+      });
+      release();
+      const run1Result = await run1;
+
+      expect(run2).toEqual({ published: 2 });
+      expect(run1Result).toEqual({ published: 2 });
+      expect([...first, ...second].sort()).toEqual([...ids].sort());
+      expect(first.filter((id) => second.includes(id))).toEqual([]);
+      for (const id of ids) expect(await publishedAt(id)).not.toBeNull();
+    } finally {
+      await other.sql.end();
+    }
   });
 
   it('rejects a schema name that is not plain', async () => {

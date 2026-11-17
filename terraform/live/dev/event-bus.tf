@@ -114,7 +114,7 @@ locals {
   # which is unknown until apply, and a `for_each` key set cannot depend on
   # an unknown value ("Invalid for_each argument" — this failed exactly that
   # way before the key set was made static).
-  services_with_extra_policy = { for key, svc in local.services : key => true if svc.realtime || svc.publishes_events || svc.reads_ai_ssm }
+  services_with_extra_policy = { for key, svc in local.services : key => true if svc.realtime || svc.publishes_events || svc.reads_ai_ssm || try(svc.wakes_outbox_relay, false) }
 }
 
 data "aws_iam_policy_document" "combined_extra" {
@@ -124,6 +124,7 @@ data "aws_iam_policy_document" "combined_extra" {
     local.services[each.key].realtime ? data.aws_iam_policy_document.realtime.json : "",
     local.services[each.key].publishes_events ? data.aws_iam_policy_document.events_publish.json : "",
     local.services[each.key].reads_ai_ssm ? data.aws_iam_policy_document.ai_ssm.json : "",
+    try(local.services[each.key].wakes_outbox_relay, false) ? data.aws_iam_policy_document.outbox_wake.json : "",
   ])
 }
 

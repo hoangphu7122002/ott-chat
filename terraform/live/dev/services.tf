@@ -87,8 +87,11 @@ locals {
       needs_media  = true
       reads_ai_ssm = false
       calls_ai     = true
-      memory_size  = 256
-      timeout      = 25
+      # D-145: wakes chat's outbox relay after a conversation change (outbox.tf).
+      # Opt-in like the flags above; only the HTTP function runs those commands.
+      wakes_outbox_relay = true
+      memory_size        = 256
+      timeout            = 25
     }
 
     # FR-6 — activity statistics. Second entrypoint on the same service tree as
@@ -194,5 +197,6 @@ module "service" {
     # R11 B4: MEDIA_BUCKET + AVATAR_PUBLIC_BASE_URL for identity and chat (media.tf).
     lookup(local.avatar_lambda_environment, each.key, {}),
     lookup(local.service_database_environment, each.key, {}),
+    try(each.value.wakes_outbox_relay, false) ? local.outbox_wake_environment : {},
   )
 }

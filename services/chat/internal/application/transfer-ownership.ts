@@ -43,5 +43,6 @@ export const transferOwnership = async (
       value: undefined,
       conversationId: input.conversationId,
       event: { type: 'owner_transferred', actorId: input.callerId, userId: input.newOwnerId },
+      conversationChanged: true,
     });
   });

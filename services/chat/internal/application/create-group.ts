@@ -62,6 +62,7 @@ export const createGroup = async (
       value: created.value,
       conversationId: created.value.id,
       event: { type: 'group_created', actorId: input.ownerId, name: name.value.value },
+      conversationChanged: true,
     });
   });
 };
