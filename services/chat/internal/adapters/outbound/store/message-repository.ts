@@ -102,6 +102,8 @@ export const createMessageRepository = (db: Executor) => {
        * ever knew about 6 keeps compiling and keeps working unchanged.
        */
       attachment: Attachment | null = null,
+      /** Forwarding (`application/forward-message.ts`): the original's id. Optional, like `attachment`. */
+      forwardedFromId: string | null = null,
     ): Promise<Result<Message, AppError>> {
       try {
         const [row] = await db
@@ -131,6 +133,7 @@ export const createMessageRepository = (db: Executor) => {
                     ...(attachment.posterKey === undefined ? {} : { posterKey: attachment.posterKey }),
                   },
             clientMsgId,
+            forwardedFromId,
             createdAt: now.toISOString(),
           })
           .onConflictDoUpdate({

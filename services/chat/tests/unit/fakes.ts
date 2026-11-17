@@ -13,6 +13,7 @@ import type {
   AvatarStorage,
   ConnectionRepository,
   ConversationListEntry,
+  ConversationPreferenceRepository,
   ConversationRepository,
   DirectPeer,
   LastMessageSummary,
@@ -126,6 +127,13 @@ export class FakeConversationRepository implements ConversationRepository {
     const conversation = this.conversations.get(id);
     if (conversation === undefined) return notFoundResult();
     this.conversations.set(id, { ...conversation, ownerId: newOwnerId });
+    return ok(undefined);
+  }
+
+  async setPinnedMessage(id: string, messageId: string | null): Promise<Result<void, AppError>> {
+    const conversation = this.conversations.get(id);
+    if (conversation === undefined) return notFoundResult();
+    this.conversations.set(id, { ...conversation, pinnedMessageId: messageId });
     return ok(undefined);
   }
 
@@ -316,6 +324,8 @@ export class FakeMessageRepository implements MessageRepository {
     // and defaulted so every call site that only ever knew about 6 arguments
     // keeps working.
     attachment: Attachment | null = null,
+    // Chat extras: the original's id when forwarding. Same optional-trailing shape as `attachment`.
+    forwardedFromId: string | null = null,
   ): Promise<Result<Message, AppError>> {
     const existing = this.messages.find(
       (m) => m.conversationId === conversationId && m.clientMsgId === clientMsgId,
@@ -333,6 +343,7 @@ export class FakeMessageRepository implements MessageRepository {
       createdAt: now,
       deletedAt: null,
       attachment,
+      forwardedFromId,
       retractedAt: null,
       retractedBy: null,
       retractedReason: null,
@@ -816,5 +827,45 @@ export class FakeAiTextPort implements AiTextPort {
       return err(this.error);
     }
     return ok(this.result);
+  }
+}
+
+/**
+ * Chat extras — the caller's own pin and mute, in memory. Models the two
+ * contracts the use case leans on: a date **sets only where none is set**
+ * (repeating a request keeps the first timestamp), and `null` clears.
+ */
+export class FakeConversationPreferenceRepository implements ConversationPreferenceRepository {
+  private readonly rows = new Map<string, { pinnedAt: Date | null; mutedAt: Date | null }>();
+
+  private key(conversationId: string, userId: string): string {
+    return `${conversationId}:${userId}`;
+  }
+
+  get(conversationId: string, userId: string): { pinnedAt: Date | null; mutedAt: Date | null } {
+    return this.rows.get(this.key(conversationId, userId)) ?? { pinnedAt: null, mutedAt: null };
+  }
+
+  async set(
+    conversationId: string,
+    userId: string,
+    change: { readonly pinnedAt?: Date | null; readonly mutedAt?: Date | null },
+  ): Promise<Result<void, AppError>> {
+    const current = this.get(conversationId, userId);
+    const next = (now: Date | null | undefined, was: Date | null): Date | null =>
+      now === undefined ? was : now === null ? null : (was ?? now);
+    this.rows.set(this.key(conversationId, userId), {
+      pinnedAt: next(change.pinnedAt, current.pinnedAt),
+      mutedAt: next(change.mutedAt, current.mutedAt),
+    });
+    return ok(undefined);
+  }
+
+  async countPinned(userId: string, exceptConversationId: string): Promise<Result<number, AppError>> {
+    const count = [...this.rows.entries()].filter(
+      ([key, row]) =>
+        key.endsWith(`:${userId}`) && !key.startsWith(`${exceptConversationId}:`) && row.pinnedAt !== null,
+    ).length;
+    return ok(count);
   }
 }

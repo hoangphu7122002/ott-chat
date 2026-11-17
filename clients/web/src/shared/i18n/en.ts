@@ -246,6 +246,8 @@ export const en = {
   'group.system.renamed': '{actor} renamed the group to “{name}”',
   'group.system.avatarChanged': '{actor} changed the group photo',
   'group.system.ownerTransferred': '{actor} made {person} the group owner',
+  'group.system.pinned': '{actor} pinned a message',
+  'group.system.unpinned': '{actor} unpinned the pinned message',
   'group.new': 'New group',
   'group.cancel': 'Cancel',
   'group.confirm': 'Confirm',

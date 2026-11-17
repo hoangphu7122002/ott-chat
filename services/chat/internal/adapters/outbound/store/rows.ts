@@ -38,6 +38,7 @@ export const toConversation = (row: ConversationRow): Conversation => ({
   ownerId: row.ownerId,
   createdAt: new Date(row.createdAt),
   deletedAt: toDate(row.deletedAt),
+  pinnedMessageId: row.pinnedMessageId,
 });
 
 export const toMembership = (row: MembershipRow): Membership => ({
@@ -131,6 +132,7 @@ export const toMessage = (
   deletedAt: toDate(row.deletedAt),
   attachment: toAttachment(row),
   system: toSystemEvent(row),
+  forwardedFromId: row.forwardedFromId,
   ...(row.kind === 'system' ? { systemPeople: parseSystemPeople(systemPeople) } : {}),
   retractedAt: toDate(row.retractedAt),
   retractedBy: row.retractedBy,

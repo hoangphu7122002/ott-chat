@@ -1,6 +1,7 @@
 import { getConversationMedia, getMessageSearch } from './handlers/browse.js';
 import { postConversationAvatarUploadUrl } from './handlers/avatar.js';
 import { getMediaViewUrl, postMediaUploadUrl } from './handlers/media.js';
+import { deletePin, getPin, postForwardMessage, putPin, putPreferences } from './handlers/extras.js';
 import { getPresence } from './handlers/presence.js';
 import { deleteReaction, putReaction } from './handlers/reactions.js';
 import { patchMessage } from './handlers/retraction.js';
@@ -73,6 +74,13 @@ const routes: readonly Route<ChatDeps>[] = requireUuidParams([
   // fewer than `media/view-url`; `assertRoutesAreUnambiguous` checks both.
   { method: 'get', path: '/conversations/:id/media', handler: getConversationMedia },
   { method: 'get', path: '/conversations/:id/messages/search', handler: getMessageSearch },
+
+  // chat extras — forward a message, pin a message, pin/mute a conversation (caller's own).
+  { method: 'post', path: '/conversations/:id/messages/:messageId/forward', handler: postForwardMessage },
+  { method: 'get', path: '/conversations/:id/pin', handler: getPin },
+  { method: 'put', path: '/conversations/:id/pin', handler: putPin },
+  { method: 'delete', path: '/conversations/:id/pin', handler: deletePin },
+  { method: 'put', path: '/conversations/:id/preferences', handler: putPreferences },
 
   // release #11, B4 — group avatar upload (FR-2.6, D-122). Owner only.
   { method: 'post', path: '/conversations/:id/avatar/upload-url', handler: postConversationAvatarUploadUrl },

@@ -5,6 +5,7 @@ import type { ProfileChangedEvent } from '@identity/contract/events/profile-chan
 import type { SocketFrame } from '@chat/contract/api/socket.js';
 import type { ChatEvent } from '@chat/contract/events/chat-event.js';
 import type { Conversation } from '@chat/domain/conversation.js';
+import type { ConversationPreferences } from '@chat/domain/conversation-preferences.js';
 import type { GalleryKind } from '@chat/domain/gallery-kind.js';
 import type { GroupName } from '@chat/domain/group-name.js';
 import type { GroupAvatar } from '@chat/domain/group-avatar.js';
@@ -82,6 +83,8 @@ export interface DirectPeer {
  * preview keeps them, because the row must show the last thing anyone said.
  */
 export interface ConversationListEntry {
+  /** The caller's own pin/mute, from their membership row. Absent in fakes that do not care. */
+  readonly preferences?: ConversationPreferences;
   readonly conversation: Conversation;
   /** `null` when the caller can see no live message in this conversation. */
   readonly lastMessage: LastMessageSummary | null;
@@ -128,6 +131,31 @@ export interface ConversationRepository {
    * once, never one call per row.
    */
   listForUser(userId: string): Promise<Result<ConversationListEntry[], AppError>>;
+
+  /** Sets (or, with `null`, clears) the one message pinned in the thread. Shared by every member. */
+  setPinnedMessage(id: string, messageId: string | null): Promise<Result<void, AppError>>;
+}
+
+/**
+ * The caller's own pin and mute for a conversation — one membership row,
+ * touched by nothing else. Its own port rather than methods on
+ * `MembershipRepository`: membership is the authorisation input (D-49) and a
+ * list preference has no business riding along with it.
+ */
+export interface ConversationPreferenceRepository {
+  /**
+   * `undefined` leaves a field alone; `null` clears it; a date sets it **only
+   * where none is set**, so repeating a request keeps the original timestamp.
+   * Only touches a live membership.
+   */
+  set(
+    conversationId: string,
+    userId: string,
+    change: { readonly pinnedAt?: Date | null; readonly mutedAt?: Date | null },
+  ): Promise<Result<void, AppError>>;
+
+  /** How many conversations, other than `exceptConversationId`, this user has pinned right now. */
+  countPinned(userId: string, exceptConversationId: string): Promise<Result<number, AppError>>;
 }
 
 /**

@@ -134,6 +134,7 @@ and must never be read from eventually-consistent data.
 | FR-2.5 | Leave a group | **M** | Any member may leave; an A3 must transfer ownership first |
 | FR-2.6 | Rename the group, change its avatar | **S** | A3 only |
 | FR-2.7 | Roles: Owner / Member | **M** | A Member cannot call group admin APIs |
+| FR-2.8 | Pin and mute a conversation in my own list | **C** | Pinned conversations sort first (max 5, newest pin first); muted ones drop the unread badge's emphasis and out of the title total. Per member — nobody else sees it; read state and the unread count are untouched by mute (D-144) |
 
 ### FR-3 · One-to-one chat  *(brief item 2)*
 
@@ -170,6 +171,8 @@ and must never be read from eventually-consistent data.
 | FR-5.7 | Reply to a specific message | **C** | — |
 | FR-5.8 | **Video poster frame** | **S** | Generated client-side with `<canvas>` before upload and stored as a separate image (D-52) |
 | FR-5.9 | **Uploads are validated server-side** | **M** | The server calls `HeadObject` and checks the key prefix belongs to the caller before storing it (D-53) |
+| FR-5.10 | Forward a message to another conversation | **C** | Caller must be in both; the copy is a new message from the caller, marked "Forwarded", that keeps the original's id for provenance. A retracted, system or pre-join message cannot be forwarded; the target's block and banned-term rules still apply (D-144) |
+| FR-5.11 | Pin a message at the top of a conversation | **C** | One pin per conversation, shown as a bar above the thread; any current member may pin or unpin, and each change is a visible system line. The bar disappears when the pinned message is retracted (D-144) |
 
 > **Note on `emotion`:** the brief lists it alongside `image`/`video`/`document`, i.e. as a
 > *type* → read as **reactions**. Emoji inside text is covered separately by FR-5.1. The

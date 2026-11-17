@@ -43,6 +43,13 @@ describe('chatApp', () => {
         'post /conversations/:id/avatar/upload-url',
         'get /admin/moderation', // D-126, release #14 ticket S4
 
+        // Chat extras — forward, pin a message, pin/mute a conversation.
+        'post /conversations/:id/messages/:messageId/forward',
+        'get /conversations/:id/pin',
+        'put /conversations/:id/pin',
+        'delete /conversations/:id/pin',
+        'put /conversations/:id/preferences',
+
         // E18 (FR-10.2, FR-10.3, D-143) — message translation & conversation summary.
         'post /ai/translate',
         'post /ai/summarize',

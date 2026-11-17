@@ -47,6 +47,9 @@ export const conversations = chat.table(
 
     // least(a,b):greatest(a,b), so (An,Bình) and (Bình,An) collide.
     directKey: text('direct_key'),
+
+    /** chat.messages.id of the message pinned in the thread, or null. No FK (D-104). */
+    pinnedMessageId: uuid('pinned_message_id'),
   },
   (table) => [
     // Not a rule the code repeats — the mechanism that makes "open a direct
@@ -71,6 +74,10 @@ export const conversationMembers = chat.table(
 
     joinedAt: timestamp('joined_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
     deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }), // left or removed
+
+    /** This member's own pin and mute of the conversation in their list. */
+    pinnedAt: timestamp('pinned_at', { withTimezone: true, mode: 'string' }),
+    mutedAt: timestamp('muted_at', { withTimezone: true, mode: 'string' }),
   },
   (table) => [
     primaryKey({ columns: [table.conversationId, table.userId], name: 'conversation_members_pkey' }),
@@ -104,6 +111,8 @@ export const messages = chat.table(
     /** FR-3.8 — the client generates this before sending, so a retry is safe. */
     clientMsgId: uuid('client_msg_id').notNull(),
     replyToId: uuid('reply_to_id'), // FR-5.7
+    /** chat.messages.id of the ORIGINAL when this message was forwarded; no FK (D-104). */
+    forwardedFromId: uuid('forwarded_from_id'),
 
     retractedAt: timestamp('retracted_at', { withTimezone: true, mode: 'string' }),
     retractedBy: uuid('retracted_by'),

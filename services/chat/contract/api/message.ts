@@ -127,6 +127,14 @@ export interface MessageDto {
   readonly systemPeople?: readonly SystemPersonDto[];
 
   /**
+   * Present (and `true`) exactly when this message was created by forwarding
+   * another. The original's id is stored (`chat.messages.forwarded_from_id`)
+   * but not sent: nobody on the wire has a use for it, and a reader is not
+   * entitled to learn the id of a message in a conversation they are not in.
+   */
+  readonly forwarded?: true;
+
+  /**
    * Omitted entirely when there are none, rather than sent as `[]` (release #7).
    * A message with no reactions is the overwhelmingly common case, and a history
    * page of fifty carries fifty empty arrays otherwise.
@@ -191,4 +199,32 @@ export interface SendMessageRequest {
  */
 export interface SetReactionRequest {
   readonly code: string;
+}
+
+/**
+ * `POST /api/v1/conversations/:id/messages/:messageId/forward` — copy a message
+ * into another conversation the caller is also in. `clientMsgId` is the new
+ * message's, so a retried forward is idempotent exactly like a send (FR-3.8).
+ * Answers 201 with the new `MessageDto`, as `POST …/messages` does.
+ */
+export interface ForwardMessageRequest {
+  readonly targetConversationId: string;
+  readonly clientMsgId: string;
+}
+
+/**
+ * `GET /api/v1/conversations/:id/pin` — the message pinned in this conversation,
+ * or `null`. `null` also when the pinned message was retracted since: a pin
+ * must not keep showing what its sender withdrew.
+ */
+export interface PinnedMessageDto {
+  readonly message: MessageDto | null;
+}
+
+/**
+ * `PUT /api/v1/conversations/:id/pin` — pin one message, replacing any other.
+ * Any current member may. `DELETE` on the same path unpins.
+ */
+export interface PinMessageRequest {
+  readonly messageId: string;
 }

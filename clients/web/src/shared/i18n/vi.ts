@@ -227,6 +227,8 @@ export const vi: Record<MessageKey, string> = {
   'group.system.renamed': '{actor} đã đổi tên nhóm thành “{name}”',
   'group.system.avatarChanged': '{actor} đã đổi ảnh nhóm',
   'group.system.ownerTransferred': '{actor} đã chuyển quyền trưởng nhóm cho {person}',
+  'group.system.pinned': '{actor} đã ghim một tin nhắn',
+  'group.system.unpinned': '{actor} đã bỏ ghim tin nhắn',
   'group.new': 'Tạo nhóm',
   'group.cancel': 'Hủy',
   'group.confirm': 'Xác nhận',
