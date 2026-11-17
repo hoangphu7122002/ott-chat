@@ -307,3 +307,12 @@ An on-demand, privacy-preserving synthesis of a conversation segment (`fromSeq` 
 - User identities are anonymized to deterministic labels (`Speaker 1`, `Speaker 2`, ...) before leaving the chat service seam, preventing PII transmission and enabling cross-member cache sharing.
 - Cached for 24 hours keyed by model and sha256 of the prompt. Never persisted in client IndexedDB.
 
+#### AI Assistant (@ottAI)
+An on-demand contextual reply to a conversation message containing `@ottAI`, generated via the AI Gateway (`smart_reply` feature, D-144).
+
+- Triggered only after the user's message is stored and assigned a `seq`, never inline on the `sendMessage` write path (preserving FR-4.4 and NFR-1).
+- Enforces caller membership and `seq > joined_at_seq` on both the trigger message and the preceding context window (up to 20 live text messages fetched via `historyBefore`).
+- Filters out soft-deleted, retracted, system, and attachment messages, and anonymizes all participants to deterministic `Speaker N` labels before leaving the chat service seam.
+- Cached for 24 hours in `ai.result_cache` by SHA-256 prompt hash so other members viewing the same `@ottAI` reply incur zero additional provider calls. Held only in client RAM (`aiResultsStore`), never persisted to `chat.messages` or client IndexedDB, and purged immediately if the trigger message is retracted.
+
+

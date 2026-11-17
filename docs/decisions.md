@@ -102,6 +102,7 @@ All 52 decisions, grouped (ids are non-contiguous — some were merged or withdr
 | D-57 | Every queue has a DLQ, an alarm, and a **`redrive_allow_policy`** | Without the allow policy the messages cannot be moved back. Without the alarm they expire silently after 14 days. Redrive is manual and deliberate: alarm → inspect → fix → deploy → redrive. |
 | D-142 | **AI provider seam, cost guardrails, kill switch, and privacy notice** | E02 · AI provider + cost guardrails (#62). Gateway with atomic ledger reservation, 60s TTL, fail-closed SSM kill switch, per-feature privacy consent, 2-pass secret redactor, and provider 429/503 normalization. Replaces planned D-127 (which collided with CORS). |
 | D-143 | **On-demand message translation and conversation summary** | E18 · Summarize & translate on demand (#78). API Gateway route ownership (chat owns user endpoints /ai/translate & /ai/summarize and calls ai /ai/generate internally), cache-before-cap semantics, Speaker N anonymization, and Vietnamese short-circuit detection. |
+| D-144 | **Contextual `@ottAI` assistant mention via chat-owned seam** | FR-10.4, UC-16. Two-step send-then-ask preserving FR-4.4 latency, `/api/v1/ai/ask` owned by `services/chat` delegating `smart_reply` to `services/ai`, `historyBefore` context window with `joinedAtSeq` floor, `<chat_transcript>` + `<user_question>` XML delimiter isolation, and RAM-only `aiResultsStore` lifecycle with retraction pruning. |
 
 ---
 
@@ -1594,6 +1595,41 @@ However, direct implementation in client-to-AI or chat-to-OpenAI faces four arch
 6. **Scope (#78 / PR #179):**
    - Covers backend (`services/chat`, `services/ai`, Terraform, CI, smoke checks) and `clients/web` only;
      the `clients/macos` consent sheet and AI translate/summarize UI noted in `D-142 §8` are deferred to a separate ticket.
+
+---
+
+## 34. D-144 — Contextual `@ottAI` assistant mention via chat-owned seam
+
+*(2026-11-18 — FR-10.4, UC-16)*
+
+### Why
+
+Users want to ask an AI assistant inside any 1-to-1 or group thread using `@ottAI <question>` with recent conversation context.
+Three naive implementations would violate the system's architecture invariants:
+1. **Calling the LLM synchronously inside `sendMessage`:** LLM inference takes 1–8 s, breaking `FR-4.4` / `NFR-1` (`< 200 ms` send latency independent of group size).
+2. **Triggering AI asynchronously from `MessageSent` SQS events:** A background SQS consumer has no interactive UI channel to prompt `AiConsentDialog` on missing consent (`403`) or surface quota caps (`429`), causing 4 wasted retries and DLQ alerts (`NFR-15`).
+3. **Writing AI answers as bot rows into `chat.messages`:** Inserting synthetic bot messages pollutes `FR-6` DAU/message analytics rollups and risks leaking content from retracted trigger messages (`FR-5.6`, `FR-7.2`).
+
+### Decision
+
+1. **Two-Step Invocation (`POST /conversations/:id/messages` → `POST /api/v1/ai/ask`):**
+   - `@ottAI` messages are sent and persisted as ordinary `text` messages without modifying `send-message.ts` (preserving `FR-4.4` and SOLID OCP/SRP).
+   - Once the message is acknowledged with a server-assigned `id` and `seq` (or when any member clicks the action on the message bubble), the client invokes `POST /api/v1/ai/ask` handled by **`services/chat`** (`ANY /api/v1/ai/ask` overriding `services/ai`'s `{proxy+}`).
+2. **Context Window via `historyBefore` (Immune to Global `seq` Gaps):**
+   - `services/chat` verifies caller membership, confirms `triggerMessage.seq > membership.joinedAtSeq` (`Rule 12`), and refuses deleted (`404`) or retracted (`409`) trigger messages.
+   - Instead of `listInRange(fromSeq = trigger.seq - 20)` — which can return 0 rows due to global cross-conversation `seq` increments or return the oldest messages under `ORDER BY seq ASC` — `askAi` queries `historyBefore(conversationId, triggerMessage.seq, membership.joinedAtSeq, 50)`, filters to live non-empty `text` messages (`!deleted`, `!retracted`), takes the newest 20, and reverses them into ascending `seq` order.
+3. **Speaker Anonymization & Dual XML Delimiter Isolation (`Rule 20`, `D-143`):**
+   - All participant UUIDs across context and trigger messages are deterministically mapped to `Speaker 1`, `Speaker 2`, ... before leaving `services/chat`.
+   - Context is enclosed in `<chat_transcript>` and the extracted question in `<user_question>`, both escaped against XML tag breakout, with system instructions treating enclosed text strictly as untrusted data.
+   - `askAi` invokes `services/ai` `POST /api/v1/ai/generate` with `feature: 'smart_reply'` and explicit `maxTokens: 800`, and `services/ai` reserves conservative output budget (`1000` default tokens + model `thinkingHeadroomTokens`).
+4. **Unified Consent & RAM-Only Client Lifecycle (`D-119`, `D-142`):**
+   - `GET /api/v1/ai/status` exposes `smartReply` status alongside `summarize` and `translate`, and `AiConsentDialog` records consent across all three interactive generative features (`summarize`, `translate`, `smart_reply`) in one confirmation.
+   - Replies are stored only in client RAM (`aiResultsStore.asksByMessage`), never persisted to `chat.messages` or `IndexedDB`, cleared on sign-out, and pruned immediately by `pruneRetractedMessages` if the trigger message is retracted.
+5. **Module Boundary Separation (`.dependency-cruiser.cjs` Rules 1 & 4b):**
+   - Server domain logic (`extractAiMentionQuestion`, `buildAskAiPrompt`) lives in `services/chat/internal/domain/ai-text.ts` (pure stdlib + `@ott/kernel`, no contract import).
+   - Shared wire DTOs (`AskAiRequest`, `AskAiResponse`, `OTT_AI_HANDLE`) live in `services/chat/contract/api/ai.ts`.
+   - Client pure rules (`hasAiMention`, `canAskAi`) live in `clients/web/src/modules/chat/model/ai.ts` without importing server `internal/`.
+
 
 
 
