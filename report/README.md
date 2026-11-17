@@ -16,3 +16,7 @@ Chapters: `chapters/NN-name.tex` (sections, article class). Macros in `common/ma
 - No logo/brand of any company except the HCMUT logo. No secrets, no `.env`, no personal email.
 - Each chapter ends with a fact-check file `qa/NN-factcheck.md` (claim -> source).
 - Do not edit code outside `report/`.
+
+## Figure style (servant-thesis / Triton)
+matplotlib, DejaVu Sans, rounded boxes with thick dark outline, light grey / light green / cream fills, dashed boxes for context, dark arrows, short italic notes, white background, ~1200 px wide, no colour dependence.
+Reference images: `~/Triton/report/figures/fig-ch01-study-map.png`, `fig-ch02-stack.png`. Reference code: `scripts/triton_style_example.py` (copy its box/arrow helpers into your own `scripts/chNN_figs.py`).
