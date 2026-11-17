@@ -1,0 +1,26 @@
+/**
+ * A small inline spinner for a control that is working (a button mid-request).
+ * Not for page loads — those get a `Skeleton` shaped like the content.
+ *
+ * `currentColor`, so it takes the colour of the text beside it, and it stops
+ * turning under `prefers-reduced-motion` (the arc is still visible, so the
+ * state is still readable without movement). Decorative: whatever starts it
+ * owns the accessible state (`aria-busy` on a button).
+ */
+export interface SpinnerProps {
+  readonly className?: string;
+}
+
+export function Spinner({ className = 'h-4 w-4' }: SpinnerProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={`shrink-0 animate-spin motion-reduce:animate-none ${className}`}
+    >
+      <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity="0.25" strokeWidth="3" />
+      <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+    </svg>
+  );
+}

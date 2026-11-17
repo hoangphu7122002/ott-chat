@@ -3,6 +3,7 @@ import type { ConversationDto } from '@chat/contract/api/conversation';
 import { AvatarView } from '@web/shared/components/AvatarView';
 import { conversationAvatar } from '@web/modules/chat/model/avatar';
 import { UNKNOWN_PERSON_KEY, personName } from '@web/modules/chat/model/display-name';
+import { oneLinePreview } from '@web/modules/chat/model/preview';
 import { rowSystemNames, systemLineText } from '@web/modules/chat/model/system-line';
 import { nameByUserId } from '@web/modules/chat/model/display-name';
 import { useReadStateStore } from '@web/stores/readStateStore';
@@ -133,7 +134,7 @@ export function ConversationListItem({ conversation, currentUserId, now }: Conve
   const system = conversation.lastMessageSystem;
   // A system line is a sentence about the group, so it takes no
   // "<sender>:" / "You:" prefix (D-121). It already names the actor.
-  const preview = !hasActivity
+  const rawPreview = !hasActivity
     ? t('row.noMessages')
     : system !== undefined
       ? systemLineText(
@@ -153,6 +154,9 @@ export function ConversationListItem({ conversation, currentUserId, now }: Conve
               text: previewText,
             })
           : previewText;
+  // One line, always: collapses stray newlines and bounds the string (the CSS
+  // ellipsis only hides the overflow, it does not shorten the text).
+  const preview = oneLinePreview(rawPreview);
 
   const unread = conversation.unreadCount;
   const isUnread = unread > 0;
@@ -178,6 +182,8 @@ export function ConversationListItem({ conversation, currentUserId, now }: Conve
         <span className="flex items-baseline gap-2">
           {/* `ellipsis` carries the min-width:0 that makes "Nguyễn Hoàng Phú"
               truncate instead of pushing the time off the row. */}
+          {/* Bold only when there is something unread, so weight carries the
+              state next to the badge's number (never colour alone). */}
           <span
             className={`ellipsis flex-1 text-base text-text-primary ${isUnread ? 'font-bold' : 'font-medium'}`}
             title={label}

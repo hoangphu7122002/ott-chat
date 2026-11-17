@@ -1,8 +1,14 @@
 import type { ReactNode } from 'react';
 
 /**
- * An empty list, said properly: a small two-tone drawing, one line, and — when
- * there is something to do about it — the one button that does it.
+ * One shape for "there is nothing here yet": a small drawing (or an icon), one
+ * sentence, and at most one thing to do about it. The conversation list, contacts
+ * and requests each drew this by hand; this is the one place that decides the
+ * spacing and the weight.
+ *
+ * `message` is the claim about the data, already translated. `action` is a
+ * control (a `Button`, a link) the caller builds — this component owns no
+ * navigation and no wording.
  *
  * The drawings are inline SVG on purpose (no image request, nothing to 404) and
  * two-tone by construction: a soft brand wash (`accent-soft`) behind a brand
@@ -53,29 +59,49 @@ function Drawing({ kind }: { readonly kind: EmptyIllustration }) {
   );
 }
 
+export interface EmptyStateProps {
+  readonly message: string;
+  /** One of the two-tone drawings. Wins over `icon` when both are given. */
+  readonly illustration?: EmptyIllustration;
+  /** A custom glyph, drawn in a soft brand disc, for a screen that has no drawing. */
+  readonly icon?: ReactNode;
+  readonly action?: ReactNode;
+  /** Inside a card row rather than owning a screen: less vertical air. */
+  readonly compact?: boolean;
+  /**
+   * `page` is a whole pane's worth of centred space; `row` is the single quiet
+   * `<li>` that sits inside a `CardList` that has no rows.
+   */
+  readonly variant?: 'page' | 'row';
+}
+
 export function EmptyState({
+  message,
   illustration,
-  children,
+  icon,
   action,
   compact = false,
-}: {
-  readonly illustration: EmptyIllustration;
-  /** The one line. */
-  readonly children: ReactNode;
-  /** The one button or link, if there is something to do. */
-  readonly action?: ReactNode;
-  /** Inside a card row rather than owning a screen. */
-  readonly compact?: boolean;
-}) {
+  variant = 'page',
+}: EmptyStateProps) {
+  if (variant === 'row') {
+    return <li className="px-4 py-3 text-sm text-text-muted">{message}</li>;
+  }
   return (
     <div className={`flex flex-col items-center gap-3 px-pane-x text-center ${compact ? 'py-6' : 'py-10'}`}>
-      <Drawing kind={illustration} />
-      <p className="max-w-xs text-sm text-text-secondary">{children}</p>
+      {illustration !== undefined ? (
+        <Drawing kind={illustration} />
+      ) : (
+        icon !== undefined && (
+          <span
+            aria-hidden="true"
+            className="flex h-14 w-14 items-center justify-center rounded-pill bg-accent-soft text-accent-fg"
+          >
+            {icon}
+          </span>
+        )
+      )}
+      <p className="max-w-xs text-sm text-text-secondary">{message}</p>
       {action}
     </div>
   );
 }
-
-/** The primary button a call to action wears: brand fill, 44px, one per screen. */
-export const emptyActionClass =
-  'flex min-h-tap items-center rounded-field bg-accent px-5 text-sm font-semibold text-accent-contrast hover:bg-accent-strong';

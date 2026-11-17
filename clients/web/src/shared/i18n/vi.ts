@@ -23,6 +23,10 @@ export const vi: Record<MessageKey, string> = {
   'nav.skipToContent': 'Đến nội dung chính',
   'nav.noConversationSelected': 'Chọn một cuộc trò chuyện để bắt đầu',
 
+  /* The shell's connection banner (a live region, so these are spoken). */
+  'connection.offline': 'Mất kết nối — đang thử lại…',
+  'connection.restored': 'Đã kết nối lại',
+
   /* The language switch. The two language names are endonyms and are NOT
      translated: someone looking for their own language looks for its own name,
      and it is what lets one e2e selector find the control in either language. */

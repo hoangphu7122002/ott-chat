@@ -7,8 +7,8 @@ import { CreateGroupDialog } from '@web/modules/chat/components/info/CreateGroup
 import { useChatSocket } from '@web/modules/chat/hooks/useChatSocket';
 import { useConversations } from '@web/modules/chat/hooks/useConversations';
 import { filterConversations } from '@web/modules/chat/model/search';
-import { EmptyState, emptyActionClass } from '@web/shared/components/EmptyState';
 import { useI18n } from '@web/shared/i18n';
+import { ConversationListSkeleton, EmptyState, buttonClass } from '@web/shared/ui';
 
 export function ConversationListPage() {
   // One socket per signed-in session (release #4) — `connect`/`disconnect` are
@@ -84,11 +84,9 @@ export function ConversationListPage() {
       {/* Below the header's hairline, so the two panes' headers keep the same
           height and the same `y` at ≥768 — and outside the `<nav>` below, so a
           control in the chrome can never be found as a conversation row.
-          Only once there is something to search: a field over an empty list is
-          a dead end, and the empty state reads better without it. */}
-      {!loading && error === null && conversations.length > 0 && (
-        <ConversationSearch value={query} onChange={setQuery} />
-      )}
+          Always on screen, loading and empty included: a field that appears and
+          disappears with the data moves the list under the thumb. */}
+      <ConversationSearch value={query} onChange={setQuery} />
 
       <div className="scroll-pane flex-1">
         {error ? (
@@ -98,24 +96,22 @@ export function ConversationListPage() {
         ) : loading ? (
           // Never the empty state before the list has arrived: "No conversations
           // yet" is a claim about the user's data, not about the network (W-15,
-          // main `a6bdf26`).
-          <p role="status" aria-busy="true" className="px-pane-x py-8 text-center text-sm text-text-muted">
-            {t('list.loading')}
-          </p>
+          // main `a6bdf26`). Rows the shape of real ones, so nothing jumps when
+          // the answer lands; the spoken label is still `list.loading`.
+          <ConversationListSkeleton label={t('list.loading')} />
         ) : conversations.length === 0 ? (
+          // A call to action with a button's weight, not a third line of prose —
+          // this is the only thing there is to do on this screen. `tap-target`
+          // is in `buttonClass`, because at 390 the empty state IS the screen.
           <EmptyState
             illustration="chats"
+            message={t('list.empty')}
             action={
-              // A call to action with a button's weight, not a third line of
-              // prose — this is the only thing there is to do on this screen.
-              // `min-h-tap` because at 390 the empty state IS the screen.
-              <Link to="/contacts" className={emptyActionClass}>
+              <Link to="/contacts" className={buttonClass('primary', 'lg')}>
                 {t('list.startConversation')}
               </Link>
             }
-          >
-            {t('list.empty')}
-          </EmptyState>
+          />
         ) : matches.length === 0 ? (
           // A claim about the *query*, never about the account. "No
           // conversations yet." says the user has none; this says none of the

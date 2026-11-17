@@ -2,11 +2,12 @@ import type { ReactNode } from 'react';
 import { Link, useRouterState } from '@tanstack/react-router';
 import type { AuthUser } from '@web/modules/auth';
 import { AvatarView } from '@web/shared/components/AvatarView';
-import { EmptyState } from '@web/shared/components/EmptyState';
 import { personAvatar } from '@web/shared/model/avatar';
 import { useI18n } from '@web/shared/i18n';
 import type { MessageKey } from '@web/shared/i18n';
+import { ConnectionBanner } from '@web/shared/layouts/ConnectionBanner';
 import { useVisualViewportHeight } from '@web/shared/layouts/useVisualViewportHeight';
+import { EmptyState } from '@web/shared/ui';
 
 export interface ShellLayoutProps {
   user: AuthUser;
@@ -220,7 +221,7 @@ export function ShellLayout({
   const me = personAvatar({ userId: user.id, displayName: user.displayName, avatarUrl: myAvatarUrl });
 
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden bg-app-bg text-text-primary panes:flex-row">
+    <div className="flex h-full w-full flex-col overflow-hidden bg-app-bg text-text-primary">
       {/* The first focusable thing on every signed-in screen (EVAL D18).
           Invisible until it takes keyboard focus, which is the whole pattern:
           a pointer user never sees it, and a keyboard user gets past the rail
@@ -233,63 +234,71 @@ export function ShellLayout({
         {t('nav.skipToContent')}
       </a>
 
-      {/* Desktop/tablet: the narrow icon rail — brand blue with white icons, like
+      {/* Above the panes, in flow: it pushes the app down while it is showing
+          rather than covering a header, and is zero-height while it is not. */}
+      <ConnectionBanner />
+
+      {/* Everything below the banner. The row/column switch lives here, not on
+          the root, so the banner is always a full-width strip above the rail
+          and the panes at >=768px instead of a fourth column beside them. */}
+      <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden panes:flex-row">
+        {/* Desktop/tablet: the narrow icon rail — brand blue with white icons, like
           Zalo's. Icon-only: the name is the link's `aria-label` (and its tooltip),
           so a screen reader and every e2e selector still find "Chats" by name. */}
-      <nav
-        aria-label={t('nav.landmark')}
-        className="hidden w-rail shrink-0 flex-col items-center gap-1.5 bg-rail-bg py-3 panes:flex"
-      >
-        {NAV_ITEMS.map(({ to, labelKey, Icon }) => {
-          const label = t(labelKey);
-          return (
-            <Link
-              key={to}
-              to={to}
-              aria-label={label}
-              title={label}
-              aria-current={isActive(to) ? 'page' : undefined}
-              className={`flex size-11 items-center justify-center rounded-panel transition-colors ${
-                isActive(to)
-                  ? 'bg-rail-active-bg text-rail-active-icon'
-                  : 'text-rail-icon hover:bg-rail-hover-bg'
-              }`}
-            >
-              <span className="relative">
-                <Icon />
-                <NavBadge value={badgeFor(to)} ringClass="ring-rail-bg" />
-              </span>
-            </Link>
-          );
-        })}
+        <nav
+          aria-label={t('nav.landmark')}
+          className="hidden w-rail shrink-0 flex-col items-center gap-1.5 bg-rail-bg py-3 panes:flex"
+        >
+          {NAV_ITEMS.map(({ to, labelKey, Icon }) => {
+            const label = t(labelKey);
+            return (
+              <Link
+                key={to}
+                to={to}
+                aria-label={label}
+                title={label}
+                aria-current={isActive(to) ? 'page' : undefined}
+                className={`flex size-11 items-center justify-center rounded-panel transition-colors ${
+                  isActive(to)
+                    ? 'bg-rail-active-bg text-rail-active-icon'
+                    : 'text-rail-icon hover:bg-rail-hover-bg'
+                }`}
+              >
+                <span className="relative">
+                  <Icon />
+                  <NavBadge value={badgeFor(to)} ringClass="ring-rail-bg" />
+                </span>
+              </Link>
+            );
+          })}
 
-        {/* The signed-in user lives at the foot of the rail, not in the nav.
+          {/* The signed-in user lives at the foot of the rail, not in the nav.
             Drawn by `shared/model/avatar` like every other person in the app
             (T25): seeded on `user.id`, which is the same id `ProfilePage` seeds
             on, so the two cannot disagree. */}
-        <Link
-          to="/profile"
-          aria-label={t('nav.signedInAs', { name: user.displayName })}
-          title={user.displayName}
-          className="mt-auto flex size-11 items-center justify-center rounded-pill"
-        >
-          <AvatarView avatar={me} size="md" />
-        </Link>
-      </nav>
-
-      {/* The content region: two panes on chat routes, one column elsewhere. */}
-      {isChatRoute ? (
-        <div className="grid min-h-0 min-w-0 flex-1 grid-cols-1 panes:grid-cols-[var(--spacing-conv-list-tablet)_1fr] lg:grid-cols-[var(--spacing-conv-list)_1fr]">
-          <aside
-            aria-label={t('list.landmark')}
-            className={`min-h-0 min-w-0 flex-col overflow-hidden border-hairline bg-panel-bg panes:flex panes:border-r ${
-              inThread ? 'hidden' : 'flex max-panes:animate-pane-back'
-            }`}
+          <Link
+            to="/profile"
+            aria-label={t('nav.signedInAs', { name: user.displayName })}
+            title={user.displayName}
+            className="mt-auto flex size-11 items-center justify-center rounded-pill"
           >
-            {listPane}
-          </aside>
+            <AvatarView avatar={me} size="md" />
+          </Link>
+        </nav>
 
-          {/* THE `<main>` LANDMARK (EVAL D18). The shell used to render `nav`,
+        {/* The content region: two panes on chat routes, one column elsewhere. */}
+        {isChatRoute ? (
+          <div className="grid min-h-0 min-w-0 flex-1 grid-cols-1 panes:grid-cols-[var(--spacing-conv-list-tablet)_1fr] lg:grid-cols-[var(--spacing-conv-list)_1fr]">
+            <aside
+              aria-label={t('list.landmark')}
+              className={`min-h-0 min-w-0 flex-col overflow-hidden border-hairline bg-panel-bg panes:flex panes:border-r ${
+                inThread ? 'hidden' : 'flex max-panes:animate-pane-back'
+              }`}
+            >
+              {listPane}
+            </aside>
+
+            {/* THE `<main>` LANDMARK (EVAL D18). The shell used to render `nav`,
               `aside` and `section` and no `main` at all, so the only one in the
               app was on the signed-out sign-in page: every signed-in screen sat
               in no main region, `/contacts`, `/profile` and `/statistics` sat in
@@ -308,84 +317,87 @@ export function ShellLayout({
               Below 768px on `/` this is display:none (the list is the screen),
               so that one route has no *visible* main — the price of one pane at
               a time, and the list still carries its own two landmarks there. */}
+            <main
+              id="main-content"
+              tabIndex={-1}
+              className={`min-h-0 min-w-0 flex-col overflow-hidden bg-thread-bg focus:outline-none panes:flex ${
+                inThread ? 'flex max-panes:animate-pane-in' : 'hidden'
+              }`}
+            >
+              <section
+                aria-label={t('thread.landmark')}
+                className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+              >
+                {children}
+              </section>
+            </main>
+          </div>
+        ) : (
           <main
             id="main-content"
             tabIndex={-1}
-            className={`min-h-0 min-w-0 flex-col overflow-hidden bg-thread-bg focus:outline-none panes:flex ${
-              inThread ? 'flex max-panes:animate-pane-in' : 'hidden'
-            }`}
+            className="flex min-h-0 min-w-0 flex-1 flex-col bg-panel-bg focus:outline-none"
           >
-            <section
-              aria-label={t('thread.landmark')}
-              className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
-            >
-              {children}
-            </section>
-          </main>
-        </div>
-      ) : (
-        <main
-          id="main-content"
-          tabIndex={-1}
-          className="flex min-h-0 min-w-0 flex-1 flex-col bg-panel-bg focus:outline-none"
-        >
-          <header className="flex h-header shrink-0 items-center justify-between gap-3 border-b border-hairline px-pane-x">
-            <h1 className="ellipsis text-lg font-bold">{pageTitle}</h1>
+            <header className="flex h-header shrink-0 items-center justify-between gap-3 border-b border-hairline px-pane-x">
+              <h1 className="ellipsis text-lg font-bold">{pageTitle}</h1>
 
-            {/* Sign out lives behind the Profile entry at every width — never in
+              {/* Sign out lives behind the Profile entry at every width — never in
                 the primary nav, which is what used to collide at 390px. */}
-            {pathname.startsWith('/profile') && (
-              <div className="flex min-w-0 items-center gap-2">
-                <span className="ellipsis hidden text-sm text-text-secondary sm:inline">
-                  {user.displayName}
-                </span>
-                <button
-                  type="button"
-                  onClick={onSignOut}
-                  className="tap-target flex items-center gap-1.5 rounded-field px-3 text-sm text-text-secondary hover:bg-surface-hover"
-                >
-                  <SignOutIcon className="h-5 w-5 shrink-0" />
-                  <span>{t('nav.signOut')}</span>
-                </button>
+              {pathname.startsWith('/profile') && (
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="ellipsis hidden text-sm text-text-secondary sm:inline">
+                    {user.displayName}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={onSignOut}
+                    className="tap-target flex items-center gap-1.5 rounded-field px-3 text-sm text-text-secondary hover:bg-surface-hover"
+                  >
+                    <SignOutIcon className="h-5 w-5 shrink-0" />
+                    <span>{t('nav.signOut')}</span>
+                  </button>
+                </div>
+              )}
+            </header>
+
+            <div className="scroll-pane flex-1 bg-thread-bg px-pane-x py-4">
+              <div className={`mx-auto w-full ${isWideRoute ? 'max-w-[88rem]' : 'max-w-3xl'}`}>
+                {children}
               </div>
-            )}
-          </header>
+            </div>
+          </main>
+        )}
 
-          <div className="scroll-pane flex-1 bg-thread-bg px-pane-x py-4">
-            <div className={`mx-auto w-full ${isWideRoute ? 'max-w-[88rem]' : 'max-w-3xl'}`}>{children}</div>
-          </div>
-        </main>
-      )}
-
-      {/* Mobile: the bottom tab bar. Hidden inside a thread so the composer owns
+        {/* Mobile: the bottom tab bar. Hidden inside a thread so the composer owns
           the bottom edge, the way both Zalo and Messenger behave. */}
-      {!inThread && (
-        <nav
-          aria-label={t('nav.landmark')}
-          className="flex shrink-0 items-stretch border-t border-hairline bg-panel-bg pb-[env(safe-area-inset-bottom)] panes:hidden"
-        >
-          {NAV_ITEMS.map(({ to, labelKey, Icon }) => {
-            const label = t(labelKey);
-            return (
-              <Link
-                key={to}
-                to={to}
-                aria-label={label}
-                aria-current={isActive(to) ? 'page' : undefined}
-                className={`tap-target flex flex-1 flex-col items-center justify-center gap-0.5 py-1.5 ${
-                  isActive(to) ? 'text-accent-fg' : 'text-text-secondary'
-                }`}
-              >
-                <span className="relative">
-                  <Icon />
-                  <NavBadge value={badgeFor(to)} ringClass="ring-panel-bg" />
-                </span>
-                <span className="text-micro leading-none">{label}</span>
-              </Link>
-            );
-          })}
-        </nav>
-      )}
+        {!inThread && (
+          <nav
+            aria-label={t('nav.landmark')}
+            className="flex shrink-0 items-stretch border-t border-hairline bg-panel-bg pb-[env(safe-area-inset-bottom)] panes:hidden"
+          >
+            {NAV_ITEMS.map(({ to, labelKey, Icon }) => {
+              const label = t(labelKey);
+              return (
+                <Link
+                  key={to}
+                  to={to}
+                  aria-label={label}
+                  aria-current={isActive(to) ? 'page' : undefined}
+                  className={`tap-target flex flex-1 flex-col items-center justify-center gap-0.5 py-1.5 ${
+                    isActive(to) ? 'text-accent-fg' : 'text-text-secondary'
+                  }`}
+                >
+                  <span className="relative">
+                    <Icon />
+                    <NavBadge value={badgeFor(to)} ringClass="ring-panel-bg" />
+                  </span>
+                  <span className="text-micro leading-none">{label}</span>
+                </Link>
+              );
+            })}
+          </nav>
+        )}
+      </div>
     </div>
   );
 }
@@ -400,7 +412,7 @@ export function NoConversationSelected() {
 
   return (
     <div className="flex h-full items-center justify-center">
-      <EmptyState illustration="chats">{t('nav.noConversationSelected')}</EmptyState>
+      <EmptyState illustration="chats" message={t('nav.noConversationSelected')} />
     </div>
   );
 }

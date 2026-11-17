@@ -12,9 +12,18 @@ import { useOpenDirectConversation } from '@web/modules/chat';
 import { personAvatar } from '@web/shared/model/avatar';
 import { AvatarView } from '@web/shared/components/AvatarView';
 import { UNKNOWN_PERSON_KEY, personName } from '@web/modules/chat/model/display-name';
-import { EmptyState, emptyActionClass } from '@web/shared/components/EmptyState';
 import { useI18n } from '@web/shared/i18n';
 import type { Avatar } from '@web/shared/model/avatar';
+import {
+  Button,
+  CardList,
+  EmptyState,
+  Input,
+  ListRow,
+  PersonListSkeleton,
+  SectionTitle,
+  cardClass,
+} from '@web/shared/ui';
 
 /**
  * Thin view (ADR-007 §1): request, render, done. Contacts has no client-side rule
@@ -65,12 +74,6 @@ function focusSearch(): void {
   document.getElementById(SEARCH_ID)?.focus();
 }
 
-const rowClass = 'flex min-w-0 items-center gap-3 px-4 py-2';
-const cardClass = 'overflow-hidden rounded-panel border border-hairline bg-panel-bg';
-const sectionTitleClass = 'block px-1 pb-2 text-xs font-semibold uppercase tracking-wide text-text-muted';
-const messageButtonClass =
-  'tap-target shrink-0 rounded-field px-3 text-sm font-semibold text-accent-fg transition-colors hover:bg-accent-soft disabled:opacity-50';
-
 export function ContactsPage() {
   const { t, text, tp } = useI18n();
   const [query, setQuery] = useState('');
@@ -113,20 +116,15 @@ export function ContactsPage() {
       {/* Search first: on a contacts screen the thing you came to do is find someone. */}
       <div>
         <label className="block">
-          <span className={sectionTitleClass}>{t('contacts.findPeople')}</span>
-          <span className="relative block">
-            <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-text-muted">
-              <SearchIcon />
-            </span>
-            <input
-              id={SEARCH_ID}
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder={t('contacts.searchPlaceholder')}
-              className="h-tap w-full rounded-field border border-hairline bg-surface-hover pl-11 pr-4 text-sm text-text-primary placeholder:text-text-muted"
-            />
-          </span>
+          <SectionTitle>{t('contacts.findPeople')}</SectionTitle>
+          <Input
+            id={SEARCH_ID}
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={t('contacts.searchPlaceholder')}
+            leading={<SearchIcon />}
+          />
         </label>
 
         {search.isError && (
@@ -136,12 +134,10 @@ export function ContactsPage() {
         )}
 
         {search.isSuccess && (
-          <ul className={`mt-3 ${cardClass} divide-y divide-hairline`}>
-            {search.data.length === 0 && (
-              <li className="px-4 py-3 text-sm text-text-muted">{t('contacts.noMatches')}</li>
-            )}
+          <CardList className="mt-3">
+            {search.data.length === 0 && <EmptyState variant="row" message={t('contacts.noMatches')} />}
             {search.data.map((user) => (
-              <li key={user.id} className={rowClass}>
+              <ListRow key={user.id}>
                 <PersonAvatar avatar={personAvatar({ userId: user.id, displayName: user.displayName })} />
                 <span className="min-w-0 flex-1">
                   <Link
@@ -156,22 +152,21 @@ export function ContactsPage() {
                   )}
                 </span>
                 <span className="flex shrink-0 items-center gap-1">
-                  <button
-                    type="button"
+                  <Button
+                    variant="accent-text"
                     onClick={() => directMessage.open(user.id)}
                     disabled={directMessage.pendingUserId !== null}
                     aria-label={t('contacts.messageLabel', { name: user.displayName })}
-                    className={messageButtonClass}
                   >
                     {t('contacts.message')}
-                  </button>
+                  </Button>
                   {sent.has(user.id) ? (
                     <span role="status" className="shrink-0 px-3 text-sm font-medium text-text-secondary">
                       {t(sent.get(user.id) === 'accepted' ? 'people.nowFriends' : 'people.requestSent')}
                     </span>
                   ) : (
-                    <button
-                      type="button"
+                    <Button
+                      variant="accent-text"
                       onClick={() =>
                         addContact.mutate(user.id, {
                           onSuccess: (request) =>
@@ -179,22 +174,21 @@ export function ContactsPage() {
                         })
                       }
                       disabled={addContact.isPending}
-                      className="tap-target shrink-0 rounded-field px-3 text-sm font-semibold text-accent-fg transition-colors hover:bg-accent-soft disabled:opacity-50"
                     >
                       {t('contacts.add')}
-                    </button>
+                    </Button>
                   )}
                 </span>
-              </li>
+              </ListRow>
             ))}
-          </ul>
+          </CardList>
         )}
       </div>
 
       <div>
-        <h2 className={sectionTitleClass}>{t('contacts.yours')}</h2>
+        <SectionTitle as="h2">{t('contacts.yours')}</SectionTitle>
 
-        {contacts.isPending && <p className="px-1 text-sm text-text-secondary">{t('contacts.loading')}</p>}
+        {contacts.isPending && <PersonListSkeleton label={t('contacts.loading')} />}
         {contacts.isError && (
           <p role="alert" className="px-1 text-sm text-danger">
             {t('contacts.loadFailed')}
@@ -202,24 +196,23 @@ export function ContactsPage() {
         )}
 
         {contacts.isSuccess && (
-          <ul className={`${cardClass} divide-y divide-hairline`}>
+          <CardList>
             {contacts.data.length === 0 && (
               <li>
                 <EmptyState
                   illustration="contacts"
                   compact
+                  message={t('contacts.empty')}
                   action={
-                    <button type="button" onClick={focusSearch} className={emptyActionClass}>
+                    <Button size="lg" onClick={focusSearch}>
                       {t('contacts.emptyCta')}
-                    </button>
+                    </Button>
                   }
-                >
-                  {t('contacts.empty')}
-                </EmptyState>
+                />
               </li>
             )}
             {contacts.data.map((contact) => (
-              <li key={contact.contactId} className={rowClass}>
+              <ListRow key={contact.contactId}>
                 {/* FR-1.6 (T19/D3): `ContactDto.displayName` arrives now, so a
                     saved contact is a person rather than the raw `contactId`
                     this row used to print. `null` means identity has no live
@@ -255,8 +248,8 @@ export function ContactsPage() {
                   </Link>
                 )}
                 <span className="flex shrink-0 items-center gap-1">
-                  <button
-                    type="button"
+                  <Button
+                    variant="accent-text"
                     onClick={() => directMessage.open(contact.contactId)}
                     disabled={directMessage.pendingUserId !== null}
                     // T17 left this reading `message contact` for someone
@@ -266,22 +259,20 @@ export function ContactsPage() {
                     aria-label={t('contacts.messageLabel', {
                       name: personName(contact.displayName, t(UNKNOWN_PERSON_KEY)),
                     })}
-                    className={messageButtonClass}
                   >
                     {t('contacts.message')}
-                  </button>
-                  <button
-                    type="button"
+                  </Button>
+                  <Button
+                    variant="danger-text"
                     onClick={() => removeContact.mutate(contact.contactId)}
                     disabled={removeContact.isPending}
-                    className="tap-target shrink-0 rounded-field px-3 text-sm font-medium text-danger transition-colors hover:bg-surface-hover disabled:opacity-50"
                   >
                     {t('contacts.remove')}
-                  </button>
+                  </Button>
                 </span>
-              </li>
+              </ListRow>
             ))}
-          </ul>
+          </CardList>
         )}
       </div>
 

@@ -18,6 +18,7 @@ import {
   contextFor,
   expectInViewport,
   expectNoHorizontalOverflow,
+  expectOneH1,
   expectOneMain,
   expectScheme,
   expectTapTarget,
@@ -53,6 +54,7 @@ async function expectSignedOutScreen(page: Page, touch: boolean): Promise<void> 
   await expectInViewport(page, page.getByRole('button', { name: /sign in/i }));
   await expectNoHorizontalOverflow(page);
   await expectOneMain(page);
+  await expectOneH1(page);
   if (touch) {
     await expectTapTarget(email);
     await expectTapTarget(page.getByRole('button', { name: /sign in/i }));
@@ -97,6 +99,7 @@ for (const scheme of SCHEMES) {
           await expectInViewport(page, page.getByRole('searchbox', { name: 'Search conversations' }));
           await expectNoHorizontalOverflow(page);
           await expectOneMain(page);
+          await expectOneH1(page);
           if (touch) {
             await expectTapTarget(page.getByRole('link', { name: 'New message' }));
             await expectTapTarget(page.getByRole('button', { name: 'New group' }));
@@ -113,6 +116,7 @@ for (const scheme of SCHEMES) {
           await expectInViewport(page, page.getByRole('button', { name: 'Attach a file' }));
           await expectNoHorizontalOverflow(page);
           await expectOneMain(page);
+          await expectOneH1(page);
 
           // >=768px keeps the list beside the thread; the thread must not be
           // squeezed below a phone's width while it does.
@@ -132,6 +136,7 @@ for (const scheme of SCHEMES) {
           await expect(page.getByRole('heading', { name: 'Conversation info' })).toBeVisible();
           await expectNoHorizontalOverflow(page);
           await expectOneMain(page);
+          await expectOneH1(page);
         });
 
         await test.step('contacts', async () => {
@@ -140,6 +145,7 @@ for (const scheme of SCHEMES) {
           await expectInViewport(page, page.getByRole('link', { name: 'Friend requests' }));
           await expectNoHorizontalOverflow(page);
           await expectOneMain(page);
+          await expectOneH1(page);
           if (touch) await expectTapTarget(page.getByPlaceholder('Search by name or email'));
         });
 
@@ -150,6 +156,7 @@ for (const scheme of SCHEMES) {
           await expectInViewport(page, signOut);
           await expectNoHorizontalOverflow(page);
           await expectOneMain(page);
+          await expectOneH1(page);
           if (touch) await expectTapTarget(signOut);
         });
 
@@ -158,6 +165,7 @@ for (const scheme of SCHEMES) {
           await expect(page.getByRole('heading', { name: 'Statistics', exact: true }).first()).toBeVisible();
           await expectNoHorizontalOverflow(page);
           await expectOneMain(page);
+          await expectOneH1(page);
         });
 
         await test.step('primary navigation is reachable', async () => {
