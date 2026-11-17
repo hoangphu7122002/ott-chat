@@ -78,6 +78,7 @@ export async function sendImageViaUi(page: Page, conversationId: string, tag: st
   await expect(page.getByPlaceholder('Message')).toBeVisible();
   const name = `r12me-${tag}.png`;
   await page.locator('input[type="file"]').setInputFiles({ name, mimeType: 'image/png', buffer: PNG_1PX });
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(page.locator(`img[alt="${name}"]`)).toBeVisible({ timeout: 20000 });
 }
 

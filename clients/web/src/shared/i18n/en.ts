@@ -95,6 +95,13 @@ export const en = {
   'thread.emptyDirectNamed': 'Say hello to {name} to start the conversation.',
   'thread.loadOlder': 'Load older messages',
   'thread.loadingOlder': 'Loading older messages…',
+  /* Jump-to-latest pill, the unread divider, and what a screen reader hears per message. */
+  'thread.jumpLatest': 'New messages ↓ ({count})',
+  'thread.jumpLatestAria_one': 'Jump to the latest message, {count} new',
+  'thread.jumpLatestAria_other': 'Jump to the latest message, {count} new',
+  'thread.unreadDivider': 'Unread messages',
+  'thread.srYou': 'You',
+  'thread.srMessageMeta': '{who}, {time}',
   'thread.notFound': 'This conversation does not exist.',
   'thread.notMember': 'You are not a member of this conversation.',
 
@@ -132,6 +139,9 @@ export const en = {
   'composer.attach': 'Attach a file',
   'composer.dismiss': 'Dismiss',
   'composer.uploadStarting': 'starting…',
+  'composer.attachments': 'Attached files',
+  'composer.removeAttachment': 'Remove {name}',
+  'composer.uploadingAttachment': 'Uploading {name}',
   'attach.unsupportedType': 'That file type is not supported.',
   'attach.tooLarge': 'Too large — the limit is {limit} MB.',
   'attach.posterFailed': 'Could not read that video to make a poster frame.',

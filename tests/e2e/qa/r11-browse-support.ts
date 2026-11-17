@@ -79,15 +79,18 @@ export const fileInput = (page: Page) => thread(page).locator('input[type="file"
 
 export async function sendImage(page: Page, name: string): Promise<void> {
   await fileInput(page).setInputFiles({ name, mimeType: 'image/png', buffer: PNG_2X2 });
+  await thread(page).getByRole('button', { name: 'Send', exact: true }).click();
   await expect(thread(page).getByAltText(name)).toBeVisible({ timeout: 20_000 });
 }
 export async function sendPdf(page: Page, name: string): Promise<void> {
   await fileInput(page).setInputFiles({ name, mimeType: 'application/pdf', buffer: onePagePdf(name) });
+  await thread(page).getByRole('button', { name: 'Send', exact: true }).click();
   await expect(thread(page).getByRole('link', { name })).toBeVisible({ timeout: 20_000 });
 }
 export async function sendVideo(page: Page, name: string, api: Api, conv: string): Promise<void> {
   const before = await countKind(api, conv, 'video');
   await fileInput(page).setInputFiles({ name, mimeType: 'video/mp4', buffer: smallMp4() });
+  await thread(page).getByRole('button', { name: 'Send', exact: true }).click();
   await expect.poll(() => countKind(api, conv, 'video'), { timeout: 30_000 }).toBe(before + 1);
 }
 async function countKind(api: Api, conv: string, kind: string): Promise<number> {
