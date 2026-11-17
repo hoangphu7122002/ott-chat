@@ -18,14 +18,13 @@ export function patchSearch(
   return text === '' ? '' : `?${text}`;
 }
 
-/** A search string holding only `keep`: what switching section does to the filters of the one before it. */
-export function onlyKeys(search: string, keep: readonly string[]): string {
-  const from = new URLSearchParams(search);
-  const to = new URLSearchParams();
-  for (const key of keep) {
-    const value = from.get(key);
-    if (value !== null) to.set(key, value);
-  }
-  const text = to.toString();
-  return text === '' ? '' : `?${text}`;
+/** The value of `key` if it is one of `allowed`, else `fallback`: a bookmarked `?view=` that no longer exists lands on the default. */
+export function readChoice<T extends string>(
+  search: string,
+  key: string,
+  allowed: readonly T[],
+  fallback: T,
+): T {
+  const value = new URLSearchParams(search).get(key);
+  return allowed.find((candidate) => candidate === value) ?? fallback;
 }
