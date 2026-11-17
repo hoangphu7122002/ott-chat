@@ -20,7 +20,8 @@ import { isSystemMessage, layoutThread } from '@web/modules/chat/model/thread-la
 import { useChatSocket } from '@web/modules/chat/hooks/useChatSocket';
 import { useMessages } from '@web/modules/chat/hooks/useMessages';
 import { useJumpToMessage } from '@web/modules/chat/hooks/useJumpToMessage';
-import { usePresenceHeartbeat } from '@web/modules/chat/hooks/usePresence';
+import { usePresenceHeartbeat, usePresenceOf } from '@web/modules/chat/hooks/usePresence';
+import { PresenceStatus } from '@web/modules/chat/components/PresenceStatus';
 import { useReadReceipts } from '@web/modules/chat/hooks/useReadReceipts';
 import { useTyping } from '@web/modules/chat/hooks/useTyping';
 import { useSendMessage } from '@web/modules/chat/hooks/useSendMessage';
@@ -240,6 +241,10 @@ export function ConversationPage() {
   // visible, and nothing else. Nobody is notified; who is online is read on
   // demand. See `usePresence` for why push was ruled out.
   usePresenceHeartbeat(myUserId !== null);
+  // …and the pull half: read the peer's verdict, direct conversations only
+  // (a group has no single "online" to show, and one read per member would be
+  // exactly the N×M cost D-10 ruled out).
+  const peerOnline = usePresenceOf(isGroup ? null : (conversation?.peerUserId ?? null));
   const { messages, hasMore, loadedOnce, loadingMore, loadMore, loadError } = useMessages(conversationId);
   const { send, retry, failedClientMsgId, failure } = useSendMessage(conversationId);
   // FR-3.5, D-11. The 3-second interval is inside the hook, and the server
@@ -692,6 +697,7 @@ export function ConversationPage() {
               {isGroup && members.length > 0 && (
                 <p className="ellipsis text-xs text-text-secondary">{tp('thread.members', members.length)}</p>
               )}
+              {!isGroup && <PresenceStatus online={peerOnline} />}
             </div>
           </PeerProfileLink>
         )}
