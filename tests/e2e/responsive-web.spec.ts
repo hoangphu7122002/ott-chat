@@ -17,6 +17,7 @@ import {
   contextFor,
   expectInViewport,
   expectNoHorizontalOverflow,
+  expectOneH1,
   expectOneMain,
   expectTapTarget,
   isTouch,
@@ -51,6 +52,7 @@ async function expectSignedOutScreen(page: Page, touch: boolean): Promise<void> 
   await expectInViewport(page, page.getByRole('button', { name: /sign in/i }));
   await expectNoHorizontalOverflow(page);
   await expectOneMain(page);
+  await expectOneH1(page);
   if (touch) {
     await expectTapTarget(email);
     await expectTapTarget(page.getByRole('button', { name: /sign in/i }));
@@ -93,6 +95,7 @@ for (const viewport of VIEWPORTS) {
         await expectInViewport(page, page.getByRole('searchbox', { name: 'Search conversations' }));
         await expectNoHorizontalOverflow(page);
         await expectOneMain(page);
+        await expectOneH1(page);
         if (touch) {
           await expectTapTarget(page.getByRole('link', { name: 'New message' }));
           await expectTapTarget(page.getByRole('button', { name: 'New group' }));
@@ -109,6 +112,7 @@ for (const viewport of VIEWPORTS) {
         await expectInViewport(page, page.getByRole('button', { name: 'Attach a file' }));
         await expectNoHorizontalOverflow(page);
         await expectOneMain(page);
+        await expectOneH1(page);
 
         // >=768px keeps the list beside the thread; the thread must not be
         // squeezed below a phone's width while it does.
@@ -128,6 +132,7 @@ for (const viewport of VIEWPORTS) {
         await expect(page.getByRole('heading', { name: 'Conversation info' })).toBeVisible();
         await expectNoHorizontalOverflow(page);
         await expectOneMain(page);
+        await expectOneH1(page);
       });
 
       await test.step('contacts', async () => {
@@ -136,6 +141,7 @@ for (const viewport of VIEWPORTS) {
         await expectInViewport(page, page.getByRole('link', { name: 'Friend requests' }));
         await expectNoHorizontalOverflow(page);
         await expectOneMain(page);
+        await expectOneH1(page);
         if (touch) await expectTapTarget(page.getByPlaceholder('Search by name or email'));
       });
 
@@ -146,6 +152,7 @@ for (const viewport of VIEWPORTS) {
         await expectInViewport(page, signOut);
         await expectNoHorizontalOverflow(page);
         await expectOneMain(page);
+        await expectOneH1(page);
         if (touch) await expectTapTarget(signOut);
       });
 
@@ -154,6 +161,7 @@ for (const viewport of VIEWPORTS) {
         await expect(page.getByRole('heading', { name: 'Statistics', exact: true }).first()).toBeVisible();
         await expectNoHorizontalOverflow(page);
         await expectOneMain(page);
+        await expectOneH1(page);
       });
 
       await test.step('primary navigation is reachable', async () => {
@@ -216,6 +224,41 @@ test('web on a tablet: a long press on a message opens the reaction picker', asy
     const reactions = picker.getByRole('button');
     expect(await reactions.count()).toBeGreaterThan(0);
     await expectTapTarget(reactions.first());
+  } finally {
+    await context.close();
+  }
+});
+
+/**
+ * The shell says so when the connection goes: "Connection lost — retrying…"
+ * while offline, then "Reconnected" for a moment. `setOffline` makes Chromium
+ * fire the real `offline`/`online` window events, which is the browser half of
+ * what the banner combines with the chat socket.
+ */
+test('web: the shell shows a banner when the connection drops and when it returns', async ({ browser }) => {
+  const viewport = VIEWPORTS.find((candidate) => candidate.width === 1440);
+  if (viewport === undefined) throw new Error('1440px viewport missing from VIEWPORTS');
+  const context = await contextFor(browser, viewport);
+  const page = await context.newPage();
+  try {
+    await page.goto('/');
+    await page.getByLabel('Email').fill(AN);
+    await page.getByLabel('Password').fill(PASSWORD);
+    await page.getByRole('button', { name: /sign in/i }).click();
+    await expect(conversationList(page)).toBeVisible();
+
+    const banner = page.getByRole('status').filter({ hasText: 'Connection lost' });
+    await expect(banner).toHaveCount(0);
+
+    await context.setOffline(true);
+    await expect(banner).toBeVisible();
+
+    await context.setOffline(false);
+    await expect(page.getByRole('status').filter({ hasText: 'Reconnected' })).toBeVisible();
+    // ...and it goes away by itself.
+    await expect(page.getByRole('status').filter({ hasText: /Connection lost|Reconnected/ })).toHaveCount(0, {
+      timeout: 10_000,
+    });
   } finally {
     await context.close();
   }

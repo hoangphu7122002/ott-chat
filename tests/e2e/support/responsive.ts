@@ -83,6 +83,16 @@ export async function expectOneMain(page: Page): Promise<void> {
 }
 
 /**
+ * Exactly one `<h1>` in the DOM, for the same reason as {@link expectOneMain}:
+ * `display: none` still counts. The conversation list owns it on chat routes
+ * (its pane stays in the DOM, hidden, beside an open thread) and the shell owns
+ * it everywhere else, so a second one means a page grew its own title.
+ */
+export async function expectOneH1(page: Page): Promise<void> {
+  await expect(page.locator('h1')).toHaveCount(1);
+}
+
+/**
  * The control is fully on screen: not clipped off any edge, not pushed below the
  * fold. For a composer this is "not hidden behind the keyboard's side of the
  * page" as far as a desktop browser can say; the keyboard itself is the manual
