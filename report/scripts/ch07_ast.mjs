@@ -1,3 +1,4 @@
+/* eslint-disable no-undef, no-console -- standalone analysis script, not product code */
 // Chapter 7: cohesion (LCOM4 of a module) and positional-parameter counts, from the TypeScript AST.
 //   OTT_TS=/path/to/node_modules/typescript node report/scripts/ch07_ast.mjs [repoRoot]
 // Needs the `typescript` package (any checkout where `make install` ran). Writes report/data/ch07-lcom.csv,
