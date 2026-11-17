@@ -327,7 +327,10 @@ export function ModerationPage() {
       block: true,
       cell: (entry) => <OriginalText body={entry.body} />,
       cellClass: 'max-w-md',
-      skeleton: 'w-48',
+      // Narrow on purpose: the skeleton cells' widths add up to the table's minimum
+      // width, and at 1024px (where `lg:` starts) 48 made the loading table wider
+      // than its card and the page scrolled sideways until the rows arrived.
+      skeleton: 'w-24',
     },
     {
       key: 'review',
