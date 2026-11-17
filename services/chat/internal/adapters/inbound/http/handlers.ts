@@ -201,6 +201,9 @@ export async function postMessages(deps: ChatDeps, request: HttpRequest): Promis
         // optional only) — with `exactOptionalPropertyTypes` those are not
         // the same type, and a direct assignment does not compile.
         ...(parsed.value.media === undefined ? {} : { media: parsed.value.media }),
+        ...(parsed.value.replyToMessageId === undefined
+          ? {}
+          : { replyToMessageId: parsed.value.replyToMessageId }),
       },
     );
     return respondFrom(result, (message) => okResponse(toMessageDto(message), 201));

@@ -27,6 +27,8 @@ export interface SendMessageInput {
   readonly clientMsgId: string;
   /** Required when `kind` is not `text` — see `ports.media.verify` below (FR-5.9, D-53). */
   readonly media?: MediaDto;
+  /** FR-5.7 — the message this one replies to; checked below before anything is written. */
+  readonly replyToMessageId?: string;
 }
 
 /**
@@ -50,6 +52,8 @@ interface MessageRepositoryWithMedia extends MessageRepository {
     clientMsgId: string,
     now: Date,
     attachment?: Attachment | null,
+    /** FR-5.7 — same widening, same reason: `MessageRepository.send` stays as it was. */
+    replyToId?: string | null,
   ): Promise<Result<Message, AppError>>;
 }
 
@@ -188,6 +192,28 @@ export const sendMessage = async (
     };
   }
 
+  // FR-5.7. No foreign key holds this (D-104), so this is the integrity: the
+  // target exists, lives in THIS conversation, is something a person said, and
+  // was sent after the sender joined (FR-2.3) — otherwise a reply is a way to
+  // probe another conversation's ids, or to make a quote of pre-join history.
+  // Pre-join and cross-conversation answer the same `invalid`, so a caller
+  // cannot tell "exists elsewhere" from "exists before I joined".
+  let replyToId: string | null = null;
+  if (input.replyToMessageId !== undefined) {
+    const target = await ports.messages.findById(input.replyToMessageId);
+    if (!target.ok) return target;
+    const original = target.value;
+    if (original.deletedAt !== null) return err(notFound('message'));
+    if (
+      original.conversationId !== input.conversationId ||
+      original.seq <= membership.value.joinedAtSeq ||
+      original.kind.value === 'system'
+    ) {
+      return err(invalid('cannot reply to that message'));
+    }
+    replyToId = original.id;
+  }
+
   const sent = await ports.messages.send(
     input.conversationId,
     input.senderId,
@@ -196,6 +222,7 @@ export const sendMessage = async (
     input.clientMsgId,
     ports.clock.now(),
     attachment,
+    replyToId,
   );
   if (!sent.ok) return sent;
 

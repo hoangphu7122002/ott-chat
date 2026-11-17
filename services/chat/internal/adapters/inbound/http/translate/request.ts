@@ -102,6 +102,7 @@ const sendMessageBodySchema = z.object({
   body: z.string(),
   clientMsgId: idSchema,
   media: mediaBodySchema.optional(),
+  replyToMessageId: idSchema.optional(), // FR-5.7
 });
 
 const DEFAULT_HISTORY_LIMIT = 50;
