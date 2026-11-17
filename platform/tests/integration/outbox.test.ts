@@ -134,8 +134,10 @@ describe('relayOutbox', () => {
       await insert('C', '2026-01-03T00:00:00Z'),
       await insert('D', '2026-01-04T00:00:00Z'),
     ];
+    // A second connection to the same database the shared `sql` already opened.
+    const o = sql.options;
     const other = openDatabase(
-      process.env['DATABASE_URL'] ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres',
+      `postgresql://${o.user}:${o.pass}@${o.host[0]}:${o.port[0]}/${o.database}`,
     );
     try {
       const first: string[] = [];
