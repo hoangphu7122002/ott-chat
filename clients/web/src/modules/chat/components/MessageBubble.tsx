@@ -234,6 +234,22 @@ export function MessageBubble({
         <div
           className={`relative min-w-0 max-w-full rounded-bubble px-bubble-x py-bubble-y text-sm leading-bubble break-words ${skin} ${runCorners}`}
         >
+          {message.status === 'sent' && message.forwarded === true && !retracted && (
+            // D-144. Quiet and above the content, the way Zalo and Messenger draw it.
+            <p className="mb-0.5 flex items-center gap-1 text-[11px] italic opacity-80">
+              <svg
+                viewBox="0 0 20 20"
+                aria-hidden="true"
+                className="size-3 shrink-0"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 4l5 5-5 5M17 9H8a4 4 0 0 0-4 4v2" />
+              </svg>
+              {t('msg.forwarded')}
+            </p>
+          )}
           <MessageAttachment message={message} isMine={isMine} />
           {/*
           FR-5.6: a retracted message "disappears for everyone, **leaving a

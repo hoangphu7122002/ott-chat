@@ -1,9 +1,18 @@
+import { useCallback, useEffect, useRef } from 'react';
 import { Link } from '@tanstack/react-router';
 import type { ConversationDto } from '@chat/contract/api/conversation';
 import { AVATAR_SHAPE_CLASS, GROUP_GLYPH_PATH, PERSON_GLYPH_PATH } from '@web/shared/model/avatar';
 import { conversationAvatar } from '@web/modules/chat/model/avatar';
 import { UNKNOWN_PERSON_KEY, personName } from '@web/modules/chat/model/display-name';
 import { rowSystemNames, systemLineText } from '@web/modules/chat/model/system-line';
+import { badgeIsLoud, isMuted, isPinned } from '@web/modules/chat/model/message-actions';
+import {
+  ConversationRowMenu,
+  MuteGlyph,
+  PinGlyph,
+  RowMenuButton,
+  useRowMenuTrigger,
+} from './ConversationRowMenu';
 import { nameByUserId } from '@web/modules/chat/model/display-name';
 import { useReadStateStore } from '@web/stores/readStateStore';
 import { useI18n } from '@web/shared/i18n';
@@ -170,95 +179,128 @@ export function ConversationListItem({ conversation, currentUserId, now }: Conve
 
   const unread = conversation.unreadCount;
   const isUnread = unread > 0;
+  // Chat extras (D-144). A muted row keeps its exact count and shows it quietly.
+  const pinned = isPinned(conversation);
+  const muted = isMuted(conversation);
+  const loud = badgeIsLoud(conversation);
+
+  const { open: menuOpen, setOpen: setMenuOpen, handlers: menuTrigger } = useRowMenuTrigger();
+  const closeMenu = useCallback(() => setMenuOpen(false), [setMenuOpen]);
+  const rowRef = useRef<HTMLDivElement | null>(null);
+  const menuWasOpen = useRef(false);
+  // Closing the menu puts the keyboard back on the row it came from.
+  useEffect(() => {
+    if (menuWasOpen.current && !menuOpen) rowRef.current?.querySelector('a')?.focus();
+    menuWasOpen.current = menuOpen;
+  }, [menuOpen]);
 
   return (
-    <Link
-      to="/c/$conversationId"
-      params={{ conversationId: conversation.id }}
-      // min-h-tap is the 44px floor from T0; the 48px avatar plus padding puts a
-      // real row well above it, but an avatar that fails to paint must not take
-      // the touch target down with it.
-      className="flex min-h-tap items-center gap-3 px-pane-x py-2.5 hover:bg-surface-hover"
-      // Selected state only where the list stays on screen beside the thread —
-      // below --breakpoint-panes the list is replaced by the thread, so a
-      // highlighted row would only ever be seen flashing on the way out.
-      activeProps={{ className: 'panes:bg-surface-selected' }}
-    >
-      <span
-        aria-hidden="true"
-        className={[
-          'relative flex h-avatar-lg w-avatar-lg shrink-0 items-center justify-center overflow-hidden',
-          'text-base font-semibold text-accent-contrast select-none',
-          // A group is a soft square, a direct chat a circle: the shape carries
-          // what the literal word "group" used to, without shipping a database
-          // field to the user.
-          AVATAR_SHAPE_CLASS[avatar.shape],
-        ].join(' ')}
-        style={{ backgroundColor: avatar.color }}
+    <div ref={rowRef} className="group/row relative">
+      <Link
+        to="/c/$conversationId"
+        params={{ conversationId: conversation.id }}
+        // min-h-tap is the 44px floor from T0; the 48px avatar plus padding puts a
+        // real row well above it, but an avatar that fails to paint must not take
+        // the touch target down with it.
+        className="flex min-h-tap items-center gap-3 px-pane-x py-2.5 hover:bg-surface-hover"
+        // Selected state only where the list stays on screen beside the thread —
+        // below --breakpoint-panes the list is replaced by the thread, so a
+        // highlighted row would only ever be seen flashing on the way out.
+        activeProps={{ className: 'panes:bg-surface-selected' }}
+        {...menuTrigger}
       >
-        {avatar.initials ?? <AvatarGlyph glyph={avatar.glyph} />}
-        {avatar.imageUrl !== null && (
-          // Over the fallback, not instead of it: a group picture that 404s or
-          // whose URL has gone stale hides itself and the initials underneath
-          // come back, which is what `MessageAttachment` does for an expired
-          // signed URL. `key` remounts it if the URL changes, so a fresh one is
-          // never left hidden by the last one's failure.
-          <img
-            key={avatar.imageUrl}
-            src={avatar.imageUrl}
-            alt=""
-            onError={(event) => {
-              event.currentTarget.style.display = 'none';
-            }}
-            className="absolute inset-0 h-full w-full object-cover"
-          />
-        )}
-      </span>
+        <span
+          aria-hidden="true"
+          className={[
+            'relative flex h-avatar-lg w-avatar-lg shrink-0 items-center justify-center overflow-hidden',
+            'text-base font-semibold text-accent-contrast select-none',
+            // A group is a soft square, a direct chat a circle: the shape carries
+            // what the literal word "group" used to, without shipping a database
+            // field to the user.
+            AVATAR_SHAPE_CLASS[avatar.shape],
+          ].join(' ')}
+          style={{ backgroundColor: avatar.color }}
+        >
+          {avatar.initials ?? <AvatarGlyph glyph={avatar.glyph} />}
+          {avatar.imageUrl !== null && (
+            // Over the fallback, not instead of it: a group picture that 404s or
+            // whose URL has gone stale hides itself and the initials underneath
+            // come back, which is what `MessageAttachment` does for an expired
+            // signed URL. `key` remounts it if the URL changes, so a fresh one is
+            // never left hidden by the last one's failure.
+            <img
+              key={avatar.imageUrl}
+              src={avatar.imageUrl}
+              alt=""
+              onError={(event) => {
+                event.currentTarget.style.display = 'none';
+              }}
+              className="absolute inset-0 h-full w-full object-cover"
+            />
+          )}
+        </span>
 
-      <span className="flex min-w-0 flex-1 flex-col justify-center">
-        <span className="flex items-baseline gap-2">
-          {/* `ellipsis` carries the min-width:0 that makes "Nguyễn Hoàng Phú"
+        <span className="flex min-w-0 flex-1 flex-col justify-center">
+          <span className="flex items-baseline gap-2">
+            {/* `ellipsis` carries the min-width:0 that makes "Nguyễn Hoàng Phú"
               truncate instead of pushing the time off the row. */}
-          <span className="ellipsis flex-1 text-[15px] font-semibold text-text-primary" title={label}>
-            {label}
-          </span>
-          {time ? (
-            <time
-              dateTime={lastMessageAt ?? undefined}
-              className={`shrink-0 text-xs ${isUnread ? 'font-semibold text-accent' : 'text-text-secondary'}`}
-            >
-              {time}
-            </time>
-          ) : null}
-        </span>
-
-        <span className="flex items-center gap-2">
-          <span
-            className={[
-              'ellipsis flex-1 text-[13px] leading-snug',
-              // Unread pulls the preview up to full-strength text — the weight
-              // difference is what makes the badge legible at a glance rather
-              // than something you have to hunt for.
-              isUnread
-                ? 'font-semibold text-text-primary'
-                : hasActivity
-                  ? 'text-text-secondary'
-                  : 'text-text-muted italic',
-            ].join(' ')}
-          >
-            {preview}
-          </span>
-          {isUnread ? (
-            <span
-              className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-pill bg-badge-bg px-1.5 text-[11px] leading-none font-semibold text-badge-text tabular-nums"
-              aria-label={t('row.unread', { count: unread })}
-              data-testid="unread-badge"
-            >
-              {formatUnread(unread)}
+            <span className="ellipsis flex-1 text-[15px] font-semibold text-text-primary" title={label}>
+              {label}
             </span>
-          ) : null}
+            {pinned && (
+              <span className="shrink-0 self-center text-text-muted">
+                <PinGlyph className="size-3.5" />
+                <span className="sr-only">{t('row.pinned')}</span>
+              </span>
+            )}
+            {muted && (
+              <span className="shrink-0 self-center text-text-muted">
+                <MuteGlyph className="size-3.5" />
+                <span className="sr-only">{t('row.muted')}</span>
+              </span>
+            )}
+            {time ? (
+              <time
+                dateTime={lastMessageAt ?? undefined}
+                className={`shrink-0 text-xs ${isUnread ? 'font-semibold text-accent' : 'text-text-secondary'}`}
+              >
+                {time}
+              </time>
+            ) : null}
+          </span>
+
+          <span className="flex items-center gap-2">
+            <span
+              className={[
+                'ellipsis flex-1 text-[13px] leading-snug',
+                // Unread pulls the preview up to full-strength text — the weight
+                // difference is what makes the badge legible at a glance rather
+                // than something you have to hunt for.
+                isUnread
+                  ? 'font-semibold text-text-primary'
+                  : hasActivity
+                    ? 'text-text-secondary'
+                    : 'text-text-muted italic',
+              ].join(' ')}
+            >
+              {preview}
+            </span>
+            {isUnread ? (
+              <span
+                className={`flex h-5 min-w-5 shrink-0 items-center justify-center rounded-pill px-1.5 text-[11px] leading-none font-semibold tabular-nums ${
+                  loud ? 'bg-badge-bg text-badge-text' : 'bg-surface-hover text-text-secondary'
+                }`}
+                aria-label={t('row.unread', { count: unread })}
+                data-testid="unread-badge"
+              >
+                {formatUnread(unread)}
+              </span>
+            ) : null}
+          </span>
         </span>
-      </span>
-    </Link>
+      </Link>
+      <RowMenuButton expanded={menuOpen} onOpen={() => setMenuOpen(true)} />
+      {menuOpen && <ConversationRowMenu conversation={conversation} onClose={closeMenu} />}
+    </div>
   );
 }

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { Link, Outlet, getRouteApi } from '@tanstack/react-router';
 import { AiConsentDialog } from '@web/modules/chat/components/AiConsentDialog';
+import { ForwardDialog } from '@web/modules/chat/components/ForwardDialog';
+import { PinnedMessageBar } from '@web/modules/chat/components/PinnedMessageBar';
 import { Composer } from '@web/modules/chat/components/Composer';
 import { SummaryCard } from '@web/modules/chat/components/SummaryCard';
 import { TypingIndicator } from '@web/modules/chat/components/TypingIndicator';
@@ -757,6 +759,10 @@ export function ConversationPage() {
       )}
 
       <SummaryCard conversationId={conversationId} />
+
+      {/* D-144 — the pinned message, and the dialog Forward opens. Both render nothing until used. */}
+      <PinnedMessageBar conversationId={conversationId} />
+      <ForwardDialog />
 
       {/* The composer is the primary control on this screen and it is the last
           tab stop on it (EVAL D12). This is the first, and it is invisible

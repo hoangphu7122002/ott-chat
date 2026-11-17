@@ -4,7 +4,6 @@ import {
   ErrorCode,
   forbidden,
   notFound,
-  ok,
   type AppError,
   type Clock,
   type Result,
