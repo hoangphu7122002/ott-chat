@@ -110,6 +110,8 @@ export const createMessageRepository = (db: Executor) => {
       attachment: Attachment | null = null,
       /** FR-5.7 — validated by `send-message.ts`; no foreign key holds it (D-104). */
       replyToId: string | null = null,
+      /** Forwarding (`application/forward-message.ts`): the original's id. Optional, like `attachment`. */
+      forwardedFromId: string | null = null,
     ): Promise<Result<Message, AppError>> {
       try {
         const [row] = await db
@@ -140,6 +142,7 @@ export const createMessageRepository = (db: Executor) => {
                   },
             clientMsgId,
             replyToId,
+            forwardedFromId,
             createdAt: now.toISOString(),
           })
           .onConflictDoUpdate({

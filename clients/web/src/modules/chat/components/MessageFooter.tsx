@@ -15,6 +15,7 @@ import type { ChatService } from '@web/modules/chat/services';
 import { useI18n } from '@web/shared/i18n';
 import { ReplyAction, ReplyIcon, startReply } from './ReplyAction';
 import { canReplyTo } from '@web/modules/chat/model/reply-quote';
+import { MessageActions } from './MessageActions';
 
 export interface MessageFooterProps {
   readonly message: ChatMessage;
@@ -442,6 +443,9 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
               </button>
             ))}
           </div>
+
+          {/* Copy, forward, pin (D-144) — their own component, one line here. */}
+          <MessageActions message={message} onDone={() => setPickerOpen(false)} />
 
           {/* FR-5.6, UC-09 — retracting your own message (main, `0b2524f`), and
                 E18 FR-10.2 on-demand translation. Both live inside the message

@@ -65,6 +65,8 @@ describe('systemLineText', () => {
       { type: 'renamed', actorId: 'an', name: 'G2' },
       { type: 'avatar_changed', actorId: 'an' },
       { type: 'owner_transferred', actorId: 'an', userId: 'binh' },
+      { type: 'message_pinned', actorId: 'an', messageId: 'm1' },
+      { type: 'message_unpinned', actorId: 'an' },
     ];
     for (const event of events) {
       for (const translate of [EN, VI]) {

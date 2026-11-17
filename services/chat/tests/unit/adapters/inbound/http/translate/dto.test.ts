@@ -564,6 +564,53 @@ describe('toMessagePageDto', () => {
       expect(dto).not.toHaveProperty('system');
     });
   });
+  describe('chat extras', () => {
+    const base = {
+      id: 'm1',
+      conversationId: 'c1',
+      senderId: 'u1',
+      kind: { value: 'text' },
+      body: 'hi',
+      clientMsgId: 'client-1',
+      seq: 1,
+      createdAt: new Date('2026-09-29T00:00:00.000Z'),
+      deletedAt: null,
+      retractedAt: null,
+      retractedBy: null,
+      retractedReason: null,
+    } as const;
+
+    it('says a message was forwarded without revealing the original id', () => {
+      const dto = toMessageDto({ ...base, forwardedFromId: 'original-id' });
+      expect(dto.forwarded).toBe(true);
+      expect(JSON.stringify(dto)).not.toContain('original-id');
+      expect(toMessageDto(base)).not.toHaveProperty('forwarded');
+      expect(toMessageDto({ ...base, forwardedFromId: null })).not.toHaveProperty('forwarded');
+    });
+
+    it('carries the caller’s own pin and mute on a list row, and omits them when off', () => {
+      const pinnedAt = new Date('2026-09-30T00:00:00.000Z');
+      const entry = (preferences?: {
+        pinnedAt: Date | null;
+        mutedAt: Date | null;
+      }): ConversationListEntry => ({
+        conversation: groupConversation,
+        lastMessage: null,
+        unreadCount: 0,
+        directPeer: null,
+        ...(preferences === undefined ? {} : { preferences }),
+      });
+
+      const on = toConversationDto(entry({ pinnedAt, mutedAt: pinnedAt }));
+      expect(on.pinnedAt).toBe(pinnedAt.toISOString());
+      expect(on.mutedAt).toBe(pinnedAt.toISOString());
+
+      const off = toConversationDto(entry({ pinnedAt: null, mutedAt: null }));
+      expect(off).not.toHaveProperty('pinnedAt');
+      expect(off).not.toHaveProperty('mutedAt');
+      expect(toConversationDto(entry())).not.toHaveProperty('pinnedAt');
+    });
+  });
 });
 
 describe('toMessageDto — reply (FR-5.7)', () => {

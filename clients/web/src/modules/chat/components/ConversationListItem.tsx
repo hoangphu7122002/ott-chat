@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useRef } from 'react';
 import { Link } from '@tanstack/react-router';
 import type { ConversationDto } from '@chat/contract/api/conversation';
 import { AvatarView } from '@web/shared/components/AvatarView';
@@ -5,6 +6,14 @@ import { conversationAvatar } from '@web/modules/chat/model/avatar';
 import { UNKNOWN_PERSON_KEY, personName } from '@web/modules/chat/model/display-name';
 import { oneLinePreview } from '@web/modules/chat/model/preview';
 import { rowSystemNames, systemLineText } from '@web/modules/chat/model/system-line';
+import { badgeIsLoud, isMuted, isPinned } from '@web/modules/chat/model/message-actions';
+import {
+  ConversationRowMenu,
+  MuteGlyph,
+  PinGlyph,
+  RowMenuButton,
+  useRowMenuTrigger,
+} from './ConversationRowMenu';
 import { nameByUserId } from '@web/modules/chat/model/display-name';
 import { useReadStateStore } from '@web/stores/readStateStore';
 import { useI18n } from '@web/shared/i18n';
@@ -160,73 +169,106 @@ export function ConversationListItem({ conversation, currentUserId, now }: Conve
 
   const unread = conversation.unreadCount;
   const isUnread = unread > 0;
+  // Chat extras (D-144). A muted row keeps its exact count and shows it quietly.
+  const pinned = isPinned(conversation);
+  const muted = isMuted(conversation);
+  const loud = badgeIsLoud(conversation);
+
+  const { open: menuOpen, setOpen: setMenuOpen, handlers: menuTrigger } = useRowMenuTrigger();
+  const closeMenu = useCallback(() => setMenuOpen(false), [setMenuOpen]);
+  const rowRef = useRef<HTMLDivElement | null>(null);
+  const menuWasOpen = useRef(false);
+  // Closing the menu puts the keyboard back on the row it came from.
+  useEffect(() => {
+    if (menuWasOpen.current && !menuOpen) rowRef.current?.querySelector('a')?.focus();
+    menuWasOpen.current = menuOpen;
+  }, [menuOpen]);
 
   return (
-    <Link
-      to="/c/$conversationId"
-      params={{ conversationId: conversation.id }}
-      // `min-h-row` is the 72px (Compact: 64px) row of one continuous list; it is
-      // also what keeps the touch target above 44px if an avatar fails to paint.
-      className="flex min-h-row items-center gap-3 px-pane-x py-2 hover:bg-surface-hover"
-      // Selected state only where the list stays on screen beside the thread —
-      // below --breakpoint-panes the list is replaced by the thread, so a
-      // highlighted row would only ever be seen flashing on the way out.
-      activeProps={{ className: 'panes:bg-surface-selected' }}
-    >
-      {/* A group is a soft square, a direct chat a circle: the shape carries what
-          the literal word "group" used to, without shipping a database field to
-          the user. The picture hides itself on error and the initials come back. */}
-      <AvatarView avatar={avatar} size="lg" />
+    <div ref={rowRef} className="group/row relative">
+      <Link
+        to="/c/$conversationId"
+        params={{ conversationId: conversation.id }}
+        // `min-h-row` is the 72px (Compact: 64px) row of one continuous list; it is
+        // also what keeps the touch target above 44px if an avatar fails to paint.
+        className="flex min-h-row items-center gap-3 px-pane-x py-2 hover:bg-surface-hover"
+        // Selected state only where the list stays on screen beside the thread —
+        // below --breakpoint-panes the list is replaced by the thread, so a
+        // highlighted row would only ever be seen flashing on the way out.
+        activeProps={{ className: 'panes:bg-surface-selected' }}
+        {...menuTrigger}
+      >
+        {/* A group is a soft square, a direct chat a circle: the shape carries what
+            the literal word "group" used to, without shipping a database field to
+            the user. The picture hides itself on error and the initials come back. */}
+        <AvatarView avatar={avatar} size="lg" />
 
-      <span className="flex min-w-0 flex-1 flex-col justify-center">
-        <span className="flex items-baseline gap-2">
-          {/* `ellipsis` carries the min-width:0 that makes "Nguyễn Hoàng Phú"
-              truncate instead of pushing the time off the row. */}
-          {/* Bold only when there is something unread, so weight carries the
-              state next to the badge's number (never colour alone). */}
-          <span
-            className={`ellipsis flex-1 text-base text-text-primary ${isUnread ? 'font-bold' : 'font-medium'}`}
-            title={label}
-          >
-            {label}
-          </span>
-          {time ? (
-            <time
-              dateTime={lastMessageAt ?? undefined}
-              className={`shrink-0 text-xs ${isUnread ? 'font-semibold text-accent-fg' : 'text-text-secondary'}`}
-            >
-              {time}
-            </time>
-          ) : null}
-        </span>
-
-        <span className="flex items-center gap-2">
-          <span
-            className={[
-              'ellipsis flex-1 text-sm leading-snug',
-              // Unread pulls the name to bold and the preview up to
-              // full-strength text — the weight difference is what makes the
-              // badge legible at a glance rather than something to hunt for.
-              isUnread
-                ? 'font-medium text-text-primary'
-                : hasActivity
-                  ? 'text-text-secondary'
-                  : 'text-text-muted italic',
-            ].join(' ')}
-          >
-            {preview}
-          </span>
-          {isUnread ? (
+        <span className="flex min-w-0 flex-1 flex-col justify-center">
+          <span className="flex items-baseline gap-2">
+            {/* `ellipsis` carries the min-width:0 that makes "Nguyễn Hoàng Phú"
+                truncate instead of pushing the time off the row. */}
+            {/* Bold only when there is something unread, so weight carries the
+                state next to the badge's number (never colour alone). */}
             <span
-              className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-pill bg-badge-bg px-1.5 text-micro leading-none font-semibold text-badge-text tabular-nums"
-              aria-label={t('row.unread', { count: unread })}
-              data-testid="unread-badge"
+              className={`ellipsis flex-1 text-base text-text-primary ${isUnread ? 'font-bold' : 'font-medium'}`}
+              title={label}
             >
-              {formatUnread(unread)}
+              {label}
             </span>
-          ) : null}
+            {pinned && (
+              <span className="shrink-0 self-center text-text-muted">
+                <PinGlyph className="size-3.5" />
+                <span className="sr-only">{t('row.pinned')}</span>
+              </span>
+            )}
+            {muted && (
+              <span className="shrink-0 self-center text-text-muted">
+                <MuteGlyph className="size-3.5" />
+                <span className="sr-only">{t('row.muted')}</span>
+              </span>
+            )}
+            {time ? (
+              <time
+                dateTime={lastMessageAt ?? undefined}
+                className={`shrink-0 text-xs ${isUnread ? 'font-semibold text-accent-fg' : 'text-text-secondary'}`}
+              >
+                {time}
+              </time>
+            ) : null}
+          </span>
+
+          <span className="flex items-center gap-2">
+            <span
+              className={[
+                'ellipsis flex-1 text-sm leading-snug',
+                // Unread pulls the name to bold and the preview up to
+                // full-strength text — the weight difference is what makes the
+                // badge legible at a glance rather than something to hunt for.
+                isUnread
+                  ? 'font-medium text-text-primary'
+                  : hasActivity
+                    ? 'text-text-secondary'
+                    : 'text-text-muted italic',
+              ].join(' ')}
+            >
+              {preview}
+            </span>
+            {isUnread ? (
+              <span
+                className={`flex h-5 min-w-5 shrink-0 items-center justify-center rounded-pill px-1.5 text-micro leading-none font-semibold tabular-nums ${
+                  loud ? 'bg-badge-bg text-badge-text' : 'bg-surface-hover text-text-secondary'
+                }`}
+                aria-label={t('row.unread', { count: unread })}
+                data-testid="unread-badge"
+              >
+                {formatUnread(unread)}
+              </span>
+            ) : null}
+          </span>
         </span>
-      </span>
-    </Link>
+      </Link>
+      <RowMenuButton expanded={menuOpen} onOpen={() => setMenuOpen(true)} />
+      {menuOpen && <ConversationRowMenu conversation={conversation} onClose={closeMenu} />}
+    </div>
   );
 }

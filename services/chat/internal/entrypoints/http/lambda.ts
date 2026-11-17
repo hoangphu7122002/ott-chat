@@ -22,6 +22,7 @@ import { createMembershipRepository } from '@chat/adapters/outbound/store/member
 import { createMessageRepository } from '@chat/adapters/outbound/store/message-repository.js';
 import { createReactionRepository } from '@chat/adapters/outbound/store/reaction-repository.js';
 import { createReadStateRepository } from '@chat/adapters/outbound/store/read-state-repository.js';
+import { createConversationPreferenceRepository } from '@chat/adapters/outbound/store/preference-repository.js';
 import { createSyncReader } from '@chat/adapters/outbound/store/sync-reader.js';
 import { createConversationBrowser } from '@chat/adapters/outbound/store/conversation-browser.js';
 import { createTransactionRunner } from '@chat/adapters/outbound/store/transaction-runner.js';
@@ -173,6 +174,8 @@ export const handler = createHandler({
   // above this needs no env-var gate: it is always wired.
   reactions: createReactionRepository(db),
   readState: createReadStateRepository(db),
+  // Chat extras — the caller's own pin and mute, columns on their membership row.
+  preferences: createConversationPreferenceRepository(db),
   // D-120 — `chat.blocks`, chat's copy (D-129), read at send time. Absent fails closed.
   blocks: createBlockChecker(db),
   commonGroups: createCommonGroupsReader(db),

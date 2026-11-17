@@ -19,7 +19,9 @@ export type SystemEventDto =
   | { readonly type: 'member_left'; readonly actorId: string }
   | { readonly type: 'renamed'; readonly actorId: string; readonly name: string }
   | { readonly type: 'avatar_changed'; readonly actorId: string }
-  | { readonly type: 'owner_transferred'; readonly actorId: string; readonly userId: string };
+  | { readonly type: 'owner_transferred'; readonly actorId: string; readonly userId: string }
+  | { readonly type: 'message_pinned'; readonly actorId: string; readonly messageId: string }
+  | { readonly type: 'message_unpinned'; readonly actorId: string };
 
 /**
  * QA-3 / QA-5 — one person a system line names, by their **current** display
@@ -67,8 +69,13 @@ export const parseSystemEventDto = (value: unknown): SystemEventDto | null => {
       const userId = text('userId');
       return userId === null ? null : { type, actorId, userId };
     }
+    case 'message_pinned': {
+      const messageId = text('messageId');
+      return messageId === null ? null : { type, actorId, messageId };
+    }
     case 'member_left':
     case 'avatar_changed':
+    case 'message_unpinned':
       return { type, actorId };
     default:
       return null;

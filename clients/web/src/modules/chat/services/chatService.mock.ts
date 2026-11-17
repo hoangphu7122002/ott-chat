@@ -269,10 +269,31 @@ export function createMockChatService(currentUserId: string): ChatService {
     return { ok: true, value: roster };
   };
 
+  // Chat extras (D-144): one pin per thread, and this user's own pin/mute per conversation.
+  const pinnedByConversation = new Map<string, string>();
+  const preferences = new Map<string, { pinnedAt?: string; mutedAt?: string }>();
+  const MAX_PINNED = 5;
+
+  /** The list as the server orders it: this user's pins first, newest pin first, then as stored. */
+  const listWithPreferences = (): readonly ConversationDto[] => {
+    const decorated = conversations.map((c) => {
+      const { pinnedAt, mutedAt } = preferences.get(c.id) ?? {};
+      return {
+        ...c,
+        ...(pinnedAt === undefined ? {} : { pinnedAt }),
+        ...(mutedAt === undefined ? {} : { mutedAt }),
+      };
+    });
+    const pinned = decorated
+      .filter((c) => c.pinnedAt !== undefined)
+      .sort((a, b) => (b.pinnedAt ?? '').localeCompare(a.pinnedAt ?? ''));
+    return [...pinned, ...decorated.filter((c) => c.pinnedAt === undefined)];
+  };
+
   return {
     listConversations: async (): Promise<ApiResult<readonly ConversationDto[]>> => ({
       ok: true,
-      value: conversations,
+      value: listWithPreferences(),
     }),
 
     getMessages: async (conversationId, beforeSeq, limit) => {
@@ -385,6 +406,105 @@ export function createMockChatService(currentUserId: string): ChatService {
         retractedAt,
       }));
       return { ok: true, value: { ...message, body: '', retractedAt } };
+    },
+
+    // --- chat extras (D-144) ---
+
+    // The same refusals as the server: a message you could see, nothing
+    // retracted or system, another conversation. The copy is flagged `forwarded`.
+    forwardMessage: async (conversationId, messageId, targetConversationId, clientMsgId) => {
+      if (conversationId === targetConversationId) {
+        return failure(ErrorCode.Invalid, 'choose a different conversation to forward to');
+      }
+      const original = messagesByConversation.get(conversationId)?.find((m) => m.id === messageId);
+      if (!original) return failure(ErrorCode.NotFound, 'message not found');
+      if (original.retractedAt !== undefined || original.kind === 'system') {
+        return failure(ErrorCode.Invalid, 'this message cannot be forwarded');
+      }
+      if (!conversations.some((c) => c.id === targetConversationId)) {
+        return failure(ErrorCode.NotFound, 'conversation not found');
+      }
+      const list = messagesByConversation.get(targetConversationId) ?? [];
+      const existing = list.find((m) => m.clientMsgId === clientMsgId);
+      if (existing) return { ok: true, value: existing };
+
+      const copy: MessageDto = {
+        id: `mock-${nextMessageId++}`,
+        conversationId: targetConversationId,
+        senderId: currentUserId,
+        senderDisplayName: SEED_CURRENT_USER_NAME,
+        kind: original.kind,
+        body: original.body,
+        clientMsgId,
+        seq: lastSeq(targetConversationId) + 1,
+        createdAt: new Date().toISOString(),
+        forwarded: true,
+        ...(original.media === undefined ? {} : { media: original.media }),
+      };
+      list.push(copy);
+      messagesByConversation.set(targetConversationId, list);
+      updateConversation(targetConversationId, (c) => ({
+        ...c,
+        lastMessageAt: copy.createdAt,
+        lastMessagePreview: copy.body,
+        lastMessageSenderId: currentUserId,
+        lastMessageSenderDisplayName: SEED_CURRENT_USER_NAME,
+      }));
+      return { ok: true, value: copy };
+    },
+
+    getPinnedMessage: async (conversationId) => {
+      const pinnedId = pinnedByConversation.get(conversationId);
+      const message = pinnedId
+        ? messagesByConversation.get(conversationId)?.find((m) => m.id === pinnedId)
+        : undefined;
+      return {
+        ok: true,
+        value: { message: message && message.retractedAt === undefined ? message : null },
+      };
+    },
+
+    pinMessage: async (conversationId, messageId) => {
+      const message = messagesByConversation.get(conversationId)?.find((m) => m.id === messageId);
+      if (!message) return failure(ErrorCode.NotFound, 'message not found');
+      if (message.retractedAt !== undefined || message.kind === 'system') {
+        return failure(ErrorCode.Invalid, 'this message cannot be pinned');
+      }
+      if (pinnedByConversation.get(conversationId) === messageId) return { ok: true, value: undefined };
+      pinnedByConversation.set(conversationId, messageId);
+      appendSystem(conversationId, { type: 'message_pinned', actorId: currentUserId, messageId });
+      return { ok: true, value: undefined };
+    },
+
+    unpinMessage: async (conversationId) => {
+      if (!pinnedByConversation.delete(conversationId)) return { ok: true, value: undefined };
+      appendSystem(conversationId, { type: 'message_unpinned', actorId: currentUserId });
+      return { ok: true, value: undefined };
+    },
+
+    setConversationPreferences: async (conversationId, change) => {
+      if (change.pinned === undefined && change.muted === undefined) {
+        return failure(ErrorCode.Invalid, 'say what to change: pinned, muted or both');
+      }
+      if (!conversations.some((c) => c.id === conversationId)) {
+        return failure(ErrorCode.NotFound, 'conversation not found');
+      }
+      const current = { ...(preferences.get(conversationId) ?? {}) };
+      const now = new Date().toISOString();
+      if (change.pinned === true && current.pinnedAt === undefined) {
+        const others = [...preferences.entries()].filter(
+          ([id, p]) => id !== conversationId && p.pinnedAt !== undefined,
+        ).length;
+        if (others >= MAX_PINNED) {
+          return failure(ErrorCode.Conflict, `you can pin at most ${MAX_PINNED} conversations`);
+        }
+        current.pinnedAt = now;
+      }
+      if (change.pinned === false) delete current.pinnedAt;
+      if (change.muted === true && current.mutedAt === undefined) current.mutedAt = now;
+      if (change.muted === false) delete current.mutedAt;
+      preferences.set(conversationId, current);
+      return { ok: true, value: undefined };
     },
 
     // --- release #6: media (ticket #45) ---

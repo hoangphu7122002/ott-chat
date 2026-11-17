@@ -86,6 +86,11 @@ export const toMessageDto = (message: Message, reactions?: readonly ReactionSumm
       ? {}
       : { system: message.system, systemPeople: message.systemPeople ?? [] }),
 
+    // Chat extras. Only the fact, never the original's id (`MessageDto.forwarded`).
+    ...(message.forwardedFromId === undefined || message.forwardedFromId === null
+      ? {}
+      : { forwarded: true as const }),
+
     // Same omission rule as `media` above, and for the same reason.
     ...(reactions === undefined || reactions.length === 0 ? {} : { reactions }),
 

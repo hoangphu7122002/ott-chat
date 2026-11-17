@@ -85,6 +85,15 @@ export interface Message {
   readonly system?: SystemEvent | null;
 
   /**
+   * Set when this message was created by forwarding another. Always the id of
+   * the **original** — forwarding a forward keeps pointing at the first one —
+   * so "who started this" is one read, never a walk. Optional for the reason
+   * `attachment` is: every site that builds a first-hand message need not
+   * spell out `null`.
+   */
+  readonly forwardedFromId?: string | null;
+
+  /**
    * QA-5 — current names for every id `system` names (actor included), read
    * with the message. Only ever set on a `system` message; ids with no
    * profile are absent.
