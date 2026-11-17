@@ -66,6 +66,41 @@ export interface SetReactionRequest {
   readonly code: string;
 }
 
+/**
+ * FR-5.7 — what a reply quotes of the message it answers: a **read-time
+ * snapshot** resolved by the server in the statement that reads the reply, so a
+ * quote renders on first paint whatever page the original is on (the original
+ * may be a thousand messages up and not loaded) and through `/sync` and the
+ * socket alike. Never stored on the reply: a later retraction of the original
+ * shows up the next time the reply is read.
+ *
+ * Compact on purpose — `preview` is at most 140 characters of a `text` body
+ * and `''` for anything else; the client labels a media kind itself ("Ảnh").
+ */
+export interface ReplyOriginalDto {
+  readonly seq: number;
+  readonly senderId: string;
+  /** Same meaning as `MessageDto.senderDisplayName`. */
+  readonly senderDisplayName: string | null;
+  readonly kind: MessageKindDto;
+  /** First 140 characters of a `text` body; `''` for media, and `''` once retracted. */
+  readonly preview: string;
+  /** The original was retracted (FR-5.6): show "retracted", never `preview`. */
+  readonly retracted: boolean;
+}
+
+/**
+ * The pointer a reply carries. `original` is `null` when the target cannot be
+ * shown to **this reader**: it predates their `joinedAtSeq` (FR-2.3, a member
+ * must not read pre-join content through a quote), or it is gone. The pointer
+ * survives so a client that already holds the original locally can still use
+ * it; one that does not renders a neutral "unavailable" quote.
+ */
+export interface ReplyToDto {
+  readonly messageId: string;
+  readonly original: ReplyOriginalDto | null;
+}
+
 export interface MessageDto {
   readonly id: string;
   readonly conversationId: string;
@@ -147,6 +182,13 @@ export interface MessageDto {
   readonly retractedAt?: string;
   /** Why, when moderation retracted it (FR-7.2 — "the sender is told why"). Absent when a user retracted their own. */
   readonly retractedReason?: string;
+
+  /**
+   * FR-5.7 — present exactly when this message is a reply. Omitted otherwise,
+   * like `media`, and dropped on a retracted reply: what a message quoted is
+   * content its sender withdrew with it.
+   */
+  readonly replyTo?: ReplyToDto;
 }
 
 export interface MessagePageDto {
@@ -165,6 +207,12 @@ export interface SendMessageRequest {
    * exist, or someone else's.
    */
   readonly media?: MediaDto;
+  /**
+   * FR-5.7 — the id of the message this one replies to. Must be a live,
+   * non-system message **in the same conversation**, sent after the caller
+   * joined (FR-2.3); otherwise 400 (404 when no such message exists).
+   */
+  readonly replyToMessageId?: string;
 }
 
 /**

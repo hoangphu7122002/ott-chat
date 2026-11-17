@@ -5,6 +5,7 @@ import type { Attachment } from '@chat/domain/media.js';
 import type { MemberRole } from '@chat/domain/member-role.js';
 import type { Membership } from '@chat/domain/membership.js';
 import type { Message } from '@chat/domain/message.js';
+import { parseReplyRef } from './reply-preview.js';
 import type { MessageKind } from '@chat/domain/message-kind.js';
 import type { SystemEvent } from '@chat/domain/system-event.js';
 import { parseSystemEventDto } from '@chat/contract/api/system-event.js';
@@ -118,6 +119,8 @@ export const toMessage = (
    * produce a system line indistinguishable from one naming nobody.
    */
   systemPeople: unknown,
+  /** FR-5.7 — the `replyPreviewOf` column, **required** for the same reason: forgetting it would read as "original gone". */
+  replyPreview: unknown,
 ): Message => ({
   id: row.id,
   conversationId: row.conversationId,
@@ -135,4 +138,5 @@ export const toMessage = (
   retractedAt: toDate(row.retractedAt),
   retractedBy: row.retractedBy,
   retractedReason: row.retractedReason,
+  ...(row.replyToId === null ? {} : { replyTo: parseReplyRef(row.replyToId, replyPreview) }),
 });

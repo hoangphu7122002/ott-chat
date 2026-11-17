@@ -121,6 +121,18 @@ export const vi: Record<MessageKey, string> = {
   'reaction.retracting': 'Đang thu hồi…',
   'reaction.retractLabel': 'thu hồi tin nhắn',
 
+  /* Reply to a message (FR-5.7): the action, the bar above the composer, the quoted block. */
+  'reply.action': 'Trả lời',
+  'reply.actionLabel': 'Trả lời tin nhắn',
+  'reply.replyingTo': 'Đang trả lời {name}',
+  'reply.cancel': 'Hủy trả lời',
+  'reply.jump': 'Đến tin nhắn gốc của {name}',
+  'reply.you': 'Bạn',
+  'reply.media.image': 'Ảnh',
+  'reply.media.video': 'Video',
+  'reply.media.document': 'Tài liệu',
+  'reply.unavailable': 'Tin nhắn gốc không khả dụng',
+
   /* The composer, and what the attach strip says when a file will not go. */
   'composer.placeholder': 'Nhắn tin',
   'composer.label': 'Tin nhắn',

@@ -16,6 +16,8 @@ import { useChatService } from '@web/modules/chat/hooks/useChatService';
 import { apiErrorText } from '@web/api';
 import { useI18n } from '@web/shared/i18n';
 import type { FailureText } from '@web/shared/i18n';
+import { selectReplyDraft, useReplyStore } from '@web/stores/replyStore';
+import { ReplyComposerBar } from './ReplyComposerBar';
 
 export interface ComposerProps {
   onSend(request: SendMessageRequest): void;
@@ -109,6 +111,9 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
   const formRef = useRef<HTMLFormElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
 
+  // FR-5.7: what this conversation's draft is replying to, if anything.
+  const replyToId = useReplyStore(selectReplyDraft(conversationId));
+  const clearReply = useReplyStore((state) => state.clearReply);
   // Used only for the two release #6 media calls (getMediaUploadUrl below,
   // via attachMedia). Both are stateless in the mock (see chatService.mock.ts),
   // so this instance never needs to be the same one useSendMessage holds —
@@ -160,21 +165,34 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
     if (!canSend) return;
 
     // Files first, then the words: the send queue keeps this order, so the
-    // thread reads the way the composer looked.
+    // thread reads the way the composer looked. FR-5.7: a reply quotes one
+    // message, so only the first message of this send carries it.
+    let replyTo: { replyToMessageId: string } | Record<string, never> =
+      replyToId === undefined ? {} : { replyToMessageId: replyToId };
     for (const attachment of readyAttachments(staged)) {
       const kind: MessageKindDto = attachment.kind;
-      onSend({ kind, body: '', clientMsgId: crypto.randomUUID(), media: attachment.media });
+      onSend({ kind, body: '', clientMsgId: crypto.randomUUID(), media: attachment.media, ...replyTo });
+      replyTo = {};
     }
-    if (trimmedBody.length > 0) onSend({ kind: 'text', body: trimmedBody, clientMsgId: crypto.randomUUID() });
+    if (trimmedBody.length > 0) {
+      onSend({ kind: 'text', body: trimmedBody, clientMsgId: crypto.randomUUID(), ...replyTo });
+    }
 
     setBody('');
     clearDraft(browserDraftStorage(), conversationId);
     dispatch({ type: 'clear' });
+    clearReply(conversationId);
   };
 
   // Enter sends, Shift+Enter makes a newline. `isComposing` guards an IME:
   // picking a Vietnamese candidate with Enter must not post the message.
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    // FR-5.7: Escape drops the reply but keeps what has been typed.
+    if (event.key === 'Escape' && replyToId !== undefined) {
+      event.preventDefault();
+      clearReply(conversationId);
+      return;
+    }
     if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
     event.preventDefault();
     formRef.current?.requestSubmit();
@@ -207,6 +225,14 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
       // button's bottom third is not tappable in standalone mode.
       style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
     >
+      {replyToId !== undefined && (
+        <ReplyComposerBar
+          conversationId={conversationId}
+          messageId={replyToId}
+          onCancel={() => clearReply(conversationId)}
+        />
+      )}
+
       {staged.length > 0 && (
         <ul aria-label={t('composer.attachments')} className="flex flex-wrap gap-2 px-pane-x pt-2">
           {staged.map((item) => {

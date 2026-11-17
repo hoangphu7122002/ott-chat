@@ -167,7 +167,7 @@ and must never be read from eventually-consistent data.
 | FR-5.4 | `document` | **M** | Upload ≤ 25 MB, downloadable under its original filename |
 | FR-5.5 | `emotion` — **reactions** on a message | **M** | Tap ❤️; everyone in the conversation sees it; tapping again changes or removes it. The **code** is stored (`heart`), never the character |
 | FR-5.6 | Retract / delete your own message | **S** | Disappears for everyone, leaving a "retracted" marker; soft delete only |
-| FR-5.7 | Reply to a specific message | **C** | — |
+| FR-5.7 | Reply to a specific message | **C** | Reply on a message; the composer shows a quote bar (✕ or Esc cancels); the sent message shows the original's sender and a short preview, "retracted" or a media label; clicking it jumps to the original, loading older history if needed. The original must be in the same conversation and sent after the replier joined |
 | FR-5.8 | **Video poster frame** | **S** | Generated client-side with `<canvas>` before upload and stored as a separate image (D-52) |
 | FR-5.9 | **Uploads are validated server-side** | **M** | The server calls `HeadObject` and checks the key prefix belongs to the caller before storing it (D-53) |
 

@@ -316,6 +316,8 @@ export class FakeMessageRepository implements MessageRepository {
     // and defaulted so every call site that only ever knew about 6 arguments
     // keeps working.
     attachment: Attachment | null = null,
+    // FR-5.7 — the pointer only; the fake does not resolve a preview.
+    replyToId: string | null = null,
   ): Promise<Result<Message, AppError>> {
     const existing = this.messages.find(
       (m) => m.conversationId === conversationId && m.clientMsgId === clientMsgId,
@@ -336,6 +338,7 @@ export class FakeMessageRepository implements MessageRepository {
       retractedAt: null,
       retractedBy: null,
       retractedReason: null,
+      ...(replyToId === null ? {} : { replyTo: { messageId: replyToId, original: null } }),
     };
     this.messages.push(message);
     return ok(message);

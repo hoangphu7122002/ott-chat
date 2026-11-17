@@ -6,7 +6,7 @@ import type {
 } from '@chat/contract/api/media';
 import type { ConversationDto } from '@chat/contract/api/conversation';
 import type { MemberDto } from '@chat/contract/api/member';
-import type { MessageDto, ReactionSummaryDto } from '@chat/contract/api/message';
+import type { MessageDto, ReactionSummaryDto, ReplyToDto } from '@chat/contract/api/message';
 import type { SystemEventDto } from '@chat/contract/api/system-event';
 import type { MediaGalleryKind } from '@chat/contract/api/conversation-browse';
 import type {
@@ -167,6 +167,24 @@ function seedTurns(conversationId: string, currentUserId: string): MessageDto[] 
  * `useAuthContext`), not a mock concept — seeded messages come from other
  * fixed ids, so "which bubble is mine" renders correctly even against the mock.
  */
+/** FR-5.7 — what the server resolves for a reply: the pointer and a snapshot of the original, if it is in this list. */
+function replyPointer(list: readonly MessageDto[], messageId: string): ReplyToDto {
+  const original = list.find((candidate) => candidate.id === messageId);
+  if (original === undefined) return { messageId, original: null };
+  const retracted = original.retractedAt !== undefined;
+  return {
+    messageId,
+    original: {
+      seq: original.seq,
+      senderId: original.senderId,
+      senderDisplayName: original.senderDisplayName,
+      kind: original.kind,
+      preview: retracted || original.kind !== 'text' ? '' : original.body.slice(0, 140),
+      retracted,
+    },
+  };
+}
+
 export function createMockChatService(currentUserId: string): ChatService {
   const conversations = seedConversations(currentUserId);
   const messagesByConversation = new Map<string, MessageDto[]>(
@@ -327,6 +345,9 @@ export function createMockChatService(currentUserId: string): ChatService {
         clientMsgId: request.clientMsgId,
         seq: list.length + 1,
         createdAt: new Date().toISOString(),
+        ...(request.replyToMessageId === undefined
+          ? {}
+          : { replyTo: replyPointer(list, request.replyToMessageId) }),
       };
       list.push(message);
       messagesByConversation.set(conversationId, list);

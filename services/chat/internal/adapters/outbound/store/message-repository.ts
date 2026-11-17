@@ -9,6 +9,7 @@ import type { SystemEvent } from '@chat/domain/system-event.js';
 import { messages, users } from './schema.js';
 import { toMessage } from './rows.js';
 import { messageSystemPeopleSql } from './system-people.js';
+import { replyPreviewOf, UNFILTERED } from './reply-preview.js';
 
 /**
  * The sender's name, from `chat.users` (chat's copy of the profiles, D-129), **inside the statement that
@@ -61,7 +62,12 @@ export const createMessageRepository = (db: Executor) => {
   const findById = async (messageId: string): Promise<Result<Message, AppError>> => {
     try {
       const rows = await db
-        .select({ messages, senderDisplayName: users.displayName, systemPeople: messageSystemPeopleSql })
+        .select({
+          messages,
+          senderDisplayName: users.displayName,
+          systemPeople: messageSystemPeopleSql,
+          replyPreview: replyPreviewOf(UNFILTERED),
+        })
         .from(messages)
         // One statement, not two: the name comes back with the row (T13), and
         // so do a system line's people (QA-5).
@@ -73,7 +79,7 @@ export const createMessageRepository = (db: Executor) => {
       // NotFound itself, so that "gone" and "you may not touch it" stay one
       // decision made in one place rather than two that can disagree.
       if (row === undefined) return err(notFound('message'));
-      return ok(toMessage(row.messages, row.senderDisplayName, row.systemPeople));
+      return ok(toMessage(row.messages, row.senderDisplayName, row.systemPeople, row.replyPreview));
     } catch (error) {
       return err(toAppError('findById', error));
     }
@@ -102,6 +108,8 @@ export const createMessageRepository = (db: Executor) => {
        * ever knew about 6 keeps compiling and keeps working unchanged.
        */
       attachment: Attachment | null = null,
+      /** FR-5.7 — validated by `send-message.ts`; no foreign key holds it (D-104). */
+      replyToId: string | null = null,
     ): Promise<Result<Message, AppError>> {
       try {
         const [row] = await db
@@ -131,6 +139,7 @@ export const createMessageRepository = (db: Executor) => {
                     ...(attachment.posterKey === undefined ? {} : { posterKey: attachment.posterKey }),
                   },
             clientMsgId,
+            replyToId,
             createdAt: now.toISOString(),
           })
           .onConflictDoUpdate({
@@ -146,9 +155,10 @@ export const createMessageRepository = (db: Executor) => {
             ...getTableColumns(messages),
             senderDisplayName: senderDisplayNameSql,
             systemPeople: messageSystemPeopleSql,
+            replyPreview: replyPreviewOf(UNFILTERED),
           });
         if (row === undefined) return err(toAppError('send', new Error('insert returned no row')));
-        return ok(toMessage(row, row.senderDisplayName, row.systemPeople));
+        return ok(toMessage(row, row.senderDisplayName, row.systemPeople, row.replyPreview));
       } catch (error) {
         return err(toAppError('send', error));
       }
@@ -186,9 +196,10 @@ export const createMessageRepository = (db: Executor) => {
             ...getTableColumns(messages),
             senderDisplayName: senderDisplayNameSql,
             systemPeople: messageSystemPeopleSql,
+            replyPreview: replyPreviewOf(UNFILTERED),
           });
         if (row === undefined) return err(toAppError('appendSystem', new Error('insert returned no row')));
-        return ok(toMessage(row, row.senderDisplayName, row.systemPeople));
+        return ok(toMessage(row, row.senderDisplayName, row.systemPeople, row.replyPreview));
       } catch (error) {
         return err(toAppError('appendSystem', error));
       }
@@ -209,7 +220,12 @@ export const createMessageRepository = (db: Executor) => {
     ): Promise<Result<Message[], AppError>> {
       try {
         const rows = await db
-          .select({ messages, senderDisplayName: users.displayName, systemPeople: messageSystemPeopleSql })
+          .select({
+            messages,
+            senderDisplayName: users.displayName,
+            systemPeople: messageSystemPeopleSql,
+            replyPreview: replyPreviewOf(sql`${joinedAtSeq}`),
+          })
           .from(messages)
           // One statement for the page **and** every sender's name (T13), and
           // every system line's people (QA-5), each a primary-key probe per row. The
@@ -227,7 +243,11 @@ export const createMessageRepository = (db: Executor) => {
           )
           .orderBy(desc(messages.seq))
           .limit(limit);
-        return ok(rows.map((row) => toMessage(row.messages, row.senderDisplayName, row.systemPeople)));
+        return ok(
+          rows.map((row) =>
+            toMessage(row.messages, row.senderDisplayName, row.systemPeople, row.replyPreview),
+          ),
+        );
       } catch (error) {
         return err(toAppError('historyBefore', error));
       }
@@ -247,7 +267,12 @@ export const createMessageRepository = (db: Executor) => {
     ): Promise<Result<Message[], AppError>> {
       try {
         const rows = await db
-          .select({ messages, senderDisplayName: users.displayName, systemPeople: messageSystemPeopleSql })
+          .select({
+            messages,
+            senderDisplayName: users.displayName,
+            systemPeople: messageSystemPeopleSql,
+            replyPreview: replyPreviewOf(sql`${joinedAtSeq}`),
+          })
           .from(messages)
           .leftJoin(users, eq(users.id, messages.senderId))
           .where(
@@ -264,7 +289,11 @@ export const createMessageRepository = (db: Executor) => {
           )
           .orderBy(asc(messages.seq))
           .limit(limit);
-        return ok(rows.map((row) => toMessage(row.messages, row.senderDisplayName, row.systemPeople)));
+        return ok(
+          rows.map((row) =>
+            toMessage(row.messages, row.senderDisplayName, row.systemPeople, row.replyPreview),
+          ),
+        );
       } catch (error) {
         return err(toAppError('listInRange', error));
       }
@@ -308,10 +337,12 @@ export const createMessageRepository = (db: Executor) => {
             ...getTableColumns(messages),
             senderDisplayName: senderDisplayNameSql,
             systemPeople: messageSystemPeopleSql,
+            replyPreview: replyPreviewOf(UNFILTERED),
           });
 
         const row = rows[0];
-        if (row !== undefined) return ok(toMessage(row, row.senderDisplayName, row.systemPeople));
+        if (row !== undefined)
+          return ok(toMessage(row, row.senderDisplayName, row.systemPeople, row.replyPreview));
         return findById(messageId);
       } catch (error) {
         return err(toAppError('retract', error));
