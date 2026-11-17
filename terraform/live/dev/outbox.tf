@@ -2,7 +2,7 @@
 # bus. identity and chat each own one, in their own database: identity's in
 # Supabase, chat's in its Neon project (D-129).
 #
-# When they run (D-144):
+# When they run (D-145):
 #   identity - every minute. Supabase is not metered by compute.
 #   chat     - once an hour as a safety net, plus an asynchronous invoke from
 #              the chat HTTP function right after a committed conversation change
@@ -32,7 +32,7 @@ locals {
     key => "${module.config_general.resource_prefix}-${key}-outbox-${local.environment}"
   }
 
-  # D-144 - what the chat HTTP function needs to wake chat's relay: its name in
+  # D-145 - what the chat HTTP function needs to wake chat's relay: its name in
   # an env var and `lambda:InvokeFunction` on that one function. The relay is
   # deployed to its `live` alias (scripts/deploy-service.sh), so both name it.
   # Built from config rather than module outputs for the reason event-bus.tf

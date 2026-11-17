@@ -36,7 +36,7 @@ export const openDirectConversation = async (
     memberships: MembershipRepository;
     /** D-120. Absent **fails closed**: no conversation is opened without the check. */
     blocks?: BlockChecker | undefined;
-    /** D-144 — woken once the new conversation row is committed. Absent: nothing to wake. */
+    /** D-145 — woken once the new conversation row is committed. Absent: nothing to wake. */
     outboxRelay?: OutboxRelayTrigger | undefined;
     clock: Clock;
   },
@@ -63,7 +63,7 @@ export const openDirectConversation = async (
   const now = ports.clock.now();
   const created = await ports.conversations.createDirect(uuidv7(), directKey, now);
   if (!created.ok) return created;
-  // D-144 — the insert is its own committed statement, and queued a ConversationChanged.
+  // D-145 — the insert is its own committed statement, and queued a ConversationChanged.
   await wakeOutboxRelay(ports.outboxRelay);
 
   // The head of a conversation that does not exist yet is 0, and the filter is

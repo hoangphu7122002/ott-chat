@@ -9,7 +9,7 @@ import { wakeOutboxRelay } from './wake-outbox-relay.js';
 export interface GroupChangePorts {
   readonly transaction: TransactionRunner;
   readonly events?: EventPublisher | undefined;
-  /** D-144 — woken after a change that wrote the conversation's outbox event. Absent: nothing to wake. */
+  /** D-145 — woken after a change that wrote the conversation's outbox event. Absent: nothing to wake. */
   readonly outboxRelay?: OutboxRelayTrigger | undefined;
   readonly clock: Clock;
 }
@@ -25,7 +25,7 @@ export interface GroupChange<T> {
   readonly conversationId: string;
   readonly event: SystemEvent | null;
   /**
-   * D-144 — the change updated the `conversations` row itself (created it,
+   * D-145 — the change updated the `conversations` row itself (created it,
    * renamed it, changed its avatar or owner), so a `ConversationChanged` event
    * is now waiting in the outbox. Membership-only changes leave it unset: the
    * trigger fires on that table alone, and there is nothing to wake.
@@ -76,7 +76,7 @@ export async function commitGroupChange<T>(
   });
   if (!committed.ok) return committed;
 
-  // D-144 — after the commit, never inside it: the relay reads what is committed.
+  // D-145 — after the commit, never inside it: the relay reads what is committed.
   if (committed.value.conversationChanged) await wakeOutboxRelay(ports.outboxRelay);
 
   if (committed.value.message !== null) {

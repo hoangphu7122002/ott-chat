@@ -3,6 +3,7 @@ import { fixedClock, isOk } from '@ott/kernel';
 import { addMember } from '@chat/application/add-member.js';
 import { changeGroupAvatar } from '@chat/application/change-group-avatar.js';
 import { createGroup } from '@chat/application/create-group.js';
+import type { GroupChangePorts } from '@chat/application/commit-group-change.js';
 import { openDirectConversation } from '@chat/application/open-direct-conversation.js';
 import type { OutboxRelayTrigger, TransactionRunner } from '@chat/application/ports.js';
 import { renameGroup } from '@chat/application/rename-group.js';
@@ -17,7 +18,7 @@ import type { Conversation } from '@chat/domain/conversation.js';
 import type { Membership } from '@chat/domain/membership.js';
 
 /**
- * D-144 — a use case that wrote a `conversations` row (and so queued a
+ * D-145 — a use case that wrote a `conversations` row (and so queued a
  * `ConversationChanged` in the outbox) wakes the relay once, after the commit;
  * one that wrote nothing there, or rolled back, does not; and a wake that
  * throws never reaches the caller's `Result`.
@@ -69,7 +70,7 @@ const buildPorts = () =>
     NOW,
   );
 
-describe('wake the outbox relay after a conversation change (D-144)', () => {
+describe('wake the outbox relay after a conversation change (D-145)', () => {
   it('createGroup wakes it once, after the transaction has committed', async () => {
     const base = groupChangePorts({}, NOW);
     const relay = new RecordingRelay(base.transaction);
@@ -87,17 +88,17 @@ describe('wake the outbox relay after a conversation change (D-144)', () => {
   it.each([
     [
       'renameGroup',
-      (p: ReturnType<typeof buildPorts>) =>
+      (p: GroupChangePorts) =>
         renameGroup(p, { conversationId: 'convo-1', callerId: 'owner-1', name: 'Film club' }),
     ],
     [
       'changeGroupAvatar',
-      (p: ReturnType<typeof buildPorts>) =>
+      (p: GroupChangePorts) =>
         changeGroupAvatar(p, { conversationId: 'convo-1', callerId: 'owner-1', avatarUrl: null }),
     ],
     [
       'transferOwnership',
-      (p: ReturnType<typeof buildPorts>) =>
+      (p: GroupChangePorts) =>
         transferOwnership(p, { conversationId: 'convo-1', callerId: 'owner-1', newOwnerId: 'member-1' }),
     ],
   ])('%s wakes it once', async (_name, run) => {

@@ -122,7 +122,7 @@ describe('relayOutbox', () => {
     expect(ids).not.toContain(old);
   });
 
-  // D-144: the relay is now woken after a write as well as polled, so two runs
+  // D-145: the relay is now woken after a write as well as polled, so two runs
   // overlap whenever a burst of writes lands inside one run. `sql` is one
   // connection, so the second run needs a connection of its own to be a real
   // concurrent transaction.

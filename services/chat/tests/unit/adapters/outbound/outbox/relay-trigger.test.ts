@@ -2,10 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { InvokeCommand } from '@aws-sdk/client-lambda';
 import { createOutboxRelayTrigger } from '@chat/adapters/outbound/outbox/relay-trigger.js';
 
-/** D-144 — the adapter: an async invoke, debounced, and silent about failure. */
+/** D-145 — the adapter: an async invoke, debounced, and silent about failure. */
 const FUNCTION = 'ott-chat-outbox-dev:live';
 
-const fakeClient = (send = vi.fn(async (_command: unknown, _options?: unknown) => ({}))) => ({ send });
+type Send = (command: unknown, options?: unknown) => Promise<unknown>;
+const fakeClient = (send = vi.fn<Send>(async () => ({}))) => ({ send });
 
 describe('createOutboxRelayTrigger', () => {
   beforeEach(() => {
@@ -54,7 +55,7 @@ describe('createOutboxRelayTrigger', () => {
   });
 
   it('never throws, and logs only the first failure in a container', async () => {
-    const client = fakeClient(vi.fn(async () => Promise.reject(new Error('AccessDenied'))));
+    const client = fakeClient(vi.fn<Send>(async () => Promise.reject(new Error('AccessDenied'))));
     const warn = vi.fn();
     const relay = createOutboxRelayTrigger(client as never, FUNCTION, { minIntervalMs: 0, warn });
 

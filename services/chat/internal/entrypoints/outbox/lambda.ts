@@ -2,7 +2,7 @@ import { PublishCommand, SNSClient } from '@aws-sdk/client-sns';
 import { relayOutbox, sql } from '@ott/platform/postgres';
 
 /**
- * Drains `chat.outbox` to the event bus (D-130). Two things invoke it (D-144):
+ * Drains `chat.outbox` to the event bus (D-130). Two things invoke it (D-145):
  * the chat HTTP function, asynchronously, right after a committed change that
  * wrote an outbox row — so another service's copy follows within seconds — and
  * an hourly EventBridge schedule, the safety net for a wake that was lost. It is

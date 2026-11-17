@@ -77,7 +77,7 @@ const events =
     : { events: createEventPublisher(new SNSClient({}), eventsTopicArn, createEventEnricher(db)) };
 
 /**
- * D-144 — after a conversation change commits, wake the outbox relay instead of
+ * D-145 — after a conversation change commits, wake the outbox relay instead of
  * leaving its event to the hourly poll. `OUTBOX_RELAY_FUNCTION_NAME` is set by
  * Terraform (`outbox.tf`) together with `lambda:InvokeFunction` on that one
  * function; absent — `make dev`, tests — nothing is woken. A failed wake is

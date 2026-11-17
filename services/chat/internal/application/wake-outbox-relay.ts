@@ -1,7 +1,7 @@
 import type { OutboxRelayTrigger } from './ports.js';
 
 /**
- * D-144 — wake the outbox relay after a committed change, if this environment
+ * D-145 — wake the outbox relay after a committed change, if this environment
  * has one to wake. Never throws, whatever the trigger does (see
  * `OutboxRelayTrigger`): the change is already committed, and its event is in
  * the outbox for the hourly poll if the wake is lost.

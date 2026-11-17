@@ -442,7 +442,7 @@ export interface EventPublisher {
 }
 
 /**
- * D-144 — asks the outbox relay to run now. A change to a conversation is
+ * D-145 — asks the outbox relay to run now. A change to a conversation is
  * written to `chat.outbox` by a trigger, in the same transaction as the change
  * (D-130); the relay publishes it. The relay is polled only hourly (a minute
  * poll kept chat's database awake round the clock), so a use case that has just

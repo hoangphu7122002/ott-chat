@@ -87,7 +87,7 @@ locals {
       needs_media  = true
       reads_ai_ssm = false
       calls_ai     = true
-      # D-144: wakes chat's outbox relay after a conversation change (outbox.tf).
+      # D-145: wakes chat's outbox relay after a conversation change (outbox.tf).
       # Opt-in like the flags above; only the HTTP function runs those commands.
       wakes_outbox_relay = true
       memory_size        = 256
