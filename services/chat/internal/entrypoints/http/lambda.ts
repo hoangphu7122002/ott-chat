@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
+import { LambdaClient } from '@aws-sdk/client-lambda';
 import { SNSClient } from '@aws-sdk/client-sns';
 import { systemClock } from '@ott/kernel';
 import { verifyAccessToken } from '@ott/platform';
@@ -12,6 +13,7 @@ import { createAiHttpClient } from '@chat/adapters/outbound/ai/ai-http-client.js
 import { createConnectionRepository } from '@chat/adapters/outbound/connections/connection-repository.js';
 import { createEventEnricher } from '@chat/adapters/outbound/store/event-enricher.js';
 import { createEventPublisher } from '@chat/adapters/outbound/events/event-publisher.js';
+import { createOutboxRelayTrigger } from '@chat/adapters/outbound/outbox/relay-trigger.js';
 import { createMediaSignerFromEnv } from '@chat/adapters/outbound/media/media-signer.js';
 import { createBlockChecker } from '@chat/adapters/outbound/store/block-checker.js';
 import { createCommonGroupsReader } from '@chat/adapters/outbound/store/common-groups-reader.js';
@@ -73,6 +75,23 @@ const events =
   eventsTopicArn === undefined || eventsTopicArn.length === 0
     ? {}
     : { events: createEventPublisher(new SNSClient({}), eventsTopicArn, createEventEnricher(db)) };
+
+/**
+ * D-144 — after a conversation change commits, wake the outbox relay instead of
+ * leaving its event to the hourly poll. `OUTBOX_RELAY_FUNCTION_NAME` is set by
+ * Terraform (`outbox.tf`) together with `lambda:InvokeFunction` on that one
+ * function; absent — `make dev`, tests — nothing is woken. A failed wake is
+ * logged once and costs lateness only: the event is already in `chat.outbox`.
+ *
+ * The ws and sqs functions run no command that updates `chat.conversations`
+ * (the outbox trigger ignores the summary columns a message send touches), so
+ * neither is given this.
+ */
+const outboxRelayFunction = process.env['OUTBOX_RELAY_FUNCTION_NAME'];
+const outboxRelay =
+  outboxRelayFunction === undefined || outboxRelayFunction.length === 0
+    ? {}
+    : { outboxRelay: createOutboxRelayTrigger(new LambdaClient({}), outboxRelayFunction) };
 
 /**
  * D-115 — the secret `moderation` presents when it asks chat to retract a
@@ -189,6 +208,7 @@ export const handler = createHandler({
   newId: randomUUID,
   verifyAccessToken,
   ...events,
+  ...outboxRelay,
   ...serviceToken,
   ...aiText,
   ...media,
