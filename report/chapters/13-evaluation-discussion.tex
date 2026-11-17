@@ -1,3 +1,112 @@
-\section{Evaluation, discussion and future work}\label{sec:ch13}
+\section{Evaluation, limitations and future work}\label{sec:ch13}
 
-\todo{Chapter 13 to be written; see PLAN.md.}
+This chapter judges the system against its own requirements and against the course vocabulary, collects every limitation in one place, records what we learned, and says what we would build next and why we would not build some of it yet. The evidence is what the repository and the two QA runs show on 2026-11-18. Where we have no measurement we say so, and we do not fill the gap with a design intent.
+
+\subsection{Evaluation against the requirements}\label{sec:ch13-eval}
+
+The brief has three functional requirements: manage accounts and groups, chat one-to-one and in groups with five content types, and report statistics on user activity. The first QA run on 2026-11-17 checked 44 requirement rows against the deployed dev stack: 33 passed, 3 passed in part, 4 failed and 4 were not checked (\file{ott-chat-qa-report-2026-11-17.html}). Figure~\ref{fig:ch13-qa} shows the split and what became of the defects. Two of the failures were in the chat path and would have stopped a demo. Live delivery did not work because the deployed web bundle was built without the WebSocket address (BUG-1), and five fast messages were stored and shown as 4, 1, 2, 3, 5 (BUG-2). Both are fixed on \texttt{main} (commits \texttt{d256834} and \texttt{6ff70eb}), as are the unreachable admin console (BUG-4) and the favicon that answered 403 (BUG-5). The first-load delay of 6 to 10 seconds (BUG-3) is a cold start and remains. We accept it as the price of the \$0 target and say so in Section~\ref{sec:ch13-limits}.
+
+\figs{fig-ch13-qa.png}{0.85\linewidth}{QA runs of 2026-11-17 and 2026-11-18}{Result of the QA run of 2026-11-17, what became of its five defects, and the state after the second run on 2026-11-18.}{fig:ch13-qa}
+
+A second run on 2026-11-18 rechecked the chat path on \texttt{main} after the fixes (\file{report/qa/qa-run-2026-11-18.md}). Delivery passed for one-to-one and group chats (16 of 16 messages with no reload), the order 1 to 5 held live and after a reload, a resend with the same \texttt{client\_msg\_id} created one message (also with a dropped acknowledgement), and the admin console showed real data. The same run found four gaps and two blocked checks. Read receipts update only after a reload, because the contract defines a read frame that the server never emits. Each web tab opens two WebSockets. Presence is correct in the API but not shown. The typing indicator expires after 5 seconds where the requirement says 3. The analytics replay check could not run because the queues were empty, although a test in \file{services/analytics/tests/integration/analytics-writer.test.ts} covers idempotency, and the AI features could not be checked because the provider answered 503. We count these as open, not as passed.
+
+Figure~\ref{fig:ch13-scorecard} sets each non-functional requirement against what we observed. Seven of 19 rows are met, eight partly, one not at all, two are unmeasured and one requirement was replaced by a decision. The row that fails is the headline performance target, NFR-1. The QA run measured send-to-render at a p50 of about 570 to 600 ms and a maximum of about 1.5 s, from a client that includes the POST and the network round trip and possibly a cold start. The run did not isolate server time, so it neither proves nor refutes the server side of the 200 ms target. The vision records a delivery of about 4.2 s through the event path on dev, and D-116 measured 3.5 s for a retraction and 4.0 s for delivery on two independent cold starts. These are three numbers from different paths and dates, and none is a clean p50 of the quantity NFR-1 defines. We therefore report NFR-1 as not met end to end and not isolated, and we do not claim 200 ms.
+
+\figs{fig-ch13-scorecard.png}{0.95\linewidth}{Characteristics: target against measured}{Each non-functional requirement against the evidence, with our judgement in the right column.}{fig:ch13-scorecard}
+
+Three scorecard rows carry a caveat that the figure cannot hold. NFR-13 asks for weekly releases. The eight tags \texttt{v1.0.0} to \texttt{v8.0.0} were all created between 2026-09-25 and 2026-09-27 (\texttt{git tag}), which shows releases but not a weekly rhythm. The deploy workflow ran 26 times from 2026-10-27 to 2026-11-17, 19 succeeded and 7 failed (\texttt{gh run list}, 2026-11-18). That is a rhythm of about one successful run every one to two days over three weeks. AGENTS.md notes that GitHub Actions was unavailable on the account for billing reasons for part of the project, so the earlier history is in tags and commits, not in workflow runs. NFR-16 holds to within about a dollar and rests on estimates (Section~\ref{sec:ch11-cost}). NFR-20 asked for client types generated from an OpenAPI file. We replaced it with one shared TypeScript type imported by both sides (D-68), which Chapter~\ref{sec:ch07} treats as a connascence trade; the requirements document still carries the old text.
+
+\subsubsection{Against the course vocabulary}
+
+The graded vocabulary is characteristics, decisions, trade-offs, cohesion and coupling with numbers, and the fallacies of distributed computing (\file{docs/course/MAPPING.md}). Chapter~\ref{sec:ch07} holds our measurements of the coupling metrics, and we do not repeat them. One independent reading exists in the architecture audit of October 2026, which computed instability $I = C_e / (C_a + C_e)$ from the dependency graph. In every service $I$ rises from the domain layer (0 to 20 \%) through application (50 to 71 \%) and adapters (78 to 92 \%) to entrypoints (100 \%), which is the order the Stable Dependencies Principle asks for. The shared \texttt{kernel} has $I = 0\,\%$ with 183 incoming edges and the \texttt{platform} package $I = 18\,\%$ (\file{docs/reference/architecture-audit-2026-10.md} section 2). The audit also found seven rules that held and a list of places where the repository disagreed with its own rules. Table~\ref{tab:ch13-audit} lists those that matter for evaluation.
+
+\begin{table}[tbp]
+\centering\small
+\caption{Where the repository disagreed with its own rules, from the audit of October 2026 and from our reading on 2026-11-18. ``Status'' is what we could confirm.}\label{tab:ch13-audit}
+\begin{tabularx}{\linewidth}{@{}p{0.30\linewidth}Xp{0.20\linewidth}@{}}
+\toprule
+Finding & Detail & Status \\
+\midrule
+Rule 12 against D-129 & \texttt{IsAdmin} and the block check read copies fed by events, so a revoked admin keeps admin routes for up to about one minute (audit finding 9) & open; rule 12 not amended \\
+Rule 7, \texttt{deleted\_at} & four analytics rollup tables have no \texttt{deleted\_at}; \texttt{public.processed\_events} sits in \texttt{public} (findings 1, 2) & not re-checked \\
+NFR-9 and D-100 & the requirement says one Postgres role per schema; D-100 chose one connection string & open \\
+Requirement trace & of 52 requirement ids, 49 appear in code, tests or commits; FR-1.4, FR-1.7 and FR-8.3 did not (finding 11) & FR-1.4 and FR-1.7 passed in QA on 2026-11-17 \\
+Architecture notes & \file{docs/architecture.md} still shows ten functions and no custom domain, and its section 3 once named a filter policy the system does not have & partly corrected in the file itself \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Limitations in one place}\label{sec:ch13-limits}
+
+Other chapters state a limit where it applies. Table~\ref{tab:ch13-limits} collects them, so that a reader can see the whole picture without searching, and says what would close each one. The order follows how much each affects a user or a grade.
+
+\begin{table}[tbp]
+\centering\small
+\caption{Limitations of the system on 2026-11-18. ``Closed by'' names the plan that would remove it; none of the plans is built.}\label{tab:ch13-limits}
+\begin{tabularx}{\linewidth}{@{}p{0.04\linewidth}p{0.30\linewidth}Xp{0.17\linewidth}@{}}
+\toprule
+ & Limitation & Evidence & Closed by \\
+\midrule
+L1 & Live delivery latency not at target & NFR-1 not met end to end; 570 to 600 ms client-measured, about 4 s on the event path (Section~\ref{sec:ch13-eval}) & vision Stage 2 \\
+L2 & No load test, so NFR-3 and NFR-2 are unmeasured & no \texttt{tests/load} in the repository; vision change F4 plans a k6 script & vision Stage 0.5 \\
+L3 & One region, one database instance for sign-in & identity and Auth on one Supabase free instance with no failover; Neon free publishes no SLA (vision failure modes F2, F3) & vision Stage 1, Cognito plan \\
+L4 & Security gaps of Section~\ref{sec:ch11-residual} & no rate limit (D-44), no WAF (D-45), secrets copied into Lambda environments, HS256 path reachable, token in the WebSocket URL, token valid up to one hour after a lock & vision Stage 3 \\
+L5 & Alarms reach nobody, no budget alarm & every alarm has an empty action list (vision F7, F14) & vision Stages 0.5 and 3 \\
+L6 & No distributed tracing & X-Ray not configured in Terraform; \texttt{traceId} is in logs only (NFR-14) & vision Stage 0.5 \\
+L7 & Eventual consistency in two authorisation checks & admin and block copies up to about one minute stale (D-129) & an amendment to rule 12, or revocation that bypasses the copy \\
+L8 & Contract checks deferred & \texttt{oasdiff} not run (D-28); event envelopes carry no schema version & vision Stage 0.5 \\
+L9 & Four client gaps on \texttt{main} & read receipts, two sockets per tab, presence in the interface, typing timeout (Section~\ref{sec:ch12-send}) & a fix on a branch, not merged \\
+L10 & Android app not recorded on a device & no emulator run; token store is not hardware-encrypted & Section~\ref{sec:ch12-android} \\
+L11 & Cold start of 6 to 10 s on a first load & QA BUG-3; accepted for \$0 & provisioned concurrency or Stage 6 \\
+L12 & Four test surfaces only run in the cloud & IAM sufficiency, CloudFront behaviours, SNS to SQS delivery, WebSocket end to end (\file{docs/architecture.md} section 3); the smoke test reloaded the page and missed BUG-1 & a smoke test without a reload \\
+L13 & Dev is the only environment & D-141; no production, so no promotion path to demonstrate & \texttt{terraform/live/prod} \\
+L14 & Functional scope & video is mp4 only and up to 25~MB (D-51); no push notifications, no search across conversations, no end-to-end encryption & a product decision \\
+L15 & Requirements text partly stale & NFR-9, NFR-16 and NFR-20 no longer match the system (Table~\ref{tab:ch13-audit}) & edit \file{docs/requirements.md} \\
+L16 & Cost figures are estimates & no invoice or cost export in the repository (Section~\ref{sec:ch11-cost}) & export Cost Explorer \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Two of these limits come from a choice the course asks us to name. We traded availability and security depth for a bill of about a dollar (L3, L4), and we traded a simple message path for a strict ordering rule (the \texttt{seq} of D-48), which is why BUG-2 existed: the order is only as good as the order in which requests reach the server, and the client has to compensate by sending one message at a time. L1 is different. It is a gap against a stated target: we designed for it and have not reached it.
+
+\subsection{What we learned}\label{sec:ch13-lessons}
+
+The most useful lesson is about failures that stay green. The repository's troubleshooting guide says that four of its five failure classes pass every automated check. We met this repeatedly. The origin-verify header existed in Terraform, in SSM and in every Lambda for a time while nothing read it, and a direct call to the API Gateway address worked as well as one through CloudFront (\file{platform/src/http/origin.ts}). The moderation consumer failed on every message for a release because one environment variable was missing: 31 invocations, no successes and 7 messages in a dead-letter queue, with a dead-letter queue nobody read as the only evidence (\file{terraform/live/dev/event-bus.tf}, comment on the moderation entry). The post-deploy smoke test passed while live delivery was broken, because it reloaded the page before it asserted anything. In each case a stated control was not visible in behaviour. The remedy we now apply is a check that fails when the control is absent, such as the \texttt{make lint-arch-verify} target that proves the architecture rules still reject a violation, and a smoke test that does not reload.
+
+A second lesson concerns what is allowed to be eventually consistent. D-49 puts membership in the chat service so that authorisation never reads a replica. D-129 then moved the chat service to its own database and fed it copies of the admin and block flags, which reintroduced about a minute of staleness in exactly the place the rule forbids. We recorded the cost in the decision, but did not amend the rule. When two decisions interact, the later one must say which earlier rule it bends.
+
+A third lesson is about measuring before claiming. The course mapping rates performance at about 55 to 80 ms warm (\file{docs/course/MAPPING.md} section 7) and the requirement says 200 ms p50, yet no run isolates server time. We could not use the number we most wanted to quote. A load test costs nothing and was planned from the start; we should have built it in the second week.
+
+A fourth concerns documents that drift. The design notes in \file{docs/architecture.md} describe ten functions and a system with no custom domain, while the Terraform declares different services and a domain. The decision log is the document that changed with the code, so we treated it as the source and the architecture file as a snapshot, and we cite D-numbers throughout. Keeping one living record is cheaper than keeping three.
+
+Finally, three choices proved right in use. Keeping order out of the event bus (D-48) let delta sync work with one cursor. Putting the message and the conversation summary in one local transaction (D-41) removed a whole consumer. And separating the ``ack'' from fan-out (D-07) made the sender's latency independent of group size. Chapter~\ref{sec:ch08} gives their trade-offs.
+
+\subsection{Future work}\label{sec:ch13-future}
+
+The plans below exist as documents in the repository. None is built, and we give them in the order we would do them.
+
+\subsubsection{First, make change safe and measurable}
+
+Stage 0.5 of the architecture vision is the gate for everything else (\file{docs/plan/architecture-vision.md} section 4). It adds verified deploys that move the \texttt{live} alias back on their own when a smoke fails, an \texttt{oasdiff} check on the API, a \texttt{schemaVersion} on every event, a k6 load test that records a baseline, X-Ray across the event path, two AWS Budgets alerts and a Neon quota alarm. It costs about \$0 and closes L2, L5, L6 and L8 in one step. Every later stage counts as done only if it passes this gate without making the baseline worse. This ordering answers the third lesson: a stage that claims to improve latency cannot do so without a number to start from.
+
+\subsubsection{Then the ladder}
+
+Figure~\ref{fig:ch13-vision} lists the stages. Stage 1 replaces Supabase with Cognito and a Neon project for identity, then adds a warm standby in a second region, with targets of RTO of 2 hours or less and RPO of 1 hour or less for \$3 to \$5 per month. Stage 2 replaces the API Gateway WebSocket, the \texttt{chat-ws} function, the connections table and the \texttt{realtime} fan-out with a managed publish and subscribe service, and is the stage that aims at NFR-1; it comes before security and fault tolerance so that neither hardens a stack that is about to be deleted. Stage 3 closes the gaps of Section~\ref{sec:ch11-residual}, Stage 4 makes sure no event is lost and rehearses a restore, and Stage 5 turns a month of data into service-level objectives and into triggers. The vision rejects active-active deployment. A message's place is a server-assigned global \texttt{seq}, and two writers would mean two sequences with no agreed order; it also notes that the managed serverless Postgres that does multi-region lacks triggers, which the outbox needs (section 3.2).
+
+\figs{fig-ch13-vision.png}{0.9\linewidth}{Architecture vision stages}{The stages of the architecture vision with their cumulative monthly estimates. Nothing in the ladder is built.}{fig:ch13-vision}
+
+\subsubsection{The Cognito plan}
+
+The plan in \file{docs/plan/cognito-migration.md} has seven phases (Figure~\ref{fig:ch13-cognito}) and one design decision that shapes the rest: keep our user identifiers. Every table keys users by the Supabase UUID, and Cognito will not let us choose its own \texttt{sub}. The plan carries our identifier in a \texttt{uid} claim added by a token trigger, so no row is re-keyed. Passwords are kept through a migrate-user trigger that checks the old hash on first sign-in, because Cognito cannot import hashes. The plan accepts three costs: Cognito cannot export hashes, so leaving it later means a password reset for everyone; there is no official local emulator, so local development uses a real dev pool; and the default email sender has a low daily cap. Phases C1 to C3 are invisible to users and C4 is the only user-facing switch, which stays reversible because both issuers remain trusted until C7. Open questions remain about failover with the replica pool and about the tier that allows access-token customisation (section 8 of the plan).
+
+\figs{fig-ch13-cognito.png}{0.85\linewidth}{Cognito migration phases}{The seven phases of the planned move from Supabase to Cognito.}{fig:ch13-cognito}
+
+\subsubsection{ECS only on a measured trigger}
+
+Stage 6 moves the three HTTP services to ECS Fargate behind API Gateway's VPC link, with no load balancer and no NAT gateway, in one container. It would cost about \$20 more per month, which is five times the stack before it, and it would not raise the availability ceiling, because the data tier sets that. The vision therefore designs it and does not build it until Stage 5 shows a reason. Figure~\ref{fig:ch13-triggers} lists the triggers: an API p95 above 500 ms with cold starts as the cause, Lambda and API Gateway cost above a Fargate pair, or Neon connections exhausted under Lambda concurrency. A fourth trigger, Neon compute hours above 70 \% of the quota, leads to a paid database plan instead. The compute-migration note supports the order of these choices. The service boundaries do not depend on Lambda, because only the entrypoint folder names a platform and a lint rule keeps the AWS SDK out of use cases, so the move is an entrypoint change everywhere except the WebSocket (\file{docs/plan/compute-migration.md}).
+
+\figs{fig-ch13-triggers.png}{0.9\linewidth}{Measured triggers for ECS}{Measured triggers and the written action for each.}{fig:ch13-triggers}
+
+\subsubsection{Smaller items}
+
+Four smaller items follow from this report. The admin review needs a server-side record: the \texttt{feat/ux-admin} branch keeps approve and reject marks in the browser only, so a decision by one administrator is invisible to the others, and it should be a table in the moderation or chat service before it is merged (Section~\ref{sec:ch12-admin}). The unmerged user-interface branches should land after the four client gaps are fixed and the end-to-end suite passes on them. The requirements document needs a pass to bring NFR-9, NFR-16 and NFR-20 in line with D-100, the cost estimate and D-68. And the cost estimate should be replaced by a measured month from the billing console, with the Neon and Supabase usage pages beside it.

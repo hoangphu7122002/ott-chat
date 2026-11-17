@@ -1,0 +1,7 @@
+chat: domain=0.03 application=0.44 adapters-in=0.94 adapters-out=0.88 entrypoints=1.00 monotonic=True
+identity: domain=0.04 application=0.45 adapters-in=0.96 adapters-out=0.91 entrypoints=1.00 monotonic=True
+ai: domain=0.00 application=0.19 adapters-in=0.86 adapters-out=0.83 entrypoints=1.00 monotonic=True
+analytics: domain=0.00 application=0.36 adapters-in=0.87 adapters-out=0.78 entrypoints=1.00 monotonic=True
+notification: domain=0.33 application=0.62 adapters-in=0.86 adapters-out=0.83 entrypoints=1.00 monotonic=True
+realtime: domain=0.00 application=0.64 adapters-in=0.90 adapters-out=0.83 entrypoints=1.00 monotonic=True
+moderation: domain=0.00 application=0.50 adapters-out=0.75 entrypoints=1.00 monotonic=True

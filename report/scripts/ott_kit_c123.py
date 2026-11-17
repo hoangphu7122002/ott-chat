@@ -28,12 +28,13 @@ STYLE.update({
     "queue":    dict(fill="#f3e5f5", stroke="#6a1b9a", shape="pill", dash="", width=3.0, pattern="p-queue", tag="QUEUE"),
     "actor":    dict(fill="#eceff1", stroke="#455a64", shape="pill", dash="", width=1.6, pattern=None, tag="ACTOR"),
     "doc":      dict(fill="#ffffff", stroke="#455a64", shape="square", dash="5,4", width=1.8, pattern=None, tag="DOC"),
+    "could":    dict(fill="#ffffff", stroke="#78909c", shape="square", dash="2,5", width=2.0, pattern=None, tag="COULD"),
     "stage":    dict(fill="#fffde7", stroke="#827717", shape="chamfer", dash="", width=2.4, pattern=None, tag="STAGE"),
 })
 ARROW["event"] = dict(col="#6a1b9a", w=2.4, dash="12,6", head="hollow", both=False, prefix="", bold=False, italic=True)
 
 LEG = {"service": "Service we wrote", "client": "Client program", "external": "External party", "store": "Data store",
-       "queue": "Event bus or queue", "actor": "Person", "doc": "Document or rule", "stage": "Step of a process"}
+       "queue": "Event bus or queue", "actor": "Person", "doc": "Document or rule", "stage": "Step of a process", "could": "Could-have"}
 ARR = {"path": "request or main path", "supply": "reads, uses, evidence", "runtime": "two-way connection",
        "event": "asynchronous event"}
 
@@ -70,6 +71,11 @@ class Fig(Canvas):
             self.tag(k, x, y, w, 36, text=tg)
             x += w + 22
         ay = y + 80
+        if not arrows:
+            self.text(44, ay - 4, "What an arrow means: no arrows in this figure.", 15, "normal", "start", "#455a64", "italic")
+            self.text(44, ay + 34, note, 15.5, "bold", "start", "#37474f")
+            self.H = ay + 56
+            return
         self.text(44, ay, "What an arrow means", 17, "bold", "start", "#455a64")
         ax = 44
         for it in arrows:
@@ -117,6 +123,11 @@ class Fig(Canvas):
             self.text(x + 52, y + 23, lab, 14, anchor="start")
             x += w + 20
         ay = y + 76
+        if not arrows:
+            self.text(44, ay - 4, "What an arrow means: no arrows in this figure.", 15, "normal", "start", "#455a64", "italic")
+            self.text(44, ay + 34, note, 15.5, "bold", "start", "#37474f")
+            self.H = ay + 56
+            return
         self.text(44, ay, "What an arrow means", 17, "bold", "start", "#455a64")
         ax = 44
         for it in arrows:

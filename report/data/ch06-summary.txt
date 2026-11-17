@@ -1,0 +1,5 @@
+code commit a4a6b6d
+application files with at least one port import: 64 of 71
+ports imported per use case: mean 2.02, median 2.0, max 7 (chat/send-message.ts)
+use cases importing exactly 1 port: 24; 2 or 3: 36; 4 or more: 4
+application file lines: median 43, largest: chat/send-message.ts 205; ai/execute-text.ts 128; ai/execute-moderation.ts 120

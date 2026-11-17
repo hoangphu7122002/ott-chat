@@ -32,9 +32,9 @@ Part & Source files & Lines & Test files \\
 \end{tabular}
 \end{table}
 
-Figure~\ref{fig:ch01-context} shows the system in its context. The five actors come from the requirements (A1 guest, A2 user, A3 group owner, A4 admin, A5 system). All human actors reach the backend through a client. The backend depends on four kinds of external party: Supabase for authentication and one PostgreSQL database, Neon for two more PostgreSQL databases, an AI vendor API, and the managed AWS services (S3, CloudFront, DynamoDB, SNS, SQS). The boundary between what we built and what we bought is a design choice that the report states again in Chapter~\ref{sec:ch03}: authentication is delegated to Supabase Auth (D-36), but every authorisation decision is ours (FR-1.9, D-49).
+Figure~\ref{fig:ch01-context} shows the system in its context, drawn as a C4 level-1 diagram~\cite{brown2018c4}: the people on one side, the outside systems on the other, and ott-chat as a single box in the middle. The five actors come from the requirements (A1 guest, A2 user, A3 group owner, A4 admin, A5 system). The system depends on three outside parties. Supabase provides authentication and one PostgreSQL database, Neon provides two more PostgreSQL databases, and an AI vendor API answers translation and summary requests. The managed AWS services (S3, CloudFront, DynamoDB, SNS, SQS) belong to the system itself and appear in Chapter~\ref{sec:ch03}. The boundary between what we built and what we bought is a design choice that the report states again in Chapter~\ref{sec:ch03}: authentication is delegated to Supabase Auth (D-36), but every authorisation decision is ours (FR-1.9, D-49).
 
-\fig{fig-ch01-context.png}{0.92\linewidth}{System context of ott-chat. Actors A1 to A4 use one of four clients. Actor A5 (the system itself) acts through the asynchronous consumers. Sources: \file{docs/requirements.md} section 1.2; \file{docs/2026-11-15/02-component-and-connector-views.md} section 1.}{fig:ch01-context}
+\fig{fig-ch01-context.png}{0.92\linewidth}{System context of ott-chat (C4 level 1). Actor A5, the system itself, acts through the asynchronous consumers and has no arrow. Sources: \file{docs/requirements.md} section 1.2; \file{docs/2026-11-15/02-component-and-connector-views.md} section 1.}{fig:ch01-context}
 
 \subsection{The brief}\label{sec:ch01-brief}
 
@@ -47,15 +47,15 @@ The brief is restated once, in section 0 of \file{docs/requirements.md}, and we 
 \toprule
 Item & Requirement & Kind \\
 \midrule
-1 & Manage \textbf{accounts} and \textbf{group lists} & functional \\
+1 & Manage accounts and group lists & functional \\
 2 & 1-to-1 and group chat with five content types: \texttt{text}, \texttt{image}, \texttt{video}, \texttt{document}, \texttt{emotion} & functional \\
-3 & \textbf{Statistics} on user activity & functional \\
+3 & Statistics on user activity & functional \\
 4 & All five stages: requirement, design, code, test, deploy & process \\
-5 & Release modules to the cloud \textbf{weekly} & process \\
-6 & The report presents the \textbf{solutions taught in the course} & process \\
-7 & 3 to 4 members, a leader and a \textbf{task-allocation table} & organisation \\
+5 & Release modules to the cloud weekly & process \\
+6 & The report presents the solutions taught in the course & process \\
+7 & 3 to 4 members, a leader and a task-allocation table & organisation \\
 8 & Week 2 register the group; week 11 submit the report; week 12 grading & organisation \\
---- & Technology list: Java Spring Boot, MySQL, NoSQL, Node.js, ASP.NET; frontend mobile or web & suggested only \\
+none & Technology list: Java Spring Boot, MySQL, NoSQL, Node.js, ASP.NET; frontend mobile or web & suggested only \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -64,9 +64,25 @@ Three places in the wording carry weight and shaped the work. First, requirement
 
 The technology list is a suggestion: every list in the brief ends in an ellipsis and the lecturer confirmed on 2026-09-21 that Java is not mandatory (\file{docs/requirements.md} sections 0 and 9). We use \texttt{nodejs}, which is on the list, with TypeScript (D-68). We deviate on two points, PostgreSQL instead of MySQL (D-05) and Supabase for authentication (D-36), and we justify each in Chapters~\ref{sec:ch03} and~\ref{sec:ch04}. The NoSQL item of the brief is covered by DynamoDB, which holds the WebSocket connections (D-112).
 
-Figure~\ref{fig:ch01-trace} maps each brief item to the requirement groups that answer it. The counts in brackets are the numbers of requirements in each group, read from the requirement tables (Chapter~\ref{sec:ch02} gives them with their priorities). Groups FR-7 to FR-10 (moderation, notifications, multi-device catch-up, AI) are not in the brief; we added them because they follow from the brief's items or from the course goals, and Chapter~\ref{sec:ch02} says why.
+Table~\ref{tab:ch01-trace} maps each brief item to the requirement groups that answer it. The numbers in brackets count the requirements in each group; Chapter~\ref{sec:ch02} gives them with their priorities. Groups FR-7 to FR-10 (moderation, notifications, multi-device catch-up, AI) are not in the brief. We added them because they follow from items 2 and 3 or from the course goals, and Chapter~\ref{sec:ch02} says why.
 
-\fig{fig-ch01-traceability.png}{0.88\linewidth}{Traceability from the brief to the requirement groups. Source: \file{docs/requirements.md} section 5 and the requirement tables of section 2.}{fig:ch01-trace}
+\begin{table}[tbp]
+\centering\small
+\caption{Traceability from the brief to the requirement groups (\file{docs/requirements.md} section 5, counted from the requirement tables of section 2).}\label{tab:ch01-trace}
+\begin{tabular}{@{}llr@{}}
+\toprule
+Brief item & Requirements & Count \\
+\midrule
+1 Accounts and group lists & FR-1, FR-2 & 16 \\
+2 Chat 1-to-1 and group & FR-3, FR-4 & 12 \\
+2 Five content types & FR-5 & 9 \\
+3 Activity statistics & FR-6 & 7 \\
+4, 5 Five stages, weekly release & NFR-12, NFR-13, NFR-19 & 3 \\
+6 Solutions of the course & Chapters 2 to 13 of this report & n/a \\
+Added by the team & FR-7 to FR-10 & 11 \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \subsection{How the report is organised}\label{sec:ch01-report}
 
@@ -85,13 +101,13 @@ The brief asks for three or four members, a leader and a task-allocation table. 
 \begin{table}[tbp]
 \centering\small
 \caption{Task allocation. Roles and areas are taken from the commit history and the QA report of 17 November 2026; the members must confirm them.}\label{tab:ch01-team}
-\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}p{2.2cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{3.3cm}@{}}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{3.1cm}@{}}
 \toprule
 Member & Role & Responsibilities & Evidence \\
 \midrule
 \todo{name, ID} (member 1) & Team leader; lead and infrastructure; chat service; clients & Architecture and decision log; Terraform and release scripts; \texttt{chat}, \texttt{identity}, \texttt{analytics}, \texttt{realtime}, \texttt{notification}, \texttt{moderation}; web, admin, macOS and Android clients; review and merge of every pull request & \file{terraform/}, \file{services/}, \file{clients/}; most commits (Table~\ref{tab:ch01-git}) \\
 \addlinespace
-\todo{name, ID} (member 2) & Authentication and QA & Client sign-in rules (e-mail, one-time code, Google, password reset); the October architecture audit (issue \#172); the QA run of 17 November & \file{docs/reference/architecture-audit-2026-10.md}; QA report; FR-1 commits \\
+\todo{name, ID} (member 2) & Authentication and QA & Client sign-in rules (e-mail, one-time code, Google, password reset); the October architecture audit (issue \#172); the QA run of 17 November & the October audit; QA report; FR-1 commits \\
 \addlinespace
 \todo{name, ID} (member 3) & AI service and architecture views & \texttt{ai} service, on-demand translation and summary (FR-10), the 2026-11-15 architecture views & \file{services/ai/}; \file{docs/2026-11-15/}; commits citing FR-10 and D-142, D-143 \\
 \addlinespace
@@ -107,7 +123,7 @@ Table~\ref{tab:ch01-git} shows the commits on \texttt{main} per author identity.
 \begin{table}[tbp]
 \centering\small
 \caption{Non-merge commits on \texttt{main} by git identity (measured, \texttt{git log --no-merges}, 447 commits).}\label{tab:ch01-git}
-\begin{tabular}{@{}lrl@{}}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{4.6cm}r>{\raggedright\arraybackslash}X@{}}
 \toprule
 Identity (grouped) & Commits & Main paths touched \\
 \midrule
@@ -116,8 +132,12 @@ Member 2 & 20 & \texttt{clients/web}, \texttt{services/identity}, \texttt{docs} 
 Member 3 & 17 & \texttt{services/ai}, \texttt{clients/web}, \texttt{services/chat}, \texttt{docs} \\
 Member 4 & 9 & \texttt{services/ai}, \texttt{terraform}, \texttt{scripts} \\
 \bottomrule
-\end{tabular}
+\end{tabularx}
 \end{table}
+
+Figure~\ref{fig:ch01-alloc} shows the same allocation as a matrix of members against parts of the repository, in the style of an allocation view: a filled circle marks the main responsibility and an empty circle marks a contribution. It follows Table~\ref{tab:ch01-team}, so it carries the same caveat about confirmation.
+
+\fig{fig-ch01-allocation.png}{0.98\linewidth}{Work assignment as an allocation view. The marks come from commits per path and author (Table~\ref{tab:ch01-git}) and from the roles in the QA report; the members must confirm them.}{fig:ch01-alloc}
 
 \subsubsection{How the work was driven}\label{sec:ch01-workflow}
 
@@ -184,7 +204,7 @@ The third kind is the history of the deployment workflow. GitHub Actions ran the
 
 \todo{Attach the GitHub Actions run list (CSV or screenshot) to the appendix, and the deploy log of the releases made by hand between 28 September and 26 October. Without it, the weekly cadence for the weeks of 5, 12 and 19 October rests on the commit log alone.}
 
-\paragraph{The gap.} For the weeks of 5 and 12 October the repository has no commit and no workflow run. The weeks of 21 and 28 September contain all eight tags. After 27 October the cadence is weekly in the deploy history (four consecutive weeks) and in the commit log. We do not claim more. Chapter~\ref{sec:ch09} describes the release mechanism and its rollback.
+The gap is plain. For the weeks of 5 and 12 October the repository has no commit and no workflow run. The weeks of 21 and 28 September contain all eight tags. After 27 October the cadence is weekly in the deploy history (four consecutive weeks) and in the commit log. We do not claim more. Chapter~\ref{sec:ch09} describes the release mechanism and its rollback.
 
 \subsection{State of the code that this report describes}\label{sec:ch01-state}
 

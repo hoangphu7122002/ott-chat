@@ -143,6 +143,13 @@ with open(OUT / "ch07-external.csv", "w", newline="") as fh:
     w.writerow(["package", "importing_files", "by_layer"])
     w.writerows(ext_rows)
 
+# ---- Node built-in modules by layer (domain and application may use them under rule 1)
+with open(OUT / "ch07-builtin.csv", "w", newline="") as fh:
+    w = csv.writer(fh)
+    w.writerow(["module", "importing_files", "by_layer"])
+    for mod, fs in sorted(builtin.items()):
+        w.writerow([mod, len(fs), "; ".join(f"{k}:{v}" for k, v in sorted(Counter(g.layer_of(comp[f]) for f in fs if f in comp).items()))])
+
 # ---- the architecture rules, re-checked independently of dependency-cruiser ---------------------------------------------
 viol = defaultdict(list)
 for (s, t) in edges:

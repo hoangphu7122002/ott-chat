@@ -1,3 +1,109 @@
 \section{Testing and quality assurance}\label{sec:ch10}
 
-\todo{Chapter 10 to be written; see PLAN.md.}
+The brief grades testing as one of five stages, and a serverless system makes it hard: IAM permissions, CloudFront routing, API Gateway sockets and queue wiring are correct on a laptop and wrong in the cloud (ADR-005). This chapter measures the test surfaces of ott-chat, shows when each one runs, and then reports what the testing missed and what a manual QA run found on the deployed system. We separate three kinds of number. A count we ran ourselves on 2026-11-18 says \emph{run}. A count taken by listing tests without running them says \emph{listed}, and a count read from the source says \emph{counted}. A \emph{unit test} here is a test of a use case or a pure function with fakes in place of the outside world, an \emph{integration test} runs an adapter against real Postgres or LocalStack, an \emph{end-to-end test} drives a browser, and a \emph{smoke test} is a short check run against the deployed environment.
+
+\subsection{Test surfaces}\label{sec:ch10-surfaces}
+
+ADR-005 settled the layout in September. Tests live beside the service that owns them, in \texttt{services/<name>/tests/\{unit,integration\}}, and Playwright lives in \file{tests/e2e}. One Playwright suite serves two purposes: in full against the local stack, and the subset tagged \texttt{@smoke} against the deployed environment (D-89). Integration tests make their own data with random ids and never count a whole table, so they can run in parallel (D-90). The project sets no coverage percentage. The rule is that every use case in \texttt{application/} has a test (D-92), on the grounds that a threshold pushes people to test getters. Figure~\ref{fig:ch10-pyramid} places the surfaces and their counts.
+
+\fig{fig-ch10-pyramid.png}{\textwidth}{The test surfaces as a pyramid with counts. Layers are not drawn to scale. The unit count was run on 2026-11-18, the integration and browser counts were listed, and the Swift count was read from the source.}{fig:ch10-pyramid}
+
+Table~\ref{tab:ch10-counts} gives the numbers and how we obtained them. We ran the unit suite in full: 1,964 tests in 246 files passed and none failed, in about 20~s of wall time on a development laptop. The integration and browser suites need Docker and a running local stack, which we did not start for this chapter, so we list their tests with the runner and do not report them as passing. The reproduction script is \file{report/scripts/ch10\_extract.py}.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Tests by surface on main, 2026-11-18. Run: executed and passed. Listed: collected by the runner, not executed. Counted: read from the source.}\label{tab:ch10-counts}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.1cm}rrlX@{}}
+\toprule
+Surface & Files & Tests & Kind & Needs \\
+\midrule
+Unit (vitest, 12 packages) & 246 & 1,964 & run & nothing \\
+Integration (vitest, 8 packages) & 45 & 306 & listed & \texttt{make dev-up}: Postgres, LocalStack \\
+Browser, default (Playwright) & 7 & 18 & listed & local stack, web app running \\
+Browser, evaluator suite (\texttt{tests/e2e/qa}) & 95 & 260 & listed & local stack, a local database URL, on request \\
+Smoke, browser (\texttt{@smoke}) & 1 & 1 & listed & deployed dev \\
+Smoke, shell scripts & 6 & n/a & counted & AWS profile and \file{.env} \\
+Swift package (macOS, iOS) & 33 & 413 & counted & Swift toolchain \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Unit tests}\label{sec:ch10-unit}
+
+Figure~\ref{fig:ch10-units} breaks the unit tests down by package. Two packages hold 63\,\% of them: the web client with 705 tests and the chat service with 533. The shared \texttt{kernel}, which every service imports, has one test file with 9 tests, and the architecture audit of 2026-10 had already flagged that (finding 5 in \file{docs/reference/architecture-audit-2026-10.md}).
+
+\fig{fig-ch10-units.png}{\textwidth}{Unit tests by package, from a full run on 2026-11-18. Each bar is the number of passed tests; 1,964 passed in total.}{fig:ch10-units}
+
+D-92 says every use case has a test, and we checked that with a script that is deliberately crude: for each of the 71 files in a service's \texttt{application/} folder other than \texttt{ports.ts}, we looked for the file name in any test file of that service. Nine are not named by any test. Six of them are in chat (\texttt{commit-group-change}, \texttt{head-seq}, \texttt{publish-message-sent}, \texttt{record-directory-event}, \texttt{refuse-across-block}, \texttt{require-group-owner}), and the audit had found the same six. Most are exercised through the use cases that call them, so a name that is missing is not proof of missing coverage. One is not confirmed by us: no unit test sends a message across a block, so the refusal in \texttt{send-message} rests on integration cover that we have not established. We therefore describe the D-92 rule as followed by name for 62 of those 71 files, and we do not claim more.
+
+The reason the unit layer can be so broad is the architecture of Chapter~6: use cases depend on port interfaces, and the tests pass in-memory fakes. That is the testability characteristic in practice. The suite runs without Docker, AWS or network, which is what lets the pre-push hook run it. The Swift package has 413 tests in the source and an architecture test that fails when a target imports a layer it should not; we did not run it for this chapter.
+
+\subsection{Integration, end-to-end and smoke tests}\label{sec:ch10-int}
+
+An integration test in this repository runs an adapter against a real database or a LocalStack service: the Postgres repositories, the SQS consumers with \texttt{batchItemFailures}, the outbox relay, the idempotency ledger. The 306 listed tests are in 45 files, 176 of them in chat and 44 in analytics. The one for analytics idempotency, \file{services/analytics/tests/integration/analytics-writer.test.ts}, is what the QA run of 2026-11-18 cites for the replay requirement that it could not exercise on the deployed stack.
+
+The default browser suite is 18 tests in 7 files. It pins the browser language to English in two places, because a suite that selects elements by their accessible name would otherwise pass on a developer's laptop and fail on a Vietnamese one, and a separate file covers Vietnamese. The evaluator suite in \file{tests/e2e/qa} has 260 tests in 95 files, written for each requirement area by agents that had not read the code. It reads Postgres directly with \texttt{psql}, so it refuses to start unless it is pointed at a local database, and it includes checks that can only fail locally. It runs on request through \texttt{make test-e2e-qa}. Only one browser test is tagged \texttt{@smoke}: sign in, create a group, add a member, send a message, and have the member read it. Six shell scripts of 817 lines in total, \texttt{smoke-realtime}, \texttt{-statistics}, \texttt{-moderation}, \texttt{-identity}, \texttt{-media} and \texttt{-ai}, send real traffic through CloudFront and the deployed chain and are run per function by \file{scripts/deploy-service.sh}.
+
+\subsection{When each check runs}\label{sec:ch10-gates}
+
+Figure~\ref{fig:ch10-gates} orders the checks by when they run and shows what each can see. The durations are medians of successful GitHub Actions runs, 447~s for a pull-request check over 41 runs and 66~s for a deploy over 19 runs, and the 20~s unit run is our own measurement.
+
+\fig{fig-ch10-gates.png}{\textwidth}{When each check runs, how long it takes and what it can see. The two stages on the right are not automated in Actions.}{fig:ch10-gates}
+
+The pre-push hook runs lint and the unit tests, because integration tests need a running stack and a push should not depend on one. The pull-request gate adds the database rebuilt from zero, the integration tests and the supply-chain scans. Lint includes the five architecture rules, and a separate script, \file{scripts/verify-arch-rules.sh}, feeds those rules a violation and expects a failure, because they had silently stopped checking twice. The same lesson sits behind \texttt{check-deploy-matrix.sh} (Chapter~9). After a merge, the deploy job migrates, ships and checks that the front door answers with 200 and an unauthenticated API call with 401. The Actions smoke job stops there. The per-function smoke scripts and the alarm watch need an AWS profile and a local \file{.env}, and in the two CI logs we read the watch was skipped, so those checks happen when a person runs \texttt{deploy-service.sh}. The end-to-end browser suite does not run in Actions at all: the workflows call \texttt{make lint}, the unit and integration tests, and nothing from Playwright.
+
+\subsection{What the tests did not see}\label{sec:ch10-missed}
+
+The project's findings file, \file{docs/ops/servant-findings.md}, records defects that passed every automated gate. Table~\ref{tab:ch10-missed} lists the ones we use, with how each was found.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Defects that passed the gates, and what found them. Sources: \file{docs/ops/servant-findings.md}, the comment in \file{terraform/live/dev/event-bus.tf}, the QA report of 2026-11-17.}\label{tab:ch10-missed}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.0cm}XX@{}}
+\toprule
+Defect & Why the gates stayed green & Found by \\
+\midrule
+Realtime dead after release 5 (F-15) & Fan-out was moved off the send path and no ticket gave it a new home. The old function still compiled and its tests passed, and it was never called. & A socket client connected to the deployed stack: send, then no frame in 8~s \\
+Release 6, 11 defects of one shape (F-16) & Each layer's tests stop at the layer's boundary. The mock client's fixtures were written from the contract, so they always carried the field the real mapping dropped. 15 curl assertions passed, and curl is not subject to CORS. & Applying Terraform and calling the result (2 of the 11), a real browser (2), a second user (1); the other 6 are issues \#51 to \#56 \\
+Event shaped for one subscriber (F-19) & A removal was published as \texttt{ReactionAdded} with an empty reaction. Each service tested its own idea of the event. & A statistic that disagreed with its table: 6 reactions against 3 \\
+Moderation never scanned (ticket \#32) & The consumer threw at load without \texttt{CHAT\_API\_BASE\_URL}. The only evidence was a DLQ and an alarm with no one subscribed. & The DLQ, late: 31 invocations, 0 successes, 7 messages parked \\
+132 tests no gate ran (issue \#24) & The web client's own test configuration was run by nothing, and the root configuration did not reach the tests under \texttt{src/}, so two releases shipped tests that no gate could fail on. & Release 7 (issue \#24) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The defect in the first row is a missing consumer, in the second a field that crossed no boundary, and in the third a payload with a hidden coupling. All of them live between layers and none inside one. The findings file draws the same conclusion in its own words: a review of one pull request cannot find what the specification forgot, and a per-layer test cannot own the space between two layers. Two responses are on main: the smoke scripts that exercise a function through the real chain, and the deploy matrix guard. A third, a release-level acceptance check against the FR ids, is described in the findings and we found no script for it on main.
+
+\subsection{The QA run of 2026-11-17}\label{sec:ch10-qa}
+
+A team member tested the deployed dev stack on 2026-11-17 against the brief and \file{docs/requirements.md}, by hand in a real browser, with Playwright scripts for two-user scenarios and with a mailbox for the sign-up, reset and one-time-code flows. The run covered 44 requirement rows. The top of Figure~\ref{fig:ch10-qa} shows the outcome: 33 pass, 3 pass in part, 4 fail and 4 were not checked. ``Not checked'' means no evidence on the deployed stack and does not mean broken. The four failures are FR-3.1 live delivery, FR-4.1 group delivery, FR-3.3 message order and NFR-1 latency, and all four trace to two bugs.
+
+\fig{fig-ch10-qa.png}{\textwidth}{The two QA runs. Above: the 44 rows of 2026-11-17. Below: the re-run of 2026-11-18 on the same stack after the fixes, as the development session recorded it.}{fig:ch10-qa}
+
+The QA report names five bugs. Table~\ref{tab:ch10-bugs} gives each with its cause and what we did.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Bugs of the QA run of 2026-11-17 and their fixes, all on main. The commits are those of 2026-11-17.}\label{tab:ch10-bugs}
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}p{3.3cm}Xl@{}}
+\toprule
+Bug & Symptom & Cause and fix & Commit \\
+\midrule
+BUG-1 & A receiver sees new messages only after a reload & \file{deploy-web.sh} did not pass \texttt{VITE\_WS\_URL}, so the client dialled \texttt{wss://<cloudfront>/ws}. CloudFront has no such path and answered \texttt{index.html} with 200, which fails the handshake. The script now passes the Terraform output \texttt{chat\_ws\_url}. & \texttt{d256834} \\
+BUG-2 & Five fast sends 1 to 5 appear as 4 1 2 3 5 & The client sent in parallel and whichever Lambda wrote first got the lower \texttt{seq}. A per-conversation send queue now waits for each ack, with a unit test (\file{send-queue.test.ts}); the optimistic bubble and the \texttt{client\_msg\_id} are unchanged. & \texttt{6ff70eb} \\
+BUG-3 & First open of statistics 6 to 10~s & Lambda cold start. Not a code defect; we document it as the cost of the \$0 budget (Section~\ref{sec:ch08-fallacies}). & none \\
+BUG-4 & Admin app not reachable, no admin account & The admin URL was missing from the documentation and from the deploy workflow. The docs now give both hosts and the admin demo account, and the workflow has an admin job. & \texttt{54bb684} \\
+BUG-5 & \texttt{favicon.ico} answers 403 on every load & The bucket had no icon. An SVG icon is shipped and linked from both clients. & \texttt{a4a6b6d} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+BUG-1 is the instructive one. The browser smoke test passed on the broken deployment because the member opens the conversation with a fresh page load and so reads the message from history, not from a socket. The QA report asks for a smoke test that receives a message without reloading, and we found no such test on main. The finding also noted that the WebSocket token appears in the URL, which the console printed on each failure, and that is the weak point recorded in Section~\ref{sec:ch08-fallacies}.
+
+On 2026-11-18 the development session re-ran the stack and recorded the outcome in a short note (Figure~\ref{fig:ch10-qa}, lower half). Live delivery between two users and in a group worked with no reload for 16 of 16 messages. Order 1 to 5 held live and after a reload. Sending the same \texttt{client\_msg\_id} twice produced one message, also when the ack was dropped. Contacts could be added and removed, the typing indicator appeared after about 0.4~s, and the admin statistics and moderation screens showed real data. Four gaps remain: the ``seen by'' marker updates only after a reload (the \texttt{ReadFrame} exists in the socket contract and the server never emits it), each web tab opens two WebSockets, presence is correct in the API and not shown, and typing expires after 5~s where the requirement says 3~s. The note says the fixes are on a branch and not on main, so we list them as open. Two items were blocked: replay of analytics events (the queues were empty, and idempotency is shown by the integration test named above) and the AI translate and summarise features, where the provider answered with a ``high demand'' 503.
+
+For NFR-1 we report what was measured. The time from a client's send, including the POST, to the message rendered, was about 570 to 600~ms at the median and about 1.5~s at the worst, and that includes the network round trip and possibly a cold start. The server's own share was not isolated. NFR-1 asks for under 200~ms, so it is not met end to end and not isolated, and we make no claim of 200~ms.
+
+\subsection{What these numbers do not show}\label{sec:ch10-limits}
+
+Counts of tests are not coverage. The project sets no percentage, and we measured none. The integration and browser suites were listed and not run for this chapter, so we do not state that they pass, though the pull-request gate ran the integration tests green on its 41 successful runs. The QA run is one tester on one day and covers the requirement rows of that day. No load test exists on main, so the capacity target of 200 concurrent connections is untested. The Android debug build and the Swift app were not part of the QA run. The chapter's findings feed the limits table in Chapter~13.

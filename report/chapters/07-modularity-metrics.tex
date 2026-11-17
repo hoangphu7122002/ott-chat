@@ -1,3 +1,222 @@
 \section{Modularity metrics: cohesion, coupling, connascence}\label{sec:ch07}
 
-\todo{Chapter 07 to be written; see PLAN.md.}
+Most reports describe modularity. This one measures it. The course gives formulas for coupling, instability, abstractness and cohesion~\cite{martin2017clean,richards2020fundamentals}, and the repository has the sources to apply them to. This chapter does so for the seven services, the kernel, the platform package and the two web clients, with scripts that anyone can run again. It states for each number how it was obtained and what it cannot show. It also compares the numbers with the audit of October 2026 and with the expectations in the course mapping document, because a measurement that only confirms what was predicted says little.
+
+Section~\ref{sec:ch07-method} defines the metrics and the method and lists its limits. Section~\ref{sec:ch07-graph} describes the import graph. Section~\ref{sec:ch07-coupling} reports coupling and instability, Section~\ref{sec:ch07-ab} abstractness and distance, Section~\ref{sec:ch07-services} coupling between services, Section~\ref{sec:ch07-cohesion} cohesion, and Section~\ref{sec:ch07-connascence} connascence. Section~\ref{sec:ch07-compare} compares predictions with measurements, and Section~\ref{sec:ch07-limits} summarises what is measured and what is assumed.
+
+\subsection{Definitions, method and limits}\label{sec:ch07-method}
+
+A \emph{component} is a group of source files that we treat as one unit. We use the service layers: for each service, the \file{contract}, the \file{domain}, the \file{application}, the inbound adapters, the outbound adapters and the \file{entrypoints}. The kernel, the platform sub-packages (\file{http}, \file{postgres}, \file{storage} and the root) and each web client are components too. The graph has 48 of them. A \emph{dependency} is an import from one source file to another. Test files are left out, as in the dependency-cruiser configuration of the repository.
+
+\emph{Afferent coupling} $C_a$ of a component is the number of distinct files outside it that import at least one of its files. \emph{Efferent coupling} $C_e$ is the number of distinct files outside it that its files import. \emph{Instability} is Martin's ratio
+
+\begin{equation}\label{eq:inst}
+I = \frac{C_e}{C_a + C_e},
+\end{equation}
+
+which is 0 for a component that everything depends on and that depends on nothing, and 1 for one that depends on others and that no one depends on. \emph{Abstractness} is the share of abstract exports,
+
+\begin{equation}\label{eq:abs}
+A = \frac{N_a}{N_a + N_c},
+\end{equation}
+
+where $N_a$ counts exported interfaces and type aliases and $N_c$ counts exported constants, functions, classes and enumerations. The \emph{distance from the main sequence} is
+
+\begin{equation}\label{eq:dist}
+D = |A + I - 1|,
+\end{equation}
+
+and a component should lie near the line $A + I = 1$: stable components should be abstract, and unstable ones may be concrete~\cite{martin2017clean}. For cohesion we use two numbers. The first is LCOM4, the number of connected groups in the graph whose nodes are the functions of a module and whose edges join two functions when one mentions the other or both mention the same top-level constant:
+
+\begin{equation}\label{eq:lcom}
+\mathrm{LCOM4} = \mathrm{CC}(G),
+\end{equation}
+
+Here $G$ is that graph and $\mathrm{CC}(G)$ is the number of its connected components. A value of 1 means one cohesive group. The lack of cohesion of methods (LCOM) was introduced by Chidamber and Kemerer~\cite{chidamber1994metrics}, and the variant that counts connected components of the method and attribute graph is called LCOM4 in tool documentation and is attributed there to Hitz and Montazeri~\cite{hitz1995coupling}. The second number is a relational cohesion,
+
+\begin{equation}\label{eq:rel}
+H = \frac{R + 1}{N},
+\end{equation}
+
+where $R$ is the number of imports between files inside the component and $N$ its number of files. We use $H$ as a relative figure to compare components, and we apply no threshold to it. For connascence we follow Page-Jones~\cite{pagejones1995connascence} as Richards and Ford present it~\cite{richards2020fundamentals}: two elements are connascent if a change to one requires a change to the other. The static forms, from weakest to strongest, are name, type, meaning, position and algorithm. The dynamic forms are execution, timing, value and identity. A form is judged by its strength, by its locality, meaning how far apart the two elements are, and by its degree, meaning how many elements share it.
+
+Table~\ref{tab:ch07-method} gives the method and its limits for each metric. Three of the limits need a word here. First, the unit is a file, because the code has no classes, and a file may hold one function or ten. Second, abstractness in a code base of records, functions and interfaces is a proxy. There is no abstract class. Ports and data transfer types are interfaces and type aliases, so a contract folder scores high and a domain folder of records scores low even though the domain is the most protected code. We therefore read $A$ and $D$ with care and say so wherever we use them. Third, LCOM4 does not count a shared type as a relation, so a file of independent functions that all use one type scores badly.
+
+\begin{table}[tbp]
+\centering\small
+\caption{Metrics, method and limits. All numbers are measured from the sources at code commit \texttt{a4a6b6d}; scripts are in \file{report/scripts}, outputs in \file{report/data}.}\label{tab:ch07-method}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+Metric & Method & Limits \\
+\midrule
+$C_a$, $C_e$, $I$ & \file{ott\_graph.py} reads imports with regular expressions and resolves aliases from \file{tsconfig.base.json}; \file{ch07\_imports.py} counts distinct files. Cross-checked against dependency-cruiser by \file{ch07\_crosscheck.py}. & Counts files, not classes. Dependency-cruiser counts every import, not every distinct file, so its $I$ differs; we report both. \\
+$A$, $D$ & Exports counted by regular expression in \file{ch07\_imports.py}. & Proxy: no abstract classes; DTO types count as abstract. One-file components give extreme values. \\
+LCOM4 & \file{ch07\_ast.mjs} uses the TypeScript compiler API on the 325 files of kernel, platform and services. 102 files with two or more top-level functions are scored. & File as module; a type shared by two functions is not a relation. \\
+$H$ & Imports inside a component, from the same graph. & Low for a folder of independent leaves, which is no defect. \\
+Connascence & \file{ch07\_connascence.py} counts imports, string literals, parameters and duplicated function bodies. & Counts are measured; the form and its strength are our judgement. Dynamic forms are not counted. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The method was checked against an independent tool. Dependency-cruiser, run on the same tree, finds 653 internal modules and 2,108 internal imports. Our parser finds 2,107 of the same imports and nothing that the tool does not find. The one import it misses is a test file inside \file{clients/web/src}, which we treat as a test (\file{report/data/ch07-crosscheck.txt}). We take the agreement as evidence that the graph is right. We also ran the five architecture rules of the repository again over our graph, plus the rule on the AWS SDK, and found no violation, which matches the dependency-cruiser result of zero errors and zero warnings.
+
+\subsection{The shape of the graph}\label{sec:ch07-graph}
+
+The graph has 647 source files (kernel 5, platform 20, the seven services 300, the web client 260, the admin client 61, the keep-alive tool 1), 2,105 internal imports and 29 external packages. Of the 2,105 imports, 677 (32\,\%) are type-only: they exist at compile time and vanish from the bundle. The services have 300 files, of which the chat service has 123, identity 55, ai 47, analytics 38, notification 14, realtime 14 and moderation 9. Two imports pointed at a stylesheet or a configuration file and were dropped from the counts.
+
+Between components the graph has no cycle. We checked for pairs of components that can reach each other and found none. A cycle exists elsewhere, between two service contracts, and Section~\ref{sec:ch07-services} describes it. The 29 external packages split by layer as one would hope. The AWS SDK packages appear only in outbound adapters, entrypoints and the keep-alive tool. Drizzle ORM appears in 41 outbound adapter files and one platform file. Zod appears in 16 inbound adapter files. No external package appears in a domain or contract file, and the application layer imports one Node module, \texttt{node:crypto}, in two files (\file{report/data/ch07-external.csv} and \file{ch07-builtin.csv}).
+
+\subsection{Coupling and instability}\label{sec:ch07-coupling}
+
+Table~\ref{tab:ch07-key} lists the coupling of the shared code, the contracts of the three largest services, and the layers of three services. The numbers behave as the architecture says they should. The kernel is imported by 216 files and imports nothing, so $I = 0$. The platform HTTP and Postgres packages have $C_a$ of 51 and 47 and an efferent coupling of one file each, which is the kernel. Chat's contract folder is imported from 108 distinct files and imports nothing, so it is the most depended-on public surface of the system. Section~\ref{sec:ch07-services} breaks the 108 down by importer.
+
+\begin{table}[tbp]
+\centering\small
+\caption{Coupling of selected components (measured: \file{report/data/ch07-components.csv}). $C_a$ and $C_e$ count distinct files outside the component; $N$ is the number of files.}\label{tab:ch07-key}
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+Component & $N$ & $C_a$ & $C_e$ & $I$ & $A$ & $D$ & $H$ \\
+\midrule
+kernel & 5 & 216 & 0 & 0.00 & 0.19 & 0.81 & 1.00 \\
+platform/http & 10 & 51 & 1 & 0.02 & 0.35 & 0.63 & 2.30 \\
+platform/postgres & 4 & 47 & 1 & 0.02 & 0.56 & 0.42 & 1.25 \\
+chat/contract & 19 & 108 & 0 & 0.00 & 0.87 & 0.13 & 0.79 \\
+identity/contract & 9 & 15 & 0 & 0.00 & 0.95 & 0.04 & 0.44 \\
+chat/domain & 17 & 39 & 1 & 0.03 & 0.33 & 0.65 & 0.59 \\
+chat/application & 34 & 33 & 26 & 0.44 & 0.65 & 0.09 & 1.21 \\
+chat/adapters-in & 20 & 3 & 46 & 0.94 & 0.20 & 0.14 & 1.85 \\
+chat/adapters-out & 25 & 3 & 21 & 0.88 & 0.05 & 0.07 & 1.48 \\
+chat/entrypoints & 7 & 0 & 31 & 1.00 & 0.53 & 0.53 & 0.57 \\
+identity/application & 17 & 11 & 9 & 0.45 & 0.58 & 0.03 & 1.29 \\
+identity/adapters-out & 7 & 1 & 10 & 0.91 & 0.00 & 0.09 & 1.29 \\
+ai/application & 9 & 13 & 3 & 0.19 & 0.73 & 0.09 & 2.22 \\
+ai/adapters-out & 21 & 1 & 5 & 0.83 & 0.41 & 0.24 & 1.57 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Figure~\ref{fig:ch07-inst} plots instability by layer for each service. In all seven services the instability of the domain is at most that of the application, which is at most that of both groups of adapters, which is at most that of the entrypoints, which is 1.00 everywhere (\file{report/data/ch07-instability-check.txt}). The domains have $I$ of 0.00 in four services, 0.03 and 0.04 in chat and identity, and 0.33 in notification. The application layers lie between 0.19 and 0.64. The adapters lie between 0.75 and 0.96. This is the order that the Stable Dependencies Principle asks for: a layer depends only on layers at least as stable as itself. The inbound adapters are slightly less stable than the outbound ones in six of the seven services, because they import the HTTP platform and the contract in addition to the use cases.
+
+\fig{fig-ch07-instability.png}{0.9\linewidth}{Instability of each layer of each service (measured: \file{report/data/ch07-components.csv}, \file{ch07-instability-check.txt}). Moderation has no inbound adapter group.}{fig:ch07-inst}
+
+The October audit of the repository counted $C_a$ and $C_e$ with dependency-cruiser, which counts imports and not distinct files, and it reported instability per layer in percent (\file{docs/reference/architecture-audit-2026-10.md}, section 2). We reran dependency-cruiser. For the six services of the audit, the values per layer are the same today to the percent: chat 11, 69, 89 and 100\,\% for domain, application, adapters and entrypoints, analytics 0, 56, 92 and 100, identity 14, 63, 92 and 100, moderation 0, 50, 78 and 100, notification 20, 58, 87 and 100, and realtime 0, 71, 86 and 100. The AI service, added after the audit, has 0, 66, 90 and 100. The kernel's $C_a$ rose from 183 to 216 and its $I$ stayed at 0. The platform package has $I$ of 0.16 against 0.18 in October. So between the audit and the commit we measured, the shape did not change, and the new service followed the same shape.
+
+Our figures in Table~\ref{tab:ch07-key} differ from these percentages, because counting distinct files lowers $C_e$ of a layer that imports the same file many times. The chat application layer has $C_e = 118$ by import and 26 by distinct file, so its $I$ is 0.69 by import and 0.44 by file. Both counts give the same order of layers. We prefer the per-file count for comparison across layers, since an import repeated in many places says more about verbosity than about the number of things depended on, and we show both so that the reader can choose. The unit matters, and a reader who compares our values with the audit should know that.
+
+The largest efferent surface is in chat. Its application layer has 118 imports out of the layer and its adapters have 208, where the audit counted 108 and 198 in October. The inbound adapters of chat reach 46 distinct files outside the layer: the use cases, the contract, the platform HTTP layer and the kernel. This is the first place to look for a split, as the audit said.
+
+\subsection{Abstractness and distance}\label{sec:ch07-ab}
+
+Figure~\ref{fig:ch07-main} places the 45 components of the kernel, the platform and the services on the plane of $I$ and $A$. Twenty-six lie within 0.3 of the main sequence. The application layers do well: their $D$ is between 0.01 and 0.25, because they hold the port interfaces that make $A$ high while their $I$ is moderate. The adapters are concrete and unstable, with $A$ below 0.41 and $I$ between 0.75 and 0.96, and their $D$ is at most 0.25 except for the one-file \file{translate} folder of chat, so they sit near the lower right end of the line.
+
+\fig{fig-ch07-main-sequence.png}{0.92\linewidth}{Abstractness against instability for 45 components (measured: \file{report/data/ch07-main-sequence.csv}). The five farthest components are listed in the figure.}{fig:ch07-main}
+
+The domains are the outliers. Apart from the one-file domain of realtime, they have $I$ between 0.00 and 0.33 and $A$ between 0.00 and 0.44, so $D$ is 0.65 for the chat domain, 0.67 for identity, 0.71 for ai, and 0.81 for the kernel. By the formula these components are in the zone of pain, stable and concrete. We do not read them that way. The domain code is stable because it is pure and small, and it is concrete because it consists of records and a handful of smart constructors, which the proxy cannot call abstract. A real zone-of-pain component would be hard to change. The git history gives a rough test (\file{report/data/ch04-change-locality.txt}). Of the layers of chat, the domain was touched by 20 non-merge commits, against 48 for the application, 55 for the inbound adapters and 48 for the outbound adapters, and the kernel by 3 commits in all. The stable layers change least, which is what stability means. What the figure does show is that the proxy fits a code base of classes and fits ours less well. If we counted a record type as abstract, which is arguable since callers depend on its shape and not on a behaviour, the domains would move up to the line.
+
+\subsection{Coupling between services}\label{sec:ch07-services}
+
+Between services the only allowed import is from a contract, and the checks above find no import of another service's internals. Figure~\ref{fig:ch07-svc} and Table~\ref{tab:ch07-svc} show who imports whose contract. Counting each file-to-file import, the services import each other's contract 31 times, and the two web clients import contracts 124 times. Of the 31 service-to-service imports, 27 are type-only. Of the 124 imports from the clients, 112 are type-only. A type import is connascence of type, which is weak and is checked by the compiler. The remaining 16 carry a value: a constant or a function.
+
+\fig{fig-ch07-service-graph.png}{0.95\linewidth}{Imports of other services' contract files, by file-to-file imports (measured: \file{report/data/ch07-service-matrix.csv}). Arrow width grows with the count.}{fig:ch07-svc}
+
+\begin{table}[tbp]
+\centering\small
+\caption{Service-level coupling through contracts (measured: \file{report/data/ch07-services.csv}). $C_e$ counts other services whose contract the service imports. Clients are counted separately.}\label{tab:ch07-svc}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Service & Contract files & Used outside & $C_e$ (services) & $C_a$ (services) & $C_a$ (clients) \\
+\midrule
+chat & 19 & 17 & 3 & 4 & 2 \\
+identity & 9 & 8 & 1 & 2 & 2 \\
+ai & 3 & 1 & 0 & 1 & 1 \\
+analytics & 1 & 1 & 2 & 0 & 2 \\
+moderation & 1 & 1 & 0 & 1 & 0 \\
+notification & 0 & 0 & 1 & 0 & 0 \\
+realtime & 0 & 0 & 1 & 0 & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The four runtime imports between services are these. Chat imports \texttt{findTier1Term} from moderation's contract, a pure function that runs the synchronous banned-term check (\file{services/chat/internal/entrypoints/http/lambda.ts}). The comment on the send path gives the reason: running the policy in the process avoids a call to another service before the message is stored (D-116). Chat also imports a value from the AI contract in its AI client. Identity imports \texttt{AVATAR\_MAX\_BYTES} from chat's contract in two use-case files (\file{request-profile-avatar-upload.ts} and \file{resolve-profile-avatar-key.ts}), a shared constant and so connascence of value shared by an import.
+
+The identity import of chat's contract creates the one cycle that we found. Chat imports three identity event types in its port file, because it consumes \texttt{ProfileChanged}, \texttt{AdminChanged} and \texttt{BlockChanged}. Identity imports the avatar constant and one response type from chat's contract, because both services upload avatars by the same rule. So chat and identity depend on each other through their contracts. The Acyclic Dependencies Principle asks for no cycle, and this one breaks it at the service level, even though no cycle exists between layers or files. The consequence is mild: both are compile-time imports of public types, and a change to the avatar constant forces both services to rebuild. The remedy is cheap. The avatar limit and the response type could move to the kernel or to a small shared contract, which would remove the edge from identity to chat and leave only the event dependency. We did not change the code, because the chapter reports the repository as it is.
+
+The widest fan-in is chat's contract. Chat is imported by analytics (5 files), identity (3), notification (3), realtime (13), the admin client (3) and the web client (97). The realtime service imports 13 files of chat's contract, more than any other service, because it handles three event types and builds socket frames from them. The web client's 97 imports show the cost of D-68, which has the client import contract types in place of generated types. A shape change fails to compile in the client at once. The same coupling means, in our reading, that a client built from an older commit may not work against a newer server, which matters for the packaged Android and macOS apps. Chapter~\ref{sec:ch08} discusses versioning.
+
+\subsection{Cohesion}\label{sec:ch07-cohesion}
+
+Of the 325 files of kernel, platform and services, 102 have two or more top-level functions and can be scored for LCOM4 (Eq.~\ref{eq:lcom}). Seventy of them score 1. Seventeen score 2, eight score 3, two score 4, three score 5, one scores 8 and one scores 10. Figure~\ref{fig:ch07-lcom} gives the split by layer. The entrypoints score 1 in all 8 scored files, outbound adapters in 19 of 22 (86\,\%), the application in 10 of 12 (83\,\%), the inbound adapters in 18 of 25 (72\,\%), the platform in 6 of 10, the domain in 8 of 20 (40\,\%), and the kernel in 1 of 3.
+
+\fig{fig-ch07-lcom.png}{0.92\linewidth}{LCOM4 of the 102 files with two or more top-level functions, by layer (measured: \file{report/data/ch07-lcom.csv}).}{fig:ch07-lcom}
+
+The low scores have a pattern. The two worst files are the request parsers of the inbound HTTP adapters: \file{services/chat/internal/adapters/inbound/http/translate/request.ts} scores 10 and the identity equivalent scores 8. Each holds one parser per endpoint, and the parsers share nothing but a validation library, so the module is ten unrelated functions in one file. The same holds for the kernel's \file{result.ts} (5, a set of helpers for one type), for \file{chat/domain/ai-text.ts} (5) and for the DTO mappers of identity (5). The metric is correct that these files are bags of independent functions, and it is not a sign of a design fault, since a bag of parsers changes for one reason, a change to the API. The measure does suggest a choice we could make: one parser per file would give LCOM4 of 1 everywhere and ten files in place of one, and we judge the present layout easier to read.
+
+The domain layer has the lowest share of cohesive files, 40\,\%, and it is also the layer where the proxy is least reliable, since a file that bundles several small constructors for different value types reads as separate groups. Relational cohesion (Eq.~\ref{eq:rel}) tells a similar story. Averaged over the components with two or more files, $H$ is 0.62 for the domain, 1.30 for the application, 1.57 for inbound adapters, 1.13 for outbound adapters and 0.86 for entrypoints. The domain files are leaves that import the kernel and not each other, so few imports lie inside the component, and $H$ is below 1 for the chat and identity domains (0.59 and 0.40). The application layers, whose use cases call each other and share ports, are more tightly knit. A low $H$ means that the files of the component are independent, and the design asks the domain to be independent.
+
+\subsection{Connascence}\label{sec:ch07-connascence}
+
+Table~\ref{tab:ch07-conn} lists the instances of connascence that we found, each with a count from the code and our judgement of strength, locality and degree. The strongest forms get the most space, because they are the ones to fix.
+
+\begin{table}[tbp]
+\centering\small
+\caption{Instances of connascence (counts measured by \file{report/scripts/ch07\_connascence.py}, output in \file{report/data/ch07-connascence.csv}; the judgement of form, strength and locality is ours).}\label{tab:ch07-conn}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{1.7cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}p{2.6cm}@{}}
+\toprule
+Form & Instance and count & Strength and locality & Where \\
+\midrule
+Name, type & 31 service-to-service imports of contract files, 27 type-only; 124 client imports, 112 type-only & weak; across packages, checked by the compiler & \file{services/*/contract} \\
+Meaning & an event type written as a string literal in 11 consumer files of 4 services; \texttt{MessageSent} alone in 7 & medium; across services & \file{sqs/translate.ts} in four services \\
+Meaning & the service-token header name written as a literal in one file while a constant for it exists & medium; across two services & \file{retraction-client.ts} (moderation), \file{service-token.ts} (platform) \\
+Position & 23 of 782 functions take 5 or more parameters; \texttt{send} takes 7, four of them strings & medium; inside one service & \file{message-repository.ts}, \file{send-message.ts} (chat) \\
+Algorithm & the email validation rule, three copies with identical bodies of 766 characters & strong; across two clients and one service & \file{email.ts} (identity), \file{rules.ts} (web), \file{access.ts} (admin) \\
+Value & \texttt{AVATAR\_MAX\_BYTES} in 8 files of chat, identity and clients, shared by import & medium; across services and clients & \file{chat/contract/api/avatar.ts} \\
+Identity & 4 handler names key the idempotency ledger, one per consumer & weak by count, strong in effect; across services & handler constants in the application layers \\
+Timing & copies lag the source by about a minute (D-129), not measured & medium; across services and databases & Chapter~\ref{sec:ch04} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Connascence of algorithm is the strongest form that the scripts found, and its instance is the email rule. The function \texttt{isValidEmail} exists in three files, and a script that normalises whitespace finds the three bodies identical at 766 characters. The identity domain file says in its header that the rule is mirrored in the other two. Nothing checks it. If the rule changes, three places must change together, and the only link is a comment. The October audit named the same instance (finding 8) and proposed folding it into a shared client package. At the commit we measured the three copies are still there. The strength is high, because a change in one place without the others lets the client accept an address that the server refuses, or the reverse. The locality is two clients and one service, and the degree is three. A shared package for the two clients would cut the degree to two. A shared contract for the rule, with the server as its single source, would remove the duplication, and costs a build step in the clients.
+
+Connascence of meaning shows in the event type, which is the discriminator of a union, and consumers branch on it by string. Eleven files in four services write a literal such as \texttt{'MessageSent'} outside the producer's contract, and seven of them do so for \texttt{MessageSent} (\file{report/data/ch07-connascence.txt}, item B). The type of the event is imported, so the shape is checked, but the string that selects the shape is not tied to the type name by the compiler unless the consumer narrows on the discriminated union. The risk is a typo that the type checker catches in most cases, since a literal compared against a union discriminator that does not contain it is an error in TypeScript. We did not test whether every consumer narrows on the union, so we count the instance and do not call it a defect. The header name in the moderation client is a smaller case of the same form.
+
+Connascence of position shows in function signatures. Figure~\ref{fig:ch07-params} shows the parameter counts of the 782 function-like nodes in production code. Most take one or two parameters. Eight take six or more, and the widest is \texttt{send}, with seven positional parameters, of which four are strings, so that two of them could be swapped without a compile error. The same function appears in the port, in the adapter, and in a local widened interface of the use case, so the instance appears three times in the count. Moving to an object parameter would turn the form into connascence of name, which is weaker. It would touch the port, the Postgres adapter, the fake and the call site.
+
+\fig{fig-ch07-params.png}{0.9\linewidth}{Parameters per function-like node in kernel, platform and services (measured: \file{report/data/ch07-params.csv}).}{fig:ch07-params}
+
+The avatar limit is an instance of connascence of value, and it is shared by import from chat's contract into identity's use cases and into the web client's upload code. That is the better way to share a value, since a change is made once, and the cost is the service-level cycle of Section~\ref{sec:ch07-services}. The idempotency key is a pair of the event id and a handler name, and each handler name is a constant in its own consumer. The four constants are distinct. Two consumers that picked the same string would share one claim, and the second would see every event as a duplicate and drop it silently. This is connascence of identity: the names must differ, and nothing but review makes sure of it.
+
+The dynamic forms are not counted, and of them timing is the clearest. The copy in chat must reflect the source within a minute for the block check to be right, and the relay and the consumers run on their own schedules. We described it in Chapter~\ref{sec:ch04}. The course mapping document names one more instance that we confirm in the code: the client and the server both order messages by \texttt{seq}, which is connascence of algorithm but static and weak, and which replaces a dynamic form, connascence of execution, that would result if order were derived from the event bus (rule~11 of \file{AGENTS.md}). The web client sorts by \texttt{seq} in its model code, for example \file{clients/web/src/modules/chat/model/browse.ts} and \file{ai.ts}. This is the best example of a trade of a dynamic form for a static one.
+
+Figure~\ref{fig:ch07-conn} arranges the instances by strength.
+
+\fig{fig-ch07-connascence.png}{0.9\linewidth}{The instances of Table~\ref{tab:ch07-conn} ordered from weaker to stronger. Counts are measured; the dynamic rows are judged.}{fig:ch07-conn}
+
+\subsection{What we predicted, what we measured}\label{sec:ch07-compare}
+
+The course mapping document (\file{docs/course/MAPPING.md}, section 6) predicted the shape of the numbers before any was measured. It was written for an earlier design in Go, so the package names differ, and we map them to the layers. Table~\ref{tab:ch07-pred} compares each prediction with the measurement. Four predictions hold, and two hold only in part.
+
+\begin{table}[tbp]
+\centering\small\sloppy
+\caption{Predictions against measurements (predictions: \file{docs/course/MAPPING.md} section 6; measurements: Table~\ref{tab:ch07-key} and the sections above).}\label{tab:ch07-pred}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.8cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+Prediction & Measurement & Verdict \\
+\midrule
+Kernel: high $C_a$, no $C_e$, $I \approx 0$ & $C_a = 216$, $C_e = 0$, $I = 0.00$ & holds \\
+Domain: stable and abstract & $I$ between 0.00 and 0.33, but $A$ between 0.00 and 0.44 by our proxy & stability holds; abstractness does not by this proxy \\
+Application: medium $C_a$, low $C_e$ & chat: $C_a = 33$, $C_e = 26$, $I = 0.44$; other services lower & holds in order; $C_e$ is not low in chat \\
+Outbound adapters: $I \approx 1$, concrete & $I$ between 0.75 and 0.91, $A$ below 0.41 & holds \\
+Entrypoints: $C_a = 0$, $I = 1$ & $C_a = 0$ and $I = 1.00$ in all seven services & holds \\
+No component in the middle of the range & application layers sit between 0.19 and 0.64 & partly: they are by design in the middle \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The mapping document also said that a package in the middle of the range, or in the zone of pain, would be a finding to report and fix. By its own rule we have two findings. The first is the chat domain and its kin, which the formula puts in the zone of pain and which we explain by the proxy. The second is the efferent surface of chat. Chat's application layer imports 26 distinct files and its inbound adapters 46, and it is the largest service by far. A split of chat into smaller services is a possibility that the numbers support and that we have not decided on. Chapter~\ref{sec:ch13} lists it with the other options.
+
+The mapping document also said that the shape should be reported before and after a fix. We have a before and no after, since nothing was changed because of the numbers. The October audit is the before, and the figures here confirm that the shape held for the six services when the AI service was added.
+
+\subsection{What is measured, what is assumed}\label{sec:ch07-limits}
+
+All coupling, instability, abstractness, cohesion and connascence counts of this chapter are measured at commit \texttt{a4a6b6d} and can be rerun with the commands in \file{report/scripts}. The following points are our assumptions and judgements, and the reader should keep them apart from the measurements. That a file is an adequate unit for a class is an assumption. That the abstractness proxy suits a code base without classes is an assumption that the domain results put in doubt. The strength and locality of each connascence instance is our judgement. The one-minute timing is the schedule of the relay and is not measured. We did not test whether each consumer narrows the event type on a discriminated union. And we did not compare the values with a threshold from a source, because the sources we cite give formulas and none we could verify gives a numeric target that applies to a TypeScript service of this size.

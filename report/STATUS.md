@@ -4,17 +4,18 @@ Updated 2026-11-18. Scaffold builds. No chapter written yet.
 
 | Ch | Title | Text | Figures | QA file | Open points |
 |---|---|---|---|---|---|
-| 1 | Introduction, team | stub | 0 | | |
-| 2 | Requirements, characteristics | stub | 0 | | |
-| 3 | Architecture overview | stub | 0 | | |
-| 4 | Services, data | stub | 0 | | |
-| 5 | Software-defined flows | stub | 0 | | |
-| 6 | Design principles | stub | 0 | | |
-| 7 | Modularity metrics | stub | 0 | | |
-| 8 | Distributed concerns | stub | 0 | | |
-| 9 | Delivery, infrastructure | stub | 0 | | |
-| 10 | Testing, QA | stub | 0 | | |
-| 11 | Security, cost | stub | 0 | | |
-| 12 | Clients, UX | stub | 0 | | |
-| 13 | Evaluation, future work | stub | 0 | | |
-| - | Slides | not started | | | |
+| 1 | Introduction, team | draft 1 (3,300 words, 10 pp) | 5 (C4 context, five stages, commits chart, report map, allocation matrix) | qa/01-factcheck.md | TODO names and IDs of members; attach Actions run list and hand-deploy log; QA report is outside the repo |
+| 2 | Requirements, characteristics | draft 1 (3,700 words, 11 pp) | 5 (FR chart, story map, ranking, latency, ratings) | qa/02-factcheck.md | Ranking and ratings are ours (lecturer has not confirmed); NFR-2, NFR-3, NFR-14 unmeasured; check R&F chapter numbers |
+| 3 | Architecture overview | draft 1 (4,000 words, 13 pp) | 5 (four dimensions, C4 container, module view, event matrix, allocation) | qa/03-factcheck.md | Check R&F claims (service-based 4-12 services, chapters 13/14/17); 6 stale-doc rows in Table 3.x; AGENTS.md/03-allocation still say CI dormant |
+| 4 | Services, data | draft 1 (about 5,300 words, 14 pp standalone) | 7 (ownership, partition grid, C4 component of chat, ER chat, ER identity, UML class of the chat domain, outbox) | qa/04-factcheck.md | 8 stale or wrong repo documents listed in the QA file; reply_to_id not in domain type (todo); identity cut-over question (todo); lag, event size, Neon hours unmeasured |
+| 5 | Software-defined flows | drafted (about 30 pages in a standalone build, 9529 words) | 12 (9 sequence, 1 event flow, 2 state; kit style) | qa/05-factcheck.md | 3 todo (sync cursor test, S3 lifecycle, processed_events retention); reply flow not on main; QA gaps listed in Table 6 |
+| 6 | Design principles | draft 1 (about 4,900 words, 12 pp standalone) | 5 (layers, dependency matrix, ports of sendMessage, AI provider seam, ISP histogram) | qa/06-factcheck.md | sinkhole count is a todo; verify-arch-rules.sh not run; OCP verdict for AI provider is partial (commit a35e073) |
+| 7 | Modularity metrics | draft 1 (about 5,300 words, 14 pp standalone) | 6 (instability, main sequence, service graph, LCOM4, parameters, connascence) | qa/07-factcheck.md | scripts in scripts/ch07_*.py, ch07_ast.mjs; abstractness is a proxy; chat<->identity contract cycle and triple email rule are findings; no external threshold applied
+| 8 | Distributed concerns | drafted (about 10 pages standalone, 3,209 words) | 5 (kit style: fallacy map, dropped-socket sequence, send transaction, DLQ flow, logging built vs planned) + 2 tables | qa/08-factcheck.md | NFR-14 only half built (logger exists, not wired; no traceId, no X-Ray); oasdiff not built; MessageSent still a dual write; dlq_alarm_threshold has no value in live/dev; 5 discrepancies in the factcheck |
+| 9 | Delivery, infrastructure | drafted (about 9 pages standalone, 2,839 words) | 4 (kit style: UML deployment, OIDC sequence, pipeline and rollback, weekly cadence chart) + 3 tables | qa/09-factcheck.md | 2 todo (commit .agent/ or attach it; Lambda version counts per week need an AWS profile); CI skips smoke and the alarm watch; README says workflows dormant but Actions ran from 2026-10-27 |
+| 10 | Testing, QA | drafted (about 9 pages standalone, 2,608 words) | 4 (kit style: pyramid, unit tests by package, when checks run, two QA runs) + 4 tables | qa/10-factcheck.md | unit suite run (1,964 passed); integration and browser suites listed, not run; NFR-1 not met end to end / not isolated; 2026-11-18 gaps are on a branch, not main |
+| 11 | Security, cost | drafted (about 10 pages standalone, 3507 words) | 6 (kit style: layers, trust path, secrets, IAM matrix, cost chart, AI guard flow) | qa/11-factcheck.md | 2 todo (measured AWS bill, domain price); IAM and cost claims are modelled, not invoiced |
+| 12 | Clients, UX | drafted (about 9 pages standalone, 2765 words) | 5 drawn (clients, web screen map, admin gate, send flow, wireframe) + 3 todofig screenshots | qa/12-factcheck.md | 1 todo (Android emulator run); only main described; ux branches not merged |
+| 13 | Evaluation, future work | drafted (about 10 pages standalone, 3053 words) | 5 (scorecard, QA runs, vision ladder, ECS triggers, Cognito phases) | qa/13-factcheck.md | NFR-1 reported as not met end to end; 16 limitations in one table; scorecard judgements are ours |
+| - | Slides | not started (brief next) | | | |
+| - | Abstract, appendix | drafted (abstract 305 words; appendix: reproduction, glossary, decision index, repo map) | 0 | qa/13-factcheck.md | appendix chapter pointers assume the HANDOFF chapter plan |

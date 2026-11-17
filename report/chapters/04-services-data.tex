@@ -1,3 +1,222 @@
 \section{Services, domain partitioning and data ownership}\label{sec:ch04}
 
-\todo{Chapter 04 to be written; see PLAN.md.}
+Chapter~\ref{sec:ch03} named the style of ott-chat: distributed and service-based, with a layered structure inside each service. This chapter looks at the pieces of that style one level down. It says what the seven services are, why the system is cut along domain lines and not along technical ones, who owns which data, and how data that one service needs reaches another without a shared table. Section~\ref{sec:ch04-services} lists the services, Section~\ref{sec:ch04-partition} compares the two ways of cutting a system, Section~\ref{sec:ch04-owner} follows the data ownership rule from its first version to the one on \texttt{main}, Section~\ref{sec:ch04-integrity} explains why the schema has no foreign keys, Section~\ref{sec:ch04-outbox} describes the transactional outbox and the copies it feeds, and Section~\ref{sec:ch04-model} shows the data model. Section~\ref{sec:ch04-tradeoff} closes with the trade-offs and with what we did not measure.
+
+Every number comes from the repository at the code commit \texttt{a4a6b6d}, the last commit on \texttt{main} that changed code, and from scripts in \file{report/scripts} that anyone can run again. A number is called \emph{measured} when a script produced it, and \emph{documented} when we took it from a decision record or a view document without checking it against the code. The checks are listed in \file{report/qa/04-factcheck.md}.
+
+\subsection{The seven services}\label{sec:ch04-services}
+
+A \emph{service} in this report is a folder \file{services/<name>} with the same four parts: a public \file{contract/} that other code may import, a private \file{internal/} with the layers described in Chapter~\ref{sec:ch06}, its own \file{db/migrations/}, and its own tests. The repository has seven of them. Rule~17 of \file{AGENTS.md} forbids one service from importing another service's \file{internal/}, and the dependency checker enforces it on every \texttt{make ci}. Chapter~\ref{sec:ch07} measures how well that rule holds.
+
+Table~\ref{tab:ch04-services} gives the job of each service, the Lambda functions it deploys and the data it owns. A \emph{Lambda function} here is one deployable bundle with its own trigger and its own alias, so a service with two triggers ships two functions. The seven services deploy 12 functions, and the keep-alive job (\file{tools/keepalive}) is the thirteenth. The count of 12 is measured from the files \file{services/*/internal/entrypoints/*/lambda.ts}, and the same list is what \file{scripts/check-deploy-matrix.sh} requires the deploy workflow to cover.
+
+\begin{table}[tbp]
+\centering\small
+\caption{The seven services. Files are TypeScript source files without tests (measured, \file{report/data/ch07-components.csv}). Test files are \file{*.test.ts} files under \file{tests/unit} and \file{tests/integration} (measured, \file{report/data/ch06-test-files.txt}). Roles and data follow \file{docs/2026-11-15/01-module-views.md} section 1 and \file{docs/reference/data-model.md}.}\label{tab:ch04-services}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{2.4cm}rr@{}}
+\toprule
+Service & Job & Lambda functions & Data owned & Files & Tests (unit / int.) \\
+\midrule
+chat & conversations, membership, ordered messages, reactions, read cursors, delta sync, media signing, presence, typing, the translate and summarise endpoints & http, ws, sqs, outbox & Neon \texttt{ott-chat}: schema \texttt{chat} & 123 & 60 / 18 \\
+identity & profiles, friend requests, blocks, admin directory, account deletion, avatars & http, outbox & Supabase: schema \texttt{identity} & 55 & 23 / 6 \\
+ai & spend limits, consent, result cache, calls to OpenAI or Gemini & http & Supabase: schema \texttt{ai} & 47 & 22 / 4 \\
+analytics & daily activity rollups and the statistics API & http, sqs & Neon \texttt{ott-analytics}: schema \texttt{analytics} & 38 & 18 / 8 \\
+notification & unread notifications, coalesced reactions & sqs & Supabase: schema \texttt{notification} & 14 & 8 / 4 \\
+realtime & fan-out of new messages and reactions to open sockets & sqs & none; reads DynamoDB connections & 14 & 7 / 2 \\
+moderation & banned-term policy and retraction of violating messages & sqs & none; claims events in the shared ledger & 9 & 4 / 2 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The sizes are uneven. The chat service holds 123 of the 300 service files, and moderation holds 9. That is expected, since chat is the hot path of the product and moderation is one rule applied after a message is stored. The unevenness still matters for the report. Chat is where a split would be considered first, and Chapter~\ref{sec:ch07} finds that most of the coupling in the system sits there too.
+
+Figure~\ref{fig:ch04-partition} shows the same seven services as a grid of layers. Notification and realtime have no \file{contract/} folder, because no other code imports from them, and the two together are 28 files. Their only interface is the event they consume. Moderation has one contract file, the banned-term policy that chat runs before it stores a message.
+
+\fig{fig-ch04-partition.png}{0.8\linewidth}{Source files of the seven services by layer (measured by \file{report/scripts/ch07_imports.py} at code commit \texttt{a4a6b6d}; tests excluded).}{fig:ch04-partition}
+
+\subsection{Domain partitioning against technical partitioning}\label{sec:ch04-partition}
+
+Richards and Ford describe two ways of cutting a system into top-level modules~\cite{richards2020fundamentals}. A \emph{technically partitioned} system has one module per technical role: a presentation module, a business module, a persistence module. A \emph{domain partitioned} system has one module per business capability, and each module contains its own technical layers. Technical partitioning keeps a layer's code together and makes a change to one layer cheap. Domain partitioning keeps a feature's code together and makes a change to one feature cheap.
+
+ott-chat uses both, at different levels. The top level is domain partitioned: \file{services/chat}, \file{services/identity} and the rest each answer one question of the business. Inside every service the layers are technical: domain, application, adapters, entrypoints. The course material makes the same point about the actors. The service that serves the messaging actor changes when messaging changes, and the service that serves the reporting actor changes when reports change (\file{docs/course/MAPPING.md}, section 2). Analytics was split from chat for that reason. Its statistics are read by an administrator, while chat is read by every user on every send, and the two have different latency targets and different reasons to change.
+
+We had one way to check whether the partition matches how the code changes. The script \file{report/scripts/ch04\_change\_locality.py} reads the git history of \texttt{main} and counts, for each commit, how many services it touches. Of 447 non-merge commits, 287 touch code under \file{services}, \file{clients}, \file{platform} or \file{kernel}. Of those 287, 227 (79\,\%) touch exactly one of these areas. Among the 150 commits that touch at least one service, 120 touch a single service, 21 touch two, and 9 touch three to five. A further 31 commits touch a service and a client together, which is expected: a field added to an API changes the contract, the server and the screen that shows it.
+
+The number has limits. A commit is a unit of work chosen by the author, and a feature that took several commits is counted several times. We read the 79\,\% as a sign, not as a proof: most changes stay inside one area, and the ones that do not mostly follow a contract change. A cleaner test would follow one feature across all its commits, and we have not done that.
+
+Domain partitioning also has a cost that Richards and Ford name: a feature that spans domains needs coordination. In ott-chat the clearest case is a block. Identity records it, and chat has to refuse a direct message because of it. Section~\ref{sec:ch04-outbox} shows what the team built to make that work and what it cost.
+
+Figure~\ref{fig:ch04-c4chat} shows one service at the level of its components, in the notation of the C4 model. It is the chat container, the largest one. The four inbound components at the top are the four Lambda functions of the service. The use cases and the ports sit in the middle, and the six outbound adapters sit at the bottom, each in front of one external system. The arrows inside the boundary point from the callers toward the ports and the domain, and the adapters implement the ports. The figure shows only the structure of one service. The runtime flows between services are the subject of Chapter~\ref{sec:ch05}.
+
+\fig{fig-ch04-c4-chat.png}{0.78\linewidth}{C4 component view of the chat container. Component counts come from \file{report/data/ch07-components.csv} and from the 30 interfaces of \file{services/chat/internal/application/ports.ts} (measured). The structure follows \file{docs/2026-11-15/chat/01-module-views.md} and the entrypoint code.}{fig:ch04-c4chat}
+
+\subsection{Data ownership, from one shared database to three}\label{sec:ch04-owner}
+
+The rule about data is rule~6 of \file{AGENTS.md}: one PostgreSQL database with many schemas in the first design, and a service writes only its own schema. The rule is old, but its meaning changed twice. Table~\ref{tab:ch04-history} lists the decisions in order. All dates and wording come from \file{docs/decisions.md}.
+
+\begin{table}[tbp]
+\centering\small
+\caption{How the data ownership rule changed (documented; \file{docs/decisions.md}).}\label{tab:ch04-history}
+\begin{tabularx}{\linewidth}{@{}l l>{\raggedright\arraybackslash}X@{}}
+\toprule
+Decision & Date & What it said \\
+\midrule
+D-06 & 2026-09-21 & One database, many schemas, foreign keys allowed. A service writes only its own schema and may read and join across (the \emph{Shared Database} pattern). \\
+D-100 & 2026-09-21 & No per-service database roles. The rule is a convention enforced by review and by the lint rules, not by the database. \\
+D-102, D-103 & 2026-09-21, 09-22 & No foreign key across schemas, first with a local key projection, then without it. \\
+D-104, D-105 & 2026-09-22 & No foreign key anywhere and no CHECK constraint. Integrity is the code that writes the row. \\
+D-129 & 2026-10-29 & A database per service, starting with analytics and chat. A service that has moved reads no other service's tables and keeps copies instead. \\
+D-130 & 2026-10-29 & Events that carry state go through a transactional outbox. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+D-129 gives its own reason. One database held every schema and every function connected as the same user, so ``a service writes only its own schema'' was a convention that nothing enforced. The cross-schema reads that the convention allowed made all six services at that time one architecture quantum in the sense of Richards and Ford: a change to \texttt{chat.conversations} could break analytics with no contract between them. Moving a service to its own database removes the cross-schema read, because the other schema is no longer reachable. The service keeps a copy of what it needs, fed by events.
+
+Today the system has three PostgreSQL databases. Figure~\ref{fig:ch04-ownership} shows them. The Supabase instance holds the schemas \texttt{identity}, \texttt{notification} and \texttt{ai}, and the shared ledger table \texttt{public.processed\_events}. The chat service has its own Neon project, \texttt{ott-chat-<env>}, and analytics has another, \texttt{ott-analytics-<env>}. A DynamoDB table, \texttt{ott-connections-<env>}, holds the open WebSocket connections and is shared by three functions: \texttt{chat-ws} writes it, the chat HTTP function reads it for presence, and realtime reads and prunes it. The only database written by more than one service is the ledger, which Section~\ref{sec:ch04-model} describes.
+
+\fig{fig-ch04-ownership.png}{0.8\linewidth}{Schemas, the three PostgreSQL databases and the services that write them. Table counts are measured from the migrations (\file{report/data/ch04-tables.csv}); the placement of schemas follows \file{docs/reference/data-model.md} and \file{terraform/live/dev/neon.tf}.}{fig:ch04-ownership}
+
+The answer to the question ``is this a database per service?'' is therefore partial, and the report should say so. Two of the five services that own a schema have their own database. The other three share one Supabase instance, and the three schemas on it are separated by name and by review, not by database roles (D-100). A service that shares the instance could in principle write another service's schema. The code does not do it: the script \file{report/scripts/ch04\_cross\_schema.sh} searches the \file{internal/} folder of each service for a SQL fragment or a Drizzle declaration that names another service's schema, and finds none. Each of the five Drizzle schema files declares only the schema of its own service. The search is a regular expression over source text, so SQL assembled from pieces at runtime would escape it. The rule is enforced by review and by this kind of check, and the database would not stop a violation.
+
+Reading across schemas used to be allowed and declared. Each service listed the foreign tables it read in a file \file{external-tables.ts}, and a repository could join only what the file declared. Since D-129 the list is empty for every service except one entry: the notification file declares \texttt{public.processed\_events}, the shared ledger. The identity table \texttt{identity.profiles} used to be declared there as \texttt{(id, display\_name)} and nothing more. The declaration was narrow for a reason: a reader could not filter on \texttt{deleted\_at}, so a person who deleted a profile kept their name on the messages they had sent. The copies that replaced these reads keep that property, and Section~\ref{sec:ch04-outbox} shows how.
+
+The two moved databases run on Neon's free plan with scale-to-zero. D-129 records that a Neon project on the free plan has 100 compute-hours a month and is suspended when they run out, which is why the keep-alive job does not ping it. We did not measure how close a month comes to that limit, and Chapter~\ref{sec:ch11} discusses the cost side.
+
+\subsection{Integrity without foreign keys}\label{sec:ch04-integrity}
+
+The schema of ott-chat declares no foreign key and no CHECK constraint. The script \file{report/scripts/ch04\_schema.py} parses the ten migration files and counts 27 distinct tables with 193 columns in six schemas (\texttt{ai} 4, \texttt{analytics} 6, \texttt{chat} 7, \texttt{identity} 8, \texttt{notification} 1, \texttt{public} 1). It finds no \texttt{FOREIGN KEY} clause, no \texttt{REFERENCES} and no \texttt{CHECK} outside comments. Every table has a primary key. The migrations hold 28 \texttt{CREATE TABLE} statements for the 27 tables, because \texttt{public.processed\_events} is created once in the platform baseline for Supabase and again in the analytics baseline for the analytics database.
+
+D-104 gives the reasoning. Four earlier decisions had each removed one kind of key (D-47, D-101, D-102, D-103), and what survived was nine \texttt{ON DELETE RESTRICT} keys inside single schemas. Restrict does nothing while nothing is deleted, and the design says nothing is ever deleted. The remaining keys were the part of an integrity model that had not been taken out yet. D-105 then removed the eleven CHECK constraints in the same spirit, since a list of allowed values or a rule across two columns is a business rule and belongs in the domain code where a unit test can reach it without a database. A key that makes something work stays, for example the unique index on \texttt{(conversation\_id, client\_msg\_id)} that makes a resend safe.
+
+What replaces the foreign key is a convention and a property. The convention is a comment on every id column that names the column it refers to. The property is that a row is not hard-deleted, so a reference cannot break after it was valid; it can only have been written wrong. The cost is stated in D-104 itself: a bad reference is accepted by the database and shows up later as a join that returns nothing. We take that statement over unchanged, because a diagram that implied enforced references would claim an integrity the schema does not have.
+
+Soft deletion is the second half of the model, and the measurements show that it is not total. The migrations give 16 of the 27 tables a \texttt{deleted\_at} column, and 11 have none. Four of the 11 are the analytics rollups, which omit the column so that a statistic survives the deletion of what it counted (D-47, absorbed by D-104). Three are infrastructure tables that are pruned or never user-visible: the two outboxes and the ledger. The remaining four are \texttt{identity.account\_deletions}, \texttt{identity.admin\_audit}, \texttt{chat.users} and \texttt{chat.reactions}. The first two are logs, and \texttt{chat.users} is a deliberately narrow copy (its migration says a person who deleted their profile keeps their name on old messages). \texttt{chat.reactions} is a different case. A reaction is removed with a real \texttt{DELETE}, in \file{services/chat/internal/adapters/outbound/store/reaction-repository.ts} at line 44, and the outbox relay in \file{platform/src/postgres/outbox.ts} deletes published rows older than seven days. A search over production code finds exactly these two hard deletes (\file{report/data/ch04-cross-schema.txt}). Rule~7 of \file{AGENTS.md} says every table has \texttt{deleted\_at}, and NFR-10 says nothing is hard-deleted, so these two sites are exceptions to a rule that the documents state without them. We think both are reasonable: a reaction has no history worth keeping once it is withdrawn, and an outbox is not an archive. The documents should say so.
+
+Account deletion shows how the model works end to end. Deleting a user is a recorded sweep by the identity service, in a fixed order, tracked in \texttt{identity.account\_deletions} with a \texttt{steps\_done} column so that it can resume (D-101). It first removes the profile from search, then ends the person's memberships so they receive nothing further. Messages are kept, because the history of a group belongs to the group. Without a cascade, the dashboard button that deletes a user in Supabase would destroy nothing it should not, and without a foreign key it also cannot be refused by the database. The sweep is the only thing that keeps \texttt{identity.profiles} in step with \texttt{auth.users}.
+
+Figures~\ref{fig:ch04-erd-chat} and~\ref{fig:ch04-erd-identity} draw the two largest schemas as entity-relationship diagrams. Every relationship is dashed, because every one is a logical reference. The columns in the boxes are checked against the migrations by the script that draws them, and the script stops if a column does not exist. That check found one mistake while we drew the figures: the data-model reference names the friend-request columns \texttt{requester\_id} and \texttt{recipient\_id}, and the migration calls them \texttt{from\_user\_id} and \texttt{to\_user\_id}.
+
+\fig{fig-ch04-erd-chat.png}{0.72\linewidth}{Entity-relationship diagram of the chat schema (Neon \texttt{ott-chat}). Columns are checked against \file{services/chat/db/migrations}. Only the references that the code relies on are drawn.}{fig:ch04-erd-chat}
+
+\fig{fig-ch04-erd-identity.png}{0.72\linewidth}{Entity-relationship diagram of the identity schema (Supabase). Columns are checked against \file{services/identity/db/migrations}.}{fig:ch04-erd-identity}
+
+\subsection{Two schema features that carry the architecture}\label{sec:ch04-features}
+
+Two decisions about the chat schema deserve their own paragraph, because the architecture depends on them and they sit in the database, not in the code.
+
+The first is ordering. The column \texttt{chat.messages.seq} is declared as \texttt{GENERATED ALWAYS AS IDENTITY} with a unique constraint, so the database assigns the order at insert. Rule~11 of \file{AGENTS.md} forbids deriving order from the event bus, and the client sorts by \texttt{seq}. The sequence is global to the table and not per conversation, so the numbers inside one conversation are increasing but not consecutive. A message that was soft-deleted leaves a gap in the visible numbers too. The member's cursors \texttt{joined\_at\_seq}, \texttt{last\_read\_seq} and \texttt{last\_delivered\_seq} are columns of \texttt{conversation\_members}, which D-09 prefers to a receipts table: two columns per member, so the rows scale with members and not with messages times members.
+
+The second is idempotency of the send. The unique constraint \texttt{messages\_client\_id\_unique} on \texttt{(conversation\_id, client\_msg\_id)} lets the repository turn a retry into the first insert's result. The adapter does it in one statement:
+
+\begin{quote}\footnotesize
+\begin{verbatim}
+const [row] = await db.insert(messages).values({ ..., clientMsgId, ... })
+  .onConflictDoUpdate({
+    target: [messages.conversationId, messages.clientMsgId],
+    set: { deletedAt: messages.deletedAt },
+  })
+  .returning({ ...getTableColumns(messages), ... });
+\end{verbatim}
+\end{quote}
+
+The excerpt comes from \file{services/chat/internal/adapters/outbound/store/message-repository.ts}, lines 107 to 149, with the column list shortened. The update sets a column to its own value. It changes nothing, and it makes \texttt{returning} yield the existing row with its original \texttt{seq}. A resend therefore returns the same message and the same number as the first send.
+
+Consumers of events need the same property for a different reason: a queue delivers at least once. The ledger \texttt{public.processed\_events} has the primary key \texttt{(event\_id, handler)}. A consumer inserts a row before it acts, and a conflict means the work was already done. The key has two parts because three consumers see the same event and each must be deduplicated on its own (D-56). The notification service implements the check in a few lines:
+
+\begin{quote}\footnotesize
+\begin{verbatim}
+const rows = await db.insert(processedEvents)
+  .values({ eventId, handler })
+  .onConflictDoNothing()
+  .returning({ eventId: processedEvents.eventId });
+return ok(rows.length === 0 ? 'duplicate' : 'claimed');
+\end{verbatim}
+\end{quote}
+
+The excerpt comes from \file{services/notification/internal/adapters/outbound/store/event-store.ts}. The handler name is a string constant in each consumer: \texttt{analytics}, \texttt{moderation}, \texttt{notification} and \texttt{realtime} (measured, \file{report/data/ch07-connascence.txt}, item E). The ledger lives in \texttt{public}, which Supabase exposes through PostgREST, and rule~15 of \file{AGENTS.md} says tables belong in the owner's schema and never there. The data-model reference allows the ledger as the one table in \texttt{public}, and the migration comment explains that it belongs to no single consumer.
+
+\subsection{Copies, events and the transactional outbox}\label{sec:ch04-outbox}
+
+Once a service reads nothing across schemas, it needs another way to know what the other services know. The chat service has to know who is blocked and who is an administrator, and analytics has to know names and conversation titles. The answer in D-129 is a copy, kept up to date by events.
+
+A copy needs a reliable event. Chat used to publish its events inline, after its own commit and without a retry, so that a failed publish lost the event. For a statistic that is one miscount. For a copy it is a row that stays wrong. Identity was worse off, because it published nothing: a profile is created by Supabase Auth inside its own transaction, where no service code runs. D-130 is the answer, and it is the transactional outbox pattern~\cite{richardson2018outbox}. Helland argues that updates across entities cannot share one transaction once a system is split, and that the application must then cope with messages that arrive more than once~\cite{helland2007life}. Writing a row and publishing an event are two writes to two systems, and one of them can fail.
+
+Figure~\ref{fig:ch04-outbox} shows the mechanism for a profile change. The identity service updates \texttt{identity.profiles}. A trigger on that table inserts an event row into \texttt{identity.outbox} in the same transaction, so no code path, including sign-up, can change a profile and skip the event. The trigger ignores updates that change nothing another service could see, such as a new \texttt{updated\_at}:
+
+\begin{quote}\footnotesize
+\begin{verbatim}
+if tg_op = 'UPDATE'
+   and (new.email, new.display_name, new.avatar_url, new.deleted_at)
+       is not distinct from
+       (old.email, old.display_name, old.avatar_url, old.deleted_at) then
+  return null;
+end if;
+insert into identity.outbox (event_id, type, payload, occurred_at)
+values (id, 'ProfileChanged',
+        jsonb_build_object('type', 'ProfileChanged', ...), at);
+\end{verbatim}
+\end{quote}
+
+This excerpt is from \file{services/identity/db/migrations/20261029130100\_identity\_baseline.sql}, function \texttt{identity.outbox\_profile\_changed}, shortened. A scheduled Lambda per publishing service, \texttt{ott-identity-outbox-dev} and \texttt{ott-chat-outbox-dev}, runs once a minute (\file{terraform/live/dev/outbox.tf}, \texttt{rate(1 minute)}). It calls \texttt{relayOutbox} from \file{platform/src/postgres/outbox.ts}, which reads the unpublished rows in order with \texttt{for update skip locked}, publishes each to the SNS topic with the event type as a message attribute, and sets \texttt{published\_at}. Two overlapping runs therefore split the backlog and do not publish the same row twice. The relay stops at the first failure so that order is kept for what remains, marks what went out, and raises the error after the commit, which trips the function's error alarm. Published rows older than seven days are deleted.
+
+\fig{fig-ch04-outbox.png}{0.82\linewidth}{The transactional outbox from an identity change to the copy in chat. The steps follow \file{docs/2026-11-15/02-component-and-connector-views.md} flow~4 and the code of \file{platform/src/postgres/outbox.ts}.}{fig:ch04-outbox}
+
+Delivery is at least once. A crash between publishing and marking publishes the same event again on the next run. The events that go through the outbox are therefore \emph{full snapshots} of the state, applied \emph{newest wins} by their \texttt{occurredAt} time, and receiving one twice changes nothing. The consumer in chat shows this. It writes a profile only if the incoming snapshot is newer than the stored one:
+
+\begin{quote}\footnotesize
+\begin{verbatim}
+.onConflictDoUpdate({
+  target: users.id,
+  set: { displayName: event.displayName, avatarUrl: event.avatarUrl,
+         profileAt: event.occurredAt },
+  setWhere: sql`${users.profileAt} is null
+                or ${users.profileAt} < ${event.occurredAt}`,
+})
+\end{verbatim}
+\end{quote}
+
+The code is in \file{services/chat/internal/adapters/outbound/store/directory-writer.ts}. A user row has two clocks, \texttt{profile\_at} and \texttt{admin\_at}, because two event streams write it and a late profile event must not be refused only because an admin event arrived after it. Because the update is idempotent in itself, these consumers do not need a ledger claim. The copy is also deliberately narrow. \texttt{chat.users} has six columns and \texttt{analytics.users} has eight, against seven in \texttt{identity.profiles} plus the admin table, because a copy is a liability in proportion to its width (the analytics migration says so).
+
+What goes through the outbox is not everything. \texttt{ProfileChanged}, \texttt{AdminChanged}, \texttt{BlockChanged} and \texttt{ConversationChanged} do. \texttt{MessageSent} and the reaction events are still published inline by the use case after the commit, and D-130 says they stay inline for now. We read the choice this way. A message that was stored but never published still appears in the next history read and in the delta sync, so a lost fan-out costs a delay, while a lost profile snapshot costs a wrong name until the next change. A relay that polls once a minute would also add up to a minute to every delivery, which NFR-1 does not allow. Chapter~\ref{sec:ch05} follows the send path in detail.
+
+Events that carry state are larger than events that carry only a signal. \texttt{MessageSent} now carries the message as the API shows it and the current list of member ids (\file{services/chat/contract/events/message-sent.ts}), so that realtime and notification need no read of chat's tables. D-129 notes the bound: an SNS message may be 256 KB, and a group of thousands would need a lookup in place of the list. We have not measured the largest event in dev.
+
+The copies have a price in time. D-129 states that a change reaches the copy within about a minute, one relay run, and the data-model document says a block takes effect in chat that long after it is made. The audit of October 2026 (\file{docs/reference/architecture-audit-2026-10.md}, finding 9) notes that this contradicts rule~12 and D-49, which say that authorisation never reads eventually consistent data. Membership is clean, because chat reads its own \texttt{conversation\_members}. Two decisions are not: \texttt{IsAdmin} reads \texttt{chat.users.is\_admin}, and the block check reads \texttt{chat.blocks}. A revoked administrator keeps the admin routes of chat for up to a minute. We did not time the lag. The one minute is the schedule of the relay, so it is an upper bound under normal operation, and a failed relay run adds a minute. The comment on the \texttt{BlockChecker} port in \file{services/chat/internal/application/ports.ts} still says that the check reads \texttt{identity.blocks} at the moment of asking and is never a copy. That comment was true before D-129 and is now wrong.
+
+\subsection{The data model}\label{sec:ch04-model}
+
+The entity-relationship diagrams above describe the tables. The domain code describes the same data as types. Figure~\ref{fig:ch04-class} draws the domain of the chat service as a logical class diagram. The code has no classes in production (the script \file{report/scripts/ch07\_ast.mjs} finds none among 325 source files; the only classes are the test fakes), so the diagram shows records and value types with the module functions that go with them. Two entities hold the identity of the system: a \texttt{Conversation} and a \texttt{Message}. A \texttt{Membership} links a user to a conversation and carries the three sequence cursors. A conversation is either direct or a group, and it never changes kind. A direct conversation is unique per pair of users through a key of the form \texttt{least(a,b):greatest(a,b)}, stored in \texttt{direct\_key} with a unique constraint, which is why opening a direct conversation twice returns the first.
+
+\fig{fig-ch04-class-domain.png}{0.68\linewidth}{Logical class diagram of \file{services/chat/internal/domain}. Attributes follow the type declarations (\file{conversation.ts}, \file{membership.ts}, \file{message.ts}, \file{media.ts}, \file{system-event.ts}); operations are module functions, not methods.}{fig:ch04-class}
+
+The \texttt{Message} type has a field for an attachment and a field for a system event, both optional. A message with a \texttt{kind} of \texttt{system} is a group change written as a message in the same transaction as the change (D-121). It takes a \texttt{seq}, so history, delta sync, fan-out and the client cache carry it with no new endpoint. The \texttt{kind} value is a small type with a smart constructor. \texttt{createMessageKind} refuses \texttt{system}, so a client cannot send one.
+
+The table \texttt{chat.messages} has a column \texttt{reply\_to\_id}, but the \texttt{Message} type on \texttt{main} has no field for it, so the diagram omits it. \todo{Check the state of the reply feature on main before submission and add the field if it has landed.}
+
+The chat table \texttt{chat.conversations} carries three denormalised columns for the last message: \texttt{last\_message\_seq}, \texttt{last\_message\_preview} and \texttt{last\_message\_at}. The data-model reference calls them stale by construction, and it is right. A trigger fills them on insert only, so a message that was later retracted still has its text in the preview column, and the values are the same for every member and ignore the join floor. The conversation list therefore computes its preview and unread count from \texttt{chat.messages} per caller, in one statement. One use of \texttt{last\_message\_seq} is still correct: the function that seeds a new member's \texttt{joined\_at\_seq} reads it. Dropping the other two columns is a migration with a dependency to think through, and migrations are forward-only (D-93), so it is open work.
+
+\subsection{Trade-offs and what we did not measure}\label{sec:ch04-tradeoff}
+
+Table~\ref{tab:ch04-tradeoff} collects the main decisions of this chapter with what each one gained and what it cost. The law that Richards and Ford state first, that everything in architecture is a trade-off, applies to every row; we put the cost in the same row as the benefit.
+
+\begin{table}[tbp]
+\centering\small
+\caption{Trade-offs of the data decisions (documented; \file{docs/decisions.md}, with our reading of the cost).}\label{tab:ch04-tradeoff}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+Decision & Gained & Paid \\
+\midrule
+Domain partition (seven services) & a change stays in one service; 79\,\% of code commits touch one area (measured) & a feature across domains needs events and copies; chat is 123 of 300 files \\
+Schemas without roles (D-100) & one connection string per environment & the write boundary is a convention; nothing in the database stops a violation \\
+No foreign keys, no CHECK (D-104, D-105) & any schema can move to its own database unchanged; rules testable without a database & bad references surface as empty joins at read time \\
+Database per service for chat and analytics (D-129) & no cross-schema reads; compute isolation on the two busiest data sets & copies lag by about a minute; an authorisation read now depends on a copy \\
+Outbox for state events (D-130) & an event cannot be lost between commit and publish & a once-a-minute relay; at-least-once delivery forces newest-wins snapshots \\
+Inline publish of messages & lowest send latency (NFR-1) & a failed publish loses the fan-out until the next sync \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Five points are not measured in this chapter. The one-minute lag of the copies is the schedule, not a timing of real propagation. The largest event size in the deployed system is not known. The share of a Neon month that the dev database uses is not known. The 79\,\% locality of commits depends on how the authors cut their commits. The table and column counts come from the \texttt{CREATE TABLE} statements. The migrations contain no \texttt{ADD COLUMN}, so none is missed. All of these are candidates for the evaluation in Chapter~\ref{sec:ch13}.
+
+\todo{Check with the team whether the Neon database for chat and the one for analytics are the only two cut-overs planned before the demo, and whether identity moves. D-129 says identity stays on Supabase because Supabase Auth creates its profiles.}

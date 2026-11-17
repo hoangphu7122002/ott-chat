@@ -1,3 +1,111 @@
-\section{Distributed-system concerns: the eight fallacies}\label{sec:ch08}
+\section{Distributed-system concerns}\label{sec:ch08}
 
-\todo{Chapter 08 to be written; see PLAN.md.}
+A message in this system touches an API Gateway socket, a Lambda function, a Postgres database, a topic, five queues and a second set of Lambda functions. Each hop can fail, run late or run twice. This chapter walks through what that means for ott-chat and what the code does about it. We use four questions from the course: which of the eight fallacies of distributed computing the design answers (Section~\ref{sec:ch08-fallacies}), how it avoids or accepts distributed transactions (Sections~\ref{sec:ch08-reconnect} to~\ref{sec:ch08-failure}), how it can be observed (Section~\ref{sec:ch08-observe}), and how its contracts are kept stable (Section~\ref{sec:ch08-contracts}) \cite{richards2020fundamentals}. The chapter also lists what is missing. Where a mechanism exists only on paper we say so, and Chapter~13 collects the limits.
+
+Four terms are used throughout. A \emph{consumer} is a Lambda function that reads one SQS queue and reacts to events. An event is \emph{idempotent to replay} when handling it twice leaves the same state as handling it once. A \emph{dead-letter queue} (DLQ) is the queue where SQS parks a message after it has failed a fixed number of deliveries. A \emph{transactional outbox} is a table written in the same database transaction as a business change, so that the event about the change cannot be lost when the change commits (see \cite{richardson2018outbox}). Architecture decisions are cited as D-nnn, as in \file{docs/decisions.md}.
+
+\subsection{The eight fallacies on the architecture}\label{sec:ch08-fallacies}
+
+Richards and Ford list eight false assumptions that distributed systems tend to make \cite{richards2020fundamentals}. Figure~\ref{fig:ch08-fallacy-map} marks, on the architecture, the place where each one is answered. Table~\ref{tab:ch08-fallacies} gives the mechanism, the file that shows it, and whether we consider it finished.
+
+\fig{fig-ch08-fallacy-map.png}{\textwidth}{The eight fallacies placed on the architecture. A number marks the box where the system answers that fallacy; Table~\ref{tab:ch08-fallacies} explains each.}{fig:ch08-fallacy-map}
+
+\begin{table}[htbp]
+\centering\small
+\caption{The eight fallacies and how the system answers each. Status words: in place (mechanism on main and exercised), partial (mechanism on main with a stated gap), recorded (a risk we name and do not remove).}\label{tab:ch08-fallacies}
+\begin{tabularx}{\textwidth}{@{}c>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{4.6cm}l@{}}
+\toprule
+\# & Mechanism & Evidence on main & Status \\
+\midrule
+1 & Three deliveries, then a DLQ kept 14 days with an alarm (D-57). Consumers keep a ledger keyed on \texttt{(event\_id, handler)} (D-56). The client reconnects and calls \texttt{/sync}. & \file{terraform/modules/event-bus/main.tf}, \file{platform/db/migrations}, \file{chatSocket.ts} & in place \\
+2 & The ack leaves after the INSERT, before fan-out (D-07). Measured send-to-render p50 is 570 to 600~ms, so the 200~ms target of NFR-1 is not met end to end and server time is not isolated. A first page load can take 6 to 10~s on a cold start. & QA run 2026-11-18, QA report 2026-11-17 (BUG-3) & partial \\
+3 & Events carry a 140-character preview and, since D-129, the message and the member list. Media never passes through Lambda (D-17). Typing is limited to one event per 3~s (D-11). & \file{publish-message-sent.ts}, D-129 & in place \\
+4 & No VPC and seven layers (D-42, D-43). The WebSocket JWT travels in the URL query string, which logs would print, so the logger rewrites \texttt{token=...} (Section~\ref{sec:ch08-observe}). & \file{platform/src/logger.ts}, QA report 2026-11-17 & partial \\
+5 & Connection rows expire after 24~h and carry a heartbeat (D-10). Neon scales to zero after 5 idle minutes. Supabase pauses after 7 idle days, so a daily ping keeps it awake (D-39). & \file{connection-repository.ts}, \file{terraform/live/dev/neon.tf} & in place \\
+6 & Five outside parties run parts of the system: AWS, Supabase, Neon, GitHub and one AI vendor (adapters for two exist). The DNS zone belongs to Terraform of another project. We record this and do not remove it. & \file{terraform/live/dev/domain.tf}, \file{services/ai/internal/adapters/outbound} & recorded \\
+7 & Media is viewed through CloudFront, which is free up to 1~TB, instead of S3 at about 0.09~USD per GB (D-50). A Neon project has 100 compute-hours a month and is suspended when they run out (D-129). & D-50, D-129 & in place \\
+8 & Browser, Android shell (Capacitor) and a Swift app behave differently. CORS is opened only for the native shells (D-127). The Swift models are checked against fixtures. & \file{clients/macos/Tests/OttDomainTests/DecodeTests.swift} & in place \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Row 2 deserves a longer comment because it is the one the measurements do not close. D-07 makes the sender's latency independent of group size, which is a property of the design and holds. NFR-1, however, asks for less than 200~ms from send to receipt on a warm path. On 2026-11-18 the development session timed a client sending through the deployed stack and rendering the message: p50 was about 570 to 600~ms and the maximum about 1.5~s. That number includes the network round trip from the client and possibly a cold start, and the server share was not isolated. We therefore report NFR-1 as not met end to end and not isolated, and we do not claim 200~ms anywhere in this report. The first QA run saw the other side of the same trade-off: the first open of the statistics page took 6 to 10~s while the Lambda functions started, and the QA report suggests writing that down as the price of the \$0 budget (NFR-16). Chapter~2 has the characteristic itself.
+
+Row 3 changed after the table in MAPPING.md was written. Until the move to a database per service (D-129), an event carried only a preview. Now \texttt{MessageSent} carries the message as the API shows it and the current member list, because the consumers can no longer read \texttt{chat.*} tables. D-129 states the bound: a group of thousands would exceed the 256~KB that SNS accepts and would need a lookup instead of a list.
+
+\subsection{A dropped socket and the catch-up by seq}\label{sec:ch08-reconnect}
+
+Fallacies 1 and 5 meet in the WebSocket. The server keeps no promise to a socket: API Gateway holds the connection, a DynamoDB row says which connection belongs to which user, and the \texttt{realtime} consumer posts frames to those connection ids. Figure~\ref{fig:ch08-reconnect} follows one connection through a drop.
+
+\fig{fig-ch08-reconnect.png}{\textwidth}{A dropped socket. The \texttt{realtime} consumer meets a dead connection id and forgets it. The client waits with exponential backoff, reconnects, and fills the gap with \texttt{GET /sync}.}{fig:ch08-reconnect}
+
+When a post fails because the connection is gone, API Gateway answers \texttt{410 GoneException}. The consumer treats that as normal: it deletes the connection row and carries on, and nothing upstream may fail a send because one recipient has vanished (\file{connection-poster.ts}, \file{announce-message.ts}). On the client, \file{chatSocket.ts} reconnects after $\min(30\,000,\ 500 \cdot 2^{n})$~ms for attempt $n$, that is 0.5~s, 1~s, 2~s and so on up to 30~s. After a reconnect, \file{useSync.ts} asks for everything changed since a saved cursor. The cursor moves only to the \texttt{nextSince} value of the last page, never to a \texttt{seq} seen on the socket, because a socket frame says that a message arrived and says nothing about a retraction or reaction with a lower mark that has not arrived. A reconnect during a running sync is remembered and runs once more. The catch-up works because the server assigns the order: \texttt{seq} is an identity column of \texttt{chat.messages} (D-48), so the client can sort by it and detect a hole. Chapter~5 describes the same flow from the user's side.
+
+\subsection{Local transactions where consistency is required}\label{sec:ch08-tx}
+
+The course exercise asks how the system deals with distributed transactions. We avoid them in two ways and name the boundary between the two. Figure~\ref{fig:ch08-send-tx} shows the send path with that boundary.
+
+\fig{fig-ch08-send-tx.png}{\textwidth}{The send path. The dotted frame at the top is one ACID transaction in the chat database; the dotted frame on the right lists what is never eventually consistent. The publish after the commit is awaited and best effort, and the consumers are eventually consistent.}{fig:ch08-send-tx}
+
+First, where the answer must be right, nothing is distributed. The use case \file{send-message.ts} checks membership on chat's own table (D-49), runs the tier-1 banned-term check (D-116), and inserts the row. In the same statement a trigger updates the conversation summary and its last \texttt{seq} (D-41), the pair \texttt{(conversation\_id, client\_msg\_id)} is unique so a retry from the client adds nothing (D-08), and the \texttt{seq} comes from an identity column. A group change is a system message written in the same transaction as the change (D-121), so history, \texttt{/sync} and the client cache carry it with no new event. The HTTP answer is the ack and means ``durably stored'' (D-07).
+
+Second, where distribution is unavoidable, the system accepts eventual consistency, the BASE side of the trade, and says where. This is the position Helland argues for: independent stores, messages delivered at least once, and handlers that tolerate a repeat \cite{helland2007life}. Notification, analytics, moderation, realtime and the chat copy of identity data are consumers of the topic. A statistic that is a minute late harms nobody, so this is the right choice there. The consumers dedupe on \texttt{(event\_id, handler)} because five of them see the same event and each must be deduplicated on its own (D-56). One of them shows how easy the order of steps is to get wrong. \file{moderate-message.ts} now marks the event as processed after it has retracted the message. It used to mark first, and a retraction that failed afterwards left the event marked, so SQS's redelivery found it already handled, deleted it, and the violating message stayed up with nothing in the DLQ. The source comment calls that a silent hole.
+
+The system has no saga. The nearest case is detect-and-retract (D-116): moderation scans a sent message, calls chat over HTTP with a service token to retract it (D-115), and records the event last. D-115 records why this is a call and not one of the two alternatives. Moderation writing chat's table would end the rule that a service writes only its own schema, and a \texttt{RetractionRequested} event would make chat a consumer of its own bus and leave moderation unaware of the outcome. There is one forward step with one idempotent effect, so no orchestrator or compensation table is needed. We state this because the course expects a saga to be named when it is absent.
+
+The boundary needs one correction to the written rules. Rule 12 and D-49 say that authorisation never reads eventually-consistent data. After D-129, chat decides admin routes from \texttt{chat.users.is\_admin} and refuses sends across a block from \texttt{chat.blocks}, both copies fed from identity through a consumer, about a minute behind. The audit of 2026-10 found this (\file{docs/reference/architecture-audit-2026-10.md}, finding 9): a revoked admin keeps admin routes for up to a minute. Membership, the check that matters most, still reads the local table. The rule text was not amended on main, so we report the exception here with its bound.
+
+\subsection{The transactional outbox}\label{sec:ch08-outbox}
+
+A copy is only as good as the events that feed it. Before D-130, chat published inline after its commit and a failed publish lost the event. For a rollup that is one miscount. For a copy of a user's name or a block it is a row that stays wrong. Identity published nothing at all, because Supabase Auth creates a profile in its own transaction where no service code runs.
+
+Each publishing service now has a table \texttt{<schema>.outbox}, and a trigger writes the event in the same transaction as the change, so no code path can change a row and skip the event. The chat migration \file{20261029100100\_chat\_outbox.sql} does this for conversations, and the identity baseline has the same for profiles, admins and blocks. A scheduled Lambda per service, \file{platform/src/postgres/outbox.ts} behind \texttt{rate(1 minute)}, reads up to 100 unpublished rows by default with \texttt{FOR UPDATE SKIP LOCKED}, publishes each to the topic, marks them, and deletes published rows older than 7 days. It stops at the first failure so that the order of what remains is kept. Delivery is therefore at least once, and a crash between publishing and marking publishes again. That is acceptable because every event carried this way is a full snapshot applied newest-wins by \texttt{occurredAt}: a duplicate or a reordering changes nothing, so those consumers need no \texttt{processed\_events} claim. The price, stated in D-129, is that a copy is up to one relay run behind its source.
+
+Not everything is on the outbox. \texttt{MessageSent} and the reaction events are still published inline by the use case after the commit, awaited so that a frozen Lambda does not drop the call, and with errors swallowed (\file{publish-message-sent.ts}). This is a dual write. If SNS is unavailable at that moment the message is stored and acked but its notification, statistic and socket push never happen. The history read and \texttt{/sync} repair what a user can see, but the statistic stays short. D-130 leaves the move of these events onto the outbox to a later step, and we list it among the limits in Chapter~13.
+
+\subsection{Failure handling in the queues}\label{sec:ch08-failure}
+
+Every consumer has its own queue and its own DLQ (Figure~\ref{fig:ch08-dlq}). The queue's visibility timeout is the larger of 30~s and six times the function timeout. A function returns \texttt{batchItemFailures}, so one bad record does not send the whole batch back. After three deliveries SQS moves the record to the DLQ, which keeps it 14 days, the SQS maximum, and accepts a redrive only from its own queue (D-57, \file{terraform/modules/event-bus/main.tf}). A CloudWatch alarm per DLQ watches the number of visible messages with a five-minute period.
+
+\fig{fig-ch08-dlq.png}{\textwidth}{A failing message. Two returns to the queue, then the DLQ, an alarm and a person. The alarm has no notification target on main.}{fig:ch08-dlq}
+
+Two incidents show what the mechanism does and does not do. In ticket \#32 the moderation consumer was deployed without \texttt{CHAT\_API\_BASE\_URL}, the entrypoint threw at module load, and every invocation failed: 31 invocations, no success, 7 messages parked in the DLQ. The alarm existed but nothing was subscribed to it, so the DLQ was found late, and \file{terraform/live/dev/event-bus.tf} records the case in a comment. The module variable \texttt{alarm\_actions} is empty by default for the same reason (``this project has no on-call topic yet''). In release 8 the analytics parser listed exactly two arms of the chat event union and returned a failure for any other type, so the first new event type would have gone to the DLQ with nothing wrong in analytics (F-19). That parser now returns \texttt{'ignored'} for types it does not roll up, as the notification and realtime parsers already did. Without a filter policy every consumer receives every event and decides for itself, which is a real cost: five invocations per event.
+
+\subsection{Logging and observability}\label{sec:ch08-observe}
+
+NFR-14 asks for structured JSON logs carrying a \texttt{traceId} end to end and X-Ray enabled. Figure~\ref{fig:ch08-trace} separates what is built from what is planned.
+
+\fig{fig-ch08-trace.png}{\textwidth}{Logging and tracing. Solid boxes exist on main. Dotted boxes are planned and not built, and the dashed arrows show what they would connect.}{fig:ch08-trace}
+
+The logging library is built. \file{platform/src/logger.ts} wraps pino, adds a \texttt{traceId} to every line, and rewrites \texttt{token=...} in messages and field values, because the WebSocket JWT arrives in the query string and must never reach a log line. It has unit tests (\file{platform/tests/logger.test.ts}). The AI service adds its own two-pass redaction before an error propagates (D-142). Log groups keep 7 days, and every Lambda has an Errors alarm with a one-minute period that the deploy script watches (Chapter~9).
+
+The rest of NFR-14 is not built. No entrypoint calls \texttt{createLogger}: the nine entrypoint files that handle unexpected errors write \texttt{console.error} lines that carry the error object. No code generates a \texttt{traceId}, none of the event contracts has such a field, and the Terraform on main has no tracing block, so X-Ray is not on. The vision document plans X-Ray across the event path (F6 in \file{docs/plan/architecture-vision.md}). The consequence is that one query across services is not possible. A request is followed by time, function name and message id, which is the trade-off MAPPING.md named, with less correlation than it assumed.
+
+\subsection{Contracts and versioning}\label{sec:ch08-contracts}
+
+The course's third exercise is contract maintenance between services with different owners. Table~\ref{tab:ch08-contracts} lists each seam of ott-chat, the contract that sits on it and what checks it.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Contracts and their checks. Counts are files under \texttt{contract/} on main.}\label{tab:ch08-contracts}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}XX>{\raggedright\arraybackslash}p{1.8cm}@{}}
+\toprule
+Seam & Contract & Check & Status \\
+\midrule
+Web and admin clients to services & \texttt{contract/api}: chat 12 files, identity 5, ai 2, analytics 1; imported by the clients (D-68) & TypeScript compiler; a service reads another only through \texttt{contract/} (AGENTS.md rule 17, dependency-cruiser) & in place \\
+Publisher to consumers & \texttt{contract/events}: chat 7 files, identity 4; the envelope says add a field, never remove or repurpose one, and the publisher makes the \texttt{eventId} once & compiler on import; the comment in \file{envelope.ts} & in place \\
+Every HTTP path & prefix \texttt{/v1/} from the first release (D-14), because a packaged app cannot be forced to update & convention, and the route tables & in place \\
+Moderation to chat & HTTP call with \texttt{X-Ott-Service-Token} (D-115) & the chat handler checks the token & in place \\
+Swift app to \texttt{contract/api} & the app declares its own Codable models & \file{DecodeTests.swift} decodes fixtures that follow \texttt{contract/api} and re-encodes them to catch a dropped or renamed field & test only \\
+Breaking changes in a pull request & \texttt{oasdiff} (NFR-17, D-28) & none: no workflow or script on main refers to it; D-28 deferred it to the first packaged-app release & not built \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Inside the monorepo the compiler does most of the work. \texttt{contract/api} holds request and response types that the web and admin clients import, so a shape change fails to compile on both sides. \texttt{contract/events} holds the event shapes that consumers import. Notification and realtime have no contract folder because they publish nothing. An event is a different surface from an HTTP response because consumers deploy at another time, which is why the envelope comment forbids removing a field (\file{services/chat/contract/events/envelope.ts}). The event contract has a second weakness that a type cannot show. In release 8 the analytics parser listed exactly two arms of the chat event union and failed on anything else, so the first new event type would have gone to the DLQ; the type was right and the parser was not (Section~\ref{sec:ch08-failure}).
+
+Two rows of the table are weaker than the rest. The Swift app cannot import TypeScript, so only a test guards that seam. And the breaking-change check that NFR-17 requires is absent: an incompatible change to a response type can merge if the web client is changed in the same pull request, and an old packaged app would find out later. D-58 and its hand-written client types were superseded by D-68 once the whole repository became TypeScript, so the reason for a spec file, clients in other languages, no longer holds for the web clients and still holds for the Swift one. AGENTS.md rule 14 still says \texttt{contract/} is empty; the audit of 2026-10 listed that as stale (finding 6).
+
+\subsection{What this chapter shows}\label{sec:ch08-summary}
+
+Six of the eight fallacies have a mechanism in code that we can point to, one is a recorded risk, and the latency fallacy is open because the measured end-to-end time is above the target. Transactions are avoided by keeping the send path in one local transaction and by moving the rest to consumers that tolerate a replay, with one stated exception to the rule that authorisation reads fresh data. The observable side is the weakest: the pieces exist and the id that joins them does not. Chapter~10 shows how testing found the defects that these mechanisms did not prevent.

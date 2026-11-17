@@ -82,6 +82,18 @@ class Fig(Canvas):
         if tag:
             self.tag(kk, x, y, w, h, "cyl" if k == "store" else None, tag_text or default_tag)
 
+    def diamond(self, cx, cy, w, h, text, ts=16):
+        """Decision (user-flow and flowchart notation): thin-bordered diamond, white fill, tag DECISION."""
+        pts = f"{cx},{cy - h/2} {cx + w/2},{cy} {cx},{cy + h/2} {cx - w/2},{cy}"
+        self.out.append(f'<polygon points="{pts}" fill="#ffffff" stroke="#263238" stroke-width="2.2"/>')
+        lines = text.split("\n")
+        for i, ln in enumerate(lines):
+            self.text(cx, cy + 5 + (i - (len(lines) - 1) / 2) * 19, ln, ts)
+
+    def rect(self, x, y, w, h, fill="#ffffff", stroke="#263238", sw=2.0, dash=None, rx=0):
+        d = f' stroke-dasharray="{dash}"' if dash else ""
+        self.out.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{rx}" fill="{fill}" stroke="{stroke}" stroke-width="{sw}"{d}/>')
+
     def arrow(self, kind, pts, label=None, lx=None, ly=None):
         self.edge(kind, pts)
         if label:
@@ -152,15 +164,23 @@ class Fig(Canvas):
         return y
 
     def out_png(self, name):
-        """Write figures/<name>.png (2x) and a grayscale copy in GRAY_DIR; accept a fresh file if Chrome exits non-zero."""
+        """Write figures/<name>.png (2x) and a grayscale copy in GRAY_DIR. Own Chrome profile and timeout, so several
+        agents rendering at once do not block each other."""
         GRAY_DIR.mkdir(parents=True, exist_ok=True)
-        png = str(FIG / name)
-        gray = str(GRAY_DIR / name)
-        svg = str(GRAY_DIR / (name[:-4] + ".svg"))
-        t0 = time.time()
-        try:
-            self.save(svg, png, gray)
-        except subprocess.CalledProcessError:
-            if not (os.path.exists(png) and os.path.getmtime(png) >= t0 - 1):
-                raise
+        png = FIG / name
+        svg = self.svg()
+        (GRAY_DIR / (name[:-4] + ".svg")).write_text(svg)
+        with tempfile.TemporaryDirectory() as tmp:
+            for out, css in ((png, ""), (GRAY_DIR / name, "filter:grayscale(1)")):
+                html = os.path.join(tmp, "p.html")
+                Path(html).write_text(f'<html><head><meta charset="utf-8"></head><body style="margin:0;{css}">{svg}</body></html>', encoding="utf-8")
+                prof = os.path.join(tmp, "profile")
+                t0 = time.time()
+                try:
+                    subprocess.run([kit.CHROME, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=2",
+                                    f"--user-data-dir={prof}", f"--window-size={self.W},{self.H}", f"--screenshot={out}", f"file://{html}"],
+                                   stderr=subprocess.DEVNULL, check=True, timeout=90)
+                except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+                    if not (out.exists() and out.stat().st_mtime >= t0 - 1):
+                        raise
         print("wrote", name)

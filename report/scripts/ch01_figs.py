@@ -10,36 +10,26 @@ from ott_kit_c123 import Fig
 
 
 def fig_context():
-    c = Fig(1, "System context", "who uses ott-chat, and which outside parties it relies on")
-    acts = [("A1 Guest", "registers, signs in"), ("A2 User", "chats, reacts, uploads"), ("A3 Group Owner", "administers a group"), ("A4 Admin", "statistics, locks accounts")]
-    ys = [150, 235, 320, 405]
-    for (t, d), y in zip(acts, ys):
-        c.box(105, y, t, [d], "actor", w=180, h=64, title_size=16)
-        c.line([(195, y), (212, y)], "path")
-    c.line([(212, 150), (212, 405)], "path")
-    cl = [("Web and admin", "React single-page apps"), ("Apple app", "Swift, macOS 14 and iOS 17"), ("Android app", "Capacitor 8 wrapper")]
-    cys = [160, 280, 400]
-    for (t, d), y in zip(cl, cys):
-        c.box(360, y, t, [d], "client", w=220, h=74, title_size=16)
-        c.edge("path", [(212, y), (248, y)])
-        c.line([(470, y), (490, y)], "path")
-    c.line([(490, 160), (490, 400)], "path")
-    c.group(590, 110, 800, 440, "ott-chat backend")
-    c.box(700, 220, "7 services", ["13 Lambda functions", "REST, WebSocket, queues"], "service", w=190, h=92, title_size=16)
-    c.box(700, 350, "Event bus", ["SNS, five SQS queues"], "queue", w=190, h=72, title_size=16)
-    c.edge("path", [(700, 266), (700, 314)])
-    c.edge("runtime", [(490, 220), (608, 220)], "HTTPS, WSS", 548, 203)
-    c.note(700, 412, "A5 System acts here", anchor="middle")
-    ex = [("Supabase", "Auth and PostgreSQL", "external", 150), ("Neon", "PostgreSQL: chat, analytics", "external", 235), ("AI vendor API", "OpenAI or Google Gemini", "external", 320), ("S3, DynamoDB", "media, WebSocket connections", "store", 405)]
-    for t, d, k, y in ex:
-        c.box(965, y, t, [d], k, w=220, h=70 if k == "external" else 76, title_size=16)
-        c.line([(800, y), (832, y)], "path") if False else None
-        c.edge("path", [(832, y), (853, y)])
-    c.line([(800, 275), (832, 275)], "path")
-    c.line([(832, 150), (832, 405)], "path")
-    c.note(44, 475, "Authentication is delegated to Supabase Auth (D-36). Every authorisation decision is ours (FR-1.9, D-49).", 14.5)
-    c.legend_block(505, ["actor", "client", "service", "queue", "external", "store"], ["path", "runtime"],
-                   "Take-away: we build the services and the clients, and we rent the identity provider, two databases and the AI models.")
+    c = Fig(1, "System context (C4 level 1)", "ott-chat as one box: the people who use it and the outside systems it depends on")
+    ppl = [("Guest", "A1: registers, signs in", "registers [HTTPS]", 140), ("User", "A2: chats, reacts, uploads", "chats [HTTPS, WSS]", 250),
+           ("Group Owner", "A3: administers a group", "manages groups [HTTPS]", 360), ("Admin", "A4: statistics, account locks", "reads statistics [HTTPS]", 470)]
+    for t, d, lab, y in ppl:
+        c.box(125, y, t, ["[Person]", d], "actor", w=230, h=84, title_size=16, line_gap=19, tag_text="PERSON")
+        ty = 250 + (y - 140) / 330 * 110
+        c.edge("path", [(240, y), (452, ty)])
+        c.label("path", 345, (y + ty) / 2 - 4, lab)
+    c.box(565, 305, "ott-chat", ["[Software System]", "messaging, groups, media,", "statistics, moderation, AI help"], "service", w=230, h=150, title_size=19, line_gap=22, tag_text="SYSTEM")
+    ex = [("Supabase", "[External System]", "sign-in, identity data", "signs users in, stores identity [HTTPS, SQL over TLS]", 170),
+          ("Neon", "[External System]", "chat and analytics databases", "stores chat and statistics [SQL over TLS]", 305),
+          ("AI vendor API", "[External System]", "OpenAI or Google Gemini", "translates, summarises [HTTPS]", 440)]
+    for t, k, d, lab, y in ex:
+        c.box(965, y, t, [k, d], "external", w=230, h=84, title_size=16, line_gap=19, tag_text="EXTERNAL")
+        sy = 250 + (y - 170) / 270 * 110
+        c.edge("path", [(680, sy), (850, y)])
+        c.label("path", 765, (sy + y) / 2 - 6, {170: "identity data [TLS]", 305: "chat data [TLS]", 440: "prompts [HTTPS]"}[y])
+    c.note(44, 548, "Authentication is delegated to Supabase Auth (D-36). Every authorisation decision is ours (FR-1.9, D-49).", 14.5)
+    c.legend_block(572, [("actor", "Person", "PERSON"), ("service", "Software system we built", "SYSTEM"), ("external", "System we rent", "EXTERNAL")], ["path"],
+                   "Take-away: we build one system and rent the identity provider, two databases and the AI models.")
     c.save_fig("fig-ch01-context")
 
 
@@ -111,22 +101,35 @@ def fig_report_map():
     c.save_fig("fig-ch01-report-map")
 
 
-def fig_traceability():
-    c = Fig(5, "From the brief to the requirements", "every binding item of the brief maps to at least one requirement group")
-    left = [("1 Accounts and group lists", "FR-1 (9), FR-2 (7)", "accounts, groups"), ("2 Chat 1-to-1 and group", "FR-3 (8), FR-4 (4)", "send, order, history"),
-            ("2 Five content types", "FR-5 (9)", "text to reaction"), ("3 Activity statistics", "FR-6 (7)", "pre-aggregated"),
-            ("4, 5 Five stages, weekly release", "NFR-12, NFR-13, NFR-19", "deploy, test"), ("6 Solutions of the course", "Chapters 2 to 13", "the report itself")]
-    for i, (a, b, d) in enumerate(left):
-        y = 130 + i * 68
-        c.box(260, y, a, [], "doc", w=420, h=52, title_size=16, tag_text="BRIEF")
-        c.box(820, y, b, [d], "service", w=420, h=54, title_size=16, tag_text="REQUIREMENTS" if i < 5 else "REPORT")
-        c.edge("path", [(470, y), (610, y)])
-    c.note(44, 540, "Groups FR-7 to FR-10 (moderation, notifications, catch-up, AI) are not in the brief; Chapter 2 says why we added them.", 14.5)
-    c.legend_block(565, [("doc", "Item of the brief", "BRIEF"), ("service", "Requirement group", "REQUIREMENTS")], [("path", "is answered by")],
-                   "Take-away: items 1 to 3 map to 44 functional requirements (FR-1 to FR-6), and items 4 to 6 to process requirements and to this report.")
-    c.save_fig("fig-ch01-traceability")
+def fig_allocation():
+    c = Fig(5, "Work assignment (allocation view)", "which member works on which part of the repository; roles to be confirmed by the team")
+    cols = ["terraform/\nscripts/, .github/", "six core services\n(all but ai)", "services/ai", "clients/web,\nclients/admin", "clients/macos,\nclients/mobile", "docs/, QA,\naudits"]
+    rows = [("Member 1 (leader)", [2, 2, 1, 2, 2, 2]), ("Member 2", [0, 1, 0, 2, 0, 2]), ("Member 3", [0, 1, 2, 1, 0, 2]), ("Member 4", [2, 0, 1, 0, 0, 0])]
+    x0, cw, y0 = 215, 145, 150
+    for j, col in enumerate(cols):
+        for k, ln in enumerate(col.split("\n")):
+            c.text(x0 + j * cw + cw / 2, y0 - 38 + k * 16, ln, 13, "bold")
+    c.line([(40, y0 - 4), (x0 + 6 * cw, y0 - 4)], "supply")
+    for i, (n, vals) in enumerate(rows):
+        y = y0 + 16 + i * 64
+        c.box(125, y + 22, n, [], "actor", w=190, h=48, title_size=15, tag_text="MEMBER")
+        for j, v in enumerate(vals):
+            cx, cy = x0 + j * cw + cw / 2, y + 22
+            if v == 2:
+                c.out.append(f'<circle cx="{cx}" cy="{cy}" r="16" fill="#263238" stroke="#263238" stroke-width="2"/>')
+            elif v == 1:
+                c.out.append(f'<circle cx="{cx}" cy="{cy}" r="16" fill="#ffffff" stroke="#263238" stroke-width="2.4"/>')
+    for j in range(7):
+        c.line([(x0 + j * cw, y0 - 4), (x0 + j * cw, y0 + 16 + 4 * 64 - 8)], "supply")
+    ly = y0 + 16 + 4 * 64 + 20
+    c.note(44, ly, "Evidence: commits per path and author in git log (Table 1.3); roles from the QA report of 17 November. Names and IDs are still to be filled in.", 14)
+    c.out.append('<circle cx="60" cy="%d" r="14" fill="#263238"/>' % (ly + 46)); c.text(86, ly + 52, "main responsibility", 15, anchor="start")
+    c.out.append('<circle cx="300" cy="%d" r="14" fill="#ffffff" stroke="#263238" stroke-width="2.4"/>' % (ly + 46)); c.text(326, ly + 52, "contributes", 15, anchor="start")
+    c.text(44, ly + 92, "Take-away: the leader holds the infrastructure and most services; the others took the AI service, sign-in and the deploy pipeline.", 15.5, "bold", "start", "#37474f")
+    c.H = ly + 115
+    c.save_fig("fig-ch01-allocation")
 
 
 if __name__ == "__main__":
-    for f in (fig_context, fig_five_stages, fig_commits, fig_report_map, fig_traceability):
+    for f in (fig_context, fig_five_stages, fig_commits, fig_report_map, fig_allocation):
         f()
