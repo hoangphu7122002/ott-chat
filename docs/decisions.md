@@ -1506,6 +1506,7 @@ and privacy obligations:
 3. **Fail-Closed Kill Switch & Credentials via SSM Parameter Store.**
    - Reads `/ott-chat/{env}/ai-kill-switch-global` and `/ott-chat/{env}/ai-kill-switch-{feature}`.
    - Stores the provider API key in `/ott-chat/{env}/ai-provider-openai-api-key` or `/ott-chat/{env}/ai-provider-google-api-key` (`SecureString`, provisioned via `scripts/put-secrets.sh`), selected at cold start via `AI_PROVIDER` (`openai` | `google`, default `openai`).
+   - Models are configuration too: `AI_TEXT_MODEL`, `AI_MODERATION_MODEL`, `AI_EMBEDDING_MODEL` (set from `local.ai_models` in `terraform/live/dev/services.tf`), each a key of the model catalog; unset keeps the provider default. The catalog carries the price the guardrails reserve and settle, so a model it does not list, of another provider or of the wrong capability fails the cold start instead of running unpriced. Added 2026-11-17.
    - 30-second in-memory cache to prevent SSM rate limits and latency spikes.
    - Fail-closed: missing or erroring credentials safely shut down AI features with `503 UNAVAILABLE`.
    - Google Gemini adapter imports `@google/genai/web` (pure `fetch`, avoiding `google-auth-library`/`child_process` flagged by `guard-files.sh`), with SDK `retryOptions: { attempts: 1 }` so bounded retries stay within Lambda timeout.
@@ -1518,12 +1519,14 @@ and privacy obligations:
 6. **Provider per Feature & Model Selection.**
    | Feature | Provider | Default Model | Pricing (micro-USD) | Consent Required |
    | --- | --- | --- | --- | --- |
-   | `moderation` | OpenAI / Google | `omni-moderation-latest` / `gemini-2.5-flash` | $0.00 (free) | No |
-   | `smart_reply` | OpenAI / Google | `gpt-4o-mini` / `gemini-2.5-flash` | $0.15/$0.60 or $0.30/$2.50 per 1M | Yes |
-   | `summarize` | OpenAI / Google | `gpt-4o-mini` / `gemini-2.5-flash` | $0.15/$0.60 or $0.30/$2.50 per 1M | Yes |
-   | `translate` | OpenAI / Google | `gpt-4o-mini` / `gemini-2.5-flash` | $0.15/$0.60 or $0.30/$2.50 per 1M | Yes |
-   | `embedding` | OpenAI / Google | `text-embedding-3-small` / `text-embedding-004` | $0.02/1M or $0.025/1M tokens | Yes |
-   | `transcription` | OpenAI / Google | `whisper-1` / `gemini-2.5-flash` | $0.006/min (deferred) | Yes |
+   | `moderation` | OpenAI / Google | `omni-moderation-latest` / `gemini-3.8-flash` | $0.00 (free) | No |
+   | `smart_reply` | OpenAI / Google | `gpt-4o-mini` / `gemini-3.8-flash` | $0.15/$0.60 or $1.50/$7.50 per 1M ¹ | Yes |
+   | `summarize` | OpenAI / Google | `gpt-4o-mini` / `gemini-3.8-flash` | $0.15/$0.60 or $1.50/$7.50 per 1M ¹ | Yes |
+   | `translate` | OpenAI / Google | `gpt-4o-mini` / `gemini-3.8-flash` | $0.15/$0.60 or $1.50/$7.50 per 1M ¹ | Yes |
+   | `embedding` | OpenAI / Google | `text-embedding-3-small` / `gemini-embedding-001` (768 dims) | $0.02/1M or $0.15/1M tokens | Yes |
+   | `transcription` | OpenAI / Google | `whisper-1` / `gemini-3.8-flash` | $0.006/min (deferred) | Yes |
+
+   ¹ Gemini 3.8 Flash is $0.75/$3.75 until 2026-12-31; the ledger uses the 2027 price. Text calls run at thinking level LOW with 1024 tokens of headroom on top of the answer budget, reserved in the worst-case estimate and settled as output (Google bills thinking as output). Changed 2026-11-17: `gemini-2.5-flash` and `text-embedding-004` answer 404 to keys created after their retirement.
 7. **Privacy Stance: Data Sent vs Data Never Sent.**
    - **Data Sent:** Plain text of the user-selected prompt/message for the specific feature request only.
    - **Data Never Sent:** User credentials, session tokens, JWTs, emails, profile information, contacts, or unselected background messages.

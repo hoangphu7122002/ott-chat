@@ -24,7 +24,7 @@ describe('createGoogleTextAdapter', () => {
   it('forwards model, contents, systemInstruction, maxOutputTokens, temperature and extracts usageMetadata', async () => {
     const { executor, generateContent } = makeExecutor({
       text: '  Tóm tắt hội thoại  ',
-      modelVersion: 'gemini-2.5-flash-001',
+      modelVersion: 'gemini-3.8-flash-001',
       usageMetadata: {
         promptTokenCount: 42,
         candidatesTokenCount: 15,
@@ -45,26 +45,39 @@ describe('createGoogleTextAdapter', () => {
         text: 'Tóm tắt hội thoại',
         inputTokens: 42,
         outputTokens: 15,
-        model: 'gemini-2.5-flash-001',
+        model: 'gemini-3.8-flash-001',
       },
     });
     expect(generateContent).toHaveBeenCalledWith({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.8-flash',
       contents: 'Hello world',
       config: {
         systemInstruction: 'Summarize concisely',
-        maxOutputTokens: 512,
+        // 512 answer + 1024 thinking headroom
+        maxOutputTokens: 1536,
         temperature: 0.1,
+        thinkingConfig: { thinkingLevel: 'LOW' },
       },
     });
   });
 
-  it('defaults temperature to 0.2, maxOutputTokens to 256, and falls back to configured model', async () => {
+  it('settles thinking tokens as output, since Google bills them as output', async () => {
+    const { executor } = makeExecutor({
+      text: 'Hello',
+      usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5, thoughtsTokenCount: 120 },
+    });
+
+    const res = await createGoogleTextAdapter(executor).generateText({ prompt: 'Xin chào' });
+
+    expect(res.ok && res.value.outputTokens).toBe(125);
+  });
+
+  it('defaults temperature to 0.2, a 256-token answer budget plus thinking headroom, and falls back to configured model', async () => {
     const { executor, generateContent } = makeExecutor({
       text: 'Xin chào',
     });
 
-    const adapter = createGoogleTextAdapter(executor, 'gemini-2.5-flash');
+    const adapter = createGoogleTextAdapter(executor, 'gemini-3.8-flash');
     const res = await adapter.generateText({ prompt: 'Hi' });
 
     expect(res).toEqual({
@@ -73,15 +86,17 @@ describe('createGoogleTextAdapter', () => {
         text: 'Xin chào',
         inputTokens: 0,
         outputTokens: 0,
-        model: 'gemini-2.5-flash',
+        model: 'gemini-3.8-flash',
       },
     });
     expect(generateContent).toHaveBeenCalledWith({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.8-flash',
       contents: 'Hi',
       config: {
-        maxOutputTokens: 256,
+        // 256 answer + 1024 thinking headroom
+        maxOutputTokens: 1280,
         temperature: 0.2,
+        thinkingConfig: { thinkingLevel: 'LOW' },
       },
     });
   });

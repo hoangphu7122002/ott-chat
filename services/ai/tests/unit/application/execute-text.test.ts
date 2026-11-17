@@ -253,7 +253,7 @@ describe('executeText Use Case', () => {
     }
   });
 
-  it('executes with provider: google using gemini-2.5-flash consent, pricing, and response metadata', async () => {
+  it('executes with provider: google using gemini-3.8-flash consent, pricing, and response metadata', async () => {
     const flags = new FakeFeatureFlagReader();
     const consent = new FakeConsentStore();
     await consent.recordConsent({
@@ -271,7 +271,7 @@ describe('executeText Use Case', () => {
         text: 'Xin chào thế giới',
         inputTokens: 1_000,
         outputTokens: 500,
-        model: 'gemini-2.5-flash',
+        model: 'gemini-3.8-flash',
       }),
     );
 
@@ -297,10 +297,10 @@ describe('executeText Use Case', () => {
     expect(res.ok).toBe(true);
     if (res.ok) {
       expect(res.value.provider).toBe('google');
-      expect(res.value.model).toBe('gemini-2.5-flash');
+      expect(res.value.model).toBe('gemini-3.8-flash');
     }
     expect(usage.reservations[0]?.provider).toBe('google');
-    // gemini-2.5-flash: 1000 input (300) + 500 output (1250) = 1550 micro-USD
-    expect(usage.settlements[0]?.actualCostMicroUsd).toBe(1_550);
+    // gemini-3.8-flash: 1000 input (1500) + 500 output (3750) = 5250 micro-USD
+    expect(usage.settlements[0]?.actualCostMicroUsd).toBe(5_250);
   });
 });

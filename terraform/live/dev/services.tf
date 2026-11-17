@@ -128,6 +128,21 @@ locals {
   # Active AI gateway provider (`openai` | `google`, D-142). Switch to `"google"` when using Gemini SSM key.
   ai_provider = "google"
 
+  # Which model each kind of AI call uses. Each value is a key in
+  # services/ai/internal/domain/catalog.ts, of the active provider and the
+  # right capability — the catalog holds the price the cost guardrails reserve
+  # and settle, so a model must be added there (with its price) before it can
+  # be named here. "" keeps the provider's default. A bad value fails the
+  # function's cold start, and deploy-service.sh rolls the alias back.
+  #
+  # Like any env change, this reaches the running function only after
+  # `terraform apply` AND `make deploy-service SERVICE=ai` (deploying skill).
+  ai_models = {
+    text       = "gemini-3.8-flash"            # translate, summarize, smart reply
+    moderation = "gemini-3.8-flash-moderation" # same model, priced free (rule 20)
+    embedding  = "gemini-embedding-001"
+  }
+
   # Every service is told how to prove a request came through CloudFront (D-99);
   # only the ones that talk to Postgres are handed a connection string, so an
   # unrelated function cannot leak one it never needed.
@@ -164,8 +179,11 @@ module "service" {
     each.value.publishes_events ? local.events_environment : {},
     each.value.accepts_service_calls ? { SERVICE_TOKEN = aws_ssm_parameter.service_token.value } : {},
     each.value.reads_ai_ssm ? {
-      OTT_ENV     = local.environment
-      AI_PROVIDER = local.ai_provider
+      OTT_ENV             = local.environment
+      AI_PROVIDER         = local.ai_provider
+      AI_TEXT_MODEL       = local.ai_models.text
+      AI_MODERATION_MODEL = local.ai_models.moderation
+      AI_EMBEDDING_MODEL  = local.ai_models.embedding
     } : {},
     each.value.calls_ai ? {
       AI_API_BASE_URL = "https://${module.frontend.distribution_domain_name}"

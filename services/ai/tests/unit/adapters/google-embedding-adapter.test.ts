@@ -38,12 +38,13 @@ describe('createGoogleEmbeddingAdapter', () => {
           [0.4, 0.5, 0.6],
         ],
         totalTokens: 18,
-        model: 'text-embedding-004',
+        model: 'gemini-embedding-001',
       },
     });
     expect(embedContent).toHaveBeenCalledWith({
-      model: 'text-embedding-004',
+      model: 'gemini-embedding-001',
       contents: ['hello', 'world'],
+      config: { outputDimensionality: 768 },
     });
   });
 
@@ -60,7 +61,7 @@ describe('createGoogleEmbeddingAdapter', () => {
       value: {
         embeddings: [[0.25, 0.75]],
         totalTokens: 3,
-        model: 'text-embedding-004',
+        model: 'gemini-embedding-001',
       },
     });
   });

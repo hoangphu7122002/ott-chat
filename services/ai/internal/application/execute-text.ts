@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { ok, type AppError, type Result } from '@ott/kernel';
 import type { AiProvider, TextGenerateRequest, TextGenerateResponse } from '@ai/contract/api/ai.js';
-import { calculateTextCost, defaultModelForFeature } from '@ai/domain/index.js';
+import { calculateTextCost, modelForFeature } from '@ai/domain/index.js';
 import { checkAndReserve, checkFeatureAndConsent, type CheckAndReserveDeps } from './check-and-reserve.js';
 import type { ResultCacheStore, TextProviderPort } from './ports.js';
 
@@ -24,7 +24,7 @@ export async function executeText(
   callerService = 'chat',
 ): Promise<Result<TextGenerateResponse, AppError>> {
   const provider = deps.provider ?? 'openai';
-  const model = defaultModelForFeature(request.feature, provider);
+  const model = modelForFeature(request.feature, provider, deps.models);
 
   // 1. Check kill switch and user consent BEFORE reading cache
   const access = await checkFeatureAndConsent(deps, {

@@ -23,7 +23,7 @@ function makeExecutor(response: Partial<GenerateContentResponse>) {
 describe('createGoogleModerationAdapter', () => {
   it('immediately flags when promptFeedback.blockReason is present', async () => {
     const { executor } = makeExecutor({
-      modelVersion: 'gemini-2.5-flash-001',
+      modelVersion: 'gemini-3.8-flash-001',
       promptFeedback: { blockReason: BlockedReason.SAFETY },
     });
 
@@ -36,14 +36,14 @@ describe('createGoogleModerationAdapter', () => {
         flagged: true,
         categories: ['safety_blocked'],
         categoryScores: {},
-        model: 'gemini-2.5-flash-001',
+        model: 'gemini-3.8-flash-001',
       },
     });
   });
 
   it('parses valid JSON moderation verdict and categoryScores', async () => {
     const { executor, generateContent } = makeExecutor({
-      modelVersion: 'gemini-2.5-flash-001',
+      modelVersion: 'gemini-3.8-flash-001',
       text: JSON.stringify({
         flagged: true,
         categories: ['harassment'],
@@ -72,12 +72,12 @@ describe('createGoogleModerationAdapter', () => {
           selfHarm: 0.0,
           violence: 0.1,
         },
-        model: 'gemini-2.5-flash-001',
+        model: 'gemini-3.8-flash-001',
       },
     });
     expect(generateContent).toHaveBeenCalledWith(
       expect.objectContaining({
-        model: 'gemini-2.5-flash',
+        model: 'gemini-3.8-flash',
         contents: 'rude message',
         config: expect.objectContaining({
           responseMimeType: 'application/json',

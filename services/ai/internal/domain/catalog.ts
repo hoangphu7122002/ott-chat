@@ -14,7 +14,21 @@ export interface ModelInfo {
   readonly pricing: ModelPricing;
   readonly contextWindowTokens: number;
   readonly defaultMaxOutputTokens?: number;
+  /**
+   * Thinking models count their reasoning against `maxOutputTokens`. The
+   * adapter adds this many tokens on top of the caller's answer budget, and the
+   * worst-case cost reserves them, so a short answer is never starved by its
+   * own reasoning (an empty response) and the ledger never under-reserves.
+   */
+  readonly thinkingHeadroomTokens?: number;
 }
+
+/**
+ * Reasoning budget for Gemini 3.x text calls, which run at thinking level LOW
+ * (MINIMAL is rejected by 3.8 Flash; the default, MEDIUM, is slower and costlier
+ * for translate/summarize than the answer is worth).
+ */
+export const GEMINI_THINKING_HEADROOM_TOKENS = 1024;
 
 export const KNOWN_MODELS: Readonly<Record<string, ModelInfo>> = {
   'omni-moderation-latest': {
@@ -46,37 +60,43 @@ export const KNOWN_MODELS: Readonly<Record<string, ModelInfo>> = {
     pricing: { inputPer1MTokens: 6000, outputPer1MTokens: 0 }, // $0.006 per minute Stand-in
     contextWindowTokens: 25_000_000, // 25MB
   },
-  'gemini-2.5-flash': {
-    id: 'gemini-2.5-flash',
+  // Google pricing, Standard paid tier. Gemini 3.8 Flash is $0.75 / $3.75 per 1M
+  // until 2026-12-31 and $1.50 / $7.50 from 2027-01-01; the ledger uses the
+  // later price so the guardrails stay conservative across the change. Output
+  // includes thinking tokens. gemini-2.5-flash is refused to keys created after
+  // its retirement (404 "no longer available to new users", 2026-11).
+  'gemini-3.8-flash': {
+    id: 'gemini-3.8-flash',
     provider: 'google',
     capability: 'text',
-    // Google Gemini 2.5 Flash paid tier: $0.30 / 1M input, $2.50 / 1M output
-    pricing: { inputPer1MTokens: 300_000, outputPer1MTokens: 2_500_000 },
+    pricing: { inputPer1MTokens: 1_500_000, outputPer1MTokens: 7_500_000 },
     contextWindowTokens: 1_048_576,
     defaultMaxOutputTokens: 256,
+    thinkingHeadroomTokens: GEMINI_THINKING_HEADROOM_TOKENS,
   },
-  'gemini-2.5-flash-moderation': {
-    id: 'gemini-2.5-flash',
+  'gemini-3.8-flash-moderation': {
+    id: 'gemini-3.8-flash',
     provider: 'google',
     capability: 'moderation',
     // Rule 20: Moderation is free to user quota
     pricing: { inputPer1MTokens: 0, outputPer1MTokens: 0 },
     contextWindowTokens: 1_048_576,
   },
-  'text-embedding-004': {
-    id: 'text-embedding-004',
+  'gemini-embedding-001': {
+    id: 'gemini-embedding-001',
     provider: 'google',
     capability: 'embedding',
-    // Conservative ceiling: $0.025 / 1M input tokens
-    pricing: { inputPer1MTokens: 25_000, outputPer1MTokens: 0 },
+    // $0.15 / 1M input tokens. Asked for 768 dimensions (the adapter), the size
+    // text-embedding-004 returned, rather than its 3072 default.
+    pricing: { inputPer1MTokens: 150_000, outputPer1MTokens: 0 },
     contextWindowTokens: 2_048,
   },
-  'gemini-2.5-flash-transcription': {
-    id: 'gemini-2.5-flash',
+  'gemini-3.8-flash-transcription': {
+    id: 'gemini-3.8-flash',
     provider: 'google',
     capability: 'transcription',
     // Stand-in (execution deferred per AGENTS.md Rule 10)
-    pricing: { inputPer1MTokens: 300_000, outputPer1MTokens: 2_500_000 },
+    pricing: { inputPer1MTokens: 1_500_000, outputPer1MTokens: 7_500_000 },
     contextWindowTokens: 1_048_576,
   },
 };
@@ -85,15 +105,15 @@ export function defaultModelForFeature(feature: AiFeature, provider: AiProvider 
   if (provider === 'google') {
     switch (feature) {
       case 'moderation':
-        return KNOWN_MODELS['gemini-2.5-flash-moderation']!;
+        return KNOWN_MODELS['gemini-3.8-flash-moderation']!;
       case 'smart_reply':
       case 'summarize':
       case 'translate':
-        return KNOWN_MODELS['gemini-2.5-flash']!;
+        return KNOWN_MODELS['gemini-3.8-flash']!;
       case 'embedding':
-        return KNOWN_MODELS['text-embedding-004']!;
+        return KNOWN_MODELS['gemini-embedding-001']!;
       case 'transcription':
-        return KNOWN_MODELS['gemini-2.5-flash-transcription']!;
+        return KNOWN_MODELS['gemini-3.8-flash-transcription']!;
     }
   }
 
@@ -108,5 +128,89 @@ export function defaultModelForFeature(feature: AiFeature, provider: AiProvider 
       return KNOWN_MODELS['text-embedding-3-small']!;
     case 'transcription':
       return KNOWN_MODELS['whisper-1']!;
+  }
+}
+
+/** The model each kind of call uses, fixed once per cold start. */
+export interface ModelSelection {
+  readonly text: ModelInfo;
+  readonly moderation: ModelInfo;
+  readonly embedding: ModelInfo;
+  readonly transcription: ModelInfo;
+}
+
+/** Catalog keys chosen by configuration (env); an absent one keeps the provider's default. */
+export interface ModelOverrides {
+  readonly text?: string | undefined;
+  readonly moderation?: string | undefined;
+  readonly embedding?: string | undefined;
+}
+
+/**
+ * Builds the selection for `provider`, applying `overrides`. Each override must
+ * name a catalog entry of that provider and capability: the catalog carries the
+ * price the cost guardrails reserve and settle, so a model it does not know is
+ * refused rather than run unpriced. Text and embedding entries must also be
+ * keyed by their own id, which is what settlement looks prices up by.
+ */
+export function resolveModelSelection(
+  provider: AiProvider,
+  overrides: ModelOverrides = {},
+): { ok: true; value: ModelSelection } | { ok: false; error: string } {
+  const pick = (slot: 'text' | 'moderation' | 'embedding', fallback: ModelInfo): ModelInfo | string => {
+    const key = overrides[slot]?.trim();
+    if (key === undefined || key === '') return fallback;
+    const model = KNOWN_MODELS[key];
+    if (model === undefined) {
+      return `${slot} model '${key}' is not in the catalog (services/ai/internal/domain/catalog.ts) — add it with its price first`;
+    }
+    if (model.provider !== provider) {
+      return `${slot} model '${key}' belongs to ${model.provider}, but the active provider is ${provider}`;
+    }
+    if (model.capability !== slot) {
+      return `'${key}' is a ${model.capability} model, not a ${slot} model`;
+    }
+    if (slot !== 'moderation' && model.id !== key) {
+      return `${slot} model '${key}' must be keyed by its id '${model.id}'`;
+    }
+    return model;
+  };
+
+  const text = pick('text', defaultModelForFeature('translate', provider));
+  const moderation = pick('moderation', defaultModelForFeature('moderation', provider));
+  const embedding = pick('embedding', defaultModelForFeature('embedding', provider));
+  for (const picked of [text, moderation, embedding]) {
+    if (typeof picked === 'string') return { ok: false, error: picked };
+  }
+
+  return {
+    ok: true,
+    value: {
+      text: text as ModelInfo,
+      moderation: moderation as ModelInfo,
+      embedding: embedding as ModelInfo,
+      transcription: defaultModelForFeature('transcription', provider),
+    },
+  };
+}
+
+/** The model a feature runs on: the configured selection when there is one, else the provider default. */
+export function modelForFeature(
+  feature: AiFeature,
+  provider: AiProvider = 'openai',
+  selection?: ModelSelection,
+): ModelInfo {
+  if (selection === undefined) return defaultModelForFeature(feature, provider);
+  switch (feature) {
+    case 'moderation':
+      return selection.moderation;
+    case 'smart_reply':
+    case 'summarize':
+    case 'translate':
+      return selection.text;
+    case 'embedding':
+      return selection.embedding;
+    case 'transcription':
+      return selection.transcription;
   }
 }

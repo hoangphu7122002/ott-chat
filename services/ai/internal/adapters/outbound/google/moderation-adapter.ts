@@ -2,6 +2,7 @@ import { err, ok, unavailable, type AppError, type Result } from '@ott/kernel';
 import type { ModerationCategoryScores } from '@ai/contract/api/ai.js';
 import { isRecord, parseNumberRecord } from '@ai/domain/index.js';
 import type { ModerationProviderPort, ModerationProviderResult } from '@ai/application/ports.js';
+import { ThinkingLevel } from '@google/genai/web';
 import type { GoogleGenAiExecutor } from './executor.js';
 
 const MODERATION_SYSTEM_INSTRUCTION =
@@ -70,7 +71,7 @@ function parseModerationPayload(rawText: string): Result<Omit<ModerationProvider
 
 export const createGoogleModerationAdapter = (
   executor: GoogleGenAiExecutor,
-  model = 'gemini-2.5-flash',
+  model = 'gemini-3.8-flash',
 ): ModerationProviderPort => ({
   async moderate(text: string): Promise<Result<ModerationProviderResult, AppError>> {
     return executor.execute<ModerationProviderResult>(async (client) => {
@@ -81,6 +82,8 @@ export const createGoogleModerationAdapter = (
           systemInstruction: MODERATION_SYSTEM_INSTRUCTION,
           responseMimeType: 'application/json',
           temperature: 0,
+          // A yes/no classification; the default (MEDIUM) only adds latency.
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
         },
       });
 
