@@ -157,3 +157,31 @@ export function summaryItems(mode: AuthFormMode, visible: FieldErrors): readonly
   }
   return items;
 }
+
+export type ChangePasswordField = 'currentPassword' | 'newPassword' | 'confirmPassword';
+
+/**
+ * Which field of the change-password form an error belongs to, so it can sit
+ * under that field and focus can go there. `null` means the error is about the
+ * whole attempt (network, provider failure) and is shown by the button.
+ *
+ * `validateChangePasswordForm` and the provider each return one `MessageKey`;
+ * this is the only place that knows where each of them lives on screen.
+ */
+export function changePasswordFieldFor(key: MessageKey): ChangePasswordField | null {
+  switch (key) {
+    case 'profile.error.currentPasswordRequired':
+    case 'profile.error.currentPasswordWrong':
+      return 'currentPassword';
+    case 'auth.error.passwordTooShort':
+    case 'auth.error.passwordTooLong':
+    case 'auth.error.passwordMissingLetter':
+    case 'auth.error.passwordMissingDigit':
+    case 'auth.error.passwordUnchanged':
+      return 'newPassword';
+    case 'auth.error.passwordMismatch':
+      return 'confirmPassword';
+    default:
+      return null;
+  }
+}

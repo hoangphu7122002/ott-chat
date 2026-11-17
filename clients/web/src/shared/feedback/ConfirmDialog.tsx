@@ -15,6 +15,12 @@ export interface ConfirmDialogProps {
   readonly pending?: boolean;
   /** Shown inside the dialog, so a failure is read where the person is looking. */
   readonly error?: string | null | undefined;
+  /**
+   * Where focus goes if the control that opened the dialog is gone by the time
+   * it closes (a block turns "Chặn" into "Bỏ chặn"; removing a photo removes
+   * its own button). Without it focus falls back to the page body.
+   */
+  readonly fallbackFocus?: () => HTMLElement | null;
   readonly onConfirm: () => void;
   readonly onCancel: () => void;
 }
@@ -30,7 +36,8 @@ export interface ConfirmDialogProps {
  * - **initial focus is Cancel**, the least destructive control, so an Enter
  *   pressed by habit does not confirm;
  * - **focus returns** to whatever had it when the dialog opened (restored
- *   explicitly: engines differ, and the opener is a plain button);
+ *   explicitly: engines differ, and the opener is a plain button), or to
+ *   `fallbackFocus` when that control no longer exists;
  * - Escape and a click on the backdrop cancel, unless the action is running;
  * - the title and body name the dialog (`aria-labelledby` / `aria-describedby`);
  * - the confirm button is not `disabled` while pending — it keeps focus, says
@@ -47,6 +54,7 @@ export function ConfirmDialog({
   tone = 'danger',
   pending = false,
   error = null,
+  fallbackFocus,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
@@ -56,8 +64,8 @@ export function ConfirmDialog({
   const titleId = useId();
   const bodyId = useId();
   // The latest handlers, so the open/close effect below can run exactly once.
-  const handlers = useRef({ pending, onCancel });
-  handlers.current = { pending, onCancel };
+  const handlers = useRef({ pending, onCancel, fallbackFocus });
+  handlers.current = { pending, onCancel, fallbackFocus };
 
   useEffect(() => {
     const element = dialog.current;
@@ -74,8 +82,9 @@ export function ConfirmDialog({
         else element.removeAttribute('open');
       }
       // The opener can be gone (a block turns "Chặn" into "Bỏ chặn"); then the
-      // browser's own fallback applies and there is nothing sensible to force.
+      // caller's fallback, and failing that the browser's own.
       if (opener?.isConnected === true) opener.focus();
+      else handlers.current.fallbackFocus?.()?.focus();
     };
   }, []);
 

@@ -178,6 +178,8 @@ test('FR-1.3 avatar can be changed', async ({ browser, request }) => {
   const afterBad = ((await apiFor(request, u.token).get('/me')) as { avatarUrl: string | null }).avatarUrl;
   await page.reload();
   await page.getByRole('button', { name: 'Remove photo' }).click();
+  // Removing a photo asks first; the dialog's own button is also "Remove photo".
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Remove photo' }).click();
   await expect(page.getByRole('button', { name: 'Remove photo' })).toBeHidden();
   // The button hides as soon as the removal is shown, which can be before the
   // PATCH has landed; under --workers=5 a single immediate read of /me raced

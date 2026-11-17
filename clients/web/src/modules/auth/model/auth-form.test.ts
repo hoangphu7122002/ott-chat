@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   NOTHING_REVEALED,
   autocompleteFor,
+  changePasswordFieldFor,
   fieldsForMode,
   reveal,
   summaryItems,
@@ -10,6 +11,7 @@ import {
 } from './auth-form';
 import type { AuthFormValues } from './auth-form';
 import {
+  validateChangePasswordForm,
   validateNewPasswordForm,
   validateOtpRequestForm,
   validateOtpVerifyForm,
@@ -179,5 +181,39 @@ describe('fieldsForMode', () => {
   it('matches what each screen renders', () => {
     expect(fieldsForMode('resetPassword')).toEqual(['password', 'confirmPassword']);
     expect(fieldsForMode('otpVerify')).toEqual(['email', 'otpCode']);
+  });
+});
+
+describe('changePasswordFieldFor', () => {
+  it('puts every error the form can return under a field', () => {
+    const attempts: ReadonlyArray<readonly [string, string, string]> = [
+      ['', 'abcdefg1', 'abcdefg1'],
+      ['old', 'short1', 'short1'],
+      ['old', 'abcdefgh', 'abcdefgh'],
+      ['old', '12345678', '12345678'],
+      ['old', 'x'.repeat(80), 'x'.repeat(80)],
+      ['old', 'abcdefg1', 'abcdefg2'],
+      ['abcdefg1', 'abcdefg1', 'abcdefg1'],
+    ];
+    const fields = attempts.map(([current, next, confirm]) => {
+      const check = validateChangePasswordForm(current, next, confirm);
+      expect(check.ok).toBe(false);
+      return check.ok ? null : changePasswordFieldFor(check.errorKey);
+    });
+    expect(fields).toEqual([
+      'currentPassword',
+      'newPassword',
+      'newPassword',
+      'newPassword',
+      'newPassword',
+      'confirmPassword',
+      'newPassword',
+    ]);
+  });
+
+  it('knows the provider says the current password is wrong, and leaves a network failure unplaced', () => {
+    expect(changePasswordFieldFor('profile.error.currentPasswordWrong')).toBe('currentPassword');
+    expect(changePasswordFieldFor('auth.error.network')).toBeNull();
+    expect(changePasswordFieldFor('profile.error.passwordUpdateFailed')).toBeNull();
   });
 });

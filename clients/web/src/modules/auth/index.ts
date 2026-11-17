@@ -39,6 +39,8 @@ export {
   validateSignInForm,
   validateSignUpForm,
 } from './model/rules';
+export { changePasswordFieldFor } from './model/auth-form';
+export type { ChangePasswordField } from './model/auth-form';
 export type {
   AuthFormMode,
   AuthSessionState,
