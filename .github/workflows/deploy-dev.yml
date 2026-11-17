@@ -45,6 +45,7 @@ jobs:
       ai: ${{ steps.filter.outputs.ai }}
       services: ${{ steps.filter.outputs.services }}
       web: ${{ steps.filter.outputs.web }}
+      admin: ${{ steps.filter.outputs.admin }}
       database: ${{ steps.filter.outputs.database }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -94,6 +95,10 @@ jobs:
               - 'clients/web/**'
               - 'kernel/**'
               - 'scripts/deploy-web.sh'
+            admin:
+              - 'clients/admin/**'
+              - 'kernel/**'
+              - 'scripts/deploy-admin.sh'
             database:
               - 'platform/db/migrations/**'
               - 'services/*/db/migrations/**'
@@ -238,9 +243,42 @@ jobs:
           } > .env
           ./scripts/deploy-web.sh dev
 
+  # The admin app (D-125) on its own distribution. Without this leg it stayed on
+  # whatever was last deployed by hand — six weeks stale at QA 2026-11-17.
+  admin:
+    needs: [changes, services]
+    if: always() && needs.services.result != 'failure' && needs.changes.outputs.admin == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with:
+          terraform_wrapper: false
+      - run: terraform -chdir=terraform/live/${{ vars.DEV_ENVIRONMENT }} init -input=false -backend-config=backend.hcl
+      # deploy-admin.sh reads .env, as deploy-web.sh does; same SSM source.
+      - name: build and publish the admin bundle
+        run: |
+          {
+            echo "DEV_SUPABASE_URL=$(aws ssm get-parameter --name /ott-chat/${{ vars.DEV_ENVIRONMENT }}/supabase-url \
+              --with-decryption --query Parameter.Value --output text)"
+            echo "DEV_SUPABASE_ANON_KEY=$(aws ssm get-parameter --name /ott-chat/${{ vars.DEV_ENVIRONMENT }}/supabase-anon-key \
+              --with-decryption --query Parameter.Value --output text)"
+          } > .env
+          ./scripts/deploy-admin.sh dev
+
   smoke:
-    needs: [services, web]
-    if: always() && needs.services.result != 'failure' && needs.web.result != 'failure'
+    needs: [services, web, admin]
+    if: always() && needs.services.result != 'failure' && needs.web.result != 'failure' && needs.admin.result != 'failure'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
