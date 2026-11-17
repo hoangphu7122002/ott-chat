@@ -140,7 +140,7 @@
   /* --- Bubbles ------------------------------------------------------------ */
 
   /* Messages you sent. Zalo: a light blue with dark text. */
-  --color-bubble-self-bg: #dbe9ff;
+  --color-bubble-self-bg: #d2e3ff;
   --color-bubble-self-text: #0b1b36;
   /* Metadata *inside* your own bubble (time, delivery state). */
   --color-bubble-self-meta: #475b7a;

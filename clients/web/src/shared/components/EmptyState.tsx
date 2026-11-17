@@ -47,7 +47,6 @@ function Drawing({ kind }: { readonly kind: EmptyIllustration }) {
           <rect className={wash} x="14" y="20" width="92" height="60" rx="10" />
           <rect className={`${wash} ${ink}`} {...common} x="20" y="16" width="80" height="56" rx="9" />
           <path className={ink} {...common} d="m26 28 34 24 34-24" />
-          <path className={ink} {...common} d="M84 70h16M92 62v16" />
         </>
       )}
     </svg>
