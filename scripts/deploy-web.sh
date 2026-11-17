@@ -9,6 +9,11 @@
 # `/api/v1` (D-96), which CloudFront serves from the same origin as the page —
 # that is why no CORS configuration exists anywhere in this repo.
 #
+# `VITE_WS_URL` IS set, to the WebSocket API's own address (`terraform output chat_ws_url`).
+# Unlike `/api/v1`, `/ws` has no CloudFront behavior: left unset the client dials
+# `wss://<cloudfront>/ws`, which CloudFront answers with index.html (HTTP 200), the
+# handshake fails and nothing arrives live (QA 2026-11-17 BUG-1, FR-3.1).
+#
 # `VITE_GOOGLE_SIGN_IN=true` shows "Continue with Google" (FR-1.2). It is only
 # correct once Google is enabled under Authentication > Providers on the hosted
 # project — otherwise the button leads to a raw JSON error (docs/ops/auth-providers.md).
@@ -46,10 +51,12 @@ tf() { terraform -chdir="terraform/live/$ENV_NAME" output -raw "$1"; }
 bucket=$(tf web_bucket_name)
 distribution=$(tf web_distribution_id)
 domain=$(tf cloudfront_domain_name)
+ws_url=$(tf chat_ws_url)
 
 echo "── building ──"
 VITE_SUPABASE_URL="$supabase_url" \
 VITE_SUPABASE_ANON_KEY="$supabase_key" \
+VITE_WS_URL="$ws_url" \
 VITE_GOOGLE_SIGN_IN=true \
 VITE_USE_MOCK_IDENTITY=false \
 VITE_USE_MOCK_CHAT=false \
