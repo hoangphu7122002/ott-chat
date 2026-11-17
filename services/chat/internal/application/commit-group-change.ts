@@ -2,12 +2,15 @@ import { ok, type AppError, type Clock, type Result } from '@ott/kernel';
 import type { Message } from '@chat/domain/message.js';
 import type { SystemEvent } from '@chat/domain/system-event.js';
 import { publishMessageSent } from './publish-message-sent.js';
-import type { EventPublisher, GroupStores, TransactionRunner } from './ports.js';
+import type { EventPublisher, GroupStores, OutboxRelayTrigger, TransactionRunner } from './ports.js';
+import { wakeOutboxRelay } from './wake-outbox-relay.js';
 
 /** What a group admin use case needs to change a group and say so (D-121). */
 export interface GroupChangePorts {
   readonly transaction: TransactionRunner;
   readonly events?: EventPublisher | undefined;
+  /** D-144 — woken after a change that wrote the conversation's outbox event. Absent: nothing to wake. */
+  readonly outboxRelay?: OutboxRelayTrigger | undefined;
   readonly clock: Clock;
 }
 
@@ -21,6 +24,13 @@ export interface GroupChange<T> {
   readonly value: T;
   readonly conversationId: string;
   readonly event: SystemEvent | null;
+  /**
+   * D-144 — the change updated the `conversations` row itself (created it,
+   * renamed it, changed its avatar or owner), so a `ConversationChanged` event
+   * is now waiting in the outbox. Membership-only changes leave it unset: the
+   * trigger fires on that table alone, and there is nothing to wake.
+   */
+  readonly conversationChanged?: boolean;
 }
 
 /**
@@ -48,18 +58,26 @@ export async function commitGroupChange<T>(
 ): Promise<Result<T, AppError>> {
   const now = ports.clock.now();
 
-  const committed = await ports.transaction.run<{ value: T; message: Message | null }>(async (stores) => {
+  const committed = await ports.transaction.run<{
+    value: T;
+    message: Message | null;
+    conversationChanged: boolean;
+  }>(async (stores) => {
     const changed = await change(stores, now);
     if (!changed.ok) return changed;
 
     const { event, conversationId, value } = changed.value;
-    if (event === null) return ok({ value, message: null });
+    const conversationChanged = changed.value.conversationChanged === true;
+    if (event === null) return ok({ value, message: null, conversationChanged });
 
     const message = await stores.messages.appendSystem(conversationId, event, now);
     if (!message.ok) return message;
-    return ok({ value, message: message.value });
+    return ok({ value, message: message.value, conversationChanged });
   });
   if (!committed.ok) return committed;
+
+  // D-144 — after the commit, never inside it: the relay reads what is committed.
+  if (committed.value.conversationChanged) await wakeOutboxRelay(ports.outboxRelay);
 
   if (committed.value.message !== null) {
     await publishMessageSent(ports.events, ports.clock, committed.value.message);

@@ -10,6 +10,7 @@ import type {
   ConversationBrowser,
   ConversationRepository,
   EventPublisher,
+  OutboxRelayTrigger,
   MediaUrlSigner,
   MembershipRepository,
   MessageRepository,
@@ -46,6 +47,12 @@ export interface ChatDeps {
    */
   readonly transaction: TransactionRunner;
   readonly events?: EventPublisher;
+  /**
+   * D-144 — wakes the outbox relay after a committed conversation change.
+   * Optional: `OUTBOX_RELAY_FUNCTION_NAME` unset (`make dev`, tests) means no
+   * wake, and the relay's own schedule (or the dev server's loop) publishes.
+   */
+  readonly outboxRelay?: OutboxRelayTrigger;
 
   /**
    * Release #6. Absent everywhere until the media service exists, and the

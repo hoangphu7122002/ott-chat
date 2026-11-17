@@ -442,6 +442,25 @@ export interface EventPublisher {
 }
 
 /**
+ * D-144 — asks the outbox relay to run now. A change to a conversation is
+ * written to `chat.outbox` by a trigger, in the same transaction as the change
+ * (D-130); the relay publishes it. The relay is polled only hourly (a minute
+ * poll kept chat's database awake round the clock), so a use case that has just
+ * committed such a change wakes it instead of leaving the event to wait.
+ *
+ * **Best-effort, and never throws.** Call it only after the change has
+ * committed — the relay reads what is committed. A wake that fails or is
+ * skipped costs lateness, not loss: the row is still in the outbox and the
+ * hourly poll publishes it. Implementations must therefore swallow their own
+ * failures, and a caller must never let a wake reach its own `Result`.
+ * Waking twice is harmless: the relay is idempotent and its runs split the
+ * backlog (`for update skip locked`).
+ */
+export interface OutboxRelayTrigger {
+  wake(): Promise<void>;
+}
+
+/**
  * Release #6 — turns an object key into a URL a browser may use, in both
  * directions. Named for what a use case needs, not for what implements it: this
  * is S3 and CloudFront today and the port says neither.

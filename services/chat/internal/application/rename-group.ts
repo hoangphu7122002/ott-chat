@@ -33,5 +33,6 @@ export const renameGroup = async (
       value: undefined,
       conversationId: input.conversationId,
       event: { type: 'renamed', actorId: input.callerId, name: name.value.value },
+      conversationChanged: true,
     });
   });
