@@ -31,10 +31,9 @@ afterEach(() => {
 const render = (props: Partial<ConfirmDialogProps> = {}) =>
   act(() => {
     root.render(
-      createElement(
-        I18nProvider,
-        { initialLocale: 'vi' },
-        createElement(ConfirmDialog, {
+      createElement(I18nProvider, {
+        initialLocale: 'vi',
+        children: createElement(ConfirmDialog, {
           title: 'Chặn Huy?',
           body: 'Hai bạn sẽ không còn là bạn bè.',
           confirmLabel: 'Chặn Huy',
@@ -43,7 +42,7 @@ const render = (props: Partial<ConfirmDialogProps> = {}) =>
           onCancel: () => undefined,
           ...props,
         }),
-      ),
+      }),
     );
   });
 

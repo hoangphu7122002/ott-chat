@@ -33,16 +33,15 @@ afterEach(() => {
 const render = (props: Partial<SignInPageProps> = {}) =>
   act(() => {
     root.render(
-      createElement(
-        I18nProvider,
-        { initialLocale: 'vi' },
-        createElement(SignInPage, {
+      createElement(I18nProvider, {
+        initialLocale: 'vi',
+        children: createElement(SignInPage, {
           error: null,
           onSignIn: () => Promise.resolve(),
           onSignUp: () => Promise.resolve(null),
           ...props,
         }),
-      ),
+      }),
     );
   });
 
