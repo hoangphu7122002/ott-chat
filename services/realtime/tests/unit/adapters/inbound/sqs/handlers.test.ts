@@ -57,6 +57,16 @@ const reactionAddedBody = JSON.stringify({
   memberIds: ['sender', 'r1'],
 });
 
+const readAdvancedBody = JSON.stringify({
+  type: 'ReadAdvanced',
+  eventId: 'e3',
+  occurredAt: NOW.toISOString(),
+  conversationId: 'c1',
+  readerId: 'r1',
+  lastReadSeq: 4,
+  memberIds: ['sender', 'r1'],
+});
+
 describe('processRecord', () => {
   it('routes a MessageSent body to fan-out', async () => {
     const deps = makeDeps();
@@ -76,6 +86,21 @@ describe('processRecord', () => {
     expect(deps.poster.posted).toHaveLength(2);
     const frame = deps.poster.posted[0]?.frame;
     expect(frame?.type).toBe('reaction');
+  });
+
+  it('routes a ReadAdvanced body to the read fan-out as a ReadFrame (FR-3.7)', async () => {
+    const deps = makeDeps();
+
+    const result = await processRecord(deps, readAdvancedBody);
+
+    expect(result.ok).toBe(true);
+    expect(deps.poster.posted).toHaveLength(2);
+    expect(deps.poster.posted[0]?.frame).toEqual({
+      type: 'read',
+      conversationId: 'c1',
+      userId: 'r1',
+      lastReadSeq: 4,
+    });
   });
 
   it('acknowledges a thin MessageSent / ReactionAdded (pre-D-129) without posting and without failing', async () => {

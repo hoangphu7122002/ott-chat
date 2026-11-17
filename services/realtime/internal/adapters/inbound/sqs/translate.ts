@@ -5,6 +5,7 @@ import type { MessageDto } from '@chat/contract/api/message.js';
 import type { MessageSentEvent } from '@chat/contract/events/message-sent.js';
 import type { ReactionAddedEvent } from '@chat/contract/events/reaction-added.js';
 import type { ReactionRemovedEvent } from '@chat/contract/events/reaction-removed.js';
+import type { ReadAdvancedEvent } from '@chat/contract/events/read-advanced.js';
 
 /**
  * Shape only — same split `notification`'s `translate.ts` makes: whether
@@ -98,7 +99,19 @@ const reactionRemovedSchema = envelopeSchema.extend({
   memberIds: memberIdsSchema.optional(),
 });
 
-const ACTIONABLE_TYPES = new Set(['MessageSent', 'ReactionAdded', 'ReactionRemoved']);
+/**
+ * `ReadAdvanced` (FR-3.7) — a member's read position moved forward. Realtime
+ * rebroadcasts it as a `ReadFrame`; `memberIds` is the fan-out list (D-129).
+ */
+const readAdvancedSchema = envelopeSchema.extend({
+  type: z.literal('ReadAdvanced'),
+  conversationId: z.string(),
+  readerId: z.string(),
+  lastReadSeq: z.number().int().nonnegative(),
+  memberIds: memberIdsSchema.optional(),
+});
+
+const ACTIONABLE_TYPES = new Set(['MessageSent', 'ReactionAdded', 'ReactionRemoved', 'ReadAdvanced']);
 
 /**
  * zod reports an absent optional as `undefined`; the contract's optional
@@ -123,7 +136,10 @@ const parseEvent = <T extends object>(schema: z.ZodType<T>, raw: unknown) => {
  */
 export function parseEventBody(
   body: string,
-): Result<MessageSentEvent | ReactionAddedEvent | ReactionRemovedEvent | 'ignored', AppError> {
+): Result<
+  MessageSentEvent | ReactionAddedEvent | ReactionRemovedEvent | ReadAdvancedEvent | 'ignored',
+  AppError
+> {
   let raw: unknown;
   try {
     raw = JSON.parse(body);
@@ -135,6 +151,7 @@ export function parseEventBody(
   if (loose.success && !ACTIONABLE_TYPES.has(loose.data.type)) return ok('ignored');
   if (loose.success && loose.data.type === 'ReactionAdded') return parseEvent(reactionAddedSchema, raw);
   if (loose.success && loose.data.type === 'ReactionRemoved') return parseEvent(reactionRemovedSchema, raw);
+  if (loose.success && loose.data.type === 'ReadAdvanced') return parseEvent(readAdvancedSchema, raw);
 
   return parseEvent(messageSentSchema, raw);
 }

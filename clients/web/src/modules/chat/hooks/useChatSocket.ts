@@ -5,17 +5,27 @@ import { isNativeApp } from '@web/shared/platform';
 import { useConversationsStore } from '@web/stores/conversationsStore';
 import { useConnectionStore } from '@web/stores/connectionStore';
 import { useMessagesStore } from '@web/stores/messagesStore';
+import { useReadStateStore } from '@web/stores/readStateStore';
 import { hasCaughtUpOnBackfill, highestKnownSeq } from '@web/modules/chat/model/backfill';
 import { reactionPatch } from '@web/modules/chat/model/reactions';
 import type { SentMessage } from '@web/modules/chat/model/types';
 import { createChatSocket, resolveWsUrl } from '@web/modules/chat/services/chatSocket';
 import type { ChatSocket } from '@web/modules/chat/services/chatSocket';
 import type { ChatService } from '@web/modules/chat/services/chatService';
+import { createSharedConnection } from '@web/modules/chat/services/sharedConnection';
+import type { Connectable } from '@web/modules/chat/services/sharedConnection';
 import type { ClientFrame, SocketFrame } from '@chat/contract/api/socket';
 import { createConversationRefresher } from './conversationRefresh';
 import { useChatService } from './useChatService';
 
 const BACKFILL_PAGE_SIZE = 50;
+
+/**
+ * The one connection for the session, shared by every `useChatSocket` caller.
+ * Module scope for the same reason `activeSocket` is: it is not React state,
+ * and no render should ever be able to create a second one.
+ */
+const sharedConnection = createSharedConnection<Connectable>();
 
 /**
  * The one live socket instance for the signed-in session (see `useChatSocket`
@@ -108,12 +118,18 @@ async function backfillConversation(chatService: ChatService, conversationId: st
 
 /**
  * Connects the realtime socket for the whole signed-in session (release #4,
- * D-110) — call it once from a component that renders for as long as a
- * signed-in screen does (`ConversationListPage`, `ConversationPage`; both only
- * ever render once `auth.status === 'signedIn'`, same invariant as
- * `useChatService`). A second mount is harmless: `createChatSocket`'s
- * `connect`/`disconnect` are idempotent, so this only ever holds one open
- * connection no matter how many chat screens call it.
+ * D-110) — call it from any component that renders for as long as a signed-in
+ * screen does (`ConversationListPage`, `ConversationPage`; both only ever
+ * render once `auth.status === 'signedIn'`, same invariant as
+ * `useChatService`).
+ *
+ * **Every caller shares one connection and one set of frame handlers.** Each
+ * call used to build its own `createChatSocket` — two sockets per tab, and
+ * every `message` frame merged twice — and `createChatSocket`'s idempotent
+ * `connect` does nothing across *instances*. The instance now lives in
+ * `sharedConnection`, reference-counted: the first caller opens it, the last
+ * one out closes it (see `createSharedConnection` for why that close is
+ * deferred a tick).
  *
  * A pushed message is Zustand's job, never TanStack Query's (ADR-007 §5,
  * D-107) — frames go straight into `messagesStore` through the same `merge`
@@ -122,94 +138,119 @@ async function backfillConversation(chatService: ChatService, conversationId: st
 export function useChatSocket(): void {
   const auth = useAuthContext();
   const chatService = useChatService();
+  const myUserId = auth.status === 'signedIn' ? auth.user.id : null;
 
   useEffect(() => {
     if (auth.status !== 'signedIn') return;
 
-    const tokenStorage = createTokenStorage();
-    const refresher = createConversationRefresher(chatService);
+    // Sign-out (or the last screen unmounting) releases it — no subscription
+    // leaks across sessions, the same lifecycle reasoning that makes auth a
+    // Context.
+    return sharedConnection.acquire([chatService, myUserId], () => buildSocket(chatService, myUserId));
+  }, [auth.status, chatService, myUserId]);
+}
 
-    const socket = createChatSocket({
-      wsUrl: resolveWsUrl(
-        getConfig().wsUrl,
-        window.location,
-        isNativeApp() ? getConfig().apiBaseUrl : undefined,
-      ),
-      getAccessToken: () => tokenStorage.get(),
+/**
+ * Builds the session's socket, wired to the stores. Returned as a
+ * `Connectable` whose `disconnect` also cancels the refresher and clears
+ * `activeSocket`, so everything this instance owns goes when it does.
+ */
+function buildSocket(chatService: ChatService, myUserId: string | null): Connectable {
+  const tokenStorage = createTokenStorage();
+  const refresher = createConversationRefresher(chatService);
 
-      // The shell's offline banner reads this (`connectionStore`); the socket
-      // reports, `shared/layouts/connection` decides what it means.
-      onStatus: (status) => {
-        useConnectionStore.getState().dispatch({
-          type: status === 'open' ? 'socket-open' : status === 'closed' ? 'socket-closed' : 'socket-stopped',
-        });
-      },
+  const socket = createChatSocket({
+    wsUrl: resolveWsUrl(
+      getConfig().wsUrl,
+      window.location,
+      isNativeApp() ? getConfig().apiBaseUrl : undefined,
+    ),
+    getAccessToken: () => tokenStorage.get(),
 
-      onFrame: (frame) => {
-        if (frame.type === 'message') {
-          const message: SentMessage = { ...frame.message, status: 'sent' };
-          useMessagesStore.getState().mergeMessages(message.conversationId, [message]);
-          refresher.schedule();
-          return;
-        }
+    // The shell's offline banner reads this (`connectionStore`); the socket
+    // reports, `shared/layouts/connection` decides what it means. This is the
+    // one place status is reported: there is one shared socket.
+    onStatus: (status) => {
+      useConnectionStore.getState().dispatch({
+        type: status === 'open' ? 'socket-open' : status === 'closed' ? 'socket-closed' : 'socket-stopped',
+      });
+    },
 
-        if (frame.type === 'reaction') {
-          // Every new frame goes through the same merge() — a reaction is
-          // not a message, it modifies one (release #7 plan). reactionPatch
-          // hands mergeMessages the whole existing message with only
-          // `reactions` replaced; a message this view has not loaded yet
-          // (an older page) has nothing to patch, so it is skipped rather
-          // than inserting an incomplete row (see reactionPatch's doc
-          // comment, and merge.test.ts for the no-duplicate-render proof).
-          const current = useMessagesStore.getState().byConversation[frame.conversationId]?.messages ?? [];
-          const patched = reactionPatch(current, frame);
-          if (patched) useMessagesStore.getState().mergeMessages(frame.conversationId, [patched]);
-          return;
-        }
+    onFrame: (frame) => {
+      if (frame.type === 'message') {
+        const message: SentMessage = { ...frame.message, status: 'sent' };
+        useMessagesStore.getState().mergeMessages(message.conversationId, [message]);
+        refresher.schedule();
+        return;
+      }
 
-        // Everything else — `typing` (T6) today — goes to whoever is
-        // subscribed. Nothing here writes it to a store: D-11 says typing is
-        // never stored, and a store is exactly where it would survive a
-        // reload. `presence` is not handled and never will be: D-10 chose
-        // pull, and `PresenceFrame` is declared but never sent.
-        for (const listener of frameListeners) listener(frame);
-      },
+      if (frame.type === 'reaction') {
+        // Every new frame goes through the same merge() — a reaction is
+        // not a message, it modifies one (release #7 plan). reactionPatch
+        // hands mergeMessages the whole existing message with only
+        // `reactions` replaced; a message this view has not loaded yet
+        // (an older page) has nothing to patch, so it is skipped rather
+        // than inserting an incomplete row (see reactionPatch's doc
+        // comment, and merge.test.ts for the no-duplicate-render proof).
+        const current = useMessagesStore.getState().byConversation[frame.conversationId]?.messages ?? [];
+        const patched = reactionPatch(current, frame);
+        if (patched) useMessagesStore.getState().mergeMessages(frame.conversationId, [patched]);
+        return;
+      }
 
-      // FR-3.6: the socket is a delivery optimisation, not the system of
-      // record, so a (re)connect must not assume nothing was missed while it
-      // was down — refetch rather than trust the gap is empty. Conversations
-      // (a new one, or one this device left) and every conversation whose
-      // messages are already loaded both go through the same chatService the
-      // rest of the app uses, so a refetch is indistinguishable from a normal
-      // page load.
-      onReconnect: () => {
-        void chatService.listConversations().then((result) => {
-          if (result.ok) useConversationsStore.getState().setConversations(result.value);
-        });
+      if (frame.type === 'read') {
+        // FR-3.7: someone's read position moved. The member rows are what
+        // "Seen by" counts over (`seenByMembers`), so patching `lastReadSeq`
+        // there is the whole update — no refetch. The frame is a high-water
+        // mark, so applying it twice, or out of order, changes nothing.
+        useReadStateStore.getState().advanceRead(frame.conversationId, frame.userId, frame.lastReadSeq);
+        // The reader's *other* device: its unread badge is the server's
+        // number (see conversationRefresh), so refetch the list for it.
+        if (frame.userId === myUserId) refresher.schedule();
+        return;
+      }
 
-        const loadedConversationIds = Object.keys(useMessagesStore.getState().byConversation);
-        for (const conversationId of loadedConversationIds) {
-          void backfillConversation(chatService, conversationId);
-        }
+      // Everything else — `typing` (T6) today — goes to whoever is
+      // subscribed. Nothing here writes it to a store: D-11 says typing is
+      // never stored, and a store is exactly where it would survive a
+      // reload. `presence` is not handled and never will be: D-10 chose
+      // pull, and `PresenceFrame` is declared but never sent.
+      for (const listener of frameListeners) listener(frame);
+    },
 
-        for (const listener of reconnectListeners) listener();
-      },
-    });
+    // FR-3.6: the socket is a delivery optimisation, not the system of
+    // record, so a (re)connect must not assume nothing was missed while it
+    // was down — refetch rather than trust the gap is empty. Conversations
+    // (a new one, or one this device left) and every conversation whose
+    // messages are already loaded both go through the same chatService the
+    // rest of the app uses, so a refetch is indistinguishable from a normal
+    // page load.
+    onReconnect: () => {
+      void chatService.listConversations().then((result) => {
+        if (result.ok) useConversationsStore.getState().setConversations(result.value);
+      });
 
-    activeSocket = socket;
-    socket.connect();
+      const loadedConversationIds = Object.keys(useMessagesStore.getState().byConversation);
+      for (const conversationId of loadedConversationIds) {
+        void backfillConversation(chatService, conversationId);
+      }
 
-    // Sign-out (or unmount) closes it — no subscription leaks across sessions,
-    // the same lifecycle reasoning that makes auth a Context.
-    return () => {
+      for (const listener of reconnectListeners) listener();
+    },
+  });
+
+  return {
+    connect() {
+      activeSocket = socket;
+      socket.connect();
+    },
+    disconnect() {
       refresher.cancel();
       socket.disconnect();
-      // Only clear the module-level handle if this effect's own instance is
-      // still the current one — StrictMode's synchronous mount→cleanup→mount
-      // (see chatSocket.ts's `generation` comment) can start a second
-      // instance before this cleanup runs, and that instance's own effect
-      // has already pointed `activeSocket` at itself by then.
+      // Only clear the module-level handle if this instance is still the
+      // current one — a replacement built for a different key has already
+      // pointed `activeSocket` at itself by the time this one is torn down.
       if (activeSocket === socket) activeSocket = null;
-    };
-  }, [auth.status, chatService]);
+    },
+  };
 }

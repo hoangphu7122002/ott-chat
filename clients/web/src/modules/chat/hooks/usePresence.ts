@@ -58,9 +58,12 @@ export function usePresenceHeartbeat(enabled: boolean): void {
  * (`application/read-presence.ts`) so no client duplicates "how recent counts
  * as online" — `PresenceDto.online` is a verdict, not a timestamp.
  */
-export function usePresenceOf(userId: string | null): boolean {
+export function usePresenceOf(userId: string | null): boolean | null {
   const chatService = useChatService();
-  const [online, setOnline] = useState(false);
+  // `null` until the first read lands (and again whenever `userId` changes), so
+  // a caller can draw nothing rather than a confident "offline" it has not
+  // checked. A later *failed* read still leaves the last verdict standing.
+  const [online, setOnline] = useState<boolean | null>(null);
   const cancelled = useRef(false);
 
   const read = useCallback(async () => {
@@ -74,6 +77,7 @@ export function usePresenceOf(userId: string | null): boolean {
 
   useEffect(() => {
     cancelled.current = false;
+    setOnline(null);
     void read();
     const timer = setInterval(() => void read(), HEARTBEAT_MS);
     return () => {

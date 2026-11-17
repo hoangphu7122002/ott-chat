@@ -10,11 +10,14 @@ import { onChatFrame, sendChatFrame } from '@web/modules/chat/hooks/useChatSocke
 const MIN_INTERVAL_MS = 3_000;
 
 /**
- * How long a received indicator stays up without a refresh. Slightly longer
- * than the send interval, so a steady typist does not flicker between frames,
- * and short enough that someone who closed the tab stops "typing" quickly.
+ * How long a received indicator stays up without a refresh. FR-3.5: it "clears
+ * after 3 s". This was 5 s — a margin added in the code, never recorded in
+ * `docs/decisions.md` — and is now the requirement's 3 s. Cost: the sender
+ * emits at most one frame per `MIN_INTERVAL_MS` (also 3 s), so a steady typist
+ * can show a brief gap between frames; the requirement and D-11's rate limit
+ * together leave no slack for both.
  */
-const EXPIRY_MS = 5_000;
+const EXPIRY_MS = 3_000;
 
 export interface UseTyping {
   /** Call on every keystroke. The interval guard is in here, not in the caller. */
@@ -82,7 +85,7 @@ export function useTyping(conversationId: string | null): UseTyping {
       setTypists((current) => (current.includes(userId) ? current : [...current, userId]));
 
       // Each frame restarts that person's expiry: a steady typist stays up,
-      // one who stopped drops off ~5s later without anyone sending a "stopped"
+      // one who stopped drops off ~3s later without anyone sending a "stopped"
       // frame — which would double the traffic D-11 exists to bound.
       const existing = expiries.current.get(userId);
       if (existing !== undefined) clearTimeout(existing);

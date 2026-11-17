@@ -22,6 +22,7 @@ import { useMessages } from '@web/modules/chat/hooks/useMessages';
 import { useUnseenMessages } from '@web/modules/chat/hooks/useUnseenMessages';
 import { useJumpToMessage } from '@web/modules/chat/hooks/useJumpToMessage';
 import { usePresenceHeartbeat, usePresenceOf } from '@web/modules/chat/hooks/usePresence';
+import { PresenceStatus } from '@web/modules/chat/components/PresenceStatus';
 import { useReadReceipts } from '@web/modules/chat/hooks/useReadReceipts';
 import { useTyping } from '@web/modules/chat/hooks/useTyping';
 import { useSendMessage } from '@web/modules/chat/hooks/useSendMessage';
@@ -239,9 +240,10 @@ export function ConversationPage() {
   // visible, and nothing else. Nobody is notified; who is online is read on
   // demand. See `usePresence` for why push was ruled out.
   usePresenceHeartbeat(myUserId !== null);
-  // The green dot on a direct chat's header avatar. The pull is the one D-10
-  // describes — a read every 60s while this page is open; a group has no single
-  // "online", so no peer id and no request.
+  // Presence, pull half (FR-3.4, D-10): a read every 60s while this page is
+  // open, direct conversations only (a group has no single "online" to show,
+  // and one read per member would be exactly the N×M cost D-10 ruled out).
+  // `null` until read; it feeds the header's dot and its status line.
   const peerOnline = usePresenceOf(isGroup ? null : (conversation?.peerUserId ?? null));
   const { messages, hasMore, loadedOnce, loadingMore, loadMore, loadError } = useMessages(conversationId);
   const { send, retry, failedClientMsgId, failure } = useSendMessage(conversationId);
@@ -705,7 +707,7 @@ export function ConversationPage() {
             {/* The picture hides itself on error and the initials come back; the
                 green dot is the peer's presence (a direct chat only — a group has
                 no single "online"). */}
-            <AvatarView avatar={avatar} size="md" online={!isGroup && peerOnline} />
+            <AvatarView avatar={avatar} size="md" online={!isGroup && peerOnline === true} />
 
             <div className="min-w-0 flex-1">
               {/*
@@ -724,6 +726,7 @@ export function ConversationPage() {
               {isGroup && members.length > 0 && (
                 <p className="ellipsis text-xs text-text-secondary">{tp('thread.members', members.length)}</p>
               )}
+              {!isGroup && <PresenceStatus online={peerOnline} />}
             </div>
           </PeerProfileLink>
         )}

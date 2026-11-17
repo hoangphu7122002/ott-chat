@@ -171,6 +171,10 @@ export const en = {
   'attachment.file': 'Attachment',
   'attachment.alt': 'attachment',
 
+  /* Presence (FR-3.4) — a verdict, not a timestamp, so no "active 5 minutes ago". */
+  'presence.online': 'Active now',
+  'presence.offline': 'Offline',
+
   /* Typing. Two keys rather than a plural pair: English changes the whole
      sentence, not the noun's ending — "Someone is typing" has no number in it. */
   'typing.one': 'Someone is typing…',

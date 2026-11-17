@@ -156,6 +156,10 @@ export const vi: Record<MessageKey, string> = {
   'attachment.file': 'Tệp đính kèm',
   'attachment.alt': 'tệp đính kèm',
 
+  /* Presence (FR-3.4) — a verdict, not a timestamp, so no "active 5 minutes ago". */
+  'presence.online': 'Đang hoạt động',
+  'presence.offline': 'Không hoạt động',
+
   /* Typing. Two keys rather than a plural pair: English changes the whole
      sentence, not the noun's ending — "Someone is typing" has no number in it. */
   'typing.one': 'Ai đó đang soạn tin…',
