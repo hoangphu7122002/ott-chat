@@ -577,10 +577,15 @@ export class FakeReadStateRepository implements ReadStateRepository {
     return `${conversationId}:${userId}`;
   }
 
-  async markRead(conversationId: string, userId: string, seq: number): Promise<Result<void, AppError>> {
+  async markRead(
+    conversationId: string,
+    userId: string,
+    seq: number,
+  ): Promise<Result<{ readonly advanced: boolean }, AppError>> {
     const key = this.key(conversationId, userId);
-    this.readMarks.set(key, Math.max(this.readMarks.get(key) ?? 0, seq));
-    return ok(undefined);
+    const current = this.readMarks.get(key) ?? 0;
+    this.readMarks.set(key, Math.max(current, seq));
+    return ok({ advanced: seq > current });
   }
 
   async markDelivered(conversationId: string, userId: string, seq: number): Promise<Result<void, AppError>> {

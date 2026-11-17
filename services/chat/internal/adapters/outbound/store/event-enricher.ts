@@ -48,6 +48,9 @@ export const createEventEnricher =
         return ok({ ...event, message, memberIds });
       }
 
+      // A read position names no message and no reaction: members are all it needs.
+      if (event.type === 'ReadAdvanced') return ok({ ...event, memberIds });
+
       const reactionRows = await db
         .select({ userId: reactions.userId, code: reactions.reaction })
         .from(reactions)

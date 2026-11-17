@@ -557,7 +557,16 @@ export interface ConversationBrowser {
 }
 
 export interface ReadStateRepository {
-  markRead(conversationId: string, userId: string, seq: number): Promise<Result<void, AppError>>;
+  /**
+   * Monotonic: never moves the mark back. `advanced` says whether this call
+   * moved it — `false` for a replay or a lower `seq` — so a caller can announce
+   * a real change without reading the mark first (FR-3.7, `ReadAdvanced`).
+   */
+  markRead(
+    conversationId: string,
+    userId: string,
+    seq: number,
+  ): Promise<Result<{ readonly advanced: boolean }, AppError>>;
   markDelivered(conversationId: string, userId: string, seq: number): Promise<Result<void, AppError>>;
 }
 

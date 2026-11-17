@@ -52,6 +52,24 @@ describe('the read-state repository: markRead', () => {
     expect((await readMarks(conversationId, userId)).lastReadSeq).toBe(7);
   });
 
+  it('reports `advanced` only when the mark actually moved', async () => {
+    const { id: conversationId } = await createTestGroupConversation();
+    const userId = testUserId();
+    await addTestMember(conversationId, userId);
+
+    const first = await repository.markRead(conversationId, userId, 5);
+    const replay = await repository.markRead(conversationId, userId, 5);
+    const lower = await repository.markRead(conversationId, userId, 2);
+    const higher = await repository.markRead(conversationId, userId, 6);
+
+    expect([first, replay, lower, higher].map((r) => r.ok && r.value.advanced)).toEqual([
+      true,
+      false,
+      false,
+      true,
+    ]);
+  });
+
   it("does not move a different member's mark in the same conversation", async () => {
     const { id: conversationId } = await createTestGroupConversation();
     const userId = testUserId();
