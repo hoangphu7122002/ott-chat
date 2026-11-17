@@ -21,7 +21,7 @@ function OriginalText({ body }: { readonly body: string | null }) {
           type="button"
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
-          className="mt-1 text-xs font-medium text-accent-strong hover:underline"
+          className="mt-1 inline-flex min-h-tap items-center text-xs font-medium text-accent-strong hover:underline pointer-fine:min-h-0"
         >
           {open ? t('moderation.collapse') : t('moderation.expand')}
         </button>
@@ -56,38 +56,63 @@ export function ModerationPage() {
       {rows.length > 0 && (
         <section className="rounded-panel border border-hairline bg-panel-bg">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[48rem] text-sm">
-              <thead>
-                <tr className="border-b border-hairline text-xs text-text-secondary">
-                  <th scope="col" className={head}>
+            <table role="table" className="stack-table w-full text-sm lg:min-w-[42rem]">
+              <thead role="rowgroup">
+                <tr role="row" className="border-b border-hairline text-xs text-text-secondary">
+                  <th role="columnheader" scope="col" className={head}>
                     {t('moderation.col.time')}
                   </th>
-                  <th scope="col" className={head}>
+                  <th role="columnheader" scope="col" className={head}>
                     {t('moderation.col.sender')}
                   </th>
-                  <th scope="col" className={head}>
+                  <th role="columnheader" scope="col" className={head}>
                     {t('moderation.col.conversation')}
                   </th>
-                  <th scope="col" className={head}>
+                  <th role="columnheader" scope="col" className={head}>
                     {t('moderation.col.reason')}
                   </th>
-                  <th scope="col" className={head}>
+                  <th role="columnheader" scope="col" className={head}>
                     {t('moderation.col.text')}
                   </th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody role="rowgroup">
                 {rows.map((entry) => (
-                  <tr key={entry.messageId} className="border-b border-hairline align-top last:border-b-0">
-                    <td className="whitespace-nowrap px-3 py-2 text-text-secondary">
+                  <tr
+                    key={entry.messageId}
+                    role="row"
+                    className="border-b border-hairline align-top last:border-b-0"
+                  >
+                    <td
+                      role="cell"
+                      data-label={t('moderation.col.time')}
+                      className="whitespace-nowrap px-3 py-2 text-text-secondary"
+                    >
                       {formatDateTime(entry.retractedAt)}
                     </td>
-                    <td className="max-w-40 truncate px-3 py-2">{entry.senderName}</td>
-                    <td className="max-w-48 truncate px-3 py-2">
+                    <td
+                      role="cell"
+                      data-label={t('moderation.col.sender')}
+                      className="max-w-40 truncate px-3 py-2"
+                    >
+                      {entry.senderName}
+                    </td>
+                    <td
+                      role="cell"
+                      data-label={t('moderation.col.conversation')}
+                      className="max-w-48 truncate px-3 py-2"
+                    >
                       {conversationLabel(entry) ?? t('moderation.direct')}
                     </td>
-                    <td className="max-w-48 px-3 py-2">{entry.reason}</td>
-                    <td className="max-w-md px-3 py-2">
+                    <td role="cell" data-label={t('moderation.col.reason')} className="max-w-48 px-3 py-2">
+                      {entry.reason}
+                    </td>
+                    <td
+                      role="cell"
+                      data-label={t('moderation.col.text')}
+                      data-block
+                      className="max-w-md px-3 py-2"
+                    >
                       <OriginalText body={entry.body} />
                     </td>
                   </tr>
@@ -111,7 +136,7 @@ export function ModerationPage() {
                   type="button"
                   disabled={query.isFetchingNextPage}
                   onClick={() => void query.fetchNextPage()}
-                  className="rounded-field border border-hairline px-4 py-1.5 text-sm font-medium hover:bg-surface-hover disabled:opacity-60"
+                  className="rounded-field border border-hairline px-4 py-1.5 text-sm font-medium hover:bg-surface-hover pointer-coarse:min-h-tap disabled:opacity-60"
                 >
                   {query.isFetchingNextPage ? t('moderation.loadingMore') : t('moderation.loadMore')}
                 </button>

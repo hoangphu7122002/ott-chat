@@ -245,3 +245,88 @@
   min-width: var(--spacing-tap);
   min-height: var(--spacing-tap);
 }
+
+/* iOS Safari zooms the whole page when a field under 16px takes focus, and does
+   not zoom back. Unlayered on purpose: it must beat the `text-sm` utility on the
+   field itself, and every layer loses to unlayered CSS. Fine pointers keep the
+   compact size. */
+@media (pointer: coarse) {
+  input:not([type='checkbox'], [type='radio'], [type='file'], [type='range']),
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+
+/* =============================================================================
+ * Stacked tables.
+ *
+ * A data table is the wrong shape for a phone or a portrait tablet: five columns
+ * are ~850px, so the right edge — the status, the Lock button — sits off screen
+ * behind a sideways scroll nobody discovers (at 768 and 820px, measured). Below
+ * `lg` (1024px) each row becomes a card: one `label  value` line per cell, the
+ * label taken from the cell's `data-label`. From 1024px up the real table is
+ * drawn.
+ *
+ * Unlayered, so these win over the `px-3 py-2 truncate max-w-*` utilities that
+ * size the cells for the table. The header row stays in the accessibility tree
+ * (visually hidden, not removed) and the table elements carry explicit ARIA
+ * roles in the markup, because `display: block` drops their native semantics.
+ *
+ * Why not render a second, card-shaped list and hide one of the two? Two copies
+ * of every row in the DOM is what a screen reader and `getByRole` would both
+ * trip over.
+ * ========================================================================== */
+@media (max-width: 1023.98px) {
+  .stack-table,
+  .stack-table tbody,
+  .stack-table tr {
+    display: block;
+  }
+
+  .stack-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .stack-table tr {
+    padding: 0.5rem 0.75rem;
+  }
+
+  .stack-table td {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    max-width: none;
+    padding: 0.25rem 0;
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: right;
+  }
+
+  .stack-table td[data-label]::before {
+    content: attr(data-label);
+    flex: none;
+    font-size: 0.75rem;
+    color: var(--color-text-secondary);
+    text-align: left;
+  }
+
+  /* A long free-text cell reads better with its label above it. */
+  .stack-table td[data-block] {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.125rem;
+    text-align: left;
+  }
+
+  .stack-table td.stack-actions {
+    justify-content: flex-end;
+  }
+}
