@@ -4,6 +4,7 @@ import { useMessagesStore } from '@web/stores/messagesStore';
 import type { SendMessageRequest } from '@chat/contract/api/message';
 import type { SendingMessage, SentMessage } from '@web/modules/chat/model/types';
 import { describeSendFailure } from '@web/modules/chat/model/send-failure';
+import { createSendQueue } from '@web/modules/chat/model/send-queue';
 import type { SendFailure } from '@web/modules/chat/model/send-failure';
 import { useConversationsStore } from '@web/stores/conversationsStore';
 import { useChatService } from './useChatService';
@@ -13,6 +14,14 @@ interface FailedSend {
   readonly senderId: string;
   readonly failure: SendFailure;
 }
+
+/**
+ * One queue for the whole tab, keyed by conversation: a request goes out only
+ * after the previous one in that conversation was answered, so the server's
+ * `seq` follows the order the user typed (FR-3.3). Module-level, not per hook
+ * instance, so remounting the page cannot start a second lane.
+ */
+const sendQueue = createSendQueue();
 
 /**
  * Draws the message ⏳ sending before the server has seen it
@@ -41,7 +50,9 @@ export function useSendMessage(conversationId: string) {
       mergeMessages(conversationId, [sendingMessage]);
       setFailed(null);
 
-      const result = await chatService.sendMessage(conversationId, request);
+      const result = await sendQueue.enqueue(conversationId, () =>
+        chatService.sendMessage(conversationId, request),
+      );
       if (result.ok) {
         const sent: SentMessage = { ...result.value, status: 'sent' };
         mergeMessages(conversationId, [sent]);
