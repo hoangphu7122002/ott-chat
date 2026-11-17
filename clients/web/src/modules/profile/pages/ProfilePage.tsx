@@ -32,13 +32,12 @@ import type { FailureText } from '@web/shared/i18n';
  * to get wrong, so there is no `model/` here — `GET /me` feeds the form, `PATCH /me`
  * saves it, and TanStack Query owns the server state.
  *
- * Layout: this renders into the shell's non-chat column (T1's contract) — already
- * scrolling, already gutter-padded, already capped at `max-w-3xl` and already
- * carrying the "Profile" heading and the Sign out button in its header. So there
- * is no title, no page background and no scroll container here; a form reads
- * better than 3xl wide, hence the narrower `max-w-xl`.
+ * Layout: this renders into the shell's non-chat column (already scrolling,
+ * gutter-padded, capped at `max-w-6xl`, with the "Profile" heading and Sign out in
+ * its header). From 48rem of *pane* (a container query, so an iPad in portrait stays
+ * one column) it is a settings layout: a section nav on the left, cards on the right.
  *
- * ### Three sections, each with its own explicit save (UX forms slice)
+ * ### Sections, each with its own explicit save (UX forms slice)
  * - **Hồ sơ** — photo and display name. The name has a Save button; the photo
  *   saves on "Use photo" (it is not a field of the name form, so Save never
  *   re-sends it). The accepted types and the size limit are written above the

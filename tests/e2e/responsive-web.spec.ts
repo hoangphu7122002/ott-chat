@@ -18,10 +18,14 @@ import {
   contextFor,
   expectInViewport,
   expectNoHorizontalOverflow,
+  expectNoSkippedHeadings,
   expectOneH1,
   expectOneMain,
   expectScheme,
   expectTapTarget,
+  GUTTERS_PX,
+  RAIL_PX,
+  TWO_PANE_PX,
   isTouch,
   longPress,
 } from './support/responsive';
@@ -139,14 +143,78 @@ for (const scheme of SCHEMES) {
           await expectOneH1(page);
         });
 
+        // The pane the page sits in, not the viewport, decides the layout.
+        const contactsTwoPane = viewport.width - RAIL_PX >= TWO_PANE_PX;
+        const settingsTwoPane = viewport.width - RAIL_PX - GUTTERS_PX >= TWO_PANE_PX;
+        const myId = JSON.parse(
+          Buffer.from((await tokenOf(page)).split('.')[1] ?? '', 'base64url').toString('utf8'),
+        ).sub as string;
+
         await test.step('contacts', async () => {
           await page.goto('/contacts');
           await expect(page.getByRole('heading', { name: 'Contacts', exact: true }).first()).toBeVisible();
           await expectInViewport(page, page.getByRole('link', { name: 'Friend requests' }));
+          await expectInViewport(page, page.getByRole('searchbox', { name: 'Find people' }));
           await expectNoHorizontalOverflow(page);
           await expectOneMain(page);
           await expectOneH1(page);
+          await expectNoSkippedHeadings(page);
           if (touch) await expectTapTarget(page.getByPlaceholder('Search by name or email'));
+
+          // Two panes only where the pane is wide enough: the list always, and
+          // "Select a contact" beside it only then.
+          const prompt = page.getByText('Select a contact', { exact: true });
+          if (contactsTwoPane) {
+            await expect(prompt).toBeVisible();
+            const list = await page.getByRole('complementary', { name: 'Contacts' }).boundingBox();
+            expect(list?.width ?? 0, 'list pane width').toBeGreaterThanOrEqual(300);
+            expect(list?.width ?? 0, 'list pane width').toBeLessThanOrEqual(380);
+            const detail = await prompt.boundingBox();
+            expect(detail?.x ?? 0, 'the prompt sits to the right of the list').toBeGreaterThan(
+              (list?.x ?? 0) + (list?.width ?? 0),
+            );
+          } else {
+            await expect(prompt).toBeHidden();
+          }
+        });
+
+        await test.step('contacts: a person and the inbox deep-link into the same frame', async () => {
+          await page.goto(`/u/${myId}`);
+          await expect(page.getByRole('heading', { level: 2 })).toBeVisible();
+          await expect(page.getByText('This is you.')).toBeVisible();
+          await expectNoHorizontalOverflow(page);
+          await expectOneMain(page);
+          await expectOneH1(page);
+          await expectNoSkippedHeadings(page);
+          const back = page.getByRole('link', { name: 'Back to contacts' });
+          const friendsLink = page.getByRole('link', { name: 'Friends', exact: true });
+          if (contactsTwoPane) {
+            await expect(friendsLink).toBeVisible();
+            await expect(back).toBeHidden();
+          } else {
+            await expect(friendsLink).toBeHidden();
+            await expect(back).toBeVisible();
+            if (touch) await expectTapTarget(back);
+            await back.click();
+            await expect(page).toHaveURL(/\/contacts$/);
+            await expect(page.getByRole('searchbox', { name: 'Find people' })).toBeVisible();
+            await page.goBack();
+            await expect(page).toHaveURL(new RegExp(`/u/${myId}$`));
+          }
+
+          for (const path of ['/friend-requests', '/contacts/requests']) {
+            await page.goto(path);
+            await expect(page.getByRole('region', { name: 'Received' })).toBeVisible();
+            await expectNoHorizontalOverflow(page);
+            await expectOneMain(page);
+            await expectOneH1(page);
+            await expectNoSkippedHeadings(page);
+            if (contactsTwoPane) {
+              await expect(page.getByRole('searchbox', { name: 'Find people' })).toBeVisible();
+            } else {
+              await expect(page.getByRole('searchbox', { name: 'Find people' })).toBeHidden();
+            }
+          }
         });
 
         await test.step('profile', async () => {
@@ -157,7 +225,22 @@ for (const scheme of SCHEMES) {
           await expectNoHorizontalOverflow(page);
           await expectOneMain(page);
           await expectOneH1(page);
+          await expectNoSkippedHeadings(page);
           if (touch) await expectTapTarget(signOut);
+
+          // ONE hero: a single avatar, one Change photo, the language beside the theme.
+          await expect(page.getByLabel('Your avatar')).toHaveCount(1);
+          await expect(page.getByRole('button', { name: 'Change photo' })).toHaveCount(1);
+          const sectionNav = page.getByRole('navigation', { name: 'Settings sections' });
+          if (settingsTwoPane) {
+            await expect(sectionNav).toBeVisible();
+            await sectionNav.getByRole('button', { name: 'Security' }).click();
+            await expect(page.getByRole('heading', { name: 'Security', level: 2 })).toBeInViewport();
+          } else {
+            await expect(sectionNav).toBeHidden();
+          }
+          await expect(page.getByRole('group', { name: 'Language' })).toBeAttached();
+          await expect(page.getByRole('group', { name: 'Theme' })).toBeAttached();
         });
 
         await test.step('statistics', async () => {
@@ -166,6 +249,21 @@ for (const scheme of SCHEMES) {
           await expectNoHorizontalOverflow(page);
           await expectOneMain(page);
           await expectOneH1(page);
+          await expectNoSkippedHeadings(page);
+          // Charts side by side only from 48rem of pane; below, one column. The
+          // figures arrive asynchronously (and a quiet account shows one sentence
+          // instead), so the grid is only measured when the charts are there.
+          const line = page.getByRole('heading', { name: 'Your messages per day' });
+          const kinds = page.getByRole('heading', { name: 'Your activity by content type' });
+          await expect(line.or(page.getByText('No activity in this period'))).toBeVisible();
+          if ((await line.count()) > 0) {
+            const [first, second] = [await line.boundingBox(), await kinds.boundingBox()];
+            if (settingsTwoPane) {
+              expect(Math.abs((first?.y ?? 0) - (second?.y ?? 1)), 'charts share a row').toBeLessThan(2);
+            } else {
+              expect(second?.y ?? 0, 'charts stack').toBeGreaterThan((first?.y ?? 0) + 40);
+            }
+          }
         });
 
         await test.step('primary navigation is reachable', async () => {
@@ -229,6 +327,38 @@ test('web on a tablet: a long press on a message opens the reaction picker', asy
     const reactions = picker.getByRole('button');
     expect(await reactions.count()).toBeGreaterThan(0);
     await expectTapTarget(reactions.first());
+  } finally {
+    await context.close();
+  }
+});
+
+/**
+ * A 2560px screen: Contacts keeps its two panes, the profile card is not
+ * stretched across a metre of screen, and nothing scrolls sideways.
+ */
+test('web at 2560: contacts stays two panes and the person card keeps a readable width', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ viewport: { width: 2560, height: 1440 } });
+  const page = await context.newPage();
+  try {
+    await page.goto('/');
+    await page.getByLabel('Email').fill(AN);
+    await page.getByLabel('Password').fill(PASSWORD);
+    await page.getByRole('button', { name: /sign in/i }).click();
+    await expect(conversationList(page)).toBeVisible();
+    const myId = JSON.parse(
+      Buffer.from((await tokenOf(page)).split('.')[1] ?? '', 'base64url').toString('utf8'),
+    ).sub as string;
+    await page.goto(`/u/${myId}`);
+    const card = page.getByRole('region', { name: /./ }).filter({ hasText: 'This is you.' });
+    await expect(card).toBeVisible();
+    const box = await card.boundingBox();
+    expect(box?.width ?? 0, 'person card is not a metre wide').toBeLessThanOrEqual(768);
+    await expect(page.getByRole('complementary', { name: 'Contacts' })).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    await expectOneMain(page);
+    await expectOneH1(page);
   } finally {
     await context.close();
   }

@@ -180,7 +180,7 @@ function Sidebar({
     if (!ready || selectedId === null) return;
     document
       .querySelector<HTMLElement>(`[data-person-id="${CSS.escape(selectedId)}"]`)
-      ?.scrollIntoView({ block: 'nearest' });
+      ?.scrollIntoView({ block: 'center' });
   }, [ready, selectedId]);
 
   // Up/Down walk the rows in the order they are drawn, across group headers.
