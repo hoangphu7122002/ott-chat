@@ -61,7 +61,12 @@ for (const scheme of SCHEMES) {
           await expectOneMain(page);
           if (touch) {
             await expectTapTarget(email);
-            await expectTapTarget(page.getByLabel('Password'));
+            // The "Show password" toggle sits over the field's right edge (WCAG
+            // 3.3.8 sign-in UX), so the edge probe would land on the toggle: the
+            // field is asserted by its height and the toggle is its own target.
+            const passwordBox = await page.getByLabel('Password').boundingBox();
+            expect(passwordBox?.height ?? 0, 'password field is under 44px').toBeGreaterThanOrEqual(44);
+            await expectTapTarget(page.getByRole('button', { name: /show password/i }));
             await expectTapTarget(page.getByRole('button', { name: /sign in/i }));
             await expectTapTarget(page.getByRole('button', { name: 'English', exact: true }));
           }
