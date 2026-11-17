@@ -136,9 +136,7 @@ describe('relayOutbox', () => {
     ];
     // A second connection to the same database the shared `sql` already opened.
     const o = sql.options;
-    const other = openDatabase(
-      `postgresql://${o.user}:${o.pass}@${o.host[0]}:${o.port[0]}/${o.database}`,
-    );
+    const other = openDatabase(`postgresql://${o.user}:${o.pass}@${o.host[0]}:${o.port[0]}/${o.database}`);
     try {
       const first: string[] = [];
       const second: string[] = [];
