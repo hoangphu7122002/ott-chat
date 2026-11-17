@@ -78,7 +78,7 @@ function ReviewBadge({ review }: { readonly review: Review | undefined }) {
         ? 'bg-danger/10 text-danger'
         : 'bg-surface-hover text-text-secondary';
   return (
-    <span className={`inline-block rounded-field px-2 py-0.5 text-xs font-medium ${tone}`}>
+    <span className={`inline-block whitespace-nowrap rounded-field px-2 py-0.5 text-xs font-medium ${tone}`}>
       <span aria-hidden="true">{mark}</span>
       {t(REVIEW_LABEL[state])}
     </span>
@@ -92,7 +92,7 @@ interface Toast {
 }
 
 const BUTTON =
-  'rounded-field border border-hairline px-3 py-1 text-xs font-medium hover:bg-surface-hover pointer-coarse:min-h-tap pointer-coarse:px-4 pointer-coarse:text-sm';
+  'whitespace-nowrap rounded-field border border-hairline px-3 py-1 text-xs font-medium hover:bg-surface-hover pointer-coarse:min-h-tap pointer-coarse:px-4 pointer-coarse:text-sm';
 
 /**
  * The messages moderation retracted (FR-7.2), newest first, a page at a time,
