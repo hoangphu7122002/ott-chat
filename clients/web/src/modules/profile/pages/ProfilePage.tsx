@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
   DISPLAY_NAME_MAX,
@@ -18,6 +18,7 @@ import {
 } from '@web/modules/profile/hooks/useProfile';
 import { ConfirmDialog } from '@web/shared/feedback';
 import { AvatarPicker } from '@web/shared/upload';
+import { buttonClass } from '@web/shared/ui';
 import { AVATAR_INPUT_MAX_BYTES, AVATAR_INPUT_TYPES } from '@web/shared/upload/avatarImage';
 import type { Avatar } from '@web/shared/model/avatar';
 import { AVATAR_SHAPE_CLASS, PERSON_GLYPH_PATH, personAvatar } from '@web/shared/model/avatar';
@@ -105,14 +106,55 @@ function ProfileAvatar({
   );
 }
 
-const sectionClass = 'space-y-4 rounded-panel border border-hairline bg-panel-bg p-4';
-const sectionTitleClass = 'text-base font-semibold text-text-primary';
+/** A settings card. Titles are `h2`; the h1 is the shell's page title. */
+const sectionClass = 'scroll-mt-4 space-y-5 rounded-panel border border-hairline bg-panel-bg p-5 @3xl:p-6';
+const sectionTitleClass = 'text-lg font-semibold text-text-primary';
+/** One preference: the name on the left, the control on the right, a hairline between rows. */
+const settingRowClass = 'flex min-w-0 flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0';
 
 /** The one button weight every save on this page uses. Never `disabled`: it says what it is doing instead. */
 const saveButtonClass =
   'tap-target inline-flex items-center justify-center rounded-field bg-accent px-5 text-sm font-semibold ' +
   'text-accent-contrast transition-colors hover:bg-accent-strong aria-disabled:cursor-wait aria-disabled:opacity-60 ' +
   'aria-disabled:hover:bg-accent';
+
+/** The four sections, in page order. `id` is the element the nav jumps to. */
+const SECTIONS = [
+  { id: 'settings-profile', key: 'profile.section.profile' },
+  { id: 'settings-appearance', key: 'profile.section.appearance' },
+  { id: 'settings-security', key: 'profile.section.security' },
+  { id: 'settings-danger', key: 'profile.section.danger' },
+] as const;
+
+/**
+ * Which section is under the top of the pane, for the nav's "you are here". Pure
+ * decoration over real jumps: without IntersectionObserver (or while it has not
+ * fired) the first section is current, and the nav still jumps correctly.
+ */
+function useActiveSection(ready: boolean): string {
+  const [active, setActive] = useState<string>(SECTIONS[0].id);
+  useEffect(() => {
+    if (!ready || typeof IntersectionObserver === 'undefined') return;
+    const visible = new Set<string>();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) visible.add(entry.target.id);
+          else visible.delete(entry.target.id);
+        }
+        const first = SECTIONS.find((section) => visible.has(section.id));
+        if (first !== undefined) setActive(first.id);
+      },
+      { rootMargin: '-10% 0px -60% 0px' },
+    );
+    for (const section of SECTIONS) {
+      const element = document.getElementById(section.id);
+      if (element !== null) observer.observe(element);
+    }
+    return () => observer.disconnect();
+  }, [ready]);
+  return active;
+}
 
 export function ProfilePage() {
   const { t, text } = useI18n();
@@ -137,6 +179,7 @@ export function ProfilePage() {
   const changing = useRef(false);
   const [passwordError, setPasswordError] = useState<FailureText | null>(null);
   const [passwordSuccess, setPasswordSuccess] = useState(false);
+  const activeSection = useActiveSection(profile.isSuccess);
 
   if (profile.isPending) return <p className="text-sm text-text-secondary">{t('profile.loading')}</p>;
 
@@ -220,252 +263,306 @@ export function ProfilePage() {
       });
   };
 
+  const jumpTo = (id: string) => {
+    const element = document.getElementById(id);
+    if (element === null) return;
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    element.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+    element.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
+  };
+
   return (
-    <div className="mx-auto w-full max-w-xl space-y-4">
-      {/* The language of the whole app — a preference, not a field of any form
-          here, so it is its own row and saves on the tap rather than on a Save.
-          `/profile` is where it lives because this is the only screen that is
-          about you rather than about a conversation, and it is already where
-          Sign out is (T22). */}
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-panel border border-hairline bg-panel-bg p-4">
-        <span id="language-label" className="text-sm font-medium text-text-secondary">
-          {t('settings.language')}
-        </span>
-        <LocaleSwitch labelledBy="language-label" />
-      </div>
-
-      {/* Colour theme and density: preferences of this device, applied the moment
-          they are tapped and remembered in this browser (not on the account), so
-          they sit beside Language rather than inside the profile form. */}
-      <section
-        aria-labelledby="appearance-label"
-        className="min-w-0 space-y-3 rounded-panel border border-hairline bg-panel-bg p-4"
-      >
-        <h2 id="appearance-label" className="text-sm font-semibold text-text-primary">
-          {t('settings.appearance')}
-        </h2>
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
-          <span id="theme-label" className="text-sm font-medium text-text-secondary">
-            {t('settings.theme')}
-          </span>
-          <SegmentedControl
-            labelledBy="theme-label"
-            value={display.theme}
-            onChange={display.setTheme}
-            options={[
-              { value: 'system', label: t('settings.themeSystem') },
-              { value: 'light', label: t('settings.themeLight') },
-              { value: 'dark', label: t('settings.themeDark') },
-            ]}
-          />
-        </div>
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
-          <span id="density-label" className="text-sm font-medium text-text-secondary">
-            {t('settings.density')}
-          </span>
-          <SegmentedControl
-            labelledBy="density-label"
-            value={display.density}
-            onChange={display.setDensity}
-            options={[
-              { value: 'comfy', label: t('settings.densityComfy') },
-              { value: 'compact', label: t('settings.densityCompact') },
-            ]}
-          />
-        </div>
-      </section>
-
-      {/* ── Hồ sơ ─────────────────────────────────────────────────────────── */}
-      <section aria-labelledby={`${ids}-profile`} className={sectionClass}>
-        <h2 id={`${ids}-profile`} tabIndex={-1} className={`${sectionTitleClass} focus:outline-none`}>
-          {t('profile.section.profile')}
-        </h2>
-
-        {/* FR-1.3, D-122 — your photo. Uploaded, cropped and resized in the
-            browser, and saved the moment you choose "Use photo": it is not a
-            field of the form below, so Save neither needs it nor touches it. */}
-        <div className="flex min-w-0 flex-wrap items-start gap-4">
-          <ProfileAvatar
-            avatar={me}
-            className="h-avatar-lg w-avatar-lg border border-hairline"
-            label={t('profile.avatarLabel')}
-          />
-          <div className="min-w-0 flex-1 space-y-3">
-            <div className="min-w-0">
-              <p className="ellipsis text-base font-semibold text-text-primary">{profile.data.displayName}</p>
-              <p className="ellipsis text-sm text-text-secondary">{profile.data.email}</p>
-            </div>
-            {/* The constraint, before the person gets it wrong (WCAG 3.3.2). */}
-            <p className="text-xs text-text-muted">
-              {t('profile.avatarRules', { types: rules.types, size: rules.size })}
-            </p>
-            <AvatarPicker
-              target={avatarUpload.target}
-              shape="circle"
-              onSaved={avatarUpload.refresh}
-              disabled={removePhoto.isPending}
-            />
-          </div>
-        </div>
-
-        <form noValidate onSubmit={handleSubmit} className="space-y-4">
-          <TextField
-            id={`${ids}-email`}
-            label={t('auth.email')}
-            type="email"
-            readOnly
-            disabled
-            value={profile.data.email}
-          />
-
-          <TextField
-            id={nameId}
-            label={t('profile.displayName')}
-            type="text"
-            required
-            maxLength={DISPLAY_NAME_MAX + 10}
-            autoComplete="name"
-            value={value}
-            onChange={(event) => {
-              setDisplayName(event.target.value);
-              if (updateProfile.isSuccess || updateProfile.isError) updateProfile.reset();
-            }}
-            onBlur={() => setNameRevealed(true)}
-            error={nameError}
-          />
-
-          {nameError === undefined && updateProfile.isError && (
-            <p role="alert" className="text-sm font-medium text-danger">
-              {/* `updateProfile.error` is a plain `Error` from TanStack Query,
-                  not an `ApiError` — its `message` is whatever `profileService`
-                  threw, i.e. the server's words. Quoted, not translated. */}
-              {t('profile.saveFailed', { reason: updateProfile.error.message })}
-            </p>
-          )}
-
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="submit"
-              aria-disabled={updateProfile.isPending}
-              aria-busy={updateProfile.isPending}
-              className={saveButtonClass}
-            >
-              {updateProfile.isPending ? t('profile.saving') : t('profile.save')}
-            </button>
-            <p role="status" className="text-sm text-text-secondary">
-              {updateProfile.isSuccess ? t('profile.saved') : ''}
-            </p>
-          </div>
-        </form>
-      </section>
-
-      {/* ── Bảo mật ───────────────────────────────────────────────────────── */}
-      {/* FR-1.4 — Change password. Re-authenticates with the current password
-          before updating to the new password. For accounts signed in only via
-          Google (no `email` identity), hides the password fields and tells the
-          user how to set an initial password via "Forgot password?". */}
-      <section aria-labelledby={`${ids}-security`} className={sectionClass}>
-        <h2 id={`${ids}-security`} className={sectionTitleClass}>
-          {t('profile.section.security')}
-        </h2>
-
-        {hasPassword ? (
-          <form noValidate onSubmit={handlePasswordSubmit} className="space-y-4">
-            <h3 className="text-sm font-semibold text-text-primary">{t('profile.passwordSection')}</h3>
-
-            <PasswordField
-              id={passwordFieldId('currentPassword')}
-              label={t('profile.currentPassword')}
-              required
-              autoComplete="current-password"
-              value={currentPassword}
-              onChange={(event) => {
-                setCurrentPassword(event.target.value);
-                editedPassword();
-              }}
-              error={passwordFieldError('currentPassword')}
-            />
-
-            <PasswordField
-              id={passwordFieldId('newPassword')}
-              label={t('profile.newPassword')}
-              required
-              autoComplete="new-password"
-              hint={t('auth.passwordHint')}
-              value={newPassword}
-              onChange={(event) => {
-                setNewPassword(event.target.value);
-                editedPassword();
-              }}
-              error={passwordFieldError('newPassword')}
-            />
-
-            <PasswordField
-              id={passwordFieldId('confirmPassword')}
-              label={t('profile.confirmPassword')}
-              required
-              autoComplete="new-password"
-              value={confirmPassword}
-              onChange={(event) => {
-                setConfirmPassword(event.target.value);
-                editedPassword();
-              }}
-              error={passwordFieldError('confirmPassword')}
-            />
-
-            {/* A failure of the whole attempt (network, provider), not of one field. */}
-            {passwordError !== null && failedField === null && (
-              <p role="alert" className="text-sm font-medium text-danger">
-                {text(passwordError)}
-              </p>
-            )}
-
-            <div className="flex flex-wrap items-center gap-3">
+    // The pane's own width decides the layout (a container query, not the
+    // viewport): this page sits beside the nav rail, so an iPad in portrait
+    // has ~750px and keeps one column, while a landscape iPad or a desktop
+    // gets the section nav on the left.
+    <div className="@container w-full">
+      <div className="grid items-start gap-6 @3xl:grid-cols-[13rem_minmax(0,1fr)] @5xl:grid-cols-[15rem_minmax(0,1fr)]">
+        <nav
+          aria-label={t('profile.nav.label')}
+          className="sticky top-0 hidden space-y-0.5 rounded-panel border border-hairline bg-panel-bg p-2 @3xl:block"
+        >
+          {SECTIONS.map((section) => {
+            const current = activeSection === section.id;
+            return (
               <button
-                type="submit"
-                aria-disabled={changingPassword}
-                aria-busy={changingPassword}
-                className={saveButtonClass}
+                key={section.id}
+                type="button"
+                aria-current={current ? 'true' : undefined}
+                onClick={() => jumpTo(section.id)}
+                className={`tap-target flex w-full items-center rounded-field px-3 text-left text-sm font-medium transition-colors ${
+                  current
+                    ? 'bg-surface-selected text-text-primary'
+                    : section.id === 'settings-danger'
+                      ? 'text-danger hover:bg-surface-hover'
+                      : 'text-text-secondary hover:bg-surface-hover'
+                }`}
               >
-                {changingPassword ? t('profile.changingPassword') : t('profile.changePassword')}
+                {t(section.key)}
               </button>
-              <p role="status" className="text-sm text-text-secondary">
-                {passwordSuccess ? t('profile.passwordChanged') : ''}
-              </p>
-            </div>
-          </form>
-        ) : (
-          <p className="text-sm text-text-secondary">{t('profile.oauthPasswordHint')}</p>
-        )}
-      </section>
+            );
+          })}
+        </nav>
 
-      {/* ── Vùng nguy hiểm ────────────────────────────────────────────────── */}
-      <section
-        aria-labelledby={`${ids}-danger`}
-        className="space-y-3 rounded-panel border border-danger bg-panel-bg p-4"
-      >
-        <h2 id={`${ids}-danger`} className="text-base font-semibold text-danger">
-          {t('profile.section.danger')}
-        </h2>
-        {hasPhoto ? (
-          <>
-            <p className="text-sm text-text-secondary">{t('profile.removePhotoHint')}</p>
-            <button
-              type="button"
-              disabled={removePhoto.isPending}
-              onClick={() => {
-                removePhoto.reset();
-                setConfirmingRemove(true);
-              }}
-              className="tap-target inline-flex items-center justify-center rounded-field border border-danger px-4 text-sm font-semibold text-danger transition-colors hover:bg-surface-hover disabled:opacity-50"
+        <div className="min-w-0 space-y-6">
+          {/* ── Hồ sơ ───────────────────────────────────────────────────────── */}
+          <section
+            id="settings-profile"
+            aria-labelledby={`${ids}-profile`}
+            className="scroll-mt-4 overflow-hidden rounded-panel border border-hairline bg-panel-bg"
+          >
+            <h2 id={`${ids}-profile`} tabIndex={-1} className="sr-only focus:not-sr-only focus:p-2">
+              {t('profile.section.profile')}
+            </h2>
+
+            {/* ONE hero for you: the photo, the name, the email and the photo
+                controls. FR-1.3, D-122 — the photo is uploaded, cropped and
+                resized in the browser and saved the moment you choose "Use
+                photo": it is not a field of the form below, so Save neither
+                needs it nor touches it. */}
+            <div aria-hidden="true" className="h-24 bg-accent-soft @3xl:h-32" />
+            <div className="-mt-14 flex min-w-0 flex-col gap-4 px-5 @xl:flex-row @xl:items-start @3xl:px-6">
+              <ProfileAvatar
+                avatar={me}
+                className="size-28 shrink-0 text-xl ring-4 ring-panel-bg @3xl:size-32 @3xl:text-2xl"
+                label={t('profile.avatarLabel')}
+              />
+              <div className="min-w-0 flex-1 space-y-3 @xl:pt-[3.75rem]">
+                <div className="min-w-0">
+                  <p className="ellipsis text-xl font-semibold text-text-primary">
+                    {profile.data.displayName}
+                  </p>
+                  <p className="ellipsis text-sm text-text-secondary">{profile.data.email}</p>
+                </div>
+                <AvatarPicker
+                  target={avatarUpload.target}
+                  shape="circle"
+                  onSaved={avatarUpload.refresh}
+                  disabled={removePhoto.isPending}
+                />
+                {/* The constraint, before the person gets it wrong (WCAG 3.3.2). */}
+                <p className="text-xs text-text-muted">
+                  {t('profile.avatarRules', { types: rules.types, size: rules.size })}
+                </p>
+              </div>
+            </div>
+
+            <form
+              noValidate
+              onSubmit={handleSubmit}
+              className="mt-5 space-y-4 border-t border-hairline p-5 @3xl:p-6"
             >
-              {t('avatar.remove')}
-            </button>
-          </>
-        ) : (
-          <p className="text-sm text-text-muted">{t('profile.noPhotoYet')}</p>
-        )}
-      </section>
+              <div className="max-w-md">
+                <TextField
+                  id={nameId}
+                  label={t('profile.displayName')}
+                  type="text"
+                  required
+                  maxLength={DISPLAY_NAME_MAX + 10}
+                  autoComplete="name"
+                  value={value}
+                  onChange={(event) => {
+                    setDisplayName(event.target.value);
+                    if (updateProfile.isSuccess || updateProfile.isError) updateProfile.reset();
+                  }}
+                  onBlur={() => setNameRevealed(true)}
+                  error={nameError}
+                />
+              </div>
+
+              {nameError === undefined && updateProfile.isError && (
+                <p role="alert" className="text-sm font-medium text-danger">
+                  {/* `updateProfile.error` is a plain `Error` from TanStack Query,
+                      not an `ApiError` — its `message` is whatever `profileService`
+                      threw, i.e. the server's words. Quoted, not translated. */}
+                  {t('profile.saveFailed', { reason: updateProfile.error.message })}
+                </p>
+              )}
+
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="submit"
+                  aria-disabled={updateProfile.isPending}
+                  aria-busy={updateProfile.isPending}
+                  className={saveButtonClass}
+                >
+                  {updateProfile.isPending ? t('profile.saving') : t('profile.save')}
+                </button>
+                <p role="status" className="text-sm text-text-secondary">
+                  {updateProfile.isSuccess ? t('profile.saved') : ''}
+                </p>
+              </div>
+            </form>
+          </section>
+
+          {/* ── Giao diện và ngôn ngữ ─────────────────────────────────────────
+              The language of the whole app and the theme and density of this
+              device: preferences, not fields of any form, so each saves on the
+              tap rather than on a Save. They are remembered in this browser (the
+              theme and density) or in the app (the language), not on the account. */}
+          <section
+            id="settings-appearance"
+            aria-labelledby={`${ids}-appearance`}
+            className="scroll-mt-4 divide-y divide-hairline rounded-panel border border-hairline bg-panel-bg p-5 @3xl:p-6"
+          >
+            <h2
+              id={`${ids}-appearance`}
+              tabIndex={-1}
+              className={`${sectionTitleClass} pb-4 focus:outline-none`}
+            >
+              {t('profile.section.appearance')}
+            </h2>
+            <div className={settingRowClass}>
+              <span id="language-label" className="text-sm font-medium text-text-primary">
+                {t('settings.language')}
+              </span>
+              <LocaleSwitch labelledBy="language-label" />
+            </div>
+            <div className={settingRowClass}>
+              <span id="theme-label" className="text-sm font-medium text-text-primary">
+                {t('settings.theme')}
+              </span>
+              <SegmentedControl
+                labelledBy="theme-label"
+                value={display.theme}
+                onChange={display.setTheme}
+                options={[
+                  { value: 'system', label: t('settings.themeSystem') },
+                  { value: 'light', label: t('settings.themeLight') },
+                  { value: 'dark', label: t('settings.themeDark') },
+                ]}
+              />
+            </div>
+            <div className={settingRowClass}>
+              <span id="density-label" className="text-sm font-medium text-text-primary">
+                {t('settings.density')}
+              </span>
+              <SegmentedControl
+                labelledBy="density-label"
+                value={display.density}
+                onChange={display.setDensity}
+                options={[
+                  { value: 'comfy', label: t('settings.densityComfy') },
+                  { value: 'compact', label: t('settings.densityCompact') },
+                ]}
+              />
+            </div>
+          </section>
+
+          {/* ── Bảo mật ───────────────────────────────────────────────────────── */}
+          {/* FR-1.4 — Change password. Re-authenticates with the current password
+              before updating to the new password. For accounts signed in only via
+              Google (no `email` identity), hides the password fields and tells the
+              user how to set an initial password via "Forgot password?". */}
+          <section id="settings-security" aria-labelledby={`${ids}-security`} className={sectionClass}>
+            <h2 id={`${ids}-security`} tabIndex={-1} className={`${sectionTitleClass} focus:outline-none`}>
+              {t('profile.section.security')}
+            </h2>
+
+            {hasPassword ? (
+              <form noValidate onSubmit={handlePasswordSubmit} className="max-w-md space-y-4">
+                <h3 className="text-sm font-semibold text-text-primary">{t('profile.passwordSection')}</h3>
+
+                <PasswordField
+                  id={passwordFieldId('currentPassword')}
+                  label={t('profile.currentPassword')}
+                  required
+                  autoComplete="current-password"
+                  value={currentPassword}
+                  onChange={(event) => {
+                    setCurrentPassword(event.target.value);
+                    editedPassword();
+                  }}
+                  error={passwordFieldError('currentPassword')}
+                />
+
+                <PasswordField
+                  id={passwordFieldId('newPassword')}
+                  label={t('profile.newPassword')}
+                  required
+                  autoComplete="new-password"
+                  hint={t('auth.passwordHint')}
+                  value={newPassword}
+                  onChange={(event) => {
+                    setNewPassword(event.target.value);
+                    editedPassword();
+                  }}
+                  error={passwordFieldError('newPassword')}
+                />
+
+                <PasswordField
+                  id={passwordFieldId('confirmPassword')}
+                  label={t('profile.confirmPassword')}
+                  required
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(event) => {
+                    setConfirmPassword(event.target.value);
+                    editedPassword();
+                  }}
+                  error={passwordFieldError('confirmPassword')}
+                />
+
+                {/* A failure of the whole attempt (network, provider), not of one field. */}
+                {passwordError !== null && failedField === null && (
+                  <p role="alert" className="text-sm font-medium text-danger">
+                    {text(passwordError)}
+                  </p>
+                )}
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="submit"
+                    aria-disabled={changingPassword}
+                    aria-busy={changingPassword}
+                    className={saveButtonClass}
+                  >
+                    {changingPassword ? t('profile.changingPassword') : t('profile.changePassword')}
+                  </button>
+                  <p role="status" className="text-sm text-text-secondary">
+                    {passwordSuccess ? t('profile.passwordChanged') : ''}
+                  </p>
+                </div>
+              </form>
+            ) : (
+              <p className="text-sm text-text-secondary">{t('profile.oauthPasswordHint')}</p>
+            )}
+          </section>
+
+          {/* ── Vùng nguy hiểm ────────────────────────────────────────────────── */}
+          <section
+            id="settings-danger"
+            aria-labelledby={`${ids}-danger`}
+            className="scroll-mt-4 space-y-3 rounded-panel border border-danger bg-panel-bg p-5 @3xl:p-6"
+          >
+            <h2
+              id={`${ids}-danger`}
+              tabIndex={-1}
+              className="text-lg font-semibold text-danger focus:outline-none"
+            >
+              {t('profile.section.danger')}
+            </h2>
+            {hasPhoto ? (
+              <>
+                <p className="text-sm text-text-secondary">{t('profile.removePhotoHint')}</p>
+                <button
+                  type="button"
+                  disabled={removePhoto.isPending}
+                  onClick={() => {
+                    removePhoto.reset();
+                    setConfirmingRemove(true);
+                  }}
+                  className={`${buttonClass('quiet')} border border-danger px-4 text-danger hover:bg-surface-hover`}
+                >
+                  {t('avatar.remove')}
+                </button>
+              </>
+            ) : (
+              <p className="text-sm text-text-muted">{t('profile.noPhotoYet')}</p>
+            )}
+          </section>
+        </div>
+      </div>
 
       {/* Removing the photo cannot be undone from here, so it asks — and the
           button says what it does, not "OK". */}
