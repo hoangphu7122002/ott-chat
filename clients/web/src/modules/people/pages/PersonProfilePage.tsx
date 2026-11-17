@@ -19,6 +19,7 @@ import {
 import { blockAwareErrorText, pendingRequestWith, profileActions } from '@web/modules/people/model/people';
 import type { ProfileAction } from '@web/modules/people/model/people';
 import type { FriendshipState, UserProfileDto } from '@web/modules/people/types';
+import { ConfirmDialog, useUndoToast } from '@web/shared/feedback';
 import { groupAvatar, personAvatar } from '@web/shared/model/avatar';
 import { useI18n } from '@web/shared/i18n';
 import type { FailureText, MessageKey } from '@web/shared/i18n';
@@ -107,7 +108,11 @@ function ProfileCard({ person, isMe }: { readonly person: UserProfileDto; readon
           avatarUrl: person.avatarUrl,
         })}
       />
-      <h2 id="person-name" className="max-w-full break-words text-lg font-semibold text-text-primary">
+      <h2
+        id="person-name"
+        tabIndex={-1}
+        className="max-w-full break-words text-lg font-semibold text-text-primary focus:outline-none"
+      >
         {person.displayName}
       </h2>
 
@@ -157,6 +162,8 @@ function ProfileActions({
   const block = useBlock();
   const unblock = useUnblock();
   const directMessage = useOpenDirectConversation();
+  // Reversible, so no dialog: cancelling a request is done at once and offers Undo.
+  const undo = useUndoToast();
 
   const busy =
     send.isPending ||
@@ -174,11 +181,14 @@ function ProfileActions({
     );
   };
   const run = (
-    mutation: { mutate: (id: string, options: { onError: (e: unknown) => void }) => void },
+    mutation: {
+      mutate: (id: string, options: { onError: (e: unknown) => void; onSuccess?: () => void }) => void;
+    },
     id: string,
+    onSuccess?: () => void,
   ) => {
     setFailure(null);
-    mutation.mutate(id, { onError: onFailure });
+    mutation.mutate(id, { onError: onFailure, ...(onSuccess === undefined ? {} : { onSuccess }) });
   };
 
   const perform = (action: ProfileAction) => {
@@ -190,7 +200,17 @@ function ProfileActions({
       case 'declineRequest':
         return request && run(decline, request.id);
       case 'cancelRequest':
-        return request && run(cancel, request.id);
+        // A cancelled request is sent again by Undo: there is no un-cancel in
+        // the API, and re-sending is what the person would do by hand.
+        return (
+          request &&
+          run(cancel, request.id, () =>
+            undo.show({
+              message: t('people.requestCancelled'),
+              onUndo: () => run(send, person.id),
+            }),
+          )
+        );
       case 'message':
         setFailure(null);
         return directMessage.open(person.id);
@@ -210,66 +230,59 @@ function ProfileActions({
 
   return (
     <div className="flex w-full flex-col items-center gap-3">
-      {confirmingBlock ? (
-        <div
-          role="alertdialog"
-          aria-labelledby="block-confirm-title"
-          aria-describedby="block-confirm-body"
-          className="w-full max-w-sm rounded-panel border border-hairline bg-surface-hover p-4 text-left"
-        >
-          <p id="block-confirm-title" className="text-sm font-semibold text-text-primary">
-            {t('people.blockConfirmTitle', { name: person.displayName })}
-          </p>
-          <p id="block-confirm-body" className="mt-1 text-sm text-text-secondary">
-            {t('people.blockConfirmBody')}
-          </p>
-          <div className="mt-3 flex flex-wrap justify-end gap-2">
-            <button type="button" className={secondaryClass} onClick={() => setConfirmingBlock(false)}>
-              {t('people.dialogCancel')}
-            </button>
-            <button
-              type="button"
-              disabled={block.isPending}
-              className="tap-target rounded-field bg-danger-solid px-4 text-sm font-semibold text-accent-contrast disabled:opacity-50"
-              onClick={() => {
-                setFailure(null);
-                block.mutate(person.id, {
-                  onError: onFailure,
-                  onSettled: () => setConfirmingBlock(false),
-                });
-              }}
-            >
-              {t('people.block')}
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="flex flex-wrap justify-center gap-2">
-          {profileActions(state).map((action) => (
-            <button
-              key={action}
-              type="button"
-              onClick={() => perform(action)}
-              disabled={busy || (needsRequest(action) && request === undefined)}
-              className={
-                PRIMARY.has(action)
-                  ? primaryClass
-                  : action === 'block' || action === 'unfriend'
-                    ? dangerClass
-                    : secondaryClass
-              }
-            >
-              {t(ACTION_LABEL[action])}
-            </button>
-          ))}
-        </div>
+      <div className="flex flex-wrap justify-center gap-2">
+        {profileActions(state).map((action) => (
+          <button
+            key={action}
+            type="button"
+            onClick={() => perform(action)}
+            disabled={busy || (needsRequest(action) && request === undefined)}
+            className={
+              PRIMARY.has(action)
+                ? primaryClass
+                : action === 'block' || action === 'unfriend'
+                  ? dangerClass
+                  : secondaryClass
+            }
+          >
+            {t(ACTION_LABEL[action])}
+          </button>
+        ))}
+      </div>
+
+      {/* Blocking ends the friendship, and Undo could only unblock — it could not
+          bring the friendship back — so it asks first, naming the person, and the
+          button is "Chặn Huy", not "OK". */}
+      {confirmingBlock && (
+        <ConfirmDialog
+          title={t('people.blockConfirmTitle', { name: person.displayName })}
+          body={t('people.blockConfirmBody')}
+          confirmLabel={t('people.blockConfirmLabel', { name: person.displayName })}
+          cancelLabel={t('people.dialogCancel')}
+          fallbackFocus={() => document.getElementById('person-name')}
+          pending={block.isPending}
+          error={failure === null ? null : renderError(failure)}
+          onConfirm={() => {
+            setFailure(null);
+            block.mutate(person.id, {
+              onError: onFailure,
+              onSuccess: () => setConfirmingBlock(false),
+            });
+          }}
+          onCancel={() => {
+            setFailure(null);
+            setConfirmingBlock(false);
+          }}
+        />
       )}
 
-      {error !== null && (
+      {error !== null && !confirmingBlock && (
         <p role="alert" className="text-sm text-danger">
           {renderError(error)}
         </p>
       )}
+
+      {undo.toastNode}
     </div>
   );
 }

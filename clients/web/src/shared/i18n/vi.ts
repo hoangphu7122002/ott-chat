@@ -291,7 +291,6 @@ export const vi: Record<MessageKey, string> = {
   'group.add.partial': 'Đã thêm {added}/{total} người. {reason}',
   'group.rename.action': 'Đổi tên nhóm',
   'group.leave.action': 'Rời nhóm',
-  'group.leave.confirm': 'Rời nhóm này? Bạn sẽ không nhận tin nhắn của nhóm nữa.',
   'group.leave.ownerMustTransfer':
     'Bạn là trưởng nhóm. Hãy chuyển quyền trưởng nhóm cho người khác trước khi rời nhóm.',
   'group.leave.ownerAlone':
@@ -395,6 +394,33 @@ export const vi: Record<MessageKey, string> = {
   'stats.me.messagesPerDay': 'Tin nhắn của bạn mỗi ngày',
   'stats.me.byKind': 'Hoạt động của bạn theo loại nội dung',
   'stats.me.empty': 'Không có hoạt động nào trong khoảng thời gian này',
+
+  // feedback.* / forms — confirm dialog, undo toast, sign-in, profile sections (UX forms slice).
+  'feedback.undo': 'Hoàn tác',
+  'feedback.dismiss': 'Đóng',
+  'feedback.working': 'Đang xử lý…',
+  'auth.showPassword': 'Hiện',
+  'auth.hidePassword': 'Ẩn',
+  'auth.passwordToggleSuffix': 'mật khẩu',
+  'auth.passwordHint': 'Ít nhất 8 ký tự, gồm chữ cái và chữ số.',
+  'auth.errorSummary_one': 'Có 1 điều cần sửa:',
+  'auth.errorSummary_other': 'Có {count} điều cần sửa:',
+  'profile.section.profile': 'Hồ sơ',
+  'profile.section.security': 'Bảo mật',
+  'profile.section.danger': 'Vùng nguy hiểm',
+  'profile.saved': 'Đã lưu hồ sơ.',
+  'profile.avatarRules':
+    'Chấp nhận {types}, tối đa {size} MB. Ảnh được cắt vuông và thu nhỏ trước khi tải lên.',
+  'profile.removePhotoHint':
+    'Ảnh của bạn sẽ bị gỡ và thay bằng chữ cái đầu của tên. Bạn có thể tải ảnh mới bất cứ lúc nào.',
+  'profile.noPhotoYet': 'Bạn chưa đặt ảnh đại diện.',
+  'profile.removePhotoConfirmTitle': 'Gỡ ảnh đại diện?',
+  'profile.removePhotoConfirmBody':
+    'Ảnh sẽ bị gỡ khỏi hồ sơ của bạn. Bạn có thể tải ảnh khác bất cứ lúc nào.',
+  'people.blockConfirmLabel': 'Chặn {name}',
+  'people.requestCancelled': 'Đã hủy lời mời kết bạn.',
+  'group.leave.confirmTitle': 'Rời “{name}”?',
+  'group.leave.confirmNamed': 'Bạn sẽ rời “{name}” và không nhận tin nhắn của nhóm nữa.',
 
   // auth.* / profile.* — OAuth, Email OTP & validators (FR-1.1, FR-1.2, FR-1.3).
   'auth.displayNamePlaceholder': 'Tên của bạn (không bắt buộc)',

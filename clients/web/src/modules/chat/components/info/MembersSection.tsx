@@ -48,6 +48,7 @@ export function MembersSection({ ctx }: { readonly ctx: InfoSectionContext }) {
   const chatService = useChatService();
   const setConversations = useConversationsStore((state) => state.setConversations);
   const leaveReasonId = useId();
+  const groupName = conversation.name ?? t('row.unnamedGroup');
 
   const permissions = groupPermissions(conversation, membersLoaded ? members : undefined, me.userId);
   const count = memberCount(membersLoaded ? members : undefined);
@@ -216,8 +217,9 @@ export function MembersSection({ ctx }: { readonly ctx: InfoSectionContext }) {
       )}
       {open?.kind === 'leave' && (
         <ConfirmSheet
-          title={t('group.leave.action')}
-          body={t('group.leave.confirm')}
+          // Names the group: "Rời “Nhóm bạn”?", and the button stays the verb.
+          title={t('group.leave.confirmTitle', { name: groupName })}
+          body={t('group.leave.confirmNamed', { name: groupName })}
           confirmLabel={t('group.leave.action')}
           danger
           admin={admin}

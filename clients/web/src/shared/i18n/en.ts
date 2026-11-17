@@ -310,7 +310,6 @@ export const en = {
   'group.add.partial': 'Added {added} of {total}. {reason}',
   'group.rename.action': 'Rename group',
   'group.leave.action': 'Leave group',
-  'group.leave.confirm': 'Leave this group? You will stop getting its messages.',
   'group.leave.ownerMustTransfer': 'You own this group. Make someone else the owner before you leave.',
   'group.leave.ownerAlone': 'You are the only member. Add someone and make them the owner before you leave.',
   'group.members.loading': 'Loading members…',
@@ -412,6 +411,33 @@ export const en = {
   'stats.me.messagesPerDay': 'Your messages per day',
   'stats.me.byKind': 'Your activity by content type',
   'stats.me.empty': 'No activity in this period',
+
+  // feedback.* / forms — confirm dialog, undo toast, sign-in, profile sections (UX forms slice).
+  'feedback.undo': 'Undo',
+  'feedback.dismiss': 'Dismiss',
+  'feedback.working': 'Working…',
+  'auth.showPassword': 'Show',
+  'auth.hidePassword': 'Hide',
+  'auth.passwordToggleSuffix': 'password',
+  'auth.passwordHint': 'At least 8 characters, with a letter and a digit.',
+  'auth.errorSummary_one': '1 thing to fix:',
+  'auth.errorSummary_other': '{count} things to fix:',
+  'profile.section.profile': 'Profile',
+  'profile.section.security': 'Security',
+  'profile.section.danger': 'Danger zone',
+  'profile.saved': 'Profile saved.',
+  'profile.avatarRules':
+    'Accepts {types}, up to {size} MB. Photos are cropped square and resized before upload.',
+  'profile.removePhotoHint':
+    'Your picture is removed and your initials are shown instead. You can upload a new one at any time.',
+  'profile.noPhotoYet': 'You have not set a profile photo.',
+  'profile.removePhotoConfirmTitle': 'Remove your profile photo?',
+  'profile.removePhotoConfirmBody':
+    'Your photo is removed from your profile. You can upload another one at any time.',
+  'people.blockConfirmLabel': 'Block {name}',
+  'people.requestCancelled': 'Friend request cancelled.',
+  'group.leave.confirmTitle': 'Leave “{name}”?',
+  'group.leave.confirmNamed': 'You will leave “{name}” and stop getting its messages.',
 
   // auth.* / profile.* — OAuth, Email OTP & validators (FR-1.1, FR-1.2, FR-1.3).
   'auth.displayNamePlaceholder': 'Your name (optional)',

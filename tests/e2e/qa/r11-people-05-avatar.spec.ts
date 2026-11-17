@@ -117,6 +117,8 @@ test('profile avatar: 1200x800 PNG → crop → saved; others see it in list, th
   // remove photo
   await pa.goto('/profile');
   await pa.getByRole('button', { name: 'Remove photo' }).click();
+  // Removing a photo asks first; the dialog's own button is also "Remove photo".
+  await pa.getByRole('alertdialog').getByRole('button', { name: 'Remove photo' }).click();
   await expect
     .poll(async () => JSON.parse((await raw(request, a.token, 'GET', '/me')).body).avatarUrl)
     .toBeNull();
