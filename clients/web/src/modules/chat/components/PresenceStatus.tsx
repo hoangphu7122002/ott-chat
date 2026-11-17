@@ -24,7 +24,7 @@ export function PresenceStatus({ online }: PresenceStatusProps) {
     <p className="ellipsis flex items-center gap-1.5 text-xs text-text-secondary">
       <span
         aria-hidden="true"
-        className={`h-2 w-2 shrink-0 rounded-pill border-2 border-accent ${online ? 'bg-accent' : 'bg-transparent'}`}
+        className={`h-2 w-2 shrink-0 rounded-pill border-2 ${online ? 'border-presence-online bg-presence-online' : 'border-text-muted bg-transparent'}`}
       />
       {online ? t('presence.online') : t('presence.offline')}
     </p>
