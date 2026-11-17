@@ -13,11 +13,13 @@ import {
   tokenOf,
 } from './support/fixtures';
 import {
+  SCHEMES,
   VIEWPORTS,
   contextFor,
   expectInViewport,
   expectNoHorizontalOverflow,
   expectOneMain,
+  expectScheme,
   expectTapTarget,
   isTouch,
   longPress,
@@ -59,117 +61,120 @@ async function expectSignedOutScreen(page: Page, touch: boolean): Promise<void> 
   }
 }
 
-for (const viewport of VIEWPORTS) {
-  const touch = isTouch(viewport);
+for (const scheme of SCHEMES) {
+  for (const viewport of VIEWPORTS) {
+    const touch = isTouch(viewport);
 
-  test(`web at ${viewport.name}: every main page fits and its controls are reachable`, async ({
-    browser,
-  }) => {
-    const context = await contextFor(browser, viewport);
-    const page = await context.newPage();
-    try {
-      await test.step('sign-in', () => expectSignedOutScreen(page, touch));
+    test(`web at ${viewport.name} in ${scheme} mode: every main page fits and its controls are reachable`, async ({
+      browser,
+    }) => {
+      const context = await contextFor(browser, viewport, scheme);
+      const page = await context.newPage();
+      try {
+        await test.step('sign-in', () => expectSignedOutScreen(page, touch));
+        await expectScheme(page, scheme);
 
-      await page.getByLabel('Email').fill(AN);
-      await page.getByLabel('Password').fill(PASSWORD);
-      await page.getByRole('button', { name: /sign in/i }).click();
-      await expect(conversationList(page)).toBeVisible();
-
-      const api = apiFor(page.request, await tokenOf(page));
-      const id = runId();
-      const body = `hello from the responsive suite ${id}`;
-      const conversationId = await groupWith(api, `responsive ${id}`, ['binh']);
-      await api.post(`/conversations/${conversationId}/messages`, {
-        kind: 'text',
-        body,
-        clientMsgId: randomUUID(),
-      });
-
-      await test.step('conversation list', async () => {
-        await page.goto('/');
+        await page.getByLabel('Email').fill(AN);
+        await page.getByLabel('Password').fill(PASSWORD);
+        await page.getByRole('button', { name: /sign in/i }).click();
         await expect(conversationList(page)).toBeVisible();
-        await expectInViewport(page, page.getByRole('link', { name: 'New message' }));
-        await expectInViewport(page, page.getByRole('button', { name: 'New group' }));
-        await expectInViewport(page, page.getByRole('searchbox', { name: 'Search conversations' }));
-        await expectNoHorizontalOverflow(page);
-        await expectOneMain(page);
-        if (touch) {
-          await expectTapTarget(page.getByRole('link', { name: 'New message' }));
-          await expectTapTarget(page.getByRole('button', { name: 'New group' }));
-          await expectTapTarget(page.getByRole('searchbox', { name: 'Search conversations' }));
-        }
-      });
 
-      await test.step('thread', async () => {
-        await page.goto(`/c/${conversationId}`);
-        await expect(messageIn(page, body)).toBeVisible();
-        const composer = page.getByRole('textbox', { name: 'Message' });
-        await expectInViewport(page, composer);
-        await expectInViewport(page, page.getByRole('button', { name: 'Send' }));
-        await expectInViewport(page, page.getByRole('button', { name: 'Attach a file' }));
-        await expectNoHorizontalOverflow(page);
-        await expectOneMain(page);
+        const api = apiFor(page.request, await tokenOf(page));
+        const id = runId();
+        const body = `hello from the responsive suite ${id}`;
+        const conversationId = await groupWith(api, `responsive ${id}`, ['binh']);
+        await api.post(`/conversations/${conversationId}/messages`, {
+          kind: 'text',
+          body,
+          clientMsgId: randomUUID(),
+        });
 
-        // >=768px keeps the list beside the thread; the thread must not be
-        // squeezed below a phone's width while it does.
-        if (viewport.width >= 768) {
-          const box = await thread(page).boundingBox();
-          expect(box?.width ?? 0, 'thread pane is cramped').toBeGreaterThanOrEqual(400);
-        }
-        if (touch) {
-          await expectTapTarget(composer);
-          await expectTapTarget(page.getByRole('button', { name: 'Send' }));
-          await expectTapTarget(page.getByRole('button', { name: 'Attach a file' }));
-        }
-      });
+        await test.step('conversation list', async () => {
+          await page.goto('/');
+          await expect(conversationList(page)).toBeVisible();
+          await expectInViewport(page, page.getByRole('link', { name: 'New message' }));
+          await expectInViewport(page, page.getByRole('button', { name: 'New group' }));
+          await expectInViewport(page, page.getByRole('searchbox', { name: 'Search conversations' }));
+          await expectNoHorizontalOverflow(page);
+          await expectOneMain(page);
+          if (touch) {
+            await expectTapTarget(page.getByRole('link', { name: 'New message' }));
+            await expectTapTarget(page.getByRole('button', { name: 'New group' }));
+            await expectTapTarget(page.getByRole('searchbox', { name: 'Search conversations' }));
+          }
+        });
 
-      await test.step('conversation info', async () => {
-        await page.goto(`/c/${conversationId}/info`);
-        await expect(page.getByRole('heading', { name: 'Conversation info' })).toBeVisible();
-        await expectNoHorizontalOverflow(page);
-        await expectOneMain(page);
-      });
+        await test.step('thread', async () => {
+          await page.goto(`/c/${conversationId}`);
+          await expect(messageIn(page, body)).toBeVisible();
+          const composer = page.getByRole('textbox', { name: 'Message' });
+          await expectInViewport(page, composer);
+          await expectInViewport(page, page.getByRole('button', { name: 'Send' }));
+          await expectInViewport(page, page.getByRole('button', { name: 'Attach a file' }));
+          await expectNoHorizontalOverflow(page);
+          await expectOneMain(page);
 
-      await test.step('contacts', async () => {
-        await page.goto('/contacts');
-        await expect(page.getByRole('heading', { name: 'Contacts', exact: true }).first()).toBeVisible();
-        await expectInViewport(page, page.getByRole('link', { name: 'Friend requests' }));
-        await expectNoHorizontalOverflow(page);
-        await expectOneMain(page);
-        if (touch) await expectTapTarget(page.getByPlaceholder('Search by name or email'));
-      });
+          // >=768px keeps the list beside the thread; the thread must not be
+          // squeezed below a phone's width while it does.
+          if (viewport.width >= 768) {
+            const box = await thread(page).boundingBox();
+            expect(box?.width ?? 0, 'thread pane is cramped').toBeGreaterThanOrEqual(400);
+          }
+          if (touch) {
+            await expectTapTarget(composer);
+            await expectTapTarget(page.getByRole('button', { name: 'Send' }));
+            await expectTapTarget(page.getByRole('button', { name: 'Attach a file' }));
+          }
+        });
 
-      await test.step('profile', async () => {
-        await page.goto('/profile');
-        await expect(page.getByRole('heading', { name: 'Profile', exact: true }).first()).toBeVisible();
-        const signOut = page.getByRole('button', { name: 'Sign out' });
-        await expectInViewport(page, signOut);
-        await expectNoHorizontalOverflow(page);
-        await expectOneMain(page);
-        if (touch) await expectTapTarget(signOut);
-      });
+        await test.step('conversation info', async () => {
+          await page.goto(`/c/${conversationId}/info`);
+          await expect(page.getByRole('heading', { name: 'Conversation info' })).toBeVisible();
+          await expectNoHorizontalOverflow(page);
+          await expectOneMain(page);
+        });
 
-      await test.step('statistics', async () => {
-        await page.goto('/statistics');
-        await expect(page.getByRole('heading', { name: 'Statistics', exact: true }).first()).toBeVisible();
-        await expectNoHorizontalOverflow(page);
-        await expectOneMain(page);
-      });
+        await test.step('contacts', async () => {
+          await page.goto('/contacts');
+          await expect(page.getByRole('heading', { name: 'Contacts', exact: true }).first()).toBeVisible();
+          await expectInViewport(page, page.getByRole('link', { name: 'Friend requests' }));
+          await expectNoHorizontalOverflow(page);
+          await expectOneMain(page);
+          if (touch) await expectTapTarget(page.getByPlaceholder('Search by name or email'));
+        });
 
-      await test.step('primary navigation is reachable', async () => {
-        await page.goto('/');
-        // The rail at >=768px, the bottom tab bar below it: one of them is
-        // visible at any width, and every entry in it is a 44px target on touch.
-        for (const name of ['Chats', 'Contacts', 'Statistics', 'Profile']) {
-          const entry = page.getByRole('link', { name, exact: true });
-          await expectInViewport(page, entry);
-          if (touch) await expectTapTarget(entry);
-        }
-      });
-    } finally {
-      await context.close();
-    }
-  });
+        await test.step('profile', async () => {
+          await page.goto('/profile');
+          await expect(page.getByRole('heading', { name: 'Profile', exact: true }).first()).toBeVisible();
+          const signOut = page.getByRole('button', { name: 'Sign out' });
+          await expectInViewport(page, signOut);
+          await expectNoHorizontalOverflow(page);
+          await expectOneMain(page);
+          if (touch) await expectTapTarget(signOut);
+        });
+
+        await test.step('statistics', async () => {
+          await page.goto('/statistics');
+          await expect(page.getByRole('heading', { name: 'Statistics', exact: true }).first()).toBeVisible();
+          await expectNoHorizontalOverflow(page);
+          await expectOneMain(page);
+        });
+
+        await test.step('primary navigation is reachable', async () => {
+          await page.goto('/');
+          // The rail at >=768px, the bottom tab bar below it: one of them is
+          // visible at any width, and every entry in it is a 44px target on touch.
+          for (const name of ['Chats', 'Contacts', 'Statistics', 'Profile']) {
+            const entry = page.getByRole('link', { name, exact: true });
+            await expectInViewport(page, entry);
+            if (touch) await expectTapTarget(entry);
+          }
+        });
+      } finally {
+        await context.close();
+      }
+    });
+  }
 }
 
 /**

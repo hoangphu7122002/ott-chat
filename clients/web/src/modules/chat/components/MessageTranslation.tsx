@@ -44,7 +44,7 @@ export function MessageTranslation({ message, isMine }: MessageTranslationProps)
         isMine ? 'self-end' : 'self-start'
       }`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-1 text-[11px]">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-1 text-micro">
         <div className="flex items-center gap-1.5">
           <span className="rounded-pill bg-surface-hover px-2 py-0.5 font-medium text-text-secondary">
             {t('ai.badge.generated')}
@@ -66,9 +66,9 @@ export function MessageTranslation({ message, isMine }: MessageTranslationProps)
                 aria-pressed={selected}
                 aria-label={t('ai.lang.switchTo', { lang: label })}
                 onClick={() => requestTranslate(message.id, message.conversationId, lang)}
-                className={`tap-target inline-flex items-center justify-center rounded-pill px-2 text-[11px] font-semibold transition-colors pointer-fine:min-h-7 pointer-fine:min-w-7 ${
+                className={`tap-target inline-flex items-center justify-center rounded-pill px-2 text-micro font-semibold transition-colors pointer-fine:min-h-7 pointer-fine:min-w-7 ${
                   selected
-                    ? 'bg-accent-soft text-accent ring-1 ring-accent'
+                    ? 'bg-accent-soft text-accent-fg ring-1 ring-accent'
                     : 'bg-surface-hover text-text-secondary hover:text-text-primary'
                 }`}
               >
@@ -79,7 +79,7 @@ export function MessageTranslation({ message, isMine }: MessageTranslationProps)
           <button
             type="button"
             onClick={() => setTranslationVisible(message.id, false)}
-            className="tap-target inline-flex items-center rounded-pill px-2 text-[11px] font-medium text-accent hover:bg-accent-soft pointer-fine:min-h-7"
+            className="tap-target inline-flex items-center rounded-pill px-2 text-micro font-medium text-accent-fg hover:bg-accent-soft pointer-fine:min-h-7"
           >
             {t('ai.translate.showOriginal')}
           </button>
@@ -96,7 +96,7 @@ export function MessageTranslation({ message, isMine }: MessageTranslationProps)
           <button
             type="button"
             onClick={() => requestTranslate(message.id, message.conversationId, activeLang)}
-            className="tap-target inline-flex items-center justify-center rounded-pill px-2.5 font-semibold text-accent ring-1 ring-accent/40 hover:bg-accent-soft pointer-fine:min-h-8"
+            className="tap-target inline-flex items-center justify-center rounded-pill px-2.5 font-semibold text-accent-fg ring-1 ring-accent/40 hover:bg-accent-soft pointer-fine:min-h-8"
           >
             {t('ai.error.retry')}
           </button>

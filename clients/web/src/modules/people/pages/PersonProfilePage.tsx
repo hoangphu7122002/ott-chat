@@ -114,7 +114,7 @@ function ProfileCard({ person, isMe }: { readonly person: UserProfileDto; readon
       {isMe ? (
         <>
           <p className="text-sm text-text-secondary">{t('people.isYou')}</p>
-          <Link to="/profile" className="text-sm font-semibold text-accent hover:underline">
+          <Link to="/profile" className="text-sm font-semibold text-accent-fg hover:underline">
             {t('people.editProfile')}
           </Link>
         </>
@@ -230,7 +230,7 @@ function ProfileActions({
             <button
               type="button"
               disabled={block.isPending}
-              className="tap-target rounded-field bg-danger px-4 text-sm font-semibold text-accent-contrast disabled:opacity-50"
+              className="tap-target rounded-field bg-danger-solid px-4 text-sm font-semibold text-accent-contrast disabled:opacity-50"
               onClick={() => {
                 setFailure(null);
                 block.mutate(person.id, {

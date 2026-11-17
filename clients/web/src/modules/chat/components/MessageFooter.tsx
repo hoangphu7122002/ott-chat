@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { apiErrorText } from '@web/api';
 import type { FailureText } from '@web/shared/i18n';
 import { useAuthContext } from '@web/modules/auth';
+import type { ReactionSummaryDto } from '@chat/contract/api/message';
 import type { ReactionRequest } from '@web/modules/chat/model/reactionIntent';
 import { canRetract } from '@web/modules/chat/model/retraction';
 import type { ChatMessage } from '@web/modules/chat/model/types';
@@ -53,6 +54,69 @@ const LONG_PRESS_MS = 400;
 const POPOVER_GAP_PX = 8;
 /** `--spacing-header`. The thread header is what a popover placed above would hit. */
 const HEADER_PX = 60;
+
+/**
+ * One reaction pill: the emoji and its count, tucked against the bubble.
+ *
+ * Out of the tab order for the same reason the picker trigger is (EVAL D12): a
+ * pill per reaction per message is again O(messages) tab stops. Nothing is lost
+ * - the picker toggles the caller's own reaction off exactly as tapping the pill
+ * does (`tap` checks `wasMine`), and up/down then Enter is the route to it.
+ *
+ * It *pops* (220ms scale, `--animate-pop`) when its count or its "mine" state
+ * changes after it first appeared - not when a thread of fifty reactions is
+ * merely opened. Reduced motion zeroes the animation.
+ *
+ * The pill draws at ~24px, because the T4 zero-height wrapper is what keeps an
+ * un-reacted message free of layout; the 44px target is a `::before` overlay,
+ * which costs the layout nothing. `before:-inset-x-1` rather than a fixed width
+ * so a long count grows its target too.
+ */
+function ReactionChip({
+  reaction,
+  label,
+  onTap,
+}: {
+  readonly reaction: ReactionSummaryDto;
+  readonly label: string;
+  readonly onTap: () => void;
+}) {
+  const previous = useRef({ count: reaction.count, mine: reaction.mine });
+  const [popping, setPopping] = useState(false);
+
+  useEffect(() => {
+    const before = previous.current;
+    previous.current = { count: reaction.count, mine: reaction.mine };
+    if (before.count === reaction.count && before.mine === reaction.mine) return undefined;
+    setPopping(true);
+    const timer = setTimeout(() => setPopping(false), 260);
+    return () => clearTimeout(timer);
+  }, [reaction.count, reaction.mine]);
+
+  return (
+    <button
+      type="button"
+      onClick={onTap}
+      aria-pressed={reaction.mine}
+      aria-label={label}
+      tabIndex={-1}
+      className={`relative inline-flex items-center gap-1 rounded-pill px-2 py-1 text-xs leading-none shadow-panel ring-1 transition-colors before:absolute before:top-1/2 before:-inset-x-1 before:h-tap before:-translate-y-1/2 before:content-[''] ${
+        popping ? 'animate-pop' : ''
+      } ${
+        reaction.mine
+          ? 'bg-accent-soft text-accent-fg ring-accent'
+          : 'bg-popover-bg text-text-secondary ring-hairline hover:bg-surface-hover'
+      }`}
+    >
+      <span aria-hidden="true" className="text-sm leading-none">
+        {REACTION_EMOJI[reaction.code] ?? reaction.code}
+      </span>
+      <span aria-hidden="true" className="font-medium tabular-nums">
+        {reaction.count}
+      </span>
+    </button>
+  );
+}
 
 /**
  * The row under a message: reactions, and how far the other side has read —
@@ -285,41 +349,16 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
         } ${isMine ? 'justify-end' : 'justify-start'}`}
       >
         {reactions.map((reaction) => (
-          <button
+          <ReactionChip
             key={reaction.code}
-            type="button"
-            onClick={() => tap(reaction.code)}
-            aria-pressed={reaction.mine}
-            aria-label={
+            reaction={reaction}
+            label={
               reaction.mine
                 ? t('reaction.chipMine', { code: reaction.code, count: reaction.count })
                 : t('reaction.chip', { code: reaction.code, count: reaction.count })
             }
-            // Out of the tab order for the same reason the trigger is (EVAL
-            // D12): a pill per reaction per message is again O(messages) tab
-            // stops. Nothing is lost — the picker toggles the caller's own
-            // reaction off exactly as tapping the pill does (`tap` checks
-            // `wasMine`), and ↑/↓ then Enter is the route to it.
-            tabIndex={-1}
-            // 36x16 measured (EVAL D8), and every one of these is a button —
-            // tapping your own removes it. The pill keeps its 16px *drawing*,
-            // because T4's zero-height wrapper is what keeps an un-reacted
-            // message free of layout; the 44px target is a `::before` overlay,
-            // which costs the layout nothing. `before:-inset-x-1` rather than a
-            // fixed width so a three-digit count grows its target too.
-            className={`relative inline-flex items-center gap-0.5 rounded-pill px-1.5 py-0.5 text-[11px] leading-none shadow-panel ring-1 transition-colors before:absolute before:top-1/2 before:-inset-x-1 before:h-tap before:-translate-y-1/2 before:content-[''] ${
-              reaction.mine
-                ? 'bg-accent-soft text-accent ring-accent'
-                : 'bg-panel-bg text-text-secondary ring-hairline hover:bg-surface-hover'
-            }`}
-          >
-            <span aria-hidden="true" className="text-xs leading-none">
-              {REACTION_EMOJI[reaction.code] ?? reaction.code}
-            </span>
-            <span aria-hidden="true" className="tabular-nums">
-              {reaction.count}
-            </span>
-          </button>
+            onTap={() => tap(reaction.code)}
+          />
         ))}
 
         <button
@@ -341,13 +380,13 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
           tabIndex={-1}
           className={`tap-target absolute z-10 inline-flex touch-none items-center justify-center transition-opacity [@media(hover:none)]:pointer-events-none ${triggerPlacement} ${triggerVisibility}`}
         >
-          <span className="inline-flex size-7 items-center justify-center rounded-pill bg-panel-bg text-text-muted shadow-popover ring-1 ring-hairline">
+          <span className="inline-flex size-7 items-center justify-center rounded-pill bg-popover-bg text-text-muted shadow-popover ring-1 ring-hairline">
             <SmileyIcon />
           </span>
         </button>
 
         {retractError !== null && (
-          <p role="alert" className="absolute top-full mt-1 text-[11px] text-danger">
+          <p role="alert" className="absolute top-full mt-1 text-micro text-danger">
             {text(retractError)}
           </p>
         )}
@@ -364,7 +403,7 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
       {pickerOpen ? (
         <div
           ref={popoverRef}
-          className={`absolute z-20 flex flex-col rounded-panel bg-panel-bg p-1 shadow-popover ring-1 ring-hairline ${
+          className={`absolute z-20 flex flex-col rounded-panel bg-popover-bg p-1 shadow-popover ring-1 ring-hairline ${
             placeBelow ? 'top-full mt-2' : 'bottom-full mb-2'
           } ${isMine ? 'right-0' : 'left-0'}`}
         >
@@ -376,7 +415,7 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
                 onClick={() => choose(code)}
                 aria-label={t('reaction.pick', { code })}
                 aria-pressed={myCode === code}
-                className={`inline-flex size-tap items-center justify-center rounded-pill text-xl leading-none transition-transform hover:scale-110 pointer-fine:size-9 ${
+                className={`inline-flex size-tap items-center justify-center rounded-pill text-xl leading-none transition-transform hover:scale-110 pointer-fine:size-hit ${
                   myCode === code ? 'bg-accent-soft ring-1 ring-accent' : 'hover:bg-surface-hover'
                 }`}
               >
@@ -394,7 +433,7 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
                 <button
                   type="button"
                   onClick={handleTranslate}
-                  className="flex h-tap items-center gap-2 rounded-field px-3 text-left text-sm font-medium text-text-primary hover:bg-surface-hover pointer-fine:h-9"
+                  className="flex h-tap items-center gap-2 rounded-field px-3 text-left text-sm font-medium text-text-primary hover:bg-surface-hover pointer-fine:h-hit"
                 >
                   <TranslateIcon />
                   <span>{t('ai.translate.action')}</span>
@@ -406,7 +445,7 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
                   onClick={retract}
                   disabled={retracting}
                   aria-label={t('reaction.retractLabel')}
-                  className="flex h-tap items-center rounded-field px-3 text-left text-sm font-medium text-danger hover:bg-surface-hover disabled:opacity-60 pointer-fine:h-9"
+                  className="flex h-tap items-center rounded-field px-3 text-left text-sm font-medium text-danger hover:bg-surface-hover disabled:opacity-60 pointer-fine:h-hit"
                 >
                   {retracting ? t('reaction.retracting') : t('reaction.retract')}
                 </button>

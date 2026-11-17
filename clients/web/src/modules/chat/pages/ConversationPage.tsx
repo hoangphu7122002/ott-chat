@@ -20,7 +20,7 @@ import { isSystemMessage, layoutThread } from '@web/modules/chat/model/thread-la
 import { useChatSocket } from '@web/modules/chat/hooks/useChatSocket';
 import { useMessages } from '@web/modules/chat/hooks/useMessages';
 import { useJumpToMessage } from '@web/modules/chat/hooks/useJumpToMessage';
-import { usePresenceHeartbeat } from '@web/modules/chat/hooks/usePresence';
+import { usePresenceHeartbeat, usePresenceOf } from '@web/modules/chat/hooks/usePresence';
 import { useReadReceipts } from '@web/modules/chat/hooks/useReadReceipts';
 import { useTyping } from '@web/modules/chat/hooks/useTyping';
 import { useSendMessage } from '@web/modules/chat/hooks/useSendMessage';
@@ -30,12 +30,8 @@ import { useConversationsStore } from '@web/stores/conversationsStore';
 import { UNKNOWN_PERSON_KEY, nameByUserId, personName } from '@web/modules/chat/model/display-name';
 import { useI18n } from '@web/shared/i18n';
 import type { I18n } from '@web/shared/i18n';
-import {
-  AVATAR_SHAPE_CLASS,
-  GROUP_GLYPH_PATH,
-  PERSON_GLYPH_PATH,
-  personAvatar,
-} from '@web/shared/model/avatar';
+import { AvatarView } from '@web/shared/components/AvatarView';
+import { personAvatar } from '@web/shared/model/avatar';
 import { avatarUrlByUserId, conversationAvatar } from '@web/modules/chat/model/avatar';
 import { isNearBottom, scrollTopAfterPrepend, shouldLoadOlder } from '@web/modules/chat/model/scrollback';
 import type { ChatMessage } from '@web/modules/chat/model/types';
@@ -240,6 +236,10 @@ export function ConversationPage() {
   // visible, and nothing else. Nobody is notified; who is online is read on
   // demand. See `usePresence` for why push was ruled out.
   usePresenceHeartbeat(myUserId !== null);
+  // The green dot on a direct chat's header avatar. The pull is the one D-10
+  // describes — a read every 60s while this page is open; a group has no single
+  // "online", so no peer id and no request.
+  const peerOnline = usePresenceOf(isGroup ? null : (conversation?.peerUserId ?? null));
   const { messages, hasMore, loadedOnce, loadingMore, loadMore, loadError } = useMessages(conversationId);
   const { send, retry, failedClientMsgId, failure } = useSendMessage(conversationId);
   // FR-3.5, D-11. The 3-second interval is inside the hook, and the server
@@ -594,14 +594,14 @@ export function ConversationPage() {
           >
             <BackArrowIcon />
           </Link>
-          <h2 className="ellipsis text-sm font-semibold text-text-primary">{title ?? ''}</h2>
+          <h2 className="ellipsis text-base font-bold text-text-primary">{title ?? ''}</h2>
         </header>
         <div
           role="alert"
           className="flex flex-1 flex-col items-center justify-center gap-3 px-pane-x text-center"
         >
           <p className="text-sm text-text-secondary">{text(loadError)}</p>
-          <Link to="/" className="text-sm font-semibold text-accent hover:underline">
+          <Link to="/" className="text-sm font-semibold text-accent-fg hover:underline">
             {t('thread.back')}
           </Link>
         </div>
@@ -649,31 +649,10 @@ export function ConversationPage() {
           </>
         ) : (
           <PeerProfileLink peerUserId={isGroup ? null : (conversation?.peerUserId ?? null)} name={title}>
-            <span
-              aria-hidden="true"
-              className={`relative flex h-10 w-10 shrink-0 select-none items-center justify-center overflow-hidden text-sm font-semibold text-accent-contrast ${AVATAR_SHAPE_CLASS[avatar.shape]}`}
-              style={{ backgroundColor: avatar.color }}
-            >
-              {avatar.initials ?? (
-                <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor">
-                  <path d={avatar.glyph === 'group' ? GROUP_GLYPH_PATH : PERSON_GLYPH_PATH} />
-                </svg>
-              )}
-              {avatar.imageUrl !== null && (
-                // Drawn over the initials rather than instead of them, so a group
-                // picture that fails to load degrades to the same fallback the list
-                // row shows and never to the browser's broken-image glyph.
-                <img
-                  key={avatar.imageUrl}
-                  src={avatar.imageUrl}
-                  alt=""
-                  onError={(event) => {
-                    event.currentTarget.style.display = 'none';
-                  }}
-                  className="absolute inset-0 h-full w-full object-cover"
-                />
-              )}
-            </span>
+            {/* The picture hides itself on error and the initials come back; the
+                green dot is the peer's presence (a direct chat only — a group has
+                no single "online"). */}
+            <AvatarView avatar={avatar} size="md" online={!isGroup && peerOnline} />
 
             <div className="min-w-0 flex-1">
               {/*
@@ -688,7 +667,7 @@ export function ConversationPage() {
                * is "Chats", and an open conversation is a section of it. One `h1`
                * per screen either way — which is what was actually missing.
                */}
-              <h2 className="ellipsis text-sm font-semibold text-text-primary">{title}</h2>
+              <h2 className="ellipsis text-base font-bold text-text-primary">{title}</h2>
               {isGroup && members.length > 0 && (
                 <p className="ellipsis text-xs text-text-secondary">{tp('thread.members', members.length)}</p>
               )}
@@ -719,7 +698,7 @@ export function ConversationPage() {
               aria-label={t('group.info.open')}
               title={t('group.info.open')}
               className="tap-target flex shrink-0 items-center justify-center rounded-pill text-text-secondary hover:bg-surface-hover"
-              activeProps={{ className: 'text-accent' }}
+              activeProps={{ className: 'text-accent-fg' }}
             >
               <InfoIcon />
             </Link>
@@ -739,7 +718,7 @@ export function ConversationPage() {
                 defaultTargetLang(locale),
               )
             }
-            className="inline-flex min-h-tap items-center gap-2 rounded-field px-2 text-xs font-semibold text-accent hover:underline pointer-fine:min-h-8"
+            className="inline-flex min-h-tap items-center gap-2 rounded-field px-2 text-xs font-semibold text-accent-fg hover:underline pointer-fine:min-h-8"
           >
             <SummarizeIcon />
             <span>{t('ai.summarize.unreadBanner', { count: unreadRange.count })}</span>
@@ -798,28 +777,7 @@ export function ConversationPage() {
             conversation*, because a 1:1 can be started from a contact. */}
         {loadedOnce && messages.length === 0 && (
           <div className="m-auto flex flex-col items-center justify-center gap-3 px-pane-x py-8 text-center">
-            <span
-              aria-hidden="true"
-              className={`relative flex h-16 w-16 items-center justify-center overflow-hidden text-lg font-semibold text-accent-contrast ${AVATAR_SHAPE_CLASS[avatar.shape]}`}
-              style={{ backgroundColor: avatar.color }}
-            >
-              {avatar.initials ?? (
-                <svg viewBox="0 0 24 24" className="h-8 w-8" fill="currentColor">
-                  <path d={avatar.glyph === 'group' ? GROUP_GLYPH_PATH : PERSON_GLYPH_PATH} />
-                </svg>
-              )}
-              {avatar.imageUrl !== null && (
-                <img
-                  key={avatar.imageUrl}
-                  src={avatar.imageUrl}
-                  alt=""
-                  onError={(event) => {
-                    event.currentTarget.style.display = 'none';
-                  }}
-                  className="absolute inset-0 h-full w-full object-cover"
-                />
-              )}
-            </span>
+            <AvatarView avatar={avatar} size="xl" />
             <p className="text-sm font-semibold text-text-primary">{t('thread.emptyTitle')}</p>
             <p className="max-w-xs text-sm leading-vn text-text-secondary">
               {isGroup
@@ -862,7 +820,7 @@ export function ConversationPage() {
                     grey in a run of messages read as a very short message
                     from nobody; on its own ground with a hairline it reads
                     as the divider it is — which is how Zalo draws it. */}
-                <span className="rounded-pill bg-panel-bg px-2.5 py-1 text-[11px] leading-none font-medium text-text-secondary ring-1 ring-hairline">
+                <span className="rounded-pill bg-panel-bg px-2.5 py-1 text-micro leading-none font-medium text-text-secondary ring-1 ring-hairline">
                   {dayLabel(message.createdAt, t)}
                 </span>
               </div>

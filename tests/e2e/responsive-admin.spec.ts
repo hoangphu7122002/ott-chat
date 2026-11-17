@@ -2,11 +2,13 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { AN, PASSWORD } from './support/fixtures';
 import {
+  SCHEMES,
   VIEWPORTS,
   contextFor,
   expectInViewport,
   expectNoHorizontalOverflow,
   expectOneMain,
+  expectScheme,
   expectTapTarget,
   isTouch,
 } from './support/responsive';
@@ -37,88 +39,93 @@ const SECTIONS = [
 const navButton = (page: Page, name: string) =>
   page.getByRole('navigation').getByRole('button', { name, exact: true });
 
-for (const viewport of VIEWPORTS) {
-  const touch = isTouch(viewport);
+for (const scheme of SCHEMES) {
+  for (const viewport of VIEWPORTS) {
+    const touch = isTouch(viewport);
 
-  test(`admin at ${viewport.name}: sign-in, every section, and the lock dialog fit`, async ({ browser }) => {
-    const context = await contextFor(browser, viewport);
-    const page = await context.newPage();
-    try {
-      await test.step('sign-in', async () => {
-        await page.goto(ADMIN_URL);
-        const email = page.getByLabel('Email');
-        await expect(email).toBeVisible();
-        await expectInViewport(page, email);
-        await expectInViewport(page, page.getByLabel('Password'));
-        await expectInViewport(page, page.getByRole('button', { name: /sign in/i }));
-        await expectNoHorizontalOverflow(page);
-        await expectOneMain(page);
-        if (touch) {
-          await expectTapTarget(email);
-          await expectTapTarget(page.getByLabel('Password'));
-          await expectTapTarget(page.getByRole('button', { name: /sign in/i }));
-          await expectTapTarget(page.getByRole('button', { name: 'English', exact: true }));
-        }
-      });
-
-      await page.getByLabel('Email').fill(AN);
-      await page.getByLabel('Password').fill(PASSWORD);
-      await page.getByRole('button', { name: /sign in/i }).click();
-      await expect(page.getByRole('navigation')).toBeVisible();
-
-      for (const { nav, heading } of SECTIONS) {
-        await test.step(nav, async () => {
-          await navButton(page, nav).click();
-          await expect(page.getByRole('heading', { name: heading })).toBeVisible();
+    test(`admin at ${viewport.name} in ${scheme} mode: sign-in, every section, and the lock dialog fit`, async ({
+      browser,
+    }) => {
+      const context = await contextFor(browser, viewport, scheme);
+      const page = await context.newPage();
+      try {
+        await test.step('sign-in', async () => {
+          await page.goto(ADMIN_URL);
+          const email = page.getByLabel('Email');
+          await expect(email).toBeVisible();
+          await expectScheme(page, scheme);
+          await expectInViewport(page, email);
+          await expectInViewport(page, page.getByLabel('Password'));
+          await expectInViewport(page, page.getByRole('button', { name: /sign in/i }));
           await expectNoHorizontalOverflow(page);
           await expectOneMain(page);
-
-          // The whole nav and Sign out are on screen at once — no wrapping
-          // that pushes one off an edge, no controls on a line of their own.
-          for (const section of SECTIONS) await expectInViewport(page, navButton(page, section.nav));
-          const signOut = page.getByRole('button', { name: 'Sign out' });
-          await expectInViewport(page, signOut);
           if (touch) {
-            for (const section of SECTIONS) await expectTapTarget(navButton(page, section.nav));
-            await expectTapTarget(signOut);
+            await expectTapTarget(email);
+            await expectTapTarget(page.getByLabel('Password'));
+            await expectTapTarget(page.getByRole('button', { name: /sign in/i }));
+            await expectTapTarget(page.getByRole('button', { name: 'English', exact: true }));
           }
         });
-      }
 
-      await test.step('accounts: a table at >=1024px, cards below, and the dialog fits', async () => {
-        await navButton(page, 'Accounts').click();
-        const lock = page.getByRole('button', { name: 'Lock', exact: true }).first();
-        // Accounts exist on any seeded stack; if this one has none to lock there
-        // is no table to judge.
-        await expect(lock).toBeVisible({ timeout: 15000 });
+        await page.getByLabel('Email').fill(AN);
+        await page.getByLabel('Password').fill(PASSWORD);
+        await page.getByRole('button', { name: /sign in/i }).click();
+        await expect(page.getByRole('navigation')).toBeVisible();
 
-        const table = page.getByRole('table');
-        await expect(table).toBeVisible();
-        // The table is fully drawn or stacked: never a scroll box with a column
-        // (the Lock button, once) hidden past its edge.
-        const scrolls = await table.evaluate((element) => {
-          const box = element.parentElement;
-          return box === null ? false : box.scrollWidth > box.clientWidth + 1;
-        });
-        expect(scrolls, 'the accounts table scrolls sideways inside its card').toBe(false);
-        await expectInViewport(page, lock);
-        if (touch) await expectTapTarget(lock);
+        for (const { nav, heading } of SECTIONS) {
+          await test.step(nav, async () => {
+            await navButton(page, nav).click();
+            await expect(page.getByRole('heading', { name: heading })).toBeVisible();
+            await expectNoHorizontalOverflow(page);
+            await expectOneMain(page);
 
-        await lock.click();
-        const dialog = page.getByRole('dialog');
-        await expect(dialog).toBeVisible();
-        await expectInViewport(page, dialog);
-        await expectInViewport(page, dialog.getByRole('button', { name: 'Cancel' }));
-        if (touch) {
-          await expectTapTarget(dialog.getByRole('button', { name: 'Cancel' }));
-          await expectTapTarget(dialog.getByRole('textbox'));
+            // The whole nav and Sign out are on screen at once — no wrapping
+            // that pushes one off an edge, no controls on a line of their own.
+            for (const section of SECTIONS) await expectInViewport(page, navButton(page, section.nav));
+            const signOut = page.getByRole('button', { name: 'Sign out' });
+            await expectInViewport(page, signOut);
+            if (touch) {
+              for (const section of SECTIONS) await expectTapTarget(navButton(page, section.nav));
+              await expectTapTarget(signOut);
+            }
+          });
         }
-        await expectNoHorizontalOverflow(page);
-        await dialog.getByRole('button', { name: 'Cancel' }).click();
-        await expect(dialog).toHaveCount(0);
-      });
-    } finally {
-      await context.close();
-    }
-  });
+
+        await test.step('accounts: a table at >=1024px, cards below, and the dialog fits', async () => {
+          await navButton(page, 'Accounts').click();
+          const lock = page.getByRole('button', { name: 'Lock', exact: true }).first();
+          // Accounts exist on any seeded stack; if this one has none to lock there
+          // is no table to judge.
+          await expect(lock).toBeVisible({ timeout: 15000 });
+
+          const table = page.getByRole('table');
+          await expect(table).toBeVisible();
+          // The table is fully drawn or stacked: never a scroll box with a column
+          // (the Lock button, once) hidden past its edge.
+          const scrolls = await table.evaluate((element) => {
+            const box = element.parentElement;
+            return box === null ? false : box.scrollWidth > box.clientWidth + 1;
+          });
+          expect(scrolls, 'the accounts table scrolls sideways inside its card').toBe(false);
+          await expectInViewport(page, lock);
+          if (touch) await expectTapTarget(lock);
+
+          await lock.click();
+          const dialog = page.getByRole('dialog');
+          await expect(dialog).toBeVisible();
+          await expectInViewport(page, dialog);
+          await expectInViewport(page, dialog.getByRole('button', { name: 'Cancel' }));
+          if (touch) {
+            await expectTapTarget(dialog.getByRole('button', { name: 'Cancel' }));
+            await expectTapTarget(dialog.getByRole('textbox'));
+          }
+          await expectNoHorizontalOverflow(page);
+          await dialog.getByRole('button', { name: 'Cancel' }).click();
+          await expect(dialog).toHaveCount(0);
+        });
+      } finally {
+        await context.close();
+      }
+    });
+  }
 }

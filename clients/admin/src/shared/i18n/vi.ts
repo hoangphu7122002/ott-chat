@@ -15,6 +15,10 @@ export const vi: Record<MessageKey, string> = {
   'settings.language': 'Ngôn ngữ',
   'settings.languageVi': 'Tiếng Việt',
   'settings.languageEn': 'English',
+  'settings.theme': 'Chủ đề',
+  'settings.themeSystem': 'Theo hệ thống',
+  'settings.themeLight': 'Sáng',
+  'settings.themeDark': 'Tối',
 
   'signIn.title': 'Đăng nhập quản trị',
   'signIn.email': 'Email',

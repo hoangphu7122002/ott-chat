@@ -65,7 +65,7 @@ export function BrowseMediaSection({ ctx }: BrowseMediaSectionProps) {
               onClick={() => setTab(item.id)}
               className={`tap-target flex-1 border-b-2 px-3 text-sm font-medium transition-colors ${
                 selected
-                  ? 'border-accent text-accent'
+                  ? 'border-accent text-accent-fg'
                   : 'border-transparent text-text-secondary hover:text-text-primary'
               }`}
             >
@@ -113,7 +113,7 @@ export function BrowseMediaSection({ ctx }: BrowseMediaSectionProps) {
             <button
               type="button"
               onClick={gallery.loadMore}
-              className="text-sm font-semibold text-accent hover:underline"
+              className="text-sm font-semibold text-accent-fg hover:underline"
             >
               {t('browse.retry')}
             </button>

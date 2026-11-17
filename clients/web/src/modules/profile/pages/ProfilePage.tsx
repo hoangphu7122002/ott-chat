@@ -15,7 +15,9 @@ import {
 import { AvatarPicker } from '@web/shared/upload';
 import type { Avatar } from '@web/shared/model/avatar';
 import { AVATAR_SHAPE_CLASS, PERSON_GLYPH_PATH, personAvatar } from '@web/shared/model/avatar';
+import { SegmentedControl } from '@web/shared/components/SegmentedControl';
 import { LocaleSwitch, useI18n } from '@web/shared/i18n';
+import { useDisplayPreferences } from '@web/shared/theme/useDisplayPreferences';
 import type { FailureText, MessageKey } from '@web/shared/i18n';
 
 /**
@@ -89,6 +91,7 @@ const fieldClass =
 
 export function ProfilePage() {
   const { t, text } = useI18n();
+  const display = useDisplayPreferences();
   const auth = useAuthContext();
   const profile = useProfileQuery();
   const updateProfile = useUpdateProfileMutation();
@@ -176,6 +179,47 @@ export function ProfilePage() {
         </span>
         <LocaleSwitch labelledBy="language-label" />
       </div>
+
+      {/* Colour theme and density: preferences of this device, applied the moment
+          they are tapped and remembered in this browser (not on the account), so
+          they sit beside Language rather than inside the profile form. */}
+      <section
+        aria-labelledby="appearance-label"
+        className="min-w-0 space-y-3 rounded-panel border border-hairline bg-panel-bg p-4"
+      >
+        <h2 id="appearance-label" className="text-sm font-semibold text-text-primary">
+          {t('settings.appearance')}
+        </h2>
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+          <span id="theme-label" className="text-sm font-medium text-text-secondary">
+            {t('settings.theme')}
+          </span>
+          <SegmentedControl
+            labelledBy="theme-label"
+            value={display.theme}
+            onChange={display.setTheme}
+            options={[
+              { value: 'system', label: t('settings.themeSystem') },
+              { value: 'light', label: t('settings.themeLight') },
+              { value: 'dark', label: t('settings.themeDark') },
+            ]}
+          />
+        </div>
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+          <span id="density-label" className="text-sm font-medium text-text-secondary">
+            {t('settings.density')}
+          </span>
+          <SegmentedControl
+            labelledBy="density-label"
+            value={display.density}
+            onChange={display.setDensity}
+            options={[
+              { value: 'comfy', label: t('settings.densityComfy') },
+              { value: 'compact', label: t('settings.densityCompact') },
+            ]}
+          />
+        </div>
+      </section>
 
       {/* Who you are, before the form that changes it. */}
       <div className="flex min-w-0 items-center gap-3 rounded-panel border border-hairline bg-panel-bg p-4">

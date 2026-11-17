@@ -1,6 +1,6 @@
 // Run: pnpm exec vitest run --config vitest.unit.config.ts clients/web/src/shared/platform/nativeChrome.test.ts
 import { describe, expect, it, vi } from 'vitest';
-import { applySafeAreaAndStatusBar } from '@web/shared/platform';
+import { applySafeAreaAndStatusBar, applyStatusBarForTheme } from '@web/shared/platform';
 
 function fakeDoc(viewportContent = 'width=device-width, initial-scale=1.0') {
   const html = new Map<string, string>();
@@ -74,5 +74,59 @@ describe('applySafeAreaAndStatusBar (K2)', () => {
     ).resolves.toBeUndefined();
 
     expect(html.has('data-native-app')).toBe(true);
+  });
+});
+
+describe('status bar follows the theme', () => {
+  const barWith = () => ({
+    LIGHT: 'LIGHT',
+    DARK: 'DARK',
+    setStyle: vi.fn(async () => {}),
+    setOverlaysWebView: vi.fn(async () => {}),
+  });
+
+  it('boot: light glyph style for a dark page, dark glyphs for a light one', async () => {
+    for (const [theme, expected] of [
+      ['dark', 'DARK'],
+      ['light', 'LIGHT'],
+    ] as const) {
+      const { doc } = fakeDoc();
+      const bar = barWith();
+      await applySafeAreaAndStatusBar({
+        isNative: () => true,
+        doc,
+        loadStatusBar: async () => bar,
+        resolvedTheme: () => theme,
+      });
+      expect(bar.setStyle).toHaveBeenCalledWith({ style: expected });
+    }
+  });
+
+  it('a change of theme restyles the bar, natively only', async () => {
+    const bar = barWith();
+    await applyStatusBarForTheme('dark', { isNative: () => true, loadStatusBar: async () => bar });
+    expect(bar.setStyle).toHaveBeenCalledWith({ style: 'DARK' });
+
+    const web = barWith();
+    const loadStatusBar = vi.fn(async () => web);
+    await applyStatusBarForTheme('dark', { isNative: () => false, loadStatusBar });
+    expect(loadStatusBar).not.toHaveBeenCalled();
+  });
+
+  it('a shell without a DARK style (or without the plugin) keeps the light style and never throws', async () => {
+    const bar = {
+      LIGHT: 'LIGHT',
+      setStyle: vi.fn(async () => {}),
+      setOverlaysWebView: vi.fn(async () => {}),
+    };
+    await applyStatusBarForTheme('dark', { isNative: () => true, loadStatusBar: async () => bar });
+    expect(bar.setStyle).toHaveBeenCalledWith({ style: 'LIGHT' });
+
+    await expect(
+      applyStatusBarForTheme('dark', {
+        isNative: () => true,
+        loadStatusBar: () => Promise.reject(new Error('no plugin')),
+      }),
+    ).resolves.toBeUndefined();
   });
 });

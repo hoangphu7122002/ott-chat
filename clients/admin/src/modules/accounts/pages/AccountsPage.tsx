@@ -39,7 +39,7 @@ function StatusBadges({ user }: { readonly user: AdminUserDto }) {
         <span className={`${BADGE} bg-surface-hover text-text-muted`}>{t('accounts.status.deleted')}</span>
       )}
       {isAdmin && (
-        <span className={`${BADGE} bg-accent-soft text-accent-strong`}>{t('accounts.status.admin')}</span>
+        <span className={`${BADGE} bg-accent-soft text-accent-fg`}>{t('accounts.status.admin')}</span>
       )}
     </div>
   );

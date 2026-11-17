@@ -4,6 +4,7 @@ import { DashboardPage } from '@admin/modules/analytics/pages/DashboardPage';
 import { ModerationPage } from '@admin/modules/moderation/pages/ModerationPage';
 import { UsersPage } from '@admin/modules/users/pages/UsersPage';
 import { LocaleSwitch, useI18n } from '@admin/shared/i18n';
+import { ThemeSwitch } from '@admin/shared/theme/ThemeSwitch';
 import type { MessageKey } from '@admin/shared/i18n';
 
 const SECTIONS = [
@@ -53,7 +54,7 @@ export function AdminLayout({ name, onSignOut }: { readonly name: string; readon
                 onClick={() => setSection(id)}
                 className={`flex min-h-9 flex-1 items-center justify-center rounded-field px-3 py-1.5 text-sm font-medium pointer-coarse:min-h-tap lg:flex-none ${
                   section === id
-                    ? 'bg-accent-soft text-accent-strong'
+                    ? 'bg-accent-soft text-accent-fg'
                     : 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'
                 }`}
               >
@@ -68,6 +69,7 @@ export function AdminLayout({ name, onSignOut }: { readonly name: string; readon
               {t('nav.signedInAs', { name })}
             </span>
             <LocaleSwitch />
+            <ThemeSwitch />
             <button
               type="button"
               onClick={onSignOut}

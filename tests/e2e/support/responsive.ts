@@ -48,13 +48,58 @@ export const isTouch = (viewport: Viewport): boolean => viewport.width < TOUCH_B
 /** The WCAG 2.5.5 / Apple HIG touch floor, in CSS pixels. */
 export const TAP_PX = 44;
 
-export async function contextFor(browser: Browser, viewport: Viewport): Promise<BrowserContext> {
+/**
+ * Both colour schemes every responsive page is held to: layout, overflow and
+ * 44px targets must hold in dark exactly as in light (the dark palette changes
+ * colour, never size — but a rule that is only checked in one theme is a rule
+ * that quietly stops holding in the other).
+ */
+export const SCHEMES = ['light', 'dark'] as const;
+export type Scheme = (typeof SCHEMES)[number];
+
+export async function contextFor(
+  browser: Browser,
+  viewport: Viewport,
+  colorScheme: Scheme = 'light',
+): Promise<BrowserContext> {
   const touch = isTouch(viewport);
   return browser.newContext({
     viewport: { width: viewport.width, height: viewport.height },
     hasTouch: touch,
     isMobile: touch,
+    colorScheme,
   });
+}
+
+/**
+ * The page really is painted in `scheme`: the body's background is dark (or
+ * light) by relative luminance. Without this, a scheme that failed to apply would
+ * make the whole dark run a second light run that proves nothing.
+ */
+export async function expectScheme(page: Page, scheme: Scheme): Promise<void> {
+  const luminance = await page.evaluate(() => {
+    const [r = 0, g = 0, b = 0] = (
+      getComputedStyle(document.body).backgroundColor.match(/[\d.]+/g) ?? []
+    ).map(Number);
+    const channel = (v: number) => {
+      const c = v / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    };
+    return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+  });
+  if (scheme === 'dark') expect(luminance, 'body background should be dark').toBeLessThan(0.1);
+  else expect(luminance, 'body background should be light').toBeGreaterThan(0.6);
+}
+
+/**
+ * Wait for entrance animations to finish (a pane sliding in, a message rising):
+ * a bounding box read mid-slide is 24px off screen and says nothing about layout.
+ * Reduced motion would skip them; the suite runs with motion on, on purpose.
+ */
+export async function settleAnimations(page: Page): Promise<void> {
+  await page.evaluate(() =>
+    Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))),
+  );
 }
 
 /**
@@ -90,6 +135,7 @@ export async function expectOneMain(page: Page): Promise<void> {
  */
 export async function expectInViewport(page: Page, locator: Locator): Promise<void> {
   await expect(locator).toBeVisible();
+  await settleAnimations(page);
   const box = await locator.boundingBox();
   const size = page.viewportSize();
   expect(box, 'control has no box').not.toBeNull();
@@ -113,6 +159,9 @@ export async function expectInViewport(page: Page, locator: Locator): Promise<vo
  */
 export async function expectTapTarget(locator: Locator): Promise<void> {
   await expect(locator).toBeVisible();
+  await locator
+    .page()
+    .evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
   const misses = await locator.evaluate((element, half) => {
     const rect = element.getBoundingClientRect();
     const cx = rect.left + rect.width / 2;

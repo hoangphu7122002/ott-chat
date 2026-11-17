@@ -60,4 +60,4 @@ export const primaryButton =
 export const secondaryButton =
   'flex min-h-tap items-center justify-center rounded-field px-4 text-sm font-semibold text-text-secondary hover:bg-surface-hover disabled:opacity-50';
 export const dangerButton =
-  'flex min-h-tap items-center justify-center rounded-field bg-danger px-5 text-sm font-semibold text-accent-contrast hover:opacity-90 disabled:opacity-50';
+  'flex min-h-tap items-center justify-center rounded-field bg-danger-solid px-5 text-sm font-semibold text-accent-contrast hover:opacity-90 disabled:opacity-50';
