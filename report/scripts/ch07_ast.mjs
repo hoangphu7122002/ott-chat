@@ -15,7 +15,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 
-const ROOT = path.resolve(process.argv[2] ?? path.join(path.dirname(new URL(import.meta.url).pathname), '..', '..'));
+const ROOT = path.resolve(
+  process.argv[2] ?? path.join(path.dirname(new URL(import.meta.url).pathname), '..', '..'),
+);
 const TS_DIR = process.env.OTT_TS ?? path.join(ROOT, 'node_modules', 'typescript');
 const ts = createRequire(import.meta.url)(TS_DIR);
 const OUT = path.join(ROOT, 'report', 'data');
@@ -31,15 +33,21 @@ function walk(dir, acc) {
   }
   return acc;
 }
-const files = SRC.flatMap((d) => (fs.existsSync(path.join(ROOT, d)) ? walk(path.join(ROOT, d), []) : [])).sort();
+const files = SRC.flatMap((d) =>
+  fs.existsSync(path.join(ROOT, d)) ? walk(path.join(ROOT, d), []) : [],
+).sort();
 
 const isCallable = (init) => init && (ts.isArrowFunction(init) || ts.isFunctionExpression(init));
 function identifiers(node, out) {
   const visit = (n) => {
     if (ts.isIdentifier(n)) {
       const p = n.parent;
-      const isMemberName = p && ((ts.isPropertyAccessExpression(p) && p.name === n) || (ts.isPropertyAssignment(p) && p.name === n) ||
-        (ts.isMethodDeclaration(p) && p.name === n) || (ts.isPropertySignature(p) && p.name === n));
+      const isMemberName =
+        p &&
+        ((ts.isPropertyAccessExpression(p) && p.name === n) ||
+          (ts.isPropertyAssignment(p) && p.name === n) ||
+          (ts.isMethodDeclaration(p) && p.name === n) ||
+          (ts.isPropertySignature(p) && p.name === n));
       if (!isMemberName) out.add(n.text);
     }
     ts.forEachChild(n, visit);
@@ -57,11 +65,20 @@ function layerOf(rel) {
 
 const lcomRows = [];
 const paramRows = [];
-let classes = 0, interfaces = 0, interfaceMethods = 0, topCallables = 0;
+let classes = 0,
+  interfaces = 0,
+  interfaceMethods = 0,
+  topCallables = 0;
 const ifaceRows = [];
 for (const file of files) {
   const rel = path.relative(ROOT, file).split(path.sep).join('/');
-  const sf = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.ES2023, true, file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+  const sf = ts.createSourceFile(
+    file,
+    fs.readFileSync(file, 'utf8'),
+    ts.ScriptTarget.ES2023,
+    true,
+    file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  );
   const methods = new Map(); // name -> node
   const fields = new Set();
   for (const st of sf.statements) {
@@ -75,7 +92,10 @@ for (const file of files) {
     } else if (ts.isClassDeclaration(st)) classes++;
     else if (ts.isInterfaceDeclaration(st)) {
       interfaces++;
-      const n = st.members.filter((m) => ts.isMethodSignature(m) || (ts.isPropertySignature(m) && m.type && ts.isFunctionTypeNode(m.type))).length;
+      const n = st.members.filter(
+        (m) =>
+          ts.isMethodSignature(m) || (ts.isPropertySignature(m) && m.type && ts.isFunctionTypeNode(m.type)),
+      ).length;
       interfaceMethods += n;
       ifaceRows.push([rel, st.name.text, n, st.members.length]);
     }
@@ -90,7 +110,7 @@ for (const file of files) {
     const union = (a, b) => parent.set(find(a), find(b));
     for (const a of names) {
       for (const b of names) if (a !== b && uses.get(a).has(b)) union(a, b);
-      for (const f of fields) if (uses.get(a).has(f)) union(a, `field:${f}`) ;
+      for (const f of fields) if (uses.get(a).has(f)) union(a, `field:${f}`);
     }
     // fields are nodes too: add them to the parent map lazily
     const groups = new Set(names.map((m) => find(m)));
@@ -99,10 +119,15 @@ for (const file of files) {
   // ---- positional parameters (every function-like node, plus interface method signatures)
   const visit = (n) => {
     let name = null;
-    if (ts.isFunctionDeclaration(n) || ts.isMethodDeclaration(n) || ts.isMethodSignature(n)) name = n.name ? n.name.getText(sf) : '(anonymous)';
+    if (ts.isFunctionDeclaration(n) || ts.isMethodDeclaration(n) || ts.isMethodSignature(n))
+      name = n.name ? n.name.getText(sf) : '(anonymous)';
     else if (ts.isArrowFunction(n) || ts.isFunctionExpression(n)) {
       const p = n.parent;
-      name = ts.isVariableDeclaration(p) ? p.name.getText(sf) : ts.isPropertyAssignment(p) ? p.name.getText(sf) : null;
+      name = ts.isVariableDeclaration(p)
+        ? p.name.getText(sf)
+        : ts.isPropertyAssignment(p)
+          ? p.name.getText(sf)
+          : null;
     }
     if (name !== null && n.parameters) {
       const ps = n.parameters;
@@ -116,10 +141,25 @@ for (const file of files) {
 }
 
 fs.mkdirSync(OUT, { recursive: true });
-fs.writeFileSync(path.join(OUT, 'ch07-lcom.csv'), 'file,layer,methods,fields,lcom4\n' + lcomRows.map((r) => r.join(',')).join('\n') + '\n');
-fs.writeFileSync(path.join(OUT, 'ch07-params.csv'), 'file,name,kind,params,string_params,line\n' + paramRows.map((r) => r.join(',')).join('\n') + '\n');
-fs.writeFileSync(path.join(OUT, 'ch07-interfaces.csv'), 'file,interface,method_members,all_members\n' + ifaceRows.map((r) => r.join(',')).join('\n') + '\n');
-const summary = { source_files: files.length, production_classes: classes, interfaces, interface_method_members: interfaceMethods,
-  top_level_callables: topCallables, files_scored_lcom4: lcomRows.length };
+fs.writeFileSync(
+  path.join(OUT, 'ch07-lcom.csv'),
+  'file,layer,methods,fields,lcom4\n' + lcomRows.map((r) => r.join(',')).join('\n') + '\n',
+);
+fs.writeFileSync(
+  path.join(OUT, 'ch07-params.csv'),
+  'file,name,kind,params,string_params,line\n' + paramRows.map((r) => r.join(',')).join('\n') + '\n',
+);
+fs.writeFileSync(
+  path.join(OUT, 'ch07-interfaces.csv'),
+  'file,interface,method_members,all_members\n' + ifaceRows.map((r) => r.join(',')).join('\n') + '\n',
+);
+const summary = {
+  source_files: files.length,
+  production_classes: classes,
+  interfaces,
+  interface_method_members: interfaceMethods,
+  top_level_callables: topCallables,
+  files_scored_lcom4: lcomRows.length,
+};
 fs.writeFileSync(path.join(OUT, 'ch07-ast-summary.json'), JSON.stringify(summary, null, 1));
 console.log(JSON.stringify(summary));
