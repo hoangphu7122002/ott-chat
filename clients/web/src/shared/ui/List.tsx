@@ -32,7 +32,7 @@ export function CardList({ className = '', children }: WithChildren) {
 
 /** One row of a {@link CardList}: avatar, name, actions. */
 export function ListRow({ children }: { readonly children: ReactNode }) {
-  return <li className="flex min-w-0 items-center gap-3 px-4 py-2">{children}</li>;
+  return <li className="flex min-h-16 min-w-0 items-center gap-3 px-4 py-2">{children}</li>;
 }
 
 /** The small uppercase caption above a list. Pass `as="h2"` for a real section heading. */

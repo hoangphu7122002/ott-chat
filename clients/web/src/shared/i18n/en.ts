@@ -548,6 +548,16 @@ export const en = {
   'ai.status.summaryFailed': 'Could not summarize conversation',
   'ai.status.translationReady': 'Message translation ready',
   'ai.status.translationFailed': 'Could not translate message',
+  // Pages layout — the two-pane Contacts and the Settings layout.
+  'contacts.menuLabel': 'Contacts sections',
+  'contacts.friends': 'Friends',
+  'contacts.selectPrompt': 'Select a contact',
+  'contacts.selectHint': 'Pick someone from the list to see their profile and start a conversation.',
+  'contacts.back': 'Back to contacts',
+  'profile.nav.label': 'Settings sections',
+  'profile.section.appearance': 'Appearance and language',
+  'stats.section.overview': 'Overview',
+  'stats.section.trends': 'Trends',
 };
 
 export type MessageKey = keyof typeof en;

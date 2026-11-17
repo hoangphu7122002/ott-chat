@@ -9,12 +9,14 @@ import { Spinner } from '@web/shared/ui/Spinner';
  * Token classes only. `tap-target` is the 44px touch floor, so a button that
  * uses this cannot forget it.
  */
-export type ButtonVariant = 'primary' | 'quiet' | 'accent-text' | 'danger-text';
+export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'accent-text' | 'danger-text';
 
 const VARIANT_CLASS: Record<ButtonVariant, string> = {
   /* The one filled call to action on a row. */
   primary: 'bg-accent text-accent-contrast hover:bg-accent-strong',
-  /* A secondary action: text only, grey. */
+  /* The second action beside a primary one: a hairline outline. */
+  secondary: 'border border-hairline text-text-primary hover:bg-surface-hover',
+  /* A quiet action: text only, grey. */
   quiet: 'text-text-secondary hover:bg-surface-hover',
   /* A text action in the accent colour (Message, Add). */
   'accent-text': 'text-accent hover:bg-accent-soft',

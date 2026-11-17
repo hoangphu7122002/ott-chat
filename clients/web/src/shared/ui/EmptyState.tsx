@@ -61,6 +61,8 @@ function Drawing({ kind }: { readonly kind: EmptyIllustration }) {
 
 export interface EmptyStateProps {
   readonly message: string;
+  /** A second, quieter line under the message; turns the message into a title. */
+  readonly hint?: string;
   /** One of the two-tone drawings. Wins over `icon` when both are given. */
   readonly illustration?: EmptyIllustration;
   /** A custom glyph, drawn in a soft brand disc, for a screen that has no drawing. */
@@ -77,6 +79,7 @@ export interface EmptyStateProps {
 
 export function EmptyState({
   message,
+  hint,
   illustration,
   icon,
   action,
@@ -100,7 +103,12 @@ export function EmptyState({
           </span>
         )
       )}
-      <p className="max-w-xs text-sm text-text-secondary">{message}</p>
+      <p
+        className={`max-w-xs ${hint === undefined ? 'text-sm text-text-secondary' : 'text-base font-semibold text-text-primary'}`}
+      >
+        {message}
+      </p>
+      {hint !== undefined && <p className="-mt-1 max-w-xs text-sm text-text-secondary">{hint}</p>}
       {action}
     </div>
   );

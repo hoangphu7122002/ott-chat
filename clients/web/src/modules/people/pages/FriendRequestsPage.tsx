@@ -40,7 +40,7 @@ export function FriendRequestsPage() {
     );
 
   return (
-    <div className="mx-auto w-full max-w-xl space-y-6">
+    <div className="w-full space-y-6">
       <RequestList direction="incoming" onError={onError} />
       <RequestList direction="outgoing" onError={onError} />
       <BlockedList onError={onError} />
@@ -67,7 +67,7 @@ function PersonLink({ userId, name }: { readonly userId: string; readonly name: 
     <Link
       to="/u/$userId"
       params={{ userId }}
-      className="-my-3 ellipsis min-w-0 flex-1 py-3 text-sm font-medium text-text-primary hover:underline"
+      className="-my-3 ellipsis min-w-0 flex-1 py-3 text-base font-medium text-text-primary hover:underline"
     >
       {name}
     </Link>

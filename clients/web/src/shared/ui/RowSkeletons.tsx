@@ -5,7 +5,7 @@ import { Skeleton, SkeletonGroup } from '@web/shared/ui/Skeleton';
  * landing moves nothing. Each height is the real row's, not a guess:
  *
  * - conversation row: `min-h-tap` + `py-2.5` around a 48px avatar → 68px;
- * - person row: `py-2` around a 44px action → 60px;
+ * - person row: `min-h-16` → 64px;
  * - stat tile: label + figure + delta line inside `p-4`;
  * - chart card: title line + the 8.5rem plot area (readout row + `h-28` plot).
  */
@@ -38,7 +38,7 @@ export function PersonListSkeleton({ label, rows = 3 }: { readonly label: string
     <SkeletonGroup label={label}>
       <ul className="divide-y divide-hairline overflow-hidden rounded-panel border border-hairline bg-panel-bg">
         {Array.from({ length: rows }, (_, index) => (
-          <li key={index} className="flex h-[60px] min-w-0 items-center gap-3 px-4">
+          <li key={index} className="flex h-16 min-w-0 items-center gap-3 px-4">
             <Skeleton shape="circle" className="h-10 w-10" />
             <Skeleton className={`h-3.5 ${index % 2 === 0 ? 'w-2/5' : 'w-1/3'}`} />
             <Skeleton className="ml-auto h-3.5 w-16" />

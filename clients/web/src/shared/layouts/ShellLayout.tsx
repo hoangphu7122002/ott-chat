@@ -157,6 +157,7 @@ const NAV_ITEMS: readonly NavItem[] = [
 
 const PAGE_TITLE_KEYS: Record<string, MessageKey> = {
   '/contacts': 'nav.contacts',
+  '/contacts/requests': 'people.requestsTitle',
   '/friend-requests': 'people.requestsTitle',
   '/profile': 'nav.profile',
   '/statistics': 'nav.statistics',
@@ -198,12 +199,14 @@ export function ShellLayout({
   // `/u/:id` is a person's profile (C3): one title for every id.
   const pageTitleKey = pathname.startsWith('/u/') ? 'people.profileTitle' : PAGE_TITLE_KEYS[pathname];
   const pageTitle = pageTitleKey === undefined ? '' : t(pageTitleKey);
-  // `/statistics` is a dashboard, not a document: six figures and three
-  // headline tiles in a 768px column left two thirds of a 1440px screen
-  // empty and squeezed two side-by-side line charts into 370px each (T28).
-  // `/contacts` and `/profile` are lists of prose and keep the reading
-  // measure — this is a per-route cap, not a wider shell.
-  const isWideRoute = pathname.startsWith('/statistics');
+  // Contacts, the friend-request inbox and a person's profile are one two-pane
+  // screen (`ContactsLayout`): it brings its own panes and their scrolling, so
+  // the shell hands it the whole region instead of a padded, capped column.
+  // Every other non-chat page (profile, statistics) is a column capped at
+  // `max-w-6xl` (1152px) — wide enough for a settings layout or a chart grid,
+  // narrow enough that a 2560px screen is not a line of text a metre long.
+  const isSplitRoute =
+    pathname.startsWith('/contacts') || pathname.startsWith('/friend-requests') || pathname.startsWith('/u/');
 
   // The friend-request inbox and a person's profile are reached from Contacts (C3).
   const isActive = (to: NavTarget) =>
@@ -360,11 +363,13 @@ export function ShellLayout({
               )}
             </header>
 
-            <div className="scroll-pane flex-1 bg-thread-bg px-pane-x py-4">
-              <div className={`mx-auto w-full ${isWideRoute ? 'max-w-[88rem]' : 'max-w-3xl'}`}>
-                {children}
+            {isSplitRoute ? (
+              <div className="min-h-0 flex-1 bg-thread-bg">{children}</div>
+            ) : (
+              <div className="scroll-pane flex-1 bg-thread-bg px-pane-x py-4 panes:py-6">
+                <div className="mx-auto w-full max-w-6xl">{children}</div>
               </div>
-            </div>
+            )}
           </main>
         )}
 

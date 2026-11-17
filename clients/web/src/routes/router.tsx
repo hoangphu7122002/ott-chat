@@ -8,6 +8,7 @@ import { useSync } from '@web/modules/chat/hooks/useSync';
 import { ProfilePage } from '@web/modules/profile/pages/ProfilePage';
 import { useProfileQuery } from '@web/modules/profile';
 import { ContactsPage } from '@web/modules/contacts/pages/ContactsPage';
+import { ContactsLayout } from '@web/modules/contacts/components/ContactsLayout';
 import { MyActivityPage } from '@web/modules/analytics/pages/MyActivityPage';
 import { PersonProfilePage } from '@web/modules/people/pages/PersonProfilePage';
 import { FriendRequestsPage } from '@web/modules/people/pages/FriendRequestsPage';
@@ -113,8 +114,21 @@ const profileRoute = createRoute({
   component: ProfilePage,
 });
 
-const contactsRoute = createRoute({
+/**
+ * Contacts, the friend-request inbox and a person's profile share one frame
+ * (`ContactsLayout`: the list on the left, the selection on the right). It is a
+ * pathless layout route, so no URL changes — `/contacts`, `/friend-requests`
+ * and `/u/:userId` keep their paths — but the list stays mounted, with its
+ * search text and scroll position, while the selection beside it changes.
+ */
+const contactsLayoutRoute = createRoute({
   getParentRoute: () => rootRoute,
+  id: 'contacts-layout',
+  component: ContactsLayout,
+});
+
+const contactsRoute = createRoute({
+  getParentRoute: () => contactsLayoutRoute,
   path: '/contacts',
   component: ContactsPage,
 });
@@ -137,14 +151,22 @@ const myActivityRoute = createRoute({
 
 // Release #11 C3 (D-120): another person's profile, and the friend-request inbox.
 const personRoute = createRoute({
-  getParentRoute: () => rootRoute,
+  getParentRoute: () => contactsLayoutRoute,
   path: '/u/$userId',
   component: PersonProfilePage,
 });
 
 const friendRequestsRoute = createRoute({
-  getParentRoute: () => rootRoute,
+  getParentRoute: () => contactsLayoutRoute,
   path: '/friend-requests',
+  component: FriendRequestsPage,
+});
+
+// The same inbox under the Contacts section's own path, for a link that reads
+// `/contacts/requests`.
+const contactsRequestsRoute = createRoute({
+  getParentRoute: () => contactsLayoutRoute,
+  path: '/contacts/requests',
   component: FriendRequestsPage,
 });
 
@@ -152,11 +174,9 @@ const routeTree = rootRoute.addChildren([
   homeRoute,
   conversationRoute.addChildren([conversationInfoRoute]),
   profileRoute,
-  contactsRoute,
+  contactsLayoutRoute.addChildren([contactsRoute, contactsRequestsRoute, personRoute, friendRequestsRoute]),
   statisticsRoute,
   myActivityRoute,
-  personRoute,
-  friendRequestsRoute,
 ]);
 
 export const chatRouter = createRouter({ routeTree });

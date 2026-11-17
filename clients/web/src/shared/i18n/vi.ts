@@ -532,4 +532,14 @@ export const vi: Record<MessageKey, string> = {
   'ai.status.summaryFailed': 'Không thể tóm tắt cuộc trò chuyện',
   'ai.status.translationReady': 'Đã dịch tin nhắn',
   'ai.status.translationFailed': 'Không thể dịch tin nhắn',
+  // Pages layout — the two-pane Contacts and the Settings layout.
+  'contacts.menuLabel': 'Mục danh bạ',
+  'contacts.friends': 'Bạn bè',
+  'contacts.selectPrompt': 'Chọn một liên hệ',
+  'contacts.selectHint': 'Chọn một người trong danh sách để xem hồ sơ và bắt đầu trò chuyện.',
+  'contacts.back': 'Về danh bạ',
+  'profile.nav.label': 'Các mục cài đặt',
+  'profile.section.appearance': 'Giao diện và ngôn ngữ',
+  'stats.section.overview': 'Tổng quan',
+  'stats.section.trends': 'Xu hướng',
 };
