@@ -431,6 +431,7 @@ async function loadChatDeps(
       { CHAT_RATE_DEFAULTS },
       { createIsAdmin },
       { createModerationLog },
+      { createModerationReviewRepository },
       { createAiHttpClient },
       { DynamoDBClient },
       { DynamoDBDocumentClient },
@@ -454,6 +455,7 @@ async function loadChatDeps(
       import('@chat/application/rate-rules.js'),
       import('@chat/adapters/outbound/store/is-admin.js'),
       import('@chat/adapters/outbound/store/moderation-log.js'),
+      import('@chat/adapters/outbound/store/moderation-review-repository.js'),
       import('@chat/adapters/outbound/ai/ai-http-client.js'),
       import('@aws-sdk/client-dynamodb'),
       import('@aws-sdk/lib-dynamodb'),
@@ -497,6 +499,7 @@ async function loadChatDeps(
       // D-125 / D-126 — the admin gate and the moderation log.
       isAdmin: createIsAdmin(db),
       moderationLog: createModerationLog(db),
+      moderationReviews: createModerationReviewRepository(db),
       aiText: createAiHttpClient({
         baseUrl: process.env['AI_API_BASE_URL'] ?? `http://127.0.0.1:${PORT}`,
         serviceToken: localServiceToken.token,

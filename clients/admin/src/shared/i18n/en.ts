@@ -213,8 +213,13 @@ export const en = {
   'moderation.reject': 'Reject',
   'moderation.details': 'Details',
   'moderation.hideDetails': 'Hide details',
-  'moderation.localNote':
-    'Approve and reject are saved in this browser only. The server has no review endpoint yet, so nothing is sent.',
+  'moderation.reviewNote':
+    'Approve keeps the message removed. Reject records why the removal is doubted; "Removed by mistake" also puts the message back in its conversation.',
+  'moderation.review.failed': 'Could not save {count} review(s). They were put back as they were.',
+  'moderation.review.dismiss': 'Dismiss',
+  'moderation.review.restored': 'message restored',
+  'moderation.detail.restored': 'The message was restored to its conversation.',
+  'moderation.reject.restoreHint': 'The message will be restored to its conversation for every member.',
   'moderation.batch.landmark': 'Batch actions',
   'moderation.batch.selected': '{count} selected',
   'moderation.batch.clear': 'Clear selection',

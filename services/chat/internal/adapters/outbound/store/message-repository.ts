@@ -1,4 +1,18 @@
-import { and, asc, desc, eq, getTableColumns, gt, gte, isNull, lt, lte, or, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  getTableColumns,
+  gt,
+  gte,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  or,
+  sql,
+} from 'drizzle-orm';
 import { err, notFound, ok, uuidv7, type AppError, type Result } from '@ott/kernel';
 import { toAppError } from '@ott/platform/postgres';
 import type { Executor } from './executor.js';
@@ -354,6 +368,46 @@ export const createMessageRepository = (db: Executor) => {
         return findById(messageId);
       } catch (error) {
         return err(toAppError('retract', error));
+      }
+    },
+
+    /**
+     * D-152 — a moderation retraction undone: the three `retracted_*` columns
+     * cleared in one statement. `changed_seq` moves by the trigger
+     * (`bump_message_changed_seq` sees `retracted_at` change), which is what
+     * carries the restored message to a client through `/sync`.
+     *
+     * The WHERE names exactly a moderation retraction (`retracted_by` null with a
+     * reason) on a live row, so a sender's own retraction is never undone here
+     * and a second call is a no-op that re-reads, like `retract`.
+     */
+    async restore(messageId: string): Promise<Result<Message, AppError>> {
+      try {
+        const rows = await db
+          .update(messages)
+          .set({ retractedAt: null, retractedBy: null, retractedReason: null })
+          .where(
+            and(
+              eq(messages.id, messageId),
+              isNull(messages.deletedAt),
+              isNotNull(messages.retractedAt),
+              isNull(messages.retractedBy),
+              isNotNull(messages.retractedReason),
+            ),
+          )
+          .returning({
+            ...getTableColumns(messages),
+            senderDisplayName: senderDisplayNameSql,
+            systemPeople: messageSystemPeopleSql,
+            replyPreview: replyPreviewOf(UNFILTERED),
+          });
+
+        const row = rows[0];
+        if (row !== undefined)
+          return ok(toMessage(row, row.senderDisplayName, row.systemPeople, row.replyPreview));
+        return findById(messageId);
+      } catch (error) {
+        return err(toAppError('restore', error));
       }
     },
 

@@ -114,7 +114,7 @@ test.describe('moderation', () => {
   test('keyboard triage: approve advances, undo restores, batch reject with a reason', async ({ page }) => {
     await open(page, 'Moderation');
     await expect(page.getByRole('table')).toBeVisible();
-    await expect(page.getByText('Approve and reject are saved in this browser only')).toBeVisible();
+    await expect(page.getByText('Approve keeps the message removed.')).toBeVisible();
 
     const rows = page.locator('tr[data-row-id]');
     await expect(rows.first()).toBeVisible();
@@ -157,6 +157,32 @@ test.describe('moderation', () => {
     await expect(dialog).toHaveCount(0);
     await expect(page.locator('tr[data-review="rejected"]')).toHaveCount(2);
     await expect(page.getByRole('status').filter({ hasText: 'Rejected 2' })).toBeVisible();
+  });
+
+  test('reject "removed by mistake" says the message is restored, and the details row records it', async ({
+    page,
+  }) => {
+    await open(page, 'Moderation');
+    const row = page.locator('tr[data-row-id]').first();
+    await expect(row).toBeVisible();
+    const id = await row.getAttribute('data-row-id');
+
+    await row.getByRole('button', { name: 'Reject' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Removed by mistake: the message was fine').check();
+    await expect(dialog.getByRole('note')).toContainText('restored');
+    await dialog.getByRole('button', { name: 'Reject' }).click();
+
+    const decided = page.locator(`tr[data-row-id="${id}"]`);
+    await expect(decided).toHaveAttribute('data-review', 'rejected');
+    await expect(decided).toContainText('message restored');
+    await decided.getByRole('button', { name: 'Details' }).click();
+    await expect(page.getByText('The message was restored to its conversation.')).toBeVisible();
+
+    // The server keeps it: approving the same entry again reverses the restore.
+    await decided.getByRole('button', { name: 'Approve' }).click();
+    await expect(decided).toHaveAttribute('data-review', 'approved');
+    await expect(decided).not.toContainText('message restored');
   });
 
   test('help popover documents the keys; details row shows context', async ({ page }) => {

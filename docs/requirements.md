@@ -204,6 +204,7 @@ Served from pre-aggregated tables in the `analytics` schema, never by aggregatin
 |---|---|---|---|
 | FR-7.1 | Scan text content after sending | **S** | A message containing a banned term is flagged |
 | FR-7.2 | Retract violating messages and notify the sender | **S** | The message disappears for recipients via `MessageRetracted`; the sender is told why |
+| FR-7.3 | **An admin reviews what moderation retracted** *(D-152)* | **C** | Admin Moderation page → *Approve* (the removal was right; the message stays retracted) or *Reject* with a reason. Only the reason *Removed by mistake* also **restores** the message: its `retracted_*` columns are cleared, it keeps its `seq` and reappears for every member (live clients on their next load, an offline one through `/sync`, FR-9.3). The other reasons are recorded and the message stays retracted. A decision can be changed or withdrawn, which reverses a restore. Admin only; every decision is kept in `chat.moderation_reviews` (who, what, when, why), and the log shows the reviewer's verdict on each entry |
 
 > **Detect-and-retract** is a conscious choice — reasoning in [`course/MAPPING.md`](./course/MAPPING.md) §7 Q4.
 
@@ -353,7 +354,7 @@ The only flow whose latency a user perceives, and the axis of every architectura
 | UC-17 | Mention a member of a group | A2 | FR-5.13, FR-8.4 |
 | UC-10 | Leave a group / remove a member | A2, A3 | FR-2.4, FR-2.5 |
 | UC-11 | View activity reports | A4 | FR-6.1 … FR-6.6 |
-| UC-12 | Moderate and retract a violating message | A5 | FR-7.1, FR-7.2 |
+| UC-12 | Moderate and retract a violating message | A5 (A4 reviews it) | FR-7.1, FR-7.2, FR-7.3 |
 | UC-13 | **Catch up after being offline on a second device** | A2 | FR-9.1 … FR-9.3 |
 | UC-14 | Translate a message on demand | A2 | FR-10.2 |
 | UC-15 | Summarize conversation messages on demand | A2 | FR-10.3 |
@@ -404,4 +405,5 @@ When any of these is answered, record it here **and** in [`roadmap.md`](./roadma
 | **1.3** | **2026-11-18** | Added FR-5.12 (edit a message you sent), FR-5.13 (@mention members of a group), FR-8.4 (a mention notifies and marks the conversation); UC-16, UC-17 under D-149 |
 | **1.2** | **2026-11-10** | Added FR-10 (FR-10.1 AI guardrails, FR-10.2 On-demand message translation, FR-10.3 On-demand conversation summary; UC-14, UC-15) under D-142/D-143 |
 | **1.3** | **2026-11-18** | Added FR-11 (rate limiting and abuse controls, FR-11.1 … FR-11.4) and NFR-21 under D-148; E06 (#66) |
+| **1.5** | **2026-11-18** | Added FR-7.3 (an admin reviews what moderation retracted: approve, or reject — and restore when the message was fine) under D-152; UC-12 gains FR-7.3 |
 | **1.4** | **2026-11-18** | Added FR-1.10 (delete my own account), FR-1.11 (an admin deletes an account) and FR-1.12 (deletion is a saga across services); UC-16; FR-2.5 gains the rule for a group whose owner deletes their account (D-147). Implements E14 (#74) |

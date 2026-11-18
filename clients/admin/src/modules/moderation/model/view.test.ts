@@ -19,6 +19,7 @@ const entry = (
   reason,
   sentAt: retractedAt,
   retractedAt,
+  review: null,
 });
 
 const ROWS = [
@@ -26,7 +27,7 @@ const ROWS = [
   entry('m2', 'u2', 'Harassment', '2026-11-18T09:00:00.000Z', 'Idiots'),
   entry('m3', 'u1', 'Spam', '2026-11-18T11:00:00.000Z'),
 ];
-const REVIEWS: ReviewMap = { m2: { decision: 'approved', at: 't' } };
+const REVIEWS: ReviewMap = { m2: { decision: 'approved', at: 't', restored: false } };
 const view = (query: string) => parseModerationView(new URLSearchParams(query));
 const ids = (rows: readonly ModerationEntryDto[]) => rows.map((r) => r.messageId);
 
@@ -77,7 +78,10 @@ describe('viewEntries', () => {
   });
 
   it('a decided entry leaves a "pending" view at once', () => {
-    const after: ReviewMap = { ...REVIEWS, m1: { decision: 'rejected', reason: 'other', at: 't' } };
+    const after: ReviewMap = {
+      ...REVIEWS,
+      m1: { decision: 'rejected', reason: 'other', at: 't', restored: false },
+    };
     expect(ids(viewEntries(ROWS, view('review=pending'), after))).toEqual(['m3']);
   });
 });

@@ -10,7 +10,16 @@ import {
   type HttpResponse,
 } from '@ott/platform/http';
 import type { ModerationCursor } from '@chat/application/ports.js';
-import type { ModerationEntryDto, ModerationPageDto } from '@chat/contract/api/admin.js';
+import { reviewModeration } from '@chat/application/review-moderation.js';
+import { parseReviewVerdict } from '@chat/domain/moderation-review.js';
+import type {
+  ModerationEntryDto,
+  ModerationPageDto,
+  ModerationReviewDto,
+  ModerationReviewResultDto,
+} from '@chat/contract/api/admin.js';
+import { parseModerationReviewBody } from '@chat/adapters/inbound/http/translate/request.js';
+import { requireParam } from '@chat/adapters/inbound/http/handlers.js';
 import type { ChatDeps } from '@chat/adapters/inbound/http/types.js';
 
 const pageQuerySchema = z.object({
@@ -76,8 +85,62 @@ export async function getAdminModeration(deps: ChatDeps, request: HttpRequest): 
       ...entry,
       sentAt: iso(entry.sentAt),
       retractedAt: iso(entry.retractedAt),
+      review:
+        entry.review === null
+          ? null
+          : ({ ...entry.review, decidedAt: iso(entry.review.decidedAt) } satisfies ModerationReviewDto),
     })),
     nextCursor: result.value.next === null ? null : encodeCursor(result.value.next),
+  };
+  return okResponse(dto);
+}
+
+/**
+ * `PUT /admin/moderation/:messageId/review` (FR-7.3, D-152). Admin only,
+ * through `authenticateAdmin`; body `{ decision, reason? }`; answers
+ * `ModerationReviewResultDto`. Shape here, rules in `domain/moderation-review.ts`,
+ * the effect (and the audit row) in `reviewModeration`.
+ */
+export async function putModerationReview(deps: ChatDeps, request: HttpRequest): Promise<HttpResponse> {
+  const caller = await authenticateAdmin(request, deps.verifyAccessToken, deps.isAdmin);
+  if (!caller.ok) return errorResponse(caller.error);
+
+  const { moderationReviews } = deps;
+  if (moderationReviews === undefined) {
+    return {
+      status: statusForError(ErrorCode.Internal),
+      body: { error: { code: ErrorCode.Internal, message: 'moderation review not configured' } },
+    };
+  }
+
+  const messageId = requireParam(request, 'messageId');
+  if (!messageId.ok) return errorResponse(messageId.error);
+  if (!UUID.test(messageId.value)) return errorResponse(invalid('`messageId` is not valid'));
+
+  const body = parseModerationReviewBody(request.body);
+  if (!body.ok) return errorResponse(body.error);
+  const verdict = parseReviewVerdict(body.value.decision, body.value.reason);
+  if (!verdict.ok) return errorResponse(verdict.error);
+
+  const result = await reviewModeration(
+    { messages: deps.messages, reviews: moderationReviews, clock: deps.clock },
+    { messageId: messageId.value, reviewerId: caller.value.userId, verdict: verdict.value },
+  );
+  if (!result.ok) return errorResponse(result.error);
+
+  const { verdict: decided } = result.value;
+  const dto: ModerationReviewResultDto = {
+    messageId: result.value.messageId,
+    review:
+      decided.decision === 'pending'
+        ? null
+        : {
+            decision: decided.decision,
+            reason: decided.decision === 'rejected' ? decided.reason : null,
+            reviewerId: result.value.reviewerId,
+            decidedAt: result.value.decidedAt.toISOString(),
+            restored: result.value.restored,
+          },
   };
   return okResponse(dto);
 }

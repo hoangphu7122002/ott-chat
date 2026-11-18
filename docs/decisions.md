@@ -108,6 +108,7 @@ All 52 decisions, grouped (ids are non-contiguous — some were merged or withdr
 | D-147 | **Account deletion is a saga: identity emits `AccountDeleted`, four services erase their own data, the sign-in goes last** | FR-1.10, FR-1.11, FR-1.12, FR-2.5. E14 (#74). No cross-service transaction exists, so identity soft-deletes and anonymises the profile, ends contacts, friend requests and blocks, and bans the sign-in **in one transaction with `AccountDeleted` in its outbox** (D-130). chat, analytics, notification and media each consume it from a queue, erase idempotently and report `AccountDeletionStepReported` back; identity removes `auth.users` only when all four are done. **Messages stay as "Deleted user"** (a group's history belongs to the group); those carrying a file are retracted and the file deleted. **A group the person owned passes to its longest-standing member, or closes when nobody else is in it** — it never blocks the deletion. **No grace period**: the typed email is the safeguard. Failure is visible (`failed` on the last delivery attempt, `blocked` in the admin list) and an admin re-sends to retry. A new `services/media` consumer and an `identity` queue; Terraform written, not applied. Migration `20261118120100_identity_account_deletion_saga.sql`. |
 | D-148 | **Rate limiting: API Gateway throttling at the edge, a per-user fixed-window counter in each service's own Postgres** | E06 · Rate limiting & abuse controls (#66), FR-11, NFR-21. (1) **Two layers, both $0 and no new always-on resource.** Edge: stage `default_route_settings` plus per-route `route_settings` on send message, create group, friend request and the upload-URL routes — a token bucket shared by all callers, so it bounds cost and Lambda concurrency, not one user. App: `RateLimiter` (kernel) called first in the use case for send, forward, react, create group, friend request and both searches, counted in `<schema>.rate_counters` with one atomic upsert. (2) **Postgres, not DynamoDB** (reverses D-44's storage): see §36. (3) **429 + `Retry-After`** with the ordinary envelope `{ error: { code: "RATE_LIMITED", detail: { retryAfterSec } } }` — the one `errorResponse` already emitted for AI quotas (D-142). (4) **A message is never lost**: the web client holds it in the send queue as "Retrying…" and resends the same `clientMsgId` after the wait. (5) Limits are configuration: `terraform/config/limits` → `RATE_LIMITS`; fails open if the counter is down. No WAF (D-45). |
 | D-149 | **Edit a message you sent, and @mention members of a group** | FR-5.12, FR-5.13, FR-8.4. (1) **An edit is a change to a message, not a new one**: same id and `seq`, `edited_at` set, body replaced in place; published as its own `MessageEdited` event so `realtime` shows it live while `analytics` and `notification` ignore it (a shared `MessageSent` would be counted twice). A trigger bumps `changed_seq`, so an offline client converges through `/sync` (FR-9.3). (2) **Who and when**: the sender only, `text` only, within 15 minutes of *sending* (`CHAT_EDIT_WINDOW_MINUTES`, default `EDIT_WINDOW_MS`); the new text is held to the banned-term policy; no version history is kept. (3) **Replies and pins read the message, so they follow an edit; a forwarded copy is a snapshot** (copy semantics, as for a retraction). (4) **Mentions are stored, not parsed**: `messages.mentions` is `[{ userId, start, length }]` into the body, validated as group-only, text-only, at most 20, live members other than the sender. (5) **A mention notifies as `mention`, not `message`** (one row per recipient), and the list shows an '@' badge derived at read time from the unread messages — mute does not hide it. Forward-only migration `20261118120000_chat_edit_and_mentions.sql`. No new infrastructure, $0 (NFR-16). |
+| D-152 | **An admin reviews what moderation retracted: approve keeps it, reject records why — and "removed by mistake" restores it** | FR-7.3. (1) **Supersedes D-126's "overturning a decision is not in scope"**: the admin app's Approve/Reject had no server behind them (they lived in `localStorage`), so a wrongly retracted message could never come back. (2) **Meaning**: *approved* = the removal was right (recorded, message stays retracted); *rejected* = doubted, with a reason (`wrongRetraction`, `needsReview`, `wrongReason`, `other`); *pending* = withdraw an earlier verdict. **Only `wrongRetraction` restores the message** — the other reasons say the removal is questionable, not that the words are acceptable, so none of them undoes it. Changing a verdict reverses a restore (the message is retracted again from the snapshot). (3) **Restore is a soft write**: `retracted_at/_by/_reason` cleared, `seq` kept, the existing trigger moves `changed_seq`, so clients converge through `/sync` exactly as they do for a retraction. The body never left the row (D-126's log reads it), so nothing is rebuilt. (4) **Audit is chat's own**: `chat.moderation_reviews`, append-only, shaped like `identity.admin_audit` (actor, action, target, reason). It is **not** `identity.admin_audit`: chat has its own database (D-129) and a service writes only its own schema, so writing identity's table would be a new cross-service dependency. It also keeps the retraction as it was, so the log can still list a message the decision restored. (5) **No event**: there is no `MessageRetracted` event to reverse, and `MessageEdited` is the sender's edit — a restore published as one would be counted by consumers. A live client therefore sees the message on its next load or `/sync`. (6) Only a *moderation* retraction can be reviewed; a sender's own (FR-5.6) is theirs and answers 404. `PUT /admin/moderation/:messageId/review`, idempotent. Forward-only migration `20261118130000_chat_moderation_reviews.sql`; the API Gateway route is in `terraform/live/dev/services.tf`, written and **not applied**. No new infrastructure, $0 (NFR-16). |
 
 ---
 
@@ -1313,7 +1314,7 @@ Release #14, web-admin phase 2.
 - `GET /admin/moderation` (chat) lists what moderation retracted
   (`retracted_by IS NULL`, with a reason), including the original body, so an
   admin can judge the call. It is read-only: overturning a decision is not in
-  scope.
+  scope. *(Reviewing and restoring was added by D-152.)*
 - The route is `ANY /api/v1/admin/moderation` → chat. API Gateway matches the
   exact route ahead of identity's `/admin/{proxy+}`.
 
@@ -1943,3 +1944,44 @@ bills compute hours, so **no figure may add a write per event beyond what it nee
 - **One more migration to keep in step with nothing**: analytics' schema lives only in
   `services/analytics/db/migrations` (D-129), so `20261118140000_analytics_stats_round2.sql` is the only
   place; there is no Supabase copy.
+
+## 39. D-152 — An admin reviews what moderation retracted
+
+FR-7.3. The moderation page showed a log and two buttons that did nothing on the server.
+
+### Why this is a decision
+
+D-126 made the log read-only on purpose: reading it needed no new write path. What it left open is the case the log exists to find — a retraction that was wrong. With the buttons local to one browser, nobody could undo it and a second admin could not see the first one's verdict.
+
+### What each button does
+
+| Verdict | Effect on the message | Recorded |
+|---|---|---|
+| Approve | none — stays retracted | yes |
+| Reject · *Removed by mistake* | **restored** | yes |
+| Reject · *Needs a second look* / *wrong reason* / *other* | none — stays retracted | yes |
+| Undo (withdraw, `pending`) | the message is retracted again if it had been restored | yes |
+
+The reviewer's wording decides it, not the button alone: three of the four rejection reasons question the retraction without saying the words are fine, and restoring on them would publish a message nobody has judged acceptable.
+
+### How
+
+1. **Domain** `moderation-review.ts`: the verdicts, the reasons, `restoresMessage`, and "a rejection owes a reason, nothing else takes one".
+2. **Use case** `reviewModeration`: admin-authenticated by the handler (`authenticateAdmin`, D-125); only a moderation retraction (or one a review restored) is reviewable; the same verdict twice answers the first and writes nothing; otherwise it decides the **effect** (`restore`, `retract` again, or `none`).
+3. **Repository** `ModerationReviewRepository.record`: the effect on `chat.messages` and the audit row are **one transaction**, through the ordinary message repository bound to it, so a message is never restored without the row that says who restored it.
+4. **Sync stays correct for free**: the retraction columns changing is what `bump_message_changed_seq` already watches. A restored message reaches an offline member with its body; `seq` and order are untouched (AGENTS rule 11).
+5. **The log lists a restored message** with the retraction as the review snapshotted it and the verdict on it, so the reviewer can see what they overturned and reverse it.
+
+### Alternatives rejected
+
+- **Write `identity.admin_audit`.** The pattern for every other admin action (D-126, D-147), but those actions are identity's own. Chat has its own database (D-129); reaching identity's would be the cross-service coupling D-06 forbids. `chat.moderation_reviews` has the same columns' meaning (actor, action, target, reason) and lives where the data lives.
+- **Publish an event for the restore.** `MessageRetracted` does not exist (retraction reaches clients through `/sync`), and `MessageEdited` is the sender's edit, which `analytics` and `notification` deliberately ignore or would miscount.
+- **Restore on any rejection.** Rejected above.
+- **Keep the review local.** What it was; it could not restore anything and no other admin could see it.
+
+### Cost
+
+- **No live push.** A member with the thread open sees the restored message on the next load or `/sync`, not instantly — the same window a retraction has.
+- **A conversation list preview** is computed from `chat.messages` at read time (data-model.md), so it follows a restore; `last_message_preview` is unused for display and is not touched.
+- **Precision.** A restored entry's retraction time is kept to the millisecond (the snapshot goes through a JS `Date`); only its position among entries retracted in the same millisecond is affected.
+- **Infrastructure.** One more API Gateway route (`ANY /api/v1/admin/moderation/{messageId}/review`) — written in `terraform/live/dev/services.tf`, **not applied**; until it is, the call falls to identity's `/admin/{proxy+}` and answers 404.

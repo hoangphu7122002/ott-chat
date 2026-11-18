@@ -16,6 +16,7 @@ import type {
   MembershipRepository,
   MessageRepository,
   ModerationLog,
+  ModerationReviewRepository,
   ReactionRepository,
   ReadStateRepository,
   SyncReader,
@@ -127,6 +128,9 @@ export interface ChatDeps {
 
   /** D-126 — the moderation log. Absent answers 500 on `/admin/moderation` only. */
   readonly moderationLog?: ModerationLog;
+
+  /** D-152 — the moderation review trail. Absent answers 500 on `PUT /admin/moderation/:messageId/review` only. */
+  readonly moderationReviews?: ModerationReviewRepository;
 
   /** D-143 — on-demand AI generation port via services/ai. Absent answers 503 on `/ai/translate` & `/ai/summarize`. */
   readonly aiText?: AiTextPort;

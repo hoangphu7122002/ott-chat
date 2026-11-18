@@ -181,6 +181,14 @@ export const parseTransferOwnershipBody = (body: unknown): Result<{ userId: stri
 export const parseSendMessageBody = (body: unknown): Result<SendMessageBody, AppError> =>
   parseWith(sendMessageBodySchema, body);
 
+/** Shape only: which decisions exist and whether a rejection owes a reason is `domain/moderation-review.ts`'s. */
+const moderationReviewBodySchema = z.object({ decision: z.string(), reason: z.string().optional() });
+
+export const parseModerationReviewBody = (
+  body: unknown,
+): Result<{ readonly decision: string; readonly reason?: string | undefined }, AppError> =>
+  parseWith(moderationReviewBodySchema, body);
+
 export const parseEditMessageBody = (body: unknown): Result<EditMessageRequest, AppError> =>
   parseWith(editMessageBodySchema, body);
 

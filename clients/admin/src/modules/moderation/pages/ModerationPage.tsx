@@ -3,15 +3,15 @@ import type { ModerationEntryDto } from '@chat/contract/api/admin';
 import { EntryDetails } from '@admin/modules/moderation/components/EntryDetails';
 import { RejectDialog } from '@admin/modules/moderation/components/RejectDialog';
 import { ShortcutHelp } from '@admin/modules/moderation/components/ShortcutHelp';
-import { useModerationQuery } from '@admin/modules/moderation/hooks/useModeration';
-import { useReviews } from '@admin/modules/moderation/hooks/useReviews';
+import { useModerationQuery, useReviewMutation } from '@admin/modules/moderation/hooks/useModeration';
 import {
   conversationLabel,
   flattenModerationPages,
   isLongText,
+  reviewsOf,
 } from '@admin/modules/moderation/model/entries';
 import { resolveShortcut } from '@admin/modules/moderation/model/shortcuts';
-import { nextPendingId, reviewState, stepId } from '@admin/modules/moderation/model/triage';
+import { nextPendingId, planDecision, reviewState, stepId } from '@admin/modules/moderation/model/triage';
 import type { Decision, RejectReason, Review, Snapshot } from '@admin/modules/moderation/model/triage';
 import {
   MODERATION_PARAM,
@@ -81,8 +81,15 @@ function ReviewBadge({ review }: { readonly review: Review | undefined }) {
     <span className={`inline-block whitespace-nowrap rounded-field px-2 py-0.5 text-xs font-medium ${tone}`}>
       <span aria-hidden="true">{mark}</span>
       {t(REVIEW_LABEL[state])}
+      {review?.restored === true && <span> · {t('moderation.review.restored')}</span>}
     </span>
   );
+}
+
+/** One request to send: the verdict for an entry, or `null` to withdraw its review. */
+interface Submission {
+  readonly id: string;
+  readonly verdict: Pick<Review, 'decision' | 'reason'> | null;
 }
 
 interface Toast {
@@ -99,9 +106,10 @@ const BUTTON =
  * with a reviewer's triage on top.
  *
  * Approve ("the removal was right") and reject ("it was not", with a reason) are
- * kept in this browser: the API is read-only, so nothing is sent. The page says
- * so. Batch actions loop client-side over the selection because there is no
- * server call to batch.
+ * saved by the server (FR-7.3, D-152) and shown at once; one that the server
+ * refuses is put back and offered again. Rejecting with "removed by mistake"
+ * also restores the message in its conversation. Batch actions send one request
+ * per entry, because the endpoint reviews one message.
  *
  * Keyboard: A approve, R reject, J/K or arrows move, X select, E details, U undo.
  * Deciding moves on to the next unreviewed entry; the last action can be undone
@@ -110,12 +118,13 @@ const BUTTON =
 export function ModerationPage() {
   const { t, formatNumber, formatDateTime } = useI18n();
   const query = useModerationQuery();
-  const { reviews, apply, undo } = useReviews();
+  const reviewMutation = useReviewMutation();
   const { params, update } = useUrlParams();
   const search = useUrlText(MODERATION_PARAM.q, SEARCH_DEBOUNCE_MS);
   const view = parseModerationView(params);
 
   const loaded = useMemo(() => flattenModerationPages(query.data?.pages ?? []), [query.data]);
+  const reviews = useMemo(() => reviewsOf(loaded), [loaded]);
   const rows = useMemo(
     () => viewEntries(loaded, view, reviews),
     [loaded, reviews, view.q, view.reason, view.review, view.sort?.key, view.sort?.dir],
@@ -130,6 +139,7 @@ export function ModerationPage() {
   const [rejectFor, setRejectFor] = useState<readonly string[] | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const [toast, setToast] = useState<Toast | null>(null);
+  const [failed, setFailed] = useState<readonly Submission[]>([]);
   const [announce, setAnnounce] = useState('');
   const toastCounter = useRef(0);
   const tableBox = useRef<HTMLElement>(null);
@@ -145,35 +155,53 @@ export function ModerationPage() {
     return next;
   };
 
-  const decide = (ids: readonly string[], decision: Decision, reason?: RejectReason) => {
+  /**
+   * Sends each submission and settles them together: the cache shows every one
+   * at once (`useReviewMutation`), the ones the server refuses are put back and
+   * kept in `failed` for a retry. Answers the ids that were saved.
+   */
+  const submit = async (items: readonly Submission[]): Promise<readonly string[]> => {
+    const byId = new Map(loaded.map((entry) => [entry.messageId, entry]));
+    const settled = await Promise.allSettled(
+      items.map((item) =>
+        reviewMutation.mutateAsync({
+          messageId: item.id,
+          review: item.verdict,
+          before: byId.get(item.id)?.review ?? null,
+        }),
+      ),
+    );
+    setFailed(items.filter((_, index) => settled[index]?.status === 'rejected'));
+    return items.filter((_, index) => settled[index]?.status === 'fulfilled').map((item) => item.id);
+  };
+
+  const decide = async (ids: readonly string[], decision: Decision, reason?: RejectReason) => {
     if (ids.length === 0) return;
+    const verdict = { decision, ...(reason === undefined ? {} : { reason }) };
+    const { changed, undo: before } = planDecision(reviews, ids, verdict);
     const advance = nextPendingId(viewIds, reviews, active, new Set(ids));
-    const review: Review = {
-      decision,
-      at: new Date().toISOString(),
-      ...(reason === undefined ? {} : { reason }),
-    };
-    const snapshot = apply(ids, review);
     setSelected((current) => new Set([...current].filter((id) => !ids.includes(id))));
     if (advance !== null) setActiveId(advance);
-    const changed = Object.keys(snapshot).length;
-    if (changed > 0) {
-      toastCounter.current += 1;
-      setToast({
-        id: toastCounter.current,
-        message: t(decision === 'approved' ? 'moderation.done.approved' : 'moderation.done.rejected', {
-          count: formatNumber(changed),
-        }),
-        undo: snapshot,
-      });
-    }
+    if (changed.length === 0) return;
+    const saved = await submit(changed.map((id) => ({ id, verdict })));
+    if (saved.length === 0) return;
+    toastCounter.current += 1;
+    setToast({
+      id: toastCounter.current,
+      message: t(decision === 'approved' ? 'moderation.done.approved' : 'moderation.done.rejected', {
+        count: formatNumber(saved.length),
+      }),
+      undo: Object.fromEntries(saved.map((id) => [id, before[id] ?? null])),
+    });
   };
 
   const undoLast = () => {
     if (toast === null) return;
-    undo(toast.undo);
+    // Taking back a first decision withdraws it; taking back a change decides the earlier verdict again.
+    void submit(Object.entries(toast.undo).map(([id, was]) => ({ id, verdict: was }))).then((saved) => {
+      if (saved.length > 0) setAnnounce(t('moderation.undone'));
+    });
     setToast(null);
-    setAnnounce(t('moderation.undone'));
   };
 
   const dismissToast = useCallback(() => setToast(null), []);
@@ -185,7 +213,7 @@ export function ModerationPage() {
     if (action === null) return;
     switch (action) {
       case 'approve':
-        decide(targets, 'approved');
+        void decide(targets, 'approved');
         break;
       case 'reject':
         if (targets.length > 0) setRejectFor(targets);
@@ -346,7 +374,7 @@ export function ModerationPage() {
       actions: true,
       cell: (entry) => (
         <div className="flex flex-wrap justify-end gap-1.5">
-          <button type="button" onClick={() => decide([entry.messageId], 'approved')} className={BUTTON}>
+          <button type="button" onClick={() => void decide([entry.messageId], 'approved')} className={BUTTON}>
             {t('moderation.approve')}
           </button>
           <button type="button" onClick={() => setRejectFor([entry.messageId])} className={BUTTON}>
@@ -373,7 +401,22 @@ export function ModerationPage() {
         <ShortcutHelp open={helpOpen} onOpenChange={setHelpOpen} />
       </div>
 
-      <p className="mb-3 text-xs text-text-muted">{t('moderation.localNote')}</p>
+      <p className="mb-3 text-xs text-text-muted">{t('moderation.reviewNote')}</p>
+
+      {failed.length > 0 && (
+        <div
+          role="alert"
+          className="mb-3 flex flex-wrap items-center gap-3 rounded-panel border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger"
+        >
+          <p className="mr-auto">{t('moderation.review.failed', { count: formatNumber(failed.length) })}</p>
+          <button type="button" onClick={() => void submit(failed)} className={BUTTON}>
+            {t('table.retry')}
+          </button>
+          <button type="button" onClick={() => setFailed([])} className={BUTTON}>
+            {t('moderation.review.dismiss')}
+          </button>
+        </div>
+      )}
 
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <input
@@ -419,7 +462,7 @@ export function ModerationPage() {
           <p className="mr-auto text-sm font-medium">
             {t('moderation.batch.selected', { count: formatNumber(selectedVisible.length) })}
           </p>
-          <button type="button" onClick={() => decide(selectedVisible, 'approved')} className={BUTTON}>
+          <button type="button" onClick={() => void decide(selectedVisible, 'approved')} className={BUTTON}>
             {t('moderation.approve')}
           </button>
           <button type="button" onClick={() => setRejectFor(selectedVisible)} className={BUTTON}>
@@ -493,7 +536,7 @@ export function ModerationPage() {
           count={rejectFor.length}
           onCancel={() => setRejectFor(null)}
           onConfirm={(reason) => {
-            decide(rejectFor, 'rejected', reason);
+            void decide(rejectFor, 'rejected', reason);
             setRejectFor(null);
           }}
         />
