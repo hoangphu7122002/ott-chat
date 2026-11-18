@@ -8,3 +8,4 @@ export type { BarChartCategory } from './BarChart';
 export { RankedList } from './RankedList';
 export { RangePicker } from './RangePicker';
 export { StatTile } from './StatTile';
+export { MembershipChart } from './MembershipChart';
