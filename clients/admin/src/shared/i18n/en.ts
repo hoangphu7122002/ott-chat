@@ -58,6 +58,18 @@ export const en = {
   'signIn.code.resendIn': 'Send a new code in {time}',
   'signIn.code.resendReady': 'You can send a new code now.',
   'signIn.code.otherEmail': 'Use a different email',
+  'signIn.landing.intro': 'Choose how to sign in.',
+  'signIn.withPassword': 'Sign in with email and password',
+  'signIn.back': 'Back',
+  'signIn.google.codeSent':
+    'Google confirmed {email}. We emailed a 6-digit code to that address. Enter it to finish signing in.',
+  'signIn.google.cancel': 'Cancel and start over',
+  'signIn.code.sentAgain': 'A new code is on its way to {email}.',
+  'signIn.code.rateLimited':
+    'Too many codes requested just now. Use the latest email, or wait for the countdown and send a new one.',
+  'signIn.code.sendFailed': 'We could not send the code. Try sending a new one.',
+  'signIn.code.network': 'Could not reach the server. Check your connection and try again.',
+  'signIn.code.verifyRateLimited': 'Too many attempts. Wait a minute, then try again.',
 
   'guard.checking': 'Checking access…',
   'guard.notAdmin.title': 'This account is not an admin',

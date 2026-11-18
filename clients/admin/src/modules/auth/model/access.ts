@@ -1,5 +1,6 @@
 import type { AdminMeDto } from '@identity/contract/api/admin';
 import type { ApiResult } from '@admin/api/errors';
+import type { AwaitingCode } from './googleCode';
 
 /**
  * Where the person is between "opened the app" and "inside it". The screen is a
@@ -8,6 +9,11 @@ import type { ApiResult } from '@admin/api/errors';
 export type AuthState =
   | { readonly status: 'restoring' }
   | { readonly status: 'signed-out'; readonly reason?: 'expired' | 'oauth-failed' }
+  /**
+   * Google returned a session and it was discarded; a code was emailed and only
+   * the session its entry creates counts (D-155). Draws the sign-in page, on the code step.
+   */
+  | ({ readonly status: 'awaiting-code' } & AwaitingCode)
   | { readonly status: 'checking' }
   | { readonly status: 'admin'; readonly me: AdminMeDto }
   /** `email` is the account that was refused, so the person can tell an admin which one to grant. */
@@ -29,6 +35,7 @@ export function screenFor(state: AuthState): Screen {
     case 'checking':
       return 'checking';
     case 'signed-out':
+    case 'awaiting-code':
       return 'sign-in';
     case 'not-admin':
       return 'not-admin';

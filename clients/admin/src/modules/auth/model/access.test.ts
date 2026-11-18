@@ -42,6 +42,7 @@ describe('screenFor', () => {
     { status: 'signed-out' },
     { status: 'signed-out', reason: 'expired' },
     { status: 'signed-out', reason: 'oauth-failed' },
+    { status: 'awaiting-code', email: 'a@x.test', sentAt: 1, notice: null },
     { status: 'not-admin' },
     { status: 'not-admin', email: 'a@x.test' },
     { status: 'error' },
@@ -55,6 +56,12 @@ describe('screenFor', () => {
   it('draws the waiting screen until /admin/me has answered', () => {
     expect(screenFor({ status: 'restoring' })).toBe('checking');
     expect(screenFor({ status: 'checking' })).toBe('checking');
+  });
+
+  it('waiting for the code after Google draws the sign-in page, never the app', () => {
+    expect(screenFor({ status: 'awaiting-code', email: 'a@x.test', sentAt: null, notice: null })).toBe(
+      'sign-in',
+    );
   });
 
   it('a signed-in non-admin gets the refusal screen, never the app', () => {

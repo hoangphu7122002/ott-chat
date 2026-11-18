@@ -54,6 +54,18 @@ export const vi: Record<MessageKey, string> = {
   'signIn.code.resendIn': 'Gửi mã mới sau {time}',
   'signIn.code.resendReady': 'Bây giờ bạn có thể gửi mã mới.',
   'signIn.code.otherEmail': 'Dùng email khác',
+  'signIn.landing.intro': 'Hãy chọn cách đăng nhập.',
+  'signIn.withPassword': 'Đăng nhập bằng email và mật khẩu',
+  'signIn.back': 'Quay lại',
+  'signIn.google.codeSent':
+    'Google đã xác nhận {email}. Chúng tôi đã gửi mã 6 chữ số tới địa chỉ đó. Hãy nhập mã để hoàn tất đăng nhập.',
+  'signIn.google.cancel': 'Hủy và bắt đầu lại',
+  'signIn.code.sentAgain': 'Mã mới đang được gửi tới {email}.',
+  'signIn.code.rateLimited':
+    'Bạn vừa yêu cầu quá nhiều mã. Hãy dùng email mới nhất, hoặc chờ đếm ngược rồi gửi mã mới.',
+  'signIn.code.sendFailed': 'Chưa gửi được mã. Hãy thử gửi mã mới.',
+  'signIn.code.network': 'Không kết nối được máy chủ. Hãy kiểm tra mạng và thử lại.',
+  'signIn.code.verifyRateLimited': 'Bạn thử quá nhiều lần. Hãy chờ một phút rồi thử lại.',
 
   'guard.checking': 'Đang kiểm tra quyền truy cập…',
   'guard.notAdmin.title': 'Tài khoản này không phải quản trị viên',

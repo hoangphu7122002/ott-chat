@@ -5,6 +5,10 @@ import { LocaleSwitch, useI18n } from '@admin/shared/i18n';
 import type { MessageKey } from '@admin/shared/i18n';
 import { useAuth } from '@admin/modules/auth/AuthProvider';
 import { isValidAdminEmail } from '@admin/modules/auth/model/access';
+import { LANDING, initialFlow, nextFlow } from '@admin/modules/auth/model/signInFlow';
+import type { Flow, FlowEvent } from '@admin/modules/auth/model/signInFlow';
+import { sentAtAfter } from '@admin/modules/auth/model/googleCode';
+import type { CodeFailure, CodeRequestOutcome, VerifyOutcome } from '@admin/modules/auth/model/googleCode';
 import {
   OTP_CODE_LENGTH,
   formatCountdown,
@@ -61,25 +65,118 @@ function useFocusWhenCounted<T extends HTMLElement>(count: number) {
 }
 
 /**
- * Admin sign-in, with the three ways in the web app has (FR-1.2): email and
- * password, "Continue with Google", and a one-time code emailed to an existing
- * account. What differs from the web is deliberate:
+ * Admin sign-in (FR-1.2, D-155). The first screen offers exactly two ways in:
+ * **Continue with Google** and **Sign in with email and password**. Behind them:
  *
- * - **No account is ever created here.** The code is requested with
- *   `shouldCreateUser: false`, there is no sign-up, and a Google account that has
- *   no admin access is sent to the "not an admin" screen after sign-in.
+ * - the password form, with the emailed one-time code as a minor link;
+ * - the code step. *Google always ends here*: the app discards Google's session,
+ *   emails a 6-digit code to the address Google vouched for, and counts only the
+ *   session the code creates. The step survives a reload (`AuthProvider`).
+ *
+ * What differs from the web is deliberate:
+ *
+ * - **No account is ever created here, and nothing here offers to.** The code is
+ *   requested with `shouldCreateUser: false`, there is no sign-up, and a Google
+ *   account that has no admin access is sent to the "not an admin" screen.
  * - Every refusal is one generic sentence that never says whether the email
  *   belongs to an admin, or to anyone.
  *
  * Each form keeps the same accessibility behaviour: `autocomplete`, errors next
  * to their field (`aria-invalid` + `aria-describedby`) on blur or submit, one
  * `role="alert"` that **takes focus** when a submit fails, a button that is never
- * disabled up-front and drops a second submit while one is in flight.
+ * disabled up-front and drops a second submit while one is in flight. Which
+ * screen shows is `model/signInFlow.ts`; this component only draws it.
  */
 export function SignInPage({ reason }: { readonly reason: 'expired' | 'oauth-failed' | null }) {
+  const { state, requestCode, verifyCode, cancelGoogleCode } = useAuth();
+  const awaiting = state.status === 'awaiting-code' ? state : null;
+  const [local, setLocal] = useState<Flow>(LANDING);
+  // The address and moment of a code the person asked for by typing an address.
+  const [typed, setTyped] = useState<{ email: string; sentAt: number | null; notice: CodeFailure | null }>({
+    email: '',
+    sentAt: null,
+    notice: null,
+  });
+  const flow = awaiting === null ? local : initialFlow(true);
+  const go = (event: FlowEvent) => setLocal((current) => nextFlow(current, event));
+
+  return (
+    <SignInCard>
+      {flow.screen === 'landing' && <Landing reason={reason} onPassword={() => go('choosePassword')} />}
+      {flow.screen === 'password' && (
+        <PasswordForm onBack={() => go('back')} onUseCode={() => go('chooseEmailCode')} />
+      )}
+      {flow.screen === 'codeEmail' && (
+        <CodeEmailForm
+          onBack={() => go('back')}
+          onSent={(email, outcome) => {
+            setTyped({
+              email,
+              sentAt: sentAtAfter(outcome, Date.now(), null),
+              notice: outcome.ok ? null : outcome.reason,
+            });
+            go('codeSent');
+          }}
+        />
+      )}
+      {flow.screen === 'code' && flow.origin === 'google' && awaiting !== null && (
+        <CodeEntry
+          email={awaiting.email}
+          sentAt={awaiting.sentAt}
+          origin="google"
+          initialNotice={awaiting.notice}
+          onVerify={(code) => verifyCode(awaiting.email, code)}
+          onResend={() => requestCode(awaiting.email)}
+          onLeave={cancelGoogleCode}
+        />
+      )}
+      {flow.screen === 'code' && flow.origin === 'email' && (
+        <CodeEntry
+          email={typed.email}
+          sentAt={typed.sentAt}
+          origin="email"
+          initialNotice={typed.notice}
+          onVerify={(code) => verifyCode(typed.email, code)}
+          onResend={async () => {
+            const outcome = await requestCode(typed.email);
+            setTyped((current) => ({
+              ...current,
+              sentAt: sentAtAfter(outcome, Date.now(), current.sentAt),
+            }));
+            return outcome;
+          }}
+          onLeave={() => go('differentEmail')}
+        />
+      )}
+    </SignInCard>
+  );
+}
+
+function SignInCard({ children }: { readonly children: ReactNode }) {
+  const { t } = useI18n();
+  return (
+    <main className="flex min-h-full items-center justify-center p-4">
+      <div className="w-full max-w-sm rounded-panel bg-panel-bg p-6 shadow-panel">
+        <div className="flex items-start justify-between gap-3">
+          <h1 className="text-lg font-semibold">{t('signIn.title')}</h1>
+          <LocaleSwitch />
+        </div>
+        {children}
+      </div>
+    </main>
+  );
+}
+
+/** The first screen: two ways in, and nothing else (no account can be made here). */
+function Landing({
+  reason,
+  onPassword,
+}: {
+  readonly reason: 'expired' | 'oauth-failed' | null;
+  readonly onPassword: () => void;
+}) {
   const { t } = useI18n();
   const { signInWithGoogle } = useAuth();
-  const [mode, setMode] = useState<'password' | 'code'>('password');
   const [googleBusy, setGoogleBusy] = useState(false);
   const [googleFailed, setGoogleFailed] = useState(false);
   const googleInFlight = useRef(false);
@@ -100,59 +197,50 @@ export function SignInPage({ reason }: { readonly reason: 'expired' | 'oauth-fai
   }
 
   return (
-    <main className="flex min-h-full items-center justify-center p-4">
-      <div className="w-full max-w-sm rounded-panel bg-panel-bg p-6 shadow-panel">
-        <div className="flex items-start justify-between gap-3">
-          <h1 className="text-lg font-semibold">{t('signIn.title')}</h1>
-          <LocaleSwitch />
-        </div>
-
-        {reason === 'expired' && <p className="mt-3 text-sm text-text-secondary">{t('signIn.expired')}</p>}
-        {(reason === 'oauth-failed' || googleFailed) && (
-          <p
-            role="alert"
-            className="mt-3 rounded-field border border-danger px-4 py-3 text-sm font-medium text-danger"
-          >
-            {t('signIn.oauthFailed')}
-          </p>
-        )}
-
-        {mode === 'password' ? <PasswordForm /> : <CodeForm onBack={() => setMode('password')} />}
-
+    <div>
+      {reason === 'expired' && <p className="mt-3 text-sm text-text-secondary">{t('signIn.expired')}</p>}
+      {(reason === 'oauth-failed' || googleFailed) && (
+        <p
+          role="alert"
+          className="mt-3 rounded-field border border-danger px-4 py-3 text-sm font-medium text-danger"
+        >
+          {t('signIn.oauthFailed')}
+        </p>
+      )}
+      <p className="mt-3 text-sm text-text-secondary">{t('signIn.landing.intro')}</p>
+      <div className="mt-4 flex flex-col gap-3">
         {googleAvailable && (
-          <>
-            <div className="my-4 flex items-center gap-3" aria-hidden="true">
-              <span className="h-px flex-1 bg-hairline" />
-              <span className="text-xs text-text-muted">{t('signIn.or')}</span>
-              <span className="h-px flex-1 bg-hairline" />
-            </div>
-            <button
-              type="button"
-              onClick={() => void google()}
-              aria-disabled={googleBusy}
-              aria-busy={googleBusy}
-              className="tap-target flex w-full items-center justify-center gap-2.5 rounded-field border border-hairline bg-panel-bg px-4 text-sm font-semibold text-text-primary hover:bg-surface-hover aria-disabled:cursor-wait aria-disabled:opacity-60"
-            >
-              <GoogleMark />
-              <span>{googleBusy ? t('signIn.redirectingToGoogle') : t('signIn.continueWithGoogle')}</span>
-            </button>
-          </>
+          <button
+            type="button"
+            onClick={() => void google()}
+            aria-disabled={googleBusy}
+            aria-busy={googleBusy}
+            className="tap-target flex w-full items-center justify-center gap-2.5 rounded-field border border-hairline bg-panel-bg px-4 text-sm font-semibold text-text-primary hover:bg-surface-hover aria-disabled:cursor-wait aria-disabled:opacity-60"
+          >
+            <GoogleMark />
+            <span>{googleBusy ? t('signIn.redirectingToGoogle') : t('signIn.continueWithGoogle')}</span>
+          </button>
         )}
-
-        {mode === 'password' && (
-          <div className="mt-4 text-center">
-            <button type="button" onClick={() => setMode('code')} className={LINK_BUTTON}>
-              {t('signIn.useCode')}
-            </button>
-          </div>
-        )}
+        <button
+          type="button"
+          onClick={onPassword}
+          className="tap-target w-full rounded-field bg-accent px-4 py-2 text-sm font-semibold text-accent-contrast"
+        >
+          {t('signIn.withPassword')}
+        </button>
       </div>
-    </main>
+    </div>
   );
 }
 
 /** Email and password: the form the admin app has always had. */
-function PasswordForm() {
+function PasswordForm({
+  onBack,
+  onUseCode,
+}: {
+  readonly onBack: () => void;
+  readonly onUseCode: () => void;
+}) {
   const { t } = useI18n();
   const { signIn } = useAuth();
   const formId = useId();
@@ -165,6 +253,9 @@ function PasswordForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [focusSummary, setFocusSummary] = useState(0);
   const summary = useFocusWhenCounted<HTMLDivElement>(focusSummary);
+  const emailInput = useRef<HTMLInputElement>(null);
+  // A screen reached by choosing it opens with its first field under the cursor.
+  useEffect(() => emailInput.current?.focus(), []);
 
   const normalisedEmail = email.trim().toLowerCase();
   const errors = validateAdminSignIn(normalisedEmail, password);
@@ -243,6 +334,7 @@ function PasswordForm() {
         error={visible.email === undefined ? undefined : t(visible.email)}
       >
         <input
+          ref={emailInput}
           id={id('email')}
           type="email"
           required
@@ -298,96 +390,70 @@ function PasswordForm() {
       <button type="submit" aria-disabled={submitting} aria-busy={submitting} className={PRIMARY_BUTTON}>
         {submitting ? t('signIn.submitting') : t('signIn.submit')}
       </button>
+
+      <div className="mt-4 flex flex-col items-center gap-1 text-center">
+        <button type="button" onClick={onUseCode} className={LINK_BUTTON}>
+          {t('signIn.useCode')}
+        </button>
+        <button type="button" onClick={onBack} className={LINK_BUTTON}>
+          {t('signIn.back')}
+        </button>
+      </div>
     </form>
   );
 }
 
 /**
- * The emailed one-time code, in two steps: the address, then the six digits.
- * Asking for a code says the same thing whether or not the address has an account
- * (and never creates one); a wrong or expired code is one sentence.
+ * The emailed code, step one of two: the address. Asking says the same thing
+ * whether or not the address has an account (and never creates one); only a
+ * failure to reach the server stays here, since it says nothing about the address.
  */
-function CodeForm({ onBack }: { readonly onBack: () => void }) {
+function CodeEmailForm({
+  onBack,
+  onSent,
+}: {
+  readonly onBack: () => void;
+  readonly onSent: (email: string, outcome: CodeRequestOutcome) => void;
+}) {
   const { t } = useI18n();
-  const { requestCode, verifyCode } = useAuth();
+  const { requestCode } = useAuth();
   const formId = useId();
-  const [step, setStep] = useState<'email' | 'code'>('email');
   const [email, setEmail] = useState('');
-  const [code, setCode] = useState('');
   const [error, setError] = useState<MessageKey | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const inFlight = useRef(false);
-  const [sentAt, setSentAt] = useState(0);
-  const [now, setNow] = useState(() => Date.now());
   const [focusAlert, setFocusAlert] = useState(0);
   const alertRef = useFocusWhenCounted<HTMLDivElement>(focusAlert);
-  const codeInput = useRef<HTMLInputElement>(null);
+  const emailInput = useRef<HTMLInputElement>(null);
+  useEffect(() => emailInput.current?.focus(), []);
   const emailId = `${formId}-email`;
-  const codeId = `${formId}-code`;
-
-  const normalisedEmail = email.trim().toLowerCase();
-  const left = resendSecondsLeft(sentAt, now);
-
-  // One tick a second while a resend is locked: the wait is stated, not hidden.
-  useEffect(() => {
-    if (step !== 'code') return;
-    setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [step, sentAt]);
-
-  useEffect(() => {
-    if (step === 'code') codeInput.current?.focus();
-  }, [step]);
+  const errorId = `${emailId}-error`;
 
   const fail = (key: MessageKey) => {
     setError(key);
     setFocusAlert((count) => count + 1);
   };
 
-  async function send() {
+  async function send(event: FormEvent) {
+    event.preventDefault();
     if (inFlight.current) return;
-    if (!isValidAdminEmail(normalisedEmail)) return fail('signIn.error.email');
+    const normalised = email.trim().toLowerCase();
+    if (!isValidAdminEmail(normalised)) return fail('signIn.error.email');
     inFlight.current = true;
     setSubmitting(true);
     setError(null);
-    await requestCode(normalisedEmail).catch(() => undefined);
+    const outcome = await requestCode(normalised).catch((): CodeRequestOutcome => ({
+      ok: false,
+      reason: 'network',
+    }));
     inFlight.current = false;
     setSubmitting(false);
-    setCode('');
-    setSentAt(Date.now());
-    setStep('code');
+    if (!outcome.ok && outcome.reason === 'network') return fail('signIn.code.network');
+    onSent(normalised, outcome);
   }
-
-  async function verify() {
-    if (inFlight.current) return;
-    if (!isValidOtpCode(code)) return fail('signIn.error.code');
-    inFlight.current = true;
-    setSubmitting(true);
-    setError(null);
-    const ok = await verifyCode(normalisedEmail, code).catch(() => false);
-    inFlight.current = false;
-    // On success the guard moves on and this page unmounts; only a refusal stays here.
-    if (!ok) {
-      setSubmitting(false);
-      fail('signIn.codeInvalid');
-    }
-  }
-
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    void (step === 'email' ? send() : verify());
-  };
-
-  const onCode = (event: ChangeEvent<HTMLInputElement>) => {
-    setCode(sanitiseOtpInput(event.target.value));
-    setError(null);
-  };
-
-  const errorId = `${step === 'email' ? emailId : codeId}-error`;
 
   return (
-    <form noValidate onSubmit={submit}>
+    <form noValidate onSubmit={(e) => void send(e)}>
       {error !== null && (
         <div
           ref={alertRef}
@@ -400,85 +466,208 @@ function CodeForm({ onBack }: { readonly onBack: () => void }) {
           </p>
         </div>
       )}
+      <p className="mt-3 text-sm text-text-secondary">{t('signIn.code.intro')}</p>
+      <Field id={emailId} label={t('signIn.email')} error={undefined}>
+        <input
+          ref={emailInput}
+          id={emailId}
+          type="email"
+          required
+          autoComplete="username"
+          value={email}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            setError(null);
+          }}
+          aria-invalid={error === 'signIn.error.email' ? true : undefined}
+          aria-describedby={error === 'signIn.error.email' ? errorId : undefined}
+          className={`${FIELD} ${error === 'signIn.error.email' ? 'border-danger' : 'border-hairline'}`}
+        />
+      </Field>
+      <button type="submit" aria-disabled={submitting} aria-busy={submitting} className={PRIMARY_BUTTON}>
+        {submitting ? t('signIn.code.sending') : t('signIn.code.send')}
+      </button>
+      <div className="mt-3 text-center">
+        <button type="button" onClick={onBack} className={LINK_BUTTON}>
+          {t('signIn.usePassword')}
+        </button>
+      </div>
+    </form>
+  );
+}
 
-      {step === 'email' ? (
-        <>
-          <p className="mt-3 text-sm text-text-secondary">{t('signIn.code.intro')}</p>
-          <Field id={emailId} label={t('signIn.email')} error={undefined}>
-            <input
-              id={emailId}
-              type="email"
-              required
-              autoComplete="username"
-              value={email}
-              onChange={(e) => {
-                setEmail(e.target.value);
-                setError(null);
-              }}
-              aria-invalid={error === 'signIn.error.email' ? true : undefined}
-              aria-describedby={error === 'signIn.error.email' ? errorId : undefined}
-              className={`${FIELD} ${error === 'signIn.error.email' ? 'border-danger' : 'border-hairline'}`}
-            />
-          </Field>
-          <button type="submit" aria-disabled={submitting} aria-busy={submitting} className={PRIMARY_BUTTON}>
-            {submitting ? t('signIn.code.sending') : t('signIn.code.send')}
-          </button>
-        </>
-      ) : (
-        <>
-          <p role="status" className="mt-3 text-sm text-text-secondary">
-            {t('signIn.code.sent', { email: maskEmail(normalisedEmail) })}
+const FAILURE_TEXT: Record<CodeFailure, MessageKey> = {
+  'rate-limited': 'signIn.code.rateLimited',
+  network: 'signIn.code.network',
+  rejected: 'signIn.code.sendFailed',
+};
+
+const VERIFY_FAILURE_TEXT: Record<Extract<VerifyOutcome, { ok: false }>['reason'], MessageKey> = {
+  invalid: 'signIn.codeInvalid',
+  'rate-limited': 'signIn.code.verifyRateLimited',
+  network: 'signIn.code.network',
+};
+
+/**
+ * The code step, step two of the emailed code and the **last step of Google**.
+ * The address is shown masked and never asked again. `sentAt` (the parent's: it
+ * survives a reload on the Google path) drives a 60 s resend countdown; a rate
+ * limit, a wrong or expired code and a failed request each say what happened.
+ * `origin` only changes the sentence above the field and the way out: *Use a
+ * different email*, or *Cancel and start over* for Google (the address is
+ * Google's to give, not ours to retype).
+ */
+function CodeEntry({
+  email,
+  sentAt,
+  origin,
+  initialNotice,
+  onVerify,
+  onResend,
+  onLeave,
+}: {
+  readonly email: string;
+  readonly sentAt: number | null;
+  readonly origin: 'email' | 'google';
+  /** What asking for the first code came to, when it was not plain success. */
+  readonly initialNotice: CodeFailure | null;
+  readonly onVerify: (code: string) => Promise<VerifyOutcome>;
+  readonly onResend: () => Promise<CodeRequestOutcome>;
+  readonly onLeave: () => void;
+}) {
+  const { t } = useI18n();
+  const formId = useId();
+  const [code, setCode] = useState('');
+  const [error, setError] = useState<MessageKey | null>(null);
+  // A failed request says so for Google; for a typed address a bare refusal stays uniform ("if it can").
+  const noticeFor = (failure: CodeFailure | null): MessageKey | null =>
+    failure === null || (failure === 'rejected' && origin === 'email') ? null : FAILURE_TEXT[failure];
+  const [notice, setNotice] = useState<MessageKey | null>(noticeFor(initialNotice));
+  const [resent, setResent] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const inFlight = useRef(false);
+  const resending = useRef(false);
+  const [now, setNow] = useState(() => Date.now());
+  const [focusAlert, setFocusAlert] = useState(0);
+  const alertRef = useFocusWhenCounted<HTMLDivElement>(focusAlert);
+  const codeInput = useRef<HTMLInputElement>(null);
+  const codeId = `${formId}-code`;
+  const errorId = `${codeId}-error`;
+  const left = sentAt === null ? 0 : resendSecondsLeft(sentAt, now);
+
+  // One tick a second while a resend is locked: the wait is stated, not hidden.
+  useEffect(() => {
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [sentAt]);
+
+  useEffect(() => codeInput.current?.focus(), []);
+
+  const fail = (key: MessageKey) => {
+    setError(key);
+    setFocusAlert((count) => count + 1);
+  };
+
+  async function verify(event: FormEvent) {
+    event.preventDefault();
+    if (inFlight.current) return;
+    if (!isValidOtpCode(code)) return fail('signIn.error.code');
+    inFlight.current = true;
+    setSubmitting(true);
+    setError(null);
+    const outcome = await onVerify(code).catch((): VerifyOutcome => ({ ok: false, reason: 'network' }));
+    inFlight.current = false;
+    // On success the guard moves on and this page unmounts; only a refusal stays here.
+    if (!outcome.ok) {
+      setSubmitting(false);
+      fail(VERIFY_FAILURE_TEXT[outcome.reason]);
+    }
+  }
+
+  async function resend() {
+    if (resending.current || inFlight.current) return;
+    resending.current = true;
+    setError(null);
+    const outcome = await onResend().catch((): CodeRequestOutcome => ({ ok: false, reason: 'network' }));
+    resending.current = false;
+    setCode('');
+    setResent(outcome.ok);
+    setNotice(outcome.ok ? null : (noticeFor(outcome.reason) ?? 'signIn.code.sendFailed'));
+    codeInput.current?.focus();
+  }
+
+  const sentLine =
+    origin === 'google'
+      ? t('signIn.google.codeSent', { email: maskEmail(email) })
+      : t('signIn.code.sent', { email: maskEmail(email) });
+
+  return (
+    <form noValidate onSubmit={(e) => void verify(e)}>
+      {error !== null && (
+        <div
+          ref={alertRef}
+          role="alert"
+          tabIndex={-1}
+          className="mt-3 rounded-field border border-danger px-4 py-3 text-sm"
+        >
+          <p id={errorId} className="font-medium text-danger">
+            {t(error)}
           </p>
-          <Field id={codeId} label={t('signIn.code.label')} error={undefined}>
-            <input
-              ref={codeInput}
-              id={codeId}
-              name="code"
-              type="text"
-              inputMode="numeric"
-              pattern="[0-9]*"
-              autoComplete="one-time-code"
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              enterKeyHint="go"
-              placeholder={'0'.repeat(OTP_CODE_LENGTH)}
-              value={code}
-              onChange={onCode}
-              aria-invalid={error === null ? undefined : true}
-              aria-describedby={error === null ? undefined : errorId}
-              className={`${FIELD} text-center font-mono tracking-[0.4em] ${error === null ? 'border-hairline' : 'border-danger'}`}
-            />
-          </Field>
-          <button type="submit" aria-disabled={submitting} aria-busy={submitting} className={PRIMARY_BUTTON}>
-            {submitting ? t('signIn.code.verifying') : t('signIn.code.verify')}
-          </button>
-          <div className="mt-3 text-center">
-            <button
-              type="button"
-              disabled={left > 0}
-              onClick={() => void send()}
-              className={`${LINK_BUTTON} disabled:cursor-default disabled:text-text-secondary disabled:no-underline`}
-            >
-              {left > 0
-                ? t('signIn.code.resendIn', { time: formatCountdown(left) })
-                : t('signIn.code.resend')}
-            </button>
-            {/* Only the end of the wait is announced; a ticking live region would drown the reader. */}
-            <span role="status" className="sr-only">
-              {left === 0 ? t('signIn.code.resendReady') : ''}
-            </span>
-          </div>
-        </>
+        </div>
       )}
-
+      <p role="status" className="mt-3 text-sm text-text-secondary">
+        {resent ? t('signIn.code.sentAgain', { email: maskEmail(email) }) : sentLine}
+      </p>
+      {notice !== null && (
+        <p role="status" className="mt-2 text-sm font-medium text-danger">
+          {t(notice)}
+        </p>
+      )}
+      <Field id={codeId} label={t('signIn.code.label')} error={undefined}>
+        <input
+          ref={codeInput}
+          id={codeId}
+          name="code"
+          type="text"
+          inputMode="numeric"
+          pattern="[0-9]*"
+          autoComplete="one-time-code"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          enterKeyHint="go"
+          placeholder={'0'.repeat(OTP_CODE_LENGTH)}
+          value={code}
+          onChange={(event: ChangeEvent<HTMLInputElement>) => {
+            setCode(sanitiseOtpInput(event.target.value));
+            setError(null);
+          }}
+          aria-invalid={error === null ? undefined : true}
+          aria-describedby={error === null ? undefined : errorId}
+          className={`${FIELD} text-center font-mono tracking-[0.4em] ${error === null ? 'border-hairline' : 'border-danger'}`}
+        />
+      </Field>
+      <button type="submit" aria-disabled={submitting} aria-busy={submitting} className={PRIMARY_BUTTON}>
+        {submitting ? t('signIn.code.verifying') : t('signIn.code.verify')}
+      </button>
       <div className="mt-3 text-center">
         <button
           type="button"
-          onClick={step === 'code' ? () => setStep('email') : onBack}
-          className={LINK_BUTTON}
+          disabled={left > 0}
+          onClick={() => void resend()}
+          className={`${LINK_BUTTON} disabled:cursor-default disabled:text-text-secondary disabled:no-underline`}
         >
-          {step === 'code' ? t('signIn.code.otherEmail') : t('signIn.usePassword')}
+          {left > 0 ? t('signIn.code.resendIn', { time: formatCountdown(left) }) : t('signIn.code.resend')}
+        </button>
+        {/* Only the end of the wait is announced; a ticking live region would drown the reader. */}
+        <span role="status" className="sr-only">
+          {left === 0 ? t('signIn.code.resendReady') : ''}
+        </span>
+      </div>
+      <div className="mt-3 text-center">
+        <button type="button" onClick={onLeave} className={LINK_BUTTON}>
+          {origin === 'google' ? t('signIn.google.cancel') : t('signIn.code.otherEmail')}
         </button>
       </div>
     </form>
