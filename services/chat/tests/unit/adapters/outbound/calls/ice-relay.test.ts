@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { getIceServers } from '@chat/application/get-ice-servers.js';
 import {
   createCloudflareRelay,
   createIceRelayFromEnv,
@@ -112,5 +113,109 @@ describe('parseCloudflareServers', () => {
     expect(parseCloudflareServers({})).toBeNull();
     expect(parseCloudflareServers({ iceServers: { urls: ['turn:t'], username: 1 } })).toBeNull();
     expect(parseCloudflareServers({ iceServers: { urls: ['stun:s:3478'] } })).toBeNull();
+  });
+});
+
+describe('Cloudflare credentials from SSM (4 KB environment limit, D-153)', () => {
+  const PREFIX = '/ott-chat/dev';
+  const params: Record<string, string> = {
+    [`${PREFIX}/calls-cf-turn-key-id`]: 'ssm-key',
+    [`${PREFIX}/calls-cf-turn-api-token`]: 'ssm-super-secret-token',
+  };
+  const fakeSsm = (values: Record<string, string> = params) => {
+    const reads: string[] = [];
+    const read = async (name: string): Promise<string> => {
+      reads.push(name);
+      const value = values[name];
+      if (value === undefined)
+        throw Object.assign(new Error(`${name} ${JSON.stringify(values)}`), { name: 'ParameterNotFound' });
+      return value;
+    };
+    return { reads, read };
+  };
+
+  it('mints with the key id and token read from the two parameters under the prefix', async () => {
+    const ssm = fakeSsm();
+    const calls: { url: string; init: Parameters<FetchLike>[1] }[] = [];
+    const relay = createIceRelayFromEnv(
+      { CALL_CF_TURN_SSM_PREFIX: PREFIX, CALL_TURN_TTL_SEC: '600' },
+      okFetch(cloudflareAnswer, calls),
+      ssm.read,
+    );
+    const result = await relay.mint('an');
+    expect(ssm.reads.sort()).toEqual(Object.keys(params).sort());
+    expect(calls[0]?.url).toBe('https://rtc.live.cloudflare.com/v1/turn/keys/ssm-key/credentials/generate');
+    expect(calls[0]?.init.headers['Authorization']).toBe('Bearer ssm-super-secret-token');
+    expect(result.ok && result.value?.ttlSec).toBe(600);
+  });
+
+  it('a trailing slash on the prefix does not double it', async () => {
+    const ssm = fakeSsm();
+    await createIceRelayFromEnv(
+      { CALL_CF_TURN_SSM_PREFIX: `${PREFIX}/` },
+      okFetch(cloudflareAnswer),
+      ssm.read,
+    ).mint('an');
+    expect(ssm.reads).toContain(`${PREFIX}/calls-cf-turn-key-id`);
+  });
+
+  it('the environment wins: with both variables set SSM is never read', async () => {
+    const ssm = fakeSsm();
+    const relay = createIceRelayFromEnv(
+      {
+        CALL_CF_TURN_KEY_ID: 'env-key',
+        CALL_CF_TURN_API_TOKEN: 'env-token',
+        CALL_CF_TURN_SSM_PREFIX: PREFIX,
+      },
+      okFetch(cloudflareAnswer),
+      ssm.read,
+    );
+    const result = await relay.mint('an');
+    expect(result.ok && result.value).not.toBeNull();
+    expect(ssm.reads).toEqual([]);
+  });
+
+  it('without a reader the prefix is ignored: no relay, so `make dev` needs no SSM', async () => {
+    const result = await createIceRelayFromEnv({ CALL_CF_TURN_SSM_PREFIX: PREFIX }).mint('an');
+    expect(result).toEqual({ ok: true, value: null });
+  });
+
+  it('a failed read is an error — never a throw, never a value or the vendor call', async () => {
+    const calls: { url: string; init: Parameters<FetchLike>[1] }[] = [];
+    const relay = createIceRelayFromEnv(
+      { CALL_CF_TURN_SSM_PREFIX: PREFIX },
+      okFetch(cloudflareAnswer, calls),
+      fakeSsm({ [`${PREFIX}/calls-cf-turn-key-id`]: 'ssm-key' }).read,
+    );
+    const result = await relay.mint('an');
+    expect(result.ok).toBe(false);
+    expect(calls).toEqual([]);
+    expect(JSON.stringify(result)).not.toContain('ssm-key');
+  });
+
+  it('degrades to STUN and warns without the values when SSM fails (getIceServers)', async () => {
+    const warn = vi.fn<(message: string) => void>();
+    const relay = createIceRelayFromEnv(
+      { CALL_CF_TURN_SSM_PREFIX: PREFIX },
+      okFetch(cloudflareAnswer),
+      fakeSsm({ [`${PREFIX}/calls-cf-turn-key-id`]: 'ssm-key', other: 'x' }).read,
+    );
+    const result = await getIceServers({ relay, warn }, { userId: 'an' });
+    expect(result.ok && result.value.iceServers).toHaveLength(1);
+    expect(result.ok && result.value.ttlSec).toBe(0);
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn.mock.calls[0]?.[0]).toContain('ParameterNotFound');
+    expect(warn.mock.calls[0]?.[0]).not.toContain('ssm-key');
+  });
+
+  it('logs neither value on success or on a refused mint', async () => {
+    const warn = vi.fn<(message: string) => void>();
+    const refused: FetchLike = async () => ({ ok: false, status: 401, json: async () => ({}) });
+    const relay = createIceRelayFromEnv({ CALL_CF_TURN_SSM_PREFIX: PREFIX }, refused, fakeSsm().read);
+    await getIceServers({ relay, warn }, { userId: 'an' });
+    const logged = JSON.stringify(warn.mock.calls);
+    expect(logged).toContain('401');
+    expect(logged).not.toContain('ssm-super-secret-token');
+    expect(logged).not.toContain('ssm-key');
   });
 });
