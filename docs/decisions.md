@@ -104,6 +104,7 @@ All 52 decisions, grouped (ids are non-contiguous — some were merged or withdr
 | D-143 | **On-demand message translation and conversation summary** | E18 · Summarize & translate on demand (#78). API Gateway route ownership (chat owns user endpoints /ai/translate & /ai/summarize and calls ai /ai/generate internally), cache-before-cap semantics, Speaker N anonymization, and Vietnamese short-circuit detection. |
 | D-144 | **Chat extras: forward, pin a message, pin/mute a conversation** | FR-2.8, FR-5.10, FR-5.11. (1) **Who may pin a message: any current member**, group or direct — a pin is a shared bookmark, not moderation; the abuse bound is one pin per conversation plus a system line for every change (`message_pinned`/`message_unpinned`, D-121), which is also how other members' clients learn of it live, with no new event or socket frame. (2) **Forward is server-side**, not a client re-send: a client cannot send a media key it did not upload (FR-5.9), and forwarding must keep provenance (`messages.forwarded_from_id`, always the first link — feature-gaps.md §3). The wire carries only `forwarded: true`, never the original id. (3) **Pin/mute a conversation is per member** (`conversation_members.pinned_at/muted_at`), ordered by the server so no client re-sorts; max 5 pins. Mute is presentation: the unread count stays exact (FR-8.1). Server-side suppression of notifications is **not** done — the notification service has no read of chat preferences, and adding one would be a new cross-service dependency. No new infrastructure, $0 (NFR-16). Forward-only migration `20261118100000_chat_extras.sql`. |
 | D-145 | **chat's outbox relay runs after a write, not on a one-minute poll** | Neon's Free plan metered the poll: a relay that reads `chat.outbox` every minute keeps the compute awake 24/7 and spent 100 CU-hours in 17 days. The chat HTTP function now invokes the relay (`InvocationType: Event`) after a committed conversation change; the schedule is hourly, a safety net. At-least-once and the outbox as source of truth are unchanged. Corrects D-129's "scale-to-zero" and D-130's `rate(1 minute)`. |
+| D-146 | **Sign-in and sign-up are one email-first flow** | FR-1.1, FR-1.2. A first-time user who typed their email into the old password form got "wrong email or password" and had to find Sign up. Now one flow: Google or email, then a 6-digit code (Supabase `signInWithOtp`, `shouldCreateUser: true`), then a display-name step for new accounts only. New vs existing is decided from the verified session (`needsProfile`: code sign-in and no display name in metadata), never before the code, so the first screens answer the same for any address. Password sign-in, forgot and reset stay as "Use a password instead"; sign-up with a password is gone from the first screen. Supabase returns one error for a wrong and an expired code, so the UI says so. The hosted project still needs custom SMTP and `{{ .Token }}` in the Magic Link and Confirm-signup templates before addresses outside the team get codes (docs/ops/auth-providers.md). |
 
 ---
 
@@ -1651,3 +1652,22 @@ metered by compute, so it is unaffected. The poll was already cut to hourly in
   events are published within the hour, not lost.
 - A wake keeps chat's Neon awake no longer than the write that caused it already did.
 - Lambda invocations: one per conversation change plus 24 a day.
+
+## 35. D-146 — Sign-in and sign-up are one email-first flow
+
+*(2026-11-18)*
+
+### Why
+
+The sign-in page carried six modes and five paths on its first screen. A new person who entered an email and password was told the pair was wrong; nothing said they needed to sign up. Nielsen Norman Group and the vendors' own guidance favour an identifier-first flow with the code as the main path.
+
+### Decision
+
+Email or Google first, a 6-digit code second, a name for new accounts third. The name step shows only when the verified session came from a code and carries no display name, so the choice never leaks before the code. The password path stays for existing and demo accounts.
+
+### Consequences
+
+- Delivery depends on the hosted project's SMTP: the built-in sender mails only team members, two per hour.
+- Wrong and expired codes cannot be told apart (one Supabase error); a 429 is shown as "too many attempts".
+- Android Back does not yet return to the email step; steps are not router history.
+- `useAuth.signUp` and its form rules are still exported and tested but unwired.
