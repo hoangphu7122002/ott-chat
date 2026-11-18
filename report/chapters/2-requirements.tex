@@ -8,7 +8,7 @@ All requirements live in one file, \file{docs/requirements.md}, written on 21 Se
 
 \begin{table}[tbp]
 \centering\small
-\caption{Functional requirements by group (counted from the tables of \file{docs/requirements.md} section 2, version 1.5). M, S, C, W are the MoSCoW priorities.}\label{tab:b2-fr}
+\caption[Functional requirements by group]{Functional requirements by group (counted from the tables of \file{docs/requirements.md} section 2, version 1.5). M, S, C, W are the MoSCoW priorities.}\label{tab:b2-fr}
 \begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}Xccccl@{}}
 \toprule
 Group & Subject & M & S & C & W & Brief item \\
@@ -43,7 +43,7 @@ The file lists 21 non-functional requirements. Table~\ref{tab:b2-nfr} groups the
 
 \begin{table}[tbp]
 \centering\small
-\caption{The 21 non-functional requirements (\file{docs/requirements.md} section 3), grouped by quality.}\label{tab:b2-nfr}
+\caption[The 21 non-functional requirements, grouped by quality]{The 21 non-functional requirements (\file{docs/requirements.md} section 3), grouped by quality.}\label{tab:b2-nfr}
 \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.5cm}l>{\raggedright\arraybackslash}X@{}}
 \toprule
 Quality & Id & Target \\
@@ -55,7 +55,7 @@ Capacity & NFR-3 & At least 200 concurrent connections for the demonstration \\
  & NFR-5 & Event processing is idempotent per consumer, keyed by \texttt{(event\_id, handler)} \\
 \multirow{4}{*}{Security} & NFR-6 & Every API requires a valid JWT except register and sign-in \\
  & NFR-7 & TLS everywhere; database connections use \texttt{sslmode=require} \\
- & NFR-8 & Upload links expire in 5 minutes; viewing links are signed for 1 to 2 hours; buckets are never public \\
+ & NFR-8 & Upload links expire in 5~minutes; viewing links are signed for 1 to 2~hours; buckets are never public \\
  & NFR-9 & One IAM role per function with least privilege; one Postgres role per schema \\
 \multirow{2}{*}{Data} & NFR-10 & Soft delete only: every table has \texttt{deleted\_at} \\
  & NFR-11 & Full Unicode, including ZWJ emoji sequences \\
@@ -81,7 +81,7 @@ Richards and Ford separate \emph{explicit} characteristics, which a requirement 
 
 The book's advice is to keep the list of driving characteristics short, because each one makes the design harder~\cite{richards2020fundamentals}. The course mapping of the project lists seven characteristics without an order (\file{docs/course/MAPPING.md} section 1), and the lecturer did not confirm a priority list. We therefore derived the ranking from the decision log: when two characteristics conflicted, which one won? Figure~\ref{fig:b2-rank} shows the result in three tiers.
 
-\fig{fig-b2-ranking.png}{0.92\linewidth}{Ranking of the architecture characteristics of ott-chat: three driving characteristics, six supporting ones kept above a floor, and four we chose not to optimise. The ranking is ours, derived from \file{docs/decisions.md}.}{fig:b2-rank}
+\figs{fig-b2-ranking.png}{0.92\linewidth}{Ranking of the architecture characteristics}{Ranking of the architecture characteristics of ott-chat: three driving characteristics, six supporting ones kept above a floor, and four we chose not to optimise. The ranking is ours, derived from \file{docs/decisions.md}.}{fig:b2-rank}
 
 \paragraph{Driving characteristics.} \emph{Cost} comes first. Constraint C-8 sets the recurring budget at \$0 and so removes whole families of technology: no VPC, NAT gateway, load balancer, managed relational database, WAF or provisioned concurrency. The decision log prices the alternatives it rejected, for example containers behind a load balancer at about \$102 per month (D-02) and a NAT gateway at \$43 per month (D-42); both are estimates. Whenever cost met latency, cost won: D-69 handles the Node cold start with free means only (bundle size, arm64, a scheduled warmer) and accepts that the first call after idle is slow. \emph{Deployability} comes second because brief item~5 makes it a requirement. It is why each of the 16 functions has its own version and \texttt{live} alias and can be rolled back alone (D-70, applied again to the WebSocket function in D-114), why Terraform owns the infrastructure while CI ships only code (ADR-003), and why every schema change is a forward-only migration that runs before the code (D-93). \emph{Data correctness} comes third. Its failures are silent and permanent: a double-counted event or a message shown to a removed member raises no error. The rules behind it are hard rules in \file{AGENTS.md}, so breaking one needs a recorded variance: order from \texttt{seq} only, never from the event bus (D-48); a unique \texttt{client\_msg\_id} per conversation (D-08); idempotent consumers keyed by \texttt{(event\_id, handler)} (D-56); and authorisation that reads only the owning service's own tables (D-49).
 
@@ -93,9 +93,9 @@ The book's advice is to keep the list of driving characteristics short, because 
 
 Section~4 of the requirements file lists ten constraints. Five restate the brief: the deadlines (C-1), the team of three or four with a leader (C-2), the five stages (C-3), weekly releases (C-4) and the course solutions in the report (C-5). The other five are architecture drivers in the sense of the book, decisions that are fixed before design starts and that the design must respect. Table~\ref{tab:b2-constraints} lists them with the characteristic each one pushes.
 
-\begin{table}[tbp]
+\begin{table}[bp]
 \centering\small
-\caption{Constraints that act as architecture drivers (\file{docs/requirements.md} section 4) and their effect on the design.}\label{tab:b2-constraints}
+\caption[Constraints that act as architecture drivers]{Constraints that act as architecture drivers (\file{docs/requirements.md} section 4) and their effect on the design.}\label{tab:b2-constraints}
 \begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}p{4.4cm}>{\raggedright\arraybackslash}X@{}}
 \toprule
 Id & Constraint & Effect on the architecture \\
@@ -109,4 +109,4 @@ C-10 & Clients never query Supabase directly, except the sign-in call & Every re
 \end{tabularx}
 \end{table}
 
-The \$0 budget is the constraint that matters most. It is a team decision, not a line in the brief, and it is the reason cost ranks above performance. It also produced the most instructive failure of the project. The chat database on Neon's free plan has 100 compute-hours a month, and a relay that polled it every minute kept it awake until the quota ran out after 17 days in November. D-145 replaced the poll with a wake-up after each committed write (Chapter~\ref{sec:b5}). A constraint on money turned into a constraint on how often a component may run, which no requirement had stated.
+The \$0 budget is the constraint that matters most. It is a team decision, not a line in the brief, and it is the reason cost ranks above performance. It also produced the most instructive failure of the project. The chat database on Neon's free plan has 100 compute-hours a month, and a relay that polled it every minute kept it awake until the quota ran out after 17~days in November. D-145 replaced the poll with a wake-up after each committed write (Chapter~\ref{sec:b5}). A constraint on money turned into a constraint on how often a component may run, which no requirement had stated.

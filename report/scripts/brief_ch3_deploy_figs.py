@@ -1,112 +1,117 @@
-"""Chapter 3 deployment view: where every part runs, on AWS and at the rented providers.
+"""Chapter 3 deployment view in the style of an AWS architecture diagram (AWS Architecture Icons).
 Run:  cd report/scripts && CHROME=/usr/bin/google-chrome python3 brief_ch3_deploy_figs.py
 
-Facts: terraform/live/dev/*.tf (edge.tf, services.tf, websocket.tf, event-bus.tf, outbox.tf, keepalive.tf, backup.tf,
-media.tf, domain.tf, neon.tf, calls.tf, ssm.tf), terraform/bootstrap/oidc.tf, docs/decisions.md D-02, D-37, D-129,
-D-141, D-142, D-151, D-153.
+Facts: terraform/live/dev/*.tf (edge.tf, domain.tf, services.tf, websocket.tf, event-bus.tf, outbox.tf, keepalive.tf,
+backup.tf, media.tf, neon.tf, calls.tf, ssm.tf), terraform/bootstrap/oidc.tf, docs/decisions.md D-02, D-37, D-129,
+D-141, D-142, D-145, D-151, D-153.
 """
 from ott_kit_c123 import Fig
-from kit import text_w, INK
-
-
-def caption_at(c, x, y, s):
-    """A group caption at a chosen point of the border, so no arrow crosses it."""
-    tw = text_w(s, 14.5, True) + 14
-    c.out.append(f'<rect x="{x - 7}" y="{y - 11}" width="{tw}" height="20" fill="#f7f8fa"/>')
-    c.text(x, y + 5, s, 14.5, "bold", "start", INK)
+from arch_icons import node, group, label_at
 
 
 def fig_deployment():
     c = Fig(4, "Deployment view: AWS and the rented providers",
-            "what runs where on main; dev is the only environment, in one AWS region, with four providers outside AWS", W=1400)
+            "what runs where on main: one AWS account and region, four providers outside AWS, CI from GitHub", W=1600)
 
-    # ---- clients and CI, outside every boundary
-    for x, t, d in [(170, "Browsers", "web and admin apps"), (420, "Android app", "Capacitor shell"), (670, "macOS app", "Swift")]:
-        c.box(x, 150, t, [d], "client", w=210, h=60, title_size=15, line_gap=19)
-        c.line([(x, 180), (x, 205)], "path")
-    c.line([(170, 205), (880, 205)], "path")
-    c.box(1195, 150, "GitHub Actions", ["CI/CD; OIDC token, no stored key"], "external", w=290, h=60, title_size=15,
-          line_gap=19, tag_text="CI/CD")
+    # ---- clients
+    group(c, 24, 150, 176, 760, "Clients", stroke="#546e7a", dash="6,4")
+    node(c, 100, 245, "users", "Users", ["A1 to A4"])
+    node(c, 100, 395, "client", "Browser", ["web, admin"])
+    node(c, 100, 535, "mobile-client", "Android", ["Capacitor shell"])
+    node(c, 100, 675, "client", "macOS app", ["Swift"])
 
-    # ---- the AWS account
-    c.group(36, 252, 992, 838)
-    caption_at(c, 60, 838, "AWS account, region ap-southeast-1 (dev only, D-141)")
+    # ---- AWS cloud and region
+    group(c, 200, 150, 1250, 1090, "AWS Cloud", stroke="#232f3e", icon="aws")
+    group(c, 222, 196, 1228, 1068, "Region ap-southeast-1 (dev, the only environment, D-141)", stroke="#00a4a6", dash="7,5")
 
-    # edge row
-    c.box(150, 305, "Route 53 + ACM", ["custom domain, TLS", "(certificates in us-east-1)"], "external", w=200, h=78,
-          title_size=15, line_gap=19, tag_text="EDGE")
-    c.box(400, 305, "CloudFront x2", ["web and admin bundles,", "/api/v1/*, signed media"], "external", w=230, h=78,
-          title_size=15, line_gap=19, tag_text="EDGE")
-    c.box(660, 305, "API Gateway HTTP", ["routes by path,", "throttling (D-148)"], "external", w=200, h=78,
-          title_size=15, line_gap=19, tag_text="EDGE")
-    c.box(880, 305, "API Gateway WS", ["holds the sockets", "(D-02)"], "external", w=180, h=78,
-          title_size=15, line_gap=19, tag_text="EDGE")
-    c.edge("path", [(400, 205), (400, 264)], "HTTPS", 440, 226)
-    c.edge("runtime", [(880, 205), (880, 264)], "WSS", 918, 226)
-    c.edge("path", [(516, 305), (558, 305)])
-    c.label("path", 537, 370, "origin secret", prefix=False)
+    # edge
+    node(c, 340, 290, "cloudfront", "CloudFront", ["web + admin distributions"])
+    node(c, 275, 450, "route-53", "Route 53", ["custom domain"], size=46)
+    node(c, 410, 450, "acm", "ACM", ["TLS (us-east-1)"], size=46)
+    node(c, 340, 610, "api-gateway", "API Gateway HTTP", ["/api/v1/*, throttling"])
+    node(c, 340, 790, "api-gateway", "API Gateway WebSocket", ["holds the sockets"])
+    node(c, 340, 950, "eventbridge", "EventBridge", ["schedules"], size=48)
 
-    # Lambda row
-    c.group(48, 392, 980, 512)
-    caption_at(c, 70, 392, "AWS Lambda: 16 functions, nodejs22.x, alias live")
-    c.box(150, 455, "Scheduled", ["2 outbox relays, keepalive,", "backup (EventBridge)"], "service", w=200, h=78,
-          title_size=15, line_gap=19, tag_text="FUNCTION")
-    c.box(400, 455, "7 SQS consumers", ["notification, chat, analytics,", "identity, media, moderation,", "realtime"],
-          "service", w=260, h=90, title_size=15, line_gap=18, tag_text="FUNCTION")
-    c.box(660, 455, "4 HTTP functions", ["identity, chat,", "analytics, ai"], "service", w=200, h=78,
-          title_size=15, line_gap=19, tag_text="FUNCTION")
-    c.box(880, 455, "chat-ws", ["connect, typing,", "call signalling"], "service", w=180, h=78,
-          title_size=15, line_gap=19, tag_text="FUNCTION")
-    c.edge("path", [(660, 345), (660, 415)])
-    c.edge("path", [(880, 345), (880, 415)])
+    # compute
+    node(c, 620, 450, "lambda", "7 SQS consumers", ["notification, chat, analytics,", "identity, media, moderation, realtime"])
+    node(c, 620, 610, "lambda", "4 HTTP functions", ["identity, chat, analytics, ai"])
+    node(c, 620, 790, "lambda", "chat-ws", ["connect, typing, call signals"])
+    node(c, 620, 950, "lambda", "4 scheduled functions", ["2 outbox relays, keepalive, backup"])
 
-    # messaging and data row
-    c.box(150, 618, "S3", ["web, admin, media,", "backup, Terraform state"], "store", w=210, h=96, title_size=15, line_gap=19)
-    c.box(400, 610, "7 SQS queues", ["each with a DLQ", "(3 tries, 14 days)"], "queue", w=220, h=74, title_size=15, line_gap=19)
-    c.box(660, 610, "SNS topic", ["11 event types", "raw delivery"], "queue", w=200, h=74, title_size=15, line_gap=19)
-    c.box(880, 618, "DynamoDB", ["socket connections,", "TTL 24 h"], "store", w=180, h=96, title_size=15, line_gap=19)
-    c.edge("path", [(150, 494), (150, 566)], "backup", 186, 532)
-    c.edge("path", [(660, 494), (660, 572)], "publish", 698, 532)
-    c.edge("event", [(559, 610), (512, 610)])
-    c.edge("event", [(400, 572), (400, 501)], "deliver", 440, 532)
-    c.edge("path", [(880, 494), (880, 566)])
+    # integration
+    node(c, 880, 450, "sqs", "7 SQS queues", ["one DLQ each"])
+    node(c, 880, 610, "sns", "SNS topic", ["11 event types"])
 
-    # operations row
-    c.box(170, 770, "SSM Parameter Store", ["secrets, AI kill switches"], "store", w=240, h=84, title_size=15, line_gap=19)
-    c.box(450, 765, "CloudWatch", ["logs (7 days), alarms", "with no action yet"], "external", w=230, h=72,
-          title_size=15, line_gap=19, tag_text="OPS")
-    c.box(730, 765, "IAM", ["one role per function;", "CI role trusts GitHub OIDC"], "doc", w=250, h=72,
-          title_size=15, line_gap=19, tag_text="IAM")
+    # data
+    node(c, 1110, 290, "s3", "S3", ["web, admin, media, backup"])
+    node(c, 1110, 790, "dynamodb", "DynamoDB", ["socket connections"])
 
-    # CI into AWS
-    c.edge("supply", [(1195, 180), (1195, 222), (965, 222), (965, 252)], "deploys code, syncs bundles", 1085, 214)
+    # operations
+    c.out.append('<line x1="240" y1="1018" x2="1210" y2="1018" stroke="#b0bec5" stroke-width="1" stroke-dasharray="3,4"/>')
+    node(c, 880, 950, "ssm", "Parameter Store", ["secrets, kill switches"], size=46)
+    node(c, 1110, 950, "cloudwatch", "CloudWatch", ["logs, alarms"], size=46)
+    node(c, 1110, 610, "iam", "IAM", ["role per function, CI role"], size=46)
 
-    # ---- the rented providers
-    c.group(1030, 240, 1364, 838, "Rented outside AWS")
-    c.box(1200, 320, "Supabase", ["Auth: sign-in, JWT", "Postgres: identity,", "notification, ai"], "external", w=290, h=96,
-          title_size=15, line_gap=19, tag_text="RENTED")
-    c.box(1200, 460, "Neon", ["Postgres: chat, analytics", "two projects, scale to zero"], "external", w=290, h=80,
-          title_size=15, line_gap=19, tag_text="RENTED")
-    c.box(1200, 595, "AI provider", ["Google Gemini on dev;", "OpenAI behind the same port"], "external", w=290, h=80,
-          title_size=15, line_gap=19, tag_text="RENTED")
-    c.box(1200, 740, "Cloudflare TURN", ["relay for 1-1 calls when peers", "cannot connect (D-153)"], "external", w=290,
-          h=80, title_size=15, line_gap=19, tag_text="RENTED")
-    # Lambda to the providers: one bus on the right
-    c.line([(980, 452), (1012, 452)], "path")
-    c.line([(1012, 320), (1012, 595)], "path")
-    for y in (320, 460, 595):
-        c.edge("path", [(1012, y), (1053, y)])
-    c.label("path", 1012, 532, "TLS", prefix=False)
+    # ---- outside AWS
+    group(c, 1274, 150, 1576, 1090, "Outside AWS (rented)", stroke="#78909c", dash="6,4")
+    node(c, 1425, 255, "github-actions", "GitHub Actions", ["CI/CD, OIDC token"])
+    node(c, 1425, 450, "postgresql", "Supabase", ["Auth; Postgres identity,", "notification, ai"])
+    node(c, 1425, 610, "postgresql", "Neon", ["Postgres chat, analytics"])
+    node(c, 1425, 790, "ai", "AI provider", ["Google Gemini (dev)"])
+    node(c, 1425, 950, "cloudflare", "Cloudflare TURN", ["relay for 1-1 calls"])
 
-    c.note(44, 872, "Browsers reach Supabase directly only for the sign-in call (D-37), and reach the TURN relay directly during a call; "
-                    "every other request goes through CloudFront or API Gateway.", 13.5)
-    c.note(44, 893, "Not drawn: arrows from each function to the stores it uses (the container view names them), and the account-wide "
-                    "Lambda concurrency limit of 10.", 13.5)
-    c.legend_block(930, [("client", "Client program", "CLIENT"), ("external", "Managed service or rented provider", "EDGE / RENTED"),
-                         ("service", "Lambda functions we wrote", "FUNCTION"), ("queue", "Topic or queue", "QUEUE"),
-                         ("store", "Data store", "STORE"), ("doc", "Access rules", "IAM")],
-                   ["path", ("event", "queue delivery"), ("runtime", "two-way connection"), ("supply", "deploy (CI)")],
-                   "Take-away: everything we run is serverless in one AWS region; the databases, the sign-in, the AI model and the call relay are rented.")
+    # ---- arrows
+    # clients bus -> CloudFront and WebSocket API
+    for y in (395, 535, 675):
+        c.line([(132, y - 10), (186, y - 10)], "path")
+    c.line([(186, 385), (186, 665)], "path")
+    c.edge("path", [(186, 450), (210, 450), (210, 290), (306, 290)])
+    label_at(c, 262, 280, "HTTPS")
+    c.edge("runtime", [(186, 640), (196, 640), (196, 790), (306, 790)])
+    label_at(c, 255, 780, "WSS")
+    # edge -> compute
+    c.edge("path", [(340, 356), (340, 578)])
+    label_at(c, 340, 548, "/api/v1/*")
+    c.edge("path", [(374, 290), (1076, 290)])
+    label_at(c, 740, 280, "static bundles, signed media")
+    c.edge("path", [(374, 610), (586, 610)])
+    c.edge("path", [(374, 790), (586, 790)])
+    c.edge("path", [(370, 950), (586, 950)])
+    # events
+    c.edge("path", [(654, 610), (846, 610)])
+    label_at(c, 750, 600, "publish")
+    c.edge("event", [(907, 610), (950, 610), (950, 450), (909, 450)])
+    c.edge("event", [(846, 450), (654, 450)])
+    label_at(c, 750, 440, "deliver")
+    c.edge("path", [(654, 950), (790, 950), (790, 630), (846, 630)])
+    label_at(c, 790, 880, "relays publish")
+    # sockets
+    c.edge("path", [(654, 790), (1076, 790)])
+    label_at(c, 880, 780, "connections")
+    # to the providers
+    c.line([(1228, 520), (1262, 520)], "path")
+    c.line([(1262, 450), (1262, 790)], "path")
+    for y in (450, 610, 790):
+        c.edge("path", [(1262, y), (1392, y)])
+    label_at(c, 1262, 700, "TLS")
+    # CI
+    c.edge("supply", [(1392, 255), (1250, 255)])
+    label_at(c, 1322, 245, "deploy")
+
+    c.note(40, 1125, "The functions reach Supabase, Neon and the AI provider over TLS (drawn as one bus). Browsers call Supabase directly only to sign in (D-37) "
+                     "and reach the TURN relay directly during a call.", 13.5)
+    c.note(40, 1146, "Not drawn: which function uses which store (the container view names them), the Terraform state bucket, and the account's Lambda "
+                     "concurrency limit of 10.", 13.5)
+    ly = 1190
+    c.text(44, ly, "What an arrow means", 17, "bold", "start", "#455a64")
+    ax = 44
+    for k, lab in [("path", "request, publish or invoke"), ("event", "queue delivery"), ("runtime", "two-way connection"), ("supply", "deploy from CI")]:
+        c.edge(k, [(ax + 4, ly + 28), (ax + 80, ly + 28)])
+        c.label(k, ax + 92, ly + 33, lab, anchor="start", plate=False)
+        ax += 92 + len(lab) * 8 + 50
+    c.text(44, ly + 74, "Take-away: everything we run is serverless in one AWS region; the databases, the sign-in, the AI model and the call relay are rented.",
+           15.5, "bold", "start", "#37474f")
+    c.H = ly + 96
     c.save_fig("fig-b3-deployment")
 
 

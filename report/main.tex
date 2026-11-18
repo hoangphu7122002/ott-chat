@@ -1,6 +1,10 @@
 \documentclass[11pt,a4paper]{article}
 \usepackage{common/bk-report}
-\usepackage[backend=biber,style=numeric,sorting=none]{biblatex}
+\usepackage[backend=biber,style=numeric,sorting=none,urldate=long,dateabbrev=false]{biblatex}
+% let long URLs in the bibliography break between letters instead of stretching the spaces around / and .
+\setcounter{biburlnumpenalty}{9000}
+\setcounter{biburllcpenalty}{7000}
+\setcounter{biburlucpenalty}{8000}
 \addbibresource{common/references.bib}
 \input{common/macros}
 
@@ -23,6 +27,7 @@
 \tableofcontents
 \clearpage
 \listoffigures
+\clearpage
 \listoftables
 \input{common/abbreviations}
 \newpage
@@ -38,5 +43,6 @@
 \newpage
 \printbibliography[title=\refsname]
 
+\clearpage
 \input{chapters/appendix}
 \end{document}

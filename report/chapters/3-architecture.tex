@@ -16,7 +16,7 @@ Table~\ref{tab:b3-styles} compares the styles we considered against the three dr
 
 \begin{table}[tbp]
 \centering\small
-\caption{Candidate styles against the three driving characteristics (5 stars is best). Deployability and cost after Richards and Ford~\cite{richards2020fundamentals}; the modular monolith row and the data-correctness column are our judgement.}\label{tab:b3-styles}
+\caption[Candidate styles against the three driving characteristics]{Candidate styles against the three driving characteristics (5 stars is best). Deployability and cost after Richards and Ford~\cite{richards2020fundamentals}; the modular monolith row and the data-correctness column are our judgement.}\label{tab:b3-styles}
 \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.5cm}ccc>{\raggedright\arraybackslash}X@{}}
 \toprule
 Style & Cost & Deploy. & Data corr. & One-line reason \\
@@ -50,7 +50,7 @@ Two functions call another service synchronously, and both use a shared service 
 
 The container view says which units exist; a deployment view says where each one runs and who operates the machine under it~\cite{clements2010views}. Figure~\ref{fig:b3-deploy} draws ott-chat that way: one AWS account in one region, and four parties outside AWS that we rent rather than run.
 
-\figs{fig-b3-deployment.png}{\linewidth}{Deployment view on AWS and the rented providers}{Deployment view: the AWS services in \texttt{ap-southeast-1}, grouped as edge, Lambda functions, messaging and data, and operations, and the providers outside AWS. Sources: \file{terraform/live/dev/*.tf}, \file{terraform/bootstrap/oidc.tf}.}{fig:b3-deploy}
+\figs{fig-b3-deployment.png}{\linewidth}{Deployment view on AWS and the rented providers}{Deployment view: the AWS services in \texttt{ap-southeast-1}, grouped as edge, Lambda functions, messaging and data, and operations, and the providers outside AWS. Sources: \file{terraform/live/dev/*.tf}, \file{terraform/bootstrap/oidc.tf}. Service icons: AWS Architecture Icons.}{fig:b3-deploy}
 
 Inside AWS, nothing of ours runs on a server we manage. The edge is Route~53 and ACM for the custom domain and its certificates (CloudFront requires them in \texttt{us-east-1}), two CloudFront distributions for the web and admin apps, and the two API Gateway APIs. All code runs in the 16 Lambda functions, which are triggered in four ways: by API Gateway, by an SQS queue, by an EventBridge schedule, or by another function (the chat relay's wake-up, D-145). The messaging and data services, SNS, SQS, DynamoDB and S3, are managed and bill per request. Operations sit beside them: SSM Parameter Store holds the secrets and the AI kill switches, CloudWatch keeps logs for seven days and evaluates the alarms, and IAM gives each function its own role and lets GitHub Actions deploy through an OIDC role without a stored key. A Terraform state bucket, created once by \file{terraform/bootstrap}, is the only resource Terraform does not manage from \file{live/dev}.
 
@@ -58,8 +58,8 @@ Table~\ref{tab:b3-providers} lists every provider, what it runs for us, the plan
 
 \begin{table}[tbp]
 \centering\small
-\caption{Providers of the running system and of its delivery.}\label{tab:b3-providers}
-\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{1.7cm}@{}}
+\caption[Providers of the running system and of its delivery]{Providers of the running system and of its delivery.}\label{tab:b3-providers}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.9cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{1.5cm}@{}}
 \toprule
 Provider & What it runs for us & Plan and cost & Decision \\
 \midrule
@@ -81,8 +81,8 @@ The course contrasts technical partitioning, where top-level components are tech
 
 \begin{table}[tbp]
 \centering\small
-\caption{The eight services, what each owns, its deployed entrypoints and its store.}\label{tab:b3-services}
-\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{1.8cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}p{3.4cm}@{}}
+\caption[The eight services, their entrypoints and their stores]{The eight services, what each owns, its deployed entrypoints and its store.}\label{tab:b3-services}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{1.9cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{1.9cm}>{\raggedright\arraybackslash}p{4.3cm}@{}}
 \toprule
 Service & Responsibility & Entrypoints & Data store \\
 \midrule
@@ -134,8 +134,8 @@ The project records decisions in \file{docs/decisions.md} (D-01 to D-153) and in
 
 \begin{table}[p]
 \centering\footnotesize
-\caption{The decisions that shape the architecture. Titles as in \file{docs/decisions.md} and \file{docs/ADR/}.}\label{tab:b3-decisions}
-\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{1.35cm}>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\caption[The decisions that shape the architecture]{The decisions that shape the architecture. Titles as in \file{docs/decisions.md} and \file{docs/ADR/}.}\label{tab:b3-decisions}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{1.6cm}>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
 \toprule
 ID & Decision & Why & Trade-off accepted \\
 \midrule
@@ -150,7 +150,7 @@ D-142 & AI provider seam, cost guardrails, kill switch, privacy notice & Vendor-
 D-147 & Account deletion is a saga; the sign-in goes last & No cross-service transaction exists; each service erases its own data & Deletion is eventual and needs a visible failed state and a retry \\
 D-148 & Rate limiting at the edge and per user in each service's Postgres & \$0 and no new resource; 429 with \texttt{Retry-After} & Fixed windows are coarse; the counter fails open if Postgres is down \\
 D-141 & Dev is the only environment & A second stack doubles every recurring bill & No staging; demos and tests run on the same stack \\
-D-70 (ADR-003) & Terraform manages infrastructure only; CI deploys function code & Fast rollback by moving an alias; no state churn on each commit & Two pipelines; Terraform and the deployed code can drift \\
+D-70 (\mbox{ADR-003}) & Terraform manages infrastructure only; CI deploys function code & Fast rollback by moving an alias; no state churn on each commit & Two pipelines; Terraform and the deployed code can drift \\
 \bottomrule
 \end{tabularx}
 \end{table}

@@ -15,6 +15,16 @@ from ott_kit_c123 import Fig
 def fig_container():
     c = Fig(1, "Container view (C4 level 2) of ott-chat",
             "four clients, the edge, 5 request functions, 2 outbox relays, one SNS topic, 7 queue consumers and the stores", W=1400)
+    # AWS icon badge in the top-right corner of a box (AWS Architecture Icons, see arch_icons.py)
+    from arch_icons import _uri
+    _box = c.box
+
+    def box(cx, cy, title, lines, kind, *a, aws=None, **k):
+        _box(cx, cy, title, lines, kind, *a, **k)
+        if aws:
+            w, h = k.get("w", 240), k.get("h", 84)
+            c.out.append(f'<image href="{_uri(aws)}" x="{cx + w / 2 - 33}" y="{cy - h / 2 + 5}" width="27" height="27"/>')
+    c.box = box
     # clients
     cl = [("Web app", "React 19, Vite"), ("Admin app", "React"), ("Android app", "Capacitor 8"), ("macOS app", "Swift")]
     cxs = [190, 470, 750, 1030]
@@ -25,9 +35,9 @@ def fig_container():
     c.edge("path", [(250, 178), (250, 208)], "HTTPS", 290, 196)
     c.edge("runtime", [(1150, 178), (1150, 208)], "WSS", 1190, 196)
     # edge
-    c.box(250, 240, "CloudFront", ["web + admin, signed media URLs"], "external", w=270, h=62, title_size=15, line_gap=19, tag_text="EDGE")
-    c.box(700, 240, "API Gateway HTTP", ["routes /api/v1/*, throttling (D-148)"], "external", w=300, h=62, title_size=15, line_gap=19, tag_text="EDGE")
-    c.box(1150, 240, "API Gateway WebSocket", ["holds the sockets"], "external", w=260, h=62, title_size=15, line_gap=19, tag_text="EDGE")
+    c.box(250, 240, "CloudFront", ["web + admin, signed media URLs"], "external", w=270, h=62, title_size=15, line_gap=19, tag_text="EDGE", aws="cloudfront")
+    c.box(700, 240, "API Gateway HTTP", ["routes /api/v1/*, throttling (D-148)"], "external", w=300, h=62, title_size=15, line_gap=19, tag_text="EDGE", aws="api-gateway")
+    c.box(1150, 240, "API Gateway WebSocket", ["holds the sockets"], "external", w=260, h=62, title_size=15, line_gap=19, tag_text="EDGE", aws="api-gateway")
     c.edge("path", [(385, 240), (548, 240)], "origin secret", 466, 226)
     # request functions
     c.line([(700, 271), (700, 312)], "path")
@@ -35,15 +45,15 @@ def fig_container():
     http = [(130, "identity-http", "Supabase"), (330, "analytics-http", "Neon analytics"), (530, "ai-http", "Supabase, AI vendor"), (780, "chat-http", "Neon chat, S3, DynamoDB")]
     for x, t, d in http:
         c.edge("path", [(x, 312), (x, 336)])
-        c.box(x, 380, t, ["Lambda", d], "service", w=190 if x != 780 else 210, h=84, title_size=15, line_gap=19, tag_text="FUNCTION")
+        c.box(x, 380, t, ["Lambda", d], "service", w=190 if x != 780 else 210, h=84, title_size=15, line_gap=19, tag_text="FUNCTION", aws="lambda")
     c.edge("runtime", [(1150, 271), (1150, 336)])
-    c.box(1150, 380, "chat-ws", ["Lambda", "DynamoDB, Neon chat"], "service", w=200, h=84, title_size=15, line_gap=19, tag_text="FUNCTION")
+    c.box(1150, 380, "chat-ws", ["Lambda", "DynamoDB, Neon chat"], "service", w=200, h=84, title_size=15, line_gap=19, tag_text="FUNCTION", aws="lambda")
     c.edge("path", [(675, 372), (627, 372)])
     c.note(651, 456, "service token", 12.5, anchor="middle")
     # outbox relays and topic
-    c.box(130, 535, "identity-outbox", ["Lambda, every minute", "drains identity.outbox"], "service", w=200, h=84, title_size=15, line_gap=19, tag_text="FUNCTION")
-    c.box(1150, 535, "chat-outbox", ["Lambda, hourly + wake-up", "drains chat.outbox"], "service", w=210, h=84, title_size=15, line_gap=19, tag_text="FUNCTION")
-    c.box(640, 535, "SNS topic", ["one topic, 11 event types, raw delivery"], "queue", w=480, h=64, title_size=15, line_gap=19)
+    c.box(130, 535, "identity-outbox", ["Lambda, every minute", "drains identity.outbox"], "service", w=200, h=84, title_size=15, line_gap=19, tag_text="FUNCTION", aws="lambda")
+    c.box(1150, 535, "chat-outbox", ["Lambda, hourly + wake-up", "drains chat.outbox"], "service", w=210, h=84, title_size=15, line_gap=19, tag_text="FUNCTION", aws="lambda")
+    c.box(640, 535, "SNS topic", ["one topic, 11 event types, raw delivery"], "queue", w=480, h=64, title_size=15, line_gap=19, aws="sns")
     c.edge("path", [(230, 535), (398, 535)])
     c.edge("path", [(1045, 535), (882, 535)])
     c.edge("path", [(830, 422), (830, 501)])
@@ -59,14 +69,15 @@ def fig_container():
     for i, (t, d) in enumerate(cons):
         x = 110 + i * 196
         c.edge("event", [(x, 606), (x, 634)])
-        c.box(x, 676, t, ["Lambda + queue", d], "service", w=184, h=80, title_size=14.5, line_gap=19, tag_text="FUNCTION")
+        c.box(x, 676, t, ["Lambda + queue", d], "service", w=184, h=80, title_size=14.5, line_gap=19, tag_text="FUNCTION", aws="lambda")
     # stores
     sts = [(170, "Supabase", ["Auth; identity, notification,", "ai schemas; event ledger"], "external", 66),
            (440, "Neon chat", ["chat schema"], "external", 66), (680, "Neon analytics", ["analytics schema"], "external", 66),
            (930, "DynamoDB", ["socket connections, TTL"], "store", 84), (1190, "S3", ["web, admin, media, backup"], "store", 84)]
     for x, t, d, k, h in sts:
         c.box(x, 790, t, d, k, w=250 if x == 170 else 220, h=h if x != 170 else 80, title_size=15, line_gap=19,
-              tag_text="RENTED DB" if k == "external" else None)
+              tag_text="RENTED DB" if k == "external" else None,
+              aws={"DynamoDB": "dynamodb", "S3": "s3"}.get(t, "postgresql"))
     c.note(44, 872, "Each function names the stores it uses; arrows to the stores are left out to keep the figure readable. Two scheduled jobs are not drawn:", 13.5)
     c.note(44, 892, "keepalive (daily ping of Supabase) and backup (daily COPY dump of the three databases to S3, D-151). 16 Lambda functions in all.", 13.5)
     c.legend_block(926, [("client", "Client program", "CLIENT"), ("external", "Managed edge or rented database", "EDGE / RENTED DB"),

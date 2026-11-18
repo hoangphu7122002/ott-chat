@@ -15,7 +15,7 @@ Macros in `common/macros.tex`: `\fig`, `\todofig`, `\todo`, `\file`.
 - Describe only what is on `main` (check `git log origin/main`). Not-yet-merged work goes in future work.
 - Define each concept once, before use; later chapters point back.
 - Figures: `figures/fig-chNN-name.png`, introduced in text. Diagrams readable without colour.
-- No logo/brand of any company except the HCMUT logo. No secrets, no `.env`, no personal email.
+- No logo/brand of any company except the HCMUT logo, and service icons in architecture diagrams (AWS Architecture Icons and a few third-party marks in `scripts/icons-arch/`, drawn by `scripts/arch_icons.py`). No secrets, no `.env`, no personal email.
 - Each chapter ends with a fact-check file `qa/NN-factcheck.md` (claim -> source).
 - Do not edit code outside `report/`.
 

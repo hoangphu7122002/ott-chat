@@ -7,10 +7,10 @@ Brief items~4 and~5 ask for all five stages from requirement to deployment and f
 
 Every AWS resource of the project is declared in Terraform, and nobody creates one on the console. Table~\ref{tab:b6-terraform} shows the four parts of \file{terraform/}. The counts are \texttt{resource} blocks in the tracked \texttt{.tf} files on main; a module called several times creates more resources than its block count.
 
-\begin{table}[tbp]
+\begin{table}[bp]
 \centering\small
-\caption{Layout of \file{terraform/} on main (\texttt{git ls-files terraform}).}\label{tab:b6-terraform}
-\begin{tabularx}{\linewidth}{@{}p{0.15\linewidth}X p{0.2\linewidth}@{}}
+\caption[Layout of the Terraform folder]{Layout of \file{terraform/} on main (\texttt{git ls-files terraform}).}\label{tab:b6-terraform}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{0.2\linewidth}@{}}
 \toprule
 Folder & What it holds & Size \\
 \midrule
@@ -31,7 +31,7 @@ ADR-003 first planned two environments, with a tag deploying to production. D-14
 
 Two GitHub Actions workflows and one script carry a change from a pull request to a running function. Figure~\ref{fig:b6-pipeline} shows them.
 
-\fig{fig-b6-pipeline.png}{0.95\linewidth}{The delivery pipeline. Top: the jobs on every pull request. Middle: the jobs on every push to main. Bottom: the steps of \file{scripts/deploy-service.sh} for one function. The two dotted steps run on a deploy by hand and are skipped in CI.}{fig:b6-pipeline}
+\figs{fig-b6-pipeline.png}{0.95\linewidth}{The delivery pipeline}{The delivery pipeline. Top: the jobs on every pull request. Middle: the jobs on every push to main. Bottom: the steps of \file{scripts/deploy-service.sh} for one function. The two dotted steps run on a deploy by hand and are skipped in CI.}{fig:b6-pipeline}
 
 On a pull request, \file{.github/workflows/pull-request.yml} first runs \texttt{changes}, a path filter that decides which jobs the change needs. \texttt{gate} starts a local Supabase Postgres and LocalStack, then runs the static checks, a script that proves the architecture rules still reject a violation, the unit tests and the integration tests. \texttt{supply-chain} runs on every pull request: a guard against stray executables and web shells, \texttt{pnpm audit} for high and critical advisories in production dependencies, and gitleaks over the whole history. \texttt{terraform-plan} runs only when \file{terraform/} changed and prints the plan; applying it stays a human action.
 
@@ -46,7 +46,7 @@ Each leg calls \file{scripts/deploy-service.sh}. The script bundles the function
 
 Brief item~5 asks for a weekly release to the cloud. Figure~\ref{fig:b6-commits} gives the evidence we have, from \texttt{git log} and \texttt{git tag} on main.
 
-\fig{fig-b6-commits.png}{0.88\linewidth}{Commits on main per ISO week of 2026 (675 in total). Week~47 runs only to Wednesday 18 November.}{fig:b6-commits}
+\figs{fig-b6-commits.png}{0.88\linewidth}{Commits on main per ISO week of 2026}{Commits on main per ISO week of 2026 (675 in total). Week~47 runs only to Wednesday 18 November.}{fig:b6-commits}
 
 The eight tags \texttt{v1.0.0} to \texttt{v8.0.0} were all created between 25 and 27 September, inside week~39. They mark releases, but they are a burst, not a weekly rhythm. Weeks~41 and~42 have no commit at all. GitHub Actions has run the workflows since 27 October; before that the account had no Actions minutes, and deploys were made by hand with the same \file{scripts/deploy-service.sh}. From week~43 on, every week has commits, and since 27 October every push to main deploys the changed functions to dev. We read the brief's weekly release as met from week~43, through deploy-on-merge, and not over the whole term.
 
@@ -55,7 +55,7 @@ The eight tags \texttt{v1.0.0} to \texttt{v8.0.0} were all created between 25 an
 
 Figure~\ref{fig:b6-pyramid} shows the test layers with their counts on main. Each layer answers a different question, which is why none of them replaces another.
 
-\fig{fig-b6-pyramid.png}{0.82\linewidth}{Test layers on main, 2026-11-18. The base row is the static checks, which run no code.}{fig:b6-pyramid}
+\figs{fig-b6-pyramid.png}{0.82\linewidth}{Test layers on main}{Test layers on main, 2026-11-18. The base row is the static checks, which run no code.}{fig:b6-pyramid}
 
 The \emph{unit} layer, 3,155 unit tests in 342 files, tests domain rules and use cases with in-memory fakes for every port. It runs in seconds with no Docker, no AWS and no network, so it is the layer a developer runs on every save and the pre-push hook runs before every push. That speed is a consequence of the layered design of each service: a use case depends on ports it owns, so a test can hand it fakes. The \emph{integration} layer, 59 files, tests the adapters against a real Postgres and LocalStack: the SQL, the \texttt{ON CONFLICT} rules, the triggers and the outbox. A fake cannot prove these. Both layers run in the \texttt{gate} job on every pull request. The \emph{end-to-end} layer has 113 Playwright spec files under \file{tests/e2e} that drive the web and admin clients against the local stack, often with two signed-in users; they run with \texttt{make test-e2e} and are not part of CI. The six \emph{smoke} scripts (\file{scripts/smoke-*.sh}) call the deployed dev stack with \texttt{curl} and real AWS, one per area (identity, media, moderation, realtime, statistics, AI). Under all of them sit the static gates: TypeScript in strict mode, ESLint, Prettier, the dependency-cruiser rules that encode the layer boundaries, and two guard scripts. A separate script deliberately breaks each architecture rule and checks that the rule still fails, because a rule that silently stops matching passes forever.
 
@@ -68,23 +68,23 @@ D-43 names seven security layers, all free, in the order a request meets them. T
 
 \begin{table}[tbp]
 \centering\small
-\caption{Security layers on main, in the order a request meets them (D-43, D-148).}\label{tab:b6-security}
-\begin{tabularx}{\linewidth}{@{}p{0.2\linewidth}X p{0.1\linewidth}@{}}
+\caption[Security layers on main]{Security layers on main, in the order a request meets them (D-43, D-148).}\label{tab:b6-security}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{0.1\linewidth}@{}}
 \toprule
 Layer & Mechanism & Status \\
 \midrule
 Single entry & CloudFront is the only public address of the web app and the HTTP API; the WebSocket API is reached directly & built \\
 Origin secret & CloudFront adds a random header, generated by Terraform into SSM; the functions refuse a request without it (D-99) & built \\
 Rate limiting & API Gateway throttles per stage and per route (e.g.\ send: 20 per second, burst 40); each service keeps a per-user counter in its own Postgres and answers 429 with \texttt{retryAfterSec}; the counter fails open (D-148) & built \\
-Authentication & every route except sign-up and sign-in verifies the JWT: signature, issuer, expiry & built \\
-Authorisation & membership, ownership, admin and block checks inside the use case, from the owner's own tables & built \\
-Input validation & request schemas at the handler; presigned upload limits on size and type & built \\
-IAM per function & one role per Lambda with logs plus only what that function needs & built \\
-Database roles & one login per database, no per-schema role (D-100); since D-129 each service has its own database, which narrows the blast radius & not built \\
+Authentication & Every route except sign-up and sign-in verifies the JWT: signature, issuer, expiry & built \\
+Authorisation & Membership, ownership, admin and block checks inside the use case, from the owner's own tables & built \\
+Input validation & Request schemas at the handler; presigned upload limits on size and type & built \\
+IAM per function & One role per Lambda with logs plus only what that function needs & built \\
+Database roles & One login per database, no per-schema role (D-100); since D-129 each service has its own database, which narrows the blast radius & not built \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
 Secrets never enter the repository. \file{scripts/put-secrets.sh} writes them to SSM Parameter Store as \texttt{SecureString}, Terraform generates the two random ones (the origin header and the service token), and Terraform reads them back into the functions' environment. Most secrets therefore sit in plain text in the Lambda configuration. The AI provider key is the exception: the \texttt{ai} function reads it from SSM on first use and caches it, and the other secrets could follow the same pattern. The supply chain is guarded by D-128: pnpm refuses a package version younger than one day (\texttt{minimumReleaseAge: 1440}), only allow-listed packages may run install scripts, \texttt{pnpm audit} and gitleaks run on every pull request, every action is pinned to a commit hash, and Dependabot proposes updates weekly for npm, GitHub Actions, Terraform, Docker Compose and Gradle.
 
-Cost is a requirement here, not an outcome: NFR-16 asks for \$0 per month of recurring infrastructure. The architecture is shaped by it. Lambda, SNS, SQS and DynamoDB scale to zero, the databases are free Supabase and Neon plans, and the outbox relay of \texttt{chat} was changed from a one-minute poll to a wake-up after each write because the poll kept Neon awake and used 100 of its compute hours in 17 days (D-145). Our estimate after the AWS free year is under one dollar a month for API Gateway and S3, a modelled figure, since the repository holds no invoice. The one cost that grows with use is AI, and it is capped in code at \$0.05 per user per day, \$2 per day and \$20 per month (Section~\ref{sec:b5-ai}). Two gaps remain: there is no AWS Budgets alert in Terraform, and every CloudWatch alarm has an empty action list, so an alarm changes state but notifies nobody.
+Cost is a requirement here, not an outcome: NFR-16 asks for \$0 per month of recurring infrastructure. The architecture is shaped by it. Lambda, SNS, SQS and DynamoDB scale to zero, the databases are free Supabase and Neon plans, and the outbox relay of \texttt{chat} was changed from a one-minute poll to a wake-up after each write because the poll kept Neon awake and used 100 of its compute hours in 17~days (D-145). Our estimate after the AWS free year is under one dollar a month for API Gateway and S3, a modelled figure, since the repository holds no invoice. The one cost that grows with use is AI, and it is capped in code at \$0.05 per user per day, \$2 per day and \$20 per month (Section~\ref{sec:b5-ai}). Two gaps remain: there is no AWS Budgets alert in Terraform, and every CloudWatch alarm has an empty action list, so an alarm changes state but notifies nobody.

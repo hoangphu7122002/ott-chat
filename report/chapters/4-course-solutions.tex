@@ -10,11 +10,11 @@ Martin's dependency rule says that source code dependencies may point only inwar
 
 The \emph{domain} holds entities and value rules and imports only the shared \file{kernel/} (\texttt{Result}, error types, clock and id helpers, no I/O). The \emph{application} layer holds one use case per file and the \emph{ports}, TypeScript interfaces in \file{application/ports.ts} that say what a use case needs from the outside in its own words, such as \texttt{MessageRepository} or \texttt{EventPublisher}. \emph{Adapters} implement the ports: inbound adapters (\file{adapters/inbound/http}, \file{ws}, \file{sqs}) turn a request or a queue record into a use-case call, and outbound adapters (\file{adapters/outbound/store}, \file{events}, \file{google}, \file{openai} and others) talk to Postgres, SNS, S3, DynamoDB or an AI vendor. The \emph{entrypoints} are composition roots, one folder per deployed function, where the pools and SDK clients are created once per container and passed into the handler. Finally \file{contract/} is the only public folder of a service: event shapes, API types and shared policies, and the only thing another service or a client may import.
 
-The rule is checked by machine on every \texttt{make ci}. Table~\ref{tab:b4-rules} lists the rules in \file{.dependency-cruiser.cjs}: six numbered rules (rule~4 has a service and a client variant) and \texttt{no-circular} at severity \texttt{error}, plus \texttt{no-orphans} as a warning.
+The rule is checked by machine on every \texttt{make ci}, from the configuration in \file{.dependency-cruiser.cjs}. Table~\ref{tab:b4-rules} lists its rules: six numbered rules (rule~4 has a service and a client variant) and \texttt{no-circular} at severity \texttt{error}, plus \texttt{no-orphans} as a warning.
 
 \begin{table}[tbp]
 \centering\small
-\caption{Rules enforced by dependency-cruiser (\file{.dependency-cruiser.cjs}).}\label{tab:b4-rules}
+\caption[Rules enforced by dependency-cruiser]{Rules enforced by dependency-cruiser (\file{.dependency-cruiser.cjs}).}\label{tab:b4-rules}
 \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{5.4cm}>{\raggedright\arraybackslash}X@{}}
 \toprule
 Rule & What it forbids \\
@@ -40,7 +40,7 @@ Martin states each SOLID principle for classes and again for components~\cite{ma
 
 \begin{table}[tbp]
 \centering\small
-\caption{The SOLID principles in ott-chat, one example each.}\label{tab:b4-solid}
+\caption[The SOLID principles in ott-chat]{The SOLID principles in ott-chat, one example each.}\label{tab:b4-solid}
 \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.1cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
 \toprule
 Principle & Where in ott-chat & Evidence and limit \\
@@ -54,9 +54,9 @@ DIP: depend on abstractions & Use cases import ports; entrypoints inject adapter
 \end{tabularx}
 \end{table}
 
-The AI provider seam is the clearest case of OCP and DIP together, and Figure~\ref{fig:b4-ai} draws it. The use case \texttt{executeText} depends on the port \texttt{TextProviderPort}. Only the composition root \file{services/ai/internal/entrypoints/http/lambda.ts} names a vendor. It reads the provider and the models from the environment once, at cold start; Terraform sets \texttt{AI\_PROVIDER = google} on dev and the models through \texttt{AI\_TEXT\_MODEL}, \texttt{AI\_MODERATION\_MODEL} and \texttt{AI\_EMBEDDING\_MODEL}. The shortened excerpt:
+The AI provider seam is the clearest case of OCP and DIP together, and Figure~\ref{fig:b4-ai} draws it. The use case \texttt{executeText} depends on the port \texttt{TextProviderPort}. Only the composition root \file{services/ai/internal/entrypoints/http/lambda.ts} names a vendor. It reads the provider and the models from the environment once, at cold start; Terraform sets \mbox{\texttt{AI\_PROVIDER = google}} on dev and the models through \texttt{AI\_TEXT\_MODEL}, \texttt{AI\_MODERATION\_MODEL} and \texttt{AI\_EMBEDDING\_MODEL}. The shortened excerpt:
 
-\begin{quote}\footnotesize
+\par\medskip\noindent\hspace*{1.5em}\begin{minipage}{\dimexpr\linewidth-1.5em}\footnotesize
 \begin{verbatim}
 const activeProvider: AiProvider =
   process.env['AI_PROVIDER'] === 'google' ? 'google' : 'openai';
@@ -75,9 +75,10 @@ function createProviderAdapters(provider: AiProvider) {
   ... // the same three adapters for OpenAI
 }
 \end{verbatim}
-\end{quote}
+\end{minipage}
+\par\medskip
 
-\texttt{resolveModelSelection} lives in the domain (\file{services/ai/internal/domain/catalog.ts}). It refuses a model that is not in the price catalog, belongs to the other provider or has the wrong capability. A bad configuration therefore fails at cold start, before any request is paid for, and a function never runs a model it cannot price, so the cost guardrails of D-142 cannot be bypassed by a configuration typo.
+The function \texttt{resolveModelSelection} lives in the domain, in \file{services/ai/internal/domain/catalog.ts}. It refuses a model that is not in the price catalog, belongs to the other provider or has the wrong capability. A bad configuration therefore fails at cold start, before any request is paid for, and a function never runs a model it cannot price, so the cost guardrails of D-142 cannot be bypassed by a configuration typo.
 
 \figs{fig-ch06-ai-provider.png}{0.8\linewidth}{The AI provider seam}{The AI provider seam: the use case depends on a port, and the composition root picks the OpenAI or the Google adapter once at cold start (read from \file{services/ai}).}{fig:b4-ai}
 
@@ -97,7 +98,7 @@ The numbers were measured on 2026-11-17, before the media service was added, by 
 
 \begin{table}[tbp]
 \centering\small
-\caption{Coupling of selected components, measured 2026-11-17 (\file{report/data/ch07-components.csv}). $N$ is the number of files; $C_a$ and $C_e$ count distinct files.}\label{tab:b4-metrics}
+\caption[Coupling of selected components]{Coupling of selected components, measured 2026-11-17. $N$ is the number of files; $C_a$ and $C_e$ count distinct files. Data: \file{report/data/ch07-components.csv}.}\label{tab:b4-metrics}
 \begin{tabular}{@{}lrrrrrr@{}}
 \toprule
 Component & $N$ & $C_a$ & $C_e$ & $I$ & $A$ & $D$ \\
@@ -134,7 +135,7 @@ Two elements are connascent when a change to one forces a change to the other~\c
 
 \begin{table}[tbp]
 \centering\small
-\caption{Forms of connascence found in ott-chat. Counts measured 2026-11-17 (\file{report/data/ch07-connascence.csv}); the dynamic rows are our judgement.}\label{tab:b4-conn}
+\caption[Forms of connascence found in ott-chat]{Forms of connascence found in ott-chat. Counts measured 2026-11-17 (\file{report/data/ch07-connascence.csv}); the dynamic rows are our judgement.}\label{tab:b4-conn}
 \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{1.7cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
 \toprule
 Form & Example in ott-chat & What we did \\
@@ -161,8 +162,8 @@ Deutsch's eight fallacies are false assumptions that a distributed design tends 
 
 \begin{table}[tbp]
 \centering\small
-\caption{The eight fallacies, the risk each poses to ott-chat, and the mechanism that answers it.}\label{tab:b4-fallacies}
-\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.2cm}>{\raggedright\arraybackslash}p{3.5cm}>{\raggedright\arraybackslash}X@{}}
+\caption[The eight fallacies of distributed computing in ott-chat]{The eight fallacies, the risk each poses to ott-chat, and the mechanism that answers it.}\label{tab:b4-fallacies}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}X@{}}
 \toprule
 Fallacy & Risk in ott-chat & Mechanism \\
 \midrule
