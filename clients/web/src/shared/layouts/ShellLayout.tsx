@@ -171,13 +171,7 @@ const PAGE_TITLE_KEYS: Record<string, MessageKey> = {
  * The page itself never scrolls: the root is `h-full overflow-hidden` and every
  * scrolling region below it uses `scroll-pane` (which carries `min-height: 0`).
  */
-export function ShellLayout({
-  user,
-  onSignOut,
-  listPane,
-  contactsBadge = null,
-  children,
-}: ShellLayoutProps) {
+export function ShellLayout({ user, onSignOut, listPane, contactsBadge = null, children }: ShellLayoutProps) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const { t } = useI18n();
   useVisualViewportHeight();
