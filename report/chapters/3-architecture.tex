@@ -1,0 +1,129 @@
+\section{Architecture overview}\label{sec:b3}
+
+This chapter describes the structure that follows from the characteristics of Chapter~\ref{sec:b2}. We name the style and the styles we turned down (Section~\ref{sec:b3-style}), show the running system as a C4 container view (Section~\ref{sec:b3-container}), divide it into services by domain (Section~\ref{sec:b3-partition}), explain who owns which data and how copies stay current (Section~\ref{sec:b3-data}), list the events on the bus (Section~\ref{sec:b3-events}), and close with the decisions that carry the main trade-offs (Section~\ref{sec:b3-decisions}). The system context is in Chapter~\ref{sec:b1}; this chapter starts one level below it.
+
+\subsection{Architecture style}\label{sec:b3-style}
+
+Richards and Ford separate an \emph{architecture style}, the overall shape of a system, from the \emph{patterns} used inside it, and they split styles into monolithic ones (one deployment unit) and distributed ones (several units joined by remote calls)~\cite{richards2020fundamentals}. ott-chat is distributed. At the top level it is a set of domain services; inside each service the code is layered (Chapter~\ref{sec:b4}). Both statements are true at different levels, and we give the system two labels for that reason.
+
+The decision log calls the top level \emph{microservices} (D-01) and is open about why: it is the style that ``generates the most problems the course teaches how to solve''. Measured against the book's descriptions, the system sits between service-based and microservices. Eight services is service-based granularity (the book gives 4 to 12 coarse-grained services). Each service deploys as one or more Lambda functions with its own alias, and since D-129 each service that keeps state owns its own database. Those two traits lean towards microservices. We therefore describe the style as \emph{service-based, leaning towards microservices}.
+
+The services talk mainly through events. A service publishes to one SNS topic, and SNS copies every event into seven SQS queues, one per consumer. No central component decides which consumer runs next, so in the book's vocabulary this is the \emph{broker topology} of event-driven architecture, not the mediator topology. The system is not event-driven everywhere. A user command such as sending a message is a synchronous HTTP request that answers after the database write, and only the work that follows the commit (fan-out, notifications, statistics, moderation, copies of user data) is asynchronous.
+
+The books do not list serverless as a style. We treat it as the compute model the style runs on. Every function is an AWS Lambda function, API Gateway holds the WebSocket connections, and no code of ours listens on a port. This is the choice that makes the first characteristic, cost (NFR-16, \$0 recurring), reachable at all, and it is also the source of the main price, cold starts.
+
+Table~\ref{tab:b3-styles} compares the styles we considered against the three driving characteristics of Chapter~\ref{sec:b2}. The deployability and cost columns follow the book's star ratings for the styles it rates; the modular monolith is not rated in the book, and the data-correctness column is our own judgement for this system.
+
+\begin{table}[tbp]
+\centering\small
+\caption{Candidate styles against the three driving characteristics (5 stars is best). Deployability and cost after Richards and Ford~\cite{richards2020fundamentals}; the modular monolith row and the data-correctness column are our judgement.}\label{tab:b3-styles}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.5cm}ccc>{\raggedright\arraybackslash}X@{}}
+\toprule
+Style & Cost & Deploy. & Data corr. & One-line reason \\
+\midrule
+Layered monolith & $\star\star\star\star\star$ & $\star$ & $\star\star\star\star\star$ & One database and one transaction for everything, but every change redeploys the whole system and the layers are technical, not domain. \\
+Modular monolith & $\star\star\star\star\star$ & $\star\star$ & $\star\star\star\star$ & Domain modules inside one unit; boundaries hold only by discipline, and one deployment still carries every module. \\
+Service-based & $\star\star\star\star$ & $\star\star\star\star$ & $\star\star\star\star$ & Few coarse services; each deploys alone, and the core write path stays in one local transaction. \\
+Microservices & $\star$ & $\star\star\star\star$ & $\star\star$ & Fine-grained services with a database each; on servers the cost is high, and every cross-service rule becomes eventual. \\
+Event-driven (broker) & $\star\star\star$ & $\star\star\star$ & $\star\star$ & Adding a consumer does not touch the producer, but at-least-once delivery needs idempotent consumers and DLQs. \\
+\midrule
+Our mix on Lambda & $\star\star\star\star\star$ & $\star\star\star\star$ & $\star\star\star$ & Service-based core plus broker events; pay-per-request compute removes the cost penalty of many units. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The last row is the point of the table. On always-on servers, microservices lose on cost because every unit needs its own running process. On Lambda an idle function costs nothing, so the cost column no longer separates the distributed styles from the monolith. What is left is the trade between deployability and data correctness. We accepted three costs to get independent deployment. First, eventual consistency for every copy of another service's data: a block reaches the chat service about a minute after it is made (D-129). Second, more moving parts than a team of four would normally run: 16 Lambda functions, one topic and seven queues with their dead-letter queues. Third, cold starts on the first request after idle, which we see as slow first page loads. We kept data correctness where it matters by keeping the send path, the membership check and the message order inside one local transaction of the chat database (D-07, D-41, D-49).
+
+\subsection{Container view}\label{sec:b3-container}
+
+The C4 model describes a system at four levels, and its second level, the container view, shows each separately running unit with the technology it uses and the way the units talk~\cite{brown2018c4}. Figure~\ref{fig:b3-container} is that view for ott-chat on \texttt{main}.
+
+\figs{fig-b3-container.png}{\linewidth}{Container view (C4 level 2) of ott-chat}{Container view (C4 level 2) of ott-chat: four clients, the edge, four HTTP functions and \texttt{chat-ws}, two outbox relays, one SNS topic, seven queue consumers and the stores. Sources: \file{services/*/internal/entrypoints/*/lambda.ts}, \file{terraform/live/dev/event-bus.tf}, \file{terraform/live/dev/outbox.tf}.}{fig:b3-container}
+
+Four clients use the system: the web app (React~19, Vite), the admin app, the Android app (a Capacitor~8 shell around the web code) and a native macOS app in Swift. Web and admin traffic enters through CloudFront, which serves the static bundles, signs media URLs and forwards \texttt{/api/v1/*} to the API Gateway HTTP API with an origin secret (D-99). The gateway throttles per route (D-148) and routes by path to four HTTP functions: \texttt{identity}, \texttt{chat}, \texttt{analytics} and \texttt{ai}. Clients open a WebSocket to a second gateway, which invokes \texttt{chat-ws} for connect, disconnect, heartbeat, typing and call signalling. Messages themselves are sent over HTTP.
+
+After a write, two paths lead to the bus. The chat use cases publish \texttt{MessageSent}, the reaction events and \texttt{ReadAdvanced} directly to SNS after the commit. Events that carry state go through a transactional outbox instead: a trigger writes the event in the same transaction as the change, and a relay function drains the table to SNS (D-130). The identity relay runs every minute. The chat relay runs hourly and is also invoked asynchronously after each committed conversation change, because a one-minute poll kept the Neon database awake and spent its free compute (D-145). SNS delivers every event to seven SQS queues, each read by one consumer function and each backed by a dead-letter queue that receives a message after three failed deliveries and keeps it for 14~days.
+
+Two functions call another service synchronously, and both use a shared service token (D-115). \texttt{chat-http} calls \texttt{ai-http} to translate or summarise (D-143), and the moderation consumer calls chat's retraction endpoint through CloudFront. Two scheduled functions are not drawn: \texttt{keepalive} pings Supabase daily so the free project does not pause, and \texttt{backup} dumps every table of the three databases to a versioned S3 bucket each night (D-151). In total \file{terraform/live/dev} declares 16 functions on \texttt{nodejs22.x} in \texttt{ap-southeast-1}, and dev is the only environment (D-141). The Terraform of the three newest decisions was merged but not yet applied when we wrote this: the \texttt{identity} and \texttt{media} consumers of the deletion saga (D-147), the moderation-review route (D-152) and the call routes (D-153). Dev therefore ran 14 functions and five queues at the time of writing; the figure shows the design on \texttt{main}.
+
+\subsection{Domain partitioning}\label{sec:b3-partition}
+
+The course contrasts technical partitioning, where top-level components are technical roles such as presentation and persistence, with domain partitioning, where they are business capabilities~\cite{richards2020fundamentals}. ott-chat is domain-partitioned at the top: the folders under \file{services/} are named after what the business does, and technical layers appear only inside a service (ADR-001). Table~\ref{tab:b3-services} lists the eight services. We checked each row against the entrypoint folders under \file{services/*/internal/entrypoints/}, the migrations under \file{services/*/db/migrations/} and the consumer map in \file{terraform/live/dev/event-bus.tf}.
+
+\begin{table}[tbp]
+\centering\small
+\caption{The eight services, what each owns, its deployed entrypoints and its store.}\label{tab:b3-services}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{1.8cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}p{3.4cm}@{}}
+\toprule
+Service & Responsibility & Entrypoints & Data store \\
+\midrule
+identity & Profiles, friendships, blocks, admins, account deletion (starts and finishes the saga, D-147) & http, sqs, outbox & Supabase: \texttt{identity} schema (9 tables) and Supabase Auth \\
+chat & Conversations, members, messages, reactions, read positions, moderation review, call signalling & http, ws, sqs, outbox & Neon chat: \texttt{chat} schema (9 tables, incl.\ copies of users and blocks); DynamoDB connections \\
+realtime & Fan-out of new, edited, reacted and read messages to open sockets & sqs & none; reads the DynamoDB connection table \\
+notification & In-app notifications for messages and reactions & sqs & Supabase: \texttt{notification} schema (1 table) \\
+analytics & Activity statistics from events (FR-6) & http, sqs & Neon analytics: \texttt{analytics} schema (10 tables, incl.\ copies of users and conversations) \\
+moderation & Second-tier scan of sent messages and retraction through chat (D-116) & sqs & none; claims events in the ledger \\
+ai & Translation and summary gateway: consent, quotas, cost caps, kill switch (D-142) & http & Supabase: \texttt{ai} schema (4 tables) \\
+media & Erases a deleted account's objects from the media bucket (D-147) & sqs & S3 media bucket \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The split follows the actors and their reasons to change. Analytics serves the administrator who reads reports and changes when reports change; chat serves people who talk. The ai service exists because spend, consent and the vendor key belong in one place, while the decision of who may have a conversation summarised stays with chat, which owns the memberships (D-143). Realtime and moderation own no data at all. They are pure reactions to events, which is why they need nothing but a queue. Media is the newest service. It was added for account deletion, because the objects of a deleted user live in a bucket that no other service should write.
+
+The partition is not even. Chat has 155 source files in \file{internal/} and \file{contract/}, more than identity (66), ai (47) and analytics (44) together. It holds every rule about conversations and messages, and Chapter~\ref{sec:b4} shows that the coupling numbers point at it too.
+
+\subsection{Data ownership}\label{sec:b3-data}
+
+The data rule is a database per service (D-129). Until October 2026 one Supabase database held every schema and every function connected as the same user, so ``a service writes only its own schema'' was a convention nothing enforced, and services read each other's tables. D-129 argued that this made the services one architecture quantum: a change to a chat table could break analytics with no contract between them. Chat and analytics moved to their own Neon projects. Identity stayed on Supabase because Supabase Auth creates its profiles, and the small \texttt{notification} and \texttt{ai} schemas stayed beside it. Figure~\ref{fig:b3-ownership} shows who writes what today.
+
+\figs{fig-b3-ownership.png}{\linewidth}{Data ownership}{Data ownership: each service writes only its own store; moderation and realtime own none. Table counts from the \texttt{CREATE TABLE} statements in \file{services/*/db/migrations} and \file{platform/db/migrations}.}{fig:b3-ownership}
+
+Three rules make the boundaries hold. First, there are no foreign keys anywhere, and nothing is ever deleted: every table has \texttt{deleted\_at} and every query filters it (D-104). A foreign id is a plain \texttt{uuid} with a comment that names the table it refers to, so a schema can be lifted into another database without cutting constraints. Second, a service that has moved reads no other service's tables. What it needs from elsewhere it keeps as a \emph{copy}, fed by events: chat keeps \texttt{chat.users} and \texttt{chat.blocks} from identity's \texttt{ProfileChanged}, \texttt{AdminChanged} and \texttt{BlockChanged}, and analytics keeps users and conversations. Third, the events that feed a copy go through a transactional outbox (D-130).
+
+The outbox solves the dual-write problem~\cite{richardson2018outbox}. Without it, a service that commits a change and then publishes can lose the event if the publish fails, and a lost event leaves a copy wrong for good. With it, the event row is written by a trigger in the same transaction as the change, so no code path, including Supabase's own sign-up transaction, can change a profile and skip the event. Figure~\ref{fig:b3-outbox} follows a profile edit from identity to chat's copy.
+
+\figs{fig-ch04-outbox.png}{0.9\linewidth}{Transactional outbox from identity to chat}{Transactional outbox from identity to chat: the profile row and the outbox row are written in one transaction; the relay publishes at least once, and the chat consumer applies the snapshot only if it is newer (D-130).}{fig:b3-outbox}
+
+The relay publishes at least once, so a crash between publish and mark sends the event again. That is safe because outbox events are full snapshots applied newest-wins by \texttt{occurredAt}: a duplicate or an out-of-order copy changes nothing. Events that are counted or acted on once, such as \texttt{MessageSent}, are guarded differently. Each consumer claims the pair \texttt{(event\_id, handler)} in a \texttt{processed\_events} ledger before it acts, so a redelivery is recognised and skipped.
+
+The price of copies is timing. A new name, a granted admin role or a block reaches chat within one relay run, about a minute. D-129 accepts that a block takes effect in chat that long after it is made. Membership, the check that matters most for who may read a conversation, is chat's own table and stays strongly consistent.
+
+Account deletion shows what replaces a cross-service transaction (D-147). Identity anonymises the profile, ends friendships and blocks, bans the sign-in and writes \texttt{AccountDeleted} to its outbox, all in one transaction. Chat, analytics, notification and media each erase their own data idempotently and report \texttt{AccountDeletionStepReported}. Identity removes the Supabase Auth user only when all four reports are in. The steps start from one event, not from commands, and identity only collects the reports before the last step, so the saga is mostly choreographed with identity as the place that knows when it is finished. It has no compensation step: every step moves forward, a failed step is visible in the admin list, and an admin can re-send it.
+
+\subsection{Event catalogue}\label{sec:b3-events}
+
+The bus carries 11 event types, six from chat (\file{services/chat/contract/events}) and five from identity (\file{services/identity/contract/events}). Figure~\ref{fig:b3-events} shows who publishes each one and which of the seven consumers acts on it. We read the consumer side from the code, not from documentation: each consumer's parser in \file{internal/adapters/inbound/sqs/translate.ts} (and \file{entrypoints/sqs/main.ts} for moderation) names the types it handles and returns \texttt{'ignored'} for the rest.
+
+\figs{fig-b3-events.png}{\linewidth}{Event catalogue}{Event catalogue: 11 event types against the 7 consumer queues. A large dot means the consumer acts on the event; a small dot means it is delivered and ignored. Read from the SQS parsers of each service on \texttt{main}.}{fig:b3-events}
+
+Three properties of the catalogue matter for the design. The producer does not know its consumers, which is the extension point of the broker topology: the four consumers of \texttt{MessageSent} were added without changing chat. The topic has no filter policy, so every event reaches all seven queues and the parsers filter in code. That costs seven invocations per event where one to four would do, and in release~8 it caused a bug: the analytics parser rejected any type it did not know, so the first new event type would have gone to its DLQ. All parsers now ignore unknown types. Finally, \texttt{AccountDeletionStepReported} is the only event published by more than one service. It is identity's contract, and the four deleting services import it to report back.
+
+\subsection{Key architecture decisions}\label{sec:b3-decisions}
+
+The project records decisions in \file{docs/decisions.md} (D-01 to D-153) and in seven ADRs in \file{docs/ADR/}, in Nygard's format of context, decision and consequences~\cite{nygard2011adr}. Table~\ref{tab:b3-decisions} selects the twelve that shape the structure, each with the reason and the price we pay. The first law of software architecture says that everything is a trade-off~\cite{richards2020fundamentals}, so a row without a price would be a row we had not understood.
+
+\begin{table}[p]
+\centering\small
+\caption{The decisions that shape the architecture. Titles as in \file{docs/decisions.md} and \file{docs/ADR/}.}\label{tab:b3-decisions}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{1.35cm}>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+ID & Decision & Why & Trade-off accepted \\
+\midrule
+D-01 & Microservices (as the top-level style) & Raises the problems the course teaches: distribution, consistency, contracts & Complexity for a team of four: 16 functions, 7 queues \\
+ADR-001 & Screaming + Clean + Layered codebase & Domain folders at the top, inward dependencies inside, enforced by CI & More ports, mappers and files per feature \\
+D-129 & A database per service, starting with analytics (Neon) & Ends cross-schema reads; each schema changes and scales alone & Copies are eventually consistent (about one minute); bigger events \\
+D-130, D-145 & Events that carry state go through a transactional outbox; chat's relay runs after a write & No lost event for a copy; no always-on poll of Neon & At-least-once delivery; consumers must be idempotent or newest-wins \\
+D-104 & No foreign keys anywhere; soft deletes are the integrity model & A schema can be moved whole; integrity lives in the code that writes & The database no longer catches a dangling id \\
+D-115 & One service may call another, over HTTP, with a shared secret & Moderation retracts through chat's own use case; chat stays the only writer of its tables & A synchronous dependency and one shared token for two callers \\
+D-116 & Moderation in two tiers: refuse cheaply, retract expensively & A pure banned-term check before the write removes the race between delivery and retraction & Two places hold moderation rules; tier 2 still retracts after delivery \\
+D-142 & AI provider seam, cost guardrails, kill switch, privacy notice & Vendor-neutral use cases; spend capped per user and per day & An extra hop and a ledger reservation on every AI call \\
+D-147 & Account deletion is a saga; the sign-in goes last & No cross-service transaction exists; each service erases its own data & Deletion is eventual and needs a visible failed state and a retry \\
+D-148 & Rate limiting at the edge and per user in each service's Postgres & \$0 and no new resource; 429 with \texttt{Retry-After} & Fixed windows are coarse; the counter fails open if Postgres is down \\
+D-141 & Dev is the only environment & A second stack doubles every recurring bill & No staging; demos and tests run on the same stack \\
+D-70 (ADR-003) & Terraform manages infrastructure only; CI deploys function code & Fast rollback by moving an alias; no state churn on each commit & Two pipelines; Terraform and the deployed code can drift \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Two rows changed a rule that had stood earlier, and we single them out. D-129 replaced the shared-database design of D-06, and with it the principle of ``reading through a join rather than keeping a copy''. The new rule made the service boundary physical at the cost of a minute of staleness in chat. D-116 started from an observation on the deployed stack: retraction took about 3.5~s and delivery about 4.0~s, two independent cold starts half a second apart, so whether a recipient saw a violating message was a race. The fix added a synchronous tier that chat runs before the insert, through a port, so chat still does not know that a moderation service exists. Chapter~\ref{sec:b4} shows how the code keeps these boundaries and what the measurements say about them.

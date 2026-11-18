@@ -5,7 +5,9 @@ Software Architecture (MH_CO5185). Same workflow as Triton (`~/Triton/report`).
 ## Build
     make -C report pdf       # report/build/main.pdf
     make -C report overleaf  # zip, XeLaTeX
-Chapters: `chapters/NN-name.tex` (sections, article class). Macros in `common/macros.tex`: `\fig`, `\todofig`, `\todo`, `\file`.
+`main.tex` is the course report: seven chapters in `chapters/N-name.tex` (about 40 pages), figures `figures/fig-bN-*.png` drawn by `scripts/brief_chN_figs.py` (`CHROME=/usr/bin/google-chrome python3 ...` on Linux).
+`main-long.tex` is the earlier thirteen-chapter version in `chapters-long/`, kept for reference; build it by hand with `cd report && latexmk -xelatex -outdir=build main-long.tex`.
+Macros in `common/macros.tex`: `\fig`, `\todofig`, `\todo`, `\file`.
 
 ## Rules
 - English, ASCII source. Follow `STYLE.md`.

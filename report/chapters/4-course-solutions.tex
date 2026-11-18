@@ -1,0 +1,187 @@
+\section{Applying the course's solutions}\label{sec:b4}
+
+This chapter takes the solutions the course teaches and shows where each one is in the code, with the evidence that it holds and the places where it does not. Section~\ref{sec:b4-clean} covers clean architecture and the dependency rule, Section~\ref{sec:b4-solid} the SOLID principles, Section~\ref{sec:b4-metrics} the modularity metrics, Section~\ref{sec:b4-conn} connascence, and Section~\ref{sec:b4-fallacies} the eight fallacies of distributed computing. Each part opens with the definition we use and then gives our evidence.
+
+\subsection{Clean architecture and the dependency rule}\label{sec:b4-clean}
+
+Martin's dependency rule says that source code dependencies may point only inward, towards higher-level policy: business rules must not know about databases, frameworks or delivery mechanisms~\cite{martin2017clean}. ADR-001 applies it inside every service of ott-chat with the same folder layout, so that a developer who knows one service can find anything in another. Figure~\ref{fig:b4-layers} shows the layers.
+
+\figs{fig-ch06-layers.png}{0.78\linewidth}{Layers inside a service and the dependency rule}{Layers inside a service and the imports between them, summed over the seven services that existed when we measured (2026-11-17, \file{report/scripts/ch07_imports.py}). The two crossed arrows are forbidden imports; the count of each is zero.}{fig:b4-layers}
+
+The \emph{domain} holds entities and value rules and imports only the shared \file{kernel/} (\texttt{Result}, error types, clock and id helpers, no I/O). The \emph{application} layer holds one use case per file and the \emph{ports}, TypeScript interfaces in \file{application/ports.ts} that say what a use case needs from the outside in its own words, such as \texttt{MessageRepository} or \texttt{EventPublisher}. \emph{Adapters} implement the ports: inbound adapters (\file{adapters/inbound/http}, \file{ws}, \file{sqs}) turn a request or a queue record into a use-case call, and outbound adapters (\file{adapters/outbound/store}, \file{events}, \file{google}, \file{openai} and others) talk to Postgres, SNS, S3, DynamoDB or an AI vendor. The \emph{entrypoints} are composition roots, one folder per deployed function, where the pools and SDK clients are created once per container and passed into the handler. Finally \file{contract/} is the only public folder of a service: event shapes, API types and shared policies, and the only thing another service or a client may import.
+
+The rule is checked by machine on every \texttt{make ci}. Table~\ref{tab:b4-rules} lists the rules in \file{.dependency-cruiser.cjs}: six numbered rules (rule~4 has a service and a client variant) and \texttt{no-circular} at severity \texttt{error}, plus \texttt{no-orphans} as a warning.
+
+\begin{table}[tbp]
+\centering\small
+\caption{Rules enforced by dependency-cruiser (\file{.dependency-cruiser.cjs}).}\label{tab:b4-rules}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{5.4cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+Rule & What it forbids \\
+\midrule
+\texttt{rule-1-domain-\allowbreak is-\allowbreak pure} & \file{domain/} importing anything but itself, \file{kernel/} and Node core \\
+\texttt{rule-2-application-\allowbreak never-\allowbreak imports-\allowbreak adapters} & a use case importing an adapter; it sees ports only \\
+\texttt{rule-3-adapters-\allowbreak never-\allowbreak import-\allowbreak each-\allowbreak other} & one adapter group importing another, so swapping Postgres or a vendor touches one folder \\
+\texttt{rule-4-no-\allowbreak service-\allowbreak reaches-\allowbreak into-\allowbreak another}, \texttt{rule-4-clients-\allowbreak never-\allowbreak reach-\allowbreak service-\allowbreak internal} & any import of another service's \file{internal/}; only \file{contract/} crosses \\
+\texttt{rule-5-application-\allowbreak never-\allowbreak imports-\allowbreak shared-\allowbreak platform} & \file{domain/} and \file{application/} importing \file{platform/} (HTTP, Postgres, storage) \\
+\texttt{rule-6-aws-\allowbreak stays-\allowbreak at-\allowbreak the-\allowbreak edge} & the AWS SDK or Lambda types in domain, application or inbound adapters \\
+\texttt{no-circular} (error), \texttt{no-orphans} (warning) & import cycles; files nothing imports \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+A rule that never fires looks the same as a rule that holds. The rules failed silently twice in this repository: once when excluding \file{node_modules} removed every edge to a driver, and once when the \texttt{@} path aliases left cross-layer imports unresolved, so every rule passed a tree that broke them. \texttt{make lint-arch-verify} (\file{scripts/verify-arch-rules.sh}) is the answer. It writes a deliberate violation for each rule into a probe file and checks that dependency-cruiser rejects it. On 2026-11-17 we cross-checked the rules with our own import parser: dependency-cruiser found 2,108 internal imports, our parser 2,107 of the same ones, and both found no violation of rules~1 to~6.
+
+The rule pays off where it is meant to. \file{tools/dev-server} serves the HTTP apps of identity, chat, analytics and ai from one local Express process with the same route tables and use cases as the Lambda handlers, and with no AWS account. If a use case imported the AWS SDK, that program could not start on a laptop.
+
+\subsection{SOLID}\label{sec:b4-solid}
+
+Martin states each SOLID principle for classes and again for components~\cite{martin2017clean}. Our production code has no classes: a use case is an exported function that takes an object of ports, and a repository is a function that returns an object literal. We therefore read each principle for a module or a function where the book says ``class'', and for a service where it says ``component''. Table~\ref{tab:b4-solid} gives one example per principle.
+
+\begin{table}[tbp]
+\centering\small
+\caption{The SOLID principles in ott-chat, one example each.}\label{tab:b4-solid}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.1cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+Principle & Where in ott-chat & Evidence and limit \\
+\midrule
+SRP: one reason to change & One service per actor: analytics serves the administrator who reads reports, chat the people who talk; ai owns spend and consent, chat owns who may use AI on a conversation (D-143) & Each use case is its own file in \file{application/}. Limit: chat's \file{ports.ts} is one file with 40 interfaces that every new storage need edits \\
+OCP: open to extension, closed to change & The event bus: a new consumer is a new key in the \texttt{consumers} map of \file{terraform/live/dev/event-bus.tf}; the AI provider seam (Listing below) & The four original consumers were added in commits that touched no chat file. Adding Google still edited use cases, because prices and models were keyed by provider \\
+LSP: implementations substitute & Every port has an in-memory fake (\file{tests/unit/fakes.ts}) and a Postgres adapter; use-case tests run on fakes & Holds by convention: no shared suite runs one set of assertions on both. The fake numbers \texttt{seq} without gaps; the database identity has gaps \\
+ISP: no unused methods & Narrow role ports: \texttt{ContentPolicy} has only \texttt{check(text)}, \texttt{BlockChecker} only \texttt{blockedBetween(a, b)} & 22 of 43 ports had one method on 2026-11-17; the widest repository ports have 7 and 8 \\
+DIP: depend on abstractions & Use cases import ports; entrypoints inject adapters, the clock and the id generator & Rules~2, 5 and~6 forbid the reverse; \file{tools/dev-server} runs the same use cases without AWS \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The AI provider seam is the clearest case of OCP and DIP together, and Figure~\ref{fig:b4-ai} draws it. The use case \texttt{executeText} depends on the port \texttt{TextProviderPort}. Only the composition root \file{services/ai/internal/entrypoints/http/lambda.ts} names a vendor. It reads the provider and the models from the environment once, at cold start; Terraform sets \texttt{AI\_PROVIDER = google} on dev and the models through \texttt{AI\_TEXT\_MODEL}, \texttt{AI\_MODERATION\_MODEL} and \texttt{AI\_EMBEDDING\_MODEL}. The shortened excerpt:
+
+\begin{quote}\footnotesize
+\begin{verbatim}
+const activeProvider: AiProvider =
+  process.env['AI_PROVIDER'] === 'google' ? 'google' : 'openai';
+const resolvedModels = resolveModelSelection(activeProvider, {
+  text: process.env['AI_TEXT_MODEL'],
+  moderation: process.env['AI_MODERATION_MODEL'],
+  embedding: process.env['AI_EMBEDDING_MODEL'],
+});
+if (!resolvedModels.ok) throw new Error(`ai: invalid model configuration ...`);
+
+function createProviderAdapters(provider: AiProvider) {
+  if (provider === 'google') {
+    const executor = createGoogleGenAiExecutor({ apiKey: getProviderApiKey });
+    return { textProvider: createGoogleTextAdapter(executor, models.text.id, ...), ... };
+  }
+  ... // the same three adapters for OpenAI
+}
+\end{verbatim}
+\end{quote}
+
+\texttt{resolveModelSelection} lives in the domain (\file{services/ai/internal/domain/catalog.ts}). It refuses a model that is not in the price catalog, belongs to the other provider or has the wrong capability. A bad configuration therefore fails at cold start, before any request is paid for, and a function never runs a model it cannot price, so the cost guardrails of D-142 cannot be bypassed by a configuration typo.
+
+\figs{fig-ch06-ai-provider.png}{0.8\linewidth}{The AI provider seam}{The AI provider seam: the use case depends on a port, and the composition root picks the OpenAI or the Google adapter once at cold start (read from \file{services/ai}).}{fig:b4-ai}
+
+The seam is closed to the vendor call and was not closed to the cost model. When Google was added on 2026-11-15, the change created five adapter files and also edited six use-case files, because pricing and model choice had been keyed by provider and the use cases had to learn the new key. We count OCP as a partial pass here: the port hid the protocol, not the economics.
+
+\subsection{Modularity metrics}\label{sec:b4-metrics}
+
+The course gives formulas for coupling and cohesion, and we applied them to our own code. Afferent coupling $C_a$ of a component counts the files outside it that import it, efferent coupling $C_e$ the files outside it that it imports. Martin's instability, abstractness and distance from the main sequence are
+
+\begin{equation}\label{eq:b4-metrics}
+I = \frac{C_e}{C_a + C_e}, \qquad A = \frac{N_a}{N_a + N_c}, \qquad D = |A + I - 1|,
+\end{equation}
+
+where $N_a$ counts exported interfaces and type aliases and $N_c$ exported functions and constants~\cite{martin2017clean}. A component with $I$ near 0 is stable (much depends on it), one near 1 is unstable. The Stable Dependencies Principle asks that a component depend only on components more stable than itself. A stable and concrete component ($I$ and $A$ near 0) sits in the \emph{zone of pain}, hard to change and depended on; an unstable and abstract one sits in the \emph{zone of uselessness}. For cohesion we use LCOM4, the number of connected groups among the functions of a module, where two functions are joined if one calls the other or both use the same top-level value; 1 means one cohesive group~\cite{hitz1995coupling,chidamber1994metrics}.
+
+The numbers were measured on 2026-11-17, before the media service was added, by \file{report/scripts/ch07_imports.py} and \file{ch07_ast.mjs}, with the data in \file{report/data/ch07-*.csv}. A component is one layer of one service, plus the kernel and the platform packages, 48 in all; a dependency is a file-to-file import, tests excluded. Since the code has no classes, the unit is a file. Table~\ref{tab:b4-metrics} lists a selection.
+
+\begin{table}[tbp]
+\centering\small
+\caption{Coupling of selected components, measured 2026-11-17 (\file{report/data/ch07-components.csv}). $N$ is the number of files; $C_a$ and $C_e$ count distinct files.}\label{tab:b4-metrics}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Component & $N$ & $C_a$ & $C_e$ & $I$ & $A$ & $D$ \\
+\midrule
+kernel & 5 & 216 & 0 & 0.00 & 0.19 & 0.81 \\
+platform/http & 10 & 51 & 1 & 0.02 & 0.35 & 0.63 \\
+chat/contract & 19 & 108 & 0 & 0.00 & 0.87 & 0.13 \\
+chat/domain & 17 & 39 & 1 & 0.03 & 0.33 & 0.65 \\
+chat/application & 34 & 33 & 26 & 0.44 & 0.65 & 0.09 \\
+chat/adapters-in & 20 & 3 & 46 & 0.94 & 0.20 & 0.14 \\
+chat/adapters-out & 25 & 3 & 21 & 0.88 & 0.05 & 0.07 \\
+chat/entrypoints & 7 & 0 & 31 & 1.00 & 0.53 & 0.53 \\
+identity/application & 17 & 11 & 9 & 0.45 & 0.58 & 0.03 \\
+ai/application & 9 & 13 & 3 & 0.19 & 0.73 & 0.09 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Figure~\ref{fig:b4-inst} plots instability by layer for each service. In all seven measured services it rises from the domain (0.00 to 0.33) through the application (0.19 to 0.64) and the adapters (0.75 to 0.96) to the entrypoints (1.00). Every layer depends only on layers at least as stable as itself, which is what the Stable Dependencies Principle asks. The kernel is imported by 216 files and imports none.
+
+\figs{fig-ch07-instability.png}{0.8\linewidth}{Instability by layer, per service}{Instability $I$ of each layer of each service, measured 2026-11-17 (\file{report/data/ch07-components.csv}). Moderation has no inbound adapter group.}{fig:b4-inst}
+
+Figure~\ref{fig:b4-main} places the components on the $A$--$I$ plane. Of 45 components, 26 lie within 0.3 of the main sequence. The application layers do best ($D$ between 0.01 and 0.25), because they hold the port interfaces that raise $A$ while $I$ stays moderate. The adapters are concrete and unstable and sit near the lower right end of the line, which is where details belong.
+
+\figs{fig-ch07-main-sequence.png}{0.8\linewidth}{Abstractness against instability}{Abstractness against instability for 45 components, measured 2026-11-17 (\file{report/data/ch07-main-sequence.csv}).}{fig:b4-main}
+
+The domains and the kernel are the outliers. By the formula they sit in the zone of pain ($D$ of 0.65 for chat's domain, 0.81 for the kernel). We do not read them as painful. They are stable because they are pure and small, and concrete because they consist of records and small constructors, which the abstractness proxy cannot count as abstract. A real zone-of-pain component would be hard to change, so we checked how often they change: chat's domain was touched by 20 non-merge commits against 48 for its application layer and 55 for its inbound adapters, and the kernel by 3. The stable layers change least. The finding is about the metric: $A$ was designed for class hierarchies and fits a code base of records and functions poorly.
+
+Cohesion was good where it matters. Of the 102 files with two or more top-level functions, 70 score LCOM4 = 1. All 8 scored entrypoints score 1, as do 19 of 22 outbound adapters and 10 of 12 application files. The worst scores are the request parsers of the inbound HTTP adapters: chat's \file{adapters/inbound/http/translate/request.ts} scores 10 and identity's 8, because each holds one independent parser per endpoint. The metric is right that they are bags of functions. They still change for one reason, a change to the API, so we kept them.
+
+\subsection{Connascence}\label{sec:b4-conn}
+
+Two elements are connascent when a change to one forces a change to the other~\cite{pagejones1995connascence}. Richards and Ford rank the static forms from weakest to strongest as name, type, meaning, position and algorithm, and the dynamic forms, visible only at run time, as execution, timing, value and identity~\cite{richards2020fundamentals}. A form is judged by its strength, its locality (how far apart the two elements are) and its degree (how many elements share it). The rule is to convert strong forms to weaker ones and to keep strong forms local. Table~\ref{tab:b4-conn} lists the forms we found, with counts from \file{report/scripts/ch07_connascence.py} (2026-11-17) and what we did about them.
+
+\begin{table}[tbp]
+\centering\small
+\caption{Forms of connascence found in ott-chat. Counts measured 2026-11-17 (\file{report/data/ch07-connascence.csv}); the dynamic rows are our judgement.}\label{tab:b4-conn}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{1.7cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+Form & Example in ott-chat & What we did \\
+\midrule
+Name, type & 31 imports of another service's \file{contract/} (27 type-only); 124 client imports of contracts (112 type-only) & Accepted; the compiler checks every use \\
+Meaning & An event type written as a string literal, \texttt{'MessageSent'} in 7 files of 4 other services; the service-token header spelled as a literal in the moderation client while a constant exists & Parsers narrow on the contract's discriminated union, so a typo is a type error; the header literal is a known leftover \\
+Position & \texttt{MessageRepository.send} takes 7 positional parameters, four of them strings & Not changed yet; an object parameter would turn it into connascence of name \\
+Algorithm & The e-mail validation rule: three identical copies in identity, web and admin on 2026-11-17; message order by \texttt{seq} in client and server & Two copies remain on \texttt{main} (identity domain, web client). The \texttt{seq} rule is kept deliberately (below) \\
+Value (static) & \texttt{AVATAR\_MAX\_BYTES} used in 8 files of chat, identity and the web client & Shared by import from chat's contract, so it changes in one place \\
+Timing & Chat's copy of a block must reach chat before the next send is checked & Bounded by the relay schedule, about a minute (D-129); accepted \\
+Value (dynamic) & The outbox row must match the business row it describes & Written by a trigger in the same transaction (D-130) \\
+Identity & The publisher must give each event exactly one \texttt{eventId}, and each consumer's handler name must differ, because the ledger key is \texttt{(event\_id, handler)} & The id is made once in the envelope; the handler names are distinct constants, checked by review only \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The \texttt{seq} row is the best example of the rule at work. If clients took message order from the event bus, the client and the bus would share connascence of execution, a dynamic form that depends on the order in which Lambda functions happen to run. We made the database assign \texttt{seq} from an identity column at insert, and the client sorts by it (D-48). That leaves connascence of algorithm between client and server, a static form that the compiler and a test can see, and it lets a client find a gap after a reconnect and fill it with \texttt{/sync}. We traded a dynamic form for a static one.
+
+The e-mail rule shows the opposite case. Three identical 766-character bodies were linked only by a header comment, so a change in one copy would let a client accept an address the server refuses. The degree has since dropped to two, and the remaining fix is a shared package or a single server-side check. The positional \texttt{send} is the cheapest open item: it appears in the port, the adapter, the fake and the call site, and two string parameters can be swapped without a compile error.
+
+\subsection{The eight fallacies of distributed computing}\label{sec:b4-fallacies}
+
+Deutsch's eight fallacies are false assumptions that a distributed design tends to make, and the course presents them as the price of choosing a distributed style~\cite{richards2020fundamentals}. Section~\ref{sec:b3-style} chose that price, so we owe an answer to each. Table~\ref{tab:b4-fallacies} gives the risk in ott-chat and the mechanism that answers it, with the file or decision that shows it.
+
+\begin{table}[tbp]
+\centering\small
+\caption{The eight fallacies, the risk each poses to ott-chat, and the mechanism that answers it.}\label{tab:b4-fallacies}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.2cm}>{\raggedright\arraybackslash}p{3.5cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+Fallacy & Risk in ott-chat & Mechanism \\
+\midrule
+1. The network is reliable & A publish, a delivery or a socket push fails & Outbox for state-carrying events (D-130); SQS retries, \texttt{batchItemFailures}, then a DLQ after 3 deliveries kept 14~days with an alarm; consumers deduplicate on \texttt{processed\_events}; the client reconnects with backoff $\min(30, 0.5 \cdot 2^{n})$~s and catches up with \texttt{/sync} by \texttt{seq} \\
+2. Latency is zero & Fan-out, moderation or an AI vendor slows the sender & The HTTP answer leaves after the insert, before fan-out (D-07); tier-1 moderation is an in-process function, not a call (D-116); the Google executor times out at 12~s, inside chat's 18~s client timeout and the 20~s Lambda limit \\
+3. Bandwidth is infinite & Media or large events pass through functions & Media goes from the client to S3 with a presigned POST and back through CloudFront, never through Lambda; typing frames at most one per 3~s (\file{relay-typing.ts}); \texttt{/sync} returns only what changed. \texttt{MessageSent} carries the member list, bounded by SNS's 256~KB (D-129) \\
+4. The network is secure & A caller forges a user, a service or an origin & No trusted network and no VPC: every request carries a JWT; CloudFront adds an origin secret the gateway checks (D-99); service calls carry a token (D-115); one IAM role per function with only its extra policy; secrets in SSM; CI uses OIDC \\
+5. Topology never changes & Sockets close, databases sleep, functions move & Connection rows expire after 24~h (TTL); a push that returns \texttt{410 Gone} deletes the row; clients reconnect and resync; Neon scales to zero and wakes on the next query \\
+6. There is one administrator & Several providers run parts of the system & AWS, Supabase, Neon, GitHub, the AI vendor and the TURN relay (D-153). Recorded as a risk; AWS and Neon are in Terraform, and \texttt{keepalive} stops Supabase pausing \\
+7. Transport cost is zero & Calls and data movement cost money on a \$0 budget & CloudFront instead of S3 egress for media (D-50); chat's relay invoked on write, not polled, after the poll spent Neon's free compute (D-145); throttling and per-user limits (D-148); AI caps per user and per day (D-142). Open: no SNS filter policy, so each event costs 7 invocations \\
+8. The network is homogeneous & Browser, Capacitor and Swift clients differ & CORS opened only for the native shells (D-127); the Swift app decodes fixtures that follow \file{contract/api} in tests; all paths under \texttt{/v1/} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Two rows are weaker than the rest. Under fallacy~1, the DLQ alarms have no notification target on \texttt{main}: the Terraform variable \texttt{alarm\_actions} is empty because the project has no on-call topic. The weakness is real. For one release the moderation consumer failed at module load on every invocation because Terraform did not pass \texttt{CHAT\_API\_BASE\_URL}, and the only evidence was seven messages in a DLQ that nobody read (the comment in \file{terraform/live/dev/event-bus.tf} records it). Under fallacy~1 also, \texttt{MessageSent} and the reaction events are still published after the commit as a best-effort dual write. If SNS fails at that moment the message is stored and acknowledged, and \texttt{/sync} repairs what users see, but the statistic and the notification for it are lost. Moving them onto the outbox is the next step D-130 names.
+
+The course's companion exercise asks about distributed transactions, and the answer follows from the table. Where the answer must be right, nothing is distributed: the message, the conversation summary, \texttt{seq} and the idempotency key are written in one transaction of the chat database. Where distribution cannot be avoided, we accept eventual consistency and say where it applies: copies, statistics, notifications and moderation. Account deletion is the one process that spans services, and it is a saga (D-147, Section~\ref{sec:b3-data}).
+
+\subsection{What the metrics told us}\label{sec:b4-summary}
+
+The measurements confirmed the layering. Instability rises inward-to-outward in every service, no forbidden import exists, the kernel has $I = 0$, and 70 of 102 scored files are cohesive. Two findings were not what we expected. The first is chat's size. Chat had 123 of the 300 service files when we measured, and has 155 of 360 on \texttt{main}; its inbound adapters reached 46 distinct files, and its port file now holds 40 interfaces. Every metric points at chat as the first candidate for a split, for example moving conversations and members away from messages. We have not decided on that split, because it would turn the local transaction that protects membership and order into a distributed one. The second is that the abstractness proxy puts the purest code in the zone of pain. The change history says the opposite, so we report the formula's verdict and our reason for not acting on it. One coupling we would remove: chat and identity import each other's contracts (identity takes the avatar limit from chat, chat takes identity's event types), a small cycle that breaks the Acyclic Dependencies Principle at the service level. Moving the avatar limit into the kernel would break the cycle.

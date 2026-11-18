@@ -4,14 +4,14 @@
 \addbibresource{common/references.bib}
 \input{common/macros}
 
-% English (decided 2026-10-23). The supervisor field is left for the student to fill in.
+% The course report: seven chapters, about forty pages. The long, chapter-per-topic
+% version this was condensed from is main-long.tex (chapters-long/).
 
 \semester{Software Architecture (MH\_CO5185, HK1 2026--2027)}
 \course{Faculty of Computer Science and Engineering, HCMUT}
 \reporttitle{ott-chat: A Serverless, Event-Driven Messaging System Designed with the Course's Architecture Vocabulary}
 \supervisor{Phat T. Tran-Truong}
-\student{[Group members and IDs: see Chapter 1]}
-% \reportdate{...}: the cover shows the build date (\today) unless a date is set here
+\student{[Group members and IDs: see Section~\ref{sec:b1-team}]}
 
 \begin{document}
 \makecover
@@ -23,22 +23,15 @@
 \input{common/abbreviations}
 \newpage
 
-\input{chapters/01-introduction}
-\input{chapters/02-requirements-characteristics}
-\input{chapters/03-architecture-overview}
-\input{chapters/04-services-data}
-\input{chapters/05-software-defined-flows}
-\input{chapters/06-design-principles}
-\input{chapters/07-modularity-metrics}
-\input{chapters/08-distributed-concerns}
-\input{chapters/09-delivery-infrastructure}
-\input{chapters/10-testing-quality}
-\input{chapters/11-security-cost}
-\input{chapters/12-clients-ux}
-\input{chapters/13-evaluation-discussion}
+\input{chapters/1-introduction}
+\input{chapters/2-requirements}
+\input{chapters/3-architecture}
+\input{chapters/4-course-solutions}
+\input{chapters/5-key-flows}
+\input{chapters/6-delivery-quality}
+\input{chapters/7-evaluation}
 
 \newpage
-\nocite{*}
 \printbibliography[title=\refsname]
 
 \input{chapters/appendix}
