@@ -139,6 +139,19 @@ one group; an Administrator administers the system, and neither implies the othe
   (soft delete) and can be granted again.
 - Every grant and revoke is a row in `identity.admin_audit`.
 
+#### Sign-in code
+The 6-digit one-time code emailed to an account's address (Supabase email OTP), which a person
+types to finish signing in.
+
+- **Google always ends with one** (FR-1.2, D-155): the session Google's redirect creates is not a
+  sign-in. The client discards it and counts only the session that verifying the code creates.
+  Until then the person is *waiting for the code*, not signed in.
+- The emailed-code link inside the password screen uses the same code.
+- It proves the address can receive mail now. It is **not a second factor the server enforces**:
+  the API does not know how a token was obtained (D-155).
+- A new code may be requested 60 seconds after the last one; the hosted project caps all emails
+  at 30 an hour.
+
 ---
 
 ## What is said
