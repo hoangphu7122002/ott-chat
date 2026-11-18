@@ -368,3 +368,25 @@ An on-demand, privacy-preserving synthesis of a conversation segment (`fromSeq` 
 - User identities are anonymized to deterministic labels (`Speaker 1`, `Speaker 2`, ...) before leaving the chat service seam, preventing PII transmission and enabling cross-member cache sharing.
 - Cached for 24 hours keyed by model and sha256 of the prompt. Never persisted in client IndexedDB.
 
+
+---
+
+## Backups (D-151)
+
+#### Backup
+One complete, restorable copy of one database, taken at one instant: every table's dump **and**
+the manifest that lists them, in our own S3 bucket. The manifest is written last, so **a run
+without a manifest is not a backup** — and a database with no backup newer than 26 hours is
+"missing" (alarm), whatever else was written.
+
+- Not the provider's own recovery: Neon's 6-hour restore window and Supabase's (absent) Free-plan
+  backups are the provider's, in the provider's account, and are never called backups here.
+- Data only. The schema is the migrations in git (D-129); a restore applies them first.
+
+#### Dump
+The `COPY` text of one table, gzipped — one object per table, one row per line. A backup is
+made of dumps; a dump alone says nothing about whether the rest of the database was captured.
+
+#### Restore drill
+Restoring the newest backup into a scratch database and comparing every table's row count with the
+manifest's. Passing it is the only proof that a backup is one; run it monthly (`make db-restore-drill`).

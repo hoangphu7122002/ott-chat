@@ -378,6 +378,11 @@ way: choose `us-east-1` for everything.
 | **Neon chat** | hourly dump → S3 (CRR); an empty Free project waits in Sydney | **Neon-to-Neon logical replication**: RPO seconds, RTO ≈ 30 min |
 | **Neon analytics** | daily dump; rollups can be rebuilt and copies reseeded from events | — |
 
+> **Built early, in part — [D-151](../decisions.md), [`backup-restore.md`](../ops/backup-restore.md).** A daily Node
+> `COPY` dump of all three databases to a versioned S3 bucket, a freshness alarm and a restore drill: RPO ≤ 24 h, no
+> Object Lock, no CRR, `make db-restore-drill` instead of `make dr-drill`. The hourly cadence, Object Lock and the
+> Sydney copy below are still to do; the runbook lists the steps and their cost.
+
 Backups go to an S3 bucket with **versioning**, **Object Lock (governance, 30
 days)**, noncurrent versions expiring after 30 days, and **CRR to
 Sydney**. CRR needs versioning on both buckets, which is why media is also

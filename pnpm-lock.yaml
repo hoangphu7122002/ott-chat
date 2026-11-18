@@ -406,6 +406,18 @@ importers:
         specifier: ^3.24.1
         version: 3.25.76
 
+  tools/backup:
+    dependencies:
+      '@aws-sdk/client-s3':
+        specifier: ^3.716.0
+        version: 3.1141.0
+      '@aws-sdk/client-ssm':
+        specifier: ^3.716.0
+        version: 3.1136.0
+      postgres:
+        specifier: ^3.4.9
+        version: 3.4.9
+
   tools/keepalive:
     dependencies:
       '@aws-sdk/client-ssm':
