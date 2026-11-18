@@ -4,6 +4,7 @@ packages:
   - 'services/*'
   - 'clients/*'
   - 'tools/keepalive'
+  - 'tools/backup'
 
 # ─── supply chain (docs/design/supply-chain.md) ─────────────────────────────
 # pnpm 10 runs NO dependency lifecycle scripts unless the package is listed here.

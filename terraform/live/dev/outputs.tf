@@ -47,6 +47,11 @@ output "media_cloudfront_key_pair_id" {
   value       = module.media.public_key_id
 }
 
+output "backup_bucket_name" {
+  description = "Where the daily database dumps land (D-151). `make db-restore-drill` reads it."
+  value       = module.backup.bucket_name
+}
+
 output "admin_cloudfront_domain_name" {
   description = "Release #13 (D-125) — the admin console's public URL, https:// + this value"
   value       = module.admin_frontend.distribution_domain_name
