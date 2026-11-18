@@ -25,6 +25,25 @@ Hosted project (a person with access to the Supabase dashboard must do this):
   as an authorised redirect URI.
 - The client secret belongs in SSM (AGENTS.md rule 3), never in the repo.
 
+### The admin app (`clients/admin`, D-154)
+
+The admin app signs in the same three ways as the web (password, Google, emailed code) against the
+**same** Supabase project, from its own origin. Google needs nothing new in Google Cloud: its
+redirect URI is Supabase's own callback, already listed above. What Supabase needs is the admin
+origin in **Authentication > URL Configuration > Redirect URLs**, or Google returns to the Site URL
+(the web app) and the admin never sees the session:
+
+| Environment | Add to the Redirect URLs |
+|---|---|
+| Hosted dev | `https://admin.chat.phufamily.com/**` |
+| Local (`make dev-admin`, port 5174) | `http://localhost:5174/**` and `http://127.0.0.1:5174/**` (`additional_redirect_urls` in `supabase/config.toml`, locally only) |
+
+Build it with `VITE_GOOGLE_SIGN_IN=true` (`scripts/deploy-admin.sh` does). The emailed code is
+requested with `shouldCreateUser: false`: the admin app never creates an account. **Google does:**
+GoTrue creates an account for any Google user, as it does for the web, so a stranger who signs in
+to the admin app with Google gets an ordinary account and the "not an admin" screen, which names
+the email so they can ask an admin to grant it.
+
 Avatars: Google's `picture` is deliberately not copied into `avatar_url` (D-122 / QA-2).
 
 ## The emailed code

@@ -1,7 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AdminMeDto } from '@identity/contract/api/admin';
 import type { ApiResult } from '@admin/api/errors';
-import { canSubmitAdminSignIn, checkAccess, classifyAdminMe, isValidAdminEmail } from './access';
+import {
+  canSubmitAdminSignIn,
+  checkAccess,
+  classifyAdminMe,
+  isValidAdminEmail,
+  screenFor,
+  type AuthState,
+} from './access';
 
 const me: AdminMeDto = { userId: 'u1', email: 'a@x.test', displayName: 'A' };
 const failed = (status?: number): ApiResult<AdminMeDto> => ({
@@ -25,6 +32,33 @@ describe('classifyAdminMe', () => {
   it('a 500, or no response at all, is a retryable error, not a verdict on the account', () => {
     expect(classifyAdminMe(failed(500))).toEqual({ status: 'error' });
     expect(classifyAdminMe(failed())).toEqual({ status: 'error' });
+  });
+});
+
+describe('screenFor', () => {
+  const states: AuthState[] = [
+    { status: 'restoring' },
+    { status: 'checking' },
+    { status: 'signed-out' },
+    { status: 'signed-out', reason: 'expired' },
+    { status: 'signed-out', reason: 'oauth-failed' },
+    { status: 'not-admin' },
+    { status: 'not-admin', email: 'a@x.test' },
+    { status: 'error' },
+    { status: 'admin', me },
+  ];
+
+  it('only an answered 200 (status admin) draws the app', () => {
+    expect(states.filter((s) => screenFor(s) === 'app').map((s) => s.status)).toEqual(['admin']);
+  });
+
+  it('draws the waiting screen until /admin/me has answered', () => {
+    expect(screenFor({ status: 'restoring' })).toBe('checking');
+    expect(screenFor({ status: 'checking' })).toBe('checking');
+  });
+
+  it('a signed-in non-admin gets the refusal screen, never the app', () => {
+    expect(screenFor({ status: 'not-admin', email: 'a@x.test' })).toBe('not-admin');
   });
 });
 

@@ -9,7 +9,14 @@ import { I18nProvider } from '@admin/shared/i18n';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const signIn = vi.fn<(email: string, password: string) => Promise<boolean>>();
-vi.mock('@admin/modules/auth/AuthProvider', () => ({ useAuth: () => ({ signIn }) }));
+const signInWithGoogle = vi.fn<() => Promise<boolean>>();
+const requestCode = vi.fn<(email: string) => Promise<void>>();
+const verifyCode = vi.fn<(email: string, code: string) => Promise<boolean>>();
+vi.mock('@admin/modules/auth/AuthProvider', () => ({
+  useAuth: () => ({ signIn, signInWithGoogle, requestCode, verifyCode }),
+}));
+// Read once, on first use: the button is hidden unless Google is enabled (as in the web app).
+vi.stubEnv('VITE_GOOGLE_SIGN_IN', 'true');
 
 const { SignInPage } = await import('./SignInPage');
 
@@ -18,6 +25,9 @@ let root: Root;
 
 beforeEach(() => {
   signIn.mockReset();
+  signInWithGoogle.mockReset();
+  requestCode.mockReset();
+  verifyCode.mockReset();
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
@@ -25,7 +35,7 @@ beforeEach(() => {
     root.render(
       createElement(I18nProvider, {
         initialLocale: 'vi',
-        children: createElement(SignInPage, { expired: false }),
+        children: createElement(SignInPage, { reason: null }),
       }),
     );
   });
@@ -106,5 +116,134 @@ describe('admin SignInPage', () => {
       await Promise.resolve();
     });
     expect(button('Đăng nhập').getAttribute('aria-disabled')).toBe('false');
+  });
+});
+
+const render = (reason: 'expired' | 'oauth-failed' | null) =>
+  act(() => {
+    root.render(
+      createElement(I18nProvider, {
+        initialLocale: 'vi',
+        children: createElement(SignInPage, { reason }),
+      }),
+    );
+  });
+const flush = () => act(async () => void (await Promise.resolve()));
+
+describe('admin SignInPage: Continue with Google (FR-1.2)', () => {
+  it('starts Google once, says it is redirecting, and drops a second click', async () => {
+    let finish: (started: boolean) => void = () => undefined;
+    signInWithGoogle.mockImplementation(() => new Promise<boolean>((resolve) => (finish = resolve)));
+    act(() => button('Tiếp tục với Google').click());
+    expect(button('Đang chuyển tới Google…').getAttribute('aria-busy')).toBe('true');
+    act(() => button('Đang chuyển tới Google…').click());
+    expect(signInWithGoogle).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      finish(true);
+      await Promise.resolve();
+    });
+    // Started: the browser is leaving, so the button stays in its busy state.
+    expect(button('Đang chuyển tới Google…').getAttribute('aria-busy')).toBe('true');
+  });
+
+  it('a start that fails says so in an alert and offers the button again', async () => {
+    signInWithGoogle.mockResolvedValue(false);
+    act(() => button('Tiếp tục với Google').click());
+    await flush();
+    expect(alerts().map((a) => a.textContent)).toEqual([
+      'Đăng nhập bằng Google chưa hoàn tất. Hãy thử lại, hoặc dùng email của bạn.',
+    ]);
+    expect(button('Tiếp tục với Google').getAttribute('aria-busy')).toBe('false');
+  });
+
+  it('a failed return from Google (reason oauth-failed) is announced', () => {
+    render('oauth-failed');
+    expect(alerts()).toHaveLength(1);
+    expect(alerts()[0]?.textContent).toContain('Google');
+  });
+
+  it('a session that ended is a plain sentence, not an alert', () => {
+    render('expired');
+    expect(alerts()).toHaveLength(0);
+    expect(container.textContent).toContain('Phiên đã kết thúc');
+  });
+});
+
+describe('admin SignInPage: emailed code (FR-1.2)', () => {
+  const openCodeForm = () => act(() => button('Gửi mã đăng nhập qua email').click());
+  const sendTo = async (email: string) => {
+    type(input('Email'), email);
+    await act(async () => {
+      submit();
+      await Promise.resolve();
+    });
+  };
+
+  it('a bad address asks for no code', async () => {
+    openCodeForm();
+    await sendTo('not-an-email');
+    expect(requestCode).not.toHaveBeenCalled();
+    expect(alerts()).toHaveLength(1);
+    expect(document.activeElement).toBe(alerts()[0]);
+  });
+
+  it('asks for a code for the normalised address, then shows a code field that browsers autofill', async () => {
+    requestCode.mockResolvedValue(undefined);
+    openCodeForm();
+    await sendTo('  An@Example.COM ');
+    expect(requestCode).toHaveBeenCalledWith('an@example.com');
+    const code = input('Mã');
+    expect(code.getAttribute('autocomplete')).toBe('one-time-code');
+    expect(code.getAttribute('inputmode')).toBe('numeric');
+    // The notice never prints the whole address and does not claim an account exists.
+    expect(container.textContent).toContain('a***@example.com');
+    expect(container.textContent).toContain('Nếu địa chỉ đó đăng nhập được');
+    // A resend is locked for the cooldown, with the time left in the button.
+    const resend = [...container.querySelectorAll('button')].find((b) =>
+      b.textContent?.startsWith('Gửi mã mới'),
+    );
+    expect(resend?.hasAttribute('disabled')).toBe(true);
+    expect(resend?.textContent).toBe('Gửi mã mới sau 1:00');
+  });
+
+  it('a short code asks nothing of the server; a pasted "123 456" is cleaned and verified', async () => {
+    requestCode.mockResolvedValue(undefined);
+    verifyCode.mockResolvedValue(true);
+    openCodeForm();
+    await sendTo('an@example.com');
+
+    type(input('Mã'), '12345');
+    submit();
+    expect(verifyCode).not.toHaveBeenCalled();
+    expect(alerts()).toHaveLength(1);
+
+    type(input('Mã'), '123 456');
+    expect(input('Mã').value).toBe('123456');
+    await act(async () => {
+      submit();
+      await Promise.resolve();
+    });
+    expect(verifyCode).toHaveBeenCalledWith('an@example.com', '123456');
+  });
+
+  it('a wrong or expired code is one sentence that takes focus, and the field stays', async () => {
+    requestCode.mockResolvedValue(undefined);
+    verifyCode.mockResolvedValue(false);
+    openCodeForm();
+    await sendTo('an@example.com');
+    type(input('Mã'), '000000');
+    await act(async () => {
+      submit();
+      await Promise.resolve();
+    });
+    expect(alerts()[0]?.textContent).toBe('Mã sai hoặc đã hết hạn. Hãy xem email mới nhất, hoặc gửi mã mới.');
+    expect(document.activeElement).toBe(alerts()[0]);
+    expect(input('Mã').getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('can go back to the password form', () => {
+    openCodeForm();
+    act(() => button('Dùng mật khẩu').click());
+    expect(input('Mật khẩu')).toBeDefined();
   });
 });
