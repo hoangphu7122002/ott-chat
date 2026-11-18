@@ -33,37 +33,5 @@ def fig_five_stages():
     c.save_fig("fig-b1-five-stages")
 
 
-def fig_allocation():
-    c = Fig(2, "Work assignment (allocation view)", "which member works on which part of the repository, from files changed per author on main")
-    cols = ["terraform/\nscripts/, .github/", "seven core services\n(all but ai)", "services/ai", "clients/web,\nclients/admin", "clients/macos,\nclients/mobile", "docs/"]
-    rows = [("Hoàng Phú (leader)", [2, 2, 1, 2, 2, 2]), ("Lê Phương Các", [0, 1, 0, 2, 0, 1]), ("Huỳnh Thanh Thống", [0, 1, 2, 1, 0, 2]), ("Nguyễn Quang Huy", [1, 0, 2, 0, 0, 1])]
-    x0, cw, y0 = 215, 145, 150
-    for j, col in enumerate(cols):
-        for k, ln in enumerate(col.split("\n")):
-            c.text(x0 + j * cw + cw / 2, y0 - 38 + k * 16, ln, 13, "bold")
-    c.line([(40, y0 - 4), (x0 + 6 * cw, y0 - 4)], "supply")
-    for i, (n, vals) in enumerate(rows):
-        y = y0 + 16 + i * 64
-        c.box(125, y + 22, n, [], "actor", w=190, h=48, title_size=15, tag_text="MEMBER")
-        for j, v in enumerate(vals):
-            cx, cy = x0 + j * cw + cw / 2, y + 22
-            if v == 2:
-                c.out.append(f'<circle cx="{cx}" cy="{cy}" r="16" fill="#263238" stroke="#263238" stroke-width="2"/>')
-            elif v == 1:
-                c.out.append(f'<circle cx="{cx}" cy="{cy}" r="16" fill="#ffffff" stroke="#263238" stroke-width="2.4"/>')
-    for j in range(7):
-        c.line([(x0 + j * cw, y0 - 4), (x0 + j * cw, y0 + 16 + 4 * 64 - 8)], "supply")
-    ly = y0 + 16 + 4 * 64 + 20
-    c.note(44, ly, "Evidence: git log --no-merges on main, files changed per author and top-level folder. Coding agents worked under the leader's identity.", 14)
-    c.out.append('<circle cx="60" cy="%d" r="14" fill="#263238"/>' % (ly + 46))
-    c.text(86, ly + 52, "main responsibility", 15, anchor="start")
-    c.out.append('<circle cx="300" cy="%d" r="14" fill="#ffffff" stroke="#263238" stroke-width="2.4"/>' % (ly + 46))
-    c.text(326, ly + 52, "contributes", 15, anchor="start")
-    c.text(44, ly + 92, "Take-away: the leader holds the infrastructure and most services; the others took sign-in, the AI service and the provider adapters.", 15.5, "bold", "start", "#37474f")
-    c.H = ly + 115
-    c.save_fig("fig-b1-allocation")
-
-
 if __name__ == "__main__":
     fig_five_stages()
-    fig_allocation()

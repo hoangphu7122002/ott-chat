@@ -26,29 +26,25 @@ The stages did not run once in sequence. Each release went through all five, and
 
 \subsection{Team and task allocation}\label{sec:b1-team}
 
-The team has four members. Nguyễn Đắc Hoàng Phú is the leader: the leader owns the repository and the AWS account, writes the infrastructure, keeps the decision log and reviews and merges every pull request, which is the ``Lead / Infra'' role of \file{docs/roadmap.md}. Table~\ref{tab:b1-team} gives each member's role and responsibilities.
+The team has four members, listed on the cover. Brief item~7 asks for a leader and a task-allocation table; Table~\ref{tab:b1-team} is that table.
 
 \begin{table}[tbp]
 \centering\small
-\caption{Task allocation (brief item~7). Responsibilities are taken from the files each member changed on \texttt{main} (\texttt{git log --no-merges}).}\label{tab:b1-team}
-\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.0cm}>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{3.2cm}@{}}
+\caption{Task allocation (brief item~7).}\label{tab:b1-team}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{4.2cm}>{\raggedright\arraybackslash}p{3.0cm}>{\raggedright\arraybackslash}X@{}}
 \toprule
-Member & Role & Responsibilities & Main folders \\
+Member & Role & Responsibilities \\
 \midrule
-Nguyễn Đắc Hoàng Phú (leader), \todo{ID} & Leader; architecture, infrastructure, core services, clients & Requirements, decision log and ADRs; Terraform and the release scripts; \texttt{chat}, \texttt{identity}, \texttt{analytics}, \texttt{realtime}, \texttt{notification}, \texttt{moderation}, \texttt{media}; web, admin, macOS and Android clients; review of every pull request & \file{terraform/}, \file{services/}, \file{clients/}, \file{docs/} \\
+\todo{to be completed by the team} & & \\
 \addlinespace
-Lê Phương Các, 2570746 & Authentication and QA & Client sign-in (e-mail code, Google sign-in, password reset, localised errors); the October architecture audit; the QA run of 17 November & \file{clients/web/}, \file{services/identity/} \\
+ & & \\
 \addlinespace
-Huỳnh Thanh Thống, 2570059 & AI service and architecture views & The \texttt{ai} service: translation, summary and the Google provider (FR-10, D-142, D-143); the per-service architecture views of 15 November & \file{services/ai/}, \file{docs/2026-11-15/} \\
+ & & \\
 \addlinespace
-Nguyễn Quang Huy, 2670294 & AI provider and delivery checks & Gemini models chosen by configuration, call deadlines; the deploy-matrix check that fails when an entrypoint has no deploy leg; Terraform provider lock file & \file{services/ai/}, \file{scripts/}, \file{terraform/} \\
+ & & \\
 \bottomrule
 \end{tabularx}
 \end{table}
-
-Figure~\ref{fig:b1-alloc} shows the same split as an allocation view, members against parts of the repository. It is uneven, and we say so plainly. Most of the code was written through a ticket-driven workflow in which coding agents work in their own clones and open pull requests under the leader's git identity (\file{docs/ops/servant.md}). The other three members joined the code from late October and took whole features: sign-in, the AI service and its provider. What made this safe is an architectural property that Chapter~\ref{sec:b4} measures. Each service exposes a small \file{contract/} folder, the import rules are checked in CI, and a ticket names the folders it may touch, so two people rarely edit the same file.
-
-\fig{fig-b1-allocation.png}{0.95\linewidth}{Work assignment as an allocation view: a filled circle marks the main responsibility for a part of the repository, an empty circle a contribution.}{fig:b1-alloc}
 
 \subsection{How to read this report}\label{sec:b1-map}
 
