@@ -8,6 +8,7 @@
     "./postgres": "./src/postgres/index.ts",
     "./http": "./src/http/index.ts",
     "./storage": "./src/storage/index.ts",
+    "./ssm": "./src/ssm/index.ts",
     "./events": "./src/events/index.ts"
   },
   "scripts": {

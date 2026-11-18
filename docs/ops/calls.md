@@ -33,12 +33,21 @@ The chat function reads **one** of these, checked in this order:
 
 | Provider | Environment | Credential |
 |---|---|---|
-| Cloudflare Realtime TURN | `CALL_CF_TURN_KEY_ID`, `CALL_CF_TURN_API_TOKEN` | minted **per request**, valid `CALL_TURN_TTL_SEC` (default 3600, minimum 60) |
+| Cloudflare Realtime TURN | `CALL_CF_TURN_KEY_ID`, `CALL_CF_TURN_API_TOKEN` (local dev, tests; **win if set**) — or, deployed, `CALL_CF_TURN_SSM_PREFIX`, and the function reads the two values from SSM | minted **per request**, valid `CALL_TURN_TTL_SEC` (default 3600, minimum 60) |
 | A TURN server you run (coturn) | `CALL_TURN_URLS` (comma separated), `CALL_TURN_USERNAME`, `CALL_TURN_CREDENTIAL` | the static account, as configured |
 | neither | — | STUN only |
 
-A relay that cannot be minted (Cloudflare down, wrong token) degrades to STUN: the call still
-starts, and `chat` logs `turn mint failed` without the response body or the token.
+A relay that cannot be minted (Cloudflare down, wrong token, or SSM unreadable) degrades to STUN: the call still
+starts, and `chat` logs `turn mint failed` / `turn credentials unreadable from ssm` without the response body or any value.
+
+**Why SSM at runtime, not environment variables.** A Lambda's whole environment is capped at **4096 bytes**. Chat's
+was 3823; the two Cloudflare values made it 4153 and AWS rejected the apply (nothing changed). Deployed, the
+environment now holds one pointer (`CALL_CF_TURN_SSM_PREFIX=/ott-chat/dev`, 36 B → **3859 B**, 237 B headroom) and the
+function reads `<prefix>/calls-cf-turn-key-id` and `<prefix>/calls-cf-turn-api-token` itself (`@ott/platform/ssm`),
+caching them in the container for 5 minutes. Terraform grants `ssm:GetParameter` on those two ARNs only and never reads
+the values, so they are not in state. A rotation (step 2 again) reaches a warm container within 5 minutes; no apply
+or deploy. Measure before adding any chat variable:
+`aws lambda get-function-configuration --function-name ott-chat-dev --query Environment.Variables` (sum of key + value bytes).
 
 ### Turning on Cloudflare TURN (a person does this; nothing here does it for you)
 
@@ -54,7 +63,9 @@ starts, and `chat` logs `turn mint failed` without the response body or the toke
    aws ssm put-parameter --type SecureString --overwrite \
      --name /ott-chat/dev/calls-cf-turn-api-token --value '<api token>'
    ```
-3. In `terraform/live/dev/calls.tf` set `local.calls_turn_provider = "cloudflare"`, read the plan, apply:
+3. In `terraform/live/dev/calls.tf` set `local.calls_turn_provider = "cloudflare"`, read the plan (expect: one new env
+   var `CALL_CF_TURN_SSM_PREFIX` and the chat role's inline policy gaining `ReadCloudflareTurnParameters`; **no** secret
+   in the diff), apply:
 
    ```bash
    terraform -chdir=terraform/live/dev plan
