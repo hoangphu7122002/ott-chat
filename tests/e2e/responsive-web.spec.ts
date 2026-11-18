@@ -269,7 +269,7 @@ for (const scheme of SCHEMES) {
           // figures arrive asynchronously (and a quiet account shows one sentence
           // instead), so the grid is only measured when the charts are there.
           const line = page.getByRole('heading', { name: 'Your messages per day' });
-          const kinds = page.getByRole('heading', { name: 'Your activity by content type' });
+          const kinds = page.getByRole('heading', { name: 'Messages by weekday (UTC)' });
           await expect(line.or(page.getByText('No activity in this period'))).toBeVisible();
           if ((await line.count()) > 0) {
             const [first, second] = [await line.boundingBox(), await kinds.boundingBox()];

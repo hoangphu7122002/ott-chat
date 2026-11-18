@@ -1,8 +1,26 @@
 import { useState } from 'react';
-import { BarChart, ChartCard, LineChart, RangePicker, StatTile } from '@web/modules/analytics/components';
+import {
+  BarChart,
+  ChartCard,
+  InsightTile,
+  LineChart,
+  RangePicker,
+  ShareList,
+  StatTile,
+} from '@web/modules/analytics/components';
 import { STATISTICS_WINDOW_DAYS, useMyActivityQuery } from '@web/modules/analytics/hooks/useStatistics';
 import type { StatisticsWindow } from '@web/modules/analytics/hooks/useStatistics';
-import { CONTENT_KIND_LABEL_KEYS, formatUtcDay, utcDayRange } from '@web/modules/analytics/model';
+import {
+  CONTENT_KIND_LABEL_KEYS,
+  averagePerActiveDay,
+  bestStreak,
+  busiestWeekday,
+  currentStreak,
+  formatUtcDay,
+  kindShares,
+  utcDayRange,
+  weekdayTotals,
+} from '@web/modules/analytics/model';
 import type { BarChartCategory } from '@web/modules/analytics/components';
 import { INTL_LOCALE, useI18n } from '@web/shared/i18n';
 import { ChartCardSkeleton, SectionTitle, SkeletonGroup, StatTileSkeleton } from '@web/shared/ui';
@@ -31,7 +49,7 @@ const TILE_GRID = 'grid grid-cols-1 gap-3 @xl:grid-cols-3 @xl:gap-4';
 const CHART_GRID = 'grid grid-cols-1 items-start gap-4 @3xl:grid-cols-2';
 
 export function MyActivityPage() {
-  const { t, locale } = useI18n();
+  const { t, locale, formatNumber } = useI18n();
   const [days, setDays] = useState<StatisticsWindow>(STATISTICS_WINDOW_DAYS);
 
   const myActivity = useMyActivityQuery(days);
@@ -50,11 +68,42 @@ export function MyActivityPage() {
     totals.reactionsGiven === 0 &&
     totals.activeDays === 0;
 
-  const kinds: readonly BarChartCategory[] = (myActivity.data?.kinds ?? []).map((kind) => ({
-    id: kind.kind,
-    label: t(CONTENT_KIND_LABEL_KEYS[kind.kind]),
-    count: kind.count,
+  const messagesPerDay = myActivity.data?.messagesPerDay ?? [];
+  const shares = kindShares(myActivity.data?.kinds ?? []);
+  const kindRows = shares.map((share) => ({
+    id: share.kind,
+    label: t(CONTENT_KIND_LABEL_KEYS[share.kind]),
+    count: formatNumber(share.count),
+    percent: share.percent,
   }));
+
+  const weekdayFormat = new Intl.DateTimeFormat(intlLocale, { weekday: 'short', timeZone: 'UTC' });
+  const weekdayLongFormat = new Intl.DateTimeFormat(intlLocale, { weekday: 'long', timeZone: 'UTC' });
+  // 2024-01-01 is a Monday: index 0 = Monday.
+  const weekdayDate = (index: number) => new Date(Date.UTC(2024, 0, 1 + index));
+  const perWeekday = weekdayTotals(messagesPerDay);
+  const weekdays: readonly BarChartCategory[] = perWeekday.map((count, index) => ({
+    id: String(index),
+    label: weekdayFormat.format(weekdayDate(index)),
+    title: weekdayLongFormat.format(weekdayDate(index)),
+    count,
+  }));
+  const busiest = busiestWeekday(perWeekday);
+  const weekdaySummary =
+    busiest === undefined
+      ? undefined
+      : t('stats.me.weekdaySummary', {
+          title: t('stats.me.byWeekday'),
+          day: weekdayLongFormat.format(weekdayDate(busiest)),
+          count: formatNumber(perWeekday[busiest] ?? 0),
+        });
+
+  const average = averagePerActiveDay(totals?.messagesSent ?? 0, totals?.activeDays ?? 0);
+  const previousData = myActivity.data?.previous;
+  const previousAverage =
+    previousData === undefined
+      ? undefined
+      : averagePerActiveDay(previousData.messagesSent, previousData.activeDays);
 
   return (
     // The pane's own width decides the grids (container queries, not the
@@ -80,7 +129,12 @@ export function MyActivityPage() {
         </p>
       )}
 
-      {isEmpty && <p className="mt-4 text-sm text-text-secondary">{t('stats.me.empty')}</p>}
+      {isEmpty && (
+        <div className="mt-6 rounded-panel border border-hairline bg-panel-bg p-6 text-center">
+          <p className="text-sm font-semibold text-text-primary">{t('stats.me.empty')}</p>
+          <p className="mt-1 text-sm text-text-secondary">{t('stats.me.emptyHint')}</p>
+        </div>
+      )}
 
       {/* Loading: the three tiles and two cards at their real size, so the first
           answer lands without anything moving (it used to show `—` and a line of
@@ -88,6 +142,9 @@ export function MyActivityPage() {
       {myActivity.isPending && (
         <SkeletonGroup label={t('chart.loading')}>
           <div className={`mt-6 ${TILE_GRID}`}>
+            <StatTileSkeleton />
+            <StatTileSkeleton />
+            <StatTileSkeleton />
             <StatTileSkeleton />
             <StatTileSkeleton />
             <StatTileSkeleton />
@@ -130,6 +187,25 @@ export function MyActivityPage() {
                 isLoading={myActivity.isPending}
                 isError={myActivity.isError}
               />
+              <InsightTile
+                label={t('stats.me.tile.avg')}
+                value={average === undefined ? '—' : formatNumber(average)}
+                hint={
+                  previousAverage === undefined
+                    ? t('stats.vsPrevious', { days })
+                    : `${t('stats.me.avgBefore', { value: formatNumber(previousAverage) })}`
+                }
+              />
+              <InsightTile
+                label={t('stats.me.tile.streak')}
+                value={formatNumber(currentStreak(messagesPerDay))}
+                hint={`${t('stats.me.streakUnit')}, ${t('stats.me.streakScope')}`}
+              />
+              <InsightTile
+                label={t('stats.me.tile.bestStreak')}
+                value={formatNumber(bestStreak(messagesPerDay))}
+                hint={`${t('stats.me.streakUnit')}, ${t('stats.me.streakScope')}`}
+              />
             </div>
           </section>
 
@@ -151,12 +227,22 @@ export function MyActivityPage() {
               </ChartCard>
 
               <ChartCard
-                title={t('stats.me.byKind')}
+                title={t('stats.me.byWeekday')}
                 isLoading={myActivity.isPending}
                 isError={myActivity.isError}
-                isEmpty={kinds.length === 0}
+                isEmpty={busiest === undefined}
+                footnote={weekdaySummary}
               >
-                <BarChart categories={kinds} />
+                <BarChart categories={weekdays} />
+              </ChartCard>
+
+              <ChartCard
+                title={t('stats.me.kindMix')}
+                isLoading={myActivity.isPending}
+                isError={myActivity.isError}
+                isEmpty={kindRows.length === 0}
+              >
+                <ShareList rows={kindRows} />
               </ChartCard>
             </div>
           </section>
