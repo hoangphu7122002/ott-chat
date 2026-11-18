@@ -1,0 +1,8 @@
+layer,files,median_lines,max_lines,total_lines
+adapters-in,47,63,318,3992
+adapters-out,74,70.5,391,6408
+adapters-translate,1,104,104,104
+application,79,44,699,5055
+contract,33,30,196,1857
+domain,44,32.0,318,2094
+entrypoints,22,59.0,197,1458

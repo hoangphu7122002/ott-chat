@@ -1,0 +1,7 @@
+code commit a4a6b6d
+10 migration files, 27 CREATE TABLE statements
+tables per schema: ai=4, analytics=6, chat=7, identity=8, notification=1, public=1
+FOREIGN KEY clauses outside comments: 0; CHECK clauses: 0; REFERENCES: 0
+tables without deleted_at: analytics.daily_active_users, analytics.daily_conversation_activity, analytics.daily_reactions, analytics.daily_user_activity, chat.outbox, chat.reactions, chat.users, identity.account_deletions, identity.admin_audit, identity.outbox, public.processed_events
+tables without a primary key found: none
+total columns: 193

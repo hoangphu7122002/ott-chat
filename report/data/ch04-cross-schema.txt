@@ -1,0 +1,4 @@
+cross-schema mentions in code: 0; files declaring a pgSchema (each its own): 6; code commit a4a6b6d
+hard deletes in production code:
+services/chat/internal/adapters/outbound/store/reaction-repository.ts:44:      await db.delete(reactions).where(and(eq(reactions.messageId, messageId)
+platform/src/postgres/outbox.ts:70:    await tx`delete from ${outbox}

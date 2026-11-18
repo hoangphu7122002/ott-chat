@@ -1,0 +1,16 @@
+from,to_service,part,file_edges
+analytics,chat,contract,5
+analytics,identity,contract,2
+chat,ai,contract,1
+chat,identity,contract,3
+chat,moderation,contract,1
+clients/admin,analytics,contract,3
+clients/admin,chat,contract,3
+clients/admin,identity,contract,7
+clients/web,ai,contract,8
+clients/web,analytics,contract,1
+clients/web,chat,contract,97
+clients/web,identity,contract,5
+identity,chat,contract,3
+notification,chat,contract,3
+realtime,chat,contract,13

@@ -1,0 +1,33 @@
+commit a35e073: 2026-11-15 feat(ai): implement Google GenAI provider integration (FR-7.1, FR-10.1, D-142)
+files changed under services/ai by layer (A added, M modified):
+  adapter (google), new [A]                5
+  adapters (other) [M]                     4
+  application (use cases) [M]              6
+  contract [M]                             1
+  domain [A]                               2
+  domain [M]                               6
+  entrypoints [M]                          1
+  tests [A]                                4
+  tests [M]                                8
+lines changed in services/ai/internal/application (insertions, deletions):
+  +37 -24
+
+commits that created a consumer service, and the service folders they touched (services/<name> or other top-level folder):
+notification: commit ce3dacd 2026-09-26
+   1   pnpm-lock.yaml
+  32   services/notification
+   1   supabase
+   1   tsconfig.base.json
+moderation: commit a368998 2026-09-26
+   1   GLOSSARY.md
+   1   pnpm-lock.yaml
+  18   services/moderation
+   1   tsconfig.base.json
+analytics: commit 51b3fba 2026-09-26
+   1   pnpm-lock.yaml
+  20   services/analytics
+   1   tsconfig.base.json
+realtime: commit ad7dd02 2026-09-26
+   1   pnpm-lock.yaml
+  20   services/realtime
+   1   tsconfig.base.json

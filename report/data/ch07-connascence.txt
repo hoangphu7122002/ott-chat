@@ -1,0 +1,35 @@
+code commit a4a6b6d
+A. service to service: 31 file edges, all into contract/ = 31, type-only imports = 27, runtime imports = 4
+A. client to service: 124 file edges, all into contract/ = 124, type-only imports = 112, runtime imports = 12
+   runtime cross-service import: services/chat/internal/adapters/outbound/ai/ai-http-client.ts -> services/ai/contract/api/ai.ts
+   runtime cross-service import: services/chat/internal/entrypoints/http/lambda.ts -> services/moderation/contract/policy.ts
+   runtime cross-service import: services/identity/internal/application/request-profile-avatar-upload.ts -> services/chat/contract/api/avatar.ts
+   runtime cross-service import: services/identity/internal/application/resolve-profile-avatar-key.ts -> services/chat/contract/api/avatar.ts
+B. literal 'MessageSent' (owner chat): 9 files outside its contract file, 7 in other services: services/analytics/internal/adapters/inbound/sqs/translate.ts, services/analytics/internal/adapters/outbound/store/analytics-writer.ts, services/analytics/internal/application/record-chat-event.ts, services/moderation/internal/entrypoints/sqs/main.ts, services/notification/internal/adapters/inbound/sqs/handlers.ts, services/notification/internal/adapters/inbound/sqs/translate.ts, services/realtime/internal/adapters/inbound/sqs/translate.ts
+B. literal 'ReactionAdded' (owner chat): 7 files outside its contract file, 6 in other services: services/analytics/internal/adapters/inbound/sqs/translate.ts, services/analytics/internal/adapters/outbound/store/analytics-writer.ts, services/notification/internal/adapters/inbound/sqs/handlers.ts, services/notification/internal/adapters/inbound/sqs/translate.ts, services/realtime/internal/adapters/inbound/sqs/handlers.ts, services/realtime/internal/adapters/inbound/sqs/translate.ts
+B. literal 'ReactionRemoved' (owner chat): 3 files outside its contract file, 2 in other services: services/realtime/internal/adapters/inbound/sqs/handlers.ts, services/realtime/internal/adapters/inbound/sqs/translate.ts
+B. literal 'ConversationChanged' (owner chat): 2 files outside its contract file, 2 in other services: services/analytics/internal/adapters/inbound/sqs/translate.ts, services/analytics/internal/adapters/outbound/store/directory-writer.ts
+B. literal 'ProfileChanged' (owner identity): 4 files outside its contract file, 4 in other services: services/analytics/internal/adapters/inbound/sqs/translate.ts, services/analytics/internal/adapters/outbound/store/directory-writer.ts, services/chat/internal/adapters/inbound/sqs/translate.ts, services/chat/internal/adapters/outbound/store/directory-writer.ts
+B. literal 'AdminChanged' (owner identity): 4 files outside its contract file, 4 in other services: services/analytics/internal/adapters/inbound/sqs/translate.ts, services/analytics/internal/adapters/outbound/store/directory-writer.ts, services/chat/internal/adapters/inbound/sqs/translate.ts, services/chat/internal/adapters/outbound/store/directory-writer.ts
+B. literal 'BlockChanged' (owner identity): 2 files outside its contract file, 2 in other services: services/chat/internal/adapters/inbound/sqs/translate.ts, services/chat/internal/adapters/outbound/store/directory-writer.ts
+B. total: 11 distinct files in consuming services spell an event type as a string literal
+C. email rule in services/identity/internal/domain/email.ts: 766 characters (whitespace-normalised)
+C. email rule in clients/web/src/modules/auth/model/rules.ts: 766 characters (whitespace-normalised)
+C. email rule in clients/admin/src/modules/auth/model/access.ts: 766 characters (whitespace-normalised)
+C. the bodies of the 3 copies found are IDENTICAL after whitespace normalisation
+D. literal 'x-ott-service-token' in 2 files: platform/src/http/service-token.ts, services/moderation/internal/adapters/outbound/http/retraction-client.ts; SERVICE_TOKEN_HEADER constant used in 2 files: platform/src/http/service-token.ts, services/chat/internal/adapters/outbound/ai/ai-http-client.ts
+E. idempotency handler names: analytics (services/analytics/internal/application/ports.ts); moderation (services/moderation/internal/application/moderate-message.ts); notification (services/notification/internal/application/ports.ts); realtime (services/realtime/internal/application/ports.ts)
+E. moderation files mentioning processed events: ['services/moderation/internal/adapters/outbound/store/processed-events-repository.ts', 'services/moderation/internal/adapters/outbound/store/schema.ts', 'services/moderation/internal/application/moderate-message.ts', 'services/moderation/internal/application/ports.ts', 'services/moderation/internal/entrypoints/sqs/lambda.ts', 'services/moderation/internal/entrypoints/sqs/main.ts']
+F. 782 function-like nodes: 0 params: 28, 1 params: 353, 2 params: 270, 3 params: 89, 4 params: 19, 5 params: 15, 6 params: 6, 7 params: 2
+F. with >=4 parameters: 42; >=5: 23; >=6: 8
+   7 params (4 typed string): send at services/chat/internal/adapters/outbound/store/message-repository.ts:90
+   7 params (4 typed string): send at services/chat/internal/application/send-message.ts:45
+   6 params (3 typed string): set at services/ai/internal/adapters/outbound/store/cache-repository.ts:30
+   6 params (2 typed string): adjustDailyUsage at services/ai/internal/adapters/outbound/store/usage-repository.ts:300
+   6 params (3 typed string): set at services/ai/internal/application/ports.ts:65
+   6 params (1 typed string): mediaPageQuery at services/chat/internal/adapters/outbound/store/conversation-browser.ts:69
+   6 params (1 typed string): searchPageQuery at services/chat/internal/adapters/outbound/store/conversation-browser.ts:88
+   6 params (4 typed string): send at services/chat/internal/application/ports.ts:203
+G. AVATAR_MAX_BYTES appears in 8 files: clients/web/src/shared/upload/avatarImage.test.ts, clients/web/src/shared/upload/avatarImage.ts, clients/web/src/shared/upload/uploadToPresignedPost.ts, services/chat/contract/api/avatar.ts, services/chat/internal/application/request-group-avatar-upload.ts, services/chat/internal/application/resolve-group-avatar-key.ts, services/identity/internal/application/request-profile-avatar-upload.ts, services/identity/internal/application/resolve-profile-avatar-key.ts
+H. hand-written schema.ts files: 6; schema.test.ts guards: 6
+I. service pairs that import each other's contract/: [('chat', 'identity')]

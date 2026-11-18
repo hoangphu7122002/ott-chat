@@ -1,0 +1,5 @@
+code commit: a4a6b6d
+dependency-cruiser: 653 internal modules, 2108 internal edges, errors=0, warnings=0
+ott_graph.py      : 647 source files (tests excluded), 2107 internal edges, unresolved imports=0
+edges in both: 2107; only in depcruise: 1; only in ott_graph: 0
+  only depcruise: clients/web/src/modules/chat/media/upload.test.ts -> clients/web/src/modules/chat/media/upload.ts

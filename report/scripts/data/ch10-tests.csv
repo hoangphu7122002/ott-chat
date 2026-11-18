@@ -1,0 +1,25 @@
+surface,package,files,tests
+unit,clients/admin,15,97
+unit,clients/web,75,705
+unit,kernel,1,9
+unit,platform,12,92
+unit,services/ai,22,103
+unit,services/analytics,18,131
+unit,services/chat,60,533
+unit,services/identity,23,178
+unit,services/moderation,4,27
+unit,services/notification,8,37
+unit,services/realtime,7,47
+unit,tools/keepalive,1,5
+unit,TOTAL passed/failed,1964,0
+integration,platform,1,5
+integration,services/ai,4,18
+integration,services/analytics,8,44
+integration,services/chat,18,176
+integration,services/identity,6,36
+integration,services/moderation,2,5
+integration,services/notification,4,13
+integration,services/realtime,2,9
+e2e,tests/e2e (default),7,18
+e2e,tests/e2e/qa (evaluator suite),95,260
+swift,clients/macos/Tests (static @Test count),33,413

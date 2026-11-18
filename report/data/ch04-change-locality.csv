@@ -1,0 +1,288 @@
+commit,areas
+a4a6b6d,client
+6ff70eb,client
+eee5b1b,service:ai
+e1cb569,client
+034b2ef,service:ai
+5ca0a40,service:ai
+a35e073,client service:ai
+56a2694,service:ai
+9613a62,service:ai
+3daefe0,client
+5af9760,client
+850ef6d,service:ai service:chat
+4ffe36e,service:ai service:chat
+0411faa,service:chat
+063d884,client service:chat
+882cc4d,service:chat
+9326b9d,client service:chat
+cf5117f,client service:ai service:chat
+35191df,service:ai shared
+0c12c49,client
+3f88bb6,client
+77ff3c8,client
+8b124f4,client
+5e99562,client
+cd2e44d,client
+0e07143,client
+76b2988,client
+d07d547,client service:identity
+4543b58,client service:identity
+0f4286e,service:identity
+f0d87e7,service:chat service:identity service:notification shared
+d09373d,service:chat service:identity service:notification service:realtime
+323f7d4,service:analytics service:chat service:identity shared
+8c80aa0,service:analytics service:chat
+e30714a,client service:chat
+8e94e7e,client
+47ec5c7,client
+8da062b,client
+9c389b4,client
+383ca0e,client
+32a5570,client
+5420ac0,client
+fa4c0e0,client service:chat shared
+5a1a758,client
+cc7bc86,client
+1058e94,client
+c187108,client
+3c6fedf,client
+a98e6a6,client
+279be9b,client
+6150214,client
+3217d7d,client
+bdd8795,client
+7ba4ad8,client
+a609282,client
+c7556c2,client
+4dc4125,client
+b8ed8c6,client
+08fefd4,client
+2943f63,client
+2345ec9,client
+df0b366,client
+40890b6,client
+0dc711c,client
+73db583,client
+fbd34c3,client
+7edce9e,client
+1ce93a2,client
+9d44f07,client
+ba9a0af,client
+4bfeb72,client
+4b4f618,client
+8a42c1d,client
+2ffb729,client
+11abb7d,client
+e3510bc,client
+879f488,service:chat
+af5d474,client
+e8cec2e,service:identity
+efce2e2,service:chat service:identity
+61d37cc,client
+f46e075,service:analytics
+5c5f9ec,service:identity shared
+79f59e6,client
+7d7eac0,service:analytics service:identity shared
+6703e84,service:analytics service:chat service:identity service:notification service:realtime shared
+1fd4ff7,client
+8555f93,service:analytics
+29f7208,client service:analytics
+25707ff,client
+61b0716,client service:chat
+6031278,client
+880cb93,client
+64da474,client
+37e4519,client
+ff3723e,service:chat service:realtime
+960d408,client
+cb6c0fe,client service:chat service:identity
+7288ecd,service:chat
+d2773c4,client
+44b0c44,client
+012a4d6,client
+70ff62f,client
+b3093fe,client
+b764e38,client
+9253e58,client
+3f054a7,client
+921084d,client
+3add652,client service:analytics service:chat service:moderation service:notification service:realtime
+ed41f80,service:chat
+cd9b6b1,service:chat service:identity shared
+3a26b6c,service:chat
+98658ba,service:chat
+5b96607,service:identity
+e0f2314,service:chat
+6d5ee66,service:chat service:identity
+4254524,client
+985f1a8,client
+166817d,client
+e174592,client
+738c2e1,client
+9c37052,client
+6a5d2db,client
+392ac59,client
+837f549,client
+b2a76b0,client
+4e8cebb,client
+e15d3b3,client
+e96c848,client
+4402c56,client
+54a97dc,client
+2525322,client
+88ece9c,client
+b7be2f8,client
+3835e42,client
+921f427,client
+32e88f1,service:chat
+6adef42,client
+baebf71,service:chat service:realtime
+9166340,client
+f440b75,client service:chat service:identity
+8c17bdc,client
+74d10b0,client
+6d63779,service:chat
+ad3cb89,client service:chat
+aad8751,client
+f475bce,client
+a6bdf26,client
+733d752,client service:chat
+f591b59,service:analytics service:chat service:identity shared
+fd37b76,client
+b083f1f,service:chat
+fc48771,client
+5544d09,client service:chat
+e85066c,client
+2c0261d,client
+30eb6b8,client service:chat
+4d80964,service:chat
+94395f9,client service:identity
+b9ce860,client
+693cd0e,client service:identity
+41ea950,client
+ce8a0ed,client service:analytics
+5aca1a5,service:chat service:identity shared
+c378b18,client
+0b2524f,client
+8f79ed5,client
+4807bb4,client
+549eb60,client
+0c5a54d,client
+6b46018,service:analytics service:chat service:realtime
+337d410,client
+6434bb6,client service:chat
+bb88071,client
+6b320f0,client service:chat
+b293d58,service:chat
+a85d89b,service:chat
+31e5ecc,service:chat
+40a20d2,client service:chat
+d521d5f,service:chat service:identity service:realtime
+9893445,service:chat
+ee1f29e,service:analytics service:chat service:notification service:realtime
+1db9114,service:analytics
+28aaeb4,service:analytics
+7938833,service:analytics
+4b4152e,service:analytics
+5ab05b8,service:analytics
+c482ccb,service:analytics
+2d41ab4,service:analytics
+30a8269,client
+b29c5ca,service:analytics
+ef6718f,service:analytics
+918b447,client
+f5c8832,service:analytics
+7374cb7,service:analytics
+e0d89ea,service:analytics
+fda2afb,service:analytics
+d5da361,client
+b2cb31a,service:analytics
+7dafc97,client
+a6b1d90,service:analytics
+3c804a5,service:analytics
+ebbad93,client service:chat
+0c8dd54,client service:chat
+07fbed9,service:chat
+b847218,service:chat
+31bbed8,service:chat
+960ef28,client service:chat
+b6ee42e,service:chat
+f293375,service:chat
+c8824fd,service:chat
+31813ea,service:chat
+df7f787,service:chat
+4d55954,service:chat
+87cab6e,service:chat
+5d1830b,service:realtime
+9937f31,service:realtime
+39f1cbf,service:realtime
+046fa19,client service:chat
+ea67857,service:chat
+01264e0,service:chat
+e185b78,service:chat
+8970a4a,service:chat
+19212d6,service:chat
+49716fd,service:chat
+62e3467,service:chat
+2d419bb,service:chat
+a940e3a,client
+4a5468d,client service:chat service:moderation
+424deae,service:chat
+8dfa29e,client
+301f7ef,client
+38630b5,client
+7d9f3be,client
+ca156dd,service:chat
+fd7ae94,service:chat
+b415ece,service:chat
+3dfb8b7,client
+3db0288,service:chat
+4cf1a2c,service:chat
+cbc81e0,service:chat
+98d5829,service:chat service:realtime
+19e8105,service:chat service:moderation shared
+75e74f0,service:chat
+eeb336b,client
+70c3a3d,client
+44c69bd,client
+8f33f4b,client
+d9414dc,client
+917b72f,service:chat
+a9d5ed9,client
+8643865,service:chat
+a0efa3e,service:chat service:realtime
+8d6780f,service:realtime
+ad7dd02,service:realtime
+ce3dacd,service:notification
+a368998,service:moderation
+51b3fba,service:analytics
+92232be,service:chat
+4350611,service:chat
+d2a556e,service:chat
+8c44f0b,client
+404c9b3,service:chat
+abc5f13,service:chat
+8b70bb4,service:chat
+3666f71,service:chat
+3ff7177,service:chat service:identity
+4a48e64,service:chat service:identity
+305e5a3,shared
+c6e3bbd,shared
+0b4abeb,service:chat service:identity
+9aeb14d,client shared
+699f967,client
+01f3789,client
+2dd5726,service:chat
+9de4a4c,service:chat
+0eec07c,service:chat
+40ec7f0,service:chat service:identity
+4acd105,client service:identity shared
+485ba94,client
+2f2a563,client service:identity shared
+e8682db,service:identity shared
+38261c8,service:identity
+2a478b1,service:identity
+d323a3d,client
+db99218,service:identity
+a671fd5,client service:identity

@@ -1,0 +1,98 @@
+\section{Clients and user experience}\label{sec:ch12}
+
+This chapter describes the programs a person touches: the web client, the admin console and the Android app, with a short note on the macOS app. It describes what is merged on \texttt{main} on 2026-11-18. Several user-interface branches exist in the repository (a dark theme, thread and list polish, a tablet fix, reply to a message, an admin review mark). None of them is merged, so they appear only in Section~\ref{sec:ch12-gaps} and in Chapter~\ref{sec:ch13}. Nothing in this chapter relies on them.
+
+The report is about architecture, so we look at the clients from that side. The questions are which rules live on the client, how the client stays consistent with a server that numbers messages, how one codebase serves a phone and a desktop, and what the clients cost to keep. Screenshots are planned figures: the repository holds none under version control, and we will take them from the deployed dev stack.
+
+\subsection{Four clients, one API}\label{sec:ch12-clients}
+
+Figure~\ref{fig:ch12-clients} shows the clients. The web client (\texttt{clients/web}, React 19 with Vite and Tailwind) and the admin console (\texttt{clients/admin}) are two separate React applications, each served from its own CloudFront distribution. The Android app (\texttt{clients/mobile}) wraps the built web bundle in a Capacitor WebView; the app loads bundled files and sets no \texttt{server.url}, so a release does not depend on a dev server (\file{clients/mobile/capacitor.config.ts}). The macOS app is a different program: SwiftUI built with SwiftPM, with a separate admin target (\file{clients/macos/README.md}). Chapter~\ref{sec:ch03} gives it one line, and we do not describe its internals here.
+
+\figs{fig-ch12-clients.png}{0.85\linewidth}{Four clients and one API}{The clients and how they reach the backend. Every business call goes to \texttt{/api/v1} through CloudFront; live delivery uses a direct WebSocket.}{fig:ch12-clients}
+
+All clients obey hard rule 5: a client talks to the identity provider only to sign in, and every other call goes through \texttt{/api/v1} to a Lambda (D-37). The architecture audit of October 2026 checked this with a search and found no direct database call in \texttt{clients/} (\file{docs/reference/architecture-audit-2026-10.md}, section 1). The web client and the admin console need no CORS configuration because they are served from the same origin as the API (D-96, D-98). The Android WebView is not: its origin is \texttt{https://localhost}, so the HTTP API allows exactly that origin (D-127, amended at apply because API Gateway rejects a custom-scheme origin). The call carries a bearer token and no cookie, so the allow-list is not an access control.
+
+The client types come from the owning service's \texttt{contract/} folder and are imported, not generated and not written twice (D-68, AGENTS rule 14). A change to a response shape therefore fails to compile in the client. This is the connascence-of-type argument of Chapter~\ref{sec:ch07} seen from the client side.
+
+\subsection{How the web client is built}\label{sec:ch12-web}
+
+ADR-007 sets the layout. The client is mostly a thin view over the API, with one exception that the requirements mandate: a message is drawn as ``sending'' before the server has seen it. Once the client shows a message the server has not acknowledged, it owns a list the server does not have, and three rules follow that exist nowhere in the backend (\file{docs/ADR/ADR-007-frontend-architecture.md} section 1). A resend must carry the same \texttt{client\_msg\_id} (FR-3.8), order must be the server's \texttt{seq} (FR-3.3), and a message that arrives twice, once as the HTTP answer and once as a socket frame, must show once. We put those rules in \texttt{modules/chat/model/}, a folder of pure functions with no JSX, no hooks and no network. The function \texttt{merge} is the one place that decides what a conversation's message list contains; three sources feed it (a history page, an optimistic send and a server response).
+
+The remaining state tools each have one job. Zustand stores hold the message, conversation and read-state lists, and TanStack Query holds server data that the client only reads, such as the profile, contacts and statistics. TanStack Router has eight routes, listed in Figure~\ref{fig:ch12-web-map}. Every service call goes through an adapter with a mock and a real implementation (\file{clients/web/src/api/serviceAdapter.ts}), which lets the web run against fakes with no backend.
+
+The client keeps a local copy per user in IndexedDB (D-119, \file{clients/web/src/shared/storage/clientStorage.ts}). It holds conversations, messages and the sync cursor, and is wiped on sign-out. Only acknowledged messages are stored, because a ``sending'' copy has no \texttt{seq} and belongs to one tab's request. On start the stores read from IndexedDB, and \texttt{GET /sync} brings them up to date with a delta instead of a refetch. The size of the client, measured by us with \texttt{wc -l} on 2026-11-18 over non-test TypeScript files, is 22,298 lines for \texttt{clients/web/src} and 3,715 for \texttt{clients/admin/src}. The web client has 75 test files and the admin console 15 (\texttt{find}, same date).
+
+\subsection{Screens and flows}\label{sec:ch12-flows}
+
+Figure~\ref{fig:ch12-web-map} is the screen map. A visitor without a session sees the sign-in page, which offers a password, a six-digit code sent by email, Google sign-in and a password reset. The QA run of 2026-11-17 passed all of them, and noted that Google accepts only school accounts because the consent screen is internal. After sign-in the shell offers four destinations: Chats, Contacts, Statistics and Profile. A conversation opens at \texttt{/c/:id}, and its information drawer is a child route at \texttt{/c/:id/info}, so it deep-links, survives a reload and closes with Back (\file{clients/web/src/routes/router.tsx}).
+
+\figs{fig-ch12-web-map.png}{0.9\linewidth}{Web screen map}{User flow and screen map of the web client. Entry and exit are rounded, screens are square, the diamond is the one decision.}{fig:ch12-web-map}
+
+The thread supports the five content types of the brief (text, image, video, document and reactions as the ``emotion'' type). The QA run saw all five survive a reload. A user can retract a message, search inside a conversation and browse a media gallery from the information drawer. The group tools are in the drawer too: create a group, add or remove members, rename, change the photo and hand over ownership. The QA run checked that a member sees no rename or photo control and that the API refuses the call with 403. The statistics page shows the caller's own numbers only (D-124), with a range of 7, 30 or 90 days; the system-wide figures moved to the admin console (D-125).
+
+AI translation and summaries sit behind a consent dialog that appears before the first call (D-142), and the results live only in memory and are cleared on sign-out (D-143). We cannot show a live check: the provider answered 503 during the 2026-11-18 run (\file{report/qa/qa-run-2026-11-18.md}).
+
+\todofig{Screenshot of the web client at 1440 px: conversation list and thread side by side, a group conversation with an image and a reaction. Take from the dev stack with a demo account; no real names.}
+
+\todofig{Screenshot of the web client at 390 px: the list screen and the thread screen, side by side.}
+
+\subsection{Sending, ordering and reconnecting}\label{sec:ch12-send}
+
+The send path shows where the client takes over from the server. Figure~\ref{fig:ch12-send} follows one message. The client draws it as sending with a new \texttt{clientMsgId}, and a queue releases it to the server only after the previous message of the same conversation was answered. The queue is a pure function (\file{clients/web/src/modules/chat/model/send-queue.ts}). It exists because of a defect: the first QA run on 2026-11-17 typed five messages in the order 1 to 5 and saw them stored and shown as 4, 1, 2, 3, 5 in both of two runs. The cause is in the design. The server assigns \texttt{seq} in the order that requests are processed, and parallel requests are processed in whatever order the Lambdas run. The fix sends one request at a time per conversation (commit \texttt{6ff70eb}), and the 2026-11-18 run kept the order 1 to 5 live and after a reload.
+
+\figs{fig-ch12-send-flow.png}{0.85\linewidth}{Sending a message in the web client}{Sending a message in the web client, and two other ways messages reach the same list.}{fig:ch12-send}
+
+A failed send does not vanish. The message is marked failed, and Retry resends it with the same \texttt{clientMsgId}, so \texttt{merge} replaces the sending copy whichever attempt the server keeps. The 2026-11-18 run sent the same \texttt{client\_msg\_id} twice and got one message, also when the acknowledgement was dropped. Live delivery arrives as socket frames that go through the same \texttt{merge}. When the socket reconnects, the client does not assume that nothing was missed: it asks \texttt{GET /sync} for the changes after its cursor (FR-3.6, FR-9.3). The reconnect delay doubles from 0.5~s up to a cap of 30~s (\file{clients/web/src/modules/chat/services/chatSocket.ts}).
+
+Live delivery did not work in the deployed system until 2026-11-17. The web bundle was built without the WebSocket address, so the client tried \texttt{/ws} on its own origin, where CloudFront answered 200 with the page itself. The smoke test passed because it reloads the page before it checks. The fix adds the variable to the deploy script (commit \texttt{d256834}). The second run on 2026-11-18 passed delivery for one-to-one and group chats, 16 messages out of 16 without a reload. The same run found four gaps that remain on \texttt{main}: read receipts (``seen by'') update only after a reload because the server never emits the frame the contract defines; each tab opens two WebSockets because two pages call the same hook; presence is correct in the API but not shown in the interface; and the typing indicator expires after 5~s where the requirement says 3~s.
+
+\subsection{Responsive layout, theme and language}\label{sec:ch12-ux}
+
+The layout has one breakpoint that matters, 768~px, declared as a token (\texttt{--breakpoint-panes} in \file{clients/web/src/styles/index.css}). Figure~\ref{fig:ch12-wireframe} sketches both shapes. At 768~px and wider the shell shows a left rail, the conversation list and the thread side by side. Below it the list is the screen, a conversation opens as a second screen, and Back returns to the list. The list pane is passed into the shell from the router file, so the shared layout does not import the chat module. In the web source the \texttt{panes:} variant appears 46 times, against 8 uses of Tailwind's default \texttt{sm:}, \texttt{md:}, \texttt{lg:} and \texttt{xl:} prefixes (\texttt{grep}, 2026-11-18), so the panes token drives most of the layout. The UI evaluation, written before the redesign merged, found no horizontal scroll at 390, 767, 768 and 1440~px (\file{docs/ui-redesign/EVAL.md} section 1), and the 2026-11-17 QA run passed the sign-in spec at 390 and 1440~px. A tablet fix exists on a branch and is not merged.
+
+\figs{fig-ch12-wireframe.png}{0.9\linewidth}{Layout at two widths}{Wireframe of the two layouts. This is a schematic, not a screenshot.}{fig:ch12-wireframe}
+
+Colours, radii and line heights are design tokens in an \texttt{@theme} block, named for their job (for example \texttt{bubble-self-bg}) and not for their value, so a palette change reaches every component without a component edit. The accent is \texttt{\#0068ff}, and the stylesheet states that the greys were adjusted to clear WCAG AA contrast (4.5:1) on white; we did not measure this. The body line height is 1.6, because Vietnamese stacks a tone mark on a vowel mark and the earlier 1.25 clipped them. The theme is light only: the stylesheet says dark mode is out of scope, and the dark theme on a branch is not merged.
+
+The default language is Vietnamese, and \texttt{navigator.language} wins when it names a language we have a catalogue for (\file{clients/web/src/shared/i18n/locale.ts}). The catalogues are English and Vietnamese, both read from one typed message-key list, and the choice is kept in the browser. The QA run passed the language switch, and found that authentication errors now show in the chosen language (PR 185).
+
+\subsection{The admin console}\label{sec:ch12-admin}
+
+The admin console exists because the statistics for the whole system belong to one actor, the administrator (UC-11, D-125). It is a separate application on its own CloudFront distribution, built by the same Terraform module as the web client, and it sends \texttt{/api/v1} to the same API. Figure~\ref{fig:ch12-admin} shows the gate. The console asks \texttt{GET /admin/me}; a 200 shows the app, a 403 shows ``not an admin'' with a sign-out button, and any other failure shows a retry screen. The same rule holds on the server: the system routes answer 403 to a user who is not in \texttt{identity.admins}, which a hand-written SQL list controls (D-125).
+
+\figs{fig-ch12-admin-map.png}{0.85\linewidth}{Admin console access gate and screens}{The admin console: one request decides access, then four tabs.}{fig:ch12-admin}
+
+Four tabs follow. Dashboard shows the six system figures (messages per day, daily active users, content types, reactions, top groups, registrations per day). Users lists activity by user with paging. Accounts searches by name or email and locks or unlocks an account with a reason; the console never offers the action for an administrator or for oneself, and the server refuses it with 409 (D-126). Moderation lists what the moderation service retracted, with the original text, newest first. The 2026-11-18 run showed real data on the dashboard and in the moderation log.
+
+The moderation log is read-only on \texttt{main}. The branch \texttt{feat/ux-admin} adds approve and reject marks, but it keeps them only in the browser's \texttt{localStorage} (\file{useReviews.ts} on that branch), so a decision made on one laptop would be invisible to another administrator and to the server. The branch is not merged. If it were, the marks would be a note to oneself and not a moderation decision; we therefore list the missing server-side review as future work (Section~\ref{sec:ch13-future}).
+
+\subsection{The Android app}\label{sec:ch12-android}
+
+The Android app is the web bundle inside a native shell. The package is \texttt{vn.phufamily.ottchat}, with minimum SDK 24 and target SDK 36 (\file{clients/mobile/android/variables.gradle}). Ticket K2 added the platform seams that make a web bundle behave as an app, and each is a small module under \file{clients/web/src/shared/platform/} that does nothing in the browser. The token store is the Capacitor \texttt{Preferences} plugin on a device. Its own comment says it is private to the app sandbox but not hardware-encrypted, and that a Keystore plugin would replace it without a change to the callers. The back button follows a pure rule: at the root it minimises the app, elsewhere it goes back in router history, and with no history it goes to the root, so a deep link cannot close the app from inside a thread. The status bar floats over the page and the safe-area insets pad the root, only under a native attribute on \texttt{<html>}. Two deep links open a conversation: \texttt{ottchat://c/<id>} and the app link \texttt{https://chat.phufamily.com/c/<id>}, parsed by pattern and limited to a safe identifier, so a crafted link can only land on a conversation route.
+
+A debug APK of the dev stack exists (\file{report/HANDOFF.md}). We have not recorded a run on an emulator or a device, and the mobile README itself lists sign-in, send and receive, and reconnect after airplane mode as not verifiable without the SDK. \todo{Run the debug APK on an emulator, sign in with a demo account, send and receive, switch to airplane mode and back; record the result and a screenshot here.} Until then we claim only that the build and the platform seams exist.
+
+\todofig{Screenshot of the Android app on an emulator: conversation list and a thread. Use a demo account.}
+
+\subsection{What the clients lack}\label{sec:ch12-gaps}
+
+Three kinds of gap remain. The first is behaviour the QA run found on \texttt{main}: the four gaps of Section~\ref{sec:ch12-send}. A fix for them exists on a branch and is not merged. The second is work held on unmerged branches, which we list without describing it as delivered: a dark theme, thread polish (jump to latest, drafts, attachment chips), list skeletons and an offline banner, form and profile polish, admin tables, reply to a message and a tablet layout. The third is what we chose not to build: web push notifications, end-to-end encryption and a Keystore-backed token store on Android. Chapter~\ref{sec:ch13} collects these with the others, and Table~\ref{tab:ch12-fr} below ties the client work back to requirements.
+
+\begin{table}[tbp]
+\centering\small
+\caption{Client requirements and their state on \texttt{main}, from the QA runs of 2026-11-17 and 2026-11-18.}\label{tab:ch12-fr}
+\begin{tabularx}{\linewidth}{@{}p{0.17\linewidth}p{0.20\linewidth}X@{}}
+\toprule
+Requirement & State & Evidence \\
+\midrule
+FR-1.1, FR-1.2, FR-1.7 sign-up, sign-in, reset & met & QA 2026-11-17: all three flows passed, including the emailed code and Google \\
+FR-3.1 live delivery & met & QA 2026-11-18: 16 of 16 messages without reload, after the fix of commit \texttt{d256834} \\
+FR-3.3 order & met & QA 2026-11-18: order 1 to 5 kept, live and after reload, after commit \texttt{6ff70eb} \\
+FR-3.7 seen by & partial & updates only after reload (QA 2026-11-18, gap 1) \\
+FR-3.4, FR-3.5 presence, typing & partial & typing shown after about 0.4~s but expires at 5~s; presence not shown (gaps 3 and 4) \\
+FR-5.1 to FR-5.5 content types & met & QA 2026-11-17: all five stored and shown after reload \\
+FR-6 statistics & met for the user view & personal figures passed; system figures show real data in the admin console (QA 2026-11-18) \\
+FR-10 AI translate, summarise & not checked live & provider answered 503 on 2026-11-18 \\
+\bottomrule
+\end{tabularx}
+\end{table}

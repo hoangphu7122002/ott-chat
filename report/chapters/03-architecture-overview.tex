@@ -1,0 +1,175 @@
+\section{Architecture overview: style, views and decisions}\label{sec:ch03}
+
+Chapter~\ref{sec:ch02} ranked the characteristics. This chapter shows the architecture that results. We first place the system among the styles of the course and state what a style does not decide (Section~\ref{sec:ch03-style}). We then fill in the four dimensions of an architecture (Section~\ref{sec:ch03-dims}) and present the system in three views, as the project's own documentation does: the module view, the component-and-connector view and the allocation view (Section~\ref{sec:ch03-views}). We close with the decisions that carry the trade-offs (Section~\ref{sec:ch03-decisions}) and with the places where the documents on \texttt{main} disagree with each other or with the code (Section~\ref{sec:ch03-drift}). Later chapters go deep on each part.
+
+\subsection{Style: service-based, event-driven, on serverless compute}\label{sec:ch03-style}
+
+The course separates the \emph{architecture style}, the overall structure of a system, from the \emph{architecture patterns} used inside it (Chapter~4 of the course, \file{docs/course/ch4-architecture-styles.md}; Richards and Ford~\cite{richards2020fundamentals}). It also separates monolithic systems, which have one deployment unit, from distributed ones, which have several units connected through remote access protocols. ott-chat is distributed. At the top level it is a collection of domain services, and inside each service the code is layered. The first is a distributed style; the second is a layered style applied at a different level. Both are present, and saying so avoids the common mistake of giving the system one label.
+
+The decision log calls the structure \emph{microservices} (D-01) and gives the reason: the choice is ``not for fault isolation (weak at this scale) but because it is the style that generates the most problems the course teaches how to solve''. We keep the term, but we describe the structure with the vocabulary that fits the evidence. Richards and Ford describe a service-based architecture as a small number of coarse-grained domain services, typically 4 to 12, deployed separately, usually with shared or few databases, and a microservices architecture as many small services that each own their data (chapters 13 and 17 of the book). By that description ott-chat sits between the two. It has seven domain services (\texttt{identity}, \texttt{chat}, \texttt{realtime}, \texttt{notification}, \texttt{moderation}, \texttt{analytics} and \texttt{ai}), which is service-based granularity. Each service deploys as one or more functions with their own alias, which is closer to microservices. The data follow the same drift. The decision log started from one shared PostgreSQL database with a schema per service (D-06, D-100) and moved the \texttt{chat} and \texttt{analytics} schemas to separate Neon databases in October (D-129), fed by a transactional outbox (D-130). The \texttt{identity}, \texttt{notification} and \texttt{ai} schemas and the shared idempotency ledger still live in the Supabase database. We therefore call the style \emph{service-based with a growing database-per-service tendency}, and we say that this is our reading.
+
+Services publish events on one SNS topic, and five SQS queues deliver them to consumers (Section~\ref{sec:ch03-cc}). There is no central mediator that orchestrates the consumers, so in the book's terms this is the broker topology of an event-driven architecture. The system is not purely event-driven: the user-facing commands (send a message, create a group) are synchronous requests that answer after the database write.
+
+The course books do not treat serverless as a style. We treat it as the compute model on which the style runs: every function is a Lambda function, WebSocket connections are held by API Gateway and not by our code, and nothing in the system listens on a network port that we manage. It is the choice that makes the ranking of Chapter~\ref{sec:ch02} possible (cost first) and the source of its costs (cold starts, Section~\ref{sec:ch02-gap}).
+
+The cloud patterns of the project are patterns inside this style and not styles of their own. Table~\ref{tab:ch03-patterns} lists the main ones with the place where they appear and the chapter that treats them.
+
+\begin{table}[tbp]
+\centering\small
+\caption{Patterns used inside the service-based, event-driven style.}\label{tab:ch03-patterns}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{2.6cm}@{}}
+\toprule
+Pattern & Where it appears & Chapter \\
+\midrule
+Publish and subscribe with a queue per consumer & SNS topic and five SQS queues (D-56, D-57) & \ref{sec:ch04}, \ref{sec:ch05} \\
+Dead-letter queue with redrive & one DLQ per queue, \texttt{maxReceiveCount = 3}, manual redrive (D-57) & \ref{sec:ch08} \\
+Idempotent consumer & primary key \texttt{(event\_id, handler)} (D-56) & \ref{sec:ch05}, \ref{sec:ch08} \\
+Transactional outbox~\cite{richardson2018outbox} & \texttt{identity.outbox} and \texttt{chat.outbox}, drained every minute (D-130) & \ref{sec:ch04} \\
+CQRS on one slice & \texttt{analytics} reads pre-aggregated tables built from events (D-46) & \ref{sec:ch04} \\
+API gateway & CloudFront in front of an API Gateway HTTP API (D-99) & \ref{sec:ch11} \\
+Ports and adapters & ports in \texttt{application/}, adapters outside it (ADR-001) & \ref{sec:ch06} \\
+Detect and retract & two-tier moderation (D-116) & \ref{sec:ch05} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Richards and Ford define an architecture quantum as an independently deployable artefact with high functional cohesion, high static coupling and synchronous dynamic coupling, and they use it to decide how finely a system can scale and change. D-129 uses the same idea in the decision log: it argues that six services reading each other's tables formed one quantum, because a change to a \texttt{chat} table could break \texttt{analytics} with no contract between them. After the split the picture is less uniform, and we give our reading of it without having measured it. The chat core (\texttt{chat-http}, \texttt{chat-ws}, its Neon database and the DynamoDB connection table) sends a message without a synchronous call to any other service, because the first moderation tier is a pure function imported at build time from the \texttt{moderation} contract (D-116). Two synchronous seams join services at run time: \texttt{chat} calls \texttt{ai} to translate or summarise (D-143), and \texttt{moderation} calls \texttt{chat} to retract a message (D-115). Every other link is an asynchronous event. \texttt{chat} does not call \texttt{analytics}, so a failure there does not stop a send. The clients depend on all HTTP services through the same gateway, which is a static coupling at the contract level (Section~\ref{sec:ch03-dims}).
+
+\subsection{The four dimensions}\label{sec:ch03-dims}
+
+Richards and Ford define an architecture by four dimensions: the structure (the style), the architecture characteristics, the architecture decisions and the design principles~\cite{richards2020fundamentals}. The first law of architecture says that everything is a trade-off, and the second that the why matters more than the how. Figure~\ref{fig:ch03-dims} fills the four dimensions for ott-chat. The structure is the subject of the previous section and the characteristics of Chapter~\ref{sec:ch02}. The other two need a word here.
+
+\fig{fig-ch03-four-dimensions.png}{0.95\linewidth}{The four dimensions of ott-chat. Sources: \file{docs/requirements.md}, \file{docs/decisions.md}, \file{AGENTS.md} (rules 1 to 20), \file{docs/ADR/}.}{fig:ch03-dims}
+
+A \emph{decision} is a rule about how the system must be built, and breaking it needs a \emph{variance} that is visible in review. In this project the decisions are the 20 hard rules of \file{AGENTS.md}, the numbered entries of \file{docs/decisions.md} and the seven records in \file{docs/ADR/}, in the format Nygard proposed~\cite{nygard2011adr}: context, decision, consequences and rejected alternatives. Three of the hard rules are the most architectural. The client never talks to the database except for the sign-in call (rule~5, D-37); without it there is no service layer to describe. A service writes only its own schema (rule~6, D-06); this rule is what makes a service boundary real, and after D-129 it is also physical for \texttt{chat} and \texttt{analytics}. Authorisation never reads eventually consistent data (rule~12, D-49). A \emph{design principle} is a guideline that leaves room for judgement. The project states four (\file{docs/course/MAPPING.md} section 1): prefer asynchronous messaging between services and use a synchronous call only when a user waits for the answer; prefer reading through a join to keeping a copy, which D-129 qualified for the two services that moved; prefer a client-generated idempotency key to a server heuristic; and keep handlers thin, with the business rules in use cases.
+
+Some decisions are checked by machine, and those are the ones for which a variance cannot be silent. Table~\ref{tab:ch03-rules} lists the rules enforced by \file{.dependency-cruiser.cjs} on every run of \texttt{make ci}. The command \texttt{make lint-arch-verify} adds a check of the checker: it proves that the rules still reject violations (\file{AGENTS.md}). The October 2026 audit shows why that is worth having: a grep-based version of the same checks passed for the wrong reason when run under another shell (finding 4 of \file{docs/reference/architecture-audit-2026-10.md}).
+
+\begin{table}[tbp]
+\centering\small
+\caption{Dependency rules enforced in CI by \file{.dependency-cruiser.cjs}.}\label{tab:ch03-rules}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{4.1cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+Rule & What it forbids, and why \\
+\midrule
+\texttt{rule-1-domain-\allowbreak is-pure} & \texttt{domain/} imports anything except itself, \texttt{kernel/} and Node core. The business rules stay pure and portable \\
+\texttt{rule-2-application-\allowbreak never-\allowbreak imports-\allowbreak adapters} & Use cases depend on port interfaces only, so they run offline \\
+\texttt{rule-3-adapters-\allowbreak never-\allowbreak import-\allowbreak each-other} & Swapping Postgres, S3, SNS or an AI provider touches one folder \\
+\texttt{rule-4-no-service-\allowbreak reaches-\allowbreak into-another} and the client variant & A service imports another service's \texttt{contract/} and nothing else; clients never import \texttt{services/*/internal/} \\
+\texttt{rule-5-application-\allowbreak never-\allowbreak imports-\allowbreak shared-platform} & \texttt{domain/} and \texttt{application/} never import \texttt{platform/} (HTTP, Postgres, storage) \\
+\texttt{rule-6-aws-\allowbreak stays-at-\allowbreak the-edge} & No AWS SDK or Lambda type in \texttt{domain/}, \texttt{application/} or inbound adapters; this lets \texttt{tools/dev-server} run the same code off Lambda \\
+\file{no-circular} & No import cycle anywhere in services, kernel, platform and clients \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Three views of the system}\label{sec:ch03-views}
+
+A single diagram cannot answer every question about an architecture, so the documentation is organised as views, which Bass, Clements and Kazman group into module views, component-and-connector (C\&C) views and allocation views~\cite{bass2021sap,clements2010views}. The set in \file{docs/2026-11-15/} has one document per view for the whole system and one suite of four documents (overview and three views) for each of the seven services. Each view separates what must be true (prescriptive, enforced by tooling or convention) from what is currently implemented (descriptive, on \texttt{main}). That separation is how we found the differences in Section~\ref{sec:ch03-drift}. The sections below summarise each view and give the figure; the service chapters (\ref{sec:ch04} onward) use the same documents.
+
+\subsubsection{Module view: how the code is divided}\label{sec:ch03-mod}
+
+A module view shows the static units of the code and their dependencies. The repository is a \texttt{pnpm} workspace with business domains at the top (\texttt{services/chat}, \texttt{services/identity} and so on, never a folder named \texttt{controllers}) and Clean Architecture layers inside each service (ADR-001, \file{docs/2026-11-15/01-module-views.md} section 1). It holds seven services, two shared modules (\texttt{kernel/} with five source files and no I/O, and \texttt{platform/} with HTTP, Postgres and storage adapters), four clients and two tools (a local development server and a keep-alive job).
+
+Inside each service the layout is the same, so that any developer can find anything in any service. \file{contract/} is the only public folder: event schemas, API shapes and shared policies, and the only thing another service or a client may import. \file{internal/} is private and has four layers. \texttt{domain/} holds the entities and the rules and imports only the standard library. \texttt{application/} holds the use cases and the port interfaces. \texttt{adapters/} holds the inbound adapters (HTTP, WebSocket, SQS) and the outbound ones (store, events, media, AI, parameter store). \texttt{entrypoints/} holds one composition root for each deployed function. Figure~\ref{fig:ch03-module} shows the layers, the shared modules and the direction of every import.
+
+\fig{fig-ch03-module-view.png}{0.98\linewidth}{Module view of one service and the instability of its layers. The right panel is the October 2026 audit (\file{docs/reference/architecture-audit-2026-10.md}) copied into the figure; \texttt{services/ai} was added after it and is not in the table.}{fig:ch03-module}
+
+The figure also carries the first quantitative evidence for the structure. Instability is $I = C_e / (C_a + C_e)$, where $C_a$ counts the modules that depend on a layer and $C_e$ the modules it depends on. In all six audited services instability rises from the domain layer (0 to 20\,\%) through the application layer (50 to 71\,\%) and the adapters (78 to 92\,\%) to the entrypoints (100\,\%). The shared \texttt{kernel/} has $C_a = 183$ and $C_e = 0$ and is the most stable module. The import graph therefore confirms the layering that the rules declare. Chapter~\ref{sec:ch07} recomputes the numbers on the current code and adds abstractness, distance from the main sequence and connascence.
+
+\subsubsection{Component-and-connector view: what runs and how it talks}\label{sec:ch03-cc}
+
+A C\&C view shows the run-time components, the connectors between them and the stores they use. Figure~\ref{fig:ch03-container} is the container view of the C4 model~\cite{brown2018c4} for ott-chat. A request from a client passes CloudFront, which forwards \texttt{/api/v1/*} to an API Gateway HTTP API with a shared origin secret (D-99). The gateway routes by path to four HTTP functions, and the WebSocket gateway, which clients reach directly, invokes \texttt{chat-ws}. After a write, \texttt{chat-http} publishes an event on the SNS topic. Five SQS queues, each with a dead-letter queue, deliver the events to five consumer functions. Two scheduled functions drain the outbox tables of \texttt{identity} and \texttt{chat} to the same topic.
+
+\fig{fig-ch03-container.png}{0.98\linewidth}{Container view (C4 level 2) of ott-chat: 12 of the 13 functions, with the gateways, the event bus and the stores. The thirteenth function, \texttt{keepalive}, is a daily job. Source: \file{docs/2026-11-15/02-component-and-connector-views.md} section 1 and the entrypoints under \file{services/*/internal/entrypoints/}.}{fig:ch03-container}
+
+The 13 functions are 4 HTTP (\texttt{identity}, \texttt{chat}, \texttt{analytics}, \texttt{ai}), 1 WebSocket (\texttt{chat-ws}), 5 queue consumers (\texttt{notification}, \texttt{chat}, \texttt{analytics}, \texttt{moderation}, \texttt{realtime}) and 3 scheduled (the two outbox drains and \texttt{keepalive}). We checked the count against the source tree: 12 \texttt{lambda.ts} files exist under \file{services/*/internal/entrypoints/}, and \file{tools/keepalive} is the thirteenth. Table~\ref{tab:ch03-conn} lists the six kinds of connector.
+
+\begin{table}[tbp]
+\centering\small
+\caption{The six kinds of connector and the rules that govern them.}\label{tab:ch03-conn}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+Connector & Rules \\
+\midrule
+HTTPS request and reply & Every path starts with \texttt{/v1/} (NFR-17). CloudFront strips any caller-supplied copy of the origin header and injects its own, and the API Gateway rejects a request without it. This is layer 2 of the seven security layers (D-43, D-99; Chapter~\ref{sec:ch11}) \\
+WebSocket & Clients connect to a separate API Gateway endpoint and send only \texttt{heartbeat} and \texttt{typing}; messages go over HTTP. The server pushes message, reaction, read and typing frames. A push that returns \texttt{410 Gone} deletes the stale connection row, and the client reconnects and resynchronises by \texttt{seq} \\
+Publish and subscribe & One SNS topic with raw delivery fans out to five queues. Every consumer reports partial failures and deduplicates with \texttt{INSERT ... ON CONFLICT (event\_id, handler) DO NOTHING}; after three failed deliveries a message goes to the queue's DLQ (D-56, D-57). Figure~\ref{fig:ch03-events} gives producer and consumers of each event type \\
+Service-to-service HTTP & \texttt{chat} calls \texttt{ai} and \texttt{moderation} calls \texttt{chat}, through CloudFront with a service token (D-115, D-143) \\
+Direct media transfer & Clients upload to S3 with a presigned POST and view through CloudFront-signed URLs; no media byte passes a Lambda function (rule~10, D-50, D-53) \\
+External AI call & \texttt{ai} calls OpenAI or Google Gemini, chosen at start-up, behind quota reservation, consent checks and a fail-closed kill switch (D-142) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\fig{fig-ch03-event-matrix.png}{0.98\linewidth}{Producers and consumers of the seven event types, with the path of one event through the bus. Source: \file{docs/2026-11-15/02-component-and-connector-views.md} section 2.3.}{fig:ch03-events}
+
+\subsubsection{Allocation view: where the software runs and who owns it}\label{sec:ch03-alloc}
+
+An allocation view maps software to the environments it runs in and to the people who build it. Figure~\ref{fig:ch03-alloc} shows the deployment. One AWS region, \texttt{ap-southeast-1}, holds two CloudFront distributions, the two gateways, the 13 functions, the SNS topic with its queues, one DynamoDB table, three S3 buckets and the parameter store. There is no VPC (D-42). Supabase and two Neon projects, in the same region, hold the relational data, and the AI vendors are outside AWS. Build and deploy are separate from provisioning (ADR-003, D-70): Terraform creates infrastructure, and scripts bundle each function with esbuild into a single zip for arm64, publish a new Lambda version, move the \texttt{live} alias, run a smoke test and roll the alias back if an alarm fires in a ten-minute window. Chapter~\ref{sec:ch09} covers the pipeline. The work allocation, the other half of this view, is in Figure~\ref{fig:ch01-alloc}.
+
+\fig{fig-ch03-allocation.png}{0.98\linewidth}{Allocation view: deployment of ott-chat in the single \texttt{dev} environment. Sources: \file{docs/2026-11-15/03-allocation-views.md} section 1; \file{terraform/live/dev/}.}{fig:ch03-alloc}
+
+Three details of the allocation matter for the characteristics. The environment is \texttt{dev} only (D-141), so the numbers of this report describe one stack. Neon projects scale to zero after five minutes idle, which keeps them free but adds a cold start to the first query (\file{docs/2026-11-15/03-allocation-views.md} section 1). The Supabase free plan pauses after seven days of inactivity, so the \texttt{keepalive} function pings it daily (D-39).
+
+\subsection{Key decisions and their trade-offs}\label{sec:ch03-decisions}
+
+The decision log holds the reasons. Table~\ref{tab:ch03-decisions} selects the decisions that shape the structure and states for each what we gained, what we paid and which alternative we rejected. The rows follow the first law: each gain has a price, and the price is stated in the log or in our own evidence. Where our evidence shows the price materialising, the last column says so.
+
+\begin{table}[p]
+\centering\small
+\caption{Decisions that shape the architecture. ``Seen'' marks a place where the price appeared in the repository or in the QA run.}\label{tab:ch03-decisions}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{1.5cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{2.6cm}@{}}
+\toprule
+Decision & Gained & Paid, and rejected alternative & Seen \\
+\midrule
+D-02, D-42: Lambda, API Gateway, no VPC & \$0 when idle; the gateway holds the sockets; no network layer to maintain & Cold starts; outbound TLS to external databases; no network isolation. Rejected: containers with a load balancer and a cache (about \$102 per month) and a NAT gateway (\$43 per month), both estimates in the log & First load of 6 to 10~s after idle (QA BUG-3) \\
+D-68: TypeScript on Node 22 & One language, so clients import backend types; one toolchain & About 150~ms cold start against about 15~ms for Go. Rejected: Go with generated types (D-12, reversed the same day) & Live delivery 4.2~s, partly cold starts (vision F16) \\
+D-07: acknowledge after insert & Sender latency independent of group size (FR-4.4) & ``Sent'' no longer means ``received''. Rejected: synchronous fan-out on the send & A violating message can be seen before retraction (D-116) \\
+D-48: order by \texttt{seq} from the database & Correct order without relying on the bus; free delta sync (D-19) & Every send needs the database write first. Rejected: FIFO queues for order & QA BUG-2: typing order differed from \texttt{seq} order; fixed in the client \\
+D-36, D-37: Supabase Auth, client never reads the database & Sign-in, e-mail and OAuth for free; a real service layer & A second provider; one extra hop. Rejected: direct client access to the database & Two administrators, AWS and Supabase (fallacy 6, \file{docs/course/MAPPING.md} section 4) \\
+D-129, D-130: database per service for \texttt{chat} and \texttt{analytics}, with an outbox & Each schema can scale and change alone; no cross-schema reads & Copies of users and blocks are eventually consistent (about one minute). Rejected: one shared database & Block takes effect in \texttt{chat} about a minute late (D-129) \\
+D-104, D-105: no foreign keys, no check constraints & Schemas can be lifted out whole; rules live in domain code & Code must keep references and invariants. Rejected: keys across schemas & Soft delete keeps references resolvable (NFR-10) \\
+D-100: no per-service database roles & One connection string per environment & ``A service writes only its own schema'' becomes a convention. Rejected: six roles and six secrets & Superseded the Postgres half of NFR-9 \\
+D-43, D-99: seven layers, origin secret & Zero-trust path at \$0 & The origin header is a weak credential, ``layer 2 of seven''. Rejected: an open gateway, WAF (D-45) & JWT is in the WebSocket query string (QA note) \\
+D-70, D-114: infrastructure by Terraform, code by scripts; one alias per function & Independent rollback; no state churn on every commit & Two-stage deploy. Rejected: code zips inside Terraform state & The deploy workflow runs migrations first and functions second (\file{docs/2026-11-15/03-allocation-views.md} section 2) \\
+D-115, D-142, D-143: HTTP between services; a separate \texttt{ai} gateway & Quotas, consent and kill switch in one place & An extra hop; a shared secret, so revoking one caller revokes both. Rejected: \texttt{chat} calling the AI vendor directly & D-115 asks for a revisit when a second call appears; D-143 added one. We found no separate record of the revisit \\
+D-01: the ``microservices'' label & The style that raises the problems the course teaches & Complexity (rating 2 for simplicity, Figure~\ref{fig:ch02-rating}) & Seven services, 13 functions for a four-person team \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Three of these rows deserve a longer comment, because they show the laws at work.
+
+D-68 was accepted and reversed within one day. Go was chosen on 2026-09-21 partly for its concurrency model. An audit of the functions showed that every concurrent operation in the system is bound by input and output, where an event loop and goroutines behave alike, and that hand-written client types made a second language more expensive. The decision log and ADR-002 keep both sides. A reversal recorded with its reasons is what the second law asks for, and the 150~ms price of staying with TypeScript is the one we can see in Figure~\ref{fig:ch02-latency}.
+
+D-129 changed the ownership rule. Until October, one Supabase database held every schema and every function connected as the same user, so ``a service writes only its own schema'' was a convention that nothing enforced (D-100 says so). D-129 moved \texttt{chat} and \texttt{analytics} to their own databases and replaced cross-schema reads by copies fed by events. The price is the one stated in the log, a copy that lags by about a minute, and it touches the rule that authorisation never reads eventually consistent data (rule~12): membership stays local and strongly consistent, but the admin flag and the block list in \texttt{chat} are now copies (\file{docs/2026-11-15/README.md}, section 1). The log accepts that a block takes effect about a minute late.
+
+D-116 shows a design principle turning into a rule. The first version of moderation was fully asynchronous, which left a window in which the recipient might see a message that was about to be retracted. Measured on dev, retraction took about 3.5~s and delivery about 4.0~s, so whether the recipient saw the message depended on which function woke first. The decision added a synchronous first tier, a pure function in the \texttt{moderation} contract that \texttt{chat} runs before the write behind a port, and kept the asynchronous second tier as the net. The port keeps the rule that \texttt{chat} does not know a service called moderation exists.
+
+\subsection{Where the documents and the code disagree}\label{sec:ch03-drift}
+
+The view documents mark the difference between the prescriptive and the descriptive state, and the decision log is append-only. Reading them together with the code shows six places where an older statement no longer holds. We list them because a reader who opens \file{docs/architecture.md} or \file{AGENTS.md} will meet them, and because they are a finding about how an architecture ages.
+
+\begin{table}[tbp]
+\centering\small
+\caption{Statements on \texttt{main} that are older than the code.}\label{tab:ch03-drift}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.0cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+Topic & Older statement & What the code and the 2026-11-15 views show \\
+\midrule
+Size & 6 services, 9 functions (D-04); 7 services, 10 functions, 3 events (\file{docs/architecture.md}) & 7 services, 13 functions, 7 event types \\
+Database & One shared PostgreSQL with schemas (D-06) & Three databases since D-129 \\
+Event list & \texttt{MessageRetracted} is an event (\file{docs/requirements.md}, FR-7.2) & Not emitted on \texttt{main}; a retraction raises \texttt{changed\_seq} and clients see it through \texttt{/sync} \\
+Send path & The client sends over the WebSocket (\file{docs/architecture.md} section 1.2; UC-01 step 2) & The client sends with \texttt{POST /api/v1/conversations/:id/messages}; the WebSocket carries only heartbeat and typing \\
+Packaging & Tauri desktop (ADR-006) & Native Swift app for macOS and iOS, and an Android wrapper (D-127) \\
+Delivery & CI workflows dormant for billing (\file{AGENTS.md}, \file{docs/2026-11-15/03-allocation-views.md}) & \emph{Deploy to Dev} ran 26 times between 27 October and 17 November (Section~\ref{sec:ch01-weekly}) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+None of these is a design error. Each is a decision log or a document that did not follow a later decision, and five of the six are already corrected in the 2026-11-15 views. The dormant workflows are not: that document still says they are dormant. We keep the table in the report because the course asks for the reasons behind decisions, and a reader cannot trust a reason without knowing which statement is current. The repository has a rule for this (\file{AGENTS.md}, maintenance rule 1: a new system decision gets a row in the log), and what it lacks is a rule for retiring statements that a new decision has overtaken. Chapter~\ref{sec:ch13} proposes one.
+
+\subsection{What this chapter hands to the next ones}
+
+The style (service-based, event-driven, serverless) and the ranking of Chapter~\ref{sec:ch02} explain the shape of the system. Chapter~\ref{sec:ch04} takes the module view down to the services and their data. Chapter~\ref{sec:ch05} follows the ten flows through the connectors of Figure~\ref{fig:ch03-container}. Chapters~\ref{sec:ch06} and~\ref{sec:ch07} test the layering claim with SOLID and with numbers. Chapter~\ref{sec:ch08} answers the fallacies of distributed computing, and Chapters~\ref{sec:ch09} to~\ref{sec:ch12} cover delivery, testing, security and cost, and the clients.
