@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { thread, messageIn } from '@e2e/support/fixtures';
+import { thread, messageIn, showPasswordForm } from '@e2e/support/fixtures';
 import { register, signInAs, watchConsole, apiFor, direct, send, runId, PASSWORD } from './sweep-support';
 import { screenText } from './ui-support';
 
@@ -66,6 +66,7 @@ test('signed-out deep link to a conversation lands there after sign-in', async (
   const page = await (await browser.newContext()).newPage();
   watchConsole(page, errors);
   await page.goto(`/c/${conv}`);
+  await showPasswordForm(page);
   await page.getByLabel('Email').fill(a.email);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: /sign in/i }).click();

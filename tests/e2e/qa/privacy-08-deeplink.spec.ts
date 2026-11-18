@@ -1,5 +1,12 @@
 import { test, expect } from '@playwright/test';
-import { apiFor, conversationList, messageIn, PASSWORD } from '@e2e/support/fixtures';
+import {
+  apiFor,
+  conversationList,
+  messageIn,
+  PASSWORD,
+  showPasswordForm,
+  usePasswordLink,
+} from '@e2e/support/fixtures';
 import { screenText } from '@e2e/qa/ui-support';
 import { worldFor } from '@e2e/qa/privacy-support';
 
@@ -9,7 +16,8 @@ test('P11 deep link while signed out → sign in → conversation renders', asyn
   void apiFor;
   const page = await (await browser.newContext()).newPage();
   await page.goto(`/c/${a.conversationId}`);
-  await expect(page.getByLabel('Password')).toBeVisible();
+  await expect(usePasswordLink(page)).toBeVisible();
+  await showPasswordForm(page);
   await page.getByLabel('Email').fill(a.email);
   await page.getByLabel('Password').fill(PASSWORD);
   const reqs: string[] = [];

@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
-import { PASSWORD, runId, apiFor, conversationList } from '@e2e/support/fixtures';
+import { PASSWORD, runId, apiFor, conversationList, showPasswordForm } from '@e2e/support/fixtures';
 import type { Api } from '@e2e/support/fixtures';
 import { sql } from './groups-support';
 
@@ -115,6 +115,7 @@ export async function signInAs(browser: Browser, email: string, sink: string[]):
   const page = await (await browser.newContext()).newPage();
   watchConsole(page, sink);
   await page.goto('/');
+  await showPasswordForm(page);
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: /sign in/i }).click();

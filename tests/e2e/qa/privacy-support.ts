@@ -1,6 +1,13 @@
 import { expect } from '@playwright/test';
 import type { APIRequestContext, Page } from '@playwright/test';
-import { PASSWORD, runId, apiFor, conversationList } from '@e2e/support/fixtures';
+import {
+  PASSWORD,
+  runId,
+  apiFor,
+  conversationList,
+  showPasswordForm,
+  usePasswordLink,
+} from '@e2e/support/fixtures';
 import { mirrorProfileRow } from '@e2e/qa/sweep-support';
 
 /** qa-privacy helpers. Every test registers its own users and data. */
@@ -83,6 +90,7 @@ export async function worldFor(request: APIRequestContext, tag: string): Promise
  */
 export async function signInUi(page: Page, email: string, waitShell = true): Promise<void> {
   if (!page.url().startsWith('http')) await page.goto('/');
+  await showPasswordForm(page);
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: /sign in/i }).click();
@@ -110,7 +118,8 @@ export const signOutButton = (page: Page) => page.getByRole('button', { name: 'S
  * profile's read-only email display have an "Email" label. Under load, the helper
  * would return while sign-out was still in flight, causing the storage checks to
  * run before the session-end cleanup (DB delete, token clear) had actually started.
- * Now it waits on `getByLabel('Password')`, which exists only on SignInPage, and
+ * Now it waits on the `Use a password instead` button, which exists only on
+ * SignInPage's first screen (before the email-first redesign: `getByLabel('Password')`), and
  * asserts the Sign out button is gone — it exists only on `/profile`, so when
  * both conditions are true, we know the sign-in screen is fully rendered.
  */
@@ -119,10 +128,10 @@ export async function signOutUi(page: Page): Promise<void> {
   await signOutButton(page).click();
   // QA-6: Wait for redirect away from /profile, then confirm the sign-in form
   // has appeared. The page's URL should change to "/" (the sign-in page), and
-  // `page.getByLabel('Password')` is unique to SignInPage (ProfilePage has Email
-  // and Display Name but no Password field).
+  // `Use a password instead` is unique to SignInPage (ProfilePage has Email
+  // and Display Name but no such button).
   await expect(page).toHaveURL(/^[^#]*\/$/, { timeout: 10000 });
-  await expect(page.getByLabel('Password')).toBeVisible({ timeout: 5000 });
+  await expect(usePasswordLink(page)).toBeVisible({ timeout: 5000 });
   // Also verify the Sign out button is gone (it exists only on /profile).
   await expect(signOutButton(page)).not.toBeVisible();
 }

@@ -105,8 +105,35 @@ export const thread = (page: Page) => page.getByRole('region', { name: 'Conversa
  */
 export const messageIn = (page: Page, body: string) => thread(page).getByText(body, { exact: true });
 
+/**
+ * ### The sign-in flow is email-first, and these accounts have passwords
+ *
+ * The first screen is Google + an email and **Continue** (a code by email), with
+ * `Use a password instead` underneath. The demo and e2e accounts have passwords
+ * and no inbox, so every spec reaches the form it fills through that link.
+ *
+ * The code flow itself is covered by `email-first-signin.spec.ts`, which reads
+ * the code from the local Supabase's Inbucket.
+ */
+
+/** The link on the first screen that opens the password form — also what marks "the sign-in page is up". */
+export const usePasswordLink = (page: Page) => page.getByRole('button', { name: 'Use a password instead' });
+
+/**
+ * Makes the password form the one on screen: clicks `Use a password instead`
+ * when the first (email-first) screen is showing, and does nothing when the
+ * password form already is. Safe to call twice.
+ */
+export async function showPasswordForm(page: Page): Promise<void> {
+  const password = page.getByLabel('Password');
+  await expect(usePasswordLink(page).or(password)).toBeVisible();
+  if (await usePasswordLink(page).isVisible()) await usePasswordLink(page).click();
+  await expect(password).toBeVisible();
+}
+
 export async function signIn(page: Page, email: string): Promise<void> {
   await page.goto('/');
+  await showPasswordForm(page);
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: /sign in/i }).click();

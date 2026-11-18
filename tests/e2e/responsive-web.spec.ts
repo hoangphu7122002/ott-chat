@@ -11,6 +11,8 @@ import {
   runId,
   thread,
   tokenOf,
+  showPasswordForm,
+  usePasswordLink,
 } from './support/fixtures';
 import {
   SCHEMES,
@@ -51,19 +53,30 @@ import {
 
 async function expectSignedOutScreen(page: Page, touch: boolean): Promise<void> {
   await page.goto('/');
+  // Screen 1 of the email-first flow: an address, Continue, and the way to a password.
   const email = page.getByLabel('Email');
   await expect(email).toBeVisible();
   await expectInViewport(page, email);
+  await expectInViewport(page, page.getByRole('button', { name: 'Continue', exact: true }));
+  await expectInViewport(page, usePasswordLink(page));
+  await expectNoHorizontalOverflow(page);
+  await expectOneMain(page);
+  await expectOneH1(page);
+  if (touch) {
+    await expectTapTarget(email);
+    await expectTapTarget(page.getByRole('button', { name: 'Continue', exact: true }));
+    await expectTapTarget(usePasswordLink(page));
+  }
+  // The password form, reached from it.
+  await showPasswordForm(page);
   await expectInViewport(page, page.getByLabel('Password'));
   await expectInViewport(page, page.getByRole('button', { name: /sign in/i }));
   await expectNoHorizontalOverflow(page);
   await expectOneMain(page);
   await expectOneH1(page);
   if (touch) {
-    await expectTapTarget(email);
     await expectTapTarget(page.getByRole('button', { name: /sign in/i }));
     await expectTapTarget(page.getByRole('button', { name: /forgot password/i }));
-    await expectTapTarget(page.getByRole('button', { name: /create an account/i }));
   }
 }
 
@@ -79,6 +92,8 @@ for (const scheme of SCHEMES) {
       try {
         await test.step('sign-in', () => expectSignedOutScreen(page, touch));
         await expectScheme(page, scheme);
+
+        await showPasswordForm(page);
 
         await page.getByLabel('Email').fill(AN);
         await page.getByLabel('Password').fill(PASSWORD);
@@ -296,6 +311,7 @@ test('web on a tablet: a long press on a message opens the reaction picker', asy
   const page = await context.newPage();
   try {
     await page.goto('/');
+    await showPasswordForm(page);
     await page.getByLabel('Email').fill(AN);
     await page.getByLabel('Password').fill(PASSWORD);
     await page.getByRole('button', { name: /sign in/i }).click();
@@ -343,6 +359,7 @@ test('web at 2560: contacts stays two panes and the person card keeps a readable
   const page = await context.newPage();
   try {
     await page.goto('/');
+    await showPasswordForm(page);
     await page.getByLabel('Email').fill(AN);
     await page.getByLabel('Password').fill(PASSWORD);
     await page.getByRole('button', { name: /sign in/i }).click();

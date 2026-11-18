@@ -157,6 +157,7 @@ test('reply in Vietnamese: the action, the bar and the quote are translated', as
   const page = await context.newPage();
   // `signIn` in the fixtures asks for English labels; this is the Vietnamese form of it (see i18n.spec.ts).
   await page.goto('/');
+  await page.getByRole('button', { name: vi['auth.usePasswordInstead'] }).click();
   await page.getByLabel(vi['auth.email']).fill(AN);
   await page.getByLabel(vi['auth.password']).fill(PASSWORD);
   await page.getByRole('button', { name: vi['auth.signIn'], exact: true }).click();
