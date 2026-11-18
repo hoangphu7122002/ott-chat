@@ -57,6 +57,7 @@ export function canSummarizeThread(
  * Computes the unread text message range `[fromSeq, toSeq]` using the snapshotted
  * `initialLastReadSeq` captured BEFORE `useReadReceipts` advances `lastReadSeq`
  * after its 800ms debounce timer (E18 plan Wave 3).
+ * Counts only messages from others; the reader's own are never unread.
  * Caps at `MAX_SUMMARY_MESSAGES` (200) newest unread messages to match server bounds.
  */
 export function computeUnreadSummaryRange({
@@ -74,7 +75,11 @@ export function computeUnreadSummaryRange({
   const me = members.find((m) => m.userId === myUserId);
   const floorSeq = Math.max(initialLastReadSeq, me?.joinedAtSeq ?? 0);
 
-  const unread = liveTextMessages(messages, floorSeq).sort((a, b) => a.seq - b.seq);
+  // Unread is what OTHERS sent after the watermark: your own messages are
+  // never "unread" to you, and must not inflate the banner's count.
+  const unread = liveTextMessages(messages, floorSeq)
+    .filter((m) => m.senderId !== myUserId)
+    .sort((a, b) => a.seq - b.seq);
   if (unread.length < MIN_UNREAD_BANNER_COUNT) return null;
 
   const windowed = unread.slice(-MAX_SUMMARY_MESSAGES);

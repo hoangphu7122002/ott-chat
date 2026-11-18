@@ -19,7 +19,6 @@ import {
 } from '@web/modules/chat/model/ai';
 import type { AiLoadingSnapshot } from '@web/modules/chat/model/ai';
 import { isSystemMessage, layoutThread } from '@web/modules/chat/model/thread-layout';
-import { useChatSocket } from '@web/modules/chat/hooks/useChatSocket';
 import { useMessages } from '@web/modules/chat/hooks/useMessages';
 import { useUnseenMessages } from '@web/modules/chat/hooks/useUnseenMessages';
 import { useJumpToMessage } from '@web/modules/chat/hooks/useJumpToMessage';
@@ -235,9 +234,6 @@ export function ConversationPage() {
       ? personAvatar({ seedFallback: conversationId })
       : conversationAvatar(conversation);
 
-  // One socket per signed-in session (release #4) — see the comment in
-  // ConversationListPage, which calls the same hook.
-  useChatSocket();
   // Presence by pull (FR-3.4, D-10): a beat every 60s while this tab is
   // visible, and nothing else. Nobody is notified; who is online is read on
   // demand. See `usePresence` for why push was ruled out.

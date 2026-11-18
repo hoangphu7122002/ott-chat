@@ -42,12 +42,14 @@ function defaultDefer(run: () => void): () => void {
  * One connection shared by every caller, reference-counted (D-110: one socket
  * per session, not per screen).
  *
- * `useChatSocket` is called by two screens, and a route change unmounts one
- * *before* the other mounts. Counting alone would close the socket in that gap
- * and reopen it a moment later — a reconnect, a backfill and a list refetch on
- * every navigation. So the last release only *schedules* the teardown, and an
- * `acquire` that arrives before it runs (the next screen, or React
- * StrictMode's synchronous mount→cleanup→mount) cancels it. `defer` is
+ * `useChatSocket` is called once, by the signed-in shell (`RootLayout`), so
+ * the count is 1 for the whole session and navigation never touches it. The
+ * grace below is only for the cases where a holder is replaced in one commit:
+ * counting alone would close the socket in that gap and reopen it a moment
+ * later. So the last release only *schedules* the teardown, and an `acquire`
+ * that arrives before it runs (React StrictMode's synchronous
+ * mount→cleanup→mount, say) cancels it. It is NOT a bridge across screens: a
+ * consumer mounted per page loses the connection on any route without one. `defer` is
  * injectable so a test never waits on a real timer.
  */
 export function createSharedConnection<T extends Connectable>(

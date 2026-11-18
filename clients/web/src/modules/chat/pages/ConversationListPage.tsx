@@ -4,17 +4,12 @@ import { useAuthContext } from '@web/modules/auth';
 import { ConversationListItem } from '@web/modules/chat/components/ConversationListItem';
 import { ConversationSearch } from '@web/modules/chat/components/ConversationSearch';
 import { CreateGroupDialog } from '@web/modules/chat/components/info/CreateGroupDialog';
-import { useChatSocket } from '@web/modules/chat/hooks/useChatSocket';
 import { useConversations } from '@web/modules/chat/hooks/useConversations';
 import { filterConversations } from '@web/modules/chat/model/search';
 import { useI18n } from '@web/shared/i18n';
 import { ConversationListSkeleton, EmptyState, buttonClass } from '@web/shared/ui';
 
 export function ConversationListPage() {
-  // One socket per signed-in session (release #4) — `connect`/`disconnect` are
-  // idempotent, so this and `ConversationPage` both calling it still holds
-  // exactly one connection, whichever screen is mounted.
-  useChatSocket();
   const { t, text } = useI18n();
   const { conversations, loading, error } = useConversations();
   // Read once here rather than per row, so every row agrees on who "You" is.
