@@ -538,14 +538,26 @@ async function loadAiDeps(localServiceToken: ServiceTokenConfig): Promise<AiDeps
     const [
       { randomUUID },
       { db },
+      { resolveModelSelection },
       { createConsentRepository, createResultCacheRepository, createUsageRepository },
       { createDeferredTranscriptionAdapter, ...openAiAdapters },
     ] = await Promise.all([
       import('node:crypto'),
       import('@ott/platform/postgres'),
+      import('@ai/domain/index.js'),
       import('@ai/adapters/outbound/store/index.js'),
       import('@ai/adapters/outbound/openai/index.js'),
     ]);
+
+    const resolvedModels = resolveModelSelection(activeProvider, {
+      text: process.env['AI_TEXT_MODEL'],
+      moderation: process.env['AI_MODERATION_MODEL'],
+      embedding: process.env['AI_EMBEDDING_MODEL'],
+    });
+    if (!resolvedModels.ok) {
+      throw new Error(`invalid AI model configuration — ${resolvedModels.error}`);
+    }
+    const models = resolvedModels.value;
 
     const providers =
       activeProvider === 'google'
@@ -558,9 +570,13 @@ async function loadAiDeps(localServiceToken: ServiceTokenConfig): Promise<AiDeps
             } = await import('@ai/adapters/outbound/google/index.js');
             const executor = createGoogleGenAiExecutor({ apiKey: process.env['GEMINI_API_KEY'] ?? '' });
             return {
-              moderationProvider: createGoogleModerationAdapter(executor),
-              textProvider: createGoogleTextAdapter(executor),
-              embeddingProvider: createGoogleEmbeddingAdapter(executor),
+              moderationProvider: createGoogleModerationAdapter(executor, models.moderation.id),
+              textProvider: createGoogleTextAdapter(
+                executor,
+                models.text.id,
+                models.text.thinkingHeadroomTokens ?? 0,
+              ),
+              embeddingProvider: createGoogleEmbeddingAdapter(executor, models.embedding.id),
             };
           })()
         : (() => {
@@ -568,9 +584,9 @@ async function loadAiDeps(localServiceToken: ServiceTokenConfig): Promise<AiDeps
               apiKey: process.env['OPENAI_API_KEY'] ?? '',
             });
             return {
-              moderationProvider: openAiAdapters.createModerationAdapter(executor),
-              textProvider: openAiAdapters.createTextAdapter(executor),
-              embeddingProvider: openAiAdapters.createEmbeddingAdapter(executor),
+              moderationProvider: openAiAdapters.createModerationAdapter(executor, models.moderation.id),
+              textProvider: openAiAdapters.createTextAdapter(executor, models.text.id),
+              embeddingProvider: openAiAdapters.createEmbeddingAdapter(executor, models.embedding.id),
             };
           })();
 
@@ -587,6 +603,7 @@ async function loadAiDeps(localServiceToken: ServiceTokenConfig): Promise<AiDeps
       ...providers,
       transcriptionProvider: createDeferredTranscriptionAdapter(),
       provider: activeProvider,
+      models,
       clock: systemClock,
       newId: randomUUID,
       verifyAccessToken,

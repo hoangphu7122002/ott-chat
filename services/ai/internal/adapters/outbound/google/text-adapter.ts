@@ -2,7 +2,7 @@ import { err, ok, unavailable, type AppError, type Result } from '@ott/kernel';
 import { ThinkingLevel } from '@google/genai/web';
 import { GEMINI_THINKING_HEADROOM_TOKENS } from '@ai/domain/index.js';
 import type { TextGenerationParams, TextProviderPort, TextProviderResult } from '@ai/application/ports.js';
-import type { GoogleGenAiExecutor } from './executor.js';
+import { supportsGoogleThinkingConfig, type GoogleGenAiExecutor } from './executor.js';
 
 export const createGoogleTextAdapter = (
   executor: GoogleGenAiExecutor,
@@ -22,7 +22,9 @@ export const createGoogleTextAdapter = (
           // no headroom is sent no thinking config at all.
           maxOutputTokens: (params.maxTokens ?? 256) + thinkingHeadroomTokens,
           temperature: params.temperature ?? 0.2,
-          ...(thinkingHeadroomTokens > 0 ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
+          ...(thinkingHeadroomTokens > 0 && supportsGoogleThinkingConfig(model)
+            ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+            : {}),
         },
       });
 
