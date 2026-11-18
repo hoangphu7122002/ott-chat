@@ -456,13 +456,9 @@ export const vi: Record<MessageKey, string> = {
   'auth.errorSummary_other': 'Có {count} điều cần sửa:',
   'profile.section.profile': 'Hồ sơ',
   'profile.section.security': 'Bảo mật',
-  'profile.section.danger': 'Vùng nguy hiểm',
   'profile.saved': 'Đã lưu hồ sơ.',
   'profile.avatarRules':
     'Chấp nhận {types}, tối đa {size} MB. Ảnh được cắt vuông và thu nhỏ trước khi tải lên.',
-  'profile.removePhotoHint':
-    'Ảnh của bạn sẽ bị gỡ và thay bằng chữ cái đầu của tên. Bạn có thể tải ảnh mới bất cứ lúc nào.',
-  'profile.noPhotoYet': 'Bạn chưa đặt ảnh đại diện.',
   'profile.removePhotoConfirmTitle': 'Gỡ ảnh đại diện?',
   'profile.removePhotoConfirmBody':
     'Ảnh sẽ bị gỡ khỏi hồ sơ của bạn. Bạn có thể tải ảnh khác bất cứ lúc nào.',

@@ -44,8 +44,9 @@ import type { FailureText } from '@web/shared/i18n';
  *   picker, before anyone picks.
  * - **Bảo mật** — change password, its own submit. Language is a preference,
  *   not a field, and still saves on the tap.
- * - **Vùng nguy hiểm** — what cannot be undone: removing the photo, behind a
- *   confirm dialog that names what is lost.
+ * - Removing the photo sits beside "Change photo" in the hero, behind a confirm
+ *   dialog that names what is lost. There is no "danger zone": nothing else here
+ *   is destructive.
  *
  * An error sits under its field and focus moves to it after a failed submit;
  * a failure of the whole request shows beside the button. Buttons are never
@@ -117,12 +118,11 @@ const saveButtonClass =
   'text-accent-contrast transition-colors hover:bg-accent-strong aria-disabled:cursor-wait aria-disabled:opacity-60 ' +
   'aria-disabled:hover:bg-accent';
 
-/** The four sections, in page order. `id` is the element the nav jumps to. */
+/** The three sections, in page order. `id` is the element the nav jumps to. */
 const SECTIONS = [
   { id: 'settings-profile', key: 'profile.section.profile' },
   { id: 'settings-appearance', key: 'profile.section.appearance' },
   { id: 'settings-security', key: 'profile.section.security' },
-  { id: 'settings-danger', key: 'profile.section.danger' },
 ] as const;
 
 /**
@@ -292,9 +292,7 @@ export function ProfilePage() {
                 className={`tap-target flex w-full items-center rounded-field px-3 text-left text-sm font-medium transition-colors ${
                   current
                     ? 'bg-surface-selected text-text-primary'
-                    : section.id === 'settings-danger'
-                      ? 'text-danger hover:bg-surface-hover'
-                      : 'text-text-secondary hover:bg-surface-hover'
+                    : 'text-text-secondary hover:bg-surface-hover'
                 }`}
               >
                 {t(section.key)}
@@ -333,12 +331,27 @@ export function ProfilePage() {
                   </p>
                   <p className="ellipsis text-sm text-text-secondary">{profile.data.email}</p>
                 </div>
-                <AvatarPicker
-                  target={avatarUpload.target}
-                  shape="circle"
-                  onSaved={avatarUpload.refresh}
-                  disabled={removePhoto.isPending}
-                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <AvatarPicker
+                    target={avatarUpload.target}
+                    shape="circle"
+                    onSaved={avatarUpload.refresh}
+                    disabled={removePhoto.isPending}
+                  />
+                  {hasPhoto && (
+                    <button
+                      type="button"
+                      disabled={removePhoto.isPending}
+                      onClick={() => {
+                        removePhoto.reset();
+                        setConfirmingRemove(true);
+                      }}
+                      className={`${buttonClass('quiet')} px-4`}
+                    >
+                      {t('avatar.remove')}
+                    </button>
+                  )}
+                </div>
                 {/* The constraint, before the person gets it wrong (WCAG 3.3.2). */}
                 <p className="text-xs text-text-muted">
                   {t('profile.avatarRules', { types: rules.types, size: rules.size })}
@@ -525,39 +538,6 @@ export function ProfilePage() {
               </form>
             ) : (
               <p className="text-sm text-text-secondary">{t('profile.oauthPasswordHint')}</p>
-            )}
-          </section>
-
-          {/* ── Vùng nguy hiểm ────────────────────────────────────────────────── */}
-          <section
-            id="settings-danger"
-            aria-labelledby={`${ids}-danger`}
-            className="scroll-mt-4 space-y-3 rounded-panel border border-danger bg-panel-bg p-5 @3xl:p-6"
-          >
-            <h2
-              id={`${ids}-danger`}
-              tabIndex={-1}
-              className="text-lg font-semibold text-danger focus:outline-none"
-            >
-              {t('profile.section.danger')}
-            </h2>
-            {hasPhoto ? (
-              <>
-                <p className="text-sm text-text-secondary">{t('profile.removePhotoHint')}</p>
-                <button
-                  type="button"
-                  disabled={removePhoto.isPending}
-                  onClick={() => {
-                    removePhoto.reset();
-                    setConfirmingRemove(true);
-                  }}
-                  className={`${buttonClass('quiet')} border border-danger px-4 text-danger hover:bg-surface-hover`}
-                >
-                  {t('avatar.remove')}
-                </button>
-              </>
-            ) : (
-              <p className="text-sm text-text-muted">{t('profile.noPhotoYet')}</p>
             )}
           </section>
         </div>

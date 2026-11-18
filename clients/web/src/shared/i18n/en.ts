@@ -473,13 +473,9 @@ export const en = {
   'auth.errorSummary_other': '{count} things to fix:',
   'profile.section.profile': 'Profile',
   'profile.section.security': 'Security',
-  'profile.section.danger': 'Danger zone',
   'profile.saved': 'Profile saved.',
   'profile.avatarRules':
     'Accepts {types}, up to {size} MB. Photos are cropped square and resized before upload.',
-  'profile.removePhotoHint':
-    'Your picture is removed and your initials are shown instead. You can upload a new one at any time.',
-  'profile.noPhotoYet': 'You have not set a profile photo.',
   'profile.removePhotoConfirmTitle': 'Remove your profile photo?',
   'profile.removePhotoConfirmBody':
     'Your photo is removed from your profile. You can upload another one at any time.',
