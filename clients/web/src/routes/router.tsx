@@ -6,6 +6,8 @@ import { ConversationPage } from '@web/modules/chat/pages/ConversationPage';
 import { ConversationInfoPage } from '@web/modules/chat/pages/ConversationInfoPage';
 import { useChatSocket } from '@web/modules/chat/hooks/useChatSocket';
 import { useSync } from '@web/modules/chat/hooks/useSync';
+import { CallLayer } from '@web/modules/calls/components/CallLayer';
+import { useCallSession } from '@web/modules/calls/hooks/useCallSession';
 import { ProfilePage } from '@web/modules/profile/pages/ProfilePage';
 import { useProfileQuery } from '@web/modules/profile';
 import { ContactsPage } from '@web/modules/contacts/pages/ContactsPage';
@@ -62,6 +64,8 @@ function RootLayout() {
   // unmount on /contacts, /profile and /statistics, and a page-held socket was
   // closed and reopened on every trip through them.
   useChatSocket();
+  // FR-14, D-153: calls ride the same socket, and the screens must exist on every route.
+  useCallSession();
   // Release #11 C3: the incoming friend-request count, badged on Contacts.
   const incomingRequests = useFriendRequestsQuery('incoming');
   if (auth.status !== 'signedIn') return null;
@@ -69,14 +73,17 @@ function RootLayout() {
   const displayName = profile.data?.displayName || auth.user.displayName;
 
   return (
-    <ShellLayout
-      user={{ ...auth.user, displayName }}
-      onSignOut={() => void auth.signOut()}
-      listPane={<ConversationListPage />}
-      contactsBadge={incomingBadge(incomingRequests.data?.length ?? 0)}
-    >
-      <Outlet />
-    </ShellLayout>
+    <>
+      <ShellLayout
+        user={{ ...auth.user, displayName }}
+        onSignOut={() => void auth.signOut()}
+        listPane={<ConversationListPage />}
+        contactsBadge={incomingBadge(incomingRequests.data?.length ?? 0)}
+      >
+        <Outlet />
+      </ShellLayout>
+      <CallLayer />
+    </>
   );
 }
 

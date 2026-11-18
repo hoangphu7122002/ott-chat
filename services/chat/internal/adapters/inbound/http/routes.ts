@@ -3,6 +3,7 @@ import { postConversationAvatarUploadUrl } from './handlers/avatar.js';
 import { getMediaViewUrl, postMediaUploadUrl } from './handlers/media.js';
 import { patchMessageBody } from './handlers/edit.js';
 import { deletePin, getPin, postForwardMessage, putPin, putPreferences } from './handlers/extras.js';
+import { getCallIceServers, postCallLog } from './handlers/calls.js';
 import { getPresence } from './handlers/presence.js';
 import { deleteReaction, putReaction } from './handlers/reactions.js';
 import { patchMessage } from './handlers/retraction.js';
@@ -84,6 +85,11 @@ const routes: readonly Route<ChatDeps>[] = requireUuidParams([
   { method: 'put', path: '/conversations/:id/pin', handler: putPin },
   { method: 'delete', path: '/conversations/:id/pin', handler: deletePin },
   { method: 'put', path: '/conversations/:id/preferences', handler: putPreferences },
+
+  // FR-14, D-153 — 1-1 calls: ICE servers, and the call log the caller writes when a call ends.
+  // A noun of its own (`/calls`): a call is not a message and not under one conversation's path.
+  { method: 'get', path: '/calls/ice-servers', handler: getCallIceServers },
+  { method: 'post', path: '/calls/log', handler: postCallLog },
 
   // release #11, B4 — group avatar upload (FR-2.6, D-122). Owner only.
   { method: 'post', path: '/conversations/:id/avatar/upload-url', handler: postConversationAvatarUploadUrl },

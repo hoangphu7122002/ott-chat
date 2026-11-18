@@ -902,9 +902,20 @@ async function main(): Promise<void> {
     res.status(500).json({ error: { code: 'INTERNAL', message: 'internal error' } });
   });
 
-  app.listen(PORT, () => {
+  const server = app.listen(PORT, () => {
     console.warn(`[dev-server] listening on http://127.0.0.1:${PORT}`);
   });
+
+  // FR-14, D-153 — a socket for typing and calls, so they can be run without AWS. On by
+  // default, so `make dev` and the e2e suite have it with nothing to remember; `DEV_WS=0`
+  // turns it off (the world every other e2e spec was first written in).
+  if (process.env['DEV_WS'] !== '0') {
+    const [{ attachDevSocket }, { db }] = await Promise.all([
+      import('./dev-socket.js'),
+      serviceDatabase('chat'),
+    ]);
+    attachDevSocket(server, db);
+  }
 }
 
 main().catch((cause: unknown) => {

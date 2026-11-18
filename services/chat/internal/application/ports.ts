@@ -259,6 +259,13 @@ export interface MessageRepository {
   appendSystem(conversationId: string, event: SystemEvent, now: Date): Promise<Result<Message, AppError>>;
 
   /**
+   * The message this conversation already holds under `clientMsgId`, or `null`.
+   * A `call_ended` line is written with its `callId` as `clientMsgId` (D-153),
+   * so this is how the call log knows it has already been written once.
+   */
+  findByClientMsgId(conversationId: string, clientMsgId: string): Promise<Result<Message | null, AppError>>;
+
+  /**
    * `historyBefore` reads backwards from a cursor: the page of messages with
    * `seq < beforeSeq` (or the newest page, when `beforeSeq` is `null`),
    * ordered newest first, at most `limit` items — never an offset (FR-3.2,
@@ -365,13 +372,13 @@ export interface GroupStores {
   readonly memberships: MembershipRepository;
   readonly messages: MessageRepository;
   /**
-   * The block check, bound to the **same transaction**. A use case that checks
-   * blocks inside `TransactionRunner.run` must read through this, not through a
-   * checker built on the pool: the pool is `max: 1` (one connection per Lambda
-   * container), the transaction holds it, and a query on the pool from inside the
-   * transaction waits for a connection that never comes back. Optional so a fake
-   * runner need not supply one; absent, the use case falls back to the checker it
-   * was given.
+   * The block check, bound to the **same transaction** (D-153). A use case that
+   * checks blocks inside `TransactionRunner.run` must read through this, not
+   * through a checker built on the pool: the pool is `max: 1` (one connection
+   * per Lambda container), the transaction holds it, and a query on the pool
+   * from inside the transaction waits for a connection that never comes back.
+   * Optional so a fake runner need not supply one; absent, the use case falls
+   * back to the checker it was given.
    */
   readonly blocks?: BlockChecker;
 }
@@ -888,4 +895,43 @@ export interface AiTextPort {
     idempotencyKey: string,
     options?: AiTextGenerateOptions,
   ): Promise<Result<AiTextGenerateResult, AppError>>;
+}
+
+/**
+ * FR-14.3, D-153 — short-lived TURN credentials for one caller, or `null` when
+ * this environment has no relay (STUN-only is a valid answer, not an error).
+ *
+ * The vendor — Cloudflare Realtime, a static coturn, nothing — is the adapter's
+ * business; the use case only knows "relay servers, valid for N seconds".
+ * **Best-effort**: a failure to mint is an error the use case turns into
+ * "STUN only", because a call that cannot relay can still connect directly for
+ * most pairs, and one that cannot start at all is worse than one that fails
+ * behind a strict NAT.
+ */
+export interface IceRelayProvider {
+  mint(userId: string): Promise<Result<IceRelayCredentials | null, AppError>>;
+}
+
+export interface IceRelayCredentials {
+  readonly servers: readonly {
+    readonly urls: readonly string[];
+    readonly username?: string;
+    readonly credential?: string;
+  }[];
+  readonly ttlSec: number;
+}
+
+/**
+ * D-153 — "this user may signal this peer in this conversation", remembered for
+ * a minute inside one warm container, so the ~20 ICE candidates of one call cost
+ * the three reads of the `invite` once rather than 20 times (D-145: every read
+ * is a Neon wake). In-process on purpose, like the frame counter (D-148): a
+ * cold container, or one that never saw the `invite`, simply checks again.
+ *
+ * Never consulted for an `invite` — ringing someone is always checked fresh,
+ * so a block or a removal takes effect on the next call.
+ */
+export interface CallRouteCache {
+  get(conversationId: string, senderId: string): string | undefined;
+  set(conversationId: string, senderId: string, peerId: string): void;
 }

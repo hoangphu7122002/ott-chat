@@ -11,6 +11,7 @@ import type {
   ConversationPreferenceRepository,
   ConversationRepository,
   EventPublisher,
+  IceRelayProvider,
   OutboxRelayTrigger,
   MediaUrlSigner,
   MembershipRepository,
@@ -152,6 +153,12 @@ export interface ChatDeps {
    * server alike.
    */
   readonly editWindowMs?: number;
+
+  /**
+   * FR-14.3, D-153 — TURN for calls. Absent means STUN only, which is a valid
+   * answer for `GET /calls/ice-servers`, never an error.
+   */
+  readonly iceRelay?: IceRelayProvider;
 
   readonly clock: Clock;
   readonly verifyAccessToken: VerifyAccessToken;

@@ -1,5 +1,6 @@
 import type { SystemEventDto } from '@chat/contract/api/system-event';
 import type { MessageKey, PluralKey, Vars } from '@web/shared/i18n';
+import { formatCallDuration } from '@web/shared/model/call-duration';
 import { personName } from './display-name';
 
 /**
@@ -155,6 +156,9 @@ export function threadSystemNames(
 /** Every user id a system event names: the actor and its object(s). */
 export function systemEventPeople(event: SystemEventDto): readonly string[] {
   switch (event.type) {
+    // A call log names nobody: it is between the two people the thread is already about.
+    case 'call_ended':
+      return [];
     case 'members_added':
       return [event.actorId, ...event.userIds];
     case 'member_removed':
@@ -213,5 +217,32 @@ export function systemLineText(
       return t('group.system.pinned', { actor });
     case 'message_unpinned':
       return t('group.system.unpinned', { actor });
+    case 'call_ended':
+      return callLogText(event, names.me, t);
+  }
+}
+
+/**
+ * The call log (FR-14.2, D-153) as one line: "Voice call, 3:12", "Missed call".
+ * `actorId` is the **caller**, so the same event reads differently to each side:
+ * the callee *missed* it, the caller merely got no answer. No names: the thread
+ * is a conversation between exactly these two people.
+ */
+function callLogText(
+  event: Extract<SystemEventDto, { type: 'call_ended' }>,
+  me: string,
+  t: SystemLineTranslate['t'],
+): string {
+  const iCalled = event.actorId === me;
+  const video = event.media === 'video';
+  switch (event.outcome) {
+    case 'completed':
+      return t(video ? 'call.log.completedVideo' : 'call.log.completedVoice', {
+        duration: formatCallDuration(event.durationSec),
+      });
+    case 'declined':
+      return t(iCalled ? 'call.log.declinedOut' : 'call.log.declinedIn');
+    case 'missed':
+      return t(iCalled ? 'call.log.noAnswer' : video ? 'call.log.missedVideo' : 'call.log.missedVoice');
   }
 }

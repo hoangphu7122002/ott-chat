@@ -5,8 +5,11 @@ import { createMemoryRateCounter, createRateLimiter, resolveRateRules, systemClo
 import { verifyAccessToken } from '@ott/platform';
 import { db } from '@ott/platform/postgres';
 import { CHAT_RATE_DEFAULTS } from '@chat/application/rate-rules.js';
+import { createCallRouteCache } from '@chat/application/relay-call-signal.js';
 import { createConnectionPoster } from '@chat/adapters/outbound/connections/connection-poster.js';
 import { createConnectionRepository } from '@chat/adapters/outbound/connections/connection-repository.js';
+import { createBlockChecker } from '@chat/adapters/outbound/store/block-checker.js';
+import { createConversationRepository } from '@chat/adapters/outbound/store/conversation-repository.js';
 import { createMembershipRepository } from '@chat/adapters/outbound/store/membership-repository.js';
 import { createHandler } from './main.js';
 
@@ -40,6 +43,11 @@ const typingDeps =
     ? {}
     : {
         memberships: createMembershipRepository(db),
+        // FR-14, D-153 — what relaying a call signal adds to typing's two: the
+        // conversation (who is the other of the pair) and the block check.
+        conversations: createConversationRepository(db),
+        blocks: createBlockChecker(db),
+        callRoutes: createCallRouteCache(() => Date.now()),
         poster: createConnectionPoster(new ApiGatewayManagementApiClient({ endpoint: wsEndpoint })),
       };
 

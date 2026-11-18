@@ -8,3 +8,15 @@ export const directKeyFor = (userAId: string, userBId: string): string => {
   const [least, greatest] = [userAId, userBId].sort();
   return `${least}:${greatest}`;
 };
+
+/**
+ * The other person of a direct conversation, from its key, or `null` when
+ * `userId` is not one of the pair. The key *is* the pair, so this needs no read.
+ */
+export const peerInDirectKey = (directKey: string, userId: string): string | null => {
+  const [a, b] = directKey.split(':');
+  if (a === undefined || b === undefined) return null;
+  if (a === userId) return b;
+  if (b === userId) return a;
+  return null;
+};

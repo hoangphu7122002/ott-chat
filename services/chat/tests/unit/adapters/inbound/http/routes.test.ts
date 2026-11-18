@@ -53,6 +53,10 @@ describe('chatApp', () => {
         'delete /conversations/:id/pin',
         'put /conversations/:id/preferences',
 
+        // FR-14, D-153 — 1-1 calls: ICE servers and the call log.
+        'get /calls/ice-servers',
+        'post /calls/log',
+
         // E18 (FR-10.2, FR-10.3, D-143) — message translation & conversation summary.
         'post /ai/translate',
         'post /ai/summarize',

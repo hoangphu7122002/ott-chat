@@ -78,7 +78,7 @@ desktop and Android applications built from the same React codebase**.
 Stated plainly to bound the work inside nine weeks and to prevent misunderstanding
 during grading:
 
-- Voice and video calls
+- Voice and video **group** calls, screen sharing, and ringing a **closed** app (push, E20). *One-to-one voice and video calls between two people who both have the app open are in scope: FR-14, D-153.*
 - End-to-end encryption
 - Payments, wallets, money transfer
 - Sticker store, emoji marketplace
@@ -242,6 +242,17 @@ Served from pre-aggregated tables in the `analytics` schema, never by aggregatin
 | FR-11.2 | **A message is never lost to a limit** | **M** | On 429 the web client keeps the message in the thread as "Retrying…", shows "Too many requests, slow down" (en and vi), and resends the same `clientMsgId` after the wait, in order; after 5 tries it becomes an ordinary failed send with tap-to-retry (D-148) |
 | FR-11.3 | **Edge throttling** on every route, tighter on send message, create group, friend request and the avatar/media upload-URL routes | **S** | API Gateway stage `default_route_settings` and per-route `route_settings` answer 429 before any Lambda runs; values come from `terraform/config/limits` (D-148) |
 | FR-11.4 | **Per-connection frame guard** on the chat WebSocket | **C** | A connection sending more than 30 frames in 10 s has the excess dropped silently; typing and heartbeat frames from a normal client are never affected (D-148) |
+
+### FR-14 · One-to-one voice and video calls  *(new)*
+
+| Id | Requirement | Priority | Acceptance criteria |
+|---|---|---|---|
+| FR-14.1 | **Place and answer a 1-1 voice or video call** between two people in a direct conversation (no phone numbers: a call is to someone you already talk to) | **S** | The direct conversation's header has a voice and a video button; the other person's open tabs ring with Accept and Decline; on Accept the media flows peer to peer (WebRTC). Busy (already in a call), declined, no answer after 45 s and "not available" (no open socket) each end the call with a message in both languages. A person with two tabs open gets one call: the first to answer wins and the other tab stops ringing; a second call to a person already in one is answered "busy". Closing the tab hangs up (D-153) |
+| FR-14.2 | **The call log is a message** | **S** | When a call ends the thread gains one system message — "Voice call, 3:12", "Video call, 1:02:03", "Missed call", "Call declined" — written **once**, by the caller's client, idempotent on the call id; it takes a `seq` like any message and reaches both people through history, `/sync` and the socket (D-121, D-153) |
+| FR-14.3 | **Connectivity**: public STUN by default, TURN optional with short-lived credentials | **S** | `GET /v1/calls/ice-servers` always returns STUN; when TURN is configured (Cloudflare Realtime key, or a static server) it also returns a relay credential minted per request and never stored in the page; unconfigured or failing, it returns STUN only and the call still starts. Recurring cost stays $0 under NFR-16 (D-153) |
+| FR-14.4 | **Signalling is relayed, checked and never stored** | **M** | Offer, answer, candidate, ringing, accept, decline, busy, cancel and hang-up travel as `call` frames over the chat WebSocket. The server relays only between the two members of a **direct** conversation, takes the sender from the authenticated connection, refuses a blocked pair (the caller is told "unavailable"), rate-limits (`chat.callFrame`, `chat.callInvite`; D-148) and writes no SDP or candidate anywhere |
+| FR-14.5 | **A call screen that can be used** | **S** | Remote and local video, mute, camera on/off, hang up, a timer, a connection state ("Connecting…", "Reconnecting…"), a refused or missing microphone and a missing camera each explained (a missing camera continues as voice); a modal incoming-call dialog with focus trapped, a ringtone that falls back to a visible ring when the browser blocks sound, `aria-live` status; phone layout, dark mode, Vietnamese and English |
+| FR-14.6 | **Ringing a closed app** | **W** | **Deferred (E20).** v1 needs both people to have the app open. A closed app needs a push channel (FCM high-priority data message on Android, VoIP push/CallKit on iOS), which is the mobile push work of feature-gaps §6 and a new trust boundary |
 
 ---
 
@@ -407,3 +418,4 @@ When any of these is answered, record it here **and** in [`roadmap.md`](./roadma
 | **1.3** | **2026-11-18** | Added FR-11 (rate limiting and abuse controls, FR-11.1 … FR-11.4) and NFR-21 under D-148; E06 (#66) |
 | **1.5** | **2026-11-18** | Added FR-7.3 (an admin reviews what moderation retracted: approve, or reject — and restore when the message was fine) under D-152; UC-12 gains FR-7.3 |
 | **1.4** | **2026-11-18** | Added FR-1.10 (delete my own account), FR-1.11 (an admin deletes an account) and FR-1.12 (deletion is a saga across services); UC-16; FR-2.5 gains the rule for a group whose owner deletes their account (D-147). Implements E14 (#74) |
+| **1.5** | **2026-11-18** | Added FR-14 (1-1 voice and video calls, FR-14.1 … FR-14.6; FR-14.6 deferred as E20); §1.3 now excludes group calls, screen sharing and ringing a closed app instead of all calls (D-153) |
