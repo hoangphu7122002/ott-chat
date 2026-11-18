@@ -54,6 +54,18 @@ describe('parseAnalyticsEvent', () => {
     expect(result).toEqual({ ok: true, value: 'ignored' });
   });
 
+  it('FR-5.12 — ignores MessageEdited, so an edit is never rolled up as a second message (FR-6.3)', () => {
+    const result = parseAnalyticsEvent({
+      eventId: 'evt-5',
+      occurredAt: '2026-11-18T10:00:00.000Z',
+      type: 'MessageEdited',
+      messageId: 'msg-1',
+      conversationId: 'conv-1',
+      senderId: 'user-1',
+    });
+    expect(result).toEqual({ ok: true, value: 'ignored' });
+  });
+
   it('ignores ReactionRemoved — a reaction taken back is not a reaction given (FR-6.5)', () => {
     const result = parseAnalyticsEvent({
       eventId: 'evt-4',
@@ -106,6 +118,98 @@ describe('parseAnalyticsEvent', () => {
       preview: '',
     };
     expect(parseAnalyticsEvent(raw)).toEqual({ ok: true, value: { stream: 'rollup', event: raw } });
+  });
+
+  describe('what a MessageSent carries beyond its envelope (D-150)', () => {
+    const base = {
+      eventId: 'evt-f',
+      occurredAt: '2026-09-25T10:00:00.000Z',
+      type: 'MessageSent',
+      messageId: 'msg-1',
+      conversationId: 'conv-1',
+      senderId: 'user-1',
+      kind: 'text',
+      preview: 'hi',
+    };
+    const eventOf = (raw: unknown) => {
+      const parsed = parseAnalyticsEvent(raw);
+      if (!parsed.ok || parsed.value === 'ignored' || parsed.value.stream !== 'rollup') {
+        throw new Error('expected a rollup event');
+      }
+      return parsed.value.event;
+    };
+
+    it('reads reply, forward, distinct mentions and media size off message, and keeps memberIds', () => {
+      const event = eventOf({
+        ...base,
+        kind: 'image',
+        memberIds: ['user-1', 'user-2'],
+        message: {
+          id: 'msg-1',
+          body: '',
+          replyTo: { messageId: 'm0', original: null },
+          forwarded: true,
+          mentions: [
+            { userId: 'user-2', start: 0, length: 3 },
+            { userId: 'user-2', start: 5, length: 3 },
+            { userId: 'user-3', start: 9, length: 3 },
+          ],
+          media: { key: 'k', contentType: 'image/png', sizeBytes: 2048 },
+        },
+      });
+
+      expect(event).toMatchObject({
+        memberIds: ['user-1', 'user-2'],
+        facts: {
+          isReply: true,
+          forwarded: true,
+          mentionedUserIds: ['user-2', 'user-3'],
+          mediaBytes: 2048,
+          membership: null,
+        },
+      });
+      // The chat DTO itself never reaches the use case.
+      expect(event).not.toHaveProperty('message');
+    });
+
+    it('falls back to the event-level mentionedUserIds when the message carries no mentions', () => {
+      const event = eventOf({ ...base, mentionedUserIds: ['user-9'], message: { id: 'msg-1' } });
+      expect(event).toMatchObject({ facts: { mentionedUserIds: ['user-9'] } });
+    });
+
+    it('turns a system message into join and leave counts', () => {
+      const added = eventOf({
+        ...base,
+        kind: 'system',
+        preview: '',
+        memberIds: ['a', 'b', 'c', 'd'],
+        message: { system: { type: 'members_added', actorId: 'a', userIds: ['c', 'd'] } },
+      });
+      const left = eventOf({
+        ...base,
+        kind: 'system',
+        preview: '',
+        message: { system: { type: 'member_left', actorId: 'a' } },
+      });
+      const created = eventOf({
+        ...base,
+        kind: 'system',
+        preview: '',
+        memberIds: ['a', 'b', 'c'],
+        message: { system: { type: 'group_created', actorId: 'a', name: 'G' } },
+      });
+
+      expect(added).toMatchObject({ facts: { membership: { joined: 2, left: 0 } } });
+      expect(left).toMatchObject({ facts: { membership: { joined: 0, left: 1 } } });
+      expect(created).toMatchObject({ facts: { membership: { joined: 3, left: 0 } } });
+    });
+
+    it('a message of a shape it does not expect costs the extra figures, never the event', () => {
+      const event = eventOf({ ...base, message: 'garbage', memberIds: 'garbage' });
+      expect(event).toMatchObject({ kind: 'text', senderId: 'user-1' });
+      expect(event).not.toHaveProperty('facts');
+      expect(event).not.toHaveProperty('memberIds');
+    });
   });
 
   describe('directory events (D-129, D-130)', () => {

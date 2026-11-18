@@ -42,4 +42,15 @@ describe('describeSendFailure', () => {
   it.each([500, 503, 401, 408, 429])('status %i can be retried', (status) => {
     expect(describeSendFailure({ code: 'X', message: 'x', status }).retryable).toBe(true);
   });
+
+  it('a 429 that outlasted the automatic retries says "slow down" in our own words, and can still be retried (E06)', () => {
+    expect(
+      describeSendFailure({
+        code: 'RATE_LIMITED',
+        message: 'too many requests (chat.send); try again in 7s',
+        status: 429,
+        detail: { retryAfterSec: 7 },
+      }),
+    ).toEqual({ reason: { key: 'send.rateLimited' }, retryable: true });
+  });
 });

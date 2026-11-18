@@ -1,6 +1,24 @@
 import type { AppError, Clock, Result } from '@ott/kernel';
+import type { NotificationType } from '@notification/domain/notification-type.js';
+import type { AccountDeletionStepReportedEvent } from '@identity/contract/events/account-deletion-step-reported.js';
 
 export type { Clock };
+
+/**
+ * D-147 — what notification does when an account is deleted (FR-1.12): the
+ * notifications **addressed to them** are soft-deleted (NFR-10), so nothing is
+ * left to list or count. Notifications other people hold *about* them
+ * (`actor_id`) stay — they are in someone else's inbox and read "Deleted user".
+ * **Idempotent**: a second run matches nothing.
+ */
+export interface AccountErasure {
+  eraseFor(recipientId: string, now: Date): Promise<Result<void, AppError>>;
+}
+
+/** Tells identity this service's part of a deletion is done (or has given up). */
+export interface DeletionStepReporter {
+  report(event: AccountDeletionStepReportedEvent): Promise<Result<void, AppError>>;
+}
 
 /**
  * `(eventId, handler)` is the idempotency key (D-56) — this string is the
@@ -27,6 +45,8 @@ export interface EventStore {
 
 export interface MessageNotification {
   readonly id: string;
+  /** `message` for an ordinary one; `mention` (FR-5.13) when the message names this recipient. */
+  readonly type: NotificationType['value'];
   readonly recipientId: string;
   readonly conversationId: string;
   readonly messageId: string;

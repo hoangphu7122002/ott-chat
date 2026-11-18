@@ -47,6 +47,9 @@ export const conversations = chat.table(
 
     // least(a,b):greatest(a,b), so (An,Bình) and (Bình,An) collide.
     directKey: text('direct_key'),
+
+    /** chat.messages.id of the message pinned in the thread, or null. No FK (D-104). */
+    pinnedMessageId: uuid('pinned_message_id'),
   },
   (table) => [
     // Not a rule the code repeats — the mechanism that makes "open a direct
@@ -71,6 +74,10 @@ export const conversationMembers = chat.table(
 
     joinedAt: timestamp('joined_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
     deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }), // left or removed
+
+    /** This member's own pin and mute of the conversation in their list. */
+    pinnedAt: timestamp('pinned_at', { withTimezone: true, mode: 'string' }),
+    mutedAt: timestamp('muted_at', { withTimezone: true, mode: 'string' }),
   },
   (table) => [
     primaryKey({ columns: [table.conversationId, table.userId], name: 'conversation_members_pkey' }),
@@ -104,6 +111,8 @@ export const messages = chat.table(
     /** FR-3.8 — the client generates this before sending, so a retry is safe. */
     clientMsgId: uuid('client_msg_id').notNull(),
     replyToId: uuid('reply_to_id'), // FR-5.7
+    /** chat.messages.id of the ORIGINAL when this message was forwarded; no FK (D-104). */
+    forwardedFromId: uuid('forwarded_from_id'),
 
     retractedAt: timestamp('retracted_at', { withTimezone: true, mode: 'string' }),
     retractedBy: uuid('retracted_by'),
@@ -115,6 +124,14 @@ export const messages = chat.table(
      * `greatest(seq, changed_seq)` is one sync cursor for new and changed.
      */
     changedSeq: bigint('changed_seq', { mode: 'number' }),
+
+    /** FR-5.12 — when the sender last changed the body; null = never edited. */
+    editedAt: timestamp('edited_at', { withTimezone: true, mode: 'string' }),
+    /**
+     * FR-5.13 — `[{ userId, start, length }]`, as the sender picked them; null =
+     * nobody mentioned. `userId` is identity.profiles.id; no FK (D-104).
+     */
+    mentions: jsonb('mentions'),
 
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
     deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
@@ -180,4 +197,31 @@ export const blocks = chat.table(
     sourceAt: timestamp('source_at', { withTimezone: true, mode: 'string' }).notNull(),
   },
   (table) => [primaryKey({ columns: [table.blockerId, table.blockedId], name: 'blocks_pkey' })],
+);
+
+/**
+ * FR-7.3, D-152 — the moderation review trail: one row per admin decision on a
+ * message moderation retracted. Append-only; a message's newest row is its
+ * review state. `restored` and the `retracted*` snapshot are written with the
+ * decision so the log keeps listing a message the decision restored.
+ */
+export const moderationReviews = chat.table(
+  'moderation_reviews',
+  {
+    id: uuid('id').primaryKey().notNull(),
+    messageId: uuid('message_id').notNull(), // chat.messages.id; no FK (D-104)
+    reviewerId: uuid('reviewer_id').notNull(), // identity.profiles.id, the admin; no FK (D-104)
+    decision: text('decision').notNull(), // 'approved' | 'rejected' | 'pending' — parsed in domain/moderation-review.ts
+    reason: text('reason'),
+    restored: boolean('restored').notNull(),
+    retractedAt: timestamp('retracted_at', { withTimezone: true, mode: 'string' }).notNull(),
+    retractedReason: text('retracted_reason').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
+  },
+  (table) => [
+    index('moderation_reviews_message_idx')
+      .using('btree', table.messageId, table.createdAt.desc(), table.id.desc())
+      .where(sql`deleted_at is null`),
+  ],
 );

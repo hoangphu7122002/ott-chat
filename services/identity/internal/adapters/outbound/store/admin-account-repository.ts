@@ -4,6 +4,8 @@ import { toAppError, type Database } from '@ott/platform/postgres';
 import type { AdminAccountRepository } from '@identity/application/ports.js';
 import type { AdminAccount } from '@identity/domain/admin-account.js';
 import type { AdminAuditAction } from '@identity/domain/admin-audit.js';
+import type { AccountDeletion } from '@identity/domain/account-deletion.js';
+import { toDeletion } from './account-deletion-repository.js';
 
 /**
  * D-126. Raw SQL over three tables, two of them not identity's own:
@@ -30,7 +32,33 @@ interface AccountRow {
   readonly locked_until: string | null; // ISO, ms; null when not in the future
   readonly deleted: boolean;
   readonly is_admin: boolean;
+  // `account_deletions`, left-joined (D-147): `d_user_id` is null when no saga exists.
+  readonly d_user_id: string | null;
+  readonly d_requested_by: string | null;
+  readonly d_reason: string | null;
+  readonly d_status: string | null;
+  readonly d_steps_done: string[] | null;
+  readonly d_steps_failed: unknown;
+  readonly d_requested_at: string | null;
+  readonly d_completed_at: string | null;
 }
+
+const deletionOf = (row: AccountRow): AccountDeletion | null =>
+  row.d_user_id === null ||
+  row.d_requested_by === null ||
+  row.d_status === null ||
+  row.d_requested_at === null
+    ? null
+    : toDeletion({
+        user_id: row.d_user_id,
+        requested_by: row.d_requested_by,
+        reason: row.d_reason,
+        status: row.d_status,
+        steps_done: row.d_steps_done ?? [],
+        steps_failed: row.d_steps_failed,
+        requested_at: row.d_requested_at,
+        completed_at: row.d_completed_at,
+      });
 
 const toAccount = (row: AccountRow): AdminAccount => ({
   userId: row.id,
@@ -40,6 +68,7 @@ const toAccount = (row: AccountRow): AdminAccount => ({
   lockedUntil: row.locked_until === null ? null : new Date(row.locked_until),
   deleted: row.deleted,
   isAdmin: row.is_admin,
+  deletion: deletionOf(row),
 });
 
 const ISO = (column: string, digits: 'MS' | 'US'): SQL =>
@@ -53,10 +82,16 @@ const SELECT = sql`
          ${ISO('p.created_at', 'US')} as cursor_ts,
          case when u.banned_until > now() then ${ISO('u.banned_until', 'MS')} end as locked_until,
          (p.deleted_at is not null) as deleted,
-         (a.user_id is not null) as is_admin
+         (a.user_id is not null) as is_admin,
+         d.user_id as d_user_id, d.requested_by as d_requested_by, d.reason as d_reason,
+         d.status as d_status, d.steps_done as d_steps_done, d.steps_failed as d_steps_failed,
+         ${ISO('d.requested_at', 'MS')} as d_requested_at, ${ISO('d.completed_at', 'MS')} as d_completed_at
   from identity.profiles p
-  join auth.users u on u.id = p.id
-  left join identity.admins a on a.user_id = p.id and a.deleted_at is null`;
+  -- left join: the sign-in is removed last in a deletion (D-147), and the account
+  -- must stay on the list, with its saga, after that.
+  left join auth.users u on u.id = p.id
+  left join identity.admins a on a.user_id = p.id and a.deleted_at is null
+  left join identity.account_deletions d on d.user_id = p.id`;
 
 const CURSOR_TS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

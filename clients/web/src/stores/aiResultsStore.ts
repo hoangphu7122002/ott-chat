@@ -186,7 +186,7 @@ function pruneMapByKeys<T>(
 
 /**
  * RAM-only store for ephemeral AI outputs (translations, summaries, @ottAI replies, banner dismissals,
- * pending privacy consent action) — `D-119`, `D-142`, `D-144`: AI outputs are never written
+ * pending privacy consent action) — `D-119`, `D-142`, `D-154`: AI outputs are never written
  * to IndexedDB or `localStorage`, and cleared unconditionally on sign-out.
  */
 export const useAiResultsStore = create<AiResultsStore>((set, get) => ({

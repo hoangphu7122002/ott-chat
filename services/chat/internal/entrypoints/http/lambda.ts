@@ -1,27 +1,35 @@
 import { randomUUID } from 'node:crypto';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
+import { LambdaClient } from '@aws-sdk/client-lambda';
 import { SNSClient } from '@aws-sdk/client-sns';
 import { systemClock } from '@ott/kernel';
 import { verifyAccessToken } from '@ott/platform';
 import { readServiceTokenConfig } from '@ott/platform/http';
 import { findTier1Term } from '@moderation/contract/policy.js';
-import { db } from '@ott/platform/postgres';
+import { createPostgresRateLimiter, db } from '@ott/platform/postgres';
+import { parseCallsEnabled } from '@chat/domain/call.js';
+import { createIceRelayFromEnv } from '@chat/adapters/outbound/calls/ice-relay.js';
+import { CHAT_RATE_DEFAULTS } from '@chat/application/rate-rules.js';
 import { createPublicObjectStoreFromConfig } from '@ott/platform/storage';
+import { readEditWindowMs } from '@chat/adapters/inbound/http/config.js';
 import { createAiHttpClient } from '@chat/adapters/outbound/ai/ai-http-client.js';
 import { createConnectionRepository } from '@chat/adapters/outbound/connections/connection-repository.js';
 import { createEventEnricher } from '@chat/adapters/outbound/store/event-enricher.js';
 import { createEventPublisher } from '@chat/adapters/outbound/events/event-publisher.js';
+import { createOutboxRelayTrigger } from '@chat/adapters/outbound/outbox/relay-trigger.js';
 import { createMediaSignerFromEnv } from '@chat/adapters/outbound/media/media-signer.js';
 import { createBlockChecker } from '@chat/adapters/outbound/store/block-checker.js';
 import { createCommonGroupsReader } from '@chat/adapters/outbound/store/common-groups-reader.js';
 import { createConversationRepository } from '@chat/adapters/outbound/store/conversation-repository.js';
 import { createIsAdmin } from '@chat/adapters/outbound/store/is-admin.js';
 import { createModerationLog } from '@chat/adapters/outbound/store/moderation-log.js';
+import { createModerationReviewRepository } from '@chat/adapters/outbound/store/moderation-review-repository.js';
 import { createMembershipRepository } from '@chat/adapters/outbound/store/membership-repository.js';
 import { createMessageRepository } from '@chat/adapters/outbound/store/message-repository.js';
 import { createReactionRepository } from '@chat/adapters/outbound/store/reaction-repository.js';
 import { createReadStateRepository } from '@chat/adapters/outbound/store/read-state-repository.js';
+import { createConversationPreferenceRepository } from '@chat/adapters/outbound/store/preference-repository.js';
 import { createSyncReader } from '@chat/adapters/outbound/store/sync-reader.js';
 import { createConversationBrowser } from '@chat/adapters/outbound/store/conversation-browser.js';
 import { createTransactionRunner } from '@chat/adapters/outbound/store/transaction-runner.js';
@@ -73,6 +81,23 @@ const events =
   eventsTopicArn === undefined || eventsTopicArn.length === 0
     ? {}
     : { events: createEventPublisher(new SNSClient({}), eventsTopicArn, createEventEnricher(db)) };
+
+/**
+ * D-145 — after a conversation change commits, wake the outbox relay instead of
+ * leaving its event to the hourly poll. `OUTBOX_RELAY_FUNCTION_NAME` is set by
+ * Terraform (`outbox.tf`) together with `lambda:InvokeFunction` on that one
+ * function; absent — `make dev`, tests — nothing is woken. A failed wake is
+ * logged once and costs lateness only: the event is already in `chat.outbox`.
+ *
+ * The ws and sqs functions run no command that updates `chat.conversations`
+ * (the outbox trigger ignores the summary columns a message send touches), so
+ * neither is given this.
+ */
+const outboxRelayFunction = process.env['OUTBOX_RELAY_FUNCTION_NAME'];
+const outboxRelay =
+  outboxRelayFunction === undefined || outboxRelayFunction.length === 0
+    ? {}
+    : { outboxRelay: createOutboxRelayTrigger(new LambdaClient({}), outboxRelayFunction) };
 
 /**
  * D-115 — the secret `moderation` presents when it asks chat to retract a
@@ -162,7 +187,26 @@ const avatars =
  */
 const policy = { check: findTier1Term };
 
+/**
+ * E06, FR-11.1, D-148 — the per-user limiter, counting in `chat.rate_counters`.
+ * Rules are `CHAT_RATE_DEFAULTS` overridden by `RATE_LIMITS`, which Terraform sets
+ * from `terraform/config/limits`. Fails open if the table is unreachable.
+ */
+const limiter = createPostgresRateLimiter({ db, schema: 'chat', defaults: CHAT_RATE_DEFAULTS });
+
+// FR-5.12, D-149 — absent means the contract's fifteen minutes.
+const editWindowMs = readEditWindowMs(process.env);
+
+// FR-14.3, D-153 — Cloudflare TURN, a static TURN, or neither (STUN only), by environment.
+const iceRelay = createIceRelayFromEnv(process.env);
+
+// D-153 — the calls kill switch. Unset is on; Terraform sets it explicitly (`terraform/live/dev/calls.tf`).
+const callsEnabled = parseCallsEnabled(process.env['CALLS_ENABLED']);
+
 export const handler = createHandler({
+  limiter,
+  iceRelay,
+  callsEnabled,
   conversations: createConversationRepository(db),
   memberships: createMembershipRepository(db),
   messages: createMessageRepository(db),
@@ -173,6 +217,8 @@ export const handler = createHandler({
   // above this needs no env-var gate: it is always wired.
   reactions: createReactionRepository(db),
   readState: createReadStateRepository(db),
+  // Chat extras — the caller's own pin and mute, columns on their membership row.
+  preferences: createConversationPreferenceRepository(db),
   // D-120 — `chat.blocks`, chat's copy (D-129), read at send time. Absent fails closed.
   blocks: createBlockChecker(db),
   commonGroups: createCommonGroupsReader(db),
@@ -185,10 +231,13 @@ export const handler = createHandler({
   // D-125 / D-126 — the admin gate and the moderation log.
   isAdmin: createIsAdmin(db),
   moderationLog: createModerationLog(db),
+  moderationReviews: createModerationReviewRepository(db),
   clock: systemClock,
   newId: randomUUID,
   verifyAccessToken,
+  ...(editWindowMs === undefined ? {} : { editWindowMs }),
   ...events,
+  ...outboxRelay,
   ...serviceToken,
   ...aiText,
   ...media,

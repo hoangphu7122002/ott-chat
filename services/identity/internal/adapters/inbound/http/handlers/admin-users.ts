@@ -6,6 +6,7 @@ import {
   parseAdminLockBody,
   parseAdminUsersQuery,
 } from '@identity/adapters/inbound/http/translate/request.js';
+import { toAccountDeletionDto } from '@identity/adapters/inbound/http/translate/dto.js';
 import type { IdentityDeps } from '@identity/adapters/inbound/http/types.js';
 import type { AdminUserDto, AdminUserPageDto } from '@identity/contract/api/admin.js';
 
@@ -21,6 +22,7 @@ const toDto = (account: AdminAccount): AdminUserDto => ({
   lockedUntil: account.lockedUntil === null ? null : account.lockedUntil.toISOString(),
   deleted: account.deleted,
   isAdmin: account.isAdmin,
+  deletion: account.deletion === null ? null : toAccountDeletionDto(account.deletion),
 });
 
 const caller = (deps: IdentityDeps, request: HttpRequest) =>

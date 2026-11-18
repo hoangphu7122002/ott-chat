@@ -5,12 +5,17 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AI_PRIVACY_NOTICE_TEXT, AI_PRIVACY_NOTICE_VERSION } from '@ai/contract/api/ai';
 import { I18nProvider, en, useI18n, vi as viCatalogue } from '@web/shared/i18n';
-import { resolveAiStatusAnnouncement, type AiLoadingSnapshot } from '@web/modules/chat/model/ai';
+import {
+  OTT_AI_PICKER_ID,
+  resolveAiStatusAnnouncement,
+  type AiLoadingSnapshot,
+} from '@web/modules/chat/model/ai';
 import type { SentMessage } from '@web/modules/chat/model/types';
 import { useAiResultsStore } from '@web/stores/aiResultsStore';
 import { useAiAssistant } from '@web/modules/chat/hooks/useAiAssistant';
 import { AiAssistantReply } from './AiAssistantReply';
 import { AiConsentDialog } from './AiConsentDialog';
+import { MentionPicker } from './MentionPicker';
 import { MessageTranslation } from './MessageTranslation';
 import { SummaryCard } from './SummaryCard';
 
@@ -176,7 +181,7 @@ describe('E18 AI UI components', () => {
     expect(html).toContain('Tôi đồng ý');
   });
 
-  it('MessageTranslation Retry button carries tap-target and desktop panes:min-h-8 classes', async () => {
+  it('MessageTranslation Retry button carries tap-target and pointer-fine:min-h-8 classes (a mouse may shrink it; a finger may not)', async () => {
     useAiResultsStore.getState().failTranslation('m1', 'vi', {
       code: 'UNAVAILABLE',
       message: 'down',
@@ -190,10 +195,10 @@ describe('E18 AI UI components', () => {
     const retryButton = [...el.querySelectorAll('button')].find((btn) => btn.textContent === 'Retry');
     expect(retryButton).toBeDefined();
     expect(retryButton?.className).toContain('tap-target');
-    expect(retryButton?.className).toContain('panes:min-h-8');
+    expect(retryButton?.className).toContain('pointer-fine:min-h-8');
   });
 
-  it('SummaryCard Retry button carries tap-target and desktop panes:min-h-8 classes', async () => {
+  it('SummaryCard Retry button carries tap-target and pointer-fine:min-h-8 classes (a mouse may shrink it; a finger may not)', async () => {
     useAiResultsStore.getState().startSummary('c1', 12, 25, 'vi');
     useAiResultsStore.getState().failSummary('c1', {
       code: 'UNAVAILABLE',
@@ -205,7 +210,7 @@ describe('E18 AI UI components', () => {
     const retryButton = [...el.querySelectorAll('button')].find((btn) => btn.textContent === 'Retry');
     expect(retryButton).toBeDefined();
     expect(retryButton?.className).toContain('tap-target');
-    expect(retryButton?.className).toContain('panes:min-h-8');
+    expect(retryButton?.className).toContain('pointer-fine:min-h-8');
   });
 
   it('SummaryCard shows truncated badge in en and vi only when truncated is true and omits #seq', async () => {
@@ -500,7 +505,7 @@ describe('E18 AI UI components', () => {
     const retryButton = [...errEl.querySelectorAll('button')].find((btn) => btn.textContent === 'Retry');
     expect(retryButton).toBeDefined();
     expect(retryButton?.className).toContain('tap-target');
-    expect(retryButton?.className).toContain('panes:min-h-8');
+    expect(retryButton?.className).toContain('pointer-fine:min-h-8');
   });
 
   it('AiConsentDialog consents with smart_reply and runs askAi on Agree for kind ask', async () => {
@@ -588,5 +593,25 @@ describe('E18 AI UI components', () => {
       await hookApi?.runAsk('m-503', 'c1', 'vi');
     });
     expect(mockState.invalidateStatus).toHaveBeenCalledTimes(2);
+  });
+
+  it('MentionPicker renders @ottAI candidate with AI badge and suggestion hint', async () => {
+    const onPick = vi.fn();
+    const el = await renderWithProviders(
+      createElement(MentionPicker, {
+        candidates: [{ userId: OTT_AI_PICKER_ID, displayName: 'ottAI' }],
+        activeId: OTT_AI_PICKER_ID,
+        onPick,
+        onHover: vi.fn(),
+      }),
+      'vi',
+    );
+    expect(el.innerHTML).toContain('@ottAI');
+    expect(el.innerHTML).toContain('Hỏi trợ lý AI trong cuộc trò chuyện này');
+    const opt = el.querySelector('[role="option"]');
+    await act(async () => {
+      opt?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    });
+    expect(onPick).toHaveBeenCalledWith({ userId: OTT_AI_PICKER_ID, displayName: 'ottAI' });
   });
 });

@@ -6,7 +6,8 @@ import type {
 } from '@chat/contract/api/media';
 import type { ConversationDto } from '@chat/contract/api/conversation';
 import type { MemberDto } from '@chat/contract/api/member';
-import type { MessageDto, ReactionSummaryDto } from '@chat/contract/api/message';
+import { EDIT_WINDOW_MS } from '@chat/contract/api/message';
+import type { MessageDto, ReactionSummaryDto, ReplyToDto } from '@chat/contract/api/message';
 import type { SystemEventDto } from '@chat/contract/api/system-event';
 import type { MediaGalleryKind } from '@chat/contract/api/conversation-browse';
 import type {
@@ -169,6 +170,24 @@ function seedTurns(conversationId: string, currentUserId: string): MessageDto[] 
  * `useAuthContext`), not a mock concept — seeded messages come from other
  * fixed ids, so "which bubble is mine" renders correctly even against the mock.
  */
+/** FR-5.7 — what the server resolves for a reply: the pointer and a snapshot of the original, if it is in this list. */
+function replyPointer(list: readonly MessageDto[], messageId: string): ReplyToDto {
+  const original = list.find((candidate) => candidate.id === messageId);
+  if (original === undefined) return { messageId, original: null };
+  const retracted = original.retractedAt !== undefined;
+  return {
+    messageId,
+    original: {
+      seq: original.seq,
+      senderId: original.senderId,
+      senderDisplayName: original.senderDisplayName,
+      kind: original.kind,
+      preview: retracted || original.kind !== 'text' ? '' : original.body.slice(0, 140),
+      retracted,
+    },
+  };
+}
+
 export function createMockChatService(currentUserId: string): ChatService {
   const conversations = seedConversations(currentUserId);
   const messagesByConversation = new Map<string, MessageDto[]>(
@@ -254,10 +273,31 @@ export function createMockChatService(currentUserId: string): ChatService {
     return { ok: true, value: roster };
   };
 
+  // Chat extras (D-144): one pin per thread, and this user's own pin/mute per conversation.
+  const pinnedByConversation = new Map<string, string>();
+  const preferences = new Map<string, { pinnedAt?: string; mutedAt?: string }>();
+  const MAX_PINNED = 5;
+
+  /** The list as the server orders it: this user's pins first, newest pin first, then as stored. */
+  const listWithPreferences = (): readonly ConversationDto[] => {
+    const decorated = conversations.map((c) => {
+      const { pinnedAt, mutedAt } = preferences.get(c.id) ?? {};
+      return {
+        ...c,
+        ...(pinnedAt === undefined ? {} : { pinnedAt }),
+        ...(mutedAt === undefined ? {} : { mutedAt }),
+      };
+    });
+    const pinned = decorated
+      .filter((c) => c.pinnedAt !== undefined)
+      .sort((a, b) => (b.pinnedAt ?? '').localeCompare(a.pinnedAt ?? ''));
+    return [...pinned, ...decorated.filter((c) => c.pinnedAt === undefined)];
+  };
+
   return {
     listConversations: async (): Promise<ApiResult<readonly ConversationDto[]>> => ({
       ok: true,
-      value: conversations,
+      value: listWithPreferences(),
     }),
 
     getMessages: async (conversationId, beforeSeq, limit) => {
@@ -330,6 +370,12 @@ export function createMockChatService(currentUserId: string): ChatService {
         clientMsgId: request.clientMsgId,
         seq: list.length + 1,
         createdAt: new Date().toISOString(),
+        ...(request.replyToMessageId === undefined
+          ? {}
+          : { replyTo: replyPointer(list, request.replyToMessageId) }),
+        ...(request.mentions === undefined || request.mentions.length === 0
+          ? {}
+          : { mentions: request.mentions }),
       };
       list.push(message);
       messagesByConversation.set(conversationId, list);
@@ -353,6 +399,32 @@ export function createMockChatService(currentUserId: string): ChatService {
       return { ok: true, value: undefined };
     },
 
+    // FR-5.12. The same refusals as the server: the sender, a live text message, inside the window.
+    editMessage: async (conversationId, messageId, request): Promise<ApiResult<MessageDto>> => {
+      const message = messagesByConversation.get(conversationId)?.find((m) => m.id === messageId);
+      if (!message) return failure(ErrorCode.NotFound, 'message not found');
+      if (message.senderId !== currentUserId) return failure(ErrorCode.Forbidden, 'only the sender may edit');
+      if (message.kind !== 'text' || message.retractedAt !== undefined) {
+        return failure(ErrorCode.Invalid, 'this message cannot be edited');
+      }
+      if (Date.now() - new Date(message.createdAt).getTime() > EDIT_WINDOW_MS) {
+        return failure(ErrorCode.Forbidden, 'this message can no longer be edited');
+      }
+      if (request.body.trim().length === 0) return failure(ErrorCode.Invalid, 'a message cannot be empty');
+      const { mentions: dropped, ...rest } = message;
+      void dropped; // replaced whole below
+      const edited: MessageDto = {
+        ...rest,
+        body: request.body,
+        editedAt: new Date().toISOString(),
+        ...(request.mentions === undefined || request.mentions.length === 0
+          ? {}
+          : { mentions: request.mentions }),
+      };
+      applyToMessage(messagesByConversation, conversationId, messageId, () => edited);
+      return { ok: true, value: edited };
+    },
+
     // Same rules as the server: sender only, idempotent, the row and its `seq` stay.
     retractMessage: async (conversationId, messageId): Promise<ApiResult<MessageDto>> => {
       const message = messagesByConversation.get(conversationId)?.find((m) => m.id === messageId);
@@ -367,6 +439,105 @@ export function createMockChatService(currentUserId: string): ChatService {
         retractedAt,
       }));
       return { ok: true, value: { ...message, body: '', retractedAt } };
+    },
+
+    // --- chat extras (D-144) ---
+
+    // The same refusals as the server: a message you could see, nothing
+    // retracted or system, another conversation. The copy is flagged `forwarded`.
+    forwardMessage: async (conversationId, messageId, targetConversationId, clientMsgId) => {
+      if (conversationId === targetConversationId) {
+        return failure(ErrorCode.Invalid, 'choose a different conversation to forward to');
+      }
+      const original = messagesByConversation.get(conversationId)?.find((m) => m.id === messageId);
+      if (!original) return failure(ErrorCode.NotFound, 'message not found');
+      if (original.retractedAt !== undefined || original.kind === 'system') {
+        return failure(ErrorCode.Invalid, 'this message cannot be forwarded');
+      }
+      if (!conversations.some((c) => c.id === targetConversationId)) {
+        return failure(ErrorCode.NotFound, 'conversation not found');
+      }
+      const list = messagesByConversation.get(targetConversationId) ?? [];
+      const existing = list.find((m) => m.clientMsgId === clientMsgId);
+      if (existing) return { ok: true, value: existing };
+
+      const copy: MessageDto = {
+        id: `mock-${nextMessageId++}`,
+        conversationId: targetConversationId,
+        senderId: currentUserId,
+        senderDisplayName: SEED_CURRENT_USER_NAME,
+        kind: original.kind,
+        body: original.body,
+        clientMsgId,
+        seq: lastSeq(targetConversationId) + 1,
+        createdAt: new Date().toISOString(),
+        forwarded: true,
+        ...(original.media === undefined ? {} : { media: original.media }),
+      };
+      list.push(copy);
+      messagesByConversation.set(targetConversationId, list);
+      updateConversation(targetConversationId, (c) => ({
+        ...c,
+        lastMessageAt: copy.createdAt,
+        lastMessagePreview: copy.body,
+        lastMessageSenderId: currentUserId,
+        lastMessageSenderDisplayName: SEED_CURRENT_USER_NAME,
+      }));
+      return { ok: true, value: copy };
+    },
+
+    getPinnedMessage: async (conversationId) => {
+      const pinnedId = pinnedByConversation.get(conversationId);
+      const message = pinnedId
+        ? messagesByConversation.get(conversationId)?.find((m) => m.id === pinnedId)
+        : undefined;
+      return {
+        ok: true,
+        value: { message: message && message.retractedAt === undefined ? message : null },
+      };
+    },
+
+    pinMessage: async (conversationId, messageId) => {
+      const message = messagesByConversation.get(conversationId)?.find((m) => m.id === messageId);
+      if (!message) return failure(ErrorCode.NotFound, 'message not found');
+      if (message.retractedAt !== undefined || message.kind === 'system') {
+        return failure(ErrorCode.Invalid, 'this message cannot be pinned');
+      }
+      if (pinnedByConversation.get(conversationId) === messageId) return { ok: true, value: undefined };
+      pinnedByConversation.set(conversationId, messageId);
+      appendSystem(conversationId, { type: 'message_pinned', actorId: currentUserId, messageId });
+      return { ok: true, value: undefined };
+    },
+
+    unpinMessage: async (conversationId) => {
+      if (!pinnedByConversation.delete(conversationId)) return { ok: true, value: undefined };
+      appendSystem(conversationId, { type: 'message_unpinned', actorId: currentUserId });
+      return { ok: true, value: undefined };
+    },
+
+    setConversationPreferences: async (conversationId, change) => {
+      if (change.pinned === undefined && change.muted === undefined) {
+        return failure(ErrorCode.Invalid, 'say what to change: pinned, muted or both');
+      }
+      if (!conversations.some((c) => c.id === conversationId)) {
+        return failure(ErrorCode.NotFound, 'conversation not found');
+      }
+      const current = { ...(preferences.get(conversationId) ?? {}) };
+      const now = new Date().toISOString();
+      if (change.pinned === true && current.pinnedAt === undefined) {
+        const others = [...preferences.entries()].filter(
+          ([id, p]) => id !== conversationId && p.pinnedAt !== undefined,
+        ).length;
+        if (others >= MAX_PINNED) {
+          return failure(ErrorCode.Conflict, `you can pin at most ${MAX_PINNED} conversations`);
+        }
+        current.pinnedAt = now;
+      }
+      if (change.pinned === false) delete current.pinnedAt;
+      if (change.muted === true && current.mutedAt === undefined) current.mutedAt = now;
+      if (change.muted === false) delete current.mutedAt;
+      preferences.set(conversationId, current);
+      return { ok: true, value: undefined };
     },
 
     // --- release #6: media (ticket #45) ---

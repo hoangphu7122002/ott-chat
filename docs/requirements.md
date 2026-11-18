@@ -1,6 +1,6 @@
 # REQUIREMENTS — OTT messaging system (Zalo-like)
 
-**Version:** 1.3 · **Date:** 2026-11-18
+**Version:** 1.6 · **Date:** 2026-11-18
 **Status:** four points awaiting confirmation from the lecturer — see §9.
 
 > Deliverable of **stage 1** of the five stages the brief mandates
@@ -78,7 +78,7 @@ desktop and Android applications built from the same React codebase**.
 Stated plainly to bound the work inside nine weeks and to prevent misunderstanding
 during grading:
 
-- Voice and video calls
+- Voice and video **group** calls, screen sharing, and ringing a **closed** app (push, E20). *One-to-one voice and video calls between two people who both have the app open are in scope: FR-14, D-153.*
 - End-to-end encryption
 - Payments, wallets, money transfer
 - Sticker store, emoji marketplace
@@ -119,6 +119,9 @@ decision in the system — is built by the team. The report must draw this line 
 | FR-1.7 | Password reset by email | Supabase | **S** | *(raised from C — it now comes for free)* |
 | FR-1.8 | **Token refresh without re-login** | **team** (client) | **M** | A packaged app stays signed in across restarts; the refresh token lives in OS secure storage |
 | FR-1.9 | **Authorisation enforced on every API call** | **team** | **M** | Every endpoint except register/sign-in rejects a missing or invalid JWT; group admin endpoints reject a Member |
+| FR-1.10 | **Delete my own account** *(D-147)* | **team** | **S** | Profile settings → *Delete account* → a dialog that names what is lost and asks the person to re-type their account email. A wrong email changes nothing. After confirming: signed out at once, sign-in no longer works, and everyone else sees "Deleted user". An admin account is refused |
+| FR-1.11 | **An admin deletes an account** *(D-147)* | **team** | **S** | Admin Accounts page → *Delete*, with an optional reason. Refused for yourself and for another admin; audited in `identity.admin_audit`. The row shows the deletion's progress per service and, if a step failed, why; *Retry deletion* re-drives it |
+| FR-1.12 | **Account deletion is a saga across services** *(D-147)* | **team** | **S** | identity marks the account deleted and emits `AccountDeleted` through its outbox in one transaction. chat, analytics, notification and media each erase or anonymise their own data and report back; every step is idempotent and safe to redeliver; the sign-in (`auth.users`) is removed last, only when all four reported. Messages stay, under "Deleted user" (those carrying a file are retracted and the file deleted). A group the person owned passes to its longest-standing member (FR-2.5), or closes when nobody else is in it. A step that gives up is visible to an admin before it reaches a dead-letter queue |
 
 ### FR-2 · Group management  *(brief item 1)*
 
@@ -131,9 +134,10 @@ and must never be read from eventually-consistent data.
 | FR-2.2 | List my groups | **M** | Lists every group the user belongs to |
 | FR-2.3 | Add members to a group | **M** | A3 only; a new member sees messages **from the moment they joined** |
 | FR-2.4 | Remove members from a group | **M** | A3 only; the removed user receives no further messages **immediately** — the check reads the chat service's own table, with no replication lag |
-| FR-2.5 | Leave a group | **M** | Any member may leave; an A3 must transfer ownership first |
+| FR-2.5 | Leave a group | **M** | Any member may leave; an A3 must transfer ownership first. *(An A3 who deletes their account, FR-1.12, hands the group to its longest-standing member, or closes it when alone — D-147.)* |
 | FR-2.6 | Rename the group, change its avatar | **S** | A3 only |
 | FR-2.7 | Roles: Owner / Member | **M** | A Member cannot call group admin APIs |
+| FR-2.8 | Pin and mute a conversation in my own list | **C** | Pinned conversations sort first (max 5, newest pin first); muted ones drop the unread badge's emphasis and out of the title total. Per member — nobody else sees it; read state and the unread count are untouched by mute (D-144) |
 
 ### FR-3 · One-to-one chat  *(brief item 2)*
 
@@ -167,9 +171,13 @@ and must never be read from eventually-consistent data.
 | FR-5.4 | `document` | **M** | Upload ≤ 25 MB, downloadable under its original filename |
 | FR-5.5 | `emotion` — **reactions** on a message | **M** | Tap ❤️; everyone in the conversation sees it; tapping again changes or removes it. The **code** is stored (`heart`), never the character |
 | FR-5.6 | Retract / delete your own message | **S** | Disappears for everyone, leaving a "retracted" marker; soft delete only |
-| FR-5.7 | Reply to a specific message | **C** | — |
+| FR-5.7 | Reply to a specific message | **C** | Reply on a message; the composer shows a quote bar (✕ or Esc cancels); the sent message shows the original's sender and a short preview, "retracted" or a media label; clicking it jumps to the original, loading older history if needed. The original must be in the same conversation and sent after the replier joined |
 | FR-5.8 | **Video poster frame** | **S** | Generated client-side with `<canvas>` before upload and stored as a separate image (D-52) |
 | FR-5.9 | **Uploads are validated server-side** | **M** | The server calls `HeadObject` and checks the key prefix belongs to the caller before storing it (D-53) |
+| FR-5.10 | Forward a message to another conversation | **C** | Caller must be in both; the copy is a new message from the caller, marked "Forwarded", that keeps the original's id for provenance. A retracted, system or pre-join message cannot be forwarded; the target's block and banned-term rules still apply (D-144) |
+| FR-5.11 | Pin a message at the top of a conversation | **C** | One pin per conversation, shown as a bar above the thread; any current member may pin or unpin, and each change is a visible system line. The bar disappears when the pinned message is retracted (D-144) |
+| FR-5.12 | Edit a message you sent | **C** | The sender, and only for a `text` message, can change its text for 15 minutes after sending (configurable); the message keeps its `seq` and shows "(edited)"; every open client updates live and an offline one on its next `/sync` (FR-9.3); a reply's quote and the pin bar show the new text, a forwarded copy keeps what was forwarded; the edit is not counted as a new message (FR-6.3). Saving identical text is a no-op; a retracted message cannot be edited (D-149) |
+| FR-5.13 | @mention members in a group | **C** | Typing `@` in a group composer opens a keyboard-accessible member picker; the message stores who was mentioned (group `text` only, current members other than the sender, at most 20) and the bubble highlights each name; an edit replaces the mentions (D-149) |
 
 > **Note on `emotion`:** the brief lists it alongside `image`/`video`/`document`, i.e. as a
 > *type* → read as **reactions**. Emoji inside text is covered separately by FR-5.1. The
@@ -196,6 +204,7 @@ Served from pre-aggregated tables in the `analytics` schema, never by aggregatin
 |---|---|---|---|
 | FR-7.1 | Scan text content after sending | **S** | A message containing a banned term is flagged |
 | FR-7.2 | Retract violating messages and notify the sender | **S** | The message disappears for recipients via `MessageRetracted`; the sender is told why |
+| FR-7.3 | **An admin reviews what moderation retracted** *(D-152)* | **C** | Admin Moderation page → *Approve* (the removal was right; the message stays retracted) or *Reject* with a reason. Only the reason *Removed by mistake* also **restores** the message: its `retracted_*` columns are cleared, it keeps its `seq` and reappears for every member (live clients on their next load, an offline one through `/sync`, FR-9.3). The other reasons are recorded and the message stays retracted. A decision can be changed or withdrawn, which reverses a restore. Admin only; every decision is kept in `chat.moderation_reviews` (who, what, when, why), and the log shows the reviewer's verdict on each entry |
 
 > **Detect-and-retract** is a conscious choice — reasoning in [`course/MAPPING.md`](./course/MAPPING.md) §7 Q4.
 
@@ -206,6 +215,7 @@ Served from pre-aggregated tables in the `analytics` schema, never by aggregatin
 | FR-8.1 | In-app notification of new messages | **M** | An unread badge on the conversation, **accurate immediately** (written in the same transaction as the message, D-41) |
 | FR-8.2 | Notify when someone reacts to your message | **S** | Several reactions close together coalesce into one |
 | FR-8.3 | Email for offline recipients | **C** | — |
+| FR-8.4 | A mention notifies, and marks the conversation | **C** | A member named in a message gets a `mention` notification instead of the ordinary one, and their conversation list shows an '@' badge beside the unread count until they read it — also when the conversation is muted (D-149) |
 
 ### FR-9 · Multi-device and offline catch-up  *(new)*
 
@@ -224,6 +234,26 @@ Served from pre-aggregated tables in the `analytics` schema, never by aggregatin
 | FR-10.3 | Summarize conversation on demand | **S** | A user can request an AI summary of unread messages or up to 200 messages in their conversation. Rejects pre-join messages with 403; filters out retracted/deleted/attachment messages; anonymizes speakers to `Speaker N`; caches summary for 24 hours (D-143). |
 | FR-10.4 | Ask `@ottAI` assistant in conversation | **S** | A member can mention `@ottAI <question>` in a message and request a contextual AI reply using up to 20 preceding live text messages (`seq > joined_at_seq`). Preserves `< 200 ms` send latency (FR-4.4), anonymizes speakers to `Speaker N`, isolates `<chat_transcript>` and `<user_question>`, caches replies for 24 hours, and purges output on message retraction (D-144). |
 
+
+### FR-11 · Rate limiting and abuse controls  *(new)*
+
+| Id | Requirement | Priority | Acceptance criteria |
+|---|---|---|---|
+| FR-11.1 | **Per-user rate limit** on the actions that cost something or reach another person: sending (and forwarding) a message, reacting, creating a group, sending a friend request, searching users and messages | **M** | The N+1th action inside a window is refused with **429**, a `Retry-After` header and `{ error: { code: "RATE_LIMITED", detail: { retryAfterSec } } }`; nothing is stored for it; the next window is allowed. Counted per user in the owning service's own Postgres; limits are configuration (`terraform/config/limits`), not code (D-148) |
+| FR-11.2 | **A message is never lost to a limit** | **M** | On 429 the web client keeps the message in the thread as "Retrying…", shows "Too many requests, slow down" (en and vi), and resends the same `clientMsgId` after the wait, in order; after 5 tries it becomes an ordinary failed send with tap-to-retry (D-148) |
+| FR-11.3 | **Edge throttling** on every route, tighter on send message, create group, friend request and the avatar/media upload-URL routes | **S** | API Gateway stage `default_route_settings` and per-route `route_settings` answer 429 before any Lambda runs; values come from `terraform/config/limits` (D-148) |
+| FR-11.4 | **Per-connection frame guard** on the chat WebSocket | **C** | A connection sending more than 30 frames in 10 s has the excess dropped silently; typing and heartbeat frames from a normal client are never affected (D-148) |
+
+### FR-14 · One-to-one voice and video calls  *(new)*
+
+| Id | Requirement | Priority | Acceptance criteria |
+|---|---|---|---|
+| FR-14.1 | **Place and answer a 1-1 voice or video call** between two people in a direct conversation (no phone numbers: a call is to someone you already talk to) | **S** | The direct conversation's header has a voice and a video button; the other person's open tabs ring with Accept and Decline; on Accept the media flows peer to peer (WebRTC). Busy (already in a call), declined, no answer after 45 s and "not available" (no open socket) each end the call with a message in both languages. A person with two tabs open gets one call: the first to answer wins and the other tab stops ringing; a second call to a person already in one is answered "busy". Closing the tab hangs up (D-153) |
+| FR-14.2 | **The call log is a message** | **S** | When a call ends the thread gains one system message — "Voice call, 3:12", "Video call, 1:02:03", "Missed call", "Call declined" — written **once**, by the caller's client, idempotent on the call id; it takes a `seq` like any message and reaches both people through history, `/sync` and the socket (D-121, D-153) |
+| FR-14.3 | **Connectivity**: public STUN by default, TURN optional with short-lived credentials | **S** | `GET /v1/calls/ice-servers` always returns STUN; when TURN is configured (Cloudflare Realtime key, or a static server) it also returns a relay credential minted per request and never stored in the page; unconfigured or failing, it returns STUN only and the call still starts. Recurring cost stays $0 under NFR-16 (D-153) |
+| FR-14.4 | **Signalling is relayed, checked and never stored** | **M** | Offer, answer, candidate, ringing, accept, decline, busy, cancel and hang-up travel as `call` frames over the chat WebSocket. The server relays only between the two members of a **direct** conversation, takes the sender from the authenticated connection, refuses a blocked pair (the caller is told "unavailable"), rate-limits (`chat.callFrame`, `chat.callInvite`; D-148) and writes no SDP or candidate anywhere |
+| FR-14.5 | **A call screen that can be used** | **S** | Remote and local video, mute, camera on/off, hang up, a timer, a connection state ("Connecting…", "Reconnecting…"), a refused or missing microphone and a missing camera each explained (a missing camera continues as voice); a modal incoming-call dialog with focus trapped, a ringtone that falls back to a visible ring when the browser blocks sound, `aria-live` status; phone layout, dark mode, Vietnamese and English |
+| FR-14.6 | **Ringing a closed app** | **W** | **Deferred (E20).** v1 needs both people to have the app open. A closed app needs a push channel (FCM high-priority data message on Android, VoIP push/CallKit on iOS), which is the mobile push work of feature-gaps §6 and a new trust boundary |
 
 ---
 
@@ -251,6 +281,7 @@ Served from pre-aggregated tables in the `analytics` schema, never by aggregatin
 | NFR-18 | | The API is reachable from **web and from packaged apps** | CORS allows `tauri://localhost`, `capacitor://localhost` and the web origin |
 | NFR-19 | **Testability** | Use-case logic runs with **no AWS dependency**; a post-deploy smoke test runs on every release | Unit tests pass offline; the smoke test sends and reads back a real message |
 | NFR-20 | **Contract** | **OpenAPI is the single source of truth**; client and server types are generated, never hand-written | Generated files are not edited; CI regenerates and diffs |
+| NFR-21 | **Cost / abuse** | **Abuse is bounded without a recurring cost**: two rate-limit layers (API Gateway throttling and a per-user counter in the service's own Postgres), no WAF, no new always-on resource | `terraform plan` shows only stage settings, routes and function environment; the counter table is pruned by the next window's first write (D-148, D-45) |
 
 ---
 
@@ -275,7 +306,7 @@ Served from pre-aggregated tables in the `analytics` schema, never by aggregatin
 
 | Brief requires | Corresponding requirements |
 |---|---|
-| Account management | FR-1.1 … FR-1.9 |
+| Account management | FR-1.1 … FR-1.12 |
 | Group list management | FR-2.1 … FR-2.7 |
 | 1-to-1 chat | FR-3.1 … FR-3.8 |
 | Group chat | FR-4.1 … FR-4.4 |
@@ -287,6 +318,7 @@ Served from pre-aggregated tables in the `analytics` schema, never by aggregatin
 | User activity statistics | FR-6.1 … FR-6.7 |
 | requirement → design → code → test → deploy | This document · architecture.md · NFR-12/13/19 |
 | Weekly releases | NFR-13 · roadmap.md §1 |
+| Abuse controls *(added by the team)* | FR-11.1 … FR-11.4 · NFR-21 |
 | Solutions taught in the course | course/MAPPING.md |
 
 ---
@@ -330,13 +362,16 @@ The only flow whose latency a user perceives, and the axis of every architectura
 | UC-07 | Send an image / video / document | A2 | FR-5.2 … FR-5.4, FR-5.8, FR-5.9 |
 | UC-08 | React to a message | A2 | FR-5.5 |
 | UC-09 | Retract a message | A2 | FR-5.6 |
+| UC-16 | Edit a message you sent | A2 | FR-5.12 |
+| UC-17 | Mention a member of a group | A2 | FR-5.13, FR-8.4 |
 | UC-10 | Leave a group / remove a member | A2, A3 | FR-2.4, FR-2.5 |
 | UC-11 | View activity reports | A4 | FR-6.1 … FR-6.6 |
-| UC-12 | Moderate and retract a violating message | A5 | FR-7.1, FR-7.2 |
+| UC-12 | Moderate and retract a violating message | A5 (A4 reviews it) | FR-7.1, FR-7.2, FR-7.3 |
 | UC-13 | **Catch up after being offline on a second device** | A2 | FR-9.1 … FR-9.3 |
 | UC-14 | Translate a message on demand | A2 | FR-10.2 |
 | UC-15 | Summarize conversation messages on demand | A2 | FR-10.3 |
-| UC-16 | Ask `@ottAI` assistant in a conversation | A2 | FR-10.4 |
+| UC-16 | Delete an account (own, or an admin's) | A2, A4 | FR-1.10 … FR-1.12, FR-2.5 |
+| UC-18 | Ask `@ottAI` assistant in a conversation | A2 | FR-10.4 |
 
 ---
 
@@ -380,5 +415,10 @@ When any of these is answered, record it here **and** in [`roadmap.md`](./roadma
 | 0.1 | 2026-09-20 | First draft from the brief |
 | 1.1 | 2026-09-21 | C-6 updated: backend runtime is TypeScript/Node, which is on the brief's own list (decisions.md D-68) |
 | **1.0** | **2026-09-21** | Rewritten after the architecture review. FR-1 split into authentication (Supabase) vs authorisation (team) and FR-1.8/1.9 added · FR-2 ownership moved to chat · FR-3.7 message status and FR-3.8 `client_msg_id` added · FR-4.4 added · FR-5.3 capped at 25 MB mp4, FR-5.8/5.9 added · FR-6.6 no longer event-driven, FR-6.7 added · FR-8.1 now synchronous · **FR-9 multi-device and delta sync added** · NFR-8 rewritten for range requests · NFR-11 now native · NFR-17…20 added · C-6/C-7/C-8/C-10 rewritten · §1.3 exclusions updated, "one active session" removed · UC-13 added |
+| **1.3** | **2026-11-18** | Added FR-5.12 (edit a message you sent), FR-5.13 (@mention members of a group), FR-8.4 (a mention notifies and marks the conversation); UC-16, UC-17 under D-149 |
 | **1.2** | **2026-11-10** | Added FR-10 (FR-10.1 AI guardrails, FR-10.2 On-demand message translation, FR-10.3 On-demand conversation summary; UC-14, UC-15) under D-142/D-143 |
-| **1.3** | **2026-11-18** | Added FR-10.4 and UC-16 (`@ottAI` contextual assistant mention in conversations) under D-144 |
+| **1.3** | **2026-11-18** | Added FR-11 (rate limiting and abuse controls, FR-11.1 … FR-11.4) and NFR-21 under D-148; E06 (#66) |
+| **1.5** | **2026-11-18** | Added FR-7.3 (an admin reviews what moderation retracted: approve, or reject — and restore when the message was fine) under D-152; UC-12 gains FR-7.3 |
+| **1.4** | **2026-11-18** | Added FR-1.10 (delete my own account), FR-1.11 (an admin deletes an account) and FR-1.12 (deletion is a saga across services); UC-16; FR-2.5 gains the rule for a group whose owner deletes their account (D-147). Implements E14 (#74) |
+| **1.5** | **2026-11-18** | Added FR-14 (1-1 voice and video calls, FR-14.1 … FR-14.6; FR-14.6 deferred as E20); §1.3 now excludes group calls, screen sharing and ringing a closed app instead of all calls (D-153) |
+| **1.6** | **2026-11-18** | Added FR-10.4 and UC-18 (`@ottAI` contextual assistant mention in conversations) under D-154 |

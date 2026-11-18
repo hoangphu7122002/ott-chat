@@ -151,7 +151,7 @@ export function LineChart({ points, title }: LineChartProps) {
             place the line between them. An all-zero window prints one `0`
             rather than `0` twice. */}
         <div
-          className={`flex ${AXIS_CLASS} shrink-0 flex-col justify-between text-right text-[10px] leading-none tabular-nums text-text-muted`}
+          className={`flex ${AXIS_CLASS} shrink-0 flex-col justify-between text-right text-micro leading-none tabular-nums text-text-muted`}
         >
           {!quiet && <span>{formatNumber(max)}</span>}
           <span className="mt-auto">{formatNumber(0)}</span>
@@ -175,7 +175,7 @@ export function LineChart({ points, title }: LineChartProps) {
 
           <svg
             viewBox={`${-PAD} ${-PAD} ${VIEW_W} ${VIEW_H}`}
-            className="h-full w-full text-accent"
+            className="h-full w-full text-accent-fg"
             preserveAspectRatio="none"
             role="img"
             aria-label={summary}
@@ -239,7 +239,7 @@ export function LineChart({ points, title }: LineChartProps) {
           that implied local time would be wrong by an offset for exactly the
           people this app is for. */}
       {first !== undefined && last !== undefined && (
-        <p className={`mt-2 ${AXIS_INDENT_CLASS} ellipsis text-[11px] text-text-muted`}>
+        <p className={`mt-2 ${AXIS_INDENT_CLASS} ellipsis text-micro text-text-muted`}>
           {t('chart.rangeUtc', {
             from: formatUtcDay(first.day, intlLocale),
             to: formatUtcDay(last.day, intlLocale),
@@ -287,12 +287,12 @@ function Marker({ left, top, label, caption, emphasis = false }: MarkerProps) {
       >
         <span
           className={`text-xs leading-none font-semibold tabular-nums ${
-            emphasis ? 'text-accent' : 'text-text-secondary'
+            emphasis ? 'text-accent-fg' : 'text-text-secondary'
           }`}
         >
           {label}
         </span>
-        {caption !== undefined && <span className="text-[10px] text-text-muted">{caption}</span>}
+        {caption !== undefined && <span className="text-micro text-text-muted">{caption}</span>}
       </span>
     </>
   );

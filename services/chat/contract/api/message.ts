@@ -66,6 +66,65 @@ export interface SetReactionRequest {
   readonly code: string;
 }
 
+/**
+ * FR-5.7 — what a reply quotes of the message it answers: a **read-time
+ * snapshot** resolved by the server in the statement that reads the reply, so a
+ * quote renders on first paint whatever page the original is on (the original
+ * may be a thousand messages up and not loaded) and through `/sync` and the
+ * socket alike. Never stored on the reply: a later retraction of the original
+ * shows up the next time the reply is read.
+ *
+ * Compact on purpose — `preview` is at most 140 characters of a `text` body
+ * and `''` for anything else; the client labels a media kind itself ("Ảnh").
+ */
+export interface ReplyOriginalDto {
+  readonly seq: number;
+  readonly senderId: string;
+  /** Same meaning as `MessageDto.senderDisplayName`. */
+  readonly senderDisplayName: string | null;
+  readonly kind: MessageKindDto;
+  /** First 140 characters of a `text` body; `''` for media, and `''` once retracted. */
+  readonly preview: string;
+  /** The original was retracted (FR-5.6): show "retracted", never `preview`. */
+  readonly retracted: boolean;
+}
+
+/**
+ * The pointer a reply carries. `original` is `null` when the target cannot be
+ * shown to **this reader**: it predates their `joinedAtSeq` (FR-2.3, a member
+ * must not read pre-join content through a quote), or it is gone. The pointer
+ * survives so a client that already holds the original locally can still use
+ * it; one that does not renders a neutral "unavailable" quote.
+ */
+export interface ReplyToDto {
+  readonly messageId: string;
+  readonly original: ReplyOriginalDto | null;
+}
+
+/**
+ * FR-5.13 — one @mention: who, and where their `@name` token sits in `body`.
+ * `start` and `length` are UTF-16 code units (what `String.prototype.slice`
+ * counts). Stored as the sender picked them, never re-derived from the text:
+ * a rename after sending must not move or lose the highlight.
+ */
+export interface MentionDto {
+  readonly userId: string;
+  readonly start: number;
+  readonly length: number;
+}
+
+/**
+ * FR-5.12 — how long after sending a message may still be edited: fifteen
+ * minutes, the figure Messenger uses (docs/reference/feature-gaps.md §3).
+ * The server's own value is configuration (`CHAT_EDIT_WINDOW_MINUTES`, D-149)
+ * and wins; the client uses this to decide whether to *offer* the action, and
+ * is told "can no longer be edited" by the server if the two ever differ.
+ */
+export const EDIT_WINDOW_MS = 15 * 60 * 1000;
+
+/** FR-5.13 — the most people one message may mention. */
+export const MAX_MENTIONS = 20;
+
 export interface MessageDto {
   readonly id: string;
   readonly conversationId: string;
@@ -127,6 +186,14 @@ export interface MessageDto {
   readonly systemPeople?: readonly SystemPersonDto[];
 
   /**
+   * Present (and `true`) exactly when this message was created by forwarding
+   * another. The original's id is stored (`chat.messages.forwarded_from_id`)
+   * but not sent: nobody on the wire has a use for it, and a reader is not
+   * entitled to learn the id of a message in a conversation they are not in.
+   */
+  readonly forwarded?: true;
+
+  /**
    * Omitted entirely when there are none, rather than sent as `[]` (release #7).
    * A message with no reactions is the overwhelmingly common case, and a history
    * page of fifty carries fifty empty arrays otherwise.
@@ -145,8 +212,30 @@ export interface MessageDto {
    * message it failed to receive.
    */
   readonly retractedAt?: string;
+  /**
+   * FR-5.12 — present when the sender has edited the body, and the time they
+   * last did. A *change* to this message, not a new one: `id` and `seq` are the
+   * same, so every client replaces the message it already holds, and `/sync`
+   * returns it again through `changed_seq` (FR-9.3). Never present on a
+   * retracted message — a retraction wins, and the label would describe words
+   * that are gone.
+   */
+  readonly editedAt?: string;
+  /**
+   * FR-5.13 — present when the sender @mentioned someone (group `text`
+   * messages only), in order of position. Dropped on a retracted message, as
+   * `body` is.
+   */
+  readonly mentions?: readonly MentionDto[];
   /** Why, when moderation retracted it (FR-7.2 — "the sender is told why"). Absent when a user retracted their own. */
   readonly retractedReason?: string;
+
+  /**
+   * FR-5.7 — present exactly when this message is a reply. Omitted otherwise,
+   * like `media`, and dropped on a retracted reply: what a message quoted is
+   * content its sender withdrew with it.
+   */
+  readonly replyTo?: ReplyToDto;
 }
 
 export interface MessagePageDto {
@@ -165,6 +254,30 @@ export interface SendMessageRequest {
    * exist, or someone else's.
    */
   readonly media?: MediaDto;
+  /**
+   * FR-5.7 — the id of the message this one replies to. Must be a live,
+   * non-system message **in the same conversation**, sent after the caller
+   * joined (FR-2.3); otherwise 400 (404 when no such message exists).
+   */
+  readonly replyToMessageId?: string;
+  /**
+   * FR-5.13 — who `body` @mentions. Group `text` only; each must be a current
+   * member other than the sender, and each range must lie in `body` and start
+   * at an `@` — otherwise 400.
+   */
+  readonly mentions?: readonly MentionDto[];
+}
+
+/**
+ * `PATCH /api/v1/conversations/:id/messages/:messageId/body` — change the text
+ * of a message the caller sent (FR-5.12). Replaces `body` **and** `mentions`
+ * whole: omitting `mentions` clears them. Answers 200 with the updated
+ * `MessageDto`; 403 when the caller is not the sender or the window has passed;
+ * 400 for a non-text, retracted or empty message.
+ */
+export interface EditMessageRequest {
+  readonly body: string;
+  readonly mentions?: readonly MentionDto[];
 }
 
 /**
@@ -191,4 +304,52 @@ export interface SendMessageRequest {
  */
 export interface SetReactionRequest {
   readonly code: string;
+}
+
+/**
+ * `POST /api/v1/conversations/:id/messages/:messageId/forward` — copy a message
+ * into another conversation the caller is also in. `clientMsgId` is the new
+ * message's, so a retried forward is idempotent exactly like a send (FR-3.8).
+ * Answers 201 with the new `MessageDto`, as `POST …/messages` does.
+ */
+export interface ForwardMessageRequest {
+  readonly targetConversationId: string;
+  readonly clientMsgId: string;
+}
+
+/**
+ * `GET /api/v1/conversations/:id/pin` — the message pinned in this conversation,
+ * or `null`. `null` also when the pinned message was retracted since: a pin
+ * must not keep showing what its sender withdrew.
+ */
+export interface PinnedMessageDto {
+  readonly message: MessageDto | null;
+}
+
+/**
+ * `PUT /api/v1/conversations/:id/pin` — pin one message, replacing any other.
+ * Any current member may. `DELETE` on the same path unpins.
+ */
+export interface PinMessageRequest {
+  readonly messageId: string;
+}
+
+/**
+ * E06, FR-11.1 (D-148) — what `POST …/messages`, `…/forward`, `PUT …/reactions`,
+ * `POST /conversations` (a group) and `GET …/messages/search` answer when the
+ * caller is over their per-user limit: **429**, a `Retry-After: <seconds>` header,
+ * and the platform's ordinary error envelope with `code: 'RATE_LIMITED'`.
+ *
+ * Nothing about the request was stored. Resending the **same** `clientMsgId` after
+ * `detail.retryAfterSec` is safe and is what the client does (FR-3.8), so a message
+ * is delayed by a limit, never lost to one. API Gateway's own throttle answers the
+ * same status with `{ "message": "Too Many Requests" }` and no `Retry-After` — the
+ * client treats both as "slow down", using a short default when no delay is given.
+ */
+export interface RateLimitedErrorBody {
+  readonly error: {
+    readonly code: 'RATE_LIMITED';
+    readonly message: string;
+    readonly detail: { readonly retryAfterSec: number };
+  };
 }

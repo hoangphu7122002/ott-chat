@@ -1,6 +1,6 @@
 import { appError, err, ErrorCode, fixedClock, ok } from '@ott/kernel';
 import { describe, expect, it } from 'vitest';
-import { getAdminByUser } from '@analytics/adapters/inbound/http/handlers/admin.js';
+import { getAdminByUser, getMembershipChurn } from '@analytics/adapters/inbound/http/handlers/admin.js';
 import {
   getDau,
   getByKind,
@@ -53,6 +53,7 @@ const gated = {
   '/top-groups': getTopGroups,
   '/registrations-per-day': getRegistrationsPerDay,
   '/admin/by-user': getAdminByUser,
+  '/membership-churn': getMembershipChurn,
 };
 
 describe.each(Object.entries(gated))('%s is admin only', (_path, handler) => {
@@ -137,5 +138,34 @@ describe('getAdminByUser', () => {
   it('answers nextCursor null on the last page', async () => {
     const response = await getAdminByUser(makeDeps(), requestAs('admin-token'));
     expect(response.body).toEqual({ items: [], nextCursor: null });
+  });
+});
+
+describe('getMembershipChurn (D-150)', () => {
+  it('fills every day of the range, zero where nothing changed', async () => {
+    const statistics = new FakeStatisticsReader();
+    statistics.membershipChurnRows = [{ day: '2026-09-26', joined: 4, left: 1 }];
+
+    const response = await getMembershipChurn(
+      makeDeps({ statistics }),
+      requestAs('admin-token', { from: '2026-09-25', to: '2026-09-27' }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({
+      points: [
+        { day: '2026-09-25', joined: 0, left: 0 },
+        { day: '2026-09-26', joined: 4, left: 1 },
+        { day: '2026-09-27', joined: 0, left: 0 },
+      ],
+    });
+  });
+
+  it('answers 400 when from is after to', async () => {
+    const response = await getMembershipChurn(
+      makeDeps(),
+      requestAs('admin-token', { from: '2026-09-27', to: '2026-09-01' }),
+    );
+    expect(response.status).toBe(400);
   });
 });

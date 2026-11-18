@@ -15,7 +15,7 @@ const ASK_STORE_OPS: PerMessageAiStoreOps<AskAiResponse> = {
 };
 
 /**
- * FR-10.4, D-144 — drives contextual `@ottAI` ask requests (`POST /api/v1/ai/ask`)
+ * FR-10.4, D-154 — drives contextual `@ottAI` ask requests (`POST /api/v1/ai/ask`)
  * with RAM-only caching (`aiResultsStore`), consent prompting, and fail-closed kill-switch refresh.
  */
 export function useAiAssistant() {

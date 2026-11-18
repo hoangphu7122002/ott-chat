@@ -60,6 +60,14 @@ would be a second one, free to drift, and nothing would notice until a request
 404'd in production. Adding a route under a listed noun needs no Terraform
 change — adding a noun does, and that is a boundary change worth seeing in a diff.
 
+**One exception, and it is deliberate (D-148).** API Gateway throttles per route
+key, and an `ANY` route cannot be throttled harder for one method. The few routes
+that cost something or reach another person — send message, create group, friend
+request, the upload-URL routes — are therefore also listed as exact
+`METHOD /path` keys, beside the nouns, with their limits in
+`terraform/config/limits` (`edge.routes`). `modules/http-api` refuses a throttle
+for a key no service declared, so the two lists cannot drift.
+
 `needs_supabase` decides whether a function is handed a connection string, so one
 that never needed it cannot leak one.
 

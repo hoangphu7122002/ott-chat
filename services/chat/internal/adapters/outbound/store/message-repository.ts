@@ -1,14 +1,30 @@
-import { and, asc, desc, eq, getTableColumns, gt, gte, isNull, lt, lte, or, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  getTableColumns,
+  gt,
+  gte,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  or,
+  sql,
+} from 'drizzle-orm';
 import { err, notFound, ok, uuidv7, type AppError, type Result } from '@ott/kernel';
 import { toAppError } from '@ott/platform/postgres';
 import type { Executor } from './executor.js';
 import type { Attachment } from '@chat/domain/media.js';
+import type { Mention } from '@chat/domain/mention.js';
 import type { Message } from '@chat/domain/message.js';
 import { SYSTEM_KIND, type MessageKind } from '@chat/domain/message-kind.js';
 import type { SystemEvent } from '@chat/domain/system-event.js';
 import { messages, users } from './schema.js';
 import { toMessage } from './rows.js';
 import { messageSystemPeopleSql } from './system-people.js';
+import { replyPreviewOf, UNFILTERED } from './reply-preview.js';
 
 /**
  * The sender's name, from `chat.users` (chat's copy of the profiles, D-129), **inside the statement that
@@ -61,7 +77,12 @@ export const createMessageRepository = (db: Executor) => {
   const findById = async (messageId: string): Promise<Result<Message, AppError>> => {
     try {
       const rows = await db
-        .select({ messages, senderDisplayName: users.displayName, systemPeople: messageSystemPeopleSql })
+        .select({
+          messages,
+          senderDisplayName: users.displayName,
+          systemPeople: messageSystemPeopleSql,
+          replyPreview: replyPreviewOf(UNFILTERED),
+        })
         .from(messages)
         // One statement, not two: the name comes back with the row (T13), and
         // so do a system line's people (QA-5).
@@ -73,7 +94,7 @@ export const createMessageRepository = (db: Executor) => {
       // NotFound itself, so that "gone" and "you may not touch it" stay one
       // decision made in one place rather than two that can disagree.
       if (row === undefined) return err(notFound('message'));
-      return ok(toMessage(row.messages, row.senderDisplayName, row.systemPeople));
+      return ok(toMessage(row.messages, row.senderDisplayName, row.systemPeople, row.replyPreview));
     } catch (error) {
       return err(toAppError('findById', error));
     }
@@ -102,6 +123,12 @@ export const createMessageRepository = (db: Executor) => {
        * ever knew about 6 keeps compiling and keeps working unchanged.
        */
       attachment: Attachment | null = null,
+      /** FR-5.7 — validated by `send-message.ts`; no foreign key holds it (D-104). */
+      replyToId: string | null = null,
+      /** Forwarding (`application/forward-message.ts`): the original's id. Optional, like `attachment`. */
+      forwardedFromId: string | null = null,
+      /** FR-5.13 — validated by `send-message.ts` (`resolveMentions`). Optional, like `attachment`. */
+      mentions: readonly Mention[] = [],
     ): Promise<Result<Message, AppError>> {
       try {
         const [row] = await db
@@ -131,6 +158,10 @@ export const createMessageRepository = (db: Executor) => {
                     ...(attachment.posterKey === undefined ? {} : { posterKey: attachment.posterKey }),
                   },
             clientMsgId,
+            replyToId,
+            forwardedFromId,
+            // `jsonb` through the query builder's own mapper (see `mediaMeta` above); null, not `[]`, for none.
+            mentions: mentions.length === 0 ? null : mentions,
             createdAt: now.toISOString(),
           })
           .onConflictDoUpdate({
@@ -146,9 +177,10 @@ export const createMessageRepository = (db: Executor) => {
             ...getTableColumns(messages),
             senderDisplayName: senderDisplayNameSql,
             systemPeople: messageSystemPeopleSql,
+            replyPreview: replyPreviewOf(UNFILTERED),
           });
         if (row === undefined) return err(toAppError('send', new Error('insert returned no row')));
-        return ok(toMessage(row, row.senderDisplayName, row.systemPeople));
+        return ok(toMessage(row, row.senderDisplayName, row.systemPeople, row.replyPreview));
       } catch (error) {
         return err(toAppError('send', error));
       }
@@ -159,7 +191,9 @@ export const createMessageRepository = (db: Executor) => {
      * is `''` (so the conversation summary trigger's preview is `''`, never a
      * name the server would have to localise), and `system_event` carries
      * what happened. A fresh `client_msg_id` each time: two identical renames
-     * are two changes, never one retried request.
+     * are two changes, never one retried request. The one exception is a call
+     * log (D-153): its `callId` *is* the `client_msg_id`, so the call is its own
+     * idempotency key and `findByClientMsgId` can say it was already written.
      *
      * `system_event` goes through the Drizzle query builder, whose `jsonb`
      * mapper stringifies it — the bare-object trap is raw `sql` only.
@@ -179,18 +213,49 @@ export const createMessageRepository = (db: Executor) => {
             kind: SYSTEM_KIND.value,
             body: '',
             systemEvent: event,
-            clientMsgId: uuidv7(now.getTime()),
+            clientMsgId: event.type === 'call_ended' ? event.callId : uuidv7(now.getTime()),
             createdAt: now.toISOString(),
           })
           .returning({
             ...getTableColumns(messages),
             senderDisplayName: senderDisplayNameSql,
             systemPeople: messageSystemPeopleSql,
+            replyPreview: replyPreviewOf(UNFILTERED),
           });
         if (row === undefined) return err(toAppError('appendSystem', new Error('insert returned no row')));
-        return ok(toMessage(row, row.senderDisplayName, row.systemPeople));
+        return ok(toMessage(row, row.senderDisplayName, row.systemPeople, row.replyPreview));
       } catch (error) {
         return err(toAppError('appendSystem', error));
+      }
+    },
+
+    async findByClientMsgId(
+      conversationId: string,
+      clientMsgId: string,
+    ): Promise<Result<Message | null, AppError>> {
+      try {
+        const rows = await db
+          .select({
+            messages,
+            senderDisplayName: users.displayName,
+            systemPeople: messageSystemPeopleSql,
+            replyPreview: replyPreviewOf(UNFILTERED),
+          })
+          .from(messages)
+          .leftJoin(users, eq(users.id, messages.senderId))
+          .where(
+            and(
+              eq(messages.conversationId, conversationId),
+              eq(messages.clientMsgId, clientMsgId),
+              isNull(messages.deletedAt),
+            ),
+          )
+          .limit(1);
+        const row = rows[0];
+        if (row === undefined) return ok(null);
+        return ok(toMessage(row.messages, row.senderDisplayName, row.systemPeople, row.replyPreview));
+      } catch (error) {
+        return err(toAppError('findByClientMsgId', error));
       }
     },
 
@@ -209,7 +274,12 @@ export const createMessageRepository = (db: Executor) => {
     ): Promise<Result<Message[], AppError>> {
       try {
         const rows = await db
-          .select({ messages, senderDisplayName: users.displayName, systemPeople: messageSystemPeopleSql })
+          .select({
+            messages,
+            senderDisplayName: users.displayName,
+            systemPeople: messageSystemPeopleSql,
+            replyPreview: replyPreviewOf(sql`${joinedAtSeq}`),
+          })
           .from(messages)
           // One statement for the page **and** every sender's name (T13), and
           // every system line's people (QA-5), each a primary-key probe per row. The
@@ -227,7 +297,11 @@ export const createMessageRepository = (db: Executor) => {
           )
           .orderBy(desc(messages.seq))
           .limit(limit);
-        return ok(rows.map((row) => toMessage(row.messages, row.senderDisplayName, row.systemPeople)));
+        return ok(
+          rows.map((row) =>
+            toMessage(row.messages, row.senderDisplayName, row.systemPeople, row.replyPreview),
+          ),
+        );
       } catch (error) {
         return err(toAppError('historyBefore', error));
       }
@@ -247,7 +321,12 @@ export const createMessageRepository = (db: Executor) => {
     ): Promise<Result<Message[], AppError>> {
       try {
         const rows = await db
-          .select({ messages, senderDisplayName: users.displayName, systemPeople: messageSystemPeopleSql })
+          .select({
+            messages,
+            senderDisplayName: users.displayName,
+            systemPeople: messageSystemPeopleSql,
+            replyPreview: replyPreviewOf(sql`${joinedAtSeq}`),
+          })
           .from(messages)
           .leftJoin(users, eq(users.id, messages.senderId))
           .where(
@@ -264,7 +343,11 @@ export const createMessageRepository = (db: Executor) => {
           )
           .orderBy(asc(messages.seq))
           .limit(limit);
-        return ok(rows.map((row) => toMessage(row.messages, row.senderDisplayName, row.systemPeople)));
+        return ok(
+          rows.map((row) =>
+            toMessage(row.messages, row.senderDisplayName, row.systemPeople, row.replyPreview),
+          ),
+        );
       } catch (error) {
         return err(toAppError('listInRange', error));
       }
@@ -308,13 +391,95 @@ export const createMessageRepository = (db: Executor) => {
             ...getTableColumns(messages),
             senderDisplayName: senderDisplayNameSql,
             systemPeople: messageSystemPeopleSql,
+            replyPreview: replyPreviewOf(UNFILTERED),
           });
 
         const row = rows[0];
-        if (row !== undefined) return ok(toMessage(row, row.senderDisplayName, row.systemPeople));
+        if (row !== undefined)
+          return ok(toMessage(row, row.senderDisplayName, row.systemPeople, row.replyPreview));
         return findById(messageId);
       } catch (error) {
         return err(toAppError('retract', error));
+      }
+    },
+
+    /**
+     * D-152 — a moderation retraction undone: the three `retracted_*` columns
+     * cleared in one statement. `changed_seq` moves by the trigger
+     * (`bump_message_changed_seq` sees `retracted_at` change), which is what
+     * carries the restored message to a client through `/sync`.
+     *
+     * The WHERE names exactly a moderation retraction (`retracted_by` null with a
+     * reason) on a live row, so a sender's own retraction is never undone here
+     * and a second call is a no-op that re-reads, like `retract`.
+     */
+    async restore(messageId: string): Promise<Result<Message, AppError>> {
+      try {
+        const rows = await db
+          .update(messages)
+          .set({ retractedAt: null, retractedBy: null, retractedReason: null })
+          .where(
+            and(
+              eq(messages.id, messageId),
+              isNull(messages.deletedAt),
+              isNotNull(messages.retractedAt),
+              isNull(messages.retractedBy),
+              isNotNull(messages.retractedReason),
+            ),
+          )
+          .returning({
+            ...getTableColumns(messages),
+            senderDisplayName: senderDisplayNameSql,
+            systemPeople: messageSystemPeopleSql,
+            replyPreview: replyPreviewOf(UNFILTERED),
+          });
+
+        const row = rows[0];
+        if (row !== undefined)
+          return ok(toMessage(row, row.senderDisplayName, row.systemPeople, row.replyPreview));
+        return findById(messageId);
+      } catch (error) {
+        return err(toAppError('restore', error));
+      }
+    },
+
+    /**
+     * FR-5.12 — replace body and mentions, stamp `edited_at`. The `changed_seq`
+     * bump is the trigger's (`bump_message_changed_seq`, migration
+     * 20261118120000), in the same statement.
+     *
+     * `retracted_at is null` and `deleted_at is null` in the WHERE are what make
+     * an edit that races a retraction lose: Postgres decides, not the order of two
+     * reads. A miss re-reads and answers the row as it stands, like `retract`.
+     */
+    async edit(
+      messageId: string,
+      body: string,
+      mentions: readonly Mention[],
+      now: Date,
+    ): Promise<Result<Message, AppError>> {
+      try {
+        const rows = await db
+          .update(messages)
+          .set({
+            body,
+            editedAt: now.toISOString(),
+            mentions: mentions.length === 0 ? null : mentions,
+          })
+          .where(and(eq(messages.id, messageId), isNull(messages.retractedAt), isNull(messages.deletedAt)))
+          .returning({
+            ...getTableColumns(messages),
+            senderDisplayName: senderDisplayNameSql,
+            systemPeople: messageSystemPeopleSql,
+            replyPreview: replyPreviewOf(UNFILTERED),
+          });
+
+        const row = rows[0];
+        if (row !== undefined)
+          return ok(toMessage(row, row.senderDisplayName, row.systemPeople, row.replyPreview));
+        return findById(messageId);
+      } catch (error) {
+        return err(toAppError('edit', error));
       }
     },
 

@@ -1,0 +1,68 @@
+# Rate limits, in one place (E06, FR-11, NFR-21, D-148). Like every module in
+# config/, this creates nothing — it returns numbers, and `live/` reads them
+# instead of typing a literal into services.tf, edge.tf and websocket.tf.
+#
+# Two layers, and the difference between them is who is counted:
+#
+#   edge  API Gateway throttling. A token bucket per ROUTE for ALL callers
+#         together: it protects Lambda concurrency and the bill from a flood,
+#         not one user from another. API Gateway cannot count per user (that
+#         needs a WAF rate rule, ~$8-10/month, deferred — D-45).
+#   app   per-user fixed windows, counted in each service's own Postgres
+#         (`<schema>.rate_counters`). This is the layer that answers one
+#         spammer with 429 + Retry-After while everyone else carries on.
+#
+# Generous on purpose. A person sends well under one message a second; the
+# defaults are several times what the QA suite and the Playwright specs do, so
+# a limit is only ever met by a script or a flood. To tighten one, change the
+# number here, `terraform apply`, and redeploy the function that reads it
+# (RATE_LIMITS is an environment variable, so it arrives with the next deploy).
+locals {
+  edge = {
+    # Every route that has no entry below. Aggregate requests per second across
+    # all callers, and the burst the bucket holds.
+    default = { rate = 50, burst = 100 }
+
+    # The routes that cost something or reach another person. The key is the
+    # exact API Gateway route key, so it must also exist as a route (services.tf
+    # declares each one; `modules/http-api` refuses a key that is not routed).
+    routes = {
+      "POST /api/v1/conversations/{id}/messages"          = { rate = 20, burst = 40 }
+      "POST /api/v1/conversations"                        = { rate = 2, burst = 5 }
+      "POST /api/v1/friend-requests"                      = { rate = 3, burst = 6 }
+      "POST /api/v1/contacts"                             = { rate = 3, burst = 6 }
+      "POST /api/v1/me/avatar/upload-url"                 = { rate = 5, burst = 10 }
+      "POST /api/v1/conversations/{id}/avatar/upload-url" = { rate = 5, burst = 10 }
+      "POST /api/v1/conversations/{id}/media/upload-url"  = { rate = 10, burst = 20 }
+      # FR-14, D-153 — a TURN credential mint reaches a vendor; a call log writes a message.
+      "GET /api/v1/calls/ice-servers" = { rate = 5, burst = 10 }
+      "POST /api/v1/calls/log"        = { rate = 5, burst = 10 }
+    }
+
+    # The chat WebSocket API's stage: every frame a client sends lands on
+    # $default, so one number covers typing and heartbeats. The web client sends
+    # a typing frame per 3 s and a heartbeat per minute.
+    websocket = { rate = 50, burst = 100 }
+  }
+
+  # Per-user rules, by name. The keys are what each service's `rate-rules.ts`
+  # asks for; this map is handed to the function as RATE_LIMITS and overrides the
+  # defaults compiled into it. `limit` actions per `windowSec` seconds, per user.
+  # A rule left out here keeps the service's own default.
+  app = {
+    "chat.send"        = { limit = 300, windowSec = 60 }
+    "chat.react"       = { limit = 300, windowSec = 60 }
+    "chat.createGroup" = { limit = 60, windowSec = 3600 }
+    "chat.search"      = { limit = 120, windowSec = 60 }
+    "chat.wsFrame"     = { limit = 30, windowSec = 10 }
+    # FR-14, D-153 — 1-1 calls. callFrame/callInvite are counted in-process on the
+    # socket (one call is ~20-40 ICE candidates a side); callLog and
+    # callIceServers are per-user counters in chat's Postgres.
+    "chat.callFrame"         = { limit = 150, windowSec = 10 }
+    "chat.callInvite"        = { limit = 6, windowSec = 60 }
+    "chat.callLog"           = { limit = 120, windowSec = 3600 }
+    "chat.callIceServers"    = { limit = 120, windowSec = 3600 }
+    "identity.friendRequest" = { limit = 60, windowSec = 3600 }
+    "identity.search"        = { limit = 120, windowSec = 60 }
+  }
+}

@@ -21,6 +21,7 @@ import { chatApp } from '@chat/adapters/inbound/http/routes.js';
 import { analyticsApp } from '@analytics/adapters/inbound/http/routes.js';
 import { aiApp } from '@ai/adapters/inbound/http/routes.js';
 import type { ChatDeps } from '@chat/adapters/inbound/http/types.js';
+import { parseCallsEnabled } from '@chat/domain/call.js';
 import type { AnalyticsDeps } from '@analytics/adapters/inbound/http/types.js';
 import type { AiDeps } from '@ai/adapters/inbound/http/types.js';
 import type { Database, Sql } from '@ott/platform/postgres';
@@ -133,7 +134,9 @@ async function loadIdentityDeps(localBucket: boolean): Promise<IdentityDeps | un
       { createBlockRepository },
       { createAdminDirectory },
       { createAdminAccountRepository },
-      { db },
+      { createAccountDeletionRepository },
+      { db, createPostgresRateLimiter },
+      { IDENTITY_RATE_DEFAULTS },
       avatars,
     ] = await Promise.all([
       import('@identity/adapters/outbound/store/profile-repository.js'),
@@ -141,15 +144,20 @@ async function loadIdentityDeps(localBucket: boolean): Promise<IdentityDeps | un
       import('@identity/adapters/outbound/store/block-repository.js'),
       import('@identity/adapters/outbound/store/admin-directory.js'),
       import('@identity/adapters/outbound/store/admin-account-repository.js'),
+      import('@identity/adapters/outbound/store/account-deletion-repository.js'),
       import('@ott/platform/postgres'),
+      import('@identity/application/rate-rules.js'),
       loadAvatarDeps(localBucket),
     ]);
     return {
+      // E06 — the same per-user limiter the deployed function has, on identity.rate_counters.
+      limiter: createPostgresRateLimiter({ db, schema: 'identity', defaults: IDENTITY_RATE_DEFAULTS }),
       profiles: createProfileRepository(db),
       requests: createFriendRequestRepository(db),
       blocks: createBlockRepository(db),
       admins: createAdminDirectory(db),
       adminAccounts: createAdminAccountRepository(db),
+      deletions: createAccountDeletionRepository(db),
       clock: systemClock,
       verifyAccessToken,
       ...avatars,
@@ -414,13 +422,17 @@ async function loadChatDeps(
       { createConnectionRepository },
       { createReactionRepository },
       { createReadStateRepository },
+      { createConversationPreferenceRepository },
       { createSyncReader },
       { createConversationBrowser },
       { createBlockChecker },
       { createCommonGroupsReader },
       { createTransactionRunner },
+      { createPostgresRateLimiter },
+      { CHAT_RATE_DEFAULTS },
       { createIsAdmin },
       { createModerationLog },
+      { createModerationReviewRepository },
       { createAiHttpClient },
       { DynamoDBClient },
       { DynamoDBDocumentClient },
@@ -434,13 +446,17 @@ async function loadChatDeps(
       import('@chat/adapters/outbound/connections/connection-repository.js'),
       import('@chat/adapters/outbound/store/reaction-repository.js'),
       import('@chat/adapters/outbound/store/read-state-repository.js'),
+      import('@chat/adapters/outbound/store/preference-repository.js'),
       import('@chat/adapters/outbound/store/sync-reader.js'),
       import('@chat/adapters/outbound/store/conversation-browser.js'),
       import('@chat/adapters/outbound/store/block-checker.js'),
       import('@chat/adapters/outbound/store/common-groups-reader.js'),
       import('@chat/adapters/outbound/store/transaction-runner.js'),
+      import('@ott/platform/postgres'),
+      import('@chat/application/rate-rules.js'),
       import('@chat/adapters/outbound/store/is-admin.js'),
       import('@chat/adapters/outbound/store/moderation-log.js'),
+      import('@chat/adapters/outbound/store/moderation-review-repository.js'),
       import('@chat/adapters/outbound/ai/ai-http-client.js'),
       import('@aws-sdk/client-dynamodb'),
       import('@aws-sdk/lib-dynamodb'),
@@ -451,12 +467,16 @@ async function loadChatDeps(
     const dynamo = DynamoDBDocumentClient.from(new DynamoDBClient({}));
     // D-129 — chat's own database, not the Supabase one identity uses.
     const { db } = await serviceDatabase('chat');
+    const { readEditWindowMs } = await import('@chat/adapters/inbound/http/config.js');
+    const editWindowMs = readEditWindowMs(process.env);
     return {
       conversations: createConversationRepository(db),
       memberships: createMembershipRepository(db),
       messages: createMessageRepository(db),
       // D-121 — group changes and their system messages, one transaction.
       transaction: createTransactionRunner(db),
+      // E06 — the per-user limiter on chat.rate_counters, as in the cloud.
+      limiter: createPostgresRateLimiter({ db, schema: 'chat', defaults: CHAT_RATE_DEFAULTS }),
       // D-116 tier 1, wired here too. `make dev` rejecting a banned term where
       // the deployed stack also rejects it is the point of this server: the
       // day the two disagree, this file has stopped being the thing that
@@ -470,6 +490,7 @@ async function loadChatDeps(
       // this file has been the place nobody updated (F-18).
       reactions: createReactionRepository(db),
       readState: createReadStateRepository(db),
+      preferences: createConversationPreferenceRepository(db),
       // D-120 — absent, every direct open/send answers 500 (fails closed).
       blocks: createBlockChecker(db),
       commonGroups: createCommonGroupsReader(db),
@@ -479,6 +500,7 @@ async function loadChatDeps(
       // D-125 / D-126 — the admin gate and the moderation log.
       isAdmin: createIsAdmin(db),
       moderationLog: createModerationLog(db),
+      moderationReviews: createModerationReviewRepository(db),
       aiText: createAiHttpClient({
         baseUrl: process.env['AI_API_BASE_URL'] ?? `http://127.0.0.1:${PORT}`,
         serviceToken: localServiceToken.token,
@@ -486,6 +508,10 @@ async function loadChatDeps(
       clock: systemClock,
       newId: randomUUID,
       verifyAccessToken,
+      // D-153 — the calls kill switch; unset is on, which is what a laptop wants.
+      callsEnabled: parseCallsEnabled(process.env['CALLS_ENABLED']),
+      // FR-5.12, D-149 — `CHAT_EDIT_WINDOW_MINUTES`, so a demo or a test can shorten the window.
+      ...(editWindowMs === undefined ? {} : { editWindowMs }),
       ...media,
       ...avatars,
     };
@@ -639,67 +665,222 @@ async function serviceDatabase(service: keyof typeof SERVICE_DATABASES) {
   return opened;
 }
 
+/** The slice of an SQS consumer's handler the local bus needs. */
+type LocalConsumer = (event: {
+  Records: { messageId: string; body: string; attributes: { ApproximateReceiveCount: string } }[];
+}) => Promise<{ batchItemFailures: readonly unknown[] }>;
+
 /**
- * The outbox relay (D-130), in-process. In the cloud a scheduled Lambda per
- * service drains its outbox to SNS, and SQS hands each event to every
- * consumer. Locally there is no topic in the way: every few seconds this drains
- * `identity.outbox` (Supabase) and `chat.outbox` (chat's own database) straight
- * into the consumers that keep copies — analytics' and chat's — so a profile,
- * block or group changed in the local app reaches their copies the way it
- * would in the cloud: same relay code, same consumer code.
+ * The event bus and the outbox relay (D-130), in-process. In the cloud a
+ * scheduled Lambda per service drains its outbox to SNS, and SQS hands each
+ * event to every consumer. Locally this does the same in miniature: every few
+ * seconds `identity.outbox` (Supabase) and `chat.outbox` (chat's own database)
+ * are drained into a **queue per consumer**, and a worker hands each queue's
+ * records to its consumer — same relay code, same consumer code.
+ *
+ * Queues, not direct calls, since D-147: a consumer now publishes (the account
+ * deletion step reports), and identity's consumer writes the Supabase database
+ * the relay is reading inside a transaction on its one connection (`max: 1`).
+ * Calling it from inside the relay would wait for a connection the relay holds.
+ * A queue also retries like SQS does: a refused record is redelivered with
+ * `ApproximateReceiveCount` counting up, and dropped after three — the DLQ.
  */
-async function startLocalOutboxRelay(): Promise<void> {
+async function startLocalOutboxRelay(localBucket: boolean): Promise<void> {
   try {
     const [
-      { relayOutbox, sql: identitySql },
+      { relayOutbox, sql: identitySql, db: identityDb },
       analyticsSqs,
       { createAnalyticsWriter },
       { createDirectoryWriter: createAnalyticsDirectory },
+      { createAccountErasure: createAnalyticsErasure },
       chatSqs,
       { createDirectoryWriter: createChatDirectory },
+      { createAccountErasureStore },
+      { createTransactionRunner },
+      { createConnectionRepository },
+      { DynamoDBClient },
+      { DynamoDBDocumentClient },
+      identitySqs,
+      { createAccountDeletionRepository },
+      notificationSqs,
+      { createEventStore },
+      { createNotificationRepository },
+      { createAccountErasure: createNotificationErasure },
     ] = await Promise.all([
       import('@ott/platform/postgres'),
       import('@analytics/entrypoints/sqs/main.js'),
       import('@analytics/adapters/outbound/store/analytics-writer.js'),
       import('@analytics/adapters/outbound/store/directory-writer.js'),
+      import('@analytics/adapters/outbound/store/account-erasure.js'),
       import('@chat/entrypoints/sqs/main.js'),
       import('@chat/adapters/outbound/store/directory-writer.js'),
+      import('@chat/adapters/outbound/store/account-erasure-store.js'),
+      import('@chat/adapters/outbound/store/transaction-runner.js'),
+      import('@chat/adapters/outbound/connections/connection-repository.js'),
+      import('@aws-sdk/client-dynamodb'),
+      import('@aws-sdk/lib-dynamodb'),
+      import('@identity/entrypoints/sqs/main.js'),
+      import('@identity/adapters/outbound/store/account-deletion-repository.js'),
+      import('@notification/entrypoints/sqs/main.js'),
+      import('@notification/adapters/outbound/store/event-store.js'),
+      import('@notification/adapters/outbound/store/notification-repository.js'),
+      import('@notification/adapters/outbound/store/account-erasure.js'),
     ]);
     const analytics = await serviceDatabase('analytics');
     const chat = await serviceDatabase('chat');
-    const consumers = [
-      analyticsSqs.createHandler({
-        analytics: createAnalyticsWriter(analytics.db),
-        directory: createAnalyticsDirectory(analytics.db),
-      }),
-      chatSqs.createHandler({ directory: createChatDirectory(chat.db) }),
-    ];
-    const deliver = async (event: { eventId: string; payload: unknown }): Promise<void> => {
-      const record = { messageId: event.eventId, body: JSON.stringify(event.payload) };
-      for (const consume of consumers) {
-        const result = await consume({ Records: [record] });
-        if (result.batchItemFailures.length > 0) throw new Error(`a consumer refused ${event.eventId}`);
+
+    interface Queued {
+      readonly messageId: string;
+      readonly body: string;
+      attempt: number;
+    }
+    const queues = new Map<string, { handle: LocalConsumer; pending: Queued[] }>();
+    /** What an SNS publish does: every consumer's queue gets the event. */
+    const publish = (event: { readonly type: string; readonly eventId?: unknown }): void => {
+      const body = JSON.stringify(event);
+      for (const queue of queues.values()) {
+        queue.pending.push({ messageId: randomUUID(), body, attempt: 1 });
       }
     };
-    let running = false;
+    /** Consumers report an account-deletion step by publishing, as `createTopicPublisherFromArn` does. */
+    const reporter = {
+      report: async (event: { readonly type: string }) => {
+        publish(event);
+        return ok(undefined);
+      },
+    };
+
+    queues.set('analytics', {
+      handle: analyticsSqs.createHandler({
+        analytics: createAnalyticsWriter(analytics.db),
+        directory: createAnalyticsDirectory(analytics.db),
+        deletion: { erasure: createAnalyticsErasure(analytics.db), reporter, clock: systemClock },
+      }),
+      pending: [],
+    });
+    queues.set('chat', {
+      handle: chatSqs.createHandler({
+        directory: createChatDirectory(chat.db),
+        deletion: {
+          // No `events`: locally nothing fans a chat message out, so the "left" lines
+          // an erased account's groups get are stored and read on the next fetch.
+          transaction: createTransactionRunner(chat.db),
+          erasure: createAccountErasureStore(chat.db),
+          connections: createConnectionRepository(
+            DynamoDBDocumentClient.from(
+              // LocalStack's table, explicitly: with no endpoint the SDK reaches for real AWS.
+              new DynamoDBClient({
+                endpoint: LOCALSTACK_ENDPOINT,
+                region: 'ap-southeast-1',
+                credentials: { accessKeyId: 'test', secretAccessKey: 'test' },
+              }),
+            ),
+          ),
+          reporter,
+          clock: systemClock,
+        },
+      }),
+      pending: [],
+    });
+    queues.set('notification', {
+      handle: notificationSqs.createHandler({
+        events: createEventStore(identityDb),
+        notifications: createNotificationRepository(identityDb),
+        clock: systemClock,
+        deletion: { erasure: createNotificationErasure(identityDb), reporter, clock: systemClock },
+      }),
+      pending: [],
+    });
+    queues.set('identity', {
+      handle: identitySqs.createHandler({
+        deletions: createAccountDeletionRepository(identityDb),
+        clock: systemClock,
+      }),
+      pending: [],
+    });
+    if (localBucket) {
+      const [{ createObjectPurgerFromConfig }, mediaSqs] = await Promise.all([
+        import('@ott/platform/storage'),
+        import('@media/entrypoints/sqs/main.js'),
+      ]);
+      queues.set('media', {
+        handle: mediaSqs.createHandler({
+          objects: createObjectPurgerFromConfig({
+            bucket: LOCALSTACK_MEDIA_BUCKET,
+            endpoint: LOCALSTACK_ENDPOINT,
+          }),
+          reporter,
+          clock: systemClock,
+        }),
+        pending: [],
+      });
+    } else {
+      console.warn('[dev-server] no LocalStack bucket — the media step of an account deletion never runs.');
+    }
+
+    const deliver = async (event: { eventId: string; payload: unknown }): Promise<void> => {
+      publish(event.payload as { type: string });
+    };
+
+    /** SQS in miniature: one delivery per record per tick; a refusal is retried, the third is the DLQ. */
+    const MAX_DELIVERIES = 3;
+    let draining = false;
+    const drain = async (): Promise<void> => {
+      if (draining) return;
+      draining = true;
+      try {
+        for (const [name, queue] of queues) {
+          const batch = queue.pending.splice(0, queue.pending.length);
+          for (const record of batch) {
+            let refused = true;
+            try {
+              const result = await queue.handle({
+                Records: [
+                  {
+                    messageId: record.messageId,
+                    body: record.body,
+                    attributes: { ApproximateReceiveCount: String(record.attempt) },
+                  },
+                ],
+              });
+              refused = result.batchItemFailures.length > 0;
+            } catch (cause) {
+              console.warn(`[dev-server] ${name} consumer threw:`, cause);
+            }
+            if (!refused) continue;
+            if (record.attempt >= MAX_DELIVERIES) {
+              console.warn(
+                `[dev-server] ${name} gave up on a record after ${MAX_DELIVERIES} deliveries (DLQ).`,
+              );
+            } else {
+              queue.pending.push({ ...record, attempt: record.attempt + 1 });
+            }
+          }
+        }
+      } finally {
+        draining = false;
+      }
+    };
+
+    let relaying = false;
     setInterval(() => {
-      if (running) return;
-      running = true;
+      void drain();
+      if (relaying) return;
+      relaying = true;
       Promise.all([relayOutbox(identitySql, 'identity', deliver), relayOutbox(chat.sql, 'chat', deliver)])
         .catch((cause: unknown) => console.warn('[dev-server] outbox relay:', cause))
         .finally(() => {
-          running = false;
+          relaying = false;
         });
-    }, 3000).unref();
+    }, 1000).unref();
   } catch (cause) {
     console.warn('[dev-server] outbox relay not started.', cause);
   }
 }
 
-async function buildMounts(): Promise<readonly ServiceMount[]> {
+async function buildMounts(localBucket: boolean): Promise<readonly ServiceMount[]> {
   const mounts: ServiceMount[] = [];
 
-  const localBucket = await prepareLocalBucket();
   const localServiceToken: ServiceTokenConfig = readServiceTokenConfig(process.env) ?? {
     headerName: SERVICE_TOKEN_HEADER,
     token: randomUUID(),
@@ -724,12 +905,13 @@ async function main(): Promise<void> {
   const app = express();
   app.use(express.json());
 
-  const mounts = await buildMounts();
+  const localBucket = await prepareLocalBucket();
+  const mounts = await buildMounts(localBucket);
   if (mounts.length === 0) {
     console.warn('[dev-server] no service was mounted — check the warnings above.');
   }
   mount(app, mounts);
-  await startLocalOutboxRelay();
+  await startLocalOutboxRelay(localBucket);
 
   app.use((_req: Request, res: Response) => {
     res.status(404).json({ error: { code: 'NOT_FOUND', message: 'no such route' } });
@@ -740,9 +922,20 @@ async function main(): Promise<void> {
     res.status(500).json({ error: { code: 'INTERNAL', message: 'internal error' } });
   });
 
-  app.listen(PORT, () => {
+  const server = app.listen(PORT, () => {
     console.warn(`[dev-server] listening on http://127.0.0.1:${PORT}`);
   });
+
+  // FR-14, D-153 — a socket for typing and calls, so they can be run without AWS. On by
+  // default, so `make dev` and the e2e suite have it with nothing to remember; `DEV_WS=0`
+  // turns it off (the world every other e2e spec was first written in).
+  if (process.env['DEV_WS'] !== '0') {
+    const [{ attachDevSocket }, { db }] = await Promise.all([
+      import('./dev-socket.js'),
+      serviceDatabase('chat'),
+    ]);
+    attachDevSocket(server, db);
+  }
 }
 
 main().catch((cause: unknown) => {

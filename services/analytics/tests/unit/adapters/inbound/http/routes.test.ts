@@ -8,7 +8,7 @@ describe('analyticsApp', () => {
     expect(analyticsApp.basePath).toBe('/api/v1/analytics');
   });
 
-  it('covers exactly the eight documented routes, each declared and answering 501', () => {
+  it('covers exactly the nine documented routes, each declared and answering 501', () => {
     const signature = analyticsApp.routes.map((route) => `${route.method} ${route.path}`).sort();
     expect(signature).toEqual(
       [
@@ -20,6 +20,7 @@ describe('analyticsApp', () => {
         'get /registrations-per-day', // FR-6.6, ticket #60
         'get /me', // D-124, release #12 ticket S1
         'get /admin/by-user', // D-125, release #13 ticket S2
+        'get /membership-churn', // D-150
       ].sort(),
     );
   });
@@ -63,7 +64,7 @@ describe('analyticsApp', () => {
       isAdmin: async () => ok(true),
     };
     const built = analyticsApp.routes.filter((route) => !STILL_UNBUILT.has(`${route.method} ${route.path}`));
-    expect(built).toHaveLength(6);
+    expect(built).toHaveLength(7);
     for (const route of built) {
       const response = await route.handler(deps, {
         headers: { authorization: 'Bearer x' },

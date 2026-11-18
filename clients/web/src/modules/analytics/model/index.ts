@@ -6,3 +6,16 @@ export { peakOf, percentChange, previousTotals, splitWindows, totalOf } from './
 export type { DailySeries, MyActivityTotals } from './series';
 export { CONTENT_KIND_LABEL_KEYS, REACTION_LABEL_KEYS, describeReactionCode, shortenCode } from './labels';
 export type { ReactionLabel } from './labels';
+export {
+  averagePerActiveDay,
+  bestStreak,
+  busiestHour,
+  busiestWeekday,
+  byteSize,
+  currentStreak,
+  kindShares,
+  sentShare,
+  shiftHours,
+  weekdayTotals,
+} from './insights';
+export type { ByteSize, KindShare } from './insights';

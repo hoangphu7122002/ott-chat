@@ -1,0 +1,35 @@
+{
+  "non_source_edges_dropped": 2,
+  "code_commit": "a4a6b6d",
+  "source_files": 647,
+  "internal_edges": 2105,
+  "type_only_edges": 677,
+  "unresolved": 0,
+  "external_packages": 29,
+  "components": 48,
+  "per_service_files": {
+    "ai": 47,
+    "analytics": 38,
+    "chat": 123,
+    "identity": 55,
+    "moderation": 9,
+    "notification": 14,
+    "realtime": 14
+  },
+  "kernel_files": 5,
+  "platform_files": 20,
+  "client_files": {
+    "clients/admin": 61,
+    "clients/web": 260
+  },
+  "rule_violations": {
+    "rule-1 domain imports only itself and kernel": 0,
+    "rule-2 application never imports adapters": 0,
+    "rule-3 adapters never import each other": 0,
+    "rule-4 no service reaches into another's internal/": 0,
+    "rule-4b clients never reach service internal/": 0,
+    "rule-5 domain/application never import platform": 0,
+    "rule-6 AWS SDK only in adapters-out and entrypoints": 0
+  },
+  "component_cycles": 0
+}

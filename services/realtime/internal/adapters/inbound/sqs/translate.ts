@@ -2,9 +2,11 @@ import { z } from 'zod';
 import { err, invalid, ok, type AppError, type Result } from '@ott/kernel';
 import { parseWith } from '@ott/platform/http';
 import type { MessageDto } from '@chat/contract/api/message.js';
+import type { MessageEditedEvent } from '@chat/contract/events/message-edited.js';
 import type { MessageSentEvent } from '@chat/contract/events/message-sent.js';
 import type { ReactionAddedEvent } from '@chat/contract/events/reaction-added.js';
 import type { ReactionRemovedEvent } from '@chat/contract/events/reaction-removed.js';
+import type { ReadAdvancedEvent } from '@chat/contract/events/read-advanced.js';
 
 /**
  * Shape only — same split `notification`'s `translate.ts` makes: whether
@@ -46,6 +48,22 @@ const messageSentSchema = envelopeSchema.extend({
   // sockets like any message. Realtime is the one consumer that acts on it.
   kind: z.enum(['text', 'image', 'video', 'document', 'system']),
   preview: z.string(),
+  message: messageSchema.optional(),
+  memberIds: memberIdsSchema.optional(),
+});
+
+/**
+ * `MessageEdited` (FR-5.12) — the sender changed a message's text. Carries the
+ * same `message` and `memberIds` a `MessageSent` does and is announced the same
+ * way: the frame is the exact `MessageDto`, and a client replaces the message it
+ * holds under that id (`merge`), so a changed message and a new one need no
+ * separate frame.
+ */
+const messageEditedSchema = envelopeSchema.extend({
+  type: z.literal('MessageEdited'),
+  messageId: z.string(),
+  conversationId: z.string(),
+  senderId: z.string(),
   message: messageSchema.optional(),
   memberIds: memberIdsSchema.optional(),
 });
@@ -98,7 +116,25 @@ const reactionRemovedSchema = envelopeSchema.extend({
   memberIds: memberIdsSchema.optional(),
 });
 
-const ACTIONABLE_TYPES = new Set(['MessageSent', 'ReactionAdded', 'ReactionRemoved']);
+/**
+ * `ReadAdvanced` (FR-3.7) — a member's read position moved forward. Realtime
+ * rebroadcasts it as a `ReadFrame`; `memberIds` is the fan-out list (D-129).
+ */
+const readAdvancedSchema = envelopeSchema.extend({
+  type: z.literal('ReadAdvanced'),
+  conversationId: z.string(),
+  readerId: z.string(),
+  lastReadSeq: z.number().int().nonnegative(),
+  memberIds: memberIdsSchema.optional(),
+});
+
+const ACTIONABLE_TYPES = new Set([
+  'MessageSent',
+  'MessageEdited',
+  'ReactionAdded',
+  'ReactionRemoved',
+  'ReadAdvanced',
+]);
 
 /**
  * zod reports an absent optional as `undefined`; the contract's optional
@@ -123,7 +159,15 @@ const parseEvent = <T extends object>(schema: z.ZodType<T>, raw: unknown) => {
  */
 export function parseEventBody(
   body: string,
-): Result<MessageSentEvent | ReactionAddedEvent | ReactionRemovedEvent | 'ignored', AppError> {
+): Result<
+  | MessageSentEvent
+  | MessageEditedEvent
+  | ReactionAddedEvent
+  | ReactionRemovedEvent
+  | ReadAdvancedEvent
+  | 'ignored',
+  AppError
+> {
   let raw: unknown;
   try {
     raw = JSON.parse(body);
@@ -133,8 +177,10 @@ export function parseEventBody(
 
   const loose = looseEnvelopeSchema.safeParse(raw);
   if (loose.success && !ACTIONABLE_TYPES.has(loose.data.type)) return ok('ignored');
+  if (loose.success && loose.data.type === 'MessageEdited') return parseEvent(messageEditedSchema, raw);
   if (loose.success && loose.data.type === 'ReactionAdded') return parseEvent(reactionAddedSchema, raw);
   if (loose.success && loose.data.type === 'ReactionRemoved') return parseEvent(reactionRemovedSchema, raw);
+  if (loose.success && loose.data.type === 'ReadAdvanced') return parseEvent(readAdvancedSchema, raw);
 
   return parseEvent(messageSentSchema, raw);
 }

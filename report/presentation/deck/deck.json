@@ -1,0 +1,50 @@
+{
+  "v": 5,
+  "createdOnFiles": { "v": 1, "at": "2026-11-18T03:00:00Z" },
+  "lists": "css",
+  "format": { "v": 1, "shared": ["project/deck.css"] },
+  "title": "ott-chat: serverless event-driven chat",
+  "order": [
+    "s01-title",
+    "s02-why",
+    "s03-context",
+    "s04-characteristics",
+    "s05-containers",
+    "s06-views",
+    "s07-partition",
+    "s08-principles",
+    "s09-demo-web",
+    "s10-demo-admin",
+    "s11-flow-auth",
+    "s12-flow-send",
+    "s13-flow-realtime",
+    "s14-flow-receipts",
+    "s15-flow-media",
+    "s16-flow-moderation",
+    "s17-distributed",
+    "s18-evaluation"
+  ],
+  "sections": {
+    "arch": {
+      "description": "Context, characteristics, containers, views and principles.",
+      "start": "s01-title"
+    },
+    "demo": { "description": "Live demo of the features that are on main.", "start": "s09-demo-web" },
+    "flows": { "description": "Six flows, one sequence diagram each.", "start": "s11-flow-auth" },
+    "eval": {
+      "description": "Distributed concerns, delivery and honest evaluation.",
+      "start": "s17-distributed"
+    }
+  },
+  "faces": {
+    "eb-garamond": {
+      "family": "EB Garamond",
+      "href": "https://fonts.googleapis.com/css2?family=EB+Garamond:wght@500;600&display=swap"
+    },
+    "ibm-plex-sans": {
+      "family": "IBM Plex Sans",
+      "href": "https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&display=swap"
+    }
+  },
+  "designSystems": []
+}

@@ -35,19 +35,19 @@ export function SummaryCard({ conversationId }: SummaryCardProps) {
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <SparklesIcon />
           <h3 className="text-xs font-semibold text-text-primary">{t('ai.summarize.title')}</h3>
-          <span className="rounded-pill bg-surface-hover px-2 py-0.5 text-[11px] font-medium text-text-secondary">
+          <span className="rounded-pill bg-surface-hover px-2 py-0.5 text-micro font-medium text-text-secondary">
             {t('ai.badge.generated')}
           </span>
           {activeResult !== undefined && (
-            <span className="text-[11px] text-text-muted">
+            <span className="text-micro text-text-muted">
               {tp('ai.summarize.basedOn', activeResult.messageCount)}
             </span>
           )}
           {activeResult?.cached === true && (
-            <span className="text-[11px] text-text-muted">{t('ai.badge.cached')}</span>
+            <span className="text-micro text-text-muted">{t('ai.badge.cached')}</span>
           )}
           {activeResult?.truncated === true && (
-            <span className="text-[11px] text-text-muted">{t('ai.summarize.truncated')}</span>
+            <span className="text-micro text-text-muted">{t('ai.summarize.truncated')}</span>
           )}
         </div>
 
@@ -63,9 +63,9 @@ export function SummaryCard({ conversationId }: SummaryCardProps) {
                 aria-pressed={selected}
                 aria-label={t('ai.lang.switchTo', { lang: label })}
                 onClick={() => requestSummarize(conversationId, summary.fromSeq, summary.toSeq, lang)}
-                className={`tap-target inline-flex items-center justify-center rounded-pill px-2 text-xs font-semibold transition-colors panes:min-h-8 panes:min-w-8 ${
+                className={`tap-target inline-flex items-center justify-center rounded-pill px-2 text-xs font-semibold transition-colors pointer-fine:min-h-8 pointer-fine:min-w-8 ${
                   selected
-                    ? 'bg-accent-soft text-accent ring-1 ring-accent'
+                    ? 'bg-accent-soft text-accent-fg ring-1 ring-accent'
                     : 'bg-surface-hover text-text-secondary hover:text-text-primary'
                 }`}
               >
@@ -78,7 +78,7 @@ export function SummaryCard({ conversationId }: SummaryCardProps) {
             onClick={() => setSummaryVisible(conversationId, false)}
             aria-label={t('ai.summarize.close')}
             title={t('ai.summarize.close')}
-            className="tap-target inline-flex items-center justify-center rounded-pill text-text-secondary hover:bg-surface-hover hover:text-text-primary panes:min-h-8 panes:min-w-8"
+            className="tap-target inline-flex items-center justify-center rounded-pill text-text-secondary hover:bg-surface-hover hover:text-text-primary pointer-fine:min-h-8 pointer-fine:min-w-8"
           >
             <CloseIcon />
           </button>
@@ -96,7 +96,7 @@ export function SummaryCard({ conversationId }: SummaryCardProps) {
             <button
               type="button"
               onClick={() => requestSummarize(conversationId, summary.fromSeq, summary.toSeq, activeLang)}
-              className="tap-target inline-flex items-center justify-center rounded-pill px-2.5 font-semibold text-accent ring-1 ring-accent/40 hover:bg-accent-soft panes:min-h-8"
+              className="tap-target inline-flex items-center justify-center rounded-pill px-2.5 font-semibold text-accent-fg ring-1 ring-accent/40 hover:bg-accent-soft pointer-fine:min-h-8"
             >
               {t('ai.error.retry')}
             </button>
@@ -117,7 +117,7 @@ function SparklesIcon() {
     <svg
       viewBox="0 0 20 20"
       aria-hidden="true"
-      className="size-4 shrink-0 text-accent"
+      className="size-4 shrink-0 text-accent-fg"
       fill="none"
       stroke="currentColor"
       strokeWidth="1.6"

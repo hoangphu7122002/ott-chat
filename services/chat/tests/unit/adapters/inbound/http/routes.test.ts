@@ -20,6 +20,8 @@ describe('chatApp', () => {
         'delete /conversations/:id/members/:userId',
         'post /conversations/:id/owner',
         'patch /conversations/:id/messages/:messageId',
+        // FR-5.12 — edit the text of a message you sent.
+        'patch /conversations/:id/messages/:messageId/body',
 
         // Release #7, T5 — presence by pull (FR-3.4, D-10). Owns its own
         // implementation, unlike the 501 stubs below.
@@ -42,8 +44,21 @@ describe('chatApp', () => {
         // Release #11, B4 — group avatar upload (FR-2.6, D-122).
         'post /conversations/:id/avatar/upload-url',
         'get /admin/moderation', // D-126, release #14 ticket S4
+        'put /admin/moderation/:messageId/review', // FR-7.3, D-152
 
-        // E18 (FR-10.2, FR-10.3, D-143) & FR-10.4 (D-144) — message translation, conversation summary & @ottAI ask.
+        // Chat extras — forward, pin a message, pin/mute a conversation.
+        'post /conversations/:id/messages/:messageId/forward',
+        'get /conversations/:id/pin',
+        'put /conversations/:id/pin',
+        'delete /conversations/:id/pin',
+        'put /conversations/:id/preferences',
+
+        // FR-14, D-153 — 1-1 calls: ICE servers and the call log.
+        'get /calls/status',
+        'get /calls/ice-servers',
+        'post /calls/log',
+
+        // E18 (FR-10.2, FR-10.3, D-143) & FR-10.4 (D-154) — message translation, conversation summary & @ottAI ask.
         'post /ai/translate',
         'post /ai/summarize',
         'post /ai/ask',

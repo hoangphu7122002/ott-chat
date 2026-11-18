@@ -26,7 +26,7 @@ export interface AskAiInput {
 }
 
 /**
- * FR-10.4, UC-16, D-144 — answer an `@ottAI <question>` message using up to 20 preceding
+ * FR-10.4, UC-18, D-154 — answer an `@ottAI <question>` message using up to 20 preceding
  * live text messages as anonymized context.
  *
  * Enforces membership and `joinedAtSeq` floor on `chat`'s own DB (Rule 12), uses `historyBefore`

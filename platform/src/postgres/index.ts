@@ -5,3 +5,4 @@
 export * from './client.js';
 export * from './errors.js';
 export * from './outbox.js';
+export * from './rate-counter.js';

@@ -39,5 +39,6 @@ export const changeGroupAvatar = async (
       value: undefined,
       conversationId: input.conversationId,
       event: { type: 'avatar_changed', actorId: input.callerId },
+      conversationChanged: true,
     });
   });

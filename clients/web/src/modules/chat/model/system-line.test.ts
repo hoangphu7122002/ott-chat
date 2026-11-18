@@ -65,6 +65,18 @@ describe('systemLineText', () => {
       { type: 'renamed', actorId: 'an', name: 'G2' },
       { type: 'avatar_changed', actorId: 'an' },
       { type: 'owner_transferred', actorId: 'an', userId: 'binh' },
+      { type: 'message_pinned', actorId: 'an', messageId: 'm1' },
+      { type: 'message_unpinned', actorId: 'an' },
+      {
+        type: 'call_ended',
+        actorId: 'an',
+        callId: 'c',
+        media: 'voice',
+        outcome: 'completed',
+        durationSec: 192,
+      },
+      { type: 'call_ended', actorId: 'an', callId: 'c', media: 'video', outcome: 'missed', durationSec: 0 },
+      { type: 'call_ended', actorId: 'an', callId: 'c', media: 'voice', outcome: 'declined', durationSec: 0 },
     ];
     for (const event of events) {
       for (const translate of [EN, VI]) {
@@ -74,6 +86,34 @@ describe('systemLineText', () => {
       }
     }
     expect(line({ type: 'member_left', actorId: 'binh' }, VI)).toBe('Bình đã rời nhóm');
+  });
+});
+
+describe('the call log (FR-14.2, D-153)', () => {
+  const call = (
+    outcome: 'completed' | 'missed' | 'declined',
+    actorId = 'an',
+    media: 'voice' | 'video' = 'voice',
+    durationSec = 0,
+  ): SystemEventDto => ({ type: 'call_ended', actorId, callId: 'c', media, outcome, durationSec });
+
+  it('says how long a completed call was, as a clock', () => {
+    expect(line(call('completed', 'an', 'voice', 192))).toBe('Voice call, 3:12');
+    expect(line(call('completed', 'me', 'video', 3723))).toBe('Video call, 1:02:03');
+    expect(line(call('completed', 'an', 'voice', 192), VI)).toBe('Cuộc gọi thoại, 3:12');
+  });
+
+  it('reads differently to the caller and the callee: the callee missed it, the caller got no answer', () => {
+    expect(line(call('missed', 'an'))).toBe('Missed call');
+    expect(line(call('missed', 'an', 'video'))).toBe('Missed video call');
+    expect(line(call('missed', 'me'))).toBe('No answer');
+    expect(line(call('declined', 'me'))).toBe('Call declined');
+    expect(line(call('declined', 'an'))).toBe('Declined call');
+  });
+
+  it('names nobody, so the thread never waits on the members page to draw it', () => {
+    expect(systemEventPeople(call('missed'))).toEqual([]);
+    expect(unresolvedPeople(call('missed'), new Map(), 'me')).toEqual([]);
   });
 });
 

@@ -12,6 +12,7 @@ const account = (userId: string, isAdmin = false): AdminAccount => ({
   lockedUntil: null,
   deleted: false,
   isAdmin,
+  deletion: null,
 });
 
 const setup = () => {

@@ -26,7 +26,7 @@ test.describe('r11 people — friend request send → badge → accept (D-120, F
     expect(await contactIds(request, a.token)).not.toContain(b.id);
     expect(await contactIds(request, b.token)).not.toContain(a.id);
     await pa.goto('/contacts');
-    await expect(main(pa).getByRole('heading', { name: 'Your contacts' })).toBeVisible();
+    await expect(main(pa).getByRole('region', { name: 'Your contacts' })).toBeVisible();
     await expect(main(pa).getByText('No contacts yet.')).toBeVisible();
 
     // A: outgoing list shows B

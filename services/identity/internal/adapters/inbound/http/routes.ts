@@ -15,6 +15,7 @@ import {
 import { postMeAvatarUploadUrl } from './handlers/avatar.js';
 import { getAdminMe } from './handlers/admin.js';
 import { getAdminUsers, postAdminLock, postAdminUnlock } from './handlers/admin-users.js';
+import { postAdminDeletion, postMeDeletion } from './handlers/account-deletion.js';
 import type { IdentityDeps } from './types.js';
 
 const routes: readonly Route<IdentityDeps>[] = requireUuidParams([
@@ -47,6 +48,10 @@ const routes: readonly Route<IdentityDeps>[] = requireUuidParams([
   { method: 'get', path: '/admin/users', handler: getAdminUsers },
   { method: 'post', path: '/admin/users/:userId/lock', handler: postAdminLock },
   { method: 'post', path: '/admin/users/:userId/unlock', handler: postAdminUnlock },
+
+  // D-147 (FR-1.10, FR-1.11) — account deletion: the user's own, and an admin's.
+  { method: 'post', path: '/me/deletion', handler: postMeDeletion },
+  { method: 'post', path: '/admin/users/:userId/deletion', handler: postAdminDeletion },
 ]);
 
 // Checked once, at load: a table that cannot behave predictably fails the

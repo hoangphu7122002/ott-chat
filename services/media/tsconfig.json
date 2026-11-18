@@ -1,0 +1,7 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "baseUrl": "../.."
+  },
+  "include": ["internal/**/*.ts", "tests/**/*.ts", "contract/**/*.ts"]
+}

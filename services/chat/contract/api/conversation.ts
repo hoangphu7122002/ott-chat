@@ -99,6 +99,15 @@ export interface ConversationDto {
    */
   readonly unreadCount: number;
 
+  /**
+   * FR-5.13 — present (and `true`) when an unread message mentions the caller:
+   * live, un-retracted, above both `lastReadSeq` and `joinedAtSeq`. The list
+   * draws an '@' beside the count. Derived at read time from the messages
+   * themselves, so reading the conversation clears it with nothing to reset.
+   * Omitted otherwise, like `pinnedAt`.
+   */
+  readonly hasUnreadMention?: true;
+
   // A direct conversation is "named by whoever the other person is" (GLOSSARY
   // "Direct conversation"). That is **per caller**, exactly like the fields
   // above: the same row is "Bình" to An and "An" to Bình, so it can never be a
@@ -130,6 +139,25 @@ export interface ConversationDto {
    * response from before release #11 still parses.
    */
   readonly peerAvatarUrl?: string | null;
+
+  /**
+   * The caller's own pin of this conversation, as an ISO timestamp. Omitted when
+   * not pinned. The list is already ordered by it (pinned first, newest pin
+   * first), so a client renders in the order it receives and never sorts.
+   */
+  readonly pinnedAt?: string;
+  /** The caller's own mute, as an ISO timestamp. Omitted when not muted. Read state is unaffected by it. */
+  readonly mutedAt?: string;
+}
+
+/**
+ * `PUT /api/v1/conversations/:id/preferences` — the caller's own pin and mute
+ * for this conversation. Absent means unchanged; at least one is required.
+ * 204 on success; 409 when pinning would exceed the limit.
+ */
+export interface UpdateConversationPreferencesRequest {
+  readonly pinned?: boolean | undefined;
+  readonly muted?: boolean | undefined;
 }
 
 /**

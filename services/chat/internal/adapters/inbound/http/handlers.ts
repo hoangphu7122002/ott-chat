@@ -69,7 +69,12 @@ export function requireParam(request: HttpRequest, name: string): Result<string,
  * and its system message share, and the bus the message is published on.
  */
 function groupChange(deps: ChatDeps): GroupChangePorts {
-  return { transaction: deps.transaction, events: deps.events, clock: deps.clock };
+  return {
+    transaction: deps.transaction,
+    events: deps.events,
+    outboxRelay: deps.outboxRelay,
+    clock: deps.clock,
+  };
 }
 
 /** `POST /conversations` — opens a direct conversation, or creates a group (FR-2.1). */
@@ -84,6 +89,7 @@ export async function postConversations(deps: ChatDeps, request: HttpRequest): P
           conversations: deps.conversations,
           memberships: deps.memberships,
           blocks: deps.blocks,
+          outboxRelay: deps.outboxRelay,
           clock: deps.clock,
         },
         { callerId: caller.userId, otherUserId: parsed.value.userId },
@@ -107,11 +113,14 @@ export async function postConversations(deps: ChatDeps, request: HttpRequest): P
       );
     }
 
-    const result = await createGroup(groupChange(deps), {
-      ownerId: caller.userId,
-      name: parsed.value.name,
-      memberIds: parsed.value.memberIds,
-    });
+    const result = await createGroup(
+      { ...groupChange(deps), limiter: deps.limiter },
+      {
+        ownerId: caller.userId,
+        name: parsed.value.name,
+        memberIds: parsed.value.memberIds,
+      },
+    );
     return respondFrom(result, (conversation) => okResponse(toConversationDto(conversation), 201));
   });
 }
@@ -187,6 +196,7 @@ export async function postMessages(deps: ChatDeps, request: HttpRequest): Promis
         events: deps.events,
         policy: deps.policy,
         blocks: deps.blocks,
+        limiter: deps.limiter,
         clock: deps.clock,
       },
       {
@@ -201,6 +211,10 @@ export async function postMessages(deps: ChatDeps, request: HttpRequest): Promis
         // optional only) — with `exactOptionalPropertyTypes` those are not
         // the same type, and a direct assignment does not compile.
         ...(parsed.value.media === undefined ? {} : { media: parsed.value.media }),
+        ...(parsed.value.replyToMessageId === undefined
+          ? {}
+          : { replyToMessageId: parsed.value.replyToMessageId }),
+        ...(parsed.value.mentions === undefined ? {} : { mentions: parsed.value.mentions }),
       },
     );
     return respondFrom(result, (message) => okResponse(toMessageDto(message), 201));

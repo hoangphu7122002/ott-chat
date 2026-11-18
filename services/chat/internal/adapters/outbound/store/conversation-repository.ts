@@ -43,12 +43,21 @@ interface ConversationListRow {
   /** QA-3 — `jsonb` array of `{ id, displayName }`, null when there is no system event or no profile matched. */
   readonly last_system_people: unknown;
   readonly unread_count: number;
+  /** FR-5.13 — an unread live message mentions the caller. */
+  readonly has_unread_mention: boolean;
   readonly peer_user_id: string | null;
   readonly peer_display_name: string | null;
   readonly peer_avatar_url: string | null;
+  /** The caller's own pin and mute, from their membership row. */
+  readonly pinned_at: Date | null;
+  readonly muted_at: Date | null;
 }
 
 const toListEntry = (row: ConversationListRow): ConversationListEntry => ({
+  preferences: {
+    pinnedAt: row.pinned_at === null ? null : new Date(row.pinned_at),
+    mutedAt: row.muted_at === null ? null : new Date(row.muted_at),
+  },
   // Not `rows.ts`'s `toConversation`: that is typed to the Drizzle row, whose
   // timestamps are strings. Same trust, same reasoning — `kind` was written by
   // `createDirect` or `createGroup`, so it is wrapped rather than re-validated.
@@ -79,6 +88,7 @@ const toListEntry = (row: ConversationListRow): ConversationListEntry => ({
           systemPeople: parseSystemPeople(row.last_system_people),
         },
   unreadCount: Number(row.unread_count),
+  hasUnreadMention: row.has_unread_mention === true,
   // A group is named by `c.name`; only a direct conversation has a peer, and
   // the statement's `c.kind = 'direct'` guard is what makes this null for one.
   directPeer:
@@ -214,6 +224,19 @@ export const createConversationRepository = (db: Executor): ConversationReposito
     }
   },
 
+  async setPinnedMessage(id: string, messageId: string | null): Promise<Result<void, AppError>> {
+    try {
+      const updated = await db
+        .update(conversations)
+        .set({ pinnedMessageId: messageId })
+        .where(and(eq(conversations.id, id), isNull(conversations.deletedAt)))
+        .returning({ id: conversations.id });
+      return updated.length === 0 ? err(notFound('conversation')) : ok(undefined);
+    } catch (error) {
+      return err(toAppError('setPinnedMessage', error));
+    }
+  },
+
   /**
    * The conversation list, in **one statement** (release #8, T6; extended by
    * T10).
@@ -235,6 +258,11 @@ export const createConversationRepository = (db: Executor): ConversationReposito
    * what runs is exactly what is written here: `explain` over this text is the
    * proof that it is one statement, and a builder that decided to emit two
    * would not change this comment.
+   *
+   * **Order (chat extras):** the caller's pinned conversations first, newest
+   * pin first, then everything else by last activity as before. Pin is the
+   * caller's own (`cm.pinned_at`), so the same conversation sorts differently
+   * for each member, which is why the server orders and no client re-sorts.
    *
    * Four rules are in the `where` clauses, not in the caller:
    * 1. `m.seq > cm.joined_at_seq` — strictly greater, matching
@@ -332,9 +360,12 @@ export const createConversationRepository = (db: Executor): ConversationReposito
           last.system_event        as last_system_event,
           sys_people.people        as last_system_people,
           unread.unread_count,
+          mentioned.has_unread_mention,
           peer.user_id             as peer_user_id,
           peer.display_name        as peer_display_name,
-          peer.avatar_url          as peer_avatar_url
+          peer.avatar_url          as peer_avatar_url,
+          cm.pinned_at,
+          cm.muted_at
         from chat.conversations c
         join chat.conversation_members cm
           on cm.conversation_id = c.id
@@ -371,6 +402,23 @@ export const createConversationRepository = (db: Executor): ConversationReposito
              and m.kind <> 'system'
         ) unread on true
         left join lateral (
+          -- FR-5.13: derived from the messages, so reading the conversation clears it
+          -- with nothing to reset. The same "unread" as the count above, narrowed to
+          -- the messages that name the caller; the containment test is what the
+          -- partial gin index on mentions serves.
+          select exists (
+            select 1
+              from chat.messages m
+             where m.conversation_id = c.id
+               and m.deleted_at is null
+               and m.retracted_at is null
+               and m.seq > cm.joined_at_seq
+               and m.seq > cm.last_read_seq
+               and m.sender_id <> ${userId}
+               and m.mentions @> jsonb_build_array(jsonb_build_object('userId', ${userId}::text))
+          ) as has_unread_mention
+        ) mentioned on true
+        left join lateral (
           select other.user_id, pp.display_name, pp.avatar_url
             from chat.conversation_members other
             left join chat.users pp on pp.id = other.user_id
@@ -381,7 +429,8 @@ export const createConversationRepository = (db: Executor): ConversationReposito
            limit 1
         ) peer on true
         where c.deleted_at is null
-        order by last.created_at desc nulls last, c.created_at desc, c.id desc
+        order by (cm.pinned_at is not null) desc, cm.pinned_at desc nulls last,
+                 last.created_at desc nulls last, c.created_at desc, c.id desc
       `);
       return ok([...rows].map(toListEntry));
     } catch (error) {

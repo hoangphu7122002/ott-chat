@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createHandler, type SqsEvent, type SqsRecord } from '@analytics/entrypoints/sqs/main.js';
+import { fixedClock } from '@ott/kernel';
+import { FakeAccountErasure, RecordingStepReporter } from '@analytics/tests/unit/erasure-fakes.js';
 import { FakeAnalyticsWriter, FakeDirectoryWriter } from '@analytics/tests/unit/fakes.js';
 
 const messageSentBody = JSON.stringify({
@@ -22,6 +24,52 @@ const record = (overrides: Partial<SqsRecord> = {}): SqsRecord => ({
 const buildDeps = () => ({
   analytics: new FakeAnalyticsWriter(),
   directory: new FakeDirectoryWriter(),
+  deletion: {
+    erasure: new FakeAccountErasure(),
+    reporter: new RecordingStepReporter(),
+    clock: fixedClock(new Date('2026-09-25T10:00:00.000Z')),
+  },
+});
+
+describe('the analytics sqs handler — account deletion (D-147)', () => {
+  const accountDeleted = JSON.stringify({
+    type: 'AccountDeleted',
+    eventId: 'e9',
+    occurredAt: '2026-09-25T10:00:00.000Z',
+    userId: 'gone',
+  });
+
+  it('AccountDeleted erases the user and reports the analytics step', async () => {
+    const deps = buildDeps();
+
+    const result = await createHandler(deps)({ Records: [record({ body: accountDeleted })] });
+
+    expect(result).toEqual({ batchItemFailures: [] });
+    expect(deps.deletion.erasure.erased.map((e) => e.userId)).toEqual(['gone']);
+    expect(deps.deletion.reporter.reports).toEqual([
+      expect.objectContaining({ step: 'analytics', outcome: 'done', userId: 'gone' }),
+    ]);
+  });
+
+  it('a failing erasure fails the record; the last attempt is read from SQS and reported', async () => {
+    const deps = buildDeps();
+    deps.deletion.erasure.failWith = { code: 'INTERNAL', message: 'db down' };
+
+    const result = await createHandler(deps)({
+      Records: [record({ body: accountDeleted, attributes: { ApproximateReceiveCount: '3' } })],
+    });
+
+    expect(result).toEqual({ batchItemFailures: [{ itemIdentifier: 'm-1' }] });
+    expect(deps.deletion.reporter.reports).toEqual([expect.objectContaining({ outcome: 'failed' })]);
+  });
+
+  it('an AccountDeleted without a userId fails only that record', async () => {
+    const body = JSON.stringify({ type: 'AccountDeleted', eventId: 'e', occurredAt: 'x' });
+
+    const result = await createHandler(buildDeps())({ Records: [record({ body })] });
+
+    expect(result).toEqual({ batchItemFailures: [{ itemIdentifier: 'm-1' }] });
+  });
 });
 
 describe('the analytics sqs handler', () => {

@@ -46,7 +46,7 @@ test('FR-1.5 search hides full email; FR-1.6 add contact via UI (a request, D-12
   await acceptRequestFrom(request, b.token, a.id);
   await page.reload();
   await expect(page.getByText('Loading contacts…')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Remove' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Your contacts' }).getByRole('link').first()).toBeVisible();
   const list = await screenText(page);
   console.log('contacts after add:', JSON.stringify(list));
   const contacts = JSON.stringify(await apiFor(request, a.token).get('/contacts'));

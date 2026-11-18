@@ -133,10 +133,28 @@ The member who may administer a group: rename it, add and remove members.
 ## What is said
 
 #### Message
-One unit of content a user sent. **Immutable once sent.**
+One unit of content a user sent. Its **content** is fixed once sent, with one exception: the
+sender may **edit** a `text` message for a short while (below).
 
 - Has exactly one **content type**: `text`, `image`, `video` or `document`.
-- Editing does not exist. Correcting means retracting and sending again.
+- Correcting a photo means retracting and sending again; only text can be edited.
+
+#### Edit
+The sender changing the text of a `text` message they sent (FR-5.12, D-149).
+
+- **A change to a message, never a new one.** Same id, same **seq**; `edited_at` is set and the
+  bubble shows "(edited)". Nothing that counts messages counts it again.
+- **The sender only**, within 15 minutes of **sending** (configurable), and never on a retracted
+  message. Saving the same text changes nothing.
+- No earlier version is kept.
+
+#### Mention
+A member of a group named in a `text` message by its sender (FR-5.13, D-149).
+
+- **Stored with the message** as who and where in the text, as the sender picked them — never
+  found again by searching the text for a name.
+- Only a **current member** other than the sender, in a **group**. Notifies the person
+  (a `mention` notification, FR-8.4) and marks their conversation in the list until they read it.
 
 #### Content type
 Which of the four kinds a message is. A **reaction is not a content type** — it is
@@ -144,11 +162,43 @@ attached to a message, not sent as one.
 
 #### System message
 A message the server writes into a group's history when the group changes — created,
-members added or removed, a member left, renamed, avatar changed, owner transferred
-(D-121). Kind `system`, **not a content type**: no user can send one, it is never
+members added or removed, a member left, renamed, avatar changed, owner transferred,
+message pinned or unpinned, a call ended (D-121, D-144, D-153). Kind `system`, **not a content type**: no user can send one, it is never
 unread, never notified, never moderated and never counted as content. Written in the
 same transaction as the change, so it takes a **seq** like any message. Carries ids,
 never names.
+
+#### Call
+A live voice or video exchange between **exactly two people** in a direct conversation (FR-14, D-153).
+The media goes peer to peer; the backend only relays the handshake.
+
+- Named by a **call id**, a UUID the caller makes up. The same id keys the signalling and the call log.
+- Both people need the app open: there is no ringing of a closed app yet (E20).
+- Not a group feature. A group has no call.
+- **Signalling** is the handshake (invite, ringing, accept, offer, answer, candidates, hang-up) relayed over the chat
+  socket. It is never stored; the only durable trace of a call is the **call log**.
+
+#### Call log
+The **system message** (`call_ended`) a direct conversation gains when a call ends: "Voice call, 3:12", "Missed call",
+"Call declined". Written once, by the **caller's** client, idempotent on the call id (which is its `client_msg_id`).
+The caller is the `actorId`; each side reads the same event in its own words (the callee *missed* it, the caller got
+*no answer*).
+
+#### Forwarded message
+A message created by copying another into a conversation the forwarder is also in. A
+**new** message — new id, new `seq`, sent by the forwarder — that remembers the id of
+the **original**, always the first link of a chain. The original's id is never sent to
+a client; only that the message is forwarded.
+
+#### Pinned message
+The one message a conversation keeps at the top of its thread, shared by every member.
+Any current member may pin or unpin; each change is written as a **system message**.
+Disappears from the thread when the pinned message is retracted.
+
+#### Conversation preference
+A member's own **pin** and **mute** of a conversation in their list. Per member, never
+per conversation: nobody else sees it, it writes no message and takes no `seq`. Muting
+changes presentation only — the unread count stays exact.
 
 #### Reaction
 An emotion attached to a message by one user.
@@ -158,8 +208,29 @@ An emotion attached to a message by one user.
 - Stored as a **code** (`heart`), never a character (`❤️`). A stored character is a
   rendering decision frozen into data, and it cannot be counted by type (FR-6.5).
 
+#### Received (in statistics)
+A message another user sent in a conversation you were a member of, on a day you were a member —
+the figure beside "sent" on the statistics page (D-150).
+
+- **Not Delivered.** Delivered is a device's acknowledgement; this is a count derived from
+  membership and the conversation's totals, and says nothing about any device having got the message.
+- Never stored per recipient (that would be one write per member per message): the conversation's
+  total minus what you sent there, summed over the days you belonged. Day-granular, and it starts
+  counting at deploy.
+
+#### Reply
+A normal message that carries a pointer to the message it answers (FR-5.7) — the
+**original**. Not a thread and not a new content type: it is sorted by its own **seq**
+like any message, and the original stays where it was.
+
+- The original must be in the **same conversation** and sent **after the replier
+  joined**; the use case checks it, since no foreign key does (D-104).
+- What a reply quotes (sender, a short preview, retracted or not) is read with the reply,
+  never stored on it. A reader who joined after the original is never shown it through a
+  quote.
+
 #### Retract
-Hide a message from everyone while keeping a trace of it.
+Hide a message from everyone while keeping a trace of it. A retraction wins over an edit.
 
 - **Never a hard delete.** The row stays, keeps its `seq`, and is marked retracted with
   who did it and why.
@@ -177,6 +248,21 @@ FR-7.2) — not a person, and not a review queue.
   state anything stores in between — there is no queue holding a message for a human
   to confirm before it disappears. Reading "flagged" as a separate, persisted state
   would be a wrong decision: it is not one.
+
+#### Moderation review
+An admin's verdict, **after the fact**, on a message moderation retracted (FR-7.3, D-152) —
+not a step before the retraction, and not what makes it happen.
+
+- Three verdicts: **approved** (the removal was right), **rejected** with a reason (it is
+  doubted), and **pending** (an earlier verdict withdrawn). Only a rejection for
+  *wrongRetraction* — "the message was fine" — **restores** the message; the other reasons
+  are recorded and it stays retracted.
+- **Restore** clears the retraction and nothing else: the message keeps its `seq`, so it
+  returns to where it was said.
+- Only a *moderation* retraction can be reviewed. A sender retracting their own message
+  (FR-5.6) is not moderation, and no admin undoes it.
+- Every verdict is a new row; the newest is the state. It is chat's own audit
+  (`chat.moderation_reviews`), not `identity.admin_audit`.
 
 ---
 
@@ -239,12 +325,28 @@ Marking a row as gone instead of removing it. Every table has `deleted_at`, and
   cascade could only ever fire in the situation this rule forbids (D-101).
 
 #### Account deletion
-A recorded sweep, not a cascade.
+A saga across services, not a cascade and not a transaction (D-147).
 
-- Runs in a fixed order, is resumable, and **stops** rather than guessing when a group
-  would be left without an owner.
-- **What the account said is kept.** A group's history belongs to the group, not to
-  whoever is still a member of it.
+- identity marks the account deleted and says so (`AccountDeleted`); chat, analytics,
+  notification and media each erase their own data, idempotently, and report back;
+  the sign-in is removed last.
+- **What the account said is kept**, under the name **"Deleted user"**. A group's history
+  belongs to the group, not to whoever is still a member of it. Files are the exception:
+  the message is retracted and the object deleted.
+- A group the person owned passes to its longest-standing member, or closes when nobody
+  else is in it. It never blocks the deletion.
+
+#### Rate limit
+How many times one person may do one thing in a window, e.g. `chat.send`: 300 a
+minute. Counted **per user** (a user id, never an IP), in the owning service's own
+database; **refused** with 429 and `retryAfterSec`, never silently dropped.
+
+- A refused message is **not lost**: the sender's client keeps it, shows "Retrying…",
+  and resends the same `clientMsgId` (FR-11.2, D-148).
+- API Gateway's throttle is a different thing: it counts all callers together, per
+  route, and protects the bill rather than a person. Call that one the *edge throttle*.
+- The counters are the one place besides the outbox that is **pruned by hard delete**:
+  a counter records no one's words and has no history worth keeping (D-148).
 
 ---
 
@@ -308,11 +410,31 @@ An on-demand, privacy-preserving synthesis of a conversation segment (`fromSeq` 
 - Cached for 24 hours keyed by model and sha256 of the prompt. Never persisted in client IndexedDB.
 
 #### AI Assistant (@ottAI)
-An on-demand contextual reply to a conversation message containing `@ottAI`, generated via the AI Gateway (`smart_reply` feature, D-144).
+An on-demand contextual reply to a conversation message containing `@ottAI`, generated via the AI Gateway (`smart_reply` feature, D-154).
 
 - Triggered only after the user's message is stored and assigned a `seq`, never inline on the `sendMessage` write path (preserving FR-4.4 and NFR-1).
 - Enforces caller membership and `seq > joined_at_seq` on both the trigger message and the preceding context window (up to 20 live text messages fetched via `historyBefore`).
 - Filters out soft-deleted, retracted, system, and attachment messages, and anonymizes all participants to deterministic `Speaker N` labels before leaving the chat service seam.
 - Cached for 24 hours in `ai.result_cache` by SHA-256 prompt hash so other members viewing the same `@ottAI` reply incur zero additional provider calls. Held only in client RAM (`aiResultsStore`), never persisted to `chat.messages` or client IndexedDB, and purged immediately if the trigger message is retracted.
 
+---
 
+## Backups (D-151)
+
+#### Backup
+One complete, restorable copy of one database, taken at one instant: every table's dump **and**
+the manifest that lists them, in our own S3 bucket. The manifest is written last, so **a run
+without a manifest is not a backup** — and a database with no backup newer than 26 hours is
+"missing" (alarm), whatever else was written.
+
+- Not the provider's own recovery: Neon's 6-hour restore window and Supabase's (absent) Free-plan
+  backups are the provider's, in the provider's account, and are never called backups here.
+- Data only. The schema is the migrations in git (D-129); a restore applies them first.
+
+#### Dump
+The `COPY` text of one table, gzipped — one object per table, one row per line. A backup is
+made of dumps; a dump alone says nothing about whether the rest of the database was captured.
+
+#### Restore drill
+Restoring the newest backup into a scratch database and comparing every table's row count with the
+manifest's. Passing it is the only proof that a backup is one; run it monthly (`make db-restore-drill`).

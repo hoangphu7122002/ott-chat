@@ -1,0 +1,8 @@
+service,source_files,internal_files,contract_files,contract_files_used_outside,Ce_services,Ca_services,Ca_clients,imports_from_services,imported_by
+ai,47,44,3,1,0,1,1,,chat clients/web
+analytics,38,37,1,1,2,0,2,chat identity,clients/admin clients/web
+chat,123,104,19,17,3,4,2,ai identity moderation,analytics clients/admin clients/web identity notification realtime
+identity,55,46,9,8,1,2,2,chat,analytics chat clients/admin clients/web
+moderation,9,8,1,1,0,1,0,,chat
+notification,14,14,0,0,1,0,0,chat,
+realtime,14,14,0,0,1,0,0,chat,

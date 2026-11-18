@@ -1,11 +1,16 @@
 import { ApiGatewayManagementApiClient } from '@aws-sdk/client-apigatewaymanagementapi';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
-import { systemClock } from '@ott/kernel';
+import { createMemoryRateCounter, createRateLimiter, resolveRateRules, systemClock } from '@ott/kernel';
 import { verifyAccessToken } from '@ott/platform';
 import { db } from '@ott/platform/postgres';
+import { CHAT_RATE_DEFAULTS } from '@chat/application/rate-rules.js';
+import { parseCallsEnabled } from '@chat/domain/call.js';
+import { createCallRouteCache } from '@chat/application/relay-call-signal.js';
 import { createConnectionPoster } from '@chat/adapters/outbound/connections/connection-poster.js';
 import { createConnectionRepository } from '@chat/adapters/outbound/connections/connection-repository.js';
+import { createBlockChecker } from '@chat/adapters/outbound/store/block-checker.js';
+import { createConversationRepository } from '@chat/adapters/outbound/store/conversation-repository.js';
 import { createMembershipRepository } from '@chat/adapters/outbound/store/membership-repository.js';
 import { createHandler } from './main.js';
 
@@ -39,10 +44,30 @@ const typingDeps =
     ? {}
     : {
         memberships: createMembershipRepository(db),
+        // FR-14, D-153 — what relaying a call signal adds to typing's two: the
+        // conversation (who is the other of the pair) and the block check.
+        conversations: createConversationRepository(db),
+        blocks: createBlockChecker(db),
+        callRoutes: createCallRouteCache(() => Date.now()),
+        // D-153 — the calls kill switch; unset is on.
+        callsEnabled: parseCallsEnabled(process.env['CALLS_ENABLED']),
         poster: createConnectionPoster(new ApiGatewayManagementApiClient({ endpoint: wsEndpoint })),
       };
 
+/**
+ * E06, D-148 — drops a connection's frames past `chat.wsFrame`. An in-process
+ * counter on purpose: a network call per typing frame would cost more than the
+ * flood it stops, and one container seeing one connection's frames is the
+ * common case on a warm socket.
+ */
+const frameGuard = createRateLimiter({
+  counter: createMemoryRateCounter(),
+  clock: systemClock,
+  rules: resolveRateRules(CHAT_RATE_DEFAULTS, process.env['RATE_LIMITS']),
+});
+
 export const handler = createHandler({
+  frameGuard,
   connections: createConnectionRepository(client),
   ...typingDeps,
   clock: systemClock,

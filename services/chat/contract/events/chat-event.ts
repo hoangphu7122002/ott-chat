@@ -1,5 +1,7 @@
+import type { MessageEditedEvent } from './message-edited.js';
 import type { MessageSentEvent } from './message-sent.js';
 import type { ReactionAddedEvent } from './reaction-added.js';
+import type { ReadAdvancedEvent } from './read-advanced.js';
 import type { ReactionRemovedEvent } from './reaction-removed.js';
 
 /**
@@ -9,4 +11,5 @@ import type { ReactionRemovedEvent } from './reaction-removed.js';
  * event later is an addition to this union, never a breaking change to
  * either arm.
  */
-export type ChatEvent = MessageSentEvent | ReactionAddedEvent | ReactionRemovedEvent;
+export type ChatEvent =
+  MessageSentEvent | MessageEditedEvent | ReactionAddedEvent | ReactionRemovedEvent | ReadAdvancedEvent;

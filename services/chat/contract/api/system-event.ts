@@ -1,3 +1,5 @@
+import { isCallMedia, isCallOutcome, type CallMediaDto, type CallOutcomeDto } from './call.js';
+
 /**
  * What happened to a group, told as a message in its own history (D-121) —
  * release #11, T0.
@@ -19,7 +21,18 @@ export type SystemEventDto =
   | { readonly type: 'member_left'; readonly actorId: string }
   | { readonly type: 'renamed'; readonly actorId: string; readonly name: string }
   | { readonly type: 'avatar_changed'; readonly actorId: string }
-  | { readonly type: 'owner_transferred'; readonly actorId: string; readonly userId: string };
+  | { readonly type: 'owner_transferred'; readonly actorId: string; readonly userId: string }
+  | { readonly type: 'message_pinned'; readonly actorId: string; readonly messageId: string }
+  | { readonly type: 'message_unpinned'; readonly actorId: string }
+  // FR-14.2, D-153 — the call log. `actorId` is the **caller**. `durationSec` is 0 unless the call completed.
+  | {
+      readonly type: 'call_ended';
+      readonly actorId: string;
+      readonly callId: string;
+      readonly media: CallMediaDto;
+      readonly outcome: CallOutcomeDto;
+      readonly durationSec: number;
+    };
 
 /**
  * QA-3 / QA-5 — one person a system line names, by their **current** display
@@ -67,8 +80,20 @@ export const parseSystemEventDto = (value: unknown): SystemEventDto | null => {
       const userId = text('userId');
       return userId === null ? null : { type, actorId, userId };
     }
+    case 'message_pinned': {
+      const messageId = text('messageId');
+      return messageId === null ? null : { type, actorId, messageId };
+    }
+    case 'call_ended': {
+      const callId = text('callId');
+      const { media, outcome, durationSec } = record;
+      if (callId === null || !isCallMedia(media) || !isCallOutcome(outcome)) return null;
+      if (typeof durationSec !== 'number' || !Number.isFinite(durationSec) || durationSec < 0) return null;
+      return { type, actorId, callId, media, outcome, durationSec };
+    }
     case 'member_left':
     case 'avatar_changed':
+    case 'message_unpinned':
       return { type, actorId };
     default:
       return null;

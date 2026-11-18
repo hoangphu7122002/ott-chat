@@ -5,7 +5,7 @@
 # Postgres and Auth are NOT here — `supabase start` runs the real thing.
 services:
   localstack:
-    image: localstack/localstack:4.0
+    image: localstack/localstack:4.14
     ports:
       - '4566:4566'
     environment:
@@ -62,7 +62,7 @@ services:
 
   # Neon's `-pooler` endpoint: PgBouncer, transaction mode (scripts/neon-local/).
   neon-pooler:
-    image: edoburu/pgbouncer:v1.25.1-p0
+    image: edoburu/pgbouncer:v1.26.1-p0
     ports:
       - '54439:5432'
     volumes:

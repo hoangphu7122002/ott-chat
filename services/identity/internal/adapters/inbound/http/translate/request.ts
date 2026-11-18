@@ -5,6 +5,7 @@ import {
   ADMIN_ACCOUNT_PAGE_MAX,
   ADMIN_REASON_MAX_LENGTH,
 } from '@identity/domain/admin-account.js';
+import { DELETION_REASON_MAX_LENGTH } from '@identity/domain/account-deletion.js';
 import { z } from 'zod';
 
 /**
@@ -82,6 +83,28 @@ export const parseAdminUsersQuery = (
   if (!parsed.ok) return parsed;
   const { q, limit, cursor } = parsed.value;
   return ok({ q: q === undefined || q.length === 0 ? null : q, limit, cursor: cursor ?? null });
+};
+
+const reasonSchema = z.string().trim().max(DELETION_REASON_MAX_LENGTH).optional();
+const deleteMyAccountBodySchema = z.object({ confirmEmail: z.string(), reason: reasonSchema });
+const adminDeleteBodySchema = z.object({ reason: reasonSchema }).optional();
+
+/** FR-1.10. Shape only: whether `confirmEmail` is the account's is `confirmEmailMatches`'s rule. */
+export const parseDeleteMyAccountBody = (
+  body: unknown,
+): Result<{ confirmEmail: string; reason: string | null }, AppError> => {
+  const parsed = parseWith(deleteMyAccountBodySchema, body);
+  if (!parsed.ok) return parsed;
+  const { confirmEmail, reason } = parsed.value;
+  return ok({ confirmEmail, reason: reason === undefined || reason.length === 0 ? null : reason });
+};
+
+/** FR-1.11. An absent body or an empty reason is no reason (`null`). */
+export const parseAdminDeleteBody = (body: unknown): Result<{ reason: string | null }, AppError> => {
+  const parsed = parseWith(adminDeleteBodySchema, body);
+  if (!parsed.ok) return parsed;
+  const reason = parsed.value?.reason;
+  return ok({ reason: reason === undefined || reason.length === 0 ? null : reason });
 };
 
 /** An absent body or an empty reason is no reason (`null`). */

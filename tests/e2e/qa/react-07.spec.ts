@@ -73,6 +73,7 @@ test('FR-5.2 · image upload shows a thumbnail, also after reload and for the ot
 
   const name = `pic-${id}.png`;
   await an.locator('input[type="file"]').setInputFiles({ name, mimeType: 'image/png', buffer: PNG_1PX });
+  await an.getByRole('button', { name: 'Send', exact: true }).click();
   const img = an.locator(`img[alt="${name}"]`);
   let shown = true;
   try {
@@ -134,6 +135,7 @@ test('FR-5.4 · PDF downloads under its original filename', async ({ browser, re
   await open(an, conversationId);
   const name = `Báo cáo ${id}.pdf`;
   await an.locator('input[type="file"]').setInputFiles({ name, mimeType: 'application/pdf', buffer: PDF });
+  await an.getByRole('button', { name: 'Send', exact: true }).click();
   const link = an.locator('a[download]', { hasText: name });
   let shown = true;
   try {
@@ -180,6 +182,7 @@ test('FR-5.3 / FR-5.8 · mp4 plays and seeks; poster generated', async ({ browse
   await an
     .locator('input[type="file"]')
     .setInputFiles({ name: `clip-${id}.mp4`, mimeType: 'video/mp4', buffer: readFileSync(file) });
+  await an.getByRole('button', { name: 'Send', exact: true }).click();
 
   const binh = await signedInPage(browser, BINH);
   let ok = true;

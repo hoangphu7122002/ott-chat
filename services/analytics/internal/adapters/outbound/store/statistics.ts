@@ -5,6 +5,7 @@ import { createTopGroupsReader } from './top-groups-reader.js';
 import { createRegistrationsReader } from './statistics-reader.js';
 import { createMyActivityReader } from './my-activity-reader.js';
 import { createUserActivityReader } from './user-activity-reader.js';
+import { createMembershipChurnReader } from './membership-churn-reader.js';
 
 /**
  * The whole `StatisticsReader`, assembled from the three adapters that each
@@ -35,4 +36,5 @@ export const createStatisticsReader = (db: Database): StatisticsReader => ({
   ...createRegistrationsReader(db),
   ...createMyActivityReader(db),
   ...createUserActivityReader(db),
+  ...createMembershipChurnReader(db),
 });

@@ -1,8 +1,10 @@
 import { systemClock } from '@ott/kernel';
 import { verifyAccessToken } from '@ott/platform';
-import { db } from '@ott/platform/postgres';
+import { createPostgresRateLimiter, db } from '@ott/platform/postgres';
+import { IDENTITY_RATE_DEFAULTS } from '@identity/application/rate-rules.js';
 import { createAdminDirectory } from '@identity/adapters/outbound/store/admin-directory.js';
 import { createAdminAccountRepository } from '@identity/adapters/outbound/store/admin-account-repository.js';
+import { createAccountDeletionRepository } from '@identity/adapters/outbound/store/account-deletion-repository.js';
 import { createBlockRepository } from '@identity/adapters/outbound/store/block-repository.js';
 import { createFriendRequestRepository } from '@identity/adapters/outbound/store/friend-request-repository.js';
 import { createPublicObjectStoreFromConfig } from '@ott/platform/storage';
@@ -38,12 +40,21 @@ const avatars =
         }),
       };
 
+/**
+ * E06, FR-11.1, D-148 — the per-user limiter, counting in `identity.rate_counters`.
+ * Rules are the defaults overridden by `RATE_LIMITS` (Terraform, `config/limits`).
+ * Fails open if the table is unreachable.
+ */
+const limiter = createPostgresRateLimiter({ db, schema: 'identity', defaults: IDENTITY_RATE_DEFAULTS });
+
 export const handler = createHandler({
+  limiter,
   profiles: createProfileRepository(db),
   requests: createFriendRequestRepository(db),
   blocks: createBlockRepository(db),
   admins: createAdminDirectory(db),
   adminAccounts: createAdminAccountRepository(db),
+  deletions: createAccountDeletionRepository(db),
   clock: systemClock,
   verifyAccessToken,
   ...avatars,

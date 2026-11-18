@@ -1,5 +1,6 @@
-import { ok, type AppError, type Result } from '@ott/kernel';
+import { ok, type AppError, type RateLimiter, type Result } from '@ott/kernel';
 import { uuidv7 } from '@ott/kernel';
+import { ChatRate, takeRate } from './rate-rules.js';
 import { createGroupName } from '@chat/domain/group-name.js';
 import type { Conversation } from '@chat/domain/conversation.js';
 import { commitGroupChange, type GroupChangePorts } from './commit-group-change.js';
@@ -23,9 +24,13 @@ export interface CreateGroupInput {
  * sees it (`commitGroupChange`'s `joinedAtSeq` rule).
  */
 export const createGroup = async (
-  ports: GroupChangePorts,
+  /** `limiter` (E06, FR-11.1): per-user group-creation limit. Absent: unlimited. */
+  ports: GroupChangePorts & { limiter?: RateLimiter | undefined },
   input: CreateGroupInput,
 ): Promise<Result<Conversation, AppError>> => {
+  const limited = await takeRate(ports.limiter, ChatRate.createGroup, input.ownerId);
+  if (!limited.ok) return limited;
+
   const name = createGroupName(input.name);
   if (!name.ok) return name;
 
@@ -62,6 +67,7 @@ export const createGroup = async (
       value: created.value,
       conversationId: created.value.id,
       event: { type: 'group_created', actorId: input.ownerId, name: name.value.value },
+      conversationChanged: true,
     });
   });
 };

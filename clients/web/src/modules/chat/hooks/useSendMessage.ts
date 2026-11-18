@@ -1,9 +1,11 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuthContext } from '@web/modules/auth';
 import { useMessagesStore } from '@web/stores/messagesStore';
 import type { SendMessageRequest } from '@chat/contract/api/message';
 import type { SendingMessage, SentMessage } from '@web/modules/chat/model/types';
+import { pointerTo } from '@web/modules/chat/model/reply-quote';
 import { describeSendFailure } from '@web/modules/chat/model/send-failure';
+import { sendRespectingRateLimit } from '@web/modules/chat/model/rate-limit';
 import type { SendFailure } from '@web/modules/chat/model/send-failure';
 import { createSendQueue } from '@web/modules/chat/model/send-queue';
 import { useConversationsStore } from '@web/stores/conversationsStore';
@@ -16,6 +18,12 @@ interface FailedSend {
 }
 
 export interface UseSendMessageOptions {
+  /**
+   * E06 (FR-11.1): called each time the server says "too many requests" and the
+   * message is about to wait and go again — the page raises its toast from it.
+   * The message itself is never dropped: see `sendRespectingRateLimit`.
+   */
+  readonly onRateLimited?: () => void;
   readonly onSent?: (message: SentMessage) => void;
 }
 
@@ -34,8 +42,14 @@ const sendQueue = createSendQueue();
  * `send` first used, so `model.merge` replaces the sending copy instead of
  * showing two (FR-3.8) whichever attempt the server ends up keeping.
  */
-export function useSendMessage(conversationId: string, options?: UseSendMessageOptions) {
+export function useSendMessage(conversationId: string, options: UseSendMessageOptions = {}) {
   const auth = useAuthContext();
+  // A ref, so a page that re-renders with a new callback does not rebuild
+  // `attempt` — and with it the closures of sends already waiting in the queue.
+  const onRateLimited = useRef(options.onRateLimited);
+  useEffect(() => {
+    onRateLimited.current = options.onRateLimited;
+  });
   const chatService = useChatService();
   const mergeMessages = useMessagesStore((state) => state.mergeMessages);
   const [failed, setFailed] = useState<FailedSend | null>(null);
@@ -52,12 +66,22 @@ export function useSendMessage(conversationId: string, options?: UseSendMessageO
         kind: request.kind,
         body: request.body,
         createdAt: new Date().toISOString(),
+        ...(request.replyToMessageId === undefined ? {} : { replyTo: pointerTo(request.replyToMessageId) }),
       };
       mergeMessages(conversationId, [sendingMessage]);
       setFailed(null);
 
+      // The retry loop runs *inside* the queue's lane, so a message waiting out a
+      // 429 holds the ones typed after it — otherwise they would overtake it and
+      // take lower `seq`s (FR-3.3). Same `request`, same `clientMsgId`, every time.
       const result = await sendQueue.enqueue(conversationId, () =>
-        chatService.sendMessage(conversationId, request),
+        sendRespectingRateLimit(() => chatService.sendMessage(conversationId, request), {
+          sleep: (ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
+          onRetrying: () => {
+            mergeMessages(conversationId, [{ ...sendingMessage, retrying: true }]);
+            onRateLimited.current?.();
+          },
+        }),
       );
       if (result.ok) {
         const sent: SentMessage = { ...result.value, status: 'sent' };

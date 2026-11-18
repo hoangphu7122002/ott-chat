@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import type { AccountDeletionDto } from '@identity/contract/api/account-deletion';
 import type { AdminUserDto } from '@identity/contract/api/admin';
 import {
   accountLabel,
   actionFor,
+  canDeleteAccount,
+  canRetryDeletion,
   classifyActionError,
+  deletionBadge,
+  deletionStepRows,
   deriveStatus,
   flattenAccountPages,
   reasonParam,
@@ -22,6 +27,7 @@ const user = (userId: string, extra: Partial<AdminUserDto> = {}): AdminUserDto =
   lockedUntil: null,
   deleted: false,
   isAdmin: false,
+  deletion: null,
   ...extra,
 });
 
@@ -105,5 +111,61 @@ describe('small helpers', () => {
     expect(classifyActionError({ code: 'CONFLICT', message: '', status: 409 })).toBe('conflict');
     expect(classifyActionError({ code: 'NOT_FOUND', message: '', status: 404 })).toBe('notFound');
     expect(classifyActionError({ code: 'NETWORK', message: '' })).toBe('generic');
+  });
+});
+
+const deletion = (extra: Partial<AccountDeletionDto> = {}): AccountDeletionDto => ({
+  status: 'in_progress',
+  steps: { chat: 'done', analytics: 'pending', notification: 'failed', media: 'pending' },
+  blockedReason: null,
+  requestedAt: '2026-10-03T00:00:00Z',
+  completedAt: null,
+  requestedBy: 'admin',
+  ...extra,
+});
+
+describe('canDeleteAccount', () => {
+  it('offers delete to an ordinary live account', () => {
+    expect(canDeleteAccount(user('a'), 'me')).toBe(true);
+    expect(canDeleteAccount(user('a', { lockedUntil: FUTURE }), 'me')).toBe(true);
+  });
+
+  it('not for an admin, yourself, a deleted account or one with a deletion', () => {
+    expect(canDeleteAccount(user('a', { isAdmin: true }), 'me')).toBe(false);
+    expect(canDeleteAccount(user('me'), 'me')).toBe(false);
+    expect(canDeleteAccount(user('a', { deleted: true }), 'me')).toBe(false);
+    expect(canDeleteAccount(user('a', { deletion: deletion() }), 'me')).toBe(false);
+  });
+});
+
+describe('canRetryDeletion', () => {
+  it('only for a blocked deletion', () => {
+    expect(
+      canRetryDeletion(user('a', { deleted: true, deletion: deletion({ status: 'blocked' }) }), 'me'),
+    ).toBe(true);
+    expect(canRetryDeletion(user('a', { deletion: deletion() }), 'me')).toBe(false);
+    expect(canRetryDeletion(user('a'), 'me')).toBe(false);
+  });
+
+  it('never for an admin or yourself', () => {
+    const blocked = deletion({ status: 'blocked' });
+    expect(canRetryDeletion(user('a', { isAdmin: true, deletion: blocked }), 'me')).toBe(false);
+    expect(canRetryDeletion(user('me', { deletion: blocked }), 'me')).toBe(false);
+  });
+});
+
+describe('deletion view', () => {
+  it('badge is the status, or null without a deletion', () => {
+    expect(deletionBadge(null)).toBeNull();
+    expect(deletionBadge(deletion({ status: 'completed' }))).toBe('completed');
+  });
+
+  it('step rows follow the contract order', () => {
+    expect(deletionStepRows(deletion())).toEqual([
+      { step: 'chat', state: 'done' },
+      { step: 'analytics', state: 'pending' },
+      { step: 'notification', state: 'failed' },
+      { step: 'media', state: 'pending' },
+    ]);
   });
 });

@@ -104,6 +104,24 @@ describe('parseSendMessageBody', () => {
     expect(result.ok).toBe(true);
   });
 
+  it('carries replyToMessageId through and refuses one that is not a uuid (FR-5.7)', () => {
+    const replyToMessageId = '0192f0c0-0000-7000-8000-000000000001';
+    const ok = parseSendMessageBody({
+      kind: 'text',
+      body: 'hi',
+      clientMsgId: CLIENT_MSG_ID,
+      replyToMessageId,
+    });
+    expect(ok.ok && ok.value.replyToMessageId).toBe(replyToMessageId);
+    const bad = parseSendMessageBody({
+      kind: 'text',
+      body: 'hi',
+      clientMsgId: CLIENT_MSG_ID,
+      replyToMessageId: 'x',
+    });
+    expect(bad.ok).toBe(false);
+  });
+
   it('rejects an unknown kind', () => {
     expect(parseSendMessageBody({ kind: 'gif', body: 'hi', clientMsgId: CLIENT_MSG_ID }).ok).toBe(false);
   });

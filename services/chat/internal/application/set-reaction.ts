@@ -7,6 +7,7 @@ import {
   uuidv7,
   type AppError,
   type Clock,
+  type RateLimiter,
   type Result,
 } from '@ott/kernel';
 import { isDeleted as isMembershipDeleted } from '@chat/domain/membership.js';
@@ -15,6 +16,7 @@ import { isSystemKind } from '@chat/domain/message-kind.js';
 import { createReactionCode } from '@chat/domain/reaction-code.js';
 import type { ChatEvent } from '@chat/contract/events/chat-event.js';
 import type { EventPublisher, MembershipRepository, MessageRepository, ReactionRepository } from './ports.js';
+import { ChatRate, takeRate } from './rate-rules.js';
 
 export interface SetReactionInput {
   readonly conversationId: string;
@@ -46,10 +48,15 @@ export const setReaction = async (
     messages: MessageRepository;
     reactions: ReactionRepository;
     events?: EventPublisher | undefined;
+    /** E06 — per-user reaction limit. Absent: unlimited. */
+    limiter?: RateLimiter | undefined;
     clock: Clock;
   },
   input: SetReactionInput,
 ): Promise<Result<void, AppError>> => {
+  const limited = await takeRate(ports.limiter, ChatRate.react, input.callerId);
+  if (!limited.ok) return limited;
+
   const membership = await ports.memberships.find(input.conversationId, input.callerId);
   if (!membership.ok) return membership;
   if (membership.value === null || isMembershipDeleted(membership.value)) {

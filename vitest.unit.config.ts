@@ -12,6 +12,7 @@ export default defineConfig({
       'platform/tests/**/*.test.ts',
       'services/*/tests/unit/**/*.test.ts',
       'tools/keepalive/tests/unit/**/*.test.ts',
+      'tools/backup/tests/unit/**/*.test.ts',
 
       // Issue #24, closed in release #7. `clients/web` had its own config that
       // nothing ran, and its `include` reached only `clients/web/tests/**` —
@@ -26,6 +27,10 @@ export default defineConfig({
       // The admin app (release #13, A1): same two globs, same reason.
       'clients/admin/tests/**/*.test.ts',
       'clients/admin/src/**/*.test.ts',
+
+      // The design tokens both clients import (`clients/theme/tokens.css`): the
+      // contrast of every colour pair in both themes is measured here.
+      'clients/theme/tests/**/*.test.ts',
     ],
     // `@web/modules/auth` builds its Supabase client at module load from
     // `getConfig()`, which throws without these. A real clone reads them from

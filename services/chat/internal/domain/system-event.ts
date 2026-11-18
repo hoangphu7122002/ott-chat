@@ -16,7 +16,19 @@ export type SystemEvent =
   | { readonly type: 'member_left'; readonly actorId: string }
   | { readonly type: 'renamed'; readonly actorId: string; readonly name: string }
   | { readonly type: 'avatar_changed'; readonly actorId: string }
-  | { readonly type: 'owner_transferred'; readonly actorId: string; readonly userId: string };
+  | { readonly type: 'owner_transferred'; readonly actorId: string; readonly userId: string }
+  // Pin a message (chat extras). Any current member may pin or unpin — see `application/pin-message.ts`.
+  | { readonly type: 'message_pinned'; readonly actorId: string; readonly messageId: string }
+  | { readonly type: 'message_unpinned'; readonly actorId: string }
+  // FR-14.2, D-153 — the call log; `actorId` is the caller, `durationSec` is 0 unless it completed.
+  | {
+      readonly type: 'call_ended';
+      readonly actorId: string;
+      readonly callId: string;
+      readonly media: 'voice' | 'video';
+      readonly outcome: 'completed' | 'missed' | 'declined';
+      readonly durationSec: number;
+    };
 
 /** QA-3 / QA-5 — one person a system event names, by their **current** name, read at read time. */
 export interface SystemPerson {

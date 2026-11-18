@@ -32,7 +32,7 @@ export function InfoHeaderSection({ ctx }: { readonly ctx: InfoSectionContext })
         <button
           type="button"
           onClick={() => setRenaming(true)}
-          className="tap-target flex items-center gap-1.5 rounded-field px-3 text-sm font-semibold text-accent hover:bg-surface-hover"
+          className="tap-target flex items-center gap-1.5 rounded-field px-3 text-sm font-semibold text-accent-fg hover:bg-surface-hover"
         >
           <svg
             viewBox="0 0 20 20"

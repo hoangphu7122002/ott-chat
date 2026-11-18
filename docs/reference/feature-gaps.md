@@ -45,8 +45,8 @@ problem you only get once the app is used for more than a demo.
 | Gap | Weight | Why |
 |---|---|---|
 | **Unread count per conversation** | low | `conversation_members.last_read_seq` already exists; the count is `max(seq) - last_read_seq`. Genuinely missing from the API, genuinely cheap |
-| **Mute / archive / pin a conversation** | low | Three boolean-ish columns on membership and a filter. No new component |
-| **Mentions (`@name`)** | medium | Not a rendering feature — it is a *notification routing* rule ("notify me even if the conversation is muted"), so it lands in the same place as FR-8 and has to survive the mute flag above |
+| **Mute / archive / pin a conversation** | low | Three boolean-ish columns on membership and a filter. No new component. **Pin and mute shipped (FR-2.8, D-144)**: `pinned_at`/`muted_at` on the membership row, ordered by the server; mute is presentation only, so the notification routing rule in the row below is still open. Archive is not built |
+| **Mentions (`@name`)** (**shipped, FR-5.13, FR-8.4, D-149** — stored ranges, a `mention` notification, an '@' badge) | medium | Not a rendering feature — it is a *notification routing* rule ("notify me even if the conversation is muted"), so it lands in the same place as FR-8 and has to survive the mute flag above |
 | **Group invite links** | **high** | A link is an unauthenticated entry point that grants membership. Needs a token with expiry, revocation, and a decision about approval — and it is the first place in this system where possessing a URL grants access to data. That is a new security property |
 | **Group roles beyond owner/member** (admin, restricted) | medium | FR-2.7 has two roles. A third means a permission matrix rather than an `if`, and `MemberRole` is currently a two-value parser in `domain/` |
 | **Leaving vs deleting a conversation** | low | FR-2.5 covers leaving a group. Nothing covers "remove this direct conversation from my list", which is a different operation on a shared row |
@@ -59,8 +59,8 @@ gaps here are the two that change data shape.
 | Gap | Weight | Why |
 |---|---|---|
 | **Message search** | **high** | A separate storage tier, not a query. Discord runs ~40 Elasticsearch clusters, fed **asynchronously off the send path** through a queue — a second write path, and an eventual-consistency gap between "delivered" and "findable". The sharding key must be chosen up front: Lucene caps an index near 2 billion documents, and retrofitting a routing key means reindexing everything. **At this project's scale Postgres full-text search is enough**, and saying so — with the number at which it stops being enough — is a better report section than building the cluster |
-| **Message editing** | medium | FR-5.6 retracts; nothing edits. Editing makes message content *mutable*, which breaks two things this design leans on: the denormalised `last_message_preview` maintained by a trigger, and any client that assumed a `seq` identifies immutable content. Needs an edit history if "edited" is to be auditable |
-| **Forwarding** | medium | Trivial to implement and it creates a **provenance** requirement: once a message can travel, "who started this" becomes a question abuse reporting has to answer. Under E2EE the researched answer is cryptographic traceback (Tyagi, Miers, Ristenpart — CCS 2019); in a plaintext system it is a `forwarded_from` column, which is worth adding *when forwarding ships*, not after |
+| **Message editing** (**shipped, FR-5.12, D-149** — sender only, 15 minutes, no history; `MessageEdited` is its own event) | medium | FR-5.6 retracts; nothing edits. Editing makes message content *mutable*, which breaks two things this design leans on: the denormalised `last_message_preview` maintained by a trigger, and any client that assumed a `seq` identifies immutable content. Needs an edit history if "edited" is to be auditable |
+| **Forwarding** (**shipped, FR-5.10, D-144** — `forwarded_from_id`, always the first link) | medium | Trivial to implement and it creates a **provenance** requirement: once a message can travel, "who started this" becomes a question abuse reporting has to answer. Under E2EE the researched answer is cryptographic traceback (Tyagi, Miers, Ristenpart — CCS 2019); in a plaintext system it is a `forwarded_from` column, which is worth adding *when forwarding ships*, not after |
 | **Voice messages** | low | `chat.messages.kind` is a domain-owned list since D-105, so adding `audio` is a domain change and a deploy. The only real work is client-side recording |
 | **Disappearing messages** | medium | Retention becomes a per-conversation property, and it collides head-on with NFR-10 ("no record is ever hard-deleted"). One of the two has to give, and deciding which is a report-worthy paragraph |
 | **Link previews** | medium | The server fetching a URL a user supplied is **SSRF** — the classic version of it. Needs an allowlist or an egress proxy, and it is a new outbound network path from a system that currently makes none |
@@ -75,14 +75,14 @@ moderation. There is no *user-level* safety at all.
 |---|---|---|
 | **Block a user** | medium | Changes every delivery decision: fan-out, contact search, group add, presence. It is a filter that has to be applied consistently in several places, which is exactly the kind of rule that ends up applied in four of five |
 | **Report a message or user** | **high** | And this is the finding worth reading twice: **a report endpoint that accepts a client-supplied message body is forgeable**. A malicious recipient can fabricate a message and frame the sender. The researched fix is **message franking** — a *sender-side* cryptographic commitment carried in the send path, stored by the provider, revealed at report time — which gives verifiable attribution. Even in a plaintext system, "store the server's own copy and report by id, never by body" is the same lesson at a tenth of the cost |
-| **Rate limiting / anti-spam** | **high** | No NFR covers it. Every endpoint here is an unauthenticated-to-authenticated funnel with no cost ceiling, and the account is billed per Lambda invocation. This is the cheapest high-weight gap on the page: API Gateway throttling is configuration, and a per-user send limit is one column |
+| **Rate limiting / anti-spam** | ~~high~~ **closed by D-148** (FR-11, NFR-21) | *(As found:)* No NFR covered it. Every endpoint here is an unauthenticated-to-authenticated funnel with no cost ceiling, and the account is billed per Lambda invocation. This is the cheapest high-weight gap on the page: API Gateway throttling is configuration, and a per-user send limit is one column |
 
 ## 5. Platform reach
 
 | Gap | Weight | Why |
 |---|---|---|
 | **Mobile push notifications** | **high** | See §6 — it is a new trust boundary, not a delivery detail |
-| **Voice / video calling** | **high** | A second real-time plane: WebRTC signalling, STUN, and a TURN relay that must run continuously — which breaks NFR-16's $0 recurring cost, and is arguably a larger system than the chat app. **Out of scope, and worth one sentence in the report saying so** |
+| **Voice / video calling** | **high** | **1-1 calls between two people with the app open: built (FR-14, D-153).** Peer-to-peer WebRTC, signalled over the chat socket that already exists, public STUN, and TURN *rented* from Cloudflare's free tier rather than run — which is what kept NFR-16's $0. **Still missing: ringing a closed app (E20; needs FCM/VoIP push, §6), group calls (needs an SFU), screen sharing** |
 | **Offline send queue** | medium | FR-3.8 gives duplicate-free resend and the client draws optimistically, so the hard half is done. What is missing is durability across a *reload*: a queued message currently lives in memory |
 
 ---

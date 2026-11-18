@@ -1,5 +1,7 @@
 import type { AppError, Result } from '@ott/kernel';
+import { handleMessageEdited } from '@realtime/application/handle-message-edited.js';
 import { handleMessageSent } from '@realtime/application/handle-message-sent.js';
+import { handleReadAdvanced } from '@realtime/application/handle-read-advanced.js';
 import { handleReactionChanged } from '@realtime/application/handle-reaction-changed.js';
 import type { ConnectionPoster, ConnectionRepository, EventStore } from '@realtime/application/ports.js';
 import { parseEventBody } from './translate.js';
@@ -29,5 +31,8 @@ export async function processRecord(deps: RealtimeDeps, body: string): Promise<R
   if (parsed.value.type === 'ReactionAdded' || parsed.value.type === 'ReactionRemoved') {
     return handleReactionChanged(deps, parsed.value);
   }
+  if (parsed.value.type === 'ReadAdvanced') return handleReadAdvanced(deps, parsed.value);
+  // FR-5.12 — an edit reaches open sockets as the same `message` frame a send does.
+  if (parsed.value.type === 'MessageEdited') return handleMessageEdited(deps, parsed.value);
   return handleMessageSent(deps, parsed.value);
 }

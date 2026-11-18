@@ -1,0 +1,182 @@
+\section{Design principles: SOLID and clean architecture in the code}\label{sec:ch06}
+
+The course teaches the SOLID principles and the dependency rule of Clean Architecture~\cite{martin2017clean}. Martin states each SOLID principle for classes and again for components, and the slides stress that the principles matter more at the level of components. This chapter checks both levels against the code on \texttt{main}. For every principle it gives the definition we use, the evidence in the repository with file paths, and the places where the code does not follow it. Where a number appears it comes from a script in \file{report/scripts} run at the code commit \texttt{a4a6b6d}. The checks are listed in \file{report/qa/06-factcheck.md}.
+
+The code is TypeScript and contains no class in production: the script \file{report/scripts/ch07\_ast.mjs} finds none among 325 source files of \file{kernel}, \file{platform} and \file{services}, and the only classes are the in-memory fakes in the tests. A use case is an exported function that takes an object of ports as its first argument. A repository is a function that returns an object literal. The unit that Martin calls a class is therefore a module, and we read each principle for a module or a function where the book says a class.
+
+Section~\ref{sec:ch06-shape} describes the layers and the vocabulary. Section~\ref{sec:ch06-rule} shows how the dependency rule is enforced and measures it. Sections~\ref{sec:ch06-srp} to~\ref{sec:ch06-dip} take the five principles in turn, Section~\ref{sec:ch06-audit} audits the five characteristics of a clean architecture, and Section~\ref{sec:ch06-cost} lists what the structure costs.
+
+\subsection{Layers, ports and adapters}\label{sec:ch06-shape}
+
+ADR-001 chose the layout and calls it Screaming plus Clean plus Layered: the top-level folders name the business, the layers inside a service follow the Clean Architecture rings, and the layers are closed, so a request passes through each in order. Every service has the same four parts below \file{internal/}.
+
+The \emph{domain} holds entities and value rules. It imports only the kernel, a small package of primitives (\texttt{Result}, the error type, a clock and id helpers) that does no I/O. The \emph{application} layer holds the use cases and the port interfaces. A \emph{port} is a TypeScript interface declared in \file{internal/application/ports.ts} that names what a use case needs from the outside world in the use case's own terms, for example \texttt{MessageRepository} or \texttt{EventPublisher}. The \emph{adapters} implement ports and translate between the outside and the use cases. Inbound adapters (HTTP, WebSocket, SQS) turn a request into a call of a use case. Outbound adapters (Postgres, SNS, S3, DynamoDB, an AI provider) implement the ports. The \emph{entrypoints} are the composition roots, one folder per Lambda function. Each creates the database pool and the SDK clients at module level, builds the adapters, and passes them to the handler factory. Figure~\ref{fig:ch06-layers} shows the layers with the number of imports that cross each arrow.
+
+\fig{fig-ch06-layers.png}{0.82\linewidth}{Layers and the imports between them, summed over the seven services (measured: \file{report/scripts/ch07\_imports.py}, 647 source files, 2,105 file-to-file imports, tests excluded). The two crossed arrows are forbidden imports; the script finds none.}{fig:ch06-layers}
+
+A request for a new message crosses the layers in this order. The handler \texttt{postMessages} in \file{services/chat/internal/adapters/inbound/http/handlers.ts} verifies the caller, parses the body with a function from \file{translate/request.ts}, calls \texttt{sendMessage}, and maps the result to a response with \texttt{toMessageDto}. The use case \texttt{sendMessage} in \file{internal/application/send-message.ts} reads the conversation and the membership through ports, checks the block and the content policy, validates the attachment against the domain rules, writes the message and publishes an event. Its signature is the clearest single excerpt of the style:
+
+\begin{quote}\footnotesize
+\begin{verbatim}
+export const sendMessage = async (
+  ports: {
+    conversations: ConversationRepository;
+    memberships: MembershipRepository;
+    messages: MessageRepositoryWithMedia;
+    media?: MediaUrlSigner | undefined;
+    events?: EventPublisher | undefined;
+    policy?: ContentPolicy | undefined;
+    blocks?: BlockChecker | undefined;
+    clock: Clock;
+  },
+  input: SendMessageInput,
+): Promise<Result<Message, AppError>> => {
+\end{verbatim}
+\end{quote}
+
+The function names seven ports and a clock, and nothing else. It does not import a database driver, the AWS SDK or an HTTP type. Figure~\ref{fig:ch06-send} shows the same use case with the production adapters on one side and the test fakes on the other. The production side is wired in \file{internal/entrypoints/http/lambda.ts}, where the line \texttt{const policy = \{ check: findTier1Term \};} binds the \texttt{ContentPolicy} port to a pure function that the moderation service publishes in its contract.
+
+\fig{fig-ch06-send-ports.png}{0.92\linewidth}{The use case \texttt{sendMessage}, its ports, the production adapters wired in \file{entrypoints/http/lambda.ts}, and the fakes used by \file{tests/unit/application/send-message.test.ts} (read from the code).}{fig:ch06-send}
+
+\subsection{The dependency rule is enforced and measured}\label{sec:ch06-rule}
+
+Martin's dependency rule says that source code dependencies point only inward, toward the higher-level policy. In ott-chat the rule is written as seven numbered rules and a no-cycle rule in \file{.dependency-cruiser.cjs} and checked by dependency-cruiser on every \texttt{make ci}. The second one shows the form:
+
+\begin{quote}\footnotesize
+\begin{verbatim}
+name: 'rule-2-application-never-imports-adapters',
+from: { path: 'services/[^/]+/internal/application' },
+to:   { path: 'services/[^/]+/internal/adapters' },
+\end{verbatim}
+\end{quote}
+
+The other rules say that the domain imports only itself and the kernel (rule~1), that sibling adapter groups never import each other (3), that no service imports another service's \file{internal/} (4, and a variant for clients), that the domain and application layers never import the platform package (5), that the AWS SDK appears only in outbound adapters and entrypoints (6), and that no import cycle exists. These match rule~17 of \file{AGENTS.md}.
+
+A rule that does not fire is worse than no rule. The script \file{scripts/verify-arch-rules.sh} exists because the rules failed silently twice, as its header says: once when excluding \file{node\_modules} removed every edge to a driver from the graph, and once when the \texttt{@} path aliases made every cross-ring import unresolvable so that all five rules passed a repository that violated them. The script writes a deliberate violation into a probe file for each rule and checks that dependency-cruiser rejects it. We did not run it for this chapter; its design is what we cite.
+
+We measured the rule in two independent ways. The first is dependency-cruiser itself: run on \file{kernel}, \file{platform}, \file{services}, \file{clients} and \file{tools/keepalive} it reports 653 internal modules, 2,108 internal imports, no error and no warning (\file{report/data/ch07-crosscheck.txt}). The second is our own parser in \file{report/scripts/ott\_graph.py}, which reads the same sources with regular expressions and resolves the aliases from \file{tsconfig.base.json}. It finds 2,107 of the same imports and one fewer, because it treats a test file inside \file{clients/web/src} as a test. The two methods agree on all but one import, so the regular-expression parse is reliable for this code base.
+
+Figure~\ref{fig:ch06-matrix} turns the rules into a matrix of layers. Each cell counts the file-to-file imports from the row layer to the column layer, summed over the seven services. The hatched cells are the imports the rules forbid, and all of them are zero. The allowed cells are not empty. The application layer has 115 imports of the domain and 78 of the kernel, and the adapters import the domain 63 times in total (12 inbound, 51 outbound). A handful of cells deserve a remark. The domain imports the kernel 20 times and nothing else. The application imports the contract 44 times: it uses the public types and constants of the services, which is allowed. Entrypoints import everything, including the domain once, because a composition root may name any layer.
+
+\fig{fig-ch06-matrix.png}{0.95\linewidth}{File-to-file imports between layers, summed over the seven services (measured: \file{report/data/ch07-layer-matrix.csv}). Hatched cells are forbidden by \file{.dependency-cruiser.cjs}.}{fig:ch06-matrix}
+
+Two limits apply. The matrix counts imports, which are a proxy for dependencies, and it cannot see a dependency that goes through a string, such as an event type name, which Chapter~\ref{sec:ch07} examines. And rule~3 names the folders under \file{adapters/inbound} and \file{adapters/outbound}. The chat service also has a folder \file{internal/adapters/translate} with one file, which is outside the groups the rule names. It contains \file{message-dto.ts} and is imported from five other files, so it behaves like a shared mapper. We leave it as an observation.
+
+\subsection{Single responsibility}\label{sec:ch06-srp}
+
+Martin's definition is that a module should have one, and only one, reason to change, and that a reason to change corresponds to a group of people, an actor, who asks for it. At component level the principle becomes the Common Closure Principle: gather into one component the things that change for the same reason and at the same time.
+
+At the level of services the repository has a clear case. The requirements define five actors, and the service that serves the messaging actor is not the service that serves the administrator who reads reports (\file{docs/course/MAPPING.md}, section 2). Analytics was split from chat because their reasons to change differ. The AI gateway is a second case, and D-142 states its boundary as a sentence: the gateway owns spend and consent and not content. Chat owns the messages and the memberships, so it, and not the gateway, decides who may have a conversation summarised (D-143). The cost of that split is a service-to-service call, which Section~\ref{sec:ch06-dip} and Chapter~\ref{sec:ch08} describe.
+
+At the level of functions the evidence is the file layout. Each use case is one file, and the 71 application files other than \file{ports.ts} and \file{index.ts} have a median of 43 lines, counting comments (measured, \file{report/data/ch06-summary.txt}). The largest is \file{chat/send-message.ts} at 205 lines, of which a large part is explanatory comment, then \file{ai/execute-text.ts} at 128 and \file{ai/execute-moderation.ts} at 120. The exceptions at the file level are the port files. \file{services/chat/internal/application/ports.ts} has 699 lines and 30 interfaces, which we count as one file with many reasons to change: any new capability of chat that needs storage adds an interface there. The audit of October 2026 names the chat service as the first place to look for a split (\file{docs/reference/architecture-audit-2026-10.md}, section 2), and the numbers of Chapter~\ref{sec:ch07} agree.
+
+One responsibility sits in an unexpected place. The use cases that translate and summarise a conversation are routes of the chat service, not of the AI gateway (D-143). The reason is authorisation: only chat can check membership and the join floor without a replicated copy, so the check cannot move. It makes chat the owner of one more feature that changes for a reason other than messaging. The decision is recorded and accepted, and it is a place where the single responsibility of the service was traded against the rule that authorisation reads data the service owns (rule~12).
+
+\subsection{Open for extension, closed for modification}\label{sec:ch06-ocp}
+
+A module is open for extension and closed for modification when new behaviour can be added without editing the code that already works. The repository gives three pieces of evidence, and one of them is mixed.
+
+The first is the event bus. The producer publishes an event to one topic and does not know its consumers. The Terraform comment in \file{terraform/live/dev/event-bus.tf} says that adding a consumer is a new key in the \texttt{consumers} map and that chat does not change. The git history shows what happened when it was done. Four consumer services were created on 2026-09-26: notification (commit \texttt{ce3dacd}), moderation (\texttt{a368998}), analytics (\texttt{51b3fba}) and realtime (\texttt{ad7dd02}). Each commit touches the new service folder, the lock file and \file{tsconfig.base.json}, plus one glossary file or one Supabase folder, and no other service (\file{report/data/ch06-ocp-google.txt}, second part). The chat service was not edited to gain a consumer. The measure is exact for these commits and says nothing about commits that changed an event itself.
+
+The second is the AI provider. Use cases in \file{services/ai} call the port \texttt{TextProviderPort}, and the composition root chooses between an OpenAI adapter and a Google adapter once, at cold start, from the environment variable \texttt{AI\_PROVIDER}. Figure~\ref{fig:ch06-ai} shows it. The function that chooses is short:
+
+\begin{quote}\footnotesize
+\begin{verbatim}
+function createProviderAdapters(provider: AiProvider) {
+  if (provider === 'google') {
+    const executor = createGoogleGenAiExecutor({ apiKey: getProviderApiKey });
+    return {
+      moderationProvider: createGoogleModerationAdapter(executor, models.moderation.id),
+      textProvider: createGoogleTextAdapter(executor, models.text.id, ...),
+      embeddingProvider: createGoogleEmbeddingAdapter(executor, models.embedding.id),
+    };
+  }
+  ...
+}
+\end{verbatim}
+\end{quote}
+
+The code is in \file{services/ai/internal/entrypoints/http/lambda.ts}. The seam works for the vendor call itself. But the commit that added the Google provider (\texttt{a35e073}, 2026-11-15) tells a mixed story. It created five files under \file{adapters/outbound/google}, and it also modified six use-case files in \file{internal/application} (37 lines added, 24 removed), six domain files, four other adapter files and the contract (\file{report/data/ch06-ocp-google.txt}). Pricing and model selection were keyed by provider, and the use cases had to learn the provider. The port is closed to the vendor, and the application layer was still opened by something the port did not hide: the cost model. We count this as a partial pass.
+
+\fig{fig-ch06-ai-provider.png}{0.9\linewidth}{The provider seam of the AI gateway (read from \file{services/ai/internal/entrypoints/http/lambda.ts}). The take-away line gives the measured cost of adding the second provider.}{fig:ch06-ai}
+
+The third is a plan that did not materialise. The course mapping document names a channel interface in the notification service, so that adding push meant adding an adapter (D-20). The notification service on \texttt{main} has no such interface. Push notifications are a stated non-goal, and the notification service creates in-app rows only. The extension point exists in the decision and not in the code.
+
+\subsection{Liskov substitution}\label{sec:ch06-lsp}
+
+An implementation of an interface should be usable wherever the interface is expected, without the caller knowing which one it has. In ott-chat the substitution that matters is between a production adapter and an in-memory fake, because it is what lets the use-case tests run without a cloud account. The test folders declare 52 \texttt{implements} clauses, for example \texttt{FakeMessageRepository implements MessageRepository} in \file{services/chat/tests/unit/fakes.ts}, and every use case test builds its ports from fakes.
+
+The contract of a port lives in comments and in the type, and nothing forces an implementation to honour it. \texttt{MessageRepository.send} states that it is idempotent on \texttt{(conversationId, clientMsgId)}: a resend returns the existing message with its original \texttt{seq}. The fake honours it by looking for an existing message first. The Postgres adapter honours it through the unique constraint and an upsert, as Section~\ref{sec:ch04-features} showed. The two pass the same property in two different ways, and each has its own tests: the unit test runs the fake and the integration test \file{message-repository.test.ts} runs the adapter against a real database. There is no shared suite that runs one set of assertions against both. We therefore rely on the fake being written carefully, and the principle holds by convention.
+
+One difference shows how a fake can drift. The fake assigns \texttt{seq} as one more than the highest sequence number in the conversation, in \file{fakes.ts}, so that numbers are consecutive within a conversation. The real column is a database identity shared by the whole table, so numbers inside one conversation increase but have gaps. A test that asserted consecutive numbers would pass against the fake and fail against the database. The client sorts by \texttt{seq} and never relies on consecutive values, so the difference does not break a rule today, but it is the kind of divergence that a shared contract suite would catch.
+
+A second sign sits in the port itself. The port declares \texttt{send} with six parameters. The adapter and the fake take a seventh, the attachment, with a default. The use case declares a local interface \texttt{MessageRepositoryWithMedia} that widens the port at one call site, and its comment says that the port is frozen for this ticket. The result type-checks and works, but the port no longer describes what its implementations accept. We read this as a drift between an interface and its implementations that the compiler tolerates and a reader does not expect.
+
+\subsection{Interface segregation}\label{sec:ch06-isp}
+
+Clients should not depend on methods they do not use. The repository applies it by making ports small and giving each use case the ports it needs. The script \file{report/scripts/ch07\_ast.mjs} counts method members for every interface in the seven \file{ports.ts} files: 71 interfaces in all, of which 43 declare at least one method and 28 are data records. Figure~\ref{fig:ch06-isp} shows the distribution of the 43 ports. A single method is the most common size: 22 ports have one method, 34 have at most three, and the widest are \texttt{StatisticsReader} (8 methods), \texttt{ConversationRepository} (8) and \texttt{MessageRepository} (7).
+
+\fig{fig-ch06-isp.png}{0.88\linewidth}{Method members per port interface in the seven \file{application/ports.ts} files (measured: \file{report/data/ch07-interfaces.csv}).}{fig:ch06-isp}
+
+The ports with one method are role interfaces in the sense of the principle. \texttt{BlockChecker} has one method, \texttt{blockedBetween(a, b)}. \texttt{ContentPolicy} has \texttt{check(text)}, and the chat service depends on it, not on moderation's use cases or queue. The matching measure on the consumer side is the number of ports a use case imports. Of the 64 application files that import any port, 24 import one, 36 import two or three, and 4 import four or more; the mean is 2.02 and the maximum is 7, which is \texttt{send-message.ts} (\file{report/data/ch06-usecases.csv}). A use case therefore depends on a few narrow ports and not on one wide one.
+
+The wide ports are the exception, and they cluster at the aggregate. \texttt{ConversationRepository} and \texttt{MessageRepository} serve one aggregate each, which is Martin's own suggestion for a repository, but a use case that needs only \texttt{findById} still depends on an interface of eight methods. Splitting them into reader and writer would be a refactoring, and we have no measure that says it would pay. The other cost of ISP is the file: the chat port file has 30 interfaces in 699 lines, and a reader must scroll to find one.
+
+\subsection{Dependency inversion}\label{sec:ch06-dip}
+
+Martin's formulation is that high-level policy should not depend on low-level detail, and that both should depend on abstractions. In the code the policy is the use case and the detail is the database or the cloud service. The use case declares the abstraction (the port) and the detail implements it, so the arrow of source dependency points from the detail to the policy and against the arrow of control. Rules~2, 5 and~6 enforce this, and Figure~\ref{fig:ch06-matrix} shows zero violations.
+
+The composition root is where the arrows are tied back together. The entrypoint of the chat HTTP function builds the adapters and passes them in one object:
+
+\begin{quote}\footnotesize
+\begin{verbatim}
+export const handler = createHandler({
+  conversations: createConversationRepository(db),
+  memberships: createMembershipRepository(db),
+  messages: createMessageRepository(db),
+  transaction: createTransactionRunner(db),
+  blocks: createBlockChecker(db),
+  clock: systemClock,
+  newId: randomUUID,
+  verifyAccessToken,
+  ...events, ...serviceToken, ...aiText, ...media, ...avatars,
+  policy,
+});
+\end{verbatim}
+\end{quote}
+
+This excerpt from \file{services/chat/internal/entrypoints/http/lambda.ts} is shortened. Two details show how far the inversion goes. The clock, the id generator and the token verifier are injected as functions, so a test can fix time and identity. And several adapters are optional on the dependency object: the event publisher exists only when the environment variable for the topic is set. An environment without it publishes nothing and still serves requests, which the file explains as a deliberate property.
+
+The strongest proof that the policy does not need the cloud is the local server \file{tools/dev-server/main.ts}. It serves the HTTP apps of identity, chat, analytics and the AI gateway from one Express process, with the same \texttt{handleRequest} function and the same route tables as the Lambda handlers, and no AWS (ADR-004 and the file's header comment). It is 734 lines and imports the route tables of the four services and the shared platform. If a use case had imported the AWS SDK, that program could not run on a laptop.
+
+The inversion also reaches across services. The chat service calls the AI gateway through a port named \texttt{AiTextPort}, implemented by \texttt{createAiHttpClient} in \file{adapters/outbound/ai/ai-http-client.ts}. The use cases \texttt{translateMessage} and \texttt{summarizeConversation} see an interface, and the HTTP call with the service token is an adapter detail. The moderation service does the same for retraction. Chapter~\ref{sec:ch08} returns to these two calls as the only synchronous service-to-service connections in the system.
+
+\subsection{Audit against the five characteristics of a clean architecture}\label{sec:ch06-audit}
+
+Martin lists five properties of a clean architecture: independence of frameworks, testability, independence of the user interface, of the database and of any external agency. The course mapping document asks for an audit that includes the failures, and Table~\ref{tab:ch06-audit} gives ours.
+
+\begin{table}[tbp]
+\centering\small
+\caption{Audit of the five characteristics. The evidence is measured unless marked otherwise.}\label{tab:ch06-audit}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+Characteristic & What holds & What does not \\
+\midrule
+Frameworks & No domain or application file imports an npm package (\file{report/data/ch07-external.csv}; the application imports only the Node module \texttt{node:crypto}, in two files, \file{report/data/ch07-builtin.csv}). Drizzle appears in 41 outbound adapter files, zod in 16 inbound adapter files, the AWS SDK only in outbound adapters and entrypoints. & The handler shape of API Gateway is written by hand in each \file{entrypoints/*/main.ts}, one file per function. The shared HTTP layer \file{platform/src/http} is code we wrote, so the services depend on it (Ca of 51 files). \\
+Testability & 142 unit test files and 44 integration test files in the seven services (\file{report/data/ch06-test-files.txt}); use cases run against fakes. & Chapter~\ref{sec:ch10} lists the surfaces that only the deployed stack can test. The fakes are not checked against the adapters by one suite (Section~\ref{sec:ch06-lsp}). \\
+User interface & Clients import only contracts: 124 file-to-file imports from \file{clients/web} and \file{clients/admin} to contract files, none to \file{internal/} (measured). Four clients use one API. & The web client imports the hand-written contract types directly, so a change of a contract field is a compile error in the client and not a version negotiation. That is intended (D-68) and couples the release of client and service. \\
+Database & Outbound adapters isolate SQL and Drizzle. Nothing outside \file{adapters/outbound} and \file{platform/postgres} imports the driver. & Business behaviour lives in 10 trigger functions and 9 triggers of the migrations: \texttt{set\_joined\_at\_seq}, the \texttt{changed\_seq} bumps that drive delta sync, the last-message summary, the outbox writes and the profile creation. A second database engine would need them rewritten. The hand-written \file{schema.ts} of each service must match the migrations, and a test checks it. \\
+External agency & Authentication is the only thing taken from Supabase, and it enters the code as the injected function \texttt{verifyAccessToken}. Authorisation is ours. & The profile row is created by a trigger on \texttt{auth.users} (\texttt{identity.handle\_new\_user}), so identity cannot leave Supabase Auth without a new sign-up path (D-36, D-129). \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Two of the five rows contain failures that are accepted. Both were chosen. The database trigger logic keeps a rule next to the data it protects and makes it atomic with the write, and the profile trigger exists because sign-up happens inside an external system where no code of ours runs (D-130). The price is portability, and the report states it as a trade-off and does not hide it.
+
+\subsection{What the structure costs}\label{sec:ch06-cost}
+
+The trade-off register in \file{docs/2026-11-15/README.md} records the cost of ADR-001 as more boilerplate ports and DTO mappers per service. The numbers give its size. The application layers hold 71 port interfaces, the contracts hold 33 files of public types, and each inbound adapter has its mappers. A new field on a message has to be carried through the domain type, the contract, the mapper, the Drizzle schema, the migration and the client, and the compiler finds the places where one of them was forgotten.
+
+The stale comments are a second cost of a layered, documented design. The comment on \texttt{BlockChecker} describes a read of \texttt{identity.blocks} that no longer exists (Chapter~\ref{sec:ch04}), a data-model table in the repository names columns the migrations do not have, and rule~14 of \file{AGENTS.md} still says that \file{contract/} is empty, which was already out of date in October (audit finding 6). The structure invites comments that describe the structure, and nothing tests them.
+
+One cost we could not measure is the architecture sinkhole anti-pattern, a layer that only forwards a call. A use case such as \texttt{listConversations} is 40 lines and mostly delegates to one repository method. We have no count of how many of the 71 use-case files add no rule, and an answer would need a review of each. \todo{Review the 71 application files and report how many only forward a call, to answer the sinkhole question of the course (the 80/20 rule).}

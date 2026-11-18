@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
-import { PASSWORD, apiFor, conversationList, runId, thread } from '@e2e/support/fixtures';
+import { PASSWORD, apiFor, conversationList, runId, thread, showPasswordForm } from '@e2e/support/fixtures';
 import type { Api } from '@e2e/support/fixtures';
 
 /** qa11-groups helpers (release #11, C1). Fresh users per test; API only for setup. */
@@ -71,6 +71,7 @@ export async function pageFor(
   // Sign in in English; a test that wants Vietnamese switches in the app (Profile).
   await page.evaluate(() => window.localStorage.setItem('ott.locale', 'en'));
   await page.reload();
+  await showPasswordForm(page);
   await page.getByLabel('Email').fill(u.email);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: /sign in/i }).click();

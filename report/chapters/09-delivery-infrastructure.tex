@@ -1,0 +1,111 @@
+\section{Delivery: infrastructure, CI/CD and weekly releases}\label{sec:ch09}
+
+The brief asks for a process that runs from requirement to design, code, test and deploy, with releases to the cloud every week. This chapter shows how the dev environment is built and shipped, what protects it, how a bad release is undone, and what evidence we have that the process ran. It also states where the evidence is thinner than the brief would like. Infrastructure here means everything Terraform creates in AWS, plus the two Neon projects, and a \emph{release} means code that reaches the running environment. The count of the tags \texttt{v1} to \texttt{v8} alone cannot show a weekly rhythm, as the QA report of 2026-11-17 points out, so Section~\ref{sec:ch09-process} uses the git and GitHub history as well.
+
+\subsection{One environment, deployed in three ways}\label{sec:ch09-env}
+
+ott-chat runs in one environment, \texttt{dev}, in AWS region ap-southeast-1 with two Neon projects and one Supabase project outside AWS (D-141). ADR-003 planned two environments and a production release on every tag. D-141 removed that on 2026-10-30. A second environment doubles every recurring line of the bill for a course project with no users outside the team, and \texttt{terraform/live/prod} had never been written, so the production workflow could not have run. The workflows \file{deploy-prod.yml} and \file{create-release.yml} and the variable \texttt{PROD\_ENVIRONMENT} were deleted. The IAM fence around \texttt{/ott-chat/prod/*} stays because it costs nothing, and bringing prod back means writing \texttt{live/prod} and restoring the two workflows from git history.
+
+Figure~\ref{fig:ch09-deployment} is the deployment view. It shows the nodes that exist, the artifacts on them and the three ways something reaches AWS. Infrastructure arrives through \texttt{terraform apply} run by a person with an admin profile. Function code and the two web bundles arrive through scripts, which GitHub Actions runs with a limited role. The databases are not in AWS at all: Supabase holds authentication and the identity, notification and AI schemas, and each of the two Neon projects holds one service's schema (D-129). There are 13 Lambda functions: 4 HTTP, 1 WebSocket, 5 SQS consumers and 3 scheduled (the two outbox relays and the keepalive), all \texttt{nodejs22.x} on arm64 behind an alias called \texttt{live}.
+
+\fig{fig-ch09-deployment.png}{\textwidth}{Deployment view of dev in UML deployment notation. Cuboids are nodes, boxes inside them are the deployed artifacts, and the dotted lines are the two delivery paths.}{fig:ch09-deployment}
+
+\subsection{Terraform: layout and rules}\label{sec:ch09-terraform}
+
+On main the \texttt{terraform/} directory has 61 files with 4,015 lines and 108 resource blocks. Table~\ref{tab:ch09-terraform} shows how they are grouped.
+
+\begin{table}[htbp]
+\centering\small
+\caption{The Terraform packages on main. Only \texttt{bootstrap} and \texttt{live/dev} are applied.}\label{tab:ch09-terraform}
+\begin{tabularx}{\textwidth}{@{}lrrX@{}}
+\toprule
+Package & Files & Resources & Role \\
+\midrule
+\texttt{bootstrap} & 8 & 11 & state bucket, GitHub OIDC provider and role, Actions variables; applied once by hand \\
+\texttt{config} & 7 & 0 & names, the prefix \texttt{ott-}, account, region, SSM path; values only \\
+\texttt{modules} & 32 & 78 & eight modules: service, http-api, frontend, media, websocket-api, event-bus, scheduled-function, keepalive \\
+\texttt{live/dev} & 14 & 19 & the one environment; 12 module calls \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The \texttt{bootstrap} root creates what every other root needs: the state bucket, the GitHub OIDC provider and role, and the repository's GitHub Actions variables. It cannot use the bucket it creates, so an admin applies it by hand once, in two steps, and then moves its state into the bucket. The bucket is versioned, encrypted with AES256, protected against destruction, and locked with S3's native lock file (\texttt{use\_lockfile}) with no DynamoDB table. The \texttt{config} packages return names, the prefix \texttt{ott-} and the SSM path, and have no resources, which the README treats as a rule: a resource in \texttt{config} means it stopped being configuration. The reason is the shared AWS account, where an unprefixed or mistyped name is a collision with another project (AGENTS.md rule 18).
+
+The \texttt{modules} package holds eight reusable modules (service, http-api, frontend, media, websocket-api, event-bus, scheduled-function and keepalive) and 78 of the 108 resources. The \texttt{live/dev} root has 14 files, 19 resources and 12 module calls. Two choices keep it short. Every HTTP Lambda is declared in one \texttt{for\_each} map in \file{services.tf}, because what differs between them is a name and the top-level path nouns they own. The five queue consumers are a map in \file{event-bus.tf}, so a sixth consumer is one key and does not touch chat. The Neon provider is pinned to an exact version, because it is a community provider and an upgrade can change defaults and force a project replacement. Terraform owns infrastructure only (D-70). A function is created with a placeholder zip and \texttt{ignore\_changes} on its code, and \file{scripts/deploy-service.sh} owns the code from then on, so the two never fight over one attribute.
+
+\subsection{How CI reaches AWS}\label{sec:ch09-oidc}
+
+The pipeline holds no AWS key. The workflows ask GitHub for a short-lived token, and AWS exchanges it for temporary credentials of one role, \texttt{ott-github-ci} (D-78). Figure~\ref{fig:ch09-oidc} gives the sequence.
+
+\fig{fig-ch09-oidc.png}{\textwidth}{CI authenticates with an OIDC token and receives temporary credentials. The role allows code shipping and does not allow creating infrastructure.}{fig:ch09-oidc}
+
+The trust policy admits a token only when its audience is \texttt{sts.amazonaws.com} and its subject names this repository. It accepts two spellings of the subject: the name form, and the form with the numeric owner and repository ids, which GitHub's immutable subject setting produces. A renamed or re-created repository therefore cannot inherit the trust. The role policy is narrow. It may update, publish and alias Lambda functions named \texttt{ott-*}, write to the web and admin buckets, invalidate CloudFront, read SSM parameters under \texttt{/ott-chat/}, and read and write the state bucket. It has no action that creates or deletes infrastructure. That is D-70 written as permissions: a bad apply costs the environment, a bad code deploy costs one alias, and a convention is something people follow until a Friday. The repository also keeps no GitHub secrets. Region, role ARN and environment name are plain Actions variables owned by \texttt{bootstrap}, and everything sensitive sits in SSM and is read at deploy time (AGENTS.md rule 4). Third-party actions are pinned by commit hash, and Dependabot proposes updates to them and to the npm dependencies; 32 of the 107 pull requests on GitHub come from Dependabot branches.
+
+\subsection{From commit to a running function, and back}\label{sec:ch09-pipeline}
+
+Figure~\ref{fig:ch09-pipeline} shows the path of a change. Before a push, a git hook runs \texttt{make lint} and \texttt{make test-unit}. Two workflows follow. \file{pull-request.yml} runs on a pull request to main: a path filter decides what is needed, the gate rebuilds a database from zero with the Supabase CLI and runs lint, the five architecture rules, the proof that those rules still reject a violation, the unit tests and the integration tests; a separate job runs the supply-chain checks (file guard, \texttt{pnpm audit} for high and critical advisories, and a secret scan over the whole history with a checksum-verified gitleaks binary); and \texttt{terraform plan} runs when Terraform files changed. It only plans, because the role cannot apply.
+
+\fig{fig-ch09-pipeline.png}{\textwidth}{The delivery pipeline and the rollback inside \texttt{deploy-service.sh}. A failure before the alias moves leaves nothing behind. A failure after it moves the alias back to the previous version.}{fig:ch09-pipeline}
+
+\file{deploy-dev.yml} runs on every push to main, and by hand, and never runs two deploys at once (\texttt{cancel-in-progress} is false, because a half-finished deploy is worse than a queued one). A \texttt{changes} job computes which of 12 matrix legs are affected. Each leg is one deployable function: identity and chat each ship an HTTP function and an outbox relay, chat ships a WebSocket function and a queue consumer, and notification, analytics, moderation, realtime and ai complete the list. \file{kernel} and \file{platform} are bundled into every function, so a change in either marks all of them, since a path filter per service would deploy a function whose dependencies had moved. Migrations run first, then functions, then the web and admin bundles. The final job asks the public URL for \texttt{/}, expects 200, then asks for \texttt{/api/v1/me} without a token and expects 401. A guard checks the matrix: \file{check-deploy-matrix.sh} fails \texttt{make lint} when a function entrypoint has no matrix leg. It exists because the chat queue consumer was missing from the list, so its only deployed code was a placeholder or a hand deploy (ticket \#34, fixed on 2026-11-16).
+
+Inside a leg, \file{scripts/deploy-service.sh} publishes a version and moves the alias, so that undoing a deploy is one API call. The steps, in order, are: bundle with esbuild (node22, arm64, no \texttt{node\_modules}), upload, publish a version; read the version the alias points at; move \texttt{live} to the new version; run the smoke test that exercises that function through CloudFront and API Gateway; then watch the function's Errors alarm for ten minutes. If the smoke fails or the alarm fires, the script moves the alias back and keeps the failed version for inspection. A failure before the move leaves the alias untouched. If the new version equals the old one, because code and configuration did not change, the script stops with nothing to do. The script prints the manual undo command, \texttt{aws lambda update-alias}, so the same rollback is available to a person. The WebSocket function has its own alias and rolls back independently of chat's HTTP function (D-114).
+
+Two limits of the CI path are visible in run logs. The smoke tests need a local \texttt{.env} and an AWS profile, so CI calls the script with \texttt{--no-smoke} and relies on the final 200 and 401 check. In the two runs we read, chat-ws on 2026-11-16 and ai on 2026-11-17, the alarm watch printed that it had been skipped with the line ``no alarm named \ldots{} watch skipped''. The script prints that line whenever it cannot read the alarm. The CI role's policy lists no CloudWatch action, and the alarm may also be missing from the applied environment, and we did not isolate which. What follows is that the automatic rollback on a failing smoke or alarm is shown to work for a deploy run by hand with a profile, and is not shown to work in CI. Schema changes are never rolled back by an alias. A migration that has run stays run, so recovery from a bad migration is a new migration (D-93). That is why migrations run before code and why every migration is written to be survivable by the previous code.
+
+\subsection{Migrations}\label{sec:ch09-migrations}
+
+Each owner keeps its migrations beside its code, and no central folder exists. Table~\ref{tab:ch09-migrations} lists the 10 files on main.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Migration owners, files on main, and the database each applies to (\file{scripts/service-migrate.sh}).}\label{tab:ch09-migrations}
+\begin{tabular}{@{}llrl@{}}
+\toprule
+Owner & Directory & Files & Database \\
+\midrule
+platform & \file{platform/db/migrations} & 1 & Supabase \\
+identity & \file{services/identity/db/migrations} & 2 & Supabase \\
+notification & \file{services/notification/db/migrations} & 1 & Supabase \\
+ai & \file{services/ai/db/migrations} & 1 & Supabase \\
+chat & \file{services/chat/db/migrations} & 3 & Neon, ott-chat \\
+analytics & \file{services/analytics/db/migrations} & 2 & Neon, ott-analytics \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+A file is named \texttt{<14-digit timestamp>\_<owner>\_<what>.sql} and the script refuses any other name. Files apply in name order, and each file runs in one transaction together with its row in the ledger table \texttt{public.service\_migrations (service, version)}, so a file that fails leaves nothing behind. A baseline file records the schema as it stood when the owner's migrations moved into its own folder. It is recorded but not run on a database where the schema already exists. DDL goes to the direct Neon endpoint and never to the pooler, and to Supabase's session-mode port. The pull-request gate rebuilds every database from zero, which is the only check that catches a migration ordering mistake (D-64), and \texttt{make neon-schema-diff} proves that a schema written twice during a service's move to its own database is the same in both places. Migrations are forward-only and there is no down file.
+
+\subsection{Weekly releases and the process evidence}\label{sec:ch09-process}
+
+The brief grades five stages and weekly releases. Table~\ref{tab:ch09-evidence} collects what the repository shows for each stage, with the source of each number.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Evidence for the five stages, counted on main and on GitHub on 2026-11-18.}\label{tab:ch09-evidence}
+\begin{tabularx}{\textwidth}{@{}lXX@{}}
+\toprule
+Stage & What exists & Source \\
+\midrule
+Requirement & \file{docs/requirements.md} in four versions (0.1, 1.0, 1.1, 1.2); 64 of 555 commit messages cite an FR id & change log of the file, \texttt{git log} \\
+Design & seven ADRs, the decision log \file{docs/decisions.md} (1,599 lines), three architecture views, 14 release plans & \file{docs/ADR}, \file{docs/2026-11-15}, \file{docs/plan} \\
+Code & 555 commits on main; 107 pull requests, of which 73 merged, 8 closed and 26 open; 388 commits carry a \texttt{Co-Authored-By} trailer from an AI coding agent & \texttt{git log}, \texttt{gh pr list} \\
+Test & 1,964 unit tests pass in 20~s, 306 integration tests and 278 browser tests are listed (Chapter~10); Check Pull Request ran 92 times, 41 succeeded, 49 failed and 2 were cancelled & Chapter~10, \texttt{gh run list} \\
+Deploy & tags \texttt{v1.0.0} to \texttt{v8.0.0}; 26 runs of Deploy to Dev, 19 succeeded and 7 failed & \texttt{git tag}, \texttt{gh run list} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Two more sources hold working notes. Release plans for releases 1 to 8 and 10 to 16 are in \file{docs/plan}. A set of task boards, one file per ticket, sits in \file{.agent/}: 80 ticket files over seven boards (a QA board of 25 tickets and the boards of releases 10 to 15), of which 40 ended verified, 31 merged, 2 not a defect, 3 open, and 4 in other states. The boards are untracked in the working copy and are not on main, so we cite them as working notes and not as part of the repository. \todo{Commit \file{.agent/} or attach it as an appendix if the lecturer wants the boards as process evidence.}
+
+Figure~\ref{fig:ch09-cadence} shows the rhythm, week by week from Monday 2026-09-21, the day of the first commit. We counted commits by author date and pull requests by merge date.
+
+\fig{fig-ch09-cadence.png}{\textwidth}{Delivery rhythm per calendar week. Above: commits on main and merged pull requests. Below: GitHub Actions runs that started, and the 421 runs that never started before 21 October.}{fig:ch09-cadence}
+
+The figure does not show a flat weekly line, and the text should not claim one. The first two weeks carry 401 of the 555 commits and 58 of the 73 merged pull requests, and the eight tags \texttt{v1} to \texttt{v8} were all made between 25 and 27 September. There is no commit at all in the weeks of 5 and 12 October. The weeks of 19 and 26 October and 16 November are busier, and 5 commits fall in the week of 2 November. GitHub Actions did not run for the first month:  421 runs of the first four weeks have an empty workflow name and the conclusion \texttt{startup\_failure}, and the README of the workflows says the account was blocked for billing. The first run that started is on 27 October. The cause of the change is not recorded in the repository, and the README and the allocation view still describe the workflows as dormant, which the run history contradicts. From 27 October there are 19 successful runs of Deploy to Dev: 6 in the week of 26 October, 1 in the week of 2 November, 4 in the week of 9 November and 8 in the week of 16 November. Seven runs of Deploy to Dev failed: six between 27 and 30 October, while the pipeline was being repaired, and one on 12 November whose cause we did not read. Six commits of 27 to 30 October fixed the pipeline itself: a missing permission for the path filter, the immutable OIDC subject, a LocalStack container for the integration tests, SSM reads and deploy scripts that accept the role's credentials and not only a profile, and a Terraform install for the web job. Of the 51 failed or cancelled pull-request checks, 45 fall in the week of 26 October. A median successful pull-request check takes 447~s and a median successful deploy 66~s, over 41 and 19 runs.
+
+So the evidence for requirement 5 has two parts. Until 20 October the releases are the tags and the hand deploys with \texttt{make deploy-service}, and the weeks without commits were weeks without a release to make. From 27 October the weekly evidence is the Actions history. \todo{Count the published Lambda versions per function and week from AWS, with an AWS profile, to show the hand deploys of the first month.} The QA report of 2026-11-17 asked for exactly this extract of the deploy history, which is why Figure~\ref{fig:ch09-cadence} is here.
+
+\subsection{What this chapter shows}\label{sec:ch09-summary}
+
+The delivery path is complete for one environment: Terraform for infrastructure, a role with no key and no apply right for code, an alias that makes undoing a deploy cheap, and migrations that run first. Its weak points are the ones the run logs show. The CI path skips the smoke tests and the alarm watch, so the rollback is a property of the hand deploy, and the weekly rhythm is real only from the end of October. Chapter~10 covers what the test side found when it met these deployments, and Chapter~11 covers the security decisions behind the role and the secrets.

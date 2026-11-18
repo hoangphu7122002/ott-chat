@@ -39,6 +39,7 @@ jobs:
       identity: ${{ steps.filter.outputs.identity }}
       chat: ${{ steps.filter.outputs.chat }}
       notification: ${{ steps.filter.outputs.notification }}
+      media: ${{ steps.filter.outputs.media }}
       analytics: ${{ steps.filter.outputs.analytics }}
       moderation: ${{ steps.filter.outputs.moderation }}
       realtime: ${{ steps.filter.outputs.realtime }}
@@ -48,7 +49,7 @@ jobs:
       admin: ${{ steps.filter.outputs.admin }}
       database: ${{ steps.filter.outputs.database }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
         id: filter
         with:
@@ -71,6 +72,9 @@ jobs:
             chat:
               - *shared
               - 'services/chat/**'
+            media:
+              - *shared
+              - 'services/media/**'
             notification:
               - *shared
               - 'services/notification/**'
@@ -112,7 +116,7 @@ jobs:
     if: needs.changes.outputs.database == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
@@ -149,6 +153,15 @@ jobs:
           - service: identity
             entrypoint: outbox
             changed: ${{ needs.changes.outputs.identity }}
+          # D-147: records each service's account-deletion report and removes the
+          # sign-in last. Its queue is `ott-events-<env>-identity` (event-bus.tf).
+          - service: identity
+            entrypoint: sqs
+            changed: ${{ needs.changes.outputs.identity }}
+          # D-147: removes a deleted account's objects from the media bucket.
+          - service: media
+            entrypoint: sqs
+            changed: ${{ needs.changes.outputs.media }}
           - service: chat
             entrypoint: http
             changed: ${{ needs.changes.outputs.chat }}
@@ -182,7 +195,7 @@ jobs:
             entrypoint: http
             changed: ${{ needs.changes.outputs.ai }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: matrix.changed == 'true'
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
         if: matrix.changed == 'true'
@@ -211,7 +224,7 @@ jobs:
     if: always() && needs.services.result != 'failure' && needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -250,7 +263,7 @@ jobs:
     if: always() && needs.services.result != 'failure' && needs.changes.outputs.admin == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -281,7 +294,7 @@ jobs:
     if: always() && needs.services.result != 'failure' && needs.web.result != 'failure' && needs.admin.result != 'failure'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}

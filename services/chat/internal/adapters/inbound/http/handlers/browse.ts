@@ -71,7 +71,7 @@ export async function getMessageSearch(deps: ChatDeps, request: HttpRequest): Pr
     if (!query.ok) return errorResponse(query.error);
 
     const result = await searchMessages(
-      { memberships: deps.memberships, browse: deps.browse },
+      { memberships: deps.memberships, browse: deps.browse, limiter: deps.limiter },
       {
         conversationId: conversationId.value,
         callerId: caller.userId,

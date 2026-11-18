@@ -95,14 +95,23 @@ All 52 decisions, grouped (ids are non-contiguous — some were merged or withdr
 |---|---|---|
 | D-42 | **No VPC** | A VPC protects things that listen on a port. Nothing here does: Lambda has no inbound port, and S3/DynamoDB/SNS/SQS are IAM-controlled. Because Supabase is outside AWS, a VPC would additionally force a NAT Gateway at $43/mo. |
 | D-43 | **Seven security layers**, all $0 — name them **Defense in Depth / Zero Trust** | (1) CloudFront as the only public entry, (2) **a shared secret header only CloudFront sends** (D-99), (3) JWT verification, (4) business authorisation, (5) input validation at the boundary, (6) one IAM role per function, (7) narrow Postgres roles. |
-| D-44 | Rate limiting in **DynamoDB with TTL** | Brute-force on login, message spam. |
+| ~~D-44~~ | ~~Rate limiting in **DynamoDB with TTL**~~ — **storage REVERSED, see D-148** | Brute-force on login, message spam. The intent stands (D-148 implements it); only where the counter lives changed — D-129 gave chat and identity databases of their own, and a counter written next to the data it protects costs no new table, no IAM and no network hop. |
 | D-45 | **WAF deferred**, recorded as the next layer | ~$8–10/mo. Say so in the report rather than leaving a silent gap. |
 | D-55 | Hard rules kept from v1.0 | No NAT/ALB/VPC endpoint · Terraform only · never commit tfstate · secrets only in SSM · `TEXT` not `VARCHAR(n)` · `deleted_at` on every table and filtered in every query · initialise outside the handler · SQS consumers idempotent and returning `batchItemFailures` · media never through Lambda. |
 | D-56 | Idempotency key is **`(event_id, handler)`**, not `event_id` | Three consumers receive the same event; each must be deduplicated independently. |
 | D-57 | Every queue has a DLQ, an alarm, and a **`redrive_allow_policy`** | Without the allow policy the messages cannot be moved back. Without the alarm they expire silently after 14 days. Redrive is manual and deliberate: alarm → inspect → fix → deploy → redrive. |
 | D-142 | **AI provider seam, cost guardrails, kill switch, and privacy notice** | E02 · AI provider + cost guardrails (#62). Gateway with atomic ledger reservation, 60s TTL, fail-closed SSM kill switch, per-feature privacy consent, 2-pass secret redactor, and provider 429/503 normalization. Replaces planned D-127 (which collided with CORS). |
 | D-143 | **On-demand message translation and conversation summary** | E18 · Summarize & translate on demand (#78). API Gateway route ownership (chat owns user endpoints /ai/translate & /ai/summarize and calls ai /ai/generate internally), cache-before-cap semantics, Speaker N anonymization, and Vietnamese short-circuit detection. |
-| D-144 | **Contextual `@ottAI` assistant mention via chat-owned seam** | FR-10.4, UC-16. Two-step send-then-ask preserving FR-4.4 latency, `/api/v1/ai/ask` owned by `services/chat` delegating `smart_reply` to `services/ai`, `historyBefore` context window with `joinedAtSeq` floor, `<chat_transcript>` + `<user_question>` XML delimiter isolation, and RAM-only `aiResultsStore` lifecycle with retraction pruning. |
+| D-144 | **Chat extras: forward, pin a message, pin/mute a conversation** | FR-2.8, FR-5.10, FR-5.11. (1) **Who may pin a message: any current member**, group or direct — a pin is a shared bookmark, not moderation; the abuse bound is one pin per conversation plus a system line for every change (`message_pinned`/`message_unpinned`, D-121), which is also how other members' clients learn of it live, with no new event or socket frame. (2) **Forward is server-side**, not a client re-send: a client cannot send a media key it did not upload (FR-5.9), and forwarding must keep provenance (`messages.forwarded_from_id`, always the first link — feature-gaps.md §3). The wire carries only `forwarded: true`, never the original id. (3) **Pin/mute a conversation is per member** (`conversation_members.pinned_at/muted_at`), ordered by the server so no client re-sorts; max 5 pins. Mute is presentation: the unread count stays exact (FR-8.1). Server-side suppression of notifications is **not** done — the notification service has no read of chat preferences, and adding one would be a new cross-service dependency. No new infrastructure, $0 (NFR-16). Forward-only migration `20261118100000_chat_extras.sql`. |
+| D-145 | **chat's outbox relay runs after a write, not on a one-minute poll** | Neon's Free plan metered the poll: a relay that reads `chat.outbox` every minute keeps the compute awake 24/7 and spent 100 CU-hours in 17 days. The chat HTTP function now invokes the relay (`InvocationType: Event`) after a committed conversation change; the schedule is hourly, a safety net. At-least-once and the outbox as source of truth are unchanged. Corrects D-129's "scale-to-zero" and D-130's `rate(1 minute)`. |
+| D-146 | **Sign-in and sign-up are one email-first flow** | FR-1.1, FR-1.2. A first-time user who typed their email into the old password form got "wrong email or password" and had to find Sign up. Now one flow: Google or email, then a 6-digit code (Supabase `signInWithOtp`, `shouldCreateUser: true`), then a display-name step for new accounts only. New vs existing is decided from the verified session (`needsProfile`: code sign-in and no display name in metadata), never before the code, so the first screens answer the same for any address. Password sign-in, forgot and reset stay as "Use a password instead"; sign-up with a password is gone from the first screen. Supabase returns one error for a wrong and an expired code, so the UI says so. The hosted project still needs custom SMTP and `{{ .Token }}` in the Magic Link and Confirm-signup templates before addresses outside the team get codes (docs/ops/auth-providers.md). |
+| D-147 | **Account deletion is a saga: identity emits `AccountDeleted`, four services erase their own data, the sign-in goes last** | FR-1.10, FR-1.11, FR-1.12, FR-2.5. E14 (#74). No cross-service transaction exists, so identity soft-deletes and anonymises the profile, ends contacts, friend requests and blocks, and bans the sign-in **in one transaction with `AccountDeleted` in its outbox** (D-130). chat, analytics, notification and media each consume it from a queue, erase idempotently and report `AccountDeletionStepReported` back; identity removes `auth.users` only when all four are done. **Messages stay as "Deleted user"** (a group's history belongs to the group); those carrying a file are retracted and the file deleted. **A group the person owned passes to its longest-standing member, or closes when nobody else is in it** — it never blocks the deletion. **No grace period**: the typed email is the safeguard. Failure is visible (`failed` on the last delivery attempt, `blocked` in the admin list) and an admin re-sends to retry. A new `services/media` consumer and an `identity` queue; Terraform written, not applied. Migration `20261118120100_identity_account_deletion_saga.sql`. |
+| D-148 | **Rate limiting: API Gateway throttling at the edge, a per-user fixed-window counter in each service's own Postgres** | E06 · Rate limiting & abuse controls (#66), FR-11, NFR-21. (1) **Two layers, both $0 and no new always-on resource.** Edge: stage `default_route_settings` plus per-route `route_settings` on send message, create group, friend request and the upload-URL routes — a token bucket shared by all callers, so it bounds cost and Lambda concurrency, not one user. App: `RateLimiter` (kernel) called first in the use case for send, forward, react, create group, friend request and both searches, counted in `<schema>.rate_counters` with one atomic upsert. (2) **Postgres, not DynamoDB** (reverses D-44's storage): see §36. (3) **429 + `Retry-After`** with the ordinary envelope `{ error: { code: "RATE_LIMITED", detail: { retryAfterSec } } }` — the one `errorResponse` already emitted for AI quotas (D-142). (4) **A message is never lost**: the web client holds it in the send queue as "Retrying…" and resends the same `clientMsgId` after the wait. (5) Limits are configuration: `terraform/config/limits` → `RATE_LIMITS`; fails open if the counter is down. No WAF (D-45). |
+| D-149 | **Edit a message you sent, and @mention members of a group** | FR-5.12, FR-5.13, FR-8.4. (1) **An edit is a change to a message, not a new one**: same id and `seq`, `edited_at` set, body replaced in place; published as its own `MessageEdited` event so `realtime` shows it live while `analytics` and `notification` ignore it (a shared `MessageSent` would be counted twice). A trigger bumps `changed_seq`, so an offline client converges through `/sync` (FR-9.3). (2) **Who and when**: the sender only, `text` only, within 15 minutes of *sending* (`CHAT_EDIT_WINDOW_MINUTES`, default `EDIT_WINDOW_MS`); the new text is held to the banned-term policy; no version history is kept. (3) **Replies and pins read the message, so they follow an edit; a forwarded copy is a snapshot** (copy semantics, as for a retraction). (4) **Mentions are stored, not parsed**: `messages.mentions` is `[{ userId, start, length }]` into the body, validated as group-only, text-only, at most 20, live members other than the sender. (5) **A mention notifies as `mention`, not `message`** (one row per recipient), and the list shows an '@' badge derived at read time from the unread messages — mute does not hide it. Forward-only migration `20261118120000_chat_edit_and_mentions.sql`. No new infrastructure, $0 (NFR-16). |
+| D-152 | **An admin reviews what moderation retracted: approve keeps it, reject records why — and "removed by mistake" restores it** | FR-7.3. (1) **Supersedes D-126's "overturning a decision is not in scope"**: the admin app's Approve/Reject had no server behind them (they lived in `localStorage`), so a wrongly retracted message could never come back. (2) **Meaning**: *approved* = the removal was right (recorded, message stays retracted); *rejected* = doubted, with a reason (`wrongRetraction`, `needsReview`, `wrongReason`, `other`); *pending* = withdraw an earlier verdict. **Only `wrongRetraction` restores the message** — the other reasons say the removal is questionable, not that the words are acceptable, so none of them undoes it. Changing a verdict reverses a restore (the message is retracted again from the snapshot). (3) **Restore is a soft write**: `retracted_at/_by/_reason` cleared, `seq` kept, the existing trigger moves `changed_seq`, so clients converge through `/sync` exactly as they do for a retraction. The body never left the row (D-126's log reads it), so nothing is rebuilt. (4) **Audit is chat's own**: `chat.moderation_reviews`, append-only, shaped like `identity.admin_audit` (actor, action, target, reason). It is **not** `identity.admin_audit`: chat has its own database (D-129) and a service writes only its own schema, so writing identity's table would be a new cross-service dependency. It also keeps the retraction as it was, so the log can still list a message the decision restored. (5) **No event**: there is no `MessageRetracted` event to reverse, and `MessageEdited` is the sender's edit — a restore published as one would be counted by consumers. A live client therefore sees the message on its next load or `/sync`. (6) Only a *moderation* retraction can be reviewed; a sender's own (FR-5.6) is theirs and answers 404. `PUT /admin/moderation/:messageId/review`, idempotent. Forward-only migration `20261118130000_chat_moderation_reviews.sql`; the API Gateway route is in `terraform/live/dev/services.tf`, written and **not applied**. No new infrastructure, $0 (NFR-16). |
+| D-151 | **Database backups: a Node `COPY` dump per table to our own versioned S3, once a day; the schema is git** | Vision Stage 1 (F3, F4, F10), D-132's intent, first slice. Supabase Free has no backups and Neon Free restores only 6 h back, in place, in the provider's account. A scheduled Lambda (`tools/backup`, 02:00 Ho Chi Minh) streams `COPY … TO STDOUT` of every table of the three databases, one snapshot transaction each, gzipped into `daily/<db>/<stamp>/`, manifest last; Sundays are also kept under `weekly/`. **Node, not `pg_dump`**: no layer or container, no client-version matching, and the data is MB-scale. Data only — a restore applies the migrations first (D-129). **RPO ≤ 24 h as built**; the freshness alarm fires at 26 h. See §39. |
+| D-153 | **1-1 voice and video calls: WebRTC peer to peer, signalled over the existing chat socket, relayed statelessly** | FR-14. (1) **No media server.** Media is WebRTC between the two browsers; public STUN by default; **TURN is rented, not run** (Cloudflare Realtime free tier, minted per request behind `IceRelayProvider`, with a no-TURN fallback) — a TURN server we ran would break NFR-16's $0. (2) **Signalling is `call` frames on chat's WebSocket**, not a new service or socket: relayed to the other person of a **direct** conversation after membership and block checks, sender taken from the connection, never stored and never on the bus (D-11's reasoning), rate-limited with the D-148 conventions (`chat.callFrame`, `chat.callInvite` in-process; `chat.callLog`, `chat.callIceServers` in Postgres). (3) **The call log is a system message** (`call_ended`, D-121) written **once by the caller's client** through `POST /calls/log`, idempotent on `callId` = `client_msg_id`: the server never sees a call begin or end, the caller always knows the outcome. (4) **Both people must have the app open; ringing a closed app is deferred as E20** (FCM/VoIP push, feature-gaps §6). (5) The call logic is a pure state machine (`clients/web/src/modules/calls/model/`); `DEV_WS=1` gives `make dev` a socket for it. (6) Found on the way: a block check built on the pool, called from inside a transaction, deadlocks on a `max: 1` pool — pin/unpin had it; `GroupStores.blocks` is now transaction-bound. Terraform (route keys, limits, optional TURN variables) written, **not applied**. $0 (NFR-16). No migration. |
+| D-154 | **Contextual `@ottAI` assistant mention via chat-owned seam** | FR-10.4, UC-18. Two-step send-then-ask preserving FR-4.4 latency, `/api/v1/ai/ask` owned by `services/chat` delegating `smart_reply` to `services/ai`, `historyBefore` context window with `joinedAtSeq` floor, `<chat_transcript>` + `<user_question>` XML delimiter isolation, shared ARIA `MentionPicker` entry, and RAM-only `aiResultsStore` lifecycle with retraction pruning. |
 
 ---
 
@@ -1222,7 +1231,7 @@ is already keyed `(day, user_id)`.
   D-118 made for the aggregate.
 - It reads only the caller's `daily_user_activity` rows: messages per day, the
   per-kind counts plus `reactions_given`, and the number of active days.
-- **Not included:** reactions by code and "my most active groups". No
+- **Not included** *("my most active groups" shipped in D-150)*: reactions by code and "my most active groups". No
   per-user table carries them (`daily_reactions` is keyed `(day, reaction)`,
   `daily_conversation_activity` `(day, conversation_id)`). Adding them means a
   new rollup table, consumer changes, the nightly recompute and a backfill,
@@ -1308,7 +1317,7 @@ Release #14, web-admin phase 2.
 - `GET /admin/moderation` (chat) lists what moderation retracted
   (`retracted_by IS NULL`, with a reason), including the original body, so an
   admin can judge the call. It is read-only: overturning a decision is not in
-  scope.
+  scope. *(Reviewing and restoring was added by D-152.)*
 - The route is `ANY /api/v1/admin/moderation` → chat. API Gateway matches the
   exact route ahead of identity's `/admin/{proxy+}`.
 
@@ -1405,7 +1414,8 @@ change to `chat.conversations` could break `analytics` with no contract between 
 ### Decision
 
 - Each service that leaves Supabase gets its **own Neon project** (free plan, Singapore, 0.25 CU,
-  scale-to-zero) — `terraform/live/dev/neon.tf`. Its functions' `DATABASE_URL` points there; the
+  scale-to-zero **only while nothing polls it** — a one-minute relay poll defeated that, D-145)
+  — `terraform/live/dev/neon.tf`. Its functions' `DATABASE_URL` points there; the
   pooled endpoint matches `platform/src/postgres/client.ts` unchanged (`prepare: false`).
 - A service that has moved **reads no other service's tables**. What it needs from another
   service it keeps a **copy** of, fed by that service's events (D-130). `analytics` keeps
@@ -1424,8 +1434,9 @@ change to `chat.conversations` could break `analytics` with no contract between 
 ### Cost of it
 
 - A copy is **eventually consistent**: a new name, a granted admin or a block reaches analytics
-  and chat within about a minute (one relay run). A block takes effect in chat that long after it
-  is made — accepted: before, it was immediate.
+  and chat within about a minute (one relay run; for what chat itself publishes, seconds after the
+  write — D-145). A block takes effect in chat that long after it is made — accepted: before, it
+  was immediate.
 - Events are bigger: a `MessageSent` carries the message and the member list. Well inside SNS's
   256 KB at this scale; a group of thousands would need the list replaced by a lookup.
 - Local development runs one Postgres per moved service (`docker-compose.yml`) next to Supabase.
@@ -1448,8 +1459,9 @@ created by Supabase Auth's own transaction, where no service code runs.
 - Each publishing service has `<schema>.outbox`. A **trigger** writes the event in the same
   transaction as the change, so no code path — including sign-up — can change a row and skip the
   event.
-- A scheduled Lambda per service (`entrypoints/outbox`, `rate(1 minute)`) drains it to the SNS
-  topic with `platform/src/postgres/outbox.ts`. At-least-once.
+- A Lambda per service (`entrypoints/outbox`) drains it to the SNS topic with
+  `platform/src/postgres/outbox.ts`. At-least-once. Scheduled `rate(1 minute)` here; chat's was
+  made hourly plus invoke-on-write by D-145.
 - Events carried this way are **full snapshots** (`ProfileChanged`, `AdminChanged`,
   `ConversationChanged`), applied **newest-wins by `occurredAt`** — a duplicate or a reordering
   changes nothing, so consumers need no `processed_events` claim for them.
@@ -1596,11 +1608,540 @@ However, direct implementation in client-to-AI or chat-to-OpenAI faces four arch
    - Covers backend (`services/chat`, `services/ai`, Terraform, CI, smoke checks) and `clients/web` only;
      the `clients/macos` consent sheet and AI translate/summarize UI noted in `D-142 §8` are deferred to a separate ticket.
 
+## 34. D-145 — chat's outbox relay runs after a write, not on a one-minute poll
+
+*(2026-11-18)*
+
+### Why
+
+D-129 gave chat its own Neon project and called it scale-to-zero. It was not: D-130's relay read
+`chat.outbox` every minute, Neon suspends compute only after 5 idle minutes, so the poll kept it
+awake around the clock. The Free plan's 100 CU-hours a month lasted 17 days (Nov 2026), after which
+the database is suspended until the month turns. Identity's relay polls Supabase, which is not
+metered by compute, so it is unaffected. The poll was already cut to hourly in
+`terraform/live/dev/outbox.tf`; that alone would delay every event chat publishes by up to an hour.
+
+### Decision
+
+- **The outbox stays the source of truth** and delivery stays at-least-once. Nothing about what is
+  written, where, or by what (the `conversations_outbox` trigger, same transaction) changes.
+- After a use case **has committed** a change that fired that trigger — `createGroup`,
+  `renameGroup`, `changeGroupAvatar`, `transferOwnership`, and `openDirectConversation` when it
+  creates the conversation — it **wakes** the relay: an asynchronous (`InvocationType: Event`)
+  invoke of the chat outbox Lambda's `live` alias. Membership-only changes (add, remove, leave)
+  write no outbox row and wake nothing; a message send touches `conversations` only in columns the
+  trigger ignores.
+- The wake sits behind a port, `OutboxRelayTrigger` (`application/ports.ts`), implemented in
+  `adapters/outbound/outbox/relay-trigger.ts` on `@aws-sdk/client-lambda`. It **never throws** and
+  never waits beyond a 2 s timeout; the first failure per container is logged, later ones are not.
+  It is awaited rather than left running because Lambda freezes the container when the handler
+  returns, which can strand an in-flight request. Cost: one Event-invoke round trip (tens of ms) on
+  the rare request that writes a conversation.
+- **Debounce:** one invoke per second per container, plus one trailing invoke at the end of the
+  window for a wake that was skipped (it may have committed after the relay's read). The trailing
+  one is best-effort — a frozen container runs it when next thawed.
+- **Unset `OUTBOX_RELAY_FUNCTION_NAME`** (`make dev`, tests, the dev server — which runs its own
+  relay loop) means nothing is wired and nothing is woken.
+- **Overlapping relays are safe.** `relayOutbox` reads with `for update skip locked`, so two runs
+  split the backlog and each event is published once; proven by an integration test with two
+  connections.
+- **The hourly schedule stays**, as the safety net for a lost wake (failed invoke, throttle, a
+  container frozen before its trailing invoke) and for events written by anything that is not this
+  function.
+- Terraform: `lambda:InvokeFunction` on the relay's `live` alias ARN only, added to chat HTTP's
+  existing extra policy, and `OUTBOX_RELAY_FUNCTION_NAME` in its environment (`outbox.tf`,
+  `services.tf`, `event-bus.tf`). The ws and sqs functions are not granted it: none of them runs a
+  command that changes a conversation.
+
+### Cost of it
+
+- Another outbox-writing command added later must remember to wake the relay; if it does not, its
+  events are published within the hour, not lost.
+- A wake keeps chat's Neon awake no longer than the write that caused it already did.
+- Lambda invocations: one per conversation change plus 24 a day.
+
+## 35. D-146 — Sign-in and sign-up are one email-first flow
+
+*(2026-11-18)*
+
+### Why
+
+The sign-in page carried six modes and five paths on its first screen. A new person who entered an email and password was told the pair was wrong; nothing said they needed to sign up. Nielsen Norman Group and the vendors' own guidance favour an identifier-first flow with the code as the main path.
+
+### Decision
+
+Email or Google first, a 6-digit code second, a name for new accounts third. The name step shows only when the verified session came from a code and carries no display name, so the choice never leaks before the code. The password path stays for existing and demo accounts.
+
+### Consequences
+
+- Delivery depends on the hosted project's SMTP: the built-in sender mails only team members, two per hour.
+- Wrong and expired codes cannot be told apart (one Supabase error); a 429 is shown as "too many attempts".
+- Android Back does not yet return to the email step; steps are not router history.
+- `useAuth.signUp` and its form rules are still exported and tested but unwired.
+
+## 36. D-148 — Rate limiting: API Gateway at the edge, a per-user counter in each service's Postgres
+
+*(2026-11-18)*
+
+### Why
+
+Any signed-in account could call every endpoint at any speed. Each call is a billed Lambda invocation, a Neon compute wake (D-145 showed what unmetered wakes cost) and, for a message, a fan-out. feature-gaps.md rated "no cost ceiling" the cheapest high-weight gap, and the budget is $0 (NFR-16), so a WAF (~$8-10/month, D-45) is not on the table.
+
+### Decision
+
+**Layer 1 — the edge (`modules/http-api`, `modules/websocket-api`).** The `$default` stage gets `default_route_settings` (50 req/s, burst 100) and `route_settings` for seven exact route keys (`POST …/messages` 20/40, `POST /conversations` 2/5, `POST /friend-requests` and `/contacts` 3/6, the avatar and media upload-URL routes 5/10 and 10/20). The chat WebSocket stage gets 50/100. API Gateway throttles **per route key and for every caller together**: it protects the Lambda bill and concurrency from a flood, and nothing else. It cannot tell one user from another, and a flood from one user can cause 429s for all until the bucket refills — which is why layer 2 exists and why the edge numbers are well above what the team uses.
+
+Per-method throttling needs per-method route keys, so `services.tf` now lists those seven keys beside the "nouns, never routes" ones. The more specific key wins over `ANY /conversations/{proxy+}` and targets the same function; `routes.ts` is still the one definition of what a request means. `modules/http-api` refuses a throttle for a key no service declared (`routed_keys`, a precondition), so the numbers cannot drift from the routes.
+
+**Layer 2 — per user, in the use case.** `@ott/kernel` holds the pure part (`RateRule`, `RateLimiter`, `RateCounter`, `createRateLimiter`, `resolveRateRules`): application may import kernel but never `@ott/platform` (rule 17), so the port lives where the use case can see it. `@ott/platform/postgres` holds the counter (`createRateCounter`, `createPostgresRateLimiter`). Each service that limits owns a `rate_counters` table in its own schema (rule 6): `chat.rate_counters`, `identity.rate_counters`; the same platform code serves both.
+
+- **Fixed window**, aligned to the epoch: `insert … on conflict (counter_key, window_start) do update set hits = hits + 1 returning hits` — one statement, atomic under concurrency (proved with 25 parallel calls). Allowed while `hits <= limit`; refused after, with `retryAfterSec` = seconds to the window's end. Known weakness: up to 2 x limit across a window edge. Accepted — these are spam brakes, not contracts, and a token bucket would need a read-modify-write or stored fractional state for no gain at these numbers.
+- **Pruning is piggy-backed**: the first hit of a new window deletes up to 200 expired rows (indexed on `expires_at`). No schedule, no TTL attribute, no cron. This is a **hard delete**, a declared exception to "every record is soft-deleted" (NFR-10) on the same footing as the outbox's pruning of published rows (D-130): a counter records nobody's words, has no history worth keeping, and soft-deleting it would grow the table forever. The column `deleted_at` exists because every table has one; nothing sets it.
+- **The limiter is the first thing a use case does**, before any read, so a refused request costs one counter write and not a membership and conversation lookup on top.
+- **Fails open.** A counter that cannot be reached lets the action through and writes one line to stderr per container. A limiter that turns its own database outage into a chat outage has traded a spam control for a worse problem, and layer 1 still stands. An unknown rule name also allows.
+- **Rules** (per user): `chat.send` 300/min (forward spends the same budget), `chat.react` 300/min, `chat.createGroup` 60/h, `chat.search` 120/min, `identity.friendRequest` 60/h, `identity.search` 120/min. A person sends well under 1 message/s; 5/s is a script. The QA suite sends up to 130 messages in a burst from one account and creates fresh accounts per spec, so none of it comes near a limit.
+- **Configuration, not literals.** The numbers are in `terraform/config/limits`, handed to chat and identity as `RATE_LIMITS` (JSON) and merged over the defaults compiled into `rate-rules.ts` for `make dev` and tests. A unit test fails when the two copies disagree. A malformed override is ignored rule by rule. Changing a limit is one edit, `terraform apply`, and a deploy of the function that reads it.
+- **WebSocket**: `chat.wsFrame` 30 frames per 10 s per connection, counted **in the container** (`createMemoryRateCounter`) — a network call per typing frame would cost more than the flood it stops. Excess frames are dropped exactly like malformed ones, with no error channel. Per container, so a connection spread over several containers is guarded loosely; accepted. `$connect` is covered by the edge only.
+
+**Why Postgres and not DynamoDB (D-44 said DynamoDB with TTL).**
+
+| | DynamoDB + TTL | Postgres, the service's own schema |
+|---|---|---|
+| New resources | a table, IAM for chat **and** identity (identity has none today), LocalStack provisioning, dev-server wiring | none: one migration per service |
+| Atomic increment | `UpdateItem ADD` | one upsert |
+| Pruning | TTL attribute, free, eventually (up to 48 h) | piggy-backed delete, immediate |
+| Cost | on-demand, ~$0.7 per million writes in ap-southeast-1 — not $0, and not covered by an always-free allowance | $0: one write on a connection the request already holds |
+| Latency | a second network client per request | same connection, same region |
+| Refused flood | never touches Neon | wakes Neon — but the edge throttle caps the rate of that, and every allowed request wakes it anyway |
+| Tables | one, shared | one per service (rule 6) — a copy, not a problem |
+
+The DynamoDB point that mattered — a refused request not waking Neon (D-145) — is bounded by layer 1 and by the fact that a user over the limit is, by definition, one whose requests would have woken it anyway. D-44 was written before D-129 gave chat and identity databases of their own; with those, the counter sits next to the data, on the same pooled connection, and needs nothing new. The cost of this choice is two migrations to keep in step (two tables, one shape) and a counter that shares the database's availability — hence fail-open.
+
+**The 429 contract.** `errorResponse` already mapped `RATE_LIMITED` to 429, `Retry-After` and the ordinary envelope for the AI quotas (D-142); the limiter reuses it, so there is one 429 shape across the API (`RateLimitedErrorBody`, `services/chat/contract/api/message.ts`). API Gateway's own 429 is `{ "message": "Too Many Requests" }` with no header; the client treats it as "slow down" with a default wait. There is no OpenAPI or generated pipeline (D-68), so the contract is that hand-written type.
+
+**The client.** `toApiError` lifts `Retry-After` into `detail.retryAfterSec` when the body does not carry it. On a 429 to a send, `sendRespectingRateLimit` holds the message **inside the send queue's lane** — so later messages cannot overtake it and take lower `seq`s (FR-3.3) — marks it `retrying` ("Retrying…"), raises "Too many requests, slow down" (en and vi, one key), waits `Retry-After` (1 s to 60 s; 2, 4, 8 s backoff when none is given), and resends the same `clientMsgId` (FR-3.8: one row). After 5 tries it becomes an ordinary failed send with tap-to-retry. The text is never dropped. Other 429s (reactions, search, group creation) surface as the ordinary failure of that action.
+
+### Consequences
+
+- Two migrations (`chat_rate_counters`, `identity_rate_counters`) and seven routes: `terraform plan` shows 7 routes added, 2 stages and 3 functions changed in place (environment), nothing destroyed.
+- API Gateway throttling was not exercised against the real service from here; its behaviour (per-route bucket, 429 body, burst semantics) is as AWS documents it, not proved by this ticket. Prove it live with a loop of `curl` against a throttled route after `terraform apply`: past the burst, expect 429 `{"message":"Too Many Requests"}` with no Lambda invocation in the metrics.
+- Auth endpoints (sign-in, OTP) are throttled by Supabase, not by us — not covered here (out of scope on #66).
+- Not done: flagged-user multipliers (#70), WAF and IP reputation (#84, D-45), a CloudWatch alarm on 4xx — an alarm with no notification target is a console decoration, and the repo has no SNS topic for alarms yet.
+- A refused request still counts: hammering past the limit keeps a user refused for the rest of the window, which is the intent.
+## 37. D-149 — Edit a message you sent, and @mention members of a group
+
+*(2026-11-18)*
+
+Epic E16 (#76) lists edit, forward, mention, pin and polls as the gaps between this system and a
+Zalo-class messenger. Forward and pin shipped as D-144. This decision takes the other two that change
+the shape of a message: **editing**, which makes content mutable, and **mentions**, which are a
+notification-routing rule rather than a rendering one.
+
+### Why
+
+1. **Edit makes four assumptions false at once.** `seq` identified immutable content; a client that
+   cached a message never refetched it; the analytics roll-up counted each `MessageSent` once; and a
+   reply or a pin showed text that could no longer change. Each needed an answer, and a shared answer
+   ("just publish `MessageSent` again") is wrong for two of the three consumers.
+2. **A mention is not text.** Parsing `@name` out of the body at read time breaks as soon as someone
+   renames, two members share a name, or the body contains `@name` the sender did not mean as a
+   mention. The sender's pick is the fact; the text is how it was typed.
+3. **The mention marker is not state.** A flag per member that is set on send and cleared on read has
+   to be reset by every path that moves a read mark; the unread messages already say it.
+
+### Decision
+
+**Edit (FR-5.12)**
+
+- `PATCH /conversations/:id/messages/:messageId/body` `{ body, mentions? }`. Its own path: the existing
+  `PATCH …/messages/:messageId` is retraction, and one route that sniffs its body to tell two verbs
+  apart is how an edit gets read as a retraction.
+- **The sender only** — not the group owner (the stance FR-5.6 takes); **`text` only**; **live and not
+  retracted** (the store's WHERE makes an edit that races a retraction lose); **within 15 minutes of
+  sending**, not of the last edit, or a message could be rewritten indefinitely one small change at a
+  time. The window is configuration: `CHAT_EDIT_WINDOW_MINUTES`, falling back to the contract's
+  `EDIT_WINDOW_MS`; a malformed value falls back rather than disabling or freeing editing. The client
+  hides the action by the contract constant and is told by the server if the two ever differ.
+- **The new text goes through the D-116 tier-1 policy**, or an edit is a way round it.
+- **Saving identical text is a no-op** — no `edited_at`, no event — so "(edited)" always means the
+  words changed. Editing to nothing is refused: that is what retracting is for.
+- **No version history.** The previous text is not kept. Messenger shows prior versions on some
+  builds; this system has no use for them and keeping them would put retracted-by-edit text in a table
+  nobody reads.
+- **The event is `MessageEdited`, not `MessageSent`.** `realtime` announces the same `message` frame a
+  send produces (the client's `merge` replaces by id); `analytics` and `notification` ignore the type,
+  which both already do for any unknown type — so no Terraform change and no deploy ordering among the
+  consumers. `analytics.recordChatEvent` ignores it explicitly as well.
+- **Offline clients converge through `/sync`.** The `bump_message_changed_seq` trigger now also fires on
+  `edited_at` and `mentions`, so even an edit that re-saves the same text with different mentions moves
+  the cursor.
+- **Replies and pins reflect an edit; forwards do not.** A reply's quote is resolved at read time from
+  the original (`replyPreviewOf`), and a pin is a pointer, so both read the edited text; the client
+  prefers the loaded original over the reply's snapshot. A **forward is a snapshot**: the copy is a
+  new message with its own life (the rule D-144 and the issue give for a retracted original), so
+  editing the original afterwards does not rewrite it. Forwarding an edited message copies its current
+  text, as a fresh message — no `edited_at`, no mentions.
+
+**Mentions (FR-5.13)**
+
+- `chat.messages.mentions jsonb` — `[{ userId, start, length }]`, UTF-16 ranges into `body`, in the
+  shape the client's picker produced. The server validates, never derives: **group only, `text` only, at
+  most 20, each range on an `@` inside the body and not overlapping, each person a live member (read
+  from chat's own table, AGENTS rule 12) and not the sender.** An edit replaces the list whole.
+- The composer opens a member picker on `@` that starts a word (so `me@x.com` does not). It is a
+  listbox the text box drives and never leaves: ↑ ↓ Enter Tab Escape, `aria-controls` and
+  `aria-activedescendant` on the text box, and a spoken result count. The ranges are computed from the
+  *final trimmed text* at send, from the people picked, so typing before a name or deleting it cannot
+  leave a mention naming words that are not there.
+- The bubble highlights each stored range as a wash plus heavier weight (two token pairs, contrast
+  tested in both themes), with a ring on a mention of the reader. A name that merely appears in the text
+  is not highlighted.
+
+**Notification (FR-8.4)**
+
+- `MessageSent` gains `mentionedUserIds`. `notification` writes a **`mention`** row for a named
+  recipient **instead of** the `message` row, never both: one per recipient per message.
+- The conversation list shows an **'@' badge** from `ConversationDto.hasUnreadMention`, derived in the
+  list statement from the unread messages that name the caller (the same "unread" as the count). Reading
+  clears it with nothing to reset. It is drawn in the loud style on a muted conversation too: being
+  named is the one thing mute should not hide. (Server-side suppression of notifications for muted
+  conversations is still not done, D-144 — so a mention is not an exception to anything yet; the badge
+  is what makes it one when that lands.)
+
+**Contract.** The new fields are hand-written in `contract/api/` and `contract/events/` and imported by
+the client (D-68, AGENTS rule 14). This repository has no OpenAPI document and no code generation to
+run, so there is none to update; the route table test and the type checker are what carry the change.
+
+### Consequences
+
+- The migration must reach the database before the chat code that writes the columns (as for every
+  additive migration here). The other consumers tolerate the new event type, so they may deploy in any order.
+- An edit that adds a mention does not notify that person: notifications are written when a message is
+  *sent*. The list badge does appear (it is derived), so they see it when they next look.
+- `chat.conversations.last_message_preview` is a denormalised column no read uses (the list reads the
+  newest message itself), so an edit does not touch it; if a reader is ever added it must handle edits.
+- Local development has no bus (no `EVENTS_TOPIC_ARN`), so the live push is proven by unit tests of the
+  consumer and by `/sync`, not by a second browser on `make dev`.
+- The mention picker offers the members the open thread already loaded; a group opened and typed into
+  before that list arrives offers nobody until it does. The picks behind a half-written draft are not
+  persisted, so a mention in a draft restored after a reload is plain text.
+- No `@all`, no mention of a person who left, no mention in a direct conversation.
+
+## 38. D-147 — Account deletion is a saga: identity emits `AccountDeleted`, four services erase their own data, the sign-in goes last
+
+*(2026-11-18)*
+
+### Why
+
+D-126 deferred deletion because the sweep crosses services and "a service writes only its own schema" (rule 6) — and, since D-129, only its own *database*. There is no transaction to wrap `identity`, `chat`, `analytics`, `notification` and the media bucket in, so the deletion has to be a **saga**: a sequence of local steps, each idempotent, each by the service that owns the data, coordinated by events. The table `identity.account_deletions` has existed since the baseline with nothing writing it.
+
+### Decision
+
+1. **Identity starts it, in one transaction** (`AccountDeletionRepository.request`): the profile is soft-deleted and anonymised (name "Deleted user", email `deleted-<id>@deleted.invalid`, no avatar), the person's contacts, friend requests and blocks are soft-deleted in both directions, `auth.users.banned_until` is set (sign-in and token refresh stop, as D-126's lock does), the saga row is inserted, and **`AccountDeleted` is written to `identity.outbox`** (D-130) — so an account is never marked deleted without the event that makes the rest follow. An admin's request writes `identity.admin_audit` (`delete`) in the same transaction.
+2. **Four consumers, one step each**, from the queues they already have (every consumer receives every event): `chat`, `analytics`, `notification`, `media`. The last is new — `services/media`, a consumer with no database and no route (the architecture document has listed a `media` service since the first draft; nothing was built under it). Each erases its own data **idempotently** and publishes `AccountDeletionStepReported` (`done`). Reporting is part of the unit of work: if it fails the record fails and SQS redelivers, so the erasure and the report run again. Idempotency is natural (every step finds nothing the second time), so no `processed_events` claim is used — a claim taken before the work would strand a half-done step on a crash (rule 9's key matters where a claim is used; here none is needed, as for D-130's snapshots).
+3. **Identity records the reports** (a new `identity` SQS consumer) under a row lock, and when the fourth step is `done` **removes the sign-in** (`delete from auth.users`) and marks the saga `completed`. Last, on purpose: a failure before it leaves an account that cannot sign in (it is banned) but is not yet gone, never the reverse.
+4. **What each service does**
+
+   | Step | Erases or anonymises |
+   |---|---|
+   | identity (in the request) | profile soft-deleted + anonymised; contacts, friend requests, blocks ended both ways; sign-in banned, then removed last |
+   | chat | groups they own pass to the longest-standing member (an `owner_transferred` line), or close when nobody else is in them; they leave every other group (a `member_left` line) and every direct conversation (memberships soft-deleted); **messages stay**, under "Deleted user", except those carrying a file, which are retracted (`retracted_reason = account_deleted`); their reactions are removed; chat's copy of them becomes "Deleted user" with no picture; blocks involving them end; their open WebSocket connections (DynamoDB) are forgotten |
+   | analytics | its copy of the user becomes "Deleted user", soft-deleted, no email; their per-user activity rows are **pseudonymised** — re-keyed to one fresh random id that names nobody — so every total, day and distinct-people count stays true |
+   | notification | notifications addressed to them soft-deleted (those about them, in other people's inboxes, stay) |
+   | media | every object under `uploads/<id>/` and `avatars/users/<id>/` deleted; a group's avatar belongs to the group and stays |
+
+5. **The group rule** (FR-2.5): the owner who deletes their account does not block it and does not take the group with them. Ownership passes to whoever has been a member longest (`joined_at`, ties by id), because an ownerless group is the only state FR-2.5 forbids; a group with nobody else is closed (soft-deleted). The issue proposed a `blocked_reason` for an impossible transfer — there is none: a transfer is always possible while another member exists.
+6. **Messages are kept** as "Deleted user" (the issue's decision): a group's history belongs to the group (GLOSSARY, "Account deletion"), and the name flows through the existing `ProfileChanged` snapshot into chat's and analytics' copies — no reader changes. Files are the exception: an attachment is the person's own upload, so it is retracted and the object deleted rather than left as a broken picture.
+7. **Observable.** `account_deletions.steps_done` and the new `steps_failed` (step → reason) are the state; the admin Accounts page shows `pending | in_progress | completed | blocked` and, per service, `pending | done | failed`. A consumer reports `failed` on its **last** delivery attempt (`ApproximateReceiveCount` = the queue's `max_receive_count`, 3) *before* the message reaches the DLQ, so a stuck step is seen by a person, not only by an alarm. An admin who sends the request again for an unfinished saga **re-drives** it: failures are cleared and `AccountDeleted` is sent again; every step is idempotent, so it only does what is missing. A later `done` replaces an earlier `failed`; a `failed` never undoes a `done`.
+8. **User flow.** Profile settings → *Delete account* → a dialog naming what is lost and asking for the account email to be re-typed (the server checks it; a wrong one is 400 and writes nothing). `POST /me/deletion` answers 202 and the client signs out. An admin account is refused (409) in both routes (D-125: admins are a psql change). `POST /admin/users/:userId/deletion` is audited; not yourself, not another admin.
+9. **No grace period.** The issue proposed 14 days, cancellable by signing in. Not built: the re-typed email is the safeguard, and a pending-then-sweep state needs a scheduler this project does not have. Recorded here so it is a decision and not an omission; a cancel would be a `cancelled` status and a sweep Lambda.
+
+### Cost of it
+
+- **The window.** An access token already issued keeps working for up to an hour (D-126); the deleted profile makes `/me` a 404 at once, and the chat step ends memberships within seconds, but a token can still be presented anywhere that does not read the profile.
+- **Eventual consistency.** Between the request and the last step, other people may still see the account's groups and name (the name changes at once, with the `ProfileChanged` the transaction writes). Authorisation does not depend on it (rule 12): membership is chat's own table, soft-deleted by the chat step.
+- **Analytics keeps pseudonymised activity.** Not erasure in the strict sense: totals are the product, and re-keying removes the link to a person. Legal retention versus erasure wording is the lead's decision (issue, "Risks").
+- **A late event.** A `MessageSent` already in flight can write a row under the account's id after its step ran; a redelivery or an admin retry cleans it. Not prevented.
+- **Hosted Supabase.** The last step is `delete from auth.users` through identity's own database connection, as D-126's lock writes `banned_until`. Supabase's Auth admin API (`deleteUser`) is the documented way and also clears its own tables; direct SQL relies on GoTrue's own cascades. Proven against the local stack only.
+- **Cost.** Two more queues with DLQs and alarms (`identity`, `media`) and two more Lambdas, scale to zero; nothing always-on. Terraform is `terraform/live/dev/account-deletion.tf` and `event-bus.tf`, written and **not applied**.
+
+
 ---
 
-## 34. D-144 — Contextual `@ottAI` assistant mention via chat-owned seam
+## 39. D-150 — Statistics round 2: richer per-user figures from what the bus already carries
 
-*(2026-11-18 — FR-10.4, UC-16)*
+*(2026-11-18)*
+
+D-124 gave users their own activity and listed what it left out ("my most active groups", reactions by
+code) because no per-user table carried it. `MessageSent` has since started carrying the whole message
+(`message`, `memberIds`, D-129), so most of what a person would like to see is already on the wire.
+This round adds it. The constraint is cost, not capability: the budget is $0 (NFR-16) and Neon Free
+bills compute hours, so **no figure may add a write per event beyond what it needs**.
+
+### Why
+
+1. **Every counter that belongs to the sender folds into the upsert the event already does.**
+   `daily_user_activity` is written once per message; adding replies, forwards, mentions made, media bytes
+   and 24 hour-of-day buckets is more columns in that one statement (only the non-zero ones appear in
+   `SET`), not more statements. A new table would have cost a write per message for nothing.
+2. **"Received" is not a counter anyone can write cheaply.** A message is *received* by every other
+   member; storing it means one write per member per message (a 200-member group: 200 writes per
+   message). It is not stored. It is derived at read time: for each day the caller was a member of a
+   conversation, the conversation's total (`daily_conversation_activity`, already kept) minus what the
+   caller sent there. That needs two things the system lacked — who was in a conversation on which day,
+   and what one user sent per conversation — and both are cheap (below).
+3. **@mentions received was refused** for the same reason and one more: crediting the mentioned user would
+   create a `daily_user_activity` row for someone who sent nothing, and the system-wide DAU figure counts
+   rows in that table, so being mentioned would make a person "active". Mentions *made* are kept.
+4. **A system message is a group change that happens to be published as `MessageSent`** (D-121). It stays
+   out of every message count, but it carries the member list and says who joined or left, so it is no
+   longer dropped: it is claimed like any event and feeds membership and churn only.
+
+### Decision
+
+- **`daily_user_activity` gains** `reply_count`, `forward_count`, `mention_count`, `media_bytes` (bigint:
+  a day of video passes 2 GB) and `h00`…`h23` (messages sent per UTC hour). Same row, same upsert.
+- **`daily_user_conversation_activity (user_id, day, conversation_id)`** — one extra upsert per message,
+  in the same transaction; it serves "my top conversations" and the *sent* half of received. This is the
+  only extra write per message in the round.
+- **`conversation_members (conversation_id, user_id, from_day, to_day)`** — membership as UTC-day
+  intervals, kept from `memberIds`. `conversation_member_state` holds a digest of the last member list
+  applied, so a message from a conversation whose members did not change costs **one primary-key read and
+  no write**; only a real change loads the open rows and writes the difference. Newest-wins by
+  `occurredAt` (a late delivery cannot roll the list back); the state row's lock serialises two messages of
+  one conversation. An empty or non-uuid list is "unknown", never "everyone left".
+- **`daily_membership_churn (day)`** — members joined / left per day, system-wide, from system messages
+  (`group_created` counts its founders, `members_added` its `userIds`, `member_removed` and `member_left`
+  one each). Written only by system events, which are rare.
+- **Read side.** `GET /analytics/me` gains `engagement`, `mediaBytesPerDay`, `hourOfDayUtc`,
+  `messagesReceived`, `receivedPerDay`, `topConversations` — additive, and optional on the wire so a client
+  built against the contract still reads an older server. New admin route `GET /analytics/membership-churn`
+  (gap-filled, admin only, no per-user figure).
+- **The hour is UTC**, like the day (the contract's decision 2). The web shifts the 24 buckets to local
+  time by the browser's offset rounded to a whole hour and says so on the card.
+- **At the SQS boundary** `translate.ts` reduces `message` to a small `MessageFacts` (reply?, forwarded?,
+  distinct mentions, media bytes, join/leave counts); the domain never sees `MessageDto`. A `message` of an
+  unexpected shape costs the extra figures, never the event (`.catch(undefined)`).
+- **Erasure (D-147).** The new columns are on `daily_user_activity`, so they ride its pseudonymisation. The
+  two per-user tables are **deleted** for the erased user: they exist only to be shown back to that person
+  (which conversations they sent in or belonged to), and no aggregate reads them — conversation totals are in
+  a table that never named a user.
+- **Replay-safe (FR-6.7).** Every write is inside the `apply` transaction that holds the
+  `processed_events` claim; a replay moves nothing (tested against Postgres, including the membership rows).
+
+### Cost of it
+
+- **Day granularity.** A member who joins on day D counts messages from the whole of D; one who leaves on D
+  counts through D. A conversation seen for the first time (anything older than the deploy) opens every
+  member's interval that day, so — like every figure here — received starts at deploy. No backfill.
+- **`memberIds` is "current members at publish time"**, not at send time. A message published after a
+  membership change can attribute the change to its own day. Off by a message or a day at a boundary, never
+  by a person.
+- **Reads walk membership.** Received joins the caller's membership intervals to `daily_conversation_activity`
+  (new index `(conversation_id, day)`). Measured only on test data; a user in thousands of conversations with a
+  90-day range is the case to watch.
+- **Hour buckets start at deploy**: days before it have messages and an empty hour histogram, so the card can
+  be empty while the totals are not. The card says so.
+- **A half-hour zone is up to 30 minutes off**, and a range across a DST change is an hour off for the other
+  side of it (one offset applies to the whole range).
+- **One more migration to keep in step with nothing**: analytics' schema lives only in
+  `services/analytics/db/migrations` (D-129), so `20261118140000_analytics_stats_round2.sql` is the only
+  place; there is no Supabase copy.
+
+## 40. D-152 — An admin reviews what moderation retracted
+
+FR-7.3. The moderation page showed a log and two buttons that did nothing on the server.
+
+### Why this is a decision
+
+D-126 made the log read-only on purpose: reading it needed no new write path. What it left open is the case the log exists to find — a retraction that was wrong. With the buttons local to one browser, nobody could undo it and a second admin could not see the first one's verdict.
+
+### What each button does
+
+| Verdict | Effect on the message | Recorded |
+|---|---|---|
+| Approve | none — stays retracted | yes |
+| Reject · *Removed by mistake* | **restored** | yes |
+| Reject · *Needs a second look* / *wrong reason* / *other* | none — stays retracted | yes |
+| Undo (withdraw, `pending`) | the message is retracted again if it had been restored | yes |
+
+The reviewer's wording decides it, not the button alone: three of the four rejection reasons question the retraction without saying the words are fine, and restoring on them would publish a message nobody has judged acceptable.
+
+### How
+
+1. **Domain** `moderation-review.ts`: the verdicts, the reasons, `restoresMessage`, and "a rejection owes a reason, nothing else takes one".
+2. **Use case** `reviewModeration`: admin-authenticated by the handler (`authenticateAdmin`, D-125); only a moderation retraction (or one a review restored) is reviewable; the same verdict twice answers the first and writes nothing; otherwise it decides the **effect** (`restore`, `retract` again, or `none`).
+3. **Repository** `ModerationReviewRepository.record`: the effect on `chat.messages` and the audit row are **one transaction**, through the ordinary message repository bound to it, so a message is never restored without the row that says who restored it.
+4. **Sync stays correct for free**: the retraction columns changing is what `bump_message_changed_seq` already watches. A restored message reaches an offline member with its body; `seq` and order are untouched (AGENTS rule 11).
+5. **The log lists a restored message** with the retraction as the review snapshotted it and the verdict on it, so the reviewer can see what they overturned and reverse it.
+
+### Alternatives rejected
+
+- **Write `identity.admin_audit`.** The pattern for every other admin action (D-126, D-147), but those actions are identity's own. Chat has its own database (D-129); reaching identity's would be the cross-service coupling D-06 forbids. `chat.moderation_reviews` has the same columns' meaning (actor, action, target, reason) and lives where the data lives.
+- **Publish an event for the restore.** `MessageRetracted` does not exist (retraction reaches clients through `/sync`), and `MessageEdited` is the sender's edit, which `analytics` and `notification` deliberately ignore or would miscount.
+- **Restore on any rejection.** Rejected above.
+- **Keep the review local.** What it was; it could not restore anything and no other admin could see it.
+
+### Cost
+
+- **No live push.** A member with the thread open sees the restored message on the next load or `/sync`, not instantly — the same window a retraction has.
+- **A conversation list preview** is computed from `chat.messages` at read time (data-model.md), so it follows a restore; `last_message_preview` is unused for display and is not touched.
+- **Precision.** A restored entry's retraction time is kept to the millisecond (the snapshot goes through a JS `Date`); only its position among entries retracted in the same millisecond is affected.
+- **Infrastructure.** One more API Gateway route (`ANY /api/v1/admin/moderation/{messageId}/review`) — written in `terraform/live/dev/services.tf`, **not applied**; until it is, the call falls to identity's `/admin/{proxy+}` and answers 404.
+
+---
+
+**Erasure note (D-147).** `chat.moderation_reviews.reviewer_id` is an admin's profile id and is deliberately kept when that admin deletes their account: it is an append-only audit trail, the same stance as `identity.admin_audit` keeping actor ids. The profile it points at reads "Deleted user" after the saga, so the id identifies nobody.
+
+## 41. D-151 — Database backups: a Node `COPY` dump per table to our own versioned S3, once a day
+
+*(2026-11-18)*
+
+### Why
+
+Vision failure modes F3 (Supabase: one instance, no failover, no backup on Free), F4 (a Neon project lost
+or a bad `DELETE`: the provider restores 6 hours back, in place, ≤ 1 GB) and F10 (a backup nobody ever
+restored). All three databases — Supabase (identity, notification, ai, and the two sign-in tables of `auth`),
+Neon `chat`, Neon `analytics` — held the only copy of their data, inside the provider's account. D-132 (in
+the vision) says the project must own its backups; this is the first slice of it, sized to what is built
+today (about 1.7 MB gzipped across the three, 34,000 rows) rather than to Stage 1's hourly cadence.
+
+### Decision
+
+1. **A Node dump, not `pg_dump`.** `tools/backup` (a Lambda, nodejs22, arm64, 1 GB, 15 min) runs
+   `COPY "schema"."table" (columns) TO STDOUT` per table, gzips it in memory, and `PutObject`s it. Each
+   database is read in **one `repeatable read, read only` transaction**, so the tables of a database are
+   consistent with one another (what `pg_dump` does) and the code cannot write to what it dumps.
+2. **A manifest per run, written last**: every table's rows, bytes, sha256 and column list, the sequences'
+   last values, the server version, the timing. **A run without a manifest is not a backup** — and the
+   freshness alarm counts only runs that finished.
+3. **Data only; the schema is git.** The restore creates an empty database, applies the owners' migrations
+   (`scripts/service-migrate.sh`, forward-only, D-129/D-93), then loads the dumps with triggers off (the outbox
+   must not re-fire) and resets sequences. A dump taken at commit X restores with the migrations of X; a
+   restore at a later commit is safe for a column added since (`COPY` names its columns).
+4. **Layout and retention.** `daily/<db>/<stamp>/…` on every run; the Sunday run (UTC) is also copied
+   server-side to `weekly/…`. S3 lifecycle: `daily/` 14 days, `weekly/` 56 days, noncurrent versions 7 days,
+   lone delete markers removed. The function can `PutObject` and `GetObject` its own `daily/`, never delete
+   or list — expiry is S3's job. The same numbers live in `tools/backup/src/naming.ts` and a unit test fails
+   if `terraform/modules/backup/variables.tf` drifts from them.
+5. **Schedule and Neon.** One run a day at 19:00 UTC (02:00 Ho Chi Minh), databases one after another, each
+   failure isolated from the next, the function failing at the end if any did. Each Neon compute is awake for
+   the seconds a dump takes, then suspends after 5 idle minutes: under 2 CU-hours a month of the Free plan's
+   100 (D-145). **Never a poll, never hourly, on Neon Free.**
+6. **Secrets.** The function is given SSM parameter *names* (`/ott-chat/dev/database-url`, and
+   `/ott-chat/dev/neon/{chat,analytics}-database-url-direct`) and reads the values itself, with `ssm:GetParameters`
+   on exactly those three and `kms:Decrypt` through SSM only. Nothing secret is in its environment, unlike
+   the service functions (rule 4). A connection error is stripped of anything URL-shaped before it is logged.
+7. **Alarms** (existing pattern, `alarm_actions` empty until Stage 3 creates the topic, vision F7): per
+   database, `BackupSuccess` (an Embedded Metric Format log line, no extra IAM) summed over 26 hourly buckets
+   below 1 — missing data counts as breaching, so a schedule that never fired, a failed run and a database never
+   backed up all alarm; and `BackupDurationMs` over 10 of the 15 minutes the Lambda has — the early warning
+   that the data outgrew this design. The function's own `Errors` alarm (modules/scheduled-function) is the
+   second signal.
+8. **The restore drill** is `make db-restore-drill`, run by a person (vision §3.4, T4): newest dump → scratch
+   local database → migrations → load → `count(*)` against the manifest, table by table, exit 1 on any difference.
+   It reads the bucket read-only and writes only to 127.0.0.1.
+
+### Why not `pg_dump` in a layer or container
+
+| | Node `COPY` stream | `pg_dump` in a Lambda layer | `pg_dump` in a container image |
+|---|---|---|---|
+| New build artefact | none — esbuild, like keepalive | an arm64 `pg_dump` 17 built for Amazon Linux 2023 and kept in step with Supabase 17.6 and Neon 17 (a client older than the server refuses) | an ECR repository, an image pipeline, a new deploy path |
+| Schema | not captured; migrations are (D-129) | captured (`--schema-only`), including Supabase-only objects | same |
+| Restore | `psql \copy` + migrations | `pg_restore` | same |
+| Fit to this repo | rule 8 (esbuild, no `node_modules`, no new packaging) | a second packaging mechanism | the ECS door, not the Lambda one |
+| Limit | one table in memory, 200 MB gzipped | 10 GB `/tmp` or streaming | same |
+
+The choice reverses when the `BackupDurationMs` alarm fires or a single table nears 200 MB gzipped: stream the
+upload (S3 multipart) first, a `pg_dump` container after that. Measured on this machine, no network: 2,000,000
+rows (209 MB) in 19.7 s, 79 MB gzipped, 460 MB resident.
+
+### Cost of it
+
+- **RPO ≤ 24 h as built.** Everything written after the last 02:00 run is lost in a provider-account loss;
+  inside Neon's own 6 h window an in-place restore still beats it. Hourly (the vision's target, RPO ≤ 1 h) is a
+  schedule change for Supabase and **not** for Neon Free: see the runbook.
+- **The schema is not in the dump.** A migration that cannot be re-applied from an empty database (an edited
+  baseline, DDL run by hand against a dashboard — rule 15 forbids it) would make a restore fail; the drill is
+  what catches it, every month, against current git.
+- **Supabase `auth`.** Only `auth.users` and `auth.identities` are dumped (generated columns left out); the
+  rest of GoTrue's tables (sessions, refresh tokens) are rebuilt by signing in again. Restoring them needs a
+  Supabase project to restore *into*; the drill uses a text-column stand-in and proves the file, not GoTrue.
+- **Backpressure is off in the Postgres stream** (`postgres-source.ts`): postgres.js can deadlock its connection
+  when its COPY stream ends right after a pause. Memory is bounded by the 200 MB table cap, not by the consumer.
+- **No Object Lock and no second region** (vision D-132 wants both). A leaked role cannot delete (no `s3:Delete*`)
+  but the account root can. Added later with CRR, when the Sydney standby exists.
+- **Terraform is written and planned, not applied** (`terraform/live/dev/backup.tf`, `terraform/modules/backup`),
+  and the bucket has `prevent_destroy`. Code ships with `make deploy-backup`.
+
+## 42. D-153 — 1-1 voice and video calls
+
+*(2026-11-18)*
+
+FR-14. Requirements put calls out of scope (§1.3) and `feature-gaps.md` rated them *high* because a
+TURN relay "must run continuously". This decision brings **one-to-one** calls in, and says why the
+objection no longer holds and what is still left out.
+
+### Why this shape
+
+1. **Media cannot go through this system, and does not have to.** UDP media cannot run on Lambda or
+   API Gateway. WebRTC is peer to peer: after the handshake the two browsers talk to each other, and
+   the backend never sees a packet. What the backend owns is the handshake.
+2. **The handshake is tiny JSON, and a socket for it already exists.** An offer, an answer and a
+   few dozen candidates per call. Chat's WebSocket already authenticates the connection (D-110),
+   knows who holds which connection, and relays typing the same way (D-11). A call is one more frame
+   kind on `$default` — not a new service, a new socket, or a new bill.
+3. **TURN is the only part that costs money, so it is rented.** Roughly one call in six cannot connect
+   directly (symmetric NAT, corporate firewalls); those need a relay. Running coturn is a VM, an IPv4
+   address and an open UDP port range — $5–9 a month, and NFR-16 says $0. Cloudflare Realtime's TURN is
+   free within a shared 1,000 GB a month, and a voice call is about 0.02 GB an hour per direction. It
+   sits behind `IceRelayProvider` so the vendor is one adapter, and **unconfigured it is simply absent**:
+   `GET /calls/ice-servers` returns STUN, and calls between friendly NATs work.
+4. **Credentials are minted per request and never in the page.** The endpoint is rate-limited per user
+   (`chat.callIceServers`), answers `Cache-Control: no-store`, and a failed mint degrades to STUN rather
+   than refusing the call.
+
+### Rules
+
+| | |
+|---|---|
+| **Who may signal whom** | Only the two members of a **direct** conversation. The peer is read off the conversation's key, never off the frame; the sender off the authenticated connection (`TypingIntentFrame`'s rule). A group, a non-member, someone who left: dropped |
+| **Blocks** | An `invite` across a block rings nobody; the caller is told `unavailable: blocked` (as a blocked message is told BLOCKED, D-120). **Every kind** that finds no cached route is checked against blocks, not only `invite`; a blocked person's offer, candidate or hang-up is dropped. Signals of a call in progress reuse the checked route for 60 s in the container (`CallRouteCache`), so ~20 candidates cost three reads, not sixty (D-145: reads wake Neon) and a block or leave lags up to a minute inside a warm container |
+| **Offline** | No open socket for the callee: `unavailable: offline` at once, and a *missed call* line. Nothing rings for 45 s into the void |
+| **Never stored** | No SDP, candidate or signal touches Postgres, DynamoDB or the bus. The only trace of a call is the call log |
+| **Limits (D-148)** | `chat.callFrame` 150 / 10 s per connection and `chat.callInvite` 6 / min per user, counted in-process beside `chat.wsFrame` (a call's candidate burst would be cut off by the 30-frame typing guard); `chat.callLog` and `chat.callIceServers` 120 / h per user in `chat.rate_counters`. **The in-process ones are per container, so they stop a loop, not an attacker: the real backstop is API Gateway's throttle on the WebSocket `$default` route** (all callers together), and on `GET /calls/ice-servers` and `POST /calls/log` (`edge.routes`) |
+| **Call log** | `call_ended { actorId = caller, callId, media, outcome: completed \| missed \| declined, durationSec }`, a system message in the same transaction path as every group change (D-121). `client_msg_id = callId` is the idempotency key: a retry, or a tab closing and a reconnect, finds the line and writes nothing |
+| **More than one tab** | The server tells the answerer's *other* connections about an `accept`/`decline`, so two tabs both ring and the first answer wins. A tab in a call holds a `localStorage` lease; another tab of the browser will not dial, and stays silent on an invite (the busy tab answers `busy`) |
+| **Both call at once** | The lower user id keeps its call and ignores the other invite; the higher drops its own and answers. Without a rule both answer `busy` and no call happens |
+| **Account deletion** | A deleted caller's `call_ended` line stays, like every system message (D-147): it carries only `actorId`, and the name a reader resolves is `Deleted user`. Tested in `calls.test.ts` |
+| **Kill switch** | `CALLS_ENABLED` on both chat functions (Terraform: `local.calls_enabled` in `calls.tf`, `true` for dev; unset = on, a typo = off). Off: `call` frames are dropped before any read, every `/calls/*` route is 404, and the web client's one probe (`GET /calls/status`, 404 ⇒ off) hides the buttons. An environment variable, so flipping it is an apply plus two deploys; a runtime read per frame was refused for D-148's reason (`docs/ops/calls.md`) |
+| **Closing the tab** | `pagehide` hangs up and writes the log with `fetch(keepalive)`; the peer also notices through ICE state and times out after 15 s |
+
+### What is not built
+
+- **A closed app does not ring (E20).** Both people need the app open. Ringing a closed one needs a push
+  channel — FCM high-priority data messages on Android (plus a full-screen intent), VoIP push and CallKit on
+  iOS — which is feature-gaps §6's trust boundary and a native-plugin job, and on iOS the WKWebView cannot keep a call alive in the
+  background at all.
+- Group calls (an SFU), screen sharing, ICE restart after a failed connection, call history screen, an
+  unread badge for a missed call (system messages are never unread, GLOSSARY "System message").
+
+### Cost of it
+
+- **Unproven against a real network.** The relay, the state machine and the controller are tested against fakes
+  and Chromium's fake media devices. Symmetric NAT, a real TURN relay, Safari/Firefox and a phone's WebView are
+  not covered (`docs/ops/calls.md`).
+- **A TURN credential is not per-person in Cloudflare's model**; ours is minted per request and short-lived, which is the control we have. **The `static` provider is worse**: one long-lived credential, given to every authenticated user, held in SSM, the Lambda environment and Terraform state (`docs/ops/calls.md`). A failed mint is logged (`warn`, scrubbed) and answered with STUN only.
+- **The in-process route cache is per container.** A cold container re-checks; a removed member can keep signalling for up to a minute inside a warm one.
+- **The dev socket** gives `make dev` a WebSocket (in-memory connections, the Lambda's own `createHandler`), because `make dev` had none. It is **on by default** (`DEV_WS=0` turns it off): a call check that needs a socket nobody starts silently never runs. The connection banner and the typing indicator now behave locally as they do deployed; the whole e2e suite was run with it.
+- **A latent deadlock, fixed.** `pinMessage`/`unpinMessage` checked blocks through a checker built on the pool *inside* a transaction; the pool is `max: 1`, so a pin in a **direct** conversation waited for the one connection it already held. `GroupStores` now carries a transaction-bound `blocks`, and `calls.test.ts` fails without it.
+- Terraform (`terraform/live/dev/calls.tf`, route keys in `services.tf`, limits in `config/limits`) is written and **not applied**.
+
+---
+
+## 43. D-154 — Contextual `@ottAI` assistant mention via chat-owned seam
+
+*(2026-11-18 — FR-10.4, UC-18)*
 
 ### Why
 
@@ -1622,14 +2163,11 @@ Three naive implementations would violate the system's architecture invariants:
    - All participant UUIDs across context and trigger messages are deterministically mapped to `Speaker 1`, `Speaker 2`, ... before leaving `services/chat`.
    - Context is enclosed in `<chat_transcript>` and the extracted question in `<user_question>`, both escaped against XML tag breakout, with system instructions treating enclosed text strictly as untrusted data.
    - `askAi` invokes `services/ai` `POST /api/v1/ai/generate` with `feature: 'smart_reply'` and explicit `maxTokens: 800`, and `services/ai` reserves conservative output budget (`1000` default tokens + model `thinkingHeadroomTokens`).
-4. **Unified Consent & RAM-Only Client Lifecycle (`D-119`, `D-142`):**
+4. **Unified Consent, Shared `MentionPicker` & RAM-Only Client Lifecycle (`D-119`, `D-142`, `D-149`):**
    - `GET /api/v1/ai/status` exposes `smartReply` status alongside `summarize` and `translate`, and `AiConsentDialog` records consent across all three interactive generative features (`summarize`, `translate`, `smart_reply`) in one confirmation.
+   - In `Composer`, `@ottAI` integrates into `origin/main`'s ARIA listbox `MentionPicker` (`OTT_AI_PICKER_ID`, available in both direct and group chats when `smartReply` is enabled outside edit mode) without adding a fake `chat.users` row or sending a synthetic `mentions` offset to the server.
    - Replies are stored only in client RAM (`aiResultsStore.asksByMessage`), never persisted to `chat.messages` or `IndexedDB`, cleared on sign-out, and pruned immediately by `pruneRetractedMessages` if the trigger message is retracted.
 5. **Module Boundary Separation (`.dependency-cruiser.cjs` Rules 1 & 4b):**
    - Server domain logic (`extractAiMentionQuestion`, `buildAskAiPrompt`) lives in `services/chat/internal/domain/ai-text.ts` (pure stdlib + `@ott/kernel`, no contract import).
    - Shared wire DTOs (`AskAiRequest`, `AskAiResponse`, `OTT_AI_HANDLE`) live in `services/chat/contract/api/ai.ts`.
-   - Client pure rules (`hasAiMention`, `canAskAi`) live in `clients/web/src/modules/chat/model/ai.ts` without importing server `internal/`.
-
-
-
-
+   - Client pure rules (`hasAiMention`, `canAskAi`, `matchesAiMentionQuery`) live in `clients/web/src/modules/chat/model/ai.ts` without importing server `internal/`.

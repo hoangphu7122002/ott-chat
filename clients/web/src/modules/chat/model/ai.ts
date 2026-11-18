@@ -43,7 +43,12 @@ export function canTranslateMessage(message: ChatMessage, translateEnabled: bool
 
 const AI_MENTION_DETECT_RE = /(?:^|[^\p{L}\p{N}_.])@ottai(?![\p{L}\p{N}_])/iu;
 const AI_MENTION_STRIP_RE = /(^|[^\p{L}\p{N}_.])@ottai(?![\p{L}\p{N}_])/giu;
-const COMPOSER_MENTION_QUERY_RE = /(?:^|[^\p{L}\p{N}_.])(@[a-zA-Z0-9_]*)$/u;
+export const OTT_AI_PICKER_ID = '__ottAI__';
+
+export function matchesAiMentionQuery(query: string): boolean {
+  const partial = query.trim().toLowerCase();
+  return !/\s/.test(partial) && OTT_AI_HANDLE.slice(1).toLowerCase().startsWith(partial);
+}
 
 export function hasAiMention(body: string): boolean {
   return AI_MENTION_DETECT_RE.test(body);
@@ -69,44 +74,6 @@ export function canAskAi(message: ChatMessage, smartReplyEnabled: boolean): bool
   );
 }
 
-export interface ComposerMentionMatch {
-  readonly startIndex: number;
-  readonly endIndex: number;
-  readonly query: string;
-}
-
-export function detectComposerMentionQuery(body: string, caretIndex: number): ComposerMentionMatch | null {
-  const safeCaret = Math.max(0, Math.min(caretIndex, body.length));
-  const prefix = body.slice(0, safeCaret);
-  const match = COMPOSER_MENTION_QUERY_RE.exec(prefix);
-  const token = match?.[1];
-  if (token === undefined) return null;
-
-  const partial = token.slice(1).toLowerCase();
-  if (!'ottai'.startsWith(partial)) return null;
-
-  return {
-    startIndex: safeCaret - token.length,
-    endIndex: safeCaret,
-    query: token,
-  };
-}
-
-export function applyComposerMention(
-  body: string,
-  match: { readonly startIndex: number; readonly endIndex: number },
-): { readonly nextBody: string; readonly nextCaretIndex: number } {
-  const before = body.slice(0, match.startIndex);
-  const after = body.slice(match.endIndex);
-  const spacer = after.startsWith(' ') ? '' : ' ';
-  const inserted = `${OTT_AI_HANDLE}${spacer}`;
-  const nextBody = `${before}${inserted}${after}`;
-  return {
-    nextBody,
-    nextCaretIndex: before.length + OTT_AI_HANDLE.length + 1,
-  };
-}
-
 function liveTextMessages(messages: readonly ChatMessage[], joinedAtSeq = 0): SentMessage[] {
   return messages.filter(
     (m): m is SentMessage =>
@@ -130,6 +97,7 @@ export function canSummarizeThread(
  * Computes the unread text message range `[fromSeq, toSeq]` using the snapshotted
  * `initialLastReadSeq` captured BEFORE `useReadReceipts` advances `lastReadSeq`
  * after its 800ms debounce timer (E18 plan Wave 3).
+ * Counts only messages from others; the reader's own are never unread.
  * Caps at `MAX_SUMMARY_MESSAGES` (200) newest unread messages to match server bounds.
  */
 export function computeUnreadSummaryRange({
@@ -147,7 +115,11 @@ export function computeUnreadSummaryRange({
   const me = members.find((m) => m.userId === myUserId);
   const floorSeq = Math.max(initialLastReadSeq, me?.joinedAtSeq ?? 0);
 
-  const unread = liveTextMessages(messages, floorSeq).sort((a, b) => a.seq - b.seq);
+  // Unread is what OTHERS sent after the watermark: your own messages are
+  // never "unread" to you, and must not inflate the banner's count.
+  const unread = liveTextMessages(messages, floorSeq)
+    .filter((m) => m.senderId !== myUserId)
+    .sort((a, b) => a.seq - b.seq);
   if (unread.length < MIN_UNREAD_BANNER_COUNT) return null;
 
   const windowed = unread.slice(-MAX_SUMMARY_MESSAGES);

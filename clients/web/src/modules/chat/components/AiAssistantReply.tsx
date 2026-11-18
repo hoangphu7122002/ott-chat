@@ -10,7 +10,7 @@ export interface AiAssistantReplyProps {
 }
 
 /**
- * FR-10.4, D-144 — renders `@ottAI` contextual reply below the message bubble
+ * FR-10.4, D-154 — renders `@ottAI` contextual reply below the message bubble
  * (outside the colored bubble, above `ReadIndicator`) using `<div>` so selectors
  * on `<p className="whitespace-pre-wrap">` keep matching original messages cleanly.
  */

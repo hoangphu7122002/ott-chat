@@ -1,6 +1,9 @@
 import { getConversationMedia, getMessageSearch } from './handlers/browse.js';
 import { postConversationAvatarUploadUrl } from './handlers/avatar.js';
 import { getMediaViewUrl, postMediaUploadUrl } from './handlers/media.js';
+import { patchMessageBody } from './handlers/edit.js';
+import { deletePin, getPin, postForwardMessage, putPin, putPreferences } from './handlers/extras.js';
+import { getCallIceServers, getCallsStatus, postCallLog } from './handlers/calls.js';
 import { getPresence } from './handlers/presence.js';
 import { deleteReaction, putReaction } from './handlers/reactions.js';
 import { patchMessage } from './handlers/retraction.js';
@@ -18,7 +21,7 @@ import {
   postMessages,
   postOwner,
 } from './handlers.js';
-import { getAdminModeration } from './handlers/admin-moderation.js';
+import { getAdminModeration, putModerationReview } from './handlers/admin-moderation.js';
 import { postAiAsk, postAiSummarize, postAiTranslate } from './handlers/ai.js';
 import type { ChatDeps } from './types.js';
 
@@ -30,6 +33,8 @@ const routes: readonly Route<ChatDeps>[] = requireUuidParams([
   { method: 'patch', path: '/conversations/:id', handler: patchConversation },
   // FR-5.6 (retract your own) and FR-7.2 (moderation retracts a violating one) — one route, two kinds of caller.
   { method: 'patch', path: '/conversations/:id/messages/:messageId', handler: patchMessage },
+  // FR-5.12 — the sender edits the text of their own message. A separate path from the retraction above.
+  { method: 'patch', path: '/conversations/:id/messages/:messageId/body', handler: patchMessageBody },
   { method: 'get', path: '/conversations/:id/members', handler: getMembers },
   { method: 'post', path: '/conversations/:id/members', handler: postMembers },
   { method: 'delete', path: '/conversations/:id/members/:userId', handler: deleteMember },
@@ -74,13 +79,28 @@ const routes: readonly Route<ChatDeps>[] = requireUuidParams([
   { method: 'get', path: '/conversations/:id/media', handler: getConversationMedia },
   { method: 'get', path: '/conversations/:id/messages/search', handler: getMessageSearch },
 
+  // chat extras — forward a message, pin a message, pin/mute a conversation (caller's own).
+  { method: 'post', path: '/conversations/:id/messages/:messageId/forward', handler: postForwardMessage },
+  { method: 'get', path: '/conversations/:id/pin', handler: getPin },
+  { method: 'put', path: '/conversations/:id/pin', handler: putPin },
+  { method: 'delete', path: '/conversations/:id/pin', handler: deletePin },
+  { method: 'put', path: '/conversations/:id/preferences', handler: putPreferences },
+
+  // FR-14, D-153 — 1-1 calls: ICE servers, and the call log the caller writes when a call ends.
+  // A noun of its own (`/calls`): a call is not a message and not under one conversation's path.
+  { method: 'get', path: '/calls/status', handler: getCallsStatus },
+  { method: 'get', path: '/calls/ice-servers', handler: getCallIceServers },
+  { method: 'post', path: '/calls/log', handler: postCallLog },
+
   // release #11, B4 — group avatar upload (FR-2.6, D-122). Owner only.
   { method: 'post', path: '/conversations/:id/avatar/upload-url', handler: postConversationAvatarUploadUrl },
 
   // release #14 ticket S4 (D-126) — admin only: what moderation retracted.
   { method: 'get', path: '/admin/moderation', handler: getAdminModeration },
+  // FR-7.3 (D-152) — admin only: approve a removal, or reject it (and, for "the message was fine", restore it).
+  { method: 'put', path: '/admin/moderation/:messageId/review', handler: putModerationReview },
 
-  // E18 (FR-10.2, FR-10.3, D-143) & FR-10.4 (D-144) — exact routes override
+  // E18 (FR-10.2, FR-10.3, D-143) & FR-10.4 (D-154) — exact routes override
   // ai's `/ai/{proxy+}` so chat enforces membership and `joinedAtSeq` before calling ai.
   { method: 'post', path: '/ai/translate', handler: postAiTranslate },
   { method: 'post', path: '/ai/summarize', handler: postAiSummarize },

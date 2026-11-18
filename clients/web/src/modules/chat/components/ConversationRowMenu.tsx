@@ -1,0 +1,208 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react';
+import type { ConversationDto } from '@chat/contract/api/conversation';
+import { useI18n } from '@web/shared/i18n';
+import { useConversationPreferences } from '@web/modules/chat/hooks/useConversationPreferences';
+import { isMuted, isPinned } from '@web/modules/chat/model/message-actions';
+
+/** A touch has to rest this long on a row to open its menu — the same as the reaction picker's. */
+const LONG_PRESS_MS = 450;
+
+/**
+ * What opens a conversation row's menu (FR-2.8, D-144): a **right click or the
+ * keyboard's menu key** (both arrive as `contextmenu`), a **long press** on
+ * touch, and the **… button** the row shows on hover and keyboard focus. The
+ * row is a link, so a long press must not also follow it: `onClick` swallows
+ * the one click that ends a press that opened the menu.
+ *
+ * Returns the handlers to spread on the row's link, and the open state.
+ */
+export function useRowMenuTrigger() {
+  const [open, setOpen] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const fired = useRef(false);
+
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  const cancel = useCallback(() => clearTimeout(timer.current), []);
+
+  const handlers = {
+    onContextMenu: (event: ReactMouseEvent) => {
+      event.preventDefault();
+      setOpen(true);
+    },
+    onPointerDown: (event: ReactPointerEvent) => {
+      // A mouse has the context menu and the button; only a finger or a pen long-presses.
+      if (event.pointerType === 'mouse') return;
+      fired.current = false;
+      timer.current = setTimeout(() => {
+        fired.current = true;
+        setOpen(true);
+      }, LONG_PRESS_MS);
+    },
+    onPointerUp: cancel,
+    onPointerLeave: cancel,
+    onPointerCancel: cancel,
+    onClick: (event: ReactMouseEvent) => {
+      if (fired.current) {
+        fired.current = false;
+        event.preventDefault();
+      }
+    },
+  };
+
+  return { open, setOpen, handlers };
+}
+
+/**
+ * The menu itself: Pin / Unpin and Mute / Unmute. A `role="menu"` of two
+ * buttons, 44px each, the first focused on open; ↑ ↓ move, Escape and a press
+ * outside close, and a refusal from the server (the pin limit) is shown inside
+ * it rather than lost. Positioned against the row (`relative` on the wrapper).
+ */
+export function ConversationRowMenu({
+  conversation,
+  onClose,
+}: {
+  readonly conversation: ConversationDto;
+  readonly onClose: () => void;
+}) {
+  const { t, text } = useI18n();
+  const { change, pending, error, clearError } = useConversationPreferences();
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const pinned = isPinned(conversation);
+  const muted = isMuted(conversation);
+
+  useEffect(() => {
+    rootRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
+    const closeOnOutside = (event: PointerEvent) => {
+      const root = rootRef.current;
+      if (root && event.target instanceof Node && !root.contains(event.target)) onClose();
+    };
+    document.addEventListener('pointerdown', closeOnOutside);
+    return () => document.removeEventListener('pointerdown', closeOnOutside);
+  }, [onClose]);
+
+  const choose = async (update: { pinned?: boolean; muted?: boolean }) => {
+    clearError();
+    if (await change(conversation.id, update)) onClose();
+  };
+
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key === 'Escape') {
+      event.stopPropagation();
+      onClose();
+      return;
+    }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.preventDefault();
+    const items = Array.from(rootRef.current?.querySelectorAll<HTMLButtonElement>('button') ?? []);
+    const at = items.indexOf(document.activeElement as HTMLButtonElement);
+    const next = event.key === 'ArrowDown' ? at + 1 : at - 1;
+    items[(next + items.length) % items.length]?.focus();
+  };
+
+  const item =
+    'flex h-tap w-full items-center gap-2 rounded-field px-3 text-left text-sm font-medium text-text-primary hover:bg-surface-hover disabled:opacity-60 panes:h-9';
+
+  return (
+    <div
+      ref={rootRef}
+      role="menu"
+      aria-label={t('row.menu')}
+      onKeyDown={onKeyDown}
+      className="absolute right-2 top-full z-20 mt-0.5 flex w-56 flex-col rounded-panel bg-panel-bg p-1 shadow-popover ring-1 ring-hairline"
+    >
+      <button
+        type="button"
+        role="menuitem"
+        disabled={pending !== null}
+        onClick={() => void choose({ pinned: !pinned })}
+        className={item}
+      >
+        <PinGlyph className="size-4 shrink-0 text-text-secondary" />
+        {pinned ? t('row.unpin') : t('row.pin')}
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        disabled={pending !== null}
+        onClick={() => void choose({ muted: !muted })}
+        className={item}
+      >
+        <MuteGlyph className="size-4 shrink-0 text-text-secondary" />
+        {muted ? t('row.unmute') : t('row.mute')}
+      </button>
+      {error !== null && (
+        <p role="alert" className="px-3 py-1.5 text-xs text-danger">
+          {text(error)}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** The … button: hidden until the row is hovered or something inside it has focus, always reachable by keyboard. */
+export function RowMenuButton({
+  expanded,
+  onOpen,
+}: {
+  readonly expanded: boolean;
+  readonly onOpen: () => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <button
+      type="button"
+      aria-haspopup="menu"
+      aria-expanded={expanded}
+      aria-label={t('row.menu')}
+      onClick={onOpen}
+      // `pointer-events-none` until the row is hovered or focused: an invisible
+      // 44px target sitting over a row's time and badge would otherwise eat the
+      // tap that is meant to open the conversation, on a touch screen.
+      className="tap-target pointer-events-none absolute right-1 top-1/2 flex -translate-y-1/2 items-center justify-center rounded-pill bg-panel-bg/90 text-text-secondary opacity-0 shadow-popover ring-1 ring-hairline hover:bg-surface-hover focus-visible:pointer-events-auto focus-visible:opacity-100 group-hover/row:pointer-events-auto group-hover/row:opacity-100 group-focus-within/row:pointer-events-auto group-focus-within/row:opacity-100 aria-expanded:pointer-events-auto aria-expanded:opacity-100"
+    >
+      <svg viewBox="0 0 20 20" aria-hidden="true" className="size-4" fill="currentColor">
+        <circle cx="4.5" cy="10" r="1.5" />
+        <circle cx="10" cy="10" r="1.5" />
+        <circle cx="15.5" cy="10" r="1.5" />
+      </svg>
+    </button>
+  );
+}
+
+/** Row markers (also used in the menu). Inline, because the brief forbids an icon package. */
+export function PinGlyph({ className }: { readonly className: string }) {
+  return (
+    <svg
+      viewBox="0 0 20 20"
+      aria-hidden="true"
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M7.5 3h5l-.8 4.2L14.5 10H5.5l2.8-2.8L7.5 3ZM10 10v7" />
+    </svg>
+  );
+}
+
+export function MuteGlyph({ className }: { readonly className: string }) {
+  return (
+    <svg
+      viewBox="0 0 20 20"
+      aria-hidden="true"
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M5 8a5 5 0 0 1 8.5-3.5M15 8c0 3 1 4.5 2 5.5H5.5M8.5 16.5a1.6 1.6 0 0 0 3 0M3 3l14 14" />
+    </svg>
+  );
+}

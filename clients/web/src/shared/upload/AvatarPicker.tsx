@@ -196,7 +196,7 @@ export function AvatarPicker({ target, shape, onSaved, disabled = false }: Avata
           type="button"
           disabled={disabled}
           onClick={() => input.current?.click()}
-          className="tap-target inline-flex items-center justify-center rounded-field border border-hairline px-4 text-sm font-semibold text-accent transition-colors hover:bg-accent-soft disabled:opacity-50"
+          className="tap-target inline-flex items-center justify-center rounded-field border border-hairline px-4 text-sm font-semibold text-accent-fg transition-colors hover:bg-accent-soft disabled:opacity-50"
         >
           {t('avatar.change')}
         </button>

@@ -63,3 +63,7 @@ clients/macos/build/
 
 # personal study notes — mine, not the project's. Delete this line to track them.
 notes/
+
+report/build/
+report/report-overleaf.zip
+report/presentation/slides.html

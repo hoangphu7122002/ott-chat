@@ -8,3 +8,7 @@ export { CONTENT_KIND_LABEL_KEYS, REACTION_LABEL_KEYS, describeReactionCode, sho
 export type { ReactionLabel } from './labels';
 export { STATISTICS_WINDOWS, STATISTICS_WINDOW_DAYS, TOP_GROUPS_LIMIT, rangeOf } from './windows';
 export type { StatisticsWindow } from './windows';
+export { averageOf, deltaOf, perDay, ratio, roundTo } from './kpi';
+export type { Delta } from './kpi';
+export { MIN_BAR_PX, cardStatus, churnIsEmpty, divergingSeries, scaleBars } from './membership';
+export type { CardStatus, ChurnDay, DivergingColumn, DivergingSeries } from './membership';

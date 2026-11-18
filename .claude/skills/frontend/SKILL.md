@@ -140,6 +140,28 @@ against the real stack, because **a mock never exercises a shared package's
 runtime assumptions**. A DTO type cannot express "this module imports
 `node:crypto`".
 
+## Look: tokens, themes, density
+
+Every colour, radius, shadow, type size and motion duration is a token in
+**`clients/theme/tokens.css`**, shared by `clients/web` and `clients/admin` (each
+`@import`s it; only app-specific layout tokens stay in its own `styles/index.css`).
+Name a component's colour for its job (`bg-bubble-self-bg`), never a Tailwind
+palette step, and never write `text-[13px]`: the scale is 11/12/13/15/17/22.
+
+- **Dark** is the same names re-declared twice (`:root[data-theme=dark]` and the
+  `prefers-color-scheme` media query). Keep the two blocks identical.
+  `clients/theme/tests/theme.test.ts` measures WCAG contrast for every drawn pair
+  in both themes: add a pair there when you add a way of drawing text on a surface.
+- `accent` is a **fill** (white text on it); use `accent-fg` for blue text or icons.
+  `danger` is text, `danger-solid` is a fill.
+- Sent-bubble colour is three tokens (`bubble-self-*`): flipping to solid brand blue
+  is a one-place change, written in the header of `tokens.css`.
+- Preferences (theme, density) are `@uitheme/preference`: pure, storage-safe. The
+  inline script in each `index.html` applies them before first paint; a test keeps it
+  equal to `clients/theme/theme-init.js`.
+- Motion uses `--duration-*` / `animate-*` tokens only; they are zero under
+  `prefers-reduced-motion`. e2e geometry must `settleAnimations` before measuring.
+
 ## Not yet
 
 `routes/` is empty and says why: one signed-in screen is an `if` in `App.tsx`.

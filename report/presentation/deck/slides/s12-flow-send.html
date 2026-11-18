@@ -1,0 +1,15 @@
+<section id="s12-flow-send" class="fig">
+  <h2>Flow 2: send a message</h2>
+  <div class="card figcard">
+    <img src="../images/fig-ch05-send-message.png" alt="Sequence diagram of sending a message" />
+  </div>
+  <p class="cap">
+    HTTP POST. The ack leaves after the INSERT (D-07). A unique client_msg_id makes a resend duplicate-free.
+  </p>
+  <p class="pg">ott-chat · flows</p>
+  <aside>
+    50 s. Send path is HTTP POST, not WebSocket. Sender latency does not depend on group size because the ack
+    leaves right after the INSERT. QA 18 Nov: same client_msg_id sent twice gave one message; order 1 to 5
+    kept after reload.
+  </aside>
+</section>

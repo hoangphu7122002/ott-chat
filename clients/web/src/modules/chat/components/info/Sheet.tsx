@@ -35,7 +35,7 @@ export function Sheet({ title, onClose, children, footer }: SheetProps) {
         event.preventDefault();
         onClose();
       }}
-      className="m-0 h-full max-h-none w-full max-w-none bg-panel-bg p-0 text-text-primary backdrop:bg-black/40 panes:m-auto panes:h-auto panes:max-h-[min(40rem,90vh)] panes:w-[26rem] panes:rounded-panel panes:shadow-popover"
+      className="m-0 h-full max-h-none w-full max-w-none bg-panel-bg p-0 text-text-primary backdrop:bg-black/40 panes:m-auto panes:h-auto panes:max-h-[min(40rem,90dvh)] panes:w-[26rem] panes:rounded-panel panes:shadow-popover"
     >
       <div className="flex h-full max-h-[inherit] flex-col">
         <header className="flex h-header shrink-0 items-center border-b border-hairline px-pane-x">
@@ -60,4 +60,4 @@ export const primaryButton =
 export const secondaryButton =
   'flex min-h-tap items-center justify-center rounded-field px-4 text-sm font-semibold text-text-secondary hover:bg-surface-hover disabled:opacity-50';
 export const dangerButton =
-  'flex min-h-tap items-center justify-center rounded-field bg-danger px-5 text-sm font-semibold text-accent-contrast hover:opacity-90 disabled:opacity-50';
+  'flex min-h-tap items-center justify-center rounded-field bg-danger-solid px-5 text-sm font-semibold text-accent-contrast hover:opacity-90 disabled:opacity-50';

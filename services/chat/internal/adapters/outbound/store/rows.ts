@@ -4,7 +4,9 @@ import type { GroupName } from '@chat/domain/group-name.js';
 import type { Attachment } from '@chat/domain/media.js';
 import type { MemberRole } from '@chat/domain/member-role.js';
 import type { Membership } from '@chat/domain/membership.js';
+import type { Mention } from '@chat/domain/mention.js';
 import type { Message } from '@chat/domain/message.js';
+import { parseReplyRef } from './reply-preview.js';
 import type { MessageKind } from '@chat/domain/message-kind.js';
 import type { SystemEvent } from '@chat/domain/system-event.js';
 import { parseSystemEventDto } from '@chat/contract/api/system-event.js';
@@ -38,6 +40,7 @@ export const toConversation = (row: ConversationRow): Conversation => ({
   ownerId: row.ownerId,
   createdAt: new Date(row.createdAt),
   deletedAt: toDate(row.deletedAt),
+  pinnedMessageId: row.pinnedMessageId,
 });
 
 export const toMembership = (row: MembershipRow): Membership => ({
@@ -100,6 +103,29 @@ const toAttachment = (row: MessageRow): Attachment | null => {
 const toSystemEvent = (row: MessageRow): SystemEvent | null => parseSystemEventDto(row.systemEvent);
 
 /**
+ * `mentions` is `jsonb`, read back as `unknown`. Shape-checked entry by entry,
+ * like `media_meta` above: a malformed entry is dropped rather than thrown on, so
+ * a bad row degrades its highlights and does not take the read down.
+ */
+const parseMentions = (value: unknown): readonly Mention[] => {
+  if (!Array.isArray(value)) return [];
+  const mentions: Mention[] = [];
+  for (const entry of value as unknown[]) {
+    if (typeof entry !== 'object' || entry === null) continue;
+    const { userId, start, length } = entry as Record<string, unknown>;
+    if (typeof userId === 'string' && typeof start === 'number' && typeof length === 'number') {
+      mentions.push({ userId, start, length });
+    }
+  }
+  return mentions;
+};
+
+const mentionsOf = (row: MessageRow): { readonly mentions?: readonly Mention[] } => {
+  const mentions = parseMentions(row.mentions);
+  return mentions.length === 0 ? {} : { mentions };
+};
+
+/**
  * `seq` is `bigint` in Postgres, read back as `number` — safe below 2^53, which a message counter never approaches.
  *
  * `senderDisplayName` is a **required second argument**, not an optional one
@@ -118,6 +144,8 @@ export const toMessage = (
    * produce a system line indistinguishable from one naming nobody.
    */
   systemPeople: unknown,
+  /** FR-5.7 — the `replyPreviewOf` column, **required** for the same reason: forgetting it would read as "original gone". */
+  replyPreview: unknown,
 ): Message => ({
   id: row.id,
   conversationId: row.conversationId,
@@ -131,8 +159,12 @@ export const toMessage = (
   deletedAt: toDate(row.deletedAt),
   attachment: toAttachment(row),
   system: toSystemEvent(row),
+  forwardedFromId: row.forwardedFromId,
   ...(row.kind === 'system' ? { systemPeople: parseSystemPeople(systemPeople) } : {}),
   retractedAt: toDate(row.retractedAt),
   retractedBy: row.retractedBy,
   retractedReason: row.retractedReason,
+  ...(row.editedAt === null ? {} : { editedAt: new Date(row.editedAt) }),
+  ...mentionsOf(row),
+  ...(row.replyToId === null ? {} : { replyTo: parseReplyRef(row.replyToId, replyPreview) }),
 });

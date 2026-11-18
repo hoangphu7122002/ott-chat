@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ok, type AppError, type Result } from '@ott/kernel';
 import { parseWith } from '@ott/platform/http';
+import type { AccountDeletedEvent } from '@identity/contract/events/account-deleted.js';
 import type { DirectoryEvent } from '@chat/application/ports.js';
 
 /**
@@ -44,6 +45,28 @@ const directoryEventSchema = z.discriminatedUnion('type', [
 const looseEnvelopeSchema = z.object({ type: z.string() }).passthrough();
 
 const DIRECTORY_TYPES = new Set(['ProfileChanged', 'AdminChanged', 'BlockChanged']);
+
+const accountDeletedSchema = z.object({
+  ...envelope,
+  type: z.literal('AccountDeleted'),
+  userId: z.string(),
+});
+
+/** What chat's consumer acts on: identity's snapshots (D-129) and the start of an account deletion (D-147). */
+export type ChatConsumedEvent =
+  | { readonly stream: 'directory'; readonly event: DirectoryEvent }
+  | { readonly stream: 'accountDeleted'; readonly event: AccountDeletedEvent };
+
+export const parseConsumedEvent = (raw: unknown): Result<ChatConsumedEvent | 'ignored', AppError> => {
+  const loose = looseEnvelopeSchema.safeParse(raw);
+  if (loose.success && loose.data.type === 'AccountDeleted') {
+    const parsed = parseWith(accountDeletedSchema, raw);
+    return parsed.ok ? ok({ stream: 'accountDeleted', event: parsed.value }) : parsed;
+  }
+  const directory = parseDirectoryEvent(raw);
+  if (!directory.ok) return directory;
+  return ok(directory.value === 'ignored' ? 'ignored' : { stream: 'directory', event: directory.value });
+};
 
 export const parseDirectoryEvent = (raw: unknown): Result<DirectoryEvent | 'ignored', AppError> => {
   const loose = looseEnvelopeSchema.safeParse(raw);

@@ -4,6 +4,7 @@ import type { GroupName } from '@chat/domain/group-name.js';
 import type { GroupAvatar } from '@chat/domain/group-avatar.js';
 import type { MemberRole } from '@chat/domain/member-role.js';
 import type { Membership } from '@chat/domain/membership.js';
+import type { Mention } from '@chat/domain/mention.js';
 import type { Message } from '@chat/domain/message.js';
 import type { MessageKind } from '@chat/domain/message-kind.js';
 import type {
@@ -13,12 +14,15 @@ import type {
   AvatarStorage,
   ConnectionRepository,
   ConversationListEntry,
+  ConversationPreferenceRepository,
   ConversationRepository,
   DirectPeer,
   LastMessageSummary,
   MediaUrlSigner,
   MembershipRepository,
   MessageRepository,
+  ModerationReview,
+  ModerationReviewRepository,
   NamedMembership,
   ReactionRepository,
   ReadStateRepository,
@@ -26,6 +30,7 @@ import type {
   GroupStores,
   TransactionRunner,
 } from '@chat/application/ports.js';
+import type { ReviewEffect } from '@chat/domain/moderation-review.js';
 import type { SystemEvent } from '@chat/domain/system-event.js';
 // Additive, release #6: `forbidden` and `Attachment` are new to this file;
 // everything above this line predates this ticket and is left exactly as it was.
@@ -126,6 +131,13 @@ export class FakeConversationRepository implements ConversationRepository {
     const conversation = this.conversations.get(id);
     if (conversation === undefined) return notFoundResult();
     this.conversations.set(id, { ...conversation, ownerId: newOwnerId });
+    return ok(undefined);
+  }
+
+  async setPinnedMessage(id: string, messageId: string | null): Promise<Result<void, AppError>> {
+    const conversation = this.conversations.get(id);
+    if (conversation === undefined) return notFoundResult();
+    this.conversations.set(id, { ...conversation, pinnedMessageId: messageId });
     return ok(undefined);
   }
 
@@ -316,6 +328,12 @@ export class FakeMessageRepository implements MessageRepository {
     // and defaulted so every call site that only ever knew about 6 arguments
     // keeps working.
     attachment: Attachment | null = null,
+    // FR-5.7 — the pointer only; the fake does not resolve a preview.
+    replyToId: string | null = null,
+    // Chat extras: the original's id when forwarding. Same optional-trailing shape as `attachment`.
+    forwardedFromId: string | null = null,
+    // FR-5.13 — validated by the use case before it gets here, like the real store's.
+    mentions: readonly Mention[] = [],
   ): Promise<Result<Message, AppError>> {
     const existing = this.messages.find(
       (m) => m.conversationId === conversationId && m.clientMsgId === clientMsgId,
@@ -333,9 +351,12 @@ export class FakeMessageRepository implements MessageRepository {
       createdAt: now,
       deletedAt: null,
       attachment,
+      forwardedFromId,
       retractedAt: null,
       retractedBy: null,
       retractedReason: null,
+      ...(mentions.length === 0 ? {} : { mentions }),
+      ...(replyToId === null ? {} : { replyTo: { messageId: replyToId, original: null } }),
     };
     this.messages.push(message);
     return ok(message);
@@ -357,7 +378,7 @@ export class FakeMessageRepository implements MessageRepository {
       senderId: event.actorId,
       kind: { value: 'system' },
       body: '',
-      clientMsgId: uuidv7(),
+      clientMsgId: event.type === 'call_ended' ? event.callId : uuidv7(),
       seq: this.headSeq(conversationId) + 1,
       createdAt: now,
       deletedAt: null,
@@ -368,6 +389,16 @@ export class FakeMessageRepository implements MessageRepository {
     };
     this.messages.push(message);
     return ok(message);
+  }
+
+  async findByClientMsgId(
+    conversationId: string,
+    clientMsgId: string,
+  ): Promise<Result<Message | null, AppError>> {
+    const found = this.messages.find(
+      (m) => m.conversationId === conversationId && m.clientMsgId === clientMsgId && m.deletedAt === null,
+    );
+    return ok(found ?? null);
   }
 
   async findById(messageId: string): Promise<Result<Message, AppError>> {
@@ -400,6 +431,45 @@ export class FakeMessageRepository implements MessageRepository {
     };
     this.messages[index] = retracted;
     return ok(retracted);
+  }
+
+  /** D-152. Models the real store's WHERE: only a live moderation retraction is cleared. */
+  async restore(messageId: string): Promise<Result<Message, AppError>> {
+    const index = this.messages.findIndex((m) => m.id === messageId);
+    if (index === -1) return err(notFound('message'));
+
+    const existing = this.messages[index] as Message;
+    const moderation =
+      existing.deletedAt === null &&
+      existing.retractedAt !== null &&
+      existing.retractedBy === null &&
+      existing.retractedReason !== null;
+    if (!moderation) return ok(existing);
+
+    const restored: Message = { ...existing, retractedAt: null, retractedBy: null, retractedReason: null };
+    this.messages[index] = restored;
+    return ok(restored);
+  }
+
+  /**
+   * FR-5.12. Models the real store's WHERE: a retracted or deleted row is not
+   * touched, and the row as it stands is answered instead.
+   */
+  async edit(
+    messageId: string,
+    body: string,
+    mentions: readonly Mention[],
+    now: Date,
+  ): Promise<Result<Message, AppError>> {
+    const index = this.messages.findIndex((m) => m.id === messageId);
+    if (index === -1) return err(notFound('message'));
+    const existing = this.messages[index] as Message;
+    if (existing.retractedAt !== null || existing.deletedAt !== null) return ok(existing);
+    const { mentions: previous, ...rest } = existing;
+    void previous; // replaced whole below: an edit that drops the mentions drops them
+    const edited: Message = { ...rest, body, editedAt: now, ...(mentions.length === 0 ? {} : { mentions }) };
+    this.messages[index] = edited;
+    return ok(edited);
   }
 
   async historyBefore(
@@ -577,10 +647,15 @@ export class FakeReadStateRepository implements ReadStateRepository {
     return `${conversationId}:${userId}`;
   }
 
-  async markRead(conversationId: string, userId: string, seq: number): Promise<Result<void, AppError>> {
+  async markRead(
+    conversationId: string,
+    userId: string,
+    seq: number,
+  ): Promise<Result<{ readonly advanced: boolean }, AppError>> {
     const key = this.key(conversationId, userId);
-    this.readMarks.set(key, Math.max(this.readMarks.get(key) ?? 0, seq));
-    return ok(undefined);
+    const current = this.readMarks.get(key) ?? 0;
+    this.readMarks.set(key, Math.max(current, seq));
+    return ok({ advanced: seq > current });
   }
 
   async markDelivered(conversationId: string, userId: string, seq: number): Promise<Result<void, AppError>> {
@@ -816,5 +891,77 @@ export class FakeAiTextPort implements AiTextPort {
       return err(this.error);
     }
     return ok(this.result);
+  }
+}
+
+/**
+ * Chat extras — the caller's own pin and mute, in memory. Models the two
+ * contracts the use case leans on: a date **sets only where none is set**
+ * (repeating a request keeps the first timestamp), and `null` clears.
+ */
+export class FakeConversationPreferenceRepository implements ConversationPreferenceRepository {
+  private readonly rows = new Map<string, { pinnedAt: Date | null; mutedAt: Date | null }>();
+
+  private key(conversationId: string, userId: string): string {
+    return `${conversationId}:${userId}`;
+  }
+
+  get(conversationId: string, userId: string): { pinnedAt: Date | null; mutedAt: Date | null } {
+    return this.rows.get(this.key(conversationId, userId)) ?? { pinnedAt: null, mutedAt: null };
+  }
+
+  async set(
+    conversationId: string,
+    userId: string,
+    change: { readonly pinnedAt?: Date | null; readonly mutedAt?: Date | null },
+  ): Promise<Result<void, AppError>> {
+    const current = this.get(conversationId, userId);
+    const next = (now: Date | null | undefined, was: Date | null): Date | null =>
+      now === undefined ? was : now === null ? null : (was ?? now);
+    this.rows.set(this.key(conversationId, userId), {
+      pinnedAt: next(change.pinnedAt, current.pinnedAt),
+      mutedAt: next(change.mutedAt, current.mutedAt),
+    });
+    return ok(undefined);
+  }
+
+  async countPinned(userId: string, exceptConversationId: string): Promise<Result<number, AppError>> {
+    const count = [...this.rows.entries()].filter(
+      ([key, row]) =>
+        key.endsWith(`:${userId}`) && !key.startsWith(`${exceptConversationId}:`) && row.pinnedAt !== null,
+    ).length;
+    return ok(count);
+  }
+}
+
+/**
+ * D-152. Appends reviews and carries out the effect on the message fake it was
+ * given, in the same call — what the real repository does in one transaction.
+ * `failNext` makes the next `record` fail without touching either.
+ */
+export class FakeModerationReviewRepository implements ModerationReviewRepository {
+  readonly rows: ModerationReview[] = [];
+  readonly effects: ReviewEffect[] = [];
+  failNext: AppError | null = null;
+
+  constructor(private readonly messages: FakeMessageRepository) {}
+
+  latest(messageId: string): Promise<Result<ModerationReview | null, AppError>> {
+    const mine = this.rows.filter((row) => row.messageId === messageId);
+    return Promise.resolve(ok(mine[mine.length - 1] ?? null));
+  }
+
+  async record(review: ModerationReview, effect: ReviewEffect, now: Date): Promise<Result<void, AppError>> {
+    if (this.failNext !== null) {
+      const error = this.failNext;
+      this.failNext = null;
+      return err(error);
+    }
+    if (effect === 'restore') await this.messages.restore(review.messageId);
+    if (effect === 'retract')
+      await this.messages.retract(review.messageId, null, review.retractedReason, now);
+    this.effects.push(effect);
+    this.rows.push(review);
+    return ok(undefined);
   }
 }

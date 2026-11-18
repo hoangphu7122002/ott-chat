@@ -1,5 +1,5 @@
-import { useCallback } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useContext } from 'react';
+import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query';
 import { AI_PRIVACY_NOTICE_VERSION } from '@ai/contract/api/ai';
 import type { AiStatusResponse, RecordConsentResponse } from '@ai/contract/api/ai';
 import type { ApiResult } from '@web/api';
@@ -17,32 +17,38 @@ function statusKeyForFeature(feature: InteractiveAiFeature): 'summarize' | 'tran
   return feature === 'smart_reply' ? 'smartReply' : feature;
 }
 
+const FALLBACK_QUERY_CLIENT = new QueryClient();
+
 /**
  * Fetches AI feature availability (`summarize`, `translate`, `smartReply`) and privacy consent
- * status from `services/ai` (`GET /api/v1/ai/status`, `D-142`, `D-143`, `D-144`).
+ * status from `services/ai` (`GET /api/v1/ai/status`, `D-142`, `D-143`, `D-154`).
  * Intentionally omitted from `PERSISTED_QUERY_ROOTS` so consent/feature state
  * always reflects live backend kill switches.
  */
 export function useAiStatus() {
   const auth = useAuthContext();
-  const queryClient = useQueryClient();
+  const providedClient = useContext(QueryClientContext);
+  const queryClient = providedClient ?? FALLBACK_QUERY_CLIENT;
   const userId = auth.status === 'signedIn' ? auth.user.id : null;
 
-  const query = useQuery<AiStatusResponse>({
-    queryKey: aiStatusQueryKey(userId ?? ''),
-    enabled: userId !== null,
-    staleTime: 60_000,
-    retry: false,
-    queryFn: async () => {
-      if (userId === null) {
-        throw new Error('useAiStatus requires a signed-in user');
-      }
-      const aiService = createAiService(userId);
-      const result = await aiService.getStatus();
-      if (!result.ok) throw result.error;
-      return result.value;
+  const query = useQuery<AiStatusResponse>(
+    {
+      queryKey: aiStatusQueryKey(userId ?? ''),
+      enabled: providedClient !== undefined && userId !== null,
+      staleTime: 60_000,
+      retry: false,
+      queryFn: async () => {
+        if (userId === null) {
+          throw new Error('useAiStatus requires a signed-in user');
+        }
+        const aiService = createAiService(userId);
+        const result = await aiService.getStatus();
+        if (!result.ok) throw result.error;
+        return result.value;
+      },
     },
-  });
+    queryClient,
+  );
 
   const acceptConsent = useCallback(
     async (feature: InteractiveAiFeature): Promise<ApiResult<RecordConsentResponse>> => {

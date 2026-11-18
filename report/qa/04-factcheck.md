@@ -1,0 +1,62 @@
+# Chapter 4 fact-check (services, domain partitioning, data ownership)
+
+Code commit measured: a4a6b6d (last commit on main that changed code; main HEAD 54bb684 only changed ops docs).
+Kinds: M = measured by a script here; D = documented in a repo document (not re-checked against code); J = our judgement.
+Re-run: `python3 report/scripts/ch04_schema.py; bash report/scripts/ch04_cross_schema.sh.txt; python3 report/scripts/ch04_change_locality.py;
+python3 report/scripts/ch07_imports.py; python3 report/scripts/ch04_figs.py` (figures need Google Chrome; ch07_imports needs only Python).
+
+| Claim in the chapter | Kind | Source |
+|---|---|---|
+| 7 services, each with contract/, internal/, db/migrations/, tests/ | M | `ls services/*`; AGENTS.md "Layout" |
+| 12 Lambda entrypoints from services + keepalive = 13 | M + D | `ls services/*/internal/entrypoints/*/lambda.ts` = 12; docs/2026-11-15/03-allocation-views.md "13 AWS Lambda Functions"; scripts/check-deploy-matrix.sh |
+| Source files per service (chat 123, identity 55, ai 47, analytics 38, notification 14, realtime 14, moderation 9; 300 total) | M | report/data/ch07-summary.json (per_service_files) |
+| Test files per service (chat 60/18 ... moderation 4/2) | M | report/data/ch06-test-files.txt |
+| Table 4.1 roles and owned data | D | docs/2026-11-15/01-module-views.md s.1; docs/reference/data-model.md |
+| Notification and realtime have no contract folder; moderation has one file | M | report/data/ch07-components.csv; `find services/*/contract` |
+| 447 non-merge commits, 287 touch code, 227 (79 %) touch one area; 120 one service, 21 two, 9 three to five; 31 service+client | M | report/data/ch04-change-locality.txt (ch04_change_locality.py, git log main --no-merges) |
+| Domain vs technical partitioning definitions | D | Richards and Ford (cited); docs/course/MAPPING.md s.2 for the actor argument |
+| Chat C4 component counts (34 application files, 17 domain files, 30 interfaces in ports.ts) | M | ch07-components.csv; ch07-interfaces.csv |
+| Decision table D-06, D-100, D-102/103, D-104/105, D-129, D-130 with dates | D | docs/decisions.md sections 5, 7, 8, 9, 10, 29, 30 |
+| D-129 reason ("architecture quantum"), Neon free plan 100 CU-hours, keepalive does not ping Neon | D | docs/decisions.md section 29 |
+| Three databases: Supabase (identity, notification, ai, public), Neon ott-chat, Neon ott-analytics | D | docs/reference/data-model.md; docs/2026-11-15/README.md s.1 table "Database Topology"; terraform/live/dev/neon.tf |
+| DynamoDB connections table shared by chat-ws, chat http, realtime | D | docs/2026-11-15/01-module-views.md s.4 matrix |
+| No service names another service's schema in SQL or Drizzle declarations | M | report/data/ch04-cross-schema.txt (0 mentions); 5 pgSchema declarations, one per owning service |
+| external-tables.ts exists only in notification (processed_events) | M | `find services -name external-tables.ts` |
+| 27 distinct tables, 28 CREATE TABLE statements, 193 columns, 0 FOREIGN KEY, 0 CHECK, 0 REFERENCES | M | report/data/ch04-constraints.txt, ch04-tables.csv |
+| Tables per schema ai 4, analytics 6, chat 7, identity 8, notification 1, public 1 | M | ch04-constraints.txt |
+| 16 of 27 tables have deleted_at; the 11 without are listed | M | ch04-constraints.txt |
+| Two hard deletes in production code: chat reaction-repository.ts:44 and platform/src/postgres/outbox.ts:70 (published rows older than 7 days) | M | report/data/ch04-cross-schema.txt |
+| AGENTS rule 7 and NFR-10 say every table has deleted_at / nothing hard-deleted | D | AGENTS.md rule 7; docs/requirements.md NFR-10 (cited via data-model.md) |
+| Account deletion sweep order and steps_done column | D + M | docs/decisions.md D-101; identity.account_deletions columns in ch04-tables.csv |
+| messages.seq GENERATED ALWAYS AS IDENTITY, unique; unique (conversation_id, client_msg_id) | M | services/chat/db/migrations/20261029000000_chat_baseline.sql lines 255, 275 |
+| Message insert upsert excerpt (lines 107-149) | M | services/chat/internal/adapters/outbound/store/message-repository.ts |
+| Processed-events claim excerpt | M | services/notification/internal/adapters/outbound/store/event-store.ts |
+| Handler names analytics, moderation, notification, realtime | M | report/data/ch07-connascence.txt item E |
+| Trigger excerpt, relay behaviour (skip locked, stop at first failure, 7-day prune, rate(1 minute)) | M | identity baseline migration function identity.outbox_profile_changed; platform/src/postgres/outbox.ts; terraform/live/dev/outbox.tf |
+| Newest-wins excerpt; two clocks profile_at and admin_at | M | services/chat/internal/adapters/outbound/store/directory-writer.ts |
+| chat.users 6 columns, analytics.users 8, identity.profiles 7 | M | ch04-tables.csv |
+| Events through the outbox: ProfileChanged, AdminChanged, BlockChanged, ConversationChanged; MessageSent and reactions inline | D | docs/decisions.md D-130; docs/2026-11-15/02-component-and-connector-views.md s.2.3 |
+| MessageSent carries message and memberIds; 256 KB SNS bound | D | services/chat/contract/events/message-sent.ts; docs/decisions.md D-129 |
+| Lag about one minute; rule 12 / D-49 conflict; IsAdmin and block check read copies | D | docs/decisions.md D-129; docs/reference/architecture-audit-2026-10.md finding 9 |
+| Stale comment on BlockChecker in ports.ts (says it reads identity.blocks, never a copy) | M | services/chat/internal/application/ports.ts ~line 593 |
+| No production classes (0 of 325 files) | M | report/data/ch07-ast-summary.json |
+| Domain class diagram attributes | M | services/chat/internal/domain/*.ts (conversation, membership, message, media, system-event, message-kind, member-role, group-name, reaction-code) |
+| messages.reply_to_id exists, Message type has no field for it | M | chat baseline migration line ~189; services/chat/internal/domain/message.ts |
+| conversations.last_message_* stale by construction | D | docs/reference/data-model.md |
+
+## Discrepancies found in the repository documents (for the team to fix; not edited here)
+
+1. docs/reference/data-model.md names friend_requests columns requester_id, recipient_id; the migration has from_user_id, to_user_id.
+2. data-model.md says identity.profiles is unique on lower(email) and lower(display_name) among live rows; the baseline creates plain (non-unique) indexes profiles_email_idx and profiles_display_name_idx. Only friend_requests has a unique index in identity.
+3. docs/2026-11-15/01-module-views.md ER diagram uses `code` for the reaction column and `user_id` for profiles.id; the migrations use `reaction` and `id`.
+4. AGENTS.md rule 7 (every table has deleted_at) and NFR-10 (no hard delete) do not mention the two exceptions above.
+5. services/chat/internal/application/ports.ts comments on BlockChecker and Message.senderDisplayName still describe cross-schema reads of identity (before D-129).
+6. tsconfig.base.json still declares `@media/*` path aliases for a service `media` that does not exist.
+7. docs/course/MAPPING.md still describes 6 services, 9 deployment units, Go package names and a Shared Database; main has 7 services, 13 Lambda functions, 3 databases.
+8. AGENTS.md rule 14 says contract/ is empty (audit finding 6 already flagged it).
+
+## Open points (also \todo in the text)
+
+- Whether identity moves to its own database (D-129 says it stays on Supabase).
+- Reply feature: reply_to_id is not in the domain type on main.
+- Not measured: real propagation lag of copies, largest event size, Neon compute-hours used, feature-level change locality.

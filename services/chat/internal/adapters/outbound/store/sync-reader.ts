@@ -5,6 +5,7 @@ import type { SyncEntry, SyncReader } from '@chat/application/ports.js';
 import { conversationMembers as members, messages, users } from './schema.js';
 import { toMessage } from './rows.js';
 import { messageSystemPeopleSql } from './system-people.js';
+import { replyPreviewOf } from './reply-preview.js';
 
 /**
  * FR-9.3. One query: the caller's live memberships joined to the messages
@@ -36,6 +37,8 @@ export const createSyncReader = (db: Database): SyncReader => ({
           syncSeq,
           senderDisplayName: users.displayName,
           systemPeople: messageSystemPeopleSql,
+          // FR-5.7 — per reader: this membership's own floor, so a quote never reveals pre-join content.
+          replyPreview: replyPreviewOf(sql`${members.joinedAtSeq}`),
         })
         .from(messages)
         .innerJoin(
@@ -52,7 +55,7 @@ export const createSyncReader = (db: Database): SyncReader => ({
         .limit(limit);
       return ok(
         rows.map((row) => ({
-          message: toMessage(row.message, row.senderDisplayName, row.systemPeople),
+          message: toMessage(row.message, row.senderDisplayName, row.systemPeople, row.replyPreview),
           syncSeq: row.syncSeq,
         })),
       );

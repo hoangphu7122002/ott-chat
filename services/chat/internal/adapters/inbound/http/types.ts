@@ -1,4 +1,4 @@
-import type { Clock } from '@ott/kernel';
+import type { Clock, RateLimiter } from '@ott/kernel';
 import type { HttpHandler, IsAdmin, ServiceTokenConfig, VerifyAccessToken } from '@ott/platform/http';
 import type {
   AiTextPort,
@@ -8,12 +8,16 @@ import type {
   ConnectionRepository,
   ContentPolicy,
   ConversationBrowser,
+  ConversationPreferenceRepository,
   ConversationRepository,
   EventPublisher,
+  IceRelayProvider,
+  OutboxRelayTrigger,
   MediaUrlSigner,
   MembershipRepository,
   MessageRepository,
   ModerationLog,
+  ModerationReviewRepository,
   ReactionRepository,
   ReadStateRepository,
   SyncReader,
@@ -46,6 +50,12 @@ export interface ChatDeps {
    */
   readonly transaction: TransactionRunner;
   readonly events?: EventPublisher;
+  /**
+   * D-145 — wakes the outbox relay after a committed conversation change.
+   * Optional: `OUTBOX_RELAY_FUNCTION_NAME` unset (`make dev`, tests) means no
+   * wake, and the relay's own schedule (or the dev server's loop) publishes.
+   */
+  readonly outboxRelay?: OutboxRelayTrigger;
 
   /**
    * Release #6. Absent everywhere until the media service exists, and the
@@ -67,6 +77,9 @@ export interface ChatDeps {
 
   /** D-123 gallery and search. Optional the same way: absent answers 500 on those two routes only. */
   readonly browse?: ConversationBrowser;
+
+  /** Chat extras: the caller's own pin/mute of a conversation. Absent answers 500 on that route only. */
+  readonly preferences?: ConversationPreferenceRepository;
 
   /**
    * Set only where another service is expected to call in (D-115). Absent in
@@ -117,10 +130,41 @@ export interface ChatDeps {
   /** D-126 — the moderation log. Absent answers 500 on `/admin/moderation` only. */
   readonly moderationLog?: ModerationLog;
 
+  /** D-152 — the moderation review trail. Absent answers 500 on `PUT /admin/moderation/:messageId/review` only. */
+  readonly moderationReviews?: ModerationReviewRepository;
+
   /** D-143 — on-demand AI generation port via services/ai. Absent answers 503 on `/ai/translate` & `/ai/summarize`. */
   readonly aiText?: AiTextPort;
   /** Injected ID generator for AI operations (FR-10.2). Optional on deps for non-AI test compatibility; absent fails closed (503) on `/ai/translate` & `/ai/summarize`. */
   readonly newId?: () => string;
+
+  /**
+   * E06, FR-11.1, D-148 — the per-user limiter behind sends, forwards, reactions,
+   * group creation and message search. Optional like the later-release ports:
+   * absent (unit tests of other routes) means unlimited, and a limiter whose
+   * counter is down lets the action through (`createRateLimiter`'s contract).
+   */
+  readonly limiter?: RateLimiter;
+
+  /**
+   * FR-5.12, D-149 — how long after sending a message may be edited. Optional:
+   * absent means `EDIT_WINDOW_MS` (fifteen minutes). Set from
+   * `CHAT_EDIT_WINDOW_MINUTES` by `readEditWindowMs`, in the lambda and the dev
+   * server alike.
+   */
+  readonly editWindowMs?: number;
+
+  /**
+   * FR-14.3, D-153 — TURN for calls. Absent means STUN only, which is a valid
+   * answer for `GET /calls/ice-servers`, never an error.
+   */
+  readonly iceRelay?: IceRelayProvider;
+
+  /**
+   * D-153 — the calls kill switch (`CALLS_ENABLED`). `false` makes every `/calls/*` route answer 404.
+   * Absent means on, like every optional port here: tests and `make dev` need not supply it.
+   */
+  readonly callsEnabled?: boolean;
 
   readonly clock: Clock;
   readonly verifyAccessToken: VerifyAccessToken;

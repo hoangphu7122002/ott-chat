@@ -3,13 +3,19 @@ import { canAskAi, defaultTargetLang } from '@web/modules/chat/model/ai';
 import type { ChatMessage } from '@web/modules/chat/model/types';
 import { useI18n } from '@web/shared/i18n';
 import type { FailureText } from '@web/shared/i18n';
-import { AVATAR_SHAPE_CLASS, PERSON_GLYPH_PATH, personAvatar } from '@web/shared/model/avatar';
+import { AvatarView } from '@web/shared/components/AvatarView';
+import { useAuthContext } from '@web/modules/auth';
+import { isEdited } from '@web/modules/chat/model/edit-message';
+import { emojiOnlyCount, emojiSizeClass } from '@web/modules/chat/model/emoji';
+import { personAvatar } from '@web/shared/model/avatar';
 import { useAiResultsStore } from '@web/stores/aiResultsStore';
 import { AiAssistantReply } from './AiAssistantReply';
 import { MessageAttachment } from './MessageAttachment';
+import { MessageBody } from './MessageBody';
 import { MessageFooter } from './MessageFooter';
 import { MessageTranslation } from './MessageTranslation';
 import { ReadIndicator } from './ReadIndicator';
+import { ReplyQuote } from './ReplyQuote';
 import { SystemLine } from './SystemLine';
 
 export interface MessageBubbleProps {
@@ -101,35 +107,10 @@ function RunAvatar({
 }) {
   const avatar = personAvatar({ userId: senderId, displayName: name ?? null, avatarUrl: avatarUrl ?? null });
 
-  return (
-    <span
-      aria-hidden="true"
-      className={`relative flex h-avatar w-avatar shrink-0 select-none items-center justify-center overflow-hidden text-[11px] font-semibold text-accent-contrast ${AVATAR_SHAPE_CLASS[avatar.shape]}`}
-      style={{ backgroundColor: avatar.color }}
-    >
-      {avatar.initials ?? (
-        // Identity has no profile row for this sender (T10's `null`) — a
-        // silhouette says "a person we cannot name" where initials would be a
-        // guess. It is the fallback now, not the default it used to be.
-        <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor">
-          <path d={PERSON_GLYPH_PATH} />
-        </svg>
-      )}
-      {avatar.imageUrl !== null && (
-        // Over the fallback, not instead of it: a picture that fails to load
-        // hides itself and the initials underneath come back.
-        <img
-          key={avatar.imageUrl}
-          src={avatar.imageUrl}
-          alt=""
-          onError={(event) => {
-            event.currentTarget.style.display = 'none';
-          }}
-          className="absolute inset-0 h-full w-full object-cover"
-        />
-      )}
-    </span>
-  );
+  // A sender identity has no profile row for (`initials` is null) gets the
+  // silhouette — "a person we cannot name" beats the initials of a fallback wording.
+  // A picture that fails to load falls back to the initials, in `AvatarView`.
+  return <AvatarView avatar={avatar} size="sm" />;
 }
 
 /**
@@ -156,13 +137,22 @@ export function MessageBubble({
   const askState = useAiResultsStore((state) =>
     message.status === 'sent' ? state.asksByMessage[message.id] : undefined,
   );
+  const auth = useAuthContext();
+  const selfId = auth.status === 'signedIn' ? auth.user.id : null;
   // D-121, C1: a system message is not a bubble. The thread draws it as a
   // `SystemLine` itself, outside any run (`model/thread-layout.ts`), and this
   // is only the fallback for any other caller (after the hook, never before).
   if (message.kind === 'system') return <SystemLine message={message} />;
   const showQuickAsk = canAskAi(message, smartReplyEnabled) && (askState === undefined || !askState.visible);
   const retracted = message.status === 'sent' && message.retractedAt !== undefined;
+  const edited = isEdited(message);
   const sending = message.status === 'sending';
+
+  // 1-3 emoji and nothing else: no bubble, large, like a sticker. Only for a
+  // delivered-or-sending text message — a recalled one, a failed send or an
+  // attachment keeps its bubble, because the bubble is what carries those states.
+  const emojiCount = message.kind === 'text' && !retracted && !failed ? emojiOnlyCount(message.body) : 0;
+  const emojiOnly = emojiCount > 0;
 
   // Outer corners stay round; the ones facing the rest of the run tighten.
   const runCorners = isMine
@@ -179,16 +169,21 @@ export function MessageBubble({
     ? 'border border-bubble-retracted-border text-bubble-retracted-text'
     : failed
       ? 'border border-danger/40 bg-bubble-other-bg text-text-secondary'
-      : isMine
-        ? 'bg-bubble-self-bg text-bubble-self-text'
-        : 'bg-bubble-other-bg text-bubble-other-text';
+      : emojiOnly
+        ? 'text-text-primary'
+        : isMine
+          ? 'bg-bubble-self-bg text-bubble-self-text'
+          : 'bg-bubble-other-bg text-bubble-other-text shadow-bubble';
 
+  // Over the thread ground (no bubble) the time takes the ground's own muted tone.
   const metaTone =
     retracted || failed
       ? 'text-bubble-retracted-text'
-      : isMine
-        ? 'text-bubble-self-meta'
-        : 'text-bubble-other-meta';
+      : emojiOnly
+        ? 'text-text-muted'
+        : isMine
+          ? 'text-bubble-self-meta'
+          : 'text-bubble-other-meta';
 
   // `#{seq}` used to live here. It was an internal ordering number printed
   // where every messenger prints a time; the seq stays in the model and never
@@ -202,7 +197,9 @@ export function MessageBubble({
   const meta = sending
     ? failed
       ? ''
-      : t('bubble.sending')
+      : message.retrying === true
+        ? t('bubble.retrying')
+        : t('bubble.sending')
     : endsRun
       ? timeLabel(message.createdAt, locale)
       : '';
@@ -213,7 +210,9 @@ export function MessageBubble({
   // time under an outgoing bubble disappears underneath them.
 
   return (
-    <div className={`flex items-end gap-1.5 ${isMine ? 'justify-end' : 'justify-start'}`}>
+    <div
+      className={`flex items-end gap-2 ${isMine ? 'justify-end' : 'justify-start'} ${sending ? 'animate-msg-in' : ''}`}
+    >
       {!isMine &&
         (endsRun ? (
           <RunAvatar
@@ -228,10 +227,10 @@ export function MessageBubble({
         ))}
 
       <div
-        className={`flex min-w-0 max-w-[min(75%,var(--spacing-bubble-max))] flex-col ${isMine ? 'items-end' : 'items-start'}`}
+        className={`flex min-w-0 max-w-[min(70%,var(--spacing-bubble-max))] flex-col ${isMine ? 'items-end' : 'items-start'}`}
       >
         {senderName !== undefined && startsRun && !isMine && (
-          <span className="ellipsis max-w-full px-bubble-x pb-0.5 text-xs text-text-secondary">
+          <span className="ellipsis max-w-full px-bubble-x pb-0.5 text-xs font-medium text-text-secondary">
             {senderName}
           </span>
         )}
@@ -241,8 +240,30 @@ export function MessageBubble({
             above the **bubble** rather than above the footer row inside it —
             which is what had it covering the message it belonged to (D14). */}
         <div
-          className={`relative min-w-0 max-w-full rounded-bubble px-bubble-x py-bubble-y text-sm leading-bubble break-words ${skin} ${runCorners}`}
+          className={`relative min-w-0 max-w-full break-words ${
+            emojiOnly
+              ? `${skin} px-1`
+              : `rounded-bubble px-bubble-x py-bubble-y text-base leading-bubble ${skin} ${runCorners}`
+          }`}
         >
+          {message.status === 'sent' && message.forwarded === true && !retracted && (
+            // D-144. Quiet and above the content, the way Zalo and Messenger draw it.
+            <p className="mb-0.5 flex items-center gap-1 text-[11px] italic opacity-80">
+              <svg
+                viewBox="0 0 20 20"
+                aria-hidden="true"
+                className="size-3 shrink-0"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 4l5 5-5 5M17 9H8a4 4 0 0 0-4 4v2" />
+              </svg>
+              {t('msg.forwarded')}
+            </p>
+          )}
+          {/* FR-5.7: the quoted original, above whatever this message says. */}
+          <ReplyQuote message={message} />
           <MessageAttachment message={message} isMine={isMine} />
           {/*
           FR-5.6: a retracted message "disappears for everyone, **leaving a
@@ -258,13 +279,34 @@ export function MessageBubble({
           {retracted ? (
             <p className="italic">{t('bubble.retracted')}</p>
           ) : (
-            message.body !== '' && <p className="whitespace-pre-wrap break-words">{message.body}</p>
+            message.body !== '' && (
+              <p className={`whitespace-pre-wrap break-words ${emojiOnly ? emojiSizeClass(emojiCount) : ''}`}>
+                <MessageBody
+                  body={message.body}
+                  mentions={message.status === 'sent' ? message.mentions : undefined}
+                  isMine={isMine}
+                  selfId={selfId}
+                />
+              </p>
+            )
           )}
-          {meta !== '' && (
+          {(meta !== '' || edited) && (
             <p
-              className={`mt-0.5 text-[11px] leading-none ${isMine ? 'text-left' : 'text-right'} ${metaTone}`}
+              className={`mt-0.5 flex items-baseline gap-1 text-micro leading-none ${
+                isMine ? 'justify-start' : 'justify-end'
+              } ${metaTone}`}
             >
-              {meta}
+              {/* FR-5.12. Shown on every edited message, not only a run's last one:
+                  it describes this bubble's words, where the time describes the run. */}
+              {edited && message.status === 'sent' && message.editedAt !== undefined && (
+                <span
+                  data-testid="edited-label"
+                  title={t('bubble.editedAt', { time: timeLabel(message.editedAt, locale) })}
+                >
+                  {t('bubble.edited')}
+                </span>
+              )}
+              {meta !== '' && <span>{meta}</span>}
             </p>
           )}
           <MessageFooter message={message} isMine={isMine} />
@@ -278,7 +320,7 @@ export function MessageBubble({
           <div
             className={`mt-1 flex max-w-full flex-wrap items-center gap-x-2 gap-y-1 ${isMine ? 'justify-end' : 'justify-start'}`}
           >
-            <span role="alert" className="flex min-w-0 items-center gap-1 text-[11px] text-danger">
+            <span role="alert" className="flex min-w-0 items-center gap-1 text-micro text-danger">
               <svg viewBox="0 0 16 16" aria-hidden="true" className="size-3.5 shrink-0" fill="currentColor">
                 <path d="M8 1.5 15 14H1L8 1.5Zm0 4.2a.75.75 0 0 0-.75.75v2.6a.75.75 0 0 0 1.5 0v-2.6A.75.75 0 0 0 8 5.7Zm0 5.1a.85.85 0 1 0 0 1.7.85.85 0 0 0 0-1.7Z" />
               </svg>
@@ -306,7 +348,7 @@ export function MessageBubble({
           <button
             type="button"
             onClick={() => requestAsk(message.id, message.conversationId, defaultTargetLang(locale))}
-            className="tap-target mt-1 inline-flex items-center gap-1 rounded-pill border border-hairline bg-panel-bg px-2.5 text-xs font-medium text-accent shadow-panel hover:bg-accent-soft panes:min-h-7"
+            className="tap-target mt-1 inline-flex items-center gap-1 rounded-pill border border-hairline bg-panel-bg px-2.5 text-xs font-medium text-accent shadow-panel hover:bg-accent-soft pointer-fine:min-h-7"
           >
             <span>{t('ai.ask.action')}</span>
           </button>

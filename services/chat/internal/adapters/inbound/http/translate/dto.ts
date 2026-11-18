@@ -98,6 +98,8 @@ export const toConversationDto = (input: Conversation | ConversationListEntry): 
       ? {}
       : { lastMessageSystem: lastMessage.system, lastMessageSystemPeople: lastMessage.systemPeople ?? [] }),
     unreadCount: entry.unreadCount,
+    // FR-5.13. Omitted, not `false`, when nobody unread mentions the caller.
+    ...(entry.hasUnreadMention === true ? { hasUnreadMention: true as const } : {}),
 
     // `null` for a group, and for the bare-`Conversation` form above: a
     // conversation that has just been created has no members written yet, so
@@ -105,6 +107,10 @@ export const toConversationDto = (input: Conversation | ConversationListEntry): 
     peerUserId: entry.directPeer?.userId ?? null,
     peerDisplayName: entry.directPeer?.displayName ?? null,
     peerAvatarUrl: entry.directPeer?.avatarUrl ?? null,
+
+    // The caller's own pin and mute; omitted when off, like the system fields above.
+    ...(entry.preferences?.pinnedAt ? { pinnedAt: entry.preferences.pinnedAt.toISOString() } : {}),
+    ...(entry.preferences?.mutedAt ? { mutedAt: entry.preferences.mutedAt.toISOString() } : {}),
   };
 };
 

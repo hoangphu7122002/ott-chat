@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { unwrapApiResult } from '@admin/api/errors';
 import { fillGaps, splitWindows, TOP_GROUPS_LIMIT } from '@admin/modules/analytics/model';
 import { analyticsService } from '@admin/modules/analytics/services/analyticsService';
@@ -11,6 +11,7 @@ const key = (metric: string, days: number) => ['admin', 'statistics', metric, da
 
 export function useMessagesPerDayQuery(days: number) {
   return useQuery({
+    placeholderData: keepPreviousData,
     queryKey: key('messages-per-day', days),
     queryFn: () => analyticsService.getMessagesPerDay(days * 2).then(unwrapApiResult),
     select: (dto) => splitWindows(fillGaps(dto.points, days * 2), days),
@@ -19,6 +20,7 @@ export function useMessagesPerDayQuery(days: number) {
 
 export function useDauQuery(days: number) {
   return useQuery({
+    placeholderData: keepPreviousData,
     queryKey: key('dau', days),
     queryFn: () => analyticsService.getDau(days * 2).then(unwrapApiResult),
     select: (dto) => splitWindows(fillGaps(dto.points, days * 2), days),
@@ -27,6 +29,7 @@ export function useDauQuery(days: number) {
 
 export function useRegistrationsPerDayQuery(days: number) {
   return useQuery({
+    placeholderData: keepPreviousData,
     queryKey: key('registrations-per-day', days),
     queryFn: () => analyticsService.getRegistrationsPerDay(days * 2).then(unwrapApiResult),
     select: (dto) => splitWindows(fillGaps(dto.points, days * 2), days),
@@ -35,6 +38,7 @@ export function useRegistrationsPerDayQuery(days: number) {
 
 export function useByKindQuery(days: number) {
   return useQuery({
+    placeholderData: keepPreviousData,
     queryKey: key('by-kind', days),
     queryFn: () => analyticsService.getByKind(days).then(unwrapApiResult),
   });
@@ -42,6 +46,7 @@ export function useByKindQuery(days: number) {
 
 export function useReactionsQuery(days: number) {
   return useQuery({
+    placeholderData: keepPreviousData,
     queryKey: key('reactions', days),
     queryFn: () => analyticsService.getReactions(days).then(unwrapApiResult),
   });
@@ -49,8 +54,21 @@ export function useReactionsQuery(days: number) {
 
 export function useTopGroupsQuery(days: number) {
   return useQuery({
+    placeholderData: keepPreviousData,
     queryKey: ['admin', 'statistics', 'top-groups', TOP_GROUPS_LIMIT, days] as const,
     queryFn: () => analyticsService.getTopGroups(TOP_GROUPS_LIMIT, days).then(unwrapApiResult),
+  });
+}
+
+/**
+ * D-150 — group membership churn. The server fills the days, so this only
+ * splits the one answer into the two series the dashboard draws.
+ */
+export function useMembershipChurnQuery(days: number) {
+  return useQuery({
+    placeholderData: keepPreviousData,
+    queryKey: key('membership-churn', days),
+    queryFn: () => analyticsService.getMembershipChurn(days).then(unwrapApiResult),
   });
 }
 

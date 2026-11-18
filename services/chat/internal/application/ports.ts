@@ -1,17 +1,22 @@
 import type { AppError, Result } from '@ott/kernel';
+import type { AccountDeletionStepReportedEvent } from '@identity/contract/events/account-deletion-step-reported.js';
+import type { MemberSince } from '@chat/domain/group-successor.js';
 import type { AdminChangedEvent } from '@identity/contract/events/admin-changed.js';
 import type { BlockChangedEvent } from '@identity/contract/events/block-changed.js';
 import type { ProfileChangedEvent } from '@identity/contract/events/profile-changed.js';
 import type { SocketFrame } from '@chat/contract/api/socket.js';
 import type { ChatEvent } from '@chat/contract/events/chat-event.js';
 import type { Conversation } from '@chat/domain/conversation.js';
+import type { ConversationPreferences } from '@chat/domain/conversation-preferences.js';
 import type { GalleryKind } from '@chat/domain/gallery-kind.js';
 import type { GroupName } from '@chat/domain/group-name.js';
 import type { GroupAvatar } from '@chat/domain/group-avatar.js';
 import type { MemberRole } from '@chat/domain/member-role.js';
 import type { Membership } from '@chat/domain/membership.js';
+import type { Mention } from '@chat/domain/mention.js';
 import type { Message } from '@chat/domain/message.js';
 import type { MessageKind } from '@chat/domain/message-kind.js';
+import type { RejectReason, ReviewEffect, ReviewVerdict } from '@chat/domain/moderation-review.js';
 import type { SystemEvent } from '@chat/domain/system-event.js';
 
 /**
@@ -82,10 +87,17 @@ export interface DirectPeer {
  * preview keeps them, because the row must show the last thing anyone said.
  */
 export interface ConversationListEntry {
+  /** The caller's own pin/mute, from their membership row. Absent in fakes that do not care. */
+  readonly preferences?: ConversationPreferences;
   readonly conversation: Conversation;
   /** `null` when the caller can see no live message in this conversation. */
   readonly lastMessage: LastMessageSummary | null;
   readonly unreadCount: number;
+  /**
+   * FR-5.13 — an unread message mentions the caller. Optional like
+   * `preferences`: a fake that does not care need not spell out `false`.
+   */
+  readonly hasUnreadMention?: boolean;
   /**
    * `null` for a group — which has a name of its own — and for a direct
    * conversation with no second member, which is what one looks like between
@@ -128,6 +140,31 @@ export interface ConversationRepository {
    * once, never one call per row.
    */
   listForUser(userId: string): Promise<Result<ConversationListEntry[], AppError>>;
+
+  /** Sets (or, with `null`, clears) the one message pinned in the thread. Shared by every member. */
+  setPinnedMessage(id: string, messageId: string | null): Promise<Result<void, AppError>>;
+}
+
+/**
+ * The caller's own pin and mute for a conversation — one membership row,
+ * touched by nothing else. Its own port rather than methods on
+ * `MembershipRepository`: membership is the authorisation input (D-49) and a
+ * list preference has no business riding along with it.
+ */
+export interface ConversationPreferenceRepository {
+  /**
+   * `undefined` leaves a field alone; `null` clears it; a date sets it **only
+   * where none is set**, so repeating a request keeps the original timestamp.
+   * Only touches a live membership.
+   */
+  set(
+    conversationId: string,
+    userId: string,
+    change: { readonly pinnedAt?: Date | null; readonly mutedAt?: Date | null },
+  ): Promise<Result<void, AppError>>;
+
+  /** How many conversations, other than `exceptConversationId`, this user has pinned right now. */
+  countPinned(userId: string, exceptConversationId: string): Promise<Result<number, AppError>>;
 }
 
 /**
@@ -222,6 +259,13 @@ export interface MessageRepository {
   appendSystem(conversationId: string, event: SystemEvent, now: Date): Promise<Result<Message, AppError>>;
 
   /**
+   * The message this conversation already holds under `clientMsgId`, or `null`.
+   * A `call_ended` line is written with its `callId` as `clientMsgId` (D-153),
+   * so this is how the call log knows it has already been written once.
+   */
+  findByClientMsgId(conversationId: string, clientMsgId: string): Promise<Result<Message | null, AppError>>;
+
+  /**
    * `historyBefore` reads backwards from a cursor: the page of messages with
    * `seq < beforeSeq` (or the newest page, when `beforeSeq` is `null`),
    * ordered newest first, at most `limit` items — never an offset (FR-3.2,
@@ -271,6 +315,39 @@ export interface MessageRepository {
   ): Promise<Result<Message, AppError>>;
 
   /**
+   * D-152 — brings back a message **moderation** retracted: clears
+   * `retracted_at`, `retracted_by` and `retracted_reason`. The row keeps its
+   * `seq`; `changed_seq` moves (the trigger sees `retracted_at` change), which
+   * is what carries the restored message to a client through `/sync`.
+   *
+   * Touches only a moderation retraction (`retracted_by` null with a reason): a
+   * sender's own retraction (FR-5.6) is theirs and is never undone from here.
+   * **Idempotent** like `retract`: a row that does not qualify is answered as it
+   * now stands.
+   */
+  restore(messageId: string): Promise<Result<Message, AppError>>;
+
+  /**
+   * FR-5.12 — replace the text (and mentions) of a message and stamp
+   * `editedAt`. The row keeps its `seq`; `changed_seq` moves, which is what
+   * carries the new text to an offline client through `/sync` (FR-9.3).
+   *
+   * Only ever touches a live, un-retracted row: an edit racing a retraction
+   * must lose, never resurrect the words (the WHERE is what decides it, not
+   * the use case's earlier read). Whether the caller may edit, and whether the
+   * window is open, are the use case's rules and are **not** checked here.
+   * When no row qualifies it answers the row as it now stands, like `retract`.
+   *
+   * `mentions` replaces whatever was there; an empty list clears them.
+   */
+  edit(
+    messageId: string,
+    body: string,
+    mentions: readonly Mention[],
+    now: Date,
+  ): Promise<Result<Message, AppError>>;
+
+  /**
    * Release #6, R6 T6 — is `key` carried by a **live** (not soft-deleted)
    * message in `conversationId`? The single fact `getMediaViewUrl` (media.ts)
    * must establish before signing anything: `requireMember` there proves only
@@ -294,6 +371,16 @@ export interface GroupStores {
   readonly conversations: ConversationRepository;
   readonly memberships: MembershipRepository;
   readonly messages: MessageRepository;
+  /**
+   * The block check, bound to the **same transaction** (D-153). A use case that
+   * checks blocks inside `TransactionRunner.run` must read through this, not
+   * through a checker built on the pool: the pool is `max: 1` (one connection
+   * per Lambda container), the transaction holds it, and a query on the pool
+   * from inside the transaction waits for a connection that never comes back.
+   * Optional so a fake runner need not supply one; absent, the use case falls
+   * back to the checker it was given.
+   */
+  readonly blocks?: BlockChecker;
 }
 
 /**
@@ -442,6 +529,25 @@ export interface EventPublisher {
 }
 
 /**
+ * D-145 — asks the outbox relay to run now. A change to a conversation is
+ * written to `chat.outbox` by a trigger, in the same transaction as the change
+ * (D-130); the relay publishes it. The relay is polled only hourly (a minute
+ * poll kept chat's database awake round the clock), so a use case that has just
+ * committed such a change wakes it instead of leaving the event to wait.
+ *
+ * **Best-effort, and never throws.** Call it only after the change has
+ * committed — the relay reads what is committed. A wake that fails or is
+ * skipped costs lateness, not loss: the row is still in the outbox and the
+ * hourly poll publishes it. Implementations must therefore swallow their own
+ * failures, and a caller must never let a wake reach its own `Result`.
+ * Waking twice is harmless: the relay is idempotent and its runs split the
+ * backlog (`for update skip locked`).
+ */
+export interface OutboxRelayTrigger {
+  wake(): Promise<void>;
+}
+
+/**
  * Release #6 — turns an object key into a URL a browser may use, in both
  * directions. Named for what a use case needs, not for what implements it: this
  * is S3 and CloudFront today and the port says neither.
@@ -557,7 +663,16 @@ export interface ConversationBrowser {
 }
 
 export interface ReadStateRepository {
-  markRead(conversationId: string, userId: string, seq: number): Promise<Result<void, AppError>>;
+  /**
+   * Monotonic: never moves the mark back. `advanced` says whether this call
+   * moved it — `false` for a replay or a lower `seq` — so a caller can announce
+   * a real change without reading the mark first (FR-3.7, `ReadAdvanced`).
+   */
+  markRead(
+    conversationId: string,
+    userId: string,
+    seq: number,
+  ): Promise<Result<{ readonly advanced: boolean }, AppError>>;
   markDelivered(conversationId: string, userId: string, seq: number): Promise<Result<void, AppError>>;
 }
 
@@ -625,6 +740,53 @@ export interface AvatarStorage {
 }
 
 /**
+ * D-152 — one row of the moderation review trail (FR-7.3): who decided what
+ * about which message, and what the retraction looked like at that moment, so
+ * the log can still show a message the decision restored. Append-only; the
+ * latest row per message is its state. Chat's own audit, in the shape of
+ * `identity.admin_audit` (actor, action, target, reason): chat has its own
+ * database (D-129) and writes nothing of identity's.
+ */
+export interface ModerationReview {
+  readonly id: string;
+  readonly messageId: string;
+  /** The admin (identity.profiles.id; no FK, D-104). */
+  readonly reviewerId: string;
+  readonly verdict: ReviewVerdict;
+  /** Whether the message is back in its conversation after this verdict. */
+  readonly restored: boolean;
+  /** The moderation retraction under review — kept because a restore clears the message's own copy. */
+  readonly retractedAt: string;
+  readonly retractedReason: string;
+  readonly decidedAt: Date;
+}
+
+/** What the log shows of a review. */
+export interface ModerationReviewSummary {
+  readonly decision: 'approved' | 'rejected';
+  readonly reason: RejectReason | null;
+  readonly reviewerId: string;
+  readonly decidedAt: string;
+  readonly restored: boolean;
+}
+
+export interface ModerationReviewRepository {
+  /** The newest review of a message, or null. A `pending` verdict is a review like the others. */
+  latest(messageId: string): Promise<Result<ModerationReview | null, AppError>>;
+
+  /**
+   * Appends `review` and carries out `effect` on the message **in one
+   * transaction**: a message is never restored without the row saying who
+   * restored it, and never recorded as restored while it is still hidden.
+   * `restore` clears the moderation retraction; `retract` puts it back from the
+   * review's own snapshot (an earlier restore is being reversed). The message
+   * row keeps its `seq`; `changed_seq` moves with the trigger, so clients
+   * converge through `/sync`. No event is published: retraction has none either.
+   */
+  record(review: ModerationReview, effect: ReviewEffect, now: Date): Promise<Result<void, AppError>>;
+}
+
+/**
  * D-126 — the moderation log: messages moderation retracted (FR-7.2), i.e.
  * `retracted_by IS NULL` with a reason, newest retraction first. A sender's own
  * retraction (FR-5.6) is never listed. `body` is the original text, which the
@@ -642,6 +804,8 @@ export interface ModerationLogEntry {
   readonly reason: string;
   readonly sentAt: string;
   readonly retractedAt: string;
+  /** D-152 — the latest review of this entry, or null when none (or it was withdrawn). */
+  readonly review: ModerationReviewSummary | null;
 }
 
 /** Keyset position: ordered by `retractedAt` descending, then `messageId` ascending. */
@@ -673,6 +837,41 @@ export interface DirectoryWriter {
 }
 
 /**
+ * D-147 — what chat erases when an account is deleted (FR-1.12). Every method
+ * is **idempotent**: run against an account already erased it finds nothing and
+ * succeeds, which is what makes the consumer safe to redeliver. Soft deletes
+ * only (NFR-10) — nothing here removes a row but a reaction, which has no
+ * `deleted_at` and is the user's own data.
+ */
+export interface AccountErasureStore {
+  /** Live groups `userId` owns. */
+  ownedGroups(userId: string): Promise<Result<string[], AppError>>;
+  /** Live members of `conversationId` other than `exceptUserId`, with when each joined. */
+  membersSince(conversationId: string, exceptUserId: string): Promise<Result<MemberSince[], AppError>>;
+  /** Soft-deletes the group and `userId`'s membership: a group with nobody else in it closes. */
+  closeGroup(conversationId: string, userId: string, now: Date): Promise<Result<void, AppError>>;
+  /** Live **group** conversations `userId` is a member of. */
+  liveGroups(userId: string): Promise<Result<string[], AppError>>;
+  /** Soft-deletes every remaining live membership (direct conversations, and any group left over). */
+  removeMemberships(userId: string, now: Date): Promise<Result<number, AppError>>;
+  /**
+   * Retracts what `userId` sent that carries a file (`account_deleted`), so
+   * nobody is shown a picture whose object the media step is deleting. Their
+   * text stays, under the name "Deleted user".
+   */
+  retractAttachments(userId: string, now: Date): Promise<Result<number, AppError>>;
+  /** Removes their reactions. */
+  removeReactions(userId: string): Promise<Result<number, AppError>>;
+  /** chat's copy of them becomes "Deleted user" with no picture; blocks involving them end. */
+  scrub(userId: string, now: Date): Promise<Result<void, AppError>>;
+}
+
+/** D-147 — tells identity this service's part of a deletion is done (or has given up). */
+export interface DeletionStepReporter {
+  report(event: AccountDeletionStepReportedEvent): Promise<Result<void, AppError>>;
+}
+
+/**
  * Release #18 (FR-10.2, FR-10.3, D-143) — Port for generating translations and summaries
  * via the AI Gateway service.
  */
@@ -696,4 +895,43 @@ export interface AiTextPort {
     idempotencyKey: string,
     options?: AiTextGenerateOptions,
   ): Promise<Result<AiTextGenerateResult, AppError>>;
+}
+
+/**
+ * FR-14.3, D-153 — short-lived TURN credentials for one caller, or `null` when
+ * this environment has no relay (STUN-only is a valid answer, not an error).
+ *
+ * The vendor — Cloudflare Realtime, a static coturn, nothing — is the adapter's
+ * business; the use case only knows "relay servers, valid for N seconds".
+ * **Best-effort**: a failure to mint is an error the use case turns into
+ * "STUN only", because a call that cannot relay can still connect directly for
+ * most pairs, and one that cannot start at all is worse than one that fails
+ * behind a strict NAT.
+ */
+export interface IceRelayProvider {
+  mint(userId: string): Promise<Result<IceRelayCredentials | null, AppError>>;
+}
+
+export interface IceRelayCredentials {
+  readonly servers: readonly {
+    readonly urls: readonly string[];
+    readonly username?: string;
+    readonly credential?: string;
+  }[];
+  readonly ttlSec: number;
+}
+
+/**
+ * D-153 — "this user may signal this peer in this conversation", remembered for
+ * a minute inside one warm container, so the ~20 ICE candidates of one call cost
+ * the three reads of the `invite` once rather than 20 times (D-145: every read
+ * is a Neon wake). In-process on purpose, like the frame counter (D-148): a
+ * cold container, or one that never saw the `invite`, simply checks again.
+ *
+ * Never consulted for an `invite` — ringing someone is always checked fresh,
+ * so a block or a removal takes effect on the next call.
+ */
+export interface CallRouteCache {
+  get(conversationId: string, senderId: string): string | undefined;
+  set(conversationId: string, senderId: string, peerId: string): void;
 }

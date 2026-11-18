@@ -326,13 +326,12 @@ describe('auth & profile client rules', () => {
     });
 
     it('shouldShowGoogleSignIn hides Google OAuth when disabled or on verification/reset screens (FR-1.2)', () => {
-      expect(shouldShowGoogleSignIn('signIn', false)).toBe(false);
-      expect(shouldShowGoogleSignIn('signUp', false)).toBe(false);
-      expect(shouldShowGoogleSignIn('otpRequest', false)).toBe(false);
-      expect(shouldShowGoogleSignIn('signIn', true)).toBe(true);
-      expect(shouldShowGoogleSignIn('signUp', true)).toBe(true);
-      expect(shouldShowGoogleSignIn('otpRequest', true)).toBe(true);
-      expect(shouldShowGoogleSignIn('otpVerify', true)).toBe(false);
+      expect(shouldShowGoogleSignIn('email', false)).toBe(false);
+      expect(shouldShowGoogleSignIn('password', false)).toBe(false);
+      expect(shouldShowGoogleSignIn('email', true)).toBe(true);
+      expect(shouldShowGoogleSignIn('password', true)).toBe(true);
+      expect(shouldShowGoogleSignIn('code', true)).toBe(false);
+      expect(shouldShowGoogleSignIn('name', true)).toBe(false);
       expect(shouldShowGoogleSignIn('forgotPassword', true)).toBe(false);
       expect(shouldShowGoogleSignIn('resetPassword', true)).toBe(false);
     });

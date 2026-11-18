@@ -4,10 +4,14 @@ import { NoConversationSelected, ShellLayout } from '@web/shared/layouts/ShellLa
 import { ConversationListPage } from '@web/modules/chat/pages/ConversationListPage';
 import { ConversationPage } from '@web/modules/chat/pages/ConversationPage';
 import { ConversationInfoPage } from '@web/modules/chat/pages/ConversationInfoPage';
+import { useChatSocket } from '@web/modules/chat/hooks/useChatSocket';
 import { useSync } from '@web/modules/chat/hooks/useSync';
+import { CallLayer } from '@web/modules/calls/components/CallLayer';
+import { useCallSession } from '@web/modules/calls/hooks/useCallSession';
 import { ProfilePage } from '@web/modules/profile/pages/ProfilePage';
 import { useProfileQuery } from '@web/modules/profile';
 import { ContactsPage } from '@web/modules/contacts/pages/ContactsPage';
+import { ContactsLayout } from '@web/modules/contacts/components/ContactsLayout';
 import { MyActivityPage } from '@web/modules/analytics/pages/MyActivityPage';
 import { PersonProfilePage } from '@web/modules/people/pages/PersonProfilePage';
 import { FriendRequestsPage } from '@web/modules/people/pages/FriendRequestsPage';
@@ -55,6 +59,13 @@ function RootLayout() {
   const profile = useProfileQuery();
   // D-119: one delta sync for the whole signed-in app, whichever screen is open.
   useSync();
+  // D-110: one realtime socket for the whole signed-in session. It is held
+  // here, by the shell, and NOT by a page: the conversation list and thread
+  // unmount on /contacts, /profile and /statistics, and a page-held socket was
+  // closed and reopened on every trip through them.
+  useChatSocket();
+  // FR-14, D-153: calls ride the same socket, and the screens must exist on every route.
+  useCallSession();
   // Release #11 C3: the incoming friend-request count, badged on Contacts.
   const incomingRequests = useFriendRequestsQuery('incoming');
   if (auth.status !== 'signedIn') return null;
@@ -62,15 +73,17 @@ function RootLayout() {
   const displayName = profile.data?.displayName || auth.user.displayName;
 
   return (
-    <ShellLayout
-      user={{ ...auth.user, displayName }}
-      onSignOut={() => void auth.signOut()}
-      listPane={<ConversationListPage />}
-      contactsBadge={incomingBadge(incomingRequests.data?.length ?? 0)}
-      myAvatarUrl={profile.data?.avatarUrl ?? null}
-    >
-      <Outlet />
-    </ShellLayout>
+    <>
+      <ShellLayout
+        user={{ ...auth.user, displayName }}
+        onSignOut={() => void auth.signOut()}
+        listPane={<ConversationListPage />}
+        contactsBadge={incomingBadge(incomingRequests.data?.length ?? 0)}
+      >
+        <Outlet />
+      </ShellLayout>
+      <CallLayer />
+    </>
   );
 }
 
@@ -113,8 +126,21 @@ const profileRoute = createRoute({
   component: ProfilePage,
 });
 
-const contactsRoute = createRoute({
+/**
+ * Contacts, the friend-request inbox and a person's profile share one frame
+ * (`ContactsLayout`: the list on the left, the selection on the right). It is a
+ * pathless layout route, so no URL changes — `/contacts`, `/friend-requests`
+ * and `/u/:userId` keep their paths — but the list stays mounted, with its
+ * search text and scroll position, while the selection beside it changes.
+ */
+const contactsLayoutRoute = createRoute({
   getParentRoute: () => rootRoute,
+  id: 'contacts-layout',
+  component: ContactsLayout,
+});
+
+const contactsRoute = createRoute({
+  getParentRoute: () => contactsLayoutRoute,
   path: '/contacts',
   component: ContactsPage,
 });
@@ -137,14 +163,22 @@ const myActivityRoute = createRoute({
 
 // Release #11 C3 (D-120): another person's profile, and the friend-request inbox.
 const personRoute = createRoute({
-  getParentRoute: () => rootRoute,
+  getParentRoute: () => contactsLayoutRoute,
   path: '/u/$userId',
   component: PersonProfilePage,
 });
 
 const friendRequestsRoute = createRoute({
-  getParentRoute: () => rootRoute,
+  getParentRoute: () => contactsLayoutRoute,
   path: '/friend-requests',
+  component: FriendRequestsPage,
+});
+
+// The same inbox under the Contacts section's own path, for a link that reads
+// `/contacts/requests`.
+const contactsRequestsRoute = createRoute({
+  getParentRoute: () => contactsLayoutRoute,
+  path: '/contacts/requests',
   component: FriendRequestsPage,
 });
 
@@ -152,11 +186,9 @@ const routeTree = rootRoute.addChildren([
   homeRoute,
   conversationRoute.addChildren([conversationInfoRoute]),
   profileRoute,
-  contactsRoute,
+  contactsLayoutRoute.addChildren([contactsRoute, contactsRequestsRoute, personRoute, friendRequestsRoute]),
   statisticsRoute,
   myActivityRoute,
-  personRoute,
-  friendRequestsRoute,
 ]);
 
 export const chatRouter = createRouter({ routeTree });

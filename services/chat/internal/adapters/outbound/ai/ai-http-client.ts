@@ -6,6 +6,18 @@ import type { AiTextGenerateOptions, AiTextGenerateResult, AiTextPort } from '@c
 
 const REQUEST_TIMEOUT_MS = 18_000;
 
+/**
+ * What a client is told when the AI provider failed us, whatever the provider
+ * said. The provider's own message (a raw JSON error body, a quota notice, an
+ * auth failure) is for the log, never for the person who tapped "Summarize" —
+ * translate and summarize reach this one adapter, so they cannot disagree.
+ */
+const GENERIC_UNAVAILABLE = 'AI service is temporarily unavailable';
+const GENERIC_RATE_LIMITED = 'AI usage limit reached, please try again later';
+
+/** Enough to diagnose, short enough that a body echoing user text cannot flood a log (D-142). */
+const LOGGED_MESSAGE_CHARS = 200;
+
 const textGenerateResponseSchema: z.ZodType<TextGenerateResponse> = z.object({
   text: z.string(),
   inputTokens: z.number(),
@@ -80,7 +92,7 @@ export const createAiHttpClient = (deps: {
         });
       } catch {
         clearTimeout(timer);
-        return err(unavailable('AI service is temporarily unavailable'));
+        return err(unavailable(GENERIC_UNAVAILABLE));
       }
       clearTimeout(timer);
 
@@ -114,19 +126,34 @@ export const createAiHttpClient = (deps: {
       const bodyErr = parsedError?.error;
       const msg = bodyErr?.message ?? `AI service responded ${response.status}`;
 
+      // The detail stays here, in the log. Never the prompt, and the message is
+      // already secret-redacted by services/ai (D-142) and cut short below.
+      console.error('ai http client: upstream error', {
+        feature,
+        status: response.status,
+        code: bodyErr?.code,
+        message: msg.slice(0, LOGGED_MESSAGE_CHARS),
+      });
+
       if (response.status === 429) {
-        return err(appError(ErrorCode.RateLimited, msg, bodyErr?.detail));
+        // The code and `detail` (retryAfterSec, resetAt, scope) are what the
+        // client acts on; the sentence is generic.
+        return err(appError(ErrorCode.RateLimited, GENERIC_RATE_LIMITED, bodyErr?.detail));
       }
       if (response.status === 503) {
-        return err(unavailable(msg));
+        return err(unavailable(GENERIC_UNAVAILABLE));
       }
 
       const knownCode = toKnownErrorCode(bodyErr?.code);
-      if (knownCode !== undefined && knownCode !== ErrorCode.Internal) {
+      // `Invalid` from the AI service is the provider rejecting a request this
+      // service built itself — a fault on our side, not something the user can
+      // fix, and its message is the provider's raw body. Same answer as any
+      // other upstream failure.
+      if (knownCode !== undefined && knownCode !== ErrorCode.Internal && knownCode !== ErrorCode.Invalid) {
         return err(appError(knownCode, msg, bodyErr?.detail));
       }
 
-      return err(unavailable('AI service is temporarily unavailable'));
+      return err(unavailable(GENERIC_UNAVAILABLE));
     },
   };
 };

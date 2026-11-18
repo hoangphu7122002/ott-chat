@@ -2,10 +2,16 @@ import { PublishCommand, SNSClient } from '@aws-sdk/client-sns';
 import { relayOutbox, sql } from '@ott/platform/postgres';
 
 /**
- * Drains `chat.outbox` to the event bus (D-130). Invoked by an EventBridge
- * schedule, once a minute — so a change reaches another service's copy within
- * about a minute, which is what D-129 accepts in exchange for not reading this
- * service's tables.
+ * Drains `chat.outbox` to the event bus (D-130). Two things invoke it (D-145):
+ * the chat HTTP function, asynchronously, right after a committed change that
+ * wrote an outbox row — so another service's copy follows within seconds — and
+ * an hourly EventBridge schedule, the safety net for a wake that was lost. It is
+ * not polled more often: a minute poll kept chat's Neon compute awake round the
+ * clock and spent the free plan's quota in 17 days.
+ *
+ * Invocations can overlap (a burst of writes); `relayOutbox` locks the rows it
+ * takes (`for update skip locked`), so overlapping runs split the backlog and
+ * publish each event once.
  *
  * Message attribute `type` is set as chat's inline publisher sets it, so a
  * subscription can filter on it. A failed publish throws, so it shows as a

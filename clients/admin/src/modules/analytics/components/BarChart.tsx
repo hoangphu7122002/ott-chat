@@ -1,4 +1,4 @@
-import { proportionalScale } from '@admin/modules/analytics/model';
+import { MIN_BAR_PX, proportionalScale } from '@admin/modules/analytics/model';
 import { useI18n } from '@admin/shared/i18n';
 
 export interface BarChartCategory {
@@ -97,7 +97,7 @@ export function BarChart({ categories }: BarChartProps) {
         const full = category.title ?? category.label;
         return (
           <li key={category.id} className="flex min-w-0 flex-col items-center gap-1">
-            <span className="text-[11px] leading-none font-semibold tabular-nums text-text-primary">
+            <span className="text-micro leading-none font-semibold tabular-nums text-text-primary">
               {formatNumber(category.count)}
             </span>
 
@@ -108,7 +108,7 @@ export function BarChart({ categories }: BarChartProps) {
                   stay 0. */}
               <span
                 className={`w-full max-w-10 rounded-t-[4px] ${category.count === 0 ? 'bg-hairline' : 'bg-accent'}`}
-                style={{ height: `${height}%`, minHeight: '2px' }}
+                style={{ height: `${height}%`, minHeight: category.count === 0 ? '2px' : `${MIN_BAR_PX}px` }}
               />
             </span>
 
@@ -118,7 +118,7 @@ export function BarChart({ categories }: BarChartProps) {
                 positioned, so it cannot widen the column it sits in. */}
             <span
               title={full}
-              className={`w-full min-w-0 truncate text-center text-[10px] leading-snug ${
+              className={`w-full min-w-0 truncate text-center text-micro leading-snug ${
                 category.unknown === true ? 'text-text-muted italic' : 'text-text-secondary'
               }`}
             >

@@ -1,0 +1,12 @@
+<section id="s11-flow-auth" class="fig">
+  <h2>Flow 1: sign-up and sign-in</h2>
+  <div class="card figcard">
+    <img src="../images/fig-ch05-signup-signin.png" alt="Sequence diagram of sign-up and sign-in" />
+  </div>
+  <p class="cap">The identity service issues the token. Identity events leave through the outbox.</p>
+  <p class="pg">ott-chat · flows</p>
+  <aside>
+    40 s. Read the sequence from left to right: client, gateway, identity, its Postgres, outbox. Tokens are
+    verified at the edge by the other services. Keep it short; the next flow matters more.
+  </aside>
+</section>

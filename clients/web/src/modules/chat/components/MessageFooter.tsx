@@ -2,9 +2,12 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { apiErrorText } from '@web/api';
 import type { FailureText } from '@web/shared/i18n';
 import { useAuthContext } from '@web/modules/auth';
+import type { ReactionSummaryDto } from '@chat/contract/api/message';
 import type { ReactionRequest } from '@web/modules/chat/model/reactionIntent';
+import { canEdit } from '@web/modules/chat/model/edit-message';
 import { canRetract } from '@web/modules/chat/model/retraction';
 import type { ChatMessage } from '@web/modules/chat/model/types';
+import { useEditStore } from '@web/stores/editStore';
 import { useMessagesStore } from '@web/stores/messagesStore';
 import { useChatService } from '@web/modules/chat/hooks/useChatService';
 import { useAiAssistant } from '@web/modules/chat/hooks/useAiAssistant';
@@ -13,6 +16,9 @@ import { requestSync } from '@web/modules/chat/hooks/useSync';
 import { canAskAi, canTranslateMessage, defaultTargetLang } from '@web/modules/chat/model/ai';
 import type { ChatService } from '@web/modules/chat/services';
 import { useI18n } from '@web/shared/i18n';
+import { ReplyAction, ReplyIcon, startReply } from './ReplyAction';
+import { canReplyTo } from '@web/modules/chat/model/reply-quote';
+import { MessageActions } from './MessageActions';
 
 export interface MessageFooterProps {
   readonly message: ChatMessage;
@@ -54,6 +60,69 @@ const LONG_PRESS_MS = 400;
 const POPOVER_GAP_PX = 8;
 /** `--spacing-header`. The thread header is what a popover placed above would hit. */
 const HEADER_PX = 60;
+
+/**
+ * One reaction pill: the emoji and its count, tucked against the bubble.
+ *
+ * Out of the tab order for the same reason the picker trigger is (EVAL D12): a
+ * pill per reaction per message is again O(messages) tab stops. Nothing is lost
+ * - the picker toggles the caller's own reaction off exactly as tapping the pill
+ * does (`tap` checks `wasMine`), and up/down then Enter is the route to it.
+ *
+ * It *pops* (220ms scale, `--animate-pop`) when its count or its "mine" state
+ * changes after it first appeared - not when a thread of fifty reactions is
+ * merely opened. Reduced motion zeroes the animation.
+ *
+ * The pill draws at ~24px, because the T4 zero-height wrapper is what keeps an
+ * un-reacted message free of layout; the 44px target is a `::before` overlay,
+ * which costs the layout nothing. `before:-inset-x-1` rather than a fixed width
+ * so a long count grows its target too.
+ */
+function ReactionChip({
+  reaction,
+  label,
+  onTap,
+}: {
+  readonly reaction: ReactionSummaryDto;
+  readonly label: string;
+  readonly onTap: () => void;
+}) {
+  const previous = useRef({ count: reaction.count, mine: reaction.mine });
+  const [popping, setPopping] = useState(false);
+
+  useEffect(() => {
+    const before = previous.current;
+    previous.current = { count: reaction.count, mine: reaction.mine };
+    if (before.count === reaction.count && before.mine === reaction.mine) return undefined;
+    setPopping(true);
+    const timer = setTimeout(() => setPopping(false), 260);
+    return () => clearTimeout(timer);
+  }, [reaction.count, reaction.mine]);
+
+  return (
+    <button
+      type="button"
+      onClick={onTap}
+      aria-pressed={reaction.mine}
+      aria-label={label}
+      tabIndex={-1}
+      className={`relative inline-flex items-center gap-1 rounded-pill px-2 py-1 text-xs leading-none shadow-panel ring-1 transition-colors before:absolute before:top-1/2 before:-inset-x-1 before:h-tap before:-translate-y-1/2 before:content-[''] ${
+        popping ? 'animate-pop' : ''
+      } ${
+        reaction.mine
+          ? 'bg-accent-soft text-accent-fg ring-accent'
+          : 'bg-popover-bg text-text-secondary ring-hairline hover:bg-surface-hover'
+      }`}
+    >
+      <span aria-hidden="true" className="text-sm leading-none">
+        {REACTION_EMOJI[reaction.code] ?? reaction.code}
+      </span>
+      <span aria-hidden="true" className="font-medium tabular-nums">
+        {reaction.count}
+      </span>
+    </button>
+  );
+}
 
 /**
  * The row under a message: reactions, and how far the other side has read —
@@ -178,8 +247,39 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
       longPressFired.current = true;
       setPressing(false);
       setPickerOpen(true);
+      // A long press on text also starts a selection; the menu is the answer.
+      window.getSelection()?.removeAllRanges();
     }, LONG_PRESS_MS);
   }, []);
+
+  // The trigger is hover-revealed, and on a device with no hover (a tablet, a
+  // phone) it never shows — so a finger has nothing to press. There the whole
+  // bubble is the long-press target, the way Messenger and Zalo do it. The
+  // trigger stays out of the way (`pointer-events-none` below) so it neither
+  // captures stray taps nor competes with the bubble. Native listeners, because
+  // the bubble belongs to `MessageBubble`, which this release does not open.
+  useEffect(() => {
+    const bubble = rootRef.current?.parentElement;
+    if (!bubble || !window.matchMedia('(hover: none)').matches) return;
+
+    const onDown = (event: PointerEvent) => {
+      if (event.pointerType !== 'mouse') startLongPress();
+    };
+    const onContextMenu = (event: Event) => event.preventDefault();
+
+    bubble.addEventListener('pointerdown', onDown);
+    bubble.addEventListener('pointerup', cancelLongPress);
+    bubble.addEventListener('pointercancel', cancelLongPress);
+    bubble.addEventListener('pointerleave', cancelLongPress);
+    bubble.addEventListener('contextmenu', onContextMenu);
+    return () => {
+      bubble.removeEventListener('pointerdown', onDown);
+      bubble.removeEventListener('pointerup', cancelLongPress);
+      bubble.removeEventListener('pointercancel', cancelLongPress);
+      bubble.removeEventListener('pointerleave', cancelLongPress);
+      bubble.removeEventListener('contextmenu', onContextMenu);
+    };
+  }, [message.status, startLongPress, cancelLongPress]);
 
   const togglePicker = useCallback(() => {
     // A long press has already opened it; the click that follows the release
@@ -213,6 +313,23 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
     requestAsk(message.id, message.conversationId, defaultTargetLang(locale));
   }, [locale, message, requestAsk]);
 
+  // FR-5.7. The same action as the hover button, for touch: it lives in this menu.
+  const handleReply = useCallback(() => {
+    if (message.status !== 'sent') return;
+    setPickerOpen(false);
+    startReply(message.conversationId, message.id);
+  }, [message]);
+
+  // FR-5.12. Opens the composer on this message. It goes through a store because the
+  // composer is a sibling of the thread, not a child of this bubble; focus follows, so
+  // the keyboard lands where the text is to be changed.
+  const handleEdit = useCallback(() => {
+    if (message.status !== 'sent') return;
+    setPickerOpen(false);
+    useEditStore.getState().startEdit(message.conversationId, message.id);
+    requestAnimationFrame(() => document.getElementById('thread-composer')?.focus());
+  }, [message]);
+
   const [retracting, setRetracting] = useState(false);
   const [retractError, setRetractError] = useState<FailureText | null>(null);
 
@@ -233,6 +350,9 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
   }, [chatService, isMine, mergeMessages, message, retracting]);
 
   if (message.status !== 'sent') return null;
+
+  // Read at render, and the popover re-renders on every open, so the offer is as fresh as the open.
+  const showEdit = pickerOpen && canEdit(message, isMine, Date.now());
 
   const reactions = message.reactions ?? [];
   const hasReactions = reactions.length > 0;
@@ -263,41 +383,16 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
         } ${isMine ? 'justify-end' : 'justify-start'}`}
       >
         {reactions.map((reaction) => (
-          <button
+          <ReactionChip
             key={reaction.code}
-            type="button"
-            onClick={() => tap(reaction.code)}
-            aria-pressed={reaction.mine}
-            aria-label={
+            reaction={reaction}
+            label={
               reaction.mine
                 ? t('reaction.chipMine', { code: reaction.code, count: reaction.count })
                 : t('reaction.chip', { code: reaction.code, count: reaction.count })
             }
-            // Out of the tab order for the same reason the trigger is (EVAL
-            // D12): a pill per reaction per message is again O(messages) tab
-            // stops. Nothing is lost — the picker toggles the caller's own
-            // reaction off exactly as tapping the pill does (`tap` checks
-            // `wasMine`), and ↑/↓ then Enter is the route to it.
-            tabIndex={-1}
-            // 36x16 measured (EVAL D8), and every one of these is a button —
-            // tapping your own removes it. The pill keeps its 16px *drawing*,
-            // because T4's zero-height wrapper is what keeps an un-reacted
-            // message free of layout; the 44px target is a `::before` overlay,
-            // which costs the layout nothing. `before:-inset-x-1` rather than a
-            // fixed width so a three-digit count grows its target too.
-            className={`relative inline-flex items-center gap-0.5 rounded-pill px-1.5 py-0.5 text-[11px] leading-none shadow-panel ring-1 transition-colors before:absolute before:top-1/2 before:-inset-x-1 before:h-tap before:-translate-y-1/2 before:content-[''] ${
-              reaction.mine
-                ? 'bg-accent-soft text-accent ring-accent'
-                : 'bg-panel-bg text-text-secondary ring-hairline hover:bg-surface-hover'
-            }`}
-          >
-            <span aria-hidden="true" className="text-xs leading-none">
-              {REACTION_EMOJI[reaction.code] ?? reaction.code}
-            </span>
-            <span aria-hidden="true" className="tabular-nums">
-              {reaction.count}
-            </span>
-          </button>
+            onTap={() => tap(reaction.code)}
+          />
         ))}
 
         <button
@@ -317,15 +412,25 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
           // ↑/↓ then Enter; `getByRole('button', { name: 'Add reaction' })`,
           // which three e2e suites use, is unaffected by tabindex.
           tabIndex={-1}
-          className={`tap-target absolute z-10 inline-flex touch-none items-center justify-center transition-opacity ${triggerPlacement} ${triggerVisibility}`}
+          className={`tap-target absolute z-10 inline-flex touch-none items-center justify-center transition-opacity [@media(hover:none)]:pointer-events-none ${triggerPlacement} ${triggerVisibility}`}
         >
-          <span className="inline-flex size-7 items-center justify-center rounded-pill bg-panel-bg text-text-muted shadow-popover ring-1 ring-hairline">
+          <span className="inline-flex size-7 items-center justify-center rounded-pill bg-popover-bg text-text-muted shadow-popover ring-1 ring-hairline">
             <SmileyIcon />
           </span>
         </button>
 
+        {/* FR-5.7: the desktop Reply button, one trigger-width inboard of the reaction one. */}
+        <ReplyAction
+          message={message}
+          placement={
+            hasReactions
+              ? `top-1/2 -translate-y-1/2 ${isMine ? 'right-full mr-10' : 'left-full ml-10'}`
+              : `top-0 -translate-y-[75%] ${isMine ? 'right-9' : 'left-9'}`
+          }
+        />
+
         {retractError !== null && (
-          <p role="alert" className="absolute top-full mt-1 text-[11px] text-danger">
+          <p role="alert" className="absolute top-full mt-1 text-micro text-danger">
             {text(retractError)}
           </p>
         )}
@@ -342,7 +447,7 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
       {pickerOpen ? (
         <div
           ref={popoverRef}
-          className={`absolute z-20 flex flex-col rounded-panel bg-panel-bg p-1 shadow-popover ring-1 ring-hairline ${
+          className={`absolute z-20 flex flex-col rounded-panel bg-popover-bg p-1 shadow-popover ring-1 ring-hairline ${
             placeBelow ? 'top-full mt-2' : 'bottom-full mb-2'
           } ${isMine ? 'right-0' : 'left-0'}`}
         >
@@ -354,7 +459,7 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
                 onClick={() => choose(code)}
                 aria-label={t('reaction.pick', { code })}
                 aria-pressed={myCode === code}
-                className={`inline-flex size-tap items-center justify-center rounded-pill text-xl leading-none transition-transform hover:scale-110 panes:size-9 ${
+                className={`inline-flex size-tap items-center justify-center rounded-pill text-xl leading-none transition-transform hover:scale-110 pointer-fine:size-hit ${
                   myCode === code ? 'bg-accent-soft ring-1 ring-accent' : 'hover:bg-surface-hover'
                 }`}
               >
@@ -363,16 +468,39 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
             ))}
           </div>
 
+          {/* Copy, forward, pin (D-144) — their own component, one line here. */}
+          <MessageActions message={message} onDone={() => setPickerOpen(false)} />
+
           {/* FR-5.6, UC-09 — retracting your own message (main, `0b2524f`),
                 E18 FR-10.2 on-demand translation, and FR-10.4 @ottAI assistant reply.
                 All live inside the message action popover so un-touched bubbles keep zero idle chrome. */}
-          {(showTranslate || showAsk || canRetract(message, isMine)) && (
+          {(showTranslate || showAsk || canRetract(message, isMine) || canReplyTo(message) || showEdit) && (
             <div className="mt-1 flex flex-col border-t border-hairline pt-1">
+              {canReplyTo(message) && (
+                <button
+                  type="button"
+                  onClick={handleReply}
+                  className="flex h-tap items-center gap-2 rounded-field px-3 text-left text-sm font-medium text-text-primary hover:bg-surface-hover panes:h-9"
+                >
+                  <ReplyIcon />
+                  <span>{t('reply.action')}</span>
+                </button>
+              )}
+              {showEdit && (
+                <button
+                  type="button"
+                  onClick={handleEdit}
+                  className="flex h-tap items-center gap-2 rounded-field px-3 text-left text-sm font-medium text-text-primary hover:bg-surface-hover pointer-fine:h-hit"
+                >
+                  <EditIcon />
+                  <span>{t('msg.edit')}</span>
+                </button>
+              )}
               {showTranslate && (
                 <button
                   type="button"
                   onClick={handleTranslate}
-                  className="flex h-tap items-center gap-2 rounded-field px-3 text-left text-sm font-medium text-text-primary hover:bg-surface-hover panes:h-9"
+                  className="flex h-tap items-center gap-2 rounded-field px-3 text-left text-sm font-medium text-text-primary hover:bg-surface-hover pointer-fine:h-hit"
                 >
                   <TranslateIcon />
                   <span>{t('ai.translate.action')}</span>
@@ -382,7 +510,7 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
                 <button
                   type="button"
                   onClick={handleAsk}
-                  className="flex h-tap items-center gap-2 rounded-field px-3 text-left text-sm font-medium text-text-primary hover:bg-surface-hover panes:h-9"
+                  className="flex h-tap items-center gap-2 rounded-field px-3 text-left text-sm font-medium text-text-primary hover:bg-surface-hover pointer-fine:h-hit"
                 >
                   <AssistantIcon />
                   <span>{t('ai.ask.action')}</span>
@@ -394,7 +522,7 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
                   onClick={retract}
                   disabled={retracting}
                   aria-label={t('reaction.retractLabel')}
-                  className="flex h-tap items-center rounded-field px-3 text-left text-sm font-medium text-danger hover:bg-surface-hover disabled:opacity-60 panes:h-9"
+                  className="flex h-tap items-center rounded-field px-3 text-left text-sm font-medium text-danger hover:bg-surface-hover disabled:opacity-60 pointer-fine:h-hit"
                 >
                   {retracting ? t('reaction.retracting') : t('reaction.retract')}
                 </button>
@@ -452,6 +580,22 @@ function SmileyIcon() {
       <path d="M7 11.5c.8 1 1.8 1.5 3 1.5s2.2-.5 3-1.5" strokeLinecap="round" />
       <circle cx="7.4" cy="8.2" r=".9" fill="currentColor" stroke="none" />
       <circle cx="12.6" cy="8.2" r=".9" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+/** Inline pencil icon, for Edit. */
+function EditIcon() {
+  return (
+    <svg
+      viewBox="0 0 20 20"
+      className="size-4 shrink-0 text-text-secondary"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      aria-hidden="true"
+    >
+      <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 3.5l3 3L7 16l-3.5.5L4 13l9.5-9.5Z" />
     </svg>
   );
 }

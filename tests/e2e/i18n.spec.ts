@@ -37,6 +37,7 @@ test.use({ locale: 'vi-VN' });
 /** Vietnamese sign-in. `support/fixtures.ts`'s `signIn` asks for English labels. */
 async function signInVi(page: Page): Promise<void> {
   await page.goto('/');
+  await page.getByRole('button', { name: vi['auth.usePasswordInstead'] }).click();
   await page.getByLabel(vi['auth.email']).fill(AN);
   await page.getByLabel(vi['auth.password']).fill(PASSWORD);
   await page.getByRole('button', { name: vi['auth.signIn'], exact: true }).click();

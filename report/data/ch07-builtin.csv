@@ -1,0 +1,4 @@
+module,importing_files,by_layer
+node:crypto,4,application:2; entrypoints:2
+node:fs,1,clients/web:1
+node:path,1,clients/web:1

@@ -101,7 +101,7 @@ export function ReadIndicator({ message, isMine }: ReadIndicatorProps) {
     // so a screen reader gets the fact even when the text is a truncated name —
     // `getByLabel('seen by 1')` in the qa suite reads it.
     <span
-      className="ellipsis mt-0.5 max-w-full px-1 text-[11px] leading-snug text-text-muted"
+      className="ellipsis mt-0.5 max-w-full px-1 text-micro leading-snug text-text-muted"
       title={label}
       aria-label={t('read.seenByLabel', { count })}
     >

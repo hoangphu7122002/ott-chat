@@ -1,0 +1,16 @@
+<section id="s13-flow-realtime" class="fig">
+  <h2>Flow 3: real-time delivery</h2>
+  <div class="card figcard">
+    <img src="../images/fig-ch05-realtime.png" alt="Sequence diagram of real-time delivery over WebSocket" />
+  </div>
+  <p class="cap">
+    The gateway holds the sockets. MessageSent is published inline and best-effort (D-130): a known dual
+    write.
+  </p>
+  <p class="pg">ott-chat · flows</p>
+  <aside>
+    50 s. Realtime service pushes frames to connected sockets. Say the trade-off: inline publish is simple and
+    fast, but if the publish fails the message is stored and not pushed; clients catch up by delta sync.
+    Measured send to render p50 570 to 600 ms, server share not isolated.
+  </aside>
+</section>

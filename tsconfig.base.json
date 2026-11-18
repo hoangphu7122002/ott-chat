@@ -20,6 +20,7 @@
       "@identity/entrypoints/*": ["services/identity/internal/entrypoints/*"],
       "@identity/contract/*": ["services/identity/contract/*"],
       "@identity/*": ["services/identity/*"],
+      "@backup/*": ["tools/backup/src/*"],
       "@keepalive/*": ["tools/keepalive/src/*"],
       "@kernel/*": ["kernel/src/*"],
       "@platform/*": ["platform/src/*"],
@@ -75,6 +76,7 @@
       "@realtime/*": ["services/realtime/*"],
       "@web/*": ["clients/web/src/*"],
       "@admin/*": ["clients/admin/src/*"],
+      "@uitheme/*": ["clients/theme/src/*"],
       "@e2e/*": ["tests/e2e/*"]
     }
   }

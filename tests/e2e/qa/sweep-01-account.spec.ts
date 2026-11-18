@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { conversationList, messageIn } from '@e2e/support/fixtures';
+import { conversationList, messageIn, showPasswordForm } from '@e2e/support/fixtures';
 import { screenText } from './ui-support';
 import { uploadAvatar } from './avatar-support';
 import {
@@ -69,6 +69,7 @@ test('FR-1.2 wrong password and unknown email give the same error; correct signs
 
   const attempt = async (email: string, pw: string) => {
     await page.goto('/');
+    await showPasswordForm(page);
     await page.getByLabel('Email').fill(email);
     await page.getByLabel('Password').fill(pw);
     await page.getByRole('button', { name: /sign in/i }).click();
@@ -83,6 +84,7 @@ test('FR-1.2 wrong password and unknown email give the same error; correct signs
   expect(wrongPw.toLowerCase()).not.toMatch(/not found|no user|does not exist|not registered/);
 
   await page.goto('/');
+  await showPasswordForm(page);
   await page.getByLabel('Email').fill(u.email);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: /sign in/i }).click();
@@ -178,6 +180,8 @@ test('FR-1.3 avatar can be changed', async ({ browser, request }) => {
   const afterBad = ((await apiFor(request, u.token).get('/me')) as { avatarUrl: string | null }).avatarUrl;
   await page.reload();
   await page.getByRole('button', { name: 'Remove photo' }).click();
+  // Removing a photo asks first; the dialog's own button is also "Remove photo".
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Remove photo' }).click();
   await expect(page.getByRole('button', { name: 'Remove photo' })).toBeHidden();
   // The button hides as soon as the removal is shown, which can be before the
   // PATCH has landed; under --workers=5 a single immediate read of /me raced
@@ -313,6 +317,7 @@ test('FR-1.1/UC-02 register through the UI end to end; duplicate shows clear err
     .first()
     .click();
   const email = `qasweep-uireg-${runId()}@example.com`;
+  await showPasswordForm(page);
   await page.getByLabel('Email').fill(email);
   await page
     .getByLabel(/^password/i)
@@ -336,6 +341,7 @@ test('FR-1.1/UC-02 register through the UI end to end; duplicate shows clear err
     .or(page.getByRole('link', { name: /sign up|register|create (an )?account/i }))
     .first()
     .click();
+  await showPasswordForm(page);
   await page.getByLabel('Email').fill(email);
   await page
     .getByLabel(/^password/i)

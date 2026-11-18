@@ -4,6 +4,7 @@ import { getAdminMe } from '@identity/adapters/inbound/http/handlers/admin.js';
 import type { HttpRequest, VerifyAccessToken } from '@ott/platform/http';
 import type { IdentityDeps } from '@identity/adapters/inbound/http/types.js';
 import {
+  FakeAccountDeletionRepository,
   FakeAdminAccountRepository,
   FakeAdminDirectory,
   FakeBlockRepository,
@@ -25,6 +26,7 @@ const deps = (): IdentityDeps => ({
   blocks: new FakeBlockRepository(),
   admins: new FakeAdminDirectory(['an']),
   adminAccounts: new FakeAdminAccountRepository(),
+  deletions: new FakeAccountDeletionRepository(),
   clock: fixedClock(new Date('2026-01-01T00:00:00.000Z')),
   verifyAccessToken: verify,
 });

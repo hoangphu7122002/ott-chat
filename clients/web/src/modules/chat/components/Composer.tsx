@@ -1,18 +1,42 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent, KeyboardEvent } from 'react';
 import { getRouteApi } from '@tanstack/react-router';
 import { OTT_AI_HANDLE } from '@chat/contract/api/ai';
 import type { MessageKindDto, SendMessageRequest } from '@chat/contract/api/message';
+import { useAuthContext } from '@web/modules/auth';
 import { ACCEPTED_CONTENT_TYPES } from '@web/modules/chat/media/validateAttachment';
 import type { AttachMediaError } from '@web/modules/chat/media/attachMedia';
 import { attachMedia } from '@web/modules/chat/media/attachMedia';
-import type { UploadProgress } from '@web/modules/chat/media/upload';
+import { browserDraftStorage, clearDraft, loadDraft, saveDraft } from '@web/modules/chat/model/draft';
+import {
+  canSendStaged,
+  percentOf,
+  readyAttachments,
+  stagedReducer,
+} from '@web/modules/chat/model/staged-attachments';
+import { applyEdit, isUnchanged } from '@web/modules/chat/model/edit-message';
+import {
+  activeMentionQuery,
+  filterCandidates,
+  insertMention,
+  picksFrom,
+  resolveMentions,
+} from '@web/modules/chat/model/mentions';
+import type { MentionCandidate, PickedMention } from '@web/modules/chat/model/mentions';
 import { useAiStatus } from '@web/modules/chat/hooks/useAiStatus';
 import { useChatService } from '@web/modules/chat/hooks/useChatService';
-import { applyComposerMention, detectComposerMentionQuery } from '@web/modules/chat/model/ai';
+import { matchesAiMentionQuery, OTT_AI_PICKER_ID } from '@web/modules/chat/model/ai';
 import { apiErrorText } from '@web/api';
 import { useI18n } from '@web/shared/i18n';
 import type { FailureText } from '@web/shared/i18n';
+import { useConversationsStore } from '@web/stores/conversationsStore';
+import { selectEditing, useEditStore } from '@web/stores/editStore';
+import { useMessagesStore } from '@web/stores/messagesStore';
+import { useReadStateStore } from '@web/stores/readStateStore';
+import { selectReplyDraft, useReplyStore } from '@web/stores/replyStore';
+import { EditComposerBar } from './EditComposerBar';
+import { MENTION_LISTBOX_ID, MentionPicker, mentionOptionId } from './MentionPicker';
+import { ReplyComposerBar } from './ReplyComposerBar';
 
 export interface ComposerProps {
   onSend(request: SendMessageRequest): void;
@@ -35,12 +59,6 @@ export interface ComposerProps {
 // uses — means the two calls this ticket adds to `ChatService` never need a new
 // prop threaded down from a file release #6 does not own.
 const routeApi = getRouteApi('/c/$conversationId');
-
-/** What the attach strip shows while a file is picked, uploading, or failed. */
-type AttachmentState =
-  | { readonly status: 'idle' }
-  | { readonly status: 'uploading'; readonly fileName: string; readonly progress: UploadProgress | null }
-  | { readonly status: 'error'; readonly fileName: string; readonly message: FailureText };
 
 /**
  * Why a file would not attach. A `FailureText`: three of the four are this
@@ -98,14 +116,23 @@ const COMPOSER_MAX_HEIGHT = 120; // px — roughly five lines at --leading-vn.
  */
 export function Composer({ onSend, onTyping }: ComposerProps) {
   const { t, text } = useI18n();
-  const [body, setBody] = useState('');
-  const [caretIndex, setCaretIndex] = useState(0);
-  const [attachment, setAttachment] = useState<AttachmentState>({ status: 'idle' });
+  const { conversationId } = routeApi.useParams();
+  // A draft per conversation, restored on open (`model/draft.ts`). Saved from
+  // the change handler rather than an effect: an effect keyed on `body` would
+  // run once after a conversation switch with the *previous* body and write it
+  // under the new id.
+  const [body, setBody] = useState(() => loadDraft(browserDraftStorage(), conversationId));
+  // Files picked but not sent: each is uploaded on pick, shown as a chip, and
+  // can be removed until Send (`model/staged-attachments.ts`).
+  const [staged, dispatch] = useReducer(stagedReducer, []);
+  const previews = useRef(new Map<string, string>());
   const fileInputRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
 
-  const { conversationId } = routeApi.useParams();
+  // FR-5.7: what this conversation's draft is replying to, if anything.
+  const replyToId = useReplyStore(selectReplyDraft(conversationId));
+  const clearReply = useReplyStore((state) => state.clearReply);
   // Used only for the two release #6 media calls (getMediaUploadUrl below,
   // via attachMedia). Both are stateless in the mock (see chatService.mock.ts),
   // so this instance never needs to be the same one useSendMessage holds —
@@ -113,26 +140,110 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
   const chatService = useChatService();
   const { status: aiStatus } = useAiStatus();
   const smartReplyEnabled = aiStatus?.smartReply.enabled ?? false;
-  const mentionMatch = smartReplyEnabled ? detectComposerMentionQuery(body, caretIndex) : null;
+
+  // --- @mentions (FR-5.13) -------------------------------------------------
+  // Who the picker may offer: the open group's live members, from the list
+  // `useReadReceipts` already fetched for the thread — no second request. A
+  // direct conversation has nobody to pick, so it never opens the picker.
+  const auth = useAuthContext();
+  const selfId = auth.status === 'signedIn' ? auth.user.id : null;
+  const isGroup = useConversationsStore(
+    (state) => state.conversations.find((c) => c.id === conversationId)?.kind === 'group',
+  );
+  const members = useReadStateStore((state) => state.membersByConversation[conversationId]);
+  const candidates = useMemo<readonly MentionCandidate[]>(
+    () =>
+      (members ?? []).flatMap((member) =>
+        member.displayName === null || member.displayName.trim() === ''
+          ? []
+          : [{ userId: member.userId, displayName: member.displayName, avatarUrl: member.avatarUrl ?? null }],
+      ),
+    [members],
+  );
+  // The people picked from the list, not where their tokens are: the text keeps
+  // changing under them, so the ranges are recomputed at send (`resolveMentions`).
+  const [picked, setPicked] = useState<readonly PickedMention[]>([]);
+  const [caret, setCaret] = useState(0);
+  // The `@` the user pressed Escape on — the picker stays shut for that one until they start another.
+  const [dismissedAt, setDismissedAt] = useState<number | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const pendingCaret = useRef<number | null>(null);
+
+  // --- edit (FR-5.12) --------------------------------------------------------
+  const editingId = useEditStore(selectEditing(conversationId));
+  const clearEdit = useEditStore((state) => state.clearEdit);
+  const editing = useMessagesStore((state) => {
+    if (editingId === undefined) return undefined;
+    const found = state.byConversation[conversationId]?.messages.find(
+      (message) => message.status === 'sent' && message.id === editingId,
+    );
+    return found?.status === 'sent' ? found : undefined;
+  });
+  const mergeMessages = useMessagesStore((state) => state.mergeMessages);
+  const [saving, setSaving] = useState(false);
+  const [editError, setEditError] = useState<FailureText | null>(null);
+  // What was in the box when the edit began, put back when it ends: an edit must not eat a half-typed message.
+  const draftBeforeEdit = useRef('');
+  const bodyRef = useRef('');
 
   // TanStack Router does not remount ConversationPage/Composer across a
   // `$conversationId` change — the same instance re-renders with new params.
-  // An attach started in conversation A is otherwise still "in flight" (the
-  // XHR keeps running) after the user switches to B, and its `.then` would
-  // land on whichever `attachment` state slot happens to be current. `attemptId`
-  // is bumped on every new attach *and* on every conversation switch, and every
-  // state update below checks it first — so a stale attempt from a different
-  // conversation (or a superseded attach in this same one) can never clobber
-  // what the user is currently looking at. It still finishes and calls `onSend`
-  // (captured at the time the attach started, so it correctly posts into the
-  // conversation the file was attached from) — only the *UI feedback* for it is
-  // dropped once it is no longer current.
-  const attemptId = useRef(0);
-
+  // So the text box swaps to that conversation's draft and the chips are
+  // dropped. An upload still running for the old conversation finishes into a
+  // list that no longer holds its id, and the reducer ignores it.
   useEffect(() => {
-    attemptId.current += 1;
-    setAttachment({ status: 'idle' });
+    setBody(loadDraft(browserDraftStorage(), conversationId));
+    dispatch({ type: 'clear' });
+    setPicked([]);
+    setDismissedAt(null);
+    setEditError(null);
   }, [conversationId]);
+
+  bodyRef.current = body;
+
+  // Opening the edit composer: remember what was in the box, then load the message —
+  // text and the people already mentioned in it, so an edit that leaves a `@name` alone keeps it.
+  const editingMessageId = editing?.id;
+  useEffect(() => {
+    if (editing === undefined) return;
+    draftBeforeEdit.current = bodyRef.current;
+    setBody(editing.body);
+    setPicked(picksFrom(editing.body, editing.mentions));
+    setDismissedAt(null);
+    setEditError(null);
+    // Only when the target message changes — not on every edit-driven update of it.
+  }, [editingMessageId]);
+
+  // An edit pointing at a message this client no longer holds (the thread was reset) is dropped.
+  useEffect(() => {
+    if (editingId !== undefined && editing === undefined) clearEdit(conversationId);
+  }, [clearEdit, conversationId, editing, editingId]);
+
+  // After a pick the caret goes just past the inserted name, once the new text is in the box.
+  useLayoutEffect(() => {
+    const at = pendingCaret.current;
+    const el = textRef.current;
+    if (at === null || !el) return;
+    el.setSelectionRange(at, at);
+    pendingCaret.current = null;
+  }, [body]);
+
+  // Object URLs for image thumbnails live exactly as long as their chip.
+  useEffect(() => {
+    for (const [id, url] of previews.current) {
+      if (!staged.some((item) => item.id === id)) {
+        URL.revokeObjectURL(url);
+        previews.current.delete(id);
+      }
+    }
+  }, [staged]);
+  useEffect(() => {
+    const urls = previews.current;
+    return () => {
+      for (const url of urls.values()) URL.revokeObjectURL(url);
+      urls.clear();
+    };
+  }, []);
 
   // Resize before paint, so a pasted paragraph never shows at one line first.
   useLayoutEffect(() => {
@@ -143,35 +254,152 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
     el.style.overflowY = el.scrollHeight > COMPOSER_MAX_HEIGHT ? 'auto' : 'hidden';
   }, [body]);
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const trimmed = body.trim();
-    if (trimmed.length === 0) return;
+  const trimmedBody = body.trim();
+  const editMode = editing !== undefined;
+  const canSend = editMode
+    ? trimmedBody.length > 0 && !saving
+    : canSendStaged(staged, trimmedBody.length > 0);
+  const uploading = staged.some((item) => item.status === 'uploading');
 
-    onSend({ kind: 'text', body: trimmed, clientMsgId: crypto.randomUUID() });
-    setBody('');
-    setCaretIndex(0);
+  // The picker is open when completing `@`: group members (FR-5.13) plus `@ottAI` when enabled
+  // outside edit mode (FR-10.4, D-154), so direct and group threads share one ARIA listbox.
+  const offerAiMention = smartReplyEnabled && !editMode;
+  const query = isGroup || offerAiMention ? activeMentionQuery(body, caret) : null;
+  const openQuery = query !== null && dismissedAt !== query.start ? query : null;
+  const memberOptions =
+    openQuery !== null && isGroup ? filterCandidates(candidates, openQuery.query, selfId) : [];
+  const aiOption: readonly MentionCandidate[] =
+    openQuery !== null && offerAiMention && matchesAiMentionQuery(openQuery.query)
+      ? [{ userId: OTT_AI_PICKER_ID, displayName: OTT_AI_HANDLE.slice(1) }]
+      : [];
+  const options = [...memberOptions, ...aiOption];
+  const pickerOpen = openQuery !== null && options.length > 0;
+  const active = options.find((option) => option.userId === activeId) ?? options[0];
+
+  const pickMention = (candidate: MentionCandidate) => {
+    if (query === null) return;
+    const inserted = insertMention(body, caret, query, candidate);
+    setBody(inserted.text);
+    setCaret(inserted.caret);
+    // `@ottAI` triggers the assistant client-side after send; never record a synthetic user mention.
+    if (candidate.userId !== OTT_AI_PICKER_ID) {
+      setPicked((current) => [...current, inserted.picked]);
+    }
+    setActiveId(null);
+    // The query runs on past a space (names have them), so the finished `@Name ` would still look
+    // like a half-typed one and keep the list open — close it for this `@`.
+    setDismissedAt(query.start);
+    pendingCaret.current = inserted.caret;
+    if (!editMode) saveDraft(browserDraftStorage(), conversationId, inserted.text);
+    textRef.current?.focus();
   };
 
-  const applyMention = () => {
-    if (mentionMatch === null) return;
-    const { nextBody, nextCaretIndex } = applyComposerMention(body, mentionMatch);
-    setBody(nextBody);
-    setCaretIndex(nextCaretIndex);
-    requestAnimationFrame(() => {
-      const el = textRef.current;
-      if (!el) return;
-      el.focus();
-      el.setSelectionRange(nextCaretIndex, nextCaretIndex);
+  /** Ends an edit — saved or cancelled — and gives the box back what was in it before. */
+  const finishEdit = () => {
+    clearEdit(conversationId);
+    setBody(draftBeforeEdit.current);
+    setPicked([]);
+    setEditError(null);
+  };
+
+  const saveEdit = async () => {
+    if (editing === undefined || trimmedBody.length === 0 || saving) return;
+    if (isUnchanged(editing.body, trimmedBody)) {
+      finishEdit();
+      return;
+    }
+    setSaving(true);
+    setEditError(null);
+    const mentions = isGroup ? resolveMentions(trimmedBody, picked) : [];
+    const result = await chatService.editMessage(conversationId, editing.id, {
+      body: trimmedBody,
+      ...(mentions.length > 0 ? { mentions } : {}),
     });
+    setSaving(false);
+    if (!result.ok) {
+      setEditError(apiErrorText(result.error));
+      return;
+    }
+    // The answer is the message as every other client now sees it, laid over what is held.
+    mergeMessages(conversationId, [applyEdit(editing, result.value)]);
+    // The list row quotes the newest message, so it may be this one.
+    void chatService.listConversations().then((list) => {
+      if (list.ok) useConversationsStore.getState().setConversations(list.value);
+    });
+    finishEdit();
+  };
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!canSend) return;
+    if (editMode) {
+      void saveEdit();
+      return;
+    }
+
+    // Files first, then the words: the send queue keeps this order, so the
+    // thread reads the way the composer looked. FR-5.7: a reply quotes one
+    // message, so only the first message of this send carries it.
+    let replyTo: { replyToMessageId: string } | Record<string, never> =
+      replyToId === undefined ? {} : { replyToMessageId: replyToId };
+    for (const attachment of readyAttachments(staged)) {
+      const kind: MessageKindDto = attachment.kind;
+      onSend({ kind, body: '', clientMsgId: crypto.randomUUID(), media: attachment.media, ...replyTo });
+      replyTo = {};
+    }
+    if (trimmedBody.length > 0) {
+      // Ranges are computed against the trimmed text — exactly the string that is sent.
+      const mentions = isGroup ? resolveMentions(trimmedBody, picked) : [];
+      onSend({
+        kind: 'text',
+        body: trimmedBody,
+        clientMsgId: crypto.randomUUID(),
+        ...replyTo,
+        ...(mentions.length > 0 ? { mentions } : {}),
+      });
+    }
+
+    setBody('');
+    setPicked([]);
+    clearDraft(browserDraftStorage(), conversationId);
+    dispatch({ type: 'clear' });
+    clearReply(conversationId);
   };
 
   // Enter sends, Shift+Enter makes a newline. `isComposing` guards an IME:
   // picking a Vietnamese candidate with Enter must not post the message.
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (mentionMatch !== null && event.key === 'Tab' && !event.nativeEvent.isComposing) {
+    // FR-5.13 & FR-10.4: while the picker is open it owns arrows, Enter, Tab and Escape —
+    // the textarea keeps focus, and these keys steer the list (listbox popup pattern).
+    if (pickerOpen && active !== undefined && !event.nativeEvent.isComposing) {
+      const index = options.indexOf(active);
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        const step = event.key === 'ArrowDown' ? 1 : -1;
+        setActiveId(options[(index + step + options.length) % options.length]?.userId ?? null);
+        return;
+      }
+      if ((event.key === 'Enter' && !event.shiftKey) || event.key === 'Tab') {
+        event.preventDefault();
+        pickMention(active);
+        return;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        if (query !== null) setDismissedAt(query.start);
+        return;
+      }
+    }
+    // FR-5.12: Escape leaves the edit and puts back what was in the box.
+    if (event.key === 'Escape' && editMode) {
       event.preventDefault();
-      applyMention();
+      finishEdit();
+      return;
+    }
+    // FR-5.7: Escape drops the reply but keeps what has been typed.
+    if (event.key === 'Escape' && replyToId !== undefined) {
+      event.preventDefault();
+      clearReply(conversationId);
       return;
     }
     if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
@@ -180,116 +408,133 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
   };
 
   const handleAttach = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
+    const files = Array.from(event.target.files ?? []);
     // Reset the input's value so picking the exact same file again still
     // fires a change event — the browser otherwise treats it as unchanged.
     event.target.value = '';
-    if (!file) return;
 
-    const thisAttempt = ++attemptId.current;
-    setAttachment({ status: 'uploading', fileName: file.name, progress: null });
+    for (const file of files) {
+      const id = crypto.randomUUID();
+      if (file.type.startsWith('image/')) previews.current.set(id, URL.createObjectURL(file));
+      dispatch({ type: 'add', id, fileName: file.name });
 
-    void attachMedia(chatService, conversationId, file, (progress) => {
-      if (attemptId.current !== thisAttempt) return;
-      setAttachment({ status: 'uploading', fileName: file.name, progress });
-    }).then((result) => {
-      if (!result.ok) {
-        if (attemptId.current === thisAttempt) {
-          setAttachment({ status: 'error', fileName: file.name, message: describeAttachError(result.error) });
-        }
-        return;
-      }
-
-      if (attemptId.current === thisAttempt) setAttachment({ status: 'idle' });
-      // onSend/conversationId here are still the ones from this render — a
-      // media message correctly posts into the conversation it was attached
-      // from, even if the user has since navigated elsewhere.
-      const kind: MessageKindDto = result.kind;
-      onSend({ kind, body: '', clientMsgId: crypto.randomUUID(), media: result.media });
-    });
+      void attachMedia(chatService, conversationId, file, (progress) => {
+        dispatch({ type: 'progress', id, percent: percentOf(progress.loadedBytes, progress.totalBytes) });
+      }).then((result) => {
+        if (result.ok) dispatch({ type: 'ready', id, media: result.media, kind: result.kind });
+        else dispatch({ type: 'failed', id, message: describeAttachError(result.error) });
+      });
+    }
   };
-
-  const uploading = attachment.status === 'uploading';
-  const canSend = body.trim().length > 0;
-  const percent =
-    attachment.status === 'uploading' && attachment.progress
-      ? Math.round((attachment.progress.loadedBytes / Math.max(attachment.progress.totalBytes, 1)) * 100)
-      : null;
 
   return (
     <div
-      className="shrink-0 border-t border-hairline bg-panel-bg"
+      className="relative shrink-0 border-t border-hairline bg-panel-bg"
       // The iPhone home indicator sits under the bar; without this the send
       // button's bottom third is not tappable in standalone mode.
       style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
     >
-      {attachment.status !== 'idle' && (
-        <div className="px-pane-x pt-2">
-          <div
-            className={`flex items-center gap-2 rounded-panel px-3 py-2 text-xs ${
-              attachment.status === 'error'
-                ? 'bg-surface-hover text-danger'
-                : 'bg-surface-hover text-text-secondary'
-            }`}
-          >
-            {/* Paperclip, matching the attach button — this strip is that
-                button's output, not an unrelated notice. */}
-            <svg
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-              className="size-4 shrink-0 fill-none stroke-current stroke-2"
-            >
-              <path d="M21 11.5 12.5 20a5 5 0 0 1-7-7l8-8a3.5 3.5 0 0 1 5 5l-8 8a2 2 0 0 1-3-3l7.5-7.5" />
-            </svg>
-
-            <span className="ellipsis text-text-primary">{attachment.fileName}</span>
-
-            {attachment.status === 'uploading' && (
-              <>
-                {/* A real bar rather than a bare percentage: the upload is the
-                    slow part of a media send and this is its only feedback. */}
-                <span className="h-1 w-16 shrink-0 overflow-hidden rounded-pill bg-hairline">
-                  <span
-                    className="block h-full rounded-pill bg-accent transition-[width] duration-200"
-                    style={{ width: percent === null ? '10%' : `${percent}%` }}
-                  />
-                </span>
-                <span className="shrink-0 tabular-nums">
-                  {percent === null ? t('composer.uploadStarting') : `${percent}%`}
-                </span>
-              </>
-            )}
-
-            {attachment.status === 'error' && (
-              <>
-                <span role="alert" className="text-danger">
-                  {text(attachment.message)}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setAttachment({ status: 'idle' })}
-                  className="ml-auto shrink-0 rounded-pill px-2 py-1 font-medium text-text-secondary hover:bg-hairline hover:text-text-primary"
-                >
-                  {t('composer.dismiss')}
-                </button>
-              </>
-            )}
-          </div>
-        </div>
+      {pickerOpen && (
+        <MentionPicker
+          candidates={options}
+          activeId={active?.userId ?? null}
+          onPick={pickMention}
+          onHover={setActiveId}
+        />
       )}
 
-      {mentionMatch !== null && (
-        <div className="px-pane-x pt-2">
-          <button
-            type="button"
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={applyMention}
-            className="tap-target flex w-full items-center justify-between gap-2 rounded-panel border border-hairline bg-surface-hover px-3 py-1.5 text-left text-xs hover:bg-accent-soft panes:min-h-8"
-          >
-            <span className="font-semibold text-accent">{OTT_AI_HANDLE}</span>
-            <span className="truncate text-text-secondary">{t('ai.ask.suggestionHint')}</span>
-          </button>
-        </div>
+      {editMode && <EditComposerBar original={editing.body} onCancel={finishEdit} />}
+      {editMode && editError !== null && (
+        <p role="alert" className="px-pane-x pt-1 text-xs text-danger">
+          {text(editError)}
+        </p>
+      )}
+
+      {!editMode && replyToId !== undefined && (
+        <ReplyComposerBar
+          conversationId={conversationId}
+          messageId={replyToId}
+          onCancel={() => clearReply(conversationId)}
+        />
+      )}
+
+      {staged.length > 0 && (
+        <ul aria-label={t('composer.attachments')} className="flex flex-wrap gap-2 px-pane-x pt-2">
+          {staged.map((item) => {
+            const preview = previews.current.get(item.id);
+            const name = item.fileName;
+            return (
+              <li
+                key={item.id}
+                className={`flex max-w-full min-w-0 items-center gap-2 rounded-panel bg-surface-hover py-1 pr-1 pl-1 text-xs ${
+                  item.status === 'error' ? 'text-danger' : 'text-text-secondary'
+                }`}
+              >
+                {preview === undefined ? (
+                  // Paperclip, matching the attach button — a chip is that
+                  // button's output, not an unrelated notice.
+                  <span
+                    aria-hidden="true"
+                    className="flex size-10 shrink-0 items-center justify-center rounded-field bg-hairline"
+                  >
+                    <svg viewBox="0 0 24 24" className="size-4 fill-none stroke-current stroke-2">
+                      <path d="M21 11.5 12.5 20a5 5 0 0 1-7-7l8-8a3.5 3.5 0 0 1 5 5l-8 8a2 2 0 0 1-3-3l7.5-7.5" />
+                    </svg>
+                  </span>
+                ) : (
+                  <img src={preview} alt="" className="size-10 shrink-0 rounded-field object-cover" />
+                )}
+
+                <div className="max-w-48 min-w-0">
+                  <span className="ellipsis block text-text-primary">{name}</span>
+                  {item.status === 'uploading' && (
+                    <div className="mt-1 flex items-center gap-2">
+                      {/* A real bar rather than a bare percentage: the upload is
+                          the slow part of a media send and this is its feedback. */}
+                      <span
+                        role="progressbar"
+                        aria-label={t('composer.uploadingAttachment', { name })}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        {...(item.percent !== null && { 'aria-valuenow': item.percent })}
+                        className="h-1 w-16 shrink-0 overflow-hidden rounded-pill bg-hairline"
+                      >
+                        <span
+                          className="block h-full rounded-pill bg-accent transition-[width] duration-200"
+                          style={{ width: item.percent === null ? '10%' : `${item.percent}%` }}
+                        />
+                      </span>
+                      <span className="shrink-0 tabular-nums">
+                        {item.percent === null ? t('composer.uploadStarting') : `${item.percent}%`}
+                      </span>
+                    </div>
+                  )}
+                  {item.status === 'error' && (
+                    <span role="alert" className="block text-danger">
+                      {text(item.message)}
+                    </span>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => dispatch({ type: 'remove', id: item.id })}
+                  aria-label={t('composer.removeAttachment', { name })}
+                  title={t('composer.removeAttachment', { name })}
+                  className="tap-target flex shrink-0 items-center justify-center rounded-pill text-text-secondary hover:bg-hairline hover:text-text-primary pointer-fine:min-h-8 pointer-fine:min-w-8"
+                >
+                  <svg
+                    viewBox="0 0 20 20"
+                    aria-hidden="true"
+                    className="size-4 fill-none stroke-current stroke-2"
+                  >
+                    <path strokeLinecap="round" d="M5 5l10 10M15 5 5 15" />
+                  </svg>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
       )}
 
       <form
@@ -302,6 +547,7 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
           type="file"
           accept={ACCEPTED_CONTENT_TYPES.join(',')}
           onChange={handleAttach}
+          multiple
           className="hidden"
         />
 
@@ -310,7 +556,8 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            disabled={uploading}
+            // An edit changes words only: a file is a new message, not part of one.
+            disabled={editMode}
             aria-label={t('composer.attach')}
             title={t('composer.attach')}
             className="tap-target flex shrink-0 items-center justify-center rounded-pill text-text-secondary hover:bg-hairline hover:text-text-primary disabled:opacity-40"
@@ -335,23 +582,27 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
             rows={1}
             value={body}
             onChange={(event) => {
-              setBody(event.target.value);
-              setCaretIndex(event.target.selectionStart ?? event.target.value.length);
+              const value = event.target.value;
+              const at = event.target.selectionStart;
+              setBody(value);
+              setCaret(at);
+              // A new `@` re-opens the picker; closing it for good needs the caret to leave the `@` entirely.
+              if (activeMentionQuery(value, at) === null) setDismissedAt(null);
+              // The edit's text is not a draft: saving it here would overwrite the real one.
+              if (!editMode) saveDraft(browserDraftStorage(), conversationId, value);
               onTyping?.();
             }}
-            onClick={(event) => {
-              setCaretIndex(event.currentTarget.selectionStart ?? event.currentTarget.value.length);
-            }}
-            onKeyUp={(event) => {
-              setCaretIndex(event.currentTarget.selectionStart ?? event.currentTarget.value.length);
-            }}
-            onSelect={(event) => {
-              setCaretIndex(event.currentTarget.selectionStart ?? event.currentTarget.value.length);
-            }}
+            onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
             onKeyDown={handleKeyDown}
+            // The picker is a listbox the text box drives and never leaves (see MentionPicker).
+            aria-autocomplete={isGroup || offerAiMention ? 'list' : undefined}
+            aria-controls={pickerOpen ? MENTION_LISTBOX_ID : undefined}
+            aria-activedescendant={
+              pickerOpen && active !== undefined ? mentionOptionId(active.userId) : undefined
+            }
             placeholder={t('composer.placeholder')}
             aria-label={t('composer.label')}
-            className="max-h-[120px] min-w-0 flex-1 resize-none self-center bg-transparent py-2 text-sm leading-vn text-text-primary placeholder:text-text-muted focus:outline-none"
+            className="max-h-[120px] min-h-tap min-w-0 flex-1 scroll-my-3 resize-none self-center bg-transparent py-2.5 text-sm leading-vn text-text-primary placeholder:text-text-muted focus:outline-none"
           />
         </div>
 
@@ -360,8 +611,9 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
         <button
           type="submit"
           disabled={!canSend}
-          aria-label={t('composer.send')}
-          title={t('composer.send')}
+          aria-busy={uploading || saving}
+          aria-label={editMode ? t('edit.save') : t('composer.send')}
+          title={editMode ? t('edit.save') : t('composer.send')}
           className={`tap-target flex shrink-0 items-center justify-center rounded-pill transition-colors ${
             canSend
               ? 'bg-accent text-accent-contrast hover:bg-accent-strong'

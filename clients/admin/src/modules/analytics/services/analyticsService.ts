@@ -2,6 +2,7 @@ import type {
   AdminUserActivityPageDto,
   ByKindDto,
   DauDto,
+  MembershipChurnDto,
   MessagesPerDayDto,
   ReactionsDto,
   RegistrationsPerDayDto,
@@ -25,6 +26,8 @@ export interface AnalyticsService {
   getReactions(days: number): Promise<ApiResult<ReactionsDto>>;
   getTopGroups(limit: number, days: number): Promise<ApiResult<TopGroupsDto>>;
   getRegistrationsPerDay(days: number): Promise<ApiResult<RegistrationsPerDayDto>>;
+  /** `GET /analytics/membership-churn` (D-150) — members who joined / left groups per day, already gap-filled. */
+  getMembershipChurn(days: number): Promise<ApiResult<MembershipChurnDto>>;
   /** `GET /analytics/admin/by-user` — busiest first; `cursor` is opaque, `null` `nextCursor` on the last page. */
   getByUser(query: ByUserQuery): Promise<ApiResult<AdminUserActivityPageDto>>;
 }
@@ -53,6 +56,10 @@ function createRealAnalyticsService(): AnalyticsService {
     getRegistrationsPerDay: (days) =>
       apiCall(() =>
         httpClient.get<RegistrationsPerDayDto>('/analytics/registrations-per-day', { params: rangeOf(days) }),
+      ),
+    getMembershipChurn: (days) =>
+      apiCall(() =>
+        httpClient.get<MembershipChurnDto>('/analytics/membership-churn', { params: rangeOf(days) }),
       ),
     getByUser: ({ days, limit, cursor }) =>
       apiCall(() =>
@@ -117,6 +124,14 @@ function createMockAnalyticsService(): AnalyticsService {
           { conversationId: 'mock-group-2', name: 'Course project', messageCount: 30 },
           { conversationId: 'mock-group-3', name: 'Weekend plans', messageCount: 10 },
         ].slice(0, limit),
+      }),
+    getMembershipChurn: (days) =>
+      ok({
+        points: fillGaps([], days).map((point) => ({
+          day: point.day,
+          joined: seededCount(point.day, 11) % 9,
+          left: seededCount(point.day, 12) % 4,
+        })),
       }),
     getByUser: ({ days, limit, cursor }) => {
       const all = mockUsers(days);

@@ -8,6 +8,7 @@ import {
   runId,
   signedInPage,
   tokenOf,
+  showPasswordForm,
 } from '@e2e/support/fixtures';
 import { screenText } from '@e2e/qa/ui-support';
 
@@ -37,6 +38,7 @@ test('P12 deep link sign-in, seeded user: history renders, and when', async ({ b
   });
   page.on('websocket', () => log.push(`${Date.now() - t0}ms ws open`));
   await page.goto(`/c/${cid}`);
+  await showPasswordForm(page);
   await page.getByLabel('Email').fill(AN);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: /sign in/i }).click();

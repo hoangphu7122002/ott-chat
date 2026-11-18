@@ -77,7 +77,7 @@ export async function getUsers(deps: IdentityDeps, request: HttpRequest): Promis
     if (!parsed.ok) return errorResponse(parsed.error);
 
     const result = await searchUsers(
-      { profiles: deps.profiles },
+      { profiles: deps.profiles, limiter: deps.limiter },
       { callerId: caller.userId, query: parsed.value.q, limit: parsed.value.limit },
     );
     return respondFrom(result, (users) => okResponse(users));
@@ -106,7 +106,13 @@ export async function postContacts(deps: IdentityDeps, request: HttpRequest): Pr
     if (!parsed.ok) return errorResponse(parsed.error);
 
     const result = await sendFriendRequest(
-      { requests: deps.requests, blocks: deps.blocks, profiles: deps.profiles, clock: deps.clock },
+      {
+        requests: deps.requests,
+        blocks: deps.blocks,
+        profiles: deps.profiles,
+        limiter: deps.limiter,
+        clock: deps.clock,
+      },
       { fromUserId: caller.userId, toUserId: parsed.value.contactId },
     );
     return respondFrom(result, () => okResponse({ contactId: parsed.value.contactId }, 201));

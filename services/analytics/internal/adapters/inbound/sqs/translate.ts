@@ -2,8 +2,9 @@ import { z } from 'zod';
 import { ok } from '@ott/kernel';
 import { parseWith } from '@ott/platform/http';
 import type { AppError, Result } from '@ott/kernel';
-import type { ChatEvent } from '@chat/contract/events/chat-event.js';
-import type { DirectoryEvent } from '@analytics/application/ports.js';
+import type { AccountDeletedEvent } from '@identity/contract/events/account-deleted.js';
+import type { AnalyticsMessageSent, DirectoryEvent, RolledUpEvent } from '@analytics/application/ports.js';
+import { membershipChangeOf, type MessageFacts } from '@analytics/domain/message-facts.js';
 
 /**
  * Shape only — is this a `ChatEvent` at all. A queue delivers whatever chat
@@ -15,6 +16,25 @@ import type { DirectoryEvent } from '@analytics/application/ports.js';
  */
 const envelope = { eventId: z.string(), occurredAt: z.string() };
 
+/**
+ * The few fields of `MessageSentEvent.message` (chat's `MessageDto`) analytics
+ * reads (D-150) — never the whole DTO, and `.catch(undefined)` so a `message`
+ * of a shape this consumer does not expect costs the extra figures, not the
+ * event: the event itself is what the daily counts need.
+ */
+const messageFactsSchema = z
+  .object({
+    replyTo: z.object({}).passthrough().optional(),
+    forwarded: z.boolean().optional(),
+    mentions: z.array(z.object({ userId: z.string() }).passthrough()).optional(),
+    media: z.object({ sizeBytes: z.number() }).passthrough().optional(),
+    system: z
+      .object({ type: z.string(), userIds: z.array(z.string()).optional() })
+      .passthrough()
+      .optional(),
+  })
+  .passthrough();
+
 const messageSentSchema = z.object({
   ...envelope,
   type: z.literal('MessageSent'),
@@ -25,6 +45,9 @@ const messageSentSchema = z.object({
   // DLQ; `recordChatEvent` is what ignores it.
   kind: z.enum(['text', 'image', 'video', 'document', 'system']),
   preview: z.string(),
+  message: messageFactsSchema.optional().catch(undefined),
+  memberIds: z.array(z.string()).optional().catch(undefined),
+  mentionedUserIds: z.array(z.string()).optional().catch(undefined),
 });
 
 const reactionAddedSchema = z.object({
@@ -88,6 +111,52 @@ const looseEnvelopeSchema = z.object({ type: z.string() }).passthrough();
 
 const ROLLED_UP_TYPES = new Set(['MessageSent', 'ReactionAdded']);
 
+type ParsedChatEvent = z.infer<typeof chatEventSchema>;
+type ParsedMessageSent = z.infer<typeof messageSentSchema>;
+
+/** What a message says about itself that analytics counts (D-150); `undefined` when `message` was absent. */
+const factsOf = (parsed: ParsedMessageSent): MessageFacts | undefined => {
+  const { message } = parsed;
+  if (message === undefined) return undefined;
+  const mentioned = new Set(
+    message.mentions?.map((mention) => mention.userId) ?? parsed.mentionedUserIds ?? [],
+  );
+  return {
+    isReply: message.replyTo !== undefined,
+    forwarded: message.forwarded === true,
+    mentionedUserIds: [...mentioned],
+    mediaBytes: message.media?.sizeBytes ?? 0,
+    membership:
+      message.system === undefined
+        ? null
+        : membershipChangeOf(
+            message.system.type,
+            message.system.userIds?.length ?? 0,
+            parsed.memberIds?.length,
+          ),
+  };
+};
+
+const toMessageSent = (parsed: ParsedMessageSent): AnalyticsMessageSent => {
+  const facts = factsOf(parsed);
+  const { memberIds } = parsed;
+  return {
+    eventId: parsed.eventId,
+    occurredAt: parsed.occurredAt,
+    type: parsed.type,
+    messageId: parsed.messageId,
+    conversationId: parsed.conversationId,
+    senderId: parsed.senderId,
+    kind: parsed.kind,
+    preview: parsed.preview,
+    ...(memberIds === undefined ? {} : { memberIds }),
+    ...(facts === undefined ? {} : { facts }),
+  };
+};
+
+const toRolledUp = (parsed: ParsedChatEvent): RolledUpEvent =>
+  parsed.type === 'MessageSent' ? toMessageSent(parsed) : parsed;
+
 /**
  * One record's body as an event this consumer rolls up, or `'ignored'`.
  *
@@ -103,16 +172,27 @@ const ROLLED_UP_TYPES = new Set(['MessageSent', 'ReactionAdded']);
  * not true of this file.
  */
 export type AnalyticsEvent =
-  | { readonly stream: 'rollup'; readonly event: ChatEvent }
+  | { readonly stream: 'accountDeleted'; readonly event: AccountDeletedEvent }
+  | { readonly stream: 'rollup'; readonly event: RolledUpEvent }
   | { readonly stream: 'directory'; readonly event: DirectoryEvent };
+
+const accountDeletedSchema = z.object({
+  ...envelope,
+  type: z.literal('AccountDeleted'),
+  userId: z.string(),
+});
 
 export const parseAnalyticsEvent = (raw: unknown): Result<AnalyticsEvent | 'ignored', AppError> => {
   const loose = looseEnvelopeSchema.safeParse(raw);
+  if (loose.success && loose.data.type === 'AccountDeleted') {
+    const parsed = parseWith(accountDeletedSchema, raw);
+    return parsed.ok ? ok({ stream: 'accountDeleted', event: parsed.value }) : parsed;
+  }
   if (loose.success && DIRECTORY_TYPES.has(loose.data.type)) {
     const parsed = parseWith(directoryEventSchema, raw);
     return parsed.ok ? ok({ stream: 'directory', event: parsed.value }) : parsed;
   }
   if (loose.success && !ROLLED_UP_TYPES.has(loose.data.type)) return ok('ignored');
   const parsed = parseWith(chatEventSchema, raw);
-  return parsed.ok ? ok({ stream: 'rollup', event: parsed.value }) : parsed;
+  return parsed.ok ? ok({ stream: 'rollup', event: toRolledUp(parsed.value) }) : parsed;
 };

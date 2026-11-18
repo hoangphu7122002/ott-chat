@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { MemberDto } from '@chat/contract/api/member';
 import type { SendingMessage, SentMessage } from './types';
 import {
-  applyComposerMention,
   canAskAi,
   canSummarizeThread,
   canTranslateMessage,
@@ -10,9 +9,9 @@ import {
   computeUnreadSummaryRange,
   defaultTargetLang,
   describeAiError,
-  detectComposerMentionQuery,
   extractAiQuestion,
   hasAiMention,
+  matchesAiMentionQuery,
   resolveAiStatusAnnouncement,
 } from './ai';
 
@@ -87,6 +86,38 @@ describe('chat/model/ai', () => {
         initialLastReadSeq: 2,
       }),
     ).toEqual({ fromSeq: 3, toSeq: 5, count: 3 });
+  });
+
+  it('computeUnreadSummaryRange ignores the reader\'s own messages (QA BUG-2: sent 8, saw "unread (8)")', () => {
+    const own = Array.from({ length: 8 }, (_, idx) => msg(idx + 1, { senderId: 'u1' }));
+    expect(
+      computeUnreadSummaryRange({
+        messages: own,
+        members: [member('u1', 0)],
+        myUserId: 'u1',
+        initialLastReadSeq: 0,
+      }),
+    ).toBeNull();
+
+    // Mixed: 3 from others + 5 own after the watermark -> count 3, bounds on others' messages.
+    const mixed = [
+      msg(1, { senderId: 'u2' }),
+      msg(2, { senderId: 'u1' }),
+      msg(3, { senderId: 'u2' }),
+      msg(4, { senderId: 'u1' }),
+      msg(5, { senderId: 'u1' }),
+      msg(6, { senderId: 'u2' }),
+      msg(7, { senderId: 'u1' }),
+      msg(8, { senderId: 'u1' }),
+    ];
+    expect(
+      computeUnreadSummaryRange({
+        messages: mixed,
+        members: [member('u1', 0)],
+        myUserId: 'u1',
+        initialLastReadSeq: 0,
+      }),
+    ).toEqual({ fromSeq: 1, toSeq: 6, count: 3 });
   });
 
   it('computeUnreadSummaryRange enforces joinedAtSeq, ignores retracted/media, and caps at 200 messages', () => {
@@ -165,15 +196,12 @@ describe('chat/model/ai', () => {
     expect(canAskAi(emptyMention, true)).toBe(false);
   });
 
-  it('detects and applies Composer @ottAI mention autocomplete accurately', () => {
-    const match = detectComposerMentionQuery('Này @ot', 7);
-    expect(match).toEqual({ startIndex: 4, endIndex: 7, query: '@ot' });
-    expect(applyComposerMention('Này @ot', match!)).toEqual({
-      nextBody: 'Này @ottAI ',
-      nextCaretIndex: 11,
-    });
-    expect(detectComposerMentionQuery('test@o', 6)).toBeNull();
-    expect(detectComposerMentionQuery('@ottAI hello', 12)).toBeNull();
+  it('matches partial @ottAI composer queries cleanly', () => {
+    expect(matchesAiMentionQuery('')).toBe(true);
+    expect(matchesAiMentionQuery('ot')).toBe(true);
+    expect(matchesAiMentionQuery('OTTai')).toBe(true);
+    expect(matchesAiMentionQuery('ottai extra')).toBe(false);
+    expect(matchesAiMentionQuery('binh')).toBe(false);
   });
 
   it('announces askReady and askFailed transitions cleanly via resolveAiStatusAnnouncement', () => {

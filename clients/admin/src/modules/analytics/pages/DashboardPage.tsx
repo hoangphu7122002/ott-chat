@@ -1,8 +1,11 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
+import type { ReactNode } from 'react';
 import {
   BarChart,
   ChartCard,
+  ChartDataTable,
   LineChart,
+  MembershipChart,
   RangePicker,
   RankedList,
   StatTile,
@@ -10,6 +13,7 @@ import {
 import {
   useByKindQuery,
   useDauQuery,
+  useMembershipChurnQuery,
   useMessagesPerDayQuery,
   useReactionsQuery,
   useRegistrationsPerDayQuery,
@@ -18,9 +22,14 @@ import {
 import {
   CONTENT_KIND_LABEL_KEYS,
   STATISTICS_WINDOW_DAYS,
+  cardStatus,
+  churnIsEmpty,
   describeReactionCode,
+  averageOf,
   formatUtcDay,
   peakOf,
+  perDay,
+  ratio,
   totalOf,
   utcDayRange,
 } from '@admin/modules/analytics/model';
@@ -44,6 +53,7 @@ export function DashboardPage() {
   const reactions = useReactionsQuery(days);
   const topGroups = useTopGroupsQuery(days);
   const registrations = useRegistrationsPerDayQuery(days);
+  const churn = useMembershipChurnQuery(days);
 
   const intlLocale = INTL_LOCALE[locale];
   const windowDays = utcDayRange(days);
@@ -85,11 +95,24 @@ export function DashboardPage() {
         <RangePicker value={days} onChange={setDays} />
       </div>
 
-      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <section aria-label={t('stats.kpi.landmark')} className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-3">
         <StatTile
           label={t('stats.tile.messages')}
           value={totalOf(messagesPerDay.data?.points ?? [])}
           previous={previousTotal(messagesPerDay.data)}
+          days={days}
+          isLoading={messagesPerDay.isPending}
+          isError={messagesPerDay.isError}
+        />
+        <StatTile
+          label={t('stats.tile.avgMessages')}
+          value={perDay(totalOf(messagesPerDay.data?.points ?? []), days)}
+          previous={
+            messagesPerDay.data === undefined
+              ? undefined
+              : perDay(totalOf(messagesPerDay.data.previous), days)
+          }
+          digits={1}
           days={days}
           isLoading={messagesPerDay.isPending}
           isError={messagesPerDay.isError}
@@ -103,6 +126,15 @@ export function DashboardPage() {
           isError={dau.isError}
         />
         <StatTile
+          label={t('stats.tile.avgActive')}
+          value={averageOf(dau.data?.points ?? [])}
+          previous={dau.data === undefined ? undefined : averageOf(dau.data.previous)}
+          digits={1}
+          days={days}
+          isLoading={dau.isPending}
+          isError={dau.isError}
+        />
+        <StatTile
           label={t('stats.tile.registrations')}
           value={totalOf(registrations.data?.points ?? [])}
           previous={previousTotal(registrations.data)}
@@ -110,67 +142,58 @@ export function DashboardPage() {
           isLoading={registrations.isPending}
           isError={registrations.isError}
         />
-      </div>
+        <StatTile
+          label={t('stats.tile.perActive')}
+          value={ratio(
+            perDay(totalOf(messagesPerDay.data?.points ?? []), days),
+            averageOf(dau.data?.points ?? []),
+          )}
+          previous={
+            messagesPerDay.data === undefined || dau.data === undefined
+              ? undefined
+              : ratio(perDay(totalOf(messagesPerDay.data.previous), days), averageOf(dau.data.previous))
+          }
+          digits={1}
+          days={days}
+          isLoading={messagesPerDay.isPending || dau.isPending}
+          isError={messagesPerDay.isError || dau.isError}
+        />
+      </section>
 
-      <div className="mt-4 grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
+      <DashboardSection title={t('stats.section.activity')}>
         <ChartCard
           title={t('stats.messagesPerDay')}
-          isLoading={messagesPerDay.isPending}
-          isError={messagesPerDay.isError}
-          isEmpty={(messagesPerDay.data?.points.length ?? 0) === 0}
+          status={cardStatus(messagesPerDay, (messagesPerDay.data?.points.length ?? 0) > 0)}
+          onRetry={() => void messagesPerDay.refetch()}
+          emptyHint={t('stats.messagesEmptyHint')}
         >
           <LineChart points={messagesPerDay.data?.points ?? []} title={t('stats.messagesPerDay')} />
+          <ChartDataTable
+            title={t('stats.messagesPerDay')}
+            points={messagesPerDay.data?.points ?? []}
+            previous={messagesPerDay.data?.previous}
+          />
         </ChartCard>
 
         <ChartCard
           title={t('stats.dau')}
-          isLoading={dau.isPending}
-          isError={dau.isError}
-          isEmpty={(dau.data?.points.length ?? 0) === 0}
+          status={cardStatus(dau, (dau.data?.points.length ?? 0) > 0)}
+          onRetry={() => void dau.refetch()}
+          emptyHint={t('stats.dauEmptyHint')}
         >
           <LineChart points={dau.data?.points ?? []} title={t('stats.dau')} />
+          <ChartDataTable
+            title={t('stats.dau')}
+            points={dau.data?.points ?? []}
+            previous={dau.data?.previous}
+          />
         </ChartCard>
 
         <ChartCard
-          title={t('stats.registrations')}
-          isLoading={registrations.isPending}
-          isError={registrations.isError}
-          isEmpty={(registrations.data?.points.length ?? 0) === 0}
-        >
-          <LineChart points={registrations.data?.points ?? []} title={t('stats.registrations')} />
-        </ChartCard>
-        <ChartCard
-          title={t('stats.byKind')}
-          isLoading={byKind.isPending}
-          isError={byKind.isError}
-          isEmpty={kinds.length === 0}
-        >
-          <BarChart categories={kinds} />
-        </ChartCard>
-        <ChartCard
-          title={t('stats.reactions')}
-          isLoading={reactions.isPending}
-          isError={reactions.isError}
-          isEmpty={reactionCodes.length === 0}
-          // Only when there is one to explain. The note is about how the chart
-          // is drawing something, not about the data, and a permanent footnote
-          // under a chart of `Like`/`Love`/`Haha` would be noise.
-          footnote={anyUnknownCode ? t('stats.unknownCodesNote') : undefined}
-        >
-          <BarChart categories={reactionCodes} />
-        </ChartCard>
-        <ChartCard
           title={t('stats.topGroups')}
-          isLoading={topGroups.isPending}
-          isError={topGroups.isError}
-          isEmpty={(topGroups.data?.groups.length ?? 0) === 0}
-          // T2 (#59) writes analytics.daily_conversation_activity from deploy
-          // time forward and cannot backfill. T27 measured the real endpoint:
-          // release #8's conversation tracking HAS deployed, so the old wording
-          // ("starts counting once … deploys") blamed a release that is live
-          // and told a reader to wait for nothing. An empty window is an empty
-          // window.
-          emptyMessage={t('stats.topGroupsEmpty')}
+          status={cardStatus(topGroups, (topGroups.data?.groups.length ?? 0) > 0)}
+          onRetry={() => void topGroups.refetch()}
+          emptyHint={t('stats.topGroupsEmptyHint')}
         >
           <RankedList
             items={(topGroups.data?.groups ?? []).map((group) => ({
@@ -180,8 +203,92 @@ export function DashboardPage() {
             }))}
           />
         </ChartCard>
-      </div>
+      </DashboardSection>
+
+      <DashboardSection title={t('stats.section.people')}>
+        <ChartCard
+          title={t('stats.registrations')}
+          status={cardStatus(registrations, (registrations.data?.points.length ?? 0) > 0)}
+          onRetry={() => void registrations.refetch()}
+          emptyHint={t('stats.registrationsEmptyHint')}
+        >
+          <LineChart points={registrations.data?.points ?? []} title={t('stats.registrations')} />
+          <ChartDataTable
+            title={t('stats.registrations')}
+            points={registrations.data?.points ?? []}
+            previous={registrations.data?.previous}
+          />
+        </ChartCard>
+
+        {/* One card for both directions: two cards with the same empty message
+            left holes in the grid and said the same thing twice. */}
+        <ChartCard
+          title={t('stats.membership')}
+          status={cardStatus(churn, !churnIsEmpty(churn.data?.points ?? [], CHURN_TRACKING_SINCE))}
+          onRetry={() => void churn.refetch()}
+          emptyHint={t('stats.membership.emptyHint')}
+          since={CHURN_TRACKING_SINCE}
+          footnote={t('stats.churnNote')}
+        >
+          <MembershipChart
+            points={churn.data?.points ?? []}
+            title={t('stats.membership')}
+            since={CHURN_TRACKING_SINCE}
+          />
+        </ChartCard>
+      </DashboardSection>
+
+      <DashboardSection title={t('stats.section.content')}>
+        <ChartCard
+          title={t('stats.byKind')}
+          status={cardStatus(byKind, kinds.length > 0)}
+          onRetry={() => void byKind.refetch()}
+          emptyHint={t('stats.byKindEmptyHint')}
+        >
+          {/* A ranked list rather than vertical bars: one kind is ~100x the
+              others, and a name beside a number reads at any ratio. */}
+          <RankedList
+            numbered={false}
+            items={[...kinds]
+              .sort((x, y) => y.count - x.count)
+              .map((kind) => ({ id: kind.id, label: kind.label, count: kind.count }))}
+          />
+        </ChartCard>
+        <ChartCard
+          title={t('stats.reactions')}
+          status={cardStatus(reactions, reactionCodes.length > 0)}
+          onRetry={() => void reactions.refetch()}
+          emptyHint={t('stats.reactionsEmptyHint')}
+          // Only when there is one to explain. The note is about how the chart
+          // is drawing something, not about the data, and a permanent footnote
+          // under a chart of `Like`/`Love`/`Haha` would be noise.
+          footnote={anyUnknownCode ? t('stats.unknownCodesNote') : undefined}
+        >
+          <BarChart categories={reactionCodes} />
+        </ChartCard>
+      </DashboardSection>
     </div>
+  );
+}
+
+/**
+ * When group-churn tracking began (UTC `YYYY-MM-DD`): the day statistics round 2
+ * (D-150) was deployed to dev. The API gap-fills every day with zeroes and
+ * reports no start date, so the date lives here; days before it draw as "not
+ * counted" instead of 0.
+ */
+const CHURN_TRACKING_SINCE: string | undefined = '2026-11-18';
+
+/** A titled group of cards: a plain auto-fit grid, rows stretch to equal height. */
+function DashboardSection({ title, children }: { title: string; children: ReactNode }) {
+  const id = useId();
+  return (
+    <section aria-labelledby={id} className="mt-6">
+      <h2 id={id} className="mb-3 text-xs font-semibold tracking-wide text-text-secondary uppercase">
+        {title}
+      </h2>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,20rem),1fr))] gap-4">{children}</div>
+    </section>
   );
 }
 

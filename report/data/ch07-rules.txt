@@ -1,0 +1,9 @@
+code commit a4a6b6d; 647 source files, 2105 internal file edges, tests excluded
+rule-1 domain imports only itself and kernel: 0 violations
+rule-2 application never imports adapters: 0 violations
+rule-3 adapters never import each other: 0 violations
+rule-4 no service reaches into another's internal/: 0 violations
+rule-4b clients never reach service internal/: 0 violations
+rule-5 domain/application never import platform: 0 violations
+rule-6 AWS SDK only in adapters-out and entrypoints: 0 violations
+component pairs that are mutually reachable (component-level cycles): 0

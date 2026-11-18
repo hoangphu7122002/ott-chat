@@ -57,7 +57,41 @@ const reactionAddedBody = JSON.stringify({
   memberIds: ['sender', 'r1'],
 });
 
+const readAdvancedBody = JSON.stringify({
+  type: 'ReadAdvanced',
+  eventId: 'e3',
+  occurredAt: NOW.toISOString(),
+  conversationId: 'c1',
+  readerId: 'r1',
+  lastReadSeq: 4,
+  memberIds: ['sender', 'r1'],
+});
+
+const messageEditedBody = JSON.stringify({
+  type: 'MessageEdited',
+  eventId: 'e4',
+  occurredAt: NOW.toISOString(),
+  messageId: 'm1',
+  conversationId: 'c1',
+  senderId: 'sender',
+  message: { ...storedMessage, body: 'hi, edited', editedAt: NOW.toISOString() },
+  memberIds: ['sender', 'r1'],
+});
+
 describe('processRecord', () => {
+  it('FR-5.12 — routes a MessageEdited body to fan-out as a message frame with the new text', async () => {
+    const deps = makeDeps();
+
+    const result = await processRecord(deps, messageEditedBody);
+
+    expect(result.ok).toBe(true);
+    expect(deps.poster.posted).toHaveLength(2);
+    expect(deps.poster.posted[0]?.frame).toMatchObject({
+      type: 'message',
+      message: { id: 'm1', body: 'hi, edited', editedAt: NOW.toISOString() },
+    });
+  });
+
   it('routes a MessageSent body to fan-out', async () => {
     const deps = makeDeps();
 
@@ -76,6 +110,21 @@ describe('processRecord', () => {
     expect(deps.poster.posted).toHaveLength(2);
     const frame = deps.poster.posted[0]?.frame;
     expect(frame?.type).toBe('reaction');
+  });
+
+  it('routes a ReadAdvanced body to the read fan-out as a ReadFrame (FR-3.7)', async () => {
+    const deps = makeDeps();
+
+    const result = await processRecord(deps, readAdvancedBody);
+
+    expect(result.ok).toBe(true);
+    expect(deps.poster.posted).toHaveLength(2);
+    expect(deps.poster.posted[0]?.frame).toEqual({
+      type: 'read',
+      conversationId: 'c1',
+      userId: 'r1',
+      lastReadSeq: 4,
+    });
   });
 
   it('acknowledges a thin MessageSent / ReactionAdded (pre-D-129) without posting and without failing', async () => {
