@@ -78,7 +78,7 @@ test.describe('delete my account (FR-1.10)', () => {
     await confirm.click();
 
     // ── Signed out at once.
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in or create an account');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in');
 
     // ── Their sign-in stops working immediately: the profile is gone for any token still in flight.
     const stale = await page.request.get('/api/v1/me', {

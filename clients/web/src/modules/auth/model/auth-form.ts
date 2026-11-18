@@ -43,8 +43,12 @@ export type FieldErrors = Partial<Readonly<Record<AuthField, MessageKey>>>;
 /** The fields a mode shows, in on-screen order. The same order is the summary's order. */
 export function fieldsForMode(mode: AuthFormMode): readonly AuthField[] {
   switch (mode) {
+    case 'landing':
+      return [];
     case 'password':
       return ['email', 'password'];
+    case 'register':
+      return ['email', 'displayName', 'password', 'confirmPassword'];
     case 'email':
     case 'forgotPassword':
       return ['email'];
@@ -69,9 +73,9 @@ export function fieldsForMode(mode: AuthFormMode): readonly AuthField[] {
 export function autocompleteFor(mode: AuthFormMode, field: AuthField): string {
   switch (field) {
     case 'email':
-      return mode === 'password' ? 'username' : 'email';
+      return mode === 'password' || mode === 'register' ? 'username' : 'email';
     case 'password':
-      return mode === 'resetPassword' ? 'new-password' : 'current-password';
+      return mode === 'resetPassword' || mode === 'register' ? 'new-password' : 'current-password';
     case 'confirmPassword':
       return 'new-password';
     case 'displayName':
@@ -106,7 +110,9 @@ function fieldError(mode: AuthFormMode, field: AuthField, values: AuthFormValues
     case 'confirmPassword':
       return values.confirmPassword === values.password ? null : 'auth.error.passwordMismatch';
     case 'displayName':
-      // Required on the new-user step: a chat needs a name to show (FR-1.1).
+      // Optional when creating an account (FR-1.1: the name is derived from the email when left
+      // empty); required on the new-user step, where a chat needs a name to show.
+      if (mode === 'register' && values.displayName.trim().length === 0) return null;
       return normaliseDisplayName(values.displayName) === null ? 'auth.error.invalidDisplayName' : null;
     case 'otpCode':
       return normaliseOtpCode(values.otpCode) === null ? 'auth.error.invalidOtpCode' : null;

@@ -106,23 +106,24 @@ export const thread = (page: Page) => page.getByRole('region', { name: 'Conversa
 export const messageIn = (page: Page, body: string) => thread(page).getByText(body, { exact: true });
 
 /**
- * ### The sign-in flow is email-first, and these accounts have passwords
+ * ### The first screen offers two choices, and these accounts have passwords
  *
- * The first screen is Google + an email and **Continue** (a code by email), with
- * `Use a password instead` underneath. The demo and e2e accounts have passwords
- * and no inbox, so every spec reaches the form it fills through that link.
- *
- * The code flow itself is covered by `email-first-signin.spec.ts`, which reads
- * the code from the local Supabase's Inbucket.
+ * The landing is **Continue with Google** and **Sign in with email and password**
+ * (D-155). The demo and e2e accounts have passwords and no inbox, so every spec
+ * reaches the form it fills through the second one. The emailed code is a link
+ * inside the password screen; it is covered by `email-first-signin.spec.ts`,
+ * which reads the code from the local Supabase's Inbucket. Google cannot be driven
+ * here (it needs a real Google account) and is checked by hand.
  */
 
-/** The link on the first screen that opens the password form — also what marks "the sign-in page is up". */
-export const usePasswordLink = (page: Page) => page.getByRole('button', { name: 'Use a password instead' });
+/** The landing's password choice — also what marks "the sign-in page is up". */
+export const usePasswordLink = (page: Page) =>
+  page.getByRole('button', { name: 'Sign in with email and password' });
 
 /**
- * Makes the password form the one on screen: clicks `Use a password instead`
- * when the first (email-first) screen is showing, and does nothing when the
- * password form already is. Safe to call twice.
+ * Makes the password form the one on screen: clicks `Sign in with email and
+ * password` when the landing is showing, and does nothing when the password form
+ * already is. Safe to call twice.
  */
 export async function showPasswordForm(page: Page): Promise<void> {
   const password = page.getByLabel('Password');

@@ -4,6 +4,15 @@ import { getConfig } from '@web/configs';
 import { signOutThisDevice } from '@web/modules/auth/services/signOut';
 import { authStorage, supabase } from '@web/modules/auth/services/supabaseClient';
 import { codeSignInMarker } from '@web/modules/auth/services/codeSignInMarker';
+import { requestCodeForExistingAccount } from '@web/modules/auth/services/loginCode';
+import { pendingCode } from '@web/modules/auth/services/pendingCode';
+import {
+  afterCodeRequest,
+  codeFailureKey,
+  isOAuthSession,
+  readAuthMethods,
+  sentAtAfter,
+} from '@web/modules/auth/model/googleCode';
 import { createTokenStorage } from '@web/modules/auth/services/tokenStorage';
 import type { TokenStorage } from '@web/modules/auth/services/tokenStorage';
 import { createAuthTransitions, createSessionEnd } from '@web/modules/auth/hooks/sessionEnd';
@@ -45,6 +54,14 @@ export type AuthState =
    * but the app is held back until `completeProfile` answers it.
    */
   | { status: 'needsProfile'; user: AuthUser; error: MessageKey | null }
+  /**
+   * Google returned a session, and it has been discarded (D-155): a 6-digit code
+   * was emailed to the address Google vouched for, and **nothing is signed in**
+   * until `verifyEmailOtp` succeeds. `sentAt` is when the last code went out
+   * (`null`: none known to have, so "send a new code" is available at once);
+   * `error` is why the last request or attempt did not simply succeed.
+   */
+  | { status: 'awaitingCode'; email: string; sentAt: number | null; error: MessageKey | null }
   | { status: 'signedIn'; user: AuthUser };
 
 export type UseAuthResult = AuthState & {
@@ -91,6 +108,14 @@ export type UseAuthResult = AuthState & {
    * to display on failure.
    */
   changePassword(currentPassword: string, newPassword: string): Promise<FailureText | null>;
+  /**
+   * "Send a new code" on the code step after Google, to Google's address and never
+   * creating an account. Resolves to the notice to show, or `null` when it was not
+   * sent (the reason is `error` on the `awaitingCode` state).
+   */
+  resendGoogleCode(): Promise<FailureText | null>;
+  /** Leaves the code step after Google, back to the landing. Nothing was signed in, so nothing is signed out. */
+  cancelGoogleCode(): void;
   signOut(): Promise<void>;
 };
 
@@ -146,6 +171,16 @@ export function useAuth(
   // `transition` and `tokenStorage` live; `null` before the effect has run,
   // or after it has torn down.
   const endLocalSessionRef = useRef<(() => Promise<void>) | null>(null);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  // Set while Google's session is being discarded and its code requested. One hand-off at
+  // a time: Supabase announces the same session twice (INITIAL_SESSION and a read), and
+  // React StrictMode runs the effect twice — a second hand-off would ask for a second
+  // code inside Supabase's 60 s window.
+  const handOff = useRef<Promise<void> | null>(null);
+  // Tokens already handed off. A discarded session's token never legitimately comes back, so an
+  // announcement of it that arrives after the hand-off finished (a slow INITIAL_SESSION) is a repeat.
+  const handedOff = useRef(new Set<string>());
 
   useEffect(() => {
     let cancelled = false;
@@ -174,22 +209,81 @@ export function useAuth(
       void tokenStorage.clear();
       return transition({
         userId: null,
-        update: (previous) => ({
-          status: 'signedOut',
-          error: previous.status === 'signedOut' ? previous.error : null,
-        }),
+        // Not while Google's session is being swapped for a code: discarding it is what raised this.
+        update: (previous) =>
+          handOff.current !== null || previous.status === 'awaitingCode'
+            ? previous
+            : { status: 'signedOut', error: previous.status === 'signedOut' ? previous.error : null },
       });
     };
     endLocalSessionRef.current = endLocalSession;
 
+    /**
+     * Google's session → its email kept, the session gone from this device, a code on its way
+     * (D-155). The token is never mirrored into `TokenStorage` and no state ever says
+     * `signedIn` for it. Idempotent while one is running.
+     */
+    const handOffGoogleSession = (session: Session): Promise<void> => {
+      if (handOff.current !== null) return handOff.current;
+      if (handedOff.current.has(session.access_token)) return Promise.resolve();
+      handedOff.current.add(session.access_token);
+      const run = (async () => {
+        const email = session.user.email ?? null;
+        await signOutThisDevice({
+          auth: supabase.auth,
+          endLocalSession,
+          clearAuthStorage: () => authStorage.clearAll(),
+        });
+        if (email === null) {
+          pendingCode.clear();
+          if (!cancelled) setState({ status: 'signedOut', error: 'auth.error.googleFailed' });
+          return;
+        }
+        const startedAt = Date.now();
+        // Written before the request: a reload during it lands on the code step (resend available).
+        pendingCode.write({ email, startedAt, sentAt: null });
+        const outcome = await requestCodeForExistingAccount(supabase.auth, email);
+        const awaiting = afterCodeRequest(email, outcome, Date.now());
+        pendingCode.write({ email, startedAt, sentAt: awaiting.sentAt });
+        setState({
+          status: 'awaitingCode',
+          email,
+          sentAt: awaiting.sentAt,
+          error: codeFailureKey(awaiting.notice),
+        });
+      })().finally(() => {
+        handOff.current = null;
+      });
+      handOff.current = run;
+      return run;
+    };
+
     void supabase.auth.getSession().then(({ data: { session } }) => {
       if (cancelled) return;
-      const next: AuthState = session ? initialStateFor(session) : { status: 'signedOut', error: null };
+      if (session && isOAuthSession(readAuthMethods(session.access_token))) {
+        void handOffGoogleSession(session);
+        return;
+      }
+      if (session) pendingCode.clear();
+      // No session: either nobody, or someone who reloaded on the code step after Google.
+      const pending = session ? null : pendingCode.read();
+      const next: AuthState = session
+        ? initialStateFor(session)
+        : pending !== null
+          ? { status: 'awaitingCode', email: pending.email, sentAt: pending.sentAt, error: null }
+          : { status: 'signedOut', error: null };
       void transition({ userId: session?.user.id ?? null, update: () => next });
     });
 
     const { data: subscription } = supabase.auth.onAuthStateChange((event, session) => {
+      if (session && isOAuthSession(readAuthMethods(session.access_token))) {
+        // Google's session is not a sign-in. Deferred a tick: supabase-js must not be
+        // called from inside its own event callback.
+        setTimeout(() => void handOffGoogleSession(session), 0);
+        return;
+      }
       if (session) {
+        pendingCode.clear();
         void tokenStorage.set(session.access_token);
         const user = toAuthUser(session);
         const viaCode = codeSignInMarker.isMarked();
@@ -291,11 +385,38 @@ export function useAuth(
       codeSignInMarker.clear();
       // A wrong or expired code is the usual cause, so say that rather than
       // "email or password is wrong" (BUG-8).
-      setState({
-        status: 'signedOut',
-        error: sanitiseSignInError(error.message, 'auth.error.invalidOtp'),
-      });
+      const failure = sanitiseSignInError(error.message, 'auth.error.invalidOtp');
+      // After Google the person stays on the code step: nothing is signed in, and
+      // "signed out" would throw the step away on a typo.
+      setState((previous) =>
+        previous.status === 'awaitingCode'
+          ? { ...previous, error: failure }
+          : { status: 'signedOut', error: failure },
+      );
     }
+  }, []);
+
+  const resendGoogleCode = useCallback(async (): Promise<FailureText | null> => {
+    const current = stateRef.current;
+    if (current.status !== 'awaitingCode') return null;
+    const outcome = await requestCodeForExistingAccount(supabase.auth, current.email);
+    const sentAt = sentAtAfter(outcome, Date.now(), current.sentAt);
+    pendingCode.write({
+      email: current.email,
+      startedAt: pendingCode.read()?.startedAt ?? Date.now(),
+      sentAt,
+    });
+    setState((previous) =>
+      previous.status === 'awaitingCode'
+        ? { ...previous, sentAt, error: codeFailureKey(outcome.ok ? null : outcome.reason) }
+        : previous,
+    );
+    return outcome.ok ? { key: 'auth.codeSentNotice' } : null;
+  }, []);
+
+  const cancelGoogleCode = useCallback(() => {
+    pendingCode.clear();
+    setState({ status: 'signedOut', error: null });
   }, []);
 
   const completeProfile = useCallback(async (displayName: string) => {
@@ -403,6 +524,7 @@ export function useAuth(
     // call fails, `signOutThisDevice` ends the local session itself instead
     // of leaving it to an event that may never come (D-119 §19, QA-6).
     codeSignInMarker.clear();
+    pendingCode.clear();
     await signOutThisDevice({
       auth: supabase.auth,
       endLocalSession: () => endLocalSessionRef.current?.() ?? Promise.resolve(),
@@ -421,6 +543,8 @@ export function useAuth(
     requestPasswordReset,
     completePasswordRecovery,
     changePassword,
+    resendGoogleCode,
+    cancelGoogleCode,
     signOut,
   };
 }

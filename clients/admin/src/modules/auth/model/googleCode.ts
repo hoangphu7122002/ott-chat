@@ -7,8 +7,8 @@
  * only the session `verifyOtp` returns as signed in. This file holds the rules
  * that flow runs on; `AuthProvider` and `authSession` do the I/O.
  *
- * Copied, not imported, into `clients/web/src/modules/auth/model/googleCode.ts`
- * (the admin app never imports from clients/web); the two must stay in step.
+ * Kept in step with `clients/web/src/modules/auth/model/googleCode.ts`: the admin
+ * app never imports from clients/web, so that file is a copy of this one.
  *
  * ### What the code is, and is not
  * A UX and identity choice: the person proves they control the mailbox, and
