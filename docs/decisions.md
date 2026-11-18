@@ -105,6 +105,7 @@ All 52 decisions, grouped (ids are non-contiguous — some were merged or withdr
 | D-144 | **Chat extras: forward, pin a message, pin/mute a conversation** | FR-2.8, FR-5.10, FR-5.11. (1) **Who may pin a message: any current member**, group or direct — a pin is a shared bookmark, not moderation; the abuse bound is one pin per conversation plus a system line for every change (`message_pinned`/`message_unpinned`, D-121), which is also how other members' clients learn of it live, with no new event or socket frame. (2) **Forward is server-side**, not a client re-send: a client cannot send a media key it did not upload (FR-5.9), and forwarding must keep provenance (`messages.forwarded_from_id`, always the first link — feature-gaps.md §3). The wire carries only `forwarded: true`, never the original id. (3) **Pin/mute a conversation is per member** (`conversation_members.pinned_at/muted_at`), ordered by the server so no client re-sorts; max 5 pins. Mute is presentation: the unread count stays exact (FR-8.1). Server-side suppression of notifications is **not** done — the notification service has no read of chat preferences, and adding one would be a new cross-service dependency. No new infrastructure, $0 (NFR-16). Forward-only migration `20261118100000_chat_extras.sql`. |
 | D-145 | **chat's outbox relay runs after a write, not on a one-minute poll** | Neon's Free plan metered the poll: a relay that reads `chat.outbox` every minute keeps the compute awake 24/7 and spent 100 CU-hours in 17 days. The chat HTTP function now invokes the relay (`InvocationType: Event`) after a committed conversation change; the schedule is hourly, a safety net. At-least-once and the outbox as source of truth are unchanged. Corrects D-129's "scale-to-zero" and D-130's `rate(1 minute)`. |
 | D-146 | **Sign-in and sign-up are one email-first flow** | FR-1.1, FR-1.2. A first-time user who typed their email into the old password form got "wrong email or password" and had to find Sign up. Now one flow: Google or email, then a 6-digit code (Supabase `signInWithOtp`, `shouldCreateUser: true`), then a display-name step for new accounts only. New vs existing is decided from the verified session (`needsProfile`: code sign-in and no display name in metadata), never before the code, so the first screens answer the same for any address. Password sign-in, forgot and reset stay as "Use a password instead"; sign-up with a password is gone from the first screen. Supabase returns one error for a wrong and an expired code, so the UI says so. The hosted project still needs custom SMTP and `{{ .Token }}` in the Magic Link and Confirm-signup templates before addresses outside the team get codes (docs/ops/auth-providers.md). |
+| D-149 | **Edit a message you sent, and @mention members of a group** | FR-5.12, FR-5.13, FR-8.4. (1) **An edit is a change to a message, not a new one**: same id and `seq`, `edited_at` set, body replaced in place; published as its own `MessageEdited` event so `realtime` shows it live while `analytics` and `notification` ignore it (a shared `MessageSent` would be counted twice). A trigger bumps `changed_seq`, so an offline client converges through `/sync` (FR-9.3). (2) **Who and when**: the sender only, `text` only, within 15 minutes of *sending* (`CHAT_EDIT_WINDOW_MINUTES`, default `EDIT_WINDOW_MS`); the new text is held to the banned-term policy; no version history is kept. (3) **Replies and pins read the message, so they follow an edit; a forwarded copy is a snapshot** (copy semantics, as for a retraction). (4) **Mentions are stored, not parsed**: `messages.mentions` is `[{ userId, start, length }]` into the body, validated as group-only, text-only, at most 20, live members other than the sender. (5) **A mention notifies as `mention`, not `message`** (one row per recipient), and the list shows an '@' badge derived at read time from the unread messages — mute does not hide it. Forward-only migration `20261118120000_chat_edit_and_mentions.sql`. No new infrastructure, $0 (NFR-16). |
 
 ---
 
@@ -1671,3 +1672,102 @@ Email or Google first, a 6-digit code second, a name for new accounts third. The
 - Wrong and expired codes cannot be told apart (one Supabase error); a 429 is shown as "too many attempts".
 - Android Back does not yet return to the email step; steps are not router history.
 - `useAuth.signUp` and its form rules are still exported and tested but unwired.
+
+## 36. D-149 — Edit a message you sent, and @mention members of a group
+
+*(2026-11-18)*
+
+Epic E16 (#76) lists edit, forward, mention, pin and polls as the gaps between this system and a
+Zalo-class messenger. Forward and pin shipped as D-144. This decision takes the other two that change
+the shape of a message: **editing**, which makes content mutable, and **mentions**, which are a
+notification-routing rule rather than a rendering one.
+
+### Why
+
+1. **Edit makes four assumptions false at once.** `seq` identified immutable content; a client that
+   cached a message never refetched it; the analytics roll-up counted each `MessageSent` once; and a
+   reply or a pin showed text that could no longer change. Each needed an answer, and a shared answer
+   ("just publish `MessageSent` again") is wrong for two of the three consumers.
+2. **A mention is not text.** Parsing `@name` out of the body at read time breaks as soon as someone
+   renames, two members share a name, or the body contains `@name` the sender did not mean as a
+   mention. The sender's pick is the fact; the text is how it was typed.
+3. **The mention marker is not state.** A flag per member that is set on send and cleared on read has
+   to be reset by every path that moves a read mark; the unread messages already say it.
+
+### Decision
+
+**Edit (FR-5.12)**
+
+- `PATCH /conversations/:id/messages/:messageId/body` `{ body, mentions? }`. Its own path: the existing
+  `PATCH …/messages/:messageId` is retraction, and one route that sniffs its body to tell two verbs
+  apart is how an edit gets read as a retraction.
+- **The sender only** — not the group owner (the stance FR-5.6 takes); **`text` only**; **live and not
+  retracted** (the store's WHERE makes an edit that races a retraction lose); **within 15 minutes of
+  sending**, not of the last edit, or a message could be rewritten indefinitely one small change at a
+  time. The window is configuration: `CHAT_EDIT_WINDOW_MINUTES`, falling back to the contract's
+  `EDIT_WINDOW_MS`; a malformed value falls back rather than disabling or freeing editing. The client
+  hides the action by the contract constant and is told by the server if the two ever differ.
+- **The new text goes through the D-116 tier-1 policy**, or an edit is a way round it.
+- **Saving identical text is a no-op** — no `edited_at`, no event — so "(edited)" always means the
+  words changed. Editing to nothing is refused: that is what retracting is for.
+- **No version history.** The previous text is not kept. Messenger shows prior versions on some
+  builds; this system has no use for them and keeping them would put retracted-by-edit text in a table
+  nobody reads.
+- **The event is `MessageEdited`, not `MessageSent`.** `realtime` announces the same `message` frame a
+  send produces (the client's `merge` replaces by id); `analytics` and `notification` ignore the type,
+  which both already do for any unknown type — so no Terraform change and no deploy ordering among the
+  consumers. `analytics.recordChatEvent` ignores it explicitly as well.
+- **Offline clients converge through `/sync`.** The `bump_message_changed_seq` trigger now also fires on
+  `edited_at` and `mentions`, so even an edit that re-saves the same text with different mentions moves
+  the cursor.
+- **Replies and pins reflect an edit; forwards do not.** A reply's quote is resolved at read time from
+  the original (`replyPreviewOf`), and a pin is a pointer, so both read the edited text; the client
+  prefers the loaded original over the reply's snapshot. A **forward is a snapshot**: the copy is a
+  new message with its own life (the rule D-144 and the issue give for a retracted original), so
+  editing the original afterwards does not rewrite it. Forwarding an edited message copies its current
+  text, as a fresh message — no `edited_at`, no mentions.
+
+**Mentions (FR-5.13)**
+
+- `chat.messages.mentions jsonb` — `[{ userId, start, length }]`, UTF-16 ranges into `body`, in the
+  shape the client's picker produced. The server validates, never derives: **group only, `text` only, at
+  most 20, each range on an `@` inside the body and not overlapping, each person a live member (read
+  from chat's own table, AGENTS rule 12) and not the sender.** An edit replaces the list whole.
+- The composer opens a member picker on `@` that starts a word (so `me@x.com` does not). It is a
+  listbox the text box drives and never leaves: ↑ ↓ Enter Tab Escape, `aria-controls` and
+  `aria-activedescendant` on the text box, and a spoken result count. The ranges are computed from the
+  *final trimmed text* at send, from the people picked, so typing before a name or deleting it cannot
+  leave a mention naming words that are not there.
+- The bubble highlights each stored range as a wash plus heavier weight (two token pairs, contrast
+  tested in both themes), with a ring on a mention of the reader. A name that merely appears in the text
+  is not highlighted.
+
+**Notification (FR-8.4)**
+
+- `MessageSent` gains `mentionedUserIds`. `notification` writes a **`mention`** row for a named
+  recipient **instead of** the `message` row, never both: one per recipient per message.
+- The conversation list shows an **'@' badge** from `ConversationDto.hasUnreadMention`, derived in the
+  list statement from the unread messages that name the caller (the same "unread" as the count). Reading
+  clears it with nothing to reset. It is drawn in the loud style on a muted conversation too: being
+  named is the one thing mute should not hide. (Server-side suppression of notifications for muted
+  conversations is still not done, D-144 — so a mention is not an exception to anything yet; the badge
+  is what makes it one when that lands.)
+
+**Contract.** The new fields are hand-written in `contract/api/` and `contract/events/` and imported by
+the client (D-68, AGENTS rule 14). This repository has no OpenAPI document and no code generation to
+run, so there is none to update; the route table test and the type checker are what carry the change.
+
+### Consequences
+
+- The migration must reach the database before the chat code that writes the columns (as for every
+  additive migration here). The other consumers tolerate the new event type, so they may deploy in any order.
+- An edit that adds a mention does not notify that person: notifications are written when a message is
+  *sent*. The list badge does appear (it is derived), so they see it when they next look.
+- `chat.conversations.last_message_preview` is a denormalised column no read uses (the list reads the
+  newest message itself), so an edit does not touch it; if a reader is ever added it must handle edits.
+- Local development has no bus (no `EVENTS_TOPIC_ARN`), so the live push is proven by unit tests of the
+  consumer and by `/sync`, not by a second browser on `make dev`.
+- The mention picker offers the members the open thread already loaded; a group opened and typed into
+  before that list arrives offers nobody until it does. The picks behind a half-written draft are not
+  persisted, so a mention in a draft restored after a reload is plain text.
+- No `@all`, no mention of a person who left, no mention in a direct conversation.

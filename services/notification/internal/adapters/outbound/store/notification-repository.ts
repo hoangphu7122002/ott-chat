@@ -13,8 +13,9 @@ import { notifications } from './schema.js';
 /**
  * `notification.notifications` — the table this service owns.
  *
- * `type` distinguishes the two shapes this table holds: a 'message' row is
- * written once per `MessageSent` fan-out; a 'reaction' row may be updated in
+ * `type` distinguishes the shapes this table holds: a 'message' or 'mention' row
+ * is written once per `MessageSent` fan-out (a mention replaces the message row
+ * for the person named, FR-5.13); a 'reaction' row may be updated in
  * place while reactions keep coalescing into it (FR-8.2) — always through
  * `upsertReactionNotification`, never a bare insert.
  */
@@ -26,7 +27,7 @@ export const createNotificationRepository = (db: Database): NotificationReposito
         rows.map((row) => ({
           id: row.id,
           recipientId: row.recipientId,
-          type: NotificationType.Message.value,
+          type: row.type,
           conversationId: row.conversationId,
           messageId: row.messageId,
           actorId: row.senderId,

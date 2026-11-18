@@ -26,6 +26,7 @@ describe('the notification repository: createMessageNotifications', () => {
     const result = await repository.createMessageNotifications([
       {
         id: uuidv7(),
+        type: 'message',
         recipientId,
         conversationId,
         messageId,
@@ -36,6 +37,36 @@ describe('the notification repository: createMessageNotifications', () => {
     ]);
 
     expect(result).toEqual({ ok: true, value: undefined });
+  });
+
+  it('FR-5.13 — stores the type it was given, so a mention is a mention row', async () => {
+    const messageId = uuidv7();
+    const mentioned = uuidv7();
+    const ordinary = uuidv7();
+    const now = new Date();
+    const row = (recipientId: string, type: 'message' | 'mention') => ({
+      id: uuidv7(),
+      type,
+      recipientId,
+      conversationId: uuidv7(),
+      messageId,
+      senderId: uuidv7(),
+      preview: 'hi @you',
+      createdAt: now,
+    });
+
+    const result = await repository.createMessageNotifications([
+      row(mentioned, 'mention'),
+      row(ordinary, 'message'),
+    ]);
+    const stored = await sql`
+      select recipient_id, type from notification.notifications where message_id = ${messageId}`;
+
+    expect(result).toEqual({ ok: true, value: undefined });
+    expect(Object.fromEntries(stored.map((r) => [r['recipient_id'], r['type']]))).toEqual({
+      [mentioned]: 'mention',
+      [ordinary]: 'message',
+    });
   });
 
   it('does nothing and succeeds for an empty list', async () => {

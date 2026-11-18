@@ -20,6 +20,8 @@ describe('chatApp', () => {
         'delete /conversations/:id/members/:userId',
         'post /conversations/:id/owner',
         'patch /conversations/:id/messages/:messageId',
+        // FR-5.12 — edit the text of a message you sent.
+        'patch /conversations/:id/messages/:messageId/body',
 
         // Release #7, T5 — presence by pull (FR-3.4, D-10). Owns its own
         // implementation, unlike the 501 stubs below.

@@ -144,6 +144,12 @@
   --color-bubble-self-text: #0b1b36;
   /* Metadata *inside* your own bubble (time, delivery state). */
   --color-bubble-self-meta: #475b7a;
+  /* @mention names inside a bubble (FR-5.13): a wash behind the name, with the
+     weight raised too, so it never rests on colour alone. */
+  --color-mention-self-bg: #a9c8ff;
+  --color-mention-self-text: #0b1b36;
+  --color-mention-other-bg: #e5efff;
+  --color-mention-other-text: #005ce6;
 
   /* Messages from everyone else. */
   --color-bubble-other-bg: #ffffff;
@@ -318,6 +324,10 @@
   --color-bubble-self-bg: #1b4f9c;
   --color-bubble-self-text: #f3f7ff;
   --color-bubble-self-meta: #bcd0f2;
+  --color-mention-self-bg: #2d6bc4;
+  --color-mention-self-text: #ffffff;
+  --color-mention-other-bg: #14284a;
+  --color-mention-other-text: #6aa5ff;
   --color-bubble-other-bg: #232a35;
   --color-bubble-other-text: #e8ecf2;
   --color-bubble-other-meta: #9aa5b5;
@@ -361,6 +371,10 @@
     --color-bubble-self-bg: #1b4f9c;
     --color-bubble-self-text: #f3f7ff;
     --color-bubble-self-meta: #bcd0f2;
+    --color-mention-self-bg: #2d6bc4;
+    --color-mention-self-text: #ffffff;
+    --color-mention-other-bg: #14284a;
+    --color-mention-other-text: #6aa5ff;
     --color-bubble-other-bg: #232a35;
     --color-bubble-other-text: #e8ecf2;
     --color-bubble-other-meta: #9aa5b5;

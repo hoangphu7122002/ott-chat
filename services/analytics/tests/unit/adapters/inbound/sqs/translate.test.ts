@@ -54,6 +54,18 @@ describe('parseAnalyticsEvent', () => {
     expect(result).toEqual({ ok: true, value: 'ignored' });
   });
 
+  it('FR-5.12 — ignores MessageEdited, so an edit is never rolled up as a second message (FR-6.3)', () => {
+    const result = parseAnalyticsEvent({
+      eventId: 'evt-5',
+      occurredAt: '2026-11-18T10:00:00.000Z',
+      type: 'MessageEdited',
+      messageId: 'msg-1',
+      conversationId: 'conv-1',
+      senderId: 'user-1',
+    });
+    expect(result).toEqual({ ok: true, value: 'ignored' });
+  });
+
   it('ignores ReactionRemoved — a reaction taken back is not a reaction given (FR-6.5)', () => {
     const result = parseAnalyticsEvent({
       eventId: 'evt-4',

@@ -294,6 +294,18 @@ export const en = {
   'msg.forwarded': 'Forwarded',
   'msg.pin': 'Pin message',
   'msg.unpin': 'Unpin message',
+
+  /* Edit a message you sent, and @mention members (FR-5.12, FR-5.13). */
+  'msg.edit': 'Edit message',
+  'bubble.edited': '(edited)',
+  'bubble.editedAt': 'Edited at {time}',
+  'edit.bar.title': 'Editing message',
+  'edit.bar.cancel': 'Cancel editing',
+  'edit.save': 'Save changes',
+  'mention.listLabel': 'Mention a member',
+  'mention.results_one': '{count} member to mention',
+  'mention.results_other': '{count} members to mention',
+  'row.mention': 'You were mentioned',
   'pin.bar.label': 'Pinned message',
   'pin.bar.from': 'Pinned · {name}',
   'pin.bar.goTo': 'Go to pinned message: {text}',

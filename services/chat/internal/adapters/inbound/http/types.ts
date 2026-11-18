@@ -133,6 +133,14 @@ export interface ChatDeps {
   /** Injected ID generator for AI operations (FR-10.2). Optional on deps for non-AI test compatibility; absent fails closed (503) on `/ai/translate` & `/ai/summarize`. */
   readonly newId?: () => string;
 
+  /**
+   * FR-5.12, D-149 — how long after sending a message may be edited. Optional:
+   * absent means `EDIT_WINDOW_MS` (fifteen minutes). Set from
+   * `CHAT_EDIT_WINDOW_MINUTES` by `readEditWindowMs`, in the lambda and the dev
+   * server alike.
+   */
+  readonly editWindowMs?: number;
+
   readonly clock: Clock;
   readonly verifyAccessToken: VerifyAccessToken;
 }

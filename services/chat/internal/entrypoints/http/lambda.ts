@@ -9,6 +9,7 @@ import { readServiceTokenConfig } from '@ott/platform/http';
 import { findTier1Term } from '@moderation/contract/policy.js';
 import { db } from '@ott/platform/postgres';
 import { createPublicObjectStoreFromConfig } from '@ott/platform/storage';
+import { readEditWindowMs } from '@chat/adapters/inbound/http/config.js';
 import { createAiHttpClient } from '@chat/adapters/outbound/ai/ai-http-client.js';
 import { createConnectionRepository } from '@chat/adapters/outbound/connections/connection-repository.js';
 import { createEventEnricher } from '@chat/adapters/outbound/store/event-enricher.js';
@@ -182,6 +183,9 @@ const avatars =
  */
 const policy = { check: findTier1Term };
 
+// FR-5.12, D-149 — absent means the contract's fifteen minutes.
+const editWindowMs = readEditWindowMs(process.env);
+
 export const handler = createHandler({
   conversations: createConversationRepository(db),
   memberships: createMembershipRepository(db),
@@ -210,6 +214,7 @@ export const handler = createHandler({
   clock: systemClock,
   newId: randomUUID,
   verifyAccessToken,
+  ...(editWindowMs === undefined ? {} : { editWindowMs }),
   ...events,
   ...outboxRelay,
   ...serviceToken,

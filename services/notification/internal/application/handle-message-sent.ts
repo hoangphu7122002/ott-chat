@@ -1,5 +1,6 @@
 import { uuidv7, type AppError, type Result } from '@ott/kernel';
 import type { MessageSentEvent } from '@chat/contract/events/message-sent.js';
+import { NotificationType } from '@notification/domain/notification-type.js';
 import { HANDLER_NAME, type Clock, type EventStore, type NotificationRepository } from './ports.js';
 
 /**
@@ -13,6 +14,12 @@ import { HANDLER_NAME, type Clock, type EventStore, type NotificationRepository 
  * Recipients are those minus the sender. An old thin event published before
  * the cut-over has no `memberIds`: it is acknowledged and ignored, not
  * failed — there is nobody to address.
+ *
+ * FR-5.13 — a recipient the message names (`mentionedUserIds`) gets a `mention`
+ * notification **instead of** the ordinary one, never both: one row per
+ * recipient per message. Someone named who is not a recipient (the sender, or no
+ * longer a member) is ignored — `memberIds` is who is addressed, the mention list
+ * only changes what they are told.
  *
  * Insert-before-act (D-56): the event is claimed before any notification is
  * written, so a crash between claiming and writing is retried from
@@ -40,8 +47,10 @@ export async function handleMessageSent(
   const recipients = event.memberIds.filter((id) => id !== event.senderId);
 
   const now = ports.clock.now();
+  const mentioned = new Set(event.mentionedUserIds ?? []);
   const notifications = recipients.map((recipientId) => ({
     id: uuidv7(now.getTime()),
+    type: mentioned.has(recipientId) ? NotificationType.Mention.value : NotificationType.Message.value,
     recipientId,
     conversationId: event.conversationId,
     messageId: event.messageId,

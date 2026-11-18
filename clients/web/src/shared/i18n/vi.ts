@@ -274,6 +274,18 @@ export const vi: Record<MessageKey, string> = {
   'msg.forwarded': 'Đã chuyển tiếp',
   'msg.pin': 'Ghim tin nhắn',
   'msg.unpin': 'Bỏ ghim tin nhắn',
+
+  /* Chỉnh sửa tin nhắn đã gửi và nhắc đến thành viên (FR-5.12, FR-5.13). */
+  'msg.edit': 'Chỉnh sửa tin nhắn',
+  'bubble.edited': '(đã chỉnh sửa)',
+  'bubble.editedAt': 'Đã chỉnh sửa lúc {time}',
+  'edit.bar.title': 'Đang chỉnh sửa tin nhắn',
+  'edit.bar.cancel': 'Hủy chỉnh sửa',
+  'edit.save': 'Lưu thay đổi',
+  'mention.listLabel': 'Nhắc đến thành viên',
+  'mention.results_one': '{count} thành viên có thể nhắc đến',
+  'mention.results_other': '{count} thành viên có thể nhắc đến',
+  'row.mention': 'Bạn được nhắc đến',
   'pin.bar.label': 'Tin nhắn đã ghim',
   'pin.bar.from': 'Đã ghim · {name}',
   'pin.bar.goTo': 'Đến tin nhắn đã ghim: {text}',

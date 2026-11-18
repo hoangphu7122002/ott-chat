@@ -138,6 +138,16 @@ describe('visiblePin', () => {
     expect(visiblePin(pinned, [retracted])).toBeNull();
     expect(visiblePin(retracted, [])).toBeNull();
   });
+
+  it('FR-5.12 — shows the pinned message as the held thread now has it, so an edit reaches the bar', () => {
+    const pinned = sent({ id: 'm9', body: 'meet at 7' });
+    const edited = sent({ id: 'm9', body: 'meet at 8', editedAt: '2026-01-02T00:00:00.000Z' });
+
+    const shown = visiblePin(pinned, [edited]);
+
+    expect(shown?.body).toBe('meet at 8');
+    expect(shown?.editedAt).toBe('2026-01-02T00:00:00.000Z');
+  });
 });
 
 describe('forwardTargets', () => {

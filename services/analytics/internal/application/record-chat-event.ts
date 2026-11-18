@@ -22,11 +22,18 @@ export interface RecordChatEventPorts {
  * published as `MessageSent` so `realtime` fans it out, not content anyone
  * sent. Counting it would inflate messages-per-day and every active user who
  * renames a group. `'ignored'`, not `'duplicate'`: nothing was claimed.
+ *
+ * **An edit is ignored, explicitly** (FR-5.12, D-149): `MessageEdited` changes
+ * the text of a message already counted when it was sent, so rolling it up would
+ * count one message twice. The parser already drops the type before it gets
+ * here; this is the second lock, so a future wiring that hands a `ChatEvent`
+ * straight in still cannot double-count.
  */
 export const recordChatEvent = async (
   ports: RecordChatEventPorts,
   event: ChatEvent,
 ): Promise<Result<'applied' | 'duplicate' | 'ignored', AppError>> => {
+  if (event.type === 'MessageEdited') return ok('ignored');
   if (event.type !== 'MessageSent') return ports.analytics.apply(event);
   const { kind } = event;
   if (kind === 'system') return ok('ignored');

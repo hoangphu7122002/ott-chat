@@ -4,10 +4,12 @@ import { isDeleted as isMembershipDeleted } from '@chat/domain/membership.js';
 import { validateAttachment, type Attachment } from '@chat/domain/media.js';
 import { createMessageKind } from '@chat/domain/message-kind.js';
 import type { MessageKind } from '@chat/domain/message-kind.js';
+import type { Mention } from '@chat/domain/mention.js';
 import type { Message } from '@chat/domain/message.js';
 import { MEDIA_LIMITS } from '@chat/contract/api/media.js';
 import type { MediaDto } from '@chat/contract/api/message.js';
 import { refuseAcrossBlock } from './refuse-across-block.js';
+import { resolveMentions } from './resolve-mentions.js';
 import { publishMessageSent } from './publish-message-sent.js';
 import type {
   BlockChecker,
@@ -29,6 +31,8 @@ export interface SendMessageInput {
   readonly media?: MediaDto;
   /** FR-5.7 — the message this one replies to; checked below before anything is written. */
   readonly replyToMessageId?: string;
+  /** FR-5.13 — who `body` @mentions; validated by `resolveMentions` before anything is written. */
+  readonly mentions?: readonly Mention[];
 }
 
 /**
@@ -54,6 +58,10 @@ interface MessageRepositoryWithMedia extends MessageRepository {
     attachment?: Attachment | null,
     /** FR-5.7 — same widening, same reason: `MessageRepository.send` stays as it was. */
     replyToId?: string | null,
+    /** Forwarding's slot (`forward-message.ts`); a send is first-hand, so it passes `null`. */
+    forwardedFromId?: string | null,
+    /** FR-5.13 — validated by `resolveMentions`; same widening, same reason. */
+    mentions?: readonly Mention[],
   ): Promise<Result<Message, AppError>>;
 }
 
@@ -214,6 +222,18 @@ export const sendMessage = async (
     replyToId = original.id;
   }
 
+  // FR-5.13. After the block and policy checks, before the write: a mention is
+  // a notification for someone, so it must never be stored for a send that
+  // would have been refused anyway.
+  const mentions = await resolveMentions(ports, {
+    conversation: conversation.value,
+    kind: kind.value.value,
+    senderId: input.senderId,
+    body: input.body,
+    mentions: input.mentions,
+  });
+  if (!mentions.ok) return mentions;
+
   const sent = await ports.messages.send(
     input.conversationId,
     input.senderId,
@@ -223,6 +243,8 @@ export const sendMessage = async (
     ports.clock.now(),
     attachment,
     replyToId,
+    null,
+    mentions.value,
   );
   if (!sent.ok) return sent;
 

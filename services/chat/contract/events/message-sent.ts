@@ -50,4 +50,13 @@ export interface MessageSentEvent extends EventEnvelope {
   readonly message?: MessageDto;
   /** Every current member of the conversation, the sender included. */
   readonly memberIds?: readonly string[];
+
+  /**
+   * FR-5.13 — the people this message @mentions (group `text` only), as the
+   * publisher read them from the stored message. `notification` gives each a
+   * `mention` notification instead of an ordinary `message` one. Additive:
+   * absent means nobody is mentioned, and a consumer that predates it simply
+   * treats the message as an ordinary one.
+   */
+  readonly mentionedUserIds?: readonly string[];
 }
