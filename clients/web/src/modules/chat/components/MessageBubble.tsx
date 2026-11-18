@@ -1,7 +1,11 @@
+import { useAiAssistant } from '@web/modules/chat/hooks/useAiAssistant';
+import { canAskAi, defaultTargetLang } from '@web/modules/chat/model/ai';
 import type { ChatMessage } from '@web/modules/chat/model/types';
 import { useI18n } from '@web/shared/i18n';
 import type { FailureText } from '@web/shared/i18n';
 import { AVATAR_SHAPE_CLASS, PERSON_GLYPH_PATH, personAvatar } from '@web/shared/model/avatar';
+import { useAiResultsStore } from '@web/stores/aiResultsStore';
+import { AiAssistantReply } from './AiAssistantReply';
 import { MessageAttachment } from './MessageAttachment';
 import { MessageFooter } from './MessageFooter';
 import { MessageTranslation } from './MessageTranslation';
@@ -148,10 +152,15 @@ export function MessageBubble({
   avatarUrl,
 }: MessageBubbleProps) {
   const { t, text, locale } = useI18n();
+  const { smartReplyEnabled, requestAsk } = useAiAssistant();
+  const askState = useAiResultsStore((state) =>
+    message.status === 'sent' ? state.asksByMessage[message.id] : undefined,
+  );
   // D-121, C1: a system message is not a bubble. The thread draws it as a
   // `SystemLine` itself, outside any run (`model/thread-layout.ts`), and this
   // is only the fallback for any other caller (after the hook, never before).
   if (message.kind === 'system') return <SystemLine message={message} />;
+  const showQuickAsk = canAskAi(message, smartReplyEnabled) && (askState === undefined || !askState.visible);
   const retracted = message.status === 'sent' && message.retractedAt !== undefined;
   const sending = message.status === 'sending';
 
@@ -289,10 +298,20 @@ export function MessageBubble({
           </div>
         )}
 
-        {/* Outside the bubble (E18 FR-10.2), above the read receipt: kept out of
+        {/* Outside the bubble (E18 FR-10.2 & FR-10.4), above the read receipt: kept out of
             the colored bubble so `bubble()` and `bodiesInThread()` stay anchored to
             the original message paragraph. */}
         <MessageTranslation message={message} isMine={isMine} />
+        {showQuickAsk && message.status === 'sent' && (
+          <button
+            type="button"
+            onClick={() => requestAsk(message.id, message.conversationId, defaultTargetLang(locale))}
+            className="tap-target mt-1 inline-flex items-center gap-1 rounded-pill border border-hairline bg-panel-bg px-2.5 text-xs font-medium text-accent shadow-panel hover:bg-accent-soft panes:min-h-7"
+          >
+            <span>{t('ai.ask.action')}</span>
+          </button>
+        )}
+        <AiAssistantReply message={message} isMine={isMine} />
 
         {/* Outside the bubble too, and for the same reason (EVAL D9): "Seen by
             Nguyễn Thị Hoàng Phương Thảo Li…" was rendered *inside* it, so the

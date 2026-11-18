@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   parseAddMemberBody,
+  parseAskAiBody,
   parseCreateConversationBody,
   parseHistoryQuery,
   parseSendMessageBody,
@@ -288,5 +289,26 @@ describe('parseTranslateMessageBody & parseSummarizeConversationBody (FR-10.2, F
     expect(
       parseSummarizeConversationBody({ conversationId: CONV_UUID, fromSeq: 1, toSeq: 5, targetLang: '' }).ok,
     ).toBe(false);
+  });
+
+  it('parses valid AskAiRequest and validates UUIDs at shape layer', () => {
+    const res = parseAskAiBody({ messageId: MSG_UUID, conversationId: CONV_UUID });
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.value).toEqual({ messageId: MSG_UUID, conversationId: CONV_UUID });
+      expect('targetLang' in res.value).toBe(false);
+    }
+
+    const withLang = parseAskAiBody({ messageId: MSG_UUID, conversationId: CONV_UUID, targetLang: 'en' });
+    expect(withLang).toEqual({
+      ok: true,
+      value: { messageId: MSG_UUID, conversationId: CONV_UUID, targetLang: 'en' },
+    });
+
+    expect(parseAskAiBody({ messageId: 'bad', conversationId: CONV_UUID }).ok).toBe(false);
+    expect(parseAskAiBody({ messageId: MSG_UUID, conversationId: 'bad' }).ok).toBe(false);
+    expect(parseAskAiBody({ messageId: MSG_UUID, conversationId: CONV_UUID, targetLang: '   ' }).ok).toBe(
+      false,
+    );
   });
 });

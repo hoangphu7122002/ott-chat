@@ -1,9 +1,16 @@
+import { OTT_AI_HANDLE } from '@chat/contract/api/ai';
 import type { MemberDto } from '@chat/contract/api/member';
 import { ErrorCode } from '@ott/kernel';
 import type { ApiError } from '@web/api';
 import { apiErrorText, extractRateLimitDetail } from '@web/api';
 import type { FailureText, Locale } from '@web/shared/i18n';
-import type { AiLang, ConversationSummaryState, MessageTranslationState } from '@web/stores/aiResultsStore';
+import type {
+  AiLang,
+  ConversationSummaryState,
+  MessageAskState,
+  MessageTranslationState,
+  PerMessageAiState,
+} from '@web/stores/aiResultsStore';
 import type { ChatMessage, SentMessage } from './types';
 
 const MIN_UNREAD_BANNER_COUNT = 3;
@@ -32,6 +39,72 @@ export function canTranslateMessage(message: ChatMessage, translateEnabled: bool
     message.retractedAt === undefined &&
     message.body.trim().length > 0
   );
+}
+
+const AI_MENTION_DETECT_RE = /(?:^|[^\p{L}\p{N}_.])@ottai(?![\p{L}\p{N}_])/iu;
+const AI_MENTION_STRIP_RE = /(^|[^\p{L}\p{N}_.])@ottai(?![\p{L}\p{N}_])/giu;
+const COMPOSER_MENTION_QUERY_RE = /(?:^|[^\p{L}\p{N}_.])(@[a-zA-Z0-9_]*)$/u;
+
+export function hasAiMention(body: string): boolean {
+  return AI_MENTION_DETECT_RE.test(body);
+}
+
+export function extractAiQuestion(body: string): string | null {
+  if (!hasAiMention(body)) return null;
+  const stripped = body
+    .replace(AI_MENTION_STRIP_RE, '$1')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/^[\s,:;-]+/, '')
+    .trim();
+  return stripped.length > 0 ? stripped : null;
+}
+
+export function canAskAi(message: ChatMessage, smartReplyEnabled: boolean): boolean {
+  return (
+    smartReplyEnabled &&
+    message.status === 'sent' &&
+    message.kind === 'text' &&
+    message.retractedAt === undefined &&
+    extractAiQuestion(message.body) !== null
+  );
+}
+
+export interface ComposerMentionMatch {
+  readonly startIndex: number;
+  readonly endIndex: number;
+  readonly query: string;
+}
+
+export function detectComposerMentionQuery(body: string, caretIndex: number): ComposerMentionMatch | null {
+  const safeCaret = Math.max(0, Math.min(caretIndex, body.length));
+  const prefix = body.slice(0, safeCaret);
+  const match = COMPOSER_MENTION_QUERY_RE.exec(prefix);
+  const token = match?.[1];
+  if (token === undefined) return null;
+
+  const partial = token.slice(1).toLowerCase();
+  if (!'ottai'.startsWith(partial)) return null;
+
+  return {
+    startIndex: safeCaret - token.length,
+    endIndex: safeCaret,
+    query: token,
+  };
+}
+
+export function applyComposerMention(
+  body: string,
+  match: { readonly startIndex: number; readonly endIndex: number },
+): { readonly nextBody: string; readonly nextCaretIndex: number } {
+  const before = body.slice(0, match.startIndex);
+  const after = body.slice(match.endIndex);
+  const spacer = after.startsWith(' ') ? '' : ' ';
+  const inserted = `${OTT_AI_HANDLE}${spacer}`;
+  const nextBody = `${before}${inserted}${after}`;
+  return {
+    nextBody,
+    nextCaretIndex: before.length + OTT_AI_HANDLE.length + 1,
+  };
 }
 
 function liveTextMessages(messages: readonly ChatMessage[], joinedAtSeq = 0): SentMessage[] {
@@ -164,12 +237,15 @@ export type AiStatusAnnouncementKey =
   | 'ai.status.summaryReady'
   | 'ai.status.summaryFailed'
   | 'ai.status.translationReady'
-  | 'ai.status.translationFailed';
+  | 'ai.status.translationFailed'
+  | 'ai.status.askReady'
+  | 'ai.status.askFailed';
 
 export interface AiLoadingSnapshot {
   readonly conversationId: string;
   readonly summaryLoading: boolean;
   readonly loadingTranslationIds: ReadonlySet<string>;
+  readonly loadingAskIds: ReadonlySet<string>;
 }
 
 function snapshotAiLoading(
@@ -177,25 +253,55 @@ function snapshotAiLoading(
   summaryState: ConversationSummaryState | undefined,
   translationsByMessage: Readonly<Record<string, MessageTranslationState>>,
   sentMessageIds: ReadonlySet<string>,
+  asksByMessage: Readonly<Record<string, MessageAskState>>,
 ): AiLoadingSnapshot {
   const loadingTranslationIds = new Set<string>();
+  const loadingAskIds = new Set<string>();
   for (const id of sentMessageIds) {
     if (translationsByMessage[id]?.loading === true) {
       loadingTranslationIds.add(id);
+    }
+    if (asksByMessage[id]?.loading === true) {
+      loadingAskIds.add(id);
     }
   }
   return {
     conversationId,
     summaryLoading: summaryState?.loading === true,
     loadingTranslationIds,
+    loadingAskIds,
   };
+}
+
+function hasNewLoading(prevIds: ReadonlySet<string>, nextIds: ReadonlySet<string>): boolean {
+  for (const id of nextIds) {
+    if (!prevIds.has(id)) return true;
+  }
+  return false;
+}
+
+function findPerMessageTransitionKey<T>(
+  prevLoadingIds: ReadonlySet<string>,
+  sentMessageIds: ReadonlySet<string>,
+  entries: Readonly<Record<string, PerMessageAiState<T>>>,
+  readyKey: AiStatusAnnouncementKey,
+  failedKey: AiStatusAnnouncementKey,
+): AiStatusAnnouncementKey | null {
+  for (const id of prevLoadingIds) {
+    if (!sentMessageIds.has(id)) continue;
+    const entry = entries[id];
+    if (entry === undefined || entry.loading) continue;
+    if (entry.error !== null) return failedKey;
+    if (entry.results[entry.activeLang] !== undefined) return readyKey;
+  }
+  return null;
 }
 
 /**
  * Computes a polite screen-reader announcement key (`EVAL D13`) when the active
- * conversation's summary or a message translation in it transitions from
- * `loading: true` to settled (`error` or ready). Never announces on initial mount
- * or across conversation switches, and never exposes internal `seq` numbers.
+ * conversation's summary, message translation, or `@ottAI` ask in it transitions
+ * from `loading: true` to settled (`error` or ready). Never announces on initial
+ * mount or across conversation switches, and never exposes internal `seq` numbers.
  */
 export function resolveAiStatusAnnouncement(
   prev: AiLoadingSnapshot | null,
@@ -203,25 +309,27 @@ export function resolveAiStatusAnnouncement(
   summaryState: ConversationSummaryState | undefined,
   translationsByMessage: Readonly<Record<string, MessageTranslationState>>,
   sentMessageIds: ReadonlySet<string>,
+  asksByMessage: Readonly<Record<string, MessageAskState>> = {},
 ): {
   readonly announcementKey: AiStatusAnnouncementKey | null;
   readonly startedLoading: boolean;
   readonly next: AiLoadingSnapshot;
 } {
-  const next = snapshotAiLoading(conversationId, summaryState, translationsByMessage, sentMessageIds);
+  const next = snapshotAiLoading(
+    conversationId,
+    summaryState,
+    translationsByMessage,
+    sentMessageIds,
+    asksByMessage,
+  );
   if (prev === null || prev.conversationId !== conversationId) {
     return { announcementKey: null, startedLoading: false, next };
   }
 
-  let startedLoading = !prev.summaryLoading && next.summaryLoading;
-  if (!startedLoading) {
-    for (const id of next.loadingTranslationIds) {
-      if (!prev.loadingTranslationIds.has(id)) {
-        startedLoading = true;
-        break;
-      }
-    }
-  }
+  const startedLoading =
+    (!prev.summaryLoading && next.summaryLoading) ||
+    hasNewLoading(prev.loadingTranslationIds, next.loadingTranslationIds) ||
+    hasNewLoading(prev.loadingAskIds, next.loadingAskIds);
 
   let announcementKey: AiStatusAnnouncementKey | null = null;
   if (prev.summaryLoading && summaryState !== undefined && !summaryState.loading) {
@@ -232,21 +340,20 @@ export function resolveAiStatusAnnouncement(
     }
   }
 
-  if (announcementKey === null) {
-    for (const id of prev.loadingTranslationIds) {
-      if (!sentMessageIds.has(id)) continue;
-      const entry = translationsByMessage[id];
-      if (entry === undefined || entry.loading) continue;
-      if (entry.error !== null) {
-        announcementKey = 'ai.status.translationFailed';
-        break;
-      }
-      if (entry.results[entry.activeLang] !== undefined) {
-        announcementKey = 'ai.status.translationReady';
-        break;
-      }
-    }
-  }
+  announcementKey ??= findPerMessageTransitionKey(
+    prev.loadingTranslationIds,
+    sentMessageIds,
+    translationsByMessage,
+    'ai.status.translationReady',
+    'ai.status.translationFailed',
+  );
+  announcementKey ??= findPerMessageTransitionKey(
+    prev.loadingAskIds,
+    sentMessageIds,
+    asksByMessage,
+    'ai.status.askReady',
+    'ai.status.askFailed',
+  );
 
   return { announcementKey, startedLoading, next };
 }

@@ -60,11 +60,12 @@ locals {
         # `/admin/{proxy+}`, so this one path is chat's while the rest of
         # `/admin/*` stays identity's.
         "ANY /api/v1/admin/moderation",
-        # FR-10.2, FR-10.3, D-143 — user-facing translate/summarize endpoints; exact
-        # routes override ai service's `/ai/{proxy+}` so chat enforces membership
+        # FR-10.2, FR-10.3, FR-10.4, D-143, D-144 — user-facing translate/summarize/ask endpoints;
+        # exact routes override ai service's `/ai/{proxy+}` so chat enforces membership
         # and `joined_at_seq` before delegating generation to ai.
         "ANY /api/v1/ai/translate",
         "ANY /api/v1/ai/summarize",
+        "ANY /api/v1/ai/ask",
       ]
       needs_supabase = true
       # chat announces a new message to whoever is connected (T3's fan-out), so

@@ -19,6 +19,8 @@ import type {
 } from '@chat/contract/api/media';
 import type { SyncPageDto } from '@chat/contract/api/sync';
 import type {
+  AskAiRequest,
+  AskAiResponse,
   SummarizeConversationRequest,
   SummarizeConversationResponse,
   TranslateMessageRequest,
@@ -223,5 +225,10 @@ export function createRealChatService(currentUserId: string): ChatService {
           request satisfies SummarizeConversationRequest,
         ),
       ),
+
+    // --- FR-10.4: @ottAI contextual mention (D-144) ---
+
+    askAi: (request) =>
+      apiCall(() => httpClient.post<AskAiResponse>('/ai/ask', request satisfies AskAiRequest)),
   };
 }

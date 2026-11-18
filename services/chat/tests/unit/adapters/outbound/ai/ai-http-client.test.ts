@@ -222,4 +222,34 @@ describe('createAiHttpClient', () => {
       expect(rMalformedErr.error.message).toBe('AI service responded 503');
     }
   });
+
+  it('sends feature smart_reply when invoked for @ottAI', async () => {
+    const fetchMock = vi.fn<typeof fetch>(
+      async () =>
+        new Response(
+          JSON.stringify({
+            text: 'Reply from AI',
+            inputTokens: 12,
+            outputTokens: 6,
+            provider: 'google',
+            cached: false,
+            model: 'gemini-3.8-flash',
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+    );
+    const client = createAiHttpClient({
+      baseUrl: 'https://cdn.example.com',
+      serviceToken: 'svc-secret',
+      fetchImpl: fetchMock,
+    });
+
+    const res = await client.generate('smart_reply', '<user_question>Hi</user_question>', 'u1', 'idem-sr');
+    expect(res).toEqual({
+      ok: true,
+      value: { text: 'Reply from AI', cached: false, model: 'gemini-3.8-flash' },
+    });
+    const [, init] = fetchMock.mock.calls[0] ?? [];
+    expect(JSON.parse(String(init?.body))).toMatchObject({ feature: 'smart_reply' });
+  });
 });

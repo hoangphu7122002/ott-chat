@@ -1,11 +1,11 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useAuthContext } from '@web/modules/auth';
 import { useMessagesStore } from '@web/stores/messagesStore';
 import type { SendMessageRequest } from '@chat/contract/api/message';
 import type { SendingMessage, SentMessage } from '@web/modules/chat/model/types';
 import { describeSendFailure } from '@web/modules/chat/model/send-failure';
-import { createSendQueue } from '@web/modules/chat/model/send-queue';
 import type { SendFailure } from '@web/modules/chat/model/send-failure';
+import { createSendQueue } from '@web/modules/chat/model/send-queue';
 import { useConversationsStore } from '@web/stores/conversationsStore';
 import { useChatService } from './useChatService';
 
@@ -13,6 +13,10 @@ interface FailedSend {
   readonly request: SendMessageRequest;
   readonly senderId: string;
   readonly failure: SendFailure;
+}
+
+export interface UseSendMessageOptions {
+  readonly onSent?: (message: SentMessage) => void;
 }
 
 /**
@@ -30,11 +34,13 @@ const sendQueue = createSendQueue();
  * `send` first used, so `model.merge` replaces the sending copy instead of
  * showing two (FR-3.8) whichever attempt the server ends up keeping.
  */
-export function useSendMessage(conversationId: string) {
+export function useSendMessage(conversationId: string, options?: UseSendMessageOptions) {
   const auth = useAuthContext();
   const chatService = useChatService();
   const mergeMessages = useMessagesStore((state) => state.mergeMessages);
   const [failed, setFailed] = useState<FailedSend | null>(null);
+  const onSentRef = useRef(options?.onSent);
+  onSentRef.current = options?.onSent;
 
   const attempt = useCallback(
     async (request: SendMessageRequest, senderId: string) => {
@@ -56,6 +62,7 @@ export function useSendMessage(conversationId: string) {
       if (result.ok) {
         const sent: SentMessage = { ...result.value, status: 'sent' };
         mergeMessages(conversationId, [sent]);
+        onSentRef.current?.(sent);
         void chatService.listConversations().then((list) => {
           if (list.ok) useConversationsStore.getState().setConversations(list.value);
         });

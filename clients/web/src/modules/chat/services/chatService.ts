@@ -15,6 +15,8 @@ import type {
   MessageSearchPageDto,
 } from '@chat/contract/api/conversation-browse';
 import type {
+  AskAiRequest,
+  AskAiResponse,
   SummarizeConversationRequest,
   SummarizeConversationResponse,
   TranslateMessageRequest,
@@ -216,4 +218,7 @@ export interface ChatService {
   summarizeConversation(
     request: SummarizeConversationRequest,
   ): Promise<ApiResult<SummarizeConversationResponse>>;
+
+  /** `POST /api/v1/ai/ask` — answers an `@ottAI` mention message with conversation context (FR-10.4). */
+  askAi(request: AskAiRequest): Promise<ApiResult<AskAiResponse>>;
 }

@@ -43,9 +43,10 @@ describe('chatApp', () => {
         'post /conversations/:id/avatar/upload-url',
         'get /admin/moderation', // D-126, release #14 ticket S4
 
-        // E18 (FR-10.2, FR-10.3, D-143) — message translation & conversation summary.
+        // E18 (FR-10.2, FR-10.3, D-143) & FR-10.4 (D-144) — message translation, conversation summary & @ottAI ask.
         'post /ai/translate',
         'post /ai/summarize',
+        'post /ai/ask',
       ].sort(),
     );
   });

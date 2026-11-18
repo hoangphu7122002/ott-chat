@@ -7,9 +7,10 @@ import { canRetract } from '@web/modules/chat/model/retraction';
 import type { ChatMessage } from '@web/modules/chat/model/types';
 import { useMessagesStore } from '@web/stores/messagesStore';
 import { useChatService } from '@web/modules/chat/hooks/useChatService';
+import { useAiAssistant } from '@web/modules/chat/hooks/useAiAssistant';
 import { useMessageTranslation } from '@web/modules/chat/hooks/useMessageTranslation';
 import { requestSync } from '@web/modules/chat/hooks/useSync';
-import { canTranslateMessage, defaultTargetLang } from '@web/modules/chat/model/ai';
+import { canAskAi, canTranslateMessage, defaultTargetLang } from '@web/modules/chat/model/ai';
 import type { ChatService } from '@web/modules/chat/services';
 import { useI18n } from '@web/shared/i18n';
 
@@ -93,6 +94,7 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
   const auth = useAuthContext();
   const chatService = useChatService();
   const { translateEnabled, requestTranslate } = useMessageTranslation();
+  const { smartReplyEnabled, requestAsk } = useAiAssistant();
   const mergeMessages = useMessagesStore((state) => state.mergeMessages);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pressing, setPressing] = useState(false);
@@ -203,6 +205,13 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
     setPickerOpen(false);
     requestTranslate(message.id, message.conversationId, defaultTargetLang(locale));
   }, [locale, message, requestTranslate]);
+
+  const showAsk = canAskAi(message, smartReplyEnabled);
+  const handleAsk = useCallback(() => {
+    if (message.status !== 'sent') return;
+    setPickerOpen(false);
+    requestAsk(message.id, message.conversationId, defaultTargetLang(locale));
+  }, [locale, message, requestAsk]);
 
   const [retracting, setRetracting] = useState(false);
   const [retractError, setRetractError] = useState<FailureText | null>(null);
@@ -354,10 +363,10 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
             ))}
           </div>
 
-          {/* FR-5.6, UC-09 — retracting your own message (main, `0b2524f`), and
-                E18 FR-10.2 on-demand translation. Both live inside the message
-                action popover so un-touched bubbles keep zero idle chrome. */}
-          {(showTranslate || canRetract(message, isMine)) && (
+          {/* FR-5.6, UC-09 — retracting your own message (main, `0b2524f`),
+                E18 FR-10.2 on-demand translation, and FR-10.4 @ottAI assistant reply.
+                All live inside the message action popover so un-touched bubbles keep zero idle chrome. */}
+          {(showTranslate || showAsk || canRetract(message, isMine)) && (
             <div className="mt-1 flex flex-col border-t border-hairline pt-1">
               {showTranslate && (
                 <button
@@ -367,6 +376,16 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
                 >
                   <TranslateIcon />
                   <span>{t('ai.translate.action')}</span>
+                </button>
+              )}
+              {showAsk && (
+                <button
+                  type="button"
+                  onClick={handleAsk}
+                  className="flex h-tap items-center gap-2 rounded-field px-3 text-left text-sm font-medium text-text-primary hover:bg-surface-hover panes:h-9"
+                >
+                  <AssistantIcon />
+                  <span>{t('ai.ask.action')}</span>
                 </button>
               )}
               {canRetract(message, isMine) && (
@@ -454,6 +473,31 @@ function TranslateIcon() {
         d="M3.5 5.5h7M7 3.5v2m1.8 0c-.4 3-2 5.4-4.3 6.8M5.8 8.3c.9 1.3 2 2.4 3.3 3.2"
       />
       <path strokeLinecap="round" strokeLinejoin="round" d="m10.8 16.5 2.7-7 2.7 7m-4.5-2.2h3.6" />
+    </svg>
+  );
+}
+
+/** Inline AI spark icon (`BRIEF.md`). */
+function AssistantIcon() {
+  return (
+    <svg
+      viewBox="0 0 20 20"
+      className="size-4 shrink-0 text-accent"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      aria-hidden="true"
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M10 3 11.4 7.1 15.5 8.5 11.4 9.9 10 14 8.6 9.9 4.5 8.5 8.6 7.1 10 3Z"
+      />
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M15.5 13 16.2 14.8 18 15.5 16.2 16.2 15.5 18 14.8 16.2 13 15.5 14.8 14.8 15.5 13Z"
+      />
     </svg>
   );
 }

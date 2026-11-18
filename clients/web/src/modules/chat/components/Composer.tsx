@@ -1,12 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent, KeyboardEvent } from 'react';
 import { getRouteApi } from '@tanstack/react-router';
+import { OTT_AI_HANDLE } from '@chat/contract/api/ai';
 import type { MessageKindDto, SendMessageRequest } from '@chat/contract/api/message';
 import { ACCEPTED_CONTENT_TYPES } from '@web/modules/chat/media/validateAttachment';
 import type { AttachMediaError } from '@web/modules/chat/media/attachMedia';
 import { attachMedia } from '@web/modules/chat/media/attachMedia';
 import type { UploadProgress } from '@web/modules/chat/media/upload';
+import { useAiStatus } from '@web/modules/chat/hooks/useAiStatus';
 import { useChatService } from '@web/modules/chat/hooks/useChatService';
+import { applyComposerMention, detectComposerMentionQuery } from '@web/modules/chat/model/ai';
 import { apiErrorText } from '@web/api';
 import { useI18n } from '@web/shared/i18n';
 import type { FailureText } from '@web/shared/i18n';
@@ -96,6 +99,7 @@ const COMPOSER_MAX_HEIGHT = 120; // px — roughly five lines at --leading-vn.
 export function Composer({ onSend, onTyping }: ComposerProps) {
   const { t, text } = useI18n();
   const [body, setBody] = useState('');
+  const [caretIndex, setCaretIndex] = useState(0);
   const [attachment, setAttachment] = useState<AttachmentState>({ status: 'idle' });
   const fileInputRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -107,6 +111,9 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
   // so this instance never needs to be the same one useSendMessage holds —
   // the message itself always goes through onSend, i.e. through that instance.
   const chatService = useChatService();
+  const { status: aiStatus } = useAiStatus();
+  const smartReplyEnabled = aiStatus?.smartReply.enabled ?? false;
+  const mentionMatch = smartReplyEnabled ? detectComposerMentionQuery(body, caretIndex) : null;
 
   // TanStack Router does not remount ConversationPage/Composer across a
   // `$conversationId` change — the same instance re-renders with new params.
@@ -143,11 +150,30 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
 
     onSend({ kind: 'text', body: trimmed, clientMsgId: crypto.randomUUID() });
     setBody('');
+    setCaretIndex(0);
+  };
+
+  const applyMention = () => {
+    if (mentionMatch === null) return;
+    const { nextBody, nextCaretIndex } = applyComposerMention(body, mentionMatch);
+    setBody(nextBody);
+    setCaretIndex(nextCaretIndex);
+    requestAnimationFrame(() => {
+      const el = textRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(nextCaretIndex, nextCaretIndex);
+    });
   };
 
   // Enter sends, Shift+Enter makes a newline. `isComposing` guards an IME:
   // picking a Vietnamese candidate with Enter must not post the message.
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (mentionMatch !== null && event.key === 'Tab' && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      applyMention();
+      return;
+    }
     if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
     event.preventDefault();
     formRef.current?.requestSubmit();
@@ -252,6 +278,20 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
         </div>
       )}
 
+      {mentionMatch !== null && (
+        <div className="px-pane-x pt-2">
+          <button
+            type="button"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={applyMention}
+            className="tap-target flex w-full items-center justify-between gap-2 rounded-panel border border-hairline bg-surface-hover px-3 py-1.5 text-left text-xs hover:bg-accent-soft panes:min-h-8"
+          >
+            <span className="font-semibold text-accent">{OTT_AI_HANDLE}</span>
+            <span className="truncate text-text-secondary">{t('ai.ask.suggestionHint')}</span>
+          </button>
+        </div>
+      )}
+
       <form
         ref={formRef}
         onSubmit={handleSubmit}
@@ -296,7 +336,17 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
             value={body}
             onChange={(event) => {
               setBody(event.target.value);
+              setCaretIndex(event.target.selectionStart ?? event.target.value.length);
               onTyping?.();
+            }}
+            onClick={(event) => {
+              setCaretIndex(event.currentTarget.selectionStart ?? event.currentTarget.value.length);
+            }}
+            onKeyUp={(event) => {
+              setCaretIndex(event.currentTarget.selectionStart ?? event.currentTarget.value.length);
+            }}
+            onSelect={(event) => {
+              setCaretIndex(event.currentTarget.selectionStart ?? event.currentTarget.value.length);
             }}
             onKeyDown={handleKeyDown}
             placeholder={t('composer.placeholder')}

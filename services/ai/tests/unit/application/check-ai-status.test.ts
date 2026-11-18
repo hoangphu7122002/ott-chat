@@ -11,10 +11,18 @@ describe('checkAiStatus Use Case', () => {
 
     featureFlags.setFeature('translate', true);
     featureFlags.setFeature('summarize', false);
+    featureFlags.setFeature('smart_reply', true);
 
     await consentStore.recordConsent({
       userId: 'usr-1',
       feature: 'translate',
+      provider: 'openai',
+      noticeVersion: AI_PRIVACY_NOTICE_VERSION,
+      consentedAt: new Date('2026-11-10T00:00:00Z'),
+    });
+    await consentStore.recordConsent({
+      userId: 'usr-1',
+      feature: 'smart_reply',
       provider: 'openai',
       noticeVersion: AI_PRIVACY_NOTICE_VERSION,
       consentedAt: new Date('2026-11-10T00:00:00Z'),
@@ -26,6 +34,7 @@ describe('checkAiStatus Use Case', () => {
       expect(res.value).toEqual({
         translate: { enabled: true, hasConsent: true },
         summarize: { enabled: false, hasConsent: false },
+        smartReply: { enabled: true, hasConsent: true },
         noticeVersion: AI_PRIVACY_NOTICE_VERSION,
       });
     }
