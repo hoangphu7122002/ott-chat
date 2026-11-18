@@ -1,5 +1,6 @@
 \usepackage{multirow}
 \usepackage{amssymb} % \checkmark in tables
+\usepackage{needspace} % keep short code blocks in the appendix on one page
 % \todo{...}: a visible placeholder for text still to write (grey, italic, in brackets).
 \newcommand{\todo}[1]{{\color{gray}\itshape [TODO: #1]}}
 % \fig{file}{width}{caption}{label}: a centred figure from report/figures/ (file name fig-chNN-name.png)
@@ -25,11 +26,23 @@
 \usepackage{url}
 \urlstyle{tt}
 \newcommand{\file}[1]{\nolinkurl{#1}}
+% break paths after a slash or an underscore, after a hyphen only as a last resort,
+% and never after a dot (no more "catalog. ts")
+\def\UrlBigBreaks{\do\/\do\_}
+\def\UrlBreaks{\do\-}
+\mathchardef\UrlBigBreakPenalty=100
+\mathchardef\UrlBreakPenalty=5000
 \setlength{\emergencystretch}{3em}
 
 % float placement: let figures fill the top and bottom of a page, so the new flow figures leave few gaps
 \renewcommand{\topfraction}{0.85}
 \renewcommand{\bottomfraction}{0.7}
 \renewcommand{\textfraction}{0.12}
-\renewcommand{\floatpagefraction}{0.65}
+\renewcommand{\floatpagefraction}{0.8}
 \setcounter{topnumber}{3}
+
+% no single line of a paragraph left alone at the top or bottom of a page
+\widowpenalty=10000
+\clubpenalty=10000
+% do not break after the hyphen of an id such as D-147, FR-14.6 or C-4
+\exhyphenpenalty=10000

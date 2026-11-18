@@ -36,7 +36,7 @@ EDGE = {"path": ("#263238", 3.2, ""), "supply": ("#78909c", 1.8, ""),
 PHASE = {"now": ("#2e7d32", "NOW"), "TT2": ("#1565c0", "TT2"), "thesis": ("#bf360c", "THESIS")}
 
 INK = "#263238"        # neutral label colour
-CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+CHROME = os.environ.get("CHROME", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
 ICONS = Path(__file__).with_name("icons")
 
 
@@ -315,6 +315,6 @@ class Canvas:
                 html = os.path.join(tmp, "p.html")
                 open(html, "w", encoding="utf-8").write(
                     f'<html><head><meta charset="utf-8"></head><body style="margin:0;{css}">{svg}</body></html>')
-                subprocess.run([CHROME, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=2",
+                subprocess.run([CHROME, "--headless=new", f"--user-data-dir={tmp}", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=2",
                                 f"--window-size={self.W},{self.H}", f"--screenshot={out}", f"file://{html}"],
                                stderr=subprocess.DEVNULL, check=True)

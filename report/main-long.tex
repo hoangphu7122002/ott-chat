@@ -1,0 +1,45 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{common/bk-report}
+\usepackage[backend=biber,style=numeric,sorting=none]{biblatex}
+\addbibresource{common/references.bib}
+\input{common/macros}
+
+% English (decided 2026-10-23). The supervisor field is left for the student to fill in.
+
+\semester{Software Architecture (MH\_CO5185, HK1 2026--2027)}
+\course{Faculty of Computer Science and Engineering, HCMUT}
+\reporttitle{ott-chat: A Serverless, Event-Driven Messaging System Designed with the Course's Architecture Vocabulary}
+\supervisor{Phat T. Tran-Truong}
+\student{[Group members and IDs: see Chapter 1]}
+% \reportdate{...}: the cover shows the build date (\today) unless a date is set here
+
+\begin{document}
+\makecover
+\input{chapters-long/abstract}
+\tableofcontents
+\clearpage
+\listoffigures
+\listoftables
+\input{common/abbreviations}
+\newpage
+
+\input{chapters-long/01-introduction}
+\input{chapters-long/02-requirements-characteristics}
+\input{chapters-long/03-architecture-overview}
+\input{chapters-long/04-services-data}
+\input{chapters-long/05-software-defined-flows}
+\input{chapters-long/06-design-principles}
+\input{chapters-long/07-modularity-metrics}
+\input{chapters-long/08-distributed-concerns}
+\input{chapters-long/09-delivery-infrastructure}
+\input{chapters-long/10-testing-quality}
+\input{chapters-long/11-security-cost}
+\input{chapters-long/12-clients-ux}
+\input{chapters-long/13-evaluation-discussion}
+
+\newpage
+\nocite{*}
+\printbibliography[title=\refsname]
+
+\input{chapters-long/appendix}
+\end{document}
