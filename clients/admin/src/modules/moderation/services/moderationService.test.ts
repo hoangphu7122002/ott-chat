@@ -24,4 +24,29 @@ describe('mock moderation service', () => {
     expect(second.value.nextCursor).toBeNull();
     expect(first.value.items.length + second.value.items.length).toBe(seedModeration().length);
   });
+
+  it('review keeps the verdict and the next list carries it; pending withdraws it', async () => {
+    const seed = seedModeration();
+    const service = createMockModerationService(seed);
+    const id = seed[0]?.messageId ?? '';
+
+    const rejected = await service.review(id, { decision: 'rejected', reason: 'wrongRetraction' });
+    expect(rejected).toMatchObject({ ok: true, value: { messageId: id, review: { restored: true } } });
+    const listed = await service.list({ limit: 1 });
+    expect(listed.ok && listed.value.items[0]?.review).toMatchObject({
+      decision: 'rejected',
+      reason: 'wrongRetraction',
+    });
+
+    await service.review(id, { decision: 'pending' });
+    const after = await service.list({ limit: 1 });
+    expect(after.ok && after.value.items[0]?.review).toBeNull();
+  });
+
+  it('review of an unknown message is NOT_FOUND', async () => {
+    const result = await createMockModerationService(seedModeration()).review('nope', {
+      decision: 'approved',
+    });
+    expect(result).toMatchObject({ ok: false, error: { code: 'NOT_FOUND', status: 404 } });
+  });
 });

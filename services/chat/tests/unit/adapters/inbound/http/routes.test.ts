@@ -44,6 +44,7 @@ describe('chatApp', () => {
         // Release #11, B4 — group avatar upload (FR-2.6, D-122).
         'post /conversations/:id/avatar/upload-url',
         'get /admin/moderation', // D-126, release #14 ticket S4
+        'put /admin/moderation/:messageId/review', // FR-7.3, D-152
 
         // Chat extras — forward, pin a message, pin/mute a conversation.
         'post /conversations/:id/messages/:messageId/forward',

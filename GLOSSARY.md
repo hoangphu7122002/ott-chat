@@ -223,6 +223,21 @@ FR-7.2) — not a person, and not a review queue.
   to confirm before it disappears. Reading "flagged" as a separate, persisted state
   would be a wrong decision: it is not one.
 
+#### Moderation review
+An admin's verdict, **after the fact**, on a message moderation retracted (FR-7.3, D-152) —
+not a step before the retraction, and not what makes it happen.
+
+- Three verdicts: **approved** (the removal was right), **rejected** with a reason (it is
+  doubted), and **pending** (an earlier verdict withdrawn). Only a rejection for
+  *wrongRetraction* — "the message was fine" — **restores** the message; the other reasons
+  are recorded and it stays retracted.
+- **Restore** clears the retraction and nothing else: the message keeps its `seq`, so it
+  returns to where it was said.
+- Only a *moderation* retraction can be reviewed. A sender retracting their own message
+  (FR-5.6) is not moderation, and no admin undoes it.
+- Every verdict is a new row; the newest is the state. It is chat's own audit
+  (`chat.moderation_reviews`), not `identity.admin_audit`.
+
 ---
 
 ## Order and state

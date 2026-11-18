@@ -21,6 +21,8 @@ import type {
   MediaUrlSigner,
   MembershipRepository,
   MessageRepository,
+  ModerationReview,
+  ModerationReviewRepository,
   NamedMembership,
   ReactionRepository,
   ReadStateRepository,
@@ -28,6 +30,7 @@ import type {
   GroupStores,
   TransactionRunner,
 } from '@chat/application/ports.js';
+import type { ReviewEffect } from '@chat/domain/moderation-review.js';
 import type { SystemEvent } from '@chat/domain/system-event.js';
 // Additive, release #6: `forbidden` and `Attachment` are new to this file;
 // everything above this line predates this ticket and is left exactly as it was.
@@ -418,6 +421,24 @@ export class FakeMessageRepository implements MessageRepository {
     };
     this.messages[index] = retracted;
     return ok(retracted);
+  }
+
+  /** D-152. Models the real store's WHERE: only a live moderation retraction is cleared. */
+  async restore(messageId: string): Promise<Result<Message, AppError>> {
+    const index = this.messages.findIndex((m) => m.id === messageId);
+    if (index === -1) return err(notFound('message'));
+
+    const existing = this.messages[index] as Message;
+    const moderation =
+      existing.deletedAt === null &&
+      existing.retractedAt !== null &&
+      existing.retractedBy === null &&
+      existing.retractedReason !== null;
+    if (!moderation) return ok(existing);
+
+    const restored: Message = { ...existing, retractedAt: null, retractedBy: null, retractedReason: null };
+    this.messages[index] = restored;
+    return ok(restored);
   }
 
   /**
@@ -900,5 +921,37 @@ export class FakeConversationPreferenceRepository implements ConversationPrefere
         key.endsWith(`:${userId}`) && !key.startsWith(`${exceptConversationId}:`) && row.pinnedAt !== null,
     ).length;
     return ok(count);
+  }
+}
+
+/**
+ * D-152. Appends reviews and carries out the effect on the message fake it was
+ * given, in the same call — what the real repository does in one transaction.
+ * `failNext` makes the next `record` fail without touching either.
+ */
+export class FakeModerationReviewRepository implements ModerationReviewRepository {
+  readonly rows: ModerationReview[] = [];
+  readonly effects: ReviewEffect[] = [];
+  failNext: AppError | null = null;
+
+  constructor(private readonly messages: FakeMessageRepository) {}
+
+  latest(messageId: string): Promise<Result<ModerationReview | null, AppError>> {
+    const mine = this.rows.filter((row) => row.messageId === messageId);
+    return Promise.resolve(ok(mine[mine.length - 1] ?? null));
+  }
+
+  async record(review: ModerationReview, effect: ReviewEffect, now: Date): Promise<Result<void, AppError>> {
+    if (this.failNext !== null) {
+      const error = this.failNext;
+      this.failNext = null;
+      return err(error);
+    }
+    if (effect === 'restore') await this.messages.restore(review.messageId);
+    if (effect === 'retract')
+      await this.messages.retract(review.messageId, null, review.retractedReason, now);
+    this.effects.push(effect);
+    this.rows.push(review);
+    return ok(undefined);
   }
 }

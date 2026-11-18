@@ -58,6 +58,9 @@ export function EntryDetails({
                 ),
                 time: formatDateTime(review.at),
               })}
+              {review.restored && (
+                <span className="block text-text-secondary">{t('moderation.detail.restored')}</span>
+              )}
               {review.reason !== undefined && (
                 <span className="block text-text-secondary">
                   {t('moderation.detail.decisionReason', {

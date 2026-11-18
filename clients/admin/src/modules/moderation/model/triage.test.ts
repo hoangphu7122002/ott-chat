@@ -3,47 +3,48 @@ import { en } from '@admin/shared/i18n';
 import {
   REJECT_REASONS,
   REJECT_REASON_LABEL_KEYS,
-  applyDecision,
   nextPendingId,
-  parseReviews,
+  planDecision,
+  restoresMessage,
   reviewState,
-  revert,
   stepId,
 } from './triage';
 import type { Review, ReviewMap } from './triage';
 
-const approved = (at = '2026-11-18T00:00:00.000Z'): Review => ({ decision: 'approved', at });
+const approved = (at = '2026-11-18T00:00:00.000Z'): Review => ({ decision: 'approved', at, restored: false });
 const rejected = (reason: Review['reason'] = 'needsReview'): Review => ({
   decision: 'rejected',
   reason: reason ?? 'other',
   at: '2026-11-18T00:00:00.000Z',
+  restored: reason === 'wrongRetraction',
 });
 
-describe('applyDecision / revert', () => {
-  it('records the decision and remembers what it replaced', () => {
+describe('planDecision', () => {
+  it('lists the entries that change and what each had, so the action can be taken back', () => {
     const before: ReviewMap = { b: rejected() };
-    const { next, undo } = applyDecision(before, ['a', 'b'], approved());
-    expect(next.a?.decision).toBe('approved');
-    expect(next.b?.decision).toBe('approved');
+    const { changed, undo } = planDecision(before, ['a', 'b'], approved());
+    expect(changed).toEqual(['a', 'b']);
     expect(undo).toEqual({ a: null, b: rejected() });
-    expect(before.b?.decision).toBe('rejected');
-  });
-
-  it('undo restores the earlier reviews exactly, and un-reviews what had none', () => {
-    const before: ReviewMap = { b: rejected('wrongReason') };
-    const { next, undo } = applyDecision(before, ['a', 'b'], approved());
-    expect(revert(next, undo)).toEqual(before);
   });
 
   it('skips an entry already decided the same way, so undo does not claim it', () => {
     const before: ReviewMap = { a: approved() };
-    const { undo } = applyDecision(before, ['a', 'b'], approved());
+    const { changed, undo } = planDecision(before, ['a', 'b'], approved());
+    expect(changed).toEqual(['b']);
     expect(Object.keys(undo)).toEqual(['b']);
   });
 
   it('a rejection with a different reason is a change', () => {
     const before: ReviewMap = { a: rejected('needsReview') };
-    expect(Object.keys(applyDecision(before, ['a'], rejected('other')).undo)).toEqual(['a']);
+    expect(planDecision(before, ['a'], rejected('other')).changed).toEqual(['a']);
+  });
+});
+
+describe('restoresMessage', () => {
+  it('is only the reason that says the message was fine', () => {
+    expect(restoresMessage({ decision: 'rejected', reason: 'wrongRetraction' })).toBe(true);
+    expect(restoresMessage({ decision: 'rejected', reason: 'needsReview' })).toBe(false);
+    expect(restoresMessage({ decision: 'approved' })).toBe(false);
   });
 });
 
@@ -90,29 +91,6 @@ describe('stepId (J / K)', () => {
     expect(stepId(ids, null, 1)).toBe('a');
     expect(stepId(ids, null, -1)).toBe('c');
     expect(stepId([], null, 1)).toBeNull();
-  });
-});
-
-describe('parseReviews', () => {
-  it('reads what was stored', () => {
-    const stored = JSON.stringify({ a: approved(), b: rejected('wrongReason') });
-    expect(parseReviews(stored)).toEqual({ a: approved(), b: rejected('wrongReason') });
-  });
-
-  it('survives garbage: bad JSON, wrong shapes, unknown decisions and reasons', () => {
-    expect(parseReviews(null)).toEqual({});
-    expect(parseReviews('{not json')).toEqual({});
-    expect(parseReviews('[1,2]')).toEqual({});
-    expect(
-      parseReviews(
-        JSON.stringify({
-          ok: { decision: 'approved', at: 't' },
-          badDecision: { decision: 'maybe', at: 't' },
-          noTime: { decision: 'approved' },
-          oddReason: { decision: 'rejected', reason: 'because', at: 't' },
-        }),
-      ),
-    ).toEqual({ ok: { decision: 'approved', at: 't' }, oddReason: { decision: 'rejected', at: 't' } });
   });
 });
 

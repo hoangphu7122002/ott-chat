@@ -20,7 +20,7 @@ import {
   postMessages,
   postOwner,
 } from './handlers.js';
-import { getAdminModeration } from './handlers/admin-moderation.js';
+import { getAdminModeration, putModerationReview } from './handlers/admin-moderation.js';
 import { postAiSummarize, postAiTranslate } from './handlers/ai.js';
 import type { ChatDeps } from './types.js';
 
@@ -90,6 +90,8 @@ const routes: readonly Route<ChatDeps>[] = requireUuidParams([
 
   // release #14 ticket S4 (D-126) — admin only: what moderation retracted.
   { method: 'get', path: '/admin/moderation', handler: getAdminModeration },
+  // FR-7.3 (D-152) — admin only: approve a removal, or reject it (and, for "the message was fine", restore it).
+  { method: 'put', path: '/admin/moderation/:messageId/review', handler: putModerationReview },
 
   // E18 (FR-10.2, FR-10.3, D-143) — exact routes override ai's `/ai/{proxy+}`
   // so chat enforces membership and `joinedAtSeq` before calling ai.

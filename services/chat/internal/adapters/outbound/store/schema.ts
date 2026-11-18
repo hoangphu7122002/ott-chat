@@ -198,3 +198,30 @@ export const blocks = chat.table(
   },
   (table) => [primaryKey({ columns: [table.blockerId, table.blockedId], name: 'blocks_pkey' })],
 );
+
+/**
+ * FR-7.3, D-152 — the moderation review trail: one row per admin decision on a
+ * message moderation retracted. Append-only; a message's newest row is its
+ * review state. `restored` and the `retracted*` snapshot are written with the
+ * decision so the log keeps listing a message the decision restored.
+ */
+export const moderationReviews = chat.table(
+  'moderation_reviews',
+  {
+    id: uuid('id').primaryKey().notNull(),
+    messageId: uuid('message_id').notNull(), // chat.messages.id; no FK (D-104)
+    reviewerId: uuid('reviewer_id').notNull(), // identity.profiles.id, the admin; no FK (D-104)
+    decision: text('decision').notNull(), // 'approved' | 'rejected' | 'pending' — parsed in domain/moderation-review.ts
+    reason: text('reason'),
+    restored: boolean('restored').notNull(),
+    retractedAt: timestamp('retracted_at', { withTimezone: true, mode: 'string' }).notNull(),
+    retractedReason: text('retracted_reason').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
+  },
+  (table) => [
+    index('moderation_reviews_message_idx')
+      .using('btree', table.messageId, table.createdAt.desc(), table.id.desc())
+      .where(sql`deleted_at is null`),
+  ],
+);

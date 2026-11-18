@@ -72,6 +72,9 @@ locals {
         # `/admin/{proxy+}`, so this one path is chat's while the rest of
         # `/admin/*` stays identity's.
         "ANY /api/v1/admin/moderation",
+        # FR-7.3, D-152 — an admin reviews one retraction. Same reason as above: the
+        # exact route outranks identity's `/admin/{proxy+}`.
+        "ANY /api/v1/admin/moderation/{messageId}/review",
         # FR-10.2, FR-10.3, D-143 — user-facing translate/summarize endpoints; exact
         # routes override ai service's `/ai/{proxy+}` so chat enforces membership
         # and `joined_at_seq` before delegating generation to ai.
