@@ -364,6 +364,16 @@ export interface GroupStores {
   readonly conversations: ConversationRepository;
   readonly memberships: MembershipRepository;
   readonly messages: MessageRepository;
+  /**
+   * The block check, bound to the **same transaction**. A use case that checks
+   * blocks inside `TransactionRunner.run` must read through this, not through a
+   * checker built on the pool: the pool is `max: 1` (one connection per Lambda
+   * container), the transaction holds it, and a query on the pool from inside the
+   * transaction waits for a connection that never comes back. Optional so a fake
+   * runner need not supply one; absent, the use case falls back to the checker it
+   * was given.
+   */
+  readonly blocks?: BlockChecker;
 }
 
 /**
