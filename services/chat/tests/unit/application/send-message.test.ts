@@ -212,6 +212,93 @@ describe('sendMessage — reply (FR-5.7)', () => {
   });
 });
 
+describe('sendMessage — mentions (FR-5.13)', () => {
+  const owner: Membership = { ...memberMembership, userId: 'owner-1' };
+  const mentionPorts = (): ReturnType<typeof buildPorts> & { events?: EventPublisher } => ({
+    ...buildPorts(),
+    memberships: new FakeMembershipRepository([memberMembership, owner]),
+  });
+  const body = 'hi @Owner!';
+  const mention = { userId: 'owner-1', start: 3, length: 6 };
+  const sendMentioning = (
+    ports: ReturnType<typeof mentionPorts>,
+    mentions = [mention],
+    conversationId = 'convo-1',
+  ) =>
+    sendMessage(ports, {
+      conversationId,
+      senderId: 'member-1',
+      kind: 'text',
+      body,
+      clientMsgId: `m-${Math.random()}`,
+      mentions,
+    });
+
+  it('stores the mentions on the message and publishes who was mentioned', async () => {
+    const events = new RecordingEventPublisher();
+    const ports = { ...mentionPorts(), events };
+
+    const result = await sendMentioning(ports);
+
+    expect(result.ok && result.value.mentions).toEqual([mention]);
+    const event = events.published[0];
+    if (event === undefined || event.type !== 'MessageSent') throw new Error('expected a MessageSent event');
+    expect(event.mentionedUserIds).toEqual(['owner-1']);
+  });
+
+  it('an ordinary message carries no mentionedUserIds', async () => {
+    const events = new RecordingEventPublisher();
+    const result = await sendMessage(
+      { ...mentionPorts(), events },
+      { conversationId: 'convo-1', senderId: 'member-1', kind: 'text', body: 'hi', clientMsgId: 'plain' },
+    );
+    expect(isOk(result)).toBe(true);
+    const event = events.published[0];
+    if (event === undefined || event.type !== 'MessageSent') throw new Error('expected a MessageSent event');
+    expect('mentionedUserIds' in event).toBe(false);
+  });
+
+  it('refuses a mention of someone who is not in the group, and stores nothing', async () => {
+    const ports = mentionPorts();
+    const result = await sendMentioning(ports, [{ ...mention, userId: 'stranger' }]);
+
+    expect(!result.ok && result.error.code).toBe(ErrorCode.Invalid);
+    expect(ports.messages.all()).toHaveLength(0);
+  });
+
+  it('refuses mentioning yourself', async () => {
+    const result = await sendMentioning(mentionPorts(), [{ ...mention, userId: 'member-1' }]);
+    expect(!result.ok && result.error.code).toBe(ErrorCode.Invalid);
+  });
+
+  it('refuses a mention in a direct conversation', async () => {
+    const direct: Conversation = {
+      ...group,
+      id: 'dm-1',
+      kind: { value: 'direct' },
+      directKey: 'a:b',
+      groupName: null,
+    };
+    const ports = {
+      ...mentionPorts(),
+      conversations: new FakeConversationRepository([group, direct]),
+      memberships: new FakeMembershipRepository([
+        memberMembership,
+        owner,
+        { ...memberMembership, conversationId: 'dm-1' },
+        { ...owner, conversationId: 'dm-1' },
+      ]),
+    };
+    const result = await sendMentioning(ports, [mention], 'dm-1');
+    expect(!result.ok && result.error.code).toBe(ErrorCode.Invalid);
+  });
+
+  it('refuses a range the body does not back', async () => {
+    const result = await sendMentioning(mentionPorts(), [{ ...mention, start: 0 }]);
+    expect(!result.ok && result.error.code).toBe(ErrorCode.Invalid);
+  });
+});
+
 describe('sendMessage — publishing (R5 T1: fan-out leaves the send path, FR-4.4)', () => {
   /**
    * The rule that matters most, the second instance of it (the first is the

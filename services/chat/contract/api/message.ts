@@ -101,6 +101,30 @@ export interface ReplyToDto {
   readonly original: ReplyOriginalDto | null;
 }
 
+/**
+ * FR-5.13 — one @mention: who, and where their `@name` token sits in `body`.
+ * `start` and `length` are UTF-16 code units (what `String.prototype.slice`
+ * counts). Stored as the sender picked them, never re-derived from the text:
+ * a rename after sending must not move or lose the highlight.
+ */
+export interface MentionDto {
+  readonly userId: string;
+  readonly start: number;
+  readonly length: number;
+}
+
+/**
+ * FR-5.12 — how long after sending a message may still be edited: fifteen
+ * minutes, the figure Messenger uses (docs/reference/feature-gaps.md §3).
+ * The server's own value is configuration (`CHAT_EDIT_WINDOW_MINUTES`, D-149)
+ * and wins; the client uses this to decide whether to *offer* the action, and
+ * is told "can no longer be edited" by the server if the two ever differ.
+ */
+export const EDIT_WINDOW_MS = 15 * 60 * 1000;
+
+/** FR-5.13 — the most people one message may mention. */
+export const MAX_MENTIONS = 20;
+
 export interface MessageDto {
   readonly id: string;
   readonly conversationId: string;
@@ -188,6 +212,21 @@ export interface MessageDto {
    * message it failed to receive.
    */
   readonly retractedAt?: string;
+  /**
+   * FR-5.12 — present when the sender has edited the body, and the time they
+   * last did. A *change* to this message, not a new one: `id` and `seq` are the
+   * same, so every client replaces the message it already holds, and `/sync`
+   * returns it again through `changed_seq` (FR-9.3). Never present on a
+   * retracted message — a retraction wins, and the label would describe words
+   * that are gone.
+   */
+  readonly editedAt?: string;
+  /**
+   * FR-5.13 — present when the sender @mentioned someone (group `text`
+   * messages only), in order of position. Dropped on a retracted message, as
+   * `body` is.
+   */
+  readonly mentions?: readonly MentionDto[];
   /** Why, when moderation retracted it (FR-7.2 — "the sender is told why"). Absent when a user retracted their own. */
   readonly retractedReason?: string;
 
@@ -221,6 +260,24 @@ export interface SendMessageRequest {
    * joined (FR-2.3); otherwise 400 (404 when no such message exists).
    */
   readonly replyToMessageId?: string;
+  /**
+   * FR-5.13 — who `body` @mentions. Group `text` only; each must be a current
+   * member other than the sender, and each range must lie in `body` and start
+   * at an `@` — otherwise 400.
+   */
+  readonly mentions?: readonly MentionDto[];
+}
+
+/**
+ * `PATCH /api/v1/conversations/:id/messages/:messageId/body` — change the text
+ * of a message the caller sent (FR-5.12). Replaces `body` **and** `mentions`
+ * whole: omitting `mentions` clears them. Answers 200 with the updated
+ * `MessageDto`; 403 when the caller is not the sender or the window has passed;
+ * 400 for a non-text, retracted or empty message.
+ */
+export interface EditMessageRequest {
+  readonly body: string;
+  readonly mentions?: readonly MentionDto[];
 }
 
 /**

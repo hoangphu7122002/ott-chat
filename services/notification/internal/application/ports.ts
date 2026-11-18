@@ -1,4 +1,5 @@
 import type { AppError, Clock, Result } from '@ott/kernel';
+import type { NotificationType } from '@notification/domain/notification-type.js';
 
 export type { Clock };
 
@@ -27,6 +28,8 @@ export interface EventStore {
 
 export interface MessageNotification {
   readonly id: string;
+  /** `message` for an ordinary one; `mention` (FR-5.13) when the message names this recipient. */
+  readonly type: NotificationType['value'];
   readonly recipientId: string;
   readonly conversationId: string;
   readonly messageId: string;

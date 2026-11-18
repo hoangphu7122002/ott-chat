@@ -1,5 +1,6 @@
 import { uuidv7, type Clock } from '@ott/kernel';
 import type { ChatEvent } from '@chat/contract/events/chat-event.js';
+import { mentionedUserIds } from '@chat/domain/mention.js';
 import type { Message } from '@chat/domain/message.js';
 import type { EventPublisher } from './ports.js';
 
@@ -31,6 +32,7 @@ export async function publishMessageSent(
   message: Message,
 ): Promise<void> {
   if (events === undefined) return;
+  const mentioned = mentionedUserIds(message.mentions);
   const event: ChatEvent = {
     type: 'MessageSent',
     eventId: uuidv7(),
@@ -40,9 +42,37 @@ export async function publishMessageSent(
     senderId: message.senderId,
     kind: message.kind.value,
     preview: buildPreview(message),
+    // FR-5.13. Only on a message that mentions someone, so an ordinary event is unchanged.
+    ...(mentioned.length === 0 ? {} : { mentionedUserIds: mentioned }),
   };
   await events.publish(event).catch(() => {
     // The port says a failed publish returns a failed `Result`; this guards
     // the one thing that contract does not cover — an adapter that throws.
+  });
+}
+
+/**
+ * `MessageEdited` for an edit that is **already committed** (FR-5.12). Same
+ * best-effort contract as `publishMessageSent`: awaited so a Lambda cannot
+ * freeze mid-publish, never able to reach the caller's `Result`. A client that
+ * missed it converges through `/sync`, because the edit bumped `changed_seq`
+ * (FR-9.3) — the socket is a delivery optimisation, not the record (D-110).
+ */
+export async function publishMessageEdited(
+  events: EventPublisher | undefined,
+  clock: Clock,
+  message: Message,
+): Promise<void> {
+  if (events === undefined) return;
+  const event: ChatEvent = {
+    type: 'MessageEdited',
+    eventId: uuidv7(),
+    occurredAt: clock.now().toISOString(),
+    messageId: message.id,
+    conversationId: message.conversationId,
+    senderId: message.senderId,
+  };
+  await events.publish(event).catch(() => {
+    // Adapter threw rather than returned a failed `Result`: still not the caller's problem.
   });
 }

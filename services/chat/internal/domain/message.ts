@@ -1,10 +1,12 @@
 import type { Attachment } from './media.js';
 import type { MessageKind } from './message-kind.js';
+import type { Mention } from './mention.js';
 import type { SystemEvent, SystemPerson } from './system-event.js';
 
 /**
- * One unit of content a user sent (GLOSSARY.md "Message"). Immutable once
- * sent — editing does not exist.
+ * One unit of content a user sent (GLOSSARY.md "Message"). Its sender may
+ * change the text of a `text` message for a short while after sending
+ * (`editedAt`, FR-5.12); nothing else about it changes, and `seq` never does.
  *
  * `seq` is assigned by the server at insert and is the sole authority on
  * display order (never send time, never arrival order). `clientMsgId` is
@@ -114,6 +116,22 @@ export interface Message {
   readonly retractedReason: string | null;
 
   /**
+   * FR-5.12 — when the sender last changed the body; `null`/absent when it was
+   * never edited. The row keeps its `seq` (history order does not move), and the
+   * edit is a *change* to a message, not a new one: counters that count messages
+   * (analytics, FR-6.3, and the unread count) must not see it twice. Optional for
+   * the reason `attachment` is: every site that builds a message that was never
+   * edited need not spell out `null`.
+   */
+  readonly editedAt?: Date | null;
+
+  /**
+   * FR-5.13 — who the sender @mentioned and where, as picked in the composer.
+   * Group, `text` messages only; absent when nobody is mentioned.
+   */
+  readonly mentions?: readonly Mention[];
+
+  /**
    * FR-5.7 — set when this message replies to another. Optional for the same
    * reason `attachment` is: every site that builds a plain `Message` need not
    * spell out `null`. Never backed by a foreign key (D-104): the integrity is
@@ -125,3 +143,6 @@ export interface Message {
 export const isDeleted = (message: Message): boolean => message.deletedAt !== null;
 
 export const isRetracted = (message: Message): boolean => message.retractedAt !== null;
+
+export const isEdited = (message: Message): boolean =>
+  message.editedAt !== undefined && message.editedAt !== null;

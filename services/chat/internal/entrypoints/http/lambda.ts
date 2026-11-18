@@ -10,6 +10,7 @@ import { findTier1Term } from '@moderation/contract/policy.js';
 import { createPostgresRateLimiter, db } from '@ott/platform/postgres';
 import { CHAT_RATE_DEFAULTS } from '@chat/application/rate-rules.js';
 import { createPublicObjectStoreFromConfig } from '@ott/platform/storage';
+import { readEditWindowMs } from '@chat/adapters/inbound/http/config.js';
 import { createAiHttpClient } from '@chat/adapters/outbound/ai/ai-http-client.js';
 import { createConnectionRepository } from '@chat/adapters/outbound/connections/connection-repository.js';
 import { createEventEnricher } from '@chat/adapters/outbound/store/event-enricher.js';
@@ -190,6 +191,9 @@ const policy = { check: findTier1Term };
  */
 const limiter = createPostgresRateLimiter({ db, schema: 'chat', defaults: CHAT_RATE_DEFAULTS });
 
+// FR-5.12, D-149 — absent means the contract's fifteen minutes.
+const editWindowMs = readEditWindowMs(process.env);
+
 export const handler = createHandler({
   limiter,
   conversations: createConversationRepository(db),
@@ -219,6 +223,7 @@ export const handler = createHandler({
   clock: systemClock,
   newId: randomUUID,
   verifyAccessToken,
+  ...(editWindowMs === undefined ? {} : { editWindowMs }),
   ...events,
   ...outboxRelay,
   ...serviceToken,

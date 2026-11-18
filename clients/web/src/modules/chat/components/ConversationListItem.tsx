@@ -169,6 +169,8 @@ export function ConversationListItem({ conversation, currentUserId, now }: Conve
 
   const unread = conversation.unreadCount;
   const isUnread = unread > 0;
+  // FR-5.13: the server derives this from the unread messages, so it clears when they are read.
+  const mentioned = conversation.hasUnreadMention === true;
   // Chat extras (D-144). A muted row keeps its exact count and shows it quietly.
   const pinned = isPinned(conversation);
   const muted = isMuted(conversation);
@@ -253,6 +255,20 @@ export function ConversationListItem({ conversation, currentUserId, now }: Conve
             >
               {preview}
             </span>
+            {mentioned ? (
+              // FR-5.13. Always the loud style, muted or not: being named is the one thing mute
+              // should not hide. A glyph in the accent fill — a different shape and colour from
+              // the red count beside it, so the two never read as one number.
+              <span
+                className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-pill bg-accent px-1.5 text-micro leading-none font-bold text-accent-contrast"
+                role="img"
+                aria-label={t('row.mention')}
+                title={t('row.mention')}
+                data-testid="mention-badge"
+              >
+                @
+              </span>
+            ) : null}
             {isUnread ? (
               <span
                 className={`flex h-5 min-w-5 shrink-0 items-center justify-center rounded-pill px-1.5 text-micro leading-none font-semibold tabular-nums ${

@@ -36,6 +36,35 @@ describe('handleMessageSent', () => {
     expect(deps.notifications.messageNotifications[0]?.preview).toBe('hello');
   });
 
+  it('FR-5.13 — a mentioned member gets a mention notification instead of a message one, never both', async () => {
+    const deps = makeDeps();
+
+    const result = await handleMessageSent(deps, { ...baseEvent, mentionedUserIds: ['r2'] });
+
+    expect(result.ok).toBe(true);
+    const byRecipient = Object.fromEntries(
+      deps.notifications.messageNotifications.map((n) => [n.recipientId, n.type]),
+    );
+    expect(byRecipient).toEqual({ r1: 'message', r2: 'mention' });
+    expect(deps.notifications.messageNotifications).toHaveLength(2);
+  });
+
+  it('FR-5.13 — a mention of the sender, or of someone who is not a member, notifies nobody extra', async () => {
+    const deps = makeDeps();
+
+    await handleMessageSent(deps, { ...baseEvent, mentionedUserIds: ['sender', 'ghost'] });
+
+    expect(deps.notifications.messageNotifications.map((n) => n.type)).toEqual(['message', 'message']);
+  });
+
+  it('an ordinary message notifies everyone with the message type', async () => {
+    const deps = makeDeps();
+
+    await handleMessageSent(deps, baseEvent);
+
+    expect(deps.notifications.messageNotifications.every((n) => n.type === 'message')).toBe(true);
+  });
+
   it('skips a duplicate delivery of the same event', async () => {
     const deps = makeDeps();
 

@@ -28,6 +28,8 @@ const messageSentSchema = envelopeSchema.extend({
   // event from before the cut-over still parses; `handleMessageSent`
   // acknowledges and ignores it.
   memberIds: z.array(z.string()).optional(),
+  // FR-5.13 — who the message @mentions; absent for an ordinary message.
+  mentionedUserIds: z.array(z.string()).optional(),
 });
 
 const reactionAddedSchema = envelopeSchema.extend({
@@ -75,6 +77,13 @@ export function parseEventBody(body: string): Result<ChatEvent | 'ignored', AppE
   if (!parsed.ok) return parsed;
   // zod reports an absent optional as `undefined`; the contract's `memberIds?`
   // (exactOptionalPropertyTypes) wants the key absent instead.
-  const { memberIds, ...event } = parsed.value as typeof parsed.value & { memberIds?: string[] | undefined };
-  return ok(memberIds === undefined ? event : { ...event, memberIds });
+  const { memberIds, mentionedUserIds, ...event } = parsed.value as typeof parsed.value & {
+    memberIds?: string[] | undefined;
+    mentionedUserIds?: string[] | undefined;
+  };
+  return ok({
+    ...event,
+    ...(memberIds === undefined ? {} : { memberIds }),
+    ...(mentionedUserIds === undefined ? {} : { mentionedUserIds }),
+  });
 }

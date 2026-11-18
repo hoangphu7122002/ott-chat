@@ -461,6 +461,8 @@ async function loadChatDeps(
     const dynamo = DynamoDBDocumentClient.from(new DynamoDBClient({}));
     // D-129 — chat's own database, not the Supabase one identity uses.
     const { db } = await serviceDatabase('chat');
+    const { readEditWindowMs } = await import('@chat/adapters/inbound/http/config.js');
+    const editWindowMs = readEditWindowMs(process.env);
     return {
       conversations: createConversationRepository(db),
       memberships: createMembershipRepository(db),
@@ -499,6 +501,8 @@ async function loadChatDeps(
       clock: systemClock,
       newId: randomUUID,
       verifyAccessToken,
+      // FR-5.12, D-149 — `CHAT_EDIT_WINDOW_MINUTES`, so a demo or a test can shorten the window.
+      ...(editWindowMs === undefined ? {} : { editWindowMs }),
       ...media,
       ...avatars,
     };

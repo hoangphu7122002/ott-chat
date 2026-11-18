@@ -214,6 +214,7 @@ export async function postMessages(deps: ChatDeps, request: HttpRequest): Promis
         ...(parsed.value.replyToMessageId === undefined
           ? {}
           : { replyToMessageId: parsed.value.replyToMessageId }),
+        ...(parsed.value.mentions === undefined ? {} : { mentions: parsed.value.mentions }),
       },
     );
     return respondFrom(result, (message) => okResponse(toMessageDto(message), 201));

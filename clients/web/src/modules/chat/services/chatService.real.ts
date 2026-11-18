@@ -107,6 +107,12 @@ export function createRealChatService(currentUserId: string): ChatService {
         httpClient.patch<MessageDto>(`/conversations/${conversationId}/messages/${messageId}`, {}),
       ),
 
+    // FR-5.12 — its own path under the message: `PATCH …/messages/:messageId` is retraction.
+    editMessage: (conversationId, messageId, request) =>
+      apiCall(() =>
+        httpClient.patch<MessageDto>(`/conversations/${conversationId}/messages/${messageId}/body`, request),
+      ),
+
     // --- release #6: media (ticket #45) ---
 
     getMediaUploadUrl: (conversationId, request: MediaUploadUrlRequest) =>

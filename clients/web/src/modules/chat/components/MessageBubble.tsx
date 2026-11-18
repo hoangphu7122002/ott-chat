@@ -2,9 +2,12 @@ import type { ChatMessage } from '@web/modules/chat/model/types';
 import { useI18n } from '@web/shared/i18n';
 import type { FailureText } from '@web/shared/i18n';
 import { AvatarView } from '@web/shared/components/AvatarView';
+import { useAuthContext } from '@web/modules/auth';
+import { isEdited } from '@web/modules/chat/model/edit-message';
 import { emojiOnlyCount, emojiSizeClass } from '@web/modules/chat/model/emoji';
 import { personAvatar } from '@web/shared/model/avatar';
 import { MessageAttachment } from './MessageAttachment';
+import { MessageBody } from './MessageBody';
 import { MessageFooter } from './MessageFooter';
 import { MessageTranslation } from './MessageTranslation';
 import { ReadIndicator } from './ReadIndicator';
@@ -126,11 +129,14 @@ export function MessageBubble({
   avatarUrl,
 }: MessageBubbleProps) {
   const { t, text, locale } = useI18n();
+  const auth = useAuthContext();
+  const selfId = auth.status === 'signedIn' ? auth.user.id : null;
   // D-121, C1: a system message is not a bubble. The thread draws it as a
   // `SystemLine` itself, outside any run (`model/thread-layout.ts`), and this
   // is only the fallback for any other caller (after the hook, never before).
   if (message.kind === 'system') return <SystemLine message={message} />;
   const retracted = message.status === 'sent' && message.retractedAt !== undefined;
+  const edited = isEdited(message);
   const sending = message.status === 'sending';
 
   // 1-3 emoji and nothing else: no bubble, large, like a sticker. Only for a
@@ -266,15 +272,32 @@ export function MessageBubble({
           ) : (
             message.body !== '' && (
               <p className={`whitespace-pre-wrap break-words ${emojiOnly ? emojiSizeClass(emojiCount) : ''}`}>
-                {message.body}
+                <MessageBody
+                  body={message.body}
+                  mentions={message.status === 'sent' ? message.mentions : undefined}
+                  isMine={isMine}
+                  selfId={selfId}
+                />
               </p>
             )
           )}
-          {meta !== '' && (
+          {(meta !== '' || edited) && (
             <p
-              className={`mt-0.5 text-micro leading-none ${isMine ? 'text-left' : 'text-right'} ${metaTone}`}
+              className={`mt-0.5 flex items-baseline gap-1 text-micro leading-none ${
+                isMine ? 'justify-start' : 'justify-end'
+              } ${metaTone}`}
             >
-              {meta}
+              {/* FR-5.12. Shown on every edited message, not only a run's last one:
+                  it describes this bubble's words, where the time describes the run. */}
+              {edited && message.status === 'sent' && message.editedAt !== undefined && (
+                <span
+                  data-testid="edited-label"
+                  title={t('bubble.editedAt', { time: timeLabel(message.editedAt, locale) })}
+                >
+                  {t('bubble.edited')}
+                </span>
+              )}
+              {meta !== '' && <span>{meta}</span>}
             </p>
           )}
           <MessageFooter message={message} isMine={isMine} />

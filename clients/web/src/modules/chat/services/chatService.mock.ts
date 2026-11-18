@@ -6,6 +6,7 @@ import type {
 } from '@chat/contract/api/media';
 import type { ConversationDto } from '@chat/contract/api/conversation';
 import type { MemberDto } from '@chat/contract/api/member';
+import { EDIT_WINDOW_MS } from '@chat/contract/api/message';
 import type { MessageDto, ReactionSummaryDto, ReplyToDto } from '@chat/contract/api/message';
 import type { SystemEventDto } from '@chat/contract/api/system-event';
 import type { MediaGalleryKind } from '@chat/contract/api/conversation-browse';
@@ -369,6 +370,9 @@ export function createMockChatService(currentUserId: string): ChatService {
         ...(request.replyToMessageId === undefined
           ? {}
           : { replyTo: replyPointer(list, request.replyToMessageId) }),
+        ...(request.mentions === undefined || request.mentions.length === 0
+          ? {}
+          : { mentions: request.mentions }),
       };
       list.push(message);
       messagesByConversation.set(conversationId, list);
@@ -390,6 +394,32 @@ export function createMockChatService(currentUserId: string): ChatService {
         reactions: clearMine(message.reactions ?? []),
       }));
       return { ok: true, value: undefined };
+    },
+
+    // FR-5.12. The same refusals as the server: the sender, a live text message, inside the window.
+    editMessage: async (conversationId, messageId, request): Promise<ApiResult<MessageDto>> => {
+      const message = messagesByConversation.get(conversationId)?.find((m) => m.id === messageId);
+      if (!message) return failure(ErrorCode.NotFound, 'message not found');
+      if (message.senderId !== currentUserId) return failure(ErrorCode.Forbidden, 'only the sender may edit');
+      if (message.kind !== 'text' || message.retractedAt !== undefined) {
+        return failure(ErrorCode.Invalid, 'this message cannot be edited');
+      }
+      if (Date.now() - new Date(message.createdAt).getTime() > EDIT_WINDOW_MS) {
+        return failure(ErrorCode.Forbidden, 'this message can no longer be edited');
+      }
+      if (request.body.trim().length === 0) return failure(ErrorCode.Invalid, 'a message cannot be empty');
+      const { mentions: dropped, ...rest } = message;
+      void dropped; // replaced whole below
+      const edited: MessageDto = {
+        ...rest,
+        body: request.body,
+        editedAt: new Date().toISOString(),
+        ...(request.mentions === undefined || request.mentions.length === 0
+          ? {}
+          : { mentions: request.mentions }),
+      };
+      applyToMessage(messagesByConversation, conversationId, messageId, () => edited);
+      return { ok: true, value: edited };
     },
 
     // Same rules as the server: sender only, idempotent, the row and its `seq` stay.

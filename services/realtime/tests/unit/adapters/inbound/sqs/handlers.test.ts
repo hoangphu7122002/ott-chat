@@ -67,7 +67,31 @@ const readAdvancedBody = JSON.stringify({
   memberIds: ['sender', 'r1'],
 });
 
+const messageEditedBody = JSON.stringify({
+  type: 'MessageEdited',
+  eventId: 'e4',
+  occurredAt: NOW.toISOString(),
+  messageId: 'm1',
+  conversationId: 'c1',
+  senderId: 'sender',
+  message: { ...storedMessage, body: 'hi, edited', editedAt: NOW.toISOString() },
+  memberIds: ['sender', 'r1'],
+});
+
 describe('processRecord', () => {
+  it('FR-5.12 — routes a MessageEdited body to fan-out as a message frame with the new text', async () => {
+    const deps = makeDeps();
+
+    const result = await processRecord(deps, messageEditedBody);
+
+    expect(result.ok).toBe(true);
+    expect(deps.poster.posted).toHaveLength(2);
+    expect(deps.poster.posted[0]?.frame).toMatchObject({
+      type: 'message',
+      message: { id: 'm1', body: 'hi, edited', editedAt: NOW.toISOString() },
+    });
+  });
+
   it('routes a MessageSent body to fan-out', async () => {
     const deps = makeDeps();
 

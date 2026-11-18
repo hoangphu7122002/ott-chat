@@ -2,7 +2,12 @@ import { idSchema, parseWith } from '@ott/platform/http';
 import type { AppError, Result } from '@ott/kernel';
 import { z } from 'zod';
 import type { UpdateGroupRequest } from '@chat/contract/api/conversation.js';
-import type { MediaDto, SetReactionRequest } from '@chat/contract/api/message.js';
+import type {
+  EditMessageRequest,
+  MediaDto,
+  MentionDto,
+  SetReactionRequest,
+} from '@chat/contract/api/message.js';
 import type { SummarizeConversationRequest, TranslateMessageRequest } from '@chat/contract/api/ai.js';
 
 /**
@@ -97,13 +102,37 @@ const mediaBodySchema = z
  * a new one. It reproduces identically with the `returning` clause this release
  * replaced — see the report on T13 for the two-line proof.
  */
+/**
+ * FR-5.13 — shape only: whole numbers and a uuid. That each range lies in the
+ * body and starts at an `@`, and that each person is a live member, are rules
+ * (`domain/mention.ts`, `application/resolve-mentions.ts`). The array is capped
+ * at a generous bound only so a hostile body cannot make the rule loop long
+ * before the domain's own, smaller cap (`MAX_MENTIONS`) refuses it.
+ */
+const mentionSchema: z.ZodType<MentionDto> = z.object({
+  userId: idSchema,
+  start: z.number().int(),
+  length: z.number().int(),
+});
+const mentionsSchema = z.array(mentionSchema).max(100);
+
 const sendMessageBodySchema = z.object({
   kind: messageKindSchema,
   body: z.string(),
   clientMsgId: idSchema,
   media: mediaBodySchema.optional(),
   replyToMessageId: idSchema.optional(), // FR-5.7
+  mentions: mentionsSchema.optional(), // FR-5.13
 });
+
+/** FR-5.12 — named by the contract type, like `setReactionBodySchema`, so the two cannot drift. */
+const editMessageBodySchema = z
+  .object({ body: z.string(), mentions: mentionsSchema.optional() })
+  // `exactOptionalPropertyTypes`: an omitted `mentions` must stay absent, not become `undefined`.
+  .transform((value): EditMessageRequest => ({
+    body: value.body,
+    ...(value.mentions === undefined ? {} : { mentions: value.mentions }),
+  }));
 
 const DEFAULT_HISTORY_LIMIT = 50;
 const MAX_HISTORY_LIMIT = 100;
@@ -151,6 +180,9 @@ export const parseTransferOwnershipBody = (body: unknown): Result<{ userId: stri
 
 export const parseSendMessageBody = (body: unknown): Result<SendMessageBody, AppError> =>
   parseWith(sendMessageBodySchema, body);
+
+export const parseEditMessageBody = (body: unknown): Result<EditMessageRequest, AppError> =>
+  parseWith(editMessageBodySchema, body);
 
 export const parseHistoryQuery = (query: unknown): Result<HistoryQuery, AppError> =>
   parseWith(historyQuerySchema, query);

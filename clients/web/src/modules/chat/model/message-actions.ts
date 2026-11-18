@@ -69,10 +69,12 @@ export function pinSignal(messages: readonly ChatMessage[]): string {
 }
 
 /**
- * The pin to show: the fetched one, unless the thread this client holds already
- * knows it was retracted. A retraction arrives as an update to the message
+ * The pin to show: the fetched one — unless the thread this client holds already
+ * knows better. A retraction or an edit arrives as an update to the *message*
  * (socket or sync), not as a pin change, so without this the bar would keep
- * quoting words their sender withdrew until the next reload.
+ * quoting words their sender withdrew, or the text from before they edited it,
+ * until the next reload. So: gone if the live copy is retracted, and the live
+ * copy itself (its current body, its `editedAt`) when the thread holds one.
  */
 export function visiblePin(pinned: MessageDto | null, messages: readonly ChatMessage[]): MessageDto | null {
   if (pinned === null) return null;
@@ -80,7 +82,8 @@ export function visiblePin(pinned: MessageDto | null, messages: readonly ChatMes
   const live = messages.find(
     (message): message is SentMessage => message.status === 'sent' && message.id === pinned.id,
   );
-  return live?.retractedAt === undefined ? pinned : null;
+  if (live === undefined) return pinned;
+  return live.retractedAt === undefined ? live : null;
 }
 
 /** Everything a forward picker may offer: every conversation but the one the message is in. */

@@ -133,10 +133,28 @@ The member who may administer a group: rename it, add and remove members.
 ## What is said
 
 #### Message
-One unit of content a user sent. **Immutable once sent.**
+One unit of content a user sent. Its **content** is fixed once sent, with one exception: the
+sender may **edit** a `text` message for a short while (below).
 
 - Has exactly one **content type**: `text`, `image`, `video` or `document`.
-- Editing does not exist. Correcting means retracting and sending again.
+- Correcting a photo means retracting and sending again; only text can be edited.
+
+#### Edit
+The sender changing the text of a `text` message they sent (FR-5.12, D-149).
+
+- **A change to a message, never a new one.** Same id, same **seq**; `edited_at` is set and the
+  bubble shows "(edited)". Nothing that counts messages counts it again.
+- **The sender only**, within 15 minutes of **sending** (configurable), and never on a retracted
+  message. Saving the same text changes nothing.
+- No earlier version is kept.
+
+#### Mention
+A member of a group named in a `text` message by its sender (FR-5.13, D-149).
+
+- **Stored with the message** as who and where in the text, as the sender picked them — never
+  found again by searching the text for a name.
+- Only a **current member** other than the sender, in a **group**. Notifies the person
+  (a `mention` notification, FR-8.4) and marks their conversation in the list until they read it.
 
 #### Content type
 Which of the four kinds a message is. A **reaction is not a content type** — it is
@@ -186,7 +204,7 @@ like any message, and the original stays where it was.
   quote.
 
 #### Retract
-Hide a message from everyone while keeping a trace of it.
+Hide a message from everyone while keeping a trace of it. A retraction wins over an edit.
 
 - **Never a hard delete.** The row stays, keeps its `seq`, and is marked retracted with
   who did it and why.

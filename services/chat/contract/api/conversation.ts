@@ -99,6 +99,15 @@ export interface ConversationDto {
    */
   readonly unreadCount: number;
 
+  /**
+   * FR-5.13 — present (and `true`) when an unread message mentions the caller:
+   * live, un-retracted, above both `lastReadSeq` and `joinedAtSeq`. The list
+   * draws an '@' beside the count. Derived at read time from the messages
+   * themselves, so reading the conversation clears it with nothing to reset.
+   * Omitted otherwise, like `pinnedAt`.
+   */
+  readonly hasUnreadMention?: true;
+
   // A direct conversation is "named by whoever the other person is" (GLOSSARY
   // "Direct conversation"). That is **per caller**, exactly like the fields
   // above: the same row is "Bình" to An and "An" to Bình, so it can never be a

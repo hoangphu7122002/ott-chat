@@ -4,6 +4,7 @@ import type { GroupName } from '@chat/domain/group-name.js';
 import type { GroupAvatar } from '@chat/domain/group-avatar.js';
 import type { MemberRole } from '@chat/domain/member-role.js';
 import type { Membership } from '@chat/domain/membership.js';
+import type { Mention } from '@chat/domain/mention.js';
 import type { Message } from '@chat/domain/message.js';
 import type { MessageKind } from '@chat/domain/message-kind.js';
 import type {
@@ -328,6 +329,8 @@ export class FakeMessageRepository implements MessageRepository {
     replyToId: string | null = null,
     // Chat extras: the original's id when forwarding. Same optional-trailing shape as `attachment`.
     forwardedFromId: string | null = null,
+    // FR-5.13 — validated by the use case before it gets here, like the real store's.
+    mentions: readonly Mention[] = [],
   ): Promise<Result<Message, AppError>> {
     const existing = this.messages.find(
       (m) => m.conversationId === conversationId && m.clientMsgId === clientMsgId,
@@ -349,6 +352,7 @@ export class FakeMessageRepository implements MessageRepository {
       retractedAt: null,
       retractedBy: null,
       retractedReason: null,
+      ...(mentions.length === 0 ? {} : { mentions }),
       ...(replyToId === null ? {} : { replyTo: { messageId: replyToId, original: null } }),
     };
     this.messages.push(message);
@@ -414,6 +418,27 @@ export class FakeMessageRepository implements MessageRepository {
     };
     this.messages[index] = retracted;
     return ok(retracted);
+  }
+
+  /**
+   * FR-5.12. Models the real store's WHERE: a retracted or deleted row is not
+   * touched, and the row as it stands is answered instead.
+   */
+  async edit(
+    messageId: string,
+    body: string,
+    mentions: readonly Mention[],
+    now: Date,
+  ): Promise<Result<Message, AppError>> {
+    const index = this.messages.findIndex((m) => m.id === messageId);
+    if (index === -1) return err(notFound('message'));
+    const existing = this.messages[index] as Message;
+    if (existing.retractedAt !== null || existing.deletedAt !== null) return ok(existing);
+    const { mentions: previous, ...rest } = existing;
+    void previous; // replaced whole below: an edit that drops the mentions drops them
+    const edited: Message = { ...rest, body, editedAt: now, ...(mentions.length === 0 ? {} : { mentions }) };
+    this.messages[index] = edited;
+    return ok(edited);
   }
 
   async historyBefore(

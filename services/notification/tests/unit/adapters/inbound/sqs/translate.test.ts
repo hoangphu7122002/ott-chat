@@ -43,6 +43,44 @@ describe('parseEventBody', () => {
     expect(parseEventBody(JSON.stringify(event)).ok).toBe(true);
   });
 
+  it('FR-5.13 — keeps mentionedUserIds on MessageSent, and rejects a malformed list', () => {
+    const event = {
+      type: 'MessageSent',
+      eventId: 'e1',
+      occurredAt: '2026-09-25T10:00:00.000Z',
+      messageId: 'm1',
+      conversationId: 'c1',
+      senderId: 's1',
+      kind: 'text',
+      preview: 'hi @r1',
+      memberIds: ['s1', 'r1'],
+    };
+
+    expect(parseEventBody(JSON.stringify({ ...event, mentionedUserIds: ['r1'] }))).toEqual({
+      ok: true,
+      value: expect.objectContaining({ mentionedUserIds: ['r1'], memberIds: ['s1', 'r1'] }),
+    });
+    expect(parseEventBody(JSON.stringify({ ...event, mentionedUserIds: 'r1' })).ok).toBe(false);
+    // an ordinary message has none, and the key stays absent
+    const ordinary = parseEventBody(JSON.stringify(event));
+    expect(ordinary.ok && 'mentionedUserIds' in (ordinary.value as object)).toBe(false);
+  });
+
+  it('FR-5.12 — ignores MessageEdited: an edit is not a new message, so nobody is notified again', () => {
+    const result = parseEventBody(
+      JSON.stringify({
+        type: 'MessageEdited',
+        eventId: 'e9',
+        occurredAt: '2026-11-18T10:00:00.000Z',
+        messageId: 'm1',
+        conversationId: 'c1',
+        senderId: 's1',
+        memberIds: ['s1', 'r1'],
+      }),
+    );
+    expect(result).toEqual({ ok: true, value: 'ignored' });
+  });
+
   it('parses a well-formed ReactionAdded event', () => {
     const body = JSON.stringify({
       type: 'ReactionAdded',

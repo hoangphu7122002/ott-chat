@@ -190,6 +190,17 @@ describe('getPinnedMessage', () => {
     expect(result.ok && result.value?.id).toBe(first.id);
   });
 
+  it('FR-5.12 — shows the pinned message as it was edited: the pin reads the message, it keeps no copy', async () => {
+    const { ports, messages, first } = await setup();
+    await pinMessage(ports, { conversationId: 'convo-1', callerId: 'owner-1', messageId: first.id });
+    await messages.edit(first.id, 'one, corrected', [], NOW);
+
+    const result = await getPinnedMessage(ports, { conversationId: 'convo-1', callerId: 'member-1' });
+
+    expect(result.ok && result.value?.body).toBe('one, corrected');
+    expect(result.ok && result.value?.editedAt).toEqual(NOW);
+  });
+
   it('is null when nothing is pinned', async () => {
     const { ports } = await setup();
     const result = await getPinnedMessage(ports, { conversationId: 'convo-1', callerId: 'member-1' });

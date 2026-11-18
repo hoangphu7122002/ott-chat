@@ -3,6 +3,7 @@ import { err, notFound, ok, uuidv7, type AppError, type Result } from '@ott/kern
 import { toAppError } from '@ott/platform/postgres';
 import type { Executor } from './executor.js';
 import type { Attachment } from '@chat/domain/media.js';
+import type { Mention } from '@chat/domain/mention.js';
 import type { Message } from '@chat/domain/message.js';
 import { SYSTEM_KIND, type MessageKind } from '@chat/domain/message-kind.js';
 import type { SystemEvent } from '@chat/domain/system-event.js';
@@ -112,6 +113,8 @@ export const createMessageRepository = (db: Executor) => {
       replyToId: string | null = null,
       /** Forwarding (`application/forward-message.ts`): the original's id. Optional, like `attachment`. */
       forwardedFromId: string | null = null,
+      /** FR-5.13 — validated by `send-message.ts` (`resolveMentions`). Optional, like `attachment`. */
+      mentions: readonly Mention[] = [],
     ): Promise<Result<Message, AppError>> {
       try {
         const [row] = await db
@@ -143,6 +146,8 @@ export const createMessageRepository = (db: Executor) => {
             clientMsgId,
             replyToId,
             forwardedFromId,
+            // `jsonb` through the query builder's own mapper (see `mediaMeta` above); null, not `[]`, for none.
+            mentions: mentions.length === 0 ? null : mentions,
             createdAt: now.toISOString(),
           })
           .onConflictDoUpdate({
@@ -349,6 +354,46 @@ export const createMessageRepository = (db: Executor) => {
         return findById(messageId);
       } catch (error) {
         return err(toAppError('retract', error));
+      }
+    },
+
+    /**
+     * FR-5.12 — replace body and mentions, stamp `edited_at`. The `changed_seq`
+     * bump is the trigger's (`bump_message_changed_seq`, migration
+     * 20261118120000), in the same statement.
+     *
+     * `retracted_at is null` and `deleted_at is null` in the WHERE are what make
+     * an edit that races a retraction lose: Postgres decides, not the order of two
+     * reads. A miss re-reads and answers the row as it stands, like `retract`.
+     */
+    async edit(
+      messageId: string,
+      body: string,
+      mentions: readonly Mention[],
+      now: Date,
+    ): Promise<Result<Message, AppError>> {
+      try {
+        const rows = await db
+          .update(messages)
+          .set({
+            body,
+            editedAt: now.toISOString(),
+            mentions: mentions.length === 0 ? null : mentions,
+          })
+          .where(and(eq(messages.id, messageId), isNull(messages.retractedAt), isNull(messages.deletedAt)))
+          .returning({
+            ...getTableColumns(messages),
+            senderDisplayName: senderDisplayNameSql,
+            systemPeople: messageSystemPeopleSql,
+            replyPreview: replyPreviewOf(UNFILTERED),
+          });
+
+        const row = rows[0];
+        if (row !== undefined)
+          return ok(toMessage(row, row.senderDisplayName, row.systemPeople, row.replyPreview));
+        return findById(messageId);
+      } catch (error) {
+        return err(toAppError('edit', error));
       }
     },
 

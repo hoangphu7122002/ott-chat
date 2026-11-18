@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent, KeyboardEvent } from 'react';
 import { getRouteApi } from '@tanstack/react-router';
 import type { MessageKindDto, SendMessageRequest } from '@chat/contract/api/message';
+import { useAuthContext } from '@web/modules/auth';
 import { ACCEPTED_CONTENT_TYPES } from '@web/modules/chat/media/validateAttachment';
 import type { AttachMediaError } from '@web/modules/chat/media/attachMedia';
 import { attachMedia } from '@web/modules/chat/media/attachMedia';
@@ -12,11 +13,26 @@ import {
   readyAttachments,
   stagedReducer,
 } from '@web/modules/chat/model/staged-attachments';
+import { applyEdit, isUnchanged } from '@web/modules/chat/model/edit-message';
+import {
+  activeMentionQuery,
+  filterCandidates,
+  insertMention,
+  picksFrom,
+  resolveMentions,
+} from '@web/modules/chat/model/mentions';
+import type { MentionCandidate, PickedMention } from '@web/modules/chat/model/mentions';
 import { useChatService } from '@web/modules/chat/hooks/useChatService';
 import { apiErrorText } from '@web/api';
 import { useI18n } from '@web/shared/i18n';
 import type { FailureText } from '@web/shared/i18n';
+import { useConversationsStore } from '@web/stores/conversationsStore';
+import { selectEditing, useEditStore } from '@web/stores/editStore';
+import { useMessagesStore } from '@web/stores/messagesStore';
+import { useReadStateStore } from '@web/stores/readStateStore';
 import { selectReplyDraft, useReplyStore } from '@web/stores/replyStore';
+import { EditComposerBar } from './EditComposerBar';
+import { MENTION_LISTBOX_ID, MentionPicker, mentionOptionId } from './MentionPicker';
 import { ReplyComposerBar } from './ReplyComposerBar';
 
 export interface ComposerProps {
@@ -120,6 +136,51 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
   // the message itself always goes through onSend, i.e. through that instance.
   const chatService = useChatService();
 
+  // --- @mentions (FR-5.13) -------------------------------------------------
+  // Who the picker may offer: the open group's live members, from the list
+  // `useReadReceipts` already fetched for the thread — no second request. A
+  // direct conversation has nobody to pick, so it never opens the picker.
+  const auth = useAuthContext();
+  const selfId = auth.status === 'signedIn' ? auth.user.id : null;
+  const isGroup = useConversationsStore(
+    (state) => state.conversations.find((c) => c.id === conversationId)?.kind === 'group',
+  );
+  const members = useReadStateStore((state) => state.membersByConversation[conversationId]);
+  const candidates = useMemo<readonly MentionCandidate[]>(
+    () =>
+      (members ?? []).flatMap((member) =>
+        member.displayName === null || member.displayName.trim() === ''
+          ? []
+          : [{ userId: member.userId, displayName: member.displayName, avatarUrl: member.avatarUrl ?? null }],
+      ),
+    [members],
+  );
+  // The people picked from the list, not where their tokens are: the text keeps
+  // changing under them, so the ranges are recomputed at send (`resolveMentions`).
+  const [picked, setPicked] = useState<readonly PickedMention[]>([]);
+  const [caret, setCaret] = useState(0);
+  // The `@` the user pressed Escape on — the picker stays shut for that one until they start another.
+  const [dismissedAt, setDismissedAt] = useState<number | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const pendingCaret = useRef<number | null>(null);
+
+  // --- edit (FR-5.12) --------------------------------------------------------
+  const editingId = useEditStore(selectEditing(conversationId));
+  const clearEdit = useEditStore((state) => state.clearEdit);
+  const editing = useMessagesStore((state) => {
+    if (editingId === undefined) return undefined;
+    const found = state.byConversation[conversationId]?.messages.find(
+      (message) => message.status === 'sent' && message.id === editingId,
+    );
+    return found?.status === 'sent' ? found : undefined;
+  });
+  const mergeMessages = useMessagesStore((state) => state.mergeMessages);
+  const [saving, setSaving] = useState(false);
+  const [editError, setEditError] = useState<FailureText | null>(null);
+  // What was in the box when the edit began, put back when it ends: an edit must not eat a half-typed message.
+  const draftBeforeEdit = useRef('');
+  const bodyRef = useRef('');
+
   // TanStack Router does not remount ConversationPage/Composer across a
   // `$conversationId` change — the same instance re-renders with new params.
   // So the text box swaps to that conversation's draft and the chips are
@@ -128,7 +189,39 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
   useEffect(() => {
     setBody(loadDraft(browserDraftStorage(), conversationId));
     dispatch({ type: 'clear' });
+    setPicked([]);
+    setDismissedAt(null);
+    setEditError(null);
   }, [conversationId]);
+
+  bodyRef.current = body;
+
+  // Opening the edit composer: remember what was in the box, then load the message —
+  // text and the people already mentioned in it, so an edit that leaves a `@name` alone keeps it.
+  const editingMessageId = editing?.id;
+  useEffect(() => {
+    if (editing === undefined) return;
+    draftBeforeEdit.current = bodyRef.current;
+    setBody(editing.body);
+    setPicked(picksFrom(editing.body, editing.mentions));
+    setDismissedAt(null);
+    setEditError(null);
+    // Only when the target message changes — not on every edit-driven update of it.
+  }, [editingMessageId]);
+
+  // An edit pointing at a message this client no longer holds (the thread was reset) is dropped.
+  useEffect(() => {
+    if (editingId !== undefined && editing === undefined) clearEdit(conversationId);
+  }, [clearEdit, conversationId, editing, editingId]);
+
+  // After a pick the caret goes just past the inserted name, once the new text is in the box.
+  useLayoutEffect(() => {
+    const at = pendingCaret.current;
+    const el = textRef.current;
+    if (at === null || !el) return;
+    el.setSelectionRange(at, at);
+    pendingCaret.current = null;
+  }, [body]);
 
   // Object URLs for image thumbnails live exactly as long as their chip.
   useEffect(() => {
@@ -157,12 +250,77 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
   }, [body]);
 
   const trimmedBody = body.trim();
-  const canSend = canSendStaged(staged, trimmedBody.length > 0);
+  const editMode = editing !== undefined;
+  const canSend = editMode
+    ? trimmedBody.length > 0 && !saving
+    : canSendStaged(staged, trimmedBody.length > 0);
   const uploading = staged.some((item) => item.status === 'uploading');
+
+  // The picker is open exactly when the caret is completing an `@` in a group, that `@` has not been
+  // dismissed, and somebody matches what has been typed after it.
+  const query = isGroup ? activeMentionQuery(body, caret) : null;
+  const options =
+    query !== null && dismissedAt !== query.start ? filterCandidates(candidates, query.query, selfId) : [];
+  const pickerOpen = query !== null && options.length > 0;
+  const active = options.find((option) => option.userId === activeId) ?? options[0];
+
+  const pickMention = (candidate: MentionCandidate) => {
+    if (query === null) return;
+    const inserted = insertMention(body, caret, query, candidate);
+    setBody(inserted.text);
+    setCaret(inserted.caret);
+    setPicked((current) => [...current, inserted.picked]);
+    setActiveId(null);
+    // The query runs on past a space (names have them), so the finished `@Name ` would still look
+    // like a half-typed one and keep the list open — close it for this `@`.
+    setDismissedAt(query.start);
+    pendingCaret.current = inserted.caret;
+    if (!editMode) saveDraft(browserDraftStorage(), conversationId, inserted.text);
+    textRef.current?.focus();
+  };
+
+  /** Ends an edit — saved or cancelled — and gives the box back what was in it before. */
+  const finishEdit = () => {
+    clearEdit(conversationId);
+    setBody(draftBeforeEdit.current);
+    setPicked([]);
+    setEditError(null);
+  };
+
+  const saveEdit = async () => {
+    if (editing === undefined || trimmedBody.length === 0 || saving) return;
+    if (isUnchanged(editing.body, trimmedBody)) {
+      finishEdit();
+      return;
+    }
+    setSaving(true);
+    setEditError(null);
+    const mentions = isGroup ? resolveMentions(trimmedBody, picked) : [];
+    const result = await chatService.editMessage(conversationId, editing.id, {
+      body: trimmedBody,
+      ...(mentions.length > 0 ? { mentions } : {}),
+    });
+    setSaving(false);
+    if (!result.ok) {
+      setEditError(apiErrorText(result.error));
+      return;
+    }
+    // The answer is the message as every other client now sees it, laid over what is held.
+    mergeMessages(conversationId, [applyEdit(editing, result.value)]);
+    // The list row quotes the newest message, so it may be this one.
+    void chatService.listConversations().then((list) => {
+      if (list.ok) useConversationsStore.getState().setConversations(list.value);
+    });
+    finishEdit();
+  };
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!canSend) return;
+    if (editMode) {
+      void saveEdit();
+      return;
+    }
 
     // Files first, then the words: the send queue keeps this order, so the
     // thread reads the way the composer looked. FR-5.7: a reply quotes one
@@ -175,10 +333,19 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
       replyTo = {};
     }
     if (trimmedBody.length > 0) {
-      onSend({ kind: 'text', body: trimmedBody, clientMsgId: crypto.randomUUID(), ...replyTo });
+      // Ranges are computed against the trimmed text — exactly the string that is sent.
+      const mentions = isGroup ? resolveMentions(trimmedBody, picked) : [];
+      onSend({
+        kind: 'text',
+        body: trimmedBody,
+        clientMsgId: crypto.randomUUID(),
+        ...replyTo,
+        ...(mentions.length > 0 ? { mentions } : {}),
+      });
     }
 
     setBody('');
+    setPicked([]);
     clearDraft(browserDraftStorage(), conversationId);
     dispatch({ type: 'clear' });
     clearReply(conversationId);
@@ -187,6 +354,33 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
   // Enter sends, Shift+Enter makes a newline. `isComposing` guards an IME:
   // picking a Vietnamese candidate with Enter must not post the message.
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    // FR-5.13: while the member picker is open it owns the arrows, Enter, Tab and Escape —
+    // the textarea keeps focus, and these keys steer the list (listbox popup pattern).
+    if (pickerOpen && active !== undefined && !event.nativeEvent.isComposing) {
+      const index = options.indexOf(active);
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        const step = event.key === 'ArrowDown' ? 1 : -1;
+        setActiveId(options[(index + step + options.length) % options.length]?.userId ?? null);
+        return;
+      }
+      if ((event.key === 'Enter' && !event.shiftKey) || event.key === 'Tab') {
+        event.preventDefault();
+        pickMention(active);
+        return;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        if (query !== null) setDismissedAt(query.start);
+        return;
+      }
+    }
+    // FR-5.12: Escape leaves the edit and puts back what was in the box.
+    if (event.key === 'Escape' && editMode) {
+      event.preventDefault();
+      finishEdit();
+      return;
+    }
     // FR-5.7: Escape drops the reply but keeps what has been typed.
     if (event.key === 'Escape' && replyToId !== undefined) {
       event.preventDefault();
@@ -220,12 +414,28 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
 
   return (
     <div
-      className="shrink-0 border-t border-hairline bg-panel-bg"
+      className="relative shrink-0 border-t border-hairline bg-panel-bg"
       // The iPhone home indicator sits under the bar; without this the send
       // button's bottom third is not tappable in standalone mode.
       style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
     >
-      {replyToId !== undefined && (
+      {pickerOpen && (
+        <MentionPicker
+          candidates={options}
+          activeId={active?.userId ?? null}
+          onPick={pickMention}
+          onHover={setActiveId}
+        />
+      )}
+
+      {editMode && <EditComposerBar original={editing.body} onCancel={finishEdit} />}
+      {editMode && editError !== null && (
+        <p role="alert" className="px-pane-x pt-1 text-xs text-danger">
+          {text(editError)}
+        </p>
+      )}
+
+      {!editMode && replyToId !== undefined && (
         <ReplyComposerBar
           conversationId={conversationId}
           messageId={replyToId}
@@ -331,6 +541,8 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
+            // An edit changes words only: a file is a new message, not part of one.
+            disabled={editMode}
             aria-label={t('composer.attach')}
             title={t('composer.attach')}
             className="tap-target flex shrink-0 items-center justify-center rounded-pill text-text-secondary hover:bg-hairline hover:text-text-primary disabled:opacity-40"
@@ -355,11 +567,24 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
             rows={1}
             value={body}
             onChange={(event) => {
-              setBody(event.target.value);
-              saveDraft(browserDraftStorage(), conversationId, event.target.value);
+              const value = event.target.value;
+              const at = event.target.selectionStart;
+              setBody(value);
+              setCaret(at);
+              // A new `@` re-opens the picker; closing it for good needs the caret to leave the `@` entirely.
+              if (activeMentionQuery(value, at) === null) setDismissedAt(null);
+              // The edit's text is not a draft: saving it here would overwrite the real one.
+              if (!editMode) saveDraft(browserDraftStorage(), conversationId, value);
               onTyping?.();
             }}
+            onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
             onKeyDown={handleKeyDown}
+            // The picker is a listbox the text box drives and never leaves (see MentionPicker).
+            aria-autocomplete={isGroup ? 'list' : undefined}
+            aria-controls={pickerOpen ? MENTION_LISTBOX_ID : undefined}
+            aria-activedescendant={
+              pickerOpen && active !== undefined ? mentionOptionId(active.userId) : undefined
+            }
             placeholder={t('composer.placeholder')}
             aria-label={t('composer.label')}
             className="max-h-[120px] min-h-tap min-w-0 flex-1 scroll-my-3 resize-none self-center bg-transparent py-2.5 text-sm leading-vn text-text-primary placeholder:text-text-muted focus:outline-none"
@@ -371,9 +596,9 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
         <button
           type="submit"
           disabled={!canSend}
-          aria-busy={uploading}
-          aria-label={t('composer.send')}
-          title={t('composer.send')}
+          aria-busy={uploading || saving}
+          aria-label={editMode ? t('edit.save') : t('composer.send')}
+          title={editMode ? t('edit.save') : t('composer.send')}
           className={`tap-target flex shrink-0 items-center justify-center rounded-pill transition-colors ${
             canSend
               ? 'bg-accent text-accent-contrast hover:bg-accent-strong'

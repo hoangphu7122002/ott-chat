@@ -103,6 +103,16 @@ export const toMessageDto = (message: Message, reactions?: readonly ReactionSumm
       ? {}
       : { replyTo: message.replyTo }),
 
+    // FR-5.12 / FR-5.13. Both describe the body, so both go with it when a
+    // message is retracted: an "(edited)" label or a highlighted name on words that
+    // are gone would say something about content nobody may read.
+    ...(message.retractedAt !== null || message.editedAt === undefined || message.editedAt === null
+      ? {}
+      : { editedAt: message.editedAt.toISOString() }),
+    ...(message.retractedAt !== null || message.mentions === undefined || message.mentions.length === 0
+      ? {}
+      : { mentions: message.mentions }),
+
     ...(message.retractedAt === null
       ? {}
       : {

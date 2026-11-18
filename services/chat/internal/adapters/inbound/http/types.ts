@@ -141,6 +141,14 @@ export interface ChatDeps {
    */
   readonly limiter?: RateLimiter;
 
+  /**
+   * FR-5.12, D-149 — how long after sending a message may be edited. Optional:
+   * absent means `EDIT_WINDOW_MS` (fifteen minutes). Set from
+   * `CHAT_EDIT_WINDOW_MINUTES` by `readEditWindowMs`, in the lambda and the dev
+   * server alike.
+   */
+  readonly editWindowMs?: number;
+
   readonly clock: Clock;
   readonly verifyAccessToken: VerifyAccessToken;
 }

@@ -11,6 +11,7 @@ import type { GroupName } from '@chat/domain/group-name.js';
 import type { GroupAvatar } from '@chat/domain/group-avatar.js';
 import type { MemberRole } from '@chat/domain/member-role.js';
 import type { Membership } from '@chat/domain/membership.js';
+import type { Mention } from '@chat/domain/mention.js';
 import type { Message } from '@chat/domain/message.js';
 import type { MessageKind } from '@chat/domain/message-kind.js';
 import type { SystemEvent } from '@chat/domain/system-event.js';
@@ -89,6 +90,11 @@ export interface ConversationListEntry {
   /** `null` when the caller can see no live message in this conversation. */
   readonly lastMessage: LastMessageSummary | null;
   readonly unreadCount: number;
+  /**
+   * FR-5.13 — an unread message mentions the caller. Optional like
+   * `preferences`: a fake that does not care need not spell out `false`.
+   */
+  readonly hasUnreadMention?: boolean;
   /**
    * `null` for a group — which has a name of its own — and for a direct
    * conversation with no second member, which is what one looks like between
@@ -295,6 +301,26 @@ export interface MessageRepository {
     messageId: string,
     retractedBy: string | null,
     reason: string | null,
+    now: Date,
+  ): Promise<Result<Message, AppError>>;
+
+  /**
+   * FR-5.12 — replace the text (and mentions) of a message and stamp
+   * `editedAt`. The row keeps its `seq`; `changed_seq` moves, which is what
+   * carries the new text to an offline client through `/sync` (FR-9.3).
+   *
+   * Only ever touches a live, un-retracted row: an edit racing a retraction
+   * must lose, never resurrect the words (the WHERE is what decides it, not
+   * the use case's earlier read). Whether the caller may edit, and whether the
+   * window is open, are the use case's rules and are **not** checked here.
+   * When no row qualifies it answers the row as it now stands, like `retract`.
+   *
+   * `mentions` replaces whatever was there; an empty list clears them.
+   */
+  edit(
+    messageId: string,
+    body: string,
+    mentions: readonly Mention[],
     now: Date,
   ): Promise<Result<Message, AppError>>;
 

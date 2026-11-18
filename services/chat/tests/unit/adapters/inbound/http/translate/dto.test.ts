@@ -112,6 +112,16 @@ describe('toConversationDto', () => {
     });
   });
 
+  it('FR-5.13 — hasUnreadMention is present only when an unread message mentions the caller', () => {
+    const mentioned = toConversationDto({ ...entry(groupConversation, null, 2), hasUnreadMention: true });
+    expect(mentioned.hasUnreadMention).toBe(true);
+    expect('hasUnreadMention' in toConversationDto(entry(groupConversation, null, 2))).toBe(false);
+    expect(
+      'hasUnreadMention' in
+        toConversationDto({ ...entry(groupConversation, null, 2), hasUnreadMention: false }),
+    ).toBe(false);
+  });
+
   it('has no name and no owner for a direct conversation', () => {
     expect(toConversationDto(directConversation)).toEqual({
       id: 'conv-2',
@@ -366,6 +376,35 @@ describe('toMessageDto', () => {
   it('carries the sender name a loader resolved (T13)', () => {
     const named: Message = { ...messageAt(7), senderDisplayName: 'Nguyễn Hoàng Phú' };
     expect(toMessageDto(named).senderDisplayName).toBe('Nguyễn Hoàng Phú');
+  });
+
+  describe('FR-5.12 / FR-5.13 — editedAt and mentions', () => {
+    const editedAt = new Date('2026-01-01T00:05:00.000Z');
+    const mentions = [{ userId: 'user-2', start: 3, length: 5 }];
+
+    it('carries editedAt and mentions when the message has them', () => {
+      const dto = toMessageDto({ ...messageAt(7), editedAt, mentions });
+      expect(dto.editedAt).toBe('2026-01-01T00:05:00.000Z');
+      expect(dto.mentions).toEqual(mentions);
+    });
+
+    it('omits both entirely for a message that was never edited and mentions nobody', () => {
+      const dto = toMessageDto({ ...messageAt(7), editedAt: null, mentions: [] });
+      expect('editedAt' in dto).toBe(false);
+      expect('mentions' in dto).toBe(false);
+    });
+
+    it('drops both on a retracted message, as it drops the body they describe', () => {
+      const dto = toMessageDto({
+        ...messageAt(7),
+        editedAt,
+        mentions,
+        retractedAt: new Date('2026-01-01T00:10:00.000Z'),
+      });
+      expect(dto.body).toBe('');
+      expect('editedAt' in dto).toBe(false);
+      expect('mentions' in dto).toBe(false);
+    });
   });
 
   it('a message without an attachment omits media entirely', () => {
