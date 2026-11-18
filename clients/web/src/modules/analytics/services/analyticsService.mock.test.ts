@@ -17,6 +17,25 @@ describe('createMockAnalyticsService', () => {
       expect(totals.activeDays).toBe(messagesPerDay.length);
     });
 
+    it('D-150 — carries the round 2 fields: 24 hour buckets, engagement, received, top conversations', async () => {
+      const result = await createMockAnalyticsService().getMyActivity(30);
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      const {
+        hourOfDayUtc,
+        engagement,
+        receivedPerDay,
+        messagesReceived,
+        topConversations,
+        mediaBytesPerDay,
+      } = result.value;
+      expect(hourOfDayUtc).toHaveLength(24);
+      expect(engagement?.mediaBytesSent).toBe(mediaBytesPerDay?.reduce((sum, point) => sum + point.count, 0));
+      expect(messagesReceived).toBe(receivedPerDay?.reduce((sum, point) => sum + point.count, 0));
+      expect(topConversations?.length).toBeGreaterThan(0);
+    });
+
     it('is deterministic across two calls with the same window, like every other mock figure', async () => {
       const service = createMockAnalyticsService();
 

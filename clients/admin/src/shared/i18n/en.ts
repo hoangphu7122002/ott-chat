@@ -66,6 +66,11 @@ export const en = {
   'stats.topGroups': 'Most active groups',
   'stats.topGroupsEmpty': 'No data yet — no group has been active in this window.',
   'stats.registrations': 'New registrations per day',
+  'stats.membersJoined': 'Members who joined groups per day',
+  'stats.membersLeft': 'Members who left groups per day',
+  'stats.churnEmpty': 'No one joined or left a group in this window.',
+  'stats.churnNote':
+    'Counted from group activity messages; a new group counts its founders as joined. Starts from when this was introduced.',
   'stats.window.label': 'Time range',
   'stats.windowDays': '{days} days',
   'stats.tile.messages': 'Messages sent',

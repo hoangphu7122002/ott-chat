@@ -12,7 +12,8 @@ import {
   decodeUserCursor,
   encodeUserCursor,
 } from '@analytics/adapters/inbound/http/translate/user-cursor.js';
-import type { AdminUserActivityPageDto } from '@analytics/contract/api/statistics.js';
+import { membershipChurn } from '@analytics/application/membership-churn.js';
+import type { AdminUserActivityPageDto, MembershipChurnDto } from '@analytics/contract/api/statistics.js';
 import type { UserActivityCursor } from '@analytics/application/ports.js';
 import { notImplemented } from './not-implemented.js';
 import type { AnalyticsDeps } from '@analytics/adapters/inbound/http/types.js';
@@ -56,4 +57,23 @@ export async function getAdminByUser(deps: AnalyticsDeps, request: HttpRequest):
     nextCursor: result.value.next === null ? null : encodeUserCursor(result.value.next),
   };
   return okResponse(dto);
+}
+
+/**
+ * `GET /analytics/membership-churn` (D-150). Admin only: members who joined and
+ * left groups per UTC day, system-wide, gap-filled. No per-user figure is in it.
+ */
+export async function getMembershipChurn(deps: AnalyticsDeps, request: HttpRequest): Promise<HttpResponse> {
+  const caller = await authenticateAdmin(request, deps.verifyAccessToken, deps.isAdmin);
+  if (!caller.ok) return errorResponse(caller.error);
+
+  const { statistics } = deps;
+  if (statistics === undefined) return notImplemented('release #14', 'D-150 — membership churn');
+
+  const range = parseRangeQuery(request.query, deps.clock.now());
+  if (!range.ok) return errorResponse(range.error);
+
+  const result = await membershipChurn({ statistics }, range.value);
+  if (!result.ok) return errorResponse(result.error);
+  return okResponse({ points: result.value } satisfies MembershipChurnDto);
 }

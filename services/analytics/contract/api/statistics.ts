@@ -139,8 +139,29 @@ export interface RegistrationsPerDayDto {
  *   range, plus `reaction` from `reactions_given`, in `ContentKindDto` order.
  * - `totals.activeDays`: days in the range with any message or reaction.
  *
- * Reactions by code and "my most active groups" are not here: no per-user
- * table carries them yet (D-124 names what that would take).
+ * Reactions by code are not here: no per-user table carries them yet (D-124
+ * names what that would take).
+ *
+ * **Round 2 (D-150) adds fields, never changes one** — every field below is
+ * optional on the wire only so a client built against this contract still
+ * reads an older server's answer; the server always sends all of them.
+ *
+ * - `engagement`: replies, forwards, @mentions made and media bytes the caller
+ *   sent over the range.
+ * - `mediaBytesPerDay`: media bytes sent per UTC day (days without media absent).
+ * - `hourOfDayUtc`: 24 counts of messages sent, index = UTC hour (0 = 00:00-00:59
+ *   UTC), summed over the range. UTC like every `day` here (decision 2): the
+ *   client shifts it to local time when it draws it.
+ * - `messagesReceived` / `receivedPerDay`: messages other people sent in
+ *   conversations the caller was a member of, on the days they were
+ *   (day-granular). Derived at read time from conversation totals minus the
+ *   caller's own — nothing is written per recipient. Counts start at deploy.
+ * - `topConversations`: the caller's busiest conversations by messages sent,
+ *   busiest first (at most five); a direct chat is named for the other member.
+ *
+ * Not offered: **@mentions received** — counting them writes a row per
+ * mentioned user, and a row in `daily_user_activity` for someone who sent
+ * nothing would make them "active" in the system-wide DAU figure.
  */
 export interface MyActivityDto {
   readonly messagesPerDay: readonly DailyCountDto[];
@@ -150,6 +171,47 @@ export interface MyActivityDto {
     readonly reactionsGiven: number;
     readonly activeDays: number;
   };
+  readonly engagement?: {
+    readonly repliesSent: number;
+    readonly forwardsSent: number;
+    readonly mentionsMade: number;
+    readonly mediaBytesSent: number;
+  };
+  readonly mediaBytesPerDay?: readonly DailyCountDto[];
+  readonly hourOfDayUtc?: readonly number[];
+  readonly messagesReceived?: number;
+  readonly receivedPerDay?: readonly DailyCountDto[];
+  readonly topConversations?: readonly MyTopConversationDto[];
+}
+
+/**
+ * One of the caller's busiest conversations (D-150). `name` is the group's name,
+ * or for a direct chat the other member's display name; `null` when neither is
+ * known — the client shows its own words for that.
+ */
+export interface MyTopConversationDto {
+  readonly conversationId: string;
+  readonly kind: 'direct' | 'group' | 'unknown';
+  readonly name: string | null;
+  readonly messageCount: number;
+}
+
+/** One UTC day of group membership churn (D-150). */
+export interface MembershipChurnPointDto {
+  readonly day: string;
+  readonly joined: number;
+  readonly left: number;
+}
+
+/**
+ * `GET /analytics/membership-churn?from=&to=` — admin only (D-150). Members who
+ * joined and left groups per UTC day, system-wide, read off group system
+ * messages. Gap-filled server-side like the other day series (decision 1). A
+ * group's founders count as joined on the day it was created. Counts start at
+ * deploy: nothing is backfilled.
+ */
+export interface MembershipChurnDto {
+  readonly points: readonly MembershipChurnPointDto[];
 }
 
 /**

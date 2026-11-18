@@ -17,4 +17,5 @@ export type {
   RegistrationsPerDayDto,
   StatisticsRangeQuery,
   MyActivityDto,
+  MyTopConversationDto,
 } from '@analytics/contract/api/statistics';

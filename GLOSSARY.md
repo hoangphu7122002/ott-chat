@@ -192,6 +192,16 @@ An emotion attached to a message by one user.
 - Stored as a **code** (`heart`), never a character (`❤️`). A stored character is a
   rendering decision frozen into data, and it cannot be counted by type (FR-6.5).
 
+#### Received (in statistics)
+A message another user sent in a conversation you were a member of, on a day you were a member —
+the figure beside "sent" on the statistics page (D-150).
+
+- **Not Delivered.** Delivered is a device's acknowledgement; this is a count derived from
+  membership and the conversation's totals, and says nothing about any device having got the message.
+- Never stored per recipient (that would be one write per member per message): the conversation's
+  total minus what you sent there, summed over the days you belonged. Day-granular, and it starts
+  counting at deploy.
+
 #### Reply
 A normal message that carries a pointer to the message it answers (FR-5.7) — the
 **original**. Not a thread and not a new content type: it is sorted by its own **seq**

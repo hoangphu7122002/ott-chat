@@ -1227,7 +1227,7 @@ is already keyed `(day, user_id)`.
   D-118 made for the aggregate.
 - It reads only the caller's `daily_user_activity` rows: messages per day, the
   per-kind counts plus `reactions_given`, and the number of active days.
-- **Not included:** reactions by code and "my most active groups". No
+- **Not included** *("my most active groups" shipped in D-150)*: reactions by code and "my most active groups". No
   per-user table carries them (`daily_reactions` is keyed `(day, reaction)`,
   `daily_conversation_activity` `(day, conversation_id)`). Adding them means a
   new rollup table, consumer changes, the nightly recompute and a backfill,
@@ -1860,3 +1860,86 @@ D-126 deferred deletion because the sweep crosses services and "a service writes
 - **A late event.** A `MessageSent` already in flight can write a row under the account's id after its step ran; a redelivery or an admin retry cleans it. Not prevented.
 - **Hosted Supabase.** The last step is `delete from auth.users` through identity's own database connection, as D-126's lock writes `banned_until`. Supabase's Auth admin API (`deleteUser`) is the documented way and also clears its own tables; direct SQL relies on GoTrue's own cascades. Proven against the local stack only.
 - **Cost.** Two more queues with DLQs and alarms (`identity`, `media`) and two more Lambdas, scale to zero; nothing always-on. Terraform is `terraform/live/dev/account-deletion.tf` and `event-bus.tf`, written and **not applied**.
+
+
+---
+
+## 39. D-150 — Statistics round 2: richer per-user figures from what the bus already carries
+
+*(2026-11-18)*
+
+D-124 gave users their own activity and listed what it left out ("my most active groups", reactions by
+code) because no per-user table carried it. `MessageSent` has since started carrying the whole message
+(`message`, `memberIds`, D-129), so most of what a person would like to see is already on the wire.
+This round adds it. The constraint is cost, not capability: the budget is $0 (NFR-16) and Neon Free
+bills compute hours, so **no figure may add a write per event beyond what it needs**.
+
+### Why
+
+1. **Every counter that belongs to the sender folds into the upsert the event already does.**
+   `daily_user_activity` is written once per message; adding replies, forwards, mentions made, media bytes
+   and 24 hour-of-day buckets is more columns in that one statement (only the non-zero ones appear in
+   `SET`), not more statements. A new table would have cost a write per message for nothing.
+2. **"Received" is not a counter anyone can write cheaply.** A message is *received* by every other
+   member; storing it means one write per member per message (a 200-member group: 200 writes per
+   message). It is not stored. It is derived at read time: for each day the caller was a member of a
+   conversation, the conversation's total (`daily_conversation_activity`, already kept) minus what the
+   caller sent there. That needs two things the system lacked — who was in a conversation on which day,
+   and what one user sent per conversation — and both are cheap (below).
+3. **@mentions received was refused** for the same reason and one more: crediting the mentioned user would
+   create a `daily_user_activity` row for someone who sent nothing, and the system-wide DAU figure counts
+   rows in that table, so being mentioned would make a person "active". Mentions *made* are kept.
+4. **A system message is a group change that happens to be published as `MessageSent`** (D-121). It stays
+   out of every message count, but it carries the member list and says who joined or left, so it is no
+   longer dropped: it is claimed like any event and feeds membership and churn only.
+
+### Decision
+
+- **`daily_user_activity` gains** `reply_count`, `forward_count`, `mention_count`, `media_bytes` (bigint:
+  a day of video passes 2 GB) and `h00`…`h23` (messages sent per UTC hour). Same row, same upsert.
+- **`daily_user_conversation_activity (user_id, day, conversation_id)`** — one extra upsert per message,
+  in the same transaction; it serves "my top conversations" and the *sent* half of received. This is the
+  only extra write per message in the round.
+- **`conversation_members (conversation_id, user_id, from_day, to_day)`** — membership as UTC-day
+  intervals, kept from `memberIds`. `conversation_member_state` holds a digest of the last member list
+  applied, so a message from a conversation whose members did not change costs **one primary-key read and
+  no write**; only a real change loads the open rows and writes the difference. Newest-wins by
+  `occurredAt` (a late delivery cannot roll the list back); the state row's lock serialises two messages of
+  one conversation. An empty or non-uuid list is "unknown", never "everyone left".
+- **`daily_membership_churn (day)`** — members joined / left per day, system-wide, from system messages
+  (`group_created` counts its founders, `members_added` its `userIds`, `member_removed` and `member_left`
+  one each). Written only by system events, which are rare.
+- **Read side.** `GET /analytics/me` gains `engagement`, `mediaBytesPerDay`, `hourOfDayUtc`,
+  `messagesReceived`, `receivedPerDay`, `topConversations` — additive, and optional on the wire so a client
+  built against the contract still reads an older server. New admin route `GET /analytics/membership-churn`
+  (gap-filled, admin only, no per-user figure).
+- **The hour is UTC**, like the day (the contract's decision 2). The web shifts the 24 buckets to local
+  time by the browser's offset rounded to a whole hour and says so on the card.
+- **At the SQS boundary** `translate.ts` reduces `message` to a small `MessageFacts` (reply?, forwarded?,
+  distinct mentions, media bytes, join/leave counts); the domain never sees `MessageDto`. A `message` of an
+  unexpected shape costs the extra figures, never the event (`.catch(undefined)`).
+- **Erasure (D-147).** The new columns are on `daily_user_activity`, so they ride its pseudonymisation. The
+  two per-user tables are **deleted** for the erased user: they exist only to be shown back to that person
+  (which conversations they sent in or belonged to), and no aggregate reads them — conversation totals are in
+  a table that never named a user.
+- **Replay-safe (FR-6.7).** Every write is inside the `apply` transaction that holds the
+  `processed_events` claim; a replay moves nothing (tested against Postgres, including the membership rows).
+
+### Cost of it
+
+- **Day granularity.** A member who joins on day D counts messages from the whole of D; one who leaves on D
+  counts through D. A conversation seen for the first time (anything older than the deploy) opens every
+  member's interval that day, so — like every figure here — received starts at deploy. No backfill.
+- **`memberIds` is "current members at publish time"**, not at send time. A message published after a
+  membership change can attribute the change to its own day. Off by a message or a day at a boundary, never
+  by a person.
+- **Reads walk membership.** Received joins the caller's membership intervals to `daily_conversation_activity`
+  (new index `(conversation_id, day)`). Measured only on test data; a user in thousands of conversations with a
+  90-day range is the case to watch.
+- **Hour buckets start at deploy**: days before it have messages and an empty hour histogram, so the card can
+  be empty while the totals are not. The card says so.
+- **A half-hour zone is up to 30 minutes off**, and a range across a DST change is an hour off for the other
+  side of it (one offset applies to the whole range).
+- **One more migration to keep in step with nothing**: analytics' schema lives only in
+  `services/analytics/db/migrations` (D-129), so `20261118140000_analytics_stats_round2.sql` is the only
+  place; there is no Supabase copy.

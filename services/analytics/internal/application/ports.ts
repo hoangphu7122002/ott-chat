@@ -6,10 +6,27 @@ import type { AccountDeletionStepReportedEvent } from '@identity/contract/events
 import type { AdminChangedEvent } from '@identity/contract/events/admin-changed.js';
 import type { ProfileChangedEvent } from '@identity/contract/events/profile-changed.js';
 import type { DailyCount, StatisticsRange } from '@analytics/domain/daily-series.js';
+import type { MessageFacts } from '@analytics/domain/message-facts.js';
 import type { MessageKind } from '@analytics/domain/message-kind.js';
 
 /** This consumer's own name in `public.processed_events` (D-56, FR-6.7). */
 export const HANDLER = 'analytics';
+
+/**
+ * A `MessageSent` as analytics sees it: chat's event with the two fields that
+ * carry chat's own DTOs (`message`, `mentionedUserIds`) replaced by `facts`,
+ * the handful of things analytics reads off them (D-150) — extracted at the
+ * SQS boundary so nothing inside depends on `MessageDto`. `kind: 'system'`
+ * (D-121) is a group change, not content: it counts toward nothing a user
+ * sent, but it carries who is in the group and who joined or left, which is
+ * what the membership figures (D-150) are built from.
+ */
+export type AnalyticsMessageSent = Omit<MessageSentEvent, 'message' | 'mentionedUserIds'> & {
+  readonly facts?: MessageFacts | undefined;
+};
+
+/** Every event the writer rolls up. */
+export type RolledUpEvent = Exclude<ChatEvent, MessageSentEvent> | AnalyticsMessageSent;
 
 /**
  * Rolls one chat event into `analytics.daily_*`, exactly once (FR-6.7).
@@ -30,17 +47,6 @@ export const HANDLER = 'analytics';
  * Postgres transaction: a failure partway rolls the claim back too, so a
  * retry redoes the whole event rather than silently finishing half of it.
  */
-/**
- * A `MessageSent` that is content — any kind but `system`. A system message
- * (D-121) is a group change, not something a user sent, and is dropped by
- * `recordChatEvent` before it reaches the writer; this type is what makes the
- * writer unable to be handed one.
- */
-export type ContentMessageSent = MessageSentEvent & { readonly kind: MessageKind };
-
-/** Every event the writer rolls up. */
-export type RolledUpEvent = Exclude<ChatEvent, MessageSentEvent> | ContentMessageSent;
-
 export interface AnalyticsWriter {
   apply(event: RolledUpEvent): Promise<Result<'applied' | 'duplicate', AppError>>;
 }
@@ -72,6 +78,8 @@ export interface DirectoryWriter {
  *   not removed: re-keyed to one fresh random id that maps to nobody, so the
  *   totals, the days and the number of distinct people active stay true, and
  *   nothing says who. Removing them would rewrite every historical figure.
+ * - their per-conversation rows and conversation memberships (D-150) are deleted:
+ *   they exist only to be shown back to the person, and nothing aggregate reads them.
  */
 export interface AccountErasure {
   erase(userId: string, now: Date): Promise<Result<void, AppError>>;
@@ -118,6 +126,41 @@ export interface MyActivity {
     readonly reactionsGiven: number;
     readonly activeDays: number;
   };
+  /** D-150. Replies, forwards, @mentions made and media bytes the caller sent over the range. */
+  readonly engagement: {
+    readonly repliesSent: number;
+    readonly forwardsSent: number;
+    readonly mentionsMade: number;
+    readonly mediaBytesSent: number;
+  };
+  /** D-150. Media bytes sent per day (days without media are absent, like `messagesPerDay`). */
+  readonly mediaBytesPerDay: readonly DailyCount[];
+  /** D-150. Messages sent per UTC hour of day, index 0–23, summed over the range. */
+  readonly hourOfDayUtc: readonly number[];
+  /**
+   * D-150. Messages other people sent in conversations the caller belonged to,
+   * on the days they belonged (day-granular), derived at read time from the
+   * conversation totals minus the caller's own.
+   */
+  readonly messagesReceived: number;
+  readonly receivedPerDay: readonly DailyCount[];
+  /** D-150. The conversations the caller sent most in, busiest first. */
+  readonly topConversations: readonly MyTopConversation[];
+}
+
+/** One of the caller's busiest conversations. `name` is null for a direct chat with no peer name to show. */
+export interface MyTopConversation {
+  readonly conversationId: string;
+  readonly kind: 'direct' | 'group' | 'unknown';
+  readonly name: string | null;
+  readonly messageCount: number;
+}
+
+/** A day of group membership churn, system-wide (D-150, admin only). */
+export interface MembershipChurnDay {
+  readonly day: string;
+  readonly joined: number;
+  readonly left: number;
 }
 
 /** Keyset position in the by-user ordering (messagesSent desc, userId asc): the last row of the previous page. */
@@ -184,6 +227,9 @@ export interface StatisticsReader {
 
   /** FR-6.6. Cross-schema read of `identity.profiles.created_at` (D-06); same gap rule as the other day-series methods. */
   registrationsPerDay(range: StatisticsRange): Promise<Result<readonly DailyCount[], AppError>>;
+
+  /** D-150, admin only. Group members who joined and left per day, system-wide (days without a change are absent). */
+  membershipChurn(range: StatisticsRange): Promise<Result<readonly MembershipChurnDay[], AppError>>;
 
   /** D-124 (release #12, ticket S1). `userId` is the verified caller's — the one method on this port keyed by user. */
   myActivity(userId: string, range: StatisticsRange): Promise<Result<MyActivity, AppError>>;

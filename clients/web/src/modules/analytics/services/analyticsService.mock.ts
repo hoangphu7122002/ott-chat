@@ -36,6 +36,8 @@ export function createMockAnalyticsService(): AnalyticsService {
         count: seededCount(kind, days + index + 7),
       }));
       const messagesSent = points.reduce((sum, point) => sum + point.count, 0);
+      const received = seededDailySeries(days, 9).filter((point) => point.count > 0);
+      const mediaDays = points.filter((point) => point.count % 3 === 0);
       return Promise.resolve({
         ok: true,
         value: {
@@ -46,6 +48,39 @@ export function createMockAnalyticsService(): AnalyticsService {
             reactionsGiven: kinds.find((kind) => kind.kind === 'reaction')?.count ?? 0,
             activeDays: points.length,
           },
+          engagement: {
+            repliesSent: Math.round(messagesSent * 0.2),
+            forwardsSent: Math.round(messagesSent * 0.05),
+            mentionsMade: Math.round(messagesSent * 0.08),
+            mediaBytesSent: mediaDays.reduce((sum, point) => sum + point.count * 350_000, 0),
+          },
+          mediaBytesPerDay: mediaDays.map((point) => ({ day: point.day, count: point.count * 350_000 })),
+          // A day-shaped curve, peaking in the evening UTC (an evening for UTC+7 is the early morning).
+          hourOfDayUtc: Array.from({ length: 24 }, (_, hour) =>
+            Math.round(messagesSent * Math.max(0, Math.cos(((hour - 14) / 24) * Math.PI * 2) + 0.2) * 0.04),
+          ),
+          messagesReceived: received.reduce((sum, point) => sum + point.count, 0),
+          receivedPerDay: received,
+          topConversations: [
+            {
+              conversationId: 'mock-group-1',
+              kind: 'group',
+              name: 'Team Alpha',
+              messageCount: Math.round(messagesSent * 0.5),
+            },
+            {
+              conversationId: 'mock-direct-1',
+              kind: 'direct',
+              name: 'Linh',
+              messageCount: Math.round(messagesSent * 0.3),
+            },
+            {
+              conversationId: 'mock-direct-2',
+              kind: 'direct',
+              name: null,
+              messageCount: Math.round(messagesSent * 0.1),
+            },
+          ],
         } satisfies MyActivityDto,
       });
     },

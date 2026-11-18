@@ -26,6 +26,9 @@ export type StatisticsWindow = (typeof STATISTICS_WINDOWS)[number];
 /** FR-6: the window the screen opens on, and the one every figure used to be fixed at. */
 export const STATISTICS_WINDOW_DAYS: StatisticsWindow = 30;
 
+const ZERO_ENGAGEMENT = { repliesSent: 0, forwardsSent: 0, mentionsMade: 0, mediaBytesSent: 0 } as const;
+const ZERO_HOURS: readonly number[] = Array.from({ length: 24 }, () => 0);
+
 const statisticsQueryKey = (metric: string, param: number) => ['statistics', metric, param] as const;
 
 /**
@@ -56,6 +59,14 @@ export function useMyActivityQuery(days: number) {
       kinds: current.kinds,
       totals: current.totals,
       previous: previousTotals(current.totals, doubled.totals),
+      // D-150 — every field is optional on the wire (an older server omits them),
+      // so each falls back to "nothing" instead of leaving the page to guess.
+      engagement: current.engagement ?? ZERO_ENGAGEMENT,
+      mediaBytesPerDay: current.mediaBytesPerDay ?? [],
+      hourOfDayUtc: current.hourOfDayUtc ?? ZERO_HOURS,
+      messagesReceived: current.messagesReceived ?? 0,
+      receivedPerDay: fillGaps(current.receivedPerDay ?? [], days),
+      topConversations: current.topConversations ?? [],
     }),
   });
 }

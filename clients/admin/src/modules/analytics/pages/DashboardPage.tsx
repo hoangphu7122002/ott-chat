@@ -11,6 +11,7 @@ import {
 import {
   useByKindQuery,
   useDauQuery,
+  useMembershipChurnQuery,
   useMessagesPerDayQuery,
   useReactionsQuery,
   useRegistrationsPerDayQuery,
@@ -48,6 +49,7 @@ export function DashboardPage() {
   const reactions = useReactionsQuery(days);
   const topGroups = useTopGroupsQuery(days);
   const registrations = useRegistrationsPerDayQuery(days);
+  const churn = useMembershipChurnQuery(days);
 
   const intlLocale = INTL_LOCALE[locale];
   const windowDays = utcDayRange(days);
@@ -195,6 +197,27 @@ export function DashboardPage() {
             points={registrations.data?.points ?? []}
             previous={registrations.data?.previous}
           />
+        </ChartCard>
+        <ChartCard
+          title={t('stats.membersJoined')}
+          isLoading={churn.isPending}
+          isError={churn.isError}
+          isEmpty={totalOf(churn.data?.joined ?? []) === 0}
+          emptyMessage={t('stats.churnEmpty')}
+          footnote={t('stats.churnNote')}
+        >
+          <LineChart points={churn.data?.joined ?? []} title={t('stats.membersJoined')} />
+          <ChartDataTable title={t('stats.membersJoined')} points={churn.data?.joined ?? []} />
+        </ChartCard>
+        <ChartCard
+          title={t('stats.membersLeft')}
+          isLoading={churn.isPending}
+          isError={churn.isError}
+          isEmpty={totalOf(churn.data?.left ?? []) === 0}
+          emptyMessage={t('stats.churnEmpty')}
+        >
+          <LineChart points={churn.data?.left ?? []} title={t('stats.membersLeft')} />
+          <ChartDataTable title={t('stats.membersLeft')} points={churn.data?.left ?? []} />
         </ChartCard>
         <ChartCard
           title={t('stats.byKind')}

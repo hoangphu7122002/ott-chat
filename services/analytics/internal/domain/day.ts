@@ -6,3 +6,14 @@
  * characters is the day, with no timezone arithmetic to get wrong.
  */
 export const dayOf = (occurredAt: string): string => occurredAt.slice(0, 10);
+
+/**
+ * The UTC hour (0–23) an event rolls up to, for the busiest-hour figure. The
+ * hour is bucketed in UTC like the day — a reader's timezone is not known at
+ * ingest — and the client shifts the 24 buckets to local time when it draws
+ * them. An unparseable `occurredAt` lands in hour 0 rather than throwing.
+ */
+export const hourOf = (occurredAt: string): number => {
+  const hour = new Date(occurredAt).getUTCHours();
+  return Number.isInteger(hour) ? hour : 0;
+};

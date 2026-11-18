@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { getMyActivity } from '@analytics/adapters/inbound/http/handlers/me.js';
 import type { HttpRequest, VerifyAccessToken } from '@ott/platform/http';
 import type { AnalyticsDeps } from '@analytics/adapters/inbound/http/types.js';
-import { FakeStatisticsReader } from '@analytics/tests/unit/fakes.js';
+import { emptyMyActivity, FakeStatisticsReader } from '@analytics/tests/unit/fakes.js';
 
 const NOW = new Date('2026-09-27T12:00:00.000Z');
 
@@ -65,6 +65,7 @@ describe('getMyActivity', () => {
   it('answers with the MyActivityDto shape, from the fake', async () => {
     const statistics = new FakeStatisticsReader();
     statistics.myActivityResult = {
+      ...emptyMyActivity(),
       messagesPerDay: [{ day: '2026-09-25', count: 3 }],
       kinds: [
         { kind: 'text', count: 3 },
@@ -74,6 +75,11 @@ describe('getMyActivity', () => {
         { kind: 'reaction', count: 1 },
       ],
       totals: { messagesSent: 3, reactionsGiven: 1, activeDays: 1 },
+      engagement: { repliesSent: 1, forwardsSent: 0, mentionsMade: 2, mediaBytesSent: 4096 },
+      hourOfDayUtc: Array.from({ length: 24 }, (_, hour) => (hour === 10 ? 3 : 0)),
+      messagesReceived: 5,
+      receivedPerDay: [{ day: '2026-09-25', count: 5 }],
+      topConversations: [{ conversationId: 'conv-1', kind: 'group', name: 'Team', messageCount: 3 }],
     };
 
     const response = await getMyActivity(makeDeps({ statistics }), requestWith());
