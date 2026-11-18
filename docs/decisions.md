@@ -1988,6 +1988,9 @@ The reviewer's wording decides it, not the button alone: three of the four rejec
 - **Infrastructure.** One more API Gateway route (`ANY /api/v1/admin/moderation/{messageId}/review`) — written in `terraform/live/dev/services.tf`, **not applied**; until it is, the call falls to identity's `/admin/{proxy+}` and answers 404.
 
 ---
+
+**Erasure note (D-147).** `chat.moderation_reviews.reviewer_id` is an admin's profile id and is deliberately kept when that admin deletes their account: it is an append-only audit trail, the same stance as `identity.admin_audit` keeping actor ids. The profile it points at reads "Deleted user" after the saga, so the id identifies nobody.
+
 ## 41. D-151 — Database backups: a Node `COPY` dump per table to our own versioned S3, once a day
 
 *(2026-11-18)*
