@@ -1,10 +1,20 @@
-import { err, invalid, notFound, ok, uuidv7, type AppError, type Result } from '@ott/kernel';
+import {
+  err,
+  invalid,
+  notFound,
+  ok,
+  uuidv7,
+  type AppError,
+  type RateLimiter,
+  type Result,
+} from '@ott/kernel';
 import { blockedError } from '@identity/domain/block.js';
 import type { FriendRequest } from '@identity/domain/friend-request.js';
 import { isDeleted } from '@identity/domain/profile.js';
 import type { ListedFriendRequest } from './list-friend-requests.js';
 import { viewFriendRequest } from './view-friend-request.js';
 import type { BlockRepository, Clock, FriendRequestRepository, ProfileRepository } from './ports.js';
+import { IdentityRate, takeRate } from './rate-rules.js';
 
 export interface SendFriendRequestInput {
   readonly fromUserId: string;
@@ -15,6 +25,8 @@ type Ports = {
   requests: FriendRequestRepository;
   blocks: BlockRepository;
   profiles: ProfileRepository;
+  /** E06, FR-11.1 — per-user friend-request limit. Absent: unlimited. */
+  limiter?: RateLimiter | undefined;
   clock: Clock;
 };
 
@@ -32,6 +44,9 @@ export const sendFriendRequest = async (
   ports: Ports,
   input: SendFriendRequestInput,
 ): Promise<Result<ListedFriendRequest, AppError>> => {
+  const limited = await takeRate(ports.limiter, IdentityRate.friendRequest, input.fromUserId);
+  if (!limited.ok) return limited;
+
   const settled = await send(ports, input);
   if (!settled.ok) return settled;
   return viewFriendRequest(ports.profiles, settled.value, input.fromUserId);

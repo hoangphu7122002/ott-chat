@@ -14,6 +14,11 @@ module "config_aws" {
   environment = local.environment
 }
 
+# E06 (D-148): API Gateway throttles and the per-user rules the services read.
+module "config_limits" {
+  source = "../../config/limits"
+}
+
 locals {
   environment = "dev"
   name_prefix = "${module.config_general.resource_prefix}-${local.environment}"

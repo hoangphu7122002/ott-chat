@@ -273,6 +273,18 @@ A recorded sweep, not a cascade.
 - **What the account said is kept.** A group's history belongs to the group, not to
   whoever is still a member of it.
 
+#### Rate limit
+How many times one person may do one thing in a window, e.g. `chat.send`: 300 a
+minute. Counted **per user** (a user id, never an IP), in the owning service's own
+database; **refused** with 429 and `retryAfterSec`, never silently dropped.
+
+- A refused message is **not lost**: the sender's client keeps it, shows "Retrying…",
+  and resends the same `clientMsgId` (FR-11.2, D-148).
+- API Gateway's throttle is a different thing: it counts all callers together, per
+  route, and protects the bill rather than a person. Call that one the *edge throttle*.
+- The counters are the one place besides the outbox that is **pruned by hard delete**:
+  a counter records no one's words and has no history worth keeping (D-148).
+
 ---
 
 ## Two words that are not synonyms

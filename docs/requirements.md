@@ -227,6 +227,15 @@ Served from pre-aggregated tables in the `analytics` schema, never by aggregatin
 | FR-10.3 | Summarize conversation on demand | **S** | A user can request an AI summary of unread messages or up to 200 messages in their conversation. Rejects pre-join messages with 403; filters out retracted/deleted/attachment messages; anonymizes speakers to `Speaker N`; caches summary for 24 hours (D-143). |
 
 
+### FR-11 · Rate limiting and abuse controls  *(new)*
+
+| Id | Requirement | Priority | Acceptance criteria |
+|---|---|---|---|
+| FR-11.1 | **Per-user rate limit** on the actions that cost something or reach another person: sending (and forwarding) a message, reacting, creating a group, sending a friend request, searching users and messages | **M** | The N+1th action inside a window is refused with **429**, a `Retry-After` header and `{ error: { code: "RATE_LIMITED", detail: { retryAfterSec } } }`; nothing is stored for it; the next window is allowed. Counted per user in the owning service's own Postgres; limits are configuration (`terraform/config/limits`), not code (D-148) |
+| FR-11.2 | **A message is never lost to a limit** | **M** | On 429 the web client keeps the message in the thread as "Retrying…", shows "Too many requests, slow down" (en and vi), and resends the same `clientMsgId` after the wait, in order; after 5 tries it becomes an ordinary failed send with tap-to-retry (D-148) |
+| FR-11.3 | **Edge throttling** on every route, tighter on send message, create group, friend request and the avatar/media upload-URL routes | **S** | API Gateway stage `default_route_settings` and per-route `route_settings` answer 429 before any Lambda runs; values come from `terraform/config/limits` (D-148) |
+| FR-11.4 | **Per-connection frame guard** on the chat WebSocket | **C** | A connection sending more than 30 frames in 10 s has the excess dropped silently; typing and heartbeat frames from a normal client are never affected (D-148) |
+
 ---
 
 ## 3. Non-functional requirements
@@ -253,6 +262,7 @@ Served from pre-aggregated tables in the `analytics` schema, never by aggregatin
 | NFR-18 | | The API is reachable from **web and from packaged apps** | CORS allows `tauri://localhost`, `capacitor://localhost` and the web origin |
 | NFR-19 | **Testability** | Use-case logic runs with **no AWS dependency**; a post-deploy smoke test runs on every release | Unit tests pass offline; the smoke test sends and reads back a real message |
 | NFR-20 | **Contract** | **OpenAPI is the single source of truth**; client and server types are generated, never hand-written | Generated files are not edited; CI regenerates and diffs |
+| NFR-21 | **Cost / abuse** | **Abuse is bounded without a recurring cost**: two rate-limit layers (API Gateway throttling and a per-user counter in the service's own Postgres), no WAF, no new always-on resource | `terraform plan` shows only stage settings, routes and function environment; the counter table is pruned by the next window's first write (D-148, D-45) |
 
 ---
 
@@ -289,6 +299,7 @@ Served from pre-aggregated tables in the `analytics` schema, never by aggregatin
 | User activity statistics | FR-6.1 … FR-6.7 |
 | requirement → design → code → test → deploy | This document · architecture.md · NFR-12/13/19 |
 | Weekly releases | NFR-13 · roadmap.md §1 |
+| Abuse controls *(added by the team)* | FR-11.1 … FR-11.4 · NFR-21 |
 | Solutions taught in the course | course/MAPPING.md |
 
 ---
@@ -382,3 +393,4 @@ When any of these is answered, record it here **and** in [`roadmap.md`](./roadma
 | 1.1 | 2026-09-21 | C-6 updated: backend runtime is TypeScript/Node, which is on the brief's own list (decisions.md D-68) |
 | **1.0** | **2026-09-21** | Rewritten after the architecture review. FR-1 split into authentication (Supabase) vs authorisation (team) and FR-1.8/1.9 added · FR-2 ownership moved to chat · FR-3.7 message status and FR-3.8 `client_msg_id` added · FR-4.4 added · FR-5.3 capped at 25 MB mp4, FR-5.8/5.9 added · FR-6.6 no longer event-driven, FR-6.7 added · FR-8.1 now synchronous · **FR-9 multi-device and delta sync added** · NFR-8 rewritten for range requests · NFR-11 now native · NFR-17…20 added · C-6/C-7/C-8/C-10 rewritten · §1.3 exclusions updated, "one active session" removed · UC-13 added |
 | **1.2** | **2026-11-10** | Added FR-10 (FR-10.1 AI guardrails, FR-10.2 On-demand message translation, FR-10.3 On-demand conversation summary; UC-14, UC-15) under D-142/D-143 |
+| **1.3** | **2026-11-18** | Added FR-11 (rate limiting and abuse controls, FR-11.1 … FR-11.4) and NFR-21 under D-148; E06 (#66) |

@@ -295,6 +295,18 @@ resource "aws_apigatewayv2_stage" "this" {
   name        = var.stage_name
   auto_deploy = true
 
+  # E06 (D-148): API Gateway's throttle on the socket's routes — shared by every
+  # connection, so it bounds the cost of a flood of frames, not one connection's
+  # behaviour (the per-connection guard in chat-ws does that). Only set when the
+  # caller passes one, so another environment's socket is left as it was.
+  dynamic "default_route_settings" {
+    for_each = var.throttle == null ? [] : [var.throttle]
+    content {
+      throttling_rate_limit  = default_route_settings.value.rate
+      throttling_burst_limit = default_route_settings.value.burst
+    }
+  }
+
   tags = var.tags
 }
 

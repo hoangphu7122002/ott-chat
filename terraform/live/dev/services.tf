@@ -31,6 +31,16 @@ locals {
         "ANY /api/v1/friends/{proxy+}",
         "ANY /api/v1/blocks",
         "ANY /api/v1/blocks/{proxy+}",
+        # E06 (D-148) — the exception to "nouns, never routes". API Gateway
+        # throttles per route key, and these three are the identity routes that
+        # reach another person or presign an upload; an `ANY` route cannot be
+        # throttled harder for one method. The more specific key wins over the
+        # `ANY` ones above and targets the same function, so the router in
+        # `routes.ts` still decides what the request means. The limit for each is
+        # in config/limits (`edge.routes`), which must name only keys listed here.
+        "POST /api/v1/friend-requests",
+        "POST /api/v1/contacts",
+        "POST /api/v1/me/avatar/upload-url",
       ]
       needs_supabase        = true
       realtime              = false
@@ -39,6 +49,8 @@ locals {
       needs_media           = false
       reads_ai_ssm          = false
       calls_ai              = false
+      # E06 (D-148): reads RATE_LIMITS (config/limits) for its per-user rules.
+      rate_limited = true
     }
 
     # FR-2, FR-3, FR-4 — conversations, groups, membership, history.
@@ -65,6 +77,13 @@ locals {
         # and `joined_at_seq` before delegating generation to ai.
         "ANY /api/v1/ai/translate",
         "ANY /api/v1/ai/summarize",
+        # E06 (D-148) — per-route throttles need per-route keys; see identity's
+        # note above. Send a message, create a group (or open a direct chat), and
+        # the three upload-URL routes. Same function, same router.
+        "POST /api/v1/conversations",
+        "POST /api/v1/conversations/{id}/messages",
+        "POST /api/v1/conversations/{id}/media/upload-url",
+        "POST /api/v1/conversations/{id}/avatar/upload-url",
       ]
       needs_supabase = true
       # chat announces a new message to whoever is connected (T3's fan-out), so
@@ -90,8 +109,10 @@ locals {
       # D-145: wakes chat's outbox relay after a conversation change (outbox.tf).
       # Opt-in like the flags above; only the HTTP function runs those commands.
       wakes_outbox_relay = true
-      memory_size        = 256
-      timeout            = 25
+      # E06 (D-148): reads RATE_LIMITS (config/limits) for its per-user rules.
+      rate_limited = true
+      memory_size  = 256
+      timeout      = 25
     }
 
     # FR-6 — activity statistics. Second entrypoint on the same service tree as
@@ -198,5 +219,8 @@ module "service" {
     lookup(local.avatar_lambda_environment, each.key, {}),
     lookup(local.service_database_environment, each.key, {}),
     try(each.value.wakes_outbox_relay, false) ? local.outbox_wake_environment : {},
+    # E06 (D-148): the per-user rules, from config/limits. Overrides the defaults
+    # compiled into the function (`rate-rules.ts`); reaches it on its next deploy.
+    try(each.value.rate_limited, false) ? { RATE_LIMITS = module.config_limits.app_json } : {},
   )
 }

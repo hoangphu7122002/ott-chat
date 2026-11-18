@@ -1,9 +1,10 @@
 import { ApiGatewayManagementApiClient } from '@aws-sdk/client-apigatewaymanagementapi';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
-import { systemClock } from '@ott/kernel';
+import { createMemoryRateCounter, createRateLimiter, resolveRateRules, systemClock } from '@ott/kernel';
 import { verifyAccessToken } from '@ott/platform';
 import { db } from '@ott/platform/postgres';
+import { CHAT_RATE_DEFAULTS } from '@chat/application/rate-rules.js';
 import { createConnectionPoster } from '@chat/adapters/outbound/connections/connection-poster.js';
 import { createConnectionRepository } from '@chat/adapters/outbound/connections/connection-repository.js';
 import { createMembershipRepository } from '@chat/adapters/outbound/store/membership-repository.js';
@@ -42,7 +43,20 @@ const typingDeps =
         poster: createConnectionPoster(new ApiGatewayManagementApiClient({ endpoint: wsEndpoint })),
       };
 
+/**
+ * E06, D-148 — drops a connection's frames past `chat.wsFrame`. An in-process
+ * counter on purpose: a network call per typing frame would cost more than the
+ * flood it stops, and one container seeing one connection's frames is the
+ * common case on a warm socket.
+ */
+const frameGuard = createRateLimiter({
+  counter: createMemoryRateCounter(),
+  clock: systemClock,
+  rules: resolveRateRules(CHAT_RATE_DEFAULTS, process.env['RATE_LIMITS']),
+});
+
 export const handler = createHandler({
+  frameGuard,
   connections: createConnectionRepository(client),
   ...typingDeps,
   clock: systemClock,

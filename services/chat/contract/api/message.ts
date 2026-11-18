@@ -276,3 +276,23 @@ export interface PinnedMessageDto {
 export interface PinMessageRequest {
   readonly messageId: string;
 }
+
+/**
+ * E06, FR-11.1 (D-148) — what `POST …/messages`, `…/forward`, `PUT …/reactions`,
+ * `POST /conversations` (a group) and `GET …/messages/search` answer when the
+ * caller is over their per-user limit: **429**, a `Retry-After: <seconds>` header,
+ * and the platform's ordinary error envelope with `code: 'RATE_LIMITED'`.
+ *
+ * Nothing about the request was stored. Resending the **same** `clientMsgId` after
+ * `detail.retryAfterSec` is safe and is what the client does (FR-3.8), so a message
+ * is delayed by a limit, never lost to one. API Gateway's own throttle answers the
+ * same status with `{ "message": "Too Many Requests" }` and no `Retry-After` — the
+ * client treats both as "slow down", using a short default when no delay is given.
+ */
+export interface RateLimitedErrorBody {
+  readonly error: {
+    readonly code: 'RATE_LIMITED';
+    readonly message: string;
+    readonly detail: { readonly retryAfterSec: number };
+  };
+}

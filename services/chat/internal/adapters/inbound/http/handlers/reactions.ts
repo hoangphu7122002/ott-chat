@@ -86,6 +86,7 @@ export async function putReaction(deps: ChatDeps, request: HttpRequest): Promise
         messages: deps.messages,
         reactions,
         events: deps.events,
+        limiter: deps.limiter,
         clock: deps.clock,
       },
       {

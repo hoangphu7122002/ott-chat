@@ -1,6 +1,7 @@
 import { systemClock } from '@ott/kernel';
 import { verifyAccessToken } from '@ott/platform';
-import { db } from '@ott/platform/postgres';
+import { createPostgresRateLimiter, db } from '@ott/platform/postgres';
+import { IDENTITY_RATE_DEFAULTS } from '@identity/application/rate-rules.js';
 import { createAdminDirectory } from '@identity/adapters/outbound/store/admin-directory.js';
 import { createAdminAccountRepository } from '@identity/adapters/outbound/store/admin-account-repository.js';
 import { createBlockRepository } from '@identity/adapters/outbound/store/block-repository.js';
@@ -38,7 +39,15 @@ const avatars =
         }),
       };
 
+/**
+ * E06, FR-11.1, D-148 — the per-user limiter, counting in `identity.rate_counters`.
+ * Rules are the defaults overridden by `RATE_LIMITS` (Terraform, `config/limits`).
+ * Fails open if the table is unreachable.
+ */
+const limiter = createPostgresRateLimiter({ db, schema: 'identity', defaults: IDENTITY_RATE_DEFAULTS });
+
 export const handler = createHandler({
+  limiter,
   profiles: createProfileRepository(db),
   requests: createFriendRequestRepository(db),
   blocks: createBlockRepository(db),

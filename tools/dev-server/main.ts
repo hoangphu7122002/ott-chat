@@ -133,7 +133,8 @@ async function loadIdentityDeps(localBucket: boolean): Promise<IdentityDeps | un
       { createBlockRepository },
       { createAdminDirectory },
       { createAdminAccountRepository },
-      { db },
+      { db, createPostgresRateLimiter },
+      { IDENTITY_RATE_DEFAULTS },
       avatars,
     ] = await Promise.all([
       import('@identity/adapters/outbound/store/profile-repository.js'),
@@ -142,9 +143,12 @@ async function loadIdentityDeps(localBucket: boolean): Promise<IdentityDeps | un
       import('@identity/adapters/outbound/store/admin-directory.js'),
       import('@identity/adapters/outbound/store/admin-account-repository.js'),
       import('@ott/platform/postgres'),
+      import('@identity/application/rate-rules.js'),
       loadAvatarDeps(localBucket),
     ]);
     return {
+      // E06 — the same per-user limiter the deployed function has, on identity.rate_counters.
+      limiter: createPostgresRateLimiter({ db, schema: 'identity', defaults: IDENTITY_RATE_DEFAULTS }),
       profiles: createProfileRepository(db),
       requests: createFriendRequestRepository(db),
       blocks: createBlockRepository(db),
@@ -420,6 +424,8 @@ async function loadChatDeps(
       { createBlockChecker },
       { createCommonGroupsReader },
       { createTransactionRunner },
+      { createPostgresRateLimiter },
+      { CHAT_RATE_DEFAULTS },
       { createIsAdmin },
       { createModerationLog },
       { createAiHttpClient },
@@ -441,6 +447,8 @@ async function loadChatDeps(
       import('@chat/adapters/outbound/store/block-checker.js'),
       import('@chat/adapters/outbound/store/common-groups-reader.js'),
       import('@chat/adapters/outbound/store/transaction-runner.js'),
+      import('@ott/platform/postgres'),
+      import('@chat/application/rate-rules.js'),
       import('@chat/adapters/outbound/store/is-admin.js'),
       import('@chat/adapters/outbound/store/moderation-log.js'),
       import('@chat/adapters/outbound/ai/ai-http-client.js'),
@@ -459,6 +467,8 @@ async function loadChatDeps(
       messages: createMessageRepository(db),
       // D-121 — group changes and their system messages, one transaction.
       transaction: createTransactionRunner(db),
+      // E06 — the per-user limiter on chat.rate_counters, as in the cloud.
+      limiter: createPostgresRateLimiter({ db, schema: 'chat', defaults: CHAT_RATE_DEFAULTS }),
       // D-116 tier 1, wired here too. `make dev` rejecting a banned term where
       // the deployed stack also rejects it is the point of this server: the
       // day the two disagree, this file has stopped being the thing that

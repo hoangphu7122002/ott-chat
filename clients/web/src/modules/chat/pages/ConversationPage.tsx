@@ -32,6 +32,7 @@ import { useAuthContext } from '@web/modules/auth';
 import { useAiResultsStore } from '@web/stores/aiResultsStore';
 import { useConversationsStore } from '@web/stores/conversationsStore';
 import { UNKNOWN_PERSON_KEY, nameByUserId, personName } from '@web/modules/chat/model/display-name';
+import { useNoticeToast } from '@web/shared/feedback';
 import { useI18n } from '@web/shared/i18n';
 import type { I18n } from '@web/shared/i18n';
 import { AvatarView } from '@web/shared/components/AvatarView';
@@ -248,7 +249,12 @@ export function ConversationPage() {
   // `null` until read; it feeds the header's dot and its status line.
   const peerOnline = usePresenceOf(isGroup ? null : (conversation?.peerUserId ?? null));
   const { messages, hasMore, loadedOnce, loadingMore, loadMore, loadError } = useMessages(conversationId);
-  const { send, retry, failedClientMsgId, failure } = useSendMessage(conversationId);
+  // E06 (FR-11.1): a 429 on a send keeps the message, shows it as "Retrying…" and
+  // says why once — the hook retries by itself, this only raises the notice.
+  const rateLimitNotice = useNoticeToast();
+  const { send, retry, failedClientMsgId, failure } = useSendMessage(conversationId, {
+    onRateLimited: () => rateLimitNotice.notify(t('send.rateLimited')),
+  });
   // FR-3.5, D-11. The 3-second interval is inside the hook, and the server
   // holds the same limit — a rate limit only the client applies is not one.
   const { onKeystroke, typists } = useTyping(conversationId);
@@ -1019,6 +1025,7 @@ export function ConversationPage() {
       {/* `/c/$conversationId/info` — the info drawer (C1, plan §5). */}
       <Outlet />
       <AiConsentDialog />
+      {rateLimitNotice.toastNode}
     </div>
   );
 }

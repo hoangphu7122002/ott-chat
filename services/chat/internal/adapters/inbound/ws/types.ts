@@ -1,4 +1,4 @@
-import type { Clock } from '@ott/kernel';
+import type { Clock, RateLimiter } from '@ott/kernel';
 import type { VerifyAccessToken } from '@ott/platform/http';
 import type {
   ConnectionPoster,
@@ -29,6 +29,12 @@ export interface ChatWsDeps {
    */
   readonly memberships?: MembershipRepository;
   readonly poster?: ConnectionPoster;
+  /**
+   * E06, D-148 — a per-connection frame guard (`ChatRate.wsFrame`, keyed by
+   * connection id) over an in-process counter. Optional: absent means every
+   * frame is processed, as before.
+   */
+  readonly frameGuard?: RateLimiter;
   readonly clock: Clock;
   readonly verifyAccessToken: VerifyAccessToken;
 }

@@ -1,4 +1,12 @@
-import { appError, ErrorCode, err, fixedClock, ok } from '@ott/kernel';
+import {
+  appError,
+  createMemoryRateCounter,
+  createRateLimiter,
+  ErrorCode,
+  err,
+  fixedClock,
+  ok,
+} from '@ott/kernel';
 import { describe, expect, it } from 'vitest';
 import type { VerifyAccessToken } from '@ott/platform/http';
 import { connect, defaultRoute, disconnect } from '@chat/adapters/inbound/ws/handlers.js';
@@ -93,6 +101,36 @@ describe('defaultRoute', () => {
     const response = await defaultRoute(deps, 'unknown-conn');
 
     expect(response.status).toBe(200);
+  });
+});
+
+describe('defaultRoute — per-connection frame guard (E06, D-148)', () => {
+  const guard = (limit: number) =>
+    createRateLimiter({
+      counter: createMemoryRateCounter(),
+      clock,
+      rules: { 'chat.wsFrame': { limit, windowSec: 10 } },
+    });
+
+  it('drops frames past the limit — still 200, and no heartbeat is written for them', async () => {
+    const { deps, connections } = makeDeps();
+    const guarded = { ...deps, frameGuard: guard(2) };
+
+    for (let i = 0; i < 5; i += 1) {
+      expect((await defaultRoute(guarded, 'conn-1')).status).toBe(200);
+    }
+    expect(connections.heartbeats).toHaveLength(2);
+  });
+
+  it('counts each connection on its own', async () => {
+    const { deps, connections } = makeDeps();
+    const guarded = { ...deps, frameGuard: guard(1) };
+
+    await defaultRoute(guarded, 'conn-1');
+    await defaultRoute(guarded, 'conn-1');
+    await defaultRoute(guarded, 'conn-2');
+
+    expect(connections.heartbeats.map((h) => h.connectionId)).toEqual(['conn-1', 'conn-2']);
   });
 });
 

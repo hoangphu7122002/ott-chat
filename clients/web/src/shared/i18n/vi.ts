@@ -113,6 +113,8 @@ export const vi: Record<MessageKey, string> = {
   'bubble.retracted': 'Tin nhắn đã thu hồi',
   'bubble.failed': 'Gửi không thành công',
   'bubble.retry': 'Thử lại',
+  'bubble.retrying': 'Đang thử lại…',
+  'send.rateLimited': 'Quá nhiều yêu cầu, hãy chậm lại',
   'read.seenBy': 'Đã xem bởi {who}',
   'read.seenByLabel': 'đã xem bởi {count}',
 

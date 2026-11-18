@@ -1,4 +1,4 @@
-import type { Clock } from '@ott/kernel';
+import type { Clock, RateLimiter } from '@ott/kernel';
 import type { HttpHandler, VerifyAccessToken } from '@ott/platform/http';
 import type {
   AdminAccountRepository,
@@ -30,6 +30,11 @@ export interface IdentityDeps {
    * avatar routes answer 404 and everything else works as before.
    */
   readonly avatars?: AvatarStorage;
+  /**
+   * E06, FR-11.1, D-148 — per-user limiter behind friend requests and user
+   * search. Optional like `avatars`: absent means unlimited.
+   */
+  readonly limiter?: RateLimiter;
   readonly clock: Clock;
   readonly verifyAccessToken: VerifyAccessToken;
 }

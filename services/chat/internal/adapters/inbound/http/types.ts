@@ -1,4 +1,4 @@
-import type { Clock } from '@ott/kernel';
+import type { Clock, RateLimiter } from '@ott/kernel';
 import type { HttpHandler, IsAdmin, ServiceTokenConfig, VerifyAccessToken } from '@ott/platform/http';
 import type {
   AiTextPort,
@@ -132,6 +132,14 @@ export interface ChatDeps {
   readonly aiText?: AiTextPort;
   /** Injected ID generator for AI operations (FR-10.2). Optional on deps for non-AI test compatibility; absent fails closed (503) on `/ai/translate` & `/ai/summarize`. */
   readonly newId?: () => string;
+
+  /**
+   * E06, FR-11.1, D-148 — the per-user limiter behind sends, forwards, reactions,
+   * group creation and message search. Optional like the later-release ports:
+   * absent (unit tests of other routes) means unlimited, and a limiter whose
+   * counter is down lets the action through (`createRateLimiter`'s contract).
+   */
+  readonly limiter?: RateLimiter;
 
   readonly clock: Clock;
   readonly verifyAccessToken: VerifyAccessToken;
