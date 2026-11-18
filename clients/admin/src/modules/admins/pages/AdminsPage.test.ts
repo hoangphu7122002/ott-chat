@@ -39,10 +39,18 @@ const { createMockAdminsService, seedAdmins } = await import('@admin/modules/adm
 let container: HTMLElement;
 let root: Root;
 
+/** Lets the query and its refetch settle; a few timers, because a loaded machine needs more than one. */
 const flush = () =>
   act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    for (let turn = 0; turn < 5; turn += 1) await new Promise((resolve) => setTimeout(resolve, 5));
   });
+
+/** Waits for the first list to be drawn, however slow the machine is (skeleton rows are rows too: wait for a name). */
+const untilListed = async () => {
+  for (let turn = 0; turn < 100 && !(container.textContent ?? '').includes('Second Admin'); turn += 1) {
+    await flush();
+  }
+};
 
 beforeEach(async () => {
   current = createMockAdminsService(seedAdmins(new Date('2026-11-18T12:00:00Z')));
@@ -58,7 +66,7 @@ beforeEach(async () => {
       }),
     );
   });
-  await flush();
+  await untilListed();
 });
 
 afterEach(() => {
