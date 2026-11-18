@@ -229,4 +229,27 @@ test.describe('dashboard', () => {
     await expect(fallback.getByRole('table')).toBeVisible();
     await expect(fallback.getByRole('columnheader', { name: 'Day' })).toBeVisible();
   });
+
+  test('three titled sections; joined and left share one Group membership card', async ({ page }) => {
+    await open(page, 'Dashboard');
+    for (const name of ['Activity', 'People', 'Content']) {
+      await expect(page.getByRole('region', { name, exact: true })).toBeVisible();
+    }
+    // One card, not two with the same empty message.
+    await expect(page.getByRole('heading', { name: 'Group membership' })).toHaveCount(1);
+    await expect(page.getByRole('heading', { name: /Members who (joined|left)/ })).toHaveCount(0);
+
+    const people = page.getByRole('region', { name: 'People', exact: true });
+    const card = people.locator('section', { hasText: 'Group membership' });
+    await card.getByText('Show as table').click();
+    await expect(card.getByRole('columnheader', { name: 'Joined' })).toBeVisible();
+    await expect(card.getByRole('columnheader', { name: 'Left' })).toBeVisible();
+
+    // Cards in one section are equal height.
+    const activity = page.getByRole('region', { name: 'Activity', exact: true });
+    const heights = await activity
+      .locator('section')
+      .evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().height)));
+    expect(new Set(heights).size).toBe(1);
+  });
 });

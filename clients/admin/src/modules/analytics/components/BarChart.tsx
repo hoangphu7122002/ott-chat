@@ -1,4 +1,4 @@
-import { proportionalScale } from '@admin/modules/analytics/model';
+import { MIN_BAR_PX, proportionalScale } from '@admin/modules/analytics/model';
 import { useI18n } from '@admin/shared/i18n';
 
 export interface BarChartCategory {
@@ -108,7 +108,7 @@ export function BarChart({ categories }: BarChartProps) {
                   stay 0. */}
               <span
                 className={`w-full max-w-10 rounded-t-[4px] ${category.count === 0 ? 'bg-hairline' : 'bg-accent'}`}
-                style={{ height: `${height}%`, minHeight: '2px' }}
+                style={{ height: `${height}%`, minHeight: category.count === 0 ? '2px' : `${MIN_BAR_PX}px` }}
               />
             </span>
 
