@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { err, invalid, ok, type AppError, type Result } from '@ott/kernel';
 import { parseWith } from '@ott/platform/http';
 import type { ChatEvent } from '@chat/contract/events/chat-event.js';
+import type { AccountDeletedEvent } from '@identity/contract/events/account-deleted.js';
 
 /**
  * Shape only — the same split `identity`'s `translate/request.ts` makes:
@@ -41,6 +42,12 @@ const reactionAddedSchema = envelopeSchema.extend({
   reaction: z.string(),
 });
 
+// D-147 — the start of an account deletion; this service erases what is addressed to the user.
+const accountDeletedSchema = envelopeSchema.extend({
+  type: z.literal('AccountDeleted'),
+  userId: z.string(),
+});
+
 const knownEventSchema = z.discriminatedUnion('type', [messageSentSchema, reactionAddedSchema]);
 
 /**
@@ -60,7 +67,7 @@ const looseEnvelopeSchema = z.object({ type: z.string() }).passthrough();
  * `batchItemFailures` — a message that will never parse is retried until it
  * lands in the DLQ (NFR-15), same as any other poisoned record.
  */
-export function parseEventBody(body: string): Result<ChatEvent | 'ignored', AppError> {
+export function parseEventBody(body: string): Result<ChatEvent | AccountDeletedEvent | 'ignored', AppError> {
   let raw: unknown;
   try {
     raw = JSON.parse(body);
@@ -69,6 +76,9 @@ export function parseEventBody(body: string): Result<ChatEvent | 'ignored', AppE
   }
 
   const loose = looseEnvelopeSchema.safeParse(raw);
+  if (loose.success && loose.data.type === 'AccountDeleted') {
+    return parseWith(accountDeletedSchema, raw);
+  }
   if (loose.success && loose.data.type !== 'MessageSent' && loose.data.type !== 'ReactionAdded') {
     return ok('ignored');
   }

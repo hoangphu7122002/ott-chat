@@ -1,5 +1,9 @@
 import { err, invalid, ok, type AppError, type Result } from '@ott/kernel';
 import { parseAnalyticsEvent } from '@analytics/adapters/inbound/sqs/translate.js';
+import {
+  handleAccountDeleted,
+  type HandleAccountDeletedPorts,
+} from '@analytics/application/handle-account-deleted.js';
 import { recordChatEvent, type RecordChatEventPorts } from '@analytics/application/record-chat-event.js';
 import {
   recordDirectoryEvent,
@@ -15,6 +19,8 @@ import {
 export interface SqsRecord {
   readonly messageId: string;
   readonly body: string;
+  /** SQS's own, a string: how many times this message has been delivered (D-147's last-attempt report). */
+  readonly attributes?: { readonly ApproximateReceiveCount?: string };
 }
 
 export interface SqsEvent {
@@ -25,7 +31,8 @@ export interface SqsBatchResponse {
   readonly batchItemFailures: readonly { readonly itemIdentifier: string }[];
 }
 
-export type AnalyticsDeps = RecordChatEventPorts & RecordDirectoryEventPorts;
+export type AnalyticsDeps = RecordChatEventPorts &
+  RecordDirectoryEventPorts & { readonly deletion: HandleAccountDeletedPorts };
 
 function parseJsonBody(body: string): Result<unknown, AppError> {
   try {
@@ -35,11 +42,16 @@ function parseJsonBody(body: string): Result<unknown, AppError> {
   }
 }
 
+const attemptOf = (record: SqsRecord): number => {
+  const count = Number(record.attributes?.ApproximateReceiveCount ?? '1');
+  return Number.isFinite(count) && count >= 1 ? count : 1;
+};
+
 async function processRecord(
   deps: AnalyticsDeps,
   record: SqsRecord,
   onError: (cause: unknown) => void,
-): Promise<Result<'applied' | 'duplicate' | 'ignored' | 'stale', AppError>> {
+): Promise<Result<'applied' | 'duplicate' | 'ignored' | 'stale' | 'erased', AppError>> {
   try {
     const rawBody = parseJsonBody(record.body);
     if (!rawBody.ok) return rawBody;
@@ -52,6 +64,10 @@ async function processRecord(
     // times and park it in the DLQ for a human to find nothing wrong with.
     if (event.value === 'ignored') return ok('ignored' as const);
 
+    if (event.value.stream === 'accountDeleted') {
+      const erased = await handleAccountDeleted(deps.deletion, event.value.event, attemptOf(record));
+      return erased.ok ? ok('erased' as const) : erased;
+    }
     return event.value.stream === 'directory'
       ? await recordDirectoryEvent(deps, event.value.event)
       : await recordChatEvent(deps, event.value.event);

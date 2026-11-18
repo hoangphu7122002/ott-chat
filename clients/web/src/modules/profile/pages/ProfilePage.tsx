@@ -11,6 +11,7 @@ import {
 } from '@web/modules/auth';
 import type { ChangePasswordField } from '@web/modules/auth';
 import { avatarRulesText } from '@web/modules/profile/avatarRules';
+import { DeleteAccountDialog } from '@web/modules/profile/components/DeleteAccountDialog';
 import {
   useProfileAvatarUpload,
   useProfileQuery,
@@ -170,6 +171,7 @@ export function ProfilePage() {
   // Leaving the field (or a submit) is what lets its error show; after that it is live.
   const [nameRevealed, setNameRevealed] = useState(false);
   const [confirmingRemove, setConfirmingRemove] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -540,8 +542,37 @@ export function ProfilePage() {
               <p className="text-sm text-text-secondary">{t('profile.oauthPasswordHint')}</p>
             )}
           </section>
+
+          {/* ── Xóa tài khoản ─────────────────────────────────────────────────
+              FR-1.10 — the one destructive action on this page, so it has a
+              section of its own. Kept quiet: a hint and one danger button; the
+              dialog says what is lost and asks for the email. */}
+          <section
+            id="settings-delete-account"
+            aria-labelledby={`${ids}-delete`}
+            className="scroll-mt-4 flex flex-wrap items-center justify-between gap-3 rounded-panel border border-hairline bg-panel-bg p-5 @3xl:p-6"
+          >
+            <div className="min-w-0 space-y-1">
+              <h2 id={`${ids}-delete`} className="text-sm font-semibold text-text-primary">
+                {t('profile.deleteAccount.section')}
+              </h2>
+              <p className="text-sm text-text-secondary">{t('profile.deleteAccount.hint')}</p>
+            </div>
+            <button
+              type="button"
+              data-testid="delete-account-open"
+              onClick={() => setDeletingAccount(true)}
+              className="tap-target rounded-field border border-danger px-4 text-sm font-semibold text-danger transition-colors hover:bg-danger hover:text-accent-contrast"
+            >
+              {t('profile.deleteAccount.open')}
+            </button>
+          </section>
         </div>
       </div>
+
+      {deletingAccount && (
+        <DeleteAccountDialog email={profile.data.email} onCancel={() => setDeletingAccount(false)} />
+      )}
 
       {/* Removing the photo cannot be undone from here, so it asks — and the
           button says what it does, not "OK". */}

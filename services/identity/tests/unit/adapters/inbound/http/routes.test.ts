@@ -27,9 +27,11 @@ describe('identityApp', () => {
         'put /blocks/:userId',
         'delete /blocks/:userId',
         'post /me/avatar/upload-url',
+        'post /me/deletion',
         'get /admin/me', // D-125, release #13 ticket S1
         'get /admin/users', // D-126, release #14 ticket S3
         'post /admin/users/:userId/lock',
+        'post /admin/users/:userId/deletion',
         'post /admin/users/:userId/unlock',
       ].sort(),
     );

@@ -1,6 +1,6 @@
 # REQUIREMENTS — OTT messaging system (Zalo-like)
 
-**Version:** 1.2 · **Date:** 2026-09-21
+**Version:** 1.3 · **Date:** 2026-09-21
 **Status:** four points awaiting confirmation from the lecturer — see §9.
 
 > Deliverable of **stage 1** of the five stages the brief mandates
@@ -119,6 +119,9 @@ decision in the system — is built by the team. The report must draw this line 
 | FR-1.7 | Password reset by email | Supabase | **S** | *(raised from C — it now comes for free)* |
 | FR-1.8 | **Token refresh without re-login** | **team** (client) | **M** | A packaged app stays signed in across restarts; the refresh token lives in OS secure storage |
 | FR-1.9 | **Authorisation enforced on every API call** | **team** | **M** | Every endpoint except register/sign-in rejects a missing or invalid JWT; group admin endpoints reject a Member |
+| FR-1.10 | **Delete my own account** *(D-147)* | **team** | **S** | Profile settings → *Delete account* → a dialog that names what is lost and asks the person to re-type their account email. A wrong email changes nothing. After confirming: signed out at once, sign-in no longer works, and everyone else sees "Deleted user". An admin account is refused |
+| FR-1.11 | **An admin deletes an account** *(D-147)* | **team** | **S** | Admin Accounts page → *Delete*, with an optional reason. Refused for yourself and for another admin; audited in `identity.admin_audit`. The row shows the deletion's progress per service and, if a step failed, why; *Retry deletion* re-drives it |
+| FR-1.12 | **Account deletion is a saga across services** *(D-147)* | **team** | **S** | identity marks the account deleted and emits `AccountDeleted` through its outbox in one transaction. chat, analytics, notification and media each erase or anonymise their own data and report back; every step is idempotent and safe to redeliver; the sign-in (`auth.users`) is removed last, only when all four reported. Messages stay, under "Deleted user" (those carrying a file are retracted and the file deleted). A group the person owned passes to its longest-standing member (FR-2.5), or closes when nobody else is in it. A step that gives up is visible to an admin before it reaches a dead-letter queue |
 
 ### FR-2 · Group management  *(brief item 1)*
 
@@ -131,7 +134,7 @@ and must never be read from eventually-consistent data.
 | FR-2.2 | List my groups | **M** | Lists every group the user belongs to |
 | FR-2.3 | Add members to a group | **M** | A3 only; a new member sees messages **from the moment they joined** |
 | FR-2.4 | Remove members from a group | **M** | A3 only; the removed user receives no further messages **immediately** — the check reads the chat service's own table, with no replication lag |
-| FR-2.5 | Leave a group | **M** | Any member may leave; an A3 must transfer ownership first |
+| FR-2.5 | Leave a group | **M** | Any member may leave; an A3 must transfer ownership first. *(An A3 who deletes their account, FR-1.12, hands the group to its longest-standing member, or closes it when alone — D-147.)* |
 | FR-2.6 | Rename the group, change its avatar | **S** | A3 only |
 | FR-2.7 | Roles: Owner / Member | **M** | A Member cannot call group admin APIs |
 | FR-2.8 | Pin and mute a conversation in my own list | **C** | Pinned conversations sort first (max 5, newest pin first); muted ones drop the unread badge's emphasis and out of the title total. Per member — nobody else sees it; read state and the unread count are untouched by mute (D-144) |
@@ -290,7 +293,7 @@ Served from pre-aggregated tables in the `analytics` schema, never by aggregatin
 
 | Brief requires | Corresponding requirements |
 |---|---|
-| Account management | FR-1.1 … FR-1.9 |
+| Account management | FR-1.1 … FR-1.12 |
 | Group list management | FR-2.1 … FR-2.7 |
 | 1-to-1 chat | FR-3.1 … FR-3.8 |
 | Group chat | FR-4.1 … FR-4.4 |
@@ -354,6 +357,7 @@ The only flow whose latency a user perceives, and the axis of every architectura
 | UC-13 | **Catch up after being offline on a second device** | A2 | FR-9.1 … FR-9.3 |
 | UC-14 | Translate a message on demand | A2 | FR-10.2 |
 | UC-15 | Summarize conversation messages on demand | A2 | FR-10.3 |
+| UC-16 | Delete an account (own, or an admin's) | A2, A4 | FR-1.10 … FR-1.12, FR-2.5 |
 
 ---
 
@@ -400,3 +404,4 @@ When any of these is answered, record it here **and** in [`roadmap.md`](./roadma
 | **1.3** | **2026-11-18** | Added FR-5.12 (edit a message you sent), FR-5.13 (@mention members of a group), FR-8.4 (a mention notifies and marks the conversation); UC-16, UC-17 under D-149 |
 | **1.2** | **2026-11-10** | Added FR-10 (FR-10.1 AI guardrails, FR-10.2 On-demand message translation, FR-10.3 On-demand conversation summary; UC-14, UC-15) under D-142/D-143 |
 | **1.3** | **2026-11-18** | Added FR-11 (rate limiting and abuse controls, FR-11.1 … FR-11.4) and NFR-21 under D-148; E06 (#66) |
+| **1.4** | **2026-11-18** | Added FR-1.10 (delete my own account), FR-1.11 (an admin deletes an account) and FR-1.12 (deletion is a saga across services); UC-16; FR-2.5 gains the rule for a group whose owner deletes their account (D-147). Implements E14 (#74) |

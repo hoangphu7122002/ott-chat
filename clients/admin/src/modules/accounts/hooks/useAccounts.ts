@@ -34,3 +34,18 @@ export function useAccountActionMutation() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ACCOUNTS_KEY }),
   });
 }
+
+/**
+ * Delete an account, or retry a `blocked` deletion — the same request (FR-1.11).
+ * Success refetches every loaded page so the row shows its deletion status.
+ */
+export function useDeleteAccountMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: { readonly userId: string; readonly reason?: string | undefined }) =>
+      accountsService
+        .deleteAccount(vars.userId, vars.reason === undefined ? {} : { reason: vars.reason })
+        .then(unwrapApiResult),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ACCOUNTS_KEY }),
+  });
+}

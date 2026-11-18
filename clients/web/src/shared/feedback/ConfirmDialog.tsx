@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef } from 'react';
+import type { ReactNode } from 'react';
 import { useI18n } from '@web/shared/i18n';
 
 export interface ConfirmDialogProps {
@@ -21,6 +22,12 @@ export interface ConfirmDialogProps {
    * its own button). Without it focus falls back to the page body.
    */
   readonly fallbackFocus?: () => HTMLElement | null;
+  /** Extra content between the body and the buttons (a field the confirm depends on). */
+  readonly children?: ReactNode;
+  /** True keeps the confirm button inert (`aria-disabled`) until a condition holds. */
+  readonly confirmBlocked?: boolean;
+  /** `data-testid`s for the dialog, its confirm button and its error line. */
+  readonly testIds?: { readonly dialog?: string; readonly confirm?: string; readonly error?: string };
   readonly onConfirm: () => void;
   readonly onCancel: () => void;
 }
@@ -55,6 +62,9 @@ export function ConfirmDialog({
   pending = false,
   error = null,
   fallbackFocus,
+  children,
+  confirmBlocked = false,
+  testIds,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
@@ -97,6 +107,7 @@ export function ConfirmDialog({
     <dialog
       ref={dialog}
       role="alertdialog"
+      data-testid={testIds?.dialog}
       aria-labelledby={titleId}
       aria-describedby={body === undefined ? undefined : bodyId}
       onCancel={(event) => {
@@ -119,8 +130,9 @@ export function ConfirmDialog({
             {body}
           </p>
         )}
+        {children}
         {error !== null && error !== undefined && (
-          <p role="alert" className="text-sm font-medium text-danger">
+          <p role="alert" data-testid={testIds?.error} className="text-sm font-medium text-danger">
             {error}
           </p>
         )}
@@ -136,9 +148,10 @@ export function ConfirmDialog({
           </button>
           <button
             type="button"
-            aria-disabled={pending}
+            data-testid={testIds?.confirm}
+            aria-disabled={pending || confirmBlocked}
             onClick={() => {
-              if (!pending) onConfirm();
+              if (!pending && !confirmBlocked) onConfirm();
             }}
             className={`tap-target rounded-field px-4 text-sm font-semibold transition-colors aria-disabled:cursor-wait aria-disabled:opacity-60 ${confirmClass}`}
           >

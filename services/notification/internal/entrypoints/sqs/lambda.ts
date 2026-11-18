@@ -1,5 +1,7 @@
 import { systemClock } from '@ott/kernel';
+import { createTopicPublisherFromArn } from '@ott/platform/events';
 import { db } from '@ott/platform/postgres';
+import { createAccountErasure } from '@notification/adapters/outbound/store/account-erasure.js';
 import { createEventStore } from '@notification/adapters/outbound/store/event-store.js';
 import { createNotificationRepository } from '@notification/adapters/outbound/store/notification-repository.js';
 import { createHandler } from './main.js';
@@ -14,12 +16,22 @@ import { createHandler } from './main.js';
  * (AGENTS rule 8) — see `platform/src/postgres/client.ts` for why `max: 1`
  * is not optional under Supavisor's transaction-mode pooler.
  *
- * No AWS client is constructed here: unlike `chat-ws`'s `PostToConnection`,
- * an SQS-triggered Lambda receives its batch as the invocation event —
- * there is nothing to call SQS *for* in this handler.
+ * D-147: `EVENTS_TOPIC_ARN` is required — an account-deletion step is reported
+ * back to identity through the bus. Without it every such record would erase
+ * and then fail, so the function fails at cold start instead.
  */
+const topicArn = process.env['EVENTS_TOPIC_ARN'];
+if (topicArn === undefined || topicArn === '') throw new Error('EVENTS_TOPIC_ARN is not set');
+
+const reports = createTopicPublisherFromArn(topicArn);
+
 export const handler = createHandler({
   events: createEventStore(db),
   notifications: createNotificationRepository(db),
   clock: systemClock,
+  deletion: {
+    erasure: createAccountErasure(db),
+    reporter: { report: (event) => reports.publish(event) },
+    clock: systemClock,
+  },
 });

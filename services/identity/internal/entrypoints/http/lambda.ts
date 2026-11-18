@@ -4,6 +4,7 @@ import { createPostgresRateLimiter, db } from '@ott/platform/postgres';
 import { IDENTITY_RATE_DEFAULTS } from '@identity/application/rate-rules.js';
 import { createAdminDirectory } from '@identity/adapters/outbound/store/admin-directory.js';
 import { createAdminAccountRepository } from '@identity/adapters/outbound/store/admin-account-repository.js';
+import { createAccountDeletionRepository } from '@identity/adapters/outbound/store/account-deletion-repository.js';
 import { createBlockRepository } from '@identity/adapters/outbound/store/block-repository.js';
 import { createFriendRequestRepository } from '@identity/adapters/outbound/store/friend-request-repository.js';
 import { createPublicObjectStoreFromConfig } from '@ott/platform/storage';
@@ -53,6 +54,7 @@ export const handler = createHandler({
   blocks: createBlockRepository(db),
   admins: createAdminDirectory(db),
   adminAccounts: createAdminAccountRepository(db),
+  deletions: createAccountDeletionRepository(db),
   clock: systemClock,
   verifyAccessToken,
   ...avatars,

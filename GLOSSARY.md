@@ -284,12 +284,16 @@ Marking a row as gone instead of removing it. Every table has `deleted_at`, and
   cascade could only ever fire in the situation this rule forbids (D-101).
 
 #### Account deletion
-A recorded sweep, not a cascade.
+A saga across services, not a cascade and not a transaction (D-147).
 
-- Runs in a fixed order, is resumable, and **stops** rather than guessing when a group
-  would be left without an owner.
-- **What the account said is kept.** A group's history belongs to the group, not to
-  whoever is still a member of it.
+- identity marks the account deleted and says so (`AccountDeleted`); chat, analytics,
+  notification and media each erase their own data, idempotently, and report back;
+  the sign-in is removed last.
+- **What the account said is kept**, under the name **"Deleted user"**. A group's history
+  belongs to the group, not to whoever is still a member of it. Files are the exception:
+  the message is retracted and the object deleted.
+- A group the person owned passes to its longest-standing member, or closes when nobody
+  else is in it. It never blocks the deletion.
 
 #### Rate limit
 How many times one person may do one thing in a window, e.g. `chat.send`: 300 a

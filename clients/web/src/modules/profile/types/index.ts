@@ -9,3 +9,4 @@ export type { ProfileAvatarUploadUrlRequest } from '@identity/contract/api/peopl
 // as chat's group avatar", `@identity/contract/api/people`), and its handler
 // imports this very type — so the client does too, rather than a copy.
 export type { AvatarUploadUrlResponse } from '@chat/contract/api/avatar';
+export type { AccountDeletionDto, DeleteMyAccountRequest } from '@identity/contract/api/account-deletion';

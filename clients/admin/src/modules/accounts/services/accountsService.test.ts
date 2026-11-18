@@ -70,3 +70,37 @@ describe('mock lock and unlock', () => {
     expect(results.map((r) => (r.ok ? 0 : r.error.status))).toEqual([409, 409, 404]);
   });
 });
+
+describe('mock deleteAccount', () => {
+  it('starts a pending deletion and marks the account deleted', async () => {
+    const service = make();
+    const target = (await all(service)).find((a) => a.email === 'an.nguyen@example.test');
+    const result = await service.deleteAccount(target!.userId, { reason: 'abuse' });
+    expect(result.ok && result.value.status).toBe('pending');
+    const after = (await all(service)).find((a) => a.userId === target!.userId);
+    expect(after?.deleted).toBe(true);
+    expect(after?.deletion?.status).toBe('pending');
+  });
+
+  it('is idempotent for a running saga and restarts a blocked one', async () => {
+    const service = make();
+    const items = await all(service);
+    const blocked = items.find((a) => a.deletion?.status === 'blocked');
+    const done = items.find((a) => a.deletion?.status === 'completed');
+    const again = await service.deleteAccount(done!.userId, {});
+    expect(again.ok && again.value.status).toBe('completed');
+    const retry = await service.deleteAccount(blocked!.userId, {});
+    expect(retry.ok && retry.value.status).toBe('pending');
+  });
+
+  it('409 for an admin or yourself, 404 for an unknown user', async () => {
+    const service = make();
+    const admin = (await all(service)).find((a) => a.isAdmin && a.userId !== 'mock-admin-1');
+    const results = await Promise.all([
+      service.deleteAccount(admin!.userId, {}),
+      service.deleteAccount('mock-admin-1', {}),
+      service.deleteAccount('nobody', {}),
+    ]);
+    expect(results.map((r) => (r.ok ? 0 : r.error.status))).toEqual([409, 409, 404]);
+  });
+});

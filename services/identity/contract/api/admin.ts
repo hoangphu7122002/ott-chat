@@ -1,3 +1,5 @@
+import type { AccountDeletionDto } from './account-deletion.js';
+
 /**
  * `GET /api/v1/admin/me` — "am I an admin?" for the admin app (D-125).
  * 200 `AdminMeDto` for a live row in `identity.admins`; 403 FORBIDDEN for any
@@ -25,6 +27,8 @@ export interface AdminUserDto {
   readonly lockedUntil: string | null;
   readonly deleted: boolean;
   readonly isAdmin: boolean;
+  /** The deletion saga (FR-1.12), or null when none was ever requested. */
+  readonly deletion: AccountDeletionDto | null;
 }
 
 export interface AdminUserPageDto {

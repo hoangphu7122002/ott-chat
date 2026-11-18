@@ -1,3 +1,10 @@
+import { ACCOUNT_DELETION_STEPS } from '@identity/contract/api/account-deletion';
+import type {
+  AccountDeletionDto,
+  AccountDeletionStatus,
+  AccountDeletionStep,
+  AccountDeletionStepState,
+} from '@identity/contract/api/account-deletion';
 import type { AdminUserDto, AdminUserPageDto } from '@identity/contract/api/admin';
 import type { ApiError } from '@admin/api/errors';
 
@@ -47,6 +54,42 @@ export function actionFor(
   const { state } = deriveStatus(user, now);
   if (state.kind === 'deleted') return null;
   return state.kind === 'locked' ? 'unlock' : 'lock';
+}
+
+/**
+ * "Delete account" (FR-1.11): not for an admin, for yourself, or for an account
+ * that is already deleted or has a deletion under way — those show status, not a button.
+ */
+export function canDeleteAccount(
+  user: Pick<AdminUserDto, 'userId' | 'deleted' | 'isAdmin' | 'deletion'>,
+  myUserId: string,
+): boolean {
+  if (user.isAdmin || user.userId === myUserId) return false;
+  return !user.deleted && user.deletion === null;
+}
+
+/** "Retry deletion": the same request again, offered only while the saga is `blocked`. */
+export function canRetryDeletion(
+  user: Pick<AdminUserDto, 'userId' | 'isAdmin' | 'deletion'>,
+  myUserId: string,
+): boolean {
+  if (user.isAdmin || user.userId === myUserId) return false;
+  return user.deletion?.status === 'blocked';
+}
+
+/** The deletion badge's status, or `null` when no deletion was ever requested. */
+export function deletionBadge(deletion: AccountDeletionDto | null): AccountDeletionStatus | null {
+  return deletion === null ? null : deletion.status;
+}
+
+export interface DeletionStepRow {
+  readonly step: AccountDeletionStep;
+  readonly state: AccountDeletionStepState;
+}
+
+/** One row per service, in the contract's order, so the list never reshuffles between refetches. */
+export function deletionStepRows(deletion: AccountDeletionDto): readonly DeletionStepRow[] {
+  return ACCOUNT_DELETION_STEPS.map((step) => ({ step, state: deletion.steps[step] }));
 }
 
 /** First occurrence wins: a refetch of an earlier page must not duplicate a row (or a React key). */

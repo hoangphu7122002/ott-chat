@@ -9,6 +9,8 @@ import { processRecord, type NotificationDeps } from '@notification/adapters/inb
 export interface SqsRecord {
   readonly messageId: string;
   readonly body: string;
+  /** SQS's own, a string: how many times this message has been delivered (D-147's last-attempt report). */
+  readonly attributes?: { readonly ApproximateReceiveCount?: string };
 }
 
 export interface SqsEvent {
@@ -46,7 +48,12 @@ export function createHandler(deps: NotificationDeps) {
 
     for (const record of event.Records) {
       try {
-        const result = await processRecord(deps, record.body);
+        const count = Number(record.attributes?.ApproximateReceiveCount ?? '1');
+        const result = await processRecord(
+          deps,
+          record.body,
+          Number.isFinite(count) && count >= 1 ? count : 1,
+        );
         if (!result.ok) {
           console.error('notification sqs entrypoint: record failed', record.messageId, result.error);
           failures.push({ itemIdentifier: record.messageId });

@@ -1,4 +1,5 @@
 import type { AppError, Clock, Result } from '@ott/kernel';
+import type { AccountDeletion, DeletionStep } from '@identity/domain/account-deletion.js';
 import type { AdminAccount, AdminAccountPage } from '@identity/domain/admin-account.js';
 import type { AvatarUrl } from '@identity/domain/avatar-url.js';
 import type { Block } from '@identity/domain/block.js';
@@ -93,6 +94,59 @@ export interface AdminAccountRepository {
   lock(actorId: string, targetId: string, reason: string | null): Promise<Result<void, AppError>>;
   /** Clears the ban and audits it. NOT_FOUND when there is no such user. */
   unlock(actorId: string, targetId: string): Promise<Result<void, AppError>>;
+}
+
+/** What `AccountDeletionRepository.request` needs (FR-1.10, FR-1.11). */
+export interface DeletionRequest {
+  readonly targetId: string;
+  /** The user themself, or the admin. */
+  readonly requestedBy: string;
+  readonly reason: string | null;
+  /** The admin to audit in `identity.admin_audit`; `null` when the user asked (their own row is the record). */
+  readonly auditedActorId: string | null;
+  /** Admin only: an existing, unfinished saga is re-driven (failures forgotten, `AccountDeleted` sent again). */
+  readonly redrive: boolean;
+  readonly now: Date;
+}
+
+/**
+ * The deletion saga's store (D-147). Every method is one transaction and is
+ * idempotent; `identity.account_deletions` is the state, `identity.outbox` the
+ * way the other services hear of it.
+ */
+export interface AccountDeletionRepository {
+  /**
+   * Starts the saga for `targetId` **in one transaction**: soft-deletes the
+   * profile (name and email anonymised, avatar cleared), their contacts, friend
+   * requests and blocks in both directions, bans the sign-in so it stops
+   * working, inserts the saga row, writes `AccountDeleted` to the outbox, and —
+   * when `auditedActorId` is set — the audit row. All of it or none.
+   *
+   * Idempotent: when a saga row already exists it is returned unchanged and
+   * nothing is written, except that `redrive` on an unfinished one clears its
+   * failures and writes `AccountDeleted` again. NOT_FOUND when `targetId`
+   * names no account.
+   */
+  request(input: DeletionRequest): Promise<Result<AccountDeletion, AppError>>;
+  /** The saga for `userId`, or `null` when none was requested. */
+  find(userId: string): Promise<Result<AccountDeletion | null, AppError>>;
+  /**
+   * Records one service's report under a row lock and returns the saga as it
+   * now stands; `null` when `userId` has no saga (a stray event: acknowledge it).
+   * Rules: `applyStepReport` in the domain.
+   */
+  recordStep(
+    userId: string,
+    step: DeletionStep,
+    outcome: 'done' | 'failed',
+    reason: string | null,
+  ): Promise<Result<AccountDeletion | null, AppError>>;
+  /**
+   * The last step: removes the sign-in (`auth.users`) and marks the saga
+   * `completed`. Callers check every step is done first. Idempotent; `null`
+   * when there is no saga.
+   */
+  complete(userId: string, now: Date): Promise<Result<AccountDeletion | null, AppError>>;
 }
 
 /**

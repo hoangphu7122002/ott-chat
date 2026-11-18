@@ -1,7 +1,9 @@
 import { apiCall, httpClient } from '@web/api';
 import type { ApiResult } from '@web/api';
 import type {
+  AccountDeletionDto,
   AvatarUploadUrlResponse,
+  DeleteMyAccountRequest,
   ProfileAvatarUploadUrlRequest,
   ProfileDto,
   UpdateProfileRequest,
@@ -29,6 +31,12 @@ export interface ProfileService {
 
   /** `PATCH /me { avatarKey }` — the server checks the key is the caller's and exists, then stores its URL. */
   setAvatar(avatarKey: string): Promise<ApiResult<void>>;
+
+  /**
+   * `POST /me/deletion` (FR-1.10) → 202. 400 when `confirmEmail` is not the
+   * caller's email, 409 for an admin account. Idempotent.
+   */
+  deleteMyAccount(request: DeleteMyAccountRequest): Promise<ApiResult<AccountDeletionDto>>;
 }
 
 /** One pixel: what a "set" avatar resolves to in the mock, so an <img> actually loads. */
@@ -72,6 +80,25 @@ export function createMockProfileService(seed: ProfileDto = SEEDED_PROFILE): Pro
       profile = { ...profile, avatarUrl: MOCK_AVATAR_URL };
       return Promise.resolve({ ok: true, value: undefined });
     },
+    deleteMyAccount: (request) => {
+      if (request.confirmEmail.trim().toLowerCase() !== profile.email.toLowerCase()) {
+        return Promise.resolve({
+          ok: false,
+          error: { code: 'VALIDATION', message: 'confirmEmail does not match', status: 400 },
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        value: {
+          status: 'pending',
+          steps: { chat: 'pending', analytics: 'pending', notification: 'pending', media: 'pending' },
+          blockedReason: null,
+          requestedAt: new Date().toISOString(),
+          completedAt: null,
+          requestedBy: 'self',
+        },
+      });
+    },
   };
 }
 
@@ -96,6 +123,7 @@ export function createRealProfileService(client: HttpClientLike = httpClient): P
       apiCall(() => client.post<AvatarUploadUrlResponse>('/me/avatar/upload-url', request)),
     setAvatar: (avatarKey) =>
       apiCall(() => client.patch<void>('/me', { avatarKey } satisfies UpdateProfileRequest)),
+    deleteMyAccount: (request) => apiCall(() => client.post<AccountDeletionDto>('/me/deletion', request)),
   };
 }
 

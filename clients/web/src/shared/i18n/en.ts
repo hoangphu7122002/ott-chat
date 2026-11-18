@@ -482,6 +482,24 @@ export const en = {
   'auth.errorSummary_other': '{count} things to fix:',
   'profile.section.profile': 'Profile',
   'profile.section.security': 'Security',
+  'profile.deleteAccount.section': 'Delete account',
+  'profile.deleteAccount.hint': 'Permanently delete your account and its data. This cannot be undone.',
+  'profile.deleteAccount.open': 'Delete account',
+  'profile.deleteAccount.title': 'Delete your account?',
+  'profile.deleteAccount.intro': 'This is permanent. Here is what happens:',
+  'profile.deleteAccount.lossMessages':
+    'Messages you sent stay for the other people, but show as “Deleted user”.',
+  'profile.deleteAccount.lossGroups':
+    'You leave all groups. Groups you own pass to the longest-standing member, or close if you are alone.',
+  'profile.deleteAccount.lossData':
+    'Your contacts, friend requests, notifications, photo and uploaded files are removed.',
+  'profile.deleteAccount.lossSignIn': 'Your sign-in is removed. This cannot be undone.',
+  'profile.deleteAccount.emailLabel': 'Type your email ({email}) to confirm',
+  'profile.deleteAccount.reasonLabel': 'Reason (optional)',
+  'profile.deleteAccount.confirm': 'Delete my account',
+  'profile.deleteAccount.error.wrongEmail': 'That is not the email of this account.',
+  'profile.deleteAccount.error.adminAccount': 'An administrator account cannot be deleted here.',
+  'profile.deleteAccount.error.generic': 'The account could not be deleted. Try again.',
   'profile.saved': 'Profile saved.',
   'profile.avatarRules':
     'Accepts {types}, up to {size} MB. Photos are cropped square and resized before upload.',

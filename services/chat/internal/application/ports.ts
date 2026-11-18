@@ -1,4 +1,6 @@
 import type { AppError, Result } from '@ott/kernel';
+import type { AccountDeletionStepReportedEvent } from '@identity/contract/events/account-deletion-step-reported.js';
+import type { MemberSince } from '@chat/domain/group-successor.js';
 import type { AdminChangedEvent } from '@identity/contract/events/admin-changed.js';
 import type { BlockChangedEvent } from '@identity/contract/events/block-changed.js';
 import type { ProfileChangedEvent } from '@identity/contract/events/profile-changed.js';
@@ -752,6 +754,41 @@ export type DirectoryEvent = ProfileChangedEvent | AdminChangedEvent | BlockChan
 export interface DirectoryWriter {
   /** `'stale'` when the copy already holds a later snapshot; not an error, not retried. */
   apply(event: DirectoryEvent): Promise<Result<'applied' | 'stale', AppError>>;
+}
+
+/**
+ * D-147 — what chat erases when an account is deleted (FR-1.12). Every method
+ * is **idempotent**: run against an account already erased it finds nothing and
+ * succeeds, which is what makes the consumer safe to redeliver. Soft deletes
+ * only (NFR-10) — nothing here removes a row but a reaction, which has no
+ * `deleted_at` and is the user's own data.
+ */
+export interface AccountErasureStore {
+  /** Live groups `userId` owns. */
+  ownedGroups(userId: string): Promise<Result<string[], AppError>>;
+  /** Live members of `conversationId` other than `exceptUserId`, with when each joined. */
+  membersSince(conversationId: string, exceptUserId: string): Promise<Result<MemberSince[], AppError>>;
+  /** Soft-deletes the group and `userId`'s membership: a group with nobody else in it closes. */
+  closeGroup(conversationId: string, userId: string, now: Date): Promise<Result<void, AppError>>;
+  /** Live **group** conversations `userId` is a member of. */
+  liveGroups(userId: string): Promise<Result<string[], AppError>>;
+  /** Soft-deletes every remaining live membership (direct conversations, and any group left over). */
+  removeMemberships(userId: string, now: Date): Promise<Result<number, AppError>>;
+  /**
+   * Retracts what `userId` sent that carries a file (`account_deleted`), so
+   * nobody is shown a picture whose object the media step is deleting. Their
+   * text stays, under the name "Deleted user".
+   */
+  retractAttachments(userId: string, now: Date): Promise<Result<number, AppError>>;
+  /** Removes their reactions. */
+  removeReactions(userId: string): Promise<Result<number, AppError>>;
+  /** chat's copy of them becomes "Deleted user" with no picture; blocks involving them end. */
+  scrub(userId: string, now: Date): Promise<Result<void, AppError>>;
+}
+
+/** D-147 — tells identity this service's part of a deletion is done (or has given up). */
+export interface DeletionStepReporter {
+  report(event: AccountDeletionStepReportedEvent): Promise<Result<void, AppError>>;
 }
 
 /**

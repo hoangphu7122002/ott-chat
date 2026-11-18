@@ -1,15 +1,21 @@
 import { useMemo, useState } from 'react';
+import type { AccountDeletionStatus } from '@identity/contract/api/account-deletion';
 import type { AdminUserDto } from '@identity/contract/api/admin';
 import { useAuth } from '@admin/modules/auth/AuthProvider';
 import {
   SEARCH_DEBOUNCE_MS,
   useAccountActionMutation,
   useAccountsQuery,
+  useDeleteAccountMutation,
 } from '@admin/modules/accounts/hooks/useAccounts';
 import {
   accountLabel,
   actionFor,
+  canDeleteAccount,
+  canRetryDeletion,
   classifyActionError,
+  deletionBadge,
+  deletionStepRows,
   deriveStatus,
   flattenAccountPages,
   reasonParam,
@@ -37,6 +43,9 @@ import { FilterChips } from '@admin/shared/ui/FilterChips';
 import { SelectField } from '@admin/shared/ui/SelectField';
 import { useUrlParams, useUrlText } from '@admin/shared/url/useUrlParams';
 
+const ROW_BUTTON =
+  'rounded-field border border-hairline px-3 py-1 text-xs font-medium hover:bg-surface-hover pointer-coarse:min-h-tap pointer-coarse:px-4 pointer-coarse:text-sm';
+
 const BADGE = 'inline-block rounded-field px-2 py-0.5 text-xs font-medium';
 
 const STATUS_LABEL = {
@@ -46,9 +55,17 @@ const STATUS_LABEL = {
   admin: 'accounts.status.admin',
 } as const satisfies Record<(typeof ACCOUNT_STATUS_FILTERS)[number], MessageKey>;
 
+const DELETION_LABEL = {
+  pending: 'accounts.deletion.pending',
+  in_progress: 'accounts.deletion.in_progress',
+  completed: 'accounts.deletion.completed',
+  blocked: 'accounts.deletion.blocked',
+} as const satisfies Record<AccountDeletionStatus, MessageKey>;
+
 function StatusBadges({ user }: { readonly user: AdminUserDto }) {
   const { t, formatDateTime } = useI18n();
   const { state, isAdmin } = deriveStatus(user, new Date());
+  const badge = deletionBadge(user.deletion);
   return (
     <div className="flex flex-wrap justify-end gap-1 lg:justify-start">
       {state.kind === 'active' && (
@@ -62,8 +79,30 @@ function StatusBadges({ user }: { readonly user: AdminUserDto }) {
       {state.kind === 'deleted' && (
         <span className={`${BADGE} bg-surface-hover text-text-muted`}>{t('accounts.status.deleted')}</span>
       )}
+      {badge !== null && (
+        <span
+          data-testid="deletion-badge"
+          className={`${BADGE} ${badge === 'blocked' ? 'bg-danger/10 text-danger' : 'bg-surface-hover text-text-secondary'}`}
+        >
+          {t(DELETION_LABEL[badge])}
+        </span>
+      )}
       {isAdmin && (
         <span className={`${BADGE} bg-accent-soft text-accent-fg`}>{t('accounts.status.admin')}</span>
+      )}
+      {user.deletion !== null && (
+        <ul data-testid="deletion-steps" className="mt-1 w-full text-xs text-text-secondary">
+          {deletionStepRows(user.deletion).map(({ step, state }) => (
+            <li key={step} className={state === 'failed' ? 'text-danger' : undefined}>
+              {t(`accounts.deletion.step.${step}`)}: {t(`accounts.deletion.stepState.${state}`)}
+            </li>
+          ))}
+          {user.deletion.blockedReason !== null && (
+            <li className="text-danger">
+              {t('accounts.deletion.blockedReason', { reason: user.deletion.blockedReason })}
+            </li>
+          )}
+        </ul>
       )}
     </div>
   );
@@ -71,16 +110,108 @@ function StatusBadges({ user }: { readonly user: AdminUserDto }) {
 
 interface Pending {
   readonly user: AdminUserDto;
-  readonly action: AccountAction;
+  readonly action: AccountAction | 'delete' | 'retry';
+}
+
+/**
+ * Permanent deletion (FR-1.11), or a retry of a blocked one — the same request.
+ * Says it is permanent; the reason is optional and sent only on a first delete.
+ */
+function DeleteDialog({
+  user,
+  retry,
+  onClose,
+  onDone,
+}: {
+  readonly user: AdminUserDto;
+  readonly retry: boolean;
+  readonly onClose: () => void;
+  readonly onDone: (message: string) => void;
+}) {
+  const { t } = useI18n();
+  const mutation = useDeleteAccountMutation();
+  const [reason, setReason] = useState('');
+  const name = accountLabel(user);
+
+  const failure =
+    mutation.error instanceof ApiResultError ? classifyActionError(mutation.error.apiError) : 'generic';
+  const failureKey = {
+    conflict: 'accounts.error.deleteConflict',
+    notFound: 'accounts.error.notFound',
+    generic: 'accounts.error.generic',
+  } as const;
+
+  return (
+    <Dialog
+      title={t(retry ? 'accounts.delete.retryTitle' : 'accounts.delete.title', { name })}
+      onClose={onClose}
+      busy={mutation.isPending}
+    >
+      <div data-testid="delete-account-dialog">
+        <p className="mt-2 text-sm text-text-secondary">
+          {t(retry ? 'accounts.delete.retryBody' : 'accounts.delete.body')}
+        </p>
+
+        {!retry && (
+          <label className="mt-4 block text-sm">
+            <span className="mb-1 block font-medium">{t('accounts.lock.reason')}</span>
+            <textarea
+              data-testid="delete-account-reason"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              rows={3}
+              maxLength={500}
+              className="w-full rounded-field border border-hairline bg-panel-bg px-3 py-2"
+            />
+          </label>
+        )}
+
+        {mutation.isError && (
+          <p role="alert" data-testid="delete-account-error" className="mt-3 text-sm text-danger">
+            {t(failureKey[failure])}
+          </p>
+        )}
+
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
+          <button
+            type="button"
+            disabled={mutation.isPending}
+            onClick={onClose}
+            className="rounded-field border border-hairline px-4 py-1.5 text-sm font-medium hover:bg-surface-hover pointer-coarse:min-h-tap disabled:opacity-60"
+          >
+            {t('accounts.cancel')}
+          </button>
+          <button
+            type="button"
+            data-testid="delete-account-confirm"
+            disabled={mutation.isPending}
+            onClick={() =>
+              mutation.mutate(
+                { userId: user.userId, reason: retry ? undefined : reasonParam(reason) },
+                { onSuccess: () => onDone(t('accounts.deleted')) },
+              )
+            }
+            className="rounded-field bg-danger px-4 py-1.5 text-sm font-semibold text-accent-contrast pointer-coarse:min-h-tap disabled:opacity-60"
+          >
+            {mutation.isPending
+              ? t('accounts.working')
+              : t(retry ? 'accounts.delete.retryConfirm' : 'accounts.delete.confirm')}
+          </button>
+        </div>
+      </div>
+    </Dialog>
+  );
 }
 
 /** Confirm / Cancel for one action. A lock may carry a reason; an unlock is a plain confirm. */
+type ActionPending = Pending & { readonly action: AccountAction };
+
 function ActionDialog({
   pending,
   onClose,
   onDone,
 }: {
-  readonly pending: Pending;
+  readonly pending: ActionPending;
   readonly onClose: () => void;
   readonly onDone: (message: string) => void;
 }) {
@@ -245,18 +376,41 @@ export function AccountsPage() {
       actions: true,
       cell: (user) => {
         const action = actionFor(user, myUserId, now);
-        if (action === null) return null;
+        const remove = canDeleteAccount(user, myUserId);
+        const retry = canRetryDeletion(user, myUserId);
+        if (action === null && !remove && !retry) return null;
+        const open = (next: Pending['action']) => () => {
+          setNotice(null);
+          setPending({ user, action: next });
+        };
         return (
-          <button
-            type="button"
-            onClick={() => {
-              setNotice(null);
-              setPending({ user, action });
-            }}
-            className="rounded-field border border-hairline px-3 py-1 text-xs font-medium hover:bg-surface-hover pointer-coarse:min-h-tap pointer-coarse:px-4 pointer-coarse:text-sm"
-          >
-            {t(action === 'lock' ? 'accounts.lock' : 'accounts.unlock')}
-          </button>
+          <div className="flex flex-wrap justify-end gap-1">
+            {action !== null && (
+              <button type="button" onClick={open(action)} className={ROW_BUTTON}>
+                {t(action === 'lock' ? 'accounts.lock' : 'accounts.unlock')}
+              </button>
+            )}
+            {remove && (
+              <button
+                type="button"
+                data-testid="account-delete"
+                onClick={open('delete')}
+                className={`${ROW_BUTTON} text-danger`}
+              >
+                {t('accounts.deleteAccount')}
+              </button>
+            )}
+            {retry && (
+              <button
+                type="button"
+                data-testid="account-retry-deletion"
+                onClick={open('retry')}
+                className={ROW_BUTTON}
+              >
+                {t('accounts.retryDeletion')}
+              </button>
+            )}
+          </div>
         );
       },
       skeleton: 'w-14',
@@ -352,10 +506,22 @@ export function AccountsPage() {
         </section>
       )}
 
-      {pending !== null && (
+      {pending !== null && (pending.action === 'delete' || pending.action === 'retry') && (
+        <DeleteDialog
+          key={`${pending.action}:${pending.user.userId}`}
+          user={pending.user}
+          retry={pending.action === 'retry'}
+          onClose={() => setPending(null)}
+          onDone={(message) => {
+            setNotice(`${message}: ${accountLabel(pending.user)}`);
+            setPending(null);
+          }}
+        />
+      )}
+      {pending !== null && (pending.action === 'lock' || pending.action === 'unlock') && (
         <ActionDialog
           key={`${pending.action}:${pending.user.userId}`}
-          pending={pending}
+          pending={{ user: pending.user, action: pending.action }}
           onClose={() => setPending(null)}
           onDone={(message) => {
             setNotice(`${message}: ${accountLabel(pending.user)}`);
