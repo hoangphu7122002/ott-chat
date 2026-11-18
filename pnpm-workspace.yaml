@@ -27,6 +27,14 @@ minimumReleaseAge: 1440
 overrides:
   follow-redirects: '>=1.16.2' # GHSA-8r9p-f939-6h3c, GHSA-mrwp-f3q8-3g9p, via clients/admin > axios
   seroval: '>=1.6.8' # GHSA seroval fromJSON event-loop DoS, via clients/web > @tanstack/react-router
+  body-parser: '>=1.20.9 <2' # GHSA-27r3-jxmh-p828, dev only (express 4)
+  qs: '>=6.16.1 <7' # GHSA-6pq8-jhm2-2vcw, dev only (express 4)
+  fast-uri: '>=3.1.9' # 4 advisories, via dependency-cruiser > ajv
+  source-map-js: '>=1.2.2' # GHSA-68fv-2mgg-jv7q, via vite > postcss
+  tinypool: '>=2.1.2' # GHSA-85c8-ppgw-ccpr, GHSA-5gmw-xhrv-c9v3, via vitest
+  glob: '>=14.0.2' # GHSA-3g3m-2fjr-6pw4
+  minimatch: '>=11.0.1' # GHSA-g3hv-75wg-m249
+  uuid: '>=11.1.1' # GHSA-w5hq-g745-h8pq
 
 # Accepted advisories — every entry needs a reason and a review date.
 auditConfig:
