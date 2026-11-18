@@ -1,8 +1,11 @@
 import type { Clock, RateLimiter } from '@ott/kernel';
 import type { VerifyAccessToken } from '@ott/platform/http';
 import type {
+  BlockChecker,
+  CallRouteCache,
   ConnectionPoster,
   ConnectionRepository,
+  ConversationRepository,
   MembershipRepository,
 } from '@chat/application/ports.js';
 
@@ -35,6 +38,22 @@ export interface ChatWsDeps {
    * frame is processed, as before.
    */
   readonly frameGuard?: RateLimiter;
+  /**
+   * FR-14, D-153 — what relaying a call signal needs beyond typing's `memberships`
+   * and `poster`: the conversation (to find the other person of the pair) and
+   * `blocks`. Absent `conversations` means no call relay here — `call` frames are
+   * dropped like any frame this environment does not serve; absent `blocks` fails
+   * an `invite` closed.
+   */
+  readonly conversations?: ConversationRepository;
+  readonly blocks?: BlockChecker;
+  readonly callRoutes?: CallRouteCache;
+  /**
+   * D-153 — the calls kill switch (`CALLS_ENABLED`). `false` makes the socket drop every `call` frame
+   * before any read, silently: a client gets no answer, which is what its status probe has already told
+   * it (the HTTP routes are 404). Absent means on.
+   */
+  readonly callsEnabled?: boolean;
   readonly clock: Clock;
   readonly verifyAccessToken: VerifyAccessToken;
 }

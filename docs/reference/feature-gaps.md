@@ -82,7 +82,7 @@ moderation. There is no *user-level* safety at all.
 | Gap | Weight | Why |
 |---|---|---|
 | **Mobile push notifications** | **high** | See §6 — it is a new trust boundary, not a delivery detail |
-| **Voice / video calling** | **high** | A second real-time plane: WebRTC signalling, STUN, and a TURN relay that must run continuously — which breaks NFR-16's $0 recurring cost, and is arguably a larger system than the chat app. **Out of scope, and worth one sentence in the report saying so** |
+| **Voice / video calling** | **high** | **1-1 calls between two people with the app open: built (FR-14, D-153).** Peer-to-peer WebRTC, signalled over the chat socket that already exists, public STUN, and TURN *rented* from Cloudflare's free tier rather than run — which is what kept NFR-16's $0. **Still missing: ringing a closed app (E20; needs FCM/VoIP push, §6), group calls (needs an SFU), screen sharing** |
 | **Offline send queue** | medium | FR-3.8 gives duplicate-free resend and the client draws optimistically, so the hard half is done. What is missing is durability across a *reload*: a queued message currently lives in memory |
 
 ---

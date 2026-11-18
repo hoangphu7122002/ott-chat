@@ -163,10 +163,26 @@ attached to a message, not sent as one.
 #### System message
 A message the server writes into a group's history when the group changes — created,
 members added or removed, a member left, renamed, avatar changed, owner transferred,
-message pinned or unpinned (D-121, D-144). Kind `system`, **not a content type**: no user can send one, it is never
+message pinned or unpinned, a call ended (D-121, D-144, D-153). Kind `system`, **not a content type**: no user can send one, it is never
 unread, never notified, never moderated and never counted as content. Written in the
 same transaction as the change, so it takes a **seq** like any message. Carries ids,
 never names.
+
+#### Call
+A live voice or video exchange between **exactly two people** in a direct conversation (FR-14, D-153).
+The media goes peer to peer; the backend only relays the handshake.
+
+- Named by a **call id**, a UUID the caller makes up. The same id keys the signalling and the call log.
+- Both people need the app open: there is no ringing of a closed app yet (E20).
+- Not a group feature. A group has no call.
+- **Signalling** is the handshake (invite, ringing, accept, offer, answer, candidates, hang-up) relayed over the chat
+  socket. It is never stored; the only durable trace of a call is the **call log**.
+
+#### Call log
+The **system message** (`call_ended`) a direct conversation gains when a call ends: "Voice call, 3:12", "Missed call",
+"Call declined". Written once, by the **caller's** client, idempotent on the call id (which is its `client_msg_id`).
+The caller is the `actorId`; each side reads the same event in its own words (the callee *missed* it, the caller got
+*no answer*).
 
 #### Forwarded message
 A message created by copying another into a conversation the forwarder is also in. A

@@ -2,8 +2,11 @@ import { appError, ErrorCode, type AppError } from '@ott/kernel';
 import { statusForError } from '@ott/platform/http';
 import { recordHeartbeat } from '@chat/application/record-heartbeat.js';
 import { ChatRate } from '@chat/application/rate-rules.js';
+import { relayCallSignal } from '@chat/application/relay-call-signal.js';
 import { relayTyping } from '@chat/application/relay-typing.js';
-import type { ClientFrame } from '@chat/contract/api/socket.js';
+import { CALL_LIMITS, isCallMedia, type CallSignalDto } from '@chat/contract/api/call.js';
+import type { CallIntentFrame, ClientFrame } from '@chat/contract/api/socket.js';
+import { isCallId } from '@chat/domain/call.js';
 import type { ChatWsDeps, WsResponse } from './types.js';
 
 const okResponse: WsResponse = { status: 200 };
@@ -56,7 +59,7 @@ export async function disconnect(deps: ChatWsDeps, connectionId: string): Promis
 /**
  * `$default` — everything the client sends *up* this socket.
  *
- * Two kinds arrive here, and the routing between them is the only thing this
+ * Three kinds arrive here, and the routing between them is the only thing this
  * function decides:
  *
  * - **`heartbeat`** (T5, FR-3.4, D-10) — presence. Content is irrelevant;
@@ -65,6 +68,10 @@ export async function disconnect(deps: ChatWsDeps, connectionId: string): Promis
  *   **straight over the socket, never through the bus**. That constraint is
  *   why this lives here: message fan-out moved to `services/realtime` in
  *   R5 T7, and the only way into realtime is the bus.
+ *
+ * - **`call`** (FR-14.1, D-153) — a 1-1 call signal, relayed to the other
+ *   person of a direct conversation after membership and block checks, also
+ *   straight over the socket and never stored.
  *
  * `POST /messages` stays the only writer for messages themselves — nothing on
  * this route creates or changes one.
@@ -84,17 +91,20 @@ export async function defaultRoute(
   connectionId: string,
   body?: string,
 ): Promise<WsResponse> {
-  // E06 (D-148): a per-connection guard, before anything is parsed or written.
-  // A refused frame is dropped exactly like a malformed one — there is no
-  // client-visible error channel on this route, and a client that floods it
-  // loses its typing dots and heartbeats, which is the point. In-process counter,
-  // so it is per container: cheap, and a miss costs one frame.
+  const frame = parseClientFrame(body);
+
+  // E06 (D-148): a per-connection guard, before anything is written. A refused
+  // frame is dropped exactly like a malformed one — there is no client-visible
+  // error channel on this route, and a client that floods it loses its typing
+  // dots and heartbeats, which is the point. In-process counter, so it is per
+  // container: cheap, and a miss costs one frame. A call frame has its own,
+  // wider rule: one call's ICE candidates arrive in a burst that `wsFrame`
+  // would cut off mid-negotiation (D-153).
   if (deps.frameGuard !== undefined) {
-    const allowed = await deps.frameGuard.take(ChatRate.wsFrame, connectionId);
+    const rule = frame?.type === 'call' ? ChatRate.callFrame : ChatRate.wsFrame;
+    const allowed = await deps.frameGuard.take(rule, connectionId);
     if (!allowed.ok) return okResponse;
   }
-
-  const frame = parseClientFrame(body);
 
   if (frame?.type === 'typing') {
     const { memberships, poster, connections } = deps;
@@ -106,6 +116,30 @@ export async function defaultRoute(
     await relayTyping(
       { memberships, connections, poster },
       { conversationId: frame.conversationId, typistId: owner.value, connectionId },
+    );
+    return okResponse;
+  }
+
+  if (frame?.type === 'call') {
+    // The kill switch (D-153): first, so a switched-off environment costs no read at all.
+    if (deps.callsEnabled === false) return okResponse;
+    const { conversations, memberships, poster, connections } = deps;
+    if (conversations === undefined || memberships === undefined || poster === undefined) return okResponse;
+
+    const owner = await connections.ownerOf(connectionId);
+    if (!owner.ok || owner.value === null) return okResponse;
+
+    await relayCallSignal(
+      {
+        conversations,
+        memberships,
+        blocks: deps.blocks,
+        connections,
+        poster,
+        limiter: deps.frameGuard,
+        routes: deps.callRoutes,
+      },
+      { senderId: owner.value, connectionId, frame },
     );
     return okResponse;
   }
@@ -133,8 +167,76 @@ function parseClientFrame(body: string | undefined): ClientFrame | null {
       if (typeof conversationId !== 'string' || conversationId.length === 0) return null;
       return { type: 'typing', conversationId };
     }
+    if (type === 'call') return parseCallFrame(raw);
     return null;
   } catch {
     return null;
+  }
+}
+
+/**
+ * Shape and size of a call frame (D-153) — what the server will relay, and no
+ * more. Strict on purpose: a relay that forwards whatever it is given is a way
+ * to put arbitrary JSON on another person's screen. The SDP and candidate are
+ * only length-checked, never parsed: they are the browsers' business.
+ */
+function parseCallFrame(raw: object): CallIntentFrame | null {
+  const { conversationId, callId, signal } = raw as Record<string, unknown>;
+  if (typeof conversationId !== 'string' || conversationId.length === 0 || !isCallId(callId)) return null;
+  const parsed = parseCallSignal(signal);
+  return parsed === null ? null : { type: 'call', conversationId, callId, signal: parsed };
+}
+
+function parseCallSignal(raw: unknown): CallSignalDto | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const record = raw as Record<string, unknown>;
+  switch (record['kind']) {
+    case 'invite':
+      return isCallMedia(record['media']) ? { kind: 'invite', media: record['media'] } : null;
+    case 'ringing':
+    case 'accept':
+    case 'decline':
+    case 'busy':
+    case 'cancel':
+    case 'hangup':
+      return { kind: record['kind'] };
+    case 'offer':
+    case 'answer': {
+      const sdp = record['sdp'];
+      if (typeof sdp !== 'string' || sdp.length === 0 || sdp.length > CALL_LIMITS.sdpChars) return null;
+      return { kind: record['kind'], sdp };
+    }
+    case 'ice': {
+      const candidate = record['candidate'];
+      if (typeof candidate !== 'object' || candidate === null) return null;
+      const c = candidate as Record<string, unknown>;
+      const text = c['candidate'];
+      // An empty `candidate` string is the end-of-candidates marker, and is relayed as it is.
+      if (typeof text !== 'string' || text.length > CALL_LIMITS.candidateChars) return null;
+      const sdpMid = c['sdpMid'];
+      const sdpMLineIndex = c['sdpMLineIndex'];
+      const usernameFragment = c['usernameFragment'];
+      if (sdpMid !== undefined && sdpMid !== null && typeof sdpMid !== 'string') return null;
+      if (sdpMLineIndex !== undefined && sdpMLineIndex !== null && typeof sdpMLineIndex !== 'number')
+        return null;
+      if (
+        usernameFragment !== undefined &&
+        usernameFragment !== null &&
+        typeof usernameFragment !== 'string'
+      ) {
+        return null;
+      }
+      return {
+        kind: 'ice',
+        candidate: {
+          candidate: text,
+          ...(sdpMid === undefined ? {} : { sdpMid }),
+          ...(sdpMLineIndex === undefined ? {} : { sdpMLineIndex }),
+          ...(usernameFragment === undefined ? {} : { usernameFragment }),
+        },
+      };
+    }
+    default:
+      return null;
   }
 }

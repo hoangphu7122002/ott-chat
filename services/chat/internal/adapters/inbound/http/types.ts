@@ -11,6 +11,7 @@ import type {
   ConversationPreferenceRepository,
   ConversationRepository,
   EventPublisher,
+  IceRelayProvider,
   OutboxRelayTrigger,
   MediaUrlSigner,
   MembershipRepository,
@@ -152,6 +153,18 @@ export interface ChatDeps {
    * server alike.
    */
   readonly editWindowMs?: number;
+
+  /**
+   * FR-14.3, D-153 — TURN for calls. Absent means STUN only, which is a valid
+   * answer for `GET /calls/ice-servers`, never an error.
+   */
+  readonly iceRelay?: IceRelayProvider;
+
+  /**
+   * D-153 — the calls kill switch (`CALLS_ENABLED`). `false` makes every `/calls/*` route answer 404.
+   * Absent means on, like every optional port here: tests and `make dev` need not supply it.
+   */
+  readonly callsEnabled?: boolean;
 
   readonly clock: Clock;
   readonly verifyAccessToken: VerifyAccessToken;

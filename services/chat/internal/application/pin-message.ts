@@ -54,7 +54,11 @@ export const pinMessage = async (ports: PinPorts, input: PinMessageInput): Promi
       return err(forbidden('not a member of this conversation'));
     }
 
-    const blocked = await refuseAcrossBlock(ports.blocks, conversation.value, input.callerId);
+    const blocked = await refuseAcrossBlock(
+      stores.blocks ?? ports.blocks,
+      conversation.value,
+      input.callerId,
+    );
     if (!blocked.ok) return blocked;
 
     const found = await stores.messages.findById(input.messageId);
@@ -96,7 +100,11 @@ export const unpinMessage = async (
       return err(forbidden('not a member of this conversation'));
     }
 
-    const blocked = await refuseAcrossBlock(ports.blocks, conversation.value, input.callerId);
+    const blocked = await refuseAcrossBlock(
+      stores.blocks ?? ports.blocks,
+      conversation.value,
+      input.callerId,
+    );
     if (!blocked.ok) return blocked;
 
     if ((conversation.value.pinnedMessageId ?? null) === null) {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 import { Link, Outlet, getRouteApi } from '@tanstack/react-router';
+import { CallButtons } from '@web/modules/calls/components/CallButtons';
 import { AiConsentDialog } from '@web/modules/chat/components/AiConsentDialog';
 import { ForwardDialog } from '@web/modules/chat/components/ForwardDialog';
 import { PinnedMessageBar } from '@web/modules/chat/components/PinnedMessageBar';
@@ -738,6 +739,10 @@ export function ConversationPage() {
         {/* C1: the conversation info drawer is a route, so this is a link. */}
         {conversation !== undefined && (
           <div className="-mr-2 ml-auto flex shrink-0 items-center gap-0.5">
+            {/* FR-14: a call is to a person, so only a direct conversation with someone in it has the buttons. */}
+            {!isGroup && conversation.peerUserId !== null && (
+              <CallButtons conversationId={conversationId} peerUserId={conversation.peerUserId} />
+            )}
             {summarizeEnabled && fallbackSummaryRange !== null && (
               <button
                 type="button"

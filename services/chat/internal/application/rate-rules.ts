@@ -17,6 +17,14 @@ export const ChatRate = {
   search: 'chat.search',
   /** WebSocket frames per connection (typing, heartbeat); counted in-process, not in Postgres. */
   wsFrame: 'chat.wsFrame',
+  /** FR-14, D-153 — call signalling frames per connection. ICE candidates arrive in bursts, so wider than `wsFrame`. Counted in-process. */
+  callFrame: 'chat.callFrame',
+  /** FR-14, D-153 — ringing someone: `invite`s per user. In-process, with the frame guard. */
+  callInvite: 'chat.callInvite',
+  /** FR-14.2 — call-log writes per user, in Postgres. */
+  callLog: 'chat.callLog',
+  /** FR-14.3 — ICE-server (TURN credential) requests per user, in Postgres. */
+  callIceServers: 'chat.callIceServers',
 } as const;
 
 export type ChatRateRule = (typeof ChatRate)[keyof typeof ChatRate];
@@ -29,6 +37,12 @@ export const CHAT_RATE_DEFAULTS: RateRules = {
   // The web client sends one typing frame per 3 s and one heartbeat a minute:
   // 30 in 10 s is about ten times what it ever sends.
   [ChatRate.wsFrame]: { limit: 30, windowSec: 10 },
+  // One call is ~20-40 candidates in the first two seconds, from each side: 150 in 10 s is several calls' worth.
+  [ChatRate.callFrame]: { limit: 150, windowSec: 10 },
+  // Six rings a minute: a retry after "no answer" is fine, a ringing script is not.
+  [ChatRate.callInvite]: { limit: 6, windowSec: 60 },
+  [ChatRate.callLog]: { limit: 120, windowSec: 3600 },
+  [ChatRate.callIceServers]: { limit: 120, windowSec: 3600 },
 };
 
 /**

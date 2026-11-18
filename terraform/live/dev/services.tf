@@ -87,6 +87,13 @@ locals {
         "POST /api/v1/conversations/{id}/messages",
         "POST /api/v1/conversations/{id}/media/upload-url",
         "POST /api/v1/conversations/{id}/avatar/upload-url",
+        # FR-14, D-153 — 1-1 calls: ICE servers and the call log. A noun of its own
+        # (`/calls`), like presence and sync: a call is not under one conversation's path.
+        "ANY /api/v1/calls/{proxy+}",
+        # E06 (D-148) — per-route throttles need per-route keys (see identity's note above):
+        # minting a TURN credential reaches a vendor, and the call log writes a message.
+        "GET /api/v1/calls/ice-servers",
+        "POST /api/v1/calls/log",
       ]
       needs_supabase = true
       # chat announces a new message to whoever is connected (T3's fan-out), so
@@ -114,6 +121,8 @@ locals {
       wakes_outbox_relay = true
       # E06 (D-148): reads RATE_LIMITS (config/limits) for its per-user rules.
       rate_limited = true
+      # FR-14.3, D-153: `GET /calls/ice-servers` is the one function that may mint a TURN credential.
+      serves_calls = true
       memory_size  = 256
       timeout      = 25
     }
@@ -222,6 +231,9 @@ module "service" {
     lookup(local.avatar_lambda_environment, each.key, {}),
     lookup(local.service_database_environment, each.key, {}),
     try(each.value.wakes_outbox_relay, false) ? local.outbox_wake_environment : {},
+    # FR-14.3, D-153: TURN credentials for calls, from SSM via calls.tf. Empty unless
+    # `local.calls_turn_provider` is set, which is a valid configuration (STUN only).
+    try(each.value.serves_calls, false) ? local.calls_lambda_environment : {},
     # E06 (D-148): the per-user rules, from config/limits. Overrides the defaults
     # compiled into the function (`rate-rules.ts`); reaches it on its next deploy.
     try(each.value.rate_limited, false) ? { RATE_LIMITS = module.config_limits.app_json } : {},

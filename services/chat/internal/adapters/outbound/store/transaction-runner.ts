@@ -1,6 +1,7 @@
 import { err, type AppError, type Result } from '@ott/kernel';
 import { toAppError, type Database } from '@ott/platform/postgres';
 import type { GroupStores, TransactionRunner } from '@chat/application/ports.js';
+import { createBlockChecker } from './block-checker.js';
 import { createConversationRepository } from './conversation-repository.js';
 import { createMembershipRepository } from './membership-repository.js';
 import { createMessageRepository } from './message-repository.js';
@@ -28,6 +29,7 @@ export const createTransactionRunner = (db: Database): TransactionRunner => ({
           conversations: createConversationRepository(tx),
           memberships: createMembershipRepository(tx),
           messages: createMessageRepository(tx),
+          blocks: createBlockChecker(tx),
         });
         if (!outcome.ok) tx.rollback();
       });

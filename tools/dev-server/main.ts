@@ -21,6 +21,7 @@ import { chatApp } from '@chat/adapters/inbound/http/routes.js';
 import { analyticsApp } from '@analytics/adapters/inbound/http/routes.js';
 import { aiApp } from '@ai/adapters/inbound/http/routes.js';
 import type { ChatDeps } from '@chat/adapters/inbound/http/types.js';
+import { parseCallsEnabled } from '@chat/domain/call.js';
 import type { AnalyticsDeps } from '@analytics/adapters/inbound/http/types.js';
 import type { AiDeps } from '@ai/adapters/inbound/http/types.js';
 import type { Database, Sql } from '@ott/platform/postgres';
@@ -507,6 +508,8 @@ async function loadChatDeps(
       clock: systemClock,
       newId: randomUUID,
       verifyAccessToken,
+      // D-153 — the calls kill switch; unset is on, which is what a laptop wants.
+      callsEnabled: parseCallsEnabled(process.env['CALLS_ENABLED']),
       // FR-5.12, D-149 — `CHAT_EDIT_WINDOW_MINUTES`, so a demo or a test can shorten the window.
       ...(editWindowMs === undefined ? {} : { editWindowMs }),
       ...media,
@@ -902,9 +905,20 @@ async function main(): Promise<void> {
     res.status(500).json({ error: { code: 'INTERNAL', message: 'internal error' } });
   });
 
-  app.listen(PORT, () => {
+  const server = app.listen(PORT, () => {
     console.warn(`[dev-server] listening on http://127.0.0.1:${PORT}`);
   });
+
+  // FR-14, D-153 — a socket for typing and calls, so they can be run without AWS. On by
+  // default, so `make dev` and the e2e suite have it with nothing to remember; `DEV_WS=0`
+  // turns it off (the world every other e2e spec was first written in).
+  if (process.env['DEV_WS'] !== '0') {
+    const [{ attachDevSocket }, { db }] = await Promise.all([
+      import('./dev-socket.js'),
+      serviceDatabase('chat'),
+    ]);
+    attachDevSocket(server, db);
+  }
 }
 
 main().catch((cause: unknown) => {

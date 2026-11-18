@@ -24,6 +24,14 @@ export default defineConfig({
         target: process.env['VITE_API_TARGET'] ?? 'http://127.0.0.1:3000',
         changeOrigin: true,
       },
+      // The chat socket (`resolveWsUrl` defaults to `/ws`). The dev server answers it unless started with `DEV_WS=0`
+      // answers it (tools/dev-server/dev-socket.ts); without that the upgrade is refused, which
+      // is what a laptop with no socket has always seen.
+      '/ws': {
+        target: process.env['VITE_API_TARGET'] ?? 'http://127.0.0.1:3000',
+        ws: true,
+        changeOrigin: true,
+      },
     },
   },
 });

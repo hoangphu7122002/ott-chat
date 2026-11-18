@@ -378,7 +378,7 @@ export class FakeMessageRepository implements MessageRepository {
       senderId: event.actorId,
       kind: { value: 'system' },
       body: '',
-      clientMsgId: uuidv7(),
+      clientMsgId: event.type === 'call_ended' ? event.callId : uuidv7(),
       seq: this.headSeq(conversationId) + 1,
       createdAt: now,
       deletedAt: null,
@@ -389,6 +389,16 @@ export class FakeMessageRepository implements MessageRepository {
     };
     this.messages.push(message);
     return ok(message);
+  }
+
+  async findByClientMsgId(
+    conversationId: string,
+    clientMsgId: string,
+  ): Promise<Result<Message | null, AppError>> {
+    const found = this.messages.find(
+      (m) => m.conversationId === conversationId && m.clientMsgId === clientMsgId && m.deletedAt === null,
+    );
+    return ok(found ?? null);
   }
 
   async findById(messageId: string): Promise<Result<Message, AppError>> {

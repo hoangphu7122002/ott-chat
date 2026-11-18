@@ -110,6 +110,7 @@ All 52 decisions, grouped (ids are non-contiguous — some were merged or withdr
 | D-149 | **Edit a message you sent, and @mention members of a group** | FR-5.12, FR-5.13, FR-8.4. (1) **An edit is a change to a message, not a new one**: same id and `seq`, `edited_at` set, body replaced in place; published as its own `MessageEdited` event so `realtime` shows it live while `analytics` and `notification` ignore it (a shared `MessageSent` would be counted twice). A trigger bumps `changed_seq`, so an offline client converges through `/sync` (FR-9.3). (2) **Who and when**: the sender only, `text` only, within 15 minutes of *sending* (`CHAT_EDIT_WINDOW_MINUTES`, default `EDIT_WINDOW_MS`); the new text is held to the banned-term policy; no version history is kept. (3) **Replies and pins read the message, so they follow an edit; a forwarded copy is a snapshot** (copy semantics, as for a retraction). (4) **Mentions are stored, not parsed**: `messages.mentions` is `[{ userId, start, length }]` into the body, validated as group-only, text-only, at most 20, live members other than the sender. (5) **A mention notifies as `mention`, not `message`** (one row per recipient), and the list shows an '@' badge derived at read time from the unread messages — mute does not hide it. Forward-only migration `20261118120000_chat_edit_and_mentions.sql`. No new infrastructure, $0 (NFR-16). |
 | D-152 | **An admin reviews what moderation retracted: approve keeps it, reject records why — and "removed by mistake" restores it** | FR-7.3. (1) **Supersedes D-126's "overturning a decision is not in scope"**: the admin app's Approve/Reject had no server behind them (they lived in `localStorage`), so a wrongly retracted message could never come back. (2) **Meaning**: *approved* = the removal was right (recorded, message stays retracted); *rejected* = doubted, with a reason (`wrongRetraction`, `needsReview`, `wrongReason`, `other`); *pending* = withdraw an earlier verdict. **Only `wrongRetraction` restores the message** — the other reasons say the removal is questionable, not that the words are acceptable, so none of them undoes it. Changing a verdict reverses a restore (the message is retracted again from the snapshot). (3) **Restore is a soft write**: `retracted_at/_by/_reason` cleared, `seq` kept, the existing trigger moves `changed_seq`, so clients converge through `/sync` exactly as they do for a retraction. The body never left the row (D-126's log reads it), so nothing is rebuilt. (4) **Audit is chat's own**: `chat.moderation_reviews`, append-only, shaped like `identity.admin_audit` (actor, action, target, reason). It is **not** `identity.admin_audit`: chat has its own database (D-129) and a service writes only its own schema, so writing identity's table would be a new cross-service dependency. It also keeps the retraction as it was, so the log can still list a message the decision restored. (5) **No event**: there is no `MessageRetracted` event to reverse, and `MessageEdited` is the sender's edit — a restore published as one would be counted by consumers. A live client therefore sees the message on its next load or `/sync`. (6) Only a *moderation* retraction can be reviewed; a sender's own (FR-5.6) is theirs and answers 404. `PUT /admin/moderation/:messageId/review`, idempotent. Forward-only migration `20261118130000_chat_moderation_reviews.sql`; the API Gateway route is in `terraform/live/dev/services.tf`, written and **not applied**. No new infrastructure, $0 (NFR-16). |
 | D-151 | **Database backups: a Node `COPY` dump per table to our own versioned S3, once a day; the schema is git** | Vision Stage 1 (F3, F4, F10), D-132's intent, first slice. Supabase Free has no backups and Neon Free restores only 6 h back, in place, in the provider's account. A scheduled Lambda (`tools/backup`, 02:00 Ho Chi Minh) streams `COPY … TO STDOUT` of every table of the three databases, one snapshot transaction each, gzipped into `daily/<db>/<stamp>/`, manifest last; Sundays are also kept under `weekly/`. **Node, not `pg_dump`**: no layer or container, no client-version matching, and the data is MB-scale. Data only — a restore applies the migrations first (D-129). **RPO ≤ 24 h as built**; the freshness alarm fires at 26 h. See §39. |
+| D-153 | **1-1 voice and video calls: WebRTC peer to peer, signalled over the existing chat socket, relayed statelessly** | FR-14. (1) **No media server.** Media is WebRTC between the two browsers; public STUN by default; **TURN is rented, not run** (Cloudflare Realtime free tier, minted per request behind `IceRelayProvider`, with a no-TURN fallback) — a TURN server we ran would break NFR-16's $0. (2) **Signalling is `call` frames on chat's WebSocket**, not a new service or socket: relayed to the other person of a **direct** conversation after membership and block checks, sender taken from the connection, never stored and never on the bus (D-11's reasoning), rate-limited with the D-148 conventions (`chat.callFrame`, `chat.callInvite` in-process; `chat.callLog`, `chat.callIceServers` in Postgres). (3) **The call log is a system message** (`call_ended`, D-121) written **once by the caller's client** through `POST /calls/log`, idempotent on `callId` = `client_msg_id`: the server never sees a call begin or end, the caller always knows the outcome. (4) **Both people must have the app open; ringing a closed app is deferred as E20** (FCM/VoIP push, feature-gaps §6). (5) The call logic is a pure state machine (`clients/web/src/modules/calls/model/`); `DEV_WS=1` gives `make dev` a socket for it. (6) Found on the way: a block check built on the pool, called from inside a transaction, deadlocks on a `max: 1` pool — pin/unpin had it; `GroupStores.blocks` is now transaction-bound. Terraform (route keys, limits, optional TURN variables) written, **not applied**. $0 (NFR-16). No migration. |
 
 ---
 
@@ -2071,3 +2072,66 @@ rows (209 MB) in 19.7 s, 79 MB gzipped, 460 MB resident.
   but the account root can. Added later with CRR, when the Sydney standby exists.
 - **Terraform is written and planned, not applied** (`terraform/live/dev/backup.tf`, `terraform/modules/backup`),
   and the bucket has `prevent_destroy`. Code ships with `make deploy-backup`.
+
+## 42. D-153 — 1-1 voice and video calls
+
+*(2026-11-18)*
+
+FR-14. Requirements put calls out of scope (§1.3) and `feature-gaps.md` rated them *high* because a
+TURN relay "must run continuously". This decision brings **one-to-one** calls in, and says why the
+objection no longer holds and what is still left out.
+
+### Why this shape
+
+1. **Media cannot go through this system, and does not have to.** UDP media cannot run on Lambda or
+   API Gateway. WebRTC is peer to peer: after the handshake the two browsers talk to each other, and
+   the backend never sees a packet. What the backend owns is the handshake.
+2. **The handshake is tiny JSON, and a socket for it already exists.** An offer, an answer and a
+   few dozen candidates per call. Chat's WebSocket already authenticates the connection (D-110),
+   knows who holds which connection, and relays typing the same way (D-11). A call is one more frame
+   kind on `$default` — not a new service, a new socket, or a new bill.
+3. **TURN is the only part that costs money, so it is rented.** Roughly one call in six cannot connect
+   directly (symmetric NAT, corporate firewalls); those need a relay. Running coturn is a VM, an IPv4
+   address and an open UDP port range — $5–9 a month, and NFR-16 says $0. Cloudflare Realtime's TURN is
+   free within a shared 1,000 GB a month, and a voice call is about 0.02 GB an hour per direction. It
+   sits behind `IceRelayProvider` so the vendor is one adapter, and **unconfigured it is simply absent**:
+   `GET /calls/ice-servers` returns STUN, and calls between friendly NATs work.
+4. **Credentials are minted per request and never in the page.** The endpoint is rate-limited per user
+   (`chat.callIceServers`), answers `Cache-Control: no-store`, and a failed mint degrades to STUN rather
+   than refusing the call.
+
+### Rules
+
+| | |
+|---|---|
+| **Who may signal whom** | Only the two members of a **direct** conversation. The peer is read off the conversation's key, never off the frame; the sender off the authenticated connection (`TypingIntentFrame`'s rule). A group, a non-member, someone who left: dropped |
+| **Blocks** | An `invite` across a block rings nobody; the caller is told `unavailable: blocked` (as a blocked message is told BLOCKED, D-120). **Every kind** that finds no cached route is checked against blocks, not only `invite`; a blocked person's offer, candidate or hang-up is dropped. Signals of a call in progress reuse the checked route for 60 s in the container (`CallRouteCache`), so ~20 candidates cost three reads, not sixty (D-145: reads wake Neon) and a block or leave lags up to a minute inside a warm container |
+| **Offline** | No open socket for the callee: `unavailable: offline` at once, and a *missed call* line. Nothing rings for 45 s into the void |
+| **Never stored** | No SDP, candidate or signal touches Postgres, DynamoDB or the bus. The only trace of a call is the call log |
+| **Limits (D-148)** | `chat.callFrame` 150 / 10 s per connection and `chat.callInvite` 6 / min per user, counted in-process beside `chat.wsFrame` (a call's candidate burst would be cut off by the 30-frame typing guard); `chat.callLog` and `chat.callIceServers` 120 / h per user in `chat.rate_counters`. **The in-process ones are per container, so they stop a loop, not an attacker: the real backstop is API Gateway's throttle on the WebSocket `$default` route** (all callers together), and on `GET /calls/ice-servers` and `POST /calls/log` (`edge.routes`) |
+| **Call log** | `call_ended { actorId = caller, callId, media, outcome: completed \| missed \| declined, durationSec }`, a system message in the same transaction path as every group change (D-121). `client_msg_id = callId` is the idempotency key: a retry, or a tab closing and a reconnect, finds the line and writes nothing |
+| **More than one tab** | The server tells the answerer's *other* connections about an `accept`/`decline`, so two tabs both ring and the first answer wins. A tab in a call holds a `localStorage` lease; another tab of the browser will not dial, and stays silent on an invite (the busy tab answers `busy`) |
+| **Both call at once** | The lower user id keeps its call and ignores the other invite; the higher drops its own and answers. Without a rule both answer `busy` and no call happens |
+| **Account deletion** | A deleted caller's `call_ended` line stays, like every system message (D-147): it carries only `actorId`, and the name a reader resolves is `Deleted user`. Tested in `calls.test.ts` |
+| **Kill switch** | `CALLS_ENABLED` on both chat functions (Terraform: `local.calls_enabled` in `calls.tf`, `true` for dev; unset = on, a typo = off). Off: `call` frames are dropped before any read, every `/calls/*` route is 404, and the web client's one probe (`GET /calls/status`, 404 ⇒ off) hides the buttons. An environment variable, so flipping it is an apply plus two deploys; a runtime read per frame was refused for D-148's reason (`docs/ops/calls.md`) |
+| **Closing the tab** | `pagehide` hangs up and writes the log with `fetch(keepalive)`; the peer also notices through ICE state and times out after 15 s |
+
+### What is not built
+
+- **A closed app does not ring (E20).** Both people need the app open. Ringing a closed one needs a push
+  channel — FCM high-priority data messages on Android (plus a full-screen intent), VoIP push and CallKit on
+  iOS — which is feature-gaps §6's trust boundary and a native-plugin job, and on iOS the WKWebView cannot keep a call alive in the
+  background at all.
+- Group calls (an SFU), screen sharing, ICE restart after a failed connection, call history screen, an
+  unread badge for a missed call (system messages are never unread, GLOSSARY "System message").
+
+### Cost of it
+
+- **Unproven against a real network.** The relay, the state machine and the controller are tested against fakes
+  and Chromium's fake media devices. Symmetric NAT, a real TURN relay, Safari/Firefox and a phone's WebView are
+  not covered (`docs/ops/calls.md`).
+- **A TURN credential is not per-person in Cloudflare's model**; ours is minted per request and short-lived, which is the control we have. **The `static` provider is worse**: one long-lived credential, given to every authenticated user, held in SSM, the Lambda environment and Terraform state (`docs/ops/calls.md`). A failed mint is logged (`warn`, scrubbed) and answered with STUN only.
+- **The in-process route cache is per container.** A cold container re-checks; a removed member can keep signalling for up to a minute inside a warm one.
+- **The dev socket** gives `make dev` a WebSocket (in-memory connections, the Lambda's own `createHandler`), because `make dev` had none. It is **on by default** (`DEV_WS=0` turns it off): a call check that needs a socket nobody starts silently never runs. The connection banner and the typing indicator now behave locally as they do deployed; the whole e2e suite was run with it.
+- **A latent deadlock, fixed.** `pinMessage`/`unpinMessage` checked blocks through a checker built on the pool *inside* a transaction; the pool is `max: 1`, so a pin in a **direct** conversation waited for the one connection it already held. `GroupStores` now carries a transaction-bound `blocks`, and `calls.test.ts` fails without it.
+- Terraform (`terraform/live/dev/calls.tf`, route keys in `services.tf`, limits in `config/limits`) is written and **not applied**.

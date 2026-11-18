@@ -8,6 +8,8 @@ import { verifyAccessToken } from '@ott/platform';
 import { readServiceTokenConfig } from '@ott/platform/http';
 import { findTier1Term } from '@moderation/contract/policy.js';
 import { createPostgresRateLimiter, db } from '@ott/platform/postgres';
+import { parseCallsEnabled } from '@chat/domain/call.js';
+import { createIceRelayFromEnv } from '@chat/adapters/outbound/calls/ice-relay.js';
 import { CHAT_RATE_DEFAULTS } from '@chat/application/rate-rules.js';
 import { createPublicObjectStoreFromConfig } from '@ott/platform/storage';
 import { readEditWindowMs } from '@chat/adapters/inbound/http/config.js';
@@ -195,8 +197,16 @@ const limiter = createPostgresRateLimiter({ db, schema: 'chat', defaults: CHAT_R
 // FR-5.12, D-149 — absent means the contract's fifteen minutes.
 const editWindowMs = readEditWindowMs(process.env);
 
+// FR-14.3, D-153 — Cloudflare TURN, a static TURN, or neither (STUN only), by environment.
+const iceRelay = createIceRelayFromEnv(process.env);
+
+// D-153 — the calls kill switch. Unset is on; Terraform sets it explicitly (`terraform/live/dev/calls.tf`).
+const callsEnabled = parseCallsEnabled(process.env['CALLS_ENABLED']);
+
 export const handler = createHandler({
   limiter,
+  iceRelay,
+  callsEnabled,
   conversations: createConversationRepository(db),
   memberships: createMembershipRepository(db),
   messages: createMessageRepository(db),

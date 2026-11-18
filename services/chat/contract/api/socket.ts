@@ -1,3 +1,4 @@
+import type { CallSignalDto } from './call.js';
 import type { MessageDto, ReactionSummaryDto } from './message.js';
 
 /**
@@ -13,7 +14,7 @@ import type { MessageDto, ReactionSummaryDto } from './message.js';
  * frame kind and this file was built discriminated for exactly this moment.
  * Adding a kind must never be a breaking change to an existing one.
  */
-export type SocketFrame = MessageFrame | ReactionFrame | ReadFrame | PresenceFrame | TypingFrame;
+export type SocketFrame = MessageFrame | ReactionFrame | ReadFrame | PresenceFrame | TypingFrame | CallFrame;
 
 /** A message was sent (FR-3.1). Release #4. */
 export interface MessageFrame {
@@ -89,7 +90,7 @@ export interface TypingFrame {
  *
  * Release #7, T5.
  */
-export type ClientFrame = HeartbeatFrame | TypingIntentFrame;
+export type ClientFrame = HeartbeatFrame | TypingIntentFrame | CallIntentFrame;
 
 /**
  * "I am still here" (FR-3.4, D-10). Sent every 60 seconds while the tab is
@@ -121,4 +122,34 @@ export interface HeartbeatFrame {
 export interface TypingIntentFrame {
   readonly type: 'typing';
   readonly conversationId: string;
+}
+
+/**
+ * A call signal from the other person in a direct conversation (FR-14.1, D-153).
+ * What the **server** relays down; `CallIntentFrame` is what a client sends up.
+ *
+ * **Never stored, never on the bus**, for the reason typing is not (D-11): a
+ * signal is only meaningful while both people hold a socket, and an SDP that
+ * survived a restart would be a stale offer. `fromUserId` is the authenticated
+ * sender, added by the server; the frame a client sends carries no such field.
+ */
+export interface CallFrame {
+  readonly type: 'call';
+  readonly conversationId: string;
+  readonly callId: string;
+  readonly fromUserId: string;
+  readonly signal: CallSignalDto;
+}
+
+/**
+ * "Relay this to the other person in this direct conversation" (FR-14.1, D-153).
+ * The client says *where* (`conversationId`) and *which call* (`callId`, a UUID
+ * the caller makes up); the server decides *who* from the conversation, after
+ * checking membership and blocks.
+ */
+export interface CallIntentFrame {
+  readonly type: 'call';
+  readonly conversationId: string;
+  readonly callId: string;
+  readonly signal: CallSignalDto;
 }

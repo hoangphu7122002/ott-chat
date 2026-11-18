@@ -191,7 +191,9 @@ export const createMessageRepository = (db: Executor) => {
      * is `''` (so the conversation summary trigger's preview is `''`, never a
      * name the server would have to localise), and `system_event` carries
      * what happened. A fresh `client_msg_id` each time: two identical renames
-     * are two changes, never one retried request.
+     * are two changes, never one retried request. The one exception is a call
+     * log (D-153): its `callId` *is* the `client_msg_id`, so the call is its own
+     * idempotency key and `findByClientMsgId` can say it was already written.
      *
      * `system_event` goes through the Drizzle query builder, whose `jsonb`
      * mapper stringifies it — the bare-object trap is raw `sql` only.
@@ -211,7 +213,7 @@ export const createMessageRepository = (db: Executor) => {
             kind: SYSTEM_KIND.value,
             body: '',
             systemEvent: event,
-            clientMsgId: uuidv7(now.getTime()),
+            clientMsgId: event.type === 'call_ended' ? event.callId : uuidv7(now.getTime()),
             createdAt: now.toISOString(),
           })
           .returning({
@@ -224,6 +226,36 @@ export const createMessageRepository = (db: Executor) => {
         return ok(toMessage(row, row.senderDisplayName, row.systemPeople, row.replyPreview));
       } catch (error) {
         return err(toAppError('appendSystem', error));
+      }
+    },
+
+    async findByClientMsgId(
+      conversationId: string,
+      clientMsgId: string,
+    ): Promise<Result<Message | null, AppError>> {
+      try {
+        const rows = await db
+          .select({
+            messages,
+            senderDisplayName: users.displayName,
+            systemPeople: messageSystemPeopleSql,
+            replyPreview: replyPreviewOf(UNFILTERED),
+          })
+          .from(messages)
+          .leftJoin(users, eq(users.id, messages.senderId))
+          .where(
+            and(
+              eq(messages.conversationId, conversationId),
+              eq(messages.clientMsgId, clientMsgId),
+              isNull(messages.deletedAt),
+            ),
+          )
+          .limit(1);
+        const row = rows[0];
+        if (row === undefined) return ok(null);
+        return ok(toMessage(row.messages, row.senderDisplayName, row.systemPeople, row.replyPreview));
+      } catch (error) {
+        return err(toAppError('findByClientMsgId', error));
       }
     },
 
