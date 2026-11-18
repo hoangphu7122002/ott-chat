@@ -13,6 +13,7 @@ Arrows: path (solid, triangle), supply (dotted, chevron), runtime (dash-dot, rou
 event (dashed, hollow head).
 Run chapter scripts with a Python that needs only the standard library; Chrome renders the SVG to PNG (2x).
 """
+import os
 import sys
 from pathlib import Path
 
@@ -39,7 +40,7 @@ ARR = {"path": "request or main path", "supply": "reads, uses, evidence", "runti
        "event": "asynchronous event"}
 
 FIG = Path(__file__).resolve().parent.parent / "figures"
-GRAY = Path("/private/tmp/claude-501/-Users-hoangphu-Downloads-ott-chat/04e82fae-4e3c-479f-8abc-3d0635c5838a/scratchpad/gray")
+GRAY = Path(os.environ.get("KIT_GRAY", "/tmp/ott-kit-gray"))  # grayscale copies for the readability check
 
 
 class Fig(Canvas):
