@@ -25,6 +25,8 @@ locals {
         # release #11 B2 — other people (D-120): a profile, friend requests, blocks.
         "ANY /api/v1/users/{proxy+}",
         # release #13 (D-125): `GET /admin/me`, the admin app's "am I an admin" check.
+        # Also carries `/admin/users/*` (D-126) and `/admin/admins[/{userId}]` (D-154):
+        # `{proxy+}` matches one or more segments, so no route key of its own is needed.
         "ANY /api/v1/admin/{proxy+}",
         "ANY /api/v1/friend-requests",
         "ANY /api/v1/friend-requests/{proxy+}",
