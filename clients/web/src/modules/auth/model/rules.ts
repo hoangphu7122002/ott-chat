@@ -106,6 +106,61 @@ export function normaliseOtpCode(input: string): string | null {
   return OTP_PATTERN.test(trimmed) ? trimmed : null;
 }
 
+/**
+ * What the one-time-code field keeps of whatever was typed, pasted or
+ * autofilled: digits only, at most {@link OTP_CODE_LENGTH} of them. `"123 456"`,
+ * `"123-456"` and `"code: 123456"` all become `"123456"` (WCAG 3.3.8: a pasted
+ * code must work). The input has no `maxlength`: the browser would cut
+ * `"123 456"` to `"123 45"` *before* this runs, and the last digit would be lost.
+ */
+export function sanitiseOtpInput(input: string): string {
+  return input.replace(/\D/g, '').slice(0, OTP_CODE_LENGTH);
+}
+
+/** Seconds before a new code may be requested (Supabase's same-user window is 60s). */
+export const OTP_RESEND_COOLDOWN_SECONDS = 60;
+
+/** Whole seconds still to wait before "send a new code" works again; `0` when it may be used. */
+export function resendSecondsLeft(
+  sentAtMs: number,
+  nowMs: number,
+  cooldownSeconds: number = OTP_RESEND_COOLDOWN_SECONDS,
+): number {
+  const left = Math.ceil((sentAtMs + cooldownSeconds * 1000 - nowMs) / 1000);
+  return Math.min(cooldownSeconds, Math.max(0, left));
+}
+
+/** `42` → `"0:42"`, `75` → `"1:15"`. */
+export function formatCountdown(totalSeconds: number): string {
+  const seconds = Math.max(0, Math.floor(totalSeconds));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+/**
+ * `an@example.com` → `a***@example.com`. The code screen says where the code
+ * went without printing the whole address on a screen someone may be looking over.
+ */
+export function maskEmail(email: string): string {
+  const at = email.lastIndexOf('@');
+  if (at < 1) return email;
+  return `${email.slice(0, 1)}***${email.slice(at)}`;
+}
+
+/**
+ * First sign-in through the email-code flow, decided from the **verified
+ * session** and not from anything said before the code: a user with no name in
+ * their metadata (`display_name`, or `full_name` / `name` from Google) has not
+ * set one up yet, so the flow asks. Existing users go straight in, and the
+ * answer to "is this a new account?" is never shown before the code is right.
+ */
+export function needsDisplayName(metadata: Record<string, unknown> | undefined): boolean {
+  for (const key of ['display_name', 'full_name', 'name'] as const) {
+    const candidate = metadata?.[key];
+    if (typeof candidate === 'string' && candidate.trim().length > 0) return false;
+  }
+  return true;
+}
+
 export type ValidationResult<T> =
   ({ readonly ok: true } & T) | { readonly ok: false; readonly errorKey: MessageKey };
 
@@ -392,26 +447,34 @@ export interface AuthSessionUser {
    * (e.g. Google) and has no `email` identity / password set yet.
    */
   readonly hasPassword?: boolean;
+  /** `true` when the session user has no name yet — see {@link needsDisplayName}. */
+  readonly needsDisplayName?: boolean;
 }
 
-export type AuthFormMode =
-  'signIn' | 'signUp' | 'otpRequest' | 'otpVerify' | 'forgotPassword' | 'resetPassword';
+/**
+ * The screens of the one email-first flow, in the order a person meets them:
+ * `email` (Google, or an address) → `code` (the one-time code) → `name` (new
+ * users only). `password`, `forgotPassword` and `resetPassword` are the
+ * secondary path for accounts that have a password.
+ */
+export type AuthFormMode = 'email' | 'code' | 'name' | 'password' | 'forgotPassword' | 'resetPassword';
 
 /**
  * FR-1.2: Decides whether the "Continue with Google" button is rendered on
  * `SignInPage`. Shown only when Google OAuth is enabled (`hasGoogleSignIn`)
- * and the form is in a mode where starting an OAuth flow makes sense
- * (`signIn`, `signUp`, or `otpRequest`).
+ * and the screen is one where starting an OAuth flow makes sense (`email`, or
+ * `password`).
  */
 export function shouldShowGoogleSignIn(mode: AuthFormMode, hasGoogleSignIn: boolean): boolean {
   if (!hasGoogleSignIn) return false;
-  return mode === 'signIn' || mode === 'signUp' || mode === 'otpRequest';
+  return mode === 'email' || mode === 'password';
 }
 
 export type AuthSessionState<U extends AuthSessionUser = AuthSessionUser> =
   | { readonly status: 'loading' }
   | { readonly status: 'signedOut'; readonly error: MessageKey | null }
   | { readonly status: 'passwordRecovery'; readonly user: U; readonly error: MessageKey | null }
+  | { readonly status: 'needsProfile'; readonly user: U; readonly error: MessageKey | null }
   | { readonly status: 'signedIn'; readonly user: U };
 
 /**
@@ -425,6 +488,8 @@ export function nextAuthStateForSession<U extends AuthSessionUser>(
   previous: AuthSessionState<U>,
   event: string,
   user: U,
+  /** This session came from an email code, so a user without a name is asked for one. */
+  viaCode = false,
 ): AuthSessionState<U> {
   if (event === 'PASSWORD_RECOVERY') {
     return { status: 'passwordRecovery', user, error: null };
@@ -432,7 +497,30 @@ export function nextAuthStateForSession<U extends AuthSessionUser>(
   if (previous.status === 'passwordRecovery' && previous.user.id === user.id) {
     return { status: 'passwordRecovery', user, error: previous.error };
   }
+  // The name step holds the session out of the app until it is answered:
+  // `USER_UPDATED` and `TOKEN_REFRESHED` for the same user must not skip it.
+  if (previous.status === 'needsProfile' && previous.user.id === user.id) {
+    return { status: 'needsProfile', user, error: previous.error };
+  }
+  if (viaCode && user.needsDisplayName === true) {
+    return { status: 'needsProfile', user, error: null };
+  }
   return { status: 'signedIn', user };
+}
+
+/**
+ * Pure state transition for the result of saving the name a new user chose.
+ * Success enters the app; failure records the sanitised error and stays on the
+ * name step.
+ */
+export function nextAuthStateAfterProfile<U extends AuthSessionUser>(
+  previous: AuthSessionState<U>,
+  result: { readonly ok: true; readonly user: U } | { readonly ok: false; readonly error: MessageKey },
+): AuthSessionState<U> {
+  if (!result.ok) {
+    return previous.status === 'needsProfile' ? { ...previous, error: result.error } : previous;
+  }
+  return { status: 'signedIn', user: result.user };
 }
 
 /**

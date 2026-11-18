@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { register, signInAs, apiFor, direct, send, watchConsole, PASSWORD } from './sweep-support';
 import { screenText } from './ui-support';
+import { showPasswordForm } from '@e2e/support/fixtures';
 
 test('W-15 list never claims "No conversations yet" while loading (slow API)', async ({
   browser,
@@ -35,6 +36,7 @@ test('W-15 list never claims "No conversations yet" while loading (slow API)', a
   });
   const seen: string[] = [];
   await page.goto('/');
+  await showPasswordForm(page);
   await page.getByLabel('Email').fill(a.email);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: /sign in/i }).click();

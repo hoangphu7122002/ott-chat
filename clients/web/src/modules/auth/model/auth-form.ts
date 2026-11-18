@@ -43,15 +43,17 @@ export type FieldErrors = Partial<Readonly<Record<AuthField, MessageKey>>>;
 /** The fields a mode shows, in on-screen order. The same order is the summary's order. */
 export function fieldsForMode(mode: AuthFormMode): readonly AuthField[] {
   switch (mode) {
-    case 'signIn':
+    case 'password':
       return ['email', 'password'];
-    case 'signUp':
-      return ['email', 'password', 'displayName'];
-    case 'otpRequest':
+    case 'email':
     case 'forgotPassword':
       return ['email'];
-    case 'otpVerify':
-      return ['email', 'otpCode'];
+    // The address is carried over from the email screen and is not asked again
+    // (WCAG 3.3.7 redundant entry), so only the code is a field here.
+    case 'code':
+      return ['otpCode'];
+    case 'name':
+      return ['displayName'];
     case 'resetPassword':
       return ['password', 'confirmPassword'];
   }
@@ -59,16 +61,17 @@ export function fieldsForMode(mode: AuthFormMode): readonly AuthField[] {
 
 /**
  * What the browser and a password manager are told about each field (WCAG
- * 1.3.5, 3.3.8). `username` on the email field of sign-in and sign-up is what
- * lets a manager pair it with the password; `new-password` is what makes it
- * offer a generated one instead of filling the old one into a reset form.
+ * 1.3.5, 3.3.8). `username` on the email field of the password screen is what
+ * lets a manager pair it with the password; on the email-first screen it is
+ * plain `email`. `new-password` is what makes a manager offer a generated
+ * password instead of filling the old one into a reset form.
  */
 export function autocompleteFor(mode: AuthFormMode, field: AuthField): string {
   switch (field) {
     case 'email':
-      return mode === 'signIn' || mode === 'signUp' ? 'username' : 'email';
+      return mode === 'password' ? 'username' : 'email';
     case 'password':
-      return mode === 'signUp' || mode === 'resetPassword' ? 'new-password' : 'current-password';
+      return mode === 'resetPassword' ? 'new-password' : 'current-password';
     case 'confirmPassword':
       return 'new-password';
     case 'displayName':
@@ -94,19 +97,17 @@ function fieldError(mode: AuthFormMode, field: AuthField, values: AuthFormValues
     case 'email':
       return normaliseEmail(values.email) === null ? 'auth.error.invalidEmail' : null;
     case 'password': {
-      // Sign-in never judges strength: an existing password must reach the
+      // The password screen never judges strength: an existing password must reach the
       // provider and get the uniform answer (FR-1.2).
-      if (mode === 'signIn') return values.password.length === 0 ? 'auth.error.passwordRequired' : null;
+      if (mode === 'password') return values.password.length === 0 ? 'auth.error.passwordRequired' : null;
       const violation = checkPasswordStrength(values.password);
       return violation === null ? null : passwordViolationKey(violation);
     }
     case 'confirmPassword':
       return values.confirmPassword === values.password ? null : 'auth.error.passwordMismatch';
     case 'displayName':
-      // Optional: empty is fine, the database derives one from the email (FR-1.1).
-      return values.displayName.length > 0 && normaliseDisplayName(values.displayName) === null
-        ? 'auth.error.invalidDisplayName'
-        : null;
+      // Required on the new-user step: a chat needs a name to show (FR-1.1).
+      return normaliseDisplayName(values.displayName) === null ? 'auth.error.invalidDisplayName' : null;
     case 'otpCode':
       return normaliseOtpCode(values.otpCode) === null ? 'auth.error.invalidOtpCode' : null;
   }

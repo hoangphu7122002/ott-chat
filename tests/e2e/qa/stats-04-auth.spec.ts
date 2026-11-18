@@ -13,6 +13,8 @@ import {
   conversationList,
   thread,
   messageIn,
+  showPasswordForm,
+  usePasswordLink,
 } from '@e2e/support/fixtures';
 import { signOut } from './sweep-support';
 
@@ -23,7 +25,7 @@ test('FR-1.2: sign in, then sign out', async ({ browser }) => {
   // Two steps now: `Sign out` is no longer in the primary nav, it is in the
   // shell header on /profile. See `signOut` in sweep-support.ts (T24).
   await signOut(page);
-  await expect(page.getByLabel('Password')).toBeVisible({ timeout: 10000 });
+  await expect(usePasswordLink(page)).toBeVisible({ timeout: 10000 });
   const left = await page.evaluate(() => JSON.stringify(Object.fromEntries(Object.entries(localStorage))));
   console.log('localStorage after sign out:', left);
   expect(JSON.parse(left)['ott.auth.token'] ?? null, 'the access token must not survive sign out').toBeNull();
@@ -34,11 +36,14 @@ test('FR-1.2: a wrong password gives an error that does not reveal whether the e
 }) => {
   const page = await (await browser.newContext()).newPage();
   await page.goto('/');
+  await showPasswordForm(page);
   await page.getByLabel('Email').fill(AN);
   await page.getByLabel('Password').fill('definitely-not-the-password');
   await page.getByRole('button', { name: /sign in/i }).click();
   await page.waitForTimeout(1500);
   const known = await page.locator('body').innerText();
+
+  await showPasswordForm(page);
 
   await page.getByLabel('Email').fill(`nobody-${runId()}@example.com`);
   await page.getByLabel('Password').fill('definitely-not-the-password');
@@ -88,10 +93,9 @@ test('FR-1: a deep link while signed out lands somewhere sensible and comes back
   const shell = await fresh.locator('body').innerText();
   writeFileSync(`${OUT}/deeplink-signed-out.txt`, shell);
   console.log('signed-out deep link screen:', JSON.stringify(shell.split('\n').filter(Boolean)));
-  await expect(
-    fresh.getByLabel('Password'),
-    'a signed-out deep link must show the sign-in form',
-  ).toBeVisible();
+  await expect(usePasswordLink(fresh), 'a signed-out deep link must show the sign-in form').toBeVisible();
+
+  await showPasswordForm(fresh);
 
   await fresh.getByLabel('Email').fill(AN);
   await fresh.getByLabel('Password').fill(PASSWORD);

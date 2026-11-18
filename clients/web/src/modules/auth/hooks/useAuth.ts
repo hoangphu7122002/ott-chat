@@ -3,14 +3,18 @@ import type { Session } from '@supabase/supabase-js';
 import { getConfig } from '@web/configs';
 import { signOutThisDevice } from '@web/modules/auth/services/signOut';
 import { authStorage, supabase } from '@web/modules/auth/services/supabaseClient';
+import { codeSignInMarker } from '@web/modules/auth/services/codeSignInMarker';
 import { createTokenStorage } from '@web/modules/auth/services/tokenStorage';
 import type { TokenStorage } from '@web/modules/auth/services/tokenStorage';
 import { createAuthTransitions, createSessionEnd } from '@web/modules/auth/hooks/sessionEnd';
 import type { SessionEnd } from '@web/modules/auth/hooks/sessionEnd';
 import {
   hasEmailPasswordIdentity,
+  needsDisplayName,
   nextAuthStateAfterPasswordRecovery,
+  nextAuthStateAfterProfile,
   nextAuthStateForSession,
+  normaliseDisplayName,
   resolveSessionDisplayName,
   sanitisePasswordFlowError,
   sanitiseSignInError,
@@ -27,12 +31,20 @@ export interface AuthUser {
    * (e.g. Google) and has no `email` identity / password set yet.
    */
   hasPassword?: boolean;
+  /** `true` when the session user has no name yet (see `needsDisplayName`). */
+  needsDisplayName?: boolean;
 }
 
 export type AuthState =
   | { status: 'loading' }
   | { status: 'signedOut'; error: MessageKey | null }
   | { status: 'passwordRecovery'; user: AuthUser; error: MessageKey | null }
+  /**
+   * Signed in by email code, and this account has no name yet: the one extra
+   * step of the email-first flow. The session exists (and so does the token),
+   * but the app is held back until `completeProfile` answers it.
+   */
+  | { status: 'needsProfile'; user: AuthUser; error: MessageKey | null }
   | { status: 'signedIn'; user: AuthUser };
 
 export type UseAuthResult = AuthState & {
@@ -58,6 +70,12 @@ export type UseAuthResult = AuthState & {
   /** FR-1.2: Verify the 6-digit one-time code sent to `email`. */
   verifyEmailOtp(email: string, code: string): Promise<void>;
   /**
+   * New user, after the code: save the chosen name on the session user (the
+   * source of the name the app shows) and enter the app. The server-side
+   * profile is the caller's to update first (it is another service).
+   */
+  completeProfile(displayName: string): Promise<void>;
+  /**
    * FR-1.7: Request a password-reset link to `email`. Always resolves to the
    * uniform "if an account exists, we sent a link" notice unless rate-limited
    * (FR-1.2: never reveals whether the email exists).
@@ -81,7 +99,22 @@ function toAuthUser(session: Session): AuthUser {
   const displayName = resolveSessionDisplayName(user.user_metadata, user.email);
   const hasPassword = hasEmailPasswordIdentity(user);
 
-  return { id: user.id, email: user.email ?? '', displayName, hasPassword };
+  return {
+    id: user.id,
+    email: user.email ?? '',
+    displayName,
+    hasPassword,
+    needsDisplayName: needsDisplayName(user.user_metadata),
+  };
+}
+
+/** The state a restored session starts in: a reload on the name step lands on it again. */
+function initialStateFor(session: Session): AuthState {
+  const user = toAuthUser(session);
+  if (codeSignInMarker.isMarked() && user.needsDisplayName === true) {
+    return { status: 'needsProfile', user, error: null };
+  }
+  return { status: 'signedIn', user };
 }
 
 /**
@@ -151,9 +184,7 @@ export function useAuth(
 
     void supabase.auth.getSession().then(({ data: { session } }) => {
       if (cancelled) return;
-      const next: AuthState = session
-        ? { status: 'signedIn', user: toAuthUser(session) }
-        : { status: 'signedOut', error: null };
+      const next: AuthState = session ? initialStateFor(session) : { status: 'signedOut', error: null };
       void transition({ userId: session?.user.id ?? null, update: () => next });
     });
 
@@ -161,9 +192,12 @@ export function useAuth(
       if (session) {
         void tokenStorage.set(session.access_token);
         const user = toAuthUser(session);
+        const viaCode = codeSignInMarker.isMarked();
+        // A code sign-in that already has a name has nothing left to ask.
+        if (viaCode && user.needsDisplayName !== true) codeSignInMarker.clear();
         void transition({
           userId: user.id,
-          update: (previous) => nextAuthStateForSession(previous, event, user),
+          update: (previous) => nextAuthStateForSession(previous, event, user, viaCode),
         });
       } else {
         void endLocalSession();
@@ -246,12 +280,15 @@ export function useAuth(
   }, []);
 
   const verifyEmailOtp = useCallback(async (email: string, code: string) => {
+    // Set before the call: `SIGNED_IN` fires inside it, before it resolves.
+    codeSignInMarker.mark();
     const { error } = await supabase.auth.verifyOtp({
       email,
       token: code,
       type: 'email',
     });
     if (error) {
+      codeSignInMarker.clear();
       // A wrong or expired code is the usual cause, so say that rather than
       // "email or password is wrong" (BUG-8).
       setState({
@@ -259,6 +296,31 @@ export function useAuth(
         error: sanitiseSignInError(error.message, 'auth.error.invalidOtp'),
       });
     }
+  }, []);
+
+  const completeProfile = useCallback(async (displayName: string) => {
+    const name = normaliseDisplayName(displayName);
+    if (name === null) {
+      setState((previous) =>
+        nextAuthStateAfterProfile(previous, { ok: false, error: 'auth.error.invalidDisplayName' }),
+      );
+      return;
+    }
+    const { data, error } = await supabase.auth.updateUser({ data: { display_name: name } });
+    if (error || !data.user) {
+      const failure = sanitisePasswordFlowError(error?.message ?? '', 'auth.error.profileSaveFailed');
+      setState((previous) => nextAuthStateAfterProfile(previous, { ok: false, error: failure }));
+      return;
+    }
+    codeSignInMarker.clear();
+    const user: AuthUser = {
+      id: data.user.id,
+      email: data.user.email ?? '',
+      displayName: resolveSessionDisplayName(data.user.user_metadata, data.user.email),
+      hasPassword: hasEmailPasswordIdentity(data.user),
+      needsDisplayName: false,
+    };
+    setState((previous) => nextAuthStateAfterProfile(previous, { ok: true, user }));
   }, []);
 
   const requestPasswordReset = useCallback(async (email: string): Promise<FailureText | null> => {
@@ -340,6 +402,7 @@ export function useAuth(
     // it the wipe of this device's cache (T5). When Supabase's own signOut()
     // call fails, `signOutThisDevice` ends the local session itself instead
     // of leaving it to an event that may never come (D-119 §19, QA-6).
+    codeSignInMarker.clear();
     await signOutThisDevice({
       auth: supabase.auth,
       endLocalSession: () => endLocalSessionRef.current?.() ?? Promise.resolve(),
@@ -354,6 +417,7 @@ export function useAuth(
     signInWithOAuth,
     requestEmailOtp,
     verifyEmailOtp,
+    completeProfile,
     requestPasswordReset,
     completePasswordRecovery,
     changePassword,

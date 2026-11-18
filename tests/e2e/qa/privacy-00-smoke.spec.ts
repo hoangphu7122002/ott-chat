@@ -1,5 +1,5 @@
 import { test } from '@playwright/test';
-import { PASSWORD } from '@e2e/support/fixtures';
+import { PASSWORD, showPasswordForm } from '@e2e/support/fixtures';
 
 test('P0 smoke: seeded an signs in, shell renders', async ({ page }) => {
   const urls: string[] = [];
@@ -7,6 +7,7 @@ test('P0 smoke: seeded an signs in, shell renders', async ({ page }) => {
     if (/react-query|tanstack/.test(r.url())) urls.push(r.url());
   });
   await page.goto('/');
+  await showPasswordForm(page);
   await page.getByLabel('Email').fill('an@example.com');
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: /sign in/i }).click();

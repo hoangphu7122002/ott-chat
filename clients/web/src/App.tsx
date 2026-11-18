@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { getConfig } from '@web/configs';
 import { PersistedQueryProvider } from '@web/configs/PersistedQueryProvider';
 import { queryClient } from '@web/configs/tanstack-query.config';
 import { AuthProvider, SignInPage, useAuthContext, useOnSessionEnd } from '@web/modules/auth';
+import { profileService, useProfileAvatarUpload } from '@web/modules/profile';
+import { AvatarPicker } from '@web/shared/upload';
 import { ClientStorageProvider } from '@web/shared/storage';
 import {
   ChatRouterProvider,
@@ -17,8 +19,37 @@ import {
 import type { HistoryGuard } from '@web/routes';
 import { useClientStorage } from '@web/shared/storage';
 import { resetClientState } from '@web/shared/storage/resetClientState';
-import { I18nProvider } from '@web/shared/i18n';
+import { I18nProvider, useI18n } from '@web/shared/i18n';
+import type { MessageKey } from '@web/shared/i18n';
 import { useDisplayPreferences } from '@web/shared/theme/useDisplayPreferences';
+
+/**
+ * The optional photo on the new-user name step: the same picker the profile
+ * screen uses, which uploads through `/api/v1` with the session's token — the
+ * session exists by now, only the app is held back. Says so once it is saved.
+ */
+function NewUserPhoto() {
+  const { t } = useI18n();
+  const upload = useProfileAvatarUpload();
+  const [saved, setSaved] = useState(false);
+  return (
+    <div className="space-y-2">
+      <AvatarPicker
+        target={upload.target}
+        shape="circle"
+        onSaved={() => {
+          setSaved(true);
+          upload.refresh();
+        }}
+      />
+      {saved && (
+        <p role="status" className="text-sm text-text-secondary">
+          {t('auth.photoAdded')}
+        </p>
+      )}
+    </div>
+  );
+}
 
 /**
  * Providers outermost, then the one decision this level makes: signed in or
@@ -44,17 +75,32 @@ function Routes() {
 
   const googleSignInEnabled = getConfig().googleSignInEnabled;
 
+  /**
+   * The name step of the email-first flow: the code was right, the account has
+   * no name. The server profile first (it is what other people see), then the
+   * session's own metadata (what this app shows as "you"), then in.
+   */
+  const completeProfile = async (displayName: string): Promise<MessageKey | null> => {
+    const saved = await profileService.updateMe({ displayName });
+    if (!saved.ok) return 'auth.error.profileSaveFailed';
+    await auth.completeProfile(displayName);
+    return null;
+  };
+
   return (
     <SignInPage
       error={auth.error}
       onSignIn={auth.signIn}
-      onSignUp={auth.signUp}
       {...(googleSignInEnabled ? { onSignInWithOAuth: auth.signInWithOAuth } : {})}
       onRequestEmailOtp={auth.requestEmailOtp}
       onVerifyEmailOtp={auth.verifyEmailOtp}
       onRequestPasswordReset={auth.requestPasswordReset}
       passwordRecovery={auth.status === 'passwordRecovery'}
       onCompletePasswordRecovery={auth.completePasswordRecovery}
+      needsProfile={auth.status === 'needsProfile'}
+      onCompleteProfile={completeProfile}
+      photoPicker={<NewUserPhoto />}
+      onSignOut={auth.signOut}
     />
   );
 }
