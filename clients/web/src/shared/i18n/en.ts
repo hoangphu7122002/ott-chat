@@ -128,6 +128,10 @@ export const en = {
   'bubble.retracted': 'Message retracted',
   'bubble.failed': 'Failed to send',
   'bubble.retry': 'Retry',
+  /* E06 (FR-11.1): the server said "too many requests". The message is kept and
+     sent again by itself, so the bubble says so instead of "Failed to send". */
+  'bubble.retrying': 'Retrying…',
+  'send.rateLimited': 'Too many requests, slow down',
   'read.seenBy': 'Seen by {who}',
   'read.seenByLabel': 'seen by {count}',
 
@@ -294,6 +298,18 @@ export const en = {
   'msg.forwarded': 'Forwarded',
   'msg.pin': 'Pin message',
   'msg.unpin': 'Unpin message',
+
+  /* Edit a message you sent, and @mention members (FR-5.12, FR-5.13). */
+  'msg.edit': 'Edit message',
+  'bubble.edited': '(edited)',
+  'bubble.editedAt': 'Edited at {time}',
+  'edit.bar.title': 'Editing message',
+  'edit.bar.cancel': 'Cancel editing',
+  'edit.save': 'Save changes',
+  'mention.listLabel': 'Mention a member',
+  'mention.results_one': '{count} member to mention',
+  'mention.results_other': '{count} members to mention',
+  'row.mention': 'You were mentioned',
   'pin.bar.label': 'Pinned message',
   'pin.bar.from': 'Pinned · {name}',
   'pin.bar.goTo': 'Go to pinned message: {text}',
@@ -466,6 +482,24 @@ export const en = {
   'auth.errorSummary_other': '{count} things to fix:',
   'profile.section.profile': 'Profile',
   'profile.section.security': 'Security',
+  'profile.deleteAccount.section': 'Delete account',
+  'profile.deleteAccount.hint': 'Permanently delete your account and its data. This cannot be undone.',
+  'profile.deleteAccount.open': 'Delete account',
+  'profile.deleteAccount.title': 'Delete your account?',
+  'profile.deleteAccount.intro': 'This is permanent. Here is what happens:',
+  'profile.deleteAccount.lossMessages':
+    'Messages you sent stay for the other people, but show as “Deleted user”.',
+  'profile.deleteAccount.lossGroups':
+    'You leave all groups. Groups you own pass to the longest-standing member, or close if you are alone.',
+  'profile.deleteAccount.lossData':
+    'Your contacts, friend requests, notifications, photo and uploaded files are removed.',
+  'profile.deleteAccount.lossSignIn': 'Your sign-in is removed. This cannot be undone.',
+  'profile.deleteAccount.emailLabel': 'Type your email ({email}) to confirm',
+  'profile.deleteAccount.reasonLabel': 'Reason (optional)',
+  'profile.deleteAccount.confirm': 'Delete my account',
+  'profile.deleteAccount.error.wrongEmail': 'That is not the email of this account.',
+  'profile.deleteAccount.error.adminAccount': 'An administrator account cannot be deleted here.',
+  'profile.deleteAccount.error.generic': 'The account could not be deleted. Try again.',
   'profile.saved': 'Profile saved.',
   'profile.avatarRules':
     'Accepts {types}, up to {size} MB. Photos are cropped square and resized before upload.',

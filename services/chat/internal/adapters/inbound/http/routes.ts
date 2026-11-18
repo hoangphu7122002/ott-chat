@@ -1,6 +1,7 @@
 import { getConversationMedia, getMessageSearch } from './handlers/browse.js';
 import { postConversationAvatarUploadUrl } from './handlers/avatar.js';
 import { getMediaViewUrl, postMediaUploadUrl } from './handlers/media.js';
+import { patchMessageBody } from './handlers/edit.js';
 import { deletePin, getPin, postForwardMessage, putPin, putPreferences } from './handlers/extras.js';
 import { getPresence } from './handlers/presence.js';
 import { deleteReaction, putReaction } from './handlers/reactions.js';
@@ -31,6 +32,8 @@ const routes: readonly Route<ChatDeps>[] = requireUuidParams([
   { method: 'patch', path: '/conversations/:id', handler: patchConversation },
   // FR-5.6 (retract your own) and FR-7.2 (moderation retracts a violating one) — one route, two kinds of caller.
   { method: 'patch', path: '/conversations/:id/messages/:messageId', handler: patchMessage },
+  // FR-5.12 — the sender edits the text of their own message. A separate path from the retraction above.
+  { method: 'patch', path: '/conversations/:id/messages/:messageId/body', handler: patchMessageBody },
   { method: 'get', path: '/conversations/:id/members', handler: getMembers },
   { method: 'post', path: '/conversations/:id/members', handler: postMembers },
   { method: 'delete', path: '/conversations/:id/members/:userId', handler: deleteMember },

@@ -83,6 +83,38 @@ describe('chat/model/ai', () => {
     ).toEqual({ fromSeq: 3, toSeq: 5, count: 3 });
   });
 
+  it('computeUnreadSummaryRange ignores the reader\'s own messages (QA BUG-2: sent 8, saw "unread (8)")', () => {
+    const own = Array.from({ length: 8 }, (_, idx) => msg(idx + 1, { senderId: 'u1' }));
+    expect(
+      computeUnreadSummaryRange({
+        messages: own,
+        members: [member('u1', 0)],
+        myUserId: 'u1',
+        initialLastReadSeq: 0,
+      }),
+    ).toBeNull();
+
+    // Mixed: 3 from others + 5 own after the watermark -> count 3, bounds on others' messages.
+    const mixed = [
+      msg(1, { senderId: 'u2' }),
+      msg(2, { senderId: 'u1' }),
+      msg(3, { senderId: 'u2' }),
+      msg(4, { senderId: 'u1' }),
+      msg(5, { senderId: 'u1' }),
+      msg(6, { senderId: 'u2' }),
+      msg(7, { senderId: 'u1' }),
+      msg(8, { senderId: 'u1' }),
+    ];
+    expect(
+      computeUnreadSummaryRange({
+        messages: mixed,
+        members: [member('u1', 0)],
+        myUserId: 'u1',
+        initialLastReadSeq: 0,
+      }),
+    ).toEqual({ fromSeq: 1, toSeq: 6, count: 3 });
+  });
+
   it('computeUnreadSummaryRange enforces joinedAtSeq, ignores retracted/media, and caps at 200 messages', () => {
     const many = Array.from({ length: 210 }, (_, idx) => msg(idx + 1));
     const range = computeUnreadSummaryRange({

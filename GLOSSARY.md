@@ -133,10 +133,28 @@ The member who may administer a group: rename it, add and remove members.
 ## What is said
 
 #### Message
-One unit of content a user sent. **Immutable once sent.**
+One unit of content a user sent. Its **content** is fixed once sent, with one exception: the
+sender may **edit** a `text` message for a short while (below).
 
 - Has exactly one **content type**: `text`, `image`, `video` or `document`.
-- Editing does not exist. Correcting means retracting and sending again.
+- Correcting a photo means retracting and sending again; only text can be edited.
+
+#### Edit
+The sender changing the text of a `text` message they sent (FR-5.12, D-149).
+
+- **A change to a message, never a new one.** Same id, same **seq**; `edited_at` is set and the
+  bubble shows "(edited)". Nothing that counts messages counts it again.
+- **The sender only**, within 15 minutes of **sending** (configurable), and never on a retracted
+  message. Saving the same text changes nothing.
+- No earlier version is kept.
+
+#### Mention
+A member of a group named in a `text` message by its sender (FR-5.13, D-149).
+
+- **Stored with the message** as who and where in the text, as the sender picked them — never
+  found again by searching the text for a name.
+- Only a **current member** other than the sender, in a **group**. Notifies the person
+  (a `mention` notification, FR-8.4) and marks their conversation in the list until they read it.
 
 #### Content type
 Which of the four kinds a message is. A **reaction is not a content type** — it is
@@ -186,7 +204,7 @@ like any message, and the original stays where it was.
   quote.
 
 #### Retract
-Hide a message from everyone while keeping a trace of it.
+Hide a message from everyone while keeping a trace of it. A retraction wins over an edit.
 
 - **Never a hard delete.** The row stays, keeps its `seq`, and is marked retracted with
   who did it and why.
@@ -266,12 +284,28 @@ Marking a row as gone instead of removing it. Every table has `deleted_at`, and
   cascade could only ever fire in the situation this rule forbids (D-101).
 
 #### Account deletion
-A recorded sweep, not a cascade.
+A saga across services, not a cascade and not a transaction (D-147).
 
-- Runs in a fixed order, is resumable, and **stops** rather than guessing when a group
-  would be left without an owner.
-- **What the account said is kept.** A group's history belongs to the group, not to
-  whoever is still a member of it.
+- identity marks the account deleted and says so (`AccountDeleted`); chat, analytics,
+  notification and media each erase their own data, idempotently, and report back;
+  the sign-in is removed last.
+- **What the account said is kept**, under the name **"Deleted user"**. A group's history
+  belongs to the group, not to whoever is still a member of it. Files are the exception:
+  the message is retracted and the object deleted.
+- A group the person owned passes to its longest-standing member, or closes when nobody
+  else is in it. It never blocks the deletion.
+
+#### Rate limit
+How many times one person may do one thing in a window, e.g. `chat.send`: 300 a
+minute. Counted **per user** (a user id, never an IP), in the owning service's own
+database; **refused** with 429 and `retryAfterSec`, never silently dropped.
+
+- A refused message is **not lost**: the sender's client keeps it, shows "Retrying…",
+  and resends the same `clientMsgId` (FR-11.2, D-148).
+- API Gateway's throttle is a different thing: it counts all callers together, per
+  route, and protects the bill rather than a person. Call that one the *edge throttle*.
+- The counters are the one place besides the outbox that is **pruned by hard delete**:
+  a counter records no one's words and has no history worth keeping (D-148).
 
 ---
 

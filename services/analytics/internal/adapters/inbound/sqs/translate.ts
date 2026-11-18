@@ -3,6 +3,7 @@ import { ok } from '@ott/kernel';
 import { parseWith } from '@ott/platform/http';
 import type { AppError, Result } from '@ott/kernel';
 import type { ChatEvent } from '@chat/contract/events/chat-event.js';
+import type { AccountDeletedEvent } from '@identity/contract/events/account-deleted.js';
 import type { DirectoryEvent } from '@analytics/application/ports.js';
 
 /**
@@ -103,11 +104,22 @@ const ROLLED_UP_TYPES = new Set(['MessageSent', 'ReactionAdded']);
  * not true of this file.
  */
 export type AnalyticsEvent =
+  | { readonly stream: 'accountDeleted'; readonly event: AccountDeletedEvent }
   | { readonly stream: 'rollup'; readonly event: ChatEvent }
   | { readonly stream: 'directory'; readonly event: DirectoryEvent };
 
+const accountDeletedSchema = z.object({
+  ...envelope,
+  type: z.literal('AccountDeleted'),
+  userId: z.string(),
+});
+
 export const parseAnalyticsEvent = (raw: unknown): Result<AnalyticsEvent | 'ignored', AppError> => {
   const loose = looseEnvelopeSchema.safeParse(raw);
+  if (loose.success && loose.data.type === 'AccountDeleted') {
+    const parsed = parseWith(accountDeletedSchema, raw);
+    return parsed.ok ? ok({ stream: 'accountDeleted', event: parsed.value }) : parsed;
+  }
   if (loose.success && DIRECTORY_TYPES.has(loose.data.type)) {
     const parsed = parseWith(directoryEventSchema, raw);
     return parsed.ok ? ok({ stream: 'directory', event: parsed.value }) : parsed;

@@ -125,6 +125,14 @@ export const messages = chat.table(
      */
     changedSeq: bigint('changed_seq', { mode: 'number' }),
 
+    /** FR-5.12 — when the sender last changed the body; null = never edited. */
+    editedAt: timestamp('edited_at', { withTimezone: true, mode: 'string' }),
+    /**
+     * FR-5.13 — `[{ userId, start, length }]`, as the sender picked them; null =
+     * nobody mentioned. `userId` is identity.profiles.id; no FK (D-104).
+     */
+    mentions: jsonb('mentions'),
+
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
     deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
   },

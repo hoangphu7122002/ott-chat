@@ -1,4 +1,6 @@
 import type { AppError, Result } from '@ott/kernel';
+import type { AccountDeletionStepReportedEvent } from '@identity/contract/events/account-deletion-step-reported.js';
+import type { MemberSince } from '@chat/domain/group-successor.js';
 import type { AdminChangedEvent } from '@identity/contract/events/admin-changed.js';
 import type { BlockChangedEvent } from '@identity/contract/events/block-changed.js';
 import type { ProfileChangedEvent } from '@identity/contract/events/profile-changed.js';
@@ -11,6 +13,7 @@ import type { GroupName } from '@chat/domain/group-name.js';
 import type { GroupAvatar } from '@chat/domain/group-avatar.js';
 import type { MemberRole } from '@chat/domain/member-role.js';
 import type { Membership } from '@chat/domain/membership.js';
+import type { Mention } from '@chat/domain/mention.js';
 import type { Message } from '@chat/domain/message.js';
 import type { MessageKind } from '@chat/domain/message-kind.js';
 import type { SystemEvent } from '@chat/domain/system-event.js';
@@ -89,6 +92,11 @@ export interface ConversationListEntry {
   /** `null` when the caller can see no live message in this conversation. */
   readonly lastMessage: LastMessageSummary | null;
   readonly unreadCount: number;
+  /**
+   * FR-5.13 — an unread message mentions the caller. Optional like
+   * `preferences`: a fake that does not care need not spell out `false`.
+   */
+  readonly hasUnreadMention?: boolean;
   /**
    * `null` for a group — which has a name of its own — and for a direct
    * conversation with no second member, which is what one looks like between
@@ -295,6 +303,26 @@ export interface MessageRepository {
     messageId: string,
     retractedBy: string | null,
     reason: string | null,
+    now: Date,
+  ): Promise<Result<Message, AppError>>;
+
+  /**
+   * FR-5.12 — replace the text (and mentions) of a message and stamp
+   * `editedAt`. The row keeps its `seq`; `changed_seq` moves, which is what
+   * carries the new text to an offline client through `/sync` (FR-9.3).
+   *
+   * Only ever touches a live, un-retracted row: an edit racing a retraction
+   * must lose, never resurrect the words (the WHERE is what decides it, not
+   * the use case's earlier read). Whether the caller may edit, and whether the
+   * window is open, are the use case's rules and are **not** checked here.
+   * When no row qualifies it answers the row as it now stands, like `retract`.
+   *
+   * `mentions` replaces whatever was there; an empty list clears them.
+   */
+  edit(
+    messageId: string,
+    body: string,
+    mentions: readonly Mention[],
     now: Date,
   ): Promise<Result<Message, AppError>>;
 
@@ -726,6 +754,41 @@ export type DirectoryEvent = ProfileChangedEvent | AdminChangedEvent | BlockChan
 export interface DirectoryWriter {
   /** `'stale'` when the copy already holds a later snapshot; not an error, not retried. */
   apply(event: DirectoryEvent): Promise<Result<'applied' | 'stale', AppError>>;
+}
+
+/**
+ * D-147 — what chat erases when an account is deleted (FR-1.12). Every method
+ * is **idempotent**: run against an account already erased it finds nothing and
+ * succeeds, which is what makes the consumer safe to redeliver. Soft deletes
+ * only (NFR-10) — nothing here removes a row but a reaction, which has no
+ * `deleted_at` and is the user's own data.
+ */
+export interface AccountErasureStore {
+  /** Live groups `userId` owns. */
+  ownedGroups(userId: string): Promise<Result<string[], AppError>>;
+  /** Live members of `conversationId` other than `exceptUserId`, with when each joined. */
+  membersSince(conversationId: string, exceptUserId: string): Promise<Result<MemberSince[], AppError>>;
+  /** Soft-deletes the group and `userId`'s membership: a group with nobody else in it closes. */
+  closeGroup(conversationId: string, userId: string, now: Date): Promise<Result<void, AppError>>;
+  /** Live **group** conversations `userId` is a member of. */
+  liveGroups(userId: string): Promise<Result<string[], AppError>>;
+  /** Soft-deletes every remaining live membership (direct conversations, and any group left over). */
+  removeMemberships(userId: string, now: Date): Promise<Result<number, AppError>>;
+  /**
+   * Retracts what `userId` sent that carries a file (`account_deleted`), so
+   * nobody is shown a picture whose object the media step is deleting. Their
+   * text stays, under the name "Deleted user".
+   */
+  retractAttachments(userId: string, now: Date): Promise<Result<number, AppError>>;
+  /** Removes their reactions. */
+  removeReactions(userId: string): Promise<Result<number, AppError>>;
+  /** chat's copy of them becomes "Deleted user" with no picture; blocks involving them end. */
+  scrub(userId: string, now: Date): Promise<Result<void, AppError>>;
+}
+
+/** D-147 — tells identity this service's part of a deletion is done (or has given up). */
+export interface DeletionStepReporter {
+  report(event: AccountDeletionStepReportedEvent): Promise<Result<void, AppError>>;
 }
 
 /**

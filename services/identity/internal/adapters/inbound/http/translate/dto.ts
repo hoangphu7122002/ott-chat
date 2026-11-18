@@ -8,7 +8,19 @@ import type { ContactDto } from '@identity/contract/api/contact.js';
 import type { BlockedUserDto, FriendRequestDto, UserProfileDto } from '@identity/contract/api/people.js';
 import type { ProfileDto } from '@identity/contract/api/profile.js';
 
+import { blockedReason, stepStates, type AccountDeletion } from '@identity/domain/account-deletion.js';
+import type { AccountDeletionDto } from '@identity/contract/api/account-deletion.js';
+
 export type { ContactDto, ProfileDto };
+
+export const toAccountDeletionDto = (deletion: AccountDeletion): AccountDeletionDto => ({
+  status: deletion.status,
+  steps: stepStates(deletion),
+  blockedReason: blockedReason(deletion),
+  requestedAt: deletion.requestedAt.toISOString(),
+  completedAt: deletion.completedAt === null ? null : deletion.completedAt.toISOString(),
+  requestedBy: deletion.requestedBy === deletion.userId ? 'self' : 'admin',
+});
 
 export const toProfileDto = (profile: Profile): ProfileDto => ({
   id: profile.id,

@@ -29,18 +29,51 @@ module "event_bus" {
 
   consumers = {
     # FR-8.1 unread badge, FR-8.2 reaction notifications (T2).
+    #
+    # D-147: also erases what is addressed to a deleted account, and reports
+    # the step — hence the topic's ARN and the right to publish to it.
     notification = {
-      environment = local.supabase_environment
+      environment       = merge(local.supabase_environment, local.events_environment)
+      extra_policy_json = data.aws_iam_policy_document.events_publish.json
     }
     # FR-6 analytics intake — rolls into analytics.daily_* (T3).
-    # chat keeps copies of identity's users and blocks (D-129) — the only
-    # thing it consumes; its own events arrive too and are ignored.
+    # chat keeps copies of identity's users and blocks (D-129), and (D-147)
+    # erases a deleted account's chat data: it reports the step, posts the
+    # "left" lines of the groups, and forgets the account's connections.
     chat = {
-      environment = merge(local.supabase_environment, local.service_database_environment["chat"])
+      environment = merge(
+        local.supabase_environment,
+        local.service_database_environment["chat"],
+        local.events_environment,
+        { CONNECTIONS_TABLE = local.connections_table },
+      )
+      extra_policy_json = data.aws_iam_policy_document.account_deletion_chat_consumer.json
     }
-    # Its own database since D-129 (neon.tf).
+    # Its own database since D-129 (neon.tf). D-147: pseudonymises a deleted
+    # account's activity and reports the step.
     analytics = {
-      environment = merge(local.supabase_environment, local.service_database_environment["analytics"])
+      environment = merge(
+        local.supabase_environment,
+        local.service_database_environment["analytics"],
+        local.events_environment,
+      )
+      extra_policy_json = data.aws_iam_policy_document.events_publish.json
+    }
+    # D-147 — the account-deletion saga's orchestrator. Hears each service's
+    # report (`AccountDeletionStepReported`) and, when the last one is in,
+    # removes the sign-in. Writes identity's own tables and `auth.users`, so it
+    # gets what identity's HTTP function gets: the Supabase database.
+    identity = {
+      environment = local.supabase_environment
+    }
+    # D-147 — removes a deleted account's objects (`uploads/<id>/`,
+    # `avatars/users/<id>/`) from the media bucket and reports the step.
+    media = {
+      environment = merge(
+        local.events_environment,
+        { MEDIA_BUCKET = module.media.bucket_name },
+      )
+      extra_policy_json = data.aws_iam_policy_document.account_deletion_media_consumer.json
     }
     # FR-7.1/7.2 — scans and retracts via chat's own use case (T4).
     #

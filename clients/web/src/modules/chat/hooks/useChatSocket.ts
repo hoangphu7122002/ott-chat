@@ -118,12 +118,12 @@ async function backfillConversation(chatService: ChatService, conversationId: st
 
 /**
  * Connects the realtime socket for the whole signed-in session (release #4,
- * D-110) — call it from any component that renders for as long as a signed-in
- * screen does (`ConversationListPage`, `ConversationPage`; both only ever
- * render once `auth.status === 'signedIn'`, same invariant as
- * `useChatService`).
+ * D-110) — call it from the component that renders for as long as the signed-in
+ * shell does (`RootLayout`, `routes/router.tsx`) — never from a page. A page
+ * unmounts on navigation (`/contacts`, `/profile` and `/statistics` hold no
+ * socket consumer), and the connection would close with it.
  *
- * **Every caller shares one connection and one set of frame handlers.** Each
+ * **Every caller would share one connection and one set of frame handlers.** Each
  * call used to build its own `createChatSocket` — two sockets per tab, and
  * every `message` frame merged twice — and `createChatSocket`'s idempotent
  * `connect` does nothing across *instances*. The instance now lives in

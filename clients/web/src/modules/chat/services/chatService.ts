@@ -2,6 +2,7 @@ import type { ConversationDto } from '@chat/contract/api/conversation';
 import type { MemberPageDto } from '@chat/contract/api/member';
 import type { PresenceDto } from '@chat/contract/api/presence';
 import type {
+  EditMessageRequest,
   MessageDto,
   MessagePageDto,
   PinnedMessageDto,
@@ -87,6 +88,19 @@ export interface ChatService {
    * Sender only; anyone else gets 403.
    */
   retractMessage(conversationId: string, messageId: string): Promise<ApiResult<MessageDto>>;
+
+  /**
+   * `PATCH /api/v1/conversations/:id/messages/:messageId/body` — change the text
+   * (and mentions) of a message the caller sent (FR-5.12). Not optimistic: the
+   * server decides the window and the policy, and it answers the message as every
+   * other client will now see it. 403 when the window has passed or the caller is
+   * not the sender; 400 for a non-text or retracted message.
+   */
+  editMessage(
+    conversationId: string,
+    messageId: string,
+    request: EditMessageRequest,
+  ): Promise<ApiResult<MessageDto>>;
 
   // --- release #6: media (ticket #45) ---
 

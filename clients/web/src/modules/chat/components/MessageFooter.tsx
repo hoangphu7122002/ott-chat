@@ -4,8 +4,10 @@ import type { FailureText } from '@web/shared/i18n';
 import { useAuthContext } from '@web/modules/auth';
 import type { ReactionSummaryDto } from '@chat/contract/api/message';
 import type { ReactionRequest } from '@web/modules/chat/model/reactionIntent';
+import { canEdit } from '@web/modules/chat/model/edit-message';
 import { canRetract } from '@web/modules/chat/model/retraction';
 import type { ChatMessage } from '@web/modules/chat/model/types';
+import { useEditStore } from '@web/stores/editStore';
 import { useMessagesStore } from '@web/stores/messagesStore';
 import { useChatService } from '@web/modules/chat/hooks/useChatService';
 import { useMessageTranslation } from '@web/modules/chat/hooks/useMessageTranslation';
@@ -309,6 +311,16 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
     startReply(message.conversationId, message.id);
   }, [message]);
 
+  // FR-5.12. Opens the composer on this message. It goes through a store because the
+  // composer is a sibling of the thread, not a child of this bubble; focus follows, so
+  // the keyboard lands where the text is to be changed.
+  const handleEdit = useCallback(() => {
+    if (message.status !== 'sent') return;
+    setPickerOpen(false);
+    useEditStore.getState().startEdit(message.conversationId, message.id);
+    requestAnimationFrame(() => document.getElementById('thread-composer')?.focus());
+  }, [message]);
+
   const [retracting, setRetracting] = useState(false);
   const [retractError, setRetractError] = useState<FailureText | null>(null);
 
@@ -329,6 +341,9 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
   }, [chatService, isMine, mergeMessages, message, retracting]);
 
   if (message.status !== 'sent') return null;
+
+  // Read at render, and the popover re-renders on every open, so the offer is as fresh as the open.
+  const showEdit = pickerOpen && canEdit(message, isMine, Date.now());
 
   const reactions = message.reactions ?? [];
   const hasReactions = reactions.length > 0;
@@ -450,7 +465,7 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
           {/* FR-5.6, UC-09 — retracting your own message (main, `0b2524f`), and
                 E18 FR-10.2 on-demand translation. Both live inside the message
                 action popover so un-touched bubbles keep zero idle chrome. */}
-          {(showTranslate || canRetract(message, isMine) || canReplyTo(message)) && (
+          {(showTranslate || canRetract(message, isMine) || canReplyTo(message) || showEdit) && (
             <div className="mt-1 flex flex-col border-t border-hairline pt-1">
               {canReplyTo(message) && (
                 <button
@@ -460,6 +475,16 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
                 >
                   <ReplyIcon />
                   <span>{t('reply.action')}</span>
+                </button>
+              )}
+              {showEdit && (
+                <button
+                  type="button"
+                  onClick={handleEdit}
+                  className="flex h-tap items-center gap-2 rounded-field px-3 text-left text-sm font-medium text-text-primary hover:bg-surface-hover pointer-fine:h-hit"
+                >
+                  <EditIcon />
+                  <span>{t('msg.edit')}</span>
                 </button>
               )}
               {showTranslate && (
@@ -536,6 +561,22 @@ function SmileyIcon() {
       <path d="M7 11.5c.8 1 1.8 1.5 3 1.5s2.2-.5 3-1.5" strokeLinecap="round" />
       <circle cx="7.4" cy="8.2" r=".9" fill="currentColor" stroke="none" />
       <circle cx="12.6" cy="8.2" r=".9" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+/** Inline pencil icon, for Edit. */
+function EditIcon() {
+  return (
+    <svg
+      viewBox="0 0 20 20"
+      className="size-4 shrink-0 text-text-secondary"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      aria-hidden="true"
+    >
+      <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 3.5l3 3L7 16l-3.5.5L4 13l9.5-9.5Z" />
     </svg>
   );
 }

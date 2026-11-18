@@ -27,6 +27,26 @@ const reactionAdded: ReactionAddedEvent = {
 };
 
 describe('recordChatEvent', () => {
+  it('FR-5.12 — a MessageEdited is ignored: an edit must not count the message a second time (FR-6.3)', async () => {
+    const analytics = new FakeAnalyticsWriter();
+    await recordChatEvent({ analytics }, { ...messageSent, kind: 'text' });
+
+    const result = await recordChatEvent(
+      { analytics },
+      {
+        type: 'MessageEdited',
+        eventId: 'evt-edit',
+        occurredAt: '2026-09-25T10:03:00.000Z',
+        messageId: 'msg-1',
+        conversationId: 'conv-1',
+        senderId: 'user-1',
+      },
+    );
+
+    expect(result).toEqual({ ok: true, value: 'ignored' });
+    expect(analytics.userActivity.get('2026-09-25:user-1')).toMatchObject({ messagesSent: 1, textCount: 1 });
+  });
+
   it('FR-6.1/6.3 — a MessageSent increments messages_sent and the kind-specific column, once', async () => {
     const analytics = new FakeAnalyticsWriter();
 

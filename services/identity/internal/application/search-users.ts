@@ -1,6 +1,7 @@
-import { type AppError, type Result, ok } from '@ott/kernel';
+import { type AppError, type RateLimiter, type Result, ok } from '@ott/kernel';
 import { isDeleted } from '@identity/domain/profile.js';
 import type { ProfileRepository } from './ports.js';
+import { IdentityRate, takeRate } from './rate-rules.js';
 
 export interface SearchUsersInput {
   readonly callerId: string;
@@ -19,9 +20,13 @@ export interface UserSearchResult {
 }
 
 export const searchUsers = async (
-  ports: { profiles: ProfileRepository },
+  /** `limiter` (E06, FR-11.1) bounds directory scraping per caller. Absent: unlimited. */
+  ports: { profiles: ProfileRepository; limiter?: RateLimiter | undefined },
   input: SearchUsersInput,
 ): Promise<Result<UserSearchResult[], AppError>> => {
+  const limited = await takeRate(ports.limiter, IdentityRate.search, input.callerId);
+  if (!limited.ok) return limited;
+
   const result = await ports.profiles.findByEmailOrName(input.query, input.limit);
   if (!result.ok) return result;
 

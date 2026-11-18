@@ -33,5 +33,39 @@ resource "aws_apigatewayv2_stage" "default" {
   name        = "$default"
   auto_deploy = true
 
+  # E06 (D-148): API Gateway's own throttle, the edge half of rate limiting —
+  # $0, and nothing to run. A token bucket: `throttling_rate_limit` requests per
+  # second sustained, `throttling_burst_limit` held in reserve. Over it, API
+  # Gateway answers 429 itself and the Lambda is never invoked (nothing billed).
+  #
+  # What it is NOT: per user. The bucket is shared by every caller of a route, so
+  # it bounds a flood's cost and Lambda concurrency, not one person's behaviour —
+  # that is the per-user limiter in each service (D-148). Values come from
+  # `config/limits`, never typed here.
+  default_route_settings {
+    throttling_rate_limit  = var.default_throttle.rate
+    throttling_burst_limit = var.default_throttle.burst
+  }
+
+  # Tighter limits on the routes that cost something or reach another person. A
+  # setting is keyed on a route key that must exist as a route, or API Gateway
+  # refuses the stage — so the precondition below names the keys the services
+  # actually declared (`routed_keys`), which also orders this stage after them.
+  dynamic "route_settings" {
+    for_each = var.route_throttles
+    content {
+      route_key              = route_settings.key
+      throttling_rate_limit  = route_settings.value.rate
+      throttling_burst_limit = route_settings.value.burst
+    }
+  }
+
+  lifecycle {
+    precondition {
+      condition     = alltrue([for key in keys(var.route_throttles) : contains(var.routed_keys, key)])
+      error_message = "route_throttles names a route key no service declares: ${join(", ", [for key in keys(var.route_throttles) : key if !contains(var.routed_keys, key)])}. Add it to that service's route_keys in services.tf."
+    }
+  }
+
   tags = var.tags
 }

@@ -60,6 +60,9 @@
 └────────────────────────────────────────────────────────────────────────────┘
 
 Events (3):  MessageSent · ReactionChanged · MessageRetracted
+Account deletion saga (D-147): identity ─ AccountDeleted (outbox) ─► chat · analytics · notification · media
+                               each erases its own data ─ AccountDeletionStepReported ─► identity
+                               identity removes auth.users when all four are done
 ```
 
 **Two entry points, both API Gateway.** CloudFront is CDN, TLS and the single public front
@@ -79,6 +82,8 @@ its origin is `tauri://localhost` — so the allowlist exists for the packaged a
 | **chat** | `chat-http` | CloudFront → APIGW | `chat.conversations`, `chat.conversation_members`, `chat.messages`, `chat.reactions` |
 | | `chat-ws` | APIGW WS (all routes, switch on `routeKey`) | same |
 | **media** | `media` | CloudFront → APIGW | S3 media keys |
+| | `media` (consumer) | SQS | no tables: deletes a deleted account's objects (D-147) |
+| **identity** (consumer) | `identity` | SQS | records each service's account-deletion report; removes the sign-in last (D-147) |
 | **ai** | `ai-http` | CloudFront → APIGW (`/api/v1/ai/*`) | `ai.usage_ledger`, `ai.usage_daily`, `ai.consent`, `ai.result_cache` |
 | **notification** | `notification` | SQS | `identity.notifications` |
 | **analytics** | `analytics` | SQS | `analytics.*` |

@@ -110,6 +110,39 @@ describe('parseEventBody', () => {
     expect(result.ok).toBe(true);
   });
 
+  it('FR-5.12 — parses a MessageEdited event, carrying the message and members through', () => {
+    const result = parseEventBody(
+      JSON.stringify({
+        type: 'MessageEdited',
+        eventId: 'e-edit',
+        occurredAt: '2026-11-18T10:02:00.000Z',
+        messageId: 'm1',
+        conversationId: 'c1',
+        senderId: 's1',
+        message: { id: 'm1', conversationId: 'c1', body: 'new text', editedAt: '2026-11-18T10:02:00.000Z' },
+        memberIds: ['s1', 'r1'],
+      }),
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok || result.value === 'ignored') return;
+    expect(result.value.type).toBe('MessageEdited');
+    expect(result.value).toMatchObject({ memberIds: ['s1', 'r1'], message: { body: 'new text' } });
+  });
+
+  it('FR-5.12 — a MessageEdited with no senderId is malformed, so it fails rather than being dropped', () => {
+    const result = parseEventBody(
+      JSON.stringify({
+        type: 'MessageEdited',
+        eventId: 'e-edit',
+        occurredAt: '2026-11-18T10:02:00.000Z',
+        messageId: 'm1',
+        conversationId: 'c1',
+      }),
+    );
+    expect(result.ok).toBe(false);
+  });
+
   it('is ignored, not a failure, for an event type this consumer does not handle at all', () => {
     // Forward-compatible: a future event type arriving later must not poison the queue.
     const body = JSON.stringify({

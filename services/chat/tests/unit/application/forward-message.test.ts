@@ -77,6 +77,30 @@ describe('forwardMessage', () => {
     expect(events.published).toHaveLength(1);
   });
 
+  it('FR-5.12 — forwards the text as it stands now, as a fresh message: no edited mark, no mentions', async () => {
+    const { ports, messages, original } = await setup();
+    await messages.edit(original.id, 'hello there, corrected', [], NOW);
+
+    const result = await forwardMessage(ports, input(original.id));
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.body).toBe('hello there, corrected');
+    expect(result.value.editedAt).toBeUndefined();
+    expect(result.value.mentions).toBeUndefined();
+  });
+
+  it('FR-5.12 — a copy is a snapshot: editing the original afterwards leaves the copy as forwarded', async () => {
+    const { ports, messages, original } = await setup();
+    const copy = await forwardMessage(ports, input(original.id));
+    if (!copy.ok) throw new Error('setup');
+
+    await messages.edit(original.id, 'changed after forwarding', [], NOW);
+
+    const stored = await messages.findById(copy.value.id);
+    expect(stored.ok && stored.value.body).toBe('hello there');
+  });
+
   it('carries an attachment over by reference, without asking storage', async () => {
     const { ports, messages } = await setup();
     const photo = await messages.send('src', 'bob', { value: 'image' }, '', 'c-2', NOW, {

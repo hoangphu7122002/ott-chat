@@ -1,6 +1,6 @@
 # REQUIREMENTS — OTT messaging system (Zalo-like)
 
-**Version:** 1.2 · **Date:** 2026-09-21
+**Version:** 1.3 · **Date:** 2026-09-21
 **Status:** four points awaiting confirmation from the lecturer — see §9.
 
 > Deliverable of **stage 1** of the five stages the brief mandates
@@ -119,6 +119,9 @@ decision in the system — is built by the team. The report must draw this line 
 | FR-1.7 | Password reset by email | Supabase | **S** | *(raised from C — it now comes for free)* |
 | FR-1.8 | **Token refresh without re-login** | **team** (client) | **M** | A packaged app stays signed in across restarts; the refresh token lives in OS secure storage |
 | FR-1.9 | **Authorisation enforced on every API call** | **team** | **M** | Every endpoint except register/sign-in rejects a missing or invalid JWT; group admin endpoints reject a Member |
+| FR-1.10 | **Delete my own account** *(D-147)* | **team** | **S** | Profile settings → *Delete account* → a dialog that names what is lost and asks the person to re-type their account email. A wrong email changes nothing. After confirming: signed out at once, sign-in no longer works, and everyone else sees "Deleted user". An admin account is refused |
+| FR-1.11 | **An admin deletes an account** *(D-147)* | **team** | **S** | Admin Accounts page → *Delete*, with an optional reason. Refused for yourself and for another admin; audited in `identity.admin_audit`. The row shows the deletion's progress per service and, if a step failed, why; *Retry deletion* re-drives it |
+| FR-1.12 | **Account deletion is a saga across services** *(D-147)* | **team** | **S** | identity marks the account deleted and emits `AccountDeleted` through its outbox in one transaction. chat, analytics, notification and media each erase or anonymise their own data and report back; every step is idempotent and safe to redeliver; the sign-in (`auth.users`) is removed last, only when all four reported. Messages stay, under "Deleted user" (those carrying a file are retracted and the file deleted). A group the person owned passes to its longest-standing member (FR-2.5), or closes when nobody else is in it. A step that gives up is visible to an admin before it reaches a dead-letter queue |
 
 ### FR-2 · Group management  *(brief item 1)*
 
@@ -131,7 +134,7 @@ and must never be read from eventually-consistent data.
 | FR-2.2 | List my groups | **M** | Lists every group the user belongs to |
 | FR-2.3 | Add members to a group | **M** | A3 only; a new member sees messages **from the moment they joined** |
 | FR-2.4 | Remove members from a group | **M** | A3 only; the removed user receives no further messages **immediately** — the check reads the chat service's own table, with no replication lag |
-| FR-2.5 | Leave a group | **M** | Any member may leave; an A3 must transfer ownership first |
+| FR-2.5 | Leave a group | **M** | Any member may leave; an A3 must transfer ownership first. *(An A3 who deletes their account, FR-1.12, hands the group to its longest-standing member, or closes it when alone — D-147.)* |
 | FR-2.6 | Rename the group, change its avatar | **S** | A3 only |
 | FR-2.7 | Roles: Owner / Member | **M** | A Member cannot call group admin APIs |
 | FR-2.8 | Pin and mute a conversation in my own list | **C** | Pinned conversations sort first (max 5, newest pin first); muted ones drop the unread badge's emphasis and out of the title total. Per member — nobody else sees it; read state and the unread count are untouched by mute (D-144) |
@@ -173,6 +176,8 @@ and must never be read from eventually-consistent data.
 | FR-5.9 | **Uploads are validated server-side** | **M** | The server calls `HeadObject` and checks the key prefix belongs to the caller before storing it (D-53) |
 | FR-5.10 | Forward a message to another conversation | **C** | Caller must be in both; the copy is a new message from the caller, marked "Forwarded", that keeps the original's id for provenance. A retracted, system or pre-join message cannot be forwarded; the target's block and banned-term rules still apply (D-144) |
 | FR-5.11 | Pin a message at the top of a conversation | **C** | One pin per conversation, shown as a bar above the thread; any current member may pin or unpin, and each change is a visible system line. The bar disappears when the pinned message is retracted (D-144) |
+| FR-5.12 | Edit a message you sent | **C** | The sender, and only for a `text` message, can change its text for 15 minutes after sending (configurable); the message keeps its `seq` and shows "(edited)"; every open client updates live and an offline one on its next `/sync` (FR-9.3); a reply's quote and the pin bar show the new text, a forwarded copy keeps what was forwarded; the edit is not counted as a new message (FR-6.3). Saving identical text is a no-op; a retracted message cannot be edited (D-149) |
+| FR-5.13 | @mention members in a group | **C** | Typing `@` in a group composer opens a keyboard-accessible member picker; the message stores who was mentioned (group `text` only, current members other than the sender, at most 20) and the bubble highlights each name; an edit replaces the mentions (D-149) |
 
 > **Note on `emotion`:** the brief lists it alongside `image`/`video`/`document`, i.e. as a
 > *type* → read as **reactions**. Emoji inside text is covered separately by FR-5.1. The
@@ -209,6 +214,7 @@ Served from pre-aggregated tables in the `analytics` schema, never by aggregatin
 | FR-8.1 | In-app notification of new messages | **M** | An unread badge on the conversation, **accurate immediately** (written in the same transaction as the message, D-41) |
 | FR-8.2 | Notify when someone reacts to your message | **S** | Several reactions close together coalesce into one |
 | FR-8.3 | Email for offline recipients | **C** | — |
+| FR-8.4 | A mention notifies, and marks the conversation | **C** | A member named in a message gets a `mention` notification instead of the ordinary one, and their conversation list shows an '@' badge beside the unread count until they read it — also when the conversation is muted (D-149) |
 
 ### FR-9 · Multi-device and offline catch-up  *(new)*
 
@@ -226,6 +232,15 @@ Served from pre-aggregated tables in the `analytics` schema, never by aggregatin
 | FR-10.2 | Translate message on demand | **S** | A user can translate a single text message in their conversation to `vi` or `en`. Rejects non-members and pre-join messages with 403; short-circuits identical target language; caches translation for 24 hours (D-143). |
 | FR-10.3 | Summarize conversation on demand | **S** | A user can request an AI summary of unread messages or up to 200 messages in their conversation. Rejects pre-join messages with 403; filters out retracted/deleted/attachment messages; anonymizes speakers to `Speaker N`; caches summary for 24 hours (D-143). |
 
+
+### FR-11 · Rate limiting and abuse controls  *(new)*
+
+| Id | Requirement | Priority | Acceptance criteria |
+|---|---|---|---|
+| FR-11.1 | **Per-user rate limit** on the actions that cost something or reach another person: sending (and forwarding) a message, reacting, creating a group, sending a friend request, searching users and messages | **M** | The N+1th action inside a window is refused with **429**, a `Retry-After` header and `{ error: { code: "RATE_LIMITED", detail: { retryAfterSec } } }`; nothing is stored for it; the next window is allowed. Counted per user in the owning service's own Postgres; limits are configuration (`terraform/config/limits`), not code (D-148) |
+| FR-11.2 | **A message is never lost to a limit** | **M** | On 429 the web client keeps the message in the thread as "Retrying…", shows "Too many requests, slow down" (en and vi), and resends the same `clientMsgId` after the wait, in order; after 5 tries it becomes an ordinary failed send with tap-to-retry (D-148) |
+| FR-11.3 | **Edge throttling** on every route, tighter on send message, create group, friend request and the avatar/media upload-URL routes | **S** | API Gateway stage `default_route_settings` and per-route `route_settings` answer 429 before any Lambda runs; values come from `terraform/config/limits` (D-148) |
+| FR-11.4 | **Per-connection frame guard** on the chat WebSocket | **C** | A connection sending more than 30 frames in 10 s has the excess dropped silently; typing and heartbeat frames from a normal client are never affected (D-148) |
 
 ---
 
@@ -253,6 +268,7 @@ Served from pre-aggregated tables in the `analytics` schema, never by aggregatin
 | NFR-18 | | The API is reachable from **web and from packaged apps** | CORS allows `tauri://localhost`, `capacitor://localhost` and the web origin |
 | NFR-19 | **Testability** | Use-case logic runs with **no AWS dependency**; a post-deploy smoke test runs on every release | Unit tests pass offline; the smoke test sends and reads back a real message |
 | NFR-20 | **Contract** | **OpenAPI is the single source of truth**; client and server types are generated, never hand-written | Generated files are not edited; CI regenerates and diffs |
+| NFR-21 | **Cost / abuse** | **Abuse is bounded without a recurring cost**: two rate-limit layers (API Gateway throttling and a per-user counter in the service's own Postgres), no WAF, no new always-on resource | `terraform plan` shows only stage settings, routes and function environment; the counter table is pruned by the next window's first write (D-148, D-45) |
 
 ---
 
@@ -277,7 +293,7 @@ Served from pre-aggregated tables in the `analytics` schema, never by aggregatin
 
 | Brief requires | Corresponding requirements |
 |---|---|
-| Account management | FR-1.1 … FR-1.9 |
+| Account management | FR-1.1 … FR-1.12 |
 | Group list management | FR-2.1 … FR-2.7 |
 | 1-to-1 chat | FR-3.1 … FR-3.8 |
 | Group chat | FR-4.1 … FR-4.4 |
@@ -289,6 +305,7 @@ Served from pre-aggregated tables in the `analytics` schema, never by aggregatin
 | User activity statistics | FR-6.1 … FR-6.7 |
 | requirement → design → code → test → deploy | This document · architecture.md · NFR-12/13/19 |
 | Weekly releases | NFR-13 · roadmap.md §1 |
+| Abuse controls *(added by the team)* | FR-11.1 … FR-11.4 · NFR-21 |
 | Solutions taught in the course | course/MAPPING.md |
 
 ---
@@ -332,12 +349,15 @@ The only flow whose latency a user perceives, and the axis of every architectura
 | UC-07 | Send an image / video / document | A2 | FR-5.2 … FR-5.4, FR-5.8, FR-5.9 |
 | UC-08 | React to a message | A2 | FR-5.5 |
 | UC-09 | Retract a message | A2 | FR-5.6 |
+| UC-16 | Edit a message you sent | A2 | FR-5.12 |
+| UC-17 | Mention a member of a group | A2 | FR-5.13, FR-8.4 |
 | UC-10 | Leave a group / remove a member | A2, A3 | FR-2.4, FR-2.5 |
 | UC-11 | View activity reports | A4 | FR-6.1 … FR-6.6 |
 | UC-12 | Moderate and retract a violating message | A5 | FR-7.1, FR-7.2 |
 | UC-13 | **Catch up after being offline on a second device** | A2 | FR-9.1 … FR-9.3 |
 | UC-14 | Translate a message on demand | A2 | FR-10.2 |
 | UC-15 | Summarize conversation messages on demand | A2 | FR-10.3 |
+| UC-16 | Delete an account (own, or an admin's) | A2, A4 | FR-1.10 … FR-1.12, FR-2.5 |
 
 ---
 
@@ -381,4 +401,7 @@ When any of these is answered, record it here **and** in [`roadmap.md`](./roadma
 | 0.1 | 2026-09-20 | First draft from the brief |
 | 1.1 | 2026-09-21 | C-6 updated: backend runtime is TypeScript/Node, which is on the brief's own list (decisions.md D-68) |
 | **1.0** | **2026-09-21** | Rewritten after the architecture review. FR-1 split into authentication (Supabase) vs authorisation (team) and FR-1.8/1.9 added · FR-2 ownership moved to chat · FR-3.7 message status and FR-3.8 `client_msg_id` added · FR-4.4 added · FR-5.3 capped at 25 MB mp4, FR-5.8/5.9 added · FR-6.6 no longer event-driven, FR-6.7 added · FR-8.1 now synchronous · **FR-9 multi-device and delta sync added** · NFR-8 rewritten for range requests · NFR-11 now native · NFR-17…20 added · C-6/C-7/C-8/C-10 rewritten · §1.3 exclusions updated, "one active session" removed · UC-13 added |
+| **1.3** | **2026-11-18** | Added FR-5.12 (edit a message you sent), FR-5.13 (@mention members of a group), FR-8.4 (a mention notifies and marks the conversation); UC-16, UC-17 under D-149 |
 | **1.2** | **2026-11-10** | Added FR-10 (FR-10.1 AI guardrails, FR-10.2 On-demand message translation, FR-10.3 On-demand conversation summary; UC-14, UC-15) under D-142/D-143 |
+| **1.3** | **2026-11-18** | Added FR-11 (rate limiting and abuse controls, FR-11.1 … FR-11.4) and NFR-21 under D-148; E06 (#66) |
+| **1.4** | **2026-11-18** | Added FR-1.10 (delete my own account), FR-1.11 (an admin deletes an account) and FR-1.12 (deletion is a saga across services); UC-16; FR-2.5 gains the rule for a group whose owner deletes their account (D-147). Implements E14 (#74) |

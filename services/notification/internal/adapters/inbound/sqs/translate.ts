@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { err, invalid, ok, type AppError, type Result } from '@ott/kernel';
 import { parseWith } from '@ott/platform/http';
 import type { ChatEvent } from '@chat/contract/events/chat-event.js';
+import type { AccountDeletedEvent } from '@identity/contract/events/account-deleted.js';
 
 /**
  * Shape only — the same split `identity`'s `translate/request.ts` makes:
@@ -28,6 +29,8 @@ const messageSentSchema = envelopeSchema.extend({
   // event from before the cut-over still parses; `handleMessageSent`
   // acknowledges and ignores it.
   memberIds: z.array(z.string()).optional(),
+  // FR-5.13 — who the message @mentions; absent for an ordinary message.
+  mentionedUserIds: z.array(z.string()).optional(),
 });
 
 const reactionAddedSchema = envelopeSchema.extend({
@@ -37,6 +40,12 @@ const reactionAddedSchema = envelopeSchema.extend({
   reactorId: z.string(),
   recipientId: z.string(),
   reaction: z.string(),
+});
+
+// D-147 — the start of an account deletion; this service erases what is addressed to the user.
+const accountDeletedSchema = envelopeSchema.extend({
+  type: z.literal('AccountDeleted'),
+  userId: z.string(),
 });
 
 const knownEventSchema = z.discriminatedUnion('type', [messageSentSchema, reactionAddedSchema]);
@@ -58,7 +67,7 @@ const looseEnvelopeSchema = z.object({ type: z.string() }).passthrough();
  * `batchItemFailures` — a message that will never parse is retried until it
  * lands in the DLQ (NFR-15), same as any other poisoned record.
  */
-export function parseEventBody(body: string): Result<ChatEvent | 'ignored', AppError> {
+export function parseEventBody(body: string): Result<ChatEvent | AccountDeletedEvent | 'ignored', AppError> {
   let raw: unknown;
   try {
     raw = JSON.parse(body);
@@ -67,6 +76,9 @@ export function parseEventBody(body: string): Result<ChatEvent | 'ignored', AppE
   }
 
   const loose = looseEnvelopeSchema.safeParse(raw);
+  if (loose.success && loose.data.type === 'AccountDeleted') {
+    return parseWith(accountDeletedSchema, raw);
+  }
   if (loose.success && loose.data.type !== 'MessageSent' && loose.data.type !== 'ReactionAdded') {
     return ok('ignored');
   }
@@ -75,6 +87,13 @@ export function parseEventBody(body: string): Result<ChatEvent | 'ignored', AppE
   if (!parsed.ok) return parsed;
   // zod reports an absent optional as `undefined`; the contract's `memberIds?`
   // (exactOptionalPropertyTypes) wants the key absent instead.
-  const { memberIds, ...event } = parsed.value as typeof parsed.value & { memberIds?: string[] | undefined };
-  return ok(memberIds === undefined ? event : { ...event, memberIds });
+  const { memberIds, mentionedUserIds, ...event } = parsed.value as typeof parsed.value & {
+    memberIds?: string[] | undefined;
+    mentionedUserIds?: string[] | undefined;
+  };
+  return ok({
+    ...event,
+    ...(memberIds === undefined ? {} : { memberIds }),
+    ...(mentionedUserIds === undefined ? {} : { mentionedUserIds }),
+  });
 }

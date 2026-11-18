@@ -27,6 +27,15 @@ variable "stage_name" {
   type        = string
 }
 
+variable "throttle" {
+  description = "Stage-wide throttle for the socket's routes (E06, D-148): requests per second across all connections, and burst. null = API Gateway's account defaults."
+  type = object({
+    rate  = number
+    burst = number
+  })
+  default = null
+}
+
 variable "environment" {
   description = "Environment variables for the chat-ws function (e.g. the Supabase JWT secret it verifies $connect tokens with)."
   type        = map(string)

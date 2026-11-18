@@ -37,6 +37,11 @@ vi.mock('@web/modules/profile/hooks/useProfile', () => {
   };
 });
 
+vi.mock('@web/modules/profile/hooks/useAccountDeletion', () => ({
+  useDeleteMyAccountMutation: () => ({ isPending: false, isError: false, mutate: vi.fn() }),
+  deletionErrorKind: () => 'generic',
+}));
+
 vi.mock('@web/modules/auth', async (importOriginal) => ({
   ...(await importOriginal<typeof AuthModule>()),
   useAuthContext: () => ({
@@ -95,10 +100,24 @@ const submitFormOf = (field: Element | null) =>
 describe('ProfilePage', () => {
   it('groups the page into profile, appearance and language, and security sections', () => {
     const headings = [...container.querySelectorAll('h2')].map((heading) => heading.textContent);
-    expect(headings).toEqual(['Hồ sơ', 'Giao diện và ngôn ngữ', 'Bảo mật']);
+    expect(headings).toEqual(['Hồ sơ', 'Giao diện và ngôn ngữ', 'Bảo mật', 'Xóa tài khoản']);
     for (const section of container.querySelectorAll('section')) {
       expect(section.getAttribute('aria-labelledby')).not.toBeNull();
     }
+  });
+
+  it('delete account stays inert until the account email is typed back', () => {
+    expect(container.querySelector('[data-testid="delete-account-dialog"]')).toBeNull();
+    act(() => container.querySelector<HTMLElement>('[data-testid="delete-account-open"]')?.click());
+    const confirm = container.querySelector('[data-testid="delete-account-confirm"]');
+    expect(confirm?.getAttribute('aria-disabled')).toBe('true');
+    type(container.querySelector<HTMLInputElement>('[data-testid="delete-account-email"]')!, 'wrong@x.com');
+    expect(confirm?.getAttribute('aria-disabled')).toBe('true');
+    type(
+      container.querySelector<HTMLInputElement>('[data-testid="delete-account-email"]')!,
+      ' AN@example.com ',
+    );
+    expect(confirm?.getAttribute('aria-disabled')).toBe('false');
   });
 
   it('has one section nav whose entries each point at a real section, and one avatar', () => {

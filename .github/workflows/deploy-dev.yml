@@ -39,6 +39,7 @@ jobs:
       identity: ${{ steps.filter.outputs.identity }}
       chat: ${{ steps.filter.outputs.chat }}
       notification: ${{ steps.filter.outputs.notification }}
+      media: ${{ steps.filter.outputs.media }}
       analytics: ${{ steps.filter.outputs.analytics }}
       moderation: ${{ steps.filter.outputs.moderation }}
       realtime: ${{ steps.filter.outputs.realtime }}
@@ -71,6 +72,9 @@ jobs:
             chat:
               - *shared
               - 'services/chat/**'
+            media:
+              - *shared
+              - 'services/media/**'
             notification:
               - *shared
               - 'services/notification/**'
@@ -149,6 +153,15 @@ jobs:
           - service: identity
             entrypoint: outbox
             changed: ${{ needs.changes.outputs.identity }}
+          # D-147: records each service's account-deletion report and removes the
+          # sign-in last. Its queue is `ott-events-<env>-identity` (event-bus.tf).
+          - service: identity
+            entrypoint: sqs
+            changed: ${{ needs.changes.outputs.identity }}
+          # D-147: removes a deleted account's objects from the media bucket.
+          - service: media
+            entrypoint: sqs
+            changed: ${{ needs.changes.outputs.media }}
           - service: chat
             entrypoint: http
             changed: ${{ needs.changes.outputs.chat }}

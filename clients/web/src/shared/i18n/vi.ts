@@ -113,6 +113,8 @@ export const vi: Record<MessageKey, string> = {
   'bubble.retracted': 'Tin nhắn đã thu hồi',
   'bubble.failed': 'Gửi không thành công',
   'bubble.retry': 'Thử lại',
+  'bubble.retrying': 'Đang thử lại…',
+  'send.rateLimited': 'Quá nhiều yêu cầu, hãy chậm lại',
   'read.seenBy': 'Đã xem bởi {who}',
   'read.seenByLabel': 'đã xem bởi {count}',
 
@@ -274,6 +276,18 @@ export const vi: Record<MessageKey, string> = {
   'msg.forwarded': 'Đã chuyển tiếp',
   'msg.pin': 'Ghim tin nhắn',
   'msg.unpin': 'Bỏ ghim tin nhắn',
+
+  /* Chỉnh sửa tin nhắn đã gửi và nhắc đến thành viên (FR-5.12, FR-5.13). */
+  'msg.edit': 'Chỉnh sửa tin nhắn',
+  'bubble.edited': '(đã chỉnh sửa)',
+  'bubble.editedAt': 'Đã chỉnh sửa lúc {time}',
+  'edit.bar.title': 'Đang chỉnh sửa tin nhắn',
+  'edit.bar.cancel': 'Hủy chỉnh sửa',
+  'edit.save': 'Lưu thay đổi',
+  'mention.listLabel': 'Nhắc đến thành viên',
+  'mention.results_one': '{count} thành viên có thể nhắc đến',
+  'mention.results_other': '{count} thành viên có thể nhắc đến',
+  'row.mention': 'Bạn được nhắc đến',
   'pin.bar.label': 'Tin nhắn đã ghim',
   'pin.bar.from': 'Đã ghim · {name}',
   'pin.bar.goTo': 'Đến tin nhắn đã ghim: {text}',
@@ -449,6 +463,24 @@ export const vi: Record<MessageKey, string> = {
   'auth.errorSummary_other': 'Có {count} điều cần sửa:',
   'profile.section.profile': 'Hồ sơ',
   'profile.section.security': 'Bảo mật',
+  'profile.deleteAccount.section': 'Xóa tài khoản',
+  'profile.deleteAccount.hint': 'Xóa vĩnh viễn tài khoản và dữ liệu của bạn. Không thể hoàn tác.',
+  'profile.deleteAccount.open': 'Xóa tài khoản',
+  'profile.deleteAccount.title': 'Xóa tài khoản của bạn?',
+  'profile.deleteAccount.intro': 'Việc này là vĩnh viễn. Điều sẽ xảy ra:',
+  'profile.deleteAccount.lossMessages':
+    'Tin nhắn bạn đã gửi vẫn còn với người khác, nhưng hiển thị là “Người dùng đã xóa”.',
+  'profile.deleteAccount.lossGroups':
+    'Bạn rời mọi nhóm. Nhóm bạn làm chủ chuyển cho thành viên lâu năm nhất, hoặc đóng nếu chỉ còn mình bạn.',
+  'profile.deleteAccount.lossData':
+    'Danh bạ, lời mời kết bạn, thông báo, ảnh đại diện và tệp bạn đã tải lên sẽ bị xóa.',
+  'profile.deleteAccount.lossSignIn': 'Đăng nhập của bạn bị gỡ. Không thể hoàn tác.',
+  'profile.deleteAccount.emailLabel': 'Nhập email của bạn ({email}) để xác nhận',
+  'profile.deleteAccount.reasonLabel': 'Lý do (không bắt buộc)',
+  'profile.deleteAccount.confirm': 'Xóa tài khoản của tôi',
+  'profile.deleteAccount.error.wrongEmail': 'Đây không phải email của tài khoản này.',
+  'profile.deleteAccount.error.adminAccount': 'Không thể xóa tài khoản quản trị viên tại đây.',
+  'profile.deleteAccount.error.generic': 'Không xóa được tài khoản. Hãy thử lại.',
   'profile.saved': 'Đã lưu hồ sơ.',
   'profile.avatarRules':
     'Chấp nhận {types}, tối đa {size} MB. Ảnh được cắt vuông và thu nhỏ trước khi tải lên.',

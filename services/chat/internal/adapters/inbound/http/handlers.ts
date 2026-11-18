@@ -113,11 +113,14 @@ export async function postConversations(deps: ChatDeps, request: HttpRequest): P
       );
     }
 
-    const result = await createGroup(groupChange(deps), {
-      ownerId: caller.userId,
-      name: parsed.value.name,
-      memberIds: parsed.value.memberIds,
-    });
+    const result = await createGroup(
+      { ...groupChange(deps), limiter: deps.limiter },
+      {
+        ownerId: caller.userId,
+        name: parsed.value.name,
+        memberIds: parsed.value.memberIds,
+      },
+    );
     return respondFrom(result, (conversation) => okResponse(toConversationDto(conversation), 201));
   });
 }
@@ -193,6 +196,7 @@ export async function postMessages(deps: ChatDeps, request: HttpRequest): Promis
         events: deps.events,
         policy: deps.policy,
         blocks: deps.blocks,
+        limiter: deps.limiter,
         clock: deps.clock,
       },
       {
@@ -210,6 +214,7 @@ export async function postMessages(deps: ChatDeps, request: HttpRequest): Promis
         ...(parsed.value.replyToMessageId === undefined
           ? {}
           : { replyToMessageId: parsed.value.replyToMessageId }),
+        ...(parsed.value.mentions === undefined ? {} : { mentions: parsed.value.mentions }),
       },
     );
     return respondFrom(result, (message) => okResponse(toMessageDto(message), 201));

@@ -47,6 +47,61 @@ describe('toApiError', () => {
     }
   });
 
+  describe('429 (E06, FR-11.1)', () => {
+    const limited = (data: unknown, headers?: Record<string, unknown>) => ({
+      ...axiosLike(429, data),
+      response: { status: 429, data, ...(headers === undefined ? {} : { headers }) },
+    });
+
+    it('maps our envelope to RATE_LIMITED with its retryAfterSec', () => {
+      const error = toApiError(
+        limited({ error: { code: 'RATE_LIMITED', message: 'slow', detail: { retryAfterSec: 12 } } }),
+      );
+      expect(error).toMatchObject({ code: 'RATE_LIMITED', status: 429, detail: { retryAfterSec: 12 } });
+      expect(extractRateLimitDetail(error)).toEqual({ retryAfterSec: 12 });
+    });
+
+    it('takes the wait from the Retry-After header when the body did not say', () => {
+      const error = toApiError(
+        limited({ error: { code: 'RATE_LIMITED', message: 'slow' } }, { 'retry-after': '7' }),
+      );
+      expect(extractRateLimitDetail(error)).toEqual({ retryAfterSec: 7 });
+    });
+
+    it('the body wins over the header', () => {
+      const error = toApiError(
+        limited(
+          { error: { code: 'RATE_LIMITED', message: 's', detail: { retryAfterSec: 3 } } },
+          { 'retry-after': '99' },
+        ),
+      );
+      expect(extractRateLimitDetail(error)).toEqual({ retryAfterSec: 3 });
+    });
+
+    it("API Gateway's own throttle ({ message } only, no header) is still a 429 with no wait given", () => {
+      const error = toApiError(limited({ message: 'Too Many Requests' }));
+      expect(error.status).toBe(429);
+      expect(extractRateLimitDetail(error)).toEqual({});
+    });
+
+    it('ignores a Retry-After that is not a non-negative number, and one on a non-429', () => {
+      expect(
+        extractRateLimitDetail(
+          toApiError(limited({ error: { code: 'RATE_LIMITED', message: 's' } }, { 'retry-after': 'soon' })),
+        ),
+      ).toEqual({});
+      const other = toApiError({
+        ...axiosLike(503, { error: { code: 'UNAVAILABLE', message: 'x' } }),
+        response: {
+          status: 503,
+          data: { error: { code: 'UNAVAILABLE', message: 'x' } },
+          headers: { 'retry-after': '5' },
+        },
+      });
+      expect('detail' in other).toBe(false);
+    });
+  });
+
   it('drops a reason that is not a string', () => {
     const error = toApiError(
       axiosLike(403, { error: { code: 'FORBIDDEN', message: 'x', detail: { reason: 7, n: 1 } } }),

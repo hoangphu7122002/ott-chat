@@ -9,6 +9,7 @@ import type { HttpRequest, VerifyAccessToken } from '@ott/platform/http';
 import type { IdentityDeps } from '@identity/adapters/inbound/http/types.js';
 import type { AdminAccount } from '@identity/domain/admin-account.js';
 import {
+  FakeAccountDeletionRepository,
   FakeAdminAccountRepository,
   FakeAdminDirectory,
   FakeBlockRepository,
@@ -31,6 +32,7 @@ const account = (userId: string, isAdmin = false): AdminAccount => ({
   lockedUntil: userId === 'an' ? new Date('2126-01-01T00:00:00.000Z') : null,
   deleted: false,
   isAdmin,
+  deletion: null,
 });
 
 const setup = () => {
@@ -41,6 +43,7 @@ const setup = () => {
     blocks: new FakeBlockRepository(),
     admins: new FakeAdminDirectory(['boss']),
     adminAccounts,
+    deletions: new FakeAccountDeletionRepository(),
     clock: fixedClock(new Date('2026-01-01T00:00:00.000Z')),
     verifyAccessToken: verify,
   };
@@ -85,6 +88,7 @@ describe('GET /admin/users (D-126)', () => {
           lockedUntil: null,
           deleted: false,
           isAdmin: true,
+          deletion: null,
         },
         {
           userId: 'an',
@@ -94,6 +98,7 @@ describe('GET /admin/users (D-126)', () => {
           lockedUntil: '2126-01-01T00:00:00.000Z',
           deleted: false,
           isAdmin: false,
+          deletion: null,
         },
       ],
       nextCursor: null,

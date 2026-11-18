@@ -98,6 +98,9 @@ const PAIRS: readonly Pair[] = [
   // Bubbles.
   { fg: 'bubble-self-text', bg: 'bubble-self-bg', min: TEXT, use: 'sent message' },
   { fg: 'bubble-self-meta', bg: 'bubble-self-bg', min: TEXT, use: 'time inside a sent bubble' },
+  // @mention names (FR-5.13): drawn on a wash inside the bubble, so the pair is wash-on-text.
+  { fg: 'mention-self-text', bg: 'mention-self-bg', min: TEXT, use: 'a @name in a sent bubble' },
+  { fg: 'mention-other-text', bg: 'mention-other-bg', min: TEXT, use: 'a @name in a received bubble' },
   { fg: 'bubble-other-text', bg: 'bubble-other-bg', min: TEXT, use: 'received message' },
   { fg: 'bubble-other-meta', bg: 'bubble-other-bg', min: TEXT, use: 'time inside a received bubble' },
   { fg: 'bubble-retracted-text', bg: 'thread-bg', min: TEXT, use: 'recalled-message marker' },

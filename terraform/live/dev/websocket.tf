@@ -27,7 +27,13 @@ module "chat_ws" {
   # DATABASE_URL is chat's own database (D-129): $connect reads membership.
   environment = merge(local.supabase_environment, local.service_database_environment["chat"], {
     CONNECTIONS_TABLE = local.connections_table
+    # E06 (D-148): the per-connection frame guard reads its rule from here.
+    RATE_LIMITS = module.config_limits.app_json
   })
+
+  # E06 (D-148): API Gateway's throttle on the socket. Every client frame lands
+  # on $default, so one stage-wide setting covers typing and heartbeats.
+  throttle = module.config_limits.edge.websocket
 }
 
 # What a service needs to announce a message over the socket: read the

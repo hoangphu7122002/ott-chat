@@ -4,6 +4,7 @@ import { NoConversationSelected, ShellLayout } from '@web/shared/layouts/ShellLa
 import { ConversationListPage } from '@web/modules/chat/pages/ConversationListPage';
 import { ConversationPage } from '@web/modules/chat/pages/ConversationPage';
 import { ConversationInfoPage } from '@web/modules/chat/pages/ConversationInfoPage';
+import { useChatSocket } from '@web/modules/chat/hooks/useChatSocket';
 import { useSync } from '@web/modules/chat/hooks/useSync';
 import { ProfilePage } from '@web/modules/profile/pages/ProfilePage';
 import { useProfileQuery } from '@web/modules/profile';
@@ -56,6 +57,11 @@ function RootLayout() {
   const profile = useProfileQuery();
   // D-119: one delta sync for the whole signed-in app, whichever screen is open.
   useSync();
+  // D-110: one realtime socket for the whole signed-in session. It is held
+  // here, by the shell, and NOT by a page: the conversation list and thread
+  // unmount on /contacts, /profile and /statistics, and a page-held socket was
+  // closed and reopened on every trip through them.
+  useChatSocket();
   // Release #11 C3: the incoming friend-request count, badged on Contacts.
   const incomingRequests = useFriendRequestsQuery('incoming');
   if (auth.status !== 'signedIn') return null;

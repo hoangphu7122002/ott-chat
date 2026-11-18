@@ -1,9 +1,10 @@
-import { err, forbidden, invalid, ok, type AppError, type Result } from '@ott/kernel';
+import { err, forbidden, invalid, ok, type AppError, type RateLimiter, type Result } from '@ott/kernel';
 import { createGalleryKind } from '@chat/domain/gallery-kind.js';
 import type { Membership } from '@chat/domain/membership.js';
 import type { Message } from '@chat/domain/message.js';
 import { createSearchQuery } from '@chat/domain/search-query.js';
 import type { ConversationBrowser, MembershipRepository } from './ports.js';
+import { ChatRate, takeRate } from './rate-rules.js';
 
 export const DEFAULT_BROWSE_LIMIT = 30;
 /** A page is capped, not refused: asking for more than this returns this many. */
@@ -30,7 +31,12 @@ export interface SearchMessagesInput extends BrowseCursor {
   readonly query: string;
 }
 
-type Ports = { memberships: MembershipRepository; browse: ConversationBrowser };
+type Ports = {
+  memberships: MembershipRepository;
+  browse: ConversationBrowser;
+  /** E06 — only `searchMessages` counts against it. Absent: unlimited. */
+  limiter?: RateLimiter | undefined;
+};
 
 type PageReader = (joinedAtSeq: number, limit: number) => Promise<Result<readonly Message[], AppError>>;
 
@@ -98,6 +104,8 @@ export const searchMessages = async (
   ports: Ports,
   input: SearchMessagesInput,
 ): Promise<Result<BrowsePage, AppError>> => {
+  const limited = await takeRate(ports.limiter, ChatRate.search, input.callerId);
+  if (!limited.ok) return limited;
   const query = createSearchQuery(input.query);
   if (!query.ok) return query;
   return readPage(ports, input, async (joinedAtSeq, limit) =>

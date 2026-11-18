@@ -43,6 +43,8 @@ interface ConversationListRow {
   /** QA-3 — `jsonb` array of `{ id, displayName }`, null when there is no system event or no profile matched. */
   readonly last_system_people: unknown;
   readonly unread_count: number;
+  /** FR-5.13 — an unread live message mentions the caller. */
+  readonly has_unread_mention: boolean;
   readonly peer_user_id: string | null;
   readonly peer_display_name: string | null;
   readonly peer_avatar_url: string | null;
@@ -86,6 +88,7 @@ const toListEntry = (row: ConversationListRow): ConversationListEntry => ({
           systemPeople: parseSystemPeople(row.last_system_people),
         },
   unreadCount: Number(row.unread_count),
+  hasUnreadMention: row.has_unread_mention === true,
   // A group is named by `c.name`; only a direct conversation has a peer, and
   // the statement's `c.kind = 'direct'` guard is what makes this null for one.
   directPeer:
@@ -357,6 +360,7 @@ export const createConversationRepository = (db: Executor): ConversationReposito
           last.system_event        as last_system_event,
           sys_people.people        as last_system_people,
           unread.unread_count,
+          mentioned.has_unread_mention,
           peer.user_id             as peer_user_id,
           peer.display_name        as peer_display_name,
           peer.avatar_url          as peer_avatar_url,
@@ -397,6 +401,23 @@ export const createConversationRepository = (db: Executor): ConversationReposito
              and m.sender_id <> ${userId}
              and m.kind <> 'system'
         ) unread on true
+        left join lateral (
+          -- FR-5.13: derived from the messages, so reading the conversation clears it
+          -- with nothing to reset. The same "unread" as the count above, narrowed to
+          -- the messages that name the caller; the containment test is what the
+          -- partial gin index on mentions serves.
+          select exists (
+            select 1
+              from chat.messages m
+             where m.conversation_id = c.id
+               and m.deleted_at is null
+               and m.retracted_at is null
+               and m.seq > cm.joined_at_seq
+               and m.seq > cm.last_read_seq
+               and m.sender_id <> ${userId}
+               and m.mentions @> jsonb_build_array(jsonb_build_object('userId', ${userId}::text))
+          ) as has_unread_mention
+        ) mentioned on true
         left join lateral (
           select other.user_id, pp.display_name, pp.avatar_url
             from chat.conversation_members other

@@ -59,7 +59,13 @@ export async function postFriendRequest(deps: IdentityDeps, request: HttpRequest
     const parsed = parseSendFriendRequestBody(request.body);
     if (!parsed.ok) return errorResponse(parsed.error);
     const result = await sendFriendRequest(
-      { requests: deps.requests, blocks: deps.blocks, profiles: deps.profiles, clock: deps.clock },
+      {
+        requests: deps.requests,
+        blocks: deps.blocks,
+        profiles: deps.profiles,
+        limiter: deps.limiter,
+        clock: deps.clock,
+      },
       { fromUserId: caller.userId, toUserId: parsed.value.userId },
     );
     return respondFrom(result, (listed) => okResponse(toListedFriendRequestDto(listed), 201));

@@ -7,6 +7,7 @@ import { createDisplayName } from '@identity/domain/display-name.js';
 import { createEmail } from '@identity/domain/email.js';
 import type { Profile } from '@identity/domain/profile.js';
 import {
+  FakeAccountDeletionRepository,
   FakeAdminAccountRepository,
   FakeAdminDirectory,
   FakeBlockRepository,
@@ -35,6 +36,7 @@ function makeDeps(): IdentityDeps {
     blocks: new FakeBlockRepository(),
     admins: new FakeAdminDirectory(),
     adminAccounts: new FakeAdminAccountRepository(),
+    deletions: new FakeAccountDeletionRepository(),
     clock: fixedClock(new Date('2026-01-01T00:00:00.000Z')),
     verifyAccessToken: verifyAsAlice,
   };

@@ -1,6 +1,7 @@
-import type { Clock } from '@ott/kernel';
+import type { Clock, RateLimiter } from '@ott/kernel';
 import type { HttpHandler, VerifyAccessToken } from '@ott/platform/http';
 import type {
+  AccountDeletionRepository,
   AdminAccountRepository,
   AdminDirectory,
   AvatarStorage,
@@ -24,12 +25,19 @@ export interface IdentityDeps {
   readonly admins: AdminDirectory;
   /** D-126: the accounts list, lock and unlock. */
   readonly adminAccounts: AdminAccountRepository;
+  /** D-147: the account-deletion saga (FR-1.10, FR-1.11). */
+  readonly deletions: AccountDeletionRepository;
   /**
    * D-122, profile avatars. Absent where no bucket is configured (`make dev`
    * without LocalStack, an environment before release #11's Terraform): the
    * avatar routes answer 404 and everything else works as before.
    */
   readonly avatars?: AvatarStorage;
+  /**
+   * E06, FR-11.1, D-148 — per-user limiter behind friend requests and user
+   * search. Optional like `avatars`: absent means unlimited.
+   */
+  readonly limiter?: RateLimiter;
   readonly clock: Clock;
   readonly verifyAccessToken: VerifyAccessToken;
 }
