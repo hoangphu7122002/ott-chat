@@ -1,5 +1,5 @@
 import { apiCall, httpClient } from '@web/api';
-import type { CallLogRequestDto, IceServersDto } from '@chat/contract/api/call';
+import type { CallLogRequestDto, CallsStatusDto, IceServersDto } from '@chat/contract/api/call';
 import { createTokenStorage } from '@web/modules/auth';
 import type { CallsService } from './callsService';
 
@@ -14,6 +14,8 @@ import type { CallsService } from './callsService';
  */
 export function createRealCallsService(): CallsService {
   return {
+    getStatus: () => apiCall(() => httpClient.get<CallsStatusDto>('/calls/status')),
+
     getIceServers: () => apiCall(() => httpClient.get<IceServersDto>('/calls/ice-servers')),
 
     logCall: async (request, options) => {

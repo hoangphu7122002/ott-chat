@@ -160,6 +160,12 @@ export interface ChatDeps {
    */
   readonly iceRelay?: IceRelayProvider;
 
+  /**
+   * D-153 — the calls kill switch (`CALLS_ENABLED`). `false` makes every `/calls/*` route answer 404.
+   * Absent means on, like every optional port here: tests and `make dev` need not supply it.
+   */
+  readonly callsEnabled?: boolean;
+
   readonly clock: Clock;
   readonly verifyAccessToken: VerifyAccessToken;
 }

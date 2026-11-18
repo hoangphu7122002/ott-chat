@@ -2113,6 +2113,7 @@ objection no longer holds and what is still left out.
 | **More than one tab** | The server tells the answerer's *other* connections about an `accept`/`decline`, so two tabs both ring and the first answer wins. A tab in a call holds a `localStorage` lease; another tab of the browser will not dial, and stays silent on an invite (the busy tab answers `busy`) |
 | **Both call at once** | The lower user id keeps its call and ignores the other invite; the higher drops its own and answers. Without a rule both answer `busy` and no call happens |
 | **Account deletion** | A deleted caller's `call_ended` line stays, like every system message (D-147): it carries only `actorId`, and the name a reader resolves is `Deleted user`. Tested in `calls.test.ts` |
+| **Kill switch** | `CALLS_ENABLED` on both chat functions (Terraform: `local.calls_enabled` in `calls.tf`, `true` for dev; unset = on, a typo = off). Off: `call` frames are dropped before any read, every `/calls/*` route is 404, and the web client's one probe (`GET /calls/status`, 404 ⇒ off) hides the buttons. An environment variable, so flipping it is an apply plus two deploys; a runtime read per frame was refused for D-148's reason (`docs/ops/calls.md`) |
 | **Closing the tab** | `pagehide` hangs up and writes the log with `fetch(keepalive)`; the peer also notices through ICE state and times out after 15 s |
 
 ### What is not built

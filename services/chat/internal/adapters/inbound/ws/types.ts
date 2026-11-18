@@ -48,6 +48,12 @@ export interface ChatWsDeps {
   readonly conversations?: ConversationRepository;
   readonly blocks?: BlockChecker;
   readonly callRoutes?: CallRouteCache;
+  /**
+   * D-153 — the calls kill switch (`CALLS_ENABLED`). `false` makes the socket drop every `call` frame
+   * before any read, silently: a client gets no answer, which is what its status probe has already told
+   * it (the HTTP routes are 404). Absent means on.
+   */
+  readonly callsEnabled?: boolean;
   readonly clock: Clock;
   readonly verifyAccessToken: VerifyAccessToken;
 }

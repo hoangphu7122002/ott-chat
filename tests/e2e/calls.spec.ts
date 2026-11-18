@@ -28,6 +28,14 @@ import type { Api, ConversationDto } from './support/fixtures';
  * TURN are never exercised, nor Firefox or Safari, nor a phone's WebView, nor
  * audio quality (the fake device plays a tone). `docs/ops/calls.md` lists them.
  *
+ * ### One run a minute
+ *
+ * A run places four calls, and `chat.callInvite` allows six a minute per person (D-148, counted in
+ * the dev server's memory). Two runs inside one minute therefore trip the limit, the invite is
+ * answered `unavailable: rate_limited`, and the callee's dialog never appears — the limit working,
+ * not a bug. Wait a minute between runs, or start the API with a wider rule
+ * (`RATE_LIMITS='{"chat.callInvite":{"limit":100,"windowSec":60}}'`).
+ *
  * ### Why serial
  *
  * Both people are the same two seeded accounts and a person can be in one call,
@@ -76,24 +84,28 @@ async function setUp(browser: Browser) {
     userId: peer.id,
   })) as ConversationDto;
 
-  await an.page.goto(`/c/${conversation.id}`);
-  const voice = an.page.getByTestId('call-voice');
-  await expect(voice).toBeVisible();
-  const socketOpen = await expect(voice)
-    .not.toHaveAttribute('aria-disabled', 'true', { timeout: 10_000 })
-    .then(
-      () => true,
-      () => false,
-    );
-  // Fail, don't skip (see the header): only an explicit `DEV_WS=0` — "I started the API without the
-  // socket on purpose" — skips; anything else that leaves the buttons disabled is a broken stack.
-  if (!socketOpen && process.env['DEV_WS'] === '0') {
-    test.skip(true, 'DEV_WS=0: the API was started without the chat socket (docs/ops/calls.md)');
+  // BOTH sockets must be open before anyone dials: an invite to a person whose socket is still
+  // opening is answered `unavailable: offline`, which is a race in the test, not a finding.
+  for (const { page } of [an, binh]) {
+    await page.goto(`/c/${conversation.id}`);
+    const voice = page.getByTestId('call-voice');
+    await expect(voice).toBeVisible();
+    const socketOpen = await expect(voice)
+      .not.toHaveAttribute('aria-disabled', 'true', { timeout: 10_000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    // Fail, don't skip (see the header): only an explicit `DEV_WS=0` — "I started the API without the
+    // socket on purpose" — skips; anything else that leaves the buttons disabled is a broken stack.
+    if (!socketOpen && process.env['DEV_WS'] === '0') {
+      test.skip(true, 'DEV_WS=0: the API was started without the chat socket (docs/ops/calls.md)');
+    }
+    expect(
+      socketOpen,
+      'the call buttons never enabled: the chat socket did not open. Is the dev server older than D-153, or started with DEV_WS=0? (docs/ops/calls.md)',
+    ).toBe(true);
   }
-  expect(
-    socketOpen,
-    'the call buttons never enabled: the chat socket did not open. Is the dev server older than D-153, or started with DEV_WS=0? (docs/ops/calls.md)',
-  ).toBe(true);
 
   return { an, binh, conversationId: conversation.id };
 }
@@ -116,12 +128,27 @@ async function lastCallEvent(
     : { outcome: newest.outcome, media: newest.media, durationSec: newest.durationSec };
 }
 
-/** How many call lines a conversation holds — so a test can wait for *its* line, not an earlier test's. */
-async function callCount(api: Api, conversationId: string): Promise<number> {
+/**
+ * The ids of the call lines in the newest page of a conversation. A **set of ids, not a count**: the
+ * pair has one conversation forever, so its history grows with every run, and "how many call lines are
+ * in the newest 50 messages" stops rising once old lines scroll off the page — which made this test
+ * flake once a database had been used a few dozen times.
+ */
+async function callIds(api: Api, conversationId: string): Promise<Set<string>> {
   const page = (await api.get(`/conversations/${conversationId}/messages?limit=50`)) as {
-    items: { kind: string; system?: { type: string } }[];
+    items: { kind: string; system?: { type: string; callId?: string } }[];
   };
-  return page.items.filter((m) => m.kind === 'system' && m.system?.type === 'call_ended').length;
+  const ids = page.items.flatMap((m) =>
+    m.kind === 'system' && m.system?.type === 'call_ended' && m.system.callId !== undefined
+      ? [m.system.callId]
+      : [],
+  );
+  return new Set(ids);
+}
+
+/** How many call lines have appeared since `before` — *this* test's, never an earlier one's. */
+async function newCallLines(api: Api, conversationId: string, before: ReadonlySet<string>): Promise<number> {
+  return [...(await callIds(api, conversationId))].filter((id) => !before.has(id)).length;
 }
 
 /** A remote video that is really playing frames, not an empty element. */
@@ -138,7 +165,7 @@ test('@calls video call: ring → accept → connected → hang up → the call 
   browser,
 }) => {
   const { an, binh, conversationId } = await setUp(browser);
-  const before = await callCount(an.api, conversationId);
+  const before = await callIds(an.api, conversationId);
 
   await test.step('An starts a video call from the thread header', async () => {
     await an.page.getByTestId('call-video').click();
@@ -189,7 +216,7 @@ test('@calls video call: ring → accept → connected → hang up → the call 
   });
 
   await test.step('the call log is written once, by the caller', async () => {
-    await expect.poll(() => callCount(an.api, conversationId), { timeout: 15_000 }).toBe(before + 1);
+    await expect.poll(() => newCallLines(an.api, conversationId, before), { timeout: 15_000 }).toBe(1);
     const event = await lastCallEvent(an.api, conversationId);
     expect(event).toMatchObject({ outcome: 'completed', media: 'video' });
     expect(event?.durationSec).toBeGreaterThanOrEqual(1);
@@ -207,7 +234,7 @@ test('declining: the caller is told, and the thread says "Call declined" to one 
   browser,
 }) => {
   const { an, binh, conversationId } = await setUp(browser);
-  const before = await callCount(an.api, conversationId);
+  const before = await callIds(an.api, conversationId);
 
   await an.page.getByTestId('call-voice').click();
   await expect(incoming(binh.page)).toContainText('is calling you');
@@ -216,7 +243,7 @@ test('declining: the caller is told, and the thread says "Call declined" to one 
   await expect(incoming(binh.page)).toBeHidden();
   await expect(callScreen(an.page).getByTestId('call-status')).toHaveText('Call declined');
 
-  await expect.poll(() => callCount(an.api, conversationId), { timeout: 15_000 }).toBe(before + 1);
+  await expect.poll(() => newCallLines(an.api, conversationId, before), { timeout: 15_000 }).toBe(1);
   expect(await lastCallEvent(an.api, conversationId)).toMatchObject({
     outcome: 'declined',
     media: 'voice',
@@ -233,7 +260,7 @@ test('cancelling before an answer stops the ringing and leaves "Missed call" for
   browser,
 }) => {
   const { an, binh, conversationId } = await setUp(browser);
-  const before = await callCount(an.api, conversationId);
+  const before = await callIds(an.api, conversationId);
 
   await an.page.getByTestId('call-voice').click();
   await expect(incoming(binh.page)).toBeVisible();
@@ -242,7 +269,7 @@ test('cancelling before an answer stops the ringing and leaves "Missed call" for
 
   // The ring stops on the other side without anyone touching it.
   await expect(incoming(binh.page)).toBeHidden();
-  await expect.poll(() => callCount(an.api, conversationId), { timeout: 15_000 }).toBe(before + 1);
+  await expect.poll(() => newCallLines(an.api, conversationId, before), { timeout: 15_000 }).toBe(1);
   expect(await lastCallEvent(an.api, conversationId)).toMatchObject({ outcome: 'missed' });
 
   await binh.page.goto(`/c/${conversationId}`);
@@ -253,7 +280,7 @@ test('cancelling before an answer stops the ringing and leaves "Missed call" for
 
 test('a refused microphone explains itself and rings nobody', async ({ browser }) => {
   const { an, binh, conversationId } = await setUp(browser);
-  const before = await callCount(an.api, conversationId);
+  const before = await callIds(an.api, conversationId);
   await an.page.evaluate(() => {
     navigator.mediaDevices.getUserMedia = () =>
       Promise.reject(Object.assign(new Error('Permission denied'), { name: 'NotAllowedError' }));
@@ -266,9 +293,41 @@ test('a refused microphone explains itself and rings nobody', async ({ browser }
   );
   await expect(incoming(binh.page)).toBeHidden();
   // Nobody was rung, so there is nothing to log.
-  await expect.poll(() => callCount(an.api, conversationId)).toBe(before);
+  await expect.poll(() => newCallLines(an.api, conversationId, before)).toBe(0);
   await an.page.getByTestId('call-close').click();
   await expect(callScreen(an.page)).toBeHidden();
+});
+
+test('switched off (CALLS_ENABLED=false): the status probe is a 404 and the thread draws no call buttons', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ permissions: ['camera', 'microphone'] });
+  const page = await context.newPage();
+  // What a switched-off server answers to every /calls route (`handlers/calls.ts`, unit-tested there).
+  let probed = false;
+  await page.route('**/api/v1/calls/status', async (route) => {
+    probed = true;
+    await route.fulfill({
+      status: 404,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: { code: 'NOT_FOUND', message: 'calls not found' } }),
+    });
+  });
+  await signIn(page, AN);
+  const api = apiFor(page.request, await tokenOf(page));
+  const peer = await findUser(api, 'binh');
+  const conversation = (await api.post('/conversations', {
+    kind: 'direct',
+    userId: peer.id,
+  })) as ConversationDto;
+
+  await page.goto(`/c/${conversation.id}`);
+
+  // The header is there (the info link is its last button) and the call buttons are not.
+  await expect(page.getByRole('link', { name: 'Conversation info' })).toBeVisible();
+  await expect.poll(() => probed).toBe(true);
+  await expect(page.getByTestId('call-voice')).toHaveCount(0);
+  await expect(page.getByTestId('call-video')).toHaveCount(0);
 });
 
 test('a person who is blocked cannot ring', async ({ browser }) => {
@@ -298,5 +357,17 @@ test('a person who is blocked cannot ring', async ({ browser }) => {
     await expect(incoming(binh.page)).toBeHidden();
   } finally {
     await binh.api.del(`/blocks/${anId}`);
+    // The unblock travels the same bus: wait until chat knows, so whatever runs next (it is the same pair) is not refused.
+    await expect
+      .poll(
+        () =>
+          an.api.status('post', `/conversations/${conversationId}/messages`, {
+            clientMsgId: crypto.randomUUID(),
+            kind: 'text',
+            body: 'probe after unblock',
+          }),
+        { timeout: 30_000 },
+      )
+      .toBe(201);
   }
 });

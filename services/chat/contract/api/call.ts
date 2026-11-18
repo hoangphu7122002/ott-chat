@@ -65,6 +65,16 @@ export type CallSignalDto =
 /** Upper bounds the server enforces on what it relays; an SDP for audio+video is a few KB. */
 export const CALL_LIMITS = { sdpChars: 16_000, candidateChars: 2_000 } as const;
 
+/**
+ * `GET /calls/status` — whether calls are switched on in this environment (D-153, the kill switch).
+ * Cheap on purpose (no vendor call, no credential), so the web client can ask it once per session to
+ * decide whether to draw the call buttons. **When calls are off the route answers 404 instead**, so a
+ * client treats a 404 exactly like `enabled: false`.
+ */
+export interface CallsStatusDto {
+  readonly enabled: boolean;
+}
+
 /** One ICE server, as `RTCPeerConnection`'s `iceServers` takes it. */
 export interface IceServerDto {
   readonly urls: readonly string[];

@@ -331,6 +331,29 @@ describe('defaultRoute — calls (FR-14.1, D-153)', () => {
     expect(posted).toHaveLength(1);
   });
 
+  it('the kill switch (D-153): with calls off, every call frame is dropped silently — nothing relayed, nothing answered, 200', async () => {
+    const { deps, posted, connections } = await callDeps({ callsEnabled: false });
+
+    for (const signal of [
+      { kind: 'invite', media: 'voice' },
+      { kind: 'offer', sdp: 'v=0' },
+      { kind: 'hangup' },
+    ]) {
+      const response = await defaultRoute(deps, 'conn-1', frame(signal));
+      expect(response.status).toBe(200);
+    }
+
+    expect(posted).toEqual([]);
+    // Dropped, not treated as a heartbeat either: the frame was recognised and refused.
+    expect(connections.heartbeats).toEqual([]);
+  });
+
+  it('with calls explicitly on it relays, as it does when the switch is unset', async () => {
+    const { deps, posted } = await callDeps({ callsEnabled: true });
+    await defaultRoute(deps, 'conn-1', frame({ kind: 'invite', media: 'voice' }));
+    expect(posted).toHaveLength(1);
+  });
+
   it('an environment without `conversations` relays nothing and still answers 200', async () => {
     const { deps, posted } = await callDeps();
     const { conversations: _unused, ...rest } = deps;

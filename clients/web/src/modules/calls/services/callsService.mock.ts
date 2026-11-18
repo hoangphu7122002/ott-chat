@@ -11,6 +11,7 @@ export function createMockCallsService(): CallsService & { readonly logged: read
   const logged: CallLogRequestDto[] = [];
   return {
     logged,
+    getStatus: async () => ({ ok: true, value: { enabled: true } }),
     getIceServers: async () => ({
       ok: true,
       value: { iceServers: [{ urls: DEFAULT_STUN_URLS }], ttlSec: 0 },

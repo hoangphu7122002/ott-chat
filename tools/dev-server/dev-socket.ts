@@ -21,6 +21,7 @@ import type { SocketFrame } from '@chat/contract/api/socket.js';
 import { createBlockChecker } from '@chat/adapters/outbound/store/block-checker.js';
 import { createConversationRepository } from '@chat/adapters/outbound/store/conversation-repository.js';
 import { createMembershipRepository } from '@chat/adapters/outbound/store/membership-repository.js';
+import { parseCallsEnabled } from '@chat/domain/call.js';
 import { createHandler } from '@chat/entrypoints/ws/main.js';
 
 /**
@@ -106,6 +107,7 @@ export function attachDevSocket(server: Server, chatDatabase: Database): void {
     conversations: createConversationRepository(chatDatabase),
     blocks: createBlockChecker(chatDatabase),
     callRoutes: createCallRouteCache(() => Date.now()),
+    callsEnabled: parseCallsEnabled(process.env['CALLS_ENABLED']),
     poster,
     // The same in-process frame guard the Lambda builds (D-148), with the same rules.
     frameGuard: createRateLimiter({

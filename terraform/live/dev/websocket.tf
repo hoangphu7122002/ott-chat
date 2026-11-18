@@ -25,7 +25,7 @@ module "chat_ws" {
   # told to guess — the repository reads CONNECTIONS_TABLE and falls back to the
   # unsuffixed name only so LocalStack integration tests need no wiring.
   # DATABASE_URL is chat's own database (D-129): $connect reads membership.
-  environment = merge(local.supabase_environment, local.service_database_environment["chat"], {
+  environment = merge(local.supabase_environment, local.service_database_environment["chat"], local.calls_switch_environment, {
     CONNECTIONS_TABLE = local.connections_table
     # E06 (D-148): the per-connection frame guard reads its rule from here.
     RATE_LIMITS = module.config_limits.app_json

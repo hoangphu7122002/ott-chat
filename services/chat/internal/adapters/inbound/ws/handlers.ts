@@ -121,6 +121,8 @@ export async function defaultRoute(
   }
 
   if (frame?.type === 'call') {
+    // The kill switch (D-153): first, so a switched-off environment costs no read at all.
+    if (deps.callsEnabled === false) return okResponse;
     const { conversations, memberships, poster, connections } = deps;
     if (conversations === undefined || memberships === undefined || poster === undefined) return okResponse;
 

@@ -51,6 +51,18 @@ export const createCallLog = (input: {
   });
 };
 
+/**
+ * The calls kill switch (`CALLS_ENABLED`, D-153). **Unset (or empty) means on**: `make dev`, tests and
+ * every environment before this existed keep working, and Terraform sets it explicitly for dev. Once it
+ * *is* set, only an explicit yes (`true`, `1`, `on`, `yes`) keeps calls on and **anything else turns
+ * them off** — a kill switch must fail towards off, so an operator's typo ("flase") disables calls
+ * instead of silently leaving them running.
+ */
+export const parseCallsEnabled = (value: string | undefined): boolean => {
+  if (value === undefined || value.trim() === '') return true;
+  return ['true', '1', 'on', 'yes'].includes(value.trim().toLowerCase());
+};
+
 /** STUN needs no account and no secret; the public servers are the default (FR-14.3). */
 export const DEFAULT_STUN_URLS: readonly string[] = [
   'stun:stun.l.google.com:19302',

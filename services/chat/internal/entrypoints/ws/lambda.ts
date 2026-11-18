@@ -5,6 +5,7 @@ import { createMemoryRateCounter, createRateLimiter, resolveRateRules, systemClo
 import { verifyAccessToken } from '@ott/platform';
 import { db } from '@ott/platform/postgres';
 import { CHAT_RATE_DEFAULTS } from '@chat/application/rate-rules.js';
+import { parseCallsEnabled } from '@chat/domain/call.js';
 import { createCallRouteCache } from '@chat/application/relay-call-signal.js';
 import { createConnectionPoster } from '@chat/adapters/outbound/connections/connection-poster.js';
 import { createConnectionRepository } from '@chat/adapters/outbound/connections/connection-repository.js';
@@ -48,6 +49,8 @@ const typingDeps =
         conversations: createConversationRepository(db),
         blocks: createBlockChecker(db),
         callRoutes: createCallRouteCache(() => Date.now()),
+        // D-153 — the calls kill switch; unset is on.
+        callsEnabled: parseCallsEnabled(process.env['CALLS_ENABLED']),
         poster: createConnectionPoster(new ApiGatewayManagementApiClient({ endpoint: wsEndpoint })),
       };
 

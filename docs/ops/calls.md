@@ -82,6 +82,49 @@ For a static server, write `calls-turn-urls`, `calls-turn-username`, `calls-turn
 `local.calls_turn_provider = "static"`. Do **not** run coturn on AWS to get one: an instance, an IPv4 address and an open
 UDP range are $5–9 a month (NFR-16) and a new public port (AGENTS rule 1 spirit).
 
+## Switching calls off (the kill switch, D-153)
+
+`CALLS_ENABLED` is an environment variable of **both** chat functions (the HTTP one and the socket one). Terraform sets it
+explicitly, from `local.calls_enabled` in `terraform/live/dev/calls.tf` (**`true`** for dev); `make dev` leaves it unset, which is
+on.
+
+| | `true` (or unset) | `false` |
+|---|---|---|
+| socket, `call` frames | relayed after the usual checks | **dropped silently**, before any read; typing and heartbeats are untouched |
+| `GET /calls/status` | `200 { "enabled": true }` | **404** |
+| `GET /calls/ice-servers`, `POST /calls/log` | as before | **404**, before authentication; no credential is minted and no log line is written |
+| the web client | asks `GET /calls/status` once per session and draws the voice/video buttons | a 404 (or `enabled:false`) hides them; a thread has no call buttons at all |
+
+The parser fails **towards off**: once the variable is set, only `true`, `1`, `on` or `yes` (any case) keeps calls on, and
+anything else — including a typo such as `flase` — turns them off. Unset or empty is on.
+
+**To switch calls off in an emergency** (a person is being rung from a script, a TURN bill is running away, a browser bug):
+
+1. In `terraform/live/dev/calls.tf` set `calls_enabled = false`.
+2. `terraform -chdir=terraform/live/dev apply` — it updates `$LATEST` of both chat functions.
+3. **Redeploy both**, because the running alias is a pinned version that does not see the new environment until it is
+   republished (`deploying` skill, "After any Terraform change to a function's environment"):
+
+   ```bash
+   make deploy-service SERVICE=chat
+   make deploy-service SERVICE=chat ENTRYPOINT=ws
+   ```
+4. Prove it from a signed-in browser: `GET /api/v1/calls/status` answers 404, and the call buttons are gone after a reload.
+
+To switch back on, set it to `true` and repeat. Rolling the alias back to a version published before the change is the
+other way, and also takes effect at once (`aws lambda update-alias … --function-version <n>`), at the price of rolling
+back that version's code too.
+
+**What the switch does not do:**
+- A call **already in progress** keeps its media (it is peer to peer; nothing here can reach it), but its hang-up and
+  call-log frames are dropped, so the peer ends it by its own timeout (15 s after the connection drops) and the thread gets no
+  line for it.
+- A client that loaded before the switch flipped still shows the buttons until its next page load (the status is cached for
+  the session); its invite is dropped, so it rings for 45 s and ends "No answer". It is a stale-tab window, not a leak.
+- It takes minutes, not seconds: an apply and two deploys. A switch read at runtime (the AI kill switches are SSM reads with a
+  30 s cache, D-142) would be faster and is the obvious next step if this one is ever needed in anger. Not built: a runtime
+  read per socket frame is the cost D-148 avoids for rate limits.
+
 ## Limits (D-148)
 
 | Rule | Default | Counted |
@@ -137,33 +180,40 @@ PLAYWRIGHT_BASE_URL=http://localhost:5300 pnpm exec playwright test tests/e2e/ca
 
 (Kill only the processes you started.)
 
-## Android and iOS shells: changes needed, **not made**
+A run places four calls and `chat.callInvite` allows six a minute per person, so **two runs inside one minute fail** —
+the invite is answered `unavailable: rate_limited` and the callee's dialog never appears. That is the limit working. Wait a
+minute, or start the API with `RATE_LIMITS='{"chat.callInvite":{"limit":100,"windowSec":60}}'`.
 
-`clients/mobile` is Capacitor. Nothing below is verified on a device.
+## Android and iOS shells
 
-**Android** — `clients/mobile/android/app/src/main/AndroidManifest.xml`:
+`clients/mobile` is Capacitor 8. **Nothing below has run on a device or an emulator.**
 
-```xml
-<uses-permission android:name="android.permission.CAMERA" />
-<uses-permission android:name="android.permission.RECORD_AUDIO" />
-<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
-<uses-feature android:name="android.hardware.camera" android:required="false" />
-<uses-feature android:name="android.hardware.microphone" android:required="false" />
-```
+**Android — the manifest is done.** `clients/mobile/android/app/src/main/AndroidManifest.xml` now declares `CAMERA`,
+`RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS` and `<uses-feature>` for `camera` and `microphone` with `required="false"` (a device
+with neither can still install the app; chat needs no camera).
 
-and the WebView must grant `getUserMedia`: Capacitor's `BridgeWebChromeClient` handles `onPermissionRequest` in recent
-versions (it asks for the runtime permission, then grants), but **confirm in the installed Capacitor 8** with a real call;
-if it does not, override `onPermissionRequest` in `MainActivity`. Keep `server.androidScheme: 'https'`
-(already set): `getUserMedia` needs a secure context, and a live-reload `http://<LAN IP>` origin has none.
+**The WebView grant needs no native code** — read from the installed source, not assumed:
+`@capacitor/android` 8.5.3 `BridgeWebChromeClient.onPermissionRequest` maps `VIDEO_CAPTURE` to `CAMERA` and `AUDIO_CAPTURE` to
+`MODIFY_AUDIO_SETTINGS` + `RECORD_AUDIO`, launches the runtime permission prompt, and calls `request.grant(...)` or
+`request.deny()` from the answer. What to watch on a device:
+- **All-or-nothing.** The bridge grants only when *every* permission it asked for was granted. A person who allows the
+  microphone and refuses the camera gets a denied video request; the controller then retries with the microphone alone, which
+  is already granted, so the call proceeds as voice with "No camera found. Continuing with voice only." (that retry is unit
+  tested against a fake; the Android behaviour is not).
+- **A refused permission twice is "don't ask again"** in Android: the call screen says to allow the microphone *in the
+  browser*, which on the app means the system settings. Worth a different sentence if it shows up in practice.
+- Keep `server.androidScheme: 'https'` (already set): `getUserMedia` needs a secure context, and a live-reload
+  `http://<LAN IP>` origin has none.
 
-Also for a call that survives the screen turning off or the app being backgrounded: a **foreground service** of type
-`microphone` (and `camera`), `FOREGROUND_SERVICE_MICROPHONE` / `FOREGROUND_SERVICE_CAMERA` on Android 14, and audio focus /
-`MODE_IN_COMMUNICATION` through a small native plugin. A WebView's JS and microphone are throttled in the background. v1
-does not do this: a call on Android works while the app is in the foreground.
+**Android — not done, needs native work:** a call that survives the screen turning off or the app being backgrounded needs a
+**foreground service** of type `microphone` (and `camera`), `FOREGROUND_SERVICE_MICROPHONE` / `FOREGROUND_SERVICE_CAMERA` on
+Android 14, and audio focus / `MODE_IN_COMMUNICATION` through a small native plugin (earpiece, speaker and Bluetooth routing
+are not reachable from a WebView). A WebView's JS and microphone are throttled in the background. v1 does not do this: a call on
+Android works while the app is in the foreground.
 
-**iOS** — `Info.plist`: `NSCameraUsageDescription`, `NSMicrophoneUsageDescription`. `getUserMedia` works in WKWebView from
-iOS 14.3; the audio stops when the app is suspended unless the VoIP/audio background mode and CallKit are used, which a
-WebView alone cannot do.
+**iOS — not done.** `Info.plist` needs `NSCameraUsageDescription` and `NSMicrophoneUsageDescription`. `getUserMedia` works in
+WKWebView from iOS 14.3; the audio stops when the app is suspended unless the VoIP/audio background mode and CallKit are used,
+which a WebView alone cannot do.
 
 ## Account deletion and the call log
 
@@ -203,6 +253,7 @@ Until then the caller is told **"Not available right now. They need the app open
 | A call surviving the app in the background | WebView throttling, no foreground service | a device |
 | Call duration accuracy | the **caller's** clock writes it; the server does not check | by design (D-153) |
 | ICE restart after a failed connection | not built: a `failed` state ends the call | — |
+| The kill switch against the deployed stack | written and unit/e2e tested locally; the apply + two deploys have not been run | flip `calls_enabled`, follow "Switching calls off", check `/calls/status` is 404 |
 
 ## When it misbehaves
 
@@ -212,5 +263,6 @@ Until then the caller is told **"Not available right now. They need the app open
 | Dial, "Not available right now" at once | the other person has no open socket (v1), or the connections table does not list them |
 | Rings, accepts, never connects, ends "The connection was lost" after 30 s | no direct path and no TURN: configure a relay |
 | "Allow microphone access in your browser" | permission denied in the browser or the OS; not a server problem |
+| No call buttons in the thread header | calls are switched off (`/calls/status` is 404), or the status is still loading, or it failed (open DevTools → Network) |
 | Local `/ws` refused, call buttons greyed | the dev server is older than D-153, or was started with `DEV_WS=0` |
 | Calls hang for the Lambda's whole timeout when logging | a block check on the pool inside a transaction (`max: 1`): use `GroupStores.blocks` (D-153 §6) |

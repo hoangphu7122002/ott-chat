@@ -54,6 +54,7 @@ describe('chatApp', () => {
         'put /conversations/:id/preferences',
 
         // FR-14, D-153 — 1-1 calls: ICE servers and the call log.
+        'get /calls/status',
         'get /calls/ice-servers',
         'post /calls/log',
 

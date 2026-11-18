@@ -21,6 +21,7 @@ import { chatApp } from '@chat/adapters/inbound/http/routes.js';
 import { analyticsApp } from '@analytics/adapters/inbound/http/routes.js';
 import { aiApp } from '@ai/adapters/inbound/http/routes.js';
 import type { ChatDeps } from '@chat/adapters/inbound/http/types.js';
+import { parseCallsEnabled } from '@chat/domain/call.js';
 import type { AnalyticsDeps } from '@analytics/adapters/inbound/http/types.js';
 import type { AiDeps } from '@ai/adapters/inbound/http/types.js';
 import type { Database, Sql } from '@ott/platform/postgres';
@@ -507,6 +508,8 @@ async function loadChatDeps(
       clock: systemClock,
       newId: randomUUID,
       verifyAccessToken,
+      // D-153 — the calls kill switch; unset is on, which is what a laptop wants.
+      callsEnabled: parseCallsEnabled(process.env['CALLS_ENABLED']),
       // FR-5.12, D-149 — `CHAT_EDIT_WINDOW_MINUTES`, so a demo or a test can shorten the window.
       ...(editWindowMs === undefined ? {} : { editWindowMs }),
       ...media,

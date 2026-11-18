@@ -21,6 +21,16 @@
 locals {
   # "none" | "cloudflare" | "static"
   calls_turn_provider = "none"
+
+  # THE KILL SWITCH (D-153). `true`: calls work. `false`: the chat functions refuse every `call`
+  # frame on the socket and answer 404 to every `/calls/*` route, and the web client — which asks
+  # `GET /calls/status` once per session — draws no call buttons. To switch calls off in an
+  # emergency: set this to `false`, `terraform apply`, then redeploy BOTH chat functions so the alias
+  # picks the new environment up (`docs/ops/calls.md`, "Switching calls off"):
+  #   make deploy-service SERVICE=chat
+  #   make deploy-service SERVICE=chat ENTRYPOINT=ws
+  # Written explicitly even when `true`, so the state of the switch is in the plan, not implied by absence.
+  calls_enabled = true
 }
 
 # Cloudflare Realtime TURN: a key id and an API token. The function mints a
@@ -54,7 +64,12 @@ data "aws_ssm_parameter" "calls_turn_credential" {
 
 locals {
   # Empty for `none`, which is what makes "unconfigured" a state and not an error.
+  # Just the switch: the socket function needs it and must NOT be handed TURN secrets.
+  calls_switch_environment = { CALLS_ENABLED = tostring(local.calls_enabled) }
+
+  # The HTTP function: the switch, plus whatever TURN credentials are configured.
   calls_lambda_environment = merge(
+    local.calls_switch_environment,
     local.calls_turn_provider == "cloudflare" ? {
       CALL_CF_TURN_KEY_ID    = data.aws_ssm_parameter.calls_cf_turn_key_id[0].value
       CALL_CF_TURN_API_TOKEN = data.aws_ssm_parameter.calls_cf_turn_api_token[0].value
