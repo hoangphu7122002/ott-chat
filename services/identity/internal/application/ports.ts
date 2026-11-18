@@ -1,6 +1,7 @@
 import type { AppError, Clock, Result } from '@ott/kernel';
 import type { AccountDeletion, DeletionStep } from '@identity/domain/account-deletion.js';
 import type { AdminAccount, AdminAccountPage } from '@identity/domain/admin-account.js';
+import type { AdminEntry, AdminGrant } from '@identity/domain/admin-roster.js';
 import type { AvatarUrl } from '@identity/domain/avatar-url.js';
 import type { Block } from '@identity/domain/block.js';
 import type { DisplayName } from '@identity/domain/display-name.js';
@@ -75,9 +76,34 @@ export interface BlockRepository {
   list(blockerId: string): Promise<Result<Block[], AppError>>;
 }
 
-/** Who may use the admin app (D-125). A revoked (soft-deleted) row is no admin. */
+/**
+ * Who may use the admin app (D-125), and who may change that (D-154). A revoked
+ * (soft-deleted) row is no admin. `grant` and `revoke` write
+ * `identity.admin_audit` in the same transaction as the change to
+ * `identity.admins`: both happen or neither.
+ */
 export interface AdminDirectory {
   isAdmin(userId: string): Promise<Result<boolean, AppError>>;
+  /** Every live admin, oldest grant first. */
+  list(): Promise<Result<AdminEntry[], AppError>>;
+  /**
+   * Makes the **existing, live account** whose email is `email` (already
+   * normalised to lower case; matched case-insensitively) an admin. Never
+   * creates an account: NOT_FOUND when no live account has that email.
+   *
+   * Idempotent: someone who already is an admin is returned with
+   * `alreadyAdmin: true` and nothing is written (no audit row either). A
+   * revoked row is revived (`deleted_at` cleared, `created_at` reset) and audited
+   * as a new `grant`.
+   */
+  grant(actorId: string, email: string): Promise<Result<AdminGrant, AppError>>;
+  /**
+   * Revokes `targetId` (soft delete) and audits it. Locks the live roster first
+   * and applies `checkRevocation` to it, so the rules hold even when two admins
+   * revoke each other at once: CONFLICT for yourself or the last admin,
+   * NOT_FOUND when `targetId` is no live admin.
+   */
+  revoke(actorId: string, targetId: string): Promise<Result<void, AppError>>;
 }
 
 /**

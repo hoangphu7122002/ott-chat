@@ -325,15 +325,20 @@ describe('auth & profile client rules', () => {
       expect(hasEmailPasswordIdentity(null)).toBe(true);
     });
 
-    it('shouldShowGoogleSignIn hides Google OAuth when disabled or on verification/reset screens (FR-1.2)', () => {
-      expect(shouldShowGoogleSignIn('email', false)).toBe(false);
-      expect(shouldShowGoogleSignIn('password', false)).toBe(false);
-      expect(shouldShowGoogleSignIn('email', true)).toBe(true);
-      expect(shouldShowGoogleSignIn('password', true)).toBe(true);
-      expect(shouldShowGoogleSignIn('code', true)).toBe(false);
-      expect(shouldShowGoogleSignIn('name', true)).toBe(false);
-      expect(shouldShowGoogleSignIn('forgotPassword', true)).toBe(false);
-      expect(shouldShowGoogleSignIn('resetPassword', true)).toBe(false);
+    it('shouldShowGoogleSignIn: Google is one of the two landing choices, and nowhere else (FR-1.2, D-155)', () => {
+      expect(shouldShowGoogleSignIn('landing', false)).toBe(false);
+      expect(shouldShowGoogleSignIn('landing', true)).toBe(true);
+      for (const mode of [
+        'email',
+        'password',
+        'register',
+        'code',
+        'name',
+        'forgotPassword',
+        'resetPassword',
+      ] as const) {
+        expect(shouldShowGoogleSignIn(mode, true)).toBe(false);
+      }
     });
   });
 

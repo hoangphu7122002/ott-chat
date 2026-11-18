@@ -18,6 +18,7 @@ import {
   validateOtpVerifyForm,
   validatePasswordResetRequestForm,
   validateSignInForm,
+  validateSignUpForm,
 } from './rules';
 import type { AuthFormMode } from './rules';
 
@@ -106,6 +107,10 @@ describe('validateFields', () => {
     // not a field of the screen (it comes from the screen before), so the email
     // here is always a valid one.
     const formOk: Record<AuthFormMode, (v: AuthFormValues) => boolean> = {
+      landing: () => true,
+      register: (v) =>
+        validateSignUpForm(v.email, v.password, v.displayName.trim() || undefined).ok &&
+        v.confirmPassword === v.password,
       password: (v) => validateSignInForm(v.email, v.password).ok,
       email: (v) => validateOtpRequestForm(v.email).ok,
       code: (v) => validateOtpVerifyForm('an@example.com', v.otpCode).ok,
@@ -187,6 +192,8 @@ describe('summaryItems', () => {
 
 describe('fieldsForMode', () => {
   it('matches what each screen renders', () => {
+    expect(fieldsForMode('landing')).toEqual([]);
+    expect(fieldsForMode('register')).toEqual(['email', 'displayName', 'password', 'confirmPassword']);
     expect(fieldsForMode('email')).toEqual(['email']);
     expect(fieldsForMode('code')).toEqual(['otpCode']);
     expect(fieldsForMode('name')).toEqual(['displayName']);

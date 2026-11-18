@@ -33,6 +33,9 @@ describe('identityApp', () => {
         'post /admin/users/:userId/lock',
         'post /admin/users/:userId/deletion',
         'post /admin/users/:userId/unlock',
+        'get /admin/admins', // D-154
+        'post /admin/admins',
+        'delete /admin/admins/:userId',
       ].sort(),
     );
   });

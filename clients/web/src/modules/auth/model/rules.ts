@@ -452,22 +452,24 @@ export interface AuthSessionUser {
 }
 
 /**
- * The screens of the one email-first flow, in the order a person meets them:
- * `email` (Google, or an address) → `code` (the one-time code) → `name` (new
- * users only). `password`, `forgotPassword` and `resetPassword` are the
- * secondary path for accounts that have a password.
+ * The screens of the sign-in (D-155; D-146's email-first landing is gone).
+ * `landing` offers two ways in, Google and email and password. `password` is
+ * where the rest lives: `register` (a new account), `email` (the emailed code's
+ * address) → `code`, and `forgotPassword`. `code` is also where Google ends.
+ * `name` (a new account that came by emailed code) and `resetPassword` (the
+ * recovery link) are entered by the app. Order is `model/signInFlow.ts`.
  */
-export type AuthFormMode = 'email' | 'code' | 'name' | 'password' | 'forgotPassword' | 'resetPassword';
+export type AuthFormMode =
+  'landing' | 'email' | 'code' | 'name' | 'password' | 'register' | 'forgotPassword' | 'resetPassword';
 
 /**
  * FR-1.2: Decides whether the "Continue with Google" button is rendered on
- * `SignInPage`. Shown only when Google OAuth is enabled (`hasGoogleSignIn`)
- * and the screen is one where starting an OAuth flow makes sense (`email`, or
- * `password`).
+ * `SignInPage`: only when Google OAuth is enabled (`hasGoogleSignIn`) and on
+ * the landing, where it is one of the two choices. Google always ends with an
+ * emailed code (D-155), so it is not offered mid-way through another flow.
  */
 export function shouldShowGoogleSignIn(mode: AuthFormMode, hasGoogleSignIn: boolean): boolean {
-  if (!hasGoogleSignIn) return false;
-  return mode === 'email' || mode === 'password';
+  return hasGoogleSignIn && mode === 'landing';
 }
 
 export type AuthSessionState<U extends AuthSessionUser = AuthSessionUser> =
@@ -475,6 +477,13 @@ export type AuthSessionState<U extends AuthSessionUser = AuthSessionUser> =
   | { readonly status: 'signedOut'; readonly error: MessageKey | null }
   | { readonly status: 'passwordRecovery'; readonly user: U; readonly error: MessageKey | null }
   | { readonly status: 'needsProfile'; readonly user: U; readonly error: MessageKey | null }
+  /** Google returned, its session was discarded, and a code is awaited (D-155): nobody is signed in. */
+  | {
+      readonly status: 'awaitingCode';
+      readonly email: string;
+      readonly sentAt: number | null;
+      readonly error: MessageKey | null;
+    }
   | { readonly status: 'signedIn'; readonly user: U };
 
 /**

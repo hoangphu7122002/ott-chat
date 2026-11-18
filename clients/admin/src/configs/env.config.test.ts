@@ -14,6 +14,22 @@ describe('readConfig', () => {
   });
 });
 
+describe('Google sign-in config (FR-1.2)', () => {
+  it('is off unless VITE_GOOGLE_SIGN_IN is exactly "true"', () => {
+    expect(readConfig({}).googleSignInEnabled).toBe(false);
+    expect(readConfig({ VITE_GOOGLE_SIGN_IN: 'true' }).googleSignInEnabled).toBe(true);
+    expect(readConfig({ VITE_GOOGLE_SIGN_IN: 'false' }).googleSignInEnabled).toBe(false);
+    expect(readConfig({ VITE_GOOGLE_SIGN_IN: '1' }).googleSignInEnabled).toBe(false);
+  });
+
+  it('takes the redirect from VITE_AUTH_REDIRECT_URL, ignoring an empty one', () => {
+    expect(readConfig({ VITE_AUTH_REDIRECT_URL: 'https://admin.test' }).authRedirectUrl).toBe(
+      'https://admin.test',
+    );
+    expect(readConfig({ VITE_AUTH_REDIRECT_URL: '' }).authRedirectUrl).not.toBe('');
+  });
+});
+
 describe('requireSupabase', () => {
   it('throws, naming the vars, when either is missing', () => {
     expect(() => requireSupabase(readConfig({ VITE_SUPABASE_URL: 'http://x' }))).toThrow(

@@ -47,3 +47,46 @@ export interface AdminUserPageDto {
 export interface AdminLockRequest {
   readonly reason?: string;
 }
+
+/**
+ * `GET /api/v1/admin/admins` — admin only (D-154). Every live administrator,
+ * oldest grant first.
+ */
+export interface AdminEntryDto {
+  readonly userId: string;
+  readonly email: string;
+  readonly displayName: string;
+  /** ISO time this grant began. */
+  readonly since: string;
+  /** Email of the admin who granted it, or null when it was added by hand (psql, the seed). */
+  readonly grantedByEmail: string | null;
+}
+
+export interface AdminEntryListDto {
+  readonly items: readonly AdminEntryDto[];
+}
+
+/**
+ * `POST /api/v1/admin/admins` `{ email }` → 200 `AdminGrantDto` (D-154). Grants
+ * admin to an **existing** account found by email (case-insensitive); 404 when
+ * no account has it — an account is never created here — and 400 for something
+ * that is not an address. Idempotent: someone already an admin answers 200 with
+ * `alreadyAdmin: true` and writes nothing. A previously revoked admin is revived.
+ * Audited in `identity.admin_audit` (`grant`).
+ */
+export interface AdminGrantRequest {
+  readonly email: string;
+}
+
+export interface AdminGrantDto {
+  readonly admin: AdminEntryDto;
+  readonly alreadyAdmin: boolean;
+}
+
+/**
+ * `DELETE /api/v1/admin/admins/:userId` → 204 (D-154). Soft-deletes the grant.
+ * 409 CONFLICT when `userId` is the caller (an admin cannot revoke themself) or
+ * the only remaining admin; 404 when `userId` is no live admin. Audited
+ * (`revoke`). A token already issued stops working at once: the gate reads the
+ * row on every request (D-125).
+ */

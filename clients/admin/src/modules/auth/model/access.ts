@@ -1,5 +1,6 @@
 import type { AdminMeDto } from '@identity/contract/api/admin';
 import type { ApiResult } from '@admin/api/errors';
+import type { AwaitingCode } from './googleCode';
 
 /**
  * Where the person is between "opened the app" and "inside it". The screen is a
@@ -7,11 +8,43 @@ import type { ApiResult } from '@admin/api/errors';
  */
 export type AuthState =
   | { readonly status: 'restoring' }
-  | { readonly status: 'signed-out'; readonly reason?: 'expired' }
+  | { readonly status: 'signed-out'; readonly reason?: 'expired' | 'oauth-failed' }
+  /**
+   * Google returned a session and it was discarded; a code was emailed and only
+   * the session its entry creates counts (D-155). Draws the sign-in page, on the code step.
+   */
+  | ({ readonly status: 'awaiting-code' } & AwaitingCode)
   | { readonly status: 'checking' }
   | { readonly status: 'admin'; readonly me: AdminMeDto }
-  | { readonly status: 'not-admin' }
+  /** `email` is the account that was refused, so the person can tell an admin which one to grant. */
+  | { readonly status: 'not-admin'; readonly email?: string }
   | { readonly status: 'error' };
+
+/** What the app draws for each state. Only `app` shows anything of the admin app. */
+export type Screen = 'checking' | 'sign-in' | 'not-admin' | 'error' | 'app';
+
+/**
+ * The guard's one decision, as data: **only `admin` — a 200 from `/admin/me` —
+ * reaches the app.** Restoring, checking, signed out, refused and failed all
+ * draw something else, so no admin screen mounts (and so no admin request is
+ * made) before the server has said yes.
+ */
+export function screenFor(state: AuthState): Screen {
+  switch (state.status) {
+    case 'restoring':
+    case 'checking':
+      return 'checking';
+    case 'signed-out':
+    case 'awaiting-code':
+      return 'sign-in';
+    case 'not-admin':
+      return 'not-admin';
+    case 'error':
+      return 'error';
+    case 'admin':
+      return 'app';
+  }
+}
 
 /** What `GET /admin/me` said, as a state. 200 → admin, 403 → not an admin, 401 → sign in again, else error. */
 export function classifyAdminMe(result: ApiResult<AdminMeDto>): AuthState {

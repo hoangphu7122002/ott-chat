@@ -128,6 +128,30 @@ The member who may administer a group: rename it, add and remove members.
 - A group always has exactly one. An owner who wants to leave **must transfer ownership
   first** (FR-2.5) — the deletion sweep blocks rather than guessing.
 
+#### Administrator
+A person with a live row in `identity.admins`: they may open the admin app, read system
+statistics and act on accounts and moderation (D-125). **Not an Owner** — an Owner administers
+one group; an Administrator administers the system, and neither implies the other.
+
+- **Granted to an existing account, by an Administrator**, found by email (FR-1.13, D-154). No
+  account is created by granting. Granting an Administrator again changes nothing.
+- **Revoked by someone else**: never yourself, never the last one (D-154). A revoked row is kept
+  (soft delete) and can be granted again.
+- Every grant and revoke is a row in `identity.admin_audit`.
+
+#### Sign-in code
+The 6-digit one-time code emailed to an account's address (Supabase email OTP), which a person
+types to finish signing in.
+
+- **Google always ends with one** (FR-1.2, D-155): the session Google's redirect creates is not a
+  sign-in. The client discards it and counts only the session that verifying the code creates.
+  Until then the person is *waiting for the code*, not signed in.
+- The emailed-code link inside the password screen uses the same code.
+- It proves the address can receive mail now. It is **not a second factor the server enforces**:
+  the API does not know how a token was obtained (D-155).
+- A new code may be requested 60 seconds after the last one; the hosted project caps all emails
+  at 30 an hour.
+
 ---
 
 ## What is said

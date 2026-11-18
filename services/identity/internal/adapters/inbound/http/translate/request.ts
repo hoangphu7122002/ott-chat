@@ -107,6 +107,12 @@ export const parseAdminDeleteBody = (body: unknown): Result<{ reason: string | n
   return ok({ reason: reason === undefined || reason.length === 0 ? null : reason });
 };
 
+const adminGrantBodySchema = z.object({ email: z.string() });
+
+/** D-154. Shape only: whether `email` is an address is `createEmail`'s rule, in the use case. */
+export const parseAdminGrantBody = (body: unknown): Result<{ email: string }, AppError> =>
+  parseWith(adminGrantBodySchema, body);
+
 /** An absent body or an empty reason is no reason (`null`). */
 export const parseAdminLockBody = (body: unknown): Result<{ reason: string | null }, AppError> => {
   const parsed = parseWith(adminLockBodySchema, body);

@@ -14,6 +14,7 @@ import {
 } from './handlers/people.js';
 import { postMeAvatarUploadUrl } from './handlers/avatar.js';
 import { getAdminMe } from './handlers/admin.js';
+import { deleteAdminAdmin, getAdminAdmins, postAdminAdmin } from './handlers/admin-admins.js';
 import { getAdminUsers, postAdminLock, postAdminUnlock } from './handlers/admin-users.js';
 import { postAdminDeletion, postMeDeletion } from './handlers/account-deletion.js';
 import type { IdentityDeps } from './types.js';
@@ -48,6 +49,11 @@ const routes: readonly Route<IdentityDeps>[] = requireUuidParams([
   { method: 'get', path: '/admin/users', handler: getAdminUsers },
   { method: 'post', path: '/admin/users/:userId/lock', handler: postAdminLock },
   { method: 'post', path: '/admin/users/:userId/unlock', handler: postAdminUnlock },
+
+  // D-154 (FR-1.13) — who administers the system: list, grant by email, revoke.
+  { method: 'get', path: '/admin/admins', handler: getAdminAdmins },
+  { method: 'post', path: '/admin/admins', handler: postAdminAdmin },
+  { method: 'delete', path: '/admin/admins/:userId', handler: deleteAdminAdmin },
 
   // D-147 (FR-1.10, FR-1.11) — account deletion: the user's own, and an admin's.
   { method: 'post', path: '/me/deletion', handler: postMeDeletion },

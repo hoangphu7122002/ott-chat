@@ -110,8 +110,8 @@ decision in the system — is built by the team. The report must draw this line 
 
 | Id | Requirement | Built by | Priority | Acceptance criteria |
 |---|---|---|---|---|
-| FR-1.1 | Register with email + password | Supabase | **M** | New email → account created **and a profile row created in the same transaction** (DB trigger). Duplicate email → clear error |
-| FR-1.2 | Sign in and sign out | Supabase | **M** | Correct credentials → JWT issued; incorrect → an error that does not reveal whether the email exists |
+| FR-1.1 | Register with email + password | Supabase | **M** | New email → account created **and a profile row created in the same transaction** (DB trigger). Duplicate email → clear error. The form is *Create a new account*, a button inside the password sign-in screen *(D-155)*; the admin app has none |
+| FR-1.2 | Sign in and sign out | Supabase | **M** | The first screen offers exactly two choices, *Continue with Google* and *Sign in with email and password* *(D-155)*. Correct credentials → JWT issued; incorrect → an error that does not reveal whether the email exists. An emailed 6-digit code is a link inside the password screen. **Google always ends with an emailed code:** the OAuth session is discarded on this device and only the session the correct code creates is signed in; a wrong or expired code, a rate limit and a reload each leave the person on the code step with a plain message |
 | FR-1.3 | View and edit profile (display name, avatar) | **team** | **M** | After saving, the new name appears in every conversation *(satisfied naturally: clients join on `profiles`, no denormalised copy)* |
 | FR-1.4 | Change password | Supabase | **S** | Requires the current password |
 | FR-1.5 | Search users by email or name | **team** | **M** | Returns matches without exposing other users' full email addresses |
@@ -122,6 +122,7 @@ decision in the system — is built by the team. The report must draw this line 
 | FR-1.10 | **Delete my own account** *(D-147)* | **team** | **S** | Profile settings → *Delete account* → a dialog that names what is lost and asks the person to re-type their account email. A wrong email changes nothing. After confirming: signed out at once, sign-in no longer works, and everyone else sees "Deleted user". An admin account is refused |
 | FR-1.11 | **An admin deletes an account** *(D-147)* | **team** | **S** | Admin Accounts page → *Delete*, with an optional reason. Refused for yourself and for another admin; audited in `identity.admin_audit`. The row shows the deletion's progress per service and, if a step failed, why; *Retry deletion* re-drives it |
 | FR-1.12 | **Account deletion is a saga across services** *(D-147)* | **team** | **S** | identity marks the account deleted and emits `AccountDeleted` through its outbox in one transaction. chat, analytics, notification and media each erase or anonymise their own data and report back; every step is idempotent and safe to redeliver; the sign-in (`auth.users`) is removed last, only when all four reported. Messages stay, under "Deleted user" (those carrying a file are retracted and the file deleted). A group the person owned passes to its longest-standing member (FR-2.5), or closes when nobody else is in it. A step that gives up is visible to an admin before it reaches a dead-letter queue |
+| FR-1.13 | **An admin grants and revokes admin access** *(D-154)* | **team** | **S** | Admin *Admins* page: the live admins (name, email, since, granted by), an *Add by email* form and *Revoke* with a confirm. Grant needs an **existing** account (404 *No account has this email* otherwise; none is created), is idempotent for someone already an admin and revives a revoked one. Refused (409): revoking yourself, or the last remaining admin. Admin only (401 / 403 otherwise); every grant and revoke is audited in `identity.admin_audit` in the same transaction. The admin app signs in like the web *(D-155)*: *Continue with Google* (ending with an emailed code) or email and password (emailed code as a link), and **has no way to register**; a signed-in non-admin sees only the refusal screen, naming their email |
 
 ### FR-2 · Group management  *(brief item 1)*
 
@@ -353,8 +354,8 @@ The only flow whose latency a user perceives, and the axis of every architectura
 
 | Id | Use case | Actor | Requirements |
 |---|---|---|---|
-| UC-02 | Register an account | A1 | FR-1.1 |
-| UC-03 | Sign in | A1 | FR-1.2, FR-1.8 |
+| UC-02 | Register an account (*Create a new account*, inside the password screen) | A1 | FR-1.1 |
+| UC-03 | Sign in (Google, ending with an emailed code; or email and password) | A1 | FR-1.2, FR-1.8 |
 | UC-04 | Find and add a contact | A2 | FR-1.5, FR-1.6 |
 | UC-05 | Create a group and add members | A2 → A3 | FR-2.1, FR-2.3 |
 | UC-06 | View conversation history | A2 | FR-3.2, FR-4.2 |
@@ -363,6 +364,7 @@ The only flow whose latency a user perceives, and the axis of every architectura
 | UC-09 | Retract a message | A2 | FR-5.6 |
 | UC-16 | Edit a message you sent | A2 | FR-5.12 |
 | UC-17 | Mention a member of a group | A2 | FR-5.13, FR-8.4 |
+| UC-18 | Grant or revoke admin access | A4 | FR-1.13 |
 | UC-10 | Leave a group / remove a member | A2, A3 | FR-2.4, FR-2.5 |
 | UC-11 | View activity reports | A4 | FR-6.1 … FR-6.6 |
 | UC-12 | Moderate and retract a violating message | A5 (A4 reviews it) | FR-7.1, FR-7.2, FR-7.3 |
@@ -419,3 +421,5 @@ When any of these is answered, record it here **and** in [`roadmap.md`](./roadma
 | **1.5** | **2026-11-18** | Added FR-7.3 (an admin reviews what moderation retracted: approve, or reject — and restore when the message was fine) under D-152; UC-12 gains FR-7.3 |
 | **1.4** | **2026-11-18** | Added FR-1.10 (delete my own account), FR-1.11 (an admin deletes an account) and FR-1.12 (deletion is a saga across services); UC-16; FR-2.5 gains the rule for a group whose owner deletes their account (D-147). Implements E14 (#74) |
 | **1.5** | **2026-11-18** | Added FR-14 (1-1 voice and video calls, FR-14.1 … FR-14.6; FR-14.6 deferred as E20); §1.3 now excludes group calls, screen sharing and ringing a closed app instead of all calls (D-153) |
+| **1.6** | **2026-11-18** | Added FR-1.13 (an admin grants and revokes admin access; the admin app signs in like the web) under D-154, amending D-125's "admins are written by hand only"; UC-18 |
+| **1.7** | **2026-11-19** | FR-1.2: the sign-in has two choices (Google, email and password) and Google always ends with an emailed code; FR-1.1: registration is a button inside the password screen; FR-1.13: the admin app cannot register. D-155, partly superseding D-146's email-first landing; UC-02, UC-03 reworded |
