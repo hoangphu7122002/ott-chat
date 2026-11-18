@@ -17,7 +17,7 @@ from _kit11_13 import Fig, KIND, STYLE  # noqa: E402
 
 def fig_layers():
     c = Fig(1000, 900)
-    c.title("11-1 · The seven security layers", "a request meets them in this order; six are built, one is a documented gap (D-43, D-100)")
+    c.title("The seven security layers", "a request meets them in this order; six are built, one is a documented gap (D-43, D-100)")
     rows = [
         ("1  CloudFront entry", "one public front door for the web app; the WebSocket endpoint is reached directly", "managed", "CONFIG"),
         ("2  origin-verify header", "API Gateway refuses a caller that skipped CloudFront (D-99)", "service", "CODE"),
@@ -42,7 +42,7 @@ def fig_layers():
 
 def fig_trust():
     c = Fig(1000, 700)
-    c.title("11-2 · Who checks what, hop by hop", "three paths through the system; the token in a WebSocket URL and the shared service token are the weak spots")
+    c.title("Who checks what, hop by hop", "three paths through the system; the token in a WebSocket URL and the shared service token are the weak spots")
     xs = [105, 305, 505, 705, 895]
     W, Hh = 150, 66
     # lane 1
@@ -83,7 +83,7 @@ def fig_trust():
 
 def fig_secrets():
     c = Fig(1000, 700)
-    c.title("11-3 · Where a secret lives and who reads it", "SSM holds the value; Terraform copies it to three places at apply time (vision finding F5)")
+    c.title("Where a secret lives and who reads it", "SSM holds the value; Terraform copies it to three places at apply time (vision finding F5)")
     c.card(150, 150, 220, 70, "admin profile", ["scripts/put-secrets.sh"], "client", tag_text="HUMAN")
     c.card(500, 150, 240, 80, "SSM Parameter Store", ["/ott-chat/dev/*", "SecureString"], "managed", tag_text="CONFIG")
     c.card(850, 150, 220, 70, "terraform apply", ["admin, by hand"], "service", tag_text="IaC")
@@ -108,7 +108,7 @@ def fig_secrets():
 
 def fig_iam():
     c = Fig(1000, 700)
-    c.title("11-4 · Permissions held by each function role", "a chip means the role holds that permission; no chip means it has none (terraform/modules/service, event-bus.tf, websocket.tf)")
+    c.title("Permissions held by each function role", "a chip means the role holds that permission; no chip means it has none (terraform/modules/service, event-bus.tf, websocket.tf)")
     cols = ["logs (own group)", "SNS publish", "DynamoDB + sockets", "SSM read ai-*", "SQS read (own queue)"]
     cx = [380, 520, 660, 790, 920]
     for x, t in zip(cx, cols):
@@ -139,7 +139,7 @@ def fig_iam():
 
 def fig_cost():
     c = Fig(1000, 700)
-    c.title("11-5 · Estimated monthly cost, today and in the plans", "US dollars per month on a log scale; estimates from our own notes, not an invoice")
+    c.title("Estimated monthly cost, today and in the plans", "US dollars per month on a log scale; estimates from our own notes, not an invoice")
     x0, x1 = 400, 940
     lo, hi = math.log10(0.05), math.log10(300)
 
@@ -176,7 +176,7 @@ def fig_cost():
 
 def fig_ai():
     c = Fig(1000, 700)
-    c.title("11-6 · The guard on paid AI calls", "consent and kill switch first, the cache before any cost, then a daily ceiling per user and per system (D-142, D-143)")
+    c.title("The guard on paid AI calls", "consent and kill switch first, the cache before any cost, then a daily ceiling per user and per system (D-142, D-143)")
     xs = [100, 290, 480, 670, 860]
     spec = [("request", ["translate or", "summarise"], "client", "USER"), ("checks", ["kill switch off?", "consent given?"], "service", "CODE"),
             ("result cache", ["SHA-256 of prompt", "24 h"], "store", "STORE"), ("reserve cost", ["$0.05 user/day", "$2.00 system/day"], "service", "CODE"),

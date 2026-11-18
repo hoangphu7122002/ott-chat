@@ -47,7 +47,7 @@ class Fig(Canvas):
 
     def __init__(self, num, name, sub, W=1100, H=600):
         super().__init__(W, H)
-        self.title(f"{num} · {name}", sub)
+        self.title(f"{name}", sub)
         self.num = num
 
     def defs(self):
