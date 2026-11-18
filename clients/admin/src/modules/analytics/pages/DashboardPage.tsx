@@ -272,13 +272,12 @@ export function DashboardPage() {
 }
 
 /**
- * When group-churn tracking began (UTC `YYYY-MM-DD`), if known. The API gap-fills
- * every day with zeroes and reports no start date, and nothing in the repo
- * records the deploy day, so it is unknown: the empty state then says "No data
- * yet" without a date rather than inventing one. Set it and days before it draw
- * as "not counted" instead of 0.
+ * When group-churn tracking began (UTC `YYYY-MM-DD`): the day statistics round 2
+ * (D-150) was deployed to dev. The API gap-fills every day with zeroes and
+ * reports no start date, so the date lives here; days before it draw as "not
+ * counted" instead of 0.
  */
-const CHURN_TRACKING_SINCE: string | undefined = undefined;
+const CHURN_TRACKING_SINCE: string | undefined = '2026-11-18';
 
 /** A titled group of cards: a plain auto-fit grid, rows stretch to equal height. */
 function DashboardSection({ title, children }: { title: string; children: ReactNode }) {
