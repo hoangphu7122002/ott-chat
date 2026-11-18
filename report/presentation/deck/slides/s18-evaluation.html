@@ -1,0 +1,10 @@
+<section id="s18-evaluation" class="fig">
+<h2>Evaluation and limits</h2>
+<div class="row">
+<div class="card" style="flex:1;height:480px;display:flex;align-items:center;justify-content:center"><img src="../images/fig-ch13-scorecard.png" alt="Scorecard of requirements against QA results" style="width:780px;height:432px;object-fit:contain"></div>
+<div class="card" style="flex:1;height:480px;display:flex;align-items:center;justify-content:center"><img src="../images/fig-ch02-latency.png" alt="Latency against the 200 ms target on a log scale" style="width:780px;height:432px;object-fit:contain"></div>
+</div>
+<p class="cap warn">QA 18 Nov: delivery, order and duplicate-free send pass. NFR-1 (200 ms) not met: 570 to 600 ms end to end. Read receipts and presence fail.</p>
+<p class="pg">ott-chat · evaluation</p>
+<aside>50 s. Close on the trade-offs we accepted: cold-start latency for $0, eventual consistency for decoupling, best-effort realtime for a fast ack. Earlier QA 17 Nov: 33 pass, 3 partial, 4 fail, 4 unchecked. Then: questions.</aside>
+</section>

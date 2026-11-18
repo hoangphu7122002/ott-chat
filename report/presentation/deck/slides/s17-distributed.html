@@ -1,0 +1,10 @@
+<section id="s17-distributed" class="fig">
+<h2>Distributed concerns and delivery</h2>
+<div class="row">
+<div class="card" style="flex:1;height:520px;display:flex;align-items:center;justify-content:center"><img src="../images/fig-ch08-fallacy-map.png" alt="Map of the eight fallacies of distributed computing to design choices" style="width:780px;height:472px;object-fit:contain"></div>
+<div class="card" style="flex:1;height:520px;display:flex;align-items:center;justify-content:center"><img src="../images/fig-ch09-pipeline.png" alt="CI and CD pipeline with rollback" style="width:780px;height:472px;object-fit:contain"></div>
+</div>
+<p class="cap">Eight fallacies mapped to choices. GitHub Actions with OIDC: 19 successful deploys. Finding: CI skips the smoke and alarm checks.</p>
+<p class="pg">ott-chat · evaluation</p>
+<aside>50 s. Left: each fallacy and what we did. Right: pipeline, no long-lived AWS keys (OIDC). Honest finding from CI logs: deploy-service.sh skipped smoke tests and printed "no alarm named ... watch skipped". Docs on main still say CI is dormant; it has run 26 times.</aside>
+</section>

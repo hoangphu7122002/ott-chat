@@ -1,0 +1,7 @@
+<section id="s14-flow-receipts" class="fig">
+<h2>Flow 4: read receipts and typing</h2>
+<div class="card figcard"><img src="../images/fig-ch05-read-receipts.png" alt="Sequence diagram of read receipts and typing indicator"></div>
+<p class="cap">Designed flow. In the QA run typing works (about 0.4 s); read receipts fail because the server never emits ReadFrame.</p>
+<p class="pg">ott-chat · flows</p>
+<aside>40 s. Be honest: this is the flow that does not fully work on main. Typing passes. Read receipts fail: server never emits ReadFrame; the fix is on a dev branch, not main. Typing also expires after 5 s against 3 s required.</aside>
+</section>
