@@ -390,11 +390,13 @@ def deltasync():
 
 def receipts():
     s = Seq("read-receipts", "Flow 5 . Read receipts",
-            "two columns per member, moved forward only; peers pull them (the server sends no ReadFrame)",
-            "Take-away: cheap to write and monotone, but peers see it only after a refetch.")
+            "two columns per member, moved forward only; an advance is pushed to every member as a ReadFrame",
+            "Take-away: cheap to write and monotone; a real advance costs one more event, and peers see it live.")
     s.actor("rd", "Reader SPA", "useReadReceipts", "client")
     s.actor("chat", "chat Lambda", "putReadPosition", "service")
     s.actor("db", "Neon PG", "conversation_members", "store")
+    s.actor("q", "SNS, SQS", "realtime queue", "queue")
+    s.actor("rt", "realtime Lambda", "announceRead", "service")
     s.actor("ot", "Other member SPA", "client", "client")
     s.note("rd", "highestVisibleSeq of what is on screen; wait 800 ms after the last scroll;\nsend only if it is above what was already sent", num=True)
     s.on("chat")
@@ -403,14 +405,60 @@ def receipts():
     s.on("db")
     s.msg("chat", "db", "UPDATE last_delivered_seq = greatest(old, seq)\nUPDATE last_read_seq = greatest(old, seq)")
     s.off("db")
+    s.msg("chat", "q", "Publish ReadAdvanced only if the mark moved\n(awaited, best-effort)")
     s.msg("chat", "rd", "204 No Content", "res")
     s.off("chat")
-    s.sep("other members read the mark by pull")
+    s.sep("after the answer")
+    s.on("rt")
+    s.msg("q", "rt", "raw delivery, at least once", "async")
+    s.note("rt", "claim (event_id, realtime); look up the connections of every member", num=True)
+    s.msg("rt", "ot", "ReadFrame {conversationId, userId, lastReadSeq}", "ws")
+    s.off("rt")
+    s.note("ot", "seen by N = members other than the author with lastReadSeq >= seq", num=True)
+    s.sep("fallback after a reconnect")
     s.on("chat")
     s.msg("ot", "chat", "GET /conversations/:id/members")
     s.msg("chat", "ot", "members, each with lastReadSeq", "res")
     s.off("chat")
-    s.note("ot", "seen by N = members other than the author with lastReadSeq >= seq", num=True)
+    s.render(GRAY)
+
+
+def deletion():
+    s = Seq("account-deletion", "Flow 10 . Account deletion saga",
+            "one local transaction starts it, four services erase their own data, the sign-in goes last",
+            "Take-away: no transaction spans the stores, so every step is local and repeatable; the sign-in is removed last.")
+    s.actor("web", "Web SPA", "profile settings", "client")
+    s.actor("id", "identity Lambda", "deleteMyAccount", "service")
+    s.actor("db", "Supabase PG", "identity, auth.users", "store")
+    s.actor("bus", "Outbox relay, SNS", "every queue", "queue")
+    s.actor("c4", "4 consumers", "chat, analytics, ...", "service")
+    s.actor("ic", "identity consumer", "collects reports", "service")
+    s.on("id")
+    s.msg("web", "id", "POST /me/deletion  {confirmEmail}")
+    s.note("id", "wrong email: 400, nothing written; admin account: 409;\nsaga already started: answer it again", num=True)
+    s.on("db")
+    s.msg("id", "db", "ONE transaction: anonymise profile, end contacts and blocks,\nban sign-in, insert saga row, INSERT identity.outbox AccountDeleted")
+    s.off("db")
+    s.msg("id", "web", "202 Accepted; the client signs out", "res")
+    s.off("id")
+    s.sep("the four steps")
+    s.on("bus")
+    s.msg("db", "bus", "relay publishes AccountDeleted", "async")
+    s.msg("bus", "c4", "raw delivery to the four queues", "async")
+    s.off("bus")
+    s.on("c4")
+    s.note("c4", "each erases or anonymises its own data and may repeat it safely;\nno processed_events claim", num=True)
+    s.msg("c4", "ic", "AccountDeletionStepReported {step, done}", "async")
+    s.off("c4")
+    s.sep("collect and finish")
+    s.on("ic")
+    s.msg("ic", "db", "record the step under a row lock")
+    s.fr("alt", "all four steps are done", "ic", "db")
+    s.msg("ic", "db", "DELETE auth.users; saga completed (last)")
+    s.els("a step reported failed on its last attempt")
+    s.note("db", "status blocked, shown to an admin; an admin sends the\nrequest again and AccountDeleted is re-sent", num=True)
+    s.end()
+    s.off("ic")
     s.render(GRAY)
 
 
@@ -578,42 +626,44 @@ def eventflow():
             "who publishes which event, who receives it, and where a failing record ends up",
             "Take-away: every consumer gets every event; retries and the dead-letter queue are per consumer.")
     c.title(c.ttl, c.sub)
-    ys = [190, 290, 390, 490, 590]
+    ys = [190 + 94 * i for i in range(7)]
+    mid = (ys[0] + ys[-1]) / 2 + 16
     # producers
-    c.box(115, 240, "chat HTTP Lambda", ["MessageSent, Reaction*", "inline, best-effort"], "service", w=210, h=96, title_size=16)
-    c.box(115, 390, "identity outbox relay", ["Profile, Admin, Block", "Changed; every minute"], "service", w=210, h=96, title_size=16)
-    c.box(115, 540, "chat outbox relay", ["ConversationChanged", "every minute"], "service", w=210, h=96, title_size=16)
+    c.box(115, 300, "chat HTTP Lambda", ["MessageSent, MessageEdited,", "Reaction*, ReadAdvanced", "inline, best-effort"], "service", w=210, h=110, title_size=16)
+    c.box(115, 460, "identity outbox relay", ["Profile, Admin, Block", "Changed, AccountDeleted;", "every minute"], "service", w=210, h=110, title_size=16)
+    c.box(115, 620, "chat outbox relay", ["ConversationChanged;", "hourly, and woken", "after a change"], "service", w=210, h=110, title_size=16)
     # topic
-    c.box(385, 390, "SNS", ["Standard", "topic", "raw", "delivery"], "queue", w=110, h=470, title_size=18)
-    for y in (240, 390, 540):
+    c.box(385, mid, "SNS", ["Standard", "topic", "raw", "delivery"], "queue", w=110, h=640, title_size=18)
+    for y in (300, 460, 620):
         c.edge("path", [(222, y), (328, y)])
-    c.label("path", 275, 226, "1", prefix=False)
-    # group and rows
-    rows = [("realtime", ["MessageSent,", "Reaction*"], "realtime Lambda", ["claim, then post frames"]),
-            ("notification", ["MessageSent,", "ReactionAdded"], "notification Lambda", ["claim, one row per member"]),
-            ("analytics", ["MessageSent, Reaction*,", "directory events"], "analytics Lambda", ["claim + counters, one tx"]),
+    c.label("path", 275, 286, "1", prefix=False)
+    rows = [("realtime", ["MessageSent, Edited,", "Reaction*, ReadAdvanced"], "realtime Lambda", ["claim, then post frames"]),
+            ("notification", ["MessageSent, ReactionAdded,", "AccountDeleted"], "notification Lambda", ["claim; erase on deletion"]),
+            ("analytics", ["MessageSent, Reaction*,", "directory, AccountDeleted"], "analytics Lambda", ["claim + counters, one tx"]),
             ("moderation", ["MessageSent"], "moderation Lambda", ["act, then mark"]),
-            ("chat", ["Profile/Admin/BlockChanged"], "chat consumer", ["newest wins"])]
-    c.group(470, 118, 1085, 658, "one SQS queue and one DLQ per consumer")
+            ("chat", ["Profile/Admin/BlockChanged,", "AccountDeleted"], "chat consumer", ["newest wins; erase"]),
+            ("identity", ["AccountDeletionStepReported"], "identity consumer", ["record step; sign-in last"]),
+            ("media", ["AccountDeleted"], "media Lambda", ["delete objects, report"])]
+    c.group(470, 118, 1085, ys[-1] + 90, "one SQS queue and one DLQ per consumer")
     for (q, qlines, l, llines), y in zip(rows, ys):
-        c.box(590, y + 16, "SQS " + q, qlines, "queue", w=200, h=78, title_size=15, line_gap=19)
-        c.box(900, y + 16, l, llines, "service", w=200, h=78, title_size=15, line_gap=19)
-        c.edge("event", [(442, y + 16), (490, y + 16)])
-        c.edge("event", [(690, y + 16), (800, y + 16)])
-    c.label("event", 466, 188, "2", prefix=False)
-    c.label("event", 745, 198, "3", prefix=False)
-    # dlq, alarm
-    c.box(590, 740, "dead-letter queues", ["14 days, redrive allow policy"], "queue", w=280, h=78, title_size=15)
-    c.box(940, 740, "CloudWatch alarm", ["messages visible > 0"], "external", w=210, h=78, title_size=15)
-    c.edge("event", [(590, 658), (590, 700)], "4  third failed receive", 600, 686)
-    c.edge("supply", [(530, 700), (530, 658)])
-    c.label("supply", 520, 690, "redrive", anchor="end", prefix=False)
-    c.edge("event", [(730, 740), (835, 740)])
-    c.label("event", 782, 726, "5", prefix=False)
-    c.legend2(810, ["service", "queue", "external"], ["path", "event", "supply"], False,
+        c.box(590, y + 16, "SQS " + q, qlines, "queue", w=230, h=76, title_size=15, line_gap=19)
+        c.box(930, y + 16, l, llines, "service", w=200, h=76, title_size=15, line_gap=19)
+        c.edge("event", [(442, y + 16), (475, y + 16)])
+        c.edge("event", [(705, y + 16), (830, y + 16)])
+    c.label("event", 460, 176, "2", prefix=False)
+    c.label("event", 768, 198, "3", prefix=False)
+    yb = ys[-1] + 150
+    c.box(590, yb, "dead-letter queues", ["14 days, redrive allow policy"], "queue", w=280, h=78, title_size=15)
+    c.box(940, yb, "CloudWatch alarm", ["messages visible > 0"], "external", w=210, h=78, title_size=15)
+    c.edge("event", [(590, ys[-1] + 54), (590, yb - 39)], "4  third failed receive", 600, yb - 52)
+    c.edge("supply", [(530, yb - 39), (530, ys[-1] + 54)])
+    c.label("supply", 520, yb - 50, "redrive", anchor="end", prefix=False)
+    c.edge("event", [(730, yb), (835, yb)])
+    c.label("event", 782, yb - 14, "5", prefix=False)
+    c.legend2(yb + 70, ["service", "queue", "external"], ["path", "event", "supply"], False,
               klabels={"service": "Our code (Lambda)", "queue": "Topic or queue", "external": "Managed alarm"},
               alabels={"path": "publish a request", "event": "asynchronous delivery", "supply": "manual redrive"}, numbers=False)
-    c.H = 810 + 240
+    c.H = yb + 70 + 240
     c.save(str(FIG / "svg/fig-ch05-event-flow.svg"), str(FIG / "fig-ch05-event-flow.png"), "/tmp/ch05-gray-event-flow.png" if GRAY else None)
     shutil.copy(FIG / "fig-ch05-event-flow.png", FIG / "slides/fig-ch05-event-flow.png")
     print("wrote fig-ch05-event-flow")
@@ -713,7 +763,7 @@ def state_socket():
 
 
 FIGS = {"signup": signup, "send": send, "realtime": realtime, "sync": deltasync, "receipts": receipts, "media": media,
-        "moderation": moderation, "analytics": analytics, "ai": ai,
+        "moderation": moderation, "analytics": analytics, "ai": ai, "deletion": deletion,
         "events": eventflow, "statemsg": state_message, "statews": state_socket}
 GRAY = "--gray" in sys.argv
 

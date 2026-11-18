@@ -50,3 +50,9 @@ python3 report/scripts/ch06_figs.py` (ch07_ast.mjs needs the typescript package;
 
 - Sinkhole question: no count of use cases that only forward a call (\todo in the text).
 - verify-arch-rules.sh was not run for this chapter.
+
+## Refresh 2026-11-18 (main 7512db1)
+- Numbers (647 files, 2,105 imports, 71 interfaces, test-file counts) are from the earlier tree (a4a6b6d) and were NOT rerun; the chapter now says so. Eighth service (media) not in the counts.
+- `sendMessage` ports: now 8 + clock (`limiter?: RateLimiter` added, D-148; verbatim excerpt updated). `services/chat/internal/application/send-message.ts` l.110-135.
+- Widened `MessageRepositoryWithMedia.send` now has 10 params (attachment, replyToId, forwardedFromId, mentions) against the port's 6 (`ports.ts` l.240-247). Chapter sentence updated (our reading, extends the earlier drift finding).
+- Notification still has no channel interface (in-app rows only; gained the D-147 deletion step).

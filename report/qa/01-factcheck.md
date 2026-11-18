@@ -39,3 +39,19 @@ Facts read from /Users/hoangphu/Downloads/ott-chat at main 54bb684 (17 Nov 2026)
 
 Open points: member names and IDs (TODO in text); GitHub Actions run list and hand-deploy log to attach to the appendix (TODO in text); the QA report is outside the repo.
 Docs found stale (for the coordinator): AGENTS.md and docs/2026-11-15/03 say Actions are dormant, but runs exist from 2026-10-27.
+
+## Refresh 2026-11-18 (main 7512db1; sources: qa/refresh-facts.md and commands below)
+
+| Claim now in the chapter | Source / command |
+|---|---|
+| 8 services, about 16 functions (4 HTTP, 1 WS, 7 SQS, 2 outbox, keepalive, backup), 11 event types | `ls services`; 14 `lambda.ts` under services/*/internal/entrypoints + tools/keepalive + tools/backup; terraform/live/dev/event-bus.tf `consumers` (7); contract/events folders (chat 6, identity 5) |
+| Table 1 file, line and test counts at 7512db1 | `git ls-files <dir> | grep -E '\.(ts|tsx)$' | grep -vE '\.test\.|/tests/'` (lines via xargs cat; tests = `\.test\.(ts|tsx)$|/tests/.*\.ts$`); chat 155/14,527/115, identity 66/3,893/40, analytics 44/3,246/33, ai 47/3,651/28, notification 16/832/17, moderation 9/523/8, realtime 17/921/14, media 6/230/5, kernel+platform 30/1,580/17, web 286/32,699/111, admin 75/7,255/29; macOS Swift 174 files |
+| Requirements counts 75 FR (38 M, 25 S, 11 C, 1 W), 21 NFR, group sizes, 18 UC rows (UC-16 twice) | python count of `| FR-n.m |` rows and `**M/S/C**` in docs/requirements.md; `grep -c '^| UC-'` = 17 in section 7 plus UC-01 in section 6 |
+| Trace table counts 20/12/13/7/23 | same count (FR-1+2, FR-3+4, FR-5, FR-6, FR-7..11+14) |
+| 3,141 unit tests passed, 2 files failed to load (missing zod, postgres in that checkout) | qa/refresh-facts.md section 6 |
+| 537 non-merge commits on origin/main | `git log origin/main --no-merges --oneline | wc -l` |
+| Features merged 17 to 18 Nov; apply status of deletion, backup, calls, edge limits not verified | qa/refresh-facts.md sections 3 and 5 (D-144 to D-153) |
+| Latest six workflow runs succeeded on 18 Nov | qa/refresh-facts.md section 7 |
+| Kept as dated snapshots: git author table (447), 555 commits, 168 FR and 190 D citations, 26 deploy runs, QA 33/3/4/4, tags, commits per week | unchanged, dated 17 Nov (54bb684) |
+
+Open: member names and IDs (TODO); Actions run list for the appendix (TODO).

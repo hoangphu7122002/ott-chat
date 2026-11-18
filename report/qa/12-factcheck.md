@@ -42,3 +42,19 @@ Checked 2026-11-18 against `main` (git branch main in /Users/hoangphu/Downloads/
 
 Planned figures (todofig): web 1440 px screenshot, web 390 px, Android emulator. No screenshot is tracked in git (`git ls-files` shows no png or jpg outside Android resources).
 Open \todo: emulator run of the APK.
+
+## Refresh 2026-11-18 (main = 7512db1)
+
+| Claim | Source | Result |
+|---|---|---|
+| web src about 32,600 lines, admin about 7,200 (ts+tsx, non-test, non-.d.ts); 106 and 29 test files | wc/find 2026-11-18 | measured; first count method may differ |
+| About ten routes in router.tsx (home, conversation, info, profile, contacts, contacts/requests, person, friend-requests, statistics, statistics/me redirect) | clients/web/src/routes/router.tsx | counted |
+| Theme tokens in clients/theme (tokens.css, preference.ts, theme-init.js); light/dark/system, density; contrast test | files read | ok; motion setting from refresh-facts only |
+| Responsive phone/tablet/desktop suites, 44 px, tables to cards under 1,024 px | refresh-facts.md section 3 | ok, not re-read |
+| Reply, forward, pin, edit 15 min, mention, pin/mute conversation, read receipts, presence, typing 3 s | refresh-facts.md section 3 | ok |
+| Calls UI: state machine 36 tests, fake RTC, status probe, call screen | clients/web/src/modules/calls listing; refresh-facts.md | ok |
+| Admin: four tabs still; dashboard tiles/sections/merged membership chart/empty states; D-150 stats; D-152 review (reasons, only wrongRetraction restores, audit, batch, shortcuts, undo) | AdminLayout.tsx SECTIONS; refresh-facts.md | ok |
+| Delete-account dialog on profile page | web/src/modules/profile/components/DeleteAccountDialog.tsx | ok |
+| Table 12.1 rows updated; fixes not re-run live | refresh-facts.md | stated |
+
+Kept: 3 \todofig placeholders and the emulator \todo. Figures regenerated: web map (sign-in text, ten routes), admin map.

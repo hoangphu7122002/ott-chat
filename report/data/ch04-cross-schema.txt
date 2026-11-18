@@ -1,4 +1,10 @@
-cross-schema mentions in code: 0; files declaring a pgSchema (each its own): 6; code commit a4a6b6d
+cross-schema mentions in code: 0; files declaring a pgSchema (each its own): 6; code commit 0769e86
 hard deletes in production code:
+services/analytics/internal/adapters/outbound/store/account-erasure.ts:46:          sql`delete from analytics.daily_user_conversation_activity where u
+services/analytics/internal/adapters/outbound/store/account-erasure.ts:48:        await tx.execute(sql`delete from analytics.conversation_members wher
+services/chat/internal/adapters/outbound/store/account-erasure-store.ts:157:        .delete(reactions)
 services/chat/internal/adapters/outbound/store/reaction-repository.ts:44:      await db.delete(reactions).where(and(eq(reactions.messageId, messageId)
+services/chat/internal/application/relay-call-signal.ts:192:        entries.delete(key(conversationId, senderId));
+services/identity/internal/adapters/outbound/store/account-deletion-repository.ts:202:        await tx.execute(sql`delete from auth.users where id = $
 platform/src/postgres/outbox.ts:70:    await tx`delete from ${outbox}
+platform/src/postgres/rate-counter.ts:69:            delete from ${table}

@@ -22,11 +22,10 @@
       />
     </div>
   </div>
-  <p class="cap">Event-driven side flows. In QA the AI provider returned 503, so FR-10 is blocked.</p>
+  <p class="cap">Event-driven side flows. AI provider returned 503 in QA; chat now hides the raw error. Not re-tested.</p>
   <p class="pg">ott-chat · flows</p>
   <aside>
     40 s. Both flows are triggered by events, so the send path stays fast. Say plainly: the AI provider
-    answered 503 during QA, so AI translate and summarise could not be verified. MessageRetracted is designed
-    but not emitted in code.
+    answered 503 during QA, so AI translate and summarise could not be verified. Admins can now review a retraction on the server and restore it (D-152).
   </aside>
 </section>

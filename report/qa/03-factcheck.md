@@ -36,3 +36,18 @@
 | Drift table rows | architecture.md sec 1, 1.2; decisions.md D-04, D-06; requirements.md FR-7.2 (MessageRetracted); ADR-006 vs 2026-11-15/README.md section 1; AGENTS.md vs `gh run list` (see 01-factcheck) |
 
 Open points: the claim about the book's service-based range (4 to 12) and chapter numbers must be checked against the book.
+
+## Refresh 2026-11-18 (main 7512db1)
+
+| Claim now in the chapter | Source |
+|---|---|
+| 8 services; media has no HTTP function and no contract folder | `ls services/media`; services/media/internal/entrypoints/sqs only |
+| 16 functions = 4 HTTP + 1 WS + 7 SQS + 2 outbox + keepalive + backup | terraform/live/dev/{services,websocket,event-bus,outbox,keepalive,backup}.tf; 14 `lambda.ts` files + tools/keepalive + tools/backup |
+| 7 queues: notification, chat, analytics, identity, media, moderation, realtime | terraform/live/dev/event-bus.tf `consumers` |
+| Event matrix: consumer-to-event cells | parsers in services/<svc>/internal/adapters/inbound/sqs (realtime: MessageSent, MessageEdited, ReactionAdded/Removed, ReadAdvanced; notification: MessageSent, ReactionAdded, AccountDeleted; analytics: MessageSent, ReactionAdded, ProfileChanged, AdminChanged, ConversationChanged, AccountDeleted, MessageEdited ignored; moderation: MessageSent; chat: ProfileChanged, AdminChanged, BlockChanged, AccountDeleted; identity: AccountDeletionStepReported; media: AccountDeleted) |
+| Chat relay hourly plus wake; identity relay per minute; Neon hours 17 days | docs/decisions.md D-145; terraform/live/dev/outbox.tf |
+| WS carries heartbeat, typing and call frames; server pushes message, reaction, read, presence, typing, call | services/chat/contract/api/socket.ts |
+| 20 hard rules, 7 ADRs unchanged | AGENTS.md; docs/ADR |
+| Drift table rows updated (8 services, about 16 functions, 11 types; WS frames) | as above |
+| Backup bucket and account-deletion queues defined in code, apply not verified | D-147, D-151 (qa/refresh-facts.md section 5) |
+| Figures regenerated: container, event-matrix, allocation, four-dimensions | report/scripts/ch03_figs.py |

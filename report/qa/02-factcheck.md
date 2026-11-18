@@ -36,3 +36,18 @@
 | QA BUG-3 6-10 s first load | QA report BUG-3 |
 | Rating table evidence | 03-allocation-views sections 1-2 (rollback window 10 min, smoke test); architecture.md section 3 (four cloud-only surfaces); other rows as above. Ratings are our judgement |
 | Figure 1 data | counts above; figure 4 data D-69, vision F16, QA BUG-3 |
+
+## Refresh 2026-11-18 (main 7512db1)
+
+| Claim now in the chapter | Source |
+|---|---|
+| 75 FR: FR-1 12 (7/5/0), FR-2 8 (6/1/1), FR-3 8 (5/2/1), FR-4 4 (3/1/0), FR-5 13 (6/2/5), FR-6 7 (4/3/0), FR-7 3 (0/2/1), FR-8 4 (1/1/2), FR-9 3 (2/1/0), FR-10 3 (1/2/0), FR-11 4 (2/1/1), FR-14 6 (1/4/0 + 1 Won't) | python count over docs/requirements.md section 2 (no FR-12, FR-13) |
+| 31 of 38 Must in FR-1..6; added groups hold 23 requirements, 7 Must (8.1, 9.1, 9.3, 10.1, 11.1, 11.2, 14.4) | same count |
+| 21 NFR; NFR-21 two layers, fails open, edge limits defined in code, not exercised live | docs/requirements.md section 3; D-148 (qa/refresh-facts.md section 3) |
+| Change log out of order, duplicate versions 1.3 and 1.5 | docs/requirements.md section 10 |
+| Section 1.3 now excludes group calls, screen sharing, closed-app ringing | docs/requirements.md section 1.3 |
+| NFR-10 exceptions: erasure deletes (D-147), reaction withdraw, outbox and rate-counter prune | report/data/ch04-cross-schema.txt |
+| Neon free hours used in 17 days under a one-minute poll | docs/decisions.md D-145 |
+| Backup function defined in code, RPO at most 24 h, apply not verified | D-151; terraform/live/dev/backup.tf |
+| NFR-1: no new measurement since 18 Nov; later commits not re-measured | qa/refresh-facts.md section 8 |
+| Figures regenerated: fr-priorities, story-map, ranking (text), latency (new 18 Nov bar), ratings | report/scripts/ch02_figs.py |

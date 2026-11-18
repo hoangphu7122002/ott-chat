@@ -56,7 +56,7 @@ def fig_web_map():
     terminal(c, 90, 170, 130, 50, "open app")
     c.diamond(270, 170, 170, 100, "signed in?")
     c.arrow("path", [(155, 170), (185, 170)])
-    screen(c, 270, 340, 230, 92, "Sign in", ["password, email code,", "Google, reset password"])
+    screen(c, 270, 340, 230, 92, "Sign in", ["email or Google, 6-digit", "code; password kept"])
     c.arrow("learn", [(270, 220), (270, 294)])
     c.note(300, 262, "no", 15)
     c.arrow("path", [(355, 160), (452, 160)])
@@ -81,14 +81,14 @@ def fig_web_map():
     c.note(600, 590, "session ends: back to Sign in", 15)
     end = c.legend2(640, [("client", "entry or exit", "ENTRY"), ("service", "screen", "SCREEN")],
                     [("path", "navigates to"), ("learn", "no, or the session ends")],
-                    "eight routes hold the whole app: the shell keeps Chats, Contacts, Statistics and Profile one tap apart.")
+                    "about ten routes hold the whole app: the shell keeps Chats, Contacts, Statistics and Profile one tap apart.")
     c.H = end + 30
     c.out_png("fig-ch12-web-map.png")
 
 
 def fig_admin_map():
     c = Fig(1000, 860)
-    c.title("Admin: access gate and screens", "the app shows nothing until GET /admin/me says admin; moderation is a read-only log on main")
+    c.title("Admin: access gate and screens", "the app shows nothing until GET /admin/me says admin; moderation is a log with a server-side review")
     terminal(c, 90, 170, 130, 50, "open admin")
     c.diamond(300, 170, 190, 110, "session\nstored?")
     c.arrow("path", [(155, 170), (205, 170)])
@@ -106,7 +106,7 @@ def fig_admin_map():
     c.arrow("learn", [(650, 196), (650, 330), (765, 330)])
     c.note(710, 312, "error", 15)
     c.group(60, 450, 960, 640, "admin layout: four tabs (clients/admin AdminLayout)")
-    for x, t, l in [(190, "Dashboard", ["six system figures"]), (400, "Users", ["activity by user"]), (610, "Accounts", ["search, lock, unlock"]), (820, "Moderation", ["retraction log, read-only"])]:
+    for x, t, l in [(190, "Dashboard", ["KPI tiles, sections"]), (400, "Users", ["activity by user"]), (610, "Accounts", ["search, lock, unlock"]), (820, "Moderation", ["log, review, restore"])]:
         screen(c, x, 545, 190, 90, t, l)
     c.arrow("path", [(590, 230), (590, 450)])
     c.note(660, 400, "yes: admin", 15)

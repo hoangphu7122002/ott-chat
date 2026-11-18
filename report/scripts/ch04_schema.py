@@ -3,7 +3,7 @@
 Parses services/*/db/migrations/*.sql and platform/db/migrations/*.sql (the source of truth, docs/reference/data-model.md)
 and writes report/data/ch04-tables.csv (one row per table) and report/data/ch04-constraints.txt (what the migrations
 declare: primary keys, unique indexes, and the count of FOREIGN KEY and CHECK clauses outside comments).
-MEASURED: table and column counts, key columns, presence of deleted_at, FOREIGN KEY / CHECK counts.
+MEASURED: table and column counts (CREATE TABLE bodies plus ALTER TABLE ... ADD COLUMN), key columns, presence of deleted_at, FOREIGN KEY / CHECK counts.
 Limit: a regular-expression parse of the SQL; it handles the two styles in the repo (pg_dump output and hand-written)
 and was checked by hand against the baseline files.
 """
@@ -59,6 +59,12 @@ def parse() -> tuple[dict, dict]:
                     if "primary key" in low:
                         pk.append(cm.group(1))
             tables[f"{schema}.{name}"] = dict(schema=schema, table=name, columns=cols, pk=pk, file=str(p.relative_to(ROOT)))
+        for m in re.finditer(r"(?is)alter\s+table\s+(?:only\s+)?(\w+)\.(\w+)\s+(add\s+column\s[^;]*);", sql):
+            key = f"{m.group(1)}.{m.group(2)}"
+            if key in tables:
+                for cm in re.finditer(r"(?i)add\s+column\s+(?:if\s+not\s+exists\s+)?\"?(\w+)\"?", m.group(3)):
+                    tables[key]["columns"].append(cm.group(1))
+                    tables[key]["added"] = tables[key].get("added", 0) + 1
         for m in re.finditer(r"(?is)alter\s+table\s+only\s+(\w+)\.(\w+)\s+add\s+constraint\s+\w+\s+primary\s+key\s*\((.*?)\)", sql):
             key = f"{m.group(1)}.{m.group(2)}"
             if key in tables:
@@ -86,6 +92,7 @@ if __name__ == "__main__":
              f"FOREIGN KEY clauses outside comments: {notes['foreign_key']}; CHECK clauses: {notes['check']}; REFERENCES: {notes['references']}",
              f"tables without deleted_at: " + ", ".join(sorted(k for k, t in tables.items() if 'deleted_at' not in t['columns'])),
              f"tables without a primary key found: " + (", ".join(sorted(k for k, t in tables.items() if not t['pk'])) or "none"),
-             f"total columns: {sum(len(t['columns']) for t in tables.values())}"]
+             f"total columns: {sum(len(t['columns']) for t in tables.values())}",
+             f"columns added by ALTER TABLE ADD COLUMN: {sum(t.get('added', 0) for t in tables.values())} on {sum(1 for t in tables.values() if t.get('added'))} tables"]
     (OUT / "ch04-constraints.txt").write_text("\n".join(lines) + "\n")
     print("\n".join(lines))

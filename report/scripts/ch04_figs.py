@@ -29,19 +29,19 @@ def fig_ownership():
     c.card(679, sy, 180, 128, "chat", [f"{N['chat']} tables incl. outbox", "and copies of", "users and blocks"], "store", ts=17, ls=14)
     c.card(890, sy, 150, 128, "analytics", [f"{N['analytics']} tables incl.", "copies of users and", "conversations"], "store", ts=17, ls=14)
     y_s = 470
-    for name, x, w in [("identity", 82, 100), ("notification", 197, 106), ("ai", 312, 80), ("moderation", 415, 96), ("realtime", 519, 90),
-                       ("chat", 679, 120), ("analytics", 890, 120)]:
-        c.card(x, y_s, w, 62, name, [], "service", ts=17)
-    for x in (82, 197, 312, 679, 890):
+    for name, x, w in [("identity", 82, 100), ("notification", 190, 100), ("ai", 300, 64), ("moderation", 385, 96), ("realtime", 484, 84),
+                       ("media", 572, 70), ("chat", 679, 120), ("analytics", 890, 120)]:
+        c.card(x, y_s, w, 62, name, [], "service", tag=False, ts=17 if name != "notification" else 15)
+    for x in (82, 190, 300, 679, 890):
         c.edge("path", [(x, y_s - 32), (x, sy + 66)])
     c.label("path", 130, 380, "writes", plate=True)
-    c.edge("supply", [(415, y_s - 32), (415, sy + 66)])
-    c.edge("supply", [(519, y_s - 32), (519, sy + 66)])
-    c.note(527, 400, "claim a row", anchor="start")
+    c.edge("supply", [(385, y_s - 32), (385, sy + 66)])
+    c.edge("supply", [(484, y_s - 32), (484, sy + 66)])
+    c.note(497, 400, "claim a row", anchor="start")
     c.finish(575,
              [("service", "service (code we wrote)", "SERVICE"), ("store", "database schema", "STORE")],
              [("path", "writes its own schema"), ("supply", "reads or claims, never owns")],
-             "five services own a schema; moderation and realtime own none and only claim events in the shared ledger.")
+             "five services own a schema; moderation and realtime only claim events in the shared ledger, and media owns no table.")
     c.out_png("fig-ch04-ownership.png")
 
 
@@ -52,7 +52,7 @@ def comp_counts():
         if "/" not in r["component"]:
             continue
         svc, layer = r["component"].split("/", 1)
-        if svc not in ("ai", "analytics", "chat", "identity", "moderation", "notification", "realtime"):
+        if svc not in ("ai", "analytics", "chat", "identity", "media", "moderation", "notification", "realtime"):
             continue
         key = "adapters" if layer.startswith("adapters") else layer
         out.setdefault(svc, {}).setdefault(key, 0)
@@ -62,15 +62,15 @@ def comp_counts():
 
 def fig_partition():
     cc = comp_counts()
-    svcs = ["chat", "identity", "ai", "analytics", "notification", "realtime", "moderation"]
-    c = titled(1000, 700, "4.2", "Seven services, five layers each",
+    svcs = ["chat", "identity", "ai", "analytics", "notification", "realtime", "moderation", "media"]
+    c = titled(1000, 700, "4.2", "Eight services, five layers each",
                "services partition the system by domain; the layers inside a service partition it technically (source files, tests excluded)")
-    x0, dx = 205, 112
+    x0, dx = 200, 100
     rows = [("contract", "contract", "contract"), ("domain", "domain", "domain"), ("application", "application", "usecase"),
             ("adapters", "adapters", "adapter"), ("entrypoints", "entrypoints", "entry")]
     for j, s in enumerate(svcs):
         tot = sum(cc[s].values())
-        c.text(x0 + j * dx, 120, s, 17, "bold")
+        c.text(x0 + j * dx, 120, s, 15.5, "bold")
         c.text(x0 + j * dx, 142, f"{tot} files", 14, color="#455a64")
     for i, (lab, key, kind) in enumerate(rows):
         y = 200 + i * 68
@@ -78,7 +78,7 @@ def fig_partition():
         for j, s in enumerate(svcs):
             n = cc[s].get(key, 0)
             if n:
-                c.card(x0 + j * dx, y, 92, 50, str(n), [], kind, tag=False, ts=19)
+                c.card(x0 + j * dx, y, 84, 50, str(n), [], kind, tag=False, ts=19)
             else:
                 c.text(x0 + j * dx, y + 6, "none", 14, color="#78909c", style="italic")
     c.out.append('<path d="M 70 168 L 70 168" />')
@@ -87,13 +87,13 @@ def fig_partition():
               ("usecase", "application: use cases and ports", "USE CASE"), ("adapter", "adapters: HTTP, SQS, stores", "ADAPTER"),
               ("entry", "entrypoints: one per Lambda", "ENTRYPOINT")],
              [],
-             "chat holds 123 of the 300 service files and moderation 9; the five-layer shape repeats in all seven.")
+             f"chat holds {sum(cc['chat'].values())} of the {sum(sum(v.values()) for v in cc.values())} service files and media {sum(cc['media'].values())}; the layered shape repeats in all eight.")
     c.out_png("fig-ch04-partition.png")
 
 
 def fig_outbox():
     c = titled(1000, 560, "4.3", "Transactional outbox: identity to chat",
-               "the event is written in the same transaction as the change, then relayed once a minute (D-130)")
+               "the event is written in the same transaction as the change, then relayed by a scheduled Lambda (D-130; every minute for identity)")
     c.card(95, 175, 150, 70, "client", ["edits profile"], "client", ts=17)
     c.card(315, 175, 170, 70, "identity HTTP", ["Lambda"], "service", ts=17)
     c.card(615, 175, 250, 120, "identity schema", ["profiles row + outbox row", "written by a trigger", "in one transaction"], "store", ts=17, ls=14)
@@ -142,14 +142,14 @@ def fig_erd_chat():
     import ch04_schema as sch
     from ott_kit_c467 import titled_n
     tc, _ = sch.parse()
-    c = titled_n(1000, 900, "4.4", "ER diagram of the chat schema",
+    c = titled_n(1000, 990, "4.4", "ER diagram of the chat schema",
                  "Neon ott-chat-dev; dashed lines are logical references, since the schema has no foreign key (D-104)")
     R = lambda t, spec: _rows(tc, "chat", t, spec)  # noqa: E731
     ent = {}
-    ent["conversations"] = c.entity(30, 110, 290, "conversations", R("conversations", [("PK", "id", None), ("UK", "direct_key", None), ("", "kind", None), ("", "name", None), ("", "owner_id", None), ("", "deleted_at", None)]))
-    ent["members"] = c.entity(380, 110, 300, "conversation_members", R("conversation_members", [("PK", "conversation_id", None), ("PK", "user_id", None), ("", "role", None), ("", "joined_at_seq", None), ("", "last_read_seq", None), ("", "last_delivered_seq", None), ("", "deleted_at", None)]))
+    ent["conversations"] = c.entity(30, 110, 290, "conversations", R("conversations", [("PK", "id", None), ("UK", "direct_key", None), ("", "kind", None), ("", "name", None), ("", "owner_id", None), ("", "pinned_message_id", None), ("", "deleted_at", None)]))
+    ent["members"] = c.entity(380, 110, 300, "conversation_members", R("conversation_members", [("PK", "conversation_id", None), ("PK", "user_id", None), ("", "role", None), ("", "joined_at_seq", None), ("", "last_read_seq", None), ("", "last_delivered_seq", None), ("", "pinned_at", None), ("", "muted_at", None), ("", "deleted_at", None)]))
     ent["users"] = c.entity(725, 110, 250, "users (copy)", R("users", [("PK", "id", None), ("", "display_name", None), ("", "is_admin", None), ("", "profile_at", None), ("", "admin_at", None)]))
-    ent["messages"] = c.entity(30, 400, 290, "messages", R("messages", [("PK", "id", None), ("", "conversation_id", None), ("", "sender_id", None), ("UK", "seq", "seq (identity)"), ("UK", "client_msg_id", "client_msg_id (+ conv.)"), ("", "reply_to_id", None), ("", "retracted_at", None), ("", "deleted_at", None)]))
+    ent["messages"] = c.entity(30, 400, 290, "messages", R("messages", [("PK", "id", None), ("", "conversation_id", None), ("", "sender_id", None), ("UK", "seq", "seq (identity)"), ("UK", "client_msg_id", "client_msg_id (+ conv.)"), ("", "reply_to_id", None), ("", "forwarded_from_id", None), ("", "mentions", None), ("", "edited_at", None), ("", "retracted_at", None), ("", "deleted_at", None)]))
     ent["reactions"] = c.entity(380, 400, 300, "reactions", R("reactions", [("PK", "message_id", None), ("PK", "user_id", None), ("", "reaction", None)]))
     ent["blocks"] = c.entity(725, 400, 250, "blocks (copy)", R("blocks", [("PK", "blocker_id", None), ("PK", "blocked_id", None), ("", "deleted_at", None), ("", "source_at", None)]))
     ent["outbox"] = c.entity(725, 590, 250, "outbox", R("outbox", [("PK", "event_id", None), ("", "type", None), ("", "payload", None), ("", "published_at", None)]))
@@ -166,10 +166,11 @@ def fig_erd_chat():
     # members -> users
     c.poly([(680, 160), (725, 160)], "9,6"); c.crow(680, 160, -1, 0); c.bar(725, 160, 1, 0)
     c.plate(702, 143, "user_id", 13.5)
-    c.text(520, 650, "messages.sender_id, reactions.user_id and blocks.blocker_id,", 14, "normal", "middle", "#37474f", "italic")
-    c.text(520, 670, "blocked_id also name users.id (lines omitted)", 14, "normal", "middle", "#37474f", "italic")
-    c.text(350, 700, "unique (conversation_id, client_msg_id) makes a resend idempotent (D-08)", 14, "normal", "middle", "#37474f", "italic")
-    c.legend_er(790, "the database enforces keys and uniques only; deleted_at, never a hard delete, keeps each reference resolvable.")
+    c.text(520, 760, "messages.sender_id, reactions.user_id and blocks.blocker_id,", 14, "normal", "middle", "#37474f", "italic")
+    c.text(520, 780, "blocked_id also name users.id (lines omitted)", 14, "normal", "middle", "#37474f", "italic")
+    c.text(520, 805, "pinned_message_id, reply_to_id and forwarded_from_id also name messages.id", 14, "normal", "middle", "#37474f", "italic")
+    c.text(350, 845, "unique (conversation_id, client_msg_id) makes a resend idempotent (D-08)", 14, "normal", "middle", "#37474f", "italic")
+    c.legend_er(895, "the database enforces keys and uniques only; deleted_at, never a hard delete, keeps each reference resolvable.")
     c.out_png("fig-ch04-erd-chat.png")
 
 
@@ -187,7 +188,7 @@ def fig_erd_identity():
     c.entity(370, 360, 250, "blocks", R("blocks", [("PK", "blocker_id", None), ("PK", "blocked_id", None), ("", "deleted_at", None)]))
     c.entity(700, 360, 275, "admins", R("admins", [("PK", "user_id", None), ("", "email", None), ("", "deleted_at", None)]))
     c.entity(30, 560, 290, "admin_audit", R("admin_audit", [("PK", "id", None), ("", "actor_id", None), ("", "action", None), ("", "target_id", None)]))
-    c.entity(370, 560, 250, "account_deletions", R("account_deletions", [("PK", "user_id", None), ("", "status", None), ("", "steps_done", None)]))
+    c.entity(370, 560, 250, "account_deletions", R("account_deletions", [("PK", "user_id", None), ("", "status", None), ("", "steps_done", None), ("", "steps_failed", None)]))
     pb = p[1] + p[3]
     # profiles - auth.users, one to one
     c.poly([(350, 160), (260, 160)], "9,6"); c.bar(350, 160, 1, 0); c.bar(260, 160, -1, 0, off=10)
@@ -212,26 +213,28 @@ def fig_erd_identity():
 
 def fig_class_domain():
     from ott_kit_c467 import titled_n
-    c = titled_n(1000, 1100, "4.7", "Logical class diagram of the chat domain",
+    c = titled_n(1000, 1400, "4.7", "Logical class diagram of the chat domain",
                  "services/chat/internal/domain: records and value types with module functions, no classes in the code")
     E, V = "#e3f2fd", "#f1f8e9"
     cK = c.uml_class(105, 110, 190, "value", "ConversationKind", ["value: 'direct' | 'group'"], fill=V)
     gN = c.uml_class(105, 235, 190, "value", "GroupName", ["value: string (1 to 60)"], fill=V)
     conv = c.uml_class(400, 110, 300, "entity", "Conversation",
                        ["id: string", "kind: ConversationKind", "directKey: string | null", "groupName: GroupName | null", "avatarUrl: string | null",
-                        "ownerId: string | null", "createdAt: Date", "deletedAt: Date | null"], ["isDeleted(): boolean"], fill=E)
+                        "ownerId: string | null", "pinnedMessageId?: string | null", "createdAt: Date", "deletedAt: Date | null"], ["isDeleted(): boolean"], fill=E)
     mem = c.uml_class(815, 110, 270, "entity", "Membership",
                       ["conversationId: string", "userId: string", "role: MemberRole", "joinedAtSeq: number", "lastReadSeq: number", "lastDeliveredSeq: number", "deletedAt: Date | null"],
                       ["isDeleted(): boolean"], fill=E)
     role = c.uml_class(815, 400, 270, "value", "MemberRole", ["value: 'owner' | 'member'"], fill=V)
     msg = c.uml_class(400, 440, 330, "entity", "Message",
                       ["id: string", "conversationId: string", "senderId: string", "kind: MessageKind", "body: string", "clientMsgId: string", "seq: number",
-                       "attachment: Attachment | null", "system: SystemEvent | null", "retractedAt: Date | null", "+ createdAt, deletedAt, retracted*"],
+                       "attachment: Attachment | null", "system: SystemEvent | null", "replyTo?: ReplyRef | null", "forwardedFromId?: string | null", "editedAt?: Date | null", "mentions?: Mention[]", "retractedAt: Date | null", "+ createdAt, deletedAt, retracted*"],
                       ["isDeleted(): boolean", "isRetracted(): boolean"], fill=E)
     att = c.uml_class(105, 470, 190, "value", "Attachment", ["key: string", "contentType: string", "sizeBytes: number", "filename?: string", "durationMs?: number", "posterKey?: string"], fill=V)
     kind = c.uml_class(815, 500, 270, "value", "MessageKind", ["value: 'text' | 'image' | 'video'", "        | 'document' | 'system'"], fill=V)
-    sysev = c.uml_class(815, 610, 270, "union", "SystemEvent", ["group_created", "members_added", "member_removed", "member_left", "renamed", "avatar_changed", "owner_transferred"], fill=V)
-    rc = c.uml_class(105, 740, 190, "value", "ReactionCode", ["heart, like, haha,", "wow, sad, angry"], fill=V)
+    sysev = c.uml_class(815, 610, 270, "union", "SystemEvent", ["group_created", "members_added", "member_removed", "member_left", "renamed", "avatar_changed", "owner_transferred", "message_pinned", "message_unpinned", "call_ended"], fill=V)
+    rr = c.uml_class(105, 700, 190, "value", "ReplyRef", ["messageId: string", "original: ReplyOriginal | null"], fill=V)
+    mn = c.uml_class(105, 845, 190, "value", "Mention", ["userId: string", "start: number", "length: number"], fill=V)
+    rc = c.uml_class(105, 1005, 190, "value", "ReactionCode", ["heart, like, haha,", "wow, sad, angry"], fill=V)
     # Conversation 1 - * Membership
     c.poly([(550, 190), (680, 190)]); c.text(562, 180, "1", 14, "bold", "start"); c.text(668, 180, "*", 16, "bold", "end")
     c.plate(615, 212, "by conversationId", 13)
@@ -248,12 +251,12 @@ def fig_class_domain():
     c.poly([(815, 360), (815, 400)], "8,5"); c.vhead(815, 400, 0, 1)
     c.poly([(565, 560), (680, 540)], "8,5"); c.vhead(680, 540, 1, 0)
     c.poly([(565, 640), (680, 660)], "8,5"); c.vhead(680, 660, 1, 0)
-    c.text(240, 890, "a reaction row is (messageId, userId, ReactionCode):", 13.5, "normal", "start", "#37474f", "italic")
-    c.text(240, 910, "chat has no Reaction class in domain/", 13.5, "normal", "start", "#37474f", "italic")
-    c.text(240, 850, "userId, senderId, ownerId name an identity profile;", 13.5, "normal", "start", "#37474f", "italic")
-    c.text(240, 870, "chat has no Profile class (D-104)", 13.5, "normal", "start", "#37474f", "italic")
+    c.text(400, 990, "a reaction row is (messageId, userId, ReactionCode):", 13.5, "normal", "start", "#37474f", "italic")
+    c.text(400, 1010, "chat has no Reaction class in domain/", 13.5, "normal", "start", "#37474f", "italic")
+    c.text(400, 950, "userId, senderId, ownerId name an identity profile;", 13.5, "normal", "start", "#37474f", "italic")
+    c.text(400, 970, "chat has no Profile class (D-104)", 13.5, "normal", "start", "#37474f", "italic")
     # legend
-    ly = 945
+    ly = 1160
     c.text(44, ly, "What a box is", 18, "bold", "start", "#455a64")
     x, y = 44, ly + 14
     c.raw(f'<rect x="{x}" y="{y}" width="210" height="46" fill="#ffffff" stroke="#263238" stroke-width="2.4"/>')
@@ -288,13 +291,13 @@ def fig_c4_chat():
     c.card(150, 128, 210, 66, "Clients", ["web, admin, Android"], "client", ts=17, ls=14)
     c.card(420, 128, 190, 66, "API Gateway", ["HTTP and WebSocket"], "managed", ts=17, ls=14)
     c.card(690, 128, 200, 66, "SQS queue", ["identity events"], "queue", ts=17, ls=14)
-    c.card(900, 128, 150, 66, "EventBridge", ["every 1 min"], "managed", ts=17, ls=14)
+    c.card(900, 128, 150, 66, "EventBridge", ["hourly + wake"], "managed", ts=17, ls=14)
     c.group(15, 215, 985, 650)
     c.plate(30, 240, "Container: chat  [TypeScript, 4 Lambda functions]", 15.5, "start", "normal", "bold")
     # inbound adapters
-    c.card(125, 305, 200, 74, "HTTP handlers", ["[adapter] routes, DTOs,", "20 files"], "adapter", ts=17, ls=13)
-    c.card(345, 305, 200, 74, "WebSocket handler", ["[adapter] typing,", "heartbeat"], "adapter", ts=17, ls=13)
-    c.card(565, 305, 190, 74, "SQS consumer", ["[adapter] copies of", "users and blocks"], "adapter", ts=17, ls=13)
+    c.card(125, 305, 200, 74, "HTTP handlers", ["[adapter] routes,", "DTOs, rate limits"], "adapter", ts=17, ls=13)
+    c.card(345, 305, 200, 74, "WebSocket handler", ["[adapter] typing,", "calls, heartbeat"], "adapter", ts=17, ls=13)
+    c.card(565, 305, 190, 74, "SQS consumer", ["[adapter] copies,", "account erasure"], "adapter", ts=17, ls=13)
     c.card(795, 305, 200, 74, "Outbox relay", ["[entrypoint] reads", "chat.outbox"], "entry", ts=17, ls=13)
     # core
     c.card(230, 450, 320, 80, "Use cases", [f"[application] {cc_files('application')} files, one", "use case per file"], "usecase", ts=18, ls=14)

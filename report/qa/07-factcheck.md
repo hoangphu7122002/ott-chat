@@ -57,3 +57,7 @@ Kinds: M measured; D documented; J our judgement.
 
 - None of the numbers was compared with an external benchmark.
 - Not tested: whether every consumer narrows the event type on the discriminated union.
+
+## Refresh 2026-11-18 (main 7512db1)
+- Rerun judged not cheap: it changes most tables and figures of ch06/ch07. All metrics stay at a4a6b6d; one note added at the chapter start (before the media service, deletion saga, rate limiting, reply/forward/edit/mentions, backups, calls). Scripts unchanged and rerunnable (`report/scripts/ch07_*`).
+- The statement that the dependency-cruiser rules keep passing on the new code rests on the pull-request gate (ch09), not on a rerun here.

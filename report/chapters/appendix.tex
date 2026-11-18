@@ -29,11 +29,11 @@ make test-e2e-dev      # @smoke test on deployed dev
 make supply-chain      # file guard, audit, gitleaks
 \end{verbatim}
 
-The smoke scripts \file{scripts/smoke-realtime.sh}, \file{smoke-moderation.sh}, \file{smoke-statistics.sh}, \file{smoke-identity.sh}, \file{smoke-media.sh} and \file{smoke-ai.sh} run against the deployed stack.
+The tests of 2026-11-18 ran as follows: \texttt{make test-unit} gave 3,141 passed tests (Chapter~\ref{sec:ch10}). A manual restore drill for the backups runs with \texttt{make db-restore-drill} against a local database (D-151). The smoke scripts \file{scripts/smoke-realtime.sh}, \file{smoke-moderation.sh}, \file{smoke-statistics.sh}, \file{smoke-identity.sh}, \file{smoke-media.sh} and \file{smoke-ai.sh} run against the deployed stack.
 
 \subsection{Deploy to dev}
 
-Deployment by hand works today. Terraform changes infrastructure only, and function code is shipped by a script (D-70). The order matters: schema first, then code, then the web bundle.
+Deployment by hand works, and the deploy workflow ships the same steps from GitHub Actions. Terraform changes infrastructure only, and function code is shipped by a script (D-70). The order matters: schema first, then code, then the web bundle.
 
 \begin{verbatim}
 export AWS_PROFILE=<an admin profile for the project account>
@@ -54,7 +54,7 @@ make mobile-android    # debug APK (JDK 21, Android SDK)
 make -C report pdf     # this report, in report/build/main.pdf
 \end{verbatim}
 
-The figures of Chapters~\ref{sec:ch11} to~\ref{sec:ch13} are redrawn with \texttt{python3 report/scripts/ch11\_figs.py} (and \texttt{ch12\_figs.py}, \texttt{ch13\_figs.py}); the generator needs Google Chrome to write the PNG files.
+The figures of Chapters~\ref{sec:ch10} to~\ref{sec:ch13} are redrawn with \texttt{python3 report/scripts/ch10\_figs.py} (and \texttt{ch11\_figs.py}, \texttt{ch12\_figs.py}, \texttt{ch13\_figs.py}); the test counts of Chapter~\ref{sec:ch10} come from \texttt{ch10\_extract.py}; the generator needs Google Chrome to write the PNG files.
 
 \section{Glossary}\label{app:glossary}
 
@@ -81,18 +81,20 @@ Soft delete & every row has \texttt{deleted\_at} and every query filters it (NFR
 Retract & removal of a message from view by its sender or by moderation; the row and its \texttt{seq} remain \\
 Moderation & scanning of message text after it is sent, and retraction of a violating message (detect and retract, D-116) \\
 AI gateway & the \texttt{ai} service that owns consent, a daily spend ledger and a kill switch for calls to an external model (D-142) \\
+Saga & a multi-step change across services with no shared transaction: each service does its own step and reports it, as in account deletion (D-147) \\
+Rate limit & a cap on how often one user may do an action, counted per window; over it the answer is 429 with a wait time (D-148) \\
 Architecture characteristic & a quality the system must have, such as performance or deployability, derived from a business driver (course, Richards and Ford) \\
 Instability $I$ & $C_e / (C_a + C_e)$, the share of a module's dependencies that point outward \\
 Connascence & the degree to which a change in one component forces a change in another; stronger forms are harder to change \\
 Origin-verify header & a shared secret that only CloudFront sends, checked in each handler (D-99) \\
-Kill switch & an SSM parameter that turns an AI feature off; a missing value means off \\
+Kill switch & a setting that turns a feature off: an SSM parameter for the AI features (a missing value means off, D-142), the \texttt{CALLS\_ENABLED} variable for calls (D-153) \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
 \section{Decision index}\label{app:decisions}
 
-The decision log \file{docs/decisions.md} holds the full text of each decision. The table lists the decisions this report cites most, with a one-line summary, grouped by topic. The chapter column names where the report discusses it.
+The decision log \file{docs/decisions.md} holds the full text of each decision. The table lists the decisions this report cites most, with a one-line summary, in numeric order up to D-153. The chapter column names where the report discusses it.
 
 \begin{table}[htbp]
 \centering\small
@@ -111,7 +113,7 @@ D-36 & Supabase for database and authentication only & \ref{sec:ch11}, \ref{sec:
 D-37 & the client never talks to the database; only the sign-in call goes to the provider & \ref{sec:ch12} \\
 D-41 & message and conversation summary in one local transaction; no read-model consumer & \ref{sec:ch04} \\
 D-42, D-43 & no VPC; seven security layers & \ref{sec:ch11} \\
-D-44, D-45 & rate limiting in DynamoDB and a web application firewall, both deferred & \ref{sec:ch11} \\
+D-44, D-45 & rate limiting in DynamoDB and a web application firewall, both deferred; the limit was later built differently as D-148, the firewall stays out & \ref{sec:ch11} \\
 D-48, D-49 & order never from the bus; chat owns membership so authorisation never reads a replica & \ref{sec:ch05}, \ref{sec:ch13} \\
 D-50, D-51 & media viewing through CloudFront signed URLs; video limited to mp4 and 25~MB & \ref{sec:ch11} \\
 D-56, D-57 & idempotency key \texttt{(event\_id, handler)}; a DLQ, alarm and redrive policy per queue & \ref{sec:ch08} \\
@@ -131,6 +133,16 @@ D-128 & supply chain: no dependency runs code unless allow-listed & \ref{sec:ch1
 D-129, D-130 & a database per service (analytics and chat on Neon); transactional outbox & \ref{sec:ch04}, \ref{sec:ch13} \\
 D-141 & dev is the only environment & \ref{sec:ch09}, \ref{sec:ch13} \\
 D-142, D-143 & AI gateway with spend ceilings, kill switch and consent; translate and summarise on demand & \ref{sec:ch11} \\
+D-144 & chat extras: forward, one pinned message, pin and mute a conversation; mute is presentation only & \ref{sec:ch12} \\
+D-145 & the chat outbox relay runs after a write and hourly, not every minute, because the poll spent the free database quota & \ref{sec:ch04}, \ref{sec:ch11} \\
+D-146 & sign-in and sign-up are one email-first flow with a six-digit code & \ref{sec:ch11}, \ref{sec:ch12} \\
+D-147 & account deletion as a saga: identity emits an event, four services erase, the sign-in goes last & \ref{sec:ch11} \\
+D-148 & rate limiting: API Gateway throttles at the edge and a per-user counter in each service's Postgres & \ref{sec:ch11} \\
+D-149 & edit a sent message within 15 minutes; @mention group members & \ref{sec:ch12} \\
+D-150 & statistics round 2: sent and received, top conversations, hour of day, membership churn & \ref{sec:ch12} \\
+D-151 & daily database backups to our own versioned bucket; the schema is git & \ref{sec:ch11}, \ref{sec:ch13} \\
+D-152 & admin review of moderation retractions on the server; only ``wrongly retracted'' restores & \ref{sec:ch12} \\
+D-153 & one-to-one calls over WebRTC, signalled on the chat socket, relayed and never stored & \ref{sec:ch11}, \ref{sec:ch12} \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -142,7 +154,8 @@ The layout is fixed by AGENTS.md and ADR-001. A service is a public contract and
 \begin{verbatim}
 kernel/            pure code, no I/O; importable by domain and application
 platform/          outside world; adapters only (http, jwt, postgres)
-services/<name>/   identity chat analytics ai moderation ...
+services/<name>/   identity chat analytics ai moderation
+                   notification realtime media (8 services)
   contract/          the only part another service or a client may import
   internal/
     domain/            entities; standard library only
@@ -152,11 +165,16 @@ services/<name>/   identity chat analytics ai moderation ...
   db/migrations/     forward-only SQL owned by this service
   tests/             unit/ and integration/
 clients/web   React web client     clients/admin   admin console
+clients/theme  design tokens and display preferences shared by both
 clients/mobile  Capacitor Android shell   clients/macos  SwiftUI apps
 terraform/         bootstrap/ config/ modules/ live/dev
 scripts/           deploy, smoke, secrets and guard scripts (.sh only)
 tools/dev-server   local API that mounts services over Express
+tools/backup, tools/keepalive   scheduled Lambdas: daily dump; Supabase ping
 tests/e2e          Playwright suites
 docs/              requirements, architecture, decisions, ADR, plans
 report/            this report (LaTeX), scripts, QA fact-check files
 \end{verbatim}
+
+The \texttt{media} service has no HTTP function. It holds one SQS consumer that deletes a deleted account's objects (D-147). The folders \texttt{services/*/internal/entrypoints} hold the deployed functions, and about 16 Lambda functions exist in all by our count of Terraform on 2026-11-18: four HTTP functions, the chat WebSocket function, seven queue consumers, two outbox relays, a keep-alive and a backup.
+

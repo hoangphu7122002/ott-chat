@@ -39,3 +39,19 @@ Checked 2026-11-18 against `main`.
 | Decision index summaries | docs/decisions.md rows | ok; chapter column assumes the chapter plan of HANDOFF.md |
 
 Chapter pointers in appendix C depend on the other chapters keeping their topics (ch4 data, ch5 flows, ch8 distributed, ch9 delivery).
+
+## Refresh 2026-11-18 (main = 7512db1)
+
+| Claim | Source | Result |
+|---|---|---|
+| Scorecard 20 rows: 7 met, 9 partial, 1 not met, 2 open, 1 changed (NFR-21 added, partial) | figure script; docs/requirements.md NFR-21 | our judgement |
+| NFR-1 not re-measured | refresh-facts.md section 8 | ok |
+| AGENTS.md CI dormant vs green runs | refresh-facts.md section 7 | ok; run counts (26, 19, 7) are the first count |
+| architecture.md headline 7 services, 10 functions, 3 events; code 8, about 16, 11 | refresh-facts.md sections 1, 7 | ok |
+| Limitations: L1..L15; four client gaps and the rate-limit item removed; L12 apply status unverified | refresh-facts.md section 5 | ok |
+| Future work table: closed-app push E20, group calls parked (concurrency 10, ~600 frames), invite links, report by id, search, sessions, 2FA, polls (not planned), HA deferred, Object Lock/CRR, hourly backup, RTO, 429 alarm, calls real networks, doc drift, small UI items | refresh-facts.md section 5 | ok |
+| Decisions D-144 to D-153 summarised in appendix | docs/decisions.md rows and sections | ok |
+| Repo map: 8 services; media consumer only; 16 Lambdas = 4 HTTP + chat-ws + 7 consumers + 2 relays + keepalive + backup | refresh-facts.md section 1 | ok |
+| make db-restore-drill exists | Makefile line 265 | ok |
+
+Figures regenerated: scorecard (20 rows), qa, vision caption text, titles without prefix.

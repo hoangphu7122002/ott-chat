@@ -1,6 +1,6 @@
 # Report status
 
-Updated 2026-11-18. Scaffold builds. No chapter written yet.
+Updated 2026-11-18, refreshed to main 7512db1. Draft complete, 208 pp. Ch6-7 metrics kept as the a4a6b6d snapshot.
 
 | Ch | Title | Text | Figures | QA file | Open points |
 |---|---|---|---|---|---|

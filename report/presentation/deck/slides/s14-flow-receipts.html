@@ -7,13 +7,11 @@
     />
   </div>
   <p class="cap">
-    Designed flow. In the QA run typing works (about 0.4 s); read receipts fail because the server never emits
-    ReadFrame.
+    Delivery and read state move on the membership row. A read frame is now pushed live; typing clears after 3 s. Fixed after the 18 Nov QA run, not re-measured.
   </p>
   <p class="pg">ott-chat · flows</p>
   <aside>
-    40 s. Be honest: this is the flow that does not fully work on main. Typing passes. Read receipts fail:
-    server never emits ReadFrame; the fix is on a dev branch, not main. Typing also expires after 5 s against
-    3 s required.
+    40 s. The 18 Nov QA run found read receipts failing (server never emitted the read frame) and typing
+    expiring after 5 s. Both are fixed on main since (FR-3.7, FR-3.5) but we have not re-run QA. Say so.
   </aside>
 </section>

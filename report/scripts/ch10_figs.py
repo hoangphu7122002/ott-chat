@@ -20,18 +20,18 @@ DATA = Path(__file__).resolve().parent / "data"
 
 def fig_pyramid():
     c = OttCanvas(W, 1100)
-    c.title(f"10.1 {DOT} Test surfaces as a pyramid",
-            "counts from 2026-11-18: unit tests run, integration and browser tests listed, Swift tests counted; widths not to scale")
-    spans = pyramid(c, 300, 120, 640, 210, 560, [("deployed", "7 + hand QA"), ("e2e browser", "18 + 260"),
-                                                   ("integration", "306"), ("unit", "1,964")],
+    c.title("Test surfaces as a pyramid",
+            "counts of 2026-11-18 after the refresh: unit tests run, integration and browser tests listed, Swift tests counted; widths not to scale")
+    spans = pyramid(c, 300, 120, 640, 210, 560, [("deployed", "7 + hand QA"), ("e2e browser", "95 + 260"),
+                                                   ("integration", "432"), ("unit", "3,141")],
                     fills=[("#ffffff", "p-custom"), ("#cfd8dc", "p-ai"), ("#cfd8dc", None), ("#ffffff", None)])
     c.out.append('<rect x="20" y="652" width="560" height="62" fill="#ffffff" stroke="#263238" stroke-width="2.4" stroke-dasharray="2,6"/>')
     c.text(300, 677, "static gates (make lint)", 16, "bold")
     c.text(300, 702, "types, eslint, format, 5 rules", 14.5)
     notes = [("6 smoke scripts, 1 @smoke test", ["shell against the deployed stack;", "one browser test after a release"]),
-             ("Playwright, real browser", ["18 default tests; 260 in the evaluator", "suite, on request, local stack"]),
-             ("adapters, real services", ["45 files; Postgres and LocalStack;", "needs make dev-up"]),
-             ("use cases and kernel", ["1,964 passed in 246 files, about 20 s;", "no Docker, no AWS, no network"])]
+             ("Playwright, real browser", ["95 default tests; 260 in the evaluator", "suite, on request, local stack"]),
+             ("adapters, real services", ["59 files; Postgres and LocalStack;", "needs make dev-up"]),
+             ("use cases and kernel", ["3,141 passed, 341 of 343 files load, about 15 s;", "no Docker, no AWS, no network"])]
     for (t, ls), (y0, y1) in zip(notes, spans):
         c.box(905, (y0 + y1) / 2, t, ls, "rule", w=600, h=min(104, y1 - y0 - 6), title_size=16)
     c.box(905, 705, "static gates: rules proved live", ["verify-arch-rules.sh feeds each rule a", "violation and expects a failure"], "rule", w=600, h=104, title_size=16)
@@ -45,20 +45,20 @@ def fig_units():
     r = [x for x in csv.DictReader(open(DATA / "ch10-tests.csv")) if x["surface"] == "unit" and not x["package"].startswith("TOTAL")]
     r.sort(key=lambda x: -int(x["tests"]))
     data = [(x["package"], int(x["tests"])) for x in r]
-    c = OttCanvas(W, 800)
-    c.title(f"10.2 {DOT} Unit tests by package: 1,964 passed in 246 files",
-            "vitest run with vitest.unit.config.ts on 2026-11-18; no Docker, no AWS; each bar is a count of passed tests")
-    hbars(c, 330, 120, 800, 40, data, 800, [0, 200, 400, 600, 800])
-    c.arrow_legend(700, [], "Take-away: 63 percent of the tests are in two packages, the web client and chat; kernel has 9 tests and every service imports it.")
+    c = OttCanvas(W, 880)
+    c.title("Unit tests by package: 3,141 passed",
+            "vitest run with vitest.unit.config.ts on 2026-11-18, refreshed main; two files did not load for missing dependencies and add no tests")
+    hbars(c, 330, 120, 800, 40, data, 1200, [0, 300, 600, 900, 1200])
+    c.arrow_legend(790, [], "Take-away: 63 percent of the tests are in two packages, the web client and chat; kernel has 22 tests and every service imports it.")
     c.done("fig-ch10-units.png")
 
 
 def fig_gates():
     c = OttCanvas(W, 1000)
-    c.title(f"10.3 {DOT} When each check runs and what it can see",
+    c.title("When each check runs and what it can see",
             "durations: medians of successful GitHub Actions runs, and one local unit run")
     xs = [125, 365, 605, 845, 1085]
-    stages = [("pre-push", ["lint + unit"], "unit run 20 s", "types, rules, fakes", "rule"),
+    stages = [("pre-push", ["lint + unit"], "unit run about 15 s", "types, rules, fakes", "rule"),
               ("pull request", ["lint, rules, unit,", "integration"], "median 447 s", "real Postgres adapters", "rule"),
               ("deploy to dev", ["migrate, ship,", "front-door check"], "median 66 s", "/ is 200, API is 401", "rule"),
               ("by hand", ["deploy-service.sh:", "smoke + alarm"], "minutes, AWS profile", "socket, stats, moderation", "human"),
@@ -86,8 +86,8 @@ def fig_gates():
 
 def fig_qa():
     c = OttCanvas(W, 1300)
-    c.title(f"10.4 {DOT} Two QA runs on the deployed dev stack",
-            "2026-11-17: 44 requirement rows; 2026-11-18: the same stack after the fixes")
+    c.title("Two QA runs on the deployed dev stack",
+            "dated snapshots: 2026-11-17 (44 requirement rows) and 2026-11-18 (same stack after the first fixes); later commits were not re-run")
     c.text(44, 125, "Run of 2026-11-17: outcome per row", 18, "bold", "start", "#455a64")
     segs = [(33, "#ffffff", None), (3, "#cfd8dc", None), (4, "#cfd8dc", "p-ai"), (4, "#ffffff", "p-custom")]
     x, Wb = 50, 1150
@@ -112,7 +112,7 @@ def fig_qa():
                               "the same client_msg_id twice gives one message, also with a dropped ack; contacts add and remove;",
                               "typing indicator after about 0.4 s; admin statistics and moderation show real data"],
           "pass", w=1170, h=150, title_size=17)
-    c.box(625, 830, "Failed or gaps (fixes are on a branch, not on main)", ["read receipts update only after a reload: ReadFrame is in the socket contract, the server never emits it;",
+    c.box(625, 830, "Gaps of that day (since fixed on main, not re-run)", ["read receipts update only after a reload: ReadFrame is in the socket contract, the server never emits it;",
                                                                         "two WebSockets per web tab; presence right in the API but not shown; typing expires after 5 s, requirement says 3 s"],
           "fail", w=1170, h=130, title_size=17)
     c.box(625, 990, "Blocked", ["FR-6.7 analytics replay: queues empty, idempotency shown by analytics-writer.test.ts;",

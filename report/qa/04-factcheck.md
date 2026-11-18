@@ -60,3 +60,29 @@ python3 report/scripts/ch07_imports.py; python3 report/scripts/ch04_figs.py` (fi
 - Whether identity moves to its own database (D-129 says it stays on Supabase).
 - Reply feature: reply_to_id is not in the domain type on main.
 - Not measured: real propagation lag of copies, largest event size, Neon compute-hours used, feature-level change locality.
+
+## Refresh 2026-11-18 (main 7512db1; code commit 0769e86)
+
+Re-run: `python3 report/scripts/ch07_imports.py; python3 report/scripts/ch04_schema.py; bash report/scripts/ch04_cross_schema.sh.txt; python3 report/scripts/ch04_change_locality.py; python3 report/scripts/ch04_figs.py`.
+Script changes: ch04_schema.py now also parses `ALTER TABLE ... ADD COLUMN`; ch04_cross_schema.sh.txt includes media; ch04_change_locality.py reads origin/main (the local main ref lagged) and counts media.
+
+| Claim now in the chapter | Kind | Source |
+|---|---|---|
+| 8 services; file counts chat 155, identity 66, ai 47, analytics 44, notification 16, realtime 17, moderation 9, media 6 (360) | M | report/data/ch07-components.csv (ch07_imports.py) |
+| Test files unit / integration: chat 84/26, identity 29/8, ai 22/4, analytics 20/10, notification 9/5, realtime 9/2, moderation 4/2, media 3/1 | M | `git ls-files services/<s>/tests/{unit,integration} | grep -c '\.test\.ts$'` |
+| 14 lambda.ts + keepalive + backup = about 16 | M | find |
+| 537 non-merge commits, 353 touch code, 279 (79 %) one area; 171 touch a service: 135 / 25 / 11; 42 service+client | M | report/data/ch04-change-locality.txt |
+| 17 migrations, 34 distinct tables (35 CREATE statements), 269 columns (35 from ALTER ADD COLUMN on 5 tables), per schema ai 4, analytics 10, chat 9, identity 9, notification 1, public 1; 0 FK, 0 CHECK | M | report/data/ch04-constraints.txt, ch04-tables.csv |
+| 19 of 34 tables have deleted_at; 15 do not (8 analytics, chat outbox/reactions/users, identity account_deletions/admin_audit/outbox, public.processed_events) | M | ch04-constraints.txt |
+| Hard deletes: reaction-repository.ts:44, platform outbox.ts:70, platform rate-counter.ts:69, analytics account-erasure.ts:46,48, chat account-erasure-store.ts:157, identity account-deletion-repository.ts:202 (auth.users); relay-call-signal.ts:192 is an in-memory Map | M | report/data/ch04-cross-schema.txt |
+| 0 cross-schema mentions; 5 own-schema pgSchema files; 6th (moderation) only describes public.processed_events | M | ch04-cross-schema.txt; services/moderation/.../schema.ts |
+| reply_to_id in domain: the Message type has `replyTo?: ReplyRef` (messageId + read-time ReplyOriginal), not a bare reply_to_id; also forwardedFromId, editedAt, mentions; Conversation.pinnedMessageId; system events message_pinned, message_unpinned, call_ended | M | services/chat/internal/domain/message.ts, conversation.ts, system-event.ts |
+| D-145: hourly relay plus wake, port OutboxRelayTrigger, 2 s timeout, 1 invoke/s, skip locked, 17 days of Neon hours | D | docs/decisions.md D-145; qa/refresh-facts.md section 2 |
+| D-130 events still inline: MessageSent, reactions; also MessageEdited, ReadAdvanced inline (publish after commit) | M | publish-message-sent.ts, edit-message.ts, mark-read.ts |
+| AccountDeleted written to identity.outbox in the same transaction as the ban | M | identity account-deletion-repository.ts:93-97 |
+| Deletion saga: steps chat, analytics, notification, media; statuses pending, in_progress, completed, blocked; steps_failed column; auth.users removed last; no grace period | M + D | identity domain/account-deletion.ts; migration 20261118120100; D-147 |
+| Media consumer purges objects by prefix and reports step `media` | M | services/media/internal/application/handle-account-deleted.ts |
+| Chat, identity and media consumers make no processed_events claim | M | grep processed_events in their internal/ folders (only a comment in directory-writer.ts) |
+| Table 4.1 job text for new features | D | docs/requirements.md; qa/refresh-facts.md section 3 |
+
+Open points: identity cut-over (TODO kept); real propagation lag, largest event size, Neon usage after D-145 not measured; docs/reference/data-model.md friend_requests column names (earlier finding) not re-checked.
