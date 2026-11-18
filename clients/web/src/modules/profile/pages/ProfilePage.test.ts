@@ -93,9 +93,9 @@ const submitFormOf = (field: Element | null) =>
   });
 
 describe('ProfilePage', () => {
-  it('groups the page into profile, appearance and language, security and danger sections', () => {
+  it('groups the page into profile, appearance and language, and security sections', () => {
     const headings = [...container.querySelectorAll('h2')].map((heading) => heading.textContent);
-    expect(headings).toEqual(['Hồ sơ', 'Giao diện và ngôn ngữ', 'Bảo mật', 'Vùng nguy hiểm']);
+    expect(headings).toEqual(['Hồ sơ', 'Giao diện và ngôn ngữ', 'Bảo mật']);
     for (const section of container.querySelectorAll('section')) {
       expect(section.getAttribute('aria-labelledby')).not.toBeNull();
     }
@@ -104,8 +104,8 @@ describe('ProfilePage', () => {
   it('has one section nav whose entries each point at a real section, and one avatar', () => {
     const nav = container.querySelector('nav[aria-label="Các mục cài đặt"]');
     const entries = [...(nav?.querySelectorAll('button') ?? [])].map((button) => button.textContent);
-    expect(entries).toEqual(['Hồ sơ', 'Giao diện và ngôn ngữ', 'Bảo mật', 'Vùng nguy hiểm']);
-    for (const id of ['settings-profile', 'settings-appearance', 'settings-security', 'settings-danger']) {
+    expect(entries).toEqual(['Hồ sơ', 'Giao diện và ngôn ngữ', 'Bảo mật']);
+    for (const id of ['settings-profile', 'settings-appearance', 'settings-security']) {
       expect(container.querySelector(`section#${id}`)).not.toBeNull();
     }
     expect(container.querySelectorAll('[aria-label="Ảnh đại diện của bạn"]')).toHaveLength(1);
