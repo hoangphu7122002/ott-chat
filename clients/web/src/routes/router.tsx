@@ -74,7 +74,6 @@ function RootLayout() {
       onSignOut={() => void auth.signOut()}
       listPane={<ConversationListPage />}
       contactsBadge={incomingBadge(incomingRequests.data?.length ?? 0)}
-      myAvatarUrl={profile.data?.avatarUrl ?? null}
     >
       <Outlet />
     </ShellLayout>

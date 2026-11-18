@@ -6,3 +6,7 @@ export { RangePicker } from './RangePicker';
 export type { RangePickerProps } from './RangePicker';
 export { StatTile } from './StatTile';
 export type { StatTileProps } from './StatTile';
+export { InsightTile } from './InsightTile';
+export type { InsightTileProps } from './InsightTile';
+export { ShareList } from './ShareList';
+export type { ShareRow } from './ShareList';

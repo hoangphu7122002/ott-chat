@@ -1,8 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link, useRouterState } from '@tanstack/react-router';
 import type { AuthUser } from '@web/modules/auth';
-import { AvatarView } from '@web/shared/components/AvatarView';
-import { personAvatar } from '@web/shared/model/avatar';
 import { useI18n } from '@web/shared/i18n';
 import type { MessageKey } from '@web/shared/i18n';
 import { ConnectionBanner } from '@web/shared/layouts/ConnectionBanner';
@@ -25,12 +23,6 @@ export interface ShellLayoutProps {
    * shell still owns no data.
    */
   contactsBadge?: string | null;
-  /**
-   * Your own uploaded picture (`ProfileDto.avatarUrl`, D-122), or `null`.
-   * Passed in by the route that already reads the profile, so the shell still
-   * owns no data (QA-1: the rail drew initials only).
-   */
-  myAvatarUrl?: string | null;
   children?: ReactNode;
 }
 
@@ -179,14 +171,7 @@ const PAGE_TITLE_KEYS: Record<string, MessageKey> = {
  * The page itself never scrolls: the root is `h-full overflow-hidden` and every
  * scrolling region below it uses `scroll-pane` (which carries `min-height: 0`).
  */
-export function ShellLayout({
-  user,
-  onSignOut,
-  listPane,
-  contactsBadge = null,
-  myAvatarUrl = null,
-  children,
-}: ShellLayoutProps) {
+export function ShellLayout({ user, onSignOut, listPane, contactsBadge = null, children }: ShellLayoutProps) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const { t } = useI18n();
   useVisualViewportHeight();
@@ -216,12 +201,6 @@ export function ShellLayout({
         ? ['/contacts', '/friend-requests', '/u/'].some((prefix) => pathname.startsWith(prefix))
         : pathname.startsWith(to);
   const badgeFor = (to: NavTarget) => (to === '/contacts' ? contactsBadge : null);
-
-  // The shell draws exactly one person: you. `AuthUser` carries no `avatarUrl`
-  // — only `ProfileDto` does, and the shell owns no data (no fetch here, per
-  // the brief) — so the route hands the picture in as `myAvatarUrl`. The
-  // fallback's *colour* is seeded on your id, so it matches you everywhere else.
-  const me = personAvatar({ userId: user.id, displayName: user.displayName, avatarUrl: myAvatarUrl });
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-app-bg text-text-primary">
@@ -274,19 +253,6 @@ export function ShellLayout({
               </Link>
             );
           })}
-
-          {/* The signed-in user lives at the foot of the rail, not in the nav.
-            Drawn by `shared/model/avatar` like every other person in the app
-            (T25): seeded on `user.id`, which is the same id `ProfilePage` seeds
-            on, so the two cannot disagree. */}
-          <Link
-            to="/profile"
-            aria-label={t('nav.signedInAs', { name: user.displayName })}
-            title={user.displayName}
-            className="mt-auto flex size-11 items-center justify-center rounded-pill"
-          >
-            <AvatarView avatar={me} size="md" />
-          </Link>
         </nav>
 
         {/* The content region: two panes on chat routes, one column elsewhere. */}
