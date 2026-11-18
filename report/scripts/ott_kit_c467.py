@@ -123,7 +123,7 @@ class Fig(base.Fig):
 
 def titled(W, H, n, name, sub):
     f = Fig(W, H)
-    f.title(f"{n} · {name}", sub)
+    f.title(f"{name}", sub)
     return f
 
 
@@ -253,5 +253,5 @@ class Notation(Fig):
 
 def titled_n(W, H, n, name, sub):
     f = Notation(W, H)
-    f.title(f"{n} · {name}", sub)
+    f.title(f"{name}", sub)
     return f

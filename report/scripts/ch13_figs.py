@@ -46,7 +46,7 @@ def fig_scorecard():
     ]
     H = 140 + 38 * len(rows)
     c = Fig(1000, H + 330)
-    c.title("13-1 · Characteristics: target against measured", "each row is one requirement of docs/requirements.md; the last column is our judgement from the evidence in the middle")
+    c.title("Characteristics: target against measured", "each row is one requirement of docs/requirements.md; the last column is our judgement from the evidence in the middle")
     xs = (44, 262, 462, 860)
     for x, t in zip(xs, ("requirement", "target", "measured or observed", "state")):
         c.text(x, 112, t, 16, "bold", "start", "#455a64")
@@ -68,7 +68,7 @@ def fig_scorecard():
 
 def fig_qa():
     c = Fig(1000, 760)
-    c.title("13-2 · What two QA runs found", "run 1 (2026-11-17) checked 44 requirement rows on the deployed dev stack; run 2 (2026-11-18) rechecked chat after the fixes")
+    c.title("What two QA runs found", "run 1 (2026-11-17) checked 44 requirement rows on the deployed dev stack; run 2 (2026-11-18) rechecked chat after the fixes")
     parts = [(33, "service", "PASS"), (3, "managed", "PARTIAL"), (4, "gap", "FAIL"), (4, "external", "UNCHECKED")]
     x0, w_total = 44, 900
     x = x0
@@ -112,7 +112,7 @@ def fig_qa():
 
 def fig_vision():
     c = Fig(1000, 700)
-    c.title("13-3 · The architecture vision as a ladder", "each stage is a complete system; cost is cumulative per month (docs/plan/architecture-vision.md, estimates)")
+    c.title("The architecture vision as a ladder", "each stage is a complete system; cost is cumulative per month (docs/plan/architecture-vision.md, estimates)")
     stages = [
         ("0 today", ["deployed system", "about $0.50"], "service", "BUILT"),
         ("0.5 foundation", ["verified deploys,", "baseline, budgets", "about $0.50"], "gap", "PLAN"),
@@ -140,7 +140,7 @@ def fig_vision():
 
 def fig_triggers():
     c = Fig(1000, 700)
-    c.title("13-4 · ECS only when a measured trigger fires", "Stage 5 reads a month of data; each trigger has an alarm and a written action (architecture-vision.md section 9)")
+    c.title("ECS only when a measured trigger fires", "Stage 5 reads a month of data; each trigger has an alarm and a written action (architecture-vision.md section 9)")
     c.card(150, 330, 220, 200, "Stage 5 data", ["API p95, cold-start", "share in X-Ray,", "Lambda and API cost,", "Neon connections,", "Neon CU-hours"], "store", tag_text="SLI", ls=15)
     trig = [
         (215, "API p95 over 500 ms and cold starts are the cause", ("Stage 6, or", ["provisioned", "concurrency"]), "external", "STAGE 6"),
@@ -174,7 +174,7 @@ def _wrap(s, n):
 
 def fig_cognito():
     c = Fig(1000, 760)
-    c.title("13-5 · Replacing Supabase with Cognito, in seven phases", "docs/plan/cognito-migration.md; C1 to C3 are invisible to users, C4 is the only user-facing switch and is reversible")
+    c.title("Replacing Supabase with Cognito, in seven phases", "docs/plan/cognito-migration.md; C1 to C3 are invisible to users, C4 is the only user-facing switch and is reversible")
     ph = [
         ("C1", ["Cognito pool, JWT", "accepts two issuers"], "gap"),
         ("C2", ["identity code:", "profile on first call,", "account locks"], "gap"),

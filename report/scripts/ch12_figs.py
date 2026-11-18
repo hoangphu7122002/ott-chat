@@ -15,7 +15,7 @@ from _kit11_13 import Fig  # noqa: E402
 
 def fig_clients():
     c = Fig(1000, 820)
-    c.title("12-1 · Four clients, one API", "three share one React codebase; macOS is a separate Swift app; every business call goes to the same /api/v1")
+    c.title("Four clients, one API", "three share one React codebase; macOS is a separate Swift app; every business call goes to the same /api/v1")
     c.card(150, 160, 250, 100, "web", ["React 19, Vite, Tailwind", "chat.phufamily.com"], "service", tag_text="BROWSER")
     c.card(450, 160, 250, 100, "admin", ["React, own CloudFront", "admin.chat.phufamily.com"], "service", tag_text="BROWSER")
     c.card(800, 160, 250, 100, "Android", ["Capacitor 8 WebView", "appId vn.phufamily.ottchat"], "service", tag_text="APK")
@@ -52,7 +52,7 @@ def screen(c, cx, cy, w, h, title, lines=(), tag="SCREEN"):
 
 def fig_web_map():
     c = Fig(1000, 900)
-    c.title("12-2 · Web: user flow and screen map", "routes of clients/web on main; the shell shows a left rail at 768 px and wider, a bottom bar below")
+    c.title("Web: user flow and screen map", "routes of clients/web on main; the shell shows a left rail at 768 px and wider, a bottom bar below")
     terminal(c, 90, 170, 130, 50, "open app")
     c.diamond(270, 170, 170, 100, "signed in?")
     c.arrow("path", [(155, 170), (185, 170)])
@@ -88,7 +88,7 @@ def fig_web_map():
 
 def fig_admin_map():
     c = Fig(1000, 860)
-    c.title("12-3 · Admin: access gate and screens", "the app shows nothing until GET /admin/me says admin; moderation is a read-only log on main")
+    c.title("Admin: access gate and screens", "the app shows nothing until GET /admin/me says admin; moderation is a read-only log on main")
     terminal(c, 90, 170, 130, 50, "open admin")
     c.diamond(300, 170, 190, 110, "session\nstored?")
     c.arrow("path", [(155, 170), (205, 170)])
@@ -119,7 +119,7 @@ def fig_admin_map():
 
 def fig_send_flow():
     c = Fig(1000, 900)
-    c.title("12-4 · Sending a message in the web client", "the screen shows the message at once; order and duplicates are settled by one pure function (model/merge.ts)")
+    c.title("Sending a message in the web client", "the screen shows the message at once; order and duplicates are settled by one pure function (model/merge.ts)")
 
     def step(cx, cy, w, h, t, l):
         screen(c, cx, cy, w, h, t, l, tag="STEP")
@@ -156,7 +156,7 @@ def fig_send_flow():
 
 def fig_wireframe():
     c = Fig(1000, 700)
-    c.title("12-5 · One layout, two shapes", "the breakpoint is 768 px (--breakpoint-panes in styles/index.css); the thread pane is hidden below it until a chat is open")
+    c.title("One layout, two shapes", "the breakpoint is 768 px (--breakpoint-panes in styles/index.css); the thread pane is hidden below it until a chat is open")
     # desktop wireframe
     c.text(44, 120, "768 px and wider", 18, "bold", "start", "#455a64")
     c.rect(44, 140, 520, 330, fill="#ffffff", sw=2.4, rx=6)

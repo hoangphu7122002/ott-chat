@@ -1,0 +1,136 @@
+body {
+  font-family: 'IBM Plex Sans', Arial, sans-serif;
+  color: #26303b;
+}
+section {
+  padding: 128px 128px 160px;
+  background: #f7f5ef;
+  counter-increment: page;
+}
+section h1,
+section h2 {
+  font-family: 'EB Garamond', Georgia, serif;
+  font-weight: 600;
+  color: #1d2a38;
+}
+section h2 {
+  font-size: 72px;
+  margin: 0 0 32px;
+}
+section h3 {
+  font-family: 'IBM Plex Sans', Arial, sans-serif;
+  font-size: 40px;
+  font-weight: 600;
+  margin: 0 0 12px;
+  color: #1d2a38;
+}
+section p {
+  font-size: 32px;
+  line-height: 1.35;
+  margin: 0;
+}
+.dark {
+  background: #1d2a38;
+}
+.dark h1,
+.dark h2,
+.dark h3 {
+  color: #f7f5ef;
+}
+.dark p {
+  color: #d9e0e6;
+}
+.eyebrow {
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: 3px;
+  color: #b4532a;
+  margin-bottom: 20px;
+}
+.dark .eyebrow {
+  color: #f0b38f;
+}
+.big {
+  font-family: 'EB Garamond', Georgia, serif;
+  font-size: 96px;
+  font-weight: 600;
+  line-height: 1.1;
+  color: #f7f5ef;
+}
+.fig {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.card {
+  background: #ffffff;
+  border: 2px solid #d9d3c4;
+  border-radius: 16px;
+  padding: 24px;
+}
+.figcard {
+  height: 600px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.figcard img {
+  width: 1560px;
+  height: 552px;
+  object-fit: contain;
+}
+.cap {
+  font-size: 28px;
+  color: #4a5663;
+  line-height: 1.35;
+}
+.row {
+  display: flex;
+  gap: 32px;
+}
+.col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.chip {
+  background: #b4532a;
+  color: #ffffff;
+  font-size: 32px;
+  font-weight: 600;
+  padding: 14px 28px;
+  border-radius: 999px;
+}
+.chips {
+  display: flex;
+  gap: 24px;
+  margin-top: 56px;
+}
+.num {
+  font-family: 'EB Garamond', Georgia, serif;
+  font-size: 96px;
+  font-weight: 600;
+  color: #b4532a;
+  line-height: 1;
+}
+.pg {
+  position: absolute;
+  left: 128px;
+  bottom: 64px;
+  width: 1664px;
+  font-size: 24px;
+  color: #6b7580;
+}
+.pg::after {
+  content: counter(page);
+  position: absolute;
+  right: 0;
+}
+.warn {
+  border-left: 8px solid #b4532a;
+  padding-left: 24px;
+}
+table {
+  font-size: 28px;
+}
