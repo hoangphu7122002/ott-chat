@@ -128,6 +128,17 @@ The member who may administer a group: rename it, add and remove members.
 - A group always has exactly one. An owner who wants to leave **must transfer ownership
   first** (FR-2.5) — the deletion sweep blocks rather than guessing.
 
+#### Administrator
+A person with a live row in `identity.admins`: they may open the admin app, read system
+statistics and act on accounts and moderation (D-125). **Not an Owner** — an Owner administers
+one group; an Administrator administers the system, and neither implies the other.
+
+- **Granted to an existing account, by an Administrator**, found by email (FR-1.13, D-154). No
+  account is created by granting. Granting an Administrator again changes nothing.
+- **Revoked by someone else**: never yourself, never the last one (D-154). A revoked row is kept
+  (soft delete) and can be granted again.
+- Every grant and revoke is a row in `identity.admin_audit`.
+
 ---
 
 ## What is said

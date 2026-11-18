@@ -111,6 +111,7 @@ All 52 decisions, grouped (ids are non-contiguous — some were merged or withdr
 | D-152 | **An admin reviews what moderation retracted: approve keeps it, reject records why — and "removed by mistake" restores it** | FR-7.3. (1) **Supersedes D-126's "overturning a decision is not in scope"**: the admin app's Approve/Reject had no server behind them (they lived in `localStorage`), so a wrongly retracted message could never come back. (2) **Meaning**: *approved* = the removal was right (recorded, message stays retracted); *rejected* = doubted, with a reason (`wrongRetraction`, `needsReview`, `wrongReason`, `other`); *pending* = withdraw an earlier verdict. **Only `wrongRetraction` restores the message** — the other reasons say the removal is questionable, not that the words are acceptable, so none of them undoes it. Changing a verdict reverses a restore (the message is retracted again from the snapshot). (3) **Restore is a soft write**: `retracted_at/_by/_reason` cleared, `seq` kept, the existing trigger moves `changed_seq`, so clients converge through `/sync` exactly as they do for a retraction. The body never left the row (D-126's log reads it), so nothing is rebuilt. (4) **Audit is chat's own**: `chat.moderation_reviews`, append-only, shaped like `identity.admin_audit` (actor, action, target, reason). It is **not** `identity.admin_audit`: chat has its own database (D-129) and a service writes only its own schema, so writing identity's table would be a new cross-service dependency. It also keeps the retraction as it was, so the log can still list a message the decision restored. (5) **No event**: there is no `MessageRetracted` event to reverse, and `MessageEdited` is the sender's edit — a restore published as one would be counted by consumers. A live client therefore sees the message on its next load or `/sync`. (6) Only a *moderation* retraction can be reviewed; a sender's own (FR-5.6) is theirs and answers 404. `PUT /admin/moderation/:messageId/review`, idempotent. Forward-only migration `20261118130000_chat_moderation_reviews.sql`; the API Gateway route is in `terraform/live/dev/services.tf`, written and **not applied**. No new infrastructure, $0 (NFR-16). |
 | D-151 | **Database backups: a Node `COPY` dump per table to our own versioned S3, once a day; the schema is git** | Vision Stage 1 (F3, F4, F10), D-132's intent, first slice. Supabase Free has no backups and Neon Free restores only 6 h back, in place, in the provider's account. A scheduled Lambda (`tools/backup`, 02:00 Ho Chi Minh) streams `COPY … TO STDOUT` of every table of the three databases, one snapshot transaction each, gzipped into `daily/<db>/<stamp>/`, manifest last; Sundays are also kept under `weekly/`. **Node, not `pg_dump`**: no layer or container, no client-version matching, and the data is MB-scale. Data only — a restore applies the migrations first (D-129). **RPO ≤ 24 h as built**; the freshness alarm fires at 26 h. See §39. |
 | D-153 | **1-1 voice and video calls: WebRTC peer to peer, signalled over the existing chat socket, relayed statelessly** | FR-14. (1) **No media server.** Media is WebRTC between the two browsers; public STUN by default; **TURN is rented, not run** (Cloudflare Realtime free tier, minted per request behind `IceRelayProvider`, with a no-TURN fallback) — a TURN server we ran would break NFR-16's $0. (2) **Signalling is `call` frames on chat's WebSocket**, not a new service or socket: relayed to the other person of a **direct** conversation after membership and block checks, sender taken from the connection, never stored and never on the bus (D-11's reasoning), rate-limited with the D-148 conventions (`chat.callFrame`, `chat.callInvite` in-process; `chat.callLog`, `chat.callIceServers` in Postgres). (3) **The call log is a system message** (`call_ended`, D-121) written **once by the caller's client** through `POST /calls/log`, idempotent on `callId` = `client_msg_id`: the server never sees a call begin or end, the caller always knows the outcome. (4) **Both people must have the app open; ringing a closed app is deferred as E20** (FCM/VoIP push, feature-gaps §6). (5) The call logic is a pure state machine (`clients/web/src/modules/calls/model/`); `DEV_WS=1` gives `make dev` a socket for it. (6) Found on the way: a block check built on the pool, called from inside a transaction, deadlocks on a `max: 1` pool — pin/unpin had it; `GroupStores.blocks` is now transaction-bound. Terraform (route keys, limits, optional TURN variables) written, **not applied**. $0 (NFR-16). No migration. |
+| D-154 | **Admins grant and revoke admin access in the app; a revoke can never leave nobody — and the admin app signs in like the web** | FR-1.13. (1) **Amends D-125/D-126's "removing an admin is a psql change, never an API call"**: with one person able to make admins only through psql, handing the keys over needed the operator, and the Admins page had nothing to show but a list nobody could change. Admin access is now `GET/POST /admin/admins` and `DELETE /admin/admins/:userId`, all behind `authenticateAdmin` (401, then 403) — psql still works and is the way out if the roster is ever empty. (2) **Grant needs an existing account**, found by email (case-insensitive, live profile): none → 404, and **no account is ever created** here (the invitation is "sign in once, then ask an admin"; the 403 screen names the email to give). Idempotent: an admin already is one (200, `alreadyAdmin`, nothing written); a revoked row is revived (`deleted_at` cleared, `created_at` reset, so "since" is this grant). (3) **Revoke refuses yourself (409) and the last live admin (409)** — "someone else removes you" keeps a human's choice behind every revocation, and a roster of nobody cannot be repaired from the app. The last-admin rule is a **pure domain function run inside the transaction with every live row locked** (`select … for update`, fixed order), so two admins revoking each other at the same instant cannot empty the roster: the second waits, then counts one. (4) **Audit**: `identity.admin_audit` gains the actions `grant` and `revoke` (`target_id` = the person), written in the **same transaction** as the change. The table's shape already fits, so **no migration**. Who granted an admin is read back from the latest `grant` row (`null` for one added by psql or the seed). `AdminChanged` still flows from the existing `admins` trigger. (5) **Effect is immediate**: the gate reads the row on every request, so a revoked admin's token stops working at once — unlike lock (D-126), which waits for the token. (6) **Rate limit**: `identity.adminChange` 30 / h per admin (`rate_counters`, D-148). No API Gateway route key: `ANY /api/v1/admin/{proxy+}` already carries `/admin/admins[/{userId}]`. (7) **Admin sign-in = the web's**: password, *Continue with Google* (`VITE_GOOGLE_SIGN_IN`, redirect back to the admin origin, `detectSessionInUrl`), and the emailed code with **`shouldCreateUser: false`**. Only a 200 from `/admin/me` draws the app (`screenFor`); a signed-in non-admin sees the 403 screen. **Cost**: Google signs a stranger up in the shared Supabase project as it does for the web, so that stranger gets an ordinary account — the admin gate is what keeps them out. Terraform (limit only) written, **not applied**; the admin origin must be added to Supabase's redirect URLs (`docs/ops/auth-providers.md`). $0 (NFR-16). |
 
 ---
 
@@ -1258,7 +1259,8 @@ sibling project could also grant.
 ### The decision
 
 - **`identity.admins (user_id, email, created_at, deleted_at)`.** It is
-  ott-chat's own list, written by hand with psql and never by the API. Being in
+  ott-chat's own list, written by hand with psql and never by the API *(an admin can now grant and
+  revoke through the app — D-154)*. Being in
   `bbl_admin.admins` grants nothing here, and the reverse is also true.
 - **One gate**, `authenticateAdmin` (`@ott/platform/http`): a valid token, or
   401; then a live `identity.admins` row, or 403. Each service answers
@@ -1308,7 +1310,8 @@ Release #14, web-admin phase 2.
   a prototype with no abuse yet. If that changes, the check belongs in
   `authenticate` (platform), behind a short cache.
 - An admin cannot lock themself or another admin (409). Removing an admin is
-  a psql change to `identity.admins` (D-125), never an API call.
+  a psql change to `identity.admins` (D-125), never an API call. *(Granting and revoking admin
+  access became an API in D-154; the rules above about lock and delete still stand.)*
 - Every lock and unlock writes `identity.admin_audit` in the same transaction.
 
 ### Moderation log
@@ -2135,3 +2138,47 @@ objection no longer holds and what is still left out.
 - **The dev socket** gives `make dev` a WebSocket (in-memory connections, the Lambda's own `createHandler`), because `make dev` had none. It is **on by default** (`DEV_WS=0` turns it off): a call check that needs a socket nobody starts silently never runs. The connection banner and the typing indicator now behave locally as they do deployed; the whole e2e suite was run with it.
 - **A latent deadlock, fixed.** `pinMessage`/`unpinMessage` checked blocks through a checker built on the pool *inside* a transaction; the pool is `max: 1`, so a pin in a **direct** conversation waited for the one connection it already held. `GroupStores` now carries a transaction-bound `blocks`, and `calls.test.ts` fails without it.
 - Terraform (`terraform/live/dev/calls.tf`, route keys in `services.tf`, limits in `config/limits`) is written and **not applied**.
+
+---
+
+## 43. D-154 — Admins grant and revoke admin access
+
+*(2026-11-18)*
+
+D-125 made admins a hand-written list on purpose: the Supabase users are shared with a sibling project, so "admin" could not be a role or a claim, and there was one operator. That left the admin app unable to answer the first thing an admin is asked — "make her an admin too". This decision puts the list in the app, keeps D-125's table and gate, and says what may never be allowed.
+
+### What changes, what does not
+
+| | |
+|---|---|
+| **Unchanged** | `identity.admins (user_id, email, created_at, deleted_at)`; `authenticateAdmin` (valid token, then a live row); `GET /admin/me`; `AdminChanged` from the table's trigger; `bbl_admin.admins` grants nothing |
+| **New routes** | `GET /admin/admins` · `POST /admin/admins { email }` · `DELETE /admin/admins/:userId` — identity, all behind `authenticateAdmin` |
+| **Superseded** | D-125 "never by the API", D-126 "removing an admin is a psql change, never an API call". psql still works |
+
+### Rules
+
+| | |
+|---|---|
+| **Grant** | The account must exist and be live: found by email, case-insensitive, in `identity.profiles` / `auth.users`. No such account is **404** and nothing is created. A malformed address is 400 |
+| **Idempotent** | Granting an admin returns 200 `alreadyAdmin: true` and writes **nothing**, not even an audit row. A soft-deleted row is revived (`deleted_at = null`, `created_at = now()`) and audited as a new `grant` |
+| **Revoke** | Soft delete (`deleted_at`). **Yourself: 409. The last live admin: 409.** Someone who is no live admin: 404 |
+| **Why not yourself** | Every revocation is then somebody else's decision, so there is no "I locked myself out by mistake" and no admin can quietly remove the only person who could undo it |
+| **Why never the last** | The app has no other way to name an admin. A roster of nobody is repaired only with psql, which is exactly what this decision stops being the *normal* path |
+| **Atomic** | `revoke` locks every live row (`select … for update`, ordered by `user_id`) and runs `checkRevocation` on what it read, inside the transaction. Two admins revoking each other concurrently: the second waits for the first's commit, sees one live admin and gets 409. The integration test runs the rule on a roster of one inside a never-committed transaction (no test may count whole tables, D-90) |
+| **Audit** | `identity.admin_audit`, same transaction: `action` ∈ `grant`, `revoke` (the list is `ADMIN_AUDIT_ACTIONS`, not a CHECK, D-105), `actor_id` = the admin, `target_id` = the person. The table already had the columns: **no migration** |
+| **Who granted** | The email of the actor of the latest `grant` row at or after the admin's `created_at`; `null` for an admin added by psql or the seed |
+| **Effect** | Immediate. The gate reads the row per request (D-125), so a revoked admin's next call is 403. Lock (D-126) cannot say that: a banned token lives up to an hour |
+| **Limit** | `identity.adminChange`: 30 per hour per admin, counted in `identity.rate_counters` (D-148). `ANY /api/v1/admin/{proxy+}` already routes `/admin/admins`, so no new API Gateway route key |
+
+### The admin app signs in like the web (FR-1.2)
+
+- **Three ways in**: email and password; *Continue with Google* (`signInWithOAuth`, redirected back to the admin origin, `detectSessionInUrl: true`; a failed return shows one sentence); an emailed six-digit code. The admin app has its own `storageKey`, and copies the web's small pieces rather than importing them.
+- **Never creates an account**: the code is requested with `shouldCreateUser: false` and answers the same sentence whether or not the address has an account. **Google does create one** (GoTrue signs up any Google user, as for the web): the stranger lands on the 403 screen, which names the email so they can ask an admin to grant exactly that — and that is the whole invitation flow: *sign in once, then be added*.
+- **Nothing renders before the answer**: only `screenFor(state) === 'app'`, i.e. a 200 from `/admin/me`, mounts `AdminLayout`; restoring, checking, signed-out, refused and failed each draw a screen with no admin data and no admin request.
+
+### Cost
+
+- **A grant is an account-existence oracle for admins.** An admin who types an email learns whether it has an account (404 or not). Admins can already list every account (D-126), so this reveals nothing they cannot see.
+- **The Google redirect must be allow-listed** in Supabase for the admin origin, or Google returns to the web app; it is a console setting nobody can commit (`docs/ops/auth-providers.md`).
+- **Unproven against real Google, real mail and the hosted Supabase**: the redirect return and the emailed code are unit-tested with fakes, and the grant/revoke SQL against the local Postgres only.
+- **A concurrent revoke is tested by argument and by the rule on a roster of one, not by two live connections.**

@@ -122,6 +122,7 @@ decision in the system — is built by the team. The report must draw this line 
 | FR-1.10 | **Delete my own account** *(D-147)* | **team** | **S** | Profile settings → *Delete account* → a dialog that names what is lost and asks the person to re-type their account email. A wrong email changes nothing. After confirming: signed out at once, sign-in no longer works, and everyone else sees "Deleted user". An admin account is refused |
 | FR-1.11 | **An admin deletes an account** *(D-147)* | **team** | **S** | Admin Accounts page → *Delete*, with an optional reason. Refused for yourself and for another admin; audited in `identity.admin_audit`. The row shows the deletion's progress per service and, if a step failed, why; *Retry deletion* re-drives it |
 | FR-1.12 | **Account deletion is a saga across services** *(D-147)* | **team** | **S** | identity marks the account deleted and emits `AccountDeleted` through its outbox in one transaction. chat, analytics, notification and media each erase or anonymise their own data and report back; every step is idempotent and safe to redeliver; the sign-in (`auth.users`) is removed last, only when all four reported. Messages stay, under "Deleted user" (those carrying a file are retracted and the file deleted). A group the person owned passes to its longest-standing member (FR-2.5), or closes when nobody else is in it. A step that gives up is visible to an admin before it reaches a dead-letter queue |
+| FR-1.13 | **An admin grants and revokes admin access** *(D-154)* | **team** | **S** | Admin *Admins* page: the live admins (name, email, since, granted by), an *Add by email* form and *Revoke* with a confirm. Grant needs an **existing** account (404 *No account has this email* otherwise; none is created), is idempotent for someone already an admin and revives a revoked one. Refused (409): revoking yourself, or the last remaining admin. Admin only (401 / 403 otherwise); every grant and revoke is audited in `identity.admin_audit` in the same transaction. The admin app signs in like the web: password, *Continue with Google* or an emailed code; a signed-in non-admin sees only the refusal screen, naming their email |
 
 ### FR-2 · Group management  *(brief item 1)*
 
@@ -363,6 +364,7 @@ The only flow whose latency a user perceives, and the axis of every architectura
 | UC-09 | Retract a message | A2 | FR-5.6 |
 | UC-16 | Edit a message you sent | A2 | FR-5.12 |
 | UC-17 | Mention a member of a group | A2 | FR-5.13, FR-8.4 |
+| UC-18 | Grant or revoke admin access | A4 | FR-1.13 |
 | UC-10 | Leave a group / remove a member | A2, A3 | FR-2.4, FR-2.5 |
 | UC-11 | View activity reports | A4 | FR-6.1 … FR-6.6 |
 | UC-12 | Moderate and retract a violating message | A5 (A4 reviews it) | FR-7.1, FR-7.2, FR-7.3 |
@@ -419,3 +421,4 @@ When any of these is answered, record it here **and** in [`roadmap.md`](./roadma
 | **1.5** | **2026-11-18** | Added FR-7.3 (an admin reviews what moderation retracted: approve, or reject — and restore when the message was fine) under D-152; UC-12 gains FR-7.3 |
 | **1.4** | **2026-11-18** | Added FR-1.10 (delete my own account), FR-1.11 (an admin deletes an account) and FR-1.12 (deletion is a saga across services); UC-16; FR-2.5 gains the rule for a group whose owner deletes their account (D-147). Implements E14 (#74) |
 | **1.5** | **2026-11-18** | Added FR-14 (1-1 voice and video calls, FR-14.1 … FR-14.6; FR-14.6 deferred as E20); §1.3 now excludes group calls, screen sharing and ringing a closed app instead of all calls (D-153) |
+| **1.6** | **2026-11-18** | Added FR-1.13 (an admin grants and revokes admin access; the admin app signs in like the web) under D-154, amending D-125's "admins are written by hand only"; UC-18 |
