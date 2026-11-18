@@ -17,5 +17,5 @@ Updated 2026-11-18. Scaffold builds. No chapter written yet.
 | 11 | Security, cost | drafted (about 10 pages standalone, 3507 words) | 6 (kit style: layers, trust path, secrets, IAM matrix, cost chart, AI guard flow) | qa/11-factcheck.md | 2 todo (measured AWS bill, domain price); IAM and cost claims are modelled, not invoiced |
 | 12 | Clients, UX | drafted (about 9 pages standalone, 2765 words) | 5 drawn (clients, web screen map, admin gate, send flow, wireframe) + 3 todofig screenshots | qa/12-factcheck.md | 1 todo (Android emulator run); only main described; ux branches not merged |
 | 13 | Evaluation, future work | drafted (about 10 pages standalone, 3053 words) | 5 (scorecard, QA runs, vision ladder, ECS triggers, Cognito phases) | qa/13-factcheck.md | NFR-1 reported as not met end to end; 16 limitations in one table; scorecard judgements are ours |
-| - | Slides | not started (brief next) | | | |
+| - | Slides | draft, 18 slides, notes per slide | report/presentation/slides-brief.md; deck: https://claude.ai/artifact/RmuqUD3GF8dXpkwpe76Wcb | TODO: names, demo screenshots, re-check after dev merges | |
 | - | Abstract, appendix | drafted (abstract 305 words; appendix: reproduction, glossary, decision index, repo map) | 0 | qa/13-factcheck.md | appendix chapter pointers assume the HANDOFF chapter plan |
