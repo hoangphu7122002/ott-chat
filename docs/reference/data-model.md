@@ -83,6 +83,7 @@ for that id. It never means deleted.
 | `conversation_members` | `(conversation_id, user_id)` | `joined_at_seq` is why a new member cannot read history. `last_read_seq` / `last_delivered_seq` drive unread counts. |
 | `messages` | `id` (UUID v7) | **`seq` is `generated always as identity`** — the server assigns order; the client sorts by it, never by timestamp or arrival (AGENTS rule 11). `(conversation_id, client_msg_id)` unique makes a resend idempotent. |
 | `reactions` | `(message_id, user_id)` | the key *is* the rule: one per person per message, so tapping again is an update. `reaction` holds a **code** (`'heart'`), never the character — an emoji is a rendering choice and cannot be counted by type (FR-6.5). The list of codes is open, and lives in the domain. |
+| `moderation_reviews` | `id` (UUID v7) | FR-7.3, D-152. Append-only: one row per admin decision on a moderation retraction (`approved` / `rejected` + reason / `pending`); the newest row of a `message_id` is its review state. `restored` and the `retracted_at` / `retracted_reason` snapshot are written with the decision, so the moderation log still lists a message the decision restored. Chat's own audit in the shape of `identity.admin_audit`, which chat cannot write (D-129). |
 
 #### `conversations.last_message_seq` / `_preview` / `_at` are stale by construction
 
@@ -111,7 +112,10 @@ AGENTS rule 16); it needs its own ticket.
 ### `analytics`
 
 `daily_user_activity`, `daily_active_users`, `daily_conversation_activity`, `daily_reactions` —
-keyed by `(day, …)`. No keys, like everything else (D-104) — but here it was always
+keyed by `(day, …)`. Statistics round 2 (D-150) adds columns to `daily_user_activity` (replies,
+forwards, mentions, media bytes, 24 UTC hour buckets) and four tables:
+`daily_user_conversation_activity`, `conversation_members` (membership as day intervals),
+`conversation_member_state` (digest of the last member list) and `daily_membership_churn`. No keys, like everything else (D-104) — but here it was always
 deliberate: a rollup is a snapshot of what was true that day, and must survive the deletion of
 what it counted.
 

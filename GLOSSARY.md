@@ -192,6 +192,16 @@ An emotion attached to a message by one user.
 - Stored as a **code** (`heart`), never a character (`❤️`). A stored character is a
   rendering decision frozen into data, and it cannot be counted by type (FR-6.5).
 
+#### Received (in statistics)
+A message another user sent in a conversation you were a member of, on a day you were a member —
+the figure beside "sent" on the statistics page (D-150).
+
+- **Not Delivered.** Delivered is a device's acknowledgement; this is a count derived from
+  membership and the conversation's totals, and says nothing about any device having got the message.
+- Never stored per recipient (that would be one write per member per message): the conversation's
+  total minus what you sent there, summed over the days you belonged. Day-granular, and it starts
+  counting at deploy.
+
 #### Reply
 A normal message that carries a pointer to the message it answers (FR-5.7) — the
 **original**. Not a thread and not a new content type: it is sorted by its own **seq**
@@ -222,6 +232,21 @@ FR-7.2) — not a person, and not a review queue.
   state anything stores in between — there is no queue holding a message for a human
   to confirm before it disappears. Reading "flagged" as a separate, persisted state
   would be a wrong decision: it is not one.
+
+#### Moderation review
+An admin's verdict, **after the fact**, on a message moderation retracted (FR-7.3, D-152) —
+not a step before the retraction, and not what makes it happen.
+
+- Three verdicts: **approved** (the removal was right), **rejected** with a reason (it is
+  doubted), and **pending** (an earlier verdict withdrawn). Only a rejection for
+  *wrongRetraction* — "the message was fine" — **restores** the message; the other reasons
+  are recorded and it stays retracted.
+- **Restore** clears the retraction and nothing else: the message keeps its `seq`, so it
+  returns to where it was said.
+- Only a *moderation* retraction can be reviewed. A sender retracting their own message
+  (FR-5.6) is not moderation, and no admin undoes it.
+- Every verdict is a new row; the newest is the state. It is chat's own audit
+  (`chat.moderation_reviews`), not `identity.admin_audit`.
 
 ---
 
@@ -368,3 +393,25 @@ An on-demand, privacy-preserving synthesis of a conversation segment (`fromSeq` 
 - User identities are anonymized to deterministic labels (`Speaker 1`, `Speaker 2`, ...) before leaving the chat service seam, preventing PII transmission and enabling cross-member cache sharing.
 - Cached for 24 hours keyed by model and sha256 of the prompt. Never persisted in client IndexedDB.
 
+
+---
+
+## Backups (D-151)
+
+#### Backup
+One complete, restorable copy of one database, taken at one instant: every table's dump **and**
+the manifest that lists them, in our own S3 bucket. The manifest is written last, so **a run
+without a manifest is not a backup** — and a database with no backup newer than 26 hours is
+"missing" (alarm), whatever else was written.
+
+- Not the provider's own recovery: Neon's 6-hour restore window and Supabase's (absent) Free-plan
+  backups are the provider's, in the provider's account, and are never called backups here.
+- Data only. The schema is the migrations in git (D-129); a restore applies them first.
+
+#### Dump
+The `COPY` text of one table, gzipped — one object per table, one row per line. A backup is
+made of dumps; a dump alone says nothing about whether the rest of the database was captured.
+
+#### Restore drill
+Restoring the newest backup into a scratch database and comparing every table's row count with the
+manifest's. Passing it is the only proof that a backup is one; run it monthly (`make db-restore-drill`).

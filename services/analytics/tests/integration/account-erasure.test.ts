@@ -89,6 +89,52 @@ describe('AccountErasure over analytics (FR-1.12, D-147)', () => {
     expect(user).toEqual({ display_name: 'Real Name', deleted_at: null });
   });
 
+  it('D-150 — deletes their per-conversation counts and memberships, and leaves everyone else’s', async () => {
+    const gone = randomId();
+    const other = randomId();
+    const conversationId = randomId();
+    const day = randomDay();
+    await seed(gone, [day]);
+    for (const user of [gone, other]) {
+      await sql`insert into analytics.daily_user_conversation_activity (user_id, day, conversation_id, messages_sent)
+                values (${user}, ${day}::date, ${conversationId}, 7)`;
+      await sql`insert into analytics.conversation_members (conversation_id, user_id, from_day)
+                values (${conversationId}, ${user}, ${day}::date)`;
+    }
+    // the conversation's own total is untouched: it never named a user
+    await sql`insert into analytics.daily_conversation_activity (day, conversation_id, messages_sent)
+              values (${day}::date, ${conversationId}, 14)`;
+
+    must(await erasure.erase(gone, NOW));
+    must(await erasure.erase(gone, NOW)); // idempotent
+
+    const perUser = await sql<{ user_id: string }[]>`
+      select user_id from analytics.daily_user_conversation_activity where conversation_id = ${conversationId}`;
+    const members = await sql<{ user_id: string }[]>`
+      select user_id from analytics.conversation_members where conversation_id = ${conversationId}`;
+    const total = await sql<{ messages_sent: string }[]>`
+      select messages_sent::text from analytics.daily_conversation_activity where conversation_id = ${conversationId}`;
+    expect(perUser.map((r) => r.user_id)).toEqual([other]);
+    expect(members.map((r) => r.user_id)).toEqual([other]);
+    expect(total.map((r) => r.messages_sent)).toEqual(['14']);
+  });
+
+  it('D-150 — the new per-day columns (hours, replies, bytes) travel with the pseudonymised row', async () => {
+    const id = randomId();
+    const day = randomDay();
+    await seed(id, []);
+    await sql`insert into analytics.daily_user_activity (day, user_id, messages_sent, reply_count, media_bytes, h09)
+              values (${day}::date, ${id}, 3, 2, 4096, 3)`;
+
+    must(await erasure.erase(id, NOW));
+
+    expect(await activityOf(id)).toEqual([]);
+    const [moved] = await sql<{ reply_count: string; media_bytes: string; h09: number }[]>`
+      select reply_count::text, media_bytes::text, h09 from analytics.daily_user_activity
+       where day = ${day}::date and user_id <> ${id} and media_bytes = 4096`;
+    expect(moved).toEqual({ reply_count: '2', media_bytes: '4096', h09: 3 });
+  });
+
   it('a user analytics has no row for is a no-op that succeeds', async () => {
     must(await erasure.erase(randomId(), NOW));
   });

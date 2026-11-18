@@ -1,6 +1,10 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { REJECT_REASONS, REJECT_REASON_LABEL_KEYS } from '@admin/modules/moderation/model/triage';
+import {
+  REJECT_REASONS,
+  REJECT_REASON_LABEL_KEYS,
+  restoresMessage,
+} from '@admin/modules/moderation/model/triage';
 import type { RejectReason } from '@admin/modules/moderation/model/triage';
 import { useI18n } from '@admin/shared/i18n';
 import { Dialog } from '@admin/shared/ui/Dialog';
@@ -48,6 +52,11 @@ export function RejectDialog({
             </label>
           ))}
         </fieldset>
+        {restoresMessage({ decision: 'rejected', reason }) && (
+          <p role="note" className="mt-3 text-sm text-text-secondary">
+            {t('moderation.reject.restoreHint')}
+          </p>
+        )}
         <div className="mt-5 flex flex-wrap justify-end gap-2">
           <button
             type="button"

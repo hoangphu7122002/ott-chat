@@ -1,16 +1,29 @@
-import type { ModerationEntryDto, ModerationPageDto } from '@chat/contract/api/admin';
+import type {
+  ModerationEntryDto,
+  ModerationPageDto,
+  ModerationReviewDto,
+  ModerationReviewRequest,
+  ModerationReviewResultDto,
+} from '@chat/contract/api/admin';
 import { apiCall, httpClient } from '@admin/api/httpClient';
 import { chooseService, getFeatureFlags } from '@admin/configs/env.config';
 import type { ApiResult } from '@admin/api/errors';
+import { MOCK_ADMIN_USER_ID } from '@admin/modules/auth/services/adminService';
 
 export interface ModerationQuery {
   readonly limit: number;
   readonly cursor?: string | undefined;
 }
 
-/** `GET /admin/moderation` (D-126): the messages moderation retracted, newest first. */
+/** `/admin/moderation` (D-126, D-152): the messages moderation retracted, newest first, and the admin's review of each. */
 export interface ModerationService {
   list(query: ModerationQuery): Promise<ApiResult<ModerationPageDto>>;
+  /**
+   * `PUT /admin/moderation/:messageId/review` (FR-7.3): idempotent; 400 for a
+   * rejection without a reason; 404 for a message that is not a moderation
+   * retraction. Only the reason `wrongRetraction` restores the message.
+   */
+  review(messageId: string, request: ModerationReviewRequest): Promise<ApiResult<ModerationReviewResultDto>>;
 }
 
 function createRealModerationService(): ModerationService {
@@ -20,6 +33,13 @@ function createRealModerationService(): ModerationService {
         httpClient.get<ModerationPageDto>('/admin/moderation', {
           params: { limit, ...(cursor === undefined ? {} : { cursor }) },
         }),
+      ),
+    review: (messageId, request) =>
+      apiCall(() =>
+        httpClient.put<ModerationReviewResultDto>(
+          `/admin/moderation/${encodeURIComponent(messageId)}/review`,
+          request,
+        ),
       ),
   };
 }
@@ -46,6 +66,7 @@ export function seedModeration(now: Date = new Date()): ModerationEntryDto[] {
     reason,
     sentAt: ago(minutesAgo + 3),
     retractedAt: ago(minutesAgo),
+    review: null,
   });
   const named = [
     entry(1, 'Nguyễn Văn An', 'Study group', 'Harassment', LONG_TEXT, 12),
@@ -67,18 +88,44 @@ export function seedModeration(now: Date = new Date()): ModerationEntryDto[] {
   return [...named, ...filler];
 }
 
+/** Stands in for the server: keeps each review so a reload shows it, and answers like `PUT …/review`. */
 export function createMockModerationService(
   seed: ModerationEntryDto[] = seedModeration(),
+  reviewerId: string = MOCK_ADMIN_USER_ID,
 ): ModerationService {
+  const reviews = new Map<string, ModerationReviewDto>();
+  const withReviews = () => seed.map((entry) => ({ ...entry, review: reviews.get(entry.messageId) ?? null }));
   return {
     list: ({ limit, cursor }) => {
+      const all = withReviews();
       const start = cursor === undefined ? 0 : Number(cursor);
-      const items = seed.slice(start, start + limit);
+      const items = all.slice(start, start + limit);
       const next = start + items.length;
       return Promise.resolve({
         ok: true,
-        value: { items, nextCursor: next < seed.length ? String(next) : null },
+        value: { items, nextCursor: next < all.length ? String(next) : null },
       });
+    },
+    review: (messageId, request) => {
+      if (!seed.some((entry) => entry.messageId === messageId)) {
+        return Promise.resolve({
+          ok: false,
+          error: { code: 'NOT_FOUND', message: 'moderation entry not found', status: 404 },
+        });
+      }
+      if (request.decision === 'pending') {
+        reviews.delete(messageId);
+        return Promise.resolve({ ok: true, value: { messageId, review: null } });
+      }
+      const review: ModerationReviewDto = {
+        decision: request.decision,
+        reason: request.reason ?? null,
+        reviewerId,
+        decidedAt: new Date().toISOString(),
+        restored: request.decision === 'rejected' && request.reason === 'wrongRetraction',
+      };
+      reviews.set(messageId, review);
+      return Promise.resolve({ ok: true, value: { messageId, review } });
     },
   };
 }

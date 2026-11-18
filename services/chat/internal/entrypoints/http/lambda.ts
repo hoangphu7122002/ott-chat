@@ -22,6 +22,7 @@ import { createCommonGroupsReader } from '@chat/adapters/outbound/store/common-g
 import { createConversationRepository } from '@chat/adapters/outbound/store/conversation-repository.js';
 import { createIsAdmin } from '@chat/adapters/outbound/store/is-admin.js';
 import { createModerationLog } from '@chat/adapters/outbound/store/moderation-log.js';
+import { createModerationReviewRepository } from '@chat/adapters/outbound/store/moderation-review-repository.js';
 import { createMembershipRepository } from '@chat/adapters/outbound/store/membership-repository.js';
 import { createMessageRepository } from '@chat/adapters/outbound/store/message-repository.js';
 import { createReactionRepository } from '@chat/adapters/outbound/store/reaction-repository.js';
@@ -220,6 +221,7 @@ export const handler = createHandler({
   // D-125 / D-126 — the admin gate and the moderation log.
   isAdmin: createIsAdmin(db),
   moderationLog: createModerationLog(db),
+  moderationReviews: createModerationReviewRepository(db),
   clock: systemClock,
   newId: randomUUID,
   verifyAccessToken,

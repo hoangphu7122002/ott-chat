@@ -2,6 +2,7 @@ import {
   bigint,
   boolean,
   date,
+  integer,
   pgSchema,
   pgTable,
   primaryKey,
@@ -36,10 +37,91 @@ export const dailyUserActivity = analytics.table(
     videoCount: bigint('video_count', { mode: 'number' }).notNull().default(0),
     documentCount: bigint('document_count', { mode: 'number' }).notNull().default(0),
     reactionsGiven: bigint('reactions_given', { mode: 'number' }).notNull().default(0),
+    // D-150 — from MessageSent.message; folded into the same upsert as the counts above.
+    replyCount: bigint('reply_count', { mode: 'number' }).notNull().default(0),
+    forwardCount: bigint('forward_count', { mode: 'number' }).notNull().default(0),
+    mentionCount: bigint('mention_count', { mode: 'number' }).notNull().default(0),
+    mediaBytes: bigint('media_bytes', { mode: 'number' }).notNull().default(0),
+    // D-150 — messages sent per UTC hour of day: h00 = 00:00–00:59 UTC.
+    h00: integer('h00').notNull().default(0),
+    h01: integer('h01').notNull().default(0),
+    h02: integer('h02').notNull().default(0),
+    h03: integer('h03').notNull().default(0),
+    h04: integer('h04').notNull().default(0),
+    h05: integer('h05').notNull().default(0),
+    h06: integer('h06').notNull().default(0),
+    h07: integer('h07').notNull().default(0),
+    h08: integer('h08').notNull().default(0),
+    h09: integer('h09').notNull().default(0),
+    h10: integer('h10').notNull().default(0),
+    h11: integer('h11').notNull().default(0),
+    h12: integer('h12').notNull().default(0),
+    h13: integer('h13').notNull().default(0),
+    h14: integer('h14').notNull().default(0),
+    h15: integer('h15').notNull().default(0),
+    h16: integer('h16').notNull().default(0),
+    h17: integer('h17').notNull().default(0),
+    h18: integer('h18').notNull().default(0),
+    h19: integer('h19').notNull().default(0),
+    h20: integer('h20').notNull().default(0),
+    h21: integer('h21').notNull().default(0),
+    h22: integer('h22').notNull().default(0),
+    h23: integer('h23').notNull().default(0),
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
   },
   (table) => [primaryKey({ columns: [table.day, table.userId], name: 'daily_user_activity_pkey' })],
 );
+
+/** D-150 — one user's messages in one conversation on one day. Erasure deletes a user's rows (D-147). */
+export const dailyUserConversationActivity = analytics.table(
+  'daily_user_conversation_activity',
+  {
+    userId: uuid('user_id').notNull(), // identity.profiles.id; no FK (D-104)
+    day: date('day', { mode: 'string' }).notNull(),
+    conversationId: uuid('conversation_id').notNull(), // chat.conversations.id; no FK (D-104)
+    messagesSent: bigint('messages_sent', { mode: 'number' }).notNull().default(0),
+    updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+  },
+  (table) => [
+    primaryKey({
+      columns: [table.userId, table.day, table.conversationId],
+      name: 'daily_user_conversation_activity_pkey',
+    }),
+  ],
+);
+
+/** D-150 — who is in a conversation, as UTC-day intervals; `toDay` null while still a member. */
+export const conversationMembers = analytics.table(
+  'conversation_members',
+  {
+    conversationId: uuid('conversation_id').notNull(), // chat.conversations.id; no FK (D-104)
+    userId: uuid('user_id').notNull(), // identity.profiles.id; no FK (D-104)
+    fromDay: date('from_day', { mode: 'string' }).notNull(),
+    toDay: date('to_day', { mode: 'string' }),
+  },
+  (table) => [
+    primaryKey({
+      columns: [table.conversationId, table.userId, table.fromDay],
+      name: 'conversation_members_pkey',
+    }),
+  ],
+);
+
+/** D-150 — the member list last applied per conversation, as a digest, newest-wins by `snapshotAt`. */
+export const conversationMemberState = analytics.table('conversation_member_state', {
+  conversationId: uuid('conversation_id').primaryKey(), // chat.conversations.id; no FK (D-104)
+  membersDigest: text('members_digest').notNull(),
+  snapshotAt: timestamp('snapshot_at', { withTimezone: true, mode: 'string' }).notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+});
+
+/** D-150 — system-wide group membership churn per day (members who joined, members who left). */
+export const dailyMembershipChurn = analytics.table('daily_membership_churn', {
+  day: date('day', { mode: 'string' }).primaryKey(),
+  membersJoined: bigint('members_joined', { mode: 'number' }).notNull().default(0),
+  membersLeft: bigint('members_left', { mode: 'number' }).notNull().default(0),
+  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+});
 
 /** FR-6.4 — one conversation's message total for a day (T2 #59). */
 export const dailyConversationActivity = analytics.table(

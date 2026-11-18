@@ -2,6 +2,8 @@ export { ChartCard } from './ChartCard';
 export { LineChart } from './LineChart';
 export { BarChart } from './BarChart';
 export type { BarChartCategory } from './BarChart';
+export { HourChart } from './HourChart';
+export type { HourChartProps } from './HourChart';
 export { RangePicker } from './RangePicker';
 export type { RangePickerProps } from './RangePicker';
 export { StatTile } from './StatTile';

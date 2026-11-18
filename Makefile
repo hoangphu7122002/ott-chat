@@ -254,6 +254,19 @@ deploy-keepalive: ## ship the Supabase keepalive Lambda code (AWS_PROFILE requir
 
 .PHONY: deploy-keepalive
 
+deploy-backup: ## ship the database backup Lambda code; FLAGS=--run also takes one backup now (AWS_PROFILE required)
+	./scripts/deploy-backup.sh dev $(FLAGS)
+
+BACKUP_DIR ?= dist/db-backup
+db-backup-local: ## dump the LOCAL databases in the exact format the Lambda writes to S3 (make dev-up first)
+	rm -rf $(BACKUP_DIR)
+	pnpm exec tsx tools/backup/src/cli.ts $(BACKUP_DIR)
+
+db-restore-drill: ## restore the newest dump into scratch local databases and verify row counts: make db-restore-drill [BACKUP_BUCKET=<bucket>]
+	./scripts/db-restore-drill.sh $(if $(BACKUP_BUCKET),--s3 $(BACKUP_BUCKET),--dir $(BACKUP_DIR))
+
+.PHONY: deploy-backup db-backup-local db-restore-drill
+
 deploy-admin: ## build the admin app and put it behind its own CloudFront (AWS_PROFILE required)
 	./scripts/deploy-admin.sh dev
 

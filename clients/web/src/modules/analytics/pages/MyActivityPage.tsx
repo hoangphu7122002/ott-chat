@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   BarChart,
   ChartCard,
+  HourChart,
   InsightTile,
   LineChart,
   RangePicker,
@@ -14,10 +15,14 @@ import {
   CONTENT_KIND_LABEL_KEYS,
   averagePerActiveDay,
   bestStreak,
+  busiestHour,
   busiestWeekday,
+  byteSize,
   currentStreak,
   formatUtcDay,
   kindShares,
+  sentShare,
+  shiftHours,
   utcDayRange,
   weekdayTotals,
 } from '@web/modules/analytics/model';
@@ -98,6 +103,57 @@ export function MyActivityPage() {
           count: formatNumber(perWeekday[busiest] ?? 0),
         });
 
+  // D-150 — hours are bucketed in UTC by the server; shown in the reader's local
+  // time, the zone's offset rounded to a whole hour (see `shiftHours`).
+  const localHours = shiftHours(myActivity.data?.hourOfDayUtc ?? [], -new Date().getTimezoneOffset());
+  const peakHour = busiestHour(localHours);
+  const hourFootnote = [
+    peakHour === undefined
+      ? undefined
+      : t('stats.me.hourSummary', {
+          from: `${String(peakHour).padStart(2, '0')}:00`,
+          to: `${String(peakHour).padStart(2, '0')}:59`,
+          count: formatNumber(localHours[peakHour] ?? 0),
+        }),
+    t('stats.me.hourLocalNote'),
+  ]
+    .filter((part): part is string => part !== undefined)
+    .join(' ');
+
+  const sent = totals?.messagesSent ?? 0;
+  const received = myActivity.data?.messagesReceived ?? 0;
+  const share = sentShare(sent, received);
+  const balanceRows =
+    share === undefined
+      ? []
+      : [
+          { id: 'sent', label: t('stats.me.balance.sent'), count: formatNumber(sent), percent: share },
+          {
+            id: 'received',
+            label: t('stats.me.balance.received'),
+            count: formatNumber(received),
+            percent: 100 - share,
+          },
+        ];
+
+  const topRows = (myActivity.data?.topConversations ?? []).map((conversation) => ({
+    id: conversation.conversationId,
+    label:
+      conversation.name ?? t(conversation.kind === 'direct' ? 'stats.me.top.direct' : 'stats.me.top.unnamed'),
+    count: formatNumber(conversation.messageCount),
+    percent: sent === 0 ? 0 : Math.min(100, Math.round((conversation.messageCount / sent) * 100)),
+  }));
+
+  const engagement = myActivity.data?.engagement;
+  const formatBytes = (bytes: number) => {
+    const size = byteSize(bytes);
+    return `${formatNumber(size.value)} ${size.unit}`;
+  };
+  const busiestMediaDay = (myActivity.data?.mediaBytesPerDay ?? []).reduce(
+    (best, point) => (point.count > best ? point.count : best),
+    0,
+  );
+
   const average = averagePerActiveDay(totals?.messagesSent ?? 0, totals?.activeDays ?? 0);
   const previousData = myActivity.data?.previous;
   const previousAverage =
@@ -150,6 +206,8 @@ export function MyActivityPage() {
             <StatTileSkeleton />
           </div>
           <div className={`mt-6 ${CHART_GRID}`}>
+            <ChartCardSkeleton />
+            <ChartCardSkeleton />
             <ChartCardSkeleton />
             <ChartCardSkeleton />
           </div>
@@ -244,6 +302,90 @@ export function MyActivityPage() {
               >
                 <ShareList rows={kindRows} />
               </ChartCard>
+
+              <ChartCard
+                title={t('stats.me.byHour')}
+                isLoading={myActivity.isPending}
+                isError={myActivity.isError}
+                isEmpty={peakHour === undefined}
+                emptyMessage={t('stats.me.hourEmpty')}
+                footnote={hourFootnote}
+              >
+                <HourChart hours={localHours} />
+              </ChartCard>
+            </div>
+          </section>
+
+          <section aria-labelledby="stats-conversations" className="mt-6">
+            <SectionTitle as="h2" id="stats-conversations">
+              {t('stats.section.conversations')}
+            </SectionTitle>
+            <div className={CHART_GRID}>
+              <ChartCard
+                title={t('stats.me.balance')}
+                isLoading={myActivity.isPending}
+                isError={myActivity.isError}
+                isEmpty={balanceRows.length === 0}
+                emptyMessage={t('stats.me.balanceEmpty')}
+                footnote={t('stats.me.balanceNote')}
+              >
+                <ShareList rows={balanceRows} />
+              </ChartCard>
+
+              <ChartCard
+                title={t('stats.me.receivedPerDay')}
+                isLoading={myActivity.isPending}
+                isError={myActivity.isError}
+                isEmpty={received === 0}
+                emptyMessage={t('stats.me.balanceEmpty')}
+              >
+                <LineChart
+                  points={myActivity.data?.receivedPerDay ?? []}
+                  title={t('stats.me.receivedPerDay')}
+                />
+              </ChartCard>
+
+              <ChartCard
+                title={t('stats.me.topConversations')}
+                isLoading={myActivity.isPending}
+                isError={myActivity.isError}
+                isEmpty={topRows.length === 0}
+                emptyMessage={t('stats.me.topEmpty')}
+              >
+                <ShareList rows={topRows} />
+              </ChartCard>
+            </div>
+          </section>
+
+          <section aria-labelledby="stats-habits" className="mt-6">
+            <SectionTitle as="h2" id="stats-habits">
+              {t('stats.section.habits')}
+            </SectionTitle>
+            <div className={TILE_GRID}>
+              <InsightTile
+                label={t('stats.me.tile.replies')}
+                value={formatNumber(engagement?.repliesSent ?? 0)}
+                hint={t('stats.me.tile.repliesHint')}
+              />
+              <InsightTile
+                label={t('stats.me.tile.forwards')}
+                value={formatNumber(engagement?.forwardsSent ?? 0)}
+                hint={t('stats.me.tile.forwardsHint')}
+              />
+              <InsightTile
+                label={t('stats.me.tile.mentions')}
+                value={formatNumber(engagement?.mentionsMade ?? 0)}
+                hint={t('stats.me.tile.mentionsHint')}
+              />
+              <InsightTile
+                label={t('stats.me.tile.media')}
+                value={formatBytes(engagement?.mediaBytesSent ?? 0)}
+                hint={
+                  busiestMediaDay === 0
+                    ? t('stats.me.tile.mediaNone')
+                    : t('stats.me.tile.mediaBusiest', { size: formatBytes(busiestMediaDay) })
+                }
+              />
             </div>
           </section>
         </>

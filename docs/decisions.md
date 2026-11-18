@@ -108,6 +108,8 @@ All 52 decisions, grouped (ids are non-contiguous — some were merged or withdr
 | D-147 | **Account deletion is a saga: identity emits `AccountDeleted`, four services erase their own data, the sign-in goes last** | FR-1.10, FR-1.11, FR-1.12, FR-2.5. E14 (#74). No cross-service transaction exists, so identity soft-deletes and anonymises the profile, ends contacts, friend requests and blocks, and bans the sign-in **in one transaction with `AccountDeleted` in its outbox** (D-130). chat, analytics, notification and media each consume it from a queue, erase idempotently and report `AccountDeletionStepReported` back; identity removes `auth.users` only when all four are done. **Messages stay as "Deleted user"** (a group's history belongs to the group); those carrying a file are retracted and the file deleted. **A group the person owned passes to its longest-standing member, or closes when nobody else is in it** — it never blocks the deletion. **No grace period**: the typed email is the safeguard. Failure is visible (`failed` on the last delivery attempt, `blocked` in the admin list) and an admin re-sends to retry. A new `services/media` consumer and an `identity` queue; Terraform written, not applied. Migration `20261118120100_identity_account_deletion_saga.sql`. |
 | D-148 | **Rate limiting: API Gateway throttling at the edge, a per-user fixed-window counter in each service's own Postgres** | E06 · Rate limiting & abuse controls (#66), FR-11, NFR-21. (1) **Two layers, both $0 and no new always-on resource.** Edge: stage `default_route_settings` plus per-route `route_settings` on send message, create group, friend request and the upload-URL routes — a token bucket shared by all callers, so it bounds cost and Lambda concurrency, not one user. App: `RateLimiter` (kernel) called first in the use case for send, forward, react, create group, friend request and both searches, counted in `<schema>.rate_counters` with one atomic upsert. (2) **Postgres, not DynamoDB** (reverses D-44's storage): see §36. (3) **429 + `Retry-After`** with the ordinary envelope `{ error: { code: "RATE_LIMITED", detail: { retryAfterSec } } }` — the one `errorResponse` already emitted for AI quotas (D-142). (4) **A message is never lost**: the web client holds it in the send queue as "Retrying…" and resends the same `clientMsgId` after the wait. (5) Limits are configuration: `terraform/config/limits` → `RATE_LIMITS`; fails open if the counter is down. No WAF (D-45). |
 | D-149 | **Edit a message you sent, and @mention members of a group** | FR-5.12, FR-5.13, FR-8.4. (1) **An edit is a change to a message, not a new one**: same id and `seq`, `edited_at` set, body replaced in place; published as its own `MessageEdited` event so `realtime` shows it live while `analytics` and `notification` ignore it (a shared `MessageSent` would be counted twice). A trigger bumps `changed_seq`, so an offline client converges through `/sync` (FR-9.3). (2) **Who and when**: the sender only, `text` only, within 15 minutes of *sending* (`CHAT_EDIT_WINDOW_MINUTES`, default `EDIT_WINDOW_MS`); the new text is held to the banned-term policy; no version history is kept. (3) **Replies and pins read the message, so they follow an edit; a forwarded copy is a snapshot** (copy semantics, as for a retraction). (4) **Mentions are stored, not parsed**: `messages.mentions` is `[{ userId, start, length }]` into the body, validated as group-only, text-only, at most 20, live members other than the sender. (5) **A mention notifies as `mention`, not `message`** (one row per recipient), and the list shows an '@' badge derived at read time from the unread messages — mute does not hide it. Forward-only migration `20261118120000_chat_edit_and_mentions.sql`. No new infrastructure, $0 (NFR-16). |
+| D-152 | **An admin reviews what moderation retracted: approve keeps it, reject records why — and "removed by mistake" restores it** | FR-7.3. (1) **Supersedes D-126's "overturning a decision is not in scope"**: the admin app's Approve/Reject had no server behind them (they lived in `localStorage`), so a wrongly retracted message could never come back. (2) **Meaning**: *approved* = the removal was right (recorded, message stays retracted); *rejected* = doubted, with a reason (`wrongRetraction`, `needsReview`, `wrongReason`, `other`); *pending* = withdraw an earlier verdict. **Only `wrongRetraction` restores the message** — the other reasons say the removal is questionable, not that the words are acceptable, so none of them undoes it. Changing a verdict reverses a restore (the message is retracted again from the snapshot). (3) **Restore is a soft write**: `retracted_at/_by/_reason` cleared, `seq` kept, the existing trigger moves `changed_seq`, so clients converge through `/sync` exactly as they do for a retraction. The body never left the row (D-126's log reads it), so nothing is rebuilt. (4) **Audit is chat's own**: `chat.moderation_reviews`, append-only, shaped like `identity.admin_audit` (actor, action, target, reason). It is **not** `identity.admin_audit`: chat has its own database (D-129) and a service writes only its own schema, so writing identity's table would be a new cross-service dependency. It also keeps the retraction as it was, so the log can still list a message the decision restored. (5) **No event**: there is no `MessageRetracted` event to reverse, and `MessageEdited` is the sender's edit — a restore published as one would be counted by consumers. A live client therefore sees the message on its next load or `/sync`. (6) Only a *moderation* retraction can be reviewed; a sender's own (FR-5.6) is theirs and answers 404. `PUT /admin/moderation/:messageId/review`, idempotent. Forward-only migration `20261118130000_chat_moderation_reviews.sql`; the API Gateway route is in `terraform/live/dev/services.tf`, written and **not applied**. No new infrastructure, $0 (NFR-16). |
+| D-151 | **Database backups: a Node `COPY` dump per table to our own versioned S3, once a day; the schema is git** | Vision Stage 1 (F3, F4, F10), D-132's intent, first slice. Supabase Free has no backups and Neon Free restores only 6 h back, in place, in the provider's account. A scheduled Lambda (`tools/backup`, 02:00 Ho Chi Minh) streams `COPY … TO STDOUT` of every table of the three databases, one snapshot transaction each, gzipped into `daily/<db>/<stamp>/`, manifest last; Sundays are also kept under `weekly/`. **Node, not `pg_dump`**: no layer or container, no client-version matching, and the data is MB-scale. Data only — a restore applies the migrations first (D-129). **RPO ≤ 24 h as built**; the freshness alarm fires at 26 h. See §39. |
 
 ---
 
@@ -1227,7 +1229,7 @@ is already keyed `(day, user_id)`.
   D-118 made for the aggregate.
 - It reads only the caller's `daily_user_activity` rows: messages per day, the
   per-kind counts plus `reactions_given`, and the number of active days.
-- **Not included:** reactions by code and "my most active groups". No
+- **Not included** *("my most active groups" shipped in D-150)*: reactions by code and "my most active groups". No
   per-user table carries them (`daily_reactions` is keyed `(day, reaction)`,
   `daily_conversation_activity` `(day, conversation_id)`). Adding them means a
   new rollup table, consumer changes, the nightly recompute and a backfill,
@@ -1313,7 +1315,7 @@ Release #14, web-admin phase 2.
 - `GET /admin/moderation` (chat) lists what moderation retracted
   (`retracted_by IS NULL`, with a reason), including the original body, so an
   admin can judge the call. It is read-only: overturning a decision is not in
-  scope.
+  scope. *(Reviewing and restoring was added by D-152.)*
 - The route is `ANY /api/v1/admin/moderation` → chat. API Gateway matches the
   exact route ahead of identity's `/admin/{proxy+}`.
 
@@ -1860,3 +1862,212 @@ D-126 deferred deletion because the sweep crosses services and "a service writes
 - **A late event.** A `MessageSent` already in flight can write a row under the account's id after its step ran; a redelivery or an admin retry cleans it. Not prevented.
 - **Hosted Supabase.** The last step is `delete from auth.users` through identity's own database connection, as D-126's lock writes `banned_until`. Supabase's Auth admin API (`deleteUser`) is the documented way and also clears its own tables; direct SQL relies on GoTrue's own cascades. Proven against the local stack only.
 - **Cost.** Two more queues with DLQs and alarms (`identity`, `media`) and two more Lambdas, scale to zero; nothing always-on. Terraform is `terraform/live/dev/account-deletion.tf` and `event-bus.tf`, written and **not applied**.
+
+
+---
+
+## 39. D-150 — Statistics round 2: richer per-user figures from what the bus already carries
+
+*(2026-11-18)*
+
+D-124 gave users their own activity and listed what it left out ("my most active groups", reactions by
+code) because no per-user table carried it. `MessageSent` has since started carrying the whole message
+(`message`, `memberIds`, D-129), so most of what a person would like to see is already on the wire.
+This round adds it. The constraint is cost, not capability: the budget is $0 (NFR-16) and Neon Free
+bills compute hours, so **no figure may add a write per event beyond what it needs**.
+
+### Why
+
+1. **Every counter that belongs to the sender folds into the upsert the event already does.**
+   `daily_user_activity` is written once per message; adding replies, forwards, mentions made, media bytes
+   and 24 hour-of-day buckets is more columns in that one statement (only the non-zero ones appear in
+   `SET`), not more statements. A new table would have cost a write per message for nothing.
+2. **"Received" is not a counter anyone can write cheaply.** A message is *received* by every other
+   member; storing it means one write per member per message (a 200-member group: 200 writes per
+   message). It is not stored. It is derived at read time: for each day the caller was a member of a
+   conversation, the conversation's total (`daily_conversation_activity`, already kept) minus what the
+   caller sent there. That needs two things the system lacked — who was in a conversation on which day,
+   and what one user sent per conversation — and both are cheap (below).
+3. **@mentions received was refused** for the same reason and one more: crediting the mentioned user would
+   create a `daily_user_activity` row for someone who sent nothing, and the system-wide DAU figure counts
+   rows in that table, so being mentioned would make a person "active". Mentions *made* are kept.
+4. **A system message is a group change that happens to be published as `MessageSent`** (D-121). It stays
+   out of every message count, but it carries the member list and says who joined or left, so it is no
+   longer dropped: it is claimed like any event and feeds membership and churn only.
+
+### Decision
+
+- **`daily_user_activity` gains** `reply_count`, `forward_count`, `mention_count`, `media_bytes` (bigint:
+  a day of video passes 2 GB) and `h00`…`h23` (messages sent per UTC hour). Same row, same upsert.
+- **`daily_user_conversation_activity (user_id, day, conversation_id)`** — one extra upsert per message,
+  in the same transaction; it serves "my top conversations" and the *sent* half of received. This is the
+  only extra write per message in the round.
+- **`conversation_members (conversation_id, user_id, from_day, to_day)`** — membership as UTC-day
+  intervals, kept from `memberIds`. `conversation_member_state` holds a digest of the last member list
+  applied, so a message from a conversation whose members did not change costs **one primary-key read and
+  no write**; only a real change loads the open rows and writes the difference. Newest-wins by
+  `occurredAt` (a late delivery cannot roll the list back); the state row's lock serialises two messages of
+  one conversation. An empty or non-uuid list is "unknown", never "everyone left".
+- **`daily_membership_churn (day)`** — members joined / left per day, system-wide, from system messages
+  (`group_created` counts its founders, `members_added` its `userIds`, `member_removed` and `member_left`
+  one each). Written only by system events, which are rare.
+- **Read side.** `GET /analytics/me` gains `engagement`, `mediaBytesPerDay`, `hourOfDayUtc`,
+  `messagesReceived`, `receivedPerDay`, `topConversations` — additive, and optional on the wire so a client
+  built against the contract still reads an older server. New admin route `GET /analytics/membership-churn`
+  (gap-filled, admin only, no per-user figure).
+- **The hour is UTC**, like the day (the contract's decision 2). The web shifts the 24 buckets to local
+  time by the browser's offset rounded to a whole hour and says so on the card.
+- **At the SQS boundary** `translate.ts` reduces `message` to a small `MessageFacts` (reply?, forwarded?,
+  distinct mentions, media bytes, join/leave counts); the domain never sees `MessageDto`. A `message` of an
+  unexpected shape costs the extra figures, never the event (`.catch(undefined)`).
+- **Erasure (D-147).** The new columns are on `daily_user_activity`, so they ride its pseudonymisation. The
+  two per-user tables are **deleted** for the erased user: they exist only to be shown back to that person
+  (which conversations they sent in or belonged to), and no aggregate reads them — conversation totals are in
+  a table that never named a user.
+- **Replay-safe (FR-6.7).** Every write is inside the `apply` transaction that holds the
+  `processed_events` claim; a replay moves nothing (tested against Postgres, including the membership rows).
+
+### Cost of it
+
+- **Day granularity.** A member who joins on day D counts messages from the whole of D; one who leaves on D
+  counts through D. A conversation seen for the first time (anything older than the deploy) opens every
+  member's interval that day, so — like every figure here — received starts at deploy. No backfill.
+- **`memberIds` is "current members at publish time"**, not at send time. A message published after a
+  membership change can attribute the change to its own day. Off by a message or a day at a boundary, never
+  by a person.
+- **Reads walk membership.** Received joins the caller's membership intervals to `daily_conversation_activity`
+  (new index `(conversation_id, day)`). Measured only on test data; a user in thousands of conversations with a
+  90-day range is the case to watch.
+- **Hour buckets start at deploy**: days before it have messages and an empty hour histogram, so the card can
+  be empty while the totals are not. The card says so.
+- **A half-hour zone is up to 30 minutes off**, and a range across a DST change is an hour off for the other
+  side of it (one offset applies to the whole range).
+- **One more migration to keep in step with nothing**: analytics' schema lives only in
+  `services/analytics/db/migrations` (D-129), so `20261118140000_analytics_stats_round2.sql` is the only
+  place; there is no Supabase copy.
+
+## 40. D-152 — An admin reviews what moderation retracted
+
+FR-7.3. The moderation page showed a log and two buttons that did nothing on the server.
+
+### Why this is a decision
+
+D-126 made the log read-only on purpose: reading it needed no new write path. What it left open is the case the log exists to find — a retraction that was wrong. With the buttons local to one browser, nobody could undo it and a second admin could not see the first one's verdict.
+
+### What each button does
+
+| Verdict | Effect on the message | Recorded |
+|---|---|---|
+| Approve | none — stays retracted | yes |
+| Reject · *Removed by mistake* | **restored** | yes |
+| Reject · *Needs a second look* / *wrong reason* / *other* | none — stays retracted | yes |
+| Undo (withdraw, `pending`) | the message is retracted again if it had been restored | yes |
+
+The reviewer's wording decides it, not the button alone: three of the four rejection reasons question the retraction without saying the words are fine, and restoring on them would publish a message nobody has judged acceptable.
+
+### How
+
+1. **Domain** `moderation-review.ts`: the verdicts, the reasons, `restoresMessage`, and "a rejection owes a reason, nothing else takes one".
+2. **Use case** `reviewModeration`: admin-authenticated by the handler (`authenticateAdmin`, D-125); only a moderation retraction (or one a review restored) is reviewable; the same verdict twice answers the first and writes nothing; otherwise it decides the **effect** (`restore`, `retract` again, or `none`).
+3. **Repository** `ModerationReviewRepository.record`: the effect on `chat.messages` and the audit row are **one transaction**, through the ordinary message repository bound to it, so a message is never restored without the row that says who restored it.
+4. **Sync stays correct for free**: the retraction columns changing is what `bump_message_changed_seq` already watches. A restored message reaches an offline member with its body; `seq` and order are untouched (AGENTS rule 11).
+5. **The log lists a restored message** with the retraction as the review snapshotted it and the verdict on it, so the reviewer can see what they overturned and reverse it.
+
+### Alternatives rejected
+
+- **Write `identity.admin_audit`.** The pattern for every other admin action (D-126, D-147), but those actions are identity's own. Chat has its own database (D-129); reaching identity's would be the cross-service coupling D-06 forbids. `chat.moderation_reviews` has the same columns' meaning (actor, action, target, reason) and lives where the data lives.
+- **Publish an event for the restore.** `MessageRetracted` does not exist (retraction reaches clients through `/sync`), and `MessageEdited` is the sender's edit, which `analytics` and `notification` deliberately ignore or would miscount.
+- **Restore on any rejection.** Rejected above.
+- **Keep the review local.** What it was; it could not restore anything and no other admin could see it.
+
+### Cost
+
+- **No live push.** A member with the thread open sees the restored message on the next load or `/sync`, not instantly — the same window a retraction has.
+- **A conversation list preview** is computed from `chat.messages` at read time (data-model.md), so it follows a restore; `last_message_preview` is unused for display and is not touched.
+- **Precision.** A restored entry's retraction time is kept to the millisecond (the snapshot goes through a JS `Date`); only its position among entries retracted in the same millisecond is affected.
+- **Infrastructure.** One more API Gateway route (`ANY /api/v1/admin/moderation/{messageId}/review`) — written in `terraform/live/dev/services.tf`, **not applied**; until it is, the call falls to identity's `/admin/{proxy+}` and answers 404.
+
+---
+
+**Erasure note (D-147).** `chat.moderation_reviews.reviewer_id` is an admin's profile id and is deliberately kept when that admin deletes their account: it is an append-only audit trail, the same stance as `identity.admin_audit` keeping actor ids. The profile it points at reads "Deleted user" after the saga, so the id identifies nobody.
+
+## 41. D-151 — Database backups: a Node `COPY` dump per table to our own versioned S3, once a day
+
+*(2026-11-18)*
+
+### Why
+
+Vision failure modes F3 (Supabase: one instance, no failover, no backup on Free), F4 (a Neon project lost
+or a bad `DELETE`: the provider restores 6 hours back, in place, ≤ 1 GB) and F10 (a backup nobody ever
+restored). All three databases — Supabase (identity, notification, ai, and the two sign-in tables of `auth`),
+Neon `chat`, Neon `analytics` — held the only copy of their data, inside the provider's account. D-132 (in
+the vision) says the project must own its backups; this is the first slice of it, sized to what is built
+today (about 1.7 MB gzipped across the three, 34,000 rows) rather than to Stage 1's hourly cadence.
+
+### Decision
+
+1. **A Node dump, not `pg_dump`.** `tools/backup` (a Lambda, nodejs22, arm64, 1 GB, 15 min) runs
+   `COPY "schema"."table" (columns) TO STDOUT` per table, gzips it in memory, and `PutObject`s it. Each
+   database is read in **one `repeatable read, read only` transaction**, so the tables of a database are
+   consistent with one another (what `pg_dump` does) and the code cannot write to what it dumps.
+2. **A manifest per run, written last**: every table's rows, bytes, sha256 and column list, the sequences'
+   last values, the server version, the timing. **A run without a manifest is not a backup** — and the
+   freshness alarm counts only runs that finished.
+3. **Data only; the schema is git.** The restore creates an empty database, applies the owners' migrations
+   (`scripts/service-migrate.sh`, forward-only, D-129/D-93), then loads the dumps with triggers off (the outbox
+   must not re-fire) and resets sequences. A dump taken at commit X restores with the migrations of X; a
+   restore at a later commit is safe for a column added since (`COPY` names its columns).
+4. **Layout and retention.** `daily/<db>/<stamp>/…` on every run; the Sunday run (UTC) is also copied
+   server-side to `weekly/…`. S3 lifecycle: `daily/` 14 days, `weekly/` 56 days, noncurrent versions 7 days,
+   lone delete markers removed. The function can `PutObject` and `GetObject` its own `daily/`, never delete
+   or list — expiry is S3's job. The same numbers live in `tools/backup/src/naming.ts` and a unit test fails
+   if `terraform/modules/backup/variables.tf` drifts from them.
+5. **Schedule and Neon.** One run a day at 19:00 UTC (02:00 Ho Chi Minh), databases one after another, each
+   failure isolated from the next, the function failing at the end if any did. Each Neon compute is awake for
+   the seconds a dump takes, then suspends after 5 idle minutes: under 2 CU-hours a month of the Free plan's
+   100 (D-145). **Never a poll, never hourly, on Neon Free.**
+6. **Secrets.** The function is given SSM parameter *names* (`/ott-chat/dev/database-url`, and
+   `/ott-chat/dev/neon/{chat,analytics}-database-url-direct`) and reads the values itself, with `ssm:GetParameters`
+   on exactly those three and `kms:Decrypt` through SSM only. Nothing secret is in its environment, unlike
+   the service functions (rule 4). A connection error is stripped of anything URL-shaped before it is logged.
+7. **Alarms** (existing pattern, `alarm_actions` empty until Stage 3 creates the topic, vision F7): per
+   database, `BackupSuccess` (an Embedded Metric Format log line, no extra IAM) summed over 26 hourly buckets
+   below 1 — missing data counts as breaching, so a schedule that never fired, a failed run and a database never
+   backed up all alarm; and `BackupDurationMs` over 10 of the 15 minutes the Lambda has — the early warning
+   that the data outgrew this design. The function's own `Errors` alarm (modules/scheduled-function) is the
+   second signal.
+8. **The restore drill** is `make db-restore-drill`, run by a person (vision §3.4, T4): newest dump → scratch
+   local database → migrations → load → `count(*)` against the manifest, table by table, exit 1 on any difference.
+   It reads the bucket read-only and writes only to 127.0.0.1.
+
+### Why not `pg_dump` in a layer or container
+
+| | Node `COPY` stream | `pg_dump` in a Lambda layer | `pg_dump` in a container image |
+|---|---|---|---|
+| New build artefact | none — esbuild, like keepalive | an arm64 `pg_dump` 17 built for Amazon Linux 2023 and kept in step with Supabase 17.6 and Neon 17 (a client older than the server refuses) | an ECR repository, an image pipeline, a new deploy path |
+| Schema | not captured; migrations are (D-129) | captured (`--schema-only`), including Supabase-only objects | same |
+| Restore | `psql \copy` + migrations | `pg_restore` | same |
+| Fit to this repo | rule 8 (esbuild, no `node_modules`, no new packaging) | a second packaging mechanism | the ECS door, not the Lambda one |
+| Limit | one table in memory, 200 MB gzipped | 10 GB `/tmp` or streaming | same |
+
+The choice reverses when the `BackupDurationMs` alarm fires or a single table nears 200 MB gzipped: stream the
+upload (S3 multipart) first, a `pg_dump` container after that. Measured on this machine, no network: 2,000,000
+rows (209 MB) in 19.7 s, 79 MB gzipped, 460 MB resident.
+
+### Cost of it
+
+- **RPO ≤ 24 h as built.** Everything written after the last 02:00 run is lost in a provider-account loss;
+  inside Neon's own 6 h window an in-place restore still beats it. Hourly (the vision's target, RPO ≤ 1 h) is a
+  schedule change for Supabase and **not** for Neon Free: see the runbook.
+- **The schema is not in the dump.** A migration that cannot be re-applied from an empty database (an edited
+  baseline, DDL run by hand against a dashboard — rule 15 forbids it) would make a restore fail; the drill is
+  what catches it, every month, against current git.
+- **Supabase `auth`.** Only `auth.users` and `auth.identities` are dumped (generated columns left out); the
+  rest of GoTrue's tables (sessions, refresh tokens) are rebuilt by signing in again. Restoring them needs a
+  Supabase project to restore *into*; the drill uses a text-column stand-in and proves the file, not GoTrue.
+- **Backpressure is off in the Postgres stream** (`postgres-source.ts`): postgres.js can deadlock its connection
+  when its COPY stream ends right after a pause. Memory is bounded by the 200 MB table cap, not by the consumer.
+- **No Object Lock and no second region** (vision D-132 wants both). A leaked role cannot delete (no `s3:Delete*`)
+  but the account root can. Added later with CRR, when the Sydney standby exists.
+- **Terraform is written and planned, not applied** (`terraform/live/dev/backup.tf`, `terraform/modules/backup`),
+  and the bucket has `prevent_destroy`. Code ships with `make deploy-backup`.

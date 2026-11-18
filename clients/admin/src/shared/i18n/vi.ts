@@ -61,6 +61,11 @@ export const vi: Record<MessageKey, string> = {
   'stats.topGroups': 'Nhóm hoạt động nhiều nhất',
   'stats.topGroupsEmpty': 'Chưa có dữ liệu — chưa có nhóm nào hoạt động trong khoảng này.',
   'stats.registrations': 'Đăng ký mới mỗi ngày',
+  'stats.membersJoined': 'Thành viên tham gia nhóm mỗi ngày',
+  'stats.membersLeft': 'Thành viên rời nhóm mỗi ngày',
+  'stats.churnEmpty': 'Không ai tham gia hay rời nhóm nào trong khoảng thời gian này.',
+  'stats.churnNote':
+    'Đếm từ các tin nhắn hoạt động của nhóm; nhóm mới tính các thành viên sáng lập là đã tham gia. Số liệu bắt đầu từ khi tính năng này ra mắt.',
   'stats.window.label': 'Khoảng thời gian',
   'stats.windowDays': '{days} ngày',
   'stats.tile.messages': 'Tin nhắn đã gửi',
@@ -202,8 +207,13 @@ export const vi: Record<MessageKey, string> = {
   'moderation.reject': 'Từ chối',
   'moderation.details': 'Chi tiết',
   'moderation.hideDetails': 'Ẩn chi tiết',
-  'moderation.localNote':
-    'Duyệt và từ chối chỉ được lưu trong trình duyệt này. Máy chủ chưa có API duyệt nên chưa có gì được gửi đi.',
+  'moderation.reviewNote':
+    'Duyệt giữ nguyên việc gỡ tin nhắn. Từ chối ghi lại lý do nghi ngờ việc gỡ; chọn "Gỡ nhầm" còn đưa tin nhắn trở lại cuộc trò chuyện.',
+  'moderation.review.failed': 'Không lưu được {count} lượt duyệt. Đã hoàn lại như cũ.',
+  'moderation.review.dismiss': 'Bỏ qua',
+  'moderation.review.restored': 'đã khôi phục tin nhắn',
+  'moderation.detail.restored': 'Tin nhắn đã được khôi phục vào cuộc trò chuyện.',
+  'moderation.reject.restoreHint': 'Tin nhắn sẽ được khôi phục cho mọi thành viên của cuộc trò chuyện.',
   'moderation.batch.landmark': 'Thao tác hàng loạt',
   'moderation.batch.selected': 'Đã chọn {count}',
   'moderation.batch.clear': 'Bỏ chọn',

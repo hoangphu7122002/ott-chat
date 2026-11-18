@@ -16,6 +16,7 @@ import type { Membership } from '@chat/domain/membership.js';
 import type { Mention } from '@chat/domain/mention.js';
 import type { Message } from '@chat/domain/message.js';
 import type { MessageKind } from '@chat/domain/message-kind.js';
+import type { RejectReason, ReviewEffect, ReviewVerdict } from '@chat/domain/moderation-review.js';
 import type { SystemEvent } from '@chat/domain/system-event.js';
 
 /**
@@ -305,6 +306,19 @@ export interface MessageRepository {
     reason: string | null,
     now: Date,
   ): Promise<Result<Message, AppError>>;
+
+  /**
+   * D-152 — brings back a message **moderation** retracted: clears
+   * `retracted_at`, `retracted_by` and `retracted_reason`. The row keeps its
+   * `seq`; `changed_seq` moves (the trigger sees `retracted_at` change), which
+   * is what carries the restored message to a client through `/sync`.
+   *
+   * Touches only a moderation retraction (`retracted_by` null with a reason): a
+   * sender's own retraction (FR-5.6) is theirs and is never undone from here.
+   * **Idempotent** like `retract`: a row that does not qualify is answered as it
+   * now stands.
+   */
+  restore(messageId: string): Promise<Result<Message, AppError>>;
 
   /**
    * FR-5.12 — replace the text (and mentions) of a message and stamp
@@ -709,6 +723,53 @@ export interface AvatarStorage {
 }
 
 /**
+ * D-152 — one row of the moderation review trail (FR-7.3): who decided what
+ * about which message, and what the retraction looked like at that moment, so
+ * the log can still show a message the decision restored. Append-only; the
+ * latest row per message is its state. Chat's own audit, in the shape of
+ * `identity.admin_audit` (actor, action, target, reason): chat has its own
+ * database (D-129) and writes nothing of identity's.
+ */
+export interface ModerationReview {
+  readonly id: string;
+  readonly messageId: string;
+  /** The admin (identity.profiles.id; no FK, D-104). */
+  readonly reviewerId: string;
+  readonly verdict: ReviewVerdict;
+  /** Whether the message is back in its conversation after this verdict. */
+  readonly restored: boolean;
+  /** The moderation retraction under review — kept because a restore clears the message's own copy. */
+  readonly retractedAt: string;
+  readonly retractedReason: string;
+  readonly decidedAt: Date;
+}
+
+/** What the log shows of a review. */
+export interface ModerationReviewSummary {
+  readonly decision: 'approved' | 'rejected';
+  readonly reason: RejectReason | null;
+  readonly reviewerId: string;
+  readonly decidedAt: string;
+  readonly restored: boolean;
+}
+
+export interface ModerationReviewRepository {
+  /** The newest review of a message, or null. A `pending` verdict is a review like the others. */
+  latest(messageId: string): Promise<Result<ModerationReview | null, AppError>>;
+
+  /**
+   * Appends `review` and carries out `effect` on the message **in one
+   * transaction**: a message is never restored without the row saying who
+   * restored it, and never recorded as restored while it is still hidden.
+   * `restore` clears the moderation retraction; `retract` puts it back from the
+   * review's own snapshot (an earlier restore is being reversed). The message
+   * row keeps its `seq`; `changed_seq` moves with the trigger, so clients
+   * converge through `/sync`. No event is published: retraction has none either.
+   */
+  record(review: ModerationReview, effect: ReviewEffect, now: Date): Promise<Result<void, AppError>>;
+}
+
+/**
  * D-126 — the moderation log: messages moderation retracted (FR-7.2), i.e.
  * `retracted_by IS NULL` with a reason, newest retraction first. A sender's own
  * retraction (FR-5.6) is never listed. `body` is the original text, which the
@@ -726,6 +787,8 @@ export interface ModerationLogEntry {
   readonly reason: string;
   readonly sentAt: string;
   readonly retractedAt: string;
+  /** D-152 — the latest review of this entry, or null when none (or it was withdrawn). */
+  readonly review: ModerationReviewSummary | null;
 }
 
 /** Keyset position: ordered by `retractedAt` descending, then `messageId` ascending. */

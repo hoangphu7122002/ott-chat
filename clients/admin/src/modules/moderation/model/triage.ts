@@ -1,12 +1,12 @@
 import type { MessageKey } from '@admin/shared/i18n';
 
 /**
- * The admin's own review of a moderation entry.
- *
- * There is no review endpoint: `GET /admin/moderation` is the whole API
- * (`services/chat/contract/api/admin.ts`). So approve and reject are a local
- * triage, kept in this browser, and the page says so. Everything here is pure;
- * the hook that persists it is `hooks/useReviews.ts`.
+ * The admin's review of a moderation entry (FR-7.3, D-152): a verdict the server
+ * keeps (`PUT /admin/moderation/:messageId/review`) and sends back with the log,
+ * so it is the same on every device. Approve means "the removal was right"; reject
+ * means it was not, with a reason, and the reason `wrongRetraction` also restores
+ * the message in its conversation. Everything here is pure; the optimistic cache
+ * update is `model/entries.ts`, the request is `hooks/useModeration.ts`.
  */
 
 export type Decision = 'approved' | 'rejected';
@@ -28,7 +28,15 @@ export interface Review {
   readonly reason?: RejectReason;
   /** ISO time of the decision. */
   readonly at: string;
+  /** Whether the message is back in its conversation after this decision. */
+  readonly restored: boolean;
 }
+
+/** The reason that brings the message back: "Removed by mistake: the message was fine". */
+export const RESTORING_REASON: RejectReason = 'wrongRetraction';
+
+export const restoresMessage = (review: Pick<Review, 'decision' | 'reason'>): boolean =>
+  review.decision === 'rejected' && review.reason === RESTORING_REASON;
 
 export type ReviewMap = Readonly<Record<string, Review>>;
 
@@ -41,32 +49,25 @@ export function reviewState(reviews: ReviewMap, id: string): ReviewState {
 /** What an action replaced, per id, so it can be taken back: `null` means "had no review". */
 export type Snapshot = Readonly<Record<string, Review | null>>;
 
-export interface Applied {
-  readonly next: ReviewMap;
-  readonly undo: Snapshot;
-}
-
-/** Records `review` for every id. Ids already decided the same way are untouched and not in the undo. */
-export function applyDecision(reviews: ReviewMap, ids: readonly string[], review: Review): Applied {
-  const next: Record<string, Review> = { ...reviews };
+/**
+ * The entries `review` would change (an id already decided the same way is not
+ * one), and what each had, so the action can be taken back: `null` means "had no
+ * review".
+ */
+export function planDecision(
+  reviews: ReviewMap,
+  ids: readonly string[],
+  review: Pick<Review, 'decision' | 'reason'>,
+): { readonly changed: readonly string[]; readonly undo: Snapshot } {
+  const changed: string[] = [];
   const undo: Record<string, Review | null> = {};
   for (const id of ids) {
     const before = reviews[id];
     if (before?.decision === review.decision && before.reason === review.reason) continue;
+    changed.push(id);
     undo[id] = before ?? null;
-    next[id] = review;
   }
-  return { next, undo };
-}
-
-/** Puts every id in the snapshot back as it was. */
-export function revert(reviews: ReviewMap, undo: Snapshot): ReviewMap {
-  const next: Record<string, Review> = { ...reviews };
-  for (const [id, before] of Object.entries(undo)) {
-    if (before === null) delete next[id];
-    else next[id] = before;
-  }
-  return next;
+  return { changed, undo };
 }
 
 /**
@@ -99,30 +100,4 @@ export function stepId(orderedIds: readonly string[], current: string | null, st
   const at = current === null ? -1 : orderedIds.indexOf(current);
   if (at < 0) return orderedIds[step === 1 ? 0 : orderedIds.length - 1] ?? null;
   return orderedIds[Math.min(Math.max(at + step, 0), orderedIds.length - 1)] ?? null;
-}
-
-const isDecision = (value: unknown): value is Decision => value === 'approved' || value === 'rejected';
-
-/** Reads what `JSON.stringify(reviews)` wrote, dropping anything malformed; never throws. */
-export function parseReviews(raw: string | null): ReviewMap {
-  if (raw === null) return {};
-  let data: unknown;
-  try {
-    data = JSON.parse(raw);
-  } catch {
-    return {};
-  }
-  if (typeof data !== 'object' || data === null || Array.isArray(data)) return {};
-  const reviews: Record<string, Review> = {};
-  for (const [id, value] of Object.entries(data)) {
-    if (typeof value !== 'object' || value === null) continue;
-    const { decision, reason, at } = value as Record<string, unknown>;
-    if (!isDecision(decision) || typeof at !== 'string') continue;
-    const knownReason = REJECT_REASONS.find((candidate) => candidate === reason);
-    reviews[id] =
-      decision === 'rejected' && knownReason !== undefined
-        ? { decision, reason: knownReason, at }
-        : { decision, at };
-  }
-  return reviews;
 }
