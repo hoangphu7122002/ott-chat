@@ -9,9 +9,13 @@ export type { ReactionLabel } from './labels';
 export {
   averagePerActiveDay,
   bestStreak,
+  busiestHour,
   busiestWeekday,
+  byteSize,
   currentStreak,
   kindShares,
+  sentShare,
+  shiftHours,
   weekdayTotals,
 } from './insights';
-export type { KindShare } from './insights';
+export type { ByteSize, KindShare } from './insights';

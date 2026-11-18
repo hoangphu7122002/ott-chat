@@ -61,6 +61,11 @@ export const vi: Record<MessageKey, string> = {
   'stats.topGroups': 'Nhóm hoạt động nhiều nhất',
   'stats.topGroupsEmpty': 'Chưa có dữ liệu — chưa có nhóm nào hoạt động trong khoảng này.',
   'stats.registrations': 'Đăng ký mới mỗi ngày',
+  'stats.membersJoined': 'Thành viên tham gia nhóm mỗi ngày',
+  'stats.membersLeft': 'Thành viên rời nhóm mỗi ngày',
+  'stats.churnEmpty': 'Không ai tham gia hay rời nhóm nào trong khoảng thời gian này.',
+  'stats.churnNote':
+    'Đếm từ các tin nhắn hoạt động của nhóm; nhóm mới tính các thành viên sáng lập là đã tham gia. Số liệu bắt đầu từ khi tính năng này ra mắt.',
   'stats.window.label': 'Khoảng thời gian',
   'stats.windowDays': '{days} ngày',
   'stats.tile.messages': 'Tin nhắn đã gửi',

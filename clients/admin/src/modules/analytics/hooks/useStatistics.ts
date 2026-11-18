@@ -54,6 +54,21 @@ export function useTopGroupsQuery(days: number) {
   });
 }
 
+/**
+ * D-150 — group membership churn. The server fills the days, so this only
+ * splits the one answer into the two series the dashboard draws.
+ */
+export function useMembershipChurnQuery(days: number) {
+  return useQuery({
+    queryKey: key('membership-churn', days),
+    queryFn: () => analyticsService.getMembershipChurn(days).then(unwrapApiResult),
+    select: (dto) => ({
+      joined: dto.points.map((point) => ({ day: point.day, count: point.joined })),
+      left: dto.points.map((point) => ({ day: point.day, count: point.left })),
+    }),
+  });
+}
+
 export const USERS_PAGE_SIZE = 50;
 
 /** The by-user table, one page per request, following `nextCursor` until it is `null`. */

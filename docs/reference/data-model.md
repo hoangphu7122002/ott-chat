@@ -111,7 +111,10 @@ AGENTS rule 16); it needs its own ticket.
 ### `analytics`
 
 `daily_user_activity`, `daily_active_users`, `daily_conversation_activity`, `daily_reactions` —
-keyed by `(day, …)`. No keys, like everything else (D-104) — but here it was always
+keyed by `(day, …)`. Statistics round 2 (D-150) adds columns to `daily_user_activity` (replies,
+forwards, mentions, media bytes, 24 UTC hour buckets) and four tables:
+`daily_user_conversation_activity`, `conversation_members` (membership as day intervals),
+`conversation_member_state` (digest of the last member list) and `daily_membership_churn`. No keys, like everything else (D-104) — but here it was always
 deliberate: a rollup is a snapshot of what was true that day, and must survive the deletion of
 what it counted.
 

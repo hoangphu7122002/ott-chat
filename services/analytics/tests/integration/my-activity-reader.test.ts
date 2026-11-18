@@ -85,7 +85,7 @@ describe('the my-activity reader, end to end', () => {
 
     const result = await reader.myActivity(userId, { from: day, to: day });
 
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       ok: true,
       value: {
         messagesPerDay: [],
@@ -136,7 +136,7 @@ describe('the my-activity reader, end to end', () => {
 
     const result = await reader.myActivity(userId, { from: day, to: day });
 
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       ok: true,
       value: {
         messagesPerDay: [],

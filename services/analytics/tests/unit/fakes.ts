@@ -1,6 +1,7 @@
 import { err, ok, type AppError, type Result } from '@ott/kernel';
 import type { RolledUpEvent } from '@analytics/application/ports.js';
-import { dayOf } from '@analytics/domain/day.js';
+import { dayOf, hourOf } from '@analytics/domain/day.js';
+import { messageIncrements } from '@analytics/domain/message-facts.js';
 import { contentCountColumnFor, type ContentCountColumn } from '@analytics/domain/message-kind.js';
 import type { DailyCount, StatisticsRange } from '@analytics/domain/daily-series.js';
 import type {
@@ -8,6 +9,7 @@ import type {
   DirectoryEvent,
   DirectoryWriter,
   ContentKindCount,
+  MembershipChurnDay,
   MyActivity,
   ReactionCount,
   StatisticsReader,
@@ -19,6 +21,12 @@ import type {
 interface UserActivityRow extends Record<ContentCountColumn, number> {
   messagesSent: number;
   reactionsGiven: number;
+  replyCount: number;
+  forwardCount: number;
+  mentionCount: number;
+  mediaBytes: number;
+  /** Messages sent per UTC hour, index = hour. */
+  hours: number[];
 }
 
 const emptyRow = (): UserActivityRow => ({
@@ -28,6 +36,24 @@ const emptyRow = (): UserActivityRow => ({
   imageCount: 0,
   videoCount: 0,
   documentCount: 0,
+  replyCount: 0,
+  forwardCount: 0,
+  mentionCount: 0,
+  mediaBytes: 0,
+  hours: Array.from({ length: 24 }, () => 0),
+});
+
+/** A `MyActivity` with nothing in it, so a test spells out only what it is about. */
+export const emptyMyActivity = (): MyActivity => ({
+  messagesPerDay: [],
+  kinds: [],
+  totals: { messagesSent: 0, reactionsGiven: 0, activeDays: 0 },
+  engagement: { repliesSent: 0, forwardsSent: 0, mentionsMade: 0, mediaBytesSent: 0 },
+  mediaBytesPerDay: [],
+  hourOfDayUtc: Array.from({ length: 24 }, () => 0),
+  messagesReceived: 0,
+  receivedPerDay: [],
+  topConversations: [],
 });
 
 /**
@@ -39,6 +65,12 @@ export class FakeAnalyticsWriter implements AnalyticsWriter {
   private readonly claimed = new Set<string>();
   readonly userActivity = new Map<string, UserActivityRow>();
   readonly reactionCounts = new Map<string, number>();
+  /** `day:userId:conversationId` → messages sent. */
+  readonly userConversation = new Map<string, number>();
+  /** The member list last seen per conversation. */
+  readonly members = new Map<string, string[]>();
+  /** Membership churn per day. */
+  readonly churn = new Map<string, { joined: number; left: number }>();
 
   async apply(event: RolledUpEvent): Promise<Result<'applied' | 'duplicate', AppError>> {
     const key = `${event.eventId}:analytics`;
@@ -48,11 +80,28 @@ export class FakeAnalyticsWriter implements AnalyticsWriter {
     const day = dayOf(event.occurredAt);
 
     if (event.type === 'MessageSent') {
-      const column = contentCountColumnFor(event.kind);
+      if (event.memberIds !== undefined) this.members.set(event.conversationId, [...event.memberIds]);
+      if (event.kind === 'system') {
+        // Not content (D-121): no message counted, only who joined and left (D-150).
+        const change = event.facts?.membership;
+        if (change !== null && change !== undefined) {
+          const churn = this.churn.get(day) ?? { joined: 0, left: 0 };
+          this.churn.set(day, { joined: churn.joined + change.joined, left: churn.left + change.left });
+        }
+        return ok('applied');
+      }
+      const add = messageIncrements(event.kind, event.facts, hourOf(event.occurredAt));
       const row = this.userActivity.get(this.userKey(day, event.senderId)) ?? emptyRow();
-      row.messagesSent += 1;
-      row[column] += 1;
+      row.messagesSent += add.messagesSent;
+      row[contentCountColumnFor(event.kind)] += 1;
+      row.replyCount += add.replyCount;
+      row.forwardCount += add.forwardCount;
+      row.mentionCount += add.mentionCount;
+      row.mediaBytes += add.mediaBytes;
+      if (add.hour !== null) row.hours[add.hour] = (row.hours[add.hour] ?? 0) + 1;
       this.userActivity.set(this.userKey(day, event.senderId), row);
+      const perConversation = `${day}:${event.senderId}:${event.conversationId}`;
+      this.userConversation.set(perConversation, (this.userConversation.get(perConversation) ?? 0) + 1);
     } else if (event.type === 'ReactionAdded') {
       const row = this.userActivity.get(this.userKey(day, event.reactorId)) ?? emptyRow();
       row.reactionsGiven += 1;
@@ -122,11 +171,8 @@ export class FakeStatisticsReader implements StatisticsReader {
   reactionCountsRows: readonly ReactionCount[] = [];
   registrationsPerDayRows: readonly DailyCount[] = [];
   groups: readonly TopGroup[] = [];
-  myActivityResult: MyActivity = {
-    messagesPerDay: [],
-    kinds: [],
-    totals: { messagesSent: 0, reactionsGiven: 0, activeDays: 0 },
-  };
+  membershipChurnRows: readonly MembershipChurnDay[] = [];
+  myActivityResult: MyActivity = emptyMyActivity();
   userActivityPage: UserActivityPage = { items: [], next: null };
   lastActivityByUser: { limit: number; cursor: UserActivityCursor | null } | undefined;
   error: AppError | undefined;
@@ -181,6 +227,11 @@ export class FakeStatisticsReader implements StatisticsReader {
   async topGroups(range: StatisticsRange, limit: number): Promise<Result<readonly TopGroup[], AppError>> {
     this.calls.push({ method: 'topGroups', range, limit });
     return this.error === undefined ? ok(this.groups) : err(this.error);
+  }
+
+  async membershipChurn(range: StatisticsRange): Promise<Result<readonly MembershipChurnDay[], AppError>> {
+    this.calls.push({ method: 'membershipChurn', range });
+    return this.error === undefined ? ok(this.membershipChurnRows) : err(this.error);
   }
 
   async myActivity(userId: string, range: StatisticsRange): Promise<Result<MyActivity, AppError>> {

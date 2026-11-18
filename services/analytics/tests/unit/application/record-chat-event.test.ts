@@ -54,7 +54,7 @@ describe('recordChatEvent', () => {
 
     expect(result).toEqual({ ok: true, value: 'applied' });
     const row = analytics.userActivity.get('2026-09-25:user-1');
-    expect(row).toEqual({
+    expect(row).toMatchObject({
       messagesSent: 1,
       reactionsGiven: 0,
       textCount: 0,
@@ -116,16 +116,70 @@ describe('recordChatEvent — a reaction taken back is not a reaction given', ()
     expect(analytics.reactionCounts.size).toBe(0);
     expect(analytics.userActivity.size).toBe(0);
   });
-  it('D-121 — ignores a system message explicitly: nothing claimed, nothing counted', async () => {
+  it('D-121 — a system message counts no message for anyone, whatever it carries', async () => {
     const analytics = new FakeAnalyticsWriter();
 
     const result = await recordChatEvent({ analytics }, { ...messageSent, kind: 'system', preview: '' });
 
-    expect(result).toEqual({ ok: true, value: 'ignored' });
+    expect(result).toEqual({ ok: true, value: 'applied' });
     expect(analytics.userActivity.size).toBe(0);
+    expect(analytics.userConversation.size).toBe(0);
+  });
 
-    // Not claimed either: the same event id, as content, still counts once.
-    const asContent = await recordChatEvent({ analytics }, messageSent);
-    expect(asContent).toEqual({ ok: true, value: 'applied' });
+  it("D-150 — a system message that adds members is rolled into the day's membership churn, once", async () => {
+    const analytics = new FakeAnalyticsWriter();
+    const system = {
+      ...messageSent,
+      kind: 'system' as const,
+      preview: '',
+      memberIds: ['user-1', 'user-2', 'user-3'],
+      facts: {
+        isReply: false,
+        forwarded: false,
+        mentionedUserIds: [],
+        mediaBytes: 0,
+        membership: { joined: 2, left: 0 },
+      },
+    };
+
+    await recordChatEvent({ analytics }, system);
+    const replay = await recordChatEvent({ analytics }, system);
+
+    expect(replay).toEqual({ ok: true, value: 'duplicate' });
+    expect(analytics.churn.get('2026-09-25')).toEqual({ joined: 2, left: 0 });
+    expect(analytics.members.get('conv-1')).toEqual(['user-1', 'user-2', 'user-3']);
+  });
+
+  it('D-150 — one message feeds replies, forwards, mentions, media bytes, the hour bucket and the per-conversation count', async () => {
+    const analytics = new FakeAnalyticsWriter();
+
+    await recordChatEvent(
+      { analytics },
+      {
+        ...messageSent,
+        occurredAt: '2026-09-25T17:30:00.000Z',
+        kind: 'image',
+        facts: {
+          isReply: true,
+          forwarded: true,
+          mentionedUserIds: ['user-2', 'user-3'],
+          mediaBytes: 2048,
+          membership: null,
+        },
+      },
+    );
+
+    const row = analytics.userActivity.get('2026-09-25:user-1');
+    expect(row).toMatchObject({
+      messagesSent: 1,
+      imageCount: 1,
+      replyCount: 1,
+      forwardCount: 1,
+      mentionCount: 2,
+      mediaBytes: 2048,
+    });
+    expect(row?.hours[17]).toBe(1);
+    expect(row?.hours.reduce((a, b) => a + b, 0)).toBe(1);
+    expect(analytics.userConversation.get('2026-09-25:user-1:conv-1')).toBe(1);
   });
 });
