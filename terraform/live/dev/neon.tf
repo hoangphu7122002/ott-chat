@@ -16,7 +16,7 @@ data "aws_ssm_parameter" "neon_api_key" {
 }
 
 locals {
-  neon_org_id = "org-flat-silence-33254315"
+  neon_org_id = "org-soft-heart-84686374"
 
   # Each database keeps the service's schema name inside it, so the drizzle
   # schemas (`pgSchema('chat')`) do not change when the host does.
