@@ -1,4 +1,13 @@
-import { err, forbidden, invalid, notFound, type AppError, type Clock, type Result } from '@ott/kernel';
+import {
+  err,
+  forbidden,
+  invalid,
+  notFound,
+  type AppError,
+  type Clock,
+  type RateLimiter,
+  type Result,
+} from '@ott/kernel';
 import { isDeleted } from '@chat/domain/conversation.js';
 import { isDeleted as isMembershipDeleted } from '@chat/domain/membership.js';
 import { validateAttachment, type Attachment } from '@chat/domain/media.js';
@@ -18,6 +27,7 @@ import type {
   MembershipRepository,
   MessageRepository,
 } from './ports.js';
+import { ChatRate, takeRate } from './rate-rules.js';
 
 export interface SendMessageInput {
   readonly conversationId: string;
@@ -107,10 +117,21 @@ export const sendMessage = async (
      * unaffected. Absent fails closed for a direct send (`refuse-across-block.ts`).
      */
     blocks?: BlockChecker | undefined;
+    /**
+     * E06, FR-11.1 (D-148) — per-user send limit. Absent: unlimited. A refusal is
+     * `RATE_LIMITED` with `retryAfterSec`, which the client reads to keep the
+     * message queued as "retrying" rather than failed.
+     */
+    limiter?: RateLimiter | undefined;
     clock: Clock;
   },
   input: SendMessageInput,
 ): Promise<Result<Message, AppError>> => {
+  // First, before any read: a flood of refused sends must cost one counter write
+  // each, not a membership and a conversation lookup on top of it.
+  const limited = await takeRate(ports.limiter, ChatRate.send, input.senderId);
+  if (!limited.ok) return limited;
+
   const conversation = await ports.conversations.findById(input.conversationId);
   if (!conversation.ok) return conversation;
   if (isDeleted(conversation.value)) return err(notFound('conversation'));

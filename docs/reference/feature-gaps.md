@@ -75,7 +75,7 @@ moderation. There is no *user-level* safety at all.
 |---|---|---|
 | **Block a user** | medium | Changes every delivery decision: fan-out, contact search, group add, presence. It is a filter that has to be applied consistently in several places, which is exactly the kind of rule that ends up applied in four of five |
 | **Report a message or user** | **high** | And this is the finding worth reading twice: **a report endpoint that accepts a client-supplied message body is forgeable**. A malicious recipient can fabricate a message and frame the sender. The researched fix is **message franking** — a *sender-side* cryptographic commitment carried in the send path, stored by the provider, revealed at report time — which gives verifiable attribution. Even in a plaintext system, "store the server's own copy and report by id, never by body" is the same lesson at a tenth of the cost |
-| **Rate limiting / anti-spam** | **high** | No NFR covers it. Every endpoint here is an unauthenticated-to-authenticated funnel with no cost ceiling, and the account is billed per Lambda invocation. This is the cheapest high-weight gap on the page: API Gateway throttling is configuration, and a per-user send limit is one column |
+| **Rate limiting / anti-spam** | ~~high~~ **closed by D-148** (FR-11, NFR-21) | *(As found:)* No NFR covered it. Every endpoint here is an unauthenticated-to-authenticated funnel with no cost ceiling, and the account is billed per Lambda invocation. This is the cheapest high-weight gap on the page: API Gateway throttling is configuration, and a per-user send limit is one column |
 
 ## 5. Platform reach
 

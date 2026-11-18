@@ -16,6 +16,12 @@ export interface SendingMessage {
   readonly createdAt: string;
   /** FR-5.7 — the pointer of a reply, so its quote draws before the server answers (the thread resolves it). */
   readonly replyTo?: ReplyToDto;
+  /**
+   * E06 (FR-11.1): the server said "too many requests" and this message is waiting
+   * to go again by itself. Same message, same `clientMsgId` — the bubble only says
+   * "Retrying…" instead of "Sending…". Absent on every other message.
+   */
+  readonly retrying?: true;
 }
 
 /** A message the server has stored and assigned a `seq` to — from history, an ack, or (release #4) the socket. */

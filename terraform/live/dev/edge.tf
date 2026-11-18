@@ -10,6 +10,14 @@ module "http_api" {
 
   # D-127: the Capacitor shells (Android, iOS) and nothing else.
   cors_allow_origins = ["https://localhost"]
+
+  # E06 (D-148): stage-wide throttle, and tighter ones on send message, create
+  # group, friend request and the upload-URL routes. All from config/limits.
+  # `routed_keys` is what the services actually attached, so a throttle for a
+  # route nobody declared fails at plan, and the stage waits for the routes.
+  default_throttle = module.config_limits.edge.default
+  route_throttles  = module.config_limits.edge.routes
+  routed_keys      = toset(flatten([for service in module.service : service.route_keys]))
 }
 
 # S3 + CloudFront, three behaviours, no custom domain (D-98).
@@ -62,8 +70,8 @@ module "admin_frontend" {
 # the day a distribution is replaced — and a distribution id is not something
 # anyone would think to grep for.
 resource "aws_ssm_parameter" "public_url" {
-  name  = "${module.config_aws.ssm_prefix}/public-url"
-  type  = "String"
+  name = "${module.config_aws.ssm_prefix}/public-url"
+  type = "String"
   # The custom domain (domain.tf), not the cloudfront.net name: what people type.
   value = "https://${local.chat_host}"
 }

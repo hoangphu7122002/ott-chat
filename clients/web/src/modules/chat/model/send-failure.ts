@@ -24,13 +24,17 @@ export interface SendFailure {
   readonly retryable: boolean;
 }
 
-const RETRYABLE_STATUSES = new Set([401, 408, 429]);
+const RETRYABLE_STATUSES = new Set([401, 408]);
 
 export function describeSendFailure(error: ApiError): SendFailure {
   if (error.status === undefined) return { reason: { key: 'bubble.failed' }, retryable: true };
   // D-120: a block is refused the same either way round, so the sentence is
   // ours and neutral, never the server's words and never "X blocked you".
   if (isBlockedRefusal(error)) return { reason: { key: 'people.blockedNotice' }, retryable: false };
+  // E06 (D-148): reached only when the automatic retries in `rate-limit.ts` ran
+  // out. The message is intact and the same request can still go — slow down,
+  // then tap Retry.
+  if (error.status === 429) return { reason: { key: 'send.rateLimited' }, retryable: true };
   if (error.status >= 500 || RETRYABLE_STATUSES.has(error.status)) {
     return { reason: { key: 'bubble.failed' }, retryable: true };
   }

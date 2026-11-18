@@ -182,7 +182,9 @@ export function MessageBubble({
   const meta = sending
     ? failed
       ? ''
-      : t('bubble.sending')
+      : message.retrying === true
+        ? t('bubble.retrying')
+        : t('bubble.sending')
     : endsRun
       ? timeLabel(message.createdAt, locale)
       : '';

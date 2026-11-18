@@ -1,6 +1,7 @@
 import { appError, ErrorCode, type AppError } from '@ott/kernel';
 import { statusForError } from '@ott/platform/http';
 import { recordHeartbeat } from '@chat/application/record-heartbeat.js';
+import { ChatRate } from '@chat/application/rate-rules.js';
 import { relayTyping } from '@chat/application/relay-typing.js';
 import type { ClientFrame } from '@chat/contract/api/socket.js';
 import type { ChatWsDeps, WsResponse } from './types.js';
@@ -83,6 +84,16 @@ export async function defaultRoute(
   connectionId: string,
   body?: string,
 ): Promise<WsResponse> {
+  // E06 (D-148): a per-connection guard, before anything is parsed or written.
+  // A refused frame is dropped exactly like a malformed one — there is no
+  // client-visible error channel on this route, and a client that floods it
+  // loses its typing dots and heartbeats, which is the point. In-process counter,
+  // so it is per container: cheap, and a miss costs one frame.
+  if (deps.frameGuard !== undefined) {
+    const allowed = await deps.frameGuard.take(ChatRate.wsFrame, connectionId);
+    if (!allowed.ok) return okResponse;
+  }
+
   const frame = parseClientFrame(body);
 
   if (frame?.type === 'typing') {

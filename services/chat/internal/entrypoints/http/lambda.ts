@@ -7,7 +7,8 @@ import { systemClock } from '@ott/kernel';
 import { verifyAccessToken } from '@ott/platform';
 import { readServiceTokenConfig } from '@ott/platform/http';
 import { findTier1Term } from '@moderation/contract/policy.js';
-import { db } from '@ott/platform/postgres';
+import { createPostgresRateLimiter, db } from '@ott/platform/postgres';
+import { CHAT_RATE_DEFAULTS } from '@chat/application/rate-rules.js';
 import { createPublicObjectStoreFromConfig } from '@ott/platform/storage';
 import { createAiHttpClient } from '@chat/adapters/outbound/ai/ai-http-client.js';
 import { createConnectionRepository } from '@chat/adapters/outbound/connections/connection-repository.js';
@@ -182,7 +183,15 @@ const avatars =
  */
 const policy = { check: findTier1Term };
 
+/**
+ * E06, FR-11.1, D-148 — the per-user limiter, counting in `chat.rate_counters`.
+ * Rules are `CHAT_RATE_DEFAULTS` overridden by `RATE_LIMITS`, which Terraform sets
+ * from `terraform/config/limits`. Fails open if the table is unreachable.
+ */
+const limiter = createPostgresRateLimiter({ db, schema: 'chat', defaults: CHAT_RATE_DEFAULTS });
+
 export const handler = createHandler({
+  limiter,
   conversations: createConversationRepository(db),
   memberships: createMembershipRepository(db),
   messages: createMessageRepository(db),

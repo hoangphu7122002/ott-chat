@@ -1,4 +1,13 @@
-import { err, forbidden, invalid, notFound, type AppError, type Clock, type Result } from '@ott/kernel';
+import {
+  err,
+  forbidden,
+  invalid,
+  notFound,
+  type AppError,
+  type Clock,
+  type RateLimiter,
+  type Result,
+} from '@ott/kernel';
 import { isDeleted as isConversationDeleted } from '@chat/domain/conversation.js';
 import { isDeleted as isMembershipDeleted } from '@chat/domain/membership.js';
 import type { Attachment } from '@chat/domain/media.js';
@@ -15,6 +24,7 @@ import type {
   MembershipRepository,
   MessageRepository,
 } from './ports.js';
+import { ChatRate, takeRate } from './rate-rules.js';
 
 export interface ForwardMessageInput {
   readonly callerId: string;
@@ -79,10 +89,15 @@ export const forwardMessage = async (
     events?: EventPublisher | undefined;
     policy?: ContentPolicy | undefined;
     blocks?: BlockChecker | undefined;
+    /** E06 — a forward is a send into the target, so it spends the same `chat.send` budget. */
+    limiter?: RateLimiter | undefined;
     clock: Clock;
   },
   input: ForwardMessageInput,
 ): Promise<Result<Message, AppError>> => {
+  const limited = await takeRate(ports.limiter, ChatRate.send, input.callerId);
+  if (!limited.ok) return limited;
+
   if (input.sourceConversationId === input.targetConversationId) {
     return err(invalid('choose a different conversation to forward to'));
   }

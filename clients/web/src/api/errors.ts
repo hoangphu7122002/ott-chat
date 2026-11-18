@@ -47,6 +47,26 @@ function asDetail(value: unknown): ApiErrorDetail | undefined {
   return record as ApiErrorDetail;
 }
 
+/**
+ * E06 (FR-11.1): a 429 carries its wait in the `Retry-After` header and, from our
+ * own services, also in `detail.retryAfterSec`. Take the header when the body
+ * did not say, so any layer that answers 429 with only the header (a proxy, a
+ * future service) still tells the client how long to wait. API Gateway's own
+ * throttle sends neither; callers then fall back to a short default.
+ */
+function withRetryAfterHeader(
+  detail: ApiErrorDetail | undefined,
+  status: number | undefined,
+  headers: Record<string, unknown> | undefined,
+): ApiErrorDetail | undefined {
+  if (status !== 429 || headers === undefined) return detail;
+  if (typeof detail?.['retryAfterSec'] === 'number') return detail;
+  const raw = headers['retry-after'] ?? headers['Retry-After'];
+  const seconds = typeof raw === 'string' ? Number(raw) : typeof raw === 'number' ? raw : Number.NaN;
+  if (!Number.isFinite(seconds) || seconds < 0) return detail;
+  return { ...detail, retryAfterSec: seconds };
+}
+
 const asString = (value: unknown, fallback: string): string =>
   typeof value === 'string' && value.length > 0 ? value : fallback;
 
@@ -66,7 +86,11 @@ export function toApiError(cause: unknown): ApiError {
   // ever tell "refused" from "unreachable".
   if (isApiError(cause)) return cause;
 
-  const response = (cause as { response?: { status?: number; data?: ErrorEnvelope } }).response;
+  const response = (
+    cause as {
+      response?: { status?: number; data?: ErrorEnvelope; headers?: Record<string, unknown> };
+    }
+  ).response;
 
   if (response === undefined) {
     return { code: 'NETWORK', message: 'Could not reach the server.', clientText: 'network' };
@@ -74,7 +98,7 @@ export function toApiError(cause: unknown): ApiError {
 
   const envelope = response.data?.error;
   const hasServerMessage = typeof envelope?.message === 'string' && envelope.message.length > 0;
-  const detail = asDetail(envelope?.detail);
+  const detail = withRetryAfterHeader(asDetail(envelope?.detail), response.status, response.headers);
   const base = {
     code: asString(envelope?.code, ErrorCode.Internal),
     message: asString(envelope?.message, 'Something went wrong.'),

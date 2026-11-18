@@ -128,6 +128,10 @@ export const en = {
   'bubble.retracted': 'Message retracted',
   'bubble.failed': 'Failed to send',
   'bubble.retry': 'Retry',
+  /* E06 (FR-11.1): the server said "too many requests". The message is kept and
+     sent again by itself, so the bubble says so instead of "Failed to send". */
+  'bubble.retrying': 'Retrying…',
+  'send.rateLimited': 'Too many requests, slow down',
   'read.seenBy': 'Seen by {who}',
   'read.seenByLabel': 'seen by {count}',
 

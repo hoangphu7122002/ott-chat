@@ -1,4 +1,12 @@
-import { appError, ErrorCode, err, fixedClock, ok } from '@ott/kernel';
+import {
+  appError,
+  createMemoryRateCounter,
+  createRateLimiter,
+  ErrorCode,
+  err,
+  fixedClock,
+  ok,
+} from '@ott/kernel';
 import { describe, expect, it } from 'vitest';
 import {
   deleteMember,
@@ -222,6 +230,29 @@ describe('postMessages', () => {
     const first = await postMessages(deps, request);
     const second = await postMessages(deps, request);
     expect((first.body as { seq: number }).seq).toBe((second.body as { seq: number }).seq);
+  });
+
+  it('answers 429 with Retry-After and the RATE_LIMITED envelope when over the per-user limit (E06, D-148)', async () => {
+    const limiter = createRateLimiter({
+      counter: createMemoryRateCounter(),
+      clock,
+      rules: { 'chat.send': { limit: 1, windowSec: 60 } },
+    });
+    const deps = makeDeps({ limiter });
+    await seedGroup(deps);
+    const request = requestWith({
+      params: { id: 'conv-1' },
+      body: { kind: 'text', body: 'hi', clientMsgId: CLIENT_MSG_ID },
+    });
+
+    expect((await postMessages(deps, request)).status).toBe(201);
+    const limited = await postMessages(deps, request);
+
+    expect(limited.status).toBe(429);
+    expect(limited.headers).toEqual({ 'retry-after': '60' });
+    expect(limited.body).toMatchObject({
+      error: { code: 'RATE_LIMITED', detail: { retryAfterSec: 60 } },
+    });
   });
 
   it('returns 400 for an unknown message kind', async () => {
