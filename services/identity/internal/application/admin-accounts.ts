@@ -13,7 +13,7 @@ export const listAdminAccounts = (
  * The rules both actions share: an admin never acts on themself or on another
  * admin (CONFLICT), and an unknown user is NOT_FOUND. Resolved before any write.
  */
-const checkTarget = async (
+export const checkAdminTarget = async (
   ports: { adminAccounts: AdminAccountRepository },
   actorId: string,
   targetId: string,
@@ -30,7 +30,7 @@ export const lockAccount = async (
   ports: { adminAccounts: AdminAccountRepository },
   input: { readonly actorId: string; readonly targetId: string; readonly reason: string | null },
 ): Promise<Result<void, AppError>> => {
-  const allowed = await checkTarget(ports, input.actorId, input.targetId);
+  const allowed = await checkAdminTarget(ports, input.actorId, input.targetId);
   if (!allowed.ok) return allowed;
   return ports.adminAccounts.lock(input.actorId, input.targetId, input.reason);
 };
@@ -39,7 +39,7 @@ export const unlockAccount = async (
   ports: { adminAccounts: AdminAccountRepository },
   input: { readonly actorId: string; readonly targetId: string },
 ): Promise<Result<void, AppError>> => {
-  const allowed = await checkTarget(ports, input.actorId, input.targetId);
+  const allowed = await checkAdminTarget(ports, input.actorId, input.targetId);
   if (!allowed.ok) return allowed;
   return ports.adminAccounts.unlock(input.actorId, input.targetId);
 };

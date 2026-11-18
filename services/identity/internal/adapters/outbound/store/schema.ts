@@ -1,4 +1,4 @@
-import { index, pgSchema, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { index, jsonb, pgSchema, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
 /**
@@ -124,6 +124,8 @@ export const accountDeletions = identity.table('account_deletions', {
   reason: text('reason'),
   status: text('status').default('pending').notNull(),
   stepsDone: text('steps_done').array().default(['']).notNull(),
+  /** D-147 — step → why it failed, `{}` when none did. */
+  stepsFailed: jsonb('steps_failed').default({}).notNull(),
   blockedReason: text('blocked_reason'),
   requestedAt: timestamp('requested_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
   completedAt: timestamp('completed_at', { withTimezone: true, mode: 'string' }),

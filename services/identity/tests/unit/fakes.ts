@@ -1,13 +1,21 @@
 import { appError, err, ErrorCode, notFound, ok, type AppError, type Result } from '@ott/kernel';
+import {
+  applyStepReport,
+  redrive,
+  type AccountDeletion,
+  type DeletionStep,
+} from '@identity/domain/account-deletion.js';
 import type { AdminAccount } from '@identity/domain/admin-account.js';
 import type { Block } from '@identity/domain/block.js';
 import { isLive, type FriendRequest } from '@identity/domain/friend-request.js';
 import type { Profile } from '@identity/domain/profile.js';
 import type {
+  AccountDeletionRepository,
   AdminAccountRepository,
   AdminDirectory,
   AvatarStorage,
   BlockRepository,
+  DeletionRequest,
   FriendRequestRepository,
   FriendRequestResponse,
   ProfileRepository,
@@ -260,5 +268,80 @@ export class FakeAdminAccountRepository implements AdminAccountRepository {
   async unlock(actorId: string, targetId: string): Promise<Result<void, AppError>> {
     this.audit.push({ action: 'unlock', actorId, targetId, reason: null });
     return ok(undefined);
+  }
+}
+
+/**
+ * The deletion saga's store, in memory, modelling the port's contract:
+ * `request` is idempotent (a saga row, once made, is returned as it is) and
+ * `redrive` re-sends `AccountDeleted` for an unfinished one; `recordStep`
+ * applies the domain's rules; `complete` removes the "sign-in" (`signInsRemoved`).
+ * `events` counts what the outbox would hold.
+ */
+export class FakeAccountDeletionRepository implements AccountDeletionRepository {
+  readonly sagas = new Map<string, AccountDeletion>();
+  readonly events: string[] = [];
+  readonly audits: { actorId: string; targetId: string; reason: string | null }[] = [];
+  readonly signInsRemoved: string[] = [];
+  failWith: AppError | undefined;
+
+  constructor(private readonly knownUsers: readonly string[] | undefined = undefined) {}
+
+  async request(input: DeletionRequest): Promise<Result<AccountDeletion, AppError>> {
+    if (this.failWith !== undefined) return err(this.failWith);
+    if (this.knownUsers !== undefined && !this.knownUsers.includes(input.targetId)) {
+      return err(notFound('user'));
+    }
+    const existing = this.sagas.get(input.targetId);
+    if (input.auditedActorId !== null) {
+      this.audits.push({ actorId: input.auditedActorId, targetId: input.targetId, reason: input.reason });
+    }
+    if (existing !== undefined) {
+      if (!input.redrive || existing.status === 'completed') return ok(existing);
+      const driven = redrive(existing);
+      this.sagas.set(input.targetId, driven);
+      this.events.push(input.targetId);
+      return ok(driven);
+    }
+    const created: AccountDeletion = {
+      userId: input.targetId,
+      requestedBy: input.requestedBy,
+      reason: input.reason,
+      status: 'pending',
+      stepsDone: [],
+      stepsFailed: {},
+      requestedAt: input.now,
+      completedAt: null,
+    };
+    this.sagas.set(input.targetId, created);
+    this.events.push(input.targetId);
+    return ok(created);
+  }
+
+  async find(userId: string): Promise<Result<AccountDeletion | null, AppError>> {
+    return ok(this.sagas.get(userId) ?? null);
+  }
+
+  async recordStep(
+    userId: string,
+    step: DeletionStep,
+    outcome: 'done' | 'failed',
+    reason: string | null,
+  ): Promise<Result<AccountDeletion | null, AppError>> {
+    if (this.failWith !== undefined) return err(this.failWith);
+    const current = this.sagas.get(userId);
+    if (current === undefined) return ok(null);
+    const next = applyStepReport(current, step, outcome, reason);
+    this.sagas.set(userId, next);
+    return ok(next);
+  }
+
+  async complete(userId: string, now: Date): Promise<Result<AccountDeletion | null, AppError>> {
+    const current = this.sagas.get(userId);
+    if (current === undefined) return ok(null);
+    if (current.status !== 'completed') this.signInsRemoved.push(userId);
+    const done: AccountDeletion = { ...current, status: 'completed', completedAt: now };
+    this.sagas.set(userId, done);
+    return ok(done);
   }
 }

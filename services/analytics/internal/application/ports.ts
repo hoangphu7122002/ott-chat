@@ -2,6 +2,7 @@ import type { AppError, Result } from '@ott/kernel';
 import type { ChatEvent } from '@chat/contract/events/chat-event.js';
 import type { MessageSentEvent } from '@chat/contract/events/message-sent.js';
 import type { ConversationChangedEvent } from '@chat/contract/events/conversation-changed.js';
+import type { AccountDeletionStepReportedEvent } from '@identity/contract/events/account-deletion-step-reported.js';
 import type { AdminChangedEvent } from '@identity/contract/events/admin-changed.js';
 import type { ProfileChangedEvent } from '@identity/contract/events/profile-changed.js';
 import type { DailyCount, StatisticsRange } from '@analytics/domain/daily-series.js';
@@ -59,6 +60,26 @@ export interface DirectoryWriter {
    * error and must not be retried.
    */
   apply(event: DirectoryEvent): Promise<Result<'applied' | 'stale', AppError>>;
+}
+
+/**
+ * D-147 — what analytics does when an account is deleted (FR-1.12). Two things,
+ * both idempotent (a second run matches nothing):
+ *
+ * - its copy of the user (`analytics.users`) becomes "Deleted user", soft-deleted,
+ *   with no email;
+ * - their per-user activity rows (`daily_user_activity`) are **pseudonymised**,
+ *   not removed: re-keyed to one fresh random id that maps to nobody, so the
+ *   totals, the days and the number of distinct people active stay true, and
+ *   nothing says who. Removing them would rewrite every historical figure.
+ */
+export interface AccountErasure {
+  erase(userId: string, now: Date): Promise<Result<void, AppError>>;
+}
+
+/** Tells identity this service's part of a deletion is done (or has given up). */
+export interface DeletionStepReporter {
+  report(event: AccountDeletionStepReportedEvent): Promise<Result<void, AppError>>;
 }
 
 export type ContentKind = MessageKind | 'reaction';

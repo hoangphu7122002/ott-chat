@@ -1,0 +1,4 @@
+// Event-bus plumbing, reached at `@ott/platform/events` rather than the package
+// root for the same reason `@ott/platform/postgres` is: the root loads
+// config.ts, which validates the environment at import.
+export * from './topic-publisher.js';

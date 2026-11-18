@@ -1,6 +1,7 @@
 import type { Clock } from '@ott/kernel';
 import type { HttpHandler, VerifyAccessToken } from '@ott/platform/http';
 import type {
+  AccountDeletionRepository,
   AdminAccountRepository,
   AdminDirectory,
   AvatarStorage,
@@ -24,6 +25,8 @@ export interface IdentityDeps {
   readonly admins: AdminDirectory;
   /** D-126: the accounts list, lock and unlock. */
   readonly adminAccounts: AdminAccountRepository;
+  /** D-147: the account-deletion saga (FR-1.10, FR-1.11). */
+  readonly deletions: AccountDeletionRepository;
   /**
    * D-122, profile avatars. Absent where no bucket is configured (`make dev`
    * without LocalStack, an environment before release #11's Terraform): the

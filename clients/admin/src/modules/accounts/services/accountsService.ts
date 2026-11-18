@@ -1,3 +1,4 @@
+import type { AccountDeletionDto, AdminDeleteAccountRequest } from '@identity/contract/api/account-deletion';
 import type { AdminLockRequest, AdminUserDto, AdminUserPageDto } from '@identity/contract/api/admin';
 import { apiCall, httpClient } from '@admin/api/httpClient';
 import { chooseService, getFeatureFlags } from '@admin/configs/env.config';
@@ -17,6 +18,11 @@ export interface AccountsService {
   lock(userId: string, request: AdminLockRequest): Promise<ApiResult<null>>;
   /** 204; same 409 and 404. */
   unlock(userId: string): Promise<ApiResult<null>>;
+  /**
+   * `POST /admin/users/:userId/deletion` (FR-1.11) → 202; 409 for yourself or an
+   * admin; 404 for an unknown user. Sent again for a `blocked` account it retries.
+   */
+  deleteAccount(userId: string, request: AdminDeleteAccountRequest): Promise<ApiResult<AccountDeletionDto>>;
 }
 
 function createRealAccountsService(): AccountsService {
@@ -37,6 +43,10 @@ function createRealAccountsService(): AccountsService {
     unlock: (userId) =>
       apiCall(() =>
         httpClient.post(`/admin/users/${encodeURIComponent(userId)}/unlock`).then(() => ({ data: null })),
+      ),
+    deleteAccount: (userId, request) =>
+      apiCall(() =>
+        httpClient.post<AccountDeletionDto>(`/admin/users/${encodeURIComponent(userId)}/deletion`, request),
       ),
   };
 }
@@ -60,17 +70,39 @@ export function seedAccounts(now: Date = new Date()): AdminUserDto[] {
     lockedUntil: null,
     deleted: false,
     isAdmin: false,
+    deletion: null,
     ...extra,
   });
   const named = [
     person(1, 'Nguyễn Văn An', 'an.nguyen@example.test'),
     person(2, 'Trần Thị Bình', 'binh.tran@example.test', { lockedUntil: at(5 * DAY) }),
     person(3, 'Lê Hoàng Cường', 'cuong.le@example.test'),
-    person(4, 'Phạm Minh Đức', 'duc.pham@example.test', { deleted: true }),
+    person(4, 'Phạm Minh Đức', 'duc.pham@example.test', {
+      deleted: true,
+      deletion: {
+        status: 'completed',
+        steps: { chat: 'done', analytics: 'done', notification: 'done', media: 'done' },
+        blockedReason: null,
+        requestedAt: at(-3 * DAY),
+        completedAt: at(-3 * DAY + HOUR),
+        requestedBy: 'admin',
+      },
+    }),
     person(5, 'Võ Thu Hà', 'ha.vo@example.test', { lockedUntil: at(12 * HOUR) }),
     person(6, 'Đặng Quốc Huy', 'huy.dang@example.test'),
     person(7, '', 'noname@example.test'),
-    person(8, 'Bùi Lan Anh', 'lananh.bui@example.test', { deleted: true, lockedUntil: at(3 * DAY) }),
+    person(8, 'Bùi Lan Anh', 'lananh.bui@example.test', {
+      deleted: true,
+      lockedUntil: at(3 * DAY),
+      deletion: {
+        status: 'blocked',
+        steps: { chat: 'done', analytics: 'pending', notification: 'failed', media: 'done' },
+        blockedReason: 'notification: timed out',
+        requestedAt: at(-1 * DAY),
+        completedAt: null,
+        requestedBy: 'self',
+      },
+    }),
   ];
   const admins = [
     { ...person(0, 'Mock Admin', 'admin@example.test', { isAdmin: true }), userId: MOCK_ADMIN_USER_ID },
@@ -89,10 +121,12 @@ const fold = (text: string) =>
     .replace(/đ/g, 'd')
     .toLowerCase();
 
-const refused = (status: number, code: string, message: string): ApiResult<null> => {
-  const error: ApiError = { code, message, status };
-  return { ok: false, error };
-};
+const failed = (status: number, code: string, message: string): { ok: false; error: ApiError } => ({
+  ok: false,
+  error: { code, message, status },
+});
+const refused = (status: number, code: string, message: string): ApiResult<null> =>
+  failed(status, code, message);
 
 /** In-memory accounts: lock and unlock mutate the list, so a refetch shows the change. */
 export function createMockAccountsService(
@@ -141,6 +175,28 @@ export function createMockAccountsService(
       if ('failure' in found) return Promise.resolve(found.failure);
       set(found.user, null);
       return Promise.resolve({ ok: true, value: null });
+    },
+    deleteAccount: (userId) => {
+      const user = accounts.find((a) => a.userId === userId);
+      if (user === undefined) return Promise.resolve(failed(404, 'NOT_FOUND', 'No such user.'));
+      if (user.isAdmin || user.userId === myUserId) {
+        return Promise.resolve(failed(409, 'CONFLICT', 'An admin cannot delete themself or another admin.'));
+      }
+      // Idempotent, like the server: a running or finished saga is returned as it is;
+      // a blocked one is re-driven, so it restarts as pending.
+      const existing = user.deletion;
+      if (existing !== null && existing.status !== 'blocked')
+        return Promise.resolve({ ok: true, value: existing });
+      const started: AccountDeletionDto = {
+        status: 'pending',
+        steps: { chat: 'pending', analytics: 'pending', notification: 'pending', media: 'pending' },
+        blockedReason: null,
+        requestedAt: now().toISOString(),
+        completedAt: null,
+        requestedBy: 'admin',
+      };
+      accounts[accounts.indexOf(user)] = { ...user, deleted: true, deletion: started };
+      return Promise.resolve({ ok: true, value: started });
     },
   };
 }
