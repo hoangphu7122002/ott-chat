@@ -26,22 +26,22 @@ The stages did not run once in sequence. Each release went through all five, and
 
 \subsection{Team and task allocation}\label{sec:b1-team}
 
-The team has four members. Member~1 is the leader: the leader owns the repository and the AWS account, writes the infrastructure, keeps the decision log and reviews and merges every pull request, which is the ``Lead / Infra'' role of \file{docs/roadmap.md}. Table~\ref{tab:b1-team} gives each member's role and responsibilities. \todo{names and student IDs}
+The team has four members. Nguyễn Đắc Hoàng Phú is the leader: the leader owns the repository and the AWS account, writes the infrastructure, keeps the decision log and reviews and merges every pull request, which is the ``Lead / Infra'' role of \file{docs/roadmap.md}. Table~\ref{tab:b1-team} gives each member's role and responsibilities.
 
 \begin{table}[tbp]
 \centering\small
 \caption{Task allocation (brief item~7). Responsibilities are taken from the files each member changed on \texttt{main} (\texttt{git log --no-merges}).}\label{tab:b1-team}
-\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{3.2cm}@{}}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.0cm}>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{3.2cm}@{}}
 \toprule
 Member & Role & Responsibilities & Main folders \\
 \midrule
-Member 1 (leader) & Leader; architecture, infrastructure, core services, clients & Requirements, decision log and ADRs; Terraform and the release scripts; \texttt{chat}, \texttt{identity}, \texttt{analytics}, \texttt{realtime}, \texttt{notification}, \texttt{moderation}, \texttt{media}; web, admin, macOS and Android clients; review of every pull request & \file{terraform/}, \file{services/}, \file{clients/}, \file{docs/} \\
+Nguyễn Đắc Hoàng Phú (leader), \todo{ID} & Leader; architecture, infrastructure, core services, clients & Requirements, decision log and ADRs; Terraform and the release scripts; \texttt{chat}, \texttt{identity}, \texttt{analytics}, \texttt{realtime}, \texttt{notification}, \texttt{moderation}, \texttt{media}; web, admin, macOS and Android clients; review of every pull request & \file{terraform/}, \file{services/}, \file{clients/}, \file{docs/} \\
 \addlinespace
-Member 2 & Authentication and QA & Client sign-in (e-mail code, Google sign-in, password reset, localised errors); the October architecture audit; the QA run of 17 November & \file{clients/web/}, \file{services/identity/} \\
+Lê Phương Các, 2570746 & Authentication and QA & Client sign-in (e-mail code, Google sign-in, password reset, localised errors); the October architecture audit; the QA run of 17 November & \file{clients/web/}, \file{services/identity/} \\
 \addlinespace
-Member 3 & AI service and architecture views & The \texttt{ai} service: translation, summary and the Google provider (FR-10, D-142, D-143); the per-service architecture views of 15 November & \file{services/ai/}, \file{docs/2026-11-15/} \\
+Huỳnh Thanh Thống, 2570059 & AI service and architecture views & The \texttt{ai} service: translation, summary and the Google provider (FR-10, D-142, D-143); the per-service architecture views of 15 November & \file{services/ai/}, \file{docs/2026-11-15/} \\
 \addlinespace
-Member 4 & AI provider and delivery checks & Gemini models chosen by configuration, call deadlines; the deploy-matrix check that fails when an entrypoint has no deploy leg; Terraform provider lock file & \file{services/ai/}, \file{scripts/}, \file{terraform/} \\
+Nguyễn Quang Huy, 2670294 & AI provider and delivery checks & Gemini models chosen by configuration, call deadlines; the deploy-matrix check that fails when an entrypoint has no deploy leg; Terraform provider lock file & \file{services/ai/}, \file{scripts/}, \file{terraform/} \\
 \bottomrule
 \end{tabularx}
 \end{table}

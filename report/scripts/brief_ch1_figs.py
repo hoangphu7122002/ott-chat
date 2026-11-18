@@ -36,7 +36,7 @@ def fig_five_stages():
 def fig_allocation():
     c = Fig(2, "Work assignment (allocation view)", "which member works on which part of the repository, from files changed per author on main")
     cols = ["terraform/\nscripts/, .github/", "seven core services\n(all but ai)", "services/ai", "clients/web,\nclients/admin", "clients/macos,\nclients/mobile", "docs/"]
-    rows = [("Member 1 (leader)", [2, 2, 1, 2, 2, 2]), ("Member 2", [0, 1, 0, 2, 0, 1]), ("Member 3", [0, 1, 2, 1, 0, 2]), ("Member 4", [1, 0, 2, 0, 0, 1])]
+    rows = [("Hoàng Phú (leader)", [2, 2, 1, 2, 2, 2]), ("Lê Phương Các", [0, 1, 0, 2, 0, 1]), ("Huỳnh Thanh Thống", [0, 1, 2, 1, 0, 2]), ("Nguyễn Quang Huy", [1, 0, 2, 0, 0, 1])]
     x0, cw, y0 = 215, 145, 150
     for j, col in enumerate(cols):
         for k, ln in enumerate(col.split("\n")):
