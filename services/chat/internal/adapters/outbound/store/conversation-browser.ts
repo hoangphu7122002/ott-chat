@@ -6,6 +6,7 @@ import type { GalleryKind } from '@chat/domain/gallery-kind.js';
 import { messages, users } from './schema.js';
 import { toMessage } from './rows.js';
 import { messageSystemPeopleSql } from './system-people.js';
+import { replyPreviewOf } from './reply-preview.js';
 
 /**
  * D-123 — the shared-media panel and search-in-conversation, two more reads of
@@ -75,7 +76,12 @@ export const mediaPageQuery = (
   limit: number,
 ) =>
   db
-    .select({ messages, senderDisplayName: users.displayName, systemPeople: messageSystemPeopleSql })
+    .select({
+      messages,
+      senderDisplayName: users.displayName,
+      systemPeople: messageSystemPeopleSql,
+      replyPreview: replyPreviewOf(sql`${joinedAtSeq}`),
+    })
     .from(messages)
     // The sender's name in the same statement, as `historyBefore` does (T13),
     // and a system line's people (QA-5).
@@ -94,7 +100,12 @@ export const searchPageQuery = (
   limit: number,
 ) =>
   db
-    .select({ messages, senderDisplayName: users.displayName, systemPeople: messageSystemPeopleSql })
+    .select({
+      messages,
+      senderDisplayName: users.displayName,
+      systemPeople: messageSystemPeopleSql,
+      replyPreview: replyPreviewOf(sql`${joinedAtSeq}`),
+    })
     .from(messages)
     // The sender's name in the same statement, as `historyBefore` does (T13),
     // and a system line's people (QA-5).
@@ -113,7 +124,9 @@ export const createConversationBrowser = (db: Database): ConversationBrowser => 
   async mediaBefore(conversationId, kind, beforeSeq, joinedAtSeq, limit) {
     try {
       const rows = await mediaPageQuery(db, conversationId, kind, beforeSeq, joinedAtSeq, limit);
-      return ok(rows.map((row) => toMessage(row.messages, row.senderDisplayName, row.systemPeople)));
+      return ok(
+        rows.map((row) => toMessage(row.messages, row.senderDisplayName, row.systemPeople, row.replyPreview)),
+      );
     } catch (error) {
       return err(toAppError('mediaBefore', error));
     }
@@ -125,7 +138,9 @@ export const createConversationBrowser = (db: Database): ConversationBrowser => 
     if (terms.length === 0) return ok([]);
     try {
       const rows = await searchPageQuery(db, conversationId, terms, beforeSeq, joinedAtSeq, limit);
-      return ok(rows.map((row) => toMessage(row.messages, row.senderDisplayName, row.systemPeople)));
+      return ok(
+        rows.map((row) => toMessage(row.messages, row.senderDisplayName, row.systemPeople, row.replyPreview)),
+      );
     } catch (error) {
       return err(toAppError('searchBefore', error));
     }

@@ -209,5 +209,9 @@ export function systemLineText(
         actor,
         person: resolvePerson(event.userId, 'object', names, translate),
       });
+    case 'message_pinned':
+      return t('group.system.pinned', { actor });
+    case 'message_unpinned':
+      return t('group.system.unpinned', { actor });
   }
 }

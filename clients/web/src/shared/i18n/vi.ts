@@ -23,12 +23,24 @@ export const vi: Record<MessageKey, string> = {
   'nav.skipToContent': 'Đến nội dung chính',
   'nav.noConversationSelected': 'Chọn một cuộc trò chuyện để bắt đầu',
 
+  /* The shell's connection banner (a live region, so these are spoken). */
+  'connection.offline': 'Mất kết nối — đang thử lại…',
+  'connection.restored': 'Đã kết nối lại',
+
   /* The language switch. The two language names are endonyms and are NOT
      translated: someone looking for their own language looks for its own name,
      and it is what lets one e2e selector find the control in either language. */
   'settings.language': 'Ngôn ngữ',
   'settings.languageVi': 'Tiếng Việt',
   'settings.languageEn': 'English',
+  'settings.appearance': 'Giao diện',
+  'settings.theme': 'Chủ đề',
+  'settings.themeSystem': 'Theo hệ thống',
+  'settings.themeLight': 'Sáng',
+  'settings.themeDark': 'Tối',
+  'settings.density': 'Mật độ',
+  'settings.densityComfy': 'Thoải mái',
+  'settings.densityCompact': 'Gọn',
 
   /* The one wording for a person identity has no profile row for (D-104).
      Not "deleted": a soft-deleted profile still resolves and keeps its name. */
@@ -56,6 +68,13 @@ export const vi: Record<MessageKey, string> = {
   'row.previewFromYou': 'Bạn: {text}',
   'row.previewFromSender': '{name}: {text}',
   'row.unread': '{count} chưa đọc',
+  'row.menu': 'Tùy chọn cuộc trò chuyện',
+  'row.pin': 'Ghim cuộc trò chuyện',
+  'row.unpin': 'Bỏ ghim cuộc trò chuyện',
+  'row.mute': 'Tắt thông báo',
+  'row.unmute': 'Bật lại thông báo',
+  'row.pinned': 'Đã ghim',
+  'row.muted': 'Đã tắt thông báo',
 
   /* The thread: its header, its landmarks, its day separators, its empty and error states. */
   'thread.landmark': 'Cuộc trò chuyện',
@@ -73,6 +92,12 @@ export const vi: Record<MessageKey, string> = {
   'thread.emptyDirectNamed': 'Hãy gửi lời chào tới {name} để bắt đầu cuộc trò chuyện.',
   'thread.loadOlder': 'Xem tin nhắn cũ hơn',
   'thread.loadingOlder': 'Đang tải tin nhắn cũ hơn…',
+  'thread.jumpLatest': 'Tin mới ↓ ({count})',
+  'thread.jumpLatestAria_one': 'Đến tin nhắn mới nhất, {count} tin mới',
+  'thread.jumpLatestAria_other': 'Đến tin nhắn mới nhất, {count} tin mới',
+  'thread.unreadDivider': 'Tin chưa đọc',
+  'thread.srYou': 'Bạn',
+  'thread.srMessageMeta': '{who}, {time}',
   'thread.notFound': 'Cuộc trò chuyện này không tồn tại.',
   'thread.notMember': 'Bạn không phải thành viên của cuộc trò chuyện này.',
 
@@ -103,6 +128,18 @@ export const vi: Record<MessageKey, string> = {
   'reaction.retracting': 'Đang thu hồi…',
   'reaction.retractLabel': 'thu hồi tin nhắn',
 
+  /* Reply to a message (FR-5.7): the action, the bar above the composer, the quoted block. */
+  'reply.action': 'Trả lời',
+  'reply.actionLabel': 'Trả lời tin nhắn',
+  'reply.replyingTo': 'Đang trả lời {name}',
+  'reply.cancel': 'Hủy trả lời',
+  'reply.jump': 'Đến tin nhắn gốc của {name}',
+  'reply.you': 'Bạn',
+  'reply.media.image': 'Ảnh',
+  'reply.media.video': 'Video',
+  'reply.media.document': 'Tài liệu',
+  'reply.unavailable': 'Tin nhắn gốc không khả dụng',
+
   /* The composer, and what the attach strip says when a file will not go. */
   'composer.placeholder': 'Nhắn tin',
   'composer.label': 'Tin nhắn',
@@ -110,6 +147,9 @@ export const vi: Record<MessageKey, string> = {
   'composer.attach': 'Đính kèm tệp',
   'composer.dismiss': 'Bỏ qua',
   'composer.uploadStarting': 'đang bắt đầu…',
+  'composer.attachments': 'Tệp đính kèm',
+  'composer.removeAttachment': 'Xoá {name}',
+  'composer.uploadingAttachment': 'Đang tải lên {name}',
   'attach.unsupportedType': 'Không hỗ trợ loại tệp này.',
   'attach.tooLarge': 'Tệp quá lớn — giới hạn là {limit} MB.',
   'attach.posterFailed': 'Không đọc được video này để tạo ảnh xem trước.',
@@ -122,6 +162,10 @@ export const vi: Record<MessageKey, string> = {
   'attachment.loading': 'Đang tải tệp đính kèm…',
   'attachment.file': 'Tệp đính kèm',
   'attachment.alt': 'tệp đính kèm',
+
+  /* Presence (FR-3.4) — a verdict, not a timestamp, so no "active 5 minutes ago". */
+  'presence.online': 'Đang hoạt động',
+  'presence.offline': 'Không hoạt động',
 
   /* Typing. Two keys rather than a plural pair: English changes the whole
      sentence, not the noun's ending — "Someone is typing" has no number in it. */
@@ -155,6 +199,7 @@ export const vi: Record<MessageKey, string> = {
   'contacts.loading': 'Đang tải danh bạ…',
   'contacts.loadFailed': 'Không tải được danh bạ.',
   'contacts.empty': 'Chưa có liên hệ nào.',
+  'contacts.emptyCta': 'Tìm bạn bè',
   'contacts.message': 'Nhắn tin',
   'contacts.messageLabel': 'nhắn tin cho {name}',
   'contacts.add': 'Thêm',
@@ -227,6 +272,32 @@ export const vi: Record<MessageKey, string> = {
   'group.system.renamed': '{actor} đã đổi tên nhóm thành “{name}”',
   'group.system.avatarChanged': '{actor} đã đổi ảnh nhóm',
   'group.system.ownerTransferred': '{actor} đã chuyển quyền trưởng nhóm cho {person}',
+  'group.system.pinned': '{actor} đã ghim một tin nhắn',
+  'group.system.unpinned': '{actor} đã bỏ ghim tin nhắn',
+  'msg.copy': 'Sao chép',
+  'msg.copied': 'Đã sao chép',
+  'msg.copyFailed': 'Không thể sao chép',
+  'msg.forward': 'Chuyển tiếp',
+  'msg.forwarded': 'Đã chuyển tiếp',
+  'msg.pin': 'Ghim tin nhắn',
+  'msg.unpin': 'Bỏ ghim tin nhắn',
+  'pin.bar.label': 'Tin nhắn đã ghim',
+  'pin.bar.from': 'Đã ghim · {name}',
+  'pin.bar.goTo': 'Đến tin nhắn đã ghim: {text}',
+  'pin.bar.unpin': 'Bỏ ghim tin nhắn',
+  'pin.kind.image': 'Ảnh',
+  'pin.kind.video': 'Video',
+  'pin.kind.document': 'Tệp',
+  'forward.title': 'Chuyển tiếp tin nhắn',
+  'forward.pick': 'Chuyển tiếp đến',
+  'forward.group': 'Nhóm',
+  'forward.empty': 'Bạn chưa có cuộc trò chuyện nào khác để chuyển tiếp.',
+  'forward.cancel': 'Hủy',
+  'forward.send': 'Chuyển tiếp',
+  'forward.sending': 'Đang chuyển tiếp…',
+  'forward.done': 'Xong',
+  'forward.sentTo': 'Đã chuyển tiếp đến {name}',
+  'forward.sentGeneric': 'Đã chuyển tiếp tin nhắn',
   'group.new': 'Tạo nhóm',
   'group.cancel': 'Hủy',
   'group.confirm': 'Xác nhận',
@@ -269,7 +340,6 @@ export const vi: Record<MessageKey, string> = {
   'group.add.partial': 'Đã thêm {added}/{total} người. {reason}',
   'group.rename.action': 'Đổi tên nhóm',
   'group.leave.action': 'Rời nhóm',
-  'group.leave.confirm': 'Rời nhóm này? Bạn sẽ không nhận tin nhắn của nhóm nữa.',
   'group.leave.ownerMustTransfer':
     'Bạn là trưởng nhóm. Hãy chuyển quyền trưởng nhóm cho người khác trước khi rời nhóm.',
   'group.leave.ownerAlone':
@@ -374,6 +444,33 @@ export const vi: Record<MessageKey, string> = {
   'stats.me.byKind': 'Hoạt động của bạn theo loại nội dung',
   'stats.me.empty': 'Không có hoạt động nào trong khoảng thời gian này',
 
+  // feedback.* / forms — confirm dialog, undo toast, sign-in, profile sections (UX forms slice).
+  'feedback.undo': 'Hoàn tác',
+  'feedback.dismiss': 'Đóng',
+  'feedback.working': 'Đang xử lý…',
+  'auth.showPassword': 'Hiện',
+  'auth.hidePassword': 'Ẩn',
+  'auth.passwordToggleSuffix': 'mật khẩu',
+  'auth.passwordHint': 'Ít nhất 8 ký tự, gồm chữ cái và chữ số.',
+  'auth.errorSummary_one': 'Có 1 điều cần sửa:',
+  'auth.errorSummary_other': 'Có {count} điều cần sửa:',
+  'profile.section.profile': 'Hồ sơ',
+  'profile.section.security': 'Bảo mật',
+  'profile.section.danger': 'Vùng nguy hiểm',
+  'profile.saved': 'Đã lưu hồ sơ.',
+  'profile.avatarRules':
+    'Chấp nhận {types}, tối đa {size} MB. Ảnh được cắt vuông và thu nhỏ trước khi tải lên.',
+  'profile.removePhotoHint':
+    'Ảnh của bạn sẽ bị gỡ và thay bằng chữ cái đầu của tên. Bạn có thể tải ảnh mới bất cứ lúc nào.',
+  'profile.noPhotoYet': 'Bạn chưa đặt ảnh đại diện.',
+  'profile.removePhotoConfirmTitle': 'Gỡ ảnh đại diện?',
+  'profile.removePhotoConfirmBody':
+    'Ảnh sẽ bị gỡ khỏi hồ sơ của bạn. Bạn có thể tải ảnh khác bất cứ lúc nào.',
+  'people.blockConfirmLabel': 'Chặn {name}',
+  'people.requestCancelled': 'Đã hủy lời mời kết bạn.',
+  'group.leave.confirmTitle': 'Rời “{name}”?',
+  'group.leave.confirmNamed': 'Bạn sẽ rời “{name}” và không nhận tin nhắn của nhóm nữa.',
+
   // auth.* / profile.* — OAuth, Email OTP & validators (FR-1.1, FR-1.2, FR-1.3).
   'auth.displayNamePlaceholder': 'Tên của bạn (không bắt buộc)',
   'auth.continueWithGoogle': 'Tiếp tục với Google',
@@ -472,4 +569,14 @@ export const vi: Record<MessageKey, string> = {
   'ai.status.summaryFailed': 'Không thể tóm tắt cuộc trò chuyện',
   'ai.status.translationReady': 'Đã dịch tin nhắn',
   'ai.status.translationFailed': 'Không thể dịch tin nhắn',
+  // Pages layout — the two-pane Contacts and the Settings layout.
+  'contacts.menuLabel': 'Mục danh bạ',
+  'contacts.friends': 'Bạn bè',
+  'contacts.selectPrompt': 'Chọn một liên hệ',
+  'contacts.selectHint': 'Chọn một người trong danh sách để xem hồ sơ và bắt đầu trò chuyện.',
+  'contacts.back': 'Về danh bạ',
+  'profile.nav.label': 'Các mục cài đặt',
+  'profile.section.appearance': 'Giao diện và ngôn ngữ',
+  'stats.section.overview': 'Tổng quan',
+  'stats.section.trends': 'Xu hướng',
 };

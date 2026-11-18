@@ -132,4 +132,29 @@ describe('event enricher (D-129)', () => {
     expect(result.value.reactions).toEqual([]);
     expect(result.value.memberIds).toEqual([member]);
   });
+
+  it('ReadAdvanced gets the current members only, and no reactions', async () => {
+    const { id: conversationId } = await createTestGroupConversation();
+    const [reader, other, departed] = [uuidv7(), uuidv7(), uuidv7()];
+    await addTestMember(conversationId, reader);
+    await addTestMember(conversationId, other);
+    await addTestMember(conversationId, departed);
+    await softDeleteTestMember(conversationId, departed);
+    const event: ChatEvent = {
+      type: 'ReadAdvanced',
+      eventId: uuidv7(),
+      occurredAt: new Date().toISOString(),
+      conversationId,
+      readerId: reader,
+      lastReadSeq: 4,
+    };
+
+    const result = await enrich(event);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok || result.value.type !== 'ReadAdvanced') return;
+    expect([...(result.value.memberIds ?? [])].sort()).toEqual([reader, other].sort());
+    expect(result.value.lastReadSeq).toBe(4);
+    expect('reactions' in result.value).toBe(false);
+  });
 });

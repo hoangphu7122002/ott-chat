@@ -60,7 +60,7 @@ export function BrowseSearchSection({ ctx }: BrowseSearchSectionProps) {
           aria-describedby={`${inputId}-hint`}
           placeholder={t('browse.search.placeholder')}
           autoComplete="off"
-          className="h-10 w-full rounded-field bg-surface-hover pr-10 pl-9 text-sm text-text-primary placeholder:text-text-muted focus-visible:outline-offset-0 [&::-webkit-search-cancel-button]:hidden"
+          className="h-tap w-full pointer-fine:h-10 rounded-field bg-surface-hover pr-10 pl-9 text-sm text-text-primary placeholder:text-text-muted focus-visible:outline-offset-0 [&::-webkit-search-cancel-button]:hidden"
         />
         {raw !== '' && (
           <button
@@ -94,7 +94,7 @@ export function BrowseSearchSection({ ctx }: BrowseSearchSectionProps) {
             <button
               type="button"
               onClick={search.retry}
-              className="text-sm font-semibold text-accent hover:underline"
+              className="text-sm font-semibold text-accent-fg hover:underline"
             >
               {t('browse.retry')}
             </button>
@@ -128,7 +128,7 @@ export function BrowseSearchSection({ ctx }: BrowseSearchSectionProps) {
                       segment.match ? (
                         <mark
                           key={index}
-                          className="rounded-[3px] bg-accent-soft font-semibold text-accent-strong"
+                          className="rounded-[3px] bg-accent-soft font-semibold text-accent-fg"
                         >
                           {segment.text}
                         </mark>

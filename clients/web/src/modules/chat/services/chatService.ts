@@ -1,7 +1,13 @@
 import type { ConversationDto } from '@chat/contract/api/conversation';
 import type { MemberPageDto } from '@chat/contract/api/member';
 import type { PresenceDto } from '@chat/contract/api/presence';
-import type { MessageDto, MessagePageDto, SendMessageRequest } from '@chat/contract/api/message';
+import type {
+  MessageDto,
+  MessagePageDto,
+  PinnedMessageDto,
+  SendMessageRequest,
+} from '@chat/contract/api/message';
+import type { UpdateConversationPreferencesRequest } from '@chat/contract/api/conversation';
 import type {
   MediaUploadUrlRequest,
   MediaUploadUrlResponse,
@@ -206,6 +212,40 @@ export interface ChatService {
 
   /** `GET /api/v1/conversations?commonWith=<userId>` — groups the caller and `userId` are both in now. */
   listConversationsInCommonWith(userId: string): Promise<ApiResult<readonly ConversationDto[]>>;
+
+  // --- chat extras: forward, pin a message, pin/mute a conversation (D-144) ---
+
+  /**
+   * `POST /api/v1/conversations/:id/messages/:messageId/forward` — copies the
+   * message into `targetConversationId` as a new message from the caller
+   * (FR-5.10). `clientMsgId` is the new message's: a retried forward is
+   * idempotent like a send.
+   */
+  forwardMessage(
+    conversationId: string,
+    messageId: string,
+    targetConversationId: string,
+    clientMsgId: string,
+  ): Promise<ApiResult<MessageDto>>;
+
+  /** `GET /api/v1/conversations/:id/pin` — the message pinned in this thread, or `{ message: null }` (FR-5.11). */
+  getPinnedMessage(conversationId: string): Promise<ApiResult<PinnedMessageDto>>;
+
+  /** `PUT /api/v1/conversations/:id/pin` `{ messageId }` — any member; replaces the current pin. */
+  pinMessage(conversationId: string, messageId: string): Promise<ApiResult<void>>;
+
+  /** `DELETE /api/v1/conversations/:id/pin` — any member; fine when nothing is pinned. */
+  unpinMessage(conversationId: string): Promise<ApiResult<void>>;
+
+  /**
+   * `PUT /api/v1/conversations/:id/preferences` — the caller's own pin and/or
+   * mute of this conversation (FR-2.8). 409 past the pin limit. The list is
+   * re-read afterwards: the server owns the order.
+   */
+  setConversationPreferences(
+    conversationId: string,
+    change: UpdateConversationPreferencesRequest,
+  ): Promise<ApiResult<void>>;
 
   // --- E18: Summarize & translate on demand (FR-10, D-143) ---
 

@@ -31,12 +31,24 @@ export const en = {
   'nav.skipToContent': 'Skip to main content',
   'nav.noConversationSelected': 'Pick a conversation to start reading',
 
+  /* The shell's connection banner (a live region, so these are spoken). */
+  'connection.offline': 'Connection lost — retrying…',
+  'connection.restored': 'Reconnected',
+
   /* The language switch. The two language names are endonyms and are NOT
      translated: someone looking for their own language looks for its own name,
      and it is what lets one e2e selector find the control in either language. */
   'settings.language': 'Language',
   'settings.languageVi': 'Tiếng Việt',
   'settings.languageEn': 'English',
+  'settings.appearance': 'Appearance',
+  'settings.theme': 'Theme',
+  'settings.themeSystem': 'System',
+  'settings.themeLight': 'Light',
+  'settings.themeDark': 'Dark',
+  'settings.density': 'Density',
+  'settings.densityComfy': 'Comfy',
+  'settings.densityCompact': 'Compact',
 
   /* The one wording for a person identity has no profile row for (D-104).
      Not "deleted": a soft-deleted profile still resolves and keeps its name. */
@@ -64,6 +76,13 @@ export const en = {
   'row.previewFromYou': 'You: {text}',
   'row.previewFromSender': '{name}: {text}',
   'row.unread': '{count} unread',
+  'row.menu': 'Conversation options',
+  'row.pin': 'Pin conversation',
+  'row.unpin': 'Unpin conversation',
+  'row.mute': 'Mute conversation',
+  'row.unmute': 'Unmute conversation',
+  'row.pinned': 'Pinned',
+  'row.muted': 'Muted',
 
   /* The thread: its header, its landmarks, its day separators, its empty and error states. */
   'thread.landmark': 'Conversation',
@@ -87,6 +106,13 @@ export const en = {
   'thread.emptyDirectNamed': 'Say hello to {name} to start the conversation.',
   'thread.loadOlder': 'Load older messages',
   'thread.loadingOlder': 'Loading older messages…',
+  /* Jump-to-latest pill, the unread divider, and what a screen reader hears per message. */
+  'thread.jumpLatest': 'New messages ↓ ({count})',
+  'thread.jumpLatestAria_one': 'Jump to the latest message, {count} new',
+  'thread.jumpLatestAria_other': 'Jump to the latest message, {count} new',
+  'thread.unreadDivider': 'Unread messages',
+  'thread.srYou': 'You',
+  'thread.srMessageMeta': '{who}, {time}',
   'thread.notFound': 'This conversation does not exist.',
   'thread.notMember': 'You are not a member of this conversation.',
 
@@ -117,6 +143,18 @@ export const en = {
   'reaction.retracting': 'Retracting…',
   'reaction.retractLabel': 'retract message',
 
+  /* Reply to a message (FR-5.7): the action, the bar above the composer, the quoted block. */
+  'reply.action': 'Reply',
+  'reply.actionLabel': 'Reply to message',
+  'reply.replyingTo': 'Replying to {name}',
+  'reply.cancel': 'Cancel reply',
+  'reply.jump': 'Go to the original message from {name}',
+  'reply.you': 'You',
+  'reply.media.image': 'Photo',
+  'reply.media.video': 'Video',
+  'reply.media.document': 'Document',
+  'reply.unavailable': 'Original message is not available',
+
   /* The composer, and what the attach strip says when a file will not go. */
   'composer.placeholder': 'Message',
   'composer.label': 'Message',
@@ -124,6 +162,9 @@ export const en = {
   'composer.attach': 'Attach a file',
   'composer.dismiss': 'Dismiss',
   'composer.uploadStarting': 'starting…',
+  'composer.attachments': 'Attached files',
+  'composer.removeAttachment': 'Remove {name}',
+  'composer.uploadingAttachment': 'Uploading {name}',
   'attach.unsupportedType': 'That file type is not supported.',
   'attach.tooLarge': 'Too large — the limit is {limit} MB.',
   'attach.posterFailed': 'Could not read that video to make a poster frame.',
@@ -136,6 +177,10 @@ export const en = {
   'attachment.loading': 'Loading attachment…',
   'attachment.file': 'Attachment',
   'attachment.alt': 'attachment',
+
+  /* Presence (FR-3.4) — a verdict, not a timestamp, so no "active 5 minutes ago". */
+  'presence.online': 'Active now',
+  'presence.offline': 'Offline',
 
   /* Typing. Two keys rather than a plural pair: English changes the whole
      sentence, not the noun's ending — "Someone is typing" has no number in it. */
@@ -169,6 +214,7 @@ export const en = {
   'contacts.loading': 'Loading contacts…',
   'contacts.loadFailed': 'Could not load your contacts.',
   'contacts.empty': 'No contacts yet.',
+  'contacts.emptyCta': 'Find people',
   'contacts.message': 'Message',
   'contacts.messageLabel': 'message {name}',
   'contacts.add': 'Add',
@@ -246,6 +292,32 @@ export const en = {
   'group.system.renamed': '{actor} renamed the group to “{name}”',
   'group.system.avatarChanged': '{actor} changed the group photo',
   'group.system.ownerTransferred': '{actor} made {person} the group owner',
+  'group.system.pinned': '{actor} pinned a message',
+  'group.system.unpinned': '{actor} unpinned the pinned message',
+  'msg.copy': 'Copy text',
+  'msg.copied': 'Copied',
+  'msg.copyFailed': 'Could not copy',
+  'msg.forward': 'Forward',
+  'msg.forwarded': 'Forwarded',
+  'msg.pin': 'Pin message',
+  'msg.unpin': 'Unpin message',
+  'pin.bar.label': 'Pinned message',
+  'pin.bar.from': 'Pinned · {name}',
+  'pin.bar.goTo': 'Go to pinned message: {text}',
+  'pin.bar.unpin': 'Unpin message',
+  'pin.kind.image': 'Photo',
+  'pin.kind.video': 'Video',
+  'pin.kind.document': 'File',
+  'forward.title': 'Forward message',
+  'forward.pick': 'Forward to',
+  'forward.group': 'Group',
+  'forward.empty': 'You have no other conversation to forward to.',
+  'forward.cancel': 'Cancel',
+  'forward.send': 'Forward',
+  'forward.sending': 'Forwarding…',
+  'forward.done': 'Done',
+  'forward.sentTo': 'Forwarded to {name}',
+  'forward.sentGeneric': 'Message forwarded',
   'group.new': 'New group',
   'group.cancel': 'Cancel',
   'group.confirm': 'Confirm',
@@ -287,7 +359,6 @@ export const en = {
   'group.add.partial': 'Added {added} of {total}. {reason}',
   'group.rename.action': 'Rename group',
   'group.leave.action': 'Leave group',
-  'group.leave.confirm': 'Leave this group? You will stop getting its messages.',
   'group.leave.ownerMustTransfer': 'You own this group. Make someone else the owner before you leave.',
   'group.leave.ownerAlone': 'You are the only member. Add someone and make them the owner before you leave.',
   'group.members.loading': 'Loading members…',
@@ -390,6 +461,33 @@ export const en = {
   'stats.me.byKind': 'Your activity by content type',
   'stats.me.empty': 'No activity in this period',
 
+  // feedback.* / forms — confirm dialog, undo toast, sign-in, profile sections (UX forms slice).
+  'feedback.undo': 'Undo',
+  'feedback.dismiss': 'Dismiss',
+  'feedback.working': 'Working…',
+  'auth.showPassword': 'Show',
+  'auth.hidePassword': 'Hide',
+  'auth.passwordToggleSuffix': 'password',
+  'auth.passwordHint': 'At least 8 characters, with a letter and a digit.',
+  'auth.errorSummary_one': '1 thing to fix:',
+  'auth.errorSummary_other': '{count} things to fix:',
+  'profile.section.profile': 'Profile',
+  'profile.section.security': 'Security',
+  'profile.section.danger': 'Danger zone',
+  'profile.saved': 'Profile saved.',
+  'profile.avatarRules':
+    'Accepts {types}, up to {size} MB. Photos are cropped square and resized before upload.',
+  'profile.removePhotoHint':
+    'Your picture is removed and your initials are shown instead. You can upload a new one at any time.',
+  'profile.noPhotoYet': 'You have not set a profile photo.',
+  'profile.removePhotoConfirmTitle': 'Remove your profile photo?',
+  'profile.removePhotoConfirmBody':
+    'Your photo is removed from your profile. You can upload another one at any time.',
+  'people.blockConfirmLabel': 'Block {name}',
+  'people.requestCancelled': 'Friend request cancelled.',
+  'group.leave.confirmTitle': 'Leave “{name}”?',
+  'group.leave.confirmNamed': 'You will leave “{name}” and stop getting its messages.',
+
   // auth.* / profile.* — OAuth, Email OTP & validators (FR-1.1, FR-1.2, FR-1.3).
   'auth.displayNamePlaceholder': 'Your name (optional)',
   'auth.continueWithGoogle': 'Continue with Google',
@@ -487,6 +585,16 @@ export const en = {
   'ai.status.summaryFailed': 'Could not summarize conversation',
   'ai.status.translationReady': 'Message translation ready',
   'ai.status.translationFailed': 'Could not translate message',
+  // Pages layout — the two-pane Contacts and the Settings layout.
+  'contacts.menuLabel': 'Contacts sections',
+  'contacts.friends': 'Friends',
+  'contacts.selectPrompt': 'Select a contact',
+  'contacts.selectHint': 'Pick someone from the list to see their profile and start a conversation.',
+  'contacts.back': 'Back to contacts',
+  'profile.nav.label': 'Settings sections',
+  'profile.section.appearance': 'Appearance and language',
+  'stats.section.overview': 'Overview',
+  'stats.section.trends': 'Trends',
 };
 
 export type MessageKey = keyof typeof en;

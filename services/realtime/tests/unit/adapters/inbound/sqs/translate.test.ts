@@ -22,6 +22,40 @@ describe('parseEventBody', () => {
     });
   });
 
+  it('parses a well-formed ReadAdvanced event (FR-3.7)', () => {
+    const result = parseEventBody(
+      JSON.stringify({
+        type: 'ReadAdvanced',
+        eventId: 'e9',
+        occurredAt: '2026-09-25T10:00:00.000Z',
+        conversationId: 'c1',
+        readerId: 'u1',
+        lastReadSeq: 3,
+        memberIds: ['u1', 'u2'],
+      }),
+    );
+
+    expect(result).toEqual({
+      ok: true,
+      value: expect.objectContaining({ type: 'ReadAdvanced', readerId: 'u1', lastReadSeq: 3 }),
+    });
+  });
+
+  it('fails on a ReadAdvanced event with a non-numeric lastReadSeq', () => {
+    const result = parseEventBody(
+      JSON.stringify({
+        type: 'ReadAdvanced',
+        eventId: 'e9',
+        occurredAt: '2026-09-25T10:00:00.000Z',
+        conversationId: 'c1',
+        readerId: 'u1',
+        lastReadSeq: 'three',
+      }),
+    );
+
+    expect(result.ok).toBe(false);
+  });
+
   it('fails on JSON that does not parse at all', () => {
     const result = parseEventBody('{not json');
 

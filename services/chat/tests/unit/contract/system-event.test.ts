@@ -10,6 +10,8 @@ describe('parseSystemEventDto (D-121)', () => {
     { type: 'renamed', actorId: 'a', name: 'Film club' },
     { type: 'avatar_changed', actorId: 'a' },
     { type: 'owner_transferred', actorId: 'a', userId: 'b' },
+    { type: 'message_pinned', actorId: 'a', messageId: 'm' },
+    { type: 'message_unpinned', actorId: 'a' },
   ];
 
   it.each(every)('reads back $type exactly as written', (event) => {
@@ -23,5 +25,6 @@ describe('parseSystemEventDto (D-121)', () => {
     expect(parseSystemEventDto({ type: 'members_added', actorId: 'a', userIds: ['b', 7] })).toBeNull();
     expect(parseSystemEventDto({ type: 'exploded', actorId: 'a' })).toBeNull();
     expect(parseSystemEventDto({ type: 'member_left' })).toBeNull();
+    expect(parseSystemEventDto({ type: 'message_pinned', actorId: 'a' })).toBeNull();
   });
 });

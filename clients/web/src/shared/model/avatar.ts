@@ -42,39 +42,38 @@
  */
 
 /**
- * The palette. Seven tones, wide enough apart that two people in one thread
- * rarely collide, and **every one of them measured at ≥4.5:1 against the white
- * text drawn on top** (WCAG AA for normal-size text — the initials are 11–16px,
- * so the 3:1 large-text allowance does not apply):
+ * The palette. Eight tones, wide enough apart that two people in one thread
+ * rarely collide, chosen so each one works in BOTH themes:
  *
- *   #0068ff 4.75   #c4491f 4.86   #12807a 4.78   #7b53c1 5.46
- *   #c9184a 5.66   #2d6a4f 6.39   #a85f00 4.88
+ *   - the white initials on top clear 4.5:1 (WCAG AA for normal text; the
+ *     initials are 11-16px, so the 3:1 large-text allowance does not apply), and
+ *   - the disc itself stands 3:1 off the panel it is drawn on, light or dark
+ *     (SC 1.4.11) — which is why none is darker than ~#a93ebb-level luminance:
+ *     a deeper tone would give the initials more contrast and lose the disc
+ *     against the dark panel.
  *
- * These are the seven hex tones that were already in `MessageBubble`, with the
- * three that did **not** clear AA darkened until they did (#e4572e was 3.68,
- * #17a398 was 3.12, #b26700 was 4.35). The alternative palette — the eight
- * Tailwind `bg-*-500` tones from `ConversationListItem` — was dropped rather
- * than fixed: `amber-500` measures **2.15:1** on white and `emerald-500`
- * **2.54:1**, so five of the eight would have had to change value anyway, at
- * which point they are no longer Tailwind's palette and the only thing the
- * class-string form still buys is a Tailwind scanner problem (`bg-${hue}-500`
- * is never generated, so every tone has to be written out in full).
+ * Both bounds are measured by `clients/theme/tests/theme.test.ts` against the
+ * panel colours in `clients/theme/tokens.css`, so changing a tone or a theme
+ * colour that breaks either fails there. White-on-tone: #0068ff 4.75 ·
+ * #ba4a21 5.14 · #127b74 5.11 · #8057c7 5.11 · #d61851 5.11 · #297b5a 5.15 ·
+ * #9d6004 5.11 · #a93ebb 5.13.
  *
- * Hex + an inline `background-color` also keeps the colour out of the class
- * string entirely, which is what lets one `<span>` serve a person and a group.
+ * Hex + an inline `background-color` keeps the colour out of the class string
+ * entirely, which is what lets one `<span>` serve a person and a group.
  *
- * Not tokens in `styles/index.css`: a token names a *job* ("the colour of an
- * outgoing bubble"). These name nothing — the whole point is that which one you
- * get is arbitrary and stable, not meaningful.
+ * Not tokens in `tokens.css`: a token names a *job* ("the colour of an outgoing
+ * bubble"). These name nothing — the whole point is that which one you get is
+ * arbitrary and stable, not meaningful.
  */
 export const AVATAR_COLORS = [
   '#0068ff',
-  '#c4491f',
-  '#12807a',
-  '#7b53c1',
-  '#c9184a',
-  '#2d6a4f',
-  '#a85f00',
+  '#ba4a21',
+  '#127b74',
+  '#8057c7',
+  '#d61851',
+  '#297b5a',
+  '#9d6004',
+  '#a93ebb',
 ] as const;
 
 /**

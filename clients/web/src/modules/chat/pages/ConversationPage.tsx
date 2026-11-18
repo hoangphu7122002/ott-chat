@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 import { Link, Outlet, getRouteApi } from '@tanstack/react-router';
 import { AiConsentDialog } from '@web/modules/chat/components/AiConsentDialog';
+import { ForwardDialog } from '@web/modules/chat/components/ForwardDialog';
+import { PinnedMessageBar } from '@web/modules/chat/components/PinnedMessageBar';
 import { Composer } from '@web/modules/chat/components/Composer';
 import { SummaryCard } from '@web/modules/chat/components/SummaryCard';
 import { TypingIndicator } from '@web/modules/chat/components/TypingIndicator';
@@ -19,8 +21,10 @@ import type { AiLoadingSnapshot } from '@web/modules/chat/model/ai';
 import { isSystemMessage, layoutThread } from '@web/modules/chat/model/thread-layout';
 import { useChatSocket } from '@web/modules/chat/hooks/useChatSocket';
 import { useMessages } from '@web/modules/chat/hooks/useMessages';
+import { useUnseenMessages } from '@web/modules/chat/hooks/useUnseenMessages';
 import { useJumpToMessage } from '@web/modules/chat/hooks/useJumpToMessage';
-import { usePresenceHeartbeat } from '@web/modules/chat/hooks/usePresence';
+import { usePresenceHeartbeat, usePresenceOf } from '@web/modules/chat/hooks/usePresence';
+import { PresenceStatus } from '@web/modules/chat/components/PresenceStatus';
 import { useReadReceipts } from '@web/modules/chat/hooks/useReadReceipts';
 import { useTyping } from '@web/modules/chat/hooks/useTyping';
 import { useSendMessage } from '@web/modules/chat/hooks/useSendMessage';
@@ -30,14 +34,12 @@ import { useConversationsStore } from '@web/stores/conversationsStore';
 import { UNKNOWN_PERSON_KEY, nameByUserId, personName } from '@web/modules/chat/model/display-name';
 import { useI18n } from '@web/shared/i18n';
 import type { I18n } from '@web/shared/i18n';
-import {
-  AVATAR_SHAPE_CLASS,
-  GROUP_GLYPH_PATH,
-  PERSON_GLYPH_PATH,
-  personAvatar,
-} from '@web/shared/model/avatar';
+import { AvatarView } from '@web/shared/components/AvatarView';
+import { personAvatar } from '@web/shared/model/avatar';
 import { avatarUrlByUserId, conversationAvatar } from '@web/modules/chat/model/avatar';
 import { isNearBottom, scrollTopAfterPrepend, shouldLoadOlder } from '@web/modules/chat/model/scrollback';
+import { appendedOwnMessage, messageKey, shouldFollowBottom } from '@web/modules/chat/model/follow';
+import { fullTime, shortTime } from '@web/modules/chat/model/message-time';
 import type { ChatMessage } from '@web/modules/chat/model/types';
 
 // `getRouteApi` (rather than importing the route object from `routes/`) keeps
@@ -240,6 +242,11 @@ export function ConversationPage() {
   // visible, and nothing else. Nobody is notified; who is online is read on
   // demand. See `usePresence` for why push was ruled out.
   usePresenceHeartbeat(myUserId !== null);
+  // Presence, pull half (FR-3.4, D-10): a read every 60s while this page is
+  // open, direct conversations only (a group has no single "online" to show,
+  // and one read per member would be exactly the N×M cost D-10 ruled out).
+  // `null` until read; it feeds the header's dot and its status line.
+  const peerOnline = usePresenceOf(isGroup ? null : (conversation?.peerUserId ?? null));
   const { messages, hasMore, loadedOnce, loadingMore, loadMore, loadError } = useMessages(conversationId);
   const { send, retry, failedClientMsgId, failure } = useSendMessage(conversationId);
   // FR-3.5, D-11. The 3-second interval is inside the hook, and the server
@@ -372,12 +379,12 @@ export function ConversationPage() {
    * EVAL D13: a thread had **zero** `aria-live` regions, so a message arriving
    * while you were reading was completely silent.
    *
-   * This is deliberately *not* `role="log"` on the message list, which is what
-   * the ticket suggested. `role="log"` carries an implicit `aria-live="polite"`,
-   * and this list is prepended to — scrolling up loads the previous 25 messages
-   * — so a reader who scrolled back would have had the whole page read at them.
-   * A one-line region that holds only the newest *appended* message cannot do
-   * that, and it is the same announcement either way.
+   * The message list *is* a `role="log"` now (it is a log, and `region` told a
+   * screen reader nothing about that), but with `aria-live="off"`: a log's
+   * implicit `polite` would read the whole previous page aloud every time the
+   * reader scrolled up and one was prepended, and would double up with this
+   * region. A one-line region that holds only the newest *appended* message
+   * cannot do that, and it stays `polite`.
    *
    * Only messages that land after the first paint, and only other people's: a
    * message you just typed does not need reading back to you.
@@ -443,7 +450,13 @@ export function ConversationPage() {
   const listRef = useRef<HTMLDivElement>(null);
   const prependFrom = useRef<{ height: number; top: number } | null>(null);
   const pinnedToBottom = useRef(true);
+  // The same fact as `pinnedToBottom`, as state, because the jump-to-latest
+  // pill has to appear and disappear with it.
+  const [atBottom, setAtBottom] = useState(true);
   const initialScrollDone = useRef(false);
+  const newestKey = useRef<string | null>(null);
+  // Which row's time chip a tap has opened (touch has no hover).
+  const [tappedKey, setTappedKey] = useState<string | null>(null);
   // Release #11 C4: search in the info drawer jumps here (`jumpStore`).
   useJumpToMessage(conversationId, paneRef, loadedOnce);
 
@@ -451,7 +464,19 @@ export function ConversationPage() {
     initialScrollDone.current = false;
     pinnedToBottom.current = true;
     prependFrom.current = null;
+    newestKey.current = null;
+    setAtBottom(true);
+    setTappedKey(null);
   }, [conversationId]);
+
+  const { unseenCount, dividerSeq } = useUnseenMessages({
+    conversationId,
+    messages,
+    loadedOnce,
+    atBottom,
+    myUserId,
+    initialLastReadSeq: snapshottedLastReadSeq,
+  });
 
   /** Remember where the reader is, so a prepended page can be undone below. */
   const markPrepend = useCallback(() => {
@@ -462,7 +487,9 @@ export function ConversationPage() {
   const onPaneScroll = useCallback(() => {
     const pane = paneRef.current;
     if (pane === null) return;
-    pinnedToBottom.current = isNearBottom(pane.scrollTop, pane.clientHeight, pane.scrollHeight);
+    const near = isNearBottom(pane.scrollTop, pane.clientHeight, pane.scrollHeight);
+    pinnedToBottom.current = near;
+    setAtBottom(near);
     if (!initialScrollDone.current || !shouldLoadOlder(pane.scrollTop, hasMore, loadingMore)) return;
     markPrepend();
     loadMore();
@@ -537,6 +564,11 @@ export function ConversationPage() {
   useLayoutEffect(() => {
     const pane = paneRef.current;
     if (pane === null || !loadedOnce) return;
+    // Own message appended since the last pass? Then the pane follows it even
+    // from further up — the reader wants to see what they just sent.
+    const appendedOwn = appendedOwnMessage(newestKey.current, messages, myUserId);
+    const newest = messages.at(-1);
+    newestKey.current = newest === undefined ? null : messageKey(newest);
     if (!initialScrollDone.current) {
       pane.scrollTop = pane.scrollHeight;
       initialScrollDone.current = true;
@@ -548,8 +580,33 @@ export function ConversationPage() {
       prependFrom.current = null;
       return;
     }
-    if (from === null && pinnedToBottom.current) pane.scrollTop = pane.scrollHeight;
-  }, [messages, loadedOnce, loadingMore]);
+    if (
+      shouldFollowBottom({ nearBottom: pinnedToBottom.current, prependPending: from !== null, appendedOwn })
+    ) {
+      pane.scrollTop = pane.scrollHeight;
+      pinnedToBottom.current = true;
+    }
+  }, [messages, loadedOnce, loadingMore, myUserId]);
+
+  /** The pill: back to the newest message, and follow new ones again. */
+  const jumpToLatest = useCallback(() => {
+    const pane = paneRef.current;
+    if (pane === null) return;
+    prependFrom.current = null;
+    pinnedToBottom.current = true;
+    pane.scrollTop = pane.scrollHeight;
+    setAtBottom(true);
+    pane.focus({ preventScroll: true });
+  }, []);
+
+  /** A tap (or click) on a message toggles its time chip; controls inside it do not. */
+  const onPaneClick = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement;
+    if (target.closest('a, button, input, [role="menu"], video') !== null) return;
+    const key = target.closest<HTMLElement>('[data-message="true"]')?.dataset['key'];
+    if (key === undefined) return;
+    setTappedKey((current) => (current === key ? null : key));
+  }, []);
 
   // A first page too short to scroll cannot be scrolled up, so it asks for the
   // next one itself until the pane overflows or there is nothing older.
@@ -594,14 +651,14 @@ export function ConversationPage() {
           >
             <BackArrowIcon />
           </Link>
-          <h2 className="ellipsis text-sm font-semibold text-text-primary">{title ?? ''}</h2>
+          <h2 className="ellipsis text-base font-bold text-text-primary">{title ?? ''}</h2>
         </header>
         <div
           role="alert"
           className="flex flex-1 flex-col items-center justify-center gap-3 px-pane-x text-center"
         >
           <p className="text-sm text-text-secondary">{text(loadError)}</p>
-          <Link to="/" className="text-sm font-semibold text-accent hover:underline">
+          <Link to="/" className="text-sm font-semibold text-accent-fg hover:underline">
             {t('thread.back')}
           </Link>
         </div>
@@ -649,31 +706,10 @@ export function ConversationPage() {
           </>
         ) : (
           <PeerProfileLink peerUserId={isGroup ? null : (conversation?.peerUserId ?? null)} name={title}>
-            <span
-              aria-hidden="true"
-              className={`relative flex h-10 w-10 shrink-0 select-none items-center justify-center overflow-hidden text-sm font-semibold text-accent-contrast ${AVATAR_SHAPE_CLASS[avatar.shape]}`}
-              style={{ backgroundColor: avatar.color }}
-            >
-              {avatar.initials ?? (
-                <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor">
-                  <path d={avatar.glyph === 'group' ? GROUP_GLYPH_PATH : PERSON_GLYPH_PATH} />
-                </svg>
-              )}
-              {avatar.imageUrl !== null && (
-                // Drawn over the initials rather than instead of them, so a group
-                // picture that fails to load degrades to the same fallback the list
-                // row shows and never to the browser's broken-image glyph.
-                <img
-                  key={avatar.imageUrl}
-                  src={avatar.imageUrl}
-                  alt=""
-                  onError={(event) => {
-                    event.currentTarget.style.display = 'none';
-                  }}
-                  className="absolute inset-0 h-full w-full object-cover"
-                />
-              )}
-            </span>
+            {/* The picture hides itself on error and the initials come back; the
+                green dot is the peer's presence (a direct chat only — a group has
+                no single "online"). */}
+            <AvatarView avatar={avatar} size="md" online={!isGroup && peerOnline === true} />
 
             <div className="min-w-0 flex-1">
               {/*
@@ -688,10 +724,11 @@ export function ConversationPage() {
                * is "Chats", and an open conversation is a section of it. One `h1`
                * per screen either way — which is what was actually missing.
                */}
-              <h2 className="ellipsis text-sm font-semibold text-text-primary">{title}</h2>
+              <h2 className="ellipsis text-base font-bold text-text-primary">{title}</h2>
               {isGroup && members.length > 0 && (
                 <p className="ellipsis text-xs text-text-secondary">{tp('thread.members', members.length)}</p>
               )}
+              {!isGroup && <PresenceStatus online={peerOnline} />}
             </div>
           </PeerProfileLink>
         )}
@@ -719,7 +756,7 @@ export function ConversationPage() {
               aria-label={t('group.info.open')}
               title={t('group.info.open')}
               className="tap-target flex shrink-0 items-center justify-center rounded-pill text-text-secondary hover:bg-surface-hover"
-              activeProps={{ className: 'text-accent' }}
+              activeProps={{ className: 'text-accent-fg' }}
             >
               <InfoIcon />
             </Link>
@@ -739,7 +776,7 @@ export function ConversationPage() {
                 defaultTargetLang(locale),
               )
             }
-            className="inline-flex min-h-tap items-center gap-2 rounded-field px-2 text-xs font-semibold text-accent hover:underline panes:min-h-8"
+            className="inline-flex min-h-tap items-center gap-2 rounded-field px-2 text-xs font-semibold text-accent-fg hover:underline pointer-fine:min-h-8"
           >
             <SummarizeIcon />
             <span>{t('ai.summarize.unreadBanner', { count: unreadRange.count })}</span>
@@ -749,7 +786,7 @@ export function ConversationPage() {
             aria-label={t('ai.summarize.dismissBanner')}
             title={t('ai.summarize.dismissBanner')}
             onClick={() => useAiResultsStore.getState().dismissUnreadBanner(conversationId)}
-            className="tap-target inline-flex shrink-0 items-center justify-center rounded-pill text-text-secondary hover:bg-panel-bg/60 hover:text-text-primary panes:min-h-8 panes:min-w-8"
+            className="tap-target inline-flex shrink-0 items-center justify-center rounded-pill text-text-secondary hover:bg-panel-bg/60 hover:text-text-primary pointer-fine:min-h-8 pointer-fine:min-w-8"
           >
             <BannerDismissIcon />
           </button>
@@ -757,6 +794,10 @@ export function ConversationPage() {
       )}
 
       <SummaryCard conversationId={conversationId} />
+
+      {/* D-144 — the pinned message, and the dialog Forward opens. Both render nothing until used. */}
+      <PinnedMessageBar conversationId={conversationId} />
+      <ForwardDialog />
 
       {/* The composer is the primary control on this screen and it is the last
           tab stop on it (EVAL D12). This is the first, and it is invisible
@@ -774,158 +815,200 @@ export function ConversationPage() {
         {announcement}
       </div>
 
-      <div
-        ref={paneRef}
-        onScroll={onPaneScroll}
-        onKeyDown={onListKeyDown}
-        // One tab stop for the whole thread instead of one per message, and a
-        // scrolling region a keyboard can actually reach. `region` rather than
-        // `log`: see the `announcement` comment for why a live list is the
-        // wrong shape when the list is also prepended to.
-        tabIndex={0}
-        role="region"
-        aria-label={t('thread.history')}
-        className="scroll-pane flex flex-1 flex-col px-pane-x py-3 focus-visible:outline-offset-[-2px]"
-        data-testid="thread-scroll"
-      >
-        {/* `mt-auto`: a thread with three messages in it sits at the bottom of
+      {/* `relative`: the containing block of the jump-to-latest pill. */}
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div
+          ref={paneRef}
+          onScroll={onPaneScroll}
+          onKeyDown={onListKeyDown}
+          onClick={onPaneClick}
+          // One tab stop for the whole thread instead of one per message, and a
+          // scrolling region a keyboard can actually reach. `log`, with live
+          // announcements left to the `status` region above: see the
+          // `announcement` comment. `scroll-pb-16` keeps a focused message clear
+          // of the pill drawn over the bottom edge (WCAG 2.4.11).
+          tabIndex={0}
+          role="log"
+          aria-live="off"
+          aria-label={t('thread.history')}
+          className="scroll-pane flex flex-1 scroll-pb-16 flex-col px-pane-x py-3 focus-visible:outline-offset-[-2px]"
+          data-testid="thread-scroll"
+        >
+          {/* `mt-auto`: a thread with three messages in it sits at the bottom of
             the pane, next to the composer, rather than stranded at the top —
             the same way both reference apps behave. Once the content is taller
             than the pane the auto margin resolves to zero and does nothing. */}
-        {/* EVAL D6, second half. Zero messages used to render the header, a
+          {/* EVAL D6, second half. Zero messages used to render the header, a
             blank pane and the composer — indistinguishable from a thread that
             failed to load, and now the *second screen of every new
             conversation*, because a 1:1 can be started from a contact. */}
-        {loadedOnce && messages.length === 0 && (
-          <div className="m-auto flex flex-col items-center justify-center gap-3 px-pane-x py-8 text-center">
-            <span
-              aria-hidden="true"
-              className={`relative flex h-16 w-16 items-center justify-center overflow-hidden text-lg font-semibold text-accent-contrast ${AVATAR_SHAPE_CLASS[avatar.shape]}`}
-              style={{ backgroundColor: avatar.color }}
-            >
-              {avatar.initials ?? (
-                <svg viewBox="0 0 24 24" className="h-8 w-8" fill="currentColor">
-                  <path d={avatar.glyph === 'group' ? GROUP_GLYPH_PATH : PERSON_GLYPH_PATH} />
-                </svg>
-              )}
-              {avatar.imageUrl !== null && (
-                <img
-                  key={avatar.imageUrl}
-                  src={avatar.imageUrl}
-                  alt=""
-                  onError={(event) => {
-                    event.currentTarget.style.display = 'none';
-                  }}
-                  className="absolute inset-0 h-full w-full object-cover"
-                />
-              )}
-            </span>
-            <p className="text-sm font-semibold text-text-primary">{t('thread.emptyTitle')}</p>
-            <p className="max-w-xs text-sm leading-vn text-text-secondary">
-              {isGroup
-                ? t('thread.emptyGroup')
-                : title === null
-                  ? t('thread.emptyDirect')
-                  : t('thread.emptyDirectNamed', { name: title })}
-            </p>
-          </div>
-        )}
-
-        <div ref={listRef} className={`flex flex-col ${messages.length === 0 ? '' : 'mt-auto'}`}>
-          {/* Only when there is genuinely something older: `hasMore` is
-              `nextBeforeSeq !== null`, so an empty or fully-loaded thread does
-              not offer to load a page that does not exist (EVAL D6). */}
-          {hasMore && (
-            <button
-              type="button"
-              disabled={loadingMore}
-              onClick={() => {
-                markPrepend();
-                loadMore();
-              }}
-              className="mx-auto mb-2 rounded-pill bg-surface-hover px-3 py-1.5 text-xs text-text-secondary hover:bg-surface-selected disabled:opacity-60"
-            >
-              {loadingMore ? t('thread.loadingOlder') : t('thread.loadOlder')}
-            </button>
+          {loadedOnce && messages.length === 0 && (
+            <div className="m-auto flex flex-col items-center justify-center gap-3 px-pane-x py-8 text-center">
+              <AvatarView avatar={avatar} size="xl" />
+              <p className="text-sm font-semibold text-text-primary">{t('thread.emptyTitle')}</p>
+              <p className="max-w-xs text-sm leading-vn text-text-secondary">
+                {isGroup
+                  ? t('thread.emptyGroup')
+                  : title === null
+                    ? t('thread.emptyDirect')
+                    : t('thread.emptyDirectNamed', { name: title })}
+              </p>
+            </div>
           )}
 
-          {threadRows.map((row) => {
-            const { message, opensDay } = row;
-            const key = message.status === 'sent' ? message.id : message.clientMsgId;
-            // For C4's jump-to-message: every sent row, system or not, is
-            // findable as `[data-seq="N"]` inside `thread-scroll`.
-            const seqAttr = message.status === 'sent' ? { 'data-seq': message.seq } : {};
+          <div ref={listRef} className={`flex flex-col ${messages.length === 0 ? '' : 'mt-auto'}`}>
+            {/* Only when there is genuinely something older: `hasMore` is
+              `nextBeforeSeq !== null`, so an empty or fully-loaded thread does
+              not offer to load a page that does not exist (EVAL D6). */}
+            {hasMore && (
+              <button
+                type="button"
+                disabled={loadingMore}
+                onClick={() => {
+                  markPrepend();
+                  loadMore();
+                }}
+                className="mx-auto mb-2 rounded-pill bg-surface-hover px-3 py-1.5 text-xs text-text-secondary hover:bg-surface-selected disabled:opacity-60"
+              >
+                {loadingMore ? t('thread.loadingOlder') : t('thread.loadOlder')}
+              </button>
+            )}
 
-            const daySeparator = opensDay && (
-              <div className="my-day-gap flex justify-center">
-                {/* A chip, not a bare caption (EVAL D15). `Hôm nay` floating
+            {threadRows.map((row) => {
+              const { message, opensDay } = row;
+              const key = message.status === 'sent' ? message.id : message.clientMsgId;
+              // For C4's jump-to-message: every sent row, system or not, is
+              // findable as `[data-seq="N"]` inside `thread-scroll`.
+              const seqAttr = message.status === 'sent' ? { 'data-seq': message.seq } : {};
+
+              const unreadDivider = message.status === 'sent' && message.seq === dividerSeq && (
+                // A separator between two runs of messages, not a message: no
+                // `data-message`, so the roving focus steps over it.
+                <div
+                  role="separator"
+                  aria-label={t('thread.unreadDivider')}
+                  data-testid="unread-divider"
+                  className="my-day-gap flex items-center gap-3"
+                >
+                  <span aria-hidden="true" className="h-px flex-1 bg-accent" />
+                  <span className="text-micro leading-none font-semibold text-accent">
+                    {t('thread.unreadDivider')}
+                  </span>
+                  <span aria-hidden="true" className="h-px flex-1 bg-accent" />
+                </div>
+              );
+
+              const daySeparator = opensDay && (
+                <div className="my-day-gap flex justify-center">
+                  {/* A chip, not a bare caption (EVAL D15). `Hôm nay` floating
                     grey in a run of messages read as a very short message
                     from nobody; on its own ground with a hairline it reads
                     as the divider it is — which is how Zalo draws it. */}
-                <span className="rounded-pill bg-panel-bg px-2.5 py-1 text-[11px] leading-none font-medium text-text-secondary ring-1 ring-hairline">
-                  {dayLabel(message.createdAt, t)}
-                </span>
-              </div>
-            );
-
-            // C1, plan §4: a system line is decided before any side, run or
-            // receipt rule (`layoutThread`). Not a roving-focus message row
-            // either: it has no reaction menu to open.
-            if (row.kind === 'system') {
-              return (
-                <div key={key} className="flex flex-col" data-system="true" {...seqAttr}>
-                  {daySeparator}
-                  <SystemLine message={message} />
+                  <span className="rounded-pill bg-panel-bg px-2.5 py-1 text-micro leading-none font-medium text-text-secondary ring-1 ring-hairline">
+                    {dayLabel(message.createdAt, t)}
+                  </span>
                 </div>
               );
-            }
 
-            const { isMine, startsRun, endsRun } = row;
-            const failed = message.status === 'sending' && message.clientMsgId === failedClientMsgId;
-            const gap = opensDay ? '' : startsRun ? 'mt-msg-gap' : 'mt-msg-gap-run';
+              // C1, plan §4: a system line is decided before any side, run or
+              // receipt rule (`layoutThread`). Not a roving-focus message row
+              // either: it has no reaction menu to open.
+              if (row.kind === 'system') {
+                return (
+                  <div key={key} className="flex flex-col" data-system="true" {...seqAttr}>
+                    {daySeparator}
+                    {unreadDivider}
+                    <SystemLine message={message} />
+                  </div>
+                );
+              }
 
-            // The run *label* only in a group, and only on somebody else's
-            // run: a direct thread has exactly one other person in it and
-            // repeating their name over every run is noise the header already
-            // carries. The **avatar** takes the name either way — it draws
-            // initials, not a label, and a silhouette beside a named header
-            // would be the identity gap T10 closed, still on screen.
-            const resolvedName = isMine ? undefined : namesByUserId.get(message.senderId);
-            const senderName =
-              isGroup && !isMine ? personName(resolvedName, t(UNKNOWN_PERSON_KEY)) : undefined;
-            const avatarName = resolvedName;
-            const avatarUrl = isMine ? undefined : avatarsByUserId.get(message.senderId);
+              const { isMine, startsRun, endsRun } = row;
+              const failed = message.status === 'sending' && message.clientMsgId === failedClientMsgId;
+              const gap = opensDay ? '' : startsRun ? 'mt-msg-gap' : 'mt-msg-gap-run';
 
-            return (
-              <div key={key} className="flex flex-col">
-                {daySeparator}
-                {/* `group/msg` + `tabIndex={-1}`: the roving-focus row that
+              // The run *label* only in a group, and only on somebody else's
+              // run: a direct thread has exactly one other person in it and
+              // repeating their name over every run is noise the header already
+              // carries. The **avatar** takes the name either way — it draws
+              // initials, not a label, and a silhouette beside a named header
+              // would be the identity gap T10 closed, still on screen.
+              const resolvedName = isMine ? undefined : namesByUserId.get(message.senderId);
+              const senderName =
+                isGroup && !isMine ? personName(resolvedName, t(UNKNOWN_PERSON_KEY)) : undefined;
+              const avatarName = resolvedName;
+              const avatarUrl = isMine ? undefined : avatarsByUserId.get(message.senderId);
+
+              return (
+                <div key={key} className="flex flex-col">
+                  {daySeparator}
+                  {unreadDivider}
+                  {/* `group/msg` + `tabIndex={-1}`: the roving-focus row that
                     `onListKeyDown` moves between, and the thing the reaction
                     trigger fades in for. Not tabbable — that is the 17 stops
                     this thread used to cost. */}
-                <div
-                  data-message="true"
-                  {...seqAttr}
-                  tabIndex={-1}
-                  className={`group/msg rounded-panel focus-visible:outline-offset-2 ${gap}`}
-                >
-                  <MessageBubble
-                    message={message}
-                    isMine={isMine}
-                    failed={failed}
-                    startsRun={startsRun}
-                    endsRun={endsRun}
-                    {...(senderName !== undefined && { senderName })}
-                    {...(avatarName !== undefined && { avatarName })}
-                    {...(avatarUrl !== undefined && { avatarUrl })}
-                    {...(failed && failure !== null && { failedReason: failure.reason })}
-                    {...(failed && failure?.retryable === true && { onRetry: retry })}
-                  />
+                  <div
+                    data-message="true"
+                    data-key={key}
+                    {...seqAttr}
+                    tabIndex={-1}
+                    // The full date and time, on hover, for every message — the
+                    // short time is only printed at the end of a run.
+                    title={fullTime(message.createdAt, locale)}
+                    className={`group/msg relative rounded-panel focus-visible:outline-offset-2 ${gap}`}
+                  >
+                    {/* What a screen reader hears before the bubble: who, and when. */}
+                    <span className="sr-only">
+                      {t('thread.srMessageMeta', {
+                        who: isMine ? t('thread.srYou') : personName(resolvedName, t(UNKNOWN_PERSON_KEY)),
+                        time: shortTime(message.createdAt, locale),
+                      })}
+                    </span>
+                    {/* The time for a message that is not last in its run: on hover,
+                      on keyboard focus, or after a tap. It sits in the gutter the
+                      bubble (max 75% wide) leaves on the opposite side, so showing
+                      it moves nothing. The run's last message already prints it. */}
+                    {!endsRun && !failed && (
+                      <time
+                        aria-hidden="true"
+                        dateTime={message.createdAt}
+                        className={`pointer-events-none absolute top-1/2 -translate-y-1/2 rounded-pill bg-surface-hover px-2 py-0.5 text-micro leading-none text-text-secondary tabular-nums transition-opacity group-focus-within/msg:opacity-100 group-hover/msg:opacity-100 motion-reduce:transition-none ${
+                          isMine ? 'left-0' : 'right-0'
+                        } ${tappedKey === key ? 'opacity-100' : 'opacity-0'}`}
+                      >
+                        {shortTime(message.createdAt, locale)}
+                      </time>
+                    )}
+                    <MessageBubble
+                      message={message}
+                      isMine={isMine}
+                      failed={failed}
+                      startsRun={startsRun}
+                      endsRun={endsRun}
+                      {...(senderName !== undefined && { senderName })}
+                      {...(avatarName !== undefined && { avatarName })}
+                      {...(avatarUrl !== undefined && { avatarUrl })}
+                      {...(failed && failure !== null && { failedReason: failure.reason })}
+                      {...(failed && failure?.retryable === true && { onRetry: retry })}
+                    />
+                  </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
+
+        {!atBottom && unseenCount > 0 && (
+          <button
+            type="button"
+            onClick={jumpToLatest}
+            aria-label={tp('thread.jumpLatestAria', unseenCount)}
+            data-testid="jump-to-latest"
+            className="absolute bottom-3 left-1/2 z-10 min-h-tap -translate-x-1/2 rounded-pill bg-accent px-4 text-xs font-semibold text-accent-contrast shadow-popover hover:bg-accent-strong pointer-fine:min-h-9"
+          >
+            {t('thread.jumpLatest', { count: unseenCount })}
+          </button>
+        )}
       </div>
 
       <div className="shrink-0">

@@ -12,7 +12,13 @@ import {
 import { directKeyFor } from '@chat/domain/direct-key.js';
 import type { Conversation } from '@chat/domain/conversation.js';
 import { blockedError } from '@chat/domain/block.js';
-import type { BlockChecker, ConversationRepository, MembershipRepository } from './ports.js';
+import type {
+  BlockChecker,
+  ConversationRepository,
+  MembershipRepository,
+  OutboxRelayTrigger,
+} from './ports.js';
+import { wakeOutboxRelay } from './wake-outbox-relay.js';
 
 export interface OpenDirectConversationInput {
   readonly callerId: string;
@@ -30,6 +36,8 @@ export const openDirectConversation = async (
     memberships: MembershipRepository;
     /** D-120. Absent **fails closed**: no conversation is opened without the check. */
     blocks?: BlockChecker | undefined;
+    /** D-145 — woken once the new conversation row is committed. Absent: nothing to wake. */
+    outboxRelay?: OutboxRelayTrigger | undefined;
     clock: Clock;
   },
   input: OpenDirectConversationInput,
@@ -55,6 +63,8 @@ export const openDirectConversation = async (
   const now = ports.clock.now();
   const created = await ports.conversations.createDirect(uuidv7(), directKey, now);
   if (!created.ok) return created;
+  // D-145 — the insert is its own committed statement, and queued a ConversationChanged.
+  await wakeOutboxRelay(ports.outboxRelay);
 
   // The head of a conversation that does not exist yet is 0, and the filter is
   // strictly greater — so 0 means "everything in it", which is right: there is

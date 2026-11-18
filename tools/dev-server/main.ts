@@ -414,6 +414,7 @@ async function loadChatDeps(
       { createConnectionRepository },
       { createReactionRepository },
       { createReadStateRepository },
+      { createConversationPreferenceRepository },
       { createSyncReader },
       { createConversationBrowser },
       { createBlockChecker },
@@ -434,6 +435,7 @@ async function loadChatDeps(
       import('@chat/adapters/outbound/connections/connection-repository.js'),
       import('@chat/adapters/outbound/store/reaction-repository.js'),
       import('@chat/adapters/outbound/store/read-state-repository.js'),
+      import('@chat/adapters/outbound/store/preference-repository.js'),
       import('@chat/adapters/outbound/store/sync-reader.js'),
       import('@chat/adapters/outbound/store/conversation-browser.js'),
       import('@chat/adapters/outbound/store/block-checker.js'),
@@ -470,6 +472,7 @@ async function loadChatDeps(
       // this file has been the place nobody updated (F-18).
       reactions: createReactionRepository(db),
       readState: createReadStateRepository(db),
+      preferences: createConversationPreferenceRepository(db),
       // D-120 — absent, every direct open/send answers 500 (fails closed).
       blocks: createBlockChecker(db),
       commonGroups: createCommonGroupsReader(db),

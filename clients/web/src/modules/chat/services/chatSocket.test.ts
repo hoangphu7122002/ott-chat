@@ -329,3 +329,46 @@ describe('resolveWsUrl', () => {
     );
   });
 });
+
+describe('createChatSocket onStatus (the shell banner reads this)', () => {
+  function statusHarness() {
+    const statuses: string[] = [];
+    const sockets: FakeSocket[] = [];
+    const socket = createChatSocket({
+      wsUrl: 'ws://localhost/ws',
+      getAccessToken: () => Promise.resolve('t'),
+      onFrame: vi.fn(),
+      onReconnect: vi.fn(),
+      onStatus: (status) => statuses.push(status),
+      createSocket: () => {
+        const fake = new FakeSocket();
+        sockets.push(fake);
+        return fake;
+      },
+      scheduleReconnect: () => () => undefined,
+    });
+    return { statuses, sockets, socket };
+  }
+
+  it('reports open, closed on an unrequested drop, and stopped on disconnect', async () => {
+    const h = statusHarness();
+    h.socket.connect();
+    await flush();
+    h.sockets[0]!.onopen?.();
+    h.sockets[0]!.onclose?.();
+    h.socket.disconnect();
+
+    expect(h.statuses).toEqual(['open', 'closed', 'stopped']);
+  });
+
+  it('does not report "closed" for a close it asked for itself', async () => {
+    const h = statusHarness();
+    h.socket.connect();
+    await flush();
+    h.sockets[0]!.onopen?.();
+    h.socket.disconnect();
+    h.sockets[0]!.onclose?.();
+
+    expect(h.statuses).toEqual(['open', 'stopped']);
+  });
+});

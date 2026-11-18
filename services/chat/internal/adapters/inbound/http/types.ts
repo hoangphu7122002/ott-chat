@@ -8,8 +8,10 @@ import type {
   ConnectionRepository,
   ContentPolicy,
   ConversationBrowser,
+  ConversationPreferenceRepository,
   ConversationRepository,
   EventPublisher,
+  OutboxRelayTrigger,
   MediaUrlSigner,
   MembershipRepository,
   MessageRepository,
@@ -46,6 +48,12 @@ export interface ChatDeps {
    */
   readonly transaction: TransactionRunner;
   readonly events?: EventPublisher;
+  /**
+   * D-145 — wakes the outbox relay after a committed conversation change.
+   * Optional: `OUTBOX_RELAY_FUNCTION_NAME` unset (`make dev`, tests) means no
+   * wake, and the relay's own schedule (or the dev server's loop) publishes.
+   */
+  readonly outboxRelay?: OutboxRelayTrigger;
 
   /**
    * Release #6. Absent everywhere until the media service exists, and the
@@ -67,6 +75,9 @@ export interface ChatDeps {
 
   /** D-123 gallery and search. Optional the same way: absent answers 500 on those two routes only. */
   readonly browse?: ConversationBrowser;
+
+  /** Chat extras: the caller's own pin/mute of a conversation. Absent answers 500 on that route only. */
+  readonly preferences?: ConversationPreferenceRepository;
 
   /**
    * Set only where another service is expected to call in (D-115). Absent in

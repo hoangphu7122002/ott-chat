@@ -5,13 +5,21 @@ import type {
   ConversationDto,
   CreateConversationRequest,
   TransferOwnershipRequest,
+  UpdateConversationPreferencesRequest,
   UpdateGroupRequest,
 } from '@chat/contract/api/conversation';
 import type { AddMemberRequest } from '@chat/contract/api/member';
 import type { AvatarUploadUrlResponse } from '@chat/contract/api/avatar';
 import { COMMON_WITH_QUERY_PARAM } from '@chat/contract/api/conversation-browse';
 import type { MediaGalleryPageDto, MessageSearchPageDto } from '@chat/contract/api/conversation-browse';
-import type { MessageDto, MessagePageDto, SetReactionRequest } from '@chat/contract/api/message';
+import type {
+  ForwardMessageRequest,
+  MessageDto,
+  MessagePageDto,
+  PinMessageRequest,
+  PinnedMessageDto,
+  SetReactionRequest,
+} from '@chat/contract/api/message';
 import type {
   MediaUploadUrlRequest,
   MediaUploadUrlResponse,
@@ -207,6 +215,37 @@ export function createRealChatService(currentUserId: string): ChatService {
         httpClient.get<readonly ConversationDto[]>('/conversations', {
           params: { [COMMON_WITH_QUERY_PARAM]: userId },
         }),
+      ),
+
+    // --- chat extras (D-144). Bodies are built as the contract types, like every call above. ---
+
+    forwardMessage: (conversationId, messageId, targetConversationId, clientMsgId) =>
+      apiCall(() =>
+        httpClient.post<MessageDto>(`/conversations/${conversationId}/messages/${messageId}/forward`, {
+          targetConversationId,
+          clientMsgId,
+        } satisfies ForwardMessageRequest),
+      ),
+
+    getPinnedMessage: (conversationId) =>
+      apiCall(() => httpClient.get<PinnedMessageDto>(`/conversations/${conversationId}/pin`)),
+
+    pinMessage: (conversationId, messageId) =>
+      apiCall(() =>
+        httpClient.put<void>(`/conversations/${conversationId}/pin`, {
+          messageId,
+        } satisfies PinMessageRequest),
+      ),
+
+    unpinMessage: (conversationId) =>
+      apiCall(() => httpClient.delete<void>(`/conversations/${conversationId}/pin`)),
+
+    setConversationPreferences: (conversationId, change) =>
+      apiCall(() =>
+        httpClient.put<void>(
+          `/conversations/${conversationId}/preferences`,
+          change satisfies UpdateConversationPreferencesRequest,
+        ),
       ),
 
     // --- E18: Summarize & translate on demand (D-143) ---

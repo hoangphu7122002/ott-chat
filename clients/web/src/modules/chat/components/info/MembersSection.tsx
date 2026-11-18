@@ -48,6 +48,7 @@ export function MembersSection({ ctx }: { readonly ctx: InfoSectionContext }) {
   const chatService = useChatService();
   const setConversations = useConversationsStore((state) => state.setConversations);
   const leaveReasonId = useId();
+  const groupName = conversation.name ?? t('row.unnamedGroup');
 
   const permissions = groupPermissions(conversation, membersLoaded ? members : undefined, me.userId);
   const count = memberCount(membersLoaded ? members : undefined);
@@ -80,7 +81,7 @@ export function MembersSection({ ctx }: { readonly ctx: InfoSectionContext }) {
           <button
             type="button"
             onClick={() => setOpen({ kind: 'add' })}
-            className="tap-target flex items-center gap-1 rounded-field px-3 text-sm font-semibold text-accent hover:bg-surface-hover"
+            className="tap-target flex items-center gap-1 rounded-field px-3 text-sm font-semibold text-accent-fg hover:bg-surface-hover"
           >
             <span aria-hidden="true" className="text-lg leading-none">
               +
@@ -114,7 +115,7 @@ export function MembersSection({ ctx }: { readonly ctx: InfoSectionContext }) {
                 <span className="ellipsis text-sm text-text-primary" title={name}>
                   {name}
                 </span>
-                {isOwnerRow && <span className="text-xs text-accent">{t('group.members.owner')}</span>}
+                {isOwnerRow && <span className="text-xs text-accent-fg">{t('group.members.owner')}</span>}
               </div>
             </>
           );
@@ -126,7 +127,7 @@ export function MembersSection({ ctx }: { readonly ctx: InfoSectionContext }) {
                 <Link
                   to="/u/$userId"
                   params={{ userId: member.userId }}
-                  className="flex min-w-0 flex-1 items-center gap-3 rounded-field hover:bg-surface-hover"
+                  className="flex min-h-tap min-w-0 flex-1 items-center gap-3 rounded-field hover:bg-surface-hover"
                 >
                   {person}
                 </Link>
@@ -216,8 +217,9 @@ export function MembersSection({ ctx }: { readonly ctx: InfoSectionContext }) {
       )}
       {open?.kind === 'leave' && (
         <ConfirmSheet
-          title={t('group.leave.action')}
-          body={t('group.leave.confirm')}
+          // Names the group: "Rời “Nhóm bạn”?", and the button stays the verb.
+          title={t('group.leave.confirmTitle', { name: groupName })}
+          body={t('group.leave.confirmNamed', { name: groupName })}
           confirmLabel={t('group.leave.action')}
           danger
           admin={admin}

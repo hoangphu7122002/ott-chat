@@ -104,5 +104,7 @@ test('P10 contact added (request accepted, D-120), reload: contact list shows it
   await page.reload();
   await page.waitForTimeout(3000);
   console.log('contacts after reload:', JSON.stringify((await screenText(page)).slice(0, 400)));
-  await expect(page.getByRole('button', { name: 'Remove' })).toBeVisible({ timeout: 10000 });
+  await expect(page.getByRole('region', { name: 'Your contacts' }).getByRole('link').first()).toBeVisible({
+    timeout: 10000,
+  });
 });

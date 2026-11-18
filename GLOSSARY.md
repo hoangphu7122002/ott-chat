@@ -144,11 +144,27 @@ attached to a message, not sent as one.
 
 #### System message
 A message the server writes into a group's history when the group changes — created,
-members added or removed, a member left, renamed, avatar changed, owner transferred
-(D-121). Kind `system`, **not a content type**: no user can send one, it is never
+members added or removed, a member left, renamed, avatar changed, owner transferred,
+message pinned or unpinned (D-121, D-144). Kind `system`, **not a content type**: no user can send one, it is never
 unread, never notified, never moderated and never counted as content. Written in the
 same transaction as the change, so it takes a **seq** like any message. Carries ids,
 never names.
+
+#### Forwarded message
+A message created by copying another into a conversation the forwarder is also in. A
+**new** message — new id, new `seq`, sent by the forwarder — that remembers the id of
+the **original**, always the first link of a chain. The original's id is never sent to
+a client; only that the message is forwarded.
+
+#### Pinned message
+The one message a conversation keeps at the top of its thread, shared by every member.
+Any current member may pin or unpin; each change is written as a **system message**.
+Disappears from the thread when the pinned message is retracted.
+
+#### Conversation preference
+A member's own **pin** and **mute** of a conversation in their list. Per member, never
+per conversation: nobody else sees it, it writes no message and takes no `seq`. Muting
+changes presentation only — the unread count stays exact.
 
 #### Reaction
 An emotion attached to a message by one user.
@@ -157,6 +173,17 @@ An emotion attached to a message by one user.
   again removes. The primary key carries this rule, not the application.
 - Stored as a **code** (`heart`), never a character (`❤️`). A stored character is a
   rendering decision frozen into data, and it cannot be counted by type (FR-6.5).
+
+#### Reply
+A normal message that carries a pointer to the message it answers (FR-5.7) — the
+**original**. Not a thread and not a new content type: it is sorted by its own **seq**
+like any message, and the original stays where it was.
+
+- The original must be in the **same conversation** and sent **after the replier
+  joined**; the use case checks it, since no foreign key does (D-104).
+- What a reply quotes (sender, a short preview, retracted or not) is read with the reply,
+  never stored on it. A reader who joined after the original is never shown it through a
+  quote.
 
 #### Retract
 Hide a message from everyone while keeping a trace of it.

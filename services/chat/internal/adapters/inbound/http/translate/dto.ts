@@ -105,6 +105,10 @@ export const toConversationDto = (input: Conversation | ConversationListEntry): 
     peerUserId: entry.directPeer?.userId ?? null,
     peerDisplayName: entry.directPeer?.displayName ?? null,
     peerAvatarUrl: entry.directPeer?.avatarUrl ?? null,
+
+    // The caller's own pin and mute; omitted when off, like the system fields above.
+    ...(entry.preferences?.pinnedAt ? { pinnedAt: entry.preferences.pinnedAt.toISOString() } : {}),
+    ...(entry.preferences?.mutedAt ? { mutedAt: entry.preferences.mutedAt.toISOString() } : {}),
   };
 };
 

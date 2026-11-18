@@ -66,6 +66,41 @@ export interface SetReactionRequest {
   readonly code: string;
 }
 
+/**
+ * FR-5.7 — what a reply quotes of the message it answers: a **read-time
+ * snapshot** resolved by the server in the statement that reads the reply, so a
+ * quote renders on first paint whatever page the original is on (the original
+ * may be a thousand messages up and not loaded) and through `/sync` and the
+ * socket alike. Never stored on the reply: a later retraction of the original
+ * shows up the next time the reply is read.
+ *
+ * Compact on purpose — `preview` is at most 140 characters of a `text` body
+ * and `''` for anything else; the client labels a media kind itself ("Ảnh").
+ */
+export interface ReplyOriginalDto {
+  readonly seq: number;
+  readonly senderId: string;
+  /** Same meaning as `MessageDto.senderDisplayName`. */
+  readonly senderDisplayName: string | null;
+  readonly kind: MessageKindDto;
+  /** First 140 characters of a `text` body; `''` for media, and `''` once retracted. */
+  readonly preview: string;
+  /** The original was retracted (FR-5.6): show "retracted", never `preview`. */
+  readonly retracted: boolean;
+}
+
+/**
+ * The pointer a reply carries. `original` is `null` when the target cannot be
+ * shown to **this reader**: it predates their `joinedAtSeq` (FR-2.3, a member
+ * must not read pre-join content through a quote), or it is gone. The pointer
+ * survives so a client that already holds the original locally can still use
+ * it; one that does not renders a neutral "unavailable" quote.
+ */
+export interface ReplyToDto {
+  readonly messageId: string;
+  readonly original: ReplyOriginalDto | null;
+}
+
 export interface MessageDto {
   readonly id: string;
   readonly conversationId: string;
@@ -127,6 +162,14 @@ export interface MessageDto {
   readonly systemPeople?: readonly SystemPersonDto[];
 
   /**
+   * Present (and `true`) exactly when this message was created by forwarding
+   * another. The original's id is stored (`chat.messages.forwarded_from_id`)
+   * but not sent: nobody on the wire has a use for it, and a reader is not
+   * entitled to learn the id of a message in a conversation they are not in.
+   */
+  readonly forwarded?: true;
+
+  /**
    * Omitted entirely when there are none, rather than sent as `[]` (release #7).
    * A message with no reactions is the overwhelmingly common case, and a history
    * page of fifty carries fifty empty arrays otherwise.
@@ -147,6 +190,13 @@ export interface MessageDto {
   readonly retractedAt?: string;
   /** Why, when moderation retracted it (FR-7.2 — "the sender is told why"). Absent when a user retracted their own. */
   readonly retractedReason?: string;
+
+  /**
+   * FR-5.7 — present exactly when this message is a reply. Omitted otherwise,
+   * like `media`, and dropped on a retracted reply: what a message quoted is
+   * content its sender withdrew with it.
+   */
+  readonly replyTo?: ReplyToDto;
 }
 
 export interface MessagePageDto {
@@ -165,6 +215,12 @@ export interface SendMessageRequest {
    * exist, or someone else's.
    */
   readonly media?: MediaDto;
+  /**
+   * FR-5.7 — the id of the message this one replies to. Must be a live,
+   * non-system message **in the same conversation**, sent after the caller
+   * joined (FR-2.3); otherwise 400 (404 when no such message exists).
+   */
+  readonly replyToMessageId?: string;
 }
 
 /**
@@ -191,4 +247,32 @@ export interface SendMessageRequest {
  */
 export interface SetReactionRequest {
   readonly code: string;
+}
+
+/**
+ * `POST /api/v1/conversations/:id/messages/:messageId/forward` — copy a message
+ * into another conversation the caller is also in. `clientMsgId` is the new
+ * message's, so a retried forward is idempotent exactly like a send (FR-3.8).
+ * Answers 201 with the new `MessageDto`, as `POST …/messages` does.
+ */
+export interface ForwardMessageRequest {
+  readonly targetConversationId: string;
+  readonly clientMsgId: string;
+}
+
+/**
+ * `GET /api/v1/conversations/:id/pin` — the message pinned in this conversation,
+ * or `null`. `null` also when the pinned message was retracted since: a pin
+ * must not keep showing what its sender withdrew.
+ */
+export interface PinnedMessageDto {
+  readonly message: MessageDto | null;
+}
+
+/**
+ * `PUT /api/v1/conversations/:id/pin` — pin one message, replacing any other.
+ * Any current member may. `DELETE` on the same path unpins.
+ */
+export interface PinMessageRequest {
+  readonly messageId: string;
 }

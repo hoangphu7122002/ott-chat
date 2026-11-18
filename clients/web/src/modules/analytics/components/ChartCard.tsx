@@ -56,7 +56,7 @@ export function ChartCard({
       {!isLoading && !isError && !isEmpty && (
         <>
           <div className="mt-4">{children}</div>
-          {footnote !== undefined && <p className="mt-3 text-[11px] text-text-muted">{footnote}</p>}
+          {footnote !== undefined && <p className="mt-3 text-micro text-text-muted">{footnote}</p>}
         </>
       )}
     </section>

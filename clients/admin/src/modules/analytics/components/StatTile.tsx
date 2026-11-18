@@ -1,4 +1,4 @@
-import { percentChange } from '@admin/modules/analytics/model';
+import { deltaOf, roundTo } from '@admin/modules/analytics/model';
 import { useI18n } from '@admin/shared/i18n';
 
 export interface StatTileProps {
@@ -10,6 +10,8 @@ export interface StatTileProps {
   readonly days: number;
   readonly isLoading: boolean;
   readonly isError: boolean;
+  /** Decimals the figure is shown with (averages and ratios use 1); the delta is rounded to the same. */
+  readonly digits?: number;
 }
 
 /**
@@ -33,11 +35,12 @@ export interface StatTileProps {
  * target was. `--color-danger` is reserved for something that actually went
  * wrong; a direction is information, not a verdict.
  */
-export function StatTile({ label, value, previous, days, isLoading, isError }: StatTileProps) {
+export function StatTile({ label, value, previous, days, isLoading, isError, digits = 0 }: StatTileProps) {
   const { t, formatNumber } = useI18n();
 
-  const difference = previous === undefined ? undefined : value - previous;
-  const percent = previous === undefined ? undefined : percentChange(value, previous);
+  const delta = previous === undefined ? undefined : deltaOf(value, previous, digits);
+  const difference = delta?.diff;
+  const percent = delta?.percent;
 
   return (
     <section className="min-w-0 rounded-panel border border-hairline bg-panel-bg p-4">
@@ -49,7 +52,7 @@ export function StatTile({ label, value, previous, days, isLoading, isError }: S
         </p>
       ) : (
         <p className="mt-1 text-3xl leading-tight font-semibold tabular-nums text-text-primary">
-          {isLoading ? <span className="text-text-muted">—</span> : formatNumber(value)}
+          {isLoading ? <span className="text-text-muted">—</span> : formatNumber(roundTo(value, digits))}
         </p>
       )}
 
@@ -59,7 +62,7 @@ export function StatTile({ label, value, previous, days, isLoading, isError }: S
             <span className="text-text-muted">{t('stats.delta.none')}</span>
           ) : (
             <span
-              className={`font-semibold tabular-nums ${difference > 0 ? 'text-accent' : 'text-text-secondary'}`}
+              className={`font-semibold tabular-nums ${difference > 0 ? 'text-accent-fg' : 'text-text-secondary'}`}
             >
               <span aria-hidden="true">{difference > 0 ? '▲' : '▼'} </span>
               <span className="sr-only">

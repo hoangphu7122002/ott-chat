@@ -16,14 +16,15 @@ import type { FriendRequestDirection } from '@web/modules/people/types';
 import { personAvatar } from '@web/shared/model/avatar';
 import { useI18n } from '@web/shared/i18n';
 import type { FailureText, MessageKey } from '@web/shared/i18n';
-
-const cardClass = 'overflow-hidden rounded-panel border border-hairline bg-panel-bg';
-const rowClass = 'flex min-w-0 items-center gap-3 px-4 py-2';
-const sectionTitleClass = 'block px-1 pb-2 text-xs font-semibold uppercase tracking-wide text-text-muted';
-const primaryClass =
-  'tap-target shrink-0 rounded-field bg-accent px-3 text-sm font-semibold text-accent-contrast transition-colors hover:bg-accent-strong disabled:opacity-50';
-const quietClass =
-  'tap-target shrink-0 rounded-field px-3 text-sm font-semibold text-text-secondary transition-colors hover:bg-surface-hover disabled:opacity-50';
+import {
+  Button,
+  CardList,
+  EmptyState,
+  ListRow,
+  PersonListSkeleton,
+  SectionTitle,
+  buttonClass,
+} from '@web/shared/ui';
 
 /**
  * The friend-request inbox (release #11 C3, D-120): what others asked you,
@@ -39,7 +40,7 @@ export function FriendRequestsPage() {
     );
 
   return (
-    <div className="mx-auto w-full max-w-xl space-y-6">
+    <div className="w-full space-y-6">
       <RequestList direction="incoming" onError={onError} />
       <RequestList direction="outgoing" onError={onError} />
       <BlockedList onError={onError} />
@@ -66,7 +67,7 @@ function PersonLink({ userId, name }: { readonly userId: string; readonly name: 
     <Link
       to="/u/$userId"
       params={{ userId }}
-      className="ellipsis min-w-0 flex-1 text-sm font-medium text-text-primary hover:underline"
+      className="-my-3 ellipsis min-w-0 flex-1 py-3 text-base font-medium text-text-primary hover:underline"
     >
       {name}
     </Link>
@@ -87,10 +88,10 @@ function Section({
   const { t } = useI18n();
   return (
     <section aria-labelledby={id}>
-      <h2 id={id} className={sectionTitleClass}>
+      <SectionTitle as="h2" id={id}>
         {t(titleKey)}
         {count !== undefined && count > 0 && <span className="ml-1 tabular-nums">({count})</span>}
-      </h2>
+      </SectionTitle>
       {children}
     </section>
   );
@@ -112,21 +113,32 @@ function RequestList({
 
   return (
     <Section id={`requests-${direction}`} titleKey={TITLE[direction]} count={requests.data?.length}>
-      {requests.isPending && (
-        <p className="px-1 text-sm text-text-secondary">{t('people.requestsLoading')}</p>
-      )}
+      {requests.isPending && <PersonListSkeleton label={t('people.requestsLoading')} rows={2} />}
       {requests.isError && (
         <p role="alert" className="px-1 text-sm text-danger">
           {t('people.requestsLoadFailed')}
         </p>
       )}
       {requests.isSuccess && (
-        <ul className={`${cardClass} divide-y divide-hairline`}>
+        <CardList>
           {requests.data.length === 0 && (
-            <li className="px-4 py-3 text-sm text-text-muted">{t(EMPTY[direction])}</li>
+            <li>
+              <EmptyState
+                illustration="requests"
+                compact
+                message={t(EMPTY[direction])}
+                {...(direction === 'incoming' && {
+                  action: (
+                    <Link to="/contacts" className={buttonClass('primary', 'lg')}>
+                      {t('contacts.emptyCta')}
+                    </Link>
+                  ),
+                })}
+              />
+            </li>
           )}
           {requests.data.map((request) => (
-            <li key={request.id} className={rowClass}>
+            <ListRow key={request.id}>
               <AvatarBadge
                 avatar={personAvatar({
                   userId: request.other.id,
@@ -138,37 +150,34 @@ function RequestList({
               <span className="flex shrink-0 items-center gap-1">
                 {direction === 'incoming' ? (
                   <>
-                    <button
-                      type="button"
+                    <Button
+                      variant="primary"
                       disabled={busy}
-                      className={primaryClass}
                       onClick={() => accept.mutate(request.id, { onError })}
                     >
                       {t('people.accept')}
-                    </button>
-                    <button
-                      type="button"
+                    </Button>
+                    <Button
+                      variant="quiet"
                       disabled={busy}
-                      className={quietClass}
                       onClick={() => decline.mutate(request.id, { onError })}
                     >
                       {t('people.decline')}
-                    </button>
+                    </Button>
                   </>
                 ) : (
-                  <button
-                    type="button"
+                  <Button
+                    variant="quiet"
                     disabled={busy}
-                    className={quietClass}
                     onClick={() => cancel.mutate(request.id, { onError })}
                   >
                     {t('people.cancelRequest')}
-                  </button>
+                  </Button>
                 )}
               </span>
-            </li>
+            </ListRow>
           ))}
-        </ul>
+        </CardList>
       )}
     </Section>
   );
@@ -181,34 +190,31 @@ function BlockedList({ onError }: { readonly onError: (error: unknown) => void }
 
   return (
     <Section id="requests-blocked" titleKey="people.blockedList">
-      {blocks.isPending && <p className="px-1 text-sm text-text-secondary">{t('people.requestsLoading')}</p>}
+      {blocks.isPending && <PersonListSkeleton label={t('people.requestsLoading')} rows={2} />}
       {blocks.isError && (
         <p role="alert" className="px-1 text-sm text-danger">
           {t('people.requestsLoadFailed')}
         </p>
       )}
       {blocks.isSuccess && (
-        <ul className={`${cardClass} divide-y divide-hairline`}>
-          {blocks.data.length === 0 && (
-            <li className="px-4 py-3 text-sm text-text-muted">{t('people.noBlocked')}</li>
-          )}
+        <CardList>
+          {blocks.data.length === 0 && <EmptyState variant="row" message={t('people.noBlocked')} />}
           {blocks.data.map((blocked) => (
-            <li key={blocked.userId} className={rowClass}>
+            <ListRow key={blocked.userId}>
               <AvatarBadge
                 avatar={personAvatar({ userId: blocked.userId, displayName: blocked.displayName })}
               />
               <PersonLink userId={blocked.userId} name={blocked.displayName} />
-              <button
-                type="button"
+              <Button
+                variant="quiet"
                 disabled={unblock.isPending}
-                className={quietClass}
                 onClick={() => unblock.mutate(blocked.userId, { onError })}
               >
                 {t('people.unblock')}
-              </button>
-            </li>
+              </Button>
+            </ListRow>
           ))}
-        </ul>
+        </CardList>
       )}
     </Section>
   );

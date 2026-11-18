@@ -14,6 +14,8 @@ export interface WebSocketLike {
   close(): void;
 }
 
+export type SocketStatus = 'open' | 'closed' | 'stopped';
+
 /** Cancels a scheduled reconnect — the return value of `scheduleReconnect`. */
 export type CancelReconnect = () => void;
 
@@ -32,6 +34,13 @@ export interface ChatSocketDeps {
    * assumed lost or assumed delivered.
    */
   onReconnect(): void;
+  /**
+   * The connection's own state, for the shell's offline banner: `open` each time
+   * the socket opens (first connect included), `closed` when it drops without
+   * having been asked to (a reconnect is already scheduled), `stopped` on
+   * `disconnect()`. Never carries data — what a frame means is `onFrame`'s job.
+   */
+  onStatus?(status: SocketStatus): void;
   /** Overridable so a test never opens a real socket. Defaults to the global `WebSocket`. */
   createSocket?(url: string): WebSocketLike;
   /** Overridable so a test never waits on a real timer. Defaults to `setTimeout`/`clearTimeout`. */
@@ -123,6 +132,7 @@ export function createChatSocket(deps: ChatSocketDeps): ChatSocket {
         if (socket !== ws) return;
         isOpen = true;
         attempt = 0;
+        deps.onStatus?.('open');
         if (hasConnectedBefore) deps.onReconnect();
         hasConnectedBefore = true;
       };
@@ -136,6 +146,7 @@ export function createChatSocket(deps: ChatSocketDeps): ChatSocket {
         socket = null;
         isOpen = false;
         if (stopped) return;
+        deps.onStatus?.('closed');
         const delay = backoff(attempt);
         attempt += 1;
         cancelPendingReconnect = scheduleReconnect(delay, open);
@@ -165,6 +176,7 @@ export function createChatSocket(deps: ChatSocketDeps): ChatSocket {
       socket?.close();
       socket = null;
       isOpen = false;
+      deps.onStatus?.('stopped');
     },
 
     send(frame) {

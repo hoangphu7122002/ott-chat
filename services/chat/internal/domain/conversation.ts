@@ -20,6 +20,12 @@ export interface Conversation {
   readonly ownerId: string | null;
   readonly createdAt: Date;
   readonly deletedAt: Date | null;
+  /**
+   * The message pinned at the top of the thread, shared by every member, or
+   * `null`/absent. Optional so a site that builds a conversation without
+   * caring about pins need not spell out `null`.
+   */
+  readonly pinnedMessageId?: string | null;
 }
 
 export const isDeleted = (conversation: Conversation): boolean => conversation.deletedAt !== null;

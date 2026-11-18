@@ -6,6 +6,7 @@ import { toMessageDto } from '@chat/adapters/translate/message-dto.js';
 import { toMessage } from './rows.js';
 import { conversationMembers as members, messages, reactions, users } from './schema.js';
 import { messageSystemPeopleSql } from './system-people.js';
+import { NEWEST_MEMBER_FLOOR, replyPreviewOf } from './reply-preview.js';
 
 /**
  * Adds to an event what its consumers need so that none of them reads chat's
@@ -35,7 +36,12 @@ export const createEventEnricher =
 
       if (event.type === 'MessageSent') {
         const rows = await db
-          .select({ messages, senderDisplayName: users.displayName, systemPeople: messageSystemPeopleSql })
+          .select({
+            messages,
+            senderDisplayName: users.displayName,
+            systemPeople: messageSystemPeopleSql,
+            replyPreview: replyPreviewOf(NEWEST_MEMBER_FLOOR),
+          })
           .from(messages)
           .leftJoin(users, eq(users.id, messages.senderId))
           .where(and(eq(messages.id, event.messageId), isNull(messages.deletedAt)))
@@ -44,9 +50,14 @@ export const createEventEnricher =
         // Gone by the time it is published: nothing to show, as realtime's own
         // read used to conclude. The event still goes out for the counters.
         if (row === undefined) return ok({ ...event, memberIds });
-        const message = toMessageDto(toMessage(row.messages, row.senderDisplayName, row.systemPeople));
+        const message = toMessageDto(
+          toMessage(row.messages, row.senderDisplayName, row.systemPeople, row.replyPreview),
+        );
         return ok({ ...event, message, memberIds });
       }
+
+      // A read position names no message and no reaction: members are all it needs.
+      if (event.type === 'ReadAdvanced') return ok({ ...event, memberIds });
 
       const reactionRows = await db
         .select({ userId: reactions.userId, code: reactions.reaction })

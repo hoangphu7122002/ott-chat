@@ -69,7 +69,12 @@ export function requireParam(request: HttpRequest, name: string): Result<string,
  * and its system message share, and the bus the message is published on.
  */
 function groupChange(deps: ChatDeps): GroupChangePorts {
-  return { transaction: deps.transaction, events: deps.events, clock: deps.clock };
+  return {
+    transaction: deps.transaction,
+    events: deps.events,
+    outboxRelay: deps.outboxRelay,
+    clock: deps.clock,
+  };
 }
 
 /** `POST /conversations` — opens a direct conversation, or creates a group (FR-2.1). */
@@ -84,6 +89,7 @@ export async function postConversations(deps: ChatDeps, request: HttpRequest): P
           conversations: deps.conversations,
           memberships: deps.memberships,
           blocks: deps.blocks,
+          outboxRelay: deps.outboxRelay,
           clock: deps.clock,
         },
         { callerId: caller.userId, otherUserId: parsed.value.userId },
@@ -201,6 +207,9 @@ export async function postMessages(deps: ChatDeps, request: HttpRequest): Promis
         // optional only) — with `exactOptionalPropertyTypes` those are not
         // the same type, and a direct assignment does not compile.
         ...(parsed.value.media === undefined ? {} : { media: parsed.value.media }),
+        ...(parsed.value.replyToMessageId === undefined
+          ? {}
+          : { replyToMessageId: parsed.value.replyToMessageId }),
       },
     );
     return respondFrom(result, (message) => okResponse(toMessageDto(message), 201));

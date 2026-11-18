@@ -18,6 +18,7 @@ import type { HistoryGuard } from '@web/routes';
 import { useClientStorage } from '@web/shared/storage';
 import { resetClientState } from '@web/shared/storage/resetClientState';
 import { I18nProvider } from '@web/shared/i18n';
+import { useDisplayPreferences } from '@web/shared/theme/useDisplayPreferences';
 
 /**
  * Providers outermost, then the one decision this level makes: signed in or
@@ -30,6 +31,10 @@ import { I18nProvider } from '@web/shared/i18n';
  */
 function Routes() {
   const auth = useAuthContext();
+  // Keeps the Android status-bar glyphs in step with the painted theme (system
+  // flips included) on every screen, signed in or not. The attribute itself was
+  // already set before first paint by the inline script in index.html.
+  useDisplayPreferences();
 
   if (auth.status === 'loading') return null;
 

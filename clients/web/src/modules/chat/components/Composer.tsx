@@ -1,15 +1,23 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent, KeyboardEvent } from 'react';
 import { getRouteApi } from '@tanstack/react-router';
 import type { MessageKindDto, SendMessageRequest } from '@chat/contract/api/message';
 import { ACCEPTED_CONTENT_TYPES } from '@web/modules/chat/media/validateAttachment';
 import type { AttachMediaError } from '@web/modules/chat/media/attachMedia';
 import { attachMedia } from '@web/modules/chat/media/attachMedia';
-import type { UploadProgress } from '@web/modules/chat/media/upload';
+import { browserDraftStorage, clearDraft, loadDraft, saveDraft } from '@web/modules/chat/model/draft';
+import {
+  canSendStaged,
+  percentOf,
+  readyAttachments,
+  stagedReducer,
+} from '@web/modules/chat/model/staged-attachments';
 import { useChatService } from '@web/modules/chat/hooks/useChatService';
 import { apiErrorText } from '@web/api';
 import { useI18n } from '@web/shared/i18n';
 import type { FailureText } from '@web/shared/i18n';
+import { selectReplyDraft, useReplyStore } from '@web/stores/replyStore';
+import { ReplyComposerBar } from './ReplyComposerBar';
 
 export interface ComposerProps {
   onSend(request: SendMessageRequest): void;
@@ -32,12 +40,6 @@ export interface ComposerProps {
 // uses — means the two calls this ticket adds to `ChatService` never need a new
 // prop threaded down from a file release #6 does not own.
 const routeApi = getRouteApi('/c/$conversationId');
-
-/** What the attach strip shows while a file is picked, uploading, or failed. */
-type AttachmentState =
-  | { readonly status: 'idle' }
-  | { readonly status: 'uploading'; readonly fileName: string; readonly progress: UploadProgress | null }
-  | { readonly status: 'error'; readonly fileName: string; readonly message: FailureText };
 
 /**
  * Why a file would not attach. A `FailureText`: three of the four are this
@@ -95,13 +97,23 @@ const COMPOSER_MAX_HEIGHT = 120; // px — roughly five lines at --leading-vn.
  */
 export function Composer({ onSend, onTyping }: ComposerProps) {
   const { t, text } = useI18n();
-  const [body, setBody] = useState('');
-  const [attachment, setAttachment] = useState<AttachmentState>({ status: 'idle' });
+  const { conversationId } = routeApi.useParams();
+  // A draft per conversation, restored on open (`model/draft.ts`). Saved from
+  // the change handler rather than an effect: an effect keyed on `body` would
+  // run once after a conversation switch with the *previous* body and write it
+  // under the new id.
+  const [body, setBody] = useState(() => loadDraft(browserDraftStorage(), conversationId));
+  // Files picked but not sent: each is uploaded on pick, shown as a chip, and
+  // can be removed until Send (`model/staged-attachments.ts`).
+  const [staged, dispatch] = useReducer(stagedReducer, []);
+  const previews = useRef(new Map<string, string>());
   const fileInputRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
 
-  const { conversationId } = routeApi.useParams();
+  // FR-5.7: what this conversation's draft is replying to, if anything.
+  const replyToId = useReplyStore(selectReplyDraft(conversationId));
+  const clearReply = useReplyStore((state) => state.clearReply);
   // Used only for the two release #6 media calls (getMediaUploadUrl below,
   // via attachMedia). Both are stateless in the mock (see chatService.mock.ts),
   // so this instance never needs to be the same one useSendMessage holds —
@@ -110,22 +122,30 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
 
   // TanStack Router does not remount ConversationPage/Composer across a
   // `$conversationId` change — the same instance re-renders with new params.
-  // An attach started in conversation A is otherwise still "in flight" (the
-  // XHR keeps running) after the user switches to B, and its `.then` would
-  // land on whichever `attachment` state slot happens to be current. `attemptId`
-  // is bumped on every new attach *and* on every conversation switch, and every
-  // state update below checks it first — so a stale attempt from a different
-  // conversation (or a superseded attach in this same one) can never clobber
-  // what the user is currently looking at. It still finishes and calls `onSend`
-  // (captured at the time the attach started, so it correctly posts into the
-  // conversation the file was attached from) — only the *UI feedback* for it is
-  // dropped once it is no longer current.
-  const attemptId = useRef(0);
-
+  // So the text box swaps to that conversation's draft and the chips are
+  // dropped. An upload still running for the old conversation finishes into a
+  // list that no longer holds its id, and the reducer ignores it.
   useEffect(() => {
-    attemptId.current += 1;
-    setAttachment({ status: 'idle' });
+    setBody(loadDraft(browserDraftStorage(), conversationId));
+    dispatch({ type: 'clear' });
   }, [conversationId]);
+
+  // Object URLs for image thumbnails live exactly as long as their chip.
+  useEffect(() => {
+    for (const [id, url] of previews.current) {
+      if (!staged.some((item) => item.id === id)) {
+        URL.revokeObjectURL(url);
+        previews.current.delete(id);
+      }
+    }
+  }, [staged]);
+  useEffect(() => {
+    const urls = previews.current;
+    return () => {
+      for (const url of urls.values()) URL.revokeObjectURL(url);
+      urls.clear();
+    };
+  }, []);
 
   // Resize before paint, so a pasted paragraph never shows at one line first.
   useLayoutEffect(() => {
@@ -136,59 +156,67 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
     el.style.overflowY = el.scrollHeight > COMPOSER_MAX_HEIGHT ? 'auto' : 'hidden';
   }, [body]);
 
+  const trimmedBody = body.trim();
+  const canSend = canSendStaged(staged, trimmedBody.length > 0);
+  const uploading = staged.some((item) => item.status === 'uploading');
+
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const trimmed = body.trim();
-    if (trimmed.length === 0) return;
+    if (!canSend) return;
 
-    onSend({ kind: 'text', body: trimmed, clientMsgId: crypto.randomUUID() });
+    // Files first, then the words: the send queue keeps this order, so the
+    // thread reads the way the composer looked. FR-5.7: a reply quotes one
+    // message, so only the first message of this send carries it.
+    let replyTo: { replyToMessageId: string } | Record<string, never> =
+      replyToId === undefined ? {} : { replyToMessageId: replyToId };
+    for (const attachment of readyAttachments(staged)) {
+      const kind: MessageKindDto = attachment.kind;
+      onSend({ kind, body: '', clientMsgId: crypto.randomUUID(), media: attachment.media, ...replyTo });
+      replyTo = {};
+    }
+    if (trimmedBody.length > 0) {
+      onSend({ kind: 'text', body: trimmedBody, clientMsgId: crypto.randomUUID(), ...replyTo });
+    }
+
     setBody('');
+    clearDraft(browserDraftStorage(), conversationId);
+    dispatch({ type: 'clear' });
+    clearReply(conversationId);
   };
 
   // Enter sends, Shift+Enter makes a newline. `isComposing` guards an IME:
   // picking a Vietnamese candidate with Enter must not post the message.
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    // FR-5.7: Escape drops the reply but keeps what has been typed.
+    if (event.key === 'Escape' && replyToId !== undefined) {
+      event.preventDefault();
+      clearReply(conversationId);
+      return;
+    }
     if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
     event.preventDefault();
     formRef.current?.requestSubmit();
   };
 
   const handleAttach = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
+    const files = Array.from(event.target.files ?? []);
     // Reset the input's value so picking the exact same file again still
     // fires a change event — the browser otherwise treats it as unchanged.
     event.target.value = '';
-    if (!file) return;
 
-    const thisAttempt = ++attemptId.current;
-    setAttachment({ status: 'uploading', fileName: file.name, progress: null });
+    for (const file of files) {
+      const id = crypto.randomUUID();
+      if (file.type.startsWith('image/')) previews.current.set(id, URL.createObjectURL(file));
+      dispatch({ type: 'add', id, fileName: file.name });
 
-    void attachMedia(chatService, conversationId, file, (progress) => {
-      if (attemptId.current !== thisAttempt) return;
-      setAttachment({ status: 'uploading', fileName: file.name, progress });
-    }).then((result) => {
-      if (!result.ok) {
-        if (attemptId.current === thisAttempt) {
-          setAttachment({ status: 'error', fileName: file.name, message: describeAttachError(result.error) });
-        }
-        return;
-      }
-
-      if (attemptId.current === thisAttempt) setAttachment({ status: 'idle' });
-      // onSend/conversationId here are still the ones from this render — a
-      // media message correctly posts into the conversation it was attached
-      // from, even if the user has since navigated elsewhere.
-      const kind: MessageKindDto = result.kind;
-      onSend({ kind, body: '', clientMsgId: crypto.randomUUID(), media: result.media });
-    });
+      void attachMedia(chatService, conversationId, file, (progress) => {
+        dispatch({ type: 'progress', id, percent: percentOf(progress.loadedBytes, progress.totalBytes) });
+      }).then((result) => {
+        if (result.ok) dispatch({ type: 'ready', id, media: result.media, kind: result.kind });
+        else dispatch({ type: 'failed', id, message: describeAttachError(result.error) });
+      });
+    }
   };
-
-  const uploading = attachment.status === 'uploading';
-  const canSend = body.trim().length > 0;
-  const percent =
-    attachment.status === 'uploading' && attachment.progress
-      ? Math.round((attachment.progress.loadedBytes / Math.max(attachment.progress.totalBytes, 1)) * 100)
-      : null;
 
   return (
     <div
@@ -197,59 +225,91 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
       // button's bottom third is not tappable in standalone mode.
       style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
     >
-      {attachment.status !== 'idle' && (
-        <div className="px-pane-x pt-2">
-          <div
-            className={`flex items-center gap-2 rounded-panel px-3 py-2 text-xs ${
-              attachment.status === 'error'
-                ? 'bg-surface-hover text-danger'
-                : 'bg-surface-hover text-text-secondary'
-            }`}
-          >
-            {/* Paperclip, matching the attach button — this strip is that
-                button's output, not an unrelated notice. */}
-            <svg
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-              className="size-4 shrink-0 fill-none stroke-current stroke-2"
-            >
-              <path d="M21 11.5 12.5 20a5 5 0 0 1-7-7l8-8a3.5 3.5 0 0 1 5 5l-8 8a2 2 0 0 1-3-3l7.5-7.5" />
-            </svg>
+      {replyToId !== undefined && (
+        <ReplyComposerBar
+          conversationId={conversationId}
+          messageId={replyToId}
+          onCancel={() => clearReply(conversationId)}
+        />
+      )}
 
-            <span className="ellipsis text-text-primary">{attachment.fileName}</span>
-
-            {attachment.status === 'uploading' && (
-              <>
-                {/* A real bar rather than a bare percentage: the upload is the
-                    slow part of a media send and this is its only feedback. */}
-                <span className="h-1 w-16 shrink-0 overflow-hidden rounded-pill bg-hairline">
+      {staged.length > 0 && (
+        <ul aria-label={t('composer.attachments')} className="flex flex-wrap gap-2 px-pane-x pt-2">
+          {staged.map((item) => {
+            const preview = previews.current.get(item.id);
+            const name = item.fileName;
+            return (
+              <li
+                key={item.id}
+                className={`flex max-w-full min-w-0 items-center gap-2 rounded-panel bg-surface-hover py-1 pr-1 pl-1 text-xs ${
+                  item.status === 'error' ? 'text-danger' : 'text-text-secondary'
+                }`}
+              >
+                {preview === undefined ? (
+                  // Paperclip, matching the attach button — a chip is that
+                  // button's output, not an unrelated notice.
                   <span
-                    className="block h-full rounded-pill bg-accent transition-[width] duration-200"
-                    style={{ width: percent === null ? '10%' : `${percent}%` }}
-                  />
-                </span>
-                <span className="shrink-0 tabular-nums">
-                  {percent === null ? t('composer.uploadStarting') : `${percent}%`}
-                </span>
-              </>
-            )}
+                    aria-hidden="true"
+                    className="flex size-10 shrink-0 items-center justify-center rounded-field bg-hairline"
+                  >
+                    <svg viewBox="0 0 24 24" className="size-4 fill-none stroke-current stroke-2">
+                      <path d="M21 11.5 12.5 20a5 5 0 0 1-7-7l8-8a3.5 3.5 0 0 1 5 5l-8 8a2 2 0 0 1-3-3l7.5-7.5" />
+                    </svg>
+                  </span>
+                ) : (
+                  <img src={preview} alt="" className="size-10 shrink-0 rounded-field object-cover" />
+                )}
 
-            {attachment.status === 'error' && (
-              <>
-                <span role="alert" className="text-danger">
-                  {text(attachment.message)}
-                </span>
+                <div className="max-w-48 min-w-0">
+                  <span className="ellipsis block text-text-primary">{name}</span>
+                  {item.status === 'uploading' && (
+                    <div className="mt-1 flex items-center gap-2">
+                      {/* A real bar rather than a bare percentage: the upload is
+                          the slow part of a media send and this is its feedback. */}
+                      <span
+                        role="progressbar"
+                        aria-label={t('composer.uploadingAttachment', { name })}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        {...(item.percent !== null && { 'aria-valuenow': item.percent })}
+                        className="h-1 w-16 shrink-0 overflow-hidden rounded-pill bg-hairline"
+                      >
+                        <span
+                          className="block h-full rounded-pill bg-accent transition-[width] duration-200"
+                          style={{ width: item.percent === null ? '10%' : `${item.percent}%` }}
+                        />
+                      </span>
+                      <span className="shrink-0 tabular-nums">
+                        {item.percent === null ? t('composer.uploadStarting') : `${item.percent}%`}
+                      </span>
+                    </div>
+                  )}
+                  {item.status === 'error' && (
+                    <span role="alert" className="block text-danger">
+                      {text(item.message)}
+                    </span>
+                  )}
+                </div>
+
                 <button
                   type="button"
-                  onClick={() => setAttachment({ status: 'idle' })}
-                  className="ml-auto shrink-0 rounded-pill px-2 py-1 font-medium text-text-secondary hover:bg-hairline hover:text-text-primary"
+                  onClick={() => dispatch({ type: 'remove', id: item.id })}
+                  aria-label={t('composer.removeAttachment', { name })}
+                  title={t('composer.removeAttachment', { name })}
+                  className="tap-target flex shrink-0 items-center justify-center rounded-pill text-text-secondary hover:bg-hairline hover:text-text-primary pointer-fine:min-h-8 pointer-fine:min-w-8"
                 >
-                  {t('composer.dismiss')}
+                  <svg
+                    viewBox="0 0 20 20"
+                    aria-hidden="true"
+                    className="size-4 fill-none stroke-current stroke-2"
+                  >
+                    <path strokeLinecap="round" d="M5 5l10 10M15 5 5 15" />
+                  </svg>
                 </button>
-              </>
-            )}
-          </div>
-        </div>
+              </li>
+            );
+          })}
+        </ul>
       )}
 
       <form
@@ -262,6 +322,7 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
           type="file"
           accept={ACCEPTED_CONTENT_TYPES.join(',')}
           onChange={handleAttach}
+          multiple
           className="hidden"
         />
 
@@ -270,7 +331,6 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            disabled={uploading}
             aria-label={t('composer.attach')}
             title={t('composer.attach')}
             className="tap-target flex shrink-0 items-center justify-center rounded-pill text-text-secondary hover:bg-hairline hover:text-text-primary disabled:opacity-40"
@@ -296,12 +356,13 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
             value={body}
             onChange={(event) => {
               setBody(event.target.value);
+              saveDraft(browserDraftStorage(), conversationId, event.target.value);
               onTyping?.();
             }}
             onKeyDown={handleKeyDown}
             placeholder={t('composer.placeholder')}
             aria-label={t('composer.label')}
-            className="max-h-[120px] min-w-0 flex-1 resize-none self-center bg-transparent py-2 text-sm leading-vn text-text-primary placeholder:text-text-muted focus:outline-none"
+            className="max-h-[120px] min-h-tap min-w-0 flex-1 scroll-my-3 resize-none self-center bg-transparent py-2.5 text-sm leading-vn text-text-primary placeholder:text-text-muted focus:outline-none"
           />
         </div>
 
@@ -310,6 +371,7 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
         <button
           type="submit"
           disabled={!canSend}
+          aria-busy={uploading}
           aria-label={t('composer.send')}
           title={t('composer.send')}
           className={`tap-target flex shrink-0 items-center justify-center rounded-pill transition-colors ${

@@ -1,9 +1,19 @@
-import { useEffect, useState } from 'react';
-import type { FormEvent } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import type { FocusEvent, FormEvent } from 'react';
+import { PasswordField } from '@web/modules/auth/components/PasswordField';
+import { TextField } from '@web/modules/auth/components/TextField';
+import {
+  NOTHING_REVEALED,
+  autocompleteFor,
+  reveal,
+  summaryItems,
+  validateFields,
+  visibleErrors,
+} from '@web/modules/auth/model/auth-form';
+import type { AuthField, AuthFormValues } from '@web/modules/auth/model/auth-form';
 import {
   DISPLAY_NAME_MAX,
   OTP_CODE_LENGTH,
-  PASSWORD_MIN_LENGTH,
   shouldShowGoogleSignIn,
   validateNewPasswordForm,
   validateOtpRequestForm,
@@ -25,22 +35,35 @@ import type { FailureText, MessageKey } from '@web/shared/i18n';
  * Supports email + password (sign in & sign up), Email 6-digit one-time code,
  * and Google OAuth (FR-1.1, FR-1.2, FR-1.3).
  *
+ * ### How the form behaves (UX forms slice)
+ * - **Errors sit next to their field** and are wired to it (`aria-invalid`,
+ *   `aria-describedby`). They appear on blur or submit, then stay live
+ *   (`model/auth-form.ts` — pure, tested).
+ * - **One error summary** at the top of the form, `role="alert"`, which
+ *   **receives focus** when a submit fails — for a field error (its entries
+ *   jump to the field) and for the provider's answer alike.
+ * - **The provider's answer is generic**: `Email hoặc mật khẩu không đúng`
+ *   whether the email exists or not (FR-1.2).
+ * - **The submit button is never disabled up-front.** An empty form can be
+ *   submitted and says what is missing. While a request is in flight it shows
+ *   `Đang đăng nhập…`, stays focused, and ignores further submits
+ *   (`aria-disabled` + a ref, so a second Enter in the same tick is dropped).
+ * - Password fields allow paste, carry the right `autocomplete`, and have a
+ *   show/hide button (WCAG 2.2 · 3.3.8 accessible authentication).
+ *
  * ### Three things here are load-bearing for the browser gate
  * `tests/e2e/support/fixtures.ts` drives every other spec through this form:
  * 1. the inputs are reachable as `getByLabel('Email')` / `getByLabel('Password')`,
- *    which is why each `<label>` wraps its input and carries no other text —
- *    anything else inside a label joins the accessible name;
+ *    which is why each `<label>` is a sibling of its input carrying no other
+ *    text — anything else inside a label joins the accessible name, and the
+ *    show/hide button's name is its text, not an `aria-label`;
  * 2. the primary button's accessible name matches `/sign in/i` at rest and must
  *    *not* while submitting, hence `Signing in…` (`shell-sign-in.spec.ts`), and
  *    secondary buttons (`Continue with Google`, `Email me a one-time code`,
  *    `Create an account`) deliberately avoid matching `/sign in/i`;
- * 3. the error is in a live region.
+ * 3. a failed sign-in shows exactly one `role="alert"`, with the same text for
+ *    a wrong password and an unknown email (`sweep-01-account.spec.ts`).
  */
-
-/** 16px text on the inputs, not 14: below 16 iOS Safari zooms the page on focus. */
-const fieldClass =
-  'mt-1.5 block h-tap w-full rounded-field border border-hairline bg-panel-bg px-4 text-base ' +
-  'text-text-primary placeholder:text-text-muted';
 
 /** The mark. Inline SVG — the brief forbids an icon package. */
 function AppMark() {
@@ -103,6 +126,14 @@ export interface SignInPageProps {
   onCompletePasswordRecovery?(newPassword: string): Promise<boolean>;
 }
 
+const EMPTY_VALUES: AuthFormValues = {
+  email: '',
+  password: '',
+  confirmPassword: '',
+  displayName: '',
+  otpCode: '',
+};
+
 export function SignInPage({
   error,
   onSignIn,
@@ -114,25 +145,33 @@ export function SignInPage({
   passwordRecovery = false,
   onCompletePasswordRecovery,
 }: SignInPageProps) {
-  const { t, text } = useI18n();
+  const { t, tp, text } = useI18n();
+  const formId = useId();
   const [mode, setMode] = useState<AuthFormMode>(() => (passwordRecovery ? 'resetPassword' : 'signIn'));
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [displayName, setDisplayName] = useState('');
-  const [otpCode, setOtpCode] = useState('');
+  const [values, setValues] = useState<AuthFormValues>(EMPTY_VALUES);
+  const [revealed, setRevealed] = useState(NOTHING_REVEALED);
+  // True from the first failed submit of this mode: the summary is listed.
+  const [summaryOpen, setSummaryOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  // A ref as well as state: two submits in one tick both read `submitting`
+  // as false, and a ref is the only thing that drops the second.
+  const inFlight = useRef(false);
   const [oauthSubmitting, setOauthSubmitting] = useState(false);
-  const [validationError, setValidationError] = useState<MessageKey | null>(null);
   const [notice, setNotice] = useState<FailureText | null>(null);
+  // The provider's answer belongs to the attempt that earned it: it is hidden
+  // while the next attempt runs and as soon as the person edits anything.
+  const [answerHidden, setAnswerHidden] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [focusSummary, setFocusSummary] = useState(0);
+  const summary = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (passwordRecovery) {
-      setMode('resetPassword');
-      setValidationError(null);
-      setNotice(null);
-    }
+    if (passwordRecovery) goTo('resetPassword');
   }, [passwordRecovery]);
+
+  useEffect(() => {
+    if (focusSummary > 0) summary.current?.focus();
+  }, [focusSummary]);
 
   const isSignUp = mode === 'signUp';
   const isOtpRequest = mode === 'otpRequest';
@@ -141,117 +180,131 @@ export function SignInPage({
   const isForgotPassword = mode === 'forgotPassword';
   const isResetPassword = mode === 'resetPassword';
 
-  const clearFeedback = () => {
-    setValidationError(null);
+  const errors = validateFields(mode, values);
+  const visible = visibleErrors(revealed, errors);
+  const items = summaryOpen ? summaryItems(mode, visible) : [];
+  const answer = error !== null && !answerHidden ? t(error) : null;
+
+  const fieldId = (field: AuthField) => `${formId}-${field}`;
+  const errorFor = (field: AuthField): string | undefined => {
+    const key = visible[field];
+    return key === undefined ? undefined : t(key);
+  };
+
+  const setField = (field: AuthField, value: string) => {
+    setValues((current) => ({ ...current, [field]: value }));
+    setAnswerHidden(true);
+  };
+  // Leaving a field reveals its error — unless focus is going to a button. The
+  // error line would push the button down between mouse-down and mouse-up and
+  // the click would land on whatever slid under the pointer. Submit reveals
+  // everything anyway, and a mode switch starts clean.
+  const blur = (field: AuthField) => (event: FocusEvent<HTMLInputElement>) => {
+    if (event.relatedTarget instanceof HTMLButtonElement) return;
+    setRevealed((current) => reveal(current, errors, { type: 'blur', field }));
+  };
+
+  /** A new screen of the form starts clean: no stale errors, no stale answer. */
+  function goTo(next: AuthFormMode) {
+    setMode(next);
+    setRevealed(NOTHING_REVEALED);
+    setSummaryOpen(false);
     setNotice(null);
+    setAnswerHidden(true);
+  }
+
+  /** The request each mode makes once the form is valid, or `null` when this page was not given the means. */
+  const request = (): Promise<void> | null => {
+    if (isResetPassword) {
+      const check = validateNewPasswordForm(values.password, values.confirmPassword);
+      if (!check.ok || !onCompletePasswordRecovery) return null;
+      return onCompletePasswordRecovery(check.newPassword).then(() => undefined);
+    }
+
+    if (isForgotPassword) {
+      const check = validatePasswordResetRequestForm(values.email);
+      if (!check.ok || !onRequestPasswordReset) return null;
+      return onRequestPasswordReset(check.email).then((sentNotice) => {
+        if (sentNotice !== null) {
+          setField('email', check.email);
+          setNotice(sentNotice);
+        }
+      });
+    }
+
+    if (isOtpRequest) {
+      const check = validateOtpRequestForm(values.email);
+      if (!check.ok || !onRequestEmailOtp) return null;
+      return onRequestEmailOtp(check.email).then((sentNotice) => {
+        if (sentNotice !== null) {
+          setValues((current) => ({ ...current, email: check.email, otpCode: '' }));
+          goTo('otpVerify');
+          setNotice(sentNotice);
+        }
+      });
+    }
+
+    if (isOtpVerify) {
+      const check = validateOtpVerifyForm(values.email, values.otpCode);
+      if (!check.ok || !onVerifyEmailOtp) return null;
+      return onVerifyEmailOtp(check.email, check.code);
+    }
+
+    if (isSignUp) {
+      const check = validateSignUpForm(values.email, values.password, values.displayName);
+      if (!check.ok) return null;
+      return onSignUp(check.email, check.password, check.displayName).then(setNotice);
+    }
+
+    const check = validateSignInForm(values.email, values.password);
+    if (!check.ok) return null;
+    return onSignIn(check.email, check.password);
   };
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    clearFeedback();
+    // Double submit: a second Enter, a second tap, or the button while Google runs.
+    if (inFlight.current || oauthSubmitting) return;
+    setNotice(null);
 
-    if (isResetPassword) {
-      const check = validateNewPasswordForm(password, confirmPassword);
-      if (!check.ok) {
-        setValidationError(check.errorKey);
-        return;
-      }
-      if (!onCompletePasswordRecovery) return;
-      setSubmitting(true);
-      void onCompletePasswordRecovery(check.newPassword).finally(() => setSubmitting(false));
+    const found = validateFields(mode, values);
+    if (Object.keys(found).length > 0) {
+      setRevealed((current) => reveal(current, found, { type: 'submit' }));
+      setSummaryOpen(true);
+      setAnswerHidden(true);
+      setFocusSummary((count) => count + 1);
       return;
     }
 
-    if (isForgotPassword) {
-      const check = validatePasswordResetRequestForm(email);
-      if (!check.ok) {
-        setValidationError(check.errorKey);
-        return;
-      }
-      if (!onRequestPasswordReset) return;
-      setSubmitting(true);
-      void onRequestPasswordReset(check.email)
-        .then((sentNotice) => {
-          if (sentNotice !== null) {
-            setEmail(check.email);
-            setNotice(sentNotice);
-          }
-        })
-        .finally(() => setSubmitting(false));
-      return;
-    }
+    setSummaryOpen(false);
+    const pending = request();
+    if (pending === null) return;
 
-    if (isOtpRequest) {
-      const check = validateOtpRequestForm(email);
-      if (!check.ok) {
-        setValidationError(check.errorKey);
-        return;
-      }
-      if (!onRequestEmailOtp) return;
-      setSubmitting(true);
-      void onRequestEmailOtp(check.email)
-        .then((sentNotice) => {
-          if (sentNotice !== null) {
-            setEmail(check.email);
-            setOtpCode('');
-            setNotice(sentNotice);
-            setMode('otpVerify');
-          }
-        })
-        .finally(() => setSubmitting(false));
-      return;
-    }
-
-    if (isOtpVerify) {
-      const check = validateOtpVerifyForm(email, otpCode);
-      if (!check.ok) {
-        setValidationError(check.errorKey);
-        return;
-      }
-      if (!onVerifyEmailOtp) return;
-      setSubmitting(true);
-      void onVerifyEmailOtp(check.email, check.code).finally(() => setSubmitting(false));
-      return;
-    }
-
-    if (isSignUp) {
-      const check = validateSignUpForm(email, password, displayName);
-      if (!check.ok) {
-        setValidationError(check.errorKey);
-        return;
-      }
-      setSubmitting(true);
-      void onSignUp(check.email, check.password, check.displayName)
-        .then(setNotice)
-        .finally(() => setSubmitting(false));
-      return;
-    }
-
-    const check = validateSignInForm(email, password);
-    if (!check.ok) {
-      setValidationError(check.errorKey);
-      return;
-    }
+    inFlight.current = true;
     setSubmitting(true);
-    void onSignIn(check.email, check.password).finally(() => setSubmitting(false));
+    setAnswerHidden(true);
+    void pending.finally(() => {
+      inFlight.current = false;
+      setSubmitting(false);
+      // The provider's answer, if there is one, now belongs to this attempt.
+      setAnswerHidden(false);
+      setFocusSummary((count) => count + 1);
+    });
   };
 
   const handleGoogleSignIn = () => {
-    if (!onSignInWithOAuth || submitting || oauthSubmitting) return;
-    clearFeedback();
+    if (!onSignInWithOAuth || inFlight.current || oauthSubmitting) return;
+    setNotice(null);
+    setAnswerHidden(true);
     setOauthSubmitting(true);
     void onSignInWithOAuth('google').finally(() => setOauthSubmitting(false));
   };
 
-  const switchSignInSignUp = () => {
-    setMode(isSignUp ? 'signIn' : 'signUp');
-    clearFeedback();
-  };
+  const switchSignInSignUp = () => goTo(isSignUp ? 'signIn' : 'signUp');
 
   const toggleOtpMode = () => {
-    setMode(isOtp ? 'signIn' : 'otpRequest');
-    setOtpCode('');
-    clearFeedback();
+    setValues((current) => ({ ...current, otpCode: '' }));
+    goTo(isOtp ? 'signIn' : 'otpRequest');
   };
 
   const tagline = isResetPassword
@@ -263,7 +316,7 @@ export function SignInPage({
         : isOtpRequest
           ? t('auth.otpTagline')
           : isOtpVerify
-            ? t('auth.otpVerifyTagline', { email })
+            ? t('auth.otpVerifyTagline', { email: values.email })
             : t('auth.signInTagline');
 
   const idleLabel = isResetPassword
@@ -290,7 +343,7 @@ export function SignInPage({
             ? t('auth.verifyingCode')
             : t('auth.signingIn');
 
-  const displayedError = validationError !== null ? t(validationError) : error !== null ? t(error) : null;
+  const busy = submitting || oauthSubmitting;
 
   return (
     <main className="flex min-h-full w-full flex-col items-center justify-center bg-app-bg px-5 py-10">
@@ -308,69 +361,94 @@ export function SignInPage({
           onSubmit={handleSubmit}
           className="space-y-4 rounded-panel border border-hairline bg-panel-bg p-5 shadow-panel sm:p-6"
         >
+          {/* The one error summary. It receives focus when a submit fails, so a
+              screen reader reads it and a keyboard user starts from it; each
+              entry moves focus to its field. At most one `role="alert"` is on
+              the page: field messages below are plain text tied to their input. */}
+          {(answer !== null && answer !== '') || items.length > 0 ? (
+            <div
+              ref={summary}
+              role="alert"
+              tabIndex={-1}
+              className="rounded-field border border-danger px-4 py-3 text-sm"
+            >
+              {answer !== null && answer !== '' ? (
+                <p className="font-medium text-danger">{answer}</p>
+              ) : (
+                <>
+                  <p className="font-semibold text-danger">{tp('auth.errorSummary', items.length)}</p>
+                  <ul className="mt-1.5 list-disc space-y-1 pl-5">
+                    {items.map((item) => (
+                      <li key={item.field}>
+                        <button
+                          type="button"
+                          onClick={() => document.getElementById(fieldId(item.field))?.focus()}
+                          className="text-left font-medium text-danger underline underline-offset-2"
+                        >
+                          {t(item.key)}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>
+          ) : null}
+
           {!isResetPassword && (
-            <label className="block text-sm font-medium text-text-secondary">
-              {t('auth.email')}
-              <input
-                type="email"
-                required
-                autoComplete="email"
-                placeholder={t('auth.emailPlaceholder')}
-                value={email}
-                onChange={(event) => {
-                  setEmail(event.target.value);
-                  if (validationError !== null) setValidationError(null);
-                }}
-                className={fieldClass}
-              />
-            </label>
+            <TextField
+              id={fieldId('email')}
+              label={t('auth.email')}
+              type="email"
+              required
+              autoComplete={autocompleteFor(mode, 'email')}
+              placeholder={t('auth.emailPlaceholder')}
+              value={values.email}
+              onChange={(event) => setField('email', event.target.value)}
+              onBlur={blur('email')}
+              error={errorFor('email')}
+            />
           )}
 
           {!isOtp && !isForgotPassword && (
-            <label className="block text-sm font-medium text-text-secondary">
-              {isResetPassword ? t('auth.newPassword') : t('auth.password')}
-              <input
-                type="password"
-                required
-                minLength={isSignUp || isResetPassword ? PASSWORD_MIN_LENGTH : undefined}
-                autoComplete={isSignUp || isResetPassword ? 'new-password' : 'current-password'}
-                value={password}
-                onChange={(event) => {
-                  setPassword(event.target.value);
-                  if (validationError !== null) setValidationError(null);
-                }}
-                className={fieldClass}
-              />
-            </label>
+            <PasswordField
+              id={fieldId('password')}
+              label={isResetPassword ? t('auth.newPassword') : t('auth.password')}
+              required
+              autoComplete={autocompleteFor(mode, 'password')}
+              value={values.password}
+              onChange={(event) => setField('password', event.target.value)}
+              onBlur={blur('password')}
+              error={errorFor('password')}
+              hint={isSignUp || isResetPassword ? t('auth.passwordHint') : undefined}
+              revealed={showPassword}
+              onRevealedChange={setShowPassword}
+            />
           )}
 
           {isResetPassword && (
-            <label className="block text-sm font-medium text-text-secondary">
-              {t('auth.confirmPassword')}
-              <input
-                type="password"
-                required
-                minLength={PASSWORD_MIN_LENGTH}
-                autoComplete="new-password"
-                value={confirmPassword}
-                onChange={(event) => {
-                  setConfirmPassword(event.target.value);
-                  if (validationError !== null) setValidationError(null);
-                }}
-                className={fieldClass}
-              />
-            </label>
+            <TextField
+              id={fieldId('confirmPassword')}
+              label={t('auth.confirmPassword')}
+              type={showPassword ? 'text' : 'password'}
+              required
+              autoComplete={autocompleteFor(mode, 'confirmPassword')}
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              value={values.confirmPassword}
+              onChange={(event) => setField('confirmPassword', event.target.value)}
+              onBlur={blur('confirmPassword')}
+              error={errorFor('confirmPassword')}
+            />
           )}
 
           {mode === 'signIn' && onRequestPasswordReset !== undefined && (
             <div className="flex justify-end">
               <button
                 type="button"
-                onClick={() => {
-                  setMode('forgotPassword');
-                  clearFeedback();
-                }}
-                className="text-sm font-medium text-text-secondary underline underline-offset-2 hover:text-text-primary"
+                onClick={() => goTo('forgotPassword')}
+                className="tap-area text-sm font-medium text-text-secondary underline underline-offset-2 hover:text-text-primary"
               >
                 {t('auth.forgotPassword')}
               </button>
@@ -378,50 +456,35 @@ export function SignInPage({
           )}
 
           {isSignUp && (
-            <label className="block text-sm font-medium text-text-secondary">
-              {t('profile.displayName')}
-              <input
-                type="text"
-                maxLength={DISPLAY_NAME_MAX + 10}
-                autoComplete="name"
-                placeholder={t('auth.displayNamePlaceholder')}
-                value={displayName}
-                onChange={(event) => {
-                  setDisplayName(event.target.value);
-                  if (validationError !== null) setValidationError(null);
-                }}
-                className={fieldClass}
-              />
-            </label>
+            <TextField
+              id={fieldId('displayName')}
+              label={t('profile.displayName')}
+              type="text"
+              maxLength={DISPLAY_NAME_MAX + 10}
+              autoComplete={autocompleteFor(mode, 'displayName')}
+              placeholder={t('auth.displayNamePlaceholder')}
+              value={values.displayName}
+              onChange={(event) => setField('displayName', event.target.value)}
+              onBlur={blur('displayName')}
+              error={errorFor('displayName')}
+            />
           )}
 
           {isOtpVerify && (
-            <label className="block text-sm font-medium text-text-secondary">
-              {t('auth.otpCode')}
-              <input
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={OTP_CODE_LENGTH}
-                placeholder={t('auth.otpCodePlaceholder')}
-                value={otpCode}
-                onChange={(event) => {
-                  setOtpCode(event.target.value);
-                  if (validationError !== null) setValidationError(null);
-                }}
-                className={fieldClass}
-              />
-            </label>
+            <TextField
+              id={fieldId('otpCode')}
+              label={t('auth.otpCode')}
+              type="text"
+              inputMode="numeric"
+              autoComplete={autocompleteFor(mode, 'otpCode')}
+              maxLength={OTP_CODE_LENGTH}
+              placeholder={t('auth.otpCodePlaceholder')}
+              value={values.otpCode}
+              onChange={(event) => setField('otpCode', event.target.value)}
+              onBlur={blur('otpCode')}
+              error={errorFor('otpCode')}
+            />
           )}
-
-          {/* Always mounted, so a screen reader announces an error that arrives
-              after the form is already on screen rather than missing the
-              insertion of the region itself. */}
-          <div role="alert" aria-live="assertive">
-            {displayedError !== null && displayedError !== '' && (
-              <p className="text-sm font-medium text-danger">{displayedError}</p>
-            )}
-          </div>
 
           {notice !== null && (
             <p role="status" className="text-sm text-text-secondary">
@@ -429,11 +492,13 @@ export function SignInPage({
             </p>
           )}
 
+          {/* Not `disabled`: an empty form can be submitted and says what is
+              missing, and the button keeps focus while the request runs. */}
           <button
             type="submit"
-            disabled={submitting || oauthSubmitting}
+            aria-disabled={busy}
             aria-busy={submitting}
-            className="h-tap w-full rounded-field bg-accent px-4 text-base font-semibold text-accent-contrast transition-colors hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-accent"
+            className="h-tap w-full rounded-field bg-accent px-4 text-base font-semibold text-accent-contrast transition-colors hover:bg-accent-strong aria-disabled:cursor-wait aria-disabled:opacity-60 aria-disabled:hover:bg-accent"
           >
             {submitting ? busyLabel : idleLabel}
           </button>
@@ -442,9 +507,9 @@ export function SignInPage({
             <button
               type="button"
               onClick={handleGoogleSignIn}
-              disabled={submitting || oauthSubmitting}
+              aria-disabled={busy}
               aria-busy={oauthSubmitting}
-              className="flex h-tap w-full items-center justify-center gap-2.5 rounded-field border border-hairline bg-panel-bg px-4 text-sm font-semibold text-text-primary transition-colors hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-60"
+              className="flex h-tap w-full items-center justify-center gap-2.5 rounded-field border border-hairline bg-panel-bg px-4 text-sm font-semibold text-text-primary transition-colors hover:bg-surface-hover aria-disabled:cursor-wait aria-disabled:opacity-60"
             >
               <GoogleMark />
               <span>{oauthSubmitting ? t('auth.redirectingToGoogle') : t('auth.continueWithGoogle')}</span>
@@ -456,7 +521,7 @@ export function SignInPage({
               <button
                 type="button"
                 onClick={toggleOtpMode}
-                className="font-medium text-text-secondary underline underline-offset-2 hover:text-text-primary"
+                className="tap-area inline-block font-medium text-text-secondary underline underline-offset-2 hover:text-text-primary"
               >
                 {isOtp ? t('auth.usePasswordInstead') : t('auth.useEmailCode')}
               </button>
@@ -464,11 +529,10 @@ export function SignInPage({
                 <button
                   type="button"
                   onClick={() => {
-                    setMode('otpRequest');
-                    setOtpCode('');
-                    clearFeedback();
+                    setValues((current) => ({ ...current, otpCode: '' }));
+                    goTo('otpRequest');
                   }}
-                  className="font-medium text-accent underline underline-offset-2"
+                  className="tap-area inline-block font-medium text-accent-fg underline underline-offset-2"
                 >
                   {t('auth.resendCode')}
                 </button>
@@ -480,11 +544,8 @@ export function SignInPage({
             <div className="flex items-center justify-center text-center text-sm">
               <button
                 type="button"
-                onClick={() => {
-                  setMode('signIn');
-                  clearFeedback();
-                }}
-                className="font-medium text-text-secondary underline underline-offset-2 hover:text-text-primary"
+                onClick={() => goTo('signIn')}
+                className="tap-area inline-block font-medium text-text-secondary underline underline-offset-2 hover:text-text-primary"
               >
                 {t('auth.usePasswordInstead')}
               </button>
@@ -501,7 +562,7 @@ export function SignInPage({
               <button
                 type="button"
                 onClick={switchSignInSignUp}
-                className="font-semibold text-accent underline underline-offset-2"
+                className="tap-area inline-block font-semibold text-accent-fg underline underline-offset-2"
               >
                 {isSignUp ? t('auth.signIn') : t('auth.createAnAccount')}
               </button>

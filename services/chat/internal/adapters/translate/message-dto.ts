@@ -86,6 +86,11 @@ export const toMessageDto = (message: Message, reactions?: readonly ReactionSumm
       ? {}
       : { system: message.system, systemPeople: message.systemPeople ?? [] }),
 
+    // Chat extras. Only the fact, never the original's id (`MessageDto.forwarded`).
+    ...(message.forwardedFromId === undefined || message.forwardedFromId === null
+      ? {}
+      : { forwarded: true as const }),
+
     // Same omission rule as `media` above, and for the same reason.
     ...(reactions === undefined || reactions.length === 0 ? {} : { reactions }),
 
@@ -93,6 +98,11 @@ export const toMessageDto = (message: Message, reactions?: readonly ReactionSumm
     // becomes a wire shape, rather than left to each caller to remember: a
     // retracted body has no reason to leave the server, and "the client will
     // check `retractedAt`" is a rule that holds until one client does not.
+    // FR-5.7. What a reply quoted is content, so it goes with a retraction.
+    ...(message.replyTo === undefined || message.replyTo === null || message.retractedAt !== null
+      ? {}
+      : { replyTo: message.replyTo }),
+
     ...(message.retractedAt === null
       ? {}
       : {
