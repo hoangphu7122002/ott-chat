@@ -59,6 +59,17 @@ The user record this system owns: display name, avatar, email.
 - A profile is the **only** place a display name lives. Nothing copies it — renaming
   must appear everywhere at once (FR-1.3), which a copy would break.
 
+#### Cover photo
+The banner across the top of a profile (FR-1.16, D-166): one optional wide image, 3:1,
+that the person chose and framed, shown on their own profile and on anyone's profile page.
+
+- A property of the **profile**, in `identity.profiles.cover_url`, not a kind of message
+  attachment and not an avatar: `null` means the client draws its flat brand colour.
+- Set only from an uploaded object under the person's own `avatars/users/<id>/` prefix
+  (`PATCH /me { coverKey }`), never from a pasted URL, and removed with the account.
+- Cropped and resized in the browser to 1500 x 500, by the same crop editor that frames an
+  avatar. Not the same word as **cover** in "cover the frame" (a crop that fills it).
+
 #### Display name
 What other people see. 1–50 characters after trimming.
 

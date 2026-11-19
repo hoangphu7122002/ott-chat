@@ -369,7 +369,7 @@ export function ImageCropEditor({ photo, shape, view, onChange, disabled = false
                     else previews.current.set(edge, element);
                   }}
                   style={{ width: edge, height: edge }}
-                  className={`block ${FRAME_CLASS[shape]}`}
+                  className={`block border border-hairline ${FRAME_CLASS[shape]}`}
                 />
                 <span className="text-xs text-text-muted">
                   {t(edge === 96 ? 'crop.previewProfile' : 'crop.previewList')}
