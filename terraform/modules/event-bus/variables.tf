@@ -38,7 +38,14 @@ variable "consumers" {
 variable "max_receive_count" {
   description = "Deliveries before a message moves to its consumer's DLQ (NFR-15)."
   type        = number
-  default     = 3
+  # 5, AWS's floor for a Lambda consumer: a receive the function was throttled
+  # on still counts, so at 3 a few minutes of throttling, a deploy or a slow
+  # database could park good events in the DLQ (audit 2026-11, A3). Each retry
+  # waits one visibility timeout, so 5 gives a transient fault ~4-5 minutes.
+  # Keep in step with LAST_DELIVERY_ATTEMPT in
+  # services/identity/contract/events/account-deletion-step-reported.ts — a test
+  # fails when they differ.
+  default = 5
 }
 
 variable "dlq_message_retention_seconds" {

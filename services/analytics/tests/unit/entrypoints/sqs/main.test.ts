@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { LAST_DELIVERY_ATTEMPT } from '@identity/contract/events/account-deletion-step-reported.js';
 import { createHandler, type SqsEvent, type SqsRecord } from '@analytics/entrypoints/sqs/main.js';
 import { fixedClock } from '@ott/kernel';
 import { FakeAccountErasure, RecordingStepReporter } from '@analytics/tests/unit/erasure-fakes.js';
@@ -56,7 +57,12 @@ describe('the analytics sqs handler — account deletion (D-147)', () => {
     deps.deletion.erasure.failWith = { code: 'INTERNAL', message: 'db down' };
 
     const result = await createHandler(deps)({
-      Records: [record({ body: accountDeleted, attributes: { ApproximateReceiveCount: '3' } })],
+      Records: [
+        record({
+          body: accountDeleted,
+          attributes: { ApproximateReceiveCount: String(LAST_DELIVERY_ATTEMPT) },
+        }),
+      ],
     });
 
     expect(result).toEqual({ batchItemFailures: [{ itemIdentifier: 'm-1' }] });

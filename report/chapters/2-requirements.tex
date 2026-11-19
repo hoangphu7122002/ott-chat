@@ -62,7 +62,7 @@ Capacity & NFR-3 & At least 200 concurrent connections for the demonstration \\
 \multirow{2}{*}{Deployability} & NFR-12 & Each function deploys independently \\
  & NFR-13 & Weekly releases to the cloud (brief item~5) \\
 \multirow{2}{*}{Observability} & NFR-14 & Structured JSON logs with a \texttt{traceId} end to end; X-Ray enabled \\
- & NFR-15 & An event that fails three times lands in a dead-letter queue with an alarm, and can be redriven \\
+ & NFR-15 & An event that fails five times lands in a dead-letter queue with an alarm, and can be redriven \\
 Cost & NFR-16 & \$0 per month of recurring infrastructure; a domain is the only committed spend \\
 \multirow{2}{*}{Compatibility} & NFR-17 & Every path is versioned \texttt{/v1/}; breaking changes are blocked in CI \\
  & NFR-18 & The API is reachable from the web and from the packaged apps \\

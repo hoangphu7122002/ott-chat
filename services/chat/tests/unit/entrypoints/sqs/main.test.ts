@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { LAST_DELIVERY_ATTEMPT } from '@identity/contract/events/account-deletion-step-reported.js';
 import { appError, err, ErrorCode, ok, type AppError, type Result } from '@ott/kernel';
 import { createHandler } from '@chat/entrypoints/sqs/main.js';
 import type { DirectoryEvent, DirectoryWriter } from '@chat/application/ports.js';
@@ -117,7 +118,13 @@ describe('chat SQS handler (D-129)', () => {
     reporter.failWith = appError(ErrorCode.Internal, 'sns down');
 
     const response = await createHandler(consumer(new FakeDirectory(), reporter))({
-      Records: [{ messageId: 'm1', body: accountDeleted, attributes: { ApproximateReceiveCount: '3' } }],
+      Records: [
+        {
+          messageId: 'm1',
+          body: accountDeleted,
+          attributes: { ApproximateReceiveCount: String(LAST_DELIVERY_ATTEMPT) },
+        },
+      ],
     });
 
     expect(response).toEqual({ batchItemFailures: [{ itemIdentifier: 'm1' }] });

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { LAST_DELIVERY_ATTEMPT } from '@identity/contract/events/account-deletion-step-reported.js';
 import { fixedClock } from '@ott/kernel';
 import { createHandler } from '@media/entrypoints/sqs/main.js';
 import { FakeMediaObjects, RecordingStepReporter } from '@media/tests/unit/fakes.js';
@@ -67,7 +68,13 @@ describe('media SQS handler (D-147)', () => {
     objects.failWith = { code: 'INTERNAL', message: 'S3 down' };
 
     const response = await handler({
-      Records: [{ messageId: 'm1', body: accountDeleted(), attributes: { ApproximateReceiveCount: '3' } }],
+      Records: [
+        {
+          messageId: 'm1',
+          body: accountDeleted(),
+          attributes: { ApproximateReceiveCount: String(LAST_DELIVERY_ATTEMPT) },
+        },
+      ],
     });
 
     expect(response.batchItemFailures).toEqual([{ itemIdentifier: 'm1' }]);

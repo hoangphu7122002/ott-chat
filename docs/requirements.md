@@ -1,5 +1,6 @@
 # REQUIREMENTS — OTT messaging system (Zalo-like)
 
+
 **Version:** 1.6 · **Date:** 2026-11-18
 **Status:** four points awaiting confirmation from the lecturer — see §9.
 
@@ -276,7 +277,7 @@ Served from pre-aggregated tables in the `analytics` schema, never by aggregatin
 | NFR-12 | **Deployment** | Each function **deploys independently** | Deploy one; the others do not restart |
 | NFR-13 | | **Weekly releases to the cloud** *(brief item 5)* | GitHub Actions history |
 | NFR-14 | **Observability** | **Structured JSON** logs carrying a `traceId` end to end; X-Ray enabled | One request traceable across services |
-| NFR-15 | | An event failing 3 times lands in a **DLQ with an alarm**, and can be redriven | `redrive_allow_policy` present on every DLQ; alarm fires within 5 minutes |
+| NFR-15 | | An event failing 5 times (the queue's `maxReceiveCount`) lands in a **DLQ with an alarm**, and can be redriven | `redrive_allow_policy` present on every DLQ; alarm fires within 5 minutes |
 | NFR-16 | **Cost** | **$0/month** of recurring infrastructure; a domain is the only committed spend | See [`architecture.md`](./architecture.md) §4 |
 | NFR-17 | **Compatibility** | **Every path is versioned `/v1/`** and breaking changes are blocked in CI | `oasdiff` fails the PR. Required because packaged apps cannot be force-updated |
 | NFR-18 | | The API is reachable from **web and from packaged apps** | CORS allows `tauri://localhost`, `capacitor://localhost` and the web origin |
@@ -426,3 +427,4 @@ When any of these is answered, record it here **and** in [`roadmap.md`](./roadma
 | **1.6** | **2026-11-18** | Added FR-1.13 (an admin grants and revokes admin access; the admin app signs in like the web) under D-154, amending D-125's "admins are written by hand only"; UC-18 |
 | **1.7** | **2026-11-19** | FR-1.2: the sign-in has two choices (Google, email and password) and Google always ends with an emailed code; FR-1.1: registration is a button inside the password screen; FR-1.13: the admin app cannot register. D-155, partly superseding D-146's email-first landing; UC-02, UC-03 reworded |
 | **1.8** | **2026-11-18** | Added FR-10.4 and UC-19 (`@ottAI` contextual assistant mention in conversations) under D-156 |
+

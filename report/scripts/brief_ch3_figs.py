@@ -3,7 +3,7 @@ Run:  cd report/scripts && CHROME=/usr/bin/google-chrome python3 brief_ch3_figs.
 
 Facts, all read on main (2026-11-18):
 - functions: services/*/internal/entrypoints/*/lambda.ts (14) and terraform/live/dev/{services,websocket,outbox,event-bus}.tf
-- queues: terraform/live/dev/event-bus.tf consumers map (7), terraform/modules/event-bus (DLQ, maxReceiveCount 3, 14 days)
+- queues: terraform/live/dev/event-bus.tf consumers map (7), terraform/modules/event-bus (DLQ, maxReceiveCount 5, 14 days)
 - outbox schedules: terraform/live/dev/outbox.tf (identity rate(1 minute), chat rate(60 minutes) + wake-up, D-145)
 - event consumers: services/*/internal/adapters/inbound/sqs/{translate,handlers}.ts and
   services/moderation/internal/entrypoints/sqs/main.ts (each parser returns 'ignored' for other types)
@@ -63,7 +63,7 @@ def fig_container():
     # fan-out
     c.line([(640, 567), (640, 606)], "path")
     c.line([(110, 606), (1286, 606)], "path")
-    c.label("event", 640, 600, "7 SQS queues, each with its own DLQ (3 deliveries, 14 days)", prefix=False)
+    c.label("event", 640, 600, "7 SQS queues, each with its own DLQ (5 deliveries, 14 days)", prefix=False)
     cons = [("notification-sqs", "Supabase"), ("chat-sqs", "Neon chat, DynamoDB"), ("analytics-sqs", "Neon analytics"), ("identity-sqs", "Supabase, Auth"),
             ("media-sqs", "S3 media bucket"), ("moderation-sqs", "ledger; calls chat"), ("realtime-sqs", "DynamoDB; posts to WS")]
     for i, (t, d) in enumerate(cons):
