@@ -1,4 +1,5 @@
 import { appError, ErrorCode } from '@ott/kernel';
+import { DB_UNAVAILABLE_RETRY_AFTER_SEC, isConnectionError } from '@platform/postgres/errors.js';
 import { checkOrigin, readOriginVerifyConfig } from './origin.js';
 import { errorResponse } from './respond.js';
 import { matchRoute, stripBasePath } from './router.js';
@@ -81,6 +82,15 @@ export async function handleRequest<Deps>(
     return await matched.route.handler(deps, request);
   } catch (cause) {
     onUnexpected?.(cause);
+    // A handler that let a connection failure escape (instead of returning
+    // `toAppError`'s result) is still "try again shortly", not a bug.
+    if (isConnectionError(cause)) {
+      return errorResponse(
+        appError(ErrorCode.Unavailable, 'service temporarily unavailable', {
+          retryAfterSec: DB_UNAVAILABLE_RETRY_AFTER_SEC,
+        }),
+      );
+    }
     // Deliberately says nothing about what went wrong: the detail is in the log,
     // where it reaches an operator rather than a caller.
     return errorResponse(appError(ErrorCode.Internal, 'internal error'));
