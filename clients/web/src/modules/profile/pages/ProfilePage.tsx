@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
   DISPLAY_NAME_MAX,
@@ -36,9 +36,9 @@ import type { FailureText } from '@web/shared/i18n';
  * saves it, and TanStack Query owns the server state.
  *
  * Layout: this renders into the shell's non-chat column (already scrolling,
- * gutter-padded, capped at `max-w-6xl`, with the "Profile" heading and Sign out in
- * its header). From 48rem of *pane* (a container query, so an iPad in portrait stays
- * one column) it is a settings layout: a section nav on the left, cards on the right.
+ * gutter-padded, with the "Profile" heading and Sign out in its header) as one
+ * centred column of cards. There is no section nav: three links to a page that
+ * fits on a screen added a box of chrome and nothing to jump over.
  *
  * ### Sections, each with its own explicit save (UX forms slice)
  * - **Hồ sơ** — photo and display name. The name has a Save button; the photo
@@ -121,43 +121,6 @@ const saveButtonClass =
   'text-accent-contrast transition-colors hover:bg-accent-strong aria-disabled:cursor-wait aria-disabled:opacity-60 ' +
   'aria-disabled:hover:bg-accent';
 
-/** The three sections, in page order. `id` is the element the nav jumps to. */
-const SECTIONS = [
-  { id: 'settings-profile', key: 'profile.section.profile' },
-  { id: 'settings-appearance', key: 'profile.section.appearance' },
-  { id: 'settings-security', key: 'profile.section.security' },
-] as const;
-
-/**
- * Which section is under the top of the pane, for the nav's "you are here". Pure
- * decoration over real jumps: without IntersectionObserver (or while it has not
- * fired) the first section is current, and the nav still jumps correctly.
- */
-function useActiveSection(ready: boolean): string {
-  const [active, setActive] = useState<string>(SECTIONS[0].id);
-  useEffect(() => {
-    if (!ready || typeof IntersectionObserver === 'undefined') return;
-    const visible = new Set<string>();
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) visible.add(entry.target.id);
-          else visible.delete(entry.target.id);
-        }
-        const first = SECTIONS.find((section) => visible.has(section.id));
-        if (first !== undefined) setActive(first.id);
-      },
-      { rootMargin: '-10% 0px -60% 0px' },
-    );
-    for (const section of SECTIONS) {
-      const element = document.getElementById(section.id);
-      if (element !== null) observer.observe(element);
-    }
-    return () => observer.disconnect();
-  }, [ready]);
-  return active;
-}
-
 export function ProfilePage() {
   const { t, text } = useI18n();
   const display = useDisplayPreferences();
@@ -182,7 +145,6 @@ export function ProfilePage() {
   const changing = useRef(false);
   const [passwordError, setPasswordError] = useState<FailureText | null>(null);
   const [passwordSuccess, setPasswordSuccess] = useState(false);
-  const activeSection = useActiveSection(profile.isSuccess);
 
   if (profile.isPending) return <p className="text-sm text-text-secondary">{t('profile.loading')}</p>;
 
@@ -266,45 +228,11 @@ export function ProfilePage() {
       });
   };
 
-  const jumpTo = (id: string) => {
-    const element = document.getElementById(id);
-    if (element === null) return;
-    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    element.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
-    element.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
-  };
-
   return (
-    // The pane's own width decides the layout (a container query, not the
-    // viewport): this page sits beside the nav rail, so an iPad in portrait
-    // has ~750px and keeps one column, while a landscape iPad or a desktop
-    // gets the section nav on the left.
-    <div className="@container w-full">
-      <div className="grid items-start gap-6 @3xl:grid-cols-[13rem_minmax(0,1fr)] @5xl:grid-cols-[15rem_minmax(0,1fr)]">
-        <nav
-          aria-label={t('profile.nav.label')}
-          className="sticky top-0 hidden space-y-0.5 rounded-panel border border-hairline bg-panel-bg p-2 @3xl:block"
-        >
-          {SECTIONS.map((section) => {
-            const current = activeSection === section.id;
-            return (
-              <button
-                key={section.id}
-                type="button"
-                aria-current={current ? 'true' : undefined}
-                onClick={() => jumpTo(section.id)}
-                className={`tap-target flex w-full items-center rounded-field px-3 text-left text-sm font-medium transition-colors ${
-                  current
-                    ? 'bg-surface-selected text-text-primary'
-                    : 'text-text-secondary hover:bg-surface-hover'
-                }`}
-              >
-                {t(section.key)}
-              </button>
-            );
-          })}
-        </nav>
-
+    // One centred column of cards: the three-link section nav beside it was
+    // a list of anchors to a page that already fits on one screen.
+    <div className="w-full">
+      <div className="mx-auto w-full max-w-3xl">
         <div className="min-w-0 space-y-6">
           {/* ── Hồ sơ ───────────────────────────────────────────────────────── */}
           <section

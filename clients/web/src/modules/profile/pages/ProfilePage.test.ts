@@ -125,10 +125,8 @@ describe('ProfilePage', () => {
     expect(confirm?.getAttribute('aria-disabled')).toBe('false');
   });
 
-  it('has one section nav whose entries each point at a real section, and one avatar', () => {
-    const nav = container.querySelector('nav[aria-label="Các mục cài đặt"]');
-    const entries = [...(nav?.querySelectorAll('button') ?? [])].map((button) => button.textContent);
-    expect(entries).toEqual(['Hồ sơ', 'Giao diện và ngôn ngữ', 'Bảo mật']);
+  it('has no section nav, the three sections in one column, and one avatar', () => {
+    expect(container.querySelector('nav[aria-label="Các mục cài đặt"]')).toBeNull();
     for (const id of ['settings-profile', 'settings-appearance', 'settings-security']) {
       expect(container.querySelector(`section#${id}`)).not.toBeNull();
     }
