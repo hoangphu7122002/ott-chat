@@ -48,8 +48,9 @@ Each log line has `BackupSuccess` (1/0), `BackupRows`, `BackupBytes`, `BackupDur
 ## First deploy
 
 1. A human reads the plan and applies: `terraform -chdir=terraform/live/dev plan`, then `apply` (D-70; CI cannot).
-   ⚠️ Read the **whole** plan: at the time of writing it also wants to replace the two Neon projects (`org_id`
-   differs from state) — that is not this change, and **must not be applied blind**; the dumps are what make it survivable.
+   Read the **whole** plan. The old `org_id` drift on the two Neon projects is gone: on 2026-11-19 `plan` on main
+   printed "No changes". If a plan ever wants to replace a `neon_project`, that is not your change, and **must not
+   be applied blind**; the dumps are what make it survivable.
 2. `make deploy-backup FLAGS=--run` — ships the code, takes one backup now (wakes both Neon projects once).
 3. `aws s3 ls` as above; three manifests.
 4. `make db-restore-drill BACKUP_BUCKET=$B` against the local stack (`make dev-up` first). It must end `✓` three times.

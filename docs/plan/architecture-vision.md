@@ -382,6 +382,10 @@ way: choose `us-east-1` for everything.
 > `COPY` dump of all three databases to a versioned S3 bucket, a freshness alarm and a restore drill: RPO ≤ 24 h, no
 > Object Lock, no CRR, `make db-restore-drill` instead of `make dr-drill`. The hourly cadence, Object Lock and the
 > Sydney copy below are still to do; the runbook lists the steps and their cost.
+>
+> **Region DR as decided, [D-162](../decisions.md), [`disaster-recovery.md`](../ops/disaster-recovery.md).** Backups stay
+> **daily** (RPO ≤ 24 h, not the hourly cadence above), no Neon logical replication, no Supabase sync: a pilot light
+> with no Lambda running, and empty Neon and Supabase projects in Sydney restored from the replicated dump.
 
 Backups go to an S3 bucket with **versioning**, **Object Lock (governance, 30
 days)**, noncurrent versions expiring after 30 days, and **CRR to
