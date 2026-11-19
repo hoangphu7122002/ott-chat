@@ -1,6 +1,6 @@
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
-import { poolMax, poolTimeouts } from './pool-options.js';
+import { poolMax, poolTimeouts, tlsOptions } from './pool-options.js';
 
 /**
  * The one place that knows how a database is opened.
@@ -22,6 +22,9 @@ const open = (url: string, max: number = poolMax(process.env)) => {
     // connection is not thrown anywhere — the connection closes and the next
     // query opens a fresh one — so there is nothing here that can crash the process.
     ...poolTimeouts(process.env),
+    // `DB_TLS=verify` checks the certificate of Neon hosts only; unset, nothing
+    // is added and the URL's `sslmode` stands. See `tlsOptions`.
+    ...tlsOptions(process.env, url),
   });
   return { sql, db: drizzle(sql) };
 };
