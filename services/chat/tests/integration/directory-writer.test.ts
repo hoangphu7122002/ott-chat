@@ -41,6 +41,25 @@ const block = (blockerId: string, blockedId: string, seconds: number, lifted: bo
     deletedAt: lifted ? at(seconds) : null,
   }) satisfies DirectoryEvent;
 
+const friendship = (
+  requestId: string,
+  fromUserId: string,
+  toUserId: string,
+  seconds: number,
+  status: string,
+  ended = false,
+) =>
+  ({
+    type: 'FriendshipChanged',
+    eventId: uuidv7(),
+    occurredAt: at(seconds),
+    requestId,
+    fromUserId,
+    toUserId,
+    status,
+    deletedAt: ended ? at(seconds) : null,
+  }) satisfies DirectoryEvent;
+
 const outcome = async (event: DirectoryEvent): Promise<string | undefined> => {
   const result = await writer.apply(event);
   return result.ok ? result.value : undefined;
@@ -171,5 +190,40 @@ describe('directory writer: BlockChanged', () => {
     const [a, b] = [uuidv7(), uuidv7()];
     await writer.apply(block(a, b, 10, false));
     expect(await blockRow(b, a)).toBeUndefined();
+  });
+});
+
+describe('directory writer: FriendshipChanged (D-157)', () => {
+  const friendshipRow = async (requestId: string) => {
+    const rows = await sql<{ status: string; deleted_at: Date | null }[]>`
+      select status, deleted_at from chat.friendships where request_id = ${requestId}`;
+    return rows[0];
+  };
+
+  it('inserts a pending request, accepts it with a newer snapshot, and ends it', async () => {
+    const [request, a, b] = [uuidv7(), uuidv7(), uuidv7()];
+    expect(await outcome(friendship(request, a, b, 10, 'pending'))).toBe('applied');
+    expect((await friendshipRow(request))?.status).toBe('pending');
+
+    expect(await outcome(friendship(request, a, b, 20, 'accepted'))).toBe('applied');
+    expect((await friendshipRow(request))?.status).toBe('accepted');
+
+    expect(await outcome(friendship(request, a, b, 30, 'accepted', true))).toBe('applied');
+    expect((await friendshipRow(request))?.deleted_at).not.toBeNull();
+  });
+
+  it('a stale snapshot does not undo a newer one', async () => {
+    const [request, a, b] = [uuidv7(), uuidv7(), uuidv7()];
+    await writer.apply(friendship(request, a, b, 30, 'accepted'));
+
+    expect(await outcome(friendship(request, a, b, 20, 'pending'))).toBe('stale');
+    expect((await friendshipRow(request))?.status).toBe('accepted');
+  });
+
+  it('the same snapshot twice is stale the second time', async () => {
+    const [request, a, b] = [uuidv7(), uuidv7(), uuidv7()];
+    const event = friendship(request, a, b, 10, 'pending');
+    expect(await outcome(event)).toBe('applied');
+    expect(await outcome(event)).toBe('stale');
   });
 });

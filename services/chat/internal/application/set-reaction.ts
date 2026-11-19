@@ -15,7 +15,15 @@ import { isDeleted as isMessageDeleted } from '@chat/domain/message.js';
 import { isSystemKind } from '@chat/domain/message-kind.js';
 import { createReactionCode } from '@chat/domain/reaction-code.js';
 import type { ChatEvent } from '@chat/contract/events/chat-event.js';
-import type { EventPublisher, MembershipRepository, MessageRepository, ReactionRepository } from './ports.js';
+import type {
+  BlockChecker,
+  ConversationRepository,
+  EventPublisher,
+  MembershipRepository,
+  MessageRepository,
+  ReactionRepository,
+} from './ports.js';
+import { refuseAcrossBlock } from './refuse-across-block.js';
 import { ChatRate, takeRate } from './rate-rules.js';
 
 export interface SetReactionInput {
@@ -44,10 +52,13 @@ export interface SetReactionInput {
  */
 export const setReaction = async (
   ports: {
+    conversations: ConversationRepository;
     memberships: MembershipRepository;
     messages: MessageRepository;
     reactions: ReactionRepository;
     events?: EventPublisher | undefined;
+    /** BUG-012, D-120 — a reaction across a block is refused like a send. Absent fails closed for a direct conversation. */
+    blocks?: BlockChecker | undefined;
     /** E06 — per-user reaction limit. Absent: unlimited. */
     limiter?: RateLimiter | undefined;
     clock: Clock;
@@ -62,6 +73,11 @@ export const setReaction = async (
   if (membership.value === null || isMembershipDeleted(membership.value)) {
     return err(forbidden('not a member of this conversation'));
   }
+
+  const conversation = await ports.conversations.findById(input.conversationId);
+  if (!conversation.ok) return conversation;
+  const blocked = await refuseAcrossBlock(ports.blocks, conversation.value, input.callerId);
+  if (!blocked.ok) return blocked;
 
   const code = createReactionCode(input.code);
   if (!code.ok) return code;

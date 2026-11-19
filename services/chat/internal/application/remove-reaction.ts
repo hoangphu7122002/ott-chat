@@ -2,7 +2,15 @@ import { err, forbidden, notFound, ok, uuidv7, type AppError, type Clock, type R
 import { isDeleted as isMembershipDeleted } from '@chat/domain/membership.js';
 import { isDeleted as isMessageDeleted } from '@chat/domain/message.js';
 import type { ChatEvent } from '@chat/contract/events/chat-event.js';
-import type { EventPublisher, MembershipRepository, MessageRepository, ReactionRepository } from './ports.js';
+import type {
+  BlockChecker,
+  ConversationRepository,
+  EventPublisher,
+  MembershipRepository,
+  MessageRepository,
+  ReactionRepository,
+} from './ports.js';
+import { refuseAcrossBlock } from './refuse-across-block.js';
 
 export interface RemoveReactionInput {
   readonly conversationId: string;
@@ -25,10 +33,13 @@ export interface RemoveReactionInput {
  */
 export const removeReaction = async (
   ports: {
+    conversations: ConversationRepository;
     memberships: MembershipRepository;
     messages: MessageRepository;
     reactions: ReactionRepository;
     events?: EventPublisher | undefined;
+    /** BUG-012, D-120 — refused across a block, as a send is. Absent fails closed for a direct conversation. */
+    blocks?: BlockChecker | undefined;
     clock: Clock;
   },
   input: RemoveReactionInput,
@@ -38,6 +49,11 @@ export const removeReaction = async (
   if (membership.value === null || isMembershipDeleted(membership.value)) {
     return err(forbidden('not a member of this conversation'));
   }
+
+  const conversation = await ports.conversations.findById(input.conversationId);
+  if (!conversation.ok) return conversation;
+  const blocked = await refuseAcrossBlock(ports.blocks, conversation.value, input.callerId);
+  if (!blocked.ok) return blocked;
 
   const message = await ports.messages.findById(input.messageId);
   if (!message.ok) return message;

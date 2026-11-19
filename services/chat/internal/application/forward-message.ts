@@ -16,8 +16,10 @@ import { isSystemKind } from '@chat/domain/message-kind.js';
 import type { MessageKind } from '@chat/domain/message-kind.js';
 import { publishMessageSent } from './publish-message-sent.js';
 import { refuseAcrossBlock } from './refuse-across-block.js';
+import { refuseOutsideFriendship } from './refuse-outside-friendship.js';
 import type {
   BlockChecker,
+  FriendshipChecker,
   ContentPolicy,
   ConversationRepository,
   EventPublisher,
@@ -89,6 +91,8 @@ export const forwardMessage = async (
     events?: EventPublisher | undefined;
     policy?: ContentPolicy | undefined;
     blocks?: BlockChecker | undefined;
+    /** D-157. Consulted for a **direct** target only. Absent fails closed. */
+    friends?: FriendshipChecker | undefined;
     /** E06 — a forward is a send into the target, so it spends the same `chat.send` budget. */
     limiter?: RateLimiter | undefined;
     clock: Clock;
@@ -129,6 +133,8 @@ export const forwardMessage = async (
 
   const blocked = await refuseAcrossBlock(ports.blocks, target.value, input.callerId);
   if (!blocked.ok) return blocked;
+  const friends = await refuseOutsideFriendship(ports.friends, target.value, input.callerId);
+  if (!friends.ok) return friends;
 
   const violation = ports.policy?.check(message.body) ?? null;
   if (violation !== null) {

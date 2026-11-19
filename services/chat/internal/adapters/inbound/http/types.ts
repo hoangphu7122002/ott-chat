@@ -3,6 +3,7 @@ import type { HttpHandler, IsAdmin, ServiceTokenConfig, VerifyAccessToken } from
 import type {
   AiTextPort,
   BlockChecker,
+  FriendshipChecker,
   CommonGroupsReader,
   AvatarStorage,
   ConnectionRepository,
@@ -114,6 +115,13 @@ export interface ChatDeps {
    * never consult it. Every real wiring (lambda, dev-server) provides it.
    */
   readonly blocks?: BlockChecker;
+
+  /**
+   * D-157 — friendship, read from chat's copy of `identity.friend_requests`.
+   * Same contract as `blocks`: absent fails closed, opening or sending in a
+   * direct conversation answers 500. Groups never consult it.
+   */
+  readonly friends?: FriendshipChecker;
 
   /** Release #11 B3 — `GET /conversations?commonWith=`. Absent, that query answers 500; the plain list is unaffected. */
   readonly commonGroups?: CommonGroupsReader;

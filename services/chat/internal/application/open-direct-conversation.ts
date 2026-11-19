@@ -12,8 +12,10 @@ import {
 import { directKeyFor } from '@chat/domain/direct-key.js';
 import type { Conversation } from '@chat/domain/conversation.js';
 import { blockedError } from '@chat/domain/block.js';
+import { notFriendsError } from '@chat/domain/friendship.js';
 import type {
   BlockChecker,
+  FriendshipChecker,
   ConversationRepository,
   MembershipRepository,
   OutboxRelayTrigger,
@@ -36,6 +38,8 @@ export const openDirectConversation = async (
     memberships: MembershipRepository;
     /** D-120. Absent **fails closed**: no conversation is opened without the check. */
     blocks?: BlockChecker | undefined;
+    /** D-157. Absent **fails closed**: no conversation is opened without the check. */
+    friends?: FriendshipChecker | undefined;
     /** D-145 — woken once the new conversation row is committed. Absent: nothing to wake. */
     outboxRelay?: OutboxRelayTrigger | undefined;
     clock: Clock;
@@ -54,6 +58,15 @@ export const openDirectConversation = async (
   const blocked = await ports.blocks.blockedBetween(input.callerId, input.otherUserId);
   if (!blocked.ok) return blocked;
   if (blocked.value) return err(blockedError());
+
+  // D-157, BUG-001: friends only. After the block check, so a blocker is never
+  // revealed as `NOT_FRIENDS`; for an existing conversation too.
+  if (ports.friends === undefined) {
+    return err(appError(ErrorCode.Internal, 'friendship check is not configured in this environment'));
+  }
+  const friends = await ports.friends.friendsBetween(input.callerId, input.otherUserId);
+  if (!friends.ok) return friends;
+  if (!friends.value) return err(notFriendsError());
 
   const directKey = directKeyFor(input.callerId, input.otherUserId);
   const existing = await ports.conversations.findDirectByKey(directKey);

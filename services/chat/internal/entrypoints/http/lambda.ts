@@ -22,6 +22,7 @@ import { createEventPublisher } from '@chat/adapters/outbound/events/event-publi
 import { createOutboxRelayTrigger } from '@chat/adapters/outbound/outbox/relay-trigger.js';
 import { createMediaSignerFromEnv } from '@chat/adapters/outbound/media/media-signer.js';
 import { createBlockChecker } from '@chat/adapters/outbound/store/block-checker.js';
+import { createFriendshipChecker } from '@chat/adapters/outbound/store/friendship-checker.js';
 import { createCommonGroupsReader } from '@chat/adapters/outbound/store/common-groups-reader.js';
 import { createConversationRepository } from '@chat/adapters/outbound/store/conversation-repository.js';
 import { createIsAdmin } from '@chat/adapters/outbound/store/is-admin.js';
@@ -225,6 +226,8 @@ export const handler = createHandler({
   preferences: createConversationPreferenceRepository(db),
   // D-120 — `chat.blocks`, chat's copy (D-129), read at send time. Absent fails closed.
   blocks: createBlockChecker(db),
+  // D-157 — `chat.friendships`, chat's copy of friend_requests. Absent fails closed.
+  friends: createFriendshipChecker(db),
   commonGroups: createCommonGroupsReader(db),
   sync: createSyncReader(db),
   // D-123 — gallery and search, plain reads of chat.messages.

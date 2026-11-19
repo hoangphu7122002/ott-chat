@@ -426,6 +426,7 @@ async function loadChatDeps(
       { createSyncReader },
       { createConversationBrowser },
       { createBlockChecker },
+      { createFriendshipChecker },
       { createCommonGroupsReader },
       { createTransactionRunner },
       { createPostgresRateLimiter },
@@ -450,6 +451,7 @@ async function loadChatDeps(
       import('@chat/adapters/outbound/store/sync-reader.js'),
       import('@chat/adapters/outbound/store/conversation-browser.js'),
       import('@chat/adapters/outbound/store/block-checker.js'),
+      import('@chat/adapters/outbound/store/friendship-checker.js'),
       import('@chat/adapters/outbound/store/common-groups-reader.js'),
       import('@chat/adapters/outbound/store/transaction-runner.js'),
       import('@ott/platform/postgres'),
@@ -493,6 +495,8 @@ async function loadChatDeps(
       preferences: createConversationPreferenceRepository(db),
       // D-120 — absent, every direct open/send answers 500 (fails closed).
       blocks: createBlockChecker(db),
+      // D-157 — absent, every direct open/send answers 500 (fails closed).
+      friends: createFriendshipChecker(db),
       commonGroups: createCommonGroupsReader(db),
       sync: createSyncReader(db),
       browse: createConversationBrowser(db),

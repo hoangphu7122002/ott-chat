@@ -13,7 +13,7 @@ import {
   FakeMembershipRepository,
   groupChangePorts,
 } from '@chat/tests/unit/fakes.js';
-import { FakeBlockChecker } from '@chat/tests/unit/people-fakes.js';
+import { FakeBlockChecker, FakeFriendshipChecker } from '@chat/tests/unit/people-fakes.js';
 import type { Conversation } from '@chat/domain/conversation.js';
 import type { Membership } from '@chat/domain/membership.js';
 
@@ -118,6 +118,7 @@ describe('wake the outbox relay after a conversation change (D-145)', () => {
       conversations: new FakeConversationRepository(),
       memberships: new FakeMembershipRepository(),
       blocks: new FakeBlockChecker(),
+      friends: new FakeFriendshipChecker().befriend('an', 'binh'),
       outboxRelay: relay,
       clock: fixedClock(NOW),
     };
@@ -185,6 +186,7 @@ describe('wake the outbox relay after a conversation change (D-145)', () => {
         conversations: new FakeConversationRepository(),
         memberships: new FakeMembershipRepository(),
         blocks: new FakeBlockChecker(),
+        friends: new FakeFriendshipChecker().befriend('an', 'binh'),
         outboxRelay: throwingRelay,
         clock: fixedClock(NOW),
       },

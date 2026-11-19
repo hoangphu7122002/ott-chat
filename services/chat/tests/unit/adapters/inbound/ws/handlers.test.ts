@@ -138,6 +138,21 @@ describe('defaultRoute — per-connection frame guard (E06, D-148)', () => {
   });
 });
 
+/** A group: typing in it is never subject to a block (D-120, BUG-012). */
+const groupConvo = () =>
+  new FakeConversationRepository([
+    {
+      id: 'convo-1',
+      kind: { value: 'group' },
+      directKey: null,
+      groupName: { value: 'Lớp CO5185' },
+      avatarUrl: null,
+      ownerId: 'user-1',
+      createdAt: new Date('2026-01-01'),
+      deletedAt: null,
+    },
+  ]);
+
 describe('defaultRoute — typing (T6, FR-3.5, D-11)', () => {
   const typingFrame = JSON.stringify({ type: 'typing', conversationId: 'convo-1' });
 
@@ -179,7 +194,14 @@ describe('defaultRoute — typing (T6, FR-3.5, D-11)', () => {
     await connections.register('user-2', 'conn-2', new Date('2026-01-01'));
 
     const response = await defaultRoute(
-      { connections, memberships, poster, clock, verifyAccessToken: verifyAsAlice },
+      {
+        connections,
+        memberships,
+        poster,
+        conversations: groupConvo(),
+        clock,
+        verifyAccessToken: verifyAsAlice,
+      },
       'conn-1',
       typingFrame,
     );
@@ -193,7 +215,14 @@ describe('defaultRoute — typing (T6, FR-3.5, D-11)', () => {
     await connections.register('user-2', 'conn-2', new Date('2026-01-01'));
     // conn-9 belongs to nobody: `$connect` never registered it.
     const response = await defaultRoute(
-      { connections, memberships, poster, clock, verifyAccessToken: verifyAsAlice },
+      {
+        connections,
+        memberships,
+        poster,
+        conversations: groupConvo(),
+        clock,
+        verifyAccessToken: verifyAsAlice,
+      },
       'conn-9',
       JSON.stringify({ type: 'typing', conversationId: 'convo-1', userId: 'user-1' }),
     );
@@ -220,7 +249,14 @@ describe('defaultRoute — typing (T6, FR-3.5, D-11)', () => {
     await connections.register('user-1', 'conn-1', new Date('2026-01-01'));
 
     const response = await defaultRoute(
-      { connections, memberships, poster, clock, verifyAccessToken: verifyAsAlice },
+      {
+        connections,
+        memberships,
+        poster,
+        conversations: groupConvo(),
+        clock,
+        verifyAccessToken: verifyAsAlice,
+      },
       'conn-1',
       '{ not json',
     );

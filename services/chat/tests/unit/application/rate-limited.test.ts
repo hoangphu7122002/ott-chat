@@ -189,6 +189,7 @@ describe('setReaction — per-user limit', () => {
     const limiter = denyAll();
     const result = await setReaction(
       {
+        conversations: untouchable(),
         memberships: untouchable(),
         messages: untouchable(),
         reactions: new FakeReactionRepository(),

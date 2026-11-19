@@ -18,10 +18,12 @@ import type { Message } from '@chat/domain/message.js';
 import { MEDIA_LIMITS } from '@chat/contract/api/media.js';
 import type { MediaDto } from '@chat/contract/api/message.js';
 import { refuseAcrossBlock } from './refuse-across-block.js';
+import { refuseOutsideFriendship } from './refuse-outside-friendship.js';
 import { resolveMentions } from './resolve-mentions.js';
 import { publishMessageSent } from './publish-message-sent.js';
 import type {
   BlockChecker,
+  FriendshipChecker,
   ContentPolicy,
   ConversationRepository,
   EventPublisher,
@@ -125,6 +127,8 @@ export const sendMessage = async (
      * unaffected. Absent fails closed for a direct send (`refuse-across-block.ts`).
      */
     blocks?: BlockChecker | undefined;
+    /** D-157. Consulted for a **direct** conversation only. Absent fails closed for a direct send. */
+    friends?: FriendshipChecker | undefined;
     /**
      * E06, FR-11.1 (D-148) — per-user send limit. Absent: unlimited. A refusal is
      * `RATE_LIMITED` with `retryAfterSec`, which the client reads to keep the
@@ -152,6 +156,8 @@ export const sendMessage = async (
 
   const blocked = await refuseAcrossBlock(ports.blocks, conversation.value, input.senderId);
   if (!blocked.ok) return blocked;
+  const friends = await refuseOutsideFriendship(ports.friends, conversation.value, input.senderId);
+  if (!friends.ok) return friends;
 
   const kind = createMessageKind(input.kind);
   if (!kind.ok) return kind;

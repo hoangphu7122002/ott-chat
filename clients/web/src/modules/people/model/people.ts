@@ -1,7 +1,7 @@
 import type { ApiError } from '@web/api';
 import { apiErrorText } from '@web/api';
 import type { FailureText } from '@web/shared/i18n';
-import { BLOCKED_REASON } from '@web/modules/people/types';
+import { BLOCKED_REASON, NOT_FRIENDS_REASON } from '@web/modules/people/types';
 import type { FriendRequestDto, FriendshipState } from '@web/modules/people/types';
 
 /**
@@ -71,10 +71,38 @@ export function isBlockedRefusal(error: ApiError): boolean {
 }
 
 /**
+ * D-157, BUG-001: chat refuses a direct conversation, and a send into one,
+ * between people who are not friends — 403 with `detail.reason === NOT_FRIENDS_REASON`.
+ */
+export function isNotFriendsRefusal(error: ApiError): boolean {
+  return error.status === 403 && error.detail?.reason === NOT_FRIENDS_REASON;
+}
+
+/**
+ * What a person row in the search results offers (BUG-001, D-157): Message
+ * only for a friend, because the server refuses it for anyone else; everyone
+ * else gets Add, or what the last Add came back as. `requestStatus` is that
+ * answer — `'accepted'` means they had already asked you, so you are friends now.
+ */
+export type SearchRowOffer =
+  | { readonly message: true; readonly add: 'friends' }
+  | { readonly message: false; readonly add: 'add' | 'requestSent' };
+
+export function searchRowOffer(
+  isFriend: boolean,
+  requestStatus: FriendRequestDto['status'] | undefined,
+): SearchRowOffer {
+  if (isFriend || requestStatus === 'accepted') return { message: true, add: 'friends' };
+  return { message: false, add: requestStatus === undefined ? 'add' : 'requestSent' };
+}
+
+/**
  * The words for a failure that may be a block. The refusal is deliberately the
  * same either way round, so the sentence is too: it never says who blocked
  * whom, and it replaces the server's own message rather than quoting it.
  */
 export function blockAwareErrorText(error: ApiError): FailureText {
-  return isBlockedRefusal(error) ? { key: 'people.blockedNotice' } : apiErrorText(error);
+  if (isBlockedRefusal(error)) return { key: 'people.blockedNotice' };
+  if (isNotFriendsRefusal(error)) return { key: 'people.notFriendsNotice' };
+  return apiErrorText(error);
 }

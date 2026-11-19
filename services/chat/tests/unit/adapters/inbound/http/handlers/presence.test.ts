@@ -1,3 +1,4 @@
+import { FakeBlockChecker } from '@chat/tests/unit/people-fakes.js';
 import { appError, ErrorCode, err, fixedClock, ok } from '@ott/kernel';
 import { describe, expect, it } from 'vitest';
 import { getPresence } from '@chat/adapters/inbound/http/handlers/presence.js';
@@ -23,6 +24,7 @@ function makeDeps(overrides: Partial<ChatDeps> = {}): ChatDeps {
     conversations: new FakeConversationRepository(),
     memberships: new FakeMembershipRepository(),
     messages: new FakeMessageRepository(),
+    blocks: new FakeBlockChecker(),
     clock,
     verifyAccessToken,
     ...overrides,
@@ -80,6 +82,28 @@ describe('getPresence', () => {
     const deps = makeDeps(); // no `connections` override — same as an unconfigured environment
 
     const response = await getPresence(deps, requestWith({ params: { userId: 'user-2' } }));
+
+    expect(response.status).toBe(500);
+  });
+
+  // BUG-012, D-120: the route hands the caller to the use case, so a block reads as offline.
+  it('answers offline, not 403, across a block — the answer does not say who blocked', async () => {
+    const connections = new FakeConnectionRepository();
+    await connections.register('user-2', 'conn-1', new Date('2026-01-01T00:01:30.000Z'));
+    const deps = makeDeps({ connections, blocks: new FakeBlockChecker().block('user-2', 'user-1') });
+
+    const response = await getPresence(deps, requestWith({ params: { userId: 'user-2' } }));
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ userId: 'user-2', online: false });
+  });
+
+  it('answers 500 rather than leaking presence when no block check is wired', async () => {
+    const connections = new FakeConnectionRepository();
+    await connections.register('user-2', 'conn-1', new Date('2026-01-01T00:01:30.000Z'));
+    const { blocks: _unused, ...rest } = makeDeps({ connections });
+
+    const response = await getPresence(rest, requestWith({ params: { userId: 'user-2' } }));
 
     expect(response.status).toBe(500);
   });

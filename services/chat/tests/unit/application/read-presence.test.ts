@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fixedClock } from '@ott/kernel';
 import { readPresence } from '@chat/application/read-presence.js';
 import { FakeConnectionRepository } from '@chat/tests/unit/fakes.js';
+import { FakeBlockChecker } from '@chat/tests/unit/people-fakes.js';
 
 describe('readPresence', () => {
   it('is online when the last heartbeat was 30 seconds ago', async () => {
@@ -10,7 +11,10 @@ describe('readPresence', () => {
     const now = new Date('2026-01-01T00:00:30Z');
     await connections.register('user-1', 'conn-1', connectedAt);
 
-    const result = await readPresence({ connections, clock: fixedClock(now) }, { userId: 'user-1' });
+    const result = await readPresence(
+      { connections, blocks: new FakeBlockChecker(), clock: fixedClock(now) },
+      { userId: 'user-1', callerId: 'viewer' },
+    );
 
     expect(result).toEqual({ ok: true, value: { userId: 'user-1', online: true } });
   });
@@ -21,7 +25,10 @@ describe('readPresence', () => {
     const now = new Date('2026-01-01T00:03:00Z');
     await connections.register('user-1', 'conn-1', connectedAt);
 
-    const result = await readPresence({ connections, clock: fixedClock(now) }, { userId: 'user-1' });
+    const result = await readPresence(
+      { connections, blocks: new FakeBlockChecker(), clock: fixedClock(now) },
+      { userId: 'user-1', callerId: 'viewer' },
+    );
 
     expect(result).toEqual({ ok: true, value: { userId: 'user-1', online: false } });
   });
@@ -32,7 +39,10 @@ describe('readPresence', () => {
     const now = new Date('2026-01-01T00:02:00Z');
     await connections.register('user-1', 'conn-1', connectedAt);
 
-    const result = await readPresence({ connections, clock: fixedClock(now) }, { userId: 'user-1' });
+    const result = await readPresence(
+      { connections, blocks: new FakeBlockChecker(), clock: fixedClock(now) },
+      { userId: 'user-1', callerId: 'viewer' },
+    );
 
     expect(result).toEqual({ ok: true, value: { userId: 'user-1', online: true } });
   });
@@ -41,8 +51,8 @@ describe('readPresence', () => {
     const connections = new FakeConnectionRepository();
 
     const result = await readPresence(
-      { connections, clock: fixedClock(new Date()) },
-      { userId: 'never-connected' },
+      { connections, blocks: new FakeBlockChecker(), clock: fixedClock(new Date()) },
+      { userId: 'never-connected', callerId: 'viewer' },
     );
 
     expect(result).toEqual({ ok: true, value: { userId: 'never-connected', online: false } });
@@ -54,8 +64,74 @@ describe('readPresence', () => {
     await connections.register('user-1', 'conn-old', new Date('2026-01-01T00:00:00Z'));
     await connections.register('user-1', 'conn-new', new Date('2026-01-01T00:02:45Z'));
 
-    const result = await readPresence({ connections, clock: fixedClock(now) }, { userId: 'user-1' });
+    const result = await readPresence(
+      { connections, blocks: new FakeBlockChecker(), clock: fixedClock(now) },
+      { userId: 'user-1', callerId: 'viewer' },
+    );
 
     expect(result).toEqual({ ok: true, value: { userId: 'user-1', online: true } });
+  });
+
+  // BUG-012, D-120 — a block cuts presence, both ways.
+  describe('across a block', () => {
+    const now = new Date('2026-01-01T00:00:30Z');
+    const online = async () => {
+      const connections = new FakeConnectionRepository();
+      await connections.register('b', 'conn-b', new Date('2026-01-01T00:00:00Z'));
+      await connections.register('a', 'conn-a', new Date('2026-01-01T00:00:00Z'));
+      return connections;
+    };
+
+    it('the blocker reads the blocked person as offline', async () => {
+      const result = await readPresence(
+        {
+          connections: await online(),
+          blocks: new FakeBlockChecker().block('a', 'b'),
+          clock: fixedClock(now),
+        },
+        { userId: 'b', callerId: 'a' },
+      );
+      expect(result).toEqual({ ok: true, value: { userId: 'b', online: false } });
+    });
+
+    it('the blocked person reads the blocker as offline — the same answer', async () => {
+      const result = await readPresence(
+        {
+          connections: await online(),
+          blocks: new FakeBlockChecker().block('a', 'b'),
+          clock: fixedClock(now),
+        },
+        { userId: 'a', callerId: 'b' },
+      );
+      expect(result).toEqual({ ok: true, value: { userId: 'a', online: false } });
+    });
+
+    it('a third person still sees them online', async () => {
+      const result = await readPresence(
+        {
+          connections: await online(),
+          blocks: new FakeBlockChecker().block('a', 'b'),
+          clock: fixedClock(now),
+        },
+        { userId: 'b', callerId: 'c' },
+      );
+      expect(result).toEqual({ ok: true, value: { userId: 'b', online: true } });
+    });
+
+    it('asking about yourself needs no block check', async () => {
+      const result = await readPresence(
+        { connections: await online(), clock: fixedClock(now) },
+        { userId: 'a', callerId: 'a' },
+      );
+      expect(result).toEqual({ ok: true, value: { userId: 'a', online: true } });
+    });
+
+    it('fails closed when no block check is configured', async () => {
+      const result = await readPresence(
+        { connections: await online(), clock: fixedClock(now) },
+        { userId: 'b', callerId: 'a' },
+      );
+      expect(result.ok).toBe(false);
+    });
   });
 });
