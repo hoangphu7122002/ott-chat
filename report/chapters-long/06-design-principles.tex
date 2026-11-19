@@ -1,6 +1,6 @@
 \section{Design principles: SOLID and clean architecture in the code}\label{sec:ch06}
 
-The course teaches the SOLID principles and the dependency rule of Clean Architecture~\cite{martin2017clean}. Martin states each SOLID principle for classes and again for components, and the slides stress that the principles matter more at the level of components. This chapter checks both levels against the code on \texttt{main}. For every principle it gives the definition we use, the evidence in the repository with file paths, and the places where the code does not follow it. Where a number appears it comes from a script in \file{report/scripts} run at the code commit \texttt{a4a6b6d}. The checks are listed in \file{report/qa/06-factcheck.md}.
+The course teaches the SOLID principles and the dependency rule of Clean Architecture~\cite{martin2017clean}. Martin states each SOLID principle for classes and again for components, and the slides stress that the principles matter more at the level of components. This chapter checks both levels against the code on \texttt{main}. For every principle it gives the definition we use, the evidence in the repository with file paths, and the places where the code does not follow it. Where a number appears it comes from a script in \file{report/scripts} run at the code commit \texttt{a4a6b6d}. That snapshot was taken before the additions of 2026-11-18, among them the media service, and the counts of services, files and interfaces in this chapter describe it and not the later tree. Those measurements were taken before the additions of 2026-11-18 (the \texttt{media} service, an eighth service, the deletion saga, rate limiting, reply, forward, edit, mentions, backups and calls) and were not rerun, so the counts of files, imports and interfaces describe the earlier tree. The text on the code itself was checked against \texttt{main} at commit \texttt{7512db1}. The checks are listed in \file{report/qa/06-factcheck.md}.
 
 The code is TypeScript and contains no class in production: the script \file{report/scripts/ch07\_ast.mjs} finds none among 325 source files of \file{kernel}, \file{platform} and \file{services}, and the only classes are the in-memory fakes in the tests. A use case is an exported function that takes an object of ports as its first argument. A repository is a function that returns an object literal. The unit that Martin calls a class is therefore a module, and we read each principle for a module or a function where the book says a class.
 
@@ -14,7 +14,7 @@ The \emph{domain} holds entities and value rules. It imports only the kernel, a 
 
 \fig{fig-ch06-layers.png}{0.82\linewidth}{Layers and the imports between them, summed over the seven services (measured: \file{report/scripts/ch07\_imports.py}, 647 source files, 2,105 file-to-file imports, tests excluded). The two crossed arrows are forbidden imports; the script finds none.}{fig:ch06-layers}
 
-A request for a new message crosses the layers in this order. The handler \texttt{postMessages} in \file{services/chat/internal/adapters/inbound/http/handlers.ts} verifies the caller, parses the body with a function from \file{translate/request.ts}, calls \texttt{sendMessage}, and maps the result to a response with \texttt{toMessageDto}. The use case \texttt{sendMessage} in \file{internal/application/send-message.ts} reads the conversation and the membership through ports, checks the block and the content policy, validates the attachment against the domain rules, writes the message and publishes an event. Its signature is the clearest single excerpt of the style:
+A request for a new message crosses the layers in this order. The handler \texttt{postMessages} in \file{services/chat/internal/adapters/inbound/http/handlers.ts} verifies the caller, parses the body with a function from \file{translate/request.ts}, calls \texttt{sendMessage}, and maps the result to a response with \texttt{toMessageDto}. The use case \texttt{sendMessage} in \file{internal/application/send-message.ts} takes a rate-limit token, reads the conversation and the membership through ports, checks the block and the content policy, validates the attachment against the domain rules, writes the message and publishes an event. Its signature is the clearest single excerpt of the style:
 
 \begin{quote}\footnotesize
 \begin{verbatim}
@@ -27,6 +27,7 @@ export const sendMessage = async (
     events?: EventPublisher | undefined;
     policy?: ContentPolicy | undefined;
     blocks?: BlockChecker | undefined;
+    limiter?: RateLimiter | undefined;
     clock: Clock;
   },
   input: SendMessageInput,
@@ -34,7 +35,7 @@ export const sendMessage = async (
 \end{verbatim}
 \end{quote}
 
-The function names seven ports and a clock, and nothing else. It does not import a database driver, the AWS SDK or an HTTP type. Figure~\ref{fig:ch06-send} shows the same use case with the production adapters on one side and the test fakes on the other. The production side is wired in \file{internal/entrypoints/http/lambda.ts}, where the line \texttt{const policy = \{ check: findTier1Term \};} binds the \texttt{ContentPolicy} port to a pure function that the moderation service publishes in its contract.
+The function names eight ports and a clock, and nothing else (the rate limiter of D-148 is the newest). It does not import a database driver, the AWS SDK or an HTTP type. Figure~\ref{fig:ch06-send} shows the same use case with the production adapters on one side and the test fakes on the other. The production side is wired in \file{internal/entrypoints/http/lambda.ts}, where the line \texttt{const policy = \{ check: findTier1Term \};} binds the \texttt{ContentPolicy} port to a pure function that the moderation service publishes in its contract.
 
 \fig{fig-ch06-send-ports.png}{0.92\linewidth}{The use case \texttt{sendMessage}, its ports, the production adapters wired in \file{entrypoints/http/lambda.ts}, and the fakes used by \file{tests/unit/application/send-message.test.ts} (read from the code).}{fig:ch06-send}
 
@@ -100,7 +101,7 @@ The code is in \file{services/ai/internal/entrypoints/http/lambda.ts}. The seam 
 
 \fig{fig-ch06-ai-provider.png}{0.9\linewidth}{The provider seam of the AI gateway (read from \file{services/ai/internal/entrypoints/http/lambda.ts}). The take-away line gives the measured cost of adding the second provider.}{fig:ch06-ai}
 
-The third is a plan that did not materialise. The course mapping document names a channel interface in the notification service, so that adding push meant adding an adapter (D-20). The notification service on \texttt{main} has no such interface. Push notifications are a stated non-goal, and the notification service creates in-app rows only. The extension point exists in the decision and not in the code.
+The third is a plan that did not materialise. The course mapping document names a channel interface in the notification service, so that adding push meant adding an adapter (D-20). The notification service on \texttt{main} has no such interface; it has since gained the deletion step (D-147) and still creates in-app rows only. Push notifications are a stated non-goal, and the notification service creates in-app rows only. The extension point exists in the decision and not in the code.
 
 \subsection{Liskov substitution}\label{sec:ch06-lsp}
 
@@ -110,7 +111,7 @@ The contract of a port lives in comments and in the type, and nothing forces an 
 
 One difference shows how a fake can drift. The fake assigns \texttt{seq} as one more than the highest sequence number in the conversation, in \file{fakes.ts}, so that numbers are consecutive within a conversation. The real column is a database identity shared by the whole table, so numbers inside one conversation increase but have gaps. A test that asserted consecutive numbers would pass against the fake and fail against the database. The client sorts by \texttt{seq} and never relies on consecutive values, so the difference does not break a rule today, but it is the kind of divergence that a shared contract suite would catch.
 
-A second sign sits in the port itself. The port declares \texttt{send} with six parameters. The adapter and the fake take a seventh, the attachment, with a default. The use case declares a local interface \texttt{MessageRepositoryWithMedia} that widens the port at one call site, and its comment says that the port is frozen for this ticket. The result type-checks and works, but the port no longer describes what its implementations accept. We read this as a drift between an interface and its implementations that the compiler tolerates and a reader does not expect.
+A second sign sits in the port itself. The port declares \texttt{send} with six parameters. The adapter and the fake take a seventh, the attachment, with a default; since the measurement, reply, forward and mentions have added three more optional slots to the widened method, which now takes ten parameters against the port's six. The use case declares a local interface \texttt{MessageRepositoryWithMedia} that widens the port at one call site, and its comment says that the port is frozen for this ticket. The result type-checks and works, but the port no longer describes what its implementations accept. We read this as a drift between an interface and its implementations that the compiler tolerates and a reader does not expect.
 
 \subsection{Interface segregation}\label{sec:ch06-isp}
 

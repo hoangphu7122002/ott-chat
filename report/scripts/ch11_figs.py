@@ -107,30 +107,36 @@ def fig_secrets():
 
 
 def fig_iam():
-    c = Fig(1000, 700)
-    c.title("Permissions held by each function role", "a chip means the role holds that permission; no chip means it has none (terraform/modules/service, event-bus.tf, websocket.tf)")
-    cols = ["logs (own group)", "SNS publish", "DynamoDB + sockets", "SSM read ai-*", "SQS read (own queue)"]
-    cx = [380, 520, 660, 790, 920]
+    c = Fig(1000, 1000)
+    c.title("Permissions held by each function role", "a chip means the role holds that permission; no chip means it has none (Terraform modules and live/dev)")
+    cols = ["own logs", "SNS publish", "Dynamo + sockets", "SSM read", "SQS read", "S3 prefixes", "invoke relay"]
+    cx = [340, 440, 540, 640, 740, 840, 940]
     for x, t in zip(cx, cols):
-        for j, w in enumerate(t.replace(" (", "\n(").replace(" + ", " +\n").split("\n")):
-            c.text(x, 108 + 20 * j, w, 16, "bold")
+        for j, w in enumerate(t.replace(" ", "\n").split("\n")):
+            c.text(x, 104 + 18 * j, w, 14.5, "bold")
     rows = [
         ("identity, analytics (HTTP)", [0]),
-        ("chat (HTTP)", [0, 1, 2]),
-        ("ai", [0, 3]),
+        ("chat (HTTP)", [0, 1, 2, 6]),
+        ("ai (ai-* keys)", [0, 3]),
         ("chat-ws (WebSocket)", [0, 2]),
         ("realtime consumer", [0, 2, 4]),
-        ("other consumers", [0, 4]),
+        ("notification, analytics consumers", [0, 1, 4]),
+        ("chat consumer", [0, 1, 2, 4]),
+        ("media consumer (user prefixes)", [0, 1, 4, 5]),
+        ("identity, moderation consumers", [0, 4]),
+        ("outbox relays (identity, chat)", [0, 1]),
+        ("backup (db URLs, bucket)", [0, 3, 5]),
     ]
     y = 190
     for name, have in rows:
-        c.card(150, y, 250, 52, name, [], "service", tag=False, ts=17)
+        c.card(150, y, 250, 44, name, [], "service", tag=False, ts=14.5)
         for j in have:
-            c.card(cx[j], y, 110, 40, "granted", [], "managed", tag=False, ts=15)
-        y += 66
+            c.card(cx[j], y, 76, 34, "yes", [], "managed", tag=False, ts=14)
+        y += 54
     c.text(44, y + 4, "CI role (GitHub OIDC): update code of ott-* functions, put objects in the web buckets, invalidate CloudFront,", 16, anchor="start")
     c.text(44, y + 28, "read SSM under /ott-chat/*, use the state bucket. It cannot run terraform apply (D-70).", 16, anchor="start")
-    end = c.legend2(y + 70, [("service", "function role", "ROLE"), ("managed", "permission granted", "GRANT")],
+    c.text(44, y + 52, "Roles of the deletion consumers and of backup are defined in code; apply status not verified.", 16, anchor="start")
+    end = c.legend2(y + 96, [("service", "function role", "ROLE"), ("managed", "permission granted", "GRANT")],
                     [],
                     "least privilege holds per function: a service that does not publish events cannot reach the topic.")
     c.H = end + 30

@@ -1,5 +1,5 @@
 """Chapter 4: how local is a change?   python3 report/scripts/ch04_change_locality.py
-For every non-merge commit reachable from main (restricted to commits that touch code: services/, clients/, platform/, kernel/),
+For every non-merge commit reachable from origin/main (restricted to commits that touch code: services/, clients/, platform/, kernel/),
 count the distinct top-level code areas touched. MEASURED from git history; the commit subjects are not read.
 Output: report/data/ch04-change-locality.csv and ch04-change-locality.txt.
 Limit: a commit is not a feature; a feature may span several commits, and a squash merge hides how the work was split."""
@@ -12,9 +12,9 @@ from collections import Counter
 import ott_graph as g
 
 ROOT = g.ROOT
-rev = "main" if subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--verify", "-q", "main"], capture_output=True).returncode == 0 else "HEAD"
+rev = "origin/main" if subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--verify", "-q", "origin/main"], capture_output=True).returncode == 0 else "HEAD"  # the local main ref can lag behind origin
 log = subprocess.check_output(["git", "-C", str(ROOT), "log", rev, "--no-merges", "--name-only", "--format=@@%h"], text=True)
-SERVICES = {"ai", "analytics", "chat", "identity", "moderation", "notification", "realtime"}
+SERVICES = {"ai", "analytics", "chat", "identity", "media", "moderation", "notification", "realtime"}
 commits = []
 cur, files = None, []
 for line in log.splitlines():

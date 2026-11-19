@@ -17,7 +17,7 @@ W = 1250
 
 def fig_fallacy_map():
     c = OttCanvas(W, 900)
-    c.title(f"8.1 {DOT} The eight fallacies on the architecture",
+    c.title(f"The eight fallacies on the architecture",
             "a number marks the box where the system answers that fallacy; the table in Section 8.1 says how")
     xs = [165, 465, 765, 1065]
     A, B, C = 200, 410, 620
@@ -33,7 +33,7 @@ def fig_fallacy_map():
     c.edge("path", [(xs[3] - 60, A + 52), (xs[2] + 60, B - 62)])
     c.box(xs[3], B, "Postgres", ["Supabase, 2 Neon;", "outbox relay"], "store", w=250, h=124)
     c.edge("path", [(xs[3] + 60, A + 52), (xs[3] + 60, B - 62)])
-    c.box(xs[3], C, "SNS and 5 SQS queues", ["3 deliveries,", "then a DLQ and alarm"], "queue", w=250, h=104)
+    c.box(xs[3], C, "SNS and 7 SQS queues", ["3 deliveries,", "then a DLQ and alarm"], "queue", w=250, h=104)
     c.edge("learn", [(xs[3] - 60, A + 52), (xs[3] - 60, B - 52)] if False else [(1225, A), (1225, C), (xs[3] + 125, C)], "publish", 1130, 520)
     c.box(xs[2], C, "Consumers", ["notification, analytics,", "moderation, realtime,", "chat copy"], "service", w=250, h=124)
     c.edge("supply", [(xs[3] - 125, C), (xs[2] + 125, C)])
@@ -54,7 +54,7 @@ def fig_reconnect():
         ("cl", "Web client", "client"), ("gw", "API Gateway", "reuse"), ("ws", "chat-ws", "service"),
         ("dd", "connections", "store"), ("rt", "realtime", "service"), ("ht", "chat HTTP", "service"),
         ("db", "chat DB", "store")], head_w=146, head_h=64)
-    c.title(f"8.2 {DOT} A dropped socket: reconnect, then catch up by seq",
+    c.title(f"A dropped socket: reconnect, then catch up by seq",
             "fallacies 1 and 5: the network fails and the topology changes; the client repairs the gap")
     c.mark("connect")
     c.msg("cl", "gw", "wss /ws?token=JWT")
@@ -83,7 +83,7 @@ def fig_reconnect():
 
 def fig_send_tx():
     c = OttCanvas(W, 1100)
-    c.title(f"8.3 {DOT} The send path: what is atomic, what is best effort",
+    c.title(f"The send path: what is atomic, what is best effort",
             "one local transaction decides the message; what follows the commit can fail without losing it")
     c.box(130, 215, "Client", ["web or app"], "client", w=190, h=90)
     c.box(440, 215, "chat Lambda", ["membership check,", "banned-term check"], "service", w=250, h=104)
@@ -94,7 +94,7 @@ def fig_send_tx():
     c.edge("path", [(565, 215), (635, 215)])
     c.edge("path", [(130, 170), (130, 100), (440, 100), (440, 163)], "201 = ack: durably stored", 285, 92)
     c.edge("path", [(225, 235), (315, 235)])
-    c.box(440, 560, "SNS and 5 SQS queues", ["one DLQ per consumer"], "queue", w=290, h=104)
+    c.box(440, 560, "SNS and 7 SQS queues", ["one DLQ per consumer"], "queue", w=290, h=104)
     c.edge("learn", [(440, 267), (440, 508)])
     c.text(300, 395, "publish MessageSent", 15, "bold", "middle")
     c.text(300, 425, "awaited, errors swallowed", 15, "normal", "middle", "#455a64", "italic")
@@ -120,7 +120,7 @@ def fig_send_tx():
 
 def fig_dlq():
     c = OttCanvas(W, 900)
-    c.title(f"8.4 {DOT} A failing message: retry, DLQ, alarm",
+    c.title(f"A failing message: retry, DLQ, alarm",
             "one queue and one DLQ per consumer; a person is the last step")
     c.box(130, 200, "SNS topic", ["raw delivery"], "queue", w=180, h=96)
     c.box(410, 200, "SQS queue", ["visibility timeout", "max(30 s, 6 x timeout)"], "queue", w=250, h=104)
@@ -143,7 +143,7 @@ def fig_dlq():
 
 def fig_trace():
     c = OttCanvas(W, 900)
-    c.title(f"8.5 {DOT} Logging and tracing: built and planned",
+    c.title(f"Logging and tracing: built and planned",
             "one request would leave a log line per hop, joined by a traceId; the joining is not wired today")
     xs = [125, 360, 595, 830, 1065]
     for x, (n, k) in zip(xs, [("Client", "client"), ("CloudFront", "reuse"), ("chat Lambda", "service"),
@@ -153,7 +153,7 @@ def fig_trace():
         c.edge("supply" if i == 2 else "path", [(a + 95, 190), (b - 95, 190)])
     c.text(44, 300, "planned, not built", 17, "bold", "start", "#455a64")
     c.box(360, 410, "traceId at the edge", ["sent as a header"], "planned", w=220, h=96)
-    c.box(595, 410, "call the logger", ["9 entrypoints use", "console.error today"], "planned", w=220, h=96)
+    c.box(595, 410, "call the logger", ["entrypoints use", "console.error today"], "planned", w=220, h=96)
     c.box(830, 410, "traceId in events", ["no field in any", "event contract"], "planned", w=220, h=96)
     c.box(1065, 410, "X-Ray tracing", ["NFR-14; none in", "Terraform"], "planned", w=220, h=96)
     for x in (360, 595, 830, 1065):

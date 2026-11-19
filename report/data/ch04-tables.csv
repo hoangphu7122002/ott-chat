@@ -3,20 +3,26 @@ ai,consent,Supabase,7,user_id+feature+provider,yes,,services/ai/db/migrations/20
 ai,result_cache,Supabase,8,cache_key,yes,,services/ai/db/migrations/20261105000000_ai_guardrails_schema.sql
 ai,usage_daily,Supabase,7,scope+day,yes,,services/ai/db/migrations/20261105000000_ai_guardrails_schema.sql
 ai,usage_ledger,Supabase,17,id,yes,usage_ledger_caller_idempotency_idx,services/ai/db/migrations/20261105000000_ai_guardrails_schema.sql
+analytics,conversation_member_state,Neon ott-analytics,4,conversation_id,no,,services/analytics/db/migrations/20261118140000_analytics_stats_round2.sql
+analytics,conversation_members,Neon ott-analytics,4,conversation_id+user_id+from_day,no,,services/analytics/db/migrations/20261118140000_analytics_stats_round2.sql
 analytics,conversations,Neon ott-analytics,6,id,yes,,services/analytics/db/migrations/20261029110000_analytics_directory.sql
 analytics,daily_active_users,Neon ott-analytics,4,day,no,,services/analytics/db/migrations/20261029000000_analytics_baseline.sql
 analytics,daily_conversation_activity,Neon ott-analytics,4,day+conversation_id,no,,services/analytics/db/migrations/20261029000000_analytics_baseline.sql
+analytics,daily_membership_churn,Neon ott-analytics,4,day,no,,services/analytics/db/migrations/20261118140000_analytics_stats_round2.sql
 analytics,daily_reactions,Neon ott-analytics,4,day+reaction,no,,services/analytics/db/migrations/20261029000000_analytics_baseline.sql
-analytics,daily_user_activity,Neon ott-analytics,9,day+user_id,no,,services/analytics/db/migrations/20261029000000_analytics_baseline.sql
+analytics,daily_user_activity,Neon ott-analytics,37,day+user_id,no,,services/analytics/db/migrations/20261029000000_analytics_baseline.sql
+analytics,daily_user_conversation_activity,Neon ott-analytics,5,user_id+day+conversation_id,no,,services/analytics/db/migrations/20261118140000_analytics_stats_round2.sql
 analytics,users,Neon ott-analytics,8,id,yes,,services/analytics/db/migrations/20261029110000_analytics_directory.sql
 chat,blocks,Neon ott-chat,4,blocker_id+blocked_id,yes,,services/chat/db/migrations/20261029120100_chat_directory.sql
-chat,conversation_members,Neon ott-chat,8,conversation_id+user_id,yes,,services/chat/db/migrations/20261029000000_chat_baseline.sql
-chat,conversations,Neon ott-chat,12,id,yes,,services/chat/db/migrations/20261029000000_chat_baseline.sql
-chat,messages,Neon ott-chat,17,id,yes,,services/chat/db/migrations/20261029000000_chat_baseline.sql
+chat,conversation_members,Neon ott-chat,10,conversation_id+user_id,yes,,services/chat/db/migrations/20261029000000_chat_baseline.sql
+chat,conversations,Neon ott-chat,13,id,yes,,services/chat/db/migrations/20261029000000_chat_baseline.sql
+chat,messages,Neon ott-chat,20,id,yes,,services/chat/db/migrations/20261029000000_chat_baseline.sql
+chat,moderation_reviews,Neon ott-chat,10,id,yes,,services/chat/db/migrations/20261118130000_chat_moderation_reviews.sql
 chat,outbox,Neon ott-chat,5,event_id,no,,services/chat/db/migrations/20261029100100_chat_outbox.sql
+chat,rate_counters,Neon ott-chat,7,counter_key+window_start,yes,,services/chat/db/migrations/20261118120100_chat_rate_counters.sql
 chat,reactions,Neon ott-chat,5,message_id+user_id,no,,services/chat/db/migrations/20261029000000_chat_baseline.sql
 chat,users,Neon ott-chat,6,id,no,,services/chat/db/migrations/20261029120100_chat_directory.sql
-identity,account_deletions,Supabase,8,user_id,no,,services/identity/db/migrations/20261029130100_identity_baseline.sql
+identity,account_deletions,Supabase,9,user_id,no,,services/identity/db/migrations/20261029130100_identity_baseline.sql
 identity,admin_audit,Supabase,6,id,no,,services/identity/db/migrations/20261029130100_identity_baseline.sql
 identity,admins,Supabase,4,user_id,yes,,services/identity/db/migrations/20261029130100_identity_baseline.sql
 identity,blocks,Supabase,4,blocker_id+blocked_id,yes,,services/identity/db/migrations/20261029130100_identity_baseline.sql
@@ -24,5 +30,6 @@ identity,contacts,Supabase,5,owner_id+contact_id,yes,,services/identity/db/migra
 identity,friend_requests,Supabase,7,id,yes,friend_requests_live_pair_idx,services/identity/db/migrations/20261029130100_identity_baseline.sql
 identity,outbox,Supabase,5,event_id,no,,services/identity/db/migrations/20261029130100_identity_baseline.sql
 identity,profiles,Supabase,7,id,yes,,services/identity/db/migrations/20261029130100_identity_baseline.sql
+identity,rate_counters,Supabase,7,counter_key+window_start,yes,,services/identity/db/migrations/20261118120000_identity_rate_counters.sql
 notification,notifications,Supabase,13,id,yes,notifications_reaction_open_unique,services/notification/db/migrations/20261029130200_notification_baseline.sql
 public,processed_events,Supabase (platform) / Neon ott-analytics (copy),3,event_id+handler,no,,services/analytics/db/migrations/20261029000000_analytics_baseline.sql

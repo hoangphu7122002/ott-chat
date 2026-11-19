@@ -18,7 +18,7 @@ def fig_context():
         ty = 250 + (y - 140) / 330 * 110
         c.edge("path", [(240, y), (452, ty)])
         c.label("path", 345, (y + ty) / 2 - 4, lab)
-    c.box(565, 305, "ott-chat", ["[Software System]", "messaging, groups, media,", "statistics, moderation, AI help"], "service", w=230, h=150, title_size=19, line_gap=22, tag_text="SYSTEM")
+    c.box(565, 305, "ott-chat", ["[Software System]", "messaging, groups, media,", "1-1 calls, statistics,", "moderation, AI help"], "service", w=230, h=150, title_size=19, line_gap=22, tag_text="SYSTEM")
     ex = [("Supabase", "[External System]", "sign-in, identity data", "signs users in, stores identity [HTTPS, SQL over TLS]", 170),
           ("Neon", "[External System]", "chat and analytics databases", "stores chat and statistics [SQL over TLS]", 305),
           ("AI vendor API", "[External System]", "OpenAI or Google Gemini", "translates, summarises [HTTPS]", 440)]
@@ -35,9 +35,9 @@ def fig_context():
 
 def fig_five_stages():
     c = Fig(2, "Five stages and their evidence", "requirement, design, code, test, deploy: each leaves a file in the repository")
-    st = [("1 Requirement", ["brief, FR and NFR,", "15 use cases"], ["docs/requirements.md"]),
+    st = [("1 Requirement", ["brief, FR and NFR,", "use cases"], ["docs/requirements.md"]),
           ("2 Design", ["views, seven ADRs,", "decision log"], ["docs/architecture.md", "docs/decisions.md"]),
-          ("3 Code", ["7 services, 4 clients,", "strict layering"], ["services/ clients/", "kernel/ platform/"]),
+          ("3 Code", ["8 services, 4 clients,", "strict layering"], ["services/ clients/", "kernel/ platform/"]),
           ("4 Test", ["unit, integration,", "e2e, smoke, QA"], ["make ci, tests/e2e", "scripts/smoke-*.sh"]),
           ("5 Deploy", ["Terraform, scripts,", "tagged releases"], ["terraform/live/dev", "git tags v1 to v8"])]
     xs = [120, 335, 550, 765, 980]
@@ -55,7 +55,7 @@ def fig_five_stages():
 
 
 def fig_commits():
-    c = Fig(3, "Commits per week", "main at 54bb684, 555 commits, 21 September to 17 November 2026 (author date)")
+    c = Fig(3, "Commits per week", "main at 54bb684, 555 commits, 21 September to 17 November 2026 (author date; a dated snapshot)")
     data = [("W39", "21 Sep", 214), ("W40", "28 Sep", 187), ("W41", "5 Oct", 0), ("W42", "12 Oct", 0), ("W43", "19 Oct", 65), ("W44", "26 Oct", 43), ("W45", "2 Nov", 5), ("W46", "9 Nov", 23), ("W47", "16 Nov", 18)]
     base, sc, x0, bw, gap = 420, 1.15, 100, 66, 38
     for v in (0, 100, 200):
@@ -103,7 +103,7 @@ def fig_report_map():
 
 def fig_allocation():
     c = Fig(5, "Work assignment (allocation view)", "which member works on which part of the repository; roles to be confirmed by the team")
-    cols = ["terraform/\nscripts/, .github/", "six core services\n(all but ai)", "services/ai", "clients/web,\nclients/admin", "clients/macos,\nclients/mobile", "docs/, QA,\naudits"]
+    cols = ["terraform/\nscripts/, .github/", "seven core services\n(all but ai)", "services/ai", "clients/web,\nclients/admin", "clients/macos,\nclients/mobile", "docs/, QA,\naudits"]
     rows = [("Member 1 (leader)", [2, 2, 1, 2, 2, 2]), ("Member 2", [0, 1, 0, 2, 0, 2]), ("Member 3", [0, 1, 2, 1, 0, 2]), ("Member 4", [2, 0, 1, 0, 0, 0])]
     x0, cw, y0 = 215, 145, 150
     for j, col in enumerate(cols):

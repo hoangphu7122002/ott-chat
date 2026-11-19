@@ -54,3 +54,13 @@ Figures: `report/scripts/ch08_figs.py` (kit: `report/scripts/ott_kit.py`).
 - MAPPING.md says events carry a `bodyPreview`; the field is `preview` and D-129 adds the message. The chapter says so.
 - The heartbeat interval (60 s) is from D-10; the client code was not read for it.
 - No claim about the number of sagas beyond "none on main" (grep for saga finds only docs).
+
+## Refresh 2026-11-18 (main 7512db1)
+- "No saga" claim REMOVED. Account deletion is the first saga (D-147; `delete-account.ts`, `handle-account-deleted.ts` in chat/analytics/notification/media, `recordDeletionStep`). Terraform defined, apply status NOT verified.
+- Queues: 7 (+7 DLQs) per refresh-facts s.1 (was five). Consumer figures in fallacy map and send-tx redrawn (ch08_figs.py "7 SQS queues"), "N ·" prefixes dropped from all ch08 titles.
+- Outbox schedule: identity `rate(1 minute)`; chat hourly + async wake after committed conversation change (D-145, corrects D-129 "scale-to-zero" and D-130 minute poll). Inline events now also MessageEdited and ReadAdvanced.
+- Fallacy rows 5 and 7: Neon 100 CU-hours used in 17 days (Nov 2026), D-145.
+- Contract counts (files under contract/): api chat 13, identity 6, ai 2, analytics 1; events chat 9, identity 6 (`ls`). Includes envelope/union/helper files like the earlier count.
+- `createLogger` still only in `platform/src/logger.ts` (grep): "no entrypoint calls it" still true; the old count "nine entrypoint files" dropped because entrypoints grew.
+- DLQ alarm threshold: module default 0, no live override; `alarm_actions` empty for DLQ and backup alarms.
+- Latency: no new measurement; one sentence added that later commits fixed failing QA items without re-measuring; rate limit adds one counter write (not timed).

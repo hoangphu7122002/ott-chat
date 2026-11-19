@@ -1,25 +1,29 @@
 surface,package,files,tests
-unit,clients/admin,15,97
-unit,clients/web,75,705
-unit,kernel,1,9
-unit,platform,12,92
+unit,clients/admin,29,235
+unit,clients/theme,2,117
+unit,clients/web,111,1162
+unit,kernel,2,22
+unit,platform,14,100
 unit,services/ai,22,103
-unit,services/analytics,18,131
-unit,services/chat,60,533
-unit,services/identity,23,178
+unit,services/analytics,20,165
+unit,services/chat,84,824
+unit,services/identity,29,227
+unit,services/media,3,17
 unit,services/moderation,4,27
-unit,services/notification,8,37
-unit,services/realtime,7,47
+unit,services/notification,9,49
+unit,services/realtime,9,60
+unit,tools/backup,4,28
 unit,tools/keepalive,1,5
-unit,TOTAL passed/failed,1964,0
-integration,platform,1,5
+unit,TOTAL passed/failed,3141,0
+integration,platform,1,6
 integration,services/ai,4,18
-integration,services/analytics,8,44
-integration,services/chat,18,176
-integration,services/identity,6,36
+integration,services/analytics,10,64
+integration,services/chat,26,254
+integration,services/identity,8,53
+integration,services/media,1,5
 integration,services/moderation,2,5
-integration,services/notification,4,13
+integration,services/notification,5,18
 integration,services/realtime,2,9
-e2e,tests/e2e (default),7,18
+e2e,tests/e2e (default),18,95
 e2e,tests/e2e/qa (evaluator suite),95,260
 swift,clients/macos/Tests (static @Test count),33,413

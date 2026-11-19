@@ -1,0 +1,63 @@
+<section id="s05-style">
+  <p class="eyebrow">01 · ARCHITECTURE</p>
+  <h2>Style: choices and what they cost</h2>
+  <span class="spk phu">Phu</span>
+  <div class="body">
+    <div style="zoom: 1.35; flex: 1; display: flex; flex-direction: column; min-height: 0">
+      <div class="row" style="gap: 18px; align-items: center">
+        <span class="lab" style="flex: 0 0 190px; color: #8c919e">RANKED</span>
+        <div class="tint red" style="flex: 1">1 · Cost <small>$0 recurring (C-8)</small></div>
+        <div class="tint pur" style="flex: 1">2 · Deployability <small>weekly, per function</small></div>
+        <div class="tint ora" style="flex: 1">3 · Data correctness <small>order, no duplicates</small></div>
+      </div>
+      <div class="row" style="gap: 12px; align-items: center; margin-top: 22px">
+        <div class="tint blue" style="flex: 1">Service-based<small>8 domain services</small></div>
+        <span style="font-size: 40px; font-weight: 800; color: #8c919e">+</span>
+        <div class="tint blue" style="flex: 1">Event-driven<small>broker, no mediator</small></div>
+        <span style="font-size: 40px; font-weight: 800; color: #8c919e">+</span>
+        <div class="tint blue" style="flex: 1">Serverless compute<small>Lambda, API GW sockets</small></div>
+      </div>
+      <div class="row" style="margin-top: 22px">
+        <div class="box f1" style="padding: 20px 26px">
+          <p class="k" style="font-size: 25px">Lambda, no VPC</p>
+          <p style="font-size: 23px; margin-top: 8px"><span class="c-teal k">Gained</span> $0 when idle</p>
+          <p style="font-size: 23px; margin-top: 4px">
+            <span class="c-red k">Paid</span> cold start, first load 6 to 10 s
+          </p>
+        </div>
+        <div class="box f1" style="padding: 20px 26px">
+          <p class="k" style="font-size: 25px">Ack after INSERT</p>
+          <p style="font-size: 23px; margin-top: 8px">
+            <span class="c-teal k">Gained</span> sender speed free of group size
+          </p>
+          <p style="font-size: 23px; margin-top: 4px">
+            <span class="c-red k">Paid</span> "sent" is not "received"
+          </p>
+        </div>
+        <div class="box f1" style="padding: 20px 26px">
+          <p class="k" style="font-size: 25px">DB per service</p>
+          <p style="font-size: 23px; margin-top: 8px">
+            <span class="c-teal k">Gained</span> no cross-schema reads
+          </p>
+          <p style="font-size: 23px; margin-top: 4px">
+            <span class="c-red k">Paid</span> copies up to ~1 min stale
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">TRADE-OFF</span
+    ><span class="txt">Every gain has a price in the decision log; cost won each time it met latency.</span>
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Phu. 60 s. We call it service-based with a growing database-per-service tendency: 8 services is the 4 to
+    12 range of service-based, but each function deploys alone and chat and analytics own their Neon databases
+    (D-129). Decision D-01 keeps the label microservices on purpose, to meet the problems the course teaches.
+    Ranking is ours; the lecturer has not confirmed a list. Performance, simplicity, availability are rated 2
+    of 5. Prices: D-02/D-42 Lambda and no VPC (containers about $102/month and NAT $43/month were the rejected
+    alternatives, estimates), D-07 ack after insert, D-129/D-130 database per service with outbox. Sources:
+    ch02 ranking and ch03 table of decisions.
+  </aside>
+</section>

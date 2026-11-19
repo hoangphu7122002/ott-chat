@@ -24,11 +24,11 @@ def chip(c, x, y, w, h, status):
 
 def fig_scorecard():
     rows = [
-        ("NFR-1 delivery", "< 200 ms p50", "570 to 600 ms send-to-render, 2026-11-18", "NOT MET"),
+        ("NFR-1 delivery", "< 200 ms p50", "570 to 600 ms on 2026-11-18, not re-measured", "NOT MET"),
         ("NFR-2 history page", "< 500 ms", "not measured", "OPEN"),
         ("NFR-3 connections", ">= 200", "no load test run", "OPEN"),
         ("NFR-4 order", "always by seq", "order 1 to 5 kept, live and reloaded", "MET"),
-        ("NFR-5 idempotent consumers", "replay changes nothing", "integration test; live replay blocked", "MET"),
+        ("NFR-5 idempotency", "replay changes nothing", "integration test; live replay blocked", "MET"),
         ("NFR-6, NFR-7 JWT, TLS", "every API, HTTPS", "401 without token; all HTTPS (QA 11-17)", "MET"),
         ("NFR-8 media URLs", "5 min up, 1 to 2 h view", "set in code; seek at minute 18 untested", "PARTIAL"),
         ("NFR-9 least privilege", "role per function and schema", "IAM yes; Postgres roles no (D-100)", "PARTIAL"),
@@ -37,12 +37,13 @@ def fig_scorecard():
         ("NFR-12 independent deploy", "one function at a time", "deploy-service.sh per function", "MET"),
         ("NFR-13 weekly releases", "one per week", "8 tags in 3 days; 26 runs in 3 weeks", "PARTIAL"),
         ("NFR-14 observability", "JSON logs, traceId, X-Ray", "logs yes; X-Ray not enabled", "PARTIAL"),
-        ("NFR-15 DLQ and alarm", "alarm within 5 min", "alarm exists; nobody is notified", "PARTIAL"),
-        ("NFR-16 cost", "$0 per month", "about $0.10 to $1.00, estimated", "PARTIAL"),
+        ("NFR-15 DLQ and alarm", "alarm within 5 min", "alarms exist; no notification target", "PARTIAL"),
+        ("NFR-16 cost", "$0 per month", "about $0.10 to $1.00 estimated; backups unmeasured", "PARTIAL"),
         ("NFR-17 contract", "/v1/ and oasdiff", "/v1/ yes; oasdiff deferred (D-28)", "PARTIAL"),
         ("NFR-18 native clients", "CORS for packaged apps", "https://localhost only (D-127)", "MET"),
         ("NFR-19 testability", "offline use cases, smoke", "met; smoke missed live delivery", "MET"),
         ("NFR-20 types", "generated from OpenAPI", "shared TypeScript types (D-68)", "CHANGED"),
+        ("NFR-21 abuse bound", "limits at $0, no WAF", "two layers in code; edge not verified live", "PARTIAL"),
     ]
     H = 140 + 38 * len(rows)
     c = Fig(1000, H + 330)
@@ -61,14 +62,14 @@ def fig_scorecard():
         y += 38
     end = c.legend2(y + 20, [("service", "met", "MET"), ("managed", "partly met", "PARTIAL"), ("gap", "not met", "NOT MET"), ("external", "not measured", "OPEN"), ("client", "requirement replaced", "CHANGED")],
                     [],
-                    "of 19 rows, 7 are met, 8 partly, 1 not met, 2 not measured and 1 replaced; the one failure is the headline performance target.")
+                    "of 20 rows, 7 are met, 9 partly, 1 not met, 2 not measured and 1 replaced; the one failure is the headline performance target.")
     c.H = end + 30
     c.out_png("fig-ch13-scorecard.png")
 
 
 def fig_qa():
     c = Fig(1000, 760)
-    c.title("What two QA runs found", "run 1 (2026-11-17) checked 44 requirement rows on the deployed dev stack; run 2 (2026-11-18) rechecked chat after the fixes")
+    c.title("What two QA runs found", "dated snapshots of 2026-11-17 (44 rows) and 2026-11-18 (chat re-check); later commits were not re-run")
     parts = [(33, "service", "PASS"), (3, "managed", "PARTIAL"), (4, "gap", "FAIL"), (4, "external", "UNCHECKED")]
     x0, w_total = 44, 900
     x = x0
@@ -94,18 +95,18 @@ def fig_qa():
         c.text(700, y + 5, r, 15, anchor="start")
         c.out.append(f'<line x1="40" y1="{y + 19}" x2="960" y2="{y + 19}" stroke="#cfd8dc" stroke-width="1"/>')
         y += 38
-    c.text(44, y + 30, "run 2, on main after the fixes", 17, "bold", "start", "#455a64")
+    c.text(44, y + 30, "run 2, after the first fixes", 17, "bold", "start", "#455a64")
     run2 = [("passed", "live delivery 16 of 16, order 1 to 5, no duplicate on resend, contacts, typing, admin data", "MET"),
-            ("open", "read receipts update only after reload; two sockets per tab; presence not shown; typing 5 s not 3 s", "PARTIAL"),
+            ("fixed later", "read receipts, two sockets, presence, typing 5 s: all fixed on main afterwards; not re-run", "PARTIAL"),
             ("blocked", "analytics replay (queues empty); AI translate and summarise (provider 503)", "OPEN"),
-            ("not met", "NFR-1: send-to-render p50 570 to 600 ms, max about 1.5 s", "NOT MET")]
+            ("not met", "NFR-1: send-to-render p50 570 to 600 ms, max about 1.5 s; not re-measured since", "NOT MET")]
     y += 70
     for k, d, st in run2:
         chip(c, 44, y - 15, 100, 28, st)
         c.text(160, y + 5, d, 15, anchor="start")
         y += 40
     end = c.legend2(y + 6, [("service", "pass or fixed", "MET"), ("managed", "partial or accepted", "PARTIAL"), ("gap", "fail or not met", "FAIL"), ("external", "unchecked or blocked", "OPEN")],
-                    [], "the two chat defects of run 1 are fixed on main; the performance target is still open.")
+                    [], "the two chat defects of run 1 are fixed on main; the performance target is still unmet and unmeasured since.")
     c.H = end + 30
     c.out_png("fig-ch13-qa.png")
 
@@ -133,7 +134,7 @@ def fig_vision():
     c.note(500, 320, "the second row starts after the first row is done", 15)
     end = c.legend2(580, [("service", "built and deployed", "BUILT"), ("gap", "planned, not built", "PLAN"), ("external", "built only on a measured trigger", "IF TRIGGERED")],
                     [("path", "next stage, only after the gate of Stage 0.5")],
-                    "nothing in the ladder is built yet; stopping after any rung leaves a coherent system.")
+                    "only a first slice of backups and the throttling exist, in another form; stopping after any rung leaves a coherent system.")
     c.H = end + 30
     c.out_png("fig-ch13-vision.png")
 

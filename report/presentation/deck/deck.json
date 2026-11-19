@@ -1,49 +1,78 @@
 {
   "v": 5,
-  "createdOnFiles": { "v": 1, "at": "2026-11-18T03:00:00Z" },
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-11-18T03:00:00Z"
+  },
   "lists": "css",
-  "format": { "v": 1, "shared": ["project/deck.css"] },
+  "format": {
+    "v": 1,
+    "shared": ["project/deck.css"]
+  },
   "title": "ott-chat: serverless event-driven chat",
   "order": [
     "s01-title",
-    "s02-why",
-    "s03-context",
-    "s04-characteristics",
-    "s05-containers",
-    "s06-views",
-    "s07-partition",
-    "s08-principles",
-    "s09-demo-web",
-    "s10-demo-admin",
-    "s11-flow-auth",
-    "s12-flow-send",
-    "s13-flow-realtime",
-    "s14-flow-receipts",
-    "s15-flow-media",
-    "s16-flow-moderation",
-    "s17-distributed",
-    "s18-evaluation"
+    "s02-roadmap",
+    "s03-containers",
+    "s04-views",
+    "s05-style",
+    "s06-layers",
+    "s07-trust",
+    "s08-guards",
+    "s09-latency-target",
+    "s10-latency-path",
+    "s11-ha-today",
+    "s12-ha-future",
+    "s13-requirements",
+    "s14-flow-auth",
+    "s15-contacts-groups",
+    "s16-flow-send",
+    "s17-flow-realtime",
+    "s18-flow-receipts",
+    "s19-content-media",
+    "s20-calls",
+    "s21-delta-sync",
+    "s22-ai-flow",
+    "s23-ai-guard",
+    "s24-analytics",
+    "s25-stats",
+    "s26-moderation",
+    "s27-retract-review",
+    "s28-saga",
+    "s29-deployment",
+    "s30-ownership",
+    "s31-cicd",
+    "s32-outbox-queues",
+    "s33-fallacies",
+    "s34-backups-cost",
+    "s35-modularity",
+    "s36-tests-qa",
+    "s37-demo",
+    "s38-scorecard-future",
+    "s39-questions"
   ],
   "sections": {
     "arch": {
-      "description": "Context, characteristics, containers, views and principles.",
+      "description": "Context, containers, views, style, security, latency and availability.",
       "start": "s01-title"
     },
-    "demo": { "description": "Live demo of the features that are on main.", "start": "s09-demo-web" },
-    "flows": { "description": "Six flows, one sequence diagram each.", "start": "s11-flow-auth" },
-    "eval": {
-      "description": "Distributed concerns, delivery and honest evaluation.",
-      "start": "s17-distributed"
+    "chat": {
+      "description": "Core chat: requirements, sign-in, send, realtime, receipts, content, calls, sync.",
+      "start": "s13-requirements"
+    },
+    "ai": {
+      "description": "AI, statistics, moderation and the account deletion saga.",
+      "start": "s22-ai-flow"
+    },
+    "delivery": {
+      "description": "Deployment, CI/CD, queues, backups, tests, QA, demo and evaluation.",
+      "start": "s29-deployment"
     }
   },
   "faces": {
-    "eb-garamond": {
-      "family": "EB Garamond",
-      "href": "https://fonts.googleapis.com/css2?family=EB+Garamond:wght@500;600&display=swap"
-    },
-    "ibm-plex-sans": {
-      "family": "IBM Plex Sans",
-      "href": "https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&display=swap"
+    "noto-sans": {
+      "family": "Noto Sans",
+      "href": "https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;600;700;800&display=swap"
     }
   },
   "designSystems": []

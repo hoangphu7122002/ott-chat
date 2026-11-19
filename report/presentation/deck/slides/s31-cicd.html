@@ -1,0 +1,82 @@
+<section id="s31-cicd">
+  <p class="eyebrow">07 · DELIVERY AND QA</p>
+  <h2>CI/CD with OIDC and rollback</h2>
+  <span class="spk huy">Huy</span>
+  <div class="body">
+    <div style="zoom: 1.35; flex: 1; display: flex; flex-direction: column; min-height: 0">
+      <div style="display: flex; align-items: center">
+        <span class="lab" style="flex: 0 0 120px; font-size: 21px; color: #5b6170">Merge</span>
+        <div class="tint gry" style="flex: 1; min-width: 0; font-size: 21px; padding: 12px 8px">
+          Pre-push<small>lint + unit</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint blue" style="flex: 1; min-width: 0; font-size: 21px; padding: 12px 8px">
+          PR gate<small>DB from zero, 5 arch rules, integration, supply chain</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint teal" style="flex: 1; min-width: 0; font-size: 21px; padding: 12px 8px">
+          Merge to main<small></small>
+        </div>
+      </div>
+      <div style="display: flex; align-items: center; margin-top: 20px">
+        <span class="lab" style="flex: 0 0 120px; font-size: 21px; color: #5b6170">Deploy</span>
+        <div class="tint pur" style="flex: 1; min-width: 0; font-size: 21px; padding: 12px 8px">
+          Migrations<small>forward-only</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint pur" style="flex: 1; min-width: 0; font-size: 21px; padding: 12px 8px">
+          14 function legs<small>esbuild zip, new version</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint red" style="flex: 1; min-width: 0; font-size: 21px; padding: 12px 8px">
+          Move live alias<small>smoke, 10 min watch</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint pur" style="flex: 1; min-width: 0; font-size: 21px; padding: 12px 8px">
+          Web + admin<small>bundles</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint teal" style="flex: 1; min-width: 0; font-size: 21px; padding: 12px 8px">
+          Check<small>200 and 401</small>
+        </div>
+      </div>
+      <div style="display: flex; align-items: center; margin-top: 20px">
+        <span class="lab" style="flex: 0 0 120px; font-size: 21px; color: #5b6170">OIDC</span>
+        <div class="tint gry" style="flex: 1; min-width: 0; font-size: 21px; padding: 12px 8px">
+          GitHub token<small>this repo only</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint ora" style="flex: 1; min-width: 0; font-size: 21px; padding: 12px 8px">
+          AWS STS<small>temporary credentials</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint red" style="flex: 1; min-width: 0; font-size: 21px; padding: 12px 8px">
+          ott-github-ci<small>code, alias, S3, CloudFront, SSM read; no apply</small>
+        </div>
+      </div>
+      <div class="tint red" style="margin-top: 22px; text-align: left; font-size: 22px">
+        CI calls deploy-service.sh with --no-smoke; the alarm watch printed "watch skipped" in both logs we
+        read. Rollback is shown for hand deploys, not for CI.
+      </div>
+    </div>
+  </div>
+  <div class="take bad">
+    <span class="lbl">FINDING</span
+    ><span class="txt"
+      >No AWS key in CI and a one-call rollback; but CI skips the smoke and alarm checks.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Huy. 55 s. Reused from the right half of old slide 17, updated. Deploy to Dev ran 43 times, 36 succeeded,
+    7 failed (6 while the pipeline was repaired 27-30 Oct); median pull-request check about 455 s, median
+    deploy about 66 s. Actions did not run for the first month (421 startup_failure runs); first real run 27
+    Oct; the weekly rhythm is real only from then. OIDC role ott-github-ci (D-78): audience sts.amazonaws.com,
+    subject = this repo in two spellings, no long-lived key, no GitHub secrets; allows updating ott-*
+    functions and live alias, web buckets, CloudFront invalidation, SSM read; no terraform apply (D-70).
+    deploy-service.sh: bundle, publish version, move alias, smoke, watch the Errors alarm 10 min, move the
+    alias back on failure; schema changes are never rolled back (new migration instead, D-93). Matrix guard
+    check-deploy-matrix.sh. AGENTS.md still says CI is dormant; the run history contradicts it. Sources: ch09
+    9.3-9.6.
+  </aside>
+</section>

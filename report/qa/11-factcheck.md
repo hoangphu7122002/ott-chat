@@ -48,3 +48,20 @@ Checked 2026-11-18 against `main` of /Users/hoangphu/Downloads/ott-chat (read on
 Open \todo in the chapter: measured AWS Cost Explorer month, Neon and Supabase usage; domain price.
 
 Figures: scripts/ch11_figs.py (kit style). Cost bars use estimates only; no invoiced number is drawn.
+
+## Refresh 2026-11-18 (main = 7512db1)
+
+| Claim | Source | Result |
+|---|---|---|
+| Rate limiting D-148: edge default 50/100, 7 per-route keys (send 20/40, create conversation, friend request, upload URL), WS stage; per-user fixed window in `rate_counters` (chat, identity), fails open; rules 300/min send, react 300/min, createGroup 60/h, search 120/min, friendRequest 60/h, user search 120/min; WS frame guard 30 per 10 s; 429 + Retry-After + RATE_LIMITED; web "Retrying", 5 tries; throttling not exercised live; not done list; auth by Supabase only | refresh-facts.md section 3; docs/decisions.md section 36 | ok (not re-read in code) |
+| Account deletion saga D-147: soft-delete, anonymise, ban in one tx, AccountDeleted; chat/analytics/notification/media erase and report; auth.users last; no grace period; "Deleted user"; admin re-send; Terraform not verified applied | refresh-facts.md section 3 | ok |
+| Backups D-151: Node COPY per table to gz; versioned private S3; 02:00 HCM daily; 14 d daily, 56 d Sunday; 3 DBs; RPO <= 24 h; alarms 26 h/slow/errors, no targets; manual restore drill; RTO not measured; no Object Lock/2nd region; Neon Free restores 6 h in place | refresh-facts.md; terraform/modules/backup | ok |
+| Calls D-153: P2P WebRTC; call frames relayed in direct convs, never stored; call log via POST /calls/log; CALLS_ENABLED (unset on, typo off); GET /calls/status; TURN rented behind IceRelayProvider, dev none; limits 150/10 s, 6/min, hourly; unproven on real networks | refresh-facts.md section 3 | ok |
+| IAM figure rows: notification/analytics consumers publish; chat consumer publish + DynamoDB; media consumer publish + S3 list/delete under uploads/ and avatars/users/; relays publish; backup S3 put daily/weekly, get daily, SSM GetParameters; chat HTTP invokes relay | terraform/live/dev/event-bus.tf, account-deletion.tf, outbox.tf, modules/backup/main.tf | ok; apply not verified |
+| Email-first sign-in D-146 | refresh-facts.md | ok |
+| D-145 Neon quota burned in 17 days by 1-min poll | decisions.md section 34 | ok |
+| AI provider 503 not re-tested; retries and generic message | refresh-facts.md section 4 | ok |
+| Cost lines for backup and TURN: not measured / dev none | no invoice | stated as unmeasured |
+| Eight Lambda bundles baseline 2026-10-27 not repeated | docs/design/supply-chain.md | dated |
+
+Open \todo kept: Cost Explorer month; domain price. Figure regenerated: fig-ch11-iam.

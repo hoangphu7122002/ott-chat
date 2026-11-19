@@ -8,7 +8,7 @@ cd "$(dirname "$0")/../.."
 out=report/data/ch04-cross-schema.txt
 : > "$out"
 total=0
-for s in ai analytics chat identity moderation notification realtime; do
+for s in ai analytics chat identity media moderation notification realtime; do
   for o in ai analytics chat identity notification; do
     [ "$s" = "$o" ] && continue
     n=$(grep -rEn "(from|join|into|update)[[:space:]]+$o\.[a-z_]+|pgSchema\('$o'\)" "services/$s/internal" --include='*.ts' | grep -vE '^[^:]*:[0-9]+:[[:space:]]*(//|\*)' | wc -l | tr -d ' ')

@@ -19,7 +19,7 @@ DATA = Path(__file__).resolve().parent / "data"
 
 def fig_deployment():
     c = OttCanvas(W, 1500)
-    c.title(f"9.1 {DOT} Deployment view of dev (UML deployment notation)",
+    c.title(f"Deployment view of dev (UML deployment notation)",
             "cuboids are nodes, boxes inside are the artifacts deployed on them, lines are communication paths")
     for x, name, art in [(30, "Browser", "web, admin bundles"), (360, "Android phone", "debug APK"), (690, "macOS, iOS", "OttApp (SwiftPM)")]:
         node3d(c, x, 120, 300, 110, name, "device")
@@ -40,12 +40,12 @@ def fig_deployment():
     c.line([(300, 455), (330, 455)], "path")
     node3d(c, 50, 580, 530, 270, "Lambda", "nodejs22.x, arm64, alias live")
     arts = [("4 HTTP", ["identity, chat,", "analytics, ai"]), ("1 WebSocket", ["chat-ws"]),
-            ("5 SQS consumers", ["five event handlers"]), ("3 scheduled", ["2 outbox relays,", "keepalive"])]
+            ("7 SQS consumers", ["seven event handlers"]), ("4 scheduled", ["2 outbox relays,", "keepalive, backup"])]
     for i, (n, d) in enumerate(arts):
         artifact(c, 70 + (i % 2) * 250, 650 + (i // 2) * 100, 230, 92, n, d, "service")
     c.line([(455, 510), (455, 580)], "path")
     node3d(c, 610, 580, 250, 120, "SNS, SQS", "messaging")
-    c.box(735, 660, "1 topic, 5 queues", [], "queue", w=220, h=40, title_size=13)
+    c.box(735, 660, "1 topic, 7 queues", [], "queue", w=220, h=40, title_size=13)
     node3d(c, 610, 740, 250, 120, "DynamoDB, SSM", "managed")
     c.box(735, 820, "connections, secrets", [], "reuse", w=220, h=40, title_size=13)
     c.line([(580, 640), (610, 640)], "path"); c.line([(580, 800), (610, 800)], "path")
@@ -75,7 +75,7 @@ def fig_oidc():
     c = Seq(W, 1300, [
         ("job", "Actions job", "rule"), ("gh", "GitHub OIDC", "reuse"), ("sts", "AWS STS", "reuse"),
         ("role", "ott-github-ci", "rule"), ("aws", "AWS services", "reuse")], head_w=190, head_h=64)
-    c.title(f"9.2 {DOT} CI reaches AWS without a stored key (D-78)",
+    c.title(f"CI reaches AWS without a stored key (D-78)",
             "a short-lived token says which repository calls; the role allows shipping code and nothing else")
     c.msg("job", "gh", "request an ID token")
     c.msg("gh", "job", "JWT: aud sts, sub = repository", "reply")
@@ -97,7 +97,7 @@ def fig_oidc():
 
 def fig_pipeline():
     c = OttCanvas(W, 1400)
-    c.title(f"9.3 {DOT} From commit to a running function, and back",
+    c.title(f"From commit to a running function, and back",
             "two workflows and one script; a failed smoke test or an error alarm moves the alias back")
     c.band(95, 225, "Developer")
     c.band(240, 440, "Check Pull Request (on a pull request to main)")
@@ -148,7 +148,7 @@ def fig_cadence():
     cats = [r["week_start"][5:] for r in rows]
     iv = lambda k: [int(r[k]) for r in rows]
     c = OttCanvas(W, 1000)
-    c.title(f"9.4 {DOT} Delivery rhythm by calendar week",
+    c.title(f"Delivery rhythm by calendar week",
             "weeks start on Monday 2026-09-21; commits by author date, pull requests by merge date, from git and GitHub")
     bars(c, 130, 170, 1060, 250, cats, [("commits on main", iv("commits"), 1), ("pull requests merged", iv("merged_prs"), 2)],
          230, [0, 100, 200], "per week")

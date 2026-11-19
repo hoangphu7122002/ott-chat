@@ -11,7 +11,7 @@ from ott_kit_c123 import Fig
 def fig_four_dimensions():
     c = Fig(1, "The four dimensions of ott-chat", "structure, characteristics, decisions and design principles (Richards and Ford), filled in for this system")
     c.box(550, 300, "ott-chat", ["architecture"], "stage", w=190, h=84, title_size=18, tag_text="WHOLE")
-    quad = [(255, 175, "Structure", ["distributed, service-based; event-driven; serverless", "7 services, 13 functions, 3 PostgreSQL databases", "layered inside each service (ADR-001)"], "STYLE"),
+    quad = [(255, 175, "Structure", ["distributed, service-based; event-driven; serverless", "8 services, about 16 functions, 3 PostgreSQL databases", "layered inside each service (ADR-001)"], "STYLE"),
             (845, 175, "Characteristics", ["driving: cost, deployability, data correctness", "supporting: performance, testability, evolvability,", "security, modularity (Chapter 2)"], "SUCCESS CRITERIA"),
             (255, 430, "Decisions", ["20 hard rules in AGENTS.md; decision log D-nnn", "seven ADRs", "a variance is a visible exception in review"], "RULES"),
             (845, 430, "Design principles", ["prefer asynchronous messaging between services", "keep handlers thin; rules live in use cases", "prefer a client-generated idempotency key"], "GUIDELINES")]
@@ -27,7 +27,7 @@ def fig_four_dimensions():
 
 
 def fig_container():
-    c = Fig(2, "Container view (C4 level 2)", "clients, gateways, the 12 backend functions in the order a request meets them, the event bus and the data stores")
+    c = Fig(2, "Container view (C4 level 2)", "clients, gateways, the 14 backend functions drawn, in the order a request meets them, the event bus and the data stores")
     cl = [("Web SPA", "React 19, Vite"), ("Admin SPA", "React"), ("Apple app", "Swift, macOS 14, iOS 17"), ("Android app", "Capacitor 8")]
     cxs = [135, 355, 575, 795]
     for (t, d), x in zip(cl, cxs):
@@ -53,18 +53,19 @@ def fig_container():
     c.edge("path", [(670, 395), (646, 395)])
     # bus
     c.box(120, 520, "identity-outbox", ["Lambda, every minute", "Supabase"], "service", w=190, h=84, title_size=15, line_gap=19, tag_text="FUNCTION")
-    c.box(980, 520, "chat-outbox", ["Lambda, every minute", "Neon chat"], "service", w=190, h=84, title_size=15, line_gap=19, tag_text="FUNCTION")
-    c.box(550, 520, "SNS topic ott-events", ["7 event types, raw delivery"], "queue", w=500, h=70, title_size=15, line_gap=19)
+    c.box(980, 520, "chat-outbox", ["Lambda, hourly + on write", "Neon chat"], "service", w=210, h=84, title_size=15, line_gap=19, tag_text="FUNCTION")
+    c.box(550, 520, "SNS topic ott-events", ["11 event types, raw delivery"], "queue", w=500, h=70, title_size=15, line_gap=19)
     c.edge("path", [(215, 520), (300, 520)])
     c.edge("path", [(885, 520), (800, 520)])
     c.edge("path", [(765, 418), (765, 485)], "MessageSent, reactions", 880, 452)
     c.line([(550, 555), (550, 595)], "path")
-    c.line([(120, 595), (980, 595)], "path")
-    c.label("event", 550, 589, "five SQS queues, each with a DLQ", prefix=False)
-    cons = [("notification-sqs", "Supabase"), ("moderation-sqs", "Supabase; calls chat-http"), ("realtime-sqs", "DynamoDB, Supabase"), ("analytics-sqs", "Neon analytics"), ("chat-sqs", "Neon chat")]
-    for (t, d), x in zip(cons, fx):
+    c.line([(85, 595), (1015, 595)], "path")
+    c.label("event", 550, 589, "seven SQS queues, each with a DLQ", prefix=False)
+    cons = [("notification-sqs", "Supabase"), ("moderation-sqs", "calls chat-http"), ("realtime-sqs", "DynamoDB"), ("analytics-sqs", "Neon analytics"), ("chat-sqs", "Neon chat"), ("identity-sqs", "Supabase"), ("media-sqs", "S3")]
+    for i, (t, d) in enumerate(cons):
+        x = 85 + i * 155
         c.edge("event", [(x, 595), (x, 628)])
-        c.box(x, 668, t, ["Lambda, SQS trigger", d], "service", w=190, h=80, title_size=15, line_gap=19, tag_text="FUNCTION")
+        c.box(x, 668, t, ["SQS trigger", d], "service", w=146, h=80, title_size=13.5, line_gap=19, tag_text="FUNCTION")
     # stores
     sts = [("S3", "web, admin, media"), ("Supabase", "Auth + PostgreSQL"), ("Neon chat", "chat schema"), ("Neon analytics", "analytics schema"), ("DynamoDB", "connections, TTL")]
     sx = [100, 305, 510, 715, 920]
@@ -76,10 +77,10 @@ def fig_container():
     c.edge("path", [(14, 790), (30, 790)])
     c.label("path", 14, 270, "bundles, media", anchor="start", prefix=False) if False else None
     c.note(44, 905, "Each function box names the stores it uses; arrows to the stores are left out. chat-http calls ai-http, and moderation-sqs calls chat-http, with a service token (D-115, D-143).", 13.5)
-    c.note(44, 926, "The thirteenth function is keepalive (daily). CloudFront also serves the admin application from its own distribution.", 13.5)
+    c.note(44, 926, "Not drawn: keepalive (daily) and backup (daily), two more functions, so about 16 in all. CloudFront also serves the admin application from its own distribution.", 13.5)
     c.legend_block(950, [("client", "Client program", "CLIENT"), ("external", "Edge service or rented database", "EXTERNAL"), ("service", "Deployed function", "FUNCTION"), ("queue", "SNS topic", "QUEUE"), ("store", "AWS data store", "STORE")],
                    [("path", "request or publish"), ("runtime", "two-way connection"), ("event", "queue delivery")],
-                   "Take-away: 12 functions, three kinds of trigger and one event bus; a function calls another only over HTTP.")
+                   "Take-away: about 16 functions, four kinds of trigger and one event bus; a function calls another only over HTTP.")
     c.save_fig("fig-ch03-container")
 
 
@@ -123,34 +124,38 @@ def fig_module_view():
 
 def fig_event_matrix():
     c = Fig(4, "Component-and-connector view: the event bus", "who publishes which event and which queue consumes it; every consumer reads every event and filters in code")
-    flow = [("Producer", ["chat-http, chat-outbox,", "identity-outbox"], "service"), ("SNS topic", ["raw delivery"], "queue"), ("SQS queue + DLQ", ["maxReceiveCount 3,", "14-day retention"], "queue"), ("Consumer Lambda", ["idempotent on", "(event_id, handler)"], "service")]
+    flow = [("Producer", ["chat-http, outbox relays,", "consumers (reports)"], "service"), ("SNS topic", ["raw delivery"], "queue"), ("SQS queue + DLQ", ["maxReceiveCount 3,", "14-day retention"], "queue"), ("Consumer Lambda", ["idempotent on", "(event_id, handler)"], "service")]
     for i, (t, d, k) in enumerate(flow):
         x = 150 + i * 267
         c.box(x, 130, t, d, k, w=210, h=76, title_size=15, line_gap=19, tag_text="FUNCTION" if k == "service" else None)
         if i < 3:
             c.edge("path" if i < 1 else "event", [(x + 105, 130), (x + 162, 130)])
     c.note(550, 195, "failures after three tries go to the DLQ; an alarm fires; a person redrives (D-57)", 13.5, anchor="middle")
-    cons = ["realtime", "notification", "analytics", "moderation", "chat"]
-    ev = [("MessageSent", "chat-http", [1, 1, 1, 1, 0]), ("ReactionAdded", "chat-http", [1, 1, 1, 0, 0]), ("ReactionRemoved", "chat-http", [1, 0, 0, 0, 0]),
-          ("ConversationChanged", "chat-outbox", [0, 0, 1, 0, 0]), ("ProfileChanged", "identity-outbox", [0, 0, 1, 0, 1]), ("AdminChanged", "identity-outbox", [0, 0, 1, 0, 1]), ("BlockChanged", "identity-outbox", [0, 0, 0, 0, 1])]
-    x0, cw, y0 = 450, 120, 275
+    cons = ["realtime", "notific.", "analytics", "moderation", "chat", "identity", "media"]
+    ev = [("MessageSent", "chat-http", [1, 1, 1, 1, 0, 0, 0]), ("MessageEdited", "chat-http", [1, 0, 0, 0, 0, 0, 0]), ("ReactionAdded", "chat-http", [1, 1, 1, 0, 0, 0, 0]),
+          ("ReactionRemoved", "chat-http", [1, 0, 0, 0, 0, 0, 0]), ("ReadAdvanced", "chat-http", [1, 0, 0, 0, 0, 0, 0]), ("ConversationChanged", "chat-outbox", [0, 0, 1, 0, 0, 0, 0]),
+          ("ProfileChanged", "identity-outbox", [0, 0, 1, 0, 1, 0, 0]), ("AdminChanged", "identity-outbox", [0, 0, 1, 0, 1, 0, 0]), ("BlockChanged", "identity-outbox", [0, 0, 0, 0, 1, 0, 0]),
+          ("AccountDeleted", "identity-outbox", [0, 1, 1, 0, 1, 0, 1]), ("AccountDeletionStepReported", "four consumers", [0, 0, 0, 0, 0, 1, 0])]
+    x0, cw, y0, rh = 500, 82, 275, 36
     c.text(30, y0 - 22, "Event", 14, "bold", "start", "#455a64")
-    c.text(250, y0 - 22, "Published by", 14, "bold", "start", "#455a64")
+    c.text(290, y0 - 22, "Published by", 14, "bold", "start", "#455a64")
     for j, n in enumerate(cons):
-        c.text(x0 + j * cw + cw / 2, y0 - 22, n, 14, "bold", "middle", "#455a64")
+        c.text(x0 + j * cw + cw / 2, y0 - 22, n, 13, "bold", "middle", "#455a64")
     for i, (e, p, v) in enumerate(ev):
-        y = y0 + i * 40
-        c.line([(20, y - 20), (1085, y - 20)], "supply")
-        c.text(30, y + 6, e, 14.5, "bold", "start")
-        c.text(250, y + 6, p, 14, "normal", "start")
+        y = y0 + i * rh
+        c.line([(20, y - 18), (1085, y - 18)], "supply")
+        c.text(30, y + 6, e, 14, "bold", "start")
+        c.text(290, y + 6, p, 13.5, "normal", "start")
         for j, m in enumerate(v):
             if m:
-                c.out.append(f'<circle cx="{x0 + j * cw + cw / 2}" cy="{y}" r="11" fill="#263238"/>')
-    c.line([(20, y0 + 7 * 40 - 20), (1085, y0 + 7 * 40 - 20)], "supply")
-    c.note(30, y0 + 7 * 40 + 8, "Source: docs/2026-11-15/02-component-and-connector-views.md section 2.3. MessageRetracted is not emitted on main; clients see a retraction through /sync.", 13)
-    ly = y0 + 7 * 40 + 40
+                c.out.append(f'<circle cx="{x0 + j * cw + cw / 2}" cy="{y}" r="10" fill="#263238"/>')
+    yend = y0 + len(ev) * rh
+    c.line([(20, yend - 18), (1085, yend - 18)], "supply")
+    c.note(30, yend + 6, "Sources: the contract folders and the consumers' parsers on main (7512db1, 18 Nov 2026). MessageRetracted is not an event on main.", 13)
+    c.note(30, yend + 26, "AccountDeletionStepReported is published by chat, analytics, notification and media; only identity consumes it (D-147).", 13)
+    ly = yend + 56
     c.legend_block(ly, [("service", "Component that runs our code", "FUNCTION"), ("queue", "Bus or queue", "QUEUE")], [("path", "publish"), ("event", "queue delivery")],
-                   "Take-away: seven event types and five queues; MessageSent has four consumers, so each send causes four queue-triggered invocations.")
+                   "Take-away: eleven event types and seven queues; MessageSent has four consumers, so each send causes four queue-triggered invocations.")
     c.save_fig("fig-ch03-event-matrix")
 
 
@@ -166,15 +171,15 @@ def fig_allocation():
     edge = [("CloudFront chat", "web, /api, /uploads"), ("CloudFront admin", "admin SPA, /api"), ("API Gateway HTTP", "origin check, routes"), ("API Gateway WS", "$connect, heartbeat")]
     for i, (t, d) in enumerate(edge):
         c.box(150 + i * 265, 325, t, [d], "external", w=235, h=66, title_size=14.5, line_gap=18, tag_text="NODE")
-    lam = [("4 HTTP", "identity, chat, analytics, ai"), ("1 WebSocket", "chat-ws"), ("5 SQS consumers", "notification, chat, analytics,"), ("3 scheduled", "identity-outbox, chat-outbox,")]
+    lam = [("4 HTTP", ["identity, chat,", "analytics, ai"]), ("1 WebSocket", ["chat-ws"]), ("7 SQS consumers", ["notification, chat, analytics,", "identity, moderation,", "realtime, media"]), ("4 scheduled", ["two outbox relays,", "keepalive, backup"])]
     for i, (t, d) in enumerate(lam):
-        c.box(150 + i * 265, 440, t + " Lambda", [d] if i < 2 else [d, "moderation, realtime" if i == 2 else "keepalive"], "service", w=235, h=82, title_size=14.5, line_gap=18, tag_text="FUNCTIONS")
-    c.box(150, 575, "SNS + 5 SQS", ["5 DLQ with alarms"], "queue", w=235, h=64, title_size=14, line_gap=18)
+        c.box(150 + i * 265, 438, t + " Lambda", d, "service", w=235, h=98, title_size=14.5, line_gap=18, tag_text="FUNCTIONS")
+    c.box(150, 575, "SNS + 7 SQS", ["7 DLQ with alarms"], "queue", w=235, h=64, title_size=14, line_gap=18)
     c.box(415, 575, "DynamoDB", ["connections, TTL"], "store", w=190, h=84, title_size=14, line_gap=18)
     c.box(680, 575, "S3, three buckets", ["web, admin, media"], "store", w=200, h=84, title_size=14, line_gap=18)
     c.box(930, 575, "SSM, CloudWatch", ["secrets, flags, alarms"], "doc", w=235, h=64, title_size=14, line_gap=18, tag_text="CONFIG")
     c.group(15, 665, 1085, 765, "Managed outside AWS")
-    for i, (t, d) in enumerate([("Supabase", "Auth + PostgreSQL"), ("Neon chat", "PG 17, scale to zero"), ("Neon analytics", "PG 17, scale to zero"), ("AI vendors", "OpenAI, Google Gemini")]):
+    for i, (t, d) in enumerate([("Supabase", "Auth + PostgreSQL"), ("Neon chat", "PG 17, free plan"), ("Neon analytics", "PG 17, free plan"), ("AI vendors", "OpenAI, Google Gemini")]):
         c.box(150 + i * 265, 722, t, [d], "external", w=235, h=62, title_size=14, line_gap=18, tag_text="EXTERNAL")
     c.edge("runtime", [(150, 205), (150, 292)], "HTTPS, WSS", 235, 235)
     c.edge("path", [(800, 205), (800, 258)], "deploy", 850, 232)

@@ -35,3 +35,24 @@ Counts were produced on 2026-11-18 in /Users/hoangphu/Downloads/ott-chat by `rep
 - The 2026-11-18 re-run covers the stack after the fixes; the four gaps are said to be fixed on a branch, not on main. Not verified by us.
 - Who found issue #24 and how is not recorded in the files read; the table says "Release 7 (issue #24)".
 - The QA report contains a personal mailbox address used for a test account; it is not copied.
+
+## Refresh 2026-11-18 (main = 7512db1)
+
+| Claim | Source | Result |
+|---|---|---|
+| Unit: 3,141 passed, 0 failed, 343 files, 341 load; 2 fail to load (zod in services/media sqs main.test.ts, postgres in tools/backup dump.test.ts: missing deps in the worktree); about 15 s | `npx vitest run --config vitest.unit.config.ts --reporter=json` in the worktree; `scripts/ch10_extract.py` (OTT_REPO set); csv rewritten | run |
+| Per package: admin 235, theme 117, web 1,162, kernel 22 (2 files), platform 100, ai 103, analytics 165, chat 824, identity 227, media 17, moderation 27, notification 49, realtime 60, backup 28, keepalive 5; web+chat = 1,986 = 63 % | csv | run |
+| Integration: 432 tests in 59 files (chat 254, analytics 64, identity 53, ai 18, notification 18, realtime 9, platform 6, moderation 5, media 5), listed not run | `vitest list --config vitest.integration.config.ts --json` | listed |
+| Playwright default 95 tests in 18 files; with E2E_QA 355 tests in 113 files (qa 260 in 95); @smoke 1 | `playwright test --list` | listed; 113 = spec files |
+| Swift 413 @Test in 33 files | grep | counted, not rerun |
+| D-92 crude check: 93 application files, 11 not named (chat 7, ai, analytics, identity, realtime 1 each); 82 of 93 | script in session over services/*/internal/application vs services/*/tests | counted; method differs slightly from first count (62 of 71) |
+| call-machine 36 tests | refresh-facts.md section 3 | not recounted by us |
+| Rate-limit tests exist: kernel/tests/rate-limit.test.ts, chat/identity rate-counter integration tests, rate-rules and rate-limited unit tests, web rate-limit.test.ts | find | ok |
+| No Playwright in workflows; AGENTS.md says Actions dormant; latest runs green 2026-11-18 | .github/workflows grep; refresh-facts.md section 7 | ok |
+| Medians 447 s, 66 s | first count, not refreshed | dated |
+| Four QA gaps fixed on main (read frame, one socket, presence, 3 s typing) | refresh-facts.md section 3 (df0269a, 80b35cf, 5f7a03e, 6e3eb20, 535e566, 6d8e828) | fixed in code; not re-run live |
+| AI executor 2 retries, generic chat error; not re-tested | refresh-facts.md section 4 | ok |
+| Restore drill manual monthly, RTO not measured; calls fakes only; D-148 throttling not exercised live | D-151, D-153, D-148 | ok |
+| No load test | `ls tests/load` absent | ok |
+
+Figures regenerated: pyramid, units, gates, qa (titles without "N ·" prefix).

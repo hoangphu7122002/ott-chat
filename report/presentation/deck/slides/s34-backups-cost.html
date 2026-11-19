@@ -1,0 +1,77 @@
+<section id="s34-backups-cost">
+  <p class="eyebrow">07 · DELIVERY AND QA</p>
+  <h2>Backups and the cost of $0</h2>
+  <span class="spk huy">Huy</span>
+  <div class="body">
+    <div class="row" style="gap: 30px; flex: 1; align-items: flex-start">
+      <div class="f1">
+        <p class="lab c-ora" style="margin-bottom: 10px">Backups (D-151)</p>
+        <div style="display: flex; align-items: center">
+          <div class="tint ora" style="flex: 1; min-width: 0; font-size: 21px; padding: 12px 8px">
+            ott-backup-dev<small>02:00 HCM daily</small>
+          </div>
+          <div class="arr"></div>
+          <div class="tint pur" style="flex: 1; min-width: 0; font-size: 21px; padding: 12px 8px">
+            COPY per table<small>gzip, 3 databases</small>
+          </div>
+          <div class="arr"></div>
+          <div class="tint teal" style="flex: 1; min-width: 0; font-size: 21px; padding: 12px 8px">
+            S3 bucket<small>private, versioned</small>
+          </div>
+        </div>
+        <div class="col" style="gap: 8px; margin-top: 22px">
+          <div style="display: flex; align-items: center; gap: 14px">
+            <span class="small" style="width: 150px">Daily</span>
+            <div class="bar" style="width: 175px"><i style="width: 100%; background: #178f6f"></i></div>
+            <span class="small">14 days</span>
+          </div>
+          <div style="display: flex; align-items: center; gap: 14px">
+            <span class="small" style="width: 150px">Sunday copy</span>
+            <div class="bar" style="width: 700px"><i style="width: 100%; background: #6b4fd0"></i></div>
+            <span class="small">56 days</span>
+          </div>
+        </div>
+        <div class="row" style="gap: 12px; margin-top: 22px; flex-wrap: wrap">
+          <div class="tint teal" style="padding: 8px 16px; font-size: 20px">RPO up to 24 h</div>
+          <div class="tint ora" style="padding: 8px 16px; font-size: 20px">RTO not measured</div>
+          <div class="tint ora" style="padding: 8px 16px; font-size: 20px">
+            restore drill: manual, monthly
+          </div>
+          <div class="tint red" style="padding: 8px 16px; font-size: 20px">no Object Lock, no 2nd region</div>
+        </div>
+      </div>
+      <div class="f1">
+        <div class="imgcard" style="height: 494px">
+          <img
+            src="../images/fig-ch11-cost.png"
+            alt="Monthly cost today and in the vision"
+            style="width: 661px; height: 470px"
+          />
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="take bad">
+    <span class="lbl">FINDING</span
+    ><span class="txt"
+      >Cost is an estimate of $0.10 to $1.00 a month with no invoice; the backup Terraform is not verified
+      applied.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Huy. 50 s. Backups: Supabase Free has no backups and Neon Free restores only 6 h back in place, so D-151
+    adds our own copy. Lambda ott-backup-dev 1,024 MB, 900 s, cron 19:00 UTC = 02:00 HCM; dumps three
+    databases (supabase, chat, analytics); data only, schema is the migrations in git; daily copies 14 days,
+    Sunday copy 56 days; alarms: no run in 26 h, slow, errors, alarm_actions empty. Restore drill make
+    db-restore-drill into a local DB, count(*) against the manifest. Hourly dumps impossible on Neon Free. One
+    backup connection per Neon project per day is about one compute-hour a month. Terraform written and
+    planned, not verified applied: we cannot say a backup has run on dev. Cost (NFR-16): AWS account is past
+    the free tier, so API Gateway and S3 are billed at cents; architecture notes restate NFR-16 as $0.10 to
+    $1.00 per month, vision uses about $0.50; modelled, no invoice or Cost Explorer export (todo in report).
+    Lambda, SNS, SQS, DynamoDB, CloudFront free at this scale; Supabase and Neon free plans. Vision stages
+    cost $3 to $5 (second region + Cognito), ECS stage cumulative about $24 to $26; D-02 priced ECS for eight
+    services with a load balancer at about $102 per month. No AWS Budgets entry. Sources: ch09 9.5, ch11 11.7
+    and 11.11.
+  </aside>
+</section>

@@ -1,0 +1,46 @@
+<section id="s29-deployment">
+  <p class="eyebrow">07 · DELIVERY AND QA</p>
+  <h2>Deployment on AWS, and the Terraform layout</h2>
+  <span class="spk huy">Huy</span>
+  <div class="body">
+    <div class="row" style="align-items: stretch; gap: 30px">
+      <div style="flex: 0 0 auto">
+        <div class="imgcard" style="width: 502px; height: 608px">
+          <img
+            src="../images/fig-ch09-deployment.png"
+            alt="UML deployment view of dev on AWS"
+            style="width: 474px; height: 580px"
+          />
+        </div>
+      </div>
+      <div class="col f1" style="gap: 18px; justify-content: center">
+        <div class="kpi">
+          <b class="c-red">16</b><span>Lambdas: 4 HTTP, 1 WS, 7 consumers, 4 scheduled</span>
+        </div>
+        <div class="kpi">
+          <b class="c-pur">114</b><span>Terraform resources in 68 files, 4,859 lines</span>
+        </div>
+        <div class="kpi"><b class="c-ora">9</b><span>modules; live/dev has 14 module calls</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >Terraform owns infrastructure; scripts own code (D-70); nodejs22.x on arm64 behind a live alias.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Huy. 60 s. Reused from the right half of old slide 5. One region ap-southeast-1, two CloudFront
+    distributions, two gateways, about 16 functions, one SNS topic with queues, one DynamoDB table, three S3
+    buckets (a fourth, for backups, defined in code), SSM. No VPC (D-42). Databases outside AWS: Supabase and
+    two Neon projects. Terraform packages counted 18 Nov: bootstrap (6 files, 8 resources; state bucket, OIDC
+    provider and role, Actions variables; applied once by hand), config (9 files, 0 resources: names, prefix
+    ott-, SSM path), modules (36 files, 87 resources, nine modules: service, http-api, frontend, media,
+    websocket-api, event-bus, scheduled-function, keepalive, backup), live/dev (17 files, 19 resources). Every
+    HTTP Lambda is one for_each map; seven consumers are a map. Functions are created with a placeholder zip
+    and ignore_changes on code. Written but apply not verified: account deletion, backup, calls, edge limits.
+    Sources: ch09 9.1-9.2.
+  </aside>
+</section>

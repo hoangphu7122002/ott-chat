@@ -1,15 +1,15 @@
-git revision main; code commit a4a6b6d
-447 non-merge commits, 287 touch services, clients, platform or kernel
-commits touching exactly one area: 227 (79 %)
-services touched per commit (commits that touch at least one service): 0: 137, 1: 120, 2: 21, 3: 5, 4: 2, 5: 2
-commits touching a service and a client: 31
-commits touching 2 or more services: 30
+git revision origin/main; code commit 0769e86
+537 non-merge commits, 353 touch services, clients, platform or kernel
+commits touching exactly one area: 279 (79 %)
+services touched per commit (commits that touch at least one service): 0: 182, 1: 135, 2: 25, 3: 5, 4: 3, 5: 3
+commits touching a service and a client: 42
+commits touching 2 or more services: 36
 churn (non-merge commits touching the path):
-services/chat/internal/domain: 20 commits
-services/chat/internal/application: 48 commits
-services/chat/internal/adapters/inbound: 55 commits
-services/chat/internal/adapters/outbound: 48 commits
-services/chat/internal/entrypoints: 27 commits
-services/chat/contract: 39 commits
-kernel/src: 3 commits
-platform/src: 12 commits
+services/chat/internal/domain: 27 commits
+services/chat/internal/application: 60 commits
+services/chat/internal/adapters/inbound: 67 commits
+services/chat/internal/adapters/outbound: 59 commits
+services/chat/internal/entrypoints: 37 commits
+services/chat/contract: 47 commits
+kernel/src: 4 commits
+platform/src: 14 commits
