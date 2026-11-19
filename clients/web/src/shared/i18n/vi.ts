@@ -610,8 +610,8 @@ export const vi: Record<MessageKey, string> = {
   'profile.error.currentPasswordRequired': 'Hãy nhập mật khẩu hiện tại.',
   'profile.error.currentPasswordWrong': 'Mật khẩu hiện tại không đúng.',
   'profile.error.passwordUpdateFailed': 'Không đổi được mật khẩu. Hãy thử lại.',
-  'profile.oauthPasswordHint':
-    'Bạn đã đăng nhập bằng Google; hãy đặt mật khẩu qua mục “Quên mật khẩu?” ở màn hình đăng nhập để bật đăng nhập bằng mật khẩu.',
+  'profile.noPasswordHint':
+    'Bạn đã đăng nhập bằng Google hoặc mã gửi qua email nên tài khoản chưa có mật khẩu; hãy đặt mật khẩu qua mục “Quên mật khẩu?” ở màn hình đăng nhập để bật đăng nhập bằng mật khẩu.',
 
   // ai.* — E18 Tóm tắt & dịch theo yêu cầu (FR-10, D-142, D-143).
   'ai.translate.action': 'Dịch',

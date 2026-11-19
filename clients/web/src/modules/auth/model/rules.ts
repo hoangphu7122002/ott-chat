@@ -445,13 +445,42 @@ export function hasEmailPasswordIdentity(user: SessionProviderInfo | null | unde
   return true;
 }
 
+/** `user_metadata` flag the app sets whenever a password is created (sign-up, reset, change). */
+export const HAS_PASSWORD_METADATA_KEY = 'has_password';
+
+export interface PasswordAccountInfo extends SessionProviderInfo {
+  readonly user_metadata?: Record<string, unknown> | undefined;
+}
+
+/**
+ * FR-1.4 / BUG-017: does this account have a password to re-authenticate with?
+ * Supabase gives an account an `email` identity when it is created by an emailed
+ * code too, so the identity alone cannot say. In order:
+ * 1. the app's own `has_password` flag (set when a password is created) → yes;
+ * 2. no `email` identity (Google only) → no;
+ * 3. the session's `amr` (`methods`) is readable and has no `password`, i.e. an
+ *    emailed-code session of an account with no flag → no;
+ * 4. otherwise (password session, unreadable token, mock session) → yes.
+ * A password account created before the flag that signs in by code is told to use
+ * "Forgot password?", which sets the flag.
+ */
+export function accountHasPassword(
+  user: PasswordAccountInfo | null | undefined,
+  methods: readonly string[] | null,
+): boolean {
+  if (user?.user_metadata?.[HAS_PASSWORD_METADATA_KEY] === true) return true;
+  if (!hasEmailPasswordIdentity(user)) return false;
+  if (methods === null) return true;
+  return methods.includes('password');
+}
+
 export interface AuthSessionUser {
   readonly id: string;
   readonly email: string;
   readonly displayName: string;
   /**
-   * FR-1.4: `false` when the account signed in only through an OAuth provider
-   * (e.g. Google) and has no `email` identity / password set yet.
+   * FR-1.4: `false` when the account has no password set yet: it signed in through
+   * Google, or by an emailed code, and never created one (see {@link accountHasPassword}).
    */
   readonly hasPassword?: boolean;
   /** `true` when the session user has no name yet — see {@link needsDisplayName}. */

@@ -18,7 +18,8 @@ import type { TokenStorage } from '@web/modules/auth/services/tokenStorage';
 import { createAuthTransitions, createSessionEnd } from '@web/modules/auth/hooks/sessionEnd';
 import type { SessionEnd } from '@web/modules/auth/hooks/sessionEnd';
 import {
-  hasEmailPasswordIdentity,
+  accountHasPassword,
+  HAS_PASSWORD_METADATA_KEY,
   needsDisplayName,
   nextAuthStateAfterPasswordRecovery,
   nextAuthStateAfterProfile,
@@ -122,7 +123,7 @@ export type UseAuthResult = AuthState & {
 function toAuthUser(session: Session): AuthUser {
   const { user } = session;
   const displayName = resolveSessionDisplayName(user.user_metadata, user.email);
-  const hasPassword = hasEmailPasswordIdentity(user);
+  const hasPassword = accountHasPassword(user, readAuthMethods(session.access_token));
 
   return {
     id: user.id,
@@ -322,9 +323,12 @@ export function useAuth(
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
-        ...(trimmedName !== undefined && trimmedName.length > 0
-          ? { options: { data: { display_name: trimmedName } } }
-          : {}),
+        options: {
+          data: {
+            [HAS_PASSWORD_METADATA_KEY]: true,
+            ...(trimmedName !== undefined && trimmedName.length > 0 ? { display_name: trimmedName } : {}),
+          },
+        },
       });
       if (error) {
         setState({ status: 'signedOut', error: sanitiseSignUpError(error.message) });
@@ -434,14 +438,23 @@ export function useAuth(
       return;
     }
     codeSignInMarker.clear();
-    const user: AuthUser = {
-      id: data.user.id,
-      email: data.user.email ?? '',
-      displayName: resolveSessionDisplayName(data.user.user_metadata, data.user.email),
-      hasPassword: hasEmailPasswordIdentity(data.user),
-      needsDisplayName: false,
-    };
-    setState((previous) => nextAuthStateAfterProfile(previous, { ok: true, user }));
+    const updated = data.user;
+    setState((previous) =>
+      nextAuthStateAfterProfile(previous, {
+        ok: true,
+        user: {
+          id: updated.id,
+          email: updated.email ?? '',
+          displayName: resolveSessionDisplayName(updated.user_metadata, updated.email),
+          // The session's methods are not on this response: keep what the session said.
+          hasPassword:
+            previous.status === 'needsProfile'
+              ? (previous.user.hasPassword ?? accountHasPassword(updated, null))
+              : accountHasPassword(updated, null),
+          needsDisplayName: false,
+        },
+      }),
+    );
   }, []);
 
   const requestPasswordReset = useCallback(async (email: string): Promise<FailureText | null> => {
@@ -468,7 +481,10 @@ export function useAuth(
   }, []);
 
   const completePasswordRecovery = useCallback(async (newPassword: string): Promise<boolean> => {
-    const { data, error } = await supabase.auth.updateUser({ password: newPassword });
+    const { data, error } = await supabase.auth.updateUser({
+      password: newPassword,
+      data: { [HAS_PASSWORD_METADATA_KEY]: true },
+    });
     if (error) {
       const sanitised = sanitisePasswordFlowError(error.message, 'auth.error.passwordUpdateFailed');
       setState((previous) => nextAuthStateAfterPasswordRecovery(previous, { ok: false, error: sanitised }));
@@ -479,7 +495,7 @@ export function useAuth(
           id: data.user.id,
           email: data.user.email ?? '',
           displayName: resolveSessionDisplayName(data.user.user_metadata, data.user.email),
-          hasPassword: hasEmailPasswordIdentity(data.user),
+          hasPassword: accountHasPassword(data.user, null),
         }
       : undefined;
     setState((previous) =>
@@ -508,7 +524,10 @@ export function useAuth(
       if (verifyError) {
         return { key: 'profile.error.currentPasswordWrong' };
       }
-      const { error: updateError } = await supabase.auth.updateUser({ password: newPassword });
+      const { error: updateError } = await supabase.auth.updateUser({
+        password: newPassword,
+        data: { [HAS_PASSWORD_METADATA_KEY]: true },
+      });
       if (updateError) {
         return { key: sanitisePasswordFlowError(updateError.message, 'profile.error.passwordUpdateFailed') };
       }

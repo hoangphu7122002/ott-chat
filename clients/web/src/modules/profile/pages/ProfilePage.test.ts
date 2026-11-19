@@ -22,6 +22,7 @@ const updateMutate = vi.fn();
 const removeMutate = vi.fn();
 const changePassword = vi.fn<(current: string, next: string) => Promise<null>>();
 let hookCall = 0;
+let accountHasPassword = true;
 
 vi.mock('@web/modules/profile/hooks/useProfile', () => {
   const idle = { isPending: false, isError: false, isSuccess: false, reset: () => undefined };
@@ -49,7 +50,7 @@ vi.mock('@web/modules/auth', async (importOriginal) => ({
   ...(await importOriginal<typeof AuthModule>()),
   useAuthContext: () => ({
     status: 'signedIn',
-    user: { id: 'u1', email: 'an@example.com', displayName: 'An', hasPassword: true },
+    user: { id: 'u1', email: 'an@example.com', displayName: 'An', hasPassword: accountHasPassword },
     changePassword,
   }),
 }));
@@ -64,6 +65,7 @@ beforeEach(() => {
   removeMutate.mockReset();
   changePassword.mockReset();
   hookCall = 0;
+  accountHasPassword = true;
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
@@ -176,6 +178,18 @@ describe('ProfilePage', () => {
     expect(
       [...container.querySelectorAll('button')].filter((b) => b.textContent === 'Hiện mật khẩu'),
     ).toHaveLength(3);
+  });
+
+  it('BUG-017: an account with no password (Google or emailed code) gets the Forgot-password guidance, no old-password form', () => {
+    accountHasPassword = false;
+    act(() => root.unmount());
+    root = createRoot(container);
+    act(() => {
+      root.render(createElement(I18nProvider, { initialLocale: 'vi', children: createElement(ProfilePage) }));
+    });
+    expect(container.textContent).toContain('Quên mật khẩu?');
+    expect(container.querySelectorAll('input[autocomplete="current-password"]')).toHaveLength(0);
+    expect(container.textContent).not.toContain('Mật khẩu hiện tại');
   });
 
   describe('removing the photo', () => {

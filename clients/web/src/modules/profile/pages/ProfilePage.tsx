@@ -468,8 +468,8 @@ export function ProfilePage() {
 
           {/* ── Bảo mật ───────────────────────────────────────────────────────── */}
           {/* FR-1.4 — Change password. Re-authenticates with the current password
-              before updating to the new password. For accounts signed in only via
-              Google (no `email` identity), hides the password fields and tells the
+              before updating to the new password. For accounts with no password
+              (Google, or an emailed code; `accountHasPassword`, BUG-017), hides the password fields and tells the
               user how to set an initial password via "Forgot password?". */}
           <section id="settings-security" aria-labelledby={`${ids}-security`} className={sectionClass}>
             <h2 id={`${ids}-security`} tabIndex={-1} className={`${sectionTitleClass} focus:outline-none`}>
@@ -542,7 +542,7 @@ export function ProfilePage() {
                 </div>
               </form>
             ) : (
-              <p className="text-sm text-text-secondary">{t('profile.oauthPasswordHint')}</p>
+              <p className="text-sm text-text-secondary">{t('profile.noPasswordHint')}</p>
             )}
           </section>
 
