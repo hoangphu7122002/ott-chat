@@ -108,7 +108,7 @@ What makes the move cheap, and what each costs:
 | connection pool | small | Lambda forces `max: 1` and `prepare: false` (Supavisor transaction mode). A container may use a real pool and session mode — faster, and a line to remember |
 | SQS consumers | medium | The handler ports; the event-source mapping becomes a poll loop |
 | **WebSocket** | **large** | API Gateway holds the connection for you. A container holds it in-process, so a message for a user connected to *another* container needs cross-instance routing — a new component, and a new failure mode when a container dies holding sockets. `ConnectionPoster` is a port, so the code changes in one file; the infrastructure does not |
-| infrastructure | medium | Fargate needs a VPC, which rule 1 currently forbids — and Supabase is outside AWS, so egress means a NAT (~$43/month) or a public subnet |
+| infrastructure | medium | Fargate needs a VPC. D-164 allows exactly one: public subnets, an IGW, free gateway endpoints, **no NAT**. It is built (`terraform/modules/ecs-api`) and switched off: `desired_count = 0`, every route on Lambda |
 
 **Rule 6 is what measures this.** `@aws-sdk` may appear only in `entrypoints/`
 and `adapters/outbound/`; an import into a use case fails `make ci` rather than
@@ -116,13 +116,21 @@ being discovered years later.
 
 ## Never create
 
-From AGENTS.md rule 1, and it is not negotiable:
+From AGENTS.md rule 1, amended by D-164:
 
-> **No NAT Gateway, no ALB, no VPC, no VPC endpoint.**
+> **No NAT Gateway, no ALB/NLB, no interface VPC endpoint, no second VPC.**
 
-Nothing in a serverless architecture listens on a port, so a VPC has nothing to
-close — and because Supabase is outside AWS, a VPC would force a NAT Gateway at
-$43/month. Security is IAM + JWT, in seven layers (D-43).
+**One VPC is allowed:** the ECS experiment's (`terraform/modules/ecs-api`), with
+**public subnets only**, an internet gateway and the free **gateway** endpoints
+(S3, DynamoDB). A public subnet needs no NAT: the task has its own public IP,
+inbound 8080 is open to the API Gateway VPC Link's security group and nothing
+else, and Supabase, Neon, Cognito and SNS are reached over TLS. A private subnet
+would force the NAT Gateway at $43/month, which is the thing the rule exists to
+prevent. Security for the rest is IAM + JWT, in seven layers (D-43).
+
+Before adding anything to that VPC, ask whether it bills while idle. A public IPv4
+costs $0.005/hour **only while a task holds it**, so the service defaults to
+`desired_count = 0`; keep it that way unless you are measuring.
 
 Other hard rules: Terraform only, no SAM/CDK/CloudFormation · never commit
 tfstate · **secrets only in SSM**, never a `.tfvars`, never a GitHub secret ·

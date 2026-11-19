@@ -229,7 +229,7 @@ export interface AvatarStorage {
 }
 
 /**
- * D-145, D-164: asks identity's outbox relay to run now. Every change identity
+ * D-145, D-165: asks identity's outbox relay to run now. Every change identity
  * publishes (a block, a friend request, a role, a profile, a deletion) is
  * written to `identity.outbox` by a trigger, in the same transaction as the
  * change (D-130); the relay publishes it, and until it runs another service's

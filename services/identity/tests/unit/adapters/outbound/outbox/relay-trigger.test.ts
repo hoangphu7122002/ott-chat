@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { InvokeCommand } from '@aws-sdk/client-lambda';
 import { createOutboxRelayTrigger } from '@identity/adapters/outbound/outbox/relay-trigger.js';
 
-/** D-164 — the adapter: an async invoke, debounced, and silent about failure. */
+/** D-165 — the adapter: an async invoke, debounced, and silent about failure. */
 const FUNCTION = 'ott-identity-outbox-dev:live';
 
 type Send = (command: unknown, options?: unknown) => Promise<unknown>;

@@ -12,7 +12,7 @@ export interface RelayTriggerOptions {
 }
 
 /**
- * D-145, D-164 — `OutboxRelayTrigger` as an asynchronous (`InvocationType: 'Event'`)
+ * D-145, D-165 — `OutboxRelayTrigger` as an asynchronous (`InvocationType: 'Event'`)
  * invoke of the outbox relay function.
  *
  * Takes the client and the function to invoke as arguments, like every outbound

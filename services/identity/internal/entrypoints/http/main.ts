@@ -84,7 +84,7 @@ export function createHandler(deps: IdentityDeps) {
       },
     );
 
-    // D-164 — identity's outbox rows are written by triggers on the tables a
+    // D-165 — identity's outbox rows are written by triggers on the tables a
     // request changes, so no one use case owns the wake: any request that may
     // have written does it, after the commit.
     if (mayHaveWritten(event.requestContext.http.method, response.status)) {

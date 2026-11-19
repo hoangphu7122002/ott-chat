@@ -541,7 +541,7 @@ export class FakeAccountDeletionRepository implements AccountDeletionRepository 
   }
 }
 
-/** D-164: counts wakes, and can be told to fail the way an unreachable Lambda would. */
+/** D-165: counts wakes, and can be told to fail the way an unreachable Lambda would. */
 export class FakeOutboxRelayTrigger implements OutboxRelayTrigger {
   wakes = 0;
   /** What `observe` returned at the moment of each wake (e.g. the committed state a relay would read). */

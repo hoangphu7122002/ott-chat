@@ -173,11 +173,11 @@ describe('createHandler', () => {
 });
 
 /**
- * D-164: identity's outbox rows come from triggers, so the entrypoint wakes the
+ * D-165: identity's outbox rows come from triggers, so the entrypoint wakes the
  * relay after any request that may have written, once the work is done, and
  * never lets the wake change the answer.
  */
-describe('createHandler: waking the outbox relay (D-164)', () => {
+describe('createHandler: waking the outbox relay (D-165)', () => {
   const patchMe = (body: unknown): ApiGatewayHttpEvent =>
     event({
       rawPath: '/api/v1/me',

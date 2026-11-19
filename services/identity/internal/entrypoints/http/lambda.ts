@@ -50,7 +50,7 @@ const avatars =
 const limiter = createPostgresRateLimiter({ db, schema: 'identity', defaults: IDENTITY_RATE_DEFAULTS });
 
 /**
- * D-164: after a request that may have written, wake identity's outbox relay
+ * D-165: after a request that may have written, wake identity's outbox relay
  * instead of leaving the event to its one-minute schedule (D-145 did this for
  * chat). `OUTBOX_RELAY_FUNCTION_NAME` is set by Terraform (`outbox.tf`) and
  * names the relay's `live` alias; unset, nothing is woken.

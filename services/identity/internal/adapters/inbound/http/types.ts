@@ -40,7 +40,7 @@ export interface IdentityDeps {
    */
   readonly limiter?: RateLimiter;
   /**
-   * D-164: wakes the outbox relay after a request that may have written.
+   * D-165: wakes the outbox relay after a request that may have written.
    * Optional: `OUTBOX_RELAY_FUNCTION_NAME` unset (`make dev`, tests) means no
    * wake, and the relay's own schedule (or the dev server's loop) publishes.
    */

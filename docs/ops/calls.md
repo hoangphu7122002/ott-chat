@@ -166,7 +166,7 @@ side is what that bucket carries; many simultaneous call setups would throttle e
 what to raise. The HTTP routes are throttled the same way (`edge.routes`: `GET /calls/ice-servers`, `POST /calls/log`,
 5 req/s, burst 10).
 
-**The route cache lags a block or a leave by up to 10 s** (was 60 s; D-164). A signal that finds its route cached skips
+**The route cache lags a block or a leave by up to 10 s** (was 60 s; D-165). A signal that finds its route cached skips
 the membership and block reads (`CallRouteCache`), so a person blocked or removed in the middle of a call can keep
 signalling inside a warm container for up to ten seconds. A new `invite`, and any signal that finds no cached route (a
 cold container, ten seconds later), is checked in full — for **every** kind, not only `invite`. Accepted: it bounds the

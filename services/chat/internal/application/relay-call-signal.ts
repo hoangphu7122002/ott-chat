@@ -230,7 +230,7 @@ export const createMemoryCallAnswerClaims = (): CallAnswerClaims => {
 };
 
 /**
- * How long a checked call route is reused (D-164; was 60 s). The cache is per
+ * How long a checked call route is reused (D-165; was 60 s). The cache is per
  * container and a `BlockChanged` is applied by another function (the SQS
  * consumer), so there is no way to drop an entry from here when a block lands:
  * the time-to-live is the only bound a warm container honours. Ten seconds

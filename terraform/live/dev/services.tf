@@ -56,7 +56,7 @@ locals {
       calls_ai              = false
       # E06 (D-148): reads RATE_LIMITS (config/limits) for its per-user rules.
       rate_limited = true
-      # D-164: wakes identity's outbox relay after a write (outbox.tf), so a block
+      # D-165: wakes identity's outbox relay after a write (outbox.tf), so a block
       # does not wait for the one-minute schedule.
       wakes_outbox_relay = true
     }

@@ -5,7 +5,7 @@
 # When they run (D-145):
 #   identity - every minute (Supabase is not metered by compute), plus an
 #              asynchronous invoke from the identity HTTP function after a
-#              request that may have written (D-164), so a block reaches chat
+#              request that may have written (D-165), so a block reaches chat
 #              in seconds, not up to a minute and a half later.
 #   chat     - once an hour as a safety net, plus an asynchronous invoke from
 #              the chat HTTP function right after a committed conversation change
@@ -35,11 +35,11 @@ locals {
     key => "${module.config_general.resource_prefix}-${key}-outbox-${local.environment}"
   }
 
-  # D-145, D-164 - what an HTTP function needs to wake its own service's relay:
+  # D-145, D-165 - what an HTTP function needs to wake its own service's relay:
   # that relay's name in an env var and `lambda:InvokeFunction` on that one
   # function. The relay is deployed to its `live` alias
   # (scripts/deploy-service.sh), so both name it. chat has done this since D-145;
-  # identity since D-164, because a block waited for its one-minute schedule
+  # identity since D-165, because a block waited for its one-minute schedule
   # (up to ~1.5 min until chat refused the blocked person's messages).
   # Built from config rather than module outputs for the reason event-bus.tf
   # gives for the topic ARN: the policy JSON must be known at plan time.

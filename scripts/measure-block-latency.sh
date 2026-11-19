@@ -12,7 +12,7 @@
 # Why it exists: identity writes the block and an outbox row; the relay
 # publishes it; SNS, SQS and chat's consumer update chat's copy of blocks, and
 # chat reads only that copy (D-129). Until the copy changes, the blocked person
-# can still write. D-164 made identity wake its relay after a write; this is the
+# can still write. D-165 made identity wake its relay after a write; this is the
 # number that proves it (docs/ops/realtime-latency.md).
 #
 # Two throw-away dev users, never the an/binh pair that smoke-realtime.sh

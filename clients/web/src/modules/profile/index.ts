@@ -1,4 +1,3 @@
-export { ProfilePage } from '@web/modules/profile/pages/ProfilePage';
 export {
   useProfileQuery,
   useUpdateProfileMutation,
