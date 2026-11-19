@@ -41,6 +41,40 @@ describe('parseEventBody', () => {
     });
   });
 
+  it('parses a well-formed DeliveredAdvanced event (FR-3.7, D-165)', () => {
+    const result = parseEventBody(
+      JSON.stringify({
+        type: 'DeliveredAdvanced',
+        eventId: 'e10',
+        occurredAt: '2026-09-25T10:00:00.000Z',
+        conversationId: 'c1',
+        userId: 'u1',
+        lastDeliveredSeq: 3,
+        memberIds: ['u1', 'u2'],
+      }),
+    );
+
+    expect(result).toEqual({
+      ok: true,
+      value: expect.objectContaining({ type: 'DeliveredAdvanced', userId: 'u1', lastDeliveredSeq: 3 }),
+    });
+  });
+
+  it('fails on a DeliveredAdvanced event with a non-numeric lastDeliveredSeq', () => {
+    const result = parseEventBody(
+      JSON.stringify({
+        type: 'DeliveredAdvanced',
+        eventId: 'e10',
+        occurredAt: '2026-09-25T10:00:00.000Z',
+        conversationId: 'c1',
+        userId: 'u1',
+        lastDeliveredSeq: 'three',
+      }),
+    );
+
+    expect(result.ok).toBe(false);
+  });
+
   it('fails on a ReadAdvanced event with a non-numeric lastReadSeq', () => {
     const result = parseEventBody(
       JSON.stringify({

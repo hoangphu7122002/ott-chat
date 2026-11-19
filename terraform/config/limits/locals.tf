@@ -55,6 +55,8 @@ locals {
     "chat.createGroup" = { limit = 60, windowSec = 3600 }
     "chat.search"      = { limit = 120, windowSec = 60 }
     "chat.wsFrame"     = { limit = 30, windowSec = 10 }
+    # FR-3.7, D-165 — delivery acknowledgements; the client batches them, so this meets only a script.
+    "chat.deliver" = { limit = 1200, windowSec = 60 }
     # FR-14, D-153 — 1-1 calls. callFrame/callInvite are counted in-process on the
     # socket (one call is ~20-40 ICE candidates a side); callLog and
     # callIceServers are per-user counters in chat's Postgres.

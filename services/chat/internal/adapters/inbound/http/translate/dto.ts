@@ -129,6 +129,7 @@ export const toMemberDto = ({ membership, displayName, avatarUrl }: NamedMembers
   role: membership.role.value,
   joinedAtSeq: membership.joinedAtSeq,
   lastReadSeq: membership.lastReadSeq,
+  lastDeliveredSeq: membership.lastDeliveredSeq,
   displayName,
   avatarUrl,
 });

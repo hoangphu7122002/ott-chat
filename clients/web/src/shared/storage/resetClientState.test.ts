@@ -46,7 +46,14 @@ const message: SentMessage = {
   createdAt: '2026-09-28T00:00:00.000Z',
 };
 
-const member: MemberDto = { userId: 'u1', displayName: 'An', role: 'owner', joinedAtSeq: 0, lastReadSeq: 1 };
+const member: MemberDto = {
+  userId: 'u1',
+  displayName: 'An',
+  role: 'owner',
+  joinedAtSeq: 0,
+  lastReadSeq: 1,
+  lastDeliveredSeq: 1,
+};
 
 /** What user An's session leaves behind in memory. */
 function signedInAsAn(): QueryClient {

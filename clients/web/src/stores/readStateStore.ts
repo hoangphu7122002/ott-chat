@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { MemberDto } from '@chat/contract/api/member';
-import { withAdvancedRead } from '@web/modules/chat/model/read-position';
+import { withAdvancedDelivered, withAdvancedRead } from '@web/modules/chat/model/read-position';
 
 /**
  * Who is in the open conversation and how far each has read (FR-3.7, FR-9.2)
@@ -40,6 +40,11 @@ interface ReadStateStore {
    * `withAdvancedRead`'s rule — monotonic, and a no-op for anyone not loaded.
    */
   advanceRead(conversationId: string, userId: string, lastReadSeq: number): void;
+  /**
+   * A `DeliveredFrame` landed (FR-3.7, D-165): raise one member's
+   * `lastDeliveredSeq` in place — the second tick. Same rule as `advanceRead`.
+   */
+  advanceDelivered(conversationId: string, userId: string, lastDeliveredSeq: number): void;
   clear(conversationId: string): void;
   /** Forgets every conversation — sign-out (D-119). */
   reset(): void;
@@ -66,6 +71,16 @@ export const useReadStateStore = create<ReadStateStore>((set) => ({
       const current = state.membersByConversation[conversationId];
       if (current === undefined) return state;
       const next = withAdvancedRead(current, userId, lastReadSeq);
+      if (next === current) return state;
+      return { membersByConversation: { ...state.membersByConversation, [conversationId]: next } };
+    });
+  },
+
+  advanceDelivered: (conversationId, userId, lastDeliveredSeq) => {
+    set((state) => {
+      const current = state.membersByConversation[conversationId];
+      if (current === undefined) return state;
+      const next = withAdvancedDelivered(current, userId, lastDeliveredSeq);
       if (next === current) return state;
       return { membersByConversation: { ...state.membersByConversation, [conversationId]: next } };
     });

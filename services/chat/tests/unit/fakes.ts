@@ -677,13 +677,20 @@ export class FakeReadStateRepository implements ReadStateRepository {
     const key = this.key(conversationId, userId);
     const current = this.readMarks.get(key) ?? 0;
     this.readMarks.set(key, Math.max(current, seq));
+    // D-165: read implies delivered, in the same step, as the real statement does.
+    this.deliveredMarks.set(key, Math.max(this.deliveredMarks.get(key) ?? 0, seq));
     return ok({ advanced: seq > current });
   }
 
-  async markDelivered(conversationId: string, userId: string, seq: number): Promise<Result<void, AppError>> {
+  async markDelivered(
+    conversationId: string,
+    userId: string,
+    seq: number,
+  ): Promise<Result<{ readonly advanced: boolean }, AppError>> {
     const key = this.key(conversationId, userId);
-    this.deliveredMarks.set(key, Math.max(this.deliveredMarks.get(key) ?? 0, seq));
-    return ok(undefined);
+    const current = this.deliveredMarks.get(key) ?? 0;
+    this.deliveredMarks.set(key, Math.max(current, seq));
+    return ok({ advanced: seq > current });
   }
 }
 

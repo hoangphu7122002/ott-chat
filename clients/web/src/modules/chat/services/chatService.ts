@@ -137,6 +137,15 @@ export interface ChatService {
   markRead(conversationId: string, seq: number): Promise<ApiResult<void>>;
 
   /**
+   * `PUT /api/v1/conversations/:id/delivered` — this device has **stored**
+   * everything up to `seq` (FR-3.7, D-165), the second tick under the sender's
+   * newest message. Sent for conversations that are not open too, after a push
+   * or a sync; debounced and only forward (`hooks/deliveryAck.ts`). Same
+   * monotonic, idempotent guarantee as `markRead`; a read lifts it for free.
+   */
+  markDelivered(conversationId: string, seq: number): Promise<ApiResult<void>>;
+
+  /**
    * `GET /api/v1/conversations/:id/members` — who is here and how far each
    * has read. "Seen by N" is a count over `lastReadSeq`, not a second table.
    *

@@ -12,6 +12,7 @@ describe('QA-1 — a person’s uploaded avatar reaches every place they are dra
     role: 'member',
     joinedAtSeq: 0,
     lastReadSeq: 0,
+    lastDeliveredSeq: 0,
     displayName: userId,
     ...(avatarUrl !== undefined && { avatarUrl }),
   });

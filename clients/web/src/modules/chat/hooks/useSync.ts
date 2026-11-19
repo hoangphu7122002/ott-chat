@@ -14,6 +14,7 @@ import {
 import type { ChatMessage, SentMessage } from '@web/modules/chat/model/types';
 import { createChatService } from '@web/modules/chat/services';
 import type { ChatService } from '@web/modules/chat/services';
+import { noteStoredMessages } from './deliveryAck';
 import { onChatReconnect } from './useChatSocket';
 
 const SYNC_PAGE_SIZE = 100;
@@ -111,6 +112,8 @@ async function syncOnce(
     for (const [conversationId, messages] of Object.entries(updates)) {
       const hadEntry = conversationId in useMessagesStore.getState().byConversation;
       useMessagesStore.getState().mergeMessages(conversationId, messages);
+      // FR-3.7, D-165: they are stored on this device now — the offline half of "delivered".
+      noteStoredMessages(conversationId, messages);
       if (!hadEntry) {
         // Only these messages are here, so older history exists. Without this, EMPTY's
         // `null` would claim the history is complete until the conversation is opened.

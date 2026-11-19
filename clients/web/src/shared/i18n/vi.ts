@@ -126,6 +126,21 @@ export const vi: Record<MessageKey, string> = {
   'send.rateLimited': 'Quá nhiều yêu cầu, hãy chậm lại',
   'read.seenBy': 'Đã xem bởi {who}',
   'read.seenByLabel': 'đã xem bởi {count}',
+  /* FR-3.7, D-165: trạng thái dưới tin nhắn mới nhất của bạn. */
+  'receipt.sent': 'Đã gửi',
+  'receipt.delivered': 'Đã nhận',
+  'receipt.seen': 'Đã xem',
+  'receipt.seenByAll': 'Đã xem bởi tất cả',
+  'receipt.sentLabel': 'đã gửi',
+  'receipt.deliveredLabel': 'đã nhận',
+  'receipt.detail': 'Chi tiết trạng thái tin nhắn',
+  'receipt.sheetTitle': 'Trạng thái tin nhắn',
+  'receipt.group.seen': 'Đã xem',
+  'receipt.group.delivered': 'Đã nhận',
+  'receipt.group.pending': 'Chưa nhận',
+  'receipt.deliveredTo': 'Đã nhận: {count}/{total} người',
+  'receipt.more': 'và {count} người khác',
+  'receipt.close': 'Đóng',
 
   /* Reactions. `reaction.pick` and `reaction.chip` are accessible names built
      from a reaction CODE (`like`, `heart`) — the code is domain vocabulary and
