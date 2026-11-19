@@ -262,6 +262,12 @@ function callLogText(
 ): string {
   const iCalled = event.actorId === me;
   const video = event.media === 'video';
+  // A call that never connected has no length to subtract: the log's own time (when the
+  // ring ended) is the time shown, so a missed call reads "Missed call · 23:51".
+  const withTime = (text: string): string => {
+    const time = when === undefined ? '' : shortTime(when.createdAt, when.locale);
+    return time === '' ? text : t('call.log.withTime', { text, time });
+  };
   switch (event.outcome) {
     case 'completed': {
       const duration = formatCallDuration(event.durationSec);
@@ -272,8 +278,10 @@ function callLogText(
       return t(video ? 'call.log.completedVideoAt' : 'call.log.completedVoiceAt', { time, duration });
     }
     case 'declined':
-      return t(iCalled ? 'call.log.declinedOut' : 'call.log.declinedIn');
+      return withTime(t(iCalled ? 'call.log.declinedOut' : 'call.log.declinedIn'));
     case 'missed':
-      return t(iCalled ? 'call.log.noAnswer' : video ? 'call.log.missedVideo' : 'call.log.missedVoice');
+      return withTime(
+        t(iCalled ? 'call.log.noAnswer' : video ? 'call.log.missedVideo' : 'call.log.missedVoice'),
+      );
   }
 }

@@ -3,6 +3,7 @@ import type { MemberDto } from '@chat/contract/api/member';
 import { useAuthContext } from '@web/modules/auth';
 import { nameByUserId } from '@web/modules/chat/model/display-name';
 import { systemLineText, threadSystemNames, unresolvedPeople } from '@web/modules/chat/model/system-line';
+import { fullTime } from '@web/modules/chat/model/message-time';
 import type { ChatMessage } from '@web/modules/chat/model/types';
 import { useI18n } from '@web/shared/i18n';
 import { useReadStateStore } from '@web/stores/readStateStore';
@@ -41,6 +42,13 @@ export function SystemLine({ message }: { readonly message: ChatMessage }) {
 
   const waiting = loadedItems === undefined && unresolvedPeople(event, names, me).length > 0;
 
+  const text = systemLineText(
+    event,
+    { me, names, unknown: t('group.someone') },
+    { t, tp },
+    { createdAt: message.createdAt, locale },
+  );
+
   return (
     <div className="my-2 flex justify-center px-6">
       {waiting ? (
@@ -51,11 +59,12 @@ export function SystemLine({ message }: { readonly message: ChatMessage }) {
         />
       ) : (
         <p className="max-w-full rounded-pill bg-panel-bg/70 px-3 py-1 text-center text-xs leading-vn text-text-secondary">
-          {systemLineText(
-            event,
-            { me, names, unknown: t('group.someone') },
-            { t, tp },
-            { createdAt: message.createdAt, locale },
+          {event.type === 'call_ended' ? (
+            <time dateTime={message.createdAt} title={fullTime(message.createdAt, locale)}>
+              {text}
+            </time>
+          ) : (
+            text
           )}
         </p>
       )}

@@ -147,10 +147,23 @@ describe('the call log (FR-14.2, D-153)', () => {
       expect(at('not a date')).toBe('Video call, 0:19');
     });
 
-    it('does not touch calls that never connected: they have no length to subtract', () => {
-      expect(
-        systemLineText(call('missed', 'an'), names, EN, { createdAt: endedAt(23, 52), locale: 'en' }),
-      ).toBe('Missed call');
+    it('prints the log time on calls that never connected: there is no length to subtract', () => {
+      const when = { createdAt: endedAt(23, 51), locale: 'en' };
+      expect(systemLineText(call('missed', 'me'), names, EN, when)).toBe('No answer · 23:51');
+      expect(systemLineText(call('missed', 'binh', 'video'), names, EN, when)).toBe(
+        'Missed video call · 23:51',
+      );
+      expect(systemLineText(call('missed', 'binh'), names, VI, { ...when, locale: 'vi' })).toBe(
+        'Cuộc gọi nhỡ · 23:51',
+      );
+      expect(systemLineText(call('declined', 'me'), names, EN, when)).toBe('Call declined · 23:51');
+    });
+
+    it('stays the bare sentence without a time (list rows, unreadable dates)', () => {
+      expect(systemLineText(call('missed', 'binh'), names, EN)).toBe('Missed call');
+      expect(systemLineText(call('missed', 'binh'), names, EN, { createdAt: 'nope', locale: 'en' })).toBe(
+        'Missed call',
+      );
     });
   });
 
