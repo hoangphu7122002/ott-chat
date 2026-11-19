@@ -62,5 +62,7 @@ export function callEndKey(reason: CallEndReason | null): MessageKey {
       return 'call.end.connectionFailed';
     case 'other-tab':
       return 'call.end.otherTab';
+    case 'already-answered':
+      return 'call.end.alreadyAnswered';
   }
 }

@@ -225,7 +225,7 @@ per conversation: nobody else sees it, it writes no message and takes no `seq`. 
 changes presentation only — the unread count stays exact.
 
 #### Deleted conversation (from my list)
-A member's own **hide-and-clear** of a conversation (FR-2.9, D-157): it leaves their list and
+A member's own **hide-and-clear** of a conversation (FR-2.9, D-158): it leaves their list and
 their history in it is cleared, for them alone. Not leaving: a group member stays a member and
 still receives it, and the other people see nothing change. A newer message brings the
 conversation back with only what came after. Stored as `hidden_at` + `cleared_before_seq` on the

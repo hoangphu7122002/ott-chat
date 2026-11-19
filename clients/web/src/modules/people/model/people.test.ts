@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { ApiError } from '@web/api';
+import { BLOCKED_REASON } from '@web/modules/people/types';
 import type { FriendRequestDto, FriendshipState } from '@web/modules/people/types';
 import {
   blockAwareErrorText,
   incomingBadge,
   isBlockedRefusal,
+  isSelf,
   pendingRequestWith,
+  peopleActionErrorText,
   profileActions,
 } from './people';
 
@@ -96,6 +99,68 @@ describe('blockAwareErrorText', () => {
   it('falls through to apiErrorText otherwise', () => {
     expect(blockAwareErrorText({ code: 'FORBIDDEN', message: 'banned term', status: 403 })).toEqual({
       text: 'banned term',
+    });
+  });
+});
+
+describe('isSelf (BUG-006)', () => {
+  it('is true only for the signed-in user', () => {
+    expect(isSelf('me', 'me')).toBe(true);
+    expect(isSelf('me', 'u2')).toBe(false);
+  });
+
+  it('is false while nobody is signed in, never "undefined equals undefined"', () => {
+    expect(isSelf(null, 'me')).toBe(false);
+    expect(isSelf(undefined, 'me')).toBe(false);
+    expect(isSelf(null, '')).toBe(false);
+  });
+});
+
+describe('INVALID refusals read in our words (BUG-006)', () => {
+  const invalid: ApiError = {
+    code: 'INVALID',
+    status: 400,
+    message: 'cannot open a direct conversation with yourself',
+  };
+
+  it('never quotes the server English for INVALID', () => {
+    expect(blockAwareErrorText(invalid)).toEqual({ key: 'people.invalidNotice' });
+  });
+
+  it('still quotes the server for other refusals, and a block still wins', () => {
+    expect(blockAwareErrorText({ code: 'FORBIDDEN', status: 403, message: 'nope' })).toEqual({
+      text: 'nope',
+    });
+    expect(
+      blockAwareErrorText({
+        code: 'FORBIDDEN',
+        status: 403,
+        message: 'x',
+        detail: { reason: BLOCKED_REASON },
+      }),
+    ).toEqual({ key: 'people.blockedNotice' });
+  });
+});
+
+describe('peopleActionErrorText (BUG-005)', () => {
+  it('says the request changed for a 409 or a 404, not the server sentence', () => {
+    const conflict: ApiError = {
+      code: 'CONFLICT',
+      status: 409,
+      message: 'friend request is no longer pending',
+    };
+    expect(peopleActionErrorText(conflict)).toEqual({ key: 'people.requestChanged' });
+    expect(peopleActionErrorText({ code: 'NOT_FOUND', status: 404, message: 'x' })).toEqual({
+      key: 'people.requestChanged',
+    });
+  });
+
+  it('leaves every other failure to blockAwareErrorText', () => {
+    expect(peopleActionErrorText({ code: 'INVALID', status: 400, message: 'x' })).toEqual({
+      key: 'people.invalidNotice',
+    });
+    expect(peopleActionErrorText({ code: 'NETWORK', message: 'x', clientText: 'network' })).toEqual({
+      key: 'error.network',
     });
   });
 });

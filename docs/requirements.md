@@ -139,7 +139,7 @@ and must never be read from eventually-consistent data.
 | FR-2.5 | Leave a group | **M** | Any member may leave; an A3 must transfer ownership first. *(An A3 who deletes their account, FR-1.12, hands the group to its longest-standing member, or closes it when alone — D-147.)* |
 | FR-2.6 | Rename the group, change its avatar | **S** | A3 only |
 | FR-2.7 | Roles: Owner / Member | **M** | A Member cannot call group admin APIs |
-| FR-2.9 | Delete a conversation from my own list | **C** | Per member, like Zalo: the conversation leaves **my** list and my history in it is cleared; the other people keep theirs and a group member stays in the group. A new message from anyone brings it back with only what was said after the deletion. Deleting again clears what arrived since (D-157) |
+| FR-2.9 | Delete a conversation from my own list | **C** | Per member, like Zalo: the conversation leaves **my** list and my history in it is cleared; the other people keep theirs and a group member stays in the group. A new message from anyone brings it back with only what was said after the deletion. Deleting again clears what arrived since (D-158) |
 | FR-2.8 | Pin and mute a conversation in my own list | **C** | Pinned conversations sort first (max 5, newest pin first); muted ones drop the unread badge's emphasis and out of the title total. Per member — nobody else sees it; read state and the unread count are untouched by mute (D-144) |
 
 ### FR-3 · One-to-one chat  *(brief item 2)*
@@ -428,5 +428,5 @@ When any of these is answered, record it here **and** in [`roadmap.md`](./roadma
 | **1.6** | **2026-11-18** | Added FR-1.13 (an admin grants and revokes admin access; the admin app signs in like the web) under D-154, amending D-125's "admins are written by hand only"; UC-18 |
 | **1.7** | **2026-11-19** | FR-1.2: the sign-in has two choices (Google, email and password) and Google always ends with an emailed code; FR-1.1: registration is a button inside the password screen; FR-1.13: the admin app cannot register. D-155, partly superseding D-146's email-first landing; UC-02, UC-03 reworded |
 | **1.8** | **2026-11-18** | Added FR-10.4 and UC-19 (`@ottAI` contextual assistant mention in conversations) under D-156 |
-| **1.9** | **2026-11-19** | Added FR-2.9 (delete a conversation from my own list) under D-157; closes BUG-010, which was a feature gap, not a defect |
+| **1.9** | **2026-11-19** | Added FR-2.9 (delete a conversation from my own list) under D-158; closes BUG-010, which was a feature gap, not a defect |
 

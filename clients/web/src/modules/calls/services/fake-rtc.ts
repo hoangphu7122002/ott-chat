@@ -172,10 +172,23 @@ export function createFakeNetwork(users: readonly [string, string], now: () => n
   const dropped: CallIntentFrame[] = [];
   let ids = 0;
 
+  /** The server's `CallAnswerClaims`: the first connection to answer a call is its only answerer (BUG-008). */
+  const answerers = new Map<string, CallController>();
+
   const route = ({ from, fromTab, frame }: (typeof queue)[number]): void => {
-    if (frame.signal.kind === 'unavailable') return;
+    if (frame.signal.kind === 'unavailable' || frame.signal.kind === 'answered') return;
     const out: CallFrame = { ...frame, fromUserId: from };
     const answering = frame.signal.kind === 'accept' || frame.signal.kind === 'decline';
+    if (answering) {
+      const key = `${frame.conversationId}|${frame.callId}`;
+      const winner = answerers.get(key) ?? fromTab;
+      answerers.set(key, winner);
+      if (winner !== fromTab) {
+        // Told alone; the caller and the winner never hear of the second answer.
+        fromTab.handleFrame({ ...out, signal: { kind: 'answered' } });
+        return;
+      }
+    }
     for (const target of tabs) {
       const isPeer = target.userId !== from && users.includes(target.userId);
       const isMyOtherTab = answering && target.userId === from && target.controller !== fromTab;

@@ -81,6 +81,21 @@ describe('parseEventBody', () => {
     expect(result).toEqual({ ok: true, value: 'ignored' });
   });
 
+  it('BUG-009 — ignores MessageRetracted: a retraction is not a new message, so nobody is notified', () => {
+    const result = parseEventBody(
+      JSON.stringify({
+        type: 'MessageRetracted',
+        eventId: 'e10',
+        occurredAt: '2026-11-19T10:00:00.000Z',
+        messageId: 'm1',
+        conversationId: 'c1',
+        seq: 3,
+        memberIds: ['s1', 'r1'],
+      }),
+    );
+    expect(result).toEqual({ ok: true, value: 'ignored' });
+  });
+
   it('parses a well-formed ReactionAdded event', () => {
     const body = JSON.stringify({
       type: 'ReactionAdded',

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { unwrapApiResult } from '@web/api';
+import { LIVE_QUERY_OPTIONS } from '@web/configs/tanstack-query.config';
 import { contactsService } from '@web/modules/contacts/services';
 
 /** Server state the app goes and asks for (ADR-007 §5). */
@@ -7,6 +8,7 @@ export const contactsQueryKey = ['contacts'] as const;
 
 export function useContactsQuery() {
   return useQuery({
+    ...LIVE_QUERY_OPTIONS,
     queryKey: contactsQueryKey,
     queryFn: () => contactsService.getContacts().then(unwrapApiResult),
   });

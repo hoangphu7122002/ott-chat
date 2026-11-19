@@ -4,6 +4,7 @@ import { en, pluralKey, translate, vi } from '@web/shared/i18n';
 import type { Catalogue, MessageKey, PluralKey, Vars } from '@web/shared/i18n';
 import {
   addedPeopleText,
+  callStartedAt,
   rowSystemNames,
   systemEventPeople,
   systemLineText,
@@ -109,6 +110,48 @@ describe('the call log (FR-14.2, D-153)', () => {
     expect(line(call('missed', 'me'))).toBe('No answer');
     expect(line(call('declined', 'me'))).toBe('Call declined');
     expect(line(call('declined', 'an'))).toBe('Declined call');
+  });
+
+  describe('the start time beside the length (BUG-003)', () => {
+    // Built from local parts, so the clock the reader sees is the same in any CI zone.
+    const endedAt = (h: number, m: number, s = 0, day = 19) => new Date(2026, 10, day, h, m, s).toISOString();
+    const at = (createdAt: string, locale = 'en') =>
+      systemLineText(call('completed', 'an', 'video', 19), names, EN, { createdAt, locale });
+
+    it('prints when the call began, not when it ended', () => {
+      // Ended 23:52:30 after 19 s: it began at 23:52:11.
+      expect(at(endedAt(23, 52, 30))).toBe('Video call · 23:52 · 0:19');
+    });
+
+    it('is in Vietnamese too', () => {
+      expect(
+        systemLineText(call('completed', 'an', 'voice', 192), names, VI, {
+          createdAt: endedAt(10, 5, 0),
+          locale: 'vi',
+        }),
+      ).toBe('Cuộc gọi thoại · 10:01 · 3:12');
+    });
+
+    it('crosses midnight: a call that ended at 00:00:10 after 30 s began at 23:59', () => {
+      expect(
+        systemLineText(call('completed', 'an', 'voice', 30), names, EN, {
+          createdAt: endedAt(0, 0, 10),
+          locale: 'en',
+        }),
+      ).toBe('Voice call · 23:59 · 0:30');
+      expect(callStartedAt(endedAt(0, 0, 10), 30)).toBe(endedAt(23, 59, 40, 18));
+    });
+
+    it('falls back to the plain line without a time to print', () => {
+      expect(line(call('completed', 'an', 'video', 19))).toBe('Video call, 0:19');
+      expect(at('not a date')).toBe('Video call, 0:19');
+    });
+
+    it('does not touch calls that never connected: they have no length to subtract', () => {
+      expect(
+        systemLineText(call('missed', 'an'), names, EN, { createdAt: endedAt(23, 52), locale: 'en' }),
+      ).toBe('Missed call');
+    });
   });
 
   it('names nobody, so the thread never waits on the members page to draw it', () => {

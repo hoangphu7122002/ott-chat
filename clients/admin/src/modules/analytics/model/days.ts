@@ -83,3 +83,13 @@ export function formatUtcDay(day: string, intlLocale: string, withYear = false):
   });
   return formatter.format(new Date(`${day}T00:00:00.000Z`));
 }
+
+/**
+ * `HH:mm` of an epoch-millisecond instant in the reader's time zone, 24-hour in
+ * every language (a 12-hour clock is a third wider). Empty for "never" (`0`) or
+ * a bad instant, so the caller shows nothing instead of "01:00" (BUG-011).
+ */
+export function clockTime(epochMs: number, locale: string): string {
+  if (!Number.isFinite(epochMs) || epochMs <= 0) return '';
+  return new Date(epochMs).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hour12: false });
+}

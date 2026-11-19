@@ -23,6 +23,14 @@ and before telling anyone calls "work".
 
 Both people must have the app **open**. A closed app does not ring (E20, below).
 
+**Two devices, one answer (BUG-008).** A person signed in on two devices rings on both. The first `accept` or `decline` claims
+the call (`CallAnswerClaims`: one conditional write in the connections table, key `call-answer#<conversation>#<call>`, expiring
+after 10 minutes) and is relayed to the caller and echoed to the answerer's other sockets, which stop ringing. A second answer
+— a second device pressing Accept before the first one's echo arrived — gets `answered` on that connection alone and goes no
+further: the caller hears one answer, and the losing device says "This call was already answered on another device" instead of
+sitting in "connecting" until it fails. Not run against a real two-device phone + web pair; the unit tests cover the relay and the
+controller, the adapter ran against LocalStack.
+
 ## Configuration
 
 Nothing is required: with no TURN configured, `GET /calls/ice-servers` answers public STUN

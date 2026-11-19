@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ApiResult } from '@web/api';
 import { unwrapApiResult } from '@web/api';
+import { LIVE_QUERY_OPTIONS } from '@web/configs/tanstack-query.config';
 import { useChatService } from '@web/modules/chat/hooks/useChatService';
 import { contactsQueryKey } from '@web/modules/contacts/hooks/useContacts';
 import { peopleService } from '@web/modules/people/services';
@@ -21,6 +22,7 @@ export const blocksQueryKey = [...PEOPLE_KEY, 'blocks'] as const;
 
 export function usePersonQuery(userId: string) {
   return useQuery({
+    ...LIVE_QUERY_OPTIONS,
     queryKey: personQueryKey(userId),
     queryFn: () => peopleService.getUser(userId).then(unwrapApiResult),
     // A 404 is an answer, not a blip: retrying it three times only delays saying so.
@@ -30,6 +32,7 @@ export function usePersonQuery(userId: string) {
 
 export function useFriendRequestsQuery(direction: FriendRequestDirection) {
   return useQuery({
+    ...LIVE_QUERY_OPTIONS,
     queryKey: friendRequestsQueryKey(direction),
     queryFn: () => peopleService.listFriendRequests(direction).then(unwrapApiResult),
   });
@@ -37,6 +40,7 @@ export function useFriendRequestsQuery(direction: FriendRequestDirection) {
 
 export function useBlocksQuery() {
   return useQuery({
+    ...LIVE_QUERY_OPTIONS,
     queryKey: blocksQueryKey,
     queryFn: () => peopleService.listBlocks().then(unwrapApiResult),
   });
@@ -55,25 +59,34 @@ export function useGroupsInCommonQuery(userId: string) {
  * One mutation shape for every people action: the argument is an id (a user's
  * or a request's), and success refreshes everything a friendship can change.
  */
-function usePeopleMutation<T>(call: (id: string) => Promise<ApiResult<T>>) {
+function usePeopleMutation<T>(
+  call: (id: string) => Promise<ApiResult<T>>,
+  { refreshOnError = false }: { readonly refreshOnError?: boolean } = {},
+) {
   const queryClient = useQueryClient();
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: PEOPLE_KEY });
+    void queryClient.invalidateQueries({ queryKey: contactsQueryKey });
+  };
   return useMutation({
     mutationFn: (id: string) => call(id).then(unwrapApiResult),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: PEOPLE_KEY });
-      void queryClient.invalidateQueries({ queryKey: contactsQueryKey });
-    },
+    onSuccess: refresh,
+    // BUG-005: a request is keyed by its id, so one cancelled and re-sent by the
+    // other side is a different row, and the screen still holds the old id, which
+    // can never succeed. Failing is the signal that the list is stale: re-read it,
+    // so the old row goes and the new one appears (the page says so in words).
+    ...(refreshOnError ? { onError: refresh } : {}),
   });
 }
 
 export const useSendFriendRequest = () =>
   usePeopleMutation((userId) => peopleService.sendFriendRequest(userId));
 export const useAcceptFriendRequest = () =>
-  usePeopleMutation((requestId) => peopleService.acceptFriendRequest(requestId));
+  usePeopleMutation((requestId) => peopleService.acceptFriendRequest(requestId), { refreshOnError: true });
 export const useDeclineFriendRequest = () =>
-  usePeopleMutation((requestId) => peopleService.declineFriendRequest(requestId));
+  usePeopleMutation((requestId) => peopleService.declineFriendRequest(requestId), { refreshOnError: true });
 export const useCancelFriendRequest = () =>
-  usePeopleMutation((requestId) => peopleService.cancelFriendRequest(requestId));
+  usePeopleMutation((requestId) => peopleService.cancelFriendRequest(requestId), { refreshOnError: true });
 export const useUnfriend = () => usePeopleMutation((userId) => peopleService.unfriend(userId));
 export const useBlock = () => usePeopleMutation((userId) => peopleService.block(userId));
 export const useUnblock = () => usePeopleMutation((userId) => peopleService.unblock(userId));

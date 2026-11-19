@@ -181,6 +181,8 @@ export const en = {
   'chart.empty': 'No data yet.',
   'chart.emptySince': 'No data yet. Counting since {date}.',
   'chart.retry': 'Try again',
+  'stats.refresh': 'Refresh',
+  'stats.updatedAt': 'Updated at {time}',
   'chart.rangeUtc': '{from} – {to}, days counted in UTC',
   'chart.noActivity': 'Nothing happened on any day in this window.',
   'chart.summary': '{title}: highest {peak} on {peakDay}, {last} on {lastDay}.',
