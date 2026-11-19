@@ -14,6 +14,7 @@ export {
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
   checkPasswordStrength,
+  accountHasPassword,
   hasEmailPasswordIdentity,
   isValidDisplayName,
   isValidEmail,

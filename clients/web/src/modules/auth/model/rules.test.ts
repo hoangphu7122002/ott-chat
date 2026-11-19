@@ -3,6 +3,7 @@ import {
   DISPLAY_NAME_MAX,
   PASSWORD_MAX_LENGTH,
   checkPasswordStrength,
+  accountHasPassword,
   hasEmailPasswordIdentity,
   isValidDisplayName,
   isValidEmail,
@@ -326,6 +327,28 @@ describe('auth & profile client rules', () => {
       ).toBe(true);
       expect(hasEmailPasswordIdentity({})).toBe(true);
       expect(hasEmailPasswordIdentity(null)).toBe(true);
+    });
+
+    it('accountHasPassword: an emailed-code account has an email identity but no password (BUG-017)', () => {
+      const emailIdentity = { identities: [{ provider: 'email' }] };
+      // emailed-code session, no flag: no password, so no old-password form
+      expect(accountHasPassword(emailIdentity, ['otp'])).toBe(false);
+      // Google account (code step ends in otp): no email identity
+      expect(accountHasPassword({ identities: [{ provider: 'google' }] }, ['otp'])).toBe(false);
+      // password session, unreadable token, mock session: the form stays
+      expect(accountHasPassword(emailIdentity, ['password'])).toBe(true);
+      expect(accountHasPassword(emailIdentity, ['otp', 'password'])).toBe(true);
+      expect(accountHasPassword(emailIdentity, null)).toBe(true);
+      // the app's flag wins, even for a code session or a Google-only account that set one
+      expect(accountHasPassword({ ...emailIdentity, user_metadata: { has_password: true } }, ['otp'])).toBe(
+        true,
+      );
+      expect(
+        accountHasPassword({ identities: [{ provider: 'google' }], user_metadata: { has_password: true } }, [
+          'otp',
+        ]),
+      ).toBe(true);
+      expect(accountHasPassword(null, null)).toBe(true);
     });
 
     it('shouldShowGoogleSignIn: Google is one of the two landing choices, and nowhere else (FR-1.2, D-155)', () => {
