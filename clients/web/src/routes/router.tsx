@@ -18,6 +18,8 @@ import { BlockedPage } from '@web/modules/people/pages/BlockedPage';
 import { FriendRequestsPage } from '@web/modules/people/pages/FriendRequestsPage';
 import { useFriendRequestsQuery } from '@web/modules/people/hooks/usePeople';
 import { incomingBadge } from '@web/modules/people/model/people';
+import { totalUnread, unreadBadge } from '@web/modules/chat/model/unread';
+import { useConversationsStore } from '@web/stores/conversationsStore';
 
 /**
  * `/c/:conversationId` is the first URL this app has that names something
@@ -69,6 +71,8 @@ function RootLayout() {
   useCallSession();
   // Release #11 C3: the incoming friend-request count, badged on Contacts.
   const incomingRequests = useFriendRequestsQuery('incoming');
+  // BUG-018: unread across all conversations, live from the store the socket feeds.
+  const unreadTotal = useConversationsStore((state) => totalUnread(state.conversations));
   if (auth.status !== 'signedIn') return null;
 
   const displayName = profile.data?.displayName || auth.user.displayName;
@@ -79,6 +83,7 @@ function RootLayout() {
         user={{ ...auth.user, displayName }}
         onSignOut={() => void auth.signOut()}
         listPane={<ConversationListPage />}
+        chatsBadge={unreadBadge(unreadTotal)}
         contactsBadge={incomingBadge(incomingRequests.data?.length ?? 0)}
       >
         <Outlet />

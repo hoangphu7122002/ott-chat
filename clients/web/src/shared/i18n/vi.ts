@@ -14,6 +14,7 @@ import type { MessageKey } from './en';
 export const vi: Record<MessageKey, string> = {
   /* Shell — the nav rail, the tab bar, and the frame every screen sits in. */
   'nav.chats': 'Tin nhắn',
+  'nav.chatsUnread': '{label}, {count} chưa đọc',
   'nav.contacts': 'Danh bạ',
   'nav.statistics': 'Thống kê',
   'nav.profile': 'Cá nhân',
