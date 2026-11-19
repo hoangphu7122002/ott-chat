@@ -37,19 +37,25 @@ const member = (userId: string, overrides: Partial<Membership> = {}): Membership
 /** Records what it was asked; answers `seqs` (newest first) under the floor and cursor, like the real store. */
 const recordingBrowser = (seqs: number[]) => {
   const calls: Array<{ op: string; joinedAtSeq: number; limit: number; terms?: readonly string[] }> = [];
-  const page = (beforeSeq: number | null, joinedAtSeq: number, limit: number) =>
+  const page = (
+    beforeSeq: number | null,
+    joinedAtSeq: number,
+    limit: number,
+    ceilingSeq: number | null = null,
+  ) =>
     seqs
       .filter((seq) => seq > joinedAtSeq && (beforeSeq === null || seq < beforeSeq))
+      .filter((seq) => ceilingSeq === null || seq <= ceilingSeq)
       .slice(0, limit)
       .map(message);
   const browse: ConversationBrowser = {
-    mediaBefore: async (_c, _k, beforeSeq, joinedAtSeq, limit) => {
+    mediaBefore: async (_c, _k, beforeSeq, joinedAtSeq, limit, ceilingSeq) => {
       calls.push({ op: 'media', joinedAtSeq, limit });
-      return ok(page(beforeSeq, joinedAtSeq, limit));
+      return ok(page(beforeSeq, joinedAtSeq, limit, ceilingSeq));
     },
-    searchBefore: async (_c, terms, beforeSeq, joinedAtSeq, limit) => {
+    searchBefore: async (_c, terms, beforeSeq, joinedAtSeq, limit, ceilingSeq) => {
       calls.push({ op: 'search', joinedAtSeq, limit, terms });
-      return ok(page(beforeSeq, joinedAtSeq, limit));
+      return ok(page(beforeSeq, joinedAtSeq, limit, ceilingSeq));
     },
   };
   return { browse, calls };
@@ -68,6 +74,19 @@ describe('listMedia / searchMessages (D-123)', () => {
     expect(media.ok && media.value.items.map((m) => m.seq)).toEqual([9, 8]);
     expect(found.ok && found.value.items.map((m) => m.seq)).toEqual([9, 8]);
     expect(calls.map((c) => c.joinedAtSeq)).toEqual([7, 7]);
+  });
+
+  it('D-163 — a former member browses up to the seq they left at, and no further', async () => {
+    const { browse } = recordingBrowser([9, 8, 7, 6]);
+    const memberships = new FakeMembershipRepository([
+      member('gone', { deletedAt: NOW, leftAtSeq: 8, joinedAtSeq: 6 }),
+    ]);
+
+    const media = await listMedia({ memberships, browse }, { ...cursor, callerId: 'gone', kind: 'image' });
+    const found = await searchMessages({ memberships, browse }, { ...cursor, callerId: 'gone', query: 'x' });
+
+    expect(media.ok && media.value.items.map((m) => m.seq)).toEqual([8, 7]);
+    expect(found.ok && found.value.items.map((m) => m.seq)).toEqual([8, 7]);
   });
 
   it('refuses a non-member and a removed member, on both reads', async () => {

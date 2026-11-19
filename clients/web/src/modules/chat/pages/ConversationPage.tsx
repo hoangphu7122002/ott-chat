@@ -1041,8 +1041,21 @@ export function ConversationPage() {
       </div>
 
       <div className="shrink-0">
-        <TypingIndicator typists={typists} />
-        <Composer onSend={send} onTyping={onKeystroke} />
+        {conversation?.left === true ? (
+          // D-163: out of the group, the thread stays readable up to the moment they left.
+          <p
+            role="status"
+            data-testid="left-notice"
+            className="border-t border-border-subtle px-pane-x py-3 text-center text-sm text-text-secondary"
+          >
+            {t('thread.left.readOnly')}
+          </p>
+        ) : (
+          <>
+            <TypingIndicator typists={typists} />
+            <Composer onSend={send} onTyping={onKeystroke} />
+          </>
+        )}
       </div>
 
       {/* `/c/$conversationId/info` — the info drawer (C1, plan §5). */}

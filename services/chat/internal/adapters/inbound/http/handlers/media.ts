@@ -7,7 +7,7 @@ import {
   type HttpRequest,
   type HttpResponse,
 } from '@ott/platform/http';
-import { isDeleted } from '@chat/domain/membership.js';
+import { historyAccess, isDeleted } from '@chat/domain/membership.js';
 import {
   MEDIA_LIMITS,
   MEDIA_URL_TTL_SECONDS,
@@ -66,7 +66,15 @@ async function requireMember(
   request: HttpRequest,
 ): Promise<
   Result<
-    { readonly callerId: string; readonly conversationId: string; readonly joinedAtSeq: number },
+    {
+      readonly callerId: string;
+      readonly conversationId: string;
+      readonly joinedAtSeq: number;
+      /** D-163 — set for a former member: the last seq they may still see. */
+      readonly ceilingSeq: number | null;
+      /** A former member may view what they could read, never upload. */
+      readonly live: boolean;
+    },
     AppError
   >
 > {
@@ -78,9 +86,12 @@ async function requireMember(
     return err(invalid('missing id'));
   }
 
-  const membership = await deps.memberships.find(conversationId, caller.value.userId);
+  // D-163: viewing what a former member could read is allowed (the thread they
+  // may still scroll shows its pictures); the upload route checks `live`.
+  const membership = await deps.memberships.findIncludingFormer(conversationId, caller.value.userId);
   if (!membership.ok) return membership;
-  if (membership.value === null || isDeleted(membership.value)) {
+  const access = historyAccess(membership.value);
+  if (membership.value === null || access === null) {
     return err(forbidden('not a member of this conversation'));
   }
 
@@ -93,7 +104,9 @@ async function requireMember(
       // check needs the same FR-2.3 cut-off `historyBefore` uses, and loading
       // the membership a second time to get it would be the seam where the two
       // could drift apart.
-      joinedAtSeq: membership.value.joinedAtSeq,
+      joinedAtSeq: access.floor,
+      ceilingSeq: access.ceiling,
+      live: !isDeleted(membership.value),
     },
   };
 }
@@ -111,6 +124,7 @@ async function requireMember(
 export async function postMediaUploadUrl(deps: ChatDeps, request: HttpRequest): Promise<HttpResponse> {
   const member = await requireMember(deps, request);
   if (!member.ok) return errorResponse(member.error);
+  if (!member.value.live) return errorResponse(forbidden('not a member of this conversation'));
 
   if (deps.media === undefined) return mediaUnavailable();
 
@@ -177,6 +191,7 @@ export async function getMediaViewUrl(deps: ChatDeps, request: HttpRequest): Pro
     member.value.conversationId,
     key,
     member.value.joinedAtSeq,
+    member.value.ceilingSeq,
   );
   if (!belongs.ok) return errorResponse(belongs.error);
   if (!belongs.value) return errorResponse(forbidden('not available in this conversation'));

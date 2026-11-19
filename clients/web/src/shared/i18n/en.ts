@@ -82,6 +82,7 @@ export const en = {
   'row.unmute': 'Unmute conversation',
   'row.pinned': 'Pinned',
   'row.muted': 'Muted',
+  'row.left': 'Left',
   /* BUG-010 — delete a conversation from my own list. */
   'row.delete': 'Delete conversation',
   'row.delete.confirmTitle': 'Delete “{name}”?',
@@ -101,6 +102,8 @@ export const en = {
   'thread.back': 'Back to conversations',
   'thread.opening': 'Opening conversation',
   'thread.skipToComposer': 'Skip to the message box',
+  'thread.left.readOnly':
+    'You are no longer in this group. You can read what was said until you left, but you cannot send messages.',
   'thread.today': 'Today',
   'thread.yesterday': 'Yesterday',
   'thread.members_one': '{count} member',

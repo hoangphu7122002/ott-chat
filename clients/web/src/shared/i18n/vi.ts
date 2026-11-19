@@ -74,6 +74,7 @@ export const vi: Record<MessageKey, string> = {
   'row.unmute': 'Bật lại thông báo',
   'row.pinned': 'Đã ghim',
   'row.muted': 'Đã tắt thông báo',
+  'row.left': 'Đã rời nhóm',
   /* BUG-010 — xóa hội thoại khỏi danh sách của riêng mình. */
   'row.delete': 'Xóa hội thoại',
   'row.delete.confirmTitle': 'Xóa “{name}”?',
@@ -87,6 +88,8 @@ export const vi: Record<MessageKey, string> = {
   'thread.back': 'Quay lại danh sách trò chuyện',
   'thread.opening': 'Đang mở cuộc trò chuyện',
   'thread.skipToComposer': 'Đến ô soạn tin nhắn',
+  'thread.left.readOnly':
+    'Bạn không còn trong nhóm này. Bạn xem được tin nhắn đến lúc rời nhóm, nhưng không thể gửi tin nhắn.',
   'thread.today': 'Hôm nay',
   'thread.yesterday': 'Hôm qua',
   'thread.members_one': '{count} thành viên',
