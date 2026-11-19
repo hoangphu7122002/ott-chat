@@ -129,13 +129,10 @@ the hook is not wired: `core.hooksPath` is git configuration and does not surviv
 
 ## Hard rules — do not violate
 
-1. **Never create a NAT Gateway, an ALB/NLB, or an interface VPC endpoint. One VPC is allowed**
-   (D-164): the dedicated ECS experiment VPC, **public subnets only**, an internet gateway, and
-   the free **gateway** endpoints (S3, DynamoDB). Nothing else is a VPC. Nothing in the
-   serverless core listens on a port; the Fargate task does, so its security group admits
-   8080 from the API Gateway VPC Link's group and from nothing else. Supabase and Neon are
-   outside AWS, and a NAT Gateway at $43/month is what a private subnet would cost, which
-   is why the subnets are public. Security is IAM + JWT, in seven layers (D-43).
+1. **Never create a NAT Gateway, ALB, VPC, or VPC endpoint.** Nothing in a serverless
+   architecture listens on a port, so a VPC has nothing to close — and because Supabase is
+   outside AWS, a VPC would force a NAT Gateway at $43/month. Security is IAM + JWT, in seven
+   layers (D-43).
 2. **Terraform only.** No SAM, no CloudFormation, no CDK. Terraform manages **infrastructure
    only**; CI deploys function code (D-70).
 3. **Never commit tfstate.** S3 backend with `use_lockfile`.
