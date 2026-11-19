@@ -315,6 +315,26 @@ data "aws_iam_policy_document" "web_bucket" {
       values   = [aws_cloudfront_distribution.this.arn]
     }
   }
+
+  # Refuse plain HTTP: an explicit Deny is the only thing that blocks it (an
+  # Allow-only policy does not). Merged into this bucket's single policy.
+  statement {
+    sid       = "DenyInsecureTransport"
+    effect    = "Deny"
+    actions   = ["s3:*"]
+    resources = [aws_s3_bucket.web.arn, "${aws_s3_bucket.web.arn}/*"]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+
+    condition {
+      test     = "Bool"
+      variable = "aws:SecureTransport"
+      values   = ["false"]
+    }
+  }
 }
 
 resource "aws_s3_bucket_policy" "web" {
