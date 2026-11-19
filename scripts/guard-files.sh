@@ -4,7 +4,7 @@
 #   scripts/guard-files.sh            the repository: tracked + untracked-but-not-ignored files
 #   scripts/guard-files.sh <dir|zip>  a build artifact before it ships:
 #                                       clients/*/dist   static assets only, no eval/new Function/child_process
-#                                       dist/lambda/*    function.zip holds exactly index.mjs, no eval/child_process
+#                                       dist/lambda/*    function.zip holds exactly index.mjs (the restore Lambda also its .sql migrations), no eval/child_process
 #
 # What it stops: a webshell (.php/.jsp/.asp/...) or a stray script/binary slipped into the
 # tree or into a bundle; a dependency that injects dynamic code execution into a bundle;
@@ -72,7 +72,9 @@ check_static_dir() { # clients/<app>/dist
 
 check_lambda_zip() { # dist/lambda/<fn>/function.zip
   local zip=$1 entries tmp
-  entries=$(unzip -Z1 "$zip" 2>/dev/null)
+  # The one exception: the DR restore Lambda (ott-dr-restore) ships the owners' migrations as plain
+  # .sql files beside index.mjs (scripts/deploy-restore.sh). Nothing else, and only that file name shape.
+  entries=$(unzip -Z1 "$zip" 2>/dev/null | grep -vE '^migrations/([a-z]+/([0-9]{14}_[a-z]+_[a-z0-9_]+\.sql)?)?$')
   [ "$entries" = "index.mjs" ] || bad "$zip must contain exactly index.mjs, found:"$'\n'"$entries"
   tmp=$(mktemp)
   unzip -p "$zip" index.mjs > "$tmp" 2>/dev/null
