@@ -20,8 +20,8 @@ Updated 2026-11-19. Legend: DONE / TODO / DEFERRED.
 | Module switches (IAM suffix, alarms, schedules, consumers off) | TODO (PR2) |
 | Idle cost guard script `dr-idle-audit.sh` | TODO |
 | `make deploy-dr` + `dr-check` (keep Sydney code in sync) | TODO (PR7) |
-| Failover and failback runbook `dr-failover.md`, decision D-162 | TODO (PR8) |
-| Fix Neon `org_id` drift so the Singapore plan reads "No changes" | TODO (PR0) |
+| Failover and failback runbook `dr-failover.md`, decision D-162 | DONE (PR8, docs only) |
+| Singapore `terraform plan` clean ("No changes", checked 2026-11-19; the old `org_id` drift is gone) | DONE (PR0) |
 
 ## Not doing
 Neon logical replication (keeps compute awake, burns the free CU-hours), continuous `auth.users` sync (nobody has proven it), Route 53 health checks and automatic failover, restore drill (user decision), customer-managed KMS.

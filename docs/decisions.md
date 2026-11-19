@@ -119,6 +119,7 @@ All 52 decisions, grouped (ids are non-contiguous — some were merged or withdr
 | D-159 | **A direct conversation is for friends only; a block also cuts typing, presence, reactions and read receipts** | FR-2.10, FR-3.4, FR-3.5, FR-3.7, FR-5.5. **Amends D-120**, which only forbade blocked pairs. (1) `chat` refuses to open, send into or forward into a direct conversation between non-friends: 403 `NOT_FRIENDS`. (2) `chat` keeps `chat.friendships`, a copy of `identity.friend_requests` fed by a new `FriendshipChanged` event (D-129, D-130), not a cross-service read. (3) A block is answered `BLOCKED` first, and now also silences typing, presence, reactions and read receipts. See §46. |
 | D-160 | **A Zalo-like friends area, and "people you may know" from mutual friends only** | FR-1.14, FR-1.15. Builds on D-120 and D-159; **no presence anywhere on these screens.** (1) Contacts is a menu — Friends (N), Friend requests (badge), Blocked — beside the page it points at. (2) `GET /api/v1/people/suggestions?limit=` (default 20, max 50, 400 beyond) returns friends of friends ranked by mutual count, from identity's own tables, in one bounded query over the existing `friend_requests`/`blocks` indexes: **no migration**. (3) Metered by its own per-user rule `identity.suggestions` (30/min). See §47. |
 | D-161 | **Roles: admin and superadmin. A superadmin manages admins and can never be removed, locked or deleted** | FR-1.13, UC-18. **Supersedes D-154's grant/revoke rules** (any admin grants, never the last admin). (1) **Additive roles** in `identity.account_roles` (`user_id, role, granted_by, granted_at, revoked_at`); *user* is everyone and never stored; `identity.admins` is legacy, copied in as `admin`, no longer read or written. (2) **Permissions, not role names**: `domain/role.ts` maps role → permissions and rank (superadmin 30 > admin 20; a future moderator is one line); every guard is `can(roles, permission)`. Granting, editing and removing roles need `roles.manage` (superadmin only), and only a role **ranked strictly below** your own, so **no endpoint can make a superadmin**: only `identity.bootstrap_superadmin(email)`, run by an operator (migration, `scripts/identity-superadmin.sh`). (3) **A superadmin is immutable** — not revoked, locked, unlocked, deleted or edited, by anyone, themself included: the use case answers 409 `SUPERADMIN_PROTECTED` (audited as `refused`), and Postgres triggers on `account_roles`, `profiles.deleted_at` and `auth.users` (ban, delete) refuse every other path (SQLSTATE `OT001`) unless an operator sets `ott.superadmin_override`; even then the last *active* superadmin stays, counted under one advisory lock. (4) Nobody changes their own roles. (5) Audit: `grant_role`, `revoke_role`, `refused` in `identity.admin_audit` (+ `role`), same transaction. (6) The JWT carries no role: identity reads roles per request; chat and analytics keep `is_admin` from `AdminChanged` (= holds any role), so a demotion reaches them one outbox run later. Superadmin powers exist only in identity. |
+| D-162 | **Region DR: pilot light with nothing running, daily backups, restore into Sydney projects** | NFR-16 ($0), HA. (1) Sydney (ap-southeast-2) holds copies of the data and an idle Terraform stack; Singapore stays primary. (2) **Backups stay daily** (D-151), RPO ≤ 24 h; the dumps are replicated to Sydney (S3 CRR) and restored into the Sydney Neon (chat, analytics) and Supabase projects. (3) **No Neon logical replication** (a subscriber keeps compute awake and burns the 100 CU-hours free) and **no continuous `auth.users` sync** (no public case, `permission denied for schema auth`). (4) Lambda, SQS consumers, schedules and alarms stay off in Sydney until a failover. (5) Failover is manual, RTO ≈ 2 to 4 h, users sign in again (new JWT keys). No restore drill by decision. See §49, `docs/ops/disaster-recovery.md`. |
 
 ---
 
@@ -2364,3 +2365,26 @@ D-154 let every admin grant and revoke every other admin, and guarded only "neve
 - The override is a session setting any SQL client with table rights could set; it stops mistakes, not a hostile DBA. `session_replication_role = replica` also skips triggers.
 - A future moderator would hold `is_admin` in chat and analytics, because the event says "any role"; narrowing that is a contract change.
 
+## 49. D-162 — Region disaster recovery: pilot light, nothing running
+
+*(2026-11-19. Ask: "full HA at AZ and region level, SLA not needed, cost first".)*
+
+### Why
+
+Neon and Supabase free have no cross-region replica. Region-level logical replication keeps the Neon compute awake (the free 100 CU-hours go), and `auth.users` cannot be replicated without owner rights on the `auth` schema. No public case study of either was found; AWS's own strategies (backup and restore, pilot light) are documented but their RTO and RPO are design targets.
+
+### Decision
+
+| | |
+|---|---|
+| **Strategy** | Pilot light with no compute running. Data copies in Sydney; the Terraform stack there is built but switched off. |
+| **Backups** | Daily (D-151), up to 24 h of loss. Replicated to Sydney by S3 CRR, restored into Sydney Neon and Supabase projects. |
+| **Targets** | Supabase project (Sydney) and two Neon projects (Sydney, `neon-dr.tf`, scale to zero, `prevent_destroy`), URLs in SSM `/dr/`. |
+| **Not built** | Neon logical replication, Supabase sync, Route 53 health checks, automatic failover, restore drill. |
+| **Failover** | Manual runbook `docs/ops/dr-failover.md`. |
+
+### Cost
+
+- RPO up to 24 h and a new sign-in for everyone after a failover.
+- RTO hours until the Sydney stack exists (`live/dev-dr`).
+- The Sydney stack must be kept in step with each release, or a failover runs old code.
