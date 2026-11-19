@@ -1,4 +1,4 @@
-import { err, forbidden, invalid, ok, type AppError, type Result } from '@ott/kernel';
+import { err, invalid, ok, type AppError, type Result } from '@ott/kernel';
 import type { SummarizeConversationResponse } from '@chat/contract/api/ai.js';
 import {
   buildSummarizePrompt,
@@ -6,8 +6,8 @@ import {
   parseTargetLang,
   validateSummarizeRange,
 } from '@chat/domain/ai-text.js';
-import { isDeleted as isMembershipDeleted } from '@chat/domain/membership.js';
 import { isDeleted, isRetracted } from '@chat/domain/message.js';
+import { requireActiveMembership } from './ai-guards.js';
 import type { AiTextPort, MembershipRepository, MessageRepository } from './ports.js';
 
 export interface SummarizeConversationPorts {
@@ -39,12 +39,13 @@ export async function summarizeConversation(
   const lang = parseTargetLang(input.targetLang ?? 'vi');
   if (!lang.ok) return lang;
 
-  const membershipRes = await ports.memberships.find(input.conversationId, input.callerId);
+  const membershipRes = await requireActiveMembership(
+    ports.memberships,
+    input.conversationId,
+    input.callerId,
+  );
   if (!membershipRes.ok) return membershipRes;
   const membership = membershipRes.value;
-  if (membership === null || isMembershipDeleted(membership)) {
-    return err(forbidden('not a member of this conversation'));
-  }
 
   const range = validateSummarizeRange(input.fromSeq, input.toSeq, membership.joinedAtSeq);
   if (!range.ok) return range;

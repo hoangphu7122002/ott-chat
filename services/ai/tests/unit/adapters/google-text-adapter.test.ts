@@ -112,4 +112,24 @@ describe('createGoogleTextAdapter', () => {
       }
     }
   });
+
+  it('omits thinkingConfig for gemma-* models while preserving thinking headroom', async () => {
+    const { executor, generateContent } = makeExecutor({
+      text: 'Gemma answer',
+      modelVersion: 'gemma-4-31b-it',
+    });
+
+    const adapter = createGoogleTextAdapter(executor, 'gemma-4-31b-it');
+    const res = await adapter.generateText({ prompt: 'Hi', maxTokens: 800 });
+
+    expect(res.ok).toBe(true);
+    expect(generateContent).toHaveBeenCalledWith({
+      model: 'gemma-4-31b-it',
+      contents: 'Hi',
+      config: {
+        maxOutputTokens: 1824,
+        temperature: 0.2,
+      },
+    });
+  });
 });

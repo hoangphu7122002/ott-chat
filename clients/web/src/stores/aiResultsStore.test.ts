@@ -99,14 +99,76 @@ describe('useAiResultsStore (D-119 RAM-only AI results)', () => {
     expect(useAiResultsStore.getState().summariesByConversation['c1']?.results).toEqual({});
 
     store.dismissUnreadBanner('c1');
+    store.resolveAsk({
+      messageId: 'm3',
+      conversationId: 'c1',
+      targetLang: 'vi',
+      answer: 'Trả lời từ AI',
+      contextCount: 2,
+      cached: false,
+    });
     store.openConsentPrompt({ kind: 'translate', messageId: 'm2', conversationId: 'c1', targetLang: 'vi' });
     store.reset();
 
     const cleared = useAiResultsStore.getState();
     expect(cleared.translationsByMessage).toEqual({});
     expect(cleared.summariesByConversation).toEqual({});
+    expect(cleared.asksByMessage).toEqual({});
     expect(cleared.dismissedUnreadByConversation).toEqual({});
     expect(cleared.pendingConsent).toBeNull();
+  });
+
+  it('stores @ottAI ask replies in RAM, switches languages/visibility, and prunes on retraction', () => {
+    const store = useAiResultsStore.getState();
+
+    store.startAsk('m-ask', 'vi');
+    expect(useAiResultsStore.getState().asksByMessage['m-ask']?.loading).toBe(true);
+
+    store.resolveAsk({
+      messageId: 'm-ask',
+      conversationId: 'c1',
+      targetLang: 'vi',
+      answer: 'Họp lúc 14h hôm nay.',
+      contextCount: 3,
+      cached: false,
+    });
+    store.resolveAsk({
+      messageId: 'm-ask',
+      conversationId: 'c1',
+      targetLang: 'en',
+      answer: 'Meeting is at 14:00 today.',
+      contextCount: 3,
+      cached: true,
+    });
+
+    store.setAskVisible('m-ask', false);
+    expect(useAiResultsStore.getState().asksByMessage['m-ask']?.visible).toBe(false);
+
+    store.selectAskLang('m-ask', 'vi');
+    const selected = useAiResultsStore.getState().asksByMessage['m-ask'];
+    expect(selected?.visible).toBe(true);
+    expect(selected?.activeLang).toBe('vi');
+    expect(selected?.results['vi']?.answer).toBe('Họp lúc 14h hôm nay.');
+    expect(selected?.results['en']?.cached).toBe(true);
+
+    store.failAsk('m-ask', 'en', { code: 'UNAVAILABLE', message: 'down', status: 503 });
+    expect(useAiResultsStore.getState().asksByMessage['m-ask']?.error?.code).toBe('UNAVAILABLE');
+
+    const retracted: SentMessage = {
+      status: 'sent',
+      id: 'm-ask',
+      conversationId: 'c1',
+      senderId: 'u1',
+      senderDisplayName: 'An',
+      kind: 'text',
+      body: '',
+      clientMsgId: 'cm-ask',
+      seq: 2,
+      createdAt: '2026-11-18T00:00:00.000Z',
+      retractedAt: '2026-11-18T00:01:00.000Z',
+    };
+    store.pruneRetractedMessages([retracted]);
+    expect(useAiResultsStore.getState().asksByMessage['m-ask']).toBeUndefined();
   });
 
   it('never writes AI data to localStorage', () => {
@@ -126,6 +188,14 @@ describe('useAiResultsStore (D-119 RAM-only AI results)', () => {
       messageCount: 5,
       targetLang: 'vi',
       summary: 'Private summary',
+      cached: false,
+    });
+    store.resolveAsk({
+      messageId: 'm-ask',
+      conversationId: 'c1',
+      targetLang: 'vi',
+      answer: 'Private assistant reply',
+      contextCount: 1,
       cached: false,
     });
     expect(setItem).not.toHaveBeenCalled();

@@ -412,5 +412,36 @@ describe('createMockChatService', () => {
         expect(res.value.messageCount).toBeLessThan(18);
       }
     });
+
+    it('askAi answers @ottAI mention messages using preceding context and caches repeats (FR-10.4)', async () => {
+      const service = createMockChatService('me');
+      const sent = await service.sendMessage('seed-direct-1', {
+        kind: 'text',
+        body: '@ottAI tóm tắt giúp mình nội dung trước đó?',
+        clientMsgId: 'ask-1',
+      });
+      if (!sent.ok) throw new Error('setup failed');
+
+      const first = await service.askAi({
+        conversationId: 'seed-direct-1',
+        messageId: sent.value.id,
+        targetLang: 'vi',
+      });
+      expect(first.ok).toBe(true);
+      if (first.ok) {
+        expect(first.value.messageId).toBe(sent.value.id);
+        expect(first.value.contextCount).toBe(3);
+        expect(first.value.cached).toBe(false);
+        expect(first.value.answer).toContain('tóm tắt giúp mình nội dung trước đó?');
+      }
+
+      const second = await service.askAi({
+        conversationId: 'seed-direct-1',
+        messageId: sent.value.id,
+        targetLang: 'vi',
+      });
+      expect(second.ok).toBe(true);
+      if (second.ok) expect(second.value.cached).toBe(true);
+    });
   });
 });

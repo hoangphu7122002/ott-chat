@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AI_PRIVACY_NOTICE_VERSION } from '@ai/contract/api/ai';
-import type { AiStatusResponse, RecordConsentResponse } from '@ai/contract/api/ai';
+import type { AiFeature, AiStatusResponse, RecordConsentResponse } from '@ai/contract/api/ai';
 import type { ApiResult } from '@web/api';
 import type { AiService, RecordAiConsentInput } from '@web/modules/chat/services/aiService';
 import { aiStatusQueryKey, useAiStatus } from './useAiStatus';
@@ -29,7 +29,7 @@ vi.mock('@web/modules/chat/services', () => ({
 }));
 
 function consentOk(
-  feature: 'summarize' | 'translate',
+  feature: AiFeature,
   noticeVersion = AI_PRIVACY_NOTICE_VERSION,
 ): ApiResult<RecordConsentResponse> {
   return {
@@ -56,6 +56,7 @@ function initialStatus(overrides: Partial<AiStatusResponse> = {}): AiStatusRespo
   return {
     summarize: { enabled: true, hasConsent: false },
     translate: { enabled: true, hasConsent: false },
+    smartReply: { enabled: true, hasConsent: false },
     noticeVersion: AI_PRIVACY_NOTICE_VERSION,
     ...overrides,
   };
@@ -100,7 +101,7 @@ describe('useAiStatus.acceptConsent', () => {
     client.clear();
   });
 
-  it('retries sibling consent once when primary succeeds and sibling fails initially, then marks both consented', async () => {
+  it('retries sibling consent once when primary succeeds and sibling fails initially, then marks all consented', async () => {
     const seeded = initialStatus();
     client.setQueryData(aiStatusQueryKey('u1'), seeded);
     // Keep any background invalidation refetch pending so we inspect the synchronous setQueryData update cleanly.
@@ -109,6 +110,7 @@ describe('useAiStatus.acceptConsent', () => {
     let summarizeAttempts = 0;
     recordConsentMock.mockImplementation(async (input) => {
       if (input.feature === 'translate') return consentOk('translate');
+      if (input.feature === 'smart_reply') return consentOk('smart_reply');
       summarizeAttempts += 1;
       return summarizeAttempts === 1 ? consentErr('transient') : consentOk('summarize');
     });
@@ -122,11 +124,12 @@ describe('useAiStatus.acceptConsent', () => {
     });
 
     expect(result?.ok).toBe(true);
-    expect(recordConsentMock).toHaveBeenCalledTimes(3);
+    expect(recordConsentMock).toHaveBeenCalledTimes(4);
     expect(summarizeAttempts).toBe(2);
     expect(client.getQueryData<AiStatusResponse>(aiStatusQueryKey('u1'))).toEqual({
       summarize: { enabled: true, hasConsent: true },
       translate: { enabled: true, hasConsent: true },
+      smartReply: { enabled: true, hasConsent: true },
       noticeVersion: AI_PRIVACY_NOTICE_VERSION,
     });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: aiStatusQueryKey('u1') });
@@ -138,6 +141,7 @@ describe('useAiStatus.acceptConsent', () => {
 
     recordConsentMock.mockImplementation(async (input) => {
       if (input.feature === 'translate') return consentOk('translate');
+      if (input.feature === 'smart_reply') return consentOk('smart_reply');
       return consentErr('still down');
     });
 
@@ -150,22 +154,23 @@ describe('useAiStatus.acceptConsent', () => {
     });
 
     expect(result?.ok).toBe(true);
-    expect(recordConsentMock).toHaveBeenCalledTimes(3);
+    expect(recordConsentMock).toHaveBeenCalledTimes(4);
     expect(client.getQueryData<AiStatusResponse>(aiStatusQueryKey('u1'))).toEqual({
       summarize: { enabled: true, hasConsent: false },
       translate: { enabled: true, hasConsent: true },
+      smartReply: { enabled: true, hasConsent: true },
       noticeVersion: AI_PRIVACY_NOTICE_VERSION,
     });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: aiStatusQueryKey('u1') });
   });
 
-  it('updates cache only for sibling and still invalidates when primary fails and sibling succeeds', async () => {
+  it('updates cache only for siblings and still invalidates when primary fails and siblings succeed', async () => {
     client.setQueryData(aiStatusQueryKey('u1'), initialStatus());
     getStatusMock.mockImplementation(() => new Promise(() => {}));
 
     recordConsentMock.mockImplementation(async (input) => {
       if (input.feature === 'translate') return consentErr('primary failed');
-      return consentOk('summarize');
+      return consentOk(input.feature);
     });
 
     const invalidateSpy = vi.spyOn(client, 'invalidateQueries');
@@ -177,18 +182,19 @@ describe('useAiStatus.acceptConsent', () => {
     });
 
     expect(result?.ok).toBe(false);
-    expect(recordConsentMock).toHaveBeenCalledTimes(2);
+    expect(recordConsentMock).toHaveBeenCalledTimes(3);
     expect(client.getQueryData<AiStatusResponse>(aiStatusQueryKey('u1'))).toEqual({
       summarize: { enabled: true, hasConsent: true },
       translate: { enabled: true, hasConsent: false },
+      smartReply: { enabled: true, hasConsent: true },
       noticeVersion: AI_PRIVACY_NOTICE_VERSION,
     });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: aiStatusQueryKey('u1') });
   });
 
-  it('does not fabricate cache data and still invalidates when both primary and sibling fail', async () => {
+  it('does not fabricate cache data and still invalidates when all fail', async () => {
     getStatusMock.mockImplementation(() => new Promise(() => {}));
-    recordConsentMock.mockResolvedValue(consentErr('both failed'));
+    recordConsentMock.mockResolvedValue(consentErr('all failed'));
 
     const invalidateSpy = vi.spyOn(client, 'invalidateQueries');
     const hook = await mountHook();
@@ -199,7 +205,7 @@ describe('useAiStatus.acceptConsent', () => {
     });
 
     expect(result?.ok).toBe(false);
-    expect(recordConsentMock).toHaveBeenCalledTimes(2);
+    expect(recordConsentMock).toHaveBeenCalledTimes(3);
     expect(client.getQueryData<AiStatusResponse>(aiStatusQueryKey('u1'))).toBeUndefined();
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: aiStatusQueryKey('u1') });
   });

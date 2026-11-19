@@ -10,12 +10,14 @@ import { SummaryCard } from '@web/modules/chat/components/SummaryCard';
 import { TypingIndicator } from '@web/modules/chat/components/TypingIndicator';
 import { MessageBubble } from '@web/modules/chat/components/MessageBubble';
 import { SystemLine } from '@web/modules/chat/components/SystemLine';
+import { useAiAssistant } from '@web/modules/chat/hooks/useAiAssistant';
 import { useConversationSummary } from '@web/modules/chat/hooks/useConversationSummary';
 import { useRefreshGroup } from '@web/modules/chat/hooks/useGroupAdmin';
 import {
   computeFallbackSummaryRange,
   computeUnreadSummaryRange,
   defaultTargetLang,
+  extractAiQuestion,
   resolveAiStatusAnnouncement,
 } from '@web/modules/chat/model/ai';
 import type { AiLoadingSnapshot } from '@web/modules/chat/model/ai';
@@ -41,7 +43,7 @@ import { avatarUrlByUserId, conversationAvatar } from '@web/modules/chat/model/a
 import { isNearBottom, scrollTopAfterPrepend, shouldLoadOlder } from '@web/modules/chat/model/scrollback';
 import { appendedOwnMessage, messageKey, shouldFollowBottom } from '@web/modules/chat/model/follow';
 import { fullTime, shortTime } from '@web/modules/chat/model/message-time';
-import type { ChatMessage } from '@web/modules/chat/model/types';
+import type { ChatMessage, SentMessage } from '@web/modules/chat/model/types';
 
 // `getRouteApi` (rather than importing the route object from `routes/`) keeps
 // this page decoupled from the router — `routes/router.tsx` is what wires the
@@ -246,11 +248,20 @@ export function ConversationPage() {
   // `null` until read; it feeds the header's dot and its status line.
   const peerOnline = usePresenceOf(isGroup ? null : (conversation?.peerUserId ?? null));
   const { messages, hasMore, loadedOnce, loadingMore, loadMore, loadError } = useMessages(conversationId);
+  const { requestAsk } = useAiAssistant();
+  const handleMessageSent = useCallback(
+    (sent: SentMessage) => {
+      if (extractAiQuestion(sent.body) === null) return;
+      requestAsk(sent.id, conversationId, defaultTargetLang(locale));
+    },
+    [conversationId, locale, requestAsk],
+  );
   // E06 (FR-11.1): a 429 on a send keeps the message, shows it as "Retrying…" and
   // says why once — the hook retries by itself, this only raises the notice.
   const rateLimitNotice = useNoticeToast();
   const { send, retry, failedClientMsgId, failure } = useSendMessage(conversationId, {
     onRateLimited: () => rateLimitNotice.notify(t('send.rateLimited')),
+    onSent: handleMessageSent,
   });
   // FR-3.5, D-11. The 3-second interval is inside the hook, and the server
   // holds the same limit — a rate limit only the client applies is not one.
@@ -417,8 +428,9 @@ export function ConversationPage() {
     setAnnouncement('');
   }, [conversationId]);
 
-  // EVAL D13: announce AI summary/translation transitions politely once settled.
+  // EVAL D13: announce AI summary/translation/@ottAI ask transitions politely once settled.
   const translationsByMessage = useAiResultsStore((state) => state.translationsByMessage);
+  const asksByMessage = useAiResultsStore((state) => state.asksByMessage);
   const sentMessageIds = useMemo(() => {
     const ids = new Set<string>();
     for (const message of messages) {
@@ -434,6 +446,7 @@ export function ConversationPage() {
       summaryState,
       translationsByMessage,
       sentMessageIds,
+      asksByMessage,
     );
     aiLoadingRef.current = next;
     if (announcementKey !== null) {
@@ -441,7 +454,7 @@ export function ConversationPage() {
     } else if (startedLoading) {
       setAnnouncement('');
     }
-  }, [conversationId, summaryState, translationsByMessage, sentMessageIds, t]);
+  }, [conversationId, summaryState, translationsByMessage, asksByMessage, sentMessageIds, t]);
 
   // Scroll. A thread opens at its newest message — the pane used to open at
   // the top with the newest message clipped under the composer (T3) — and

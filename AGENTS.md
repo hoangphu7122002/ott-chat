@@ -20,7 +20,7 @@ reads it automatically; any other agent that supports `AGENTS.md` picks it up di
 | Building a feature                 | [`docs/requirements.md`](docs/requirements.md) — every feature maps to an FR id                                                      |
 | Writing code                       | [`docs/ADR/`](docs/ADR/) — seven records: layout · runtime · CI/CD · local dev · testing · packaging · frontend                                   |
 | Understanding the system           | [`docs/architecture.md`](docs/architecture.md)                                                                                       |
-| Asking _why_ a choice was made     | [`docs/decisions.md`](docs/decisions.md) — D-01…D-57, D-98…D-110                                                                           |
+| Asking _why_ a choice was made     | [`docs/decisions.md`](docs/decisions.md) — D-01…D-57, D-98…D-144                                                                           |
 | **Writing any part of the report** | [`docs/course/MAPPING.md`](docs/course/MAPPING.md) — this course grades Richards & Ford + Clean Architecture, **not** cloud patterns |
 | Planning                           | [`docs/roadmap.md`](docs/roadmap.md)                                                                                                 |
 | **Adding or upgrading a dependency** | [`docs/design/supply-chain.md`](docs/design/supply-chain.md) — build scripts are allow-listed, new versions wait a day, `make supply-chain` |

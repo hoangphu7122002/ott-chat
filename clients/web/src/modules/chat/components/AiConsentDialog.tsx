@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { AI_PRIVACY_NOTICE_TEXT, AI_PRIVACY_NOTICE_VERSION } from '@ai/contract/api/ai';
 import type { ApiError } from '@web/api';
 import { Sheet, primaryButton, secondaryButton } from '@web/modules/chat/components/info/Sheet';
+import { useAiAssistant } from '@web/modules/chat/hooks/useAiAssistant';
 import { useAiStatus } from '@web/modules/chat/hooks/useAiStatus';
 import { useConversationSummary } from '@web/modules/chat/hooks/useConversationSummary';
 import { useMessageTranslation } from '@web/modules/chat/hooks/useMessageTranslation';
@@ -21,6 +22,7 @@ export function AiConsentDialog() {
   const { status, acceptConsent } = useAiStatus();
   const { runTranslate } = useMessageTranslation();
   const { runSummarize } = useConversationSummary();
+  const { runAsk } = useAiAssistant();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
 
@@ -45,7 +47,8 @@ export function AiConsentDialog() {
     if (submitting) return;
     setSubmitting(true);
     setError(null);
-    void acceptConsent(pending.kind).then((result) => {
+    const feature = pending.kind === 'ask' ? 'smart_reply' : pending.kind;
+    void acceptConsent(feature).then((result) => {
       setSubmitting(false);
       if (!result.ok) {
         setError(result.error);
@@ -55,6 +58,8 @@ export function AiConsentDialog() {
       closeConsentPrompt();
       if (action.kind === 'translate') {
         void runTranslate(action.messageId, action.conversationId, action.targetLang);
+      } else if (action.kind === 'ask') {
+        void runAsk(action.messageId, action.conversationId, action.targetLang);
       } else {
         void runSummarize(action.conversationId, action.fromSeq, action.toSeq, action.targetLang);
       }

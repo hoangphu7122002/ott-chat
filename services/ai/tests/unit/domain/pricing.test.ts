@@ -41,6 +41,7 @@ describe('AI Pricing Calculation', () => {
     // 1000 input ($1.50/1M = 1500) + (1000 answer + 1024 thinking headroom) output
     // ($7.50/1M = 15180) => ceil(16680 * 1.1) = 18348
     expect(googleWorst).toBe(18_348);
+    expect(estimateWorstCaseCost('smart_reply', 3000, undefined, 'google')).toBe(18_348);
     expect(googleWorst).toBeGreaterThan(openAiWorst);
     expect(estimateWorstCaseCost('moderation', 3000, undefined, 'google')).toBe(0);
   });

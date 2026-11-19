@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent, KeyboardEvent } from 'react';
 import { getRouteApi } from '@tanstack/react-router';
+import { OTT_AI_HANDLE } from '@chat/contract/api/ai';
 import type { MessageKindDto, SendMessageRequest } from '@chat/contract/api/message';
 import { useAuthContext } from '@web/modules/auth';
 import { ACCEPTED_CONTENT_TYPES } from '@web/modules/chat/media/validateAttachment';
@@ -22,7 +23,9 @@ import {
   resolveMentions,
 } from '@web/modules/chat/model/mentions';
 import type { MentionCandidate, PickedMention } from '@web/modules/chat/model/mentions';
+import { useAiStatus } from '@web/modules/chat/hooks/useAiStatus';
 import { useChatService } from '@web/modules/chat/hooks/useChatService';
+import { matchesAiMentionQuery, OTT_AI_PICKER_ID } from '@web/modules/chat/model/ai';
 import { apiErrorText } from '@web/api';
 import { useI18n } from '@web/shared/i18n';
 import type { FailureText } from '@web/shared/i18n';
@@ -135,6 +138,8 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
   // so this instance never needs to be the same one useSendMessage holds —
   // the message itself always goes through onSend, i.e. through that instance.
   const chatService = useChatService();
+  const { status: aiStatus } = useAiStatus();
+  const smartReplyEnabled = aiStatus?.smartReply.enabled ?? false;
 
   // --- @mentions (FR-5.13) -------------------------------------------------
   // Who the picker may offer: the open group's live members, from the list
@@ -256,12 +261,19 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
     : canSendStaged(staged, trimmedBody.length > 0);
   const uploading = staged.some((item) => item.status === 'uploading');
 
-  // The picker is open exactly when the caret is completing an `@` in a group, that `@` has not been
-  // dismissed, and somebody matches what has been typed after it.
-  const query = isGroup ? activeMentionQuery(body, caret) : null;
-  const options =
-    query !== null && dismissedAt !== query.start ? filterCandidates(candidates, query.query, selfId) : [];
-  const pickerOpen = query !== null && options.length > 0;
+  // The picker is open when completing `@`: group members (FR-5.13) plus `@ottAI` when enabled
+  // outside edit mode (FR-10.4, D-156), so direct and group threads share one ARIA listbox.
+  const offerAiMention = smartReplyEnabled && !editMode;
+  const query = isGroup || offerAiMention ? activeMentionQuery(body, caret) : null;
+  const openQuery = query !== null && dismissedAt !== query.start ? query : null;
+  const memberOptions =
+    openQuery !== null && isGroup ? filterCandidates(candidates, openQuery.query, selfId) : [];
+  const aiOption: readonly MentionCandidate[] =
+    openQuery !== null && offerAiMention && matchesAiMentionQuery(openQuery.query)
+      ? [{ userId: OTT_AI_PICKER_ID, displayName: OTT_AI_HANDLE.slice(1) }]
+      : [];
+  const options = [...memberOptions, ...aiOption];
+  const pickerOpen = openQuery !== null && options.length > 0;
   const active = options.find((option) => option.userId === activeId) ?? options[0];
 
   const pickMention = (candidate: MentionCandidate) => {
@@ -269,7 +281,10 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
     const inserted = insertMention(body, caret, query, candidate);
     setBody(inserted.text);
     setCaret(inserted.caret);
-    setPicked((current) => [...current, inserted.picked]);
+    // `@ottAI` triggers the assistant client-side after send; never record a synthetic user mention.
+    if (candidate.userId !== OTT_AI_PICKER_ID) {
+      setPicked((current) => [...current, inserted.picked]);
+    }
     setActiveId(null);
     // The query runs on past a space (names have them), so the finished `@Name ` would still look
     // like a half-typed one and keep the list open — close it for this `@`.
@@ -354,7 +369,7 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
   // Enter sends, Shift+Enter makes a newline. `isComposing` guards an IME:
   // picking a Vietnamese candidate with Enter must not post the message.
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    // FR-5.13: while the member picker is open it owns the arrows, Enter, Tab and Escape —
+    // FR-5.13 & FR-10.4: while the picker is open it owns arrows, Enter, Tab and Escape —
     // the textarea keeps focus, and these keys steer the list (listbox popup pattern).
     if (pickerOpen && active !== undefined && !event.nativeEvent.isComposing) {
       const index = options.indexOf(active);
@@ -580,7 +595,7 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
             onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
             onKeyDown={handleKeyDown}
             // The picker is a listbox the text box drives and never leaves (see MentionPicker).
-            aria-autocomplete={isGroup ? 'list' : undefined}
+            aria-autocomplete={isGroup || offerAiMention ? 'list' : undefined}
             aria-controls={pickerOpen ? MENTION_LISTBOX_ID : undefined}
             aria-activedescendant={
               pickerOpen && active !== undefined ? mentionOptionId(active.userId) : undefined

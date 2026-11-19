@@ -1,6 +1,6 @@
 # REQUIREMENTS — OTT messaging system (Zalo-like)
 
-**Version:** 1.3 · **Date:** 2026-09-21
+**Version:** 1.6 · **Date:** 2026-11-18
 **Status:** four points awaiting confirmation from the lecturer — see §9.
 
 > Deliverable of **stage 1** of the five stages the brief mandates
@@ -233,6 +233,7 @@ Served from pre-aggregated tables in the `analytics` schema, never by aggregatin
 | FR-10.1 | AI spend guardrails & fail-closed kill switches | **M** | Atomic quota reservation, per-user daily cap ($0.05), system daily budget ($2.00) returning 429 RATE_LIMITED with `retryAfterSec` and `resetAt`. SSM kill switches disable features within 30s without redeployment (D-142). |
 | FR-10.2 | Translate message on demand | **S** | A user can translate a single text message in their conversation to `vi` or `en`. Rejects non-members and pre-join messages with 403; short-circuits identical target language; caches translation for 24 hours (D-143). |
 | FR-10.3 | Summarize conversation on demand | **S** | A user can request an AI summary of unread messages or up to 200 messages in their conversation. Rejects pre-join messages with 403; filters out retracted/deleted/attachment messages; anonymizes speakers to `Speaker N`; caches summary for 24 hours (D-143). |
+| FR-10.4 | Ask `@ottAI` assistant in conversation | **S** | A member can mention `@ottAI <question>` in a message and request a contextual AI reply using up to 20 preceding live text messages (`seq > joined_at_seq`). Preserves `< 200 ms` send latency (FR-4.4), anonymizes speakers to `Speaker N`, isolates `<chat_transcript>` and `<user_question>`, caches replies for 24 hours, and purges output on message retraction (D-156). |
 
 
 ### FR-11 · Rate limiting and abuse controls  *(new)*
@@ -372,6 +373,7 @@ The only flow whose latency a user perceives, and the axis of every architectura
 | UC-14 | Translate a message on demand | A2 | FR-10.2 |
 | UC-15 | Summarize conversation messages on demand | A2 | FR-10.3 |
 | UC-16 | Delete an account (own, or an admin's) | A2, A4 | FR-1.10 … FR-1.12, FR-2.5 |
+| UC-19 | Ask `@ottAI` assistant in a conversation | A2 | FR-10.4 |
 
 ---
 
@@ -423,3 +425,4 @@ When any of these is answered, record it here **and** in [`roadmap.md`](./roadma
 | **1.5** | **2026-11-18** | Added FR-14 (1-1 voice and video calls, FR-14.1 … FR-14.6; FR-14.6 deferred as E20); §1.3 now excludes group calls, screen sharing and ringing a closed app instead of all calls (D-153) |
 | **1.6** | **2026-11-18** | Added FR-1.13 (an admin grants and revokes admin access; the admin app signs in like the web) under D-154, amending D-125's "admins are written by hand only"; UC-18 |
 | **1.7** | **2026-11-19** | FR-1.2: the sign-in has two choices (Google, email and password) and Google always ends with an emailed code; FR-1.1: registration is a button inside the password screen; FR-1.13: the admin app cannot register. D-155, partly superseding D-146's email-first landing; UC-02, UC-03 reworded |
+| **1.8** | **2026-11-18** | Added FR-10.4 and UC-19 (`@ottAI` contextual assistant mention in conversations) under D-156 |

@@ -1,9 +1,21 @@
 import { create } from 'zustand';
-import type { SummarizeConversationResponse, TranslateMessageResponse } from '@chat/contract/api/ai';
+import type {
+  AskAiResponse,
+  SummarizeConversationResponse,
+  TranslateMessageResponse,
+} from '@chat/contract/api/ai';
 import type { ApiError } from '@web/api';
 import type { ChatMessage } from '@web/modules/chat/model/types';
 
 export type AiLang = 'vi' | 'en';
+
+export interface PerMessageAiState<TResult> {
+  readonly activeLang: AiLang;
+  readonly visible: boolean;
+  readonly loading: boolean;
+  readonly error: ApiError | null;
+  readonly results: Partial<Record<AiLang, TResult>>;
+}
 
 export interface MessageTranslationResult {
   readonly text: string;
@@ -11,13 +23,7 @@ export interface MessageTranslationResult {
   readonly skipped?: boolean;
 }
 
-export interface MessageTranslationState {
-  readonly activeLang: AiLang;
-  readonly visible: boolean;
-  readonly loading: boolean;
-  readonly error: ApiError | null;
-  readonly results: Partial<Record<AiLang, MessageTranslationResult>>;
-}
+export type MessageTranslationState = PerMessageAiState<MessageTranslationResult>;
 
 export interface ConversationSummaryState {
   readonly fromSeq: number;
@@ -28,6 +34,14 @@ export interface ConversationSummaryState {
   readonly error: ApiError | null;
   readonly results: Partial<Record<AiLang, SummarizeConversationResponse>>;
 }
+
+export interface MessageAskResult {
+  readonly answer: string;
+  readonly contextCount: number;
+  readonly cached: boolean;
+}
+
+export type MessageAskState = PerMessageAiState<MessageAskResult>;
 
 export type PendingConsentAction =
   | {
@@ -42,11 +56,18 @@ export type PendingConsentAction =
       readonly fromSeq: number;
       readonly toSeq: number;
       readonly targetLang: AiLang;
+    }
+  | {
+      readonly kind: 'ask';
+      readonly messageId: string;
+      readonly conversationId: string;
+      readonly targetLang: AiLang;
     };
 
 interface AiResultsStore {
   readonly translationsByMessage: Readonly<Record<string, MessageTranslationState>>;
   readonly summariesByConversation: Readonly<Record<string, ConversationSummaryState>>;
+  readonly asksByMessage: Readonly<Record<string, MessageAskState>>;
   readonly dismissedUnreadByConversation: Readonly<Record<string, boolean>>;
   readonly pendingConsent: PendingConsentAction | null;
 
@@ -63,121 +84,169 @@ interface AiResultsStore {
   setSummaryLang(conversationId: string, lang: AiLang): void;
   setSummaryVisible(conversationId: string, visible: boolean): void;
 
+  startAsk(messageId: string, targetLang: AiLang): void;
+  resolveAsk(response: AskAiResponse): void;
+  failAsk(messageId: string, targetLang: AiLang, error: ApiError): void;
+  selectAskLang(messageId: string, lang: AiLang): void;
+  setAskVisible(messageId: string, visible: boolean): void;
+
   dismissUnreadBanner(conversationId: string): void;
   openConsentPrompt(action: PendingConsentAction): void;
   closeConsentPrompt(): void;
   reset(): void;
 }
 
+function withMessageLoading<T>(
+  map: Readonly<Record<string, PerMessageAiState<T>>>,
+  messageId: string,
+  targetLang: AiLang,
+): Readonly<Record<string, PerMessageAiState<T>>> {
+  return {
+    ...map,
+    [messageId]: {
+      activeLang: targetLang,
+      visible: true,
+      loading: true,
+      error: null,
+      results: map[messageId]?.results ?? {},
+    },
+  };
+}
+
+function withMessageResolved<T>(
+  map: Readonly<Record<string, PerMessageAiState<T>>>,
+  messageId: string,
+  targetLang: AiLang,
+  result: T,
+): Readonly<Record<string, PerMessageAiState<T>>> {
+  return {
+    ...map,
+    [messageId]: {
+      activeLang: targetLang,
+      visible: true,
+      loading: false,
+      error: null,
+      results: {
+        ...(map[messageId]?.results ?? {}),
+        [targetLang]: result,
+      },
+    },
+  };
+}
+
+function withMessageFailed<T>(
+  map: Readonly<Record<string, PerMessageAiState<T>>>,
+  messageId: string,
+  targetLang: AiLang,
+  error: ApiError,
+): Readonly<Record<string, PerMessageAiState<T>>> {
+  return {
+    ...map,
+    [messageId]: {
+      activeLang: targetLang,
+      visible: true,
+      loading: false,
+      error,
+      results: map[messageId]?.results ?? {},
+    },
+  };
+}
+
+function withMessageLang<T>(
+  map: Readonly<Record<string, PerMessageAiState<T>>>,
+  messageId: string,
+  lang: AiLang,
+): Readonly<Record<string, PerMessageAiState<T>>> | null {
+  const existing = map[messageId];
+  if (!existing) return null;
+  return { ...map, [messageId]: { ...existing, activeLang: lang, visible: true, error: null } };
+}
+
+function withMessageVisible<T>(
+  map: Readonly<Record<string, PerMessageAiState<T>>>,
+  messageId: string,
+  visible: boolean,
+): Readonly<Record<string, PerMessageAiState<T>>> | null {
+  const existing = map[messageId];
+  if (!existing) return null;
+  return { ...map, [messageId]: { ...existing, visible } };
+}
+
+function pruneMapByKeys<T>(
+  map: Readonly<Record<string, T>>,
+  retractedIds: ReadonlySet<string>,
+): Readonly<Record<string, T>> | undefined {
+  let hits = 0;
+  for (const id of retractedIds) {
+    if (id in map) hits += 1;
+  }
+  if (hits === 0) return undefined;
+  return Object.fromEntries(Object.entries(map).filter(([id]) => !retractedIds.has(id)));
+}
+
 /**
- * RAM-only store for ephemeral AI outputs (translations, summaries, banner dismissals,
- * pending privacy consent action) — `D-119` & `D-142`: AI outputs are never written
+ * RAM-only store for ephemeral AI outputs (translations, summaries, @ottAI replies, banner dismissals,
+ * pending privacy consent action) — `D-119`, `D-142`, `D-156`: AI outputs are never written
  * to IndexedDB or `localStorage`, and cleared unconditionally on sign-out.
  */
 export const useAiResultsStore = create<AiResultsStore>((set, get) => ({
   translationsByMessage: {},
   summariesByConversation: {},
+  asksByMessage: {},
   dismissedUnreadByConversation: {},
   pendingConsent: null,
 
   startTranslation: (messageId, targetLang) => {
-    const existing = get().translationsByMessage[messageId];
-    set({
-      translationsByMessage: {
-        ...get().translationsByMessage,
-        [messageId]: {
-          activeLang: targetLang,
-          visible: true,
-          loading: true,
-          error: null,
-          results: existing?.results ?? {},
-        },
-      },
-    });
+    set({ translationsByMessage: withMessageLoading(get().translationsByMessage, messageId, targetLang) });
   },
 
   resolveTranslation: (response) => {
-    const existing = get().translationsByMessage[response.messageId];
     const nextResult: MessageTranslationResult = {
       text: response.text,
       cached: response.cached,
       ...(response.skipped !== undefined ? { skipped: response.skipped } : {}),
     };
     set({
-      translationsByMessage: {
-        ...get().translationsByMessage,
-        [response.messageId]: {
-          activeLang: response.targetLang,
-          visible: true,
-          loading: false,
-          error: null,
-          results: {
-            ...(existing?.results ?? {}),
-            [response.targetLang]: nextResult,
-          },
-        },
-      },
+      translationsByMessage: withMessageResolved(
+        get().translationsByMessage,
+        response.messageId,
+        response.targetLang,
+        nextResult,
+      ),
     });
   },
 
   failTranslation: (messageId, targetLang, error) => {
-    const existing = get().translationsByMessage[messageId];
     set({
-      translationsByMessage: {
-        ...get().translationsByMessage,
-        [messageId]: {
-          activeLang: targetLang,
-          visible: true,
-          loading: false,
-          error,
-          results: existing?.results ?? {},
-        },
-      },
+      translationsByMessage: withMessageFailed(get().translationsByMessage, messageId, targetLang, error),
     });
   },
 
   selectTranslationLang: (messageId, lang) => {
-    const existing = get().translationsByMessage[messageId];
-    if (!existing) return;
-    set({
-      translationsByMessage: {
-        ...get().translationsByMessage,
-        [messageId]: {
-          ...existing,
-          activeLang: lang,
-          visible: true,
-          error: null,
-        },
-      },
-    });
+    const next = withMessageLang(get().translationsByMessage, messageId, lang);
+    if (next !== null) set({ translationsByMessage: next });
   },
 
   setTranslationVisible: (messageId, visible) => {
-    const existing = get().translationsByMessage[messageId];
-    if (!existing) return;
-    set({
-      translationsByMessage: {
-        ...get().translationsByMessage,
-        [messageId]: { ...existing, visible },
-      },
-    });
+    const next = withMessageVisible(get().translationsByMessage, messageId, visible);
+    if (next !== null) set({ translationsByMessage: next });
   },
 
   pruneRetractedMessages: (messages) => {
-    const current = get().translationsByMessage;
-    let changed = false;
     const retractedIds = new Set<string>();
     for (const msg of messages) {
-      if (msg.status === 'sent' && msg.retractedAt !== undefined && msg.id in current) {
+      if (msg.status === 'sent' && msg.retractedAt !== undefined) {
         retractedIds.add(msg.id);
-        changed = true;
       }
     }
-    if (!changed) return;
+    if (retractedIds.size === 0) return;
+
+    const nextTranslations = pruneMapByKeys(get().translationsByMessage, retractedIds);
+    const nextAsks = pruneMapByKeys(get().asksByMessage, retractedIds);
+    if (nextTranslations === undefined && nextAsks === undefined) return;
     set({
-      translationsByMessage: Object.fromEntries(
-        Object.entries(current).filter(([id]) => !retractedIds.has(id)),
-      ),
+      ...(nextTranslations !== undefined ? { translationsByMessage: nextTranslations } : {}),
+      ...(nextAsks !== undefined ? { asksByMessage: nextAsks } : {}),
     });
   },
 
@@ -265,6 +334,34 @@ export const useAiResultsStore = create<AiResultsStore>((set, get) => ({
     });
   },
 
+  startAsk: (messageId, targetLang) => {
+    set({ asksByMessage: withMessageLoading(get().asksByMessage, messageId, targetLang) });
+  },
+
+  resolveAsk: (response) => {
+    set({
+      asksByMessage: withMessageResolved(get().asksByMessage, response.messageId, response.targetLang, {
+        answer: response.answer,
+        contextCount: response.contextCount,
+        cached: response.cached,
+      }),
+    });
+  },
+
+  failAsk: (messageId, targetLang, error) => {
+    set({ asksByMessage: withMessageFailed(get().asksByMessage, messageId, targetLang, error) });
+  },
+
+  selectAskLang: (messageId, lang) => {
+    const next = withMessageLang(get().asksByMessage, messageId, lang);
+    if (next !== null) set({ asksByMessage: next });
+  },
+
+  setAskVisible: (messageId, visible) => {
+    const next = withMessageVisible(get().asksByMessage, messageId, visible);
+    if (next !== null) set({ asksByMessage: next });
+  },
+
   dismissUnreadBanner: (conversationId) => {
     set({
       dismissedUnreadByConversation: {
@@ -286,6 +383,7 @@ export const useAiResultsStore = create<AiResultsStore>((set, get) => ({
     set({
       translationsByMessage: {},
       summariesByConversation: {},
+      asksByMessage: {},
       dismissedUnreadByConversation: {},
       pendingConsent: null,
     });
