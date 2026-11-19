@@ -11,7 +11,7 @@ environment (D-141). Each item is one small PR, applied by hand with `terraform 
 | B. CloudFront response headers policy (both distributions) | DONE | #237 |
 | C. Budget (DONE, applied); Neon usage and uptime monitor (documented only) | DONE | #238 |
 | D. SNS encryption (AWS-managed key) for the events topic only | DONE | #241 |
-| E. DB TLS verify (`DB_TLS`) | NOT DONE | |
+| E. DB TLS verify (`DB_TLS`): on for Neon (chat, analytics); Supabase stays `require` | DONE | this PR |
 
 ## A. S3 deny non-HTTPS
 
@@ -173,3 +173,59 @@ Not run: a message that triggers each of the other six consumers' own work in is
 delivery is proven by the delivered count; their handlers did not change).
 
 **Rollback:** `kms_master_key_id = ""` in `modules/event-bus/main.tf` and apply.
+
+## E. Database TLS: verify the certificate (`DB_TLS`)
+
+**What the driver does today** (read in `platform/node_modules/postgres/src/connection.js`, postgres.js 3.4.9):
+`ssl: 'require'`, which is what `?sslmode=require` in a URL becomes, sets `rejectUnauthorized: false`. The
+link is encrypted but **nobody checks who is at the other end**. An `ssl` object is merged onto the options of
+`tls.connect`, so `{ rejectUnauthorized: true }` checks the chain against Node's trust store and the host
+name against the certificate. An explicit `ssl` option wins over `sslmode` in the URL, so no URL changes.
+
+**The switch:** `DB_TLS=require` (default, and any unknown value) changes nothing anywhere.
+`DB_TLS=verify` sets `ssl: { rejectUnauthorized: true }` **for Neon hosts only** (`*.neon.tech`), where the
+certificate is Let's Encrypt (public ISRG Root X1, already in Node's store): no CA file to ship or rotate.
+Code: `tlsOptions` in `platform/src/postgres/pool-options.ts`, used by `client.ts`; unit-tested (default,
+unknown values, pooler and direct Neon hosts, Supabase, look-alike hosts, bad URL).
+
+**Per-endpoint test** (2026-11-19, `select 1` from a laptop with verification on, then with `require` as the
+control; the URLs were read from SSM in-process and never printed):
+
+| Endpoint                                                        | `verify`                                    | `require` |
+| --------------------------------------------------------------- | ------------------------------------------- | --------- |
+| Neon `ott-chat-dev`, **pooler**                                 | PASS                                        | PASS      |
+| Neon `ott-chat-dev`, **direct**                                 | PASS                                        | PASS      |
+| Neon `ott-analytics-dev`, **pooler**                            | PASS                                        | PASS      |
+| Neon `ott-analytics-dev`, **direct**                            | PASS                                        | PASS      |
+| Supabase pooler as configured (`:6543`)                         | **FAIL** `SELF_SIGNED_CERT_IN_CHAIN`        | PASS      |
+| Supabase pooler, same host on `:5432`                           | **FAIL** `SELF_SIGNED_CERT_IN_CHAIN`        | PASS      |
+
+The Supabase failure also proves the check is real (it would pass silently if `rejectUnauthorized` were
+still false). Supabase's pooler chains to a per-project CA that is not in Node's store; verifying it needs that
+CA from the dashboard (Database, SSL Configuration) bundled into every function and refreshed on rotation, and
+a test of each endpoint. **Not done; Supabase stays on `require`.** The Neon DR projects (Sydney) were not
+tested, to keep them idle (`docs/ops/disaster-recovery.md`); they are the same provider and certificate
+authority, but test them before a failover relies on `verify`.
+
+**Enabled** in `live/dev/neon.tf` (`service_database_environment`): `DB_TLS = "verify"` for **chat** and
+**analytics**, which reaches six functions (chat http, ws, outbox, sqs; analytics http, sqs). Identity and
+the other Supabase-backed functions get nothing. Plan: 6 in-place environment updates, nothing else. Because
+a Terraform change to a function's environment does not reach the `live` alias, all six were redeployed with
+`scripts/deploy-service.sh <service> dev <entrypoint> --no-smoke --no-wait` (the smoke scripts need a `.env`
+that this agent was not permitted to copy; the check below replaced them).
+
+Tested after the deploys:
+
+| Check                                                                                              | Result                                       |
+| -------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| `aws lambda get-function-configuration --qualifier <live version>`                                 | `DB_TLS=verify` on the alias's version       |
+| Message sent by one dev user in a browser appears on another's open page, no reload (chat http, outbox, SNS, SQS, realtime, WebSocket) | works, three runs                            |
+| `GET /api/v1/conversations` (chat database) and `GET /api/v1/analytics/me` (analytics database)    | 200 and 200                                  |
+| Logs of all six functions over 25 minutes (`CERT_`, `self-signed`, `ALTNAME`, `ERR_TLS`, timeouts, error level) | none                                         |
+| The six `-errors` alarms                                                                           | OK                                           |
+
+Not tested: an alarm-watch window (skipped with `--no-wait`); the admin-only analytics figures (the dev test
+user is not an admin there).
+
+**Rollback:** set `DB_TLS = "require"` (or delete it) in `neon.tf`, apply, and redeploy the six functions. No
+code change is needed.
