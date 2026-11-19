@@ -44,8 +44,6 @@ pnpm exec esbuild tools/backup/src/handler.ts \
   --format=esm \
   --outfile="$OUT/index.mjs" \
   --external:@aws-sdk/* \
-  --minify \
-  --legal-comments=none \
   --tsconfig=tsconfig.base.json \
   --log-level=warning \
   --banner:js="import{createRequire as __cr}from'module';const require=__cr(import.meta.url);"
