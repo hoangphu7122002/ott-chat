@@ -1,4 +1,4 @@
-import type { SendMessageRequest } from '@chat/contract/api/message';
+import type { MediaDto, SendMessageRequest } from '@chat/contract/api/message';
 import { pointerTo } from './reply-quote';
 import type { ChatMessage, FailedSendMessage, SendingMessage } from './types';
 
@@ -27,10 +27,37 @@ export function isFailedSend(message: ChatMessage): message is FailedSendMessage
   return message.status === 'sending' && message.failed !== undefined;
 }
 
-const KINDS: ReadonlySet<unknown> = new Set(['text', 'image', 'video', 'document']);
+const KINDS: ReadonlySet<unknown> = new Set(['text', 'image', 'video', 'document', 'audio']);
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** The `media` block of a stored voice send, field by field; anything malformed draws no waveform. */
+function voiceMediaOf(value: unknown): { readonly media: MediaDto } | Record<string, never> {
+  if (!isRecord(value)) return {};
+  const { key, contentType, sizeBytes, durationMs, peaks } = value;
+  if (
+    typeof key !== 'string' ||
+    typeof contentType !== 'string' ||
+    typeof sizeBytes !== 'number' ||
+    typeof durationMs !== 'number'
+  ) {
+    return {};
+  }
+  const usablePeaks =
+    Array.isArray(peaks) && (peaks as unknown[]).every((peak) => typeof peak === 'number')
+      ? (peaks as number[])
+      : undefined;
+  return {
+    media: {
+      key,
+      contentType,
+      sizeBytes,
+      durationMs,
+      ...(usablePeaks === undefined ? {} : { peaks: usablePeaks }),
+    },
+  };
+}
 
 /**
  * What a storage returned, back into failed sends — field by field, never cast:
@@ -71,6 +98,8 @@ export function parseFailedSends(value: unknown): FailedSendMessage[] {
       ...(typeof request['replyToMessageId'] === 'string'
         ? { replyTo: pointerTo(request['replyToMessageId']) }
         : {}),
+      // A voice message draws its waveform from the request it will resend.
+      ...(kind === 'audio' ? voiceMediaOf(request['media']) : {}),
       failed: { request: request as unknown as SendMessageRequest },
     });
   }

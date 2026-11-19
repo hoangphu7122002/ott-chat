@@ -4,10 +4,10 @@
  * another service's contract (rule 1 — standard library and `@ott/kernel`
  * only). The application layer is what bridges the two types.
  */
-export type MessageKind = 'text' | 'image' | 'video' | 'document';
+export type MessageKind = 'text' | 'image' | 'video' | 'document' | 'audio';
 
 /** The `analytics.daily_user_activity` column a message's kind increments (FR-6.3). */
-export type ContentCountColumn = 'textCount' | 'imageCount' | 'videoCount' | 'documentCount';
+export type ContentCountColumn = 'textCount' | 'imageCount' | 'videoCount' | 'documentCount' | 'audioCount';
 
 /**
  * Which per-kind counter a message bumps. A `switch` with no `default`, so a
@@ -24,5 +24,7 @@ export const contentCountColumnFor = (kind: MessageKind): ContentCountColumn => 
       return 'videoCount';
     case 'document':
       return 'documentCount';
+    case 'audio':
+      return 'audioCount';
   }
 };

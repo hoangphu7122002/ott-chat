@@ -83,6 +83,21 @@ describe('reply to a message (FR-5.7)', () => {
     expect(byId.get(toImage.id)?.replyTo?.original).toMatchObject({ kind: 'image', preview: '' });
   });
 
+  it('FR-5.14: quoting a voice message carries its length; a retracted one carries none', async () => {
+    const conversation = await createTestGroupConversation();
+    const voice = await createTestMessage(conversation.id);
+    await sql`update chat.messages set kind = 'audio', body = '', media_key = 'uploads/u/v', media_meta = ${JSON.stringify({ contentType: 'audio/webm', sizeBytes: 1, durationMs: 34_000 })}::jsonb where id = ${voice.id}`;
+    const sent = await reply(conversation.id, testUserId(), voice.id);
+    expect(sent.replyTo?.original).toMatchObject({ kind: 'audio', preview: '', durationMs: 34_000 });
+
+    await sql`update chat.messages set retracted_at = now(), retracted_by = ${testUserId()} where id = ${voice.id}`;
+    const page = await repository.historyBefore(conversation.id, null, 0, 10);
+    if (!page.ok) throw new Error('expected ok');
+    const original = page.value.find((m) => m.id === sent.id)?.replyTo?.original;
+    expect(original).toMatchObject({ kind: 'audio', retracted: true });
+    expect(original).not.toHaveProperty('durationMs');
+  });
+
   it('never shows a pre-join original through a quote: the pointer stays, the original is null (FR-2.3)', async () => {
     const conversation = await createTestGroupConversation();
     const original = await createTestMessage(conversation.id, { body: 'before you came' });

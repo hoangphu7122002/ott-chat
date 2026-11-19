@@ -156,6 +156,7 @@ export const createMessageRepository = (db: Executor) => {
                     ...(attachment.filename === undefined ? {} : { filename: attachment.filename }),
                     ...(attachment.durationMs === undefined ? {} : { durationMs: attachment.durationMs }),
                     ...(attachment.posterKey === undefined ? {} : { posterKey: attachment.posterKey }),
+                    ...(attachment.peaks === undefined ? {} : { peaks: attachment.peaks }),
                   },
             clientMsgId,
             replyToId,

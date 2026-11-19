@@ -49,6 +49,8 @@ const toPreview = (last: LastMessageSummary): string => {
       return 'Video';
     case 'document':
       return 'File';
+    case 'audio':
+      return 'Voice message';
     case 'text':
       break;
   }

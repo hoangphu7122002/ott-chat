@@ -35,9 +35,10 @@ export interface MessageSentEvent extends EventEnvelope {
    * is published like any message so `realtime` fans it out, and **every
    * other consumer must ignore it explicitly**: it is not content (analytics),
    * has no text to scan (moderation), and nobody is notified about it
-   * (notification). Its `preview` is always `''`.
+   * (notification). Its `preview` is always `''`. A voice message (`audio`,
+   * FR-5.14) has no text either, so its `preview` is the label `Voice message`.
    */
-  readonly kind: 'text' | 'image' | 'video' | 'document' | 'system';
+  readonly kind: 'text' | 'image' | 'video' | 'document' | 'audio' | 'system';
   readonly preview: string;
 
   /**

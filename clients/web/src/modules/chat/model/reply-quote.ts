@@ -7,7 +7,11 @@ export const QUOTE_PREVIEW_MAX_CHARS = 100;
 /** What the quoted block says about the original — the UI maps each to a sentence in the reader's language. */
 export type QuoteBody =
   | { readonly kind: 'text'; readonly text: string }
-  | { readonly kind: 'media'; readonly media: 'image' | 'video' | 'document' }
+  | {
+      readonly kind: 'media';
+      readonly media: 'image' | 'video' | 'document' | 'audio';
+      readonly durationMs?: number;
+    }
   | { readonly kind: 'retracted' }
   | { readonly kind: 'unavailable' };
 
@@ -40,9 +44,21 @@ const UNAVAILABLE = (messageId: string): QuoteView => ({
   jumpable: false,
 });
 
-function bodyOf(kind: ReplyOriginalDto['kind'], preview: string, retracted: boolean): QuoteBody {
+function bodyOf(
+  kind: ReplyOriginalDto['kind'],
+  preview: string,
+  retracted: boolean,
+  durationMs?: number,
+): QuoteBody {
   if (retracted) return { kind: 'retracted' };
   if (kind === 'image' || kind === 'video' || kind === 'document') return { kind: 'media', media: kind };
+  // FR-5.14: a voice message. The server snapshot carries `durationMs` for a live voice original, and a
+  // loaded original has `media.durationMs`; the quote then reads "Voice message · 0:34".
+  if (kind === 'audio') {
+    return durationMs === undefined
+      ? { kind: 'media', media: 'audio' }
+      : { kind: 'media', media: 'audio', durationMs };
+  }
   // A system line is never a reply target (the server refuses it); if one
   // arrives anyway it is shown as unavailable rather than as text.
   if (kind === 'system') return { kind: 'unavailable' };
@@ -52,7 +68,7 @@ function bodyOf(kind: ReplyOriginalDto['kind'], preview: string, retracted: bool
 }
 
 function fromOriginal(messageId: string, original: ReplyOriginalDto): QuoteView {
-  const body = bodyOf(original.kind, original.preview, original.retracted);
+  const body = bodyOf(original.kind, original.preview, original.retracted, original.durationMs);
   return {
     messageId,
     seq: original.seq,
@@ -88,7 +104,7 @@ export function buildQuote(
   if (live !== undefined && live.status === 'sent') {
     if (live.kind === 'system') return UNAVAILABLE(target.messageId);
     const retracted = live.retractedAt !== undefined;
-    const body = bodyOf(live.kind, live.body, retracted);
+    const body = bodyOf(live.kind, live.body, retracted, live.media?.durationMs);
     return {
       messageId: target.messageId,
       seq: live.seq,

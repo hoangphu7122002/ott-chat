@@ -95,3 +95,47 @@ describe('parseFailedSends (BUG-013)', () => {
     expect(parseFailedSends({})).toEqual([]);
   });
 });
+
+describe('a failed voice message (FR-5.14)', () => {
+  const media = {
+    key: 'uploads/u1/voice',
+    contentType: 'audio/webm',
+    sizeBytes: 900,
+    durationMs: 2500,
+    peaks: [1, 2, 3],
+  };
+  const voiceRequest: SendMessageRequest = { kind: 'audio', body: '', clientMsgId: 'client-v', media };
+  const stored = (over: Record<string, unknown> = {}) => ({
+    status: 'sending',
+    clientMsgId: 'client-v',
+    conversationId: 'c1',
+    senderId: 'u1',
+    kind: 'audio',
+    body: '',
+    createdAt: '2026-11-19T10:00:00.000Z',
+    failed: { request: voiceRequest },
+    ...over,
+  });
+
+  it('comes back after a reload with its waveform, still failed', () => {
+    const [restored] = parseFailedSends([stored()]);
+    expect(restored?.kind).toBe('audio');
+    expect(restored?.media).toEqual(media);
+    expect(restored !== undefined && isFailedSend(restored)).toBe(true);
+  });
+
+  it('keeps nothing from a malformed media block, but keeps the message', () => {
+    const [restored] = parseFailedSends([
+      stored({ failed: { request: { ...voiceRequest, media: { key: 1 } } } }),
+    ]);
+    expect(restored).toBeDefined();
+    expect(restored?.media).toBeUndefined();
+  });
+
+  it('drops a non-numeric peak list rather than trusting it', () => {
+    const [restored] = parseFailedSends([
+      stored({ failed: { request: { ...voiceRequest, media: { ...media, peaks: ['x'] } } } }),
+    ]);
+    expect(restored?.media?.peaks).toBeUndefined();
+  });
+});

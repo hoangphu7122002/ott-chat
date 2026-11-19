@@ -20,6 +20,7 @@ export const CONTENT_KIND_LABEL_KEYS = {
   image: 'stats.kind.image',
   video: 'stats.kind.video',
   document: 'stats.kind.document',
+  audio: 'stats.kind.audio',
   reaction: 'stats.kind.reaction',
 } as const satisfies Readonly<Record<string, MessageKey>>;
 

@@ -8,12 +8,13 @@
 import type { SystemEventDto, SystemPersonDto } from './system-event.js';
 
 /**
- * `image`/`video`/`document` carry a `media` block and no `body` (FR-5.2 …
- * FR-5.4). `system` (D-121, release #11) carries a `system` block and no
+ * `image`/`video`/`document`/`audio` carry a `media` block and no `body` (FR-5.2 …
+ * FR-5.4, FR-5.14 — `audio` is the voice message, D-166; an older client that
+ * does not know the kind must show a neutral placeholder, never crash). `system` (D-121, release #11) carries a `system` block and no
  * `body`: the server writes it when a group changes, and **no client may send
  * one** — see `SendableMessageKindDto`.
  */
-export type MessageKindDto = 'text' | 'image' | 'video' | 'document' | 'system';
+export type MessageKindDto = 'text' | 'image' | 'video' | 'document' | 'audio' | 'system';
 
 /** What a client may put in `SendMessageRequest.kind`. `system` is refused with 400 (D-121). */
 export type SendableMessageKindDto = Exclude<MessageKindDto, 'system'>;
@@ -32,8 +33,13 @@ export interface MediaDto {
   readonly sizeBytes: number;
   /** Original filename, so a document downloads under the name it was sent with (FR-5.4). */
   readonly filename?: string;
-  /** Milliseconds, video only. */
+  /** Milliseconds: video, and audio (required there, 1..300000 — FR-5.14; a webm file reports `Infinity`, so the recorder's own count travels here). */
   readonly durationMs?: number;
+  /**
+   * Audio only (FR-5.14, D-166): the waveform, 40..64 integers 0..255, taken
+   * at record time so the bubble draws before any audio is fetched.
+   */
+  readonly peaks?: readonly number[];
   /** Key of the poster frame, generated client-side with `<canvas>` before upload (FR-5.8, D-52). */
   readonly posterKey?: string;
 }
@@ -87,6 +93,8 @@ export interface ReplyOriginalDto {
   readonly preview: string;
   /** The original was retracted (FR-5.6): show "retracted", never `preview`. */
   readonly retracted: boolean;
+  /** Present for an `audio` original that is not retracted (FR-5.14): the length of the voice message, in ms. */
+  readonly durationMs?: number;
 }
 
 /**
@@ -162,7 +170,7 @@ export interface MessageDto {
   readonly seq: number;
   readonly createdAt: string;
 
-  /** Present exactly when `kind` is `image`, `video` or `document` (release #6). */
+  /** Present exactly when `kind` is `image`, `video`, `document` or `audio` (release #6, FR-5.14). */
   readonly media?: MediaDto;
 
   /**

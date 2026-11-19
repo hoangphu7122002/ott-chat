@@ -15,22 +15,68 @@ export interface Attachment {
   readonly filename?: string;
   readonly durationMs?: number;
   readonly posterKey?: string;
+  /** Audio only (FR-5.14): the waveform, 40..64 integers 0..255, taken at record time. */
+  readonly peaks?: readonly number[];
 }
 
 /** One kind's size/content-type limit — the same shape `contract/api/media.ts`'s `MEDIA_LIMITS` carries per kind. */
 export interface MediaLimit {
   readonly maxSizeBytes: number;
   readonly allowedContentTypes: readonly string[];
+  /** Audio only (FR-5.14): the longest recording, in milliseconds. */
+  readonly maxDurationMs?: number;
 }
+
+/**
+ * FR-5.14, D-168 — the waveform a voice message carries. Declared here again
+ * rather than imported from `contract/api/media.ts` (rule 1: the domain imports
+ * only the standard library); `tests/unit/domain/media.test.ts` pins the two
+ * copies together so they cannot drift.
+ */
+export const PEAKS_MIN = 40;
+export const PEAKS_MAX = 64;
+export const PEAK_MAX_VALUE = 255;
+
+const validatePeaks = (peaks: readonly number[] | undefined): Result<void, AppError> => {
+  if (peaks === undefined) return err(invalid('an audio message requires its waveform (peaks)'));
+  if (peaks.length < PEAKS_MIN || peaks.length > PEAKS_MAX) {
+    return err(invalid(`an audio waveform has ${PEAKS_MIN} to ${PEAKS_MAX} peaks, got ${peaks.length}`));
+  }
+  if (!peaks.every((peak) => Number.isInteger(peak) && peak >= 0 && peak <= PEAK_MAX_VALUE)) {
+    return err(invalid(`every peak must be an integer from 0 to ${PEAK_MAX_VALUE}`));
+  }
+  return ok(undefined);
+};
+
+/** Only an audio message carries `durationMs` bounds and `peaks`; any other kind must not carry peaks. */
+const validateAudioShape = (
+  attachment: Pick<Attachment, 'durationMs' | 'peaks'>,
+  limit: MediaLimit,
+): Result<void, AppError> => {
+  const { durationMs } = attachment;
+  if (durationMs === undefined || !Number.isFinite(durationMs) || durationMs < 1) {
+    return err(invalid('an audio message requires a positive durationMs'));
+  }
+  if (limit.maxDurationMs !== undefined && durationMs > limit.maxDurationMs) {
+    return err(invalid(`an audio message may last at most ${limit.maxDurationMs} ms`));
+  }
+  return validatePeaks(attachment.peaks);
+};
 
 /**
  * Ties a message `kind` to whether it may carry an attachment (FR-5.2 …
  * FR-5.4):
  *
  * - `text` has a body and **no** attachment.
- * - `image`/`video`/`document` has an attachment and an **empty** body, and
- *   the attachment's content type and size must fit `limit` — the kind's
- *   entry in `contract/api/media.ts`'s `MEDIA_LIMITS`.
+ * - `image`/`video`/`document`/`audio` has an attachment and an **empty**
+ *   body, and the attachment's content type and size must fit `limit` — the
+ *   kind's entry in `contract/api/media.ts`'s `MEDIA_LIMITS`.
+ * - `audio` (FR-5.14, D-168) additionally needs `durationMs` between 1 and
+ *   `limit.maxDurationMs`, and `peaks` of 40..64 integers 0..255. The size
+ *   alone cannot bound a recording's length (10 MB is ~45 min of voice), so the
+ *   duration the sender claims is the cap — it is not verifiable server-side
+ *   without decoding audio, which this system never does (D-51); the 10 MB
+ *   size cap is what bounds a lie.
  *
  * **Enforced here even though the presign (release #6, T2) already enforces
  * the same size and content-type limits at upload time.** The presign is a
@@ -52,7 +98,7 @@ export interface MediaLimit {
 export const validateAttachment = (
   kind: MessageKind,
   body: string,
-  attachment: Pick<Attachment, 'contentType' | 'sizeBytes'> | undefined,
+  attachment: Pick<Attachment, 'contentType' | 'sizeBytes' | 'durationMs' | 'peaks'> | undefined,
   limit: MediaLimit | undefined,
 ): Result<void, AppError> => {
   if (kind.value === 'text') {
@@ -77,6 +123,10 @@ export const validateAttachment = (
   }
   if (attachment.sizeBytes > limit.maxSizeBytes) {
     return err(invalid(`attachment exceeds the ${kind.value} size limit of ${limit.maxSizeBytes} bytes`));
+  }
+  if (kind.value === 'audio') return validateAudioShape(attachment, limit);
+  if (attachment.peaks !== undefined) {
+    return err(invalid(`a ${kind.value} message may not carry a waveform`));
   }
   return ok(undefined);
 };

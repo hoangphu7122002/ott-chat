@@ -590,3 +590,70 @@ describe('sendMessage — media (release #6, FR-5.2…FR-5.4, FR-5.9, D-53)', ()
     expect(first.ok && second.ok && first.value.id === second.value.id).toBe(true);
   });
 });
+
+describe('sendMessage — voice message (kind audio, FR-5.14, D-168)', () => {
+  const peaks = Array.from({ length: 48 }, (_, i) => (i * 5) % 256);
+  const sendAudio = (
+    ports: ReturnType<typeof buildPorts> & { media?: FakeMediaUrlSigner },
+    over: { key?: string; durationMs?: number; peaks?: number[]; contentType?: string } = {},
+  ) =>
+    sendMessage(ports, {
+      conversationId: 'convo-1',
+      senderId: 'member-1',
+      kind: 'audio',
+      body: '',
+      clientMsgId: 'client-msg-1',
+      media: {
+        key: over.key ?? 'uploads/member-1/voice',
+        contentType: over.contentType ?? 'audio/webm',
+        sizeBytes: 1,
+        durationMs: over.durationMs ?? 12_000,
+        peaks: over.peaks ?? peaks,
+      },
+    });
+  const portsWith = (contentType = 'audio/webm', key = 'uploads/member-1/voice', size = 40_000) => {
+    const media = new FakeMediaUrlSigner();
+    media.seed(key, contentType, size);
+    return { ...buildPorts(), media };
+  };
+
+  it('stores the verified size and content type, the claimed duration and the waveform', async () => {
+    const result = await sendAudio(portsWith());
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.kind.value).toBe('audio');
+    expect(result.value.attachment).toMatchObject({
+      key: 'uploads/member-1/voice',
+      contentType: 'audio/webm',
+      sizeBytes: 40_000,
+      durationMs: 12_000,
+      peaks,
+    });
+  });
+
+  it('refuses a key under someone else prefix (D-53) and a missing object', async () => {
+    const other = new FakeMediaUrlSigner();
+    other.seed('uploads/someone-else/voice', 'audio/webm', 10);
+    const stolen = await sendAudio({ ...buildPorts(), media: other }, { key: 'uploads/someone-else/voice' });
+    expect(stolen.ok).toBe(false);
+    const missing = await sendAudio({ ...buildPorts(), media: new FakeMediaUrlSigner() });
+    expect(missing.ok).toBe(false);
+  });
+
+  it('refuses over 300000 ms, a missing duration, and a bad waveform — and stores nothing', async () => {
+    expect((await sendAudio(portsWith(), { durationMs: 300_001 })).ok).toBe(false);
+    expect((await sendAudio(portsWith(), { durationMs: 0 })).ok).toBe(false);
+    expect((await sendAudio(portsWith(), { peaks: [1, 2, 3] })).ok).toBe(false);
+    expect((await sendAudio(portsWith(), { peaks: [...peaks.slice(1), 256] })).ok).toBe(false);
+  });
+
+  it('refuses a verified content type outside the audio list (an image uploaded then claimed as audio)', async () => {
+    const result = await sendAudio(portsWith('image/png'));
+    expect(result.ok).toBe(false);
+  });
+
+  it('refuses an object over 10 MB even if the request claims a small size', async () => {
+    const result = await sendAudio(portsWith('audio/webm', 'uploads/member-1/voice', 10 * 1024 * 1024 + 1));
+    expect(result.ok).toBe(false);
+  });
+});

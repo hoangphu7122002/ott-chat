@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { ChatMessage } from '@web/modules/chat/model/types';
 import { useChatService } from '@web/modules/chat/hooks/useChatService';
 import { useI18n } from '@web/shared/i18n';
+import { VoiceMessage } from './VoiceMessage';
 
 export interface MessageAttachmentProps {
   readonly message: ChatMessage;
@@ -50,7 +51,7 @@ function formatSize(bytes: number, formatNumber: (value: number) => string): str
  * image and video boxes therefore also carry a `min-height`, or that 1×1 would
  * collapse the bubble to a hairline.
  */
-export function MessageAttachment({ message, isMine }: MessageAttachmentProps) {
+function MediaAttachment({ message, isMine }: MessageAttachmentProps) {
   const { t, formatNumber } = useI18n();
   const chatService = useChatService();
   const [viewUrl, setViewUrl] = useState<string | null>(null);
@@ -250,4 +251,29 @@ export function MessageAttachment({ message, isMine }: MessageAttachmentProps) {
   }
 
   return null;
+}
+
+/** Every `kind` this build knows how to draw; anything else is a newer client's message. */
+const KNOWN_KINDS: ReadonlySet<string> = new Set(['text', 'image', 'video', 'document', 'audio', 'system']);
+
+/**
+ * The attachment above a bubble's text. Photos, videos and files are
+ * `MediaAttachment`, above. A voice message (FR-5.14, D-166) is `VoiceMessage`:
+ * a retracted one draws nothing here (the bubble says "retracted" and the audio
+ * must not stay playable), and one still sending draws its waveform, disabled.
+ *
+ * A `kind` this build has never heard of — a message from a newer client — shows
+ * one neutral line instead of an empty bubble, and never throws.
+ */
+export function MessageAttachment({ message, isMine }: MessageAttachmentProps) {
+  const { t } = useI18n();
+  if (message.kind === 'audio') {
+    if (message.status === 'sent' && message.retractedAt !== undefined) return null;
+    return <VoiceMessage message={message} />;
+  }
+  if (!KNOWN_KINDS.has(message.kind)) {
+    if (message.status === 'sent' && message.retractedAt !== undefined) return null;
+    return <p className="mb-1 text-sm italic opacity-80">{t('attachment.unsupportedKind')}</p>;
+  }
+  return <MediaAttachment message={message} isMine={isMine} />;
 }

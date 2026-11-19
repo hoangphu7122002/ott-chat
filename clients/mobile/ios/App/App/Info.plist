@@ -33,7 +33,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>ott chat dùng camera để gọi video và chụp ảnh gửi trong cuộc trò chuyện.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>ott chat dùng micro để gọi thoại và gọi video.</string>
+	<string>ott chat dùng micro để gọi thoại, gọi video và ghi tin nhắn thoại.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>ott chat cần quyền truy cập thư viện ảnh để bạn chọn ảnh và video gửi trong cuộc trò chuyện và đặt ảnh đại diện.</string>
 	<key>UIApplicationSceneManifest</key>

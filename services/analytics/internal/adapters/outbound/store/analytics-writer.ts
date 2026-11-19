@@ -54,6 +54,7 @@ const COUNTER_COLUMNS = [
   'imageCount',
   'videoCount',
   'documentCount',
+  'audioCount',
   'reactionsGiven',
   'replyCount',
   'forwardCount',

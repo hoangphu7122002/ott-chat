@@ -137,3 +137,39 @@ describe('canReplyTo', () => {
     ).toBe(false);
   });
 });
+
+describe('buildQuote for a voice message (FR-5.14)', () => {
+  const voiceMedia = { key: 'k', contentType: 'audio/webm', sizeBytes: 100, durationMs: 34_000 };
+
+  it('a snapshot has no length: it quotes as plain "voice message"', () => {
+    const quote = buildQuote({ messageId: 'm9', original: snapshot({ kind: 'audio', preview: '' }) }, []);
+    expect(quote.body).toEqual({ kind: 'media', media: 'audio' });
+    const withLength = buildQuote(
+      { messageId: 'm9', original: snapshot({ kind: 'audio', preview: '', durationMs: 34_000 }) },
+      [],
+    );
+    expect(withLength.body).toEqual({ kind: 'media', media: 'audio', durationMs: 34_000 });
+    expect(quote.jumpable).toBe(true);
+  });
+
+  it('a loaded original knows its length, so the quote can say m:ss', () => {
+    const quote = buildQuote({ messageId: 'm1', original: null }, [
+      sent({ id: 'm1', kind: 'audio', body: '', media: voiceMedia }),
+    ]);
+    expect(quote.body).toEqual({ kind: 'media', media: 'audio', durationMs: 34_000 });
+  });
+
+  it('a retracted voice message quotes as retracted, never as audio', () => {
+    expect(
+      buildQuote({ messageId: 'm9', original: snapshot({ kind: 'audio', retracted: true }) }, []).body,
+    ).toEqual({ kind: 'retracted' });
+    const live = sent({
+      id: 'm1',
+      kind: 'audio',
+      body: '',
+      media: voiceMedia,
+      retractedAt: '2026-01-02T00:00:00.000Z',
+    });
+    expect(buildQuote({ messageId: 'm1', original: null }, [live]).body).toEqual({ kind: 'retracted' });
+  });
+});

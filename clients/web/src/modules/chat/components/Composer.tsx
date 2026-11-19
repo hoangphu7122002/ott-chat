@@ -1,10 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent, KeyboardEvent } from 'react';
+import { Suspense, lazy, useCallback } from 'react';
 import { getRouteApi } from '@tanstack/react-router';
 import { OTT_AI_HANDLE } from '@chat/contract/api/ai';
-import type { MessageKindDto, SendMessageRequest } from '@chat/contract/api/message';
+import type { MediaDto, MessageKindDto, SendMessageRequest } from '@chat/contract/api/message';
 import { useAuthContext } from '@web/modules/auth';
-import { ACCEPTED_CONTENT_TYPES } from '@web/modules/chat/media/validateAttachment';
+import { ACCEPTED_CONTENT_TYPES, isVoiceOnlyType } from '@web/modules/chat/media/validateAttachment';
+import { useHoldToRecord } from '@web/modules/chat/hooks/useHoldToRecord';
 import type { AttachMediaError } from '@web/modules/chat/media/attachMedia';
 import { attachMedia } from '@web/modules/chat/media/attachMedia';
 import { browserDraftStorage, clearDraft, loadDraft, saveDraft } from '@web/modules/chat/model/draft';
@@ -37,6 +39,16 @@ import { selectReplyDraft, useReplyStore } from '@web/stores/replyStore';
 import { EditComposerBar } from './EditComposerBar';
 import { MENTION_LISTBOX_ID, MentionPicker, mentionOptionId } from './MentionPicker';
 import { ReplyComposerBar } from './ReplyComposerBar';
+import type { VoiceCommands } from './VoiceRecorderPanel';
+
+// FR-5.14: the recorder (reducer, microphone, upload, recording bar) is its own chunk, fetched on the
+// first approach to the mic button, so none of it is in the thread's first paint.
+const VoiceRecorderPanel = lazy(() =>
+  import('./VoiceRecorderPanel').then((module) => ({ default: module.VoiceRecorderPanel })),
+);
+const preloadVoiceRecorder = (): void => {
+  void import('./VoiceRecorderPanel');
+};
 
 export interface ComposerProps {
   onSend(request: SendMessageRequest): void;
@@ -254,12 +266,80 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
     el.style.overflowY = el.scrollHeight > COMPOSER_MAX_HEIGHT ? 'auto' : 'hidden';
   }, [body]);
 
+  // --- voice message (FR-5.14) ---------------------------------------------------
+  // `voice` is "the recording bar is open"; its `token` makes each tap a fresh take.
+  const [voice, setVoice] = useState<{ readonly token: number } | null>(null);
+  // What the live region says once the bar has closed ("Voice message sent", "Recording cancelled").
+  const [voiceNotice, setVoiceNotice] = useState('');
+  const voiceCommands = useRef<VoiceCommands | null>(null);
+  // A release or a slide that arrived before the lazy bar had mounted: applied as soon as it is ready.
+  const pendingVoiceAction = useRef<'send' | 'cancel' | null>(null);
+  const micRef = useRef<HTMLButtonElement>(null);
+  const restoreMicFocus = useRef(false);
+
+  const openVoice = () => {
+    pendingVoiceAction.current = null;
+    setVoiceNotice('');
+    setVoice((current) => current ?? { token: Date.now() });
+  };
+  const runVoice = (action: 'send' | 'cancel') => {
+    const commands = voiceCommands.current;
+    if (commands === null) pendingVoiceAction.current = action;
+    else commands[action]();
+  };
+  const onVoiceReady = useCallback((commands: VoiceCommands) => {
+    voiceCommands.current = commands;
+    const pending = pendingVoiceAction.current;
+    pendingVoiceAction.current = null;
+    if (pending === 'cancel') commands.cancel();
+  }, []);
+  const closeVoice = useCallback((announcement: string | null) => {
+    voiceCommands.current = null;
+    restoreMicFocus.current = true;
+    setVoiceNotice(announcement ?? '');
+    setVoice(null);
+  }, []);
+  const deliverVoice = (media: MediaDto) => {
+    // The same `onSend` a text message uses: a voice message is the `media` block with an empty body.
+    onSend({
+      kind: 'audio',
+      body: '',
+      clientMsgId: crypto.randomUUID(),
+      media,
+      ...(replyToId === undefined ? {} : { replyToMessageId: replyToId }),
+    });
+    clearReply(conversationId);
+  };
+  const { bind: micBind, hold: micHold } = useHoldToRecord({
+    onPreload: preloadVoiceRecorder,
+    onTap: openVoice,
+    onHoldStart: openVoice,
+    onRelease: () => runVoice('send'),
+    onCancel: () => runVoice('cancel'),
+    // Slid up: the take just carries on, hands-free. Nothing to do but stop treating the finger as the control.
+    onLock: () => undefined,
+  });
+  // A thread switch under the composer drops the take (the bar's unmount releases the microphone).
+  useEffect(() => {
+    setVoice(null);
+    setVoiceNotice('');
+    voiceCommands.current = null;
+  }, [conversationId]);
+  useEffect(() => {
+    if (voice === null && restoreMicFocus.current) {
+      restoreMicFocus.current = false;
+      micRef.current?.focus();
+    }
+  }, [voice]);
+
   const trimmedBody = body.trim();
   const editMode = editing !== undefined;
   const canSend = editMode
     ? trimmedBody.length > 0 && !saving
     : canSendStaged(staged, trimmedBody.length > 0);
   const uploading = staged.some((item) => item.status === 'uploading');
+  // The mic stands beside the send button while there is nothing to send and no edit is open.
+  const micVisible = !editMode && trimmedBody.length === 0 && staged.length === 0;
 
   // The picker is open when completing `@`: group members (FR-5.13) plus `@ottAI` when enabled
   // outside edit mode (FR-10.4, D-156), so direct and group threads share one ARIA listbox.
@@ -415,6 +495,12 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
 
     for (const file of files) {
       const id = crypto.randomUUID();
+      if (isVoiceOnlyType(file.type)) {
+        // Audio files are the recorder's alone (they need a length and waveform); refuse like any unsupported type.
+        dispatch({ type: 'add', id, fileName: file.name });
+        dispatch({ type: 'failed', id, message: { key: 'attach.unsupportedType' } });
+        continue;
+      }
       if (file.type.startsWith('image/')) previews.current.set(id, URL.createObjectURL(file));
       dispatch({ type: 'add', id, fileName: file.name });
 
@@ -537,10 +623,27 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
         </ul>
       )}
 
+      {voice !== null && (
+        <Suspense fallback={<div aria-busy="true" className="min-h-header" />}>
+          <VoiceRecorderPanel
+            key={voice.token}
+            conversationId={conversationId}
+            onDeliver={deliverVoice}
+            onClose={closeVoice}
+            onReady={onVoiceReady}
+            hold={micHold}
+          />
+        </Suspense>
+      )}
+      {/* Polite, outside the bar so it outlives it: "Voice message sent" is said after the bar is gone. */}
+      <p role="status" aria-live="polite" className="sr-only">
+        {voiceNotice}
+      </p>
+
       <form
         ref={formRef}
         onSubmit={handleSubmit}
-        className="flex min-h-header items-end gap-2 px-pane-x py-2"
+        className={`${voice === null ? 'flex' : 'hidden'} min-h-header items-end gap-2 px-pane-x py-2`}
       >
         <input
           ref={fileInputRef}
@@ -605,6 +708,26 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
             className="max-h-[120px] min-h-tap min-w-0 flex-1 scroll-my-3 resize-none self-center bg-transparent py-2.5 text-sm leading-vn text-text-primary placeholder:text-text-muted focus:outline-none"
           />
         </div>
+
+        {micVisible && (
+          <button
+            ref={micRef}
+            type="button"
+            {...micBind}
+            aria-label={t('voice.mic')}
+            title={t('voice.mic')}
+            // `touch-none`: a held thumb must not turn into a scroll before the gesture reads it.
+            className="tap-target flex shrink-0 touch-none items-center justify-center rounded-pill text-text-secondary select-none hover:bg-surface-hover hover:text-text-primary"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5 fill-none stroke-current stroke-2">
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"
+              />
+            </svg>
+          </button>
+        )}
 
         {/* Accent only once there is something to send — until then it is a
             quiet glyph, not a grey slab competing with the field. */}

@@ -7,7 +7,11 @@ import type { EventPublisher } from './ports.js';
 /** Never re-derived by a consumer (contract/events/message-sent.ts): only `text` has a body worth previewing. */
 const PREVIEW_MAX_CHARS = 140;
 
+/** FR-5.14 — what a notification of a voice message says: it has no text, and a bare empty line reads as a bug. */
+export const VOICE_MESSAGE_PREVIEW = 'Voice message';
+
 export function buildPreview(message: Message): string {
+  if (message.kind.value === 'audio') return VOICE_MESSAGE_PREVIEW;
   if (message.kind.value !== 'text') return '';
   return message.body.length > PREVIEW_MAX_CHARS
     ? `${message.body.slice(0, PREVIEW_MAX_CHARS)}…`

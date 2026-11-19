@@ -9,7 +9,7 @@
 // `make ci` does not reach this file, same as every other test under
 // modules/chat.
 import { describe, expect, it } from 'vitest';
-import { validateAttachment } from './validateAttachment';
+import { ACCEPTED_CONTENT_TYPES, isVoiceOnlyType, validateAttachment } from './validateAttachment';
 
 describe('validateAttachment', () => {
   it('accepts an image under the 10 MB limit (FR-5.2)', () => {
@@ -61,5 +61,36 @@ describe('validateAttachment', () => {
     const overLimit = validateAttachment({ type: 'application/pdf', size: 25 * 1024 * 1024 + 1 });
     expect(atLimit.ok).toBe(true);
     expect(overLimit.ok).toBe(false);
+  });
+});
+
+describe('voice messages (FR-5.14) through the same limits', () => {
+  it('accepts a recording of an allowed bare type under 10 MB, as audio', () => {
+    expect(validateAttachment({ type: 'audio/webm', size: 200_000 })).toEqual({ ok: true, kind: 'audio' });
+    expect(validateAttachment({ type: 'audio/mp4', size: 10 * 1024 * 1024 })).toEqual({
+      ok: true,
+      kind: 'audio',
+    });
+  });
+
+  it('rejects a recording over 10 MB', () => {
+    expect(validateAttachment({ type: 'audio/webm', size: 10 * 1024 * 1024 + 1 })).toEqual({
+      ok: false,
+      error: { reason: 'too-large', kind: 'audio', maxSizeBytes: 10 * 1024 * 1024 },
+    });
+  });
+
+  it('does NOT accept the type with its codecs parameter: the caller must strip it first', () => {
+    expect(validateAttachment({ type: 'audio/webm;codecs=opus', size: 1000 })).toEqual({
+      ok: false,
+      error: { reason: 'unsupported-type' },
+    });
+  });
+
+  it('keeps audio out of the file picker, and flags it as voice-only', () => {
+    expect(ACCEPTED_CONTENT_TYPES.some((type) => type.startsWith('audio/'))).toBe(false);
+    expect(ACCEPTED_CONTENT_TYPES).toContain('image/png');
+    expect(isVoiceOnlyType('audio/webm')).toBe(true);
+    expect(isVoiceOnlyType('image/png')).toBe(false);
   });
 });

@@ -34,6 +34,12 @@ export type PinPreview =
   | {
       readonly kind: 'image' | 'video' | 'document';
       readonly key: 'pin.kind.image' | 'pin.kind.video' | 'pin.kind.document';
+    }
+  | {
+      /** FR-5.14: a voice message. The length is the sender's own count, when the message carries it. */
+      readonly kind: 'audio';
+      readonly key: 'pin.kind.audio';
+      readonly durationMs?: number;
     };
 
 export function pinPreview(message: MessageDto): PinPreview {
@@ -44,6 +50,10 @@ export function pinPreview(message: MessageDto): PinPreview {
       return { kind: 'video', key: 'pin.kind.video' };
     case 'document':
       return { kind: 'document', key: 'pin.kind.document' };
+    case 'audio':
+      return message.media?.durationMs === undefined
+        ? { kind: 'audio', key: 'pin.kind.audio' }
+        : { kind: 'audio', key: 'pin.kind.audio', durationMs: message.media.durationMs };
     default:
       // Whitespace collapsed: the bar is one line, and a pasted paragraph must not make it tall.
       return { kind: 'text', text: message.body.replace(/\s+/g, ' ').trim() };

@@ -50,7 +50,7 @@ const addMemberBodySchema = z.object({ userId: idSchema });
 
 const transferOwnershipBodySchema = z.object({ userId: idSchema });
 
-const messageKindSchema = z.enum(['text', 'image', 'video', 'document']);
+const messageKindSchema = z.enum(['text', 'image', 'video', 'document', 'audio']);
 
 /**
  * Shape only, same split as `messageKindSchema` above — whether a `media`
@@ -68,6 +68,9 @@ const mediaBodySchema = z
     filename: z.string().optional(),
     durationMs: z.number().optional(),
     posterKey: z.string().optional(),
+    // Shape only: 40..64 integers 0..255 is `domain/media.ts`'s rule (FR-5.14). Capped here
+    // so an absurd array is refused before it is walked.
+    peaks: z.array(z.number()).max(1024).optional(),
   })
   // `exactOptionalPropertyTypes` (`tsconfig.base.json`) distinguishes "key
   // absent" from "key present, value undefined" — and zod's `.optional()`
@@ -82,6 +85,7 @@ const mediaBodySchema = z
     ...(value.filename === undefined ? {} : { filename: value.filename }),
     ...(value.durationMs === undefined ? {} : { durationMs: value.durationMs }),
     ...(value.posterKey === undefined ? {} : { posterKey: value.posterKey }),
+    ...(value.peaks === undefined ? {} : { peaks: value.peaks }),
   }));
 
 /**

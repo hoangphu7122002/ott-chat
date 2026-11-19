@@ -25,6 +25,8 @@ export interface ReplyOriginal {
   readonly kind: MessageKind['value'];
   readonly preview: string;
   readonly retracted: boolean;
+  /** Audio only (FR-5.14): so a quote can read "Voice message 0:34". Absent once retracted. */
+  readonly durationMs?: number;
 }
 
 /** The pointer a reply carries; `original` is `null` when this reader cannot be shown it (pre-join, or gone). */
