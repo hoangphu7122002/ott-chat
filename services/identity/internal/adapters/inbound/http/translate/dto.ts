@@ -26,6 +26,11 @@ export const toAdminEntryDto = (entry: AdminEntry): AdminEntryDto => ({
   userId: entry.userId,
   email: entry.email,
   displayName: entry.displayName,
+  roles: entry.roles.map((grant) => ({
+    role: grant.role,
+    since: grant.since.toISOString(),
+    grantedByEmail: grant.grantedByEmail,
+  })),
   since: entry.since.toISOString(),
   grantedByEmail: entry.grantedByEmail,
 });

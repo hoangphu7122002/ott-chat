@@ -1,209 +1,234 @@
-import { sql as dsql } from 'drizzle-orm';
 import { uuidv7 } from '@ott/kernel';
 import { describe, expect, it } from 'vitest';
 import { createAdminDirectory } from '@identity/adapters/outbound/store/admin-directory.js';
-import type { Database } from '@ott/platform/postgres';
-import { createTestProfile, db, softDeleteProfile, sql } from './support.js';
+import type { RoleAuditPage } from '@identity/domain/admin-audit.js';
+import { createTestProfile, db, grantRoleRow, softDeleteProfile, sql } from './support.js';
 
 const directory = createAdminDirectory(db);
+const ROOT = ['superadmin'] as const;
 
 const must = <T>(result: { ok: true; value: T } | { ok: false; error: { message: string } }): T => {
   if (!result.ok) throw new Error(result.error.message);
   return result.value;
 };
 
-const codeOf = (result: { ok: boolean; error?: { code: string } }): string | null =>
-  result.ok ? null : (result.error?.code ?? null);
+const failure = (result: {
+  ok: boolean;
+  error?: { code: string; detail?: Record<string, unknown> };
+}): [string, unknown] | null => (result.ok ? null : [result.error?.code ?? '', result.error?.detail?.['reason']]);
 
 const audit = (targetId: string) =>
-  sql<{ actor_id: string; action: string; reason: string | null }[]>`
-    select actor_id, action, reason from identity.admin_audit
+  sql<{ actor_id: string; action: string; role: string | null; reason: string | null }[]>`
+    select actor_id, action, role, reason from identity.admin_audit
     where target_id = ${targetId} order by created_at, id`;
 
-const adminRows = (userId: string) =>
-  sql<{ live: boolean; created_at: string | Date }[]>`
-    select deleted_at is null as live, created_at from identity.admins where user_id = ${userId}`;
+const roleRows = (userId: string) =>
+  sql<{ role: string; live: boolean; granted_by: string | null }[]>`
+    select role, revoked_at is null and deleted_at is null as live, granted_by
+    from identity.account_roles where user_id = ${userId} order by granted_at, id`;
 
 const events = (userId: string) =>
   sql<{ is_admin: boolean }[]>`
     select (payload->>'isAdmin')::boolean as is_admin from identity.outbox
     where type = 'AdminChanged' and payload->>'userId' = ${userId} order by occurred_at`;
 
-/** A live admin written the way D-125 describes: by hand, with no audit row. */
-const seedAdmin = async () => {
+const rolesOf = async (userId: string) => must(await directory.rolesOf(userId));
+
+/** A committed superadmin (operator-written, D-161). Never removed: the guard keeps them. */
+const seedSuperadmin = async () => {
   const profile = await createTestProfile();
-  await sql`insert into identity.admins (user_id, email) values (${profile.id}, ${profile.email})`;
+  await grantRoleRow(profile.id, 'superadmin');
   return profile;
 };
 
-describe('the admin directory: grant (D-154)', () => {
-  it('grants an existing account found by email, in any case; audits the actor and queues AdminChanged', async () => {
-    const actor = await seedAdmin();
+const seedAdmin = async () => {
+  const profile = await createTestProfile();
+  await grantRoleRow(profile.id, 'admin');
+  return profile;
+};
+
+describe('the admin directory: grant (D-154, D-161)', () => {
+  it('a superadmin grants admin by email; audited with the role, granted_by kept, AdminChanged(true) queued', async () => {
+    const root = await seedSuperadmin();
     const target = await createTestProfile({ displayName: 'Grace Hopper' });
 
-    const granted = must(await directory.grant(actor.id, target.email));
+    const granted = must(await directory.grant({ actorId: root.id, actorRoles: ROOT, role: 'admin', email: target.email }));
     expect(granted.alreadyAdmin).toBe(false);
     expect(granted.admin).toMatchObject({
       userId: target.id,
       email: target.email,
       displayName: 'Grace Hopper',
-      grantedByEmail: actor.email,
+      grantedByEmail: root.email,
+      roles: [{ role: 'admin', grantedByEmail: root.email }],
     });
-    expect(must(await directory.isAdmin(target.id))).toBe(true);
-    expect(await audit(target.id)).toEqual([{ actor_id: actor.id, action: 'grant', reason: null }]);
+    expect(await rolesOf(target.id)).toEqual(['admin']);
+    expect(await roleRows(target.id)).toEqual([{ role: 'admin', live: true, granted_by: root.id }]);
+    expect(await audit(target.id)).toEqual([{ actor_id: root.id, action: 'grant_role', role: 'admin', reason: null }]);
     expect((await events(target.id)).map((e) => e.is_admin)).toEqual([true]);
   });
 
   it('matches the email case-insensitively against what the account stored', async () => {
-    const actor = await seedAdmin();
+    const root = await seedSuperadmin();
     const target = await createTestProfile();
     await sql`update auth.users set email = ${target.email.toUpperCase()} where id = ${target.id}`;
-    const granted = must(await directory.grant(actor.id, target.email));
+    const granted = must(await directory.grant({ actorId: root.id, actorRoles: ROOT, role: 'admin', email: target.email }));
     expect(granted.admin.userId).toBe(target.id);
   });
 
-  it('is idempotent: granting an admin again writes no second audit row and no event', async () => {
-    const actor = await seedAdmin();
+  it('is idempotent: a second grant writes no row, no audit, no event', async () => {
+    const root = await seedSuperadmin();
     const target = await createTestProfile();
-    must(await directory.grant(actor.id, target.email));
-    const again = must(await directory.grant(actor.id, target.email));
-    expect(again.alreadyAdmin).toBe(true);
-    expect(again.admin.grantedByEmail).toBe(actor.email);
+    const input = { actorId: root.id, actorRoles: ROOT, role: 'admin' as const, email: target.email };
+    must(await directory.grant(input));
+    expect(must(await directory.grant(input)).alreadyAdmin).toBe(true);
+    expect(await roleRows(target.id)).toHaveLength(1);
     expect(await audit(target.id)).toHaveLength(1);
     expect(await events(target.id)).toHaveLength(1);
   });
 
-  it('granting someone added by hand answers alreadyAdmin and writes nothing', async () => {
-    const actor = await seedAdmin();
-    const hand = await seedAdmin();
-    const result = must(await directory.grant(actor.id, hand.email));
-    expect(result.alreadyAdmin).toBe(true);
-    expect(result.admin.grantedByEmail).toBeNull();
-    expect(await audit(hand.id)).toEqual([]);
-  });
-
-  it('NOT_FOUND when no account has the email; nothing is created, nothing audited', async () => {
-    const actor = await seedAdmin();
-    const email = `nobody-${uuidv7()}@example.test`;
-    const result = await directory.grant(actor.id, email);
-    expect(codeOf(result)).toBe('NOT_FOUND');
-    const users = await sql`select 1 from auth.users where lower(email) = ${email}`;
-    const profiles = await sql`select 1 from identity.profiles where lower(email) = ${email}`;
-    expect(users.length + profiles.length).toBe(0);
-  });
-
-  it('NOT_FOUND for an account whose profile is soft-deleted (a deleted account is no account)', async () => {
-    const actor = await seedAdmin();
+  it('NOT_FOUND for an unknown email or a soft-deleted account; nothing written', async () => {
+    const root = await seedSuperadmin();
     const gone = await createTestProfile();
     await softDeleteProfile(gone.id);
-    expect(codeOf(await directory.grant(actor.id, gone.email))).toBe('NOT_FOUND');
-    expect(await adminRows(gone.id)).toHaveLength(0);
+    const unknown = `nobody-${uuidv7()}@example.test`;
+    expect(failure(await directory.grant({ actorId: root.id, actorRoles: ROOT, role: 'admin', email: unknown }))?.[0]).toBe(
+      'NOT_FOUND',
+    );
+    expect(failure(await directory.grant({ actorId: root.id, actorRoles: ROOT, role: 'admin', email: gone.email }))?.[0]).toBe(
+      'NOT_FOUND',
+    );
+    expect(await roleRows(gone.id)).toEqual([]);
   });
 
-  it('re-granting a revoked admin revives the same row with a new "since" and a second grant audit row', async () => {
-    const actor = await seedAdmin();
-    const target = await createTestProfile();
-    must(await directory.grant(actor.id, target.email));
-    const firstSince = new Date((await adminRows(target.id))[0]?.created_at ?? 0);
-    must(await directory.revoke(actor.id, target.id));
-    expect(must(await directory.isAdmin(target.id))).toBe(false);
+  it('a superadmin target: 409 SUPERADMIN_PROTECTED, a refused audit row, no role row', async () => {
+    const root = await seedSuperadmin();
+    const other = await seedSuperadmin();
+    const result = await directory.grant({ actorId: root.id, actorRoles: ROOT, role: 'admin', email: other.email });
+    expect(failure(result)).toEqual(['CONFLICT', 'SUPERADMIN_PROTECTED']);
+    expect(await audit(other.id)).toEqual([
+      { actor_id: root.id, action: 'refused', role: 'admin', reason: 'grant_role:admin' },
+    ]);
+    expect((await roleRows(other.id)).map((r) => r.role)).toEqual(['superadmin']);
+  });
 
-    const again = must(await directory.grant(actor.id, target.email));
-    expect(again.alreadyAdmin).toBe(false);
-    expect(must(await directory.isAdmin(target.id))).toBe(true);
-    const rows = await adminRows(target.id);
-    expect(rows).toHaveLength(1);
-    expect(new Date(rows[0]?.created_at ?? 0).getTime()).toBeGreaterThanOrEqual(firstSince.getTime());
-    expect((await audit(target.id)).map((a) => a.action)).toEqual(['grant', 'revoke', 'grant']);
-    expect((await events(target.id)).map((e) => e.is_admin)).toEqual([true, false, true]);
+  it('an admin may not grant (no roles.manage), and nobody may grant superadmin', async () => {
+    const admin = await seedAdmin();
+    const root = await seedSuperadmin();
+    const target = await createTestProfile();
+    expect(
+      failure(await directory.grant({ actorId: admin.id, actorRoles: ['admin'], role: 'admin', email: target.email })),
+    ).toEqual(['FORBIDDEN', 'ROLE_NOT_MANAGEABLE']);
+    expect(
+      failure(await directory.grant({ actorId: root.id, actorRoles: ROOT, role: 'superadmin', email: target.email })),
+    ).toEqual(['FORBIDDEN', 'ROLE_NOT_MANAGEABLE']);
+    expect(await roleRows(target.id)).toEqual([]);
+    expect(await audit(target.id)).toEqual([]);
   });
 });
 
-describe('the admin directory: list and revoke (D-154)', () => {
-  it('lists live admins only, with a revoked one absent', async () => {
-    const actor = await seedAdmin();
-    const kept = await createTestProfile();
-    const dropped = await createTestProfile();
-    must(await directory.grant(actor.id, kept.email));
-    must(await directory.grant(actor.id, dropped.email));
-    must(await directory.revoke(actor.id, dropped.id));
-
-    const listed = must(await directory.list());
-    const ids = listed.map((a) => a.userId);
-    expect(ids).toContain(actor.id);
-    expect(ids).toContain(kept.id);
-    expect(ids).not.toContain(dropped.id);
-    expect(listed.find((a) => a.userId === actor.id)?.grantedByEmail).toBeNull();
-    expect(listed.find((a) => a.userId === kept.id)?.grantedByEmail).toBe(actor.email);
-  });
-
-  it('revokes with a soft delete, an audit row and an AdminChanged(false); the row is kept', async () => {
-    const actor = await seedAdmin();
+describe('the admin directory: revoke, setRoles, list (D-161)', () => {
+  it('revoke ends the grant (revoked_at), audits it, queues AdminChanged(false); the row stays as history', async () => {
+    const root = await seedSuperadmin();
     const target = await seedAdmin();
-    must(await directory.revoke(actor.id, target.id));
-    expect(must(await directory.isAdmin(target.id))).toBe(false);
-    expect((await adminRows(target.id))[0]?.live).toBe(false);
-    expect(await audit(target.id)).toEqual([{ actor_id: actor.id, action: 'revoke', reason: null }]);
+    must(await directory.revoke({ actorId: root.id, actorRoles: ROOT, role: 'admin', targetId: target.id }));
+    expect(await rolesOf(target.id)).toEqual([]);
+    expect(await roleRows(target.id)).toEqual([{ role: 'admin', live: false, granted_by: null }]);
+    expect(await audit(target.id)).toEqual([{ actor_id: root.id, action: 'revoke_role', role: 'admin', reason: null }]);
     expect((await events(target.id)).map((e) => e.is_admin)).toEqual([true, false]);
   });
 
-  it('refuses yourself and an unknown admin, and writes nothing', async () => {
-    const actor = await seedAdmin();
-    const stranger = await createTestProfile();
-    expect(codeOf(await directory.revoke(actor.id, actor.id))).toBe('CONFLICT');
-    expect(codeOf(await directory.revoke(actor.id, stranger.id))).toBe('NOT_FOUND');
-    expect(must(await directory.isAdmin(actor.id))).toBe(true);
-    expect(await audit(actor.id)).toEqual([]);
-    expect(await audit(stranger.id)).toEqual([]);
+  it('re-granting after a revoke adds a new row: the table is the history', async () => {
+    const root = await seedSuperadmin();
+    const target = await seedAdmin();
+    must(await directory.revoke({ actorId: root.id, actorRoles: ROOT, role: 'admin', targetId: target.id }));
+    must(await directory.grant({ actorId: root.id, actorRoles: ROOT, role: 'admin', email: target.email }));
+    expect((await roleRows(target.id)).map((r) => r.live)).toEqual([false, true]);
+    expect((await events(target.id)).map((e) => e.is_admin)).toEqual([true, false, true]);
   });
 
-  /**
-   * "The last admin" is a property of the whole table, which no test may count
-   * (D-90) — so this one runs inside a transaction it never commits: the other
-   * live admins are retired and the rule is checked on a roster of one, then all
-   * of it rolls back. The store takes its database as an argument, so a
-   * transaction is a valid one (the pool has one connection: nothing else may run
-   * on `sql` or `db` meanwhile).
-   */
-  it('the last remaining admin cannot be revoked, by anyone; with two it can', async () => {
-    const rollback = new Error('rollback');
-    const seen: { last: string | null; other: string | null; two: boolean; audited: number } = {
-      last: null,
-      other: null,
-      two: false,
-      audited: -1,
-    };
-    const lone = uuidv7();
-    const peer = uuidv7();
-    const caller = uuidv7();
-    await db
-      .transaction(async (tx) => {
-        const scoped = createAdminDirectory(tx as unknown as Database);
-        await tx.execute(dsql`update identity.admins set deleted_at = now() where deleted_at is null`);
-        await tx.execute(
-          dsql`insert into identity.admins (user_id, email) values (${lone}, 'lone@example.test')`,
-        );
-        const only = await scoped.revoke(caller, lone);
-        seen.last = codeOf(only);
+  it('revoke refuses a superadmin (themself included) with a refused audit; NOT_FOUND without the role', async () => {
+    const root = await seedSuperadmin();
+    const stranger = await createTestProfile();
+    const self = await directory.revoke({ actorId: root.id, actorRoles: ROOT, role: 'superadmin', targetId: root.id });
+    expect(failure(self)).toEqual(['FORBIDDEN', 'ROLE_NOT_MANAGEABLE']);
+    const adminOfRoot = await directory.revoke({ actorId: root.id, actorRoles: ROOT, role: 'admin', targetId: root.id });
+    expect(failure(adminOfRoot)).toEqual(['CONFLICT', 'SUPERADMIN_PROTECTED']);
+    expect((await audit(root.id)).map((a) => a.action)).toEqual(['refused']);
+    expect(await rolesOf(root.id)).toEqual(['superadmin']);
+    expect(
+      failure(await directory.revoke({ actorId: root.id, actorRoles: ROOT, role: 'admin', targetId: stranger.id }))?.[0],
+    ).toBe('NOT_FOUND');
+  });
 
-        await tx.execute(
-          dsql`insert into identity.admins (user_id, email) values (${peer}, 'peer@example.test')`,
-        );
-        const withPeer = await scoped.revoke(lone, peer);
-        seen.two = withPeer.ok;
-        const again = await scoped.revoke(caller, lone);
-        seen.other = codeOf(again);
-        const rows = (await tx.execute(
-          dsql`select 1 from identity.admin_audit where target_id in (${lone}, ${peer})`,
-        )) as unknown as unknown[];
-        seen.audited = rows.length;
-        throw rollback;
-      })
-      .catch((error: unknown) => {
-        if (error !== rollback) throw error;
-      });
+  it('setRoles grants and revokes the difference, each audited; [] removes every manageable role', async () => {
+    const root = await seedSuperadmin();
+    const target = await createTestProfile();
+    const added = must(await directory.setRoles({ actorId: root.id, actorRoles: ROOT, targetId: target.id, roles: ['admin'] }));
+    expect(added?.roles.map((r) => r.role)).toEqual(['admin']);
+    const same = must(await directory.setRoles({ actorId: root.id, actorRoles: ROOT, targetId: target.id, roles: ['admin'] }));
+    expect(same?.userId).toBe(target.id);
+    expect(must(await directory.setRoles({ actorId: root.id, actorRoles: ROOT, targetId: target.id, roles: [] }))).toBeNull();
+    expect((await audit(target.id)).map((a) => [a.action, a.role])).toEqual([
+      ['grant_role', 'admin'],
+      ['revoke_role', 'admin'],
+    ]);
+  });
 
-    expect(seen).toEqual({ last: 'CONFLICT', other: 'CONFLICT', two: true, audited: 1 });
-    expect(await adminRows(lone)).toHaveLength(0);
+  it('setRoles refuses a superadmin target and a deleted account', async () => {
+    const root = await seedSuperadmin();
+    const other = await seedSuperadmin();
+    const gone = await createTestProfile();
+    await softDeleteProfile(gone.id);
+    expect(
+      failure(await directory.setRoles({ actorId: root.id, actorRoles: ROOT, targetId: other.id, roles: ['admin'] })),
+    ).toEqual(['CONFLICT', 'SUPERADMIN_PROTECTED']);
+    expect((await audit(other.id)).map((a) => a.action)).toEqual(['refused']);
+    expect(
+      failure(await directory.setRoles({ actorId: root.id, actorRoles: ROOT, targetId: gone.id, roles: ['admin'] }))?.[0],
+    ).toBe('NOT_FOUND');
+  });
+
+  it('list carries each person with their live grants and who granted them', async () => {
+    const root = await seedSuperadmin();
+    const kept = await createTestProfile();
+    const dropped = await seedAdmin();
+    must(await directory.grant({ actorId: root.id, actorRoles: ROOT, role: 'admin', email: kept.email }));
+    must(await directory.revoke({ actorId: root.id, actorRoles: ROOT, role: 'admin', targetId: dropped.id }));
+    const listed = must(await directory.list());
+    const byId = new Map(listed.map((a) => [a.userId, a]));
+    expect(byId.get(root.id)?.roles).toMatchObject([{ role: 'superadmin', grantedByEmail: null }]);
+    expect(byId.get(kept.id)?.roles).toMatchObject([{ role: 'admin', grantedByEmail: root.email }]);
+    expect(byId.has(dropped.id)).toBe(false);
+  });
+});
+
+describe('the role audit view (D-161)', () => {
+  it('pages newest first with a cursor; every row of this test is reached once, in order', async () => {
+    const root = await seedSuperadmin();
+    const target = await createTestProfile();
+    const input = { actorId: root.id, actorRoles: ROOT, role: 'admin' as const };
+    must(await directory.grant({ ...input, email: target.email }));
+    must(await directory.revoke({ ...input, targetId: target.id }));
+    must(await directory.grant({ ...input, email: target.email }));
+
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    for (let page = 0; page < 1000; page += 1) {
+      const result: RoleAuditPage = must(await directory.roleAudit(2, cursor));
+      expect(result.items.length).toBeLessThanOrEqual(2);
+      for (const item of result.items) {
+        if (item.targetId === target.id) {
+          expect(item).toMatchObject({ actorEmail: root.email, targetEmail: target.email, role: 'admin' });
+          seen.push(item.action);
+        }
+      }
+      if (seen.length === 3 || result.nextCursor === null) break;
+      cursor = result.nextCursor;
+    }
+    expect(seen).toEqual(['grant_role', 'revoke_role', 'grant_role']);
+  });
+
+  it('a malformed cursor is INVALID', async () => {
+    expect(failure(await directory.roleAudit(10, 'not-a-cursor'))?.[0]).toBe('INVALID');
   });
 });

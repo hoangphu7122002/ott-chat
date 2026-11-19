@@ -2,6 +2,7 @@ import { sql, type SQL } from 'drizzle-orm';
 import { err, notFound, ok, uuidv7 } from '@ott/kernel';
 import { toAppError, type Database } from '@ott/platform/postgres';
 import type { AccountDeletionRepository } from '@identity/application/ports.js';
+import { toStoreError } from './superadmin-guard.js';
 import {
   anonymisedEmail,
   applyStepReport,
@@ -162,7 +163,7 @@ export const createAccountDeletionRepository = (db: Database): AccountDeletionRe
         return ok(toDeletion(row));
       });
     } catch (error) {
-      return err(toAppError('requestAccountDeletion', error));
+      return err(toStoreError('requestAccountDeletion', error));
     }
   },
 
@@ -210,7 +211,7 @@ export const createAccountDeletionRepository = (db: Database): AccountDeletionRe
         return ok(row === undefined ? null : toDeletion(row));
       });
     } catch (error) {
-      return err(toAppError('completeAccountDeletion', error));
+      return err(toStoreError('completeAccountDeletion', error));
     }
   },
 });

@@ -19,7 +19,11 @@ export function App() {
       return <GuardErrorScreen />;
     case 'app':
       return state.status === 'admin' ? (
-        <AdminLayout name={state.me.displayName || state.me.email} onSignOut={() => void signOut()} />
+        <AdminLayout
+          name={state.me.displayName || state.me.email}
+          me={state.me}
+          onSignOut={() => void signOut()}
+        />
       ) : null;
   }
 }

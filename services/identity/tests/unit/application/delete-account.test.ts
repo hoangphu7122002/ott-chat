@@ -6,6 +6,7 @@ import {
 } from '@identity/application/delete-account.js';
 import { DELETION_STEPS } from '@identity/domain/account-deletion.js';
 import type { AdminAccount } from '@identity/domain/admin-account.js';
+import type { RoleName } from '@identity/domain/role.js';
 import {
   FakeAccountDeletionRepository,
   FakeAdminAccountRepository,
@@ -14,24 +15,25 @@ import {
 } from '@identity/tests/unit/fakes.js';
 import { clock, profile } from '@identity/tests/unit/support.js';
 
-const account = (userId: string, isAdmin = false): AdminAccount => ({
+const account = (userId: string, roles: RoleName[] = []): AdminAccount => ({
   userId,
   email: `${userId}@example.com`,
   displayName: userId,
   createdAt: new Date('2026-01-01T00:00:00.000Z'),
   lockedUntil: null,
   deleted: false,
-  isAdmin,
+  isAdmin: roles.length > 0,
+  roles,
   deletion: null,
 });
 
-const selfSetup = (adminIds: string[] = []) => {
+const selfSetup = (adminIds: string[] = [], superadminIds: string[] = []) => {
   const deletions = new FakeAccountDeletionRepository();
   return {
     deletions,
     ports: {
       profiles: new FakeProfileRepository([profile('an', 'An'), profile('gone', 'Gone', new Date())]),
-      admins: new FakeAdminDirectory(adminIds),
+      admins: new FakeAdminDirectory(adminIds, undefined, [], superadminIds),
       deletions,
       clock,
     },
@@ -68,7 +70,7 @@ describe('deleteMyAccount (FR-1.10)', () => {
     expect(deletions.sagas.size).toBe(0);
   });
 
-  it('refuses an admin with CONFLICT — admins leave identity.admins by hand (D-125)', async () => {
+  it('refuses an admin with CONFLICT — their roles are revoked first (D-154, D-161)', async () => {
     const { ports, deletions } = selfSetup(['an']);
 
     const result = await deleteMyAccount(ports, {
@@ -79,6 +81,13 @@ describe('deleteMyAccount (FR-1.10)', () => {
 
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error.code).toBe('CONFLICT');
+    expect(deletions.sagas.size).toBe(0);
+  });
+
+  it('refuses a superadmin with SUPERADMIN_PROTECTED (D-161)', async () => {
+    const { ports, deletions } = selfSetup([], ['an']);
+    const result = await deleteMyAccount(ports, { userId: 'an', confirmEmail: 'an@example.com', reason: null });
+    expect(result.ok ? null : result.error.detail?.['reason']).toBe('SUPERADMIN_PROTECTED');
     expect(deletions.sagas.size).toBe(0);
   });
 
@@ -117,29 +126,44 @@ describe('adminDeleteAccount (FR-1.11)', () => {
   const setup = () => {
     const deletions = new FakeAccountDeletionRepository();
     const adminAccounts = new FakeAdminAccountRepository([
-      account('boss', true),
+      account('boss', ['admin']),
       account('an'),
-      account('other', true),
+      account('other', ['admin']),
+      account('root', ['superadmin']),
     ]);
-    return { deletions, ports: { adminAccounts, deletions, clock } };
+    const admins = new FakeAdminDirectory(['boss', 'other'], undefined, [], ['root']);
+    return { deletions, admins, ports: { adminAccounts, admins, deletions, clock } };
   };
 
   it('starts the saga as the admin and audits it', async () => {
     const { ports, deletions } = setup();
 
-    const result = await adminDeleteAccount(ports, { actorId: 'boss', targetId: 'an', reason: 'abuse' });
+    const result = await adminDeleteAccount(ports, { actorId: 'boss', actorRoles: ['admin'], targetId: 'an', reason: 'abuse' });
 
     expect(result.ok).toBe(true);
     expect(deletions.sagas.get('an')).toMatchObject({ requestedBy: 'boss' });
     expect(deletions.audits).toEqual([{ actorId: 'boss', targetId: 'an', reason: 'abuse' }]);
   });
 
+  it('never deletes a superadmin, whoever asks; the refusal is audited (D-161)', async () => {
+    const { ports, deletions, admins } = setup();
+    for (const [actorId, role] of [
+      ['boss', 'admin'],
+      ['root', 'superadmin'],
+    ] as const) {
+      const result = await adminDeleteAccount(ports, { actorId, actorRoles: [role], targetId: 'root', reason: null });
+      expect(result.ok ? null : result.error.detail?.['reason']).toBe('SUPERADMIN_PROTECTED');
+    }
+    expect(deletions.sagas.size).toBe(0);
+    expect(admins.audit.map((a) => a.action)).toEqual(['refused', 'refused']);
+  });
+
   it('never deletes yourself or another admin, and an unknown account is NOT_FOUND', async () => {
     const { ports, deletions } = setup();
 
-    const self = await adminDeleteAccount(ports, { actorId: 'boss', targetId: 'boss', reason: null });
-    const admin = await adminDeleteAccount(ports, { actorId: 'boss', targetId: 'other', reason: null });
-    const unknown = await adminDeleteAccount(ports, { actorId: 'boss', targetId: 'nobody', reason: null });
+    const self = await adminDeleteAccount(ports, { actorId: 'boss', actorRoles: ['admin'], targetId: 'boss', reason: null });
+    const admin = await adminDeleteAccount(ports, { actorId: 'boss', actorRoles: ['admin'], targetId: 'other', reason: null });
+    const unknown = await adminDeleteAccount(ports, { actorId: 'boss', actorRoles: ['admin'], targetId: 'nobody', reason: null });
 
     expect([self, admin, unknown].map((r) => (r.ok ? 'ok' : r.error.code))).toEqual([
       'CONFLICT',
@@ -152,11 +176,11 @@ describe('adminDeleteAccount (FR-1.11)', () => {
 
   it('sent again for a blocked saga it re-drives it: failures forgotten, AccountDeleted sent again', async () => {
     const { ports, deletions } = setup();
-    await adminDeleteAccount(ports, { actorId: 'boss', targetId: 'an', reason: null });
+    await adminDeleteAccount(ports, { actorId: 'boss', actorRoles: ['admin'], targetId: 'an', reason: null });
     await recordDeletionStep(ports, { userId: 'an', step: 'media', outcome: 'failed', reason: 'x' });
     expect(deletions.sagas.get('an')?.status).toBe('blocked');
 
-    const again = await adminDeleteAccount(ports, { actorId: 'boss', targetId: 'an', reason: null });
+    const again = await adminDeleteAccount(ports, { actorId: 'boss', actorRoles: ['admin'], targetId: 'an', reason: null });
 
     expect(again.ok && again.value.status).toBe('pending');
     expect(deletions.events).toEqual(['an', 'an']);
@@ -164,12 +188,12 @@ describe('adminDeleteAccount (FR-1.11)', () => {
 
   it('sent again for a finished saga changes nothing', async () => {
     const { ports, deletions } = setup();
-    await adminDeleteAccount(ports, { actorId: 'boss', targetId: 'an', reason: null });
+    await adminDeleteAccount(ports, { actorId: 'boss', actorRoles: ['admin'], targetId: 'an', reason: null });
     for (const step of DELETION_STEPS) {
       await recordDeletionStep(ports, { userId: 'an', step, outcome: 'done', reason: null });
     }
 
-    const again = await adminDeleteAccount(ports, { actorId: 'boss', targetId: 'an', reason: null });
+    const again = await adminDeleteAccount(ports, { actorId: 'boss', actorRoles: ['admin'], targetId: 'an', reason: null });
 
     expect(again.ok && again.value.status).toBe('completed');
     expect(deletions.events).toEqual(['an']);

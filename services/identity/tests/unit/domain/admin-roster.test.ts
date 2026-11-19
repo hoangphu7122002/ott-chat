@@ -1,40 +1,48 @@
-import { ErrorCode } from '@ott/kernel';
 import { describe, expect, it } from 'vitest';
-import { checkRevocation } from '@identity/domain/admin-roster.js';
-import { ADMIN_AUDIT_ACTIONS, isAdminAuditAction } from '@identity/domain/admin-audit.js';
+import { toAdminEntry } from '@identity/domain/admin-roster.js';
+import {
+  ADMIN_AUDIT_ACTIONS,
+  isAdminAuditAction,
+  isRoleAuditAction,
+  ROLE_AUDIT_ACTIONS,
+} from '@identity/domain/admin-audit.js';
 
-const code = (r: ReturnType<typeof checkRevocation>) => (r.ok ? null : r.error.code);
+describe('toAdminEntry (D-161)', () => {
+  const person = { userId: 'u', email: 'u@example.com', displayName: 'U' };
 
-describe('checkRevocation (D-154)', () => {
-  const live = ['boss', 'other'];
-
-  it('allows revoking another admin while someone else remains', () => {
-    expect(checkRevocation({ actorId: 'boss', targetId: 'other', liveAdminIds: live }).ok).toBe(true);
+  it('orders grants oldest first; since and grantedBy are the earliest grant', () => {
+    const entry = toAdminEntry(person, [
+      { role: 'superadmin', since: new Date('2026-02-01'), grantedByEmail: null },
+      { role: 'admin', since: new Date('2026-01-01'), grantedByEmail: 'root@example.com' },
+    ]);
+    expect(entry?.roles.map((r) => r.role)).toEqual(['admin', 'superadmin']);
+    expect(entry?.since).toEqual(new Date('2026-01-01'));
+    expect(entry?.grantedByEmail).toBe('root@example.com');
   });
 
-  it('yourself is CONFLICT, even when you are not the last', () => {
-    expect(code(checkRevocation({ actorId: 'boss', targetId: 'boss', liveAdminIds: live }))).toBe(
-      ErrorCode.Conflict,
-    );
-  });
-
-  it('someone who is no live admin is NOT_FOUND', () => {
-    expect(code(checkRevocation({ actorId: 'boss', targetId: 'ghost', liveAdminIds: live }))).toBe(
-      ErrorCode.NotFound,
-    );
-  });
-
-  it('the only live admin is CONFLICT, whoever asks', () => {
-    expect(code(checkRevocation({ actorId: 'someone-else', targetId: 'boss', liveAdminIds: ['boss'] }))).toBe(
-      ErrorCode.Conflict,
-    );
+  it('no grants is no entry', () => {
+    expect(toAdminEntry(person, [])).toBeNull();
   });
 });
 
-describe('admin audit actions', () => {
-  it('knows grant and revoke next to the account actions', () => {
-    expect(ADMIN_AUDIT_ACTIONS).toEqual(['lock', 'unlock', 'delete', 'grant', 'revoke']);
-    expect(isAdminAuditAction('grant')).toBe(true);
+describe('admin audit actions (D-126, D-154, D-161)', () => {
+  it('knows the account actions, the old and new role actions, and refusals', () => {
+    expect([...ADMIN_AUDIT_ACTIONS]).toEqual([
+      'lock',
+      'unlock',
+      'delete',
+      'grant',
+      'revoke',
+      'grant_role',
+      'revoke_role',
+      'refused',
+    ]);
+    expect(isAdminAuditAction('grant_role')).toBe(true);
     expect(isAdminAuditAction('promote')).toBe(false);
+  });
+
+  it('the role audit view lists role changes and refusals only', () => {
+    expect([...ROLE_AUDIT_ACTIONS]).toEqual(['grant', 'revoke', 'grant_role', 'revoke_role', 'refused']);
+    expect(isRoleAuditAction('lock')).toBe(false);
   });
 });

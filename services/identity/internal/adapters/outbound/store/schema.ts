@@ -109,11 +109,25 @@ export const blocks = identity.table(
   (table) => [primaryKey({ columns: [table.blockerId, table.blockedId], name: 'blocks_pkey' })],
 );
 
-/** D-125 — who may use the admin app. Rows are written by hand, never by the API. */
+/** LEGACY (D-161) — superseded by `accountRoles`; no longer written or read. Kept, not dropped (forward-only). */
 export const admins = identity.table('admins', {
   userId: uuid('user_id').primaryKey().notNull(),
   email: text('email').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+  deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
+});
+
+/**
+ * D-161 — management roles, additive. One row per grant; live = `revokedAt`
+ * and `deletedAt` both null. Role names live in domain/role.ts (D-105).
+ */
+export const accountRoles = identity.table('account_roles', {
+  id: uuid('id').defaultRandom().primaryKey().notNull(),
+  userId: uuid('user_id').notNull(),
+  role: text('role').notNull(),
+  grantedBy: uuid('granted_by'),
+  grantedAt: timestamp('granted_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+  revokedAt: timestamp('revoked_at', { withTimezone: true, mode: 'string' }),
   deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
 });
 

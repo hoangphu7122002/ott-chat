@@ -37,6 +37,8 @@ describe('identityApp', () => {
         'get /admin/admins', // D-154
         'post /admin/admins',
         'delete /admin/admins/:userId',
+        'put /admin/admins/:userId/roles', // D-161
+        'get /admin/role-audit',
       ].sort(),
     );
   });

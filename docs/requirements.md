@@ -1,7 +1,7 @@
 # REQUIREMENTS — OTT messaging system (Zalo-like)
 
 
-**Version:** 1.10 · **Date:** 2026-11-19
+**Version:** 1.11 · **Date:** 2026-11-19
 **Status:** four points awaiting confirmation from the lecturer — see §9.
 
 > Deliverable of **stage 1** of the five stages the brief mandates
@@ -123,7 +123,7 @@ decision in the system — is built by the team. The report must draw this line 
 | FR-1.10 | **Delete my own account** *(D-147)* | **team** | **S** | Profile settings → *Delete account* → a dialog that names what is lost and asks the person to re-type their account email. A wrong email changes nothing. After confirming: signed out at once, sign-in no longer works, and everyone else sees "Deleted user". An admin account is refused |
 | FR-1.11 | **An admin deletes an account** *(D-147)* | **team** | **S** | Admin Accounts page → *Delete*, with an optional reason. Refused for yourself and for another admin; audited in `identity.admin_audit`. The row shows the deletion's progress per service and, if a step failed, why; *Retry deletion* re-drives it |
 | FR-1.12 | **Account deletion is a saga across services** *(D-147)* | **team** | **S** | identity marks the account deleted and emits `AccountDeleted` through its outbox in one transaction. chat, analytics, notification and media each erase or anonymise their own data and report back; every step is idempotent and safe to redeliver; the sign-in (`auth.users`) is removed last, only when all four reported. Messages stay, under "Deleted user" (those carrying a file are retracted and the file deleted). A group the person owned passes to its longest-standing member (FR-2.5), or closes when nobody else is in it. A step that gives up is visible to an admin before it reaches a dead-letter queue |
-| FR-1.13 | **An admin grants and revokes admin access** *(D-154)* | **team** | **S** | Admin *Admins* page: the live admins (name, email, since, granted by), an *Add by email* form and *Revoke* with a confirm. Grant needs an **existing** account (404 *No account has this email* otherwise; none is created), is idempotent for someone already an admin and revives a revoked one. Refused (409): revoking yourself, or the last remaining admin. Admin only (401 / 403 otherwise); every grant and revoke is audited in `identity.admin_audit` in the same transaction. The admin app signs in like the web *(D-155)*: *Continue with Google* (ending with an emailed code) or email and password (emailed code as a link), and **has no way to register**; a signed-in non-admin sees only the refusal screen, naming their email |
+| FR-1.13 | **A superadmin manages the admins; nobody removes a superadmin** *(D-154, D-161)* | **team** | **S** | Roles are additive (admin, superadmin); a person may hold several, and *user* is everyone. Admin *Admins* page: each person with role badges (granted by, since), a search, and — for a **superadmin only** — *Add by email*, *Edit roles* and *Remove*, each confirmed first, plus a paginated read-only *Recent role changes*. Grant needs an **existing** account (404 *No account has this email*; none is created) and is idempotent; a superadmin target is refused (409 *SUPERADMIN_PROTECTED*). Removing ends the role, never the account. **Nobody — the superadmin included — revokes, edits, locks, unlocks or deletes a superadmin**, and nobody changes their own roles; no endpoint or UI can make a superadmin (an operator does, D-161). An admin sees the list read-only. Every change and every refused attempt on a superadmin is audited in `identity.admin_audit` in the same transaction. The admin app signs in like the web *(D-155)*: *Continue with Google* (ending with an emailed code) or email and password (emailed code as a link), and **has no way to register**; a signed-in non-admin sees only the refusal screen, naming their email |
 | FR-1.14 | **A Zalo-like friends area** *(D-160)* | **team** | **S** | *Danh bạ* is a menu — *Friends (N)*, *Friend requests* (a badge for the incoming count), *Blocked* — beside the page it points at; no groups entry (no group invitations). Friends: header *Bạn bè (N)*, a filter box (ignores case and accents), A–Z / Z–A, letter headers, a `…` per row (*View profile*, *Message*, *Unfriend* and *Block*, each asking first), empty states. Blocked: who I blocked with *Unblock*, an empty state; unblocking refreshes the friends, requests and suggestions lists. **Nothing on these screens shows who is online** |
 | FR-1.15 | **People you may know** *(D-160)* | **team** | **S** | `GET /api/v1/people/suggestions?limit=20` (max 50): friends of my friends, most mutual friends first, each with `mutualCount`; never me, a friend, a pending request or a block either way, or a deleted account; mutual friends are the only signal; the query is bounded and metered (`identity.suggestions`). The friends page lists them with *Kết bạn* / *Đã gửi lời mời* and "N bạn chung"; absent when there is nothing to suggest |
 
@@ -370,7 +370,7 @@ The only flow whose latency a user perceives, and the axis of every architectura
 | UC-09 | Retract a message | A2 | FR-5.6 |
 | UC-16 | Edit a message you sent | A2 | FR-5.12 |
 | UC-17 | Mention a member of a group | A2 | FR-5.13, FR-8.4 |
-| UC-18 | Grant or revoke admin access | A4 | FR-1.13 |
+| UC-18 | Manage admins: grant, edit roles, remove; read the role audit (superadmin) | A4 | FR-1.13 |
 | UC-10 | Leave a group / remove a member | A2, A3 | FR-2.4, FR-2.5 |
 | UC-11 | View activity reports | A4 | FR-6.1 … FR-6.6 |
 | UC-12 | Moderate and retract a violating message | A5 (A4 reviews it) | FR-7.1, FR-7.2, FR-7.3 |
@@ -434,4 +434,5 @@ When any of these is answered, record it here **and** in [`roadmap.md`](./roadma
 | **1.8** | **2026-11-18** | Added FR-10.4 and UC-19 (`@ottAI` contextual assistant mention in conversations) under D-156 |
 | **1.9** | **2026-11-19** | Added FR-2.10 (delete a conversation from my own list) under D-158; closes BUG-010, which was a feature gap, not a defect |
 | **1.10** | **2026-11-19** | Added FR-1.14 (a Zalo-like friends area: a menu of Friends, Friend requests and Blocked; a filterable, sortable friends list with a row menu) and FR-1.15 (people you may know, from mutual friends only) under D-160; UC-04 gains both. No presence anywhere on these screens |
+| **1.11** | **2026-11-19** | FR-1.13: roles (admin, superadmin); only a superadmin adds, edits and removes admins, and a superadmin can never be revoked, locked or deleted; UC-18 reworded. D-161, superseding D-154's grant/revoke rules |
 

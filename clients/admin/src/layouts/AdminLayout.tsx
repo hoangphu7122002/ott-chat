@@ -1,4 +1,7 @@
 import { useState } from 'react';
+import type { AdminMeDto } from '@identity/contract/api/admin';
+import { sectionsFor } from '@admin/modules/auth/model/access';
+import type { SectionId } from '@admin/modules/auth/model/access';
 import { AdminsPage } from '@admin/modules/admins/pages/AdminsPage';
 import { AccountsPage } from '@admin/modules/accounts/pages/AccountsPage';
 import { DashboardPage } from '@admin/modules/analytics/pages/DashboardPage';
@@ -10,18 +13,15 @@ import { patchSearch, readChoice } from '@admin/shared/url/urlParams';
 import { replaceSearch } from '@admin/shared/url/useUrlParams';
 import type { MessageKey } from '@admin/shared/i18n';
 
-const SECTIONS = [
-  { id: 'dashboard', label: 'nav.dashboard' },
-  { id: 'users', label: 'nav.users' },
-  { id: 'accounts', label: 'nav.accounts' },
-  { id: 'moderation', label: 'nav.moderation' },
-  { id: 'admins', label: 'nav.admins' },
-] as const satisfies readonly { id: string; label: MessageKey }[];
-
-type SectionId = (typeof SECTIONS)[number]['id'];
+const SECTION_LABEL = {
+  dashboard: 'nav.dashboard',
+  users: 'nav.users',
+  accounts: 'nav.accounts',
+  moderation: 'nav.moderation',
+  admins: 'nav.admins',
+} as const satisfies Record<SectionId, MessageKey>;
 
 const SECTION_PARAM = 'view';
-const SECTION_IDS = SECTIONS.map((s) => s.id);
 
 /**
  * Side gutters are `max(1rem, safe-area)` so a landscape tablet's notch or
@@ -41,10 +41,20 @@ const GUTTER = 'pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-a
  * of their own. `order` does the rearranging, so the DOM (and the reading order)
  * stays title, sections, controls at every width.
  */
-export function AdminLayout({ name, onSignOut }: { readonly name: string; readonly onSignOut: () => void }) {
+export function AdminLayout({
+  name,
+  me,
+  onSignOut,
+}: {
+  readonly name: string;
+  /** Which sections are shown follows `me.permissions` (D-161); the server checks each request again. */
+  readonly me: Pick<AdminMeDto, 'permissions'>;
+  readonly onSignOut: () => void;
+}) {
   const { t } = useI18n();
+  const sectionIds = sectionsFor(me);
   const [section, setSection] = useState<SectionId>(() =>
-    readChoice(window.location.search, SECTION_PARAM, SECTION_IDS, 'dashboard'),
+    readChoice(window.location.search, SECTION_PARAM, sectionIds, sectionIds[0] ?? 'dashboard'),
   );
 
   /** The section is in the URL (`?view=`), so a link opens it; the filters of the one left behind are dropped. */
@@ -65,7 +75,7 @@ export function AdminLayout({ name, onSignOut }: { readonly name: string; readon
             aria-label={t('nav.landmark')}
             className="order-3 flex w-full flex-wrap gap-1 lg:order-2 lg:w-auto lg:flex-nowrap"
           >
-            {SECTIONS.map(({ id, label }) => (
+            {sectionIds.map((id) => (
               <button
                 key={id}
                 type="button"
@@ -77,7 +87,7 @@ export function AdminLayout({ name, onSignOut }: { readonly name: string; readon
                     : 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'
                 }`}
               >
-                {t(label)}
+                {t(SECTION_LABEL[id])}
               </button>
             ))}
           </nav>
@@ -104,11 +114,15 @@ export function AdminLayout({ name, onSignOut }: { readonly name: string; readon
       <main
         className={`mx-auto w-full max-w-6xl flex-1 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] ${GUTTER}`}
       >
-        {section === 'dashboard' && <DashboardPage />}
-        {section === 'users' && <UsersPage />}
-        {section === 'accounts' && <AccountsPage />}
-        {section === 'moderation' && <ModerationPage />}
-        {section === 'admins' && <AdminsPage />}
+        {sectionIds.includes(section) && (
+          <>
+            {section === 'dashboard' && <DashboardPage />}
+            {section === 'users' && <UsersPage />}
+            {section === 'accounts' && <AccountsPage />}
+            {section === 'moderation' && <ModerationPage />}
+            {section === 'admins' && <AdminsPage />}
+          </>
+        )}
       </main>
     </div>
   );

@@ -1,6 +1,8 @@
 /**
- * Whether a user is an administrator of the system (D-125), after a change to
- * `identity.admins` (D-130). A snapshot: `isAdmin: false` is a revocation.
+ * Whether a user holds any management role (D-125, D-161), after a change to
+ * `identity.account_roles` (D-130). A snapshot: `isAdmin: false` means no role
+ * is left. Which role is not said: superadmin powers exist only in identity, so
+ * chat and analytics need only "may use admin routes at all".
  */
 export interface AdminChangedEvent {
   readonly type: 'AdminChanged';

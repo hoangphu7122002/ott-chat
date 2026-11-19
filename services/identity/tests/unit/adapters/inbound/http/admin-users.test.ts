@@ -32,6 +32,7 @@ const account = (userId: string, isAdmin = false): AdminAccount => ({
   lockedUntil: userId === 'an' ? new Date('2126-01-01T00:00:00.000Z') : null,
   deleted: false,
   isAdmin,
+  roles: isAdmin ? ["admin"] : [],
   deletion: null,
 });
 
@@ -88,6 +89,7 @@ describe('GET /admin/users (D-126)', () => {
           lockedUntil: null,
           deleted: false,
           isAdmin: true,
+          roles: ['admin'],
           deletion: null,
         },
         {
@@ -98,6 +100,7 @@ describe('GET /admin/users (D-126)', () => {
           lockedUntil: '2126-01-01T00:00:00.000Z',
           deleted: false,
           isAdmin: false,
+          roles: [],
           deletion: null,
         },
       ],

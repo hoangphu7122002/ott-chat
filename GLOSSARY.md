@@ -141,16 +141,33 @@ The member who may administer a group: rename it, add and remove members.
 - A group always has exactly one. An owner who wants to leave **must transfer ownership
   first** (FR-2.5) — the deletion sweep blocks rather than guessing.
 
-#### Administrator
-A person with a live row in `identity.admins`: they may open the admin app, read system
-statistics and act on accounts and moderation (D-125). **Not an Owner** — an Owner administers
-one group; an Administrator administers the system, and neither implies the other.
+#### Role
+What a person may do in the system beyond being a user: zero or more, held at once, granted
+and revoked (`identity.account_roles`, D-161). *User* is everyone and is never stored.
 
-- **Granted to an existing account, by an Administrator**, found by email (FR-1.13, D-154). No
+- A role is a name, a rank and a set of **permissions**; code checks a permission, never a role
+  name (`domain/role.ts`).
+- You grant or revoke only a role ranked **strictly below** your own, and never your own roles.
+- Revoking ends the grant (`revoked_at`); the account is untouched.
+
+#### Administrator
+A person holding the role `admin`: they may open the admin app, read system statistics and act on
+accounts and moderation (D-125, D-161). **Not an Owner** — an Owner administers one group; an
+Administrator administers the system, and neither implies the other.
+
+- **Granted to an existing account, by a Superadmin**, found by email (FR-1.13, D-161). No
   account is created by granting. Granting an Administrator again changes nothing.
-- **Revoked by someone else**: never yourself, never the last one (D-154). A revoked row is kept
-  (soft delete) and can be granted again.
-- Every grant and revoke is a row in `identity.admin_audit`.
+- An Administrator sees who the others are but cannot grant, edit or remove them.
+- Every grant, revoke and refused attempt is a row in `identity.admin_audit`.
+
+#### Superadmin
+The role above Administrator: manages the Administrators (add, edit roles, remove) and reads
+their audit (D-161).
+
+- **Made only by an operator** (`identity.bootstrap_superadmin`), never by an endpoint or the app.
+- **Immutable**: nobody — themself included — revokes, edits, locks, unlocks or deletes one;
+  the service answers 409 and the database refuses every other path.
+- There is always at least one active Superadmin.
 
 #### Sign-in code
 The 6-digit one-time code emailed to an account's address (Supabase email OTP), which a person

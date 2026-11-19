@@ -40,10 +40,12 @@ from (values
 ) as u(id, email, display_name, password)
 on conflict (id) do nothing;
 
--- ─── admins (D-125) ─────────────────────────────────────────────────────────
--- An may use the admin app, in every environment the seed reaches.
-insert into identity.admins (user_id, email) values
-  ('00000000-0000-4000-8000-00000000000a', 'an@example.com')
+-- ─── roles (D-125, D-161) ───────────────────────────────────────────────────
+-- An is an admin, in every environment the seed reaches. Never a superadmin
+-- here: a seeded account has a known password. A local superadmin is made with
+-- `make identity-superadmin EMAIL=an@example.com`.
+insert into identity.account_roles (user_id, role) values
+  ('00000000-0000-4000-8000-00000000000a', 'admin')
 on conflict do nothing;
 
 -- ─── friends and requests (D-120) ───────────────────────────────────────────

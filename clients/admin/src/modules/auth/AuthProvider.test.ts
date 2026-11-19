@@ -38,7 +38,14 @@ vi.mock('./services/adminService', () => ({ adminService: { getMe: () => getMe()
 const { AuthProvider, useAuth } = await import('./AuthProvider');
 const { pendingCode } = await import('./services/pendingCode');
 
-const me: AdminMeDto = { userId: 'u1', email: 'admin@example.com', displayName: 'Admin' };
+const me: AdminMeDto = {
+  userId: 'u1',
+  email: 'admin@example.com',
+  displayName: 'Admin',
+  roles: ['admin'],
+  permissions: ['admin.access'],
+  manageableRoles: [],
+};
 
 let container: HTMLElement;
 let root: Root;

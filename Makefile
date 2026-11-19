@@ -118,6 +118,10 @@ verify-clean: ## run the gate isolated: own worktree at origin/main, own databas
 db-branch-drop: ## remove one: make db-branch-drop NAME=t2-chat-store
 	./scripts/db-branch-drop.sh $(NAME)
 
+.PHONY: identity-superadmin
+identity-superadmin: ## make a superadmin, local only (D-161): make identity-superadmin [EMAIL=an@example.com]
+	./scripts/identity-superadmin.sh $(EMAIL)
+
 .PHONY: neon-check neon-check-cloud
 neon-check: ## the per-service databases, local stand-ins (docker compose): direct, pooled, app driver, isolation
 	./scripts/neon-check.sh

@@ -9,6 +9,8 @@ export interface ApiError {
   readonly message: string;
   /** Absent when the request never reached the server. */
   readonly status?: number;
+  /** `error.detail.reason`, when the server named one (e.g. `SUPERADMIN_PROTECTED`, D-161). */
+  readonly reason?: string;
 }
 
 export type ApiResult<T> = { ok: true; value: T } | { ok: false; error: ApiError };
@@ -18,15 +20,22 @@ const asString = (value: unknown, fallback: string): string =>
 
 export function toApiError(cause: unknown): ApiError {
   const response = (
-    cause as { response?: { status?: number; data?: { error?: { code?: unknown; message?: unknown } } } }
+    cause as {
+      response?: {
+        status?: number;
+        data?: { error?: { code?: unknown; message?: unknown; detail?: { reason?: unknown } } };
+      };
+    }
   ).response;
 
   if (response === undefined) return { code: 'NETWORK', message: 'Could not reach the server.' };
 
   const envelope = response.data?.error;
-  const base = {
+  const reason = envelope?.detail?.reason;
+  const base: ApiError = {
     code: asString(envelope?.code, 'INTERNAL'),
     message: asString(envelope?.message, 'Something went wrong.'),
+    ...(typeof reason === 'string' && reason.length > 0 ? { reason } : {}),
   };
   // `exactOptionalPropertyTypes`: the property is absent or a number, never `undefined`.
   return response.status === undefined ? base : { ...base, status: response.status };

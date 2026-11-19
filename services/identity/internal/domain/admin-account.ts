@@ -1,8 +1,9 @@
 import type { AccountDeletion } from './account-deletion.js';
+import type { RoleName } from './role.js';
 
 /**
  * An account as the admin app sees it (D-126): `auth.users` + `identity.profiles`
- * + whether a live `identity.admins` row exists. Read model; nothing here is
+ * + its live roles (`identity.account_roles`, D-161). Read model; nothing here is
  * ever constructed from a request.
  */
 export interface AdminAccount {
@@ -13,7 +14,10 @@ export interface AdminAccount {
   /** When the lock ends; `null` when the account is not locked (a ban in the past is no lock). */
   readonly lockedUntil: Date | null;
   readonly deleted: boolean;
+  /** Holds any live management role (D-161) — what `AdminChanged.isAdmin` says too. */
   readonly isAdmin: boolean;
+  /** The live roles this build knows, by name. */
+  readonly roles: readonly RoleName[];
   /** The deletion saga (D-147), or `null` when none was requested. */
   readonly deletion: AccountDeletion | null;
 }
