@@ -5,6 +5,7 @@ import {
   allDone,
   appendPage,
   browseDate,
+  browseDateTime,
   highlightRanges,
   highlightSegments,
   mergedVisible,
@@ -172,6 +173,17 @@ describe('planJump — loaded vs fetch-around', () => {
       createdAt: '2026-09-28T08:00:00.000Z',
     };
     expect(planJump([pending], 30, 12)).toEqual({ kind: 'fetch', beforeSeq: 30 });
+  });
+});
+
+describe('browseDateTime', () => {
+  it('shows full date and 24h time in both locales', () => {
+    const iso = new Date(2026, 10, 19, 14, 30).toISOString();
+    expect(browseDateTime(iso, 'vi-VN')).toBe('19/11/2026 14:30');
+    expect(browseDateTime(iso, 'en-US')).toBe('19/11/2026 14:30');
+  });
+  it('is empty for garbage', () => {
+    expect(browseDateTime('nope', 'vi-VN')).toBe('');
   });
 });
 
