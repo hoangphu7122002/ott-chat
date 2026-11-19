@@ -27,6 +27,9 @@ mkdir -p "$OUT"
 # @ott/platform) and third-party ones alike end up inside index.mjs. The one
 # exception is @aws-sdk/*, which the Node 22 runtime already provides — bundling
 # it would add megabytes to ship a copy of what is already there.
+#
+# Not minified, on purpose: `--minify` was measured on dev (-55% index.mjs, -35% zip) and
+# did not lower initDuration beyond noise; see docs/ops/baseline.md before trying again.
 pnpm exec esbuild "$ENTRY" \
   --bundle \
   --platform=node \
