@@ -32,7 +32,7 @@ const account = (userId: string, isAdmin = false): AdminAccount => ({
   lockedUntil: null,
   deleted: false,
   isAdmin,
-  roles: isAdmin ? ["admin"] : [],
+  roles: isAdmin ? ['admin'] : [],
   deletion: null,
 });
 

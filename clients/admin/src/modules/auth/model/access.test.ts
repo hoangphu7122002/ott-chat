@@ -79,20 +79,18 @@ describe('screenFor', () => {
 
   it('a 200 that does not list admin.access is refused too: the guard reads permissions, not roles (D-161)', () => {
     expect(screenFor({ status: 'admin', me: { ...me, permissions: ['roles.view'] } })).toBe('not-admin');
-    expect(screenFor({ status: 'admin', me: { ...me, roles: ['superadmin'], permissions: [] } })).toBe('not-admin');
+    expect(screenFor({ status: 'admin', me: { ...me, roles: ['superadmin'], permissions: [] } })).toBe(
+      'not-admin',
+    );
   });
 });
 
 describe('sectionsFor (D-161)', () => {
   it('shows a section only with its permission', () => {
     expect(sectionsFor({ permissions: ['admin.access', 'roles.view'] })).toEqual(['admins']);
-    expect(sectionsFor({ permissions: ['stats.view', 'accounts.view', 'moderation.review', 'roles.view'] })).toEqual([
-      'dashboard',
-      'users',
-      'accounts',
-      'moderation',
-      'admins',
-    ]);
+    expect(
+      sectionsFor({ permissions: ['stats.view', 'accounts.view', 'moderation.review', 'roles.view'] }),
+    ).toEqual(['dashboard', 'users', 'accounts', 'moderation', 'admins']);
     expect(sectionsFor({ permissions: [] })).toEqual([]);
   });
 });

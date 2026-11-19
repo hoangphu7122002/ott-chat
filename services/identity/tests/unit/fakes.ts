@@ -284,8 +284,7 @@ export class FakeAvatarStorage implements AvatarStorage {
  * superadmin. `audit` records what the store would write to `identity.admin_audit`.
  */
 export class FakeAdminDirectory implements AdminDirectory {
-  readonly audit: { action: AdminAuditAction; actorId: string; targetId: string; role: string | null }[] =
-    [];
+  readonly audit: { action: AdminAuditAction; actorId: string; targetId: string; role: string | null }[] = [];
   private readonly held = new Map<string, RoleName[]>();
 
   constructor(
@@ -311,10 +310,20 @@ export class FakeAdminDirectory implements AdminDirectory {
     );
   }
 
-  private check(input: { actorId: string; actorRoles: readonly RoleName[]; targetId: string; role: RoleName }) {
+  private check(input: {
+    actorId: string;
+    actorRoles: readonly RoleName[];
+    targetId: string;
+    role: RoleName;
+  }) {
     const allowed = checkRoleChange({ ...input, targetRoles: this.roles(input.targetId) });
     if (!allowed.ok && allowed.error.detail?.['reason'] === SUPERADMIN_PROTECTED) {
-      this.audit.push({ action: 'refused', actorId: input.actorId, targetId: input.targetId, role: input.role });
+      this.audit.push({
+        action: 'refused',
+        actorId: input.actorId,
+        targetId: input.targetId,
+        role: input.role,
+      });
     }
     return allowed;
   }
@@ -338,7 +347,12 @@ export class FakeAdminDirectory implements AdminDirectory {
     const already = this.roles(account.id).includes(input.role);
     if (!already) {
       this.held.set(account.id, [...this.roles(account.id), input.role]);
-      this.audit.push({ action: 'grant_role', actorId: input.actorId, targetId: account.id, role: input.role });
+      this.audit.push({
+        action: 'grant_role',
+        actorId: input.actorId,
+        targetId: account.id,
+        role: input.role,
+      });
     }
     const admin = this.entry(account.id);
     return admin === null ? err(notFound('administrator')) : ok({ admin, alreadyAdmin: already });
@@ -354,7 +368,12 @@ export class FakeAdminDirectory implements AdminDirectory {
       this.roles(input.targetId).filter((r) => r !== input.role),
     );
     if (this.roles(input.targetId).length === 0) this.held.delete(input.targetId);
-    this.audit.push({ action: 'revoke_role', actorId: input.actorId, targetId: input.targetId, role: input.role });
+    this.audit.push({
+      action: 'revoke_role',
+      actorId: input.actorId,
+      targetId: input.targetId,
+      role: input.role,
+    });
     return ok(undefined);
   }
 

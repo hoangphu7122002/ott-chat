@@ -1,9 +1,4 @@
-import type {
-  AdminEntryDto,
-  AdminMeDto,
-  AdminRole,
-  RoleAuditEntryDto,
-} from '@identity/contract/api/admin';
+import type { AdminEntryDto, AdminMeDto, AdminRole, RoleAuditEntryDto } from '@identity/contract/api/admin';
 import type { ApiError } from '@admin/api/errors';
 import { can, isValidAdminEmail } from '@admin/modules/auth/model/access';
 
@@ -49,7 +44,11 @@ export function nextRoles(
 }
 
 /** Whether the edit changes anything, so Save can be disabled when it does not. */
-export function rolesChanged(entry: Pick<AdminEntryDto, 'roles'>, next: readonly AdminRole[], me: Pick<AdminMeDto, 'manageableRoles'>): boolean {
+export function rolesChanged(
+  entry: Pick<AdminEntryDto, 'roles'>,
+  next: readonly AdminRole[],
+  me: Pick<AdminMeDto, 'manageableRoles'>,
+): boolean {
   const held = new Set(entry.roles.map((grant) => grant.role));
   return editableRoles(me).some((role) => held.has(role) !== next.includes(role));
 }

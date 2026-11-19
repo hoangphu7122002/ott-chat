@@ -81,7 +81,9 @@ afterEach(() => {
 });
 
 /** The administrators table only (the role audit below has rows too). */
-const rows = () => [...(container.querySelector('section:not([data-testid])')?.querySelectorAll('tbody tr') ?? [])];
+const rows = () => [
+  ...(container.querySelector('section:not([data-testid])')?.querySelectorAll('tbody tr') ?? []),
+];
 const buttons = (id: 'admin-edit' | 'admin-remove') => [
   ...container.querySelectorAll<HTMLButtonElement>(`[data-testid="${id}"]`),
 ];
@@ -147,7 +149,9 @@ describe('AdminsPage as a superadmin (D-154, D-161)', () => {
 
   it('clear errors: no account, and a superadmin', async () => {
     await grant('nobody@example.test');
-    expect(alerts()[0]?.textContent).toBe('No account has this email. The person must sign in to ott-chat once first.');
+    expect(alerts()[0]?.textContent).toBe(
+      'No account has this email. The person must sign in to ott-chat once first.',
+    );
     await grant('root2@example.test');
     expect(alerts()[0]?.textContent).toBe('This account is a superadmin. Its roles cannot be changed here.');
     expect(rows()).toHaveLength(3);
@@ -198,7 +202,12 @@ describe('AdminsPage as a superadmin (D-154, D-161)', () => {
 
   it('shows the recent role changes, newest first', async () => {
     await grant('binh.tran@example.test');
-    for (let turn = 0; turn < 50 && !(container.querySelector('[data-testid="role-audit"]')?.textContent ?? '').includes('binh'); turn += 1) {
+    for (
+      let turn = 0;
+      turn < 50 &&
+      !(container.querySelector('[data-testid="role-audit"]')?.textContent ?? '').includes('binh');
+      turn += 1
+    ) {
       await flush();
     }
     const audit = container.querySelector('[data-testid="role-audit"]')!;

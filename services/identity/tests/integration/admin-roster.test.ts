@@ -15,7 +15,8 @@ const must = <T>(result: { ok: true; value: T } | { ok: false; error: { message:
 const failure = (result: {
   ok: boolean;
   error?: { code: string; detail?: Record<string, unknown> };
-}): [string, unknown] | null => (result.ok ? null : [result.error?.code ?? '', result.error?.detail?.['reason']]);
+}): [string, unknown] | null =>
+  result.ok ? null : [result.error?.code ?? '', result.error?.detail?.['reason']];
 
 const audit = (targetId: string) =>
   sql<{ actor_id: string; action: string; role: string | null; reason: string | null }[]>`
@@ -52,7 +53,9 @@ describe('the admin directory: grant (D-154, D-161)', () => {
     const root = await seedSuperadmin();
     const target = await createTestProfile({ displayName: 'Grace Hopper' });
 
-    const granted = must(await directory.grant({ actorId: root.id, actorRoles: ROOT, role: 'admin', email: target.email }));
+    const granted = must(
+      await directory.grant({ actorId: root.id, actorRoles: ROOT, role: 'admin', email: target.email }),
+    );
     expect(granted.alreadyAdmin).toBe(false);
     expect(granted.admin).toMatchObject({
       userId: target.id,
@@ -63,7 +66,9 @@ describe('the admin directory: grant (D-154, D-161)', () => {
     });
     expect(await rolesOf(target.id)).toEqual(['admin']);
     expect(await roleRows(target.id)).toEqual([{ role: 'admin', live: true, granted_by: root.id }]);
-    expect(await audit(target.id)).toEqual([{ actor_id: root.id, action: 'grant_role', role: 'admin', reason: null }]);
+    expect(await audit(target.id)).toEqual([
+      { actor_id: root.id, action: 'grant_role', role: 'admin', reason: null },
+    ]);
     expect((await events(target.id)).map((e) => e.is_admin)).toEqual([true]);
   });
 
@@ -71,7 +76,9 @@ describe('the admin directory: grant (D-154, D-161)', () => {
     const root = await seedSuperadmin();
     const target = await createTestProfile();
     await sql`update auth.users set email = ${target.email.toUpperCase()} where id = ${target.id}`;
-    const granted = must(await directory.grant({ actorId: root.id, actorRoles: ROOT, role: 'admin', email: target.email }));
+    const granted = must(
+      await directory.grant({ actorId: root.id, actorRoles: ROOT, role: 'admin', email: target.email }),
+    );
     expect(granted.admin.userId).toBe(target.id);
   });
 
@@ -91,19 +98,28 @@ describe('the admin directory: grant (D-154, D-161)', () => {
     const gone = await createTestProfile();
     await softDeleteProfile(gone.id);
     const unknown = `nobody-${uuidv7()}@example.test`;
-    expect(failure(await directory.grant({ actorId: root.id, actorRoles: ROOT, role: 'admin', email: unknown }))?.[0]).toBe(
-      'NOT_FOUND',
-    );
-    expect(failure(await directory.grant({ actorId: root.id, actorRoles: ROOT, role: 'admin', email: gone.email }))?.[0]).toBe(
-      'NOT_FOUND',
-    );
+    expect(
+      failure(
+        await directory.grant({ actorId: root.id, actorRoles: ROOT, role: 'admin', email: unknown }),
+      )?.[0],
+    ).toBe('NOT_FOUND');
+    expect(
+      failure(
+        await directory.grant({ actorId: root.id, actorRoles: ROOT, role: 'admin', email: gone.email }),
+      )?.[0],
+    ).toBe('NOT_FOUND');
     expect(await roleRows(gone.id)).toEqual([]);
   });
 
   it('a superadmin target: 409 SUPERADMIN_PROTECTED, a refused audit row, no role row', async () => {
     const root = await seedSuperadmin();
     const other = await seedSuperadmin();
-    const result = await directory.grant({ actorId: root.id, actorRoles: ROOT, role: 'admin', email: other.email });
+    const result = await directory.grant({
+      actorId: root.id,
+      actorRoles: ROOT,
+      role: 'admin',
+      email: other.email,
+    });
     expect(failure(result)).toEqual(['CONFLICT', 'SUPERADMIN_PROTECTED']);
     expect(await audit(other.id)).toEqual([
       { actor_id: root.id, action: 'refused', role: 'admin', reason: 'grant_role:admin' },
@@ -116,10 +132,24 @@ describe('the admin directory: grant (D-154, D-161)', () => {
     const root = await seedSuperadmin();
     const target = await createTestProfile();
     expect(
-      failure(await directory.grant({ actorId: admin.id, actorRoles: ['admin'], role: 'admin', email: target.email })),
+      failure(
+        await directory.grant({
+          actorId: admin.id,
+          actorRoles: ['admin'],
+          role: 'admin',
+          email: target.email,
+        }),
+      ),
     ).toEqual(['FORBIDDEN', 'ROLE_NOT_MANAGEABLE']);
     expect(
-      failure(await directory.grant({ actorId: root.id, actorRoles: ROOT, role: 'superadmin', email: target.email })),
+      failure(
+        await directory.grant({
+          actorId: root.id,
+          actorRoles: ROOT,
+          role: 'superadmin',
+          email: target.email,
+        }),
+      ),
     ).toEqual(['FORBIDDEN', 'ROLE_NOT_MANAGEABLE']);
     expect(await roleRows(target.id)).toEqual([]);
     expect(await audit(target.id)).toEqual([]);
@@ -133,7 +163,9 @@ describe('the admin directory: revoke, setRoles, list (D-161)', () => {
     must(await directory.revoke({ actorId: root.id, actorRoles: ROOT, role: 'admin', targetId: target.id }));
     expect(await rolesOf(target.id)).toEqual([]);
     expect(await roleRows(target.id)).toEqual([{ role: 'admin', live: false, granted_by: null }]);
-    expect(await audit(target.id)).toEqual([{ actor_id: root.id, action: 'revoke_role', role: 'admin', reason: null }]);
+    expect(await audit(target.id)).toEqual([
+      { actor_id: root.id, action: 'revoke_role', role: 'admin', reason: null },
+    ]);
     expect((await events(target.id)).map((e) => e.is_admin)).toEqual([true, false]);
   });
 
@@ -149,25 +181,43 @@ describe('the admin directory: revoke, setRoles, list (D-161)', () => {
   it('revoke refuses a superadmin (themself included) with a refused audit; NOT_FOUND without the role', async () => {
     const root = await seedSuperadmin();
     const stranger = await createTestProfile();
-    const self = await directory.revoke({ actorId: root.id, actorRoles: ROOT, role: 'superadmin', targetId: root.id });
+    const self = await directory.revoke({
+      actorId: root.id,
+      actorRoles: ROOT,
+      role: 'superadmin',
+      targetId: root.id,
+    });
     expect(failure(self)).toEqual(['FORBIDDEN', 'ROLE_NOT_MANAGEABLE']);
-    const adminOfRoot = await directory.revoke({ actorId: root.id, actorRoles: ROOT, role: 'admin', targetId: root.id });
+    const adminOfRoot = await directory.revoke({
+      actorId: root.id,
+      actorRoles: ROOT,
+      role: 'admin',
+      targetId: root.id,
+    });
     expect(failure(adminOfRoot)).toEqual(['CONFLICT', 'SUPERADMIN_PROTECTED']);
     expect((await audit(root.id)).map((a) => a.action)).toEqual(['refused']);
     expect(await rolesOf(root.id)).toEqual(['superadmin']);
     expect(
-      failure(await directory.revoke({ actorId: root.id, actorRoles: ROOT, role: 'admin', targetId: stranger.id }))?.[0],
+      failure(
+        await directory.revoke({ actorId: root.id, actorRoles: ROOT, role: 'admin', targetId: stranger.id }),
+      )?.[0],
     ).toBe('NOT_FOUND');
   });
 
   it('setRoles grants and revokes the difference, each audited; [] removes every manageable role', async () => {
     const root = await seedSuperadmin();
     const target = await createTestProfile();
-    const added = must(await directory.setRoles({ actorId: root.id, actorRoles: ROOT, targetId: target.id, roles: ['admin'] }));
+    const added = must(
+      await directory.setRoles({ actorId: root.id, actorRoles: ROOT, targetId: target.id, roles: ['admin'] }),
+    );
     expect(added?.roles.map((r) => r.role)).toEqual(['admin']);
-    const same = must(await directory.setRoles({ actorId: root.id, actorRoles: ROOT, targetId: target.id, roles: ['admin'] }));
+    const same = must(
+      await directory.setRoles({ actorId: root.id, actorRoles: ROOT, targetId: target.id, roles: ['admin'] }),
+    );
     expect(same?.userId).toBe(target.id);
-    expect(must(await directory.setRoles({ actorId: root.id, actorRoles: ROOT, targetId: target.id, roles: [] }))).toBeNull();
+    expect(
+      must(await directory.setRoles({ actorId: root.id, actorRoles: ROOT, targetId: target.id, roles: [] })),
+    ).toBeNull();
     expect((await audit(target.id)).map((a) => [a.action, a.role])).toEqual([
       ['grant_role', 'admin'],
       ['revoke_role', 'admin'],
@@ -180,11 +230,20 @@ describe('the admin directory: revoke, setRoles, list (D-161)', () => {
     const gone = await createTestProfile();
     await softDeleteProfile(gone.id);
     expect(
-      failure(await directory.setRoles({ actorId: root.id, actorRoles: ROOT, targetId: other.id, roles: ['admin'] })),
+      failure(
+        await directory.setRoles({
+          actorId: root.id,
+          actorRoles: ROOT,
+          targetId: other.id,
+          roles: ['admin'],
+        }),
+      ),
     ).toEqual(['CONFLICT', 'SUPERADMIN_PROTECTED']);
     expect((await audit(other.id)).map((a) => a.action)).toEqual(['refused']);
     expect(
-      failure(await directory.setRoles({ actorId: root.id, actorRoles: ROOT, targetId: gone.id, roles: ['admin'] }))?.[0],
+      failure(
+        await directory.setRoles({ actorId: root.id, actorRoles: ROOT, targetId: gone.id, roles: ['admin'] }),
+      )?.[0],
     ).toBe('NOT_FOUND');
   });
 

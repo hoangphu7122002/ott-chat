@@ -33,16 +33,18 @@ describe('the admin directory: rolesOf (D-125, D-161)', () => {
 
   it('roles are additive: admin and superadmin together', async () => {
     const { id } = await createTestProfile();
-    await sql.begin(async (tx) => {
-      await grantRoleRow(id, 'admin', tx);
-      await grantRoleRow(id, 'superadmin', tx);
-      const rows = await tx<{ role: string }[]>`
+    await sql
+      .begin(async (tx) => {
+        await grantRoleRow(id, 'admin', tx);
+        await grantRoleRow(id, 'superadmin', tx);
+        const rows = await tx<{ role: string }[]>`
         select role from identity.account_roles where user_id = ${id} and revoked_at is null order by role`;
-      expect(rows.map((r) => r.role)).toEqual(['admin', 'superadmin']);
-      throw new Error('rollback');
-    }).catch((error: unknown) => {
-      if (!(error instanceof Error) || error.message !== 'rollback') throw error;
-    });
+        expect(rows.map((r) => r.role)).toEqual(['admin', 'superadmin']);
+        throw new Error('rollback');
+      })
+      .catch((error: unknown) => {
+        if (!(error instanceof Error) || error.message !== 'rollback') throw error;
+      });
   });
 
   it('the legacy identity.admins table is no longer read', async () => {

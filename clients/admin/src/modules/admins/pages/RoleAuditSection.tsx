@@ -56,8 +56,7 @@ export function RoleAuditSection() {
     {
       key: 'action',
       header: t('audit.col.action'),
-      cell: (row) =>
-        t(ACTION_LABEL[auditKind(row)], { role: auditRole(row), reason: row.reason ?? '' }),
+      cell: (row) => t(ACTION_LABEL[auditKind(row)], { role: auditRole(row), reason: row.reason ?? '' }),
       skeleton: 'w-24',
     },
     {

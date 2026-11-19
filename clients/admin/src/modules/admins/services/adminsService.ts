@@ -36,7 +36,8 @@ export interface AdminsService {
 function createRealAdminsService(): AdminsService {
   return {
     list: () => apiCall(() => httpClient.get<AdminEntryListDto>('/admin/admins')),
-    grant: (email) => apiCall(() => httpClient.post<AdminGrantDto>('/admin/admins', { email, role: 'admin' })),
+    grant: (email) =>
+      apiCall(() => httpClient.post<AdminGrantDto>('/admin/admins', { email, role: 'admin' })),
     revoke: (userId) =>
       apiCall(() =>
         httpClient
@@ -120,7 +121,12 @@ export function createMockAdminsService(
   const myUser = options.myUserId ?? MOCK_ADMIN_USER_ID;
   const now = options.now ?? (() => new Date());
   const emailOf = (userId: string) => MOCK_ACCOUNTS.find((a) => a.userId === userId)?.email ?? null;
-  const record = (action: RoleAuditEntryDto['action'], targetId: string, role: string | null, reason: string | null) => {
+  const record = (
+    action: RoleAuditEntryDto['action'],
+    targetId: string,
+    role: string | null,
+    reason: string | null,
+  ) => {
     audit = [
       {
         id: `audit-${audit.length + 1}`,
@@ -147,7 +153,14 @@ export function createMockAdminsService(
       if (existing !== undefined) return existing;
       if (account === undefined) return null;
       const since = now().toISOString();
-      const added = entry(account.userId, account.email, account.displayName, 'admin', since, emailOf(myUser));
+      const added = entry(
+        account.userId,
+        account.email,
+        account.displayName,
+        'admin',
+        since,
+        emailOf(myUser),
+      );
       admins = [...admins, added];
       record('grant_role', userId, 'admin', null);
       return added;
@@ -161,11 +174,13 @@ export function createMockAdminsService(
     list: () => Promise.resolve({ ok: true, value: { items: admins.map((a) => ({ ...a })) } }),
     grant: (raw) => {
       const email = raw.trim().toLowerCase();
-      if (!isValidAdminEmail(email)) return Promise.resolve(failed(400, 'INVALID', 'Not a valid email address.'));
+      if (!isValidAdminEmail(email))
+        return Promise.resolve(failed(400, 'INVALID', 'Not a valid email address.'));
       const account = MOCK_ACCOUNTS.find((a) => a.email === email);
       if (account === undefined) return Promise.resolve(failed(404, 'NOT_FOUND', 'account not found'));
       const existing = admins.find((a) => a.userId === account.userId);
-      if (existing !== undefined && isSuperadmin(existing)) return protectedFail(account.userId, 'grant_role:admin');
+      if (existing !== undefined && isSuperadmin(existing))
+        return protectedFail(account.userId, 'grant_role:admin');
       if (account.userId === myUser) return Promise.resolve(failed(409, 'CONFLICT', 'not yourself', 'SELF'));
       if (existing !== undefined) {
         return Promise.resolve({ ok: true, value: { admin: { ...existing }, alreadyAdmin: true } });
@@ -196,7 +211,10 @@ export function createMockAdminsService(
       }
       const wants = roles.includes('admin');
       if (wants === (existing !== undefined)) {
-        return Promise.resolve({ ok: true, value: { admin: existing === undefined ? null : { ...existing } } });
+        return Promise.resolve({
+          ok: true,
+          value: { admin: existing === undefined ? null : { ...existing } },
+        });
       }
       if (userId === myUser) return Promise.resolve(failed(409, 'CONFLICT', 'not yourself', 'SELF'));
       const admin = withAdmin(userId, wants);
@@ -204,7 +222,8 @@ export function createMockAdminsService(
     },
     roleAudit: (cursor, limit) => {
       const start = cursor === null ? 0 : Number(cursor);
-      if (!Number.isInteger(start) || start < 0) return Promise.resolve(failed(400, 'INVALID', 'cursor is not valid'));
+      if (!Number.isInteger(start) || start < 0)
+        return Promise.resolve(failed(400, 'INVALID', 'cursor is not valid'));
       const items = audit.slice(start, start + limit);
       const next = start + limit < audit.length ? String(start + limit) : null;
       return Promise.resolve({ ok: true, value: { items, nextCursor: next } });

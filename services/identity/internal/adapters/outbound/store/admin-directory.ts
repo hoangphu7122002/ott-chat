@@ -9,7 +9,12 @@ import {
   type RoleAuditAction,
   type RoleAuditEntry,
 } from '@identity/domain/admin-audit.js';
-import { toAdminEntry, type AdminEntry, type AdminGrant, type RoleGrant } from '@identity/domain/admin-roster.js';
+import {
+  toAdminEntry,
+  type AdminEntry,
+  type AdminGrant,
+  type RoleGrant,
+} from '@identity/domain/admin-roster.js';
 import {
   checkRoleChange,
   isRoleName,
@@ -315,10 +320,12 @@ export const createAdminDirectory = (db: Database): AdminDirectory => {
     },
 
     async roleAudit(limit, cursor) {
-      const conditions: SQL[] = [sql`a.action in (${sql.join(
-        ROLE_AUDIT_ACTIONS.map((action) => sql`${action}`),
-        sql`, `,
-      )})`];
+      const conditions: SQL[] = [
+        sql`a.action in (${sql.join(
+          ROLE_AUDIT_ACTIONS.map((action) => sql`${action}`),
+          sql`, `,
+        )})`,
+      ];
       if (cursor !== null) {
         const decoded = decodeAuditCursor(cursor);
         if (!decoded.ok) return decoded;

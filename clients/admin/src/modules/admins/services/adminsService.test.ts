@@ -77,7 +77,10 @@ describe('mock admins: remove and edit', () => {
     expect(added.ok && added.value.admin?.userId).toBe('mock-user-002');
     const removed = await service.setRoles('mock-user-002', []);
     expect(removed.ok && removed.value.admin).toBeNull();
-    expect(outcome(await service.setRoles('mock-user-002', ['superadmin']))).toEqual([403, 'ROLE_NOT_MANAGEABLE']);
+    expect(outcome(await service.setRoles('mock-user-002', ['superadmin']))).toEqual([
+      403,
+      'ROLE_NOT_MANAGEABLE',
+    ]);
     expect(outcome(await service.setRoles('mock-root-2', []))).toEqual([409, 'SUPERADMIN_PROTECTED']);
   });
 });
@@ -92,6 +95,9 @@ describe('mock admins: role audit', () => {
     if (!first.ok) throw new Error('audit failed');
     expect(first.value.items.map((a) => a.action)).toEqual(['revoke_role', 'grant_role']);
     const second = await service.roleAudit(first.value.nextCursor, 2);
-    expect(second.ok && second.value).toMatchObject({ items: [{ targetId: 'mock-user-001' }], nextCursor: null });
+    expect(second.ok && second.value).toMatchObject({
+      items: [{ targetId: 'mock-user-001' }],
+      nextCursor: null,
+    });
   });
 });

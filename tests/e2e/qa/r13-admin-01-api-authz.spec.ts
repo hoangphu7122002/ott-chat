@@ -93,7 +93,7 @@ test('D-125: the gate follows the table live — revoked (deleted_at) is 403, re
   expect(await getStatus(request, SYSTEM_ROUTES[1], a.token), 'analytics must see the revoke').toBe(403);
   expect(await getStatus(request, BY_USER, a.token)).toBe(403);
 
-  makeAdmin(a.id, a.email);
+  makeAdmin(a.id);
   expect(await getStatus(request, '/admin/me', a.token)).toBe(200);
 });
 

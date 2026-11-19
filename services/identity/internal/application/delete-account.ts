@@ -51,7 +51,9 @@ export const deleteMyAccount = async (
   if (!roles.ok) return roles;
   if (isSuperadmin(roles.value)) return err(superadminProtected('deleted'));
   if (roles.value.length > 0) {
-    return err(appError(ErrorCode.Conflict, 'an admin account cannot be deleted here', { reason: 'HOLDS_ROLE' }));
+    return err(
+      appError(ErrorCode.Conflict, 'an admin account cannot be deleted here', { reason: 'HOLDS_ROLE' }),
+    );
   }
 
   return ports.deletions.request({

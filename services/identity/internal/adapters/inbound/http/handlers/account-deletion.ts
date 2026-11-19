@@ -1,10 +1,5 @@
 import { adminDeleteAccount, deleteMyAccount } from '@identity/application/delete-account.js';
-import {
-  errorResponse,
-  okResponse,
-  type HttpRequest,
-  type HttpResponse,
-} from '@ott/platform/http';
+import { errorResponse, okResponse, type HttpRequest, type HttpResponse } from '@ott/platform/http';
 import { authorize } from '@identity/adapters/inbound/http/authorize.js';
 import { withCaller } from '@identity/adapters/inbound/http/handlers.js';
 import { toAccountDeletionDto } from '@identity/adapters/inbound/http/translate/dto.js';

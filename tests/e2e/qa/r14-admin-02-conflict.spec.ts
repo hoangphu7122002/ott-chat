@@ -72,7 +72,7 @@ test('item 2: UI has no Lock for yourself or another admin, and a stale click sh
 
   // Stale list: promote the user to admin by SQL, then click Lock on the old row.
   const { makeAdmin } = await import('@e2e/qa/r13-admin-support');
-  makeAdmin(plain.id, plain.email);
+  makeAdmin(plain.id);
   admins.push(plain.id);
   await row(plain.email).getByRole('button', { name: 'Lock', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeVisible();

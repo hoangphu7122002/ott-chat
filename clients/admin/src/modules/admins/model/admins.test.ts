@@ -23,7 +23,11 @@ const SUPER: Pick<AdminMeDto, 'userId' | 'permissions' | 'manageableRoles'> = {
   permissions: ['admin.access', 'roles.view', 'roles.manage', 'audit.view'],
   manageableRoles: ['admin'],
 };
-const ADMIN: typeof SUPER = { userId: 'boss', permissions: ['admin.access', 'roles.view'], manageableRoles: [] };
+const ADMIN: typeof SUPER = {
+  userId: 'boss',
+  permissions: ['admin.access', 'roles.view'],
+  manageableRoles: [],
+};
 
 const person = (userId: string, roles: AdminRole[], extra: Partial<AdminEntryDto> = {}): AdminEntryDto => ({
   userId,

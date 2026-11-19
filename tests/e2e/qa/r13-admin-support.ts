@@ -39,8 +39,8 @@ export async function freshAccount(request: APIRequestContext, tag: string): Pro
   return { ...u, api: apiFor(request, u.token) };
 }
 
-/** Grant role 'admin' to `userId`, the way an operator would (psql). `email` is kept for callers. */
-export function makeAdmin(userId: string, _email: string): void {
+/** Grant role `admin` to `userId`, the way an operator would (psql). */
+export function makeAdmin(userId: string): void {
   sql(`insert into identity.account_roles (user_id, role) values ('${userId}', 'admin')
        on conflict do nothing`);
 }
@@ -60,7 +60,7 @@ export function dropAdmins(userIds: readonly string[]): void {
 /** A fresh user who is an ott admin. */
 export async function freshAdmin(request: APIRequestContext, tag: string): Promise<Account> {
   const u = await freshAccount(request, tag);
-  makeAdmin(u.id, u.email);
+  makeAdmin(u.id);
   return u;
 }
 

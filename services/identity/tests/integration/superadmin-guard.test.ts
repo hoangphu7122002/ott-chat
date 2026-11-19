@@ -42,12 +42,27 @@ const LIVE_SUPERADMIN = (userId: string) =>
 
 describe('superadmin guard: no path removes or makes one without the operator override', () => {
   const attempts: [string, (tx: Tx, id: string) => Promise<unknown>][] = [
-    ['revoke the role', (tx, id) => tx`update identity.account_roles set revoked_at = now() where user_id = ${id}`],
-    ['soft-delete the role row', (tx, id) => tx`update identity.account_roles set deleted_at = now() where user_id = ${id}`],
-    ['rename the role', (tx, id) => tx`update identity.account_roles set role = 'admin' where user_id = ${id}`],
+    [
+      'revoke the role',
+      (tx, id) => tx`update identity.account_roles set revoked_at = now() where user_id = ${id}`,
+    ],
+    [
+      'soft-delete the role row',
+      (tx, id) => tx`update identity.account_roles set deleted_at = now() where user_id = ${id}`,
+    ],
+    [
+      'rename the role',
+      (tx, id) => tx`update identity.account_roles set role = 'admin' where user_id = ${id}`,
+    ],
     ['hard-delete the role row', (tx, id) => tx`delete from identity.account_roles where user_id = ${id}`],
-    ['soft-delete the account', (tx, id) => tx`update identity.profiles set deleted_at = now() where id = ${id}`],
-    ['lock the sign-in', (tx, id) => tx`update auth.users set banned_until = now() + interval '1 day' where id = ${id}`],
+    [
+      'soft-delete the account',
+      (tx, id) => tx`update identity.profiles set deleted_at = now() where id = ${id}`,
+    ],
+    [
+      'lock the sign-in',
+      (tx, id) => tx`update auth.users set banned_until = now() + interval '1 day' where id = ${id}`,
+    ],
     ['delete the sign-in', (tx, id) => tx`delete from auth.users where id = ${id}`],
   ];
 
@@ -62,10 +77,14 @@ describe('superadmin guard: no path removes or makes one without the operator ov
 
   it('refuses to make a superadmin, by insert or by renaming an admin grant', async () => {
     const someone = await createTestProfile();
-    const insert = await inRollback((tx) => tx`insert into identity.account_roles (user_id, role) values (${someone.id}, 'superadmin')`);
+    const insert = await inRollback(
+      (tx) => tx`insert into identity.account_roles (user_id, role) values (${someone.id}, 'superadmin')`,
+    );
     expect(sqlstate(insert.error)).toBe('OT001');
     await grantRoleRow(someone.id, 'admin');
-    const rename = await inRollback((tx) => tx`update identity.account_roles set role = 'superadmin' where user_id = ${someone.id}`);
+    const rename = await inRollback(
+      (tx) => tx`update identity.account_roles set role = 'superadmin' where user_id = ${someone.id}`,
+    );
     expect(sqlstate(rename.error)).toBe('OT001');
   });
 
@@ -82,7 +101,9 @@ describe('superadmin guard: no path removes or makes one without the operator ov
 
   it('a lifted lock (banned_until in the past) is not a lock', async () => {
     const root = await seedSuperadmin();
-    const { error } = await inRollback((tx) => tx`update auth.users set banned_until = now() - interval '1 day' where id = ${root.id}`);
+    const { error } = await inRollback(
+      (tx) => tx`update auth.users set banned_until = now() - interval '1 day' where id = ${root.id}`,
+    );
     expect(error).toBeUndefined();
   });
 
@@ -94,7 +115,10 @@ describe('superadmin guard: no path removes or makes one without the operator ov
     } catch (error) {
       caught = error;
     }
-    expect(toStoreError('test', caught)).toMatchObject({ code: 'CONFLICT', detail: { reason: 'SUPERADMIN_PROTECTED' } });
+    expect(toStoreError('test', caught)).toMatchObject({
+      code: 'CONFLICT',
+      detail: { reason: 'SUPERADMIN_PROTECTED' },
+    });
   });
 });
 
@@ -127,7 +151,10 @@ describe('superadmin guard: the operator override still keeps one active superad
     const root = await seedSuperadmin();
     const last: [string, (tx: Tx) => Promise<unknown>][] = [
       ['revoke', (tx) => tx`update identity.account_roles set revoked_at = now() where user_id = ${root.id}`],
-      ['lock', (tx) => tx`update auth.users set banned_until = now() + interval '1 day' where id = ${root.id}`],
+      [
+        'lock',
+        (tx) => tx`update auth.users set banned_until = now() + interval '1 day' where id = ${root.id}`,
+      ],
       ['delete', (tx) => tx`update identity.profiles set deleted_at = now() where id = ${root.id}`],
     ];
     for (const [name, attempt] of last) {
@@ -155,9 +182,10 @@ describe('superadmin guard: the operator override still keeps one active superad
       await tx`update auth.users set banned_until = now() + interval '1 day' where id = ${root.id}`;
       await tx`update identity.account_roles set revoked_at = now() where user_id = ${root.id}`;
       await tx`savepoint keeper`;
-      const refused = await tx`update identity.account_roles set revoked_at = now() where user_id = ${keeper.id}`
-        .then(() => null)
-        .catch((e: unknown) => sqlstate(e));
+      const refused =
+        await tx`update identity.account_roles set revoked_at = now() where user_id = ${keeper.id}`
+          .then(() => null)
+          .catch((e: unknown) => sqlstate(e));
       await tx`rollback to savepoint keeper`;
       return refused;
     });
@@ -238,10 +266,16 @@ describe('bootstrap_superadmin (D-161)', () => {
   it('promotes a live account by email, idempotently, with an operator audit row; no account is not an error', async () => {
     const someone = await createTestProfile();
     const { value, error } = await inRollback(async (tx) => {
-      const first = await tx<{ r: string }[]>`select identity.bootstrap_superadmin(${someone.email.toUpperCase()}) as r`;
+      const first = await tx<
+        { r: string }[]
+      >`select identity.bootstrap_superadmin(${someone.email.toUpperCase()}) as r`;
       const again = await tx<{ r: string }[]>`select identity.bootstrap_superadmin(${someone.email}) as r`;
-      const none = await tx<{ r: string }[]>`select identity.bootstrap_superadmin(${`nobody-${uuidv7()}@example.test`}) as r`;
-      const override = await tx<{ v: string | null }[]>`select current_setting('ott.superadmin_override', true) as v`;
+      const none = await tx<
+        { r: string }[]
+      >`select identity.bootstrap_superadmin(${`nobody-${uuidv7()}@example.test`}) as r`;
+      const override = await tx<
+        { v: string | null }[]
+      >`select current_setting('ott.superadmin_override', true) as v`;
       const audited = await tx<{ action: string; role: string; actor_id: string }[]>`
         select action, role, actor_id from identity.admin_audit where target_id = ${someone.id}`;
       return {
@@ -254,7 +288,9 @@ describe('bootstrap_superadmin (D-161)', () => {
     expect(value).toEqual({
       results: ['granted', 'already superadmin', 'no account'],
       override: '',
-      audited: [{ action: 'grant_role', role: 'superadmin', actor_id: '00000000-0000-0000-0000-000000000000' }],
+      audited: [
+        { action: 'grant_role', role: 'superadmin', actor_id: '00000000-0000-0000-0000-000000000000' },
+      ],
     });
   });
 });

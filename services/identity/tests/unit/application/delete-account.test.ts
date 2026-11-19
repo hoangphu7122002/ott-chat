@@ -86,7 +86,11 @@ describe('deleteMyAccount (FR-1.10)', () => {
 
   it('refuses a superadmin with SUPERADMIN_PROTECTED (D-161)', async () => {
     const { ports, deletions } = selfSetup([], ['an']);
-    const result = await deleteMyAccount(ports, { userId: 'an', confirmEmail: 'an@example.com', reason: null });
+    const result = await deleteMyAccount(ports, {
+      userId: 'an',
+      confirmEmail: 'an@example.com',
+      reason: null,
+    });
     expect(result.ok ? null : result.error.detail?.['reason']).toBe('SUPERADMIN_PROTECTED');
     expect(deletions.sagas.size).toBe(0);
   });
@@ -138,7 +142,12 @@ describe('adminDeleteAccount (FR-1.11)', () => {
   it('starts the saga as the admin and audits it', async () => {
     const { ports, deletions } = setup();
 
-    const result = await adminDeleteAccount(ports, { actorId: 'boss', actorRoles: ['admin'], targetId: 'an', reason: 'abuse' });
+    const result = await adminDeleteAccount(ports, {
+      actorId: 'boss',
+      actorRoles: ['admin'],
+      targetId: 'an',
+      reason: 'abuse',
+    });
 
     expect(result.ok).toBe(true);
     expect(deletions.sagas.get('an')).toMatchObject({ requestedBy: 'boss' });
@@ -151,7 +160,12 @@ describe('adminDeleteAccount (FR-1.11)', () => {
       ['boss', 'admin'],
       ['root', 'superadmin'],
     ] as const) {
-      const result = await adminDeleteAccount(ports, { actorId, actorRoles: [role], targetId: 'root', reason: null });
+      const result = await adminDeleteAccount(ports, {
+        actorId,
+        actorRoles: [role],
+        targetId: 'root',
+        reason: null,
+      });
       expect(result.ok ? null : result.error.detail?.['reason']).toBe('SUPERADMIN_PROTECTED');
     }
     expect(deletions.sagas.size).toBe(0);
@@ -161,9 +175,24 @@ describe('adminDeleteAccount (FR-1.11)', () => {
   it('never deletes yourself or another admin, and an unknown account is NOT_FOUND', async () => {
     const { ports, deletions } = setup();
 
-    const self = await adminDeleteAccount(ports, { actorId: 'boss', actorRoles: ['admin'], targetId: 'boss', reason: null });
-    const admin = await adminDeleteAccount(ports, { actorId: 'boss', actorRoles: ['admin'], targetId: 'other', reason: null });
-    const unknown = await adminDeleteAccount(ports, { actorId: 'boss', actorRoles: ['admin'], targetId: 'nobody', reason: null });
+    const self = await adminDeleteAccount(ports, {
+      actorId: 'boss',
+      actorRoles: ['admin'],
+      targetId: 'boss',
+      reason: null,
+    });
+    const admin = await adminDeleteAccount(ports, {
+      actorId: 'boss',
+      actorRoles: ['admin'],
+      targetId: 'other',
+      reason: null,
+    });
+    const unknown = await adminDeleteAccount(ports, {
+      actorId: 'boss',
+      actorRoles: ['admin'],
+      targetId: 'nobody',
+      reason: null,
+    });
 
     expect([self, admin, unknown].map((r) => (r.ok ? 'ok' : r.error.code))).toEqual([
       'CONFLICT',
@@ -180,7 +209,12 @@ describe('adminDeleteAccount (FR-1.11)', () => {
     await recordDeletionStep(ports, { userId: 'an', step: 'media', outcome: 'failed', reason: 'x' });
     expect(deletions.sagas.get('an')?.status).toBe('blocked');
 
-    const again = await adminDeleteAccount(ports, { actorId: 'boss', actorRoles: ['admin'], targetId: 'an', reason: null });
+    const again = await adminDeleteAccount(ports, {
+      actorId: 'boss',
+      actorRoles: ['admin'],
+      targetId: 'an',
+      reason: null,
+    });
 
     expect(again.ok && again.value.status).toBe('pending');
     expect(deletions.events).toEqual(['an', 'an']);
@@ -193,7 +227,12 @@ describe('adminDeleteAccount (FR-1.11)', () => {
       await recordDeletionStep(ports, { userId: 'an', step, outcome: 'done', reason: null });
     }
 
-    const again = await adminDeleteAccount(ports, { actorId: 'boss', actorRoles: ['admin'], targetId: 'an', reason: null });
+    const again = await adminDeleteAccount(ports, {
+      actorId: 'boss',
+      actorRoles: ['admin'],
+      targetId: 'an',
+      reason: null,
+    });
 
     expect(again.ok && again.value.status).toBe('completed');
     expect(deletions.events).toEqual(['an']);

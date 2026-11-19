@@ -111,7 +111,8 @@ export const en = {
   'admins.edit.row': 'Edit roles of {name}',
   'admins.edit.title': 'Edit roles of {name}',
   'admins.edit.body': 'Choose the roles {email} holds. Superadmin is never set here.',
-  'admins.edit.none': 'With no role left, {email} loses access to this app at once. The account itself is kept.',
+  'admins.edit.none':
+    'With no role left, {email} loses access to this app at once. The account itself is kept.',
   'admins.edit.save': 'Save roles',
   'admins.edited': 'Roles of {name} were updated.',
   'admins.editedNone': '{name} no longer holds any role.',

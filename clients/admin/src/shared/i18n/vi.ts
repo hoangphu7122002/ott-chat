@@ -108,7 +108,8 @@ export const vi: Record<MessageKey, string> = {
   'admins.edit.row': 'Sửa vai trò của {name}',
   'admins.edit.title': 'Sửa vai trò của {name}',
   'admins.edit.body': 'Chọn các vai trò {email} nắm giữ. Ở đây không bao giờ cấp quản trị viên cấp cao.',
-  'admins.edit.none': 'Không còn vai trò nào, {email} sẽ mất quyền vào ứng dụng này ngay. Tài khoản vẫn được giữ.',
+  'admins.edit.none':
+    'Không còn vai trò nào, {email} sẽ mất quyền vào ứng dụng này ngay. Tài khoản vẫn được giữ.',
   'admins.edit.save': 'Lưu vai trò',
   'admins.edited': 'Đã cập nhật vai trò của {name}.',
   'admins.editedNone': '{name} không còn vai trò nào.',
@@ -126,7 +127,8 @@ export const vi: Record<MessageKey, string> = {
   'admins.error.invalid': 'Hãy nhập địa chỉ email hợp lệ.',
   'admins.error.noAccount':
     'Không có tài khoản nào dùng email này. Người đó phải đăng nhập ott-chat một lần trước.',
-  'admins.error.superadmin': 'Tài khoản này là quản trị viên cấp cao. Không thể đổi vai trò của tài khoản này ở đây.',
+  'admins.error.superadmin':
+    'Tài khoản này là quản trị viên cấp cao. Không thể đổi vai trò của tài khoản này ở đây.',
   'admins.error.forbidden': 'Bạn không có quyền đổi vai trò.',
   'admins.error.self': 'Bạn không thể tự đổi vai trò của mình.',
   'admins.error.notFound': 'Người này không còn giữ vai trò này.',
@@ -134,7 +136,8 @@ export const vi: Record<MessageKey, string> = {
   'admins.error.generic': 'Không thực hiện được thao tác. Hãy thử lại.',
 
   'audit.title': 'Thay đổi vai trò gần đây',
-  'audit.intro': 'Mọi lần cấp, gỡ và lần bị từ chối khi tác động lên quản trị viên cấp cao, mới nhất trước. Chỉ xem.',
+  'audit.intro':
+    'Mọi lần cấp, gỡ và lần bị từ chối khi tác động lên quản trị viên cấp cao, mới nhất trước. Chỉ xem.',
   'audit.col.at': 'Lúc',
   'audit.col.actor': 'Người làm',
   'audit.col.action': 'Việc',

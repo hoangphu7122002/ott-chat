@@ -79,20 +79,28 @@ describe('lockAccount / unlockAccount (D-126, D-161)', () => {
       (p: ReturnType<typeof setup>, actorId: string, actorRoles: RoleName[]) =>
         unlockAccount(p, { actorId, actorRoles, targetId: 'root' }),
     ],
-  ])('%s: a superadmin is SUPERADMIN_PROTECTED for anyone, themself included; audited as refused', async (_n, act) => {
-    const ports = setup();
-    expect(reasonOf(await act(ports, 'boss', ADMIN))).toBe('SUPERADMIN_PROTECTED');
-    expect(reasonOf(await act(ports, 'root', SUPER))).toBe('SUPERADMIN_PROTECTED');
-    expect(ports.adminAccounts.audit).toEqual([]);
-    expect(ports.admins.audit.map((a) => [a.action, a.actorId, a.targetId])).toEqual([
-      ['refused', 'boss', 'root'],
-      ['refused', 'root', 'root'],
-    ]);
-  });
+  ])(
+    '%s: a superadmin is SUPERADMIN_PROTECTED for anyone, themself included; audited as refused',
+    async (_n, act) => {
+      const ports = setup();
+      expect(reasonOf(await act(ports, 'boss', ADMIN))).toBe('SUPERADMIN_PROTECTED');
+      expect(reasonOf(await act(ports, 'root', SUPER))).toBe('SUPERADMIN_PROTECTED');
+      expect(ports.adminAccounts.audit).toEqual([]);
+      expect(ports.admins.audit.map((a) => [a.action, a.actorId, a.targetId])).toEqual([
+        ['refused', 'boss', 'root'],
+        ['refused', 'root', 'root'],
+      ]);
+    },
+  );
 
   it('FORBIDDEN without accounts.lock (a plain user)', async () => {
     const ports = setup();
-    const result = await lockAccount(ports, { actorId: 'an', actorRoles: [], targetId: 'other', reason: null });
+    const result = await lockAccount(ports, {
+      actorId: 'an',
+      actorRoles: [],
+      targetId: 'other',
+      reason: null,
+    });
     expect(result.ok ? null : result.error.code).toBe(ErrorCode.Forbidden);
   });
 

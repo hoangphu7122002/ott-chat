@@ -83,7 +83,9 @@ function GrantForm({ onGranted }: { readonly onGranted: (message: string) => voi
   }, [focusAlert]);
 
   const serverError =
-    mutation.error instanceof ApiResultError ? GRANT_ERROR[classifyGrantError(mutation.error.apiError)] : null;
+    mutation.error instanceof ApiResultError
+      ? GRANT_ERROR[classifyGrantError(mutation.error.apiError)]
+      : null;
   const errorKey: MessageKey | null = invalid
     ? GRANT_ERROR.invalid
     : mutation.isError
@@ -148,7 +150,13 @@ function GrantForm({ onGranted }: { readonly onGranted: (message: string) => voi
         </button>
       </div>
       {errorKey !== null && (
-        <p ref={alertRef} id={errorId} role="alert" tabIndex={-1} className="mt-2 text-sm font-medium text-danger">
+        <p
+          ref={alertRef}
+          id={errorId}
+          role="alert"
+          tabIndex={-1}
+          className="mt-2 text-sm font-medium text-danger"
+        >
           {t(errorKey)}
         </p>
       )}
@@ -163,7 +171,12 @@ function DialogButtons({
 }: {
   readonly busy: boolean;
   readonly onCancel: () => void;
-  readonly confirm: { readonly label: string; readonly danger: boolean; readonly disabled?: boolean; readonly onClick: () => void };
+  readonly confirm: {
+    readonly label: string;
+    readonly danger: boolean;
+    readonly disabled?: boolean;
+    readonly onClick: () => void;
+  };
 }) {
   const { t } = useI18n();
   return (
@@ -218,7 +231,8 @@ function RemoveDialog({
         confirm={{
           label: t('admins.remove.confirm'),
           danger: true,
-          onClick: () => mutation.mutate(admin.userId, { onSuccess: () => onDone(t('admins.removed', { name })) }),
+          onClick: () =>
+            mutation.mutate(admin.userId, { onSuccess: () => onDone(t('admins.removed', { name })) }),
         }}
       />
     </Dialog>
@@ -274,7 +288,9 @@ function EditRolesDialog({
         ))}
       </fieldset>
       {roles.length === 0 && changed && (
-        <p className="mt-3 text-sm font-medium text-danger">{t('admins.edit.none', { email: admin.email })}</p>
+        <p className="mt-3 text-sm font-medium text-danger">
+          {t('admins.edit.none', { email: admin.email })}
+        </p>
       )}
       {mutation.isError && (
         <p role="alert" className="mt-3 text-sm text-danger">
@@ -493,7 +509,12 @@ export function AdminsPage() {
       {me !== null && can(me, 'audit.view') && <RoleAuditSection />}
 
       {pending !== null && me !== null && pending.kind === 'remove' && (
-        <RemoveDialog key={pending.admin.userId} admin={pending.admin} onClose={() => setPending(null)} onDone={done} />
+        <RemoveDialog
+          key={pending.admin.userId}
+          admin={pending.admin}
+          onClose={() => setPending(null)}
+          onDone={done}
+        />
       )}
       {pending !== null && me !== null && pending.kind === 'edit' && (
         <EditRolesDialog

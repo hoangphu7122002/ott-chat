@@ -20,10 +20,14 @@ const verify: VerifyAccessToken = async (token) =>
       ? ok({ userId: 'binh', email: 'binh@example.com' })
       : token === 'root-token'
         ? ok({ userId: 'root', email: 'root@example.com' })
-      : err(appError(ErrorCode.Unauthorised, 'unknown token'));
+        : err(appError(ErrorCode.Unauthorised, 'unknown token'));
 
 const deps = (): IdentityDeps => ({
-  profiles: new FakeProfileRepository([profile('an', 'An'), profile('binh', 'Bình'), profile('root', 'Root')]),
+  profiles: new FakeProfileRepository([
+    profile('an', 'An'),
+    profile('binh', 'Bình'),
+    profile('root', 'Root'),
+  ]),
   requests: new FakeFriendRequestRepository(),
   blocks: new FakeBlockRepository(),
   admins: new FakeAdminDirectory(['an'], undefined, [], ['root']),

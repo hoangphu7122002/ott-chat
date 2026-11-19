@@ -14,7 +14,12 @@ describe('toApiError', () => {
         data: { error: { code: 'CONFLICT', message: 'm', detail: { reason: 'SUPERADMIN_PROTECTED' } } },
       },
     };
-    expect(toApiError(cause)).toEqual({ code: 'CONFLICT', message: 'm', status: 409, reason: 'SUPERADMIN_PROTECTED' });
+    expect(toApiError(cause)).toEqual({
+      code: 'CONFLICT',
+      message: 'm',
+      status: 409,
+      reason: 'SUPERADMIN_PROTECTED',
+    });
   });
 
   it('a failure with no response is NETWORK and carries no status', () => {

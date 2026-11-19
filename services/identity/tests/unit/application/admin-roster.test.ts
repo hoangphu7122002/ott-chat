@@ -177,7 +177,9 @@ describe('setRoles — edit admin (D-161)', () => {
     expect(reason(await setRoles(ports, { ...SUPER, targetId: 'an', roles: ['superadmin'] }))).toBe(
       'ROLE_NOT_MANAGEABLE',
     );
-    expect(code(await setRoles(ports, { ...SUPER, targetId: 'an', roles: ['owner'] }))).toBe(ErrorCode.Invalid);
+    expect(code(await setRoles(ports, { ...SUPER, targetId: 'an', roles: ['owner'] }))).toBe(
+      ErrorCode.Invalid,
+    );
     expect(reason(await setRoles(ports, { ...ADMIN, targetId: 'an', roles: ['admin'] }))).toBe(
       'ROLE_NOT_MANAGEABLE',
     );

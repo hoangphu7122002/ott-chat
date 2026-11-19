@@ -95,7 +95,13 @@ describe('POST /admin/admins (D-154, D-161)', () => {
 
   it('400 for a bad body, a bad address or an unknown role', async () => {
     const { deps, directory } = setup();
-    for (const body of [undefined, {}, { email: 5 }, { email: 'nope' }, { email: 'an@example.com', role: 'god' }]) {
+    for (const body of [
+      undefined,
+      {},
+      { email: 5 },
+      { email: 'nope' },
+      { email: 'an@example.com', role: 'god' },
+    ]) {
       expect((await postAdminAdmin(deps, req('root-token', { body }))).status).toBe(400);
     }
     expect(directory.audit).toEqual([]);
@@ -106,15 +112,23 @@ describe('POST /admin/admins (D-154, D-161)', () => {
     const body = { email: 'AN@example.com' };
     const first = await postAdminAdmin(deps, req('root-token', { body }));
     expect(first.status).toBe(200);
-    expect(first.body).toMatchObject({ admin: { userId: 'an', email: 'an@example.com' }, alreadyAdmin: false });
+    expect(first.body).toMatchObject({
+      admin: { userId: 'an', email: 'an@example.com' },
+      alreadyAdmin: false,
+    });
     const again = await postAdminAdmin(deps, req('root-token', { body }));
     expect(again.body).toMatchObject({ alreadyAdmin: true });
-    expect(directory.audit).toEqual([{ action: 'grant_role', actorId: 'root', targetId: 'an', role: 'admin' }]);
+    expect(directory.audit).toEqual([
+      { action: 'grant_role', actorId: 'root', targetId: 'an', role: 'admin' },
+    ]);
   });
 
   it('403 ROLE_NOT_MANAGEABLE for role superadmin; 409 SUPERADMIN_PROTECTED for a superadmin; 404 unknown', async () => {
     const { deps } = setup();
-    const promote = await postAdminAdmin(deps, req('root-token', { body: { email: 'an@example.com', role: 'superadmin' } }));
+    const promote = await postAdminAdmin(
+      deps,
+      req('root-token', { body: { email: 'an@example.com', role: 'superadmin' } }),
+    );
     expect([promote.status, reasonOf(promote.body)]).toEqual([403, 'ROLE_NOT_MANAGEABLE']);
     const onRoot = await postAdminAdmin(deps, req('root-token', { body: { email: 'root@example.com' } }));
     expect([onRoot.status, reasonOf(onRoot.body)]).toEqual([409, 'SUPERADMIN_PROTECTED']);
@@ -135,8 +149,12 @@ describe('DELETE /admin/admins/:userId (D-154, D-161)', () => {
 
   it('204 for an admin, revoked by a superadmin', async () => {
     const { deps, directory } = setup();
-    expect((await deleteAdminAdmin(deps, req('root-token', { params: { userId: 'other' } }))).status).toBe(204);
-    expect(directory.audit).toEqual([{ action: 'revoke_role', actorId: 'root', targetId: 'other', role: 'admin' }]);
+    expect((await deleteAdminAdmin(deps, req('root-token', { params: { userId: 'other' } }))).status).toBe(
+      204,
+    );
+    expect(directory.audit).toEqual([
+      { action: 'revoke_role', actorId: 'root', targetId: 'other', role: 'admin' },
+    ]);
   });
 
   it('409 for a superadmin (themself included); 404 for someone without the role; 400 unknown role', async () => {
@@ -145,7 +163,8 @@ describe('DELETE /admin/admins/:userId (D-154, D-161)', () => {
     expect([self.status, reasonOf(self.body)]).toEqual([409, 'SUPERADMIN_PROTECTED']);
     expect((await deleteAdminAdmin(deps, req('root-token', { params: { userId: 'an' } }))).status).toBe(404);
     expect(
-      (await deleteAdminAdmin(deps, req('root-token', { params: { userId: 'other' }, query: { role: 'x' } }))).status,
+      (await deleteAdminAdmin(deps, req('root-token', { params: { userId: 'other' }, query: { role: 'x' } })))
+        .status,
     ).toBe(400);
   });
 });
@@ -154,10 +173,15 @@ describe('PUT /admin/admins/:userId/roles (D-161)', () => {
   it('403 for an admin; 200 for a superadmin, with the entry afterwards (null when none left)', async () => {
     const { deps, directory } = setup();
     const body = { roles: [] };
-    expect((await putAdminRoles(deps, req('boss-token', { params: { userId: 'other' }, body }))).status).toBe(403);
+    expect((await putAdminRoles(deps, req('boss-token', { params: { userId: 'other' }, body }))).status).toBe(
+      403,
+    );
     const removed = await putAdminRoles(deps, req('root-token', { params: { userId: 'other' }, body }));
     expect([removed.status, removed.body]).toEqual([200, { admin: null }]);
-    const added = await putAdminRoles(deps, req('root-token', { params: { userId: 'an' }, body: { roles: ['admin'] } }));
+    const added = await putAdminRoles(
+      deps,
+      req('root-token', { params: { userId: 'an' }, body: { roles: ['admin'] } }),
+    );
     expect(added.status).toBe(200);
     expect(added.body).toMatchObject({ admin: { userId: 'an', roles: [{ role: 'admin' }] } });
     expect(directory.audit.map((a) => a.action)).toEqual(['revoke_role', 'grant_role']);
@@ -166,11 +190,21 @@ describe('PUT /admin/admins/:userId/roles (D-161)', () => {
   it('400 for a bad body; 403 for superadmin in the list; 409 for a superadmin target', async () => {
     const { deps } = setup();
     const params = { userId: 'an' };
-    expect((await putAdminRoles(deps, req('root-token', { params, body: { roles: 'admin' } }))).status).toBe(400);
-    expect((await putAdminRoles(deps, req('root-token', { params, body: { roles: ['superadmin'] } }))).status).toBe(403);
-    const onRoot = await putAdminRoles(deps, req('root-token', { params: { userId: 'root' }, body: { roles: [] } }));
+    expect((await putAdminRoles(deps, req('root-token', { params, body: { roles: 'admin' } }))).status).toBe(
+      400,
+    );
+    expect(
+      (await putAdminRoles(deps, req('root-token', { params, body: { roles: ['superadmin'] } }))).status,
+    ).toBe(403);
+    const onRoot = await putAdminRoles(
+      deps,
+      req('root-token', { params: { userId: 'root' }, body: { roles: [] } }),
+    );
     expect([onRoot.status, reasonOf(onRoot.body)]).toEqual([409, 'SUPERADMIN_PROTECTED']);
-    const giveRoot = await putAdminRoles(deps, req('root-token', { params: { userId: 'root' }, body: { roles: ['admin'] } }));
+    const giveRoot = await putAdminRoles(
+      deps,
+      req('root-token', { params: { userId: 'root' }, body: { roles: ['admin'] } }),
+    );
     expect([giveRoot.status, reasonOf(giveRoot.body)]).toEqual([409, 'SUPERADMIN_PROTECTED']);
   });
 });
@@ -182,7 +216,10 @@ describe('GET /admin/role-audit (D-161)', () => {
     await deleteAdminAdmin(deps, req('root-token', { params: { userId: 'other' } }));
     const response = await getRoleAudit(deps, req('root-token', { query: { limit: '10' } }));
     expect(response.status).toBe(200);
-    expect(response.body).toMatchObject({ items: [{ action: 'revoke_role', targetId: 'other' }], nextCursor: null });
+    expect(response.body).toMatchObject({
+      items: [{ action: 'revoke_role', targetId: 'other' }],
+      nextCursor: null,
+    });
     expect((await getRoleAudit(deps, req('root-token', { query: { limit: '0' } }))).status).toBe(400);
   });
 });

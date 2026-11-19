@@ -122,8 +122,9 @@ const adminGrantBodySchema = z.object({ email: z.string(), role: z.string().opti
  * D-154, D-161. Shape only: whether `email` is an address is `createEmail`'s
  * rule, and whether `role` names one is `parseRole`'s, both in the use case layer.
  */
-export const parseAdminGrantBody = (body: unknown): Result<{ email: string; role?: string | undefined }, AppError> =>
-  parseWith(adminGrantBodySchema, body);
+export const parseAdminGrantBody = (
+  body: unknown,
+): Result<{ email: string; role?: string | undefined }, AppError> => parseWith(adminGrantBodySchema, body);
 
 /** An absent body or an empty reason is no reason (`null`). */
 export const parseAdminLockBody = (body: unknown): Result<{ reason: string | null }, AppError> => {
