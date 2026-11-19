@@ -53,7 +53,7 @@ export async function patchMessage(deps: ChatDeps, request: HttpRequest): Promis
   if (!by.ok) return errorResponse(by.error);
 
   const result = await retractMessage(
-    { conversations: deps.conversations, messages: deps.messages, clock: deps.clock },
+    { conversations: deps.conversations, messages: deps.messages, events: deps.events, clock: deps.clock },
     { conversationId, messageId, by: by.value },
   );
 

@@ -60,7 +60,7 @@ const BLOCKED_BODY = {
 describe('a block, over HTTP (D-120)', () => {
   it('opening and sending in a direct conversation are 403 BLOCKED both ways, with the same body', async () => {
     const blocks = new FakeBlockChecker();
-    // Friends first: a block is answered `BLOCKED` before friendship is asked (D-157).
+    // Friends first: a block is answered `BLOCKED` before friendship is asked (D-159).
     const deps = makeDeps({ blocks, friends: new FakeFriendshipChecker().befriend(AN, BINH) });
     const opened = await call(deps, 'an', 'POST', '/conversations', {
       body: { kind: 'direct', userId: BINH },
@@ -94,7 +94,7 @@ const NOT_FRIENDS_BODY = {
   },
 };
 
-describe('friends only, over HTTP (D-157, BUG-001)', () => {
+describe('friends only, over HTTP (D-159, BUG-001)', () => {
   it('POST /conversations { kind: direct } for a stranger is 403 NOT_FRIENDS', async () => {
     const deps = makeDeps({ blocks: new FakeBlockChecker(), friends: new FakeFriendshipChecker() });
 

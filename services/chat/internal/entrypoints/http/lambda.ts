@@ -226,7 +226,7 @@ export const handler = createHandler({
   preferences: createConversationPreferenceRepository(db),
   // D-120 — `chat.blocks`, chat's copy (D-129), read at send time. Absent fails closed.
   blocks: createBlockChecker(db),
-  // D-157 — `chat.friendships`, chat's copy of friend_requests. Absent fails closed.
+  // D-159 — `chat.friendships`, chat's copy of friend_requests. Absent fails closed.
   friends: createFriendshipChecker(db),
   commonGroups: createCommonGroupsReader(db),
   sync: createSyncReader(db),

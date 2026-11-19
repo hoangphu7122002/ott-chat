@@ -1,4 +1,4 @@
--- FriendshipChanged (D-157, BUG-001). chat refuses a direct conversation or
+-- FriendshipChanged (D-159, BUG-001). chat refuses a direct conversation or
 -- message between people who are not friends, and chat has its own database
 -- (D-129), so it keeps a copy of friend_requests fed by this event, the same
 -- way it keeps blocks. Forward-only, additive; no foreign key, no CHECK.

@@ -66,6 +66,18 @@ describe('parseAnalyticsEvent', () => {
     expect(result).toEqual({ ok: true, value: 'ignored' });
   });
 
+  it('BUG-009 — ignores MessageRetracted: the message was counted when sent (FR-6.3)', () => {
+    const result = parseAnalyticsEvent({
+      eventId: 'evt-6',
+      occurredAt: '2026-11-19T10:00:00.000Z',
+      type: 'MessageRetracted',
+      messageId: 'msg-1',
+      conversationId: 'conv-1',
+      seq: 3,
+    });
+    expect(result).toEqual({ ok: true, value: 'ignored' });
+  });
+
   it('ignores ReactionRemoved — a reaction taken back is not a reaction given (FR-6.5)', () => {
     const result = parseAnalyticsEvent({
       eventId: 'evt-4',

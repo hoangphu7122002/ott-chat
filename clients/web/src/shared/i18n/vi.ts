@@ -74,6 +74,12 @@ export const vi: Record<MessageKey, string> = {
   'row.unmute': 'Bật lại thông báo',
   'row.pinned': 'Đã ghim',
   'row.muted': 'Đã tắt thông báo',
+  /* BUG-010 — xóa hội thoại khỏi danh sách của riêng mình. */
+  'row.delete': 'Xóa hội thoại',
+  'row.delete.confirmTitle': 'Xóa “{name}”?',
+  'row.delete.confirmBody':
+    'Hội thoại biến khỏi danh sách và lịch sử của bạn trong đó bị xóa. Người khác vẫn giữ nguyên, và tin nhắn mới sẽ đưa hội thoại trở lại.',
+  'row.delete.confirmLabel': 'Xóa hội thoại',
 
   /* The thread: its header, its landmarks, its day separators, its empty and error states. */
   'thread.landmark': 'Cuộc trò chuyện',
@@ -239,6 +245,8 @@ export const vi: Record<MessageKey, string> = {
   'stats.reaction.wow': 'Wow',
   'stats.reaction.sad': 'Buồn',
   'stats.reaction.angry': 'Phẫn nộ',
+  'stats.refresh': 'Làm mới',
+  'stats.updatedAt': 'Cập nhật lúc {time}',
   'chart.rangeUtc': '{from} – {to}, ngày tính theo giờ UTC',
   'chart.noActivity': 'Không có hoạt động nào trong khoảng này.',
   'chart.summary': '{title}: cao nhất {peak} ngày {peakDay}, {last} ngày {lastDay}.',
@@ -405,6 +413,8 @@ export const vi: Record<MessageKey, string> = {
   'people.actionFailed': 'Không thực hiện được — hãy thử lại.',
   'people.blockedNotice': 'Hiện không thể nhắn tin với người này.',
   'people.notFriendsNotice': 'Chỉ nhắn tin được với bạn bè. Hãy gửi lời mời kết bạn trước.',
+  'people.invalidNotice': 'Không thể thực hiện thao tác này với người này.',
+  'people.requestChanged': 'Lời mời đã thay đổi, đã làm mới danh sách.',
   'people.requestsTitle': 'Lời mời kết bạn',
   'people.requestsEntry': 'Lời mời kết bạn',
   'people.requestsNew_one': '{count} lời mời kết bạn mới',
@@ -714,6 +724,7 @@ export const vi: Record<MessageKey, string> = {
   'call.end.mediaFailed': 'Không thể bật micro hoặc camera.',
   'call.end.connectionFailed': 'Mất kết nối.',
   'call.end.otherTab': 'Bạn đang trong một cuộc gọi ở tab khác.',
+  'call.end.alreadyAnswered': 'Cuộc gọi này đã được nghe trên thiết bị khác.',
   'call.control.mute': 'Tắt tiếng',
   'call.control.unmute': 'Bật tiếng',
   'call.control.cameraOff': 'Tắt camera',
@@ -727,6 +738,8 @@ export const vi: Record<MessageKey, string> = {
   'call.timer': 'Thời gian gọi {time}',
   'call.log.completedVoice': 'Cuộc gọi thoại, {duration}',
   'call.log.completedVideo': 'Cuộc gọi video, {duration}',
+  'call.log.completedVoiceAt': 'Cuộc gọi thoại · {time} · {duration}',
+  'call.log.completedVideoAt': 'Cuộc gọi video · {time} · {duration}',
   'call.log.missedVoice': 'Cuộc gọi nhỡ',
   'call.log.missedVideo': 'Cuộc gọi video nhỡ',
   'call.log.noAnswer': 'Không có người trả lời',

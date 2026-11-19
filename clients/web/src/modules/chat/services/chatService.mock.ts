@@ -277,17 +277,21 @@ export function createMockChatService(currentUserId: string): ChatService {
   const pinnedByConversation = new Map<string, string>();
   const preferences = new Map<string, { pinnedAt?: string; mutedAt?: string }>();
   const MAX_PINNED = 5;
+  /** BUG-010 — conversations this user deleted from their own list. */
+  const hiddenConversations = new Set<string>();
 
   /** The list as the server orders it: this user's pins first, newest pin first, then as stored. */
   const listWithPreferences = (): readonly ConversationDto[] => {
-    const decorated = conversations.map((c) => {
-      const { pinnedAt, mutedAt } = preferences.get(c.id) ?? {};
-      return {
-        ...c,
-        ...(pinnedAt === undefined ? {} : { pinnedAt }),
-        ...(mutedAt === undefined ? {} : { mutedAt }),
-      };
-    });
+    const decorated = conversations
+      .filter((c) => !hiddenConversations.has(c.id))
+      .map((c) => {
+        const { pinnedAt, mutedAt } = preferences.get(c.id) ?? {};
+        return {
+          ...c,
+          ...(pinnedAt === undefined ? {} : { pinnedAt }),
+          ...(mutedAt === undefined ? {} : { mutedAt }),
+        };
+      });
     const pinned = decorated
       .filter((c) => c.pinnedAt !== undefined)
       .sort((a, b) => (b.pinnedAt ?? '').localeCompare(a.pinnedAt ?? ''));
@@ -537,6 +541,15 @@ export function createMockChatService(currentUserId: string): ChatService {
       if (change.muted === true && current.mutedAt === undefined) current.mutedAt = now;
       if (change.muted === false) delete current.mutedAt;
       preferences.set(conversationId, current);
+      return { ok: true, value: undefined };
+    },
+
+    deleteConversation: async (conversationId) => {
+      if (!conversations.some((c) => c.id === conversationId)) {
+        return failure(ErrorCode.NotFound, 'conversation not found');
+      }
+      hiddenConversations.add(conversationId);
+      preferences.delete(conversationId);
       return { ok: true, value: undefined };
     },
 

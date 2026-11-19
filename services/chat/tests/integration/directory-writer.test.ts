@@ -193,7 +193,7 @@ describe('directory writer: BlockChanged', () => {
   });
 });
 
-describe('directory writer: FriendshipChanged (D-157)', () => {
+describe('directory writer: FriendshipChanged (D-159)', () => {
   const friendshipRow = async (requestId: string) => {
     const rows = await sql<{ status: string; deleted_at: Date | null }[]>`
       select status, deleted_at from chat.friendships where request_id = ${requestId}`;

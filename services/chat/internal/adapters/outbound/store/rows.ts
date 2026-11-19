@@ -47,7 +47,11 @@ export const toMembership = (row: MembershipRow): Membership => ({
   conversationId: row.conversationId,
   userId: row.userId,
   role: { value: row.role as MemberRole['value'] },
-  joinedAtSeq: row.joinedAtSeq,
+  // The history floor, not only the join point: a member who deleted the
+  // conversation from their list (BUG-010) sees nothing at or below the head
+  // they deleted it at. Every floor read in the application layer goes through
+  // this one field, so none of them can forget the clear.
+  joinedAtSeq: Math.max(row.joinedAtSeq, row.clearedBeforeSeq),
   lastReadSeq: row.lastReadSeq,
   lastDeliveredSeq: row.lastDeliveredSeq,
   deletedAt: toDate(row.deletedAt),

@@ -4,13 +4,13 @@ import { db, sql, testUserId } from './support.js';
 
 const friends = createFriendshipChecker(db);
 
-/** chat's copy of identity's friend requests (D-129, D-157); a test writes it the way a FriendshipChanged would. */
+/** chat's copy of identity's friend requests (D-129, D-159); a test writes it the way a FriendshipChanged would. */
 const request = async (from: string, to: string, status: string, ended = false): Promise<void> => {
   await sql`insert into chat.friendships (request_id, from_user_id, to_user_id, status, deleted_at, source_at)
             values (gen_random_uuid(), ${from}, ${to}, ${status}, ${ended ? new Date().toISOString() : null}, now())`;
 };
 
-describe('the friendship checker: a read of chat.friendships (D-157, D-129)', () => {
+describe('the friendship checker: a read of chat.friendships (D-159, D-129)', () => {
   it('sees an accepted request from either side', async () => {
     const [an, binh] = [testUserId(), testUserId()];
     await request(an, binh, 'accepted');

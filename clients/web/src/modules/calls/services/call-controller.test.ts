@@ -362,6 +362,40 @@ describe('more than one call, more than one tab', () => {
     expect(binh.peers).toHaveLength(0);
   });
 
+  it('BUG-008: two tabs accepting in the same moment — one answer reaches the caller, the other tab is told and never fails to connect', async () => {
+    const { network, an, binh } = setup();
+    const binh2 = network.tab('binh');
+    an.controller.start(CONV, 'binh', 'voice');
+    await network.settle();
+
+    // Both press Accept before either one's echo arrives.
+    binh.controller.accept();
+    binh2.controller.accept();
+    await network.settle();
+
+    const loser = [binh, binh2].find((tab) => phase(tab) !== 'connecting');
+    const winner = [binh, binh2].find((tab) => phase(tab) === 'connecting');
+    expect(winner).toBeDefined();
+    expect(loser?.controller.snapshot().state).toMatchObject({
+      phase: 'ended',
+      endReason: 'already-answered',
+    });
+    // The caller heard exactly one accept and negotiated once.
+    expect(phase(an)).toBe('connecting');
+    expect(an.peers).toHaveLength(1);
+    // The loser released everything it had opened, and did not hang up on the caller.
+    expect(loser?.peers.every((pc) => pc.closed)).toBe(true);
+    expect(loser?.media.every((m) => m.tracks.every((t) => t.stopped))).toBe(true);
+    expect(loser?.sent.some((f) => f.signal.kind === 'hangup' || f.signal.kind === 'decline')).toBe(false);
+
+    // …and the call the winner answered goes on to connect.
+    clock += 1000;
+    an.peers[0]?.setState('connected');
+    winner?.peers[0]?.setState('connected');
+    expect(phase(an)).toBe('connected');
+    expect(phase(winner as FakeTab)).toBe('connected');
+  });
+
   it('a tab refuses to place a call while another tab of the same browser is in one', async () => {
     const lease = memoryLease();
     clock = 1_000_000;

@@ -4,7 +4,7 @@ import type { Conversation } from '@chat/domain/conversation.js';
 import type { FriendshipChecker } from './ports.js';
 
 /**
- * D-157: a **send** into a direct conversation between two people who are not
+ * D-159: a **send** into a direct conversation between two people who are not
  * (or are no longer) friends is refused, 403 `NOT_FRIENDS`. A group is never
  * checked. The conversation and its history stay readable — only new content
  * is refused — and sending resumes the moment they are friends again.

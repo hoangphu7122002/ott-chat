@@ -10,6 +10,7 @@ import {
   type HttpResponse,
   type VerifiedCaller,
 } from '@ott/platform/http';
+import { deleteConversationForUser } from '@chat/application/delete-conversation.js';
 import { forwardMessage } from '@chat/application/forward-message.js';
 import { getPinnedMessage, pinMessage, unpinMessage } from '@chat/application/pin-message.js';
 import { setConversationPreferences } from '@chat/application/set-conversation-preferences.js';
@@ -23,6 +24,7 @@ import type { ChatDeps } from '@chat/adapters/inbound/http/types.js';
  * - `POST /conversations/:id/messages/:messageId/forward`
  * - `GET | PUT | DELETE /conversations/:id/pin`
  * - `PUT /conversations/:id/preferences`
+ * - `DELETE /conversations/:id` — delete from the caller's own list (BUG-010)
  *
  * Shape checks only; every rule is in the use case it calls. Same small
  * helpers as `reactions.ts` rather than an import from `../handlers.ts`, for
@@ -158,6 +160,25 @@ export async function putPreferences(deps: ChatDeps, request: HttpRequest): Prom
         pinned: body.data.pinned,
         muted: body.data.muted,
       },
+    );
+    return result.ok ? noContentResponse() : errorResponse(result.error);
+  });
+}
+
+/** `DELETE /conversations/:id` — hides it from the caller's list and clears their history; 204, also when already deleted. */
+export async function deleteConversation(deps: ChatDeps, request: HttpRequest): Promise<HttpResponse> {
+  if (deps.preferences === undefined) {
+    return errorResponse(appError(ErrorCode.Internal, 'conversation preferences are not configured here'));
+  }
+  const { preferences } = deps;
+
+  return withCaller(deps, request, async (caller) => {
+    const conversationId = requireParam(request, 'id');
+    if (!conversationId.ok) return errorResponse(conversationId.error);
+
+    const result = await deleteConversationForUser(
+      { conversations: deps.conversations, memberships: deps.memberships, preferences, clock: deps.clock },
+      { conversationId: conversationId.value, callerId: caller.userId },
     );
     return result.ok ? noContentResponse() : errorResponse(result.error);
   });

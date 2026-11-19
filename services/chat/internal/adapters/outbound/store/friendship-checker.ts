@@ -6,7 +6,7 @@ import type { FriendshipChecker } from '@chat/application/ports.js';
 import { friendships } from './schema.js';
 
 /**
- * D-157, over chat's copy of `identity.friend_requests` (`chat.friendships`,
+ * D-159, over chat's copy of `identity.friend_requests` (`chat.friendships`,
  * D-129): one query, both directions, live `accepted` rows only. Same shape as
  * `createBlockChecker`.
  */

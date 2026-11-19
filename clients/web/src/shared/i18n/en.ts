@@ -82,6 +82,12 @@ export const en = {
   'row.unmute': 'Unmute conversation',
   'row.pinned': 'Pinned',
   'row.muted': 'Muted',
+  /* BUG-010 — delete a conversation from my own list. */
+  'row.delete': 'Delete conversation',
+  'row.delete.confirmTitle': 'Delete “{name}”?',
+  'row.delete.confirmBody':
+    'It is removed from your list and your history in it is cleared. The other people keep theirs, and a new message brings the conversation back.',
+  'row.delete.confirmLabel': 'Delete conversation',
 
   /* The thread: its header, its landmarks, its day separators, its empty and error states. */
   'thread.landmark': 'Conversation',
@@ -261,6 +267,8 @@ export const en = {
   'stats.reaction.wow': 'Wow',
   'stats.reaction.sad': 'Sad',
   'stats.reaction.angry': 'Angry',
+  'stats.refresh': 'Refresh',
+  'stats.updatedAt': 'Updated at {time}',
   'chart.rangeUtc': '{from} – {to}, days counted in UTC',
   'chart.noActivity': 'Nothing happened on any day in this window.',
   'chart.summary': '{title}: highest {peak} on {peakDay}, {last} on {lastDay}.',
@@ -424,6 +432,8 @@ export const en = {
   'people.actionFailed': 'That did not work — try again.',
   'people.blockedNotice': 'You can’t message this person right now.',
   'people.notFriendsNotice': 'You can only message friends. Send a friend request first.',
+  'people.invalidNotice': 'That can’t be done for this person.',
+  'people.requestChanged': 'That request has changed — the list was refreshed.',
   'people.requestsTitle': 'Friend requests',
   'people.requestsEntry': 'Friend requests',
   'people.requestsNew_one': '{count} new friend request',
@@ -732,6 +742,7 @@ export const en = {
   'call.end.mediaFailed': 'Could not start your microphone or camera.',
   'call.end.connectionFailed': 'The connection was lost.',
   'call.end.otherTab': 'You are already in a call in another tab.',
+  'call.end.alreadyAnswered': 'This call was already answered on another device.',
   'call.control.mute': 'Mute',
   'call.control.unmute': 'Unmute',
   'call.control.cameraOff': 'Turn camera off',
@@ -745,6 +756,8 @@ export const en = {
   'call.timer': 'Call time {time}',
   'call.log.completedVoice': 'Voice call, {duration}',
   'call.log.completedVideo': 'Video call, {duration}',
+  'call.log.completedVoiceAt': 'Voice call · {time} · {duration}',
+  'call.log.completedVideoAt': 'Video call · {time} · {duration}',
   'call.log.missedVoice': 'Missed call',
   'call.log.missedVideo': 'Missed video call',
   'call.log.noAnswer': 'No answer',

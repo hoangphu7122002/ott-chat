@@ -16,6 +16,7 @@ import {
   averagePerActiveDay,
   bestStreak,
   busiestHour,
+  clockTime,
   busiestWeekday,
   byteSize,
   currentStreak,
@@ -28,7 +29,7 @@ import {
 } from '@web/modules/analytics/model';
 import type { BarChartCategory } from '@web/modules/analytics/components';
 import { INTL_LOCALE, useI18n } from '@web/shared/i18n';
-import { ChartCardSkeleton, SectionTitle, SkeletonGroup, StatTileSkeleton } from '@web/shared/ui';
+import { Button, ChartCardSkeleton, SectionTitle, SkeletonGroup, StatTileSkeleton } from '@web/shared/ui';
 
 /**
  * `/statistics` (D-124, D-125) — the caller's own activity, the only figures the
@@ -63,6 +64,8 @@ export function MyActivityPage() {
   const windowDays = utcDayRange(days);
   const windowFrom = windowDays[0];
   const windowTo = windowDays.at(-1);
+
+  const updatedAt = clockTime(myActivity.dataUpdatedAt, intlLocale);
 
   const totals = myActivity.data?.totals;
   const isEmpty =
@@ -177,6 +180,17 @@ export function MyActivityPage() {
             })}
         </p>
         <RangePicker value={days} onChange={setDays} />
+      </div>
+
+      {/* BUG-011: when the figures were read, and a way to read them again, so a
+          stale cache and a lagging consumer can be told apart. */}
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+        <p role="status" className="text-xs text-text-secondary">
+          {updatedAt !== '' && t('stats.updatedAt', { time: updatedAt })}
+        </p>
+        <Button variant="secondary" loading={myActivity.isFetching} onClick={() => void myActivity.refetch()}>
+          {t('stats.refresh')}
+        </Button>
       </div>
 
       {myActivity.isError && (

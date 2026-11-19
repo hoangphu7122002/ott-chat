@@ -127,7 +127,7 @@ export const sendMessage = async (
      * unaffected. Absent fails closed for a direct send (`refuse-across-block.ts`).
      */
     blocks?: BlockChecker | undefined;
-    /** D-157. Consulted for a **direct** conversation only. Absent fails closed for a direct send. */
+    /** D-159. Consulted for a **direct** conversation only. Absent fails closed for a direct send. */
     friends?: FriendshipChecker | undefined;
     /**
      * E06, FR-11.1 (D-148) — per-user send limit. Absent: unlimited. A refusal is

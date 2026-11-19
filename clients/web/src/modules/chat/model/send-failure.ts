@@ -31,7 +31,7 @@ export function describeSendFailure(error: ApiError): SendFailure {
   // D-120: a block is refused the same either way round, so the sentence is
   // ours and neutral, never the server's words and never "X blocked you".
   if (isBlockedRefusal(error)) return { reason: { key: 'people.blockedNotice' }, retryable: false };
-  // D-157: not friends (any more) — nothing to retry; the way forward is a friend request.
+  // D-159: not friends (any more) — nothing to retry; the way forward is a friend request.
   if (isNotFriendsRefusal(error)) return { reason: { key: 'people.notFriendsNotice' }, retryable: false };
   // E06 (D-148): reached only when the automatic retries in `rate-limit.ts` ran
   // out. The message is intact and the same request can still go — slow down,

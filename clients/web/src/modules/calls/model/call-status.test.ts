@@ -14,6 +14,7 @@ const REASONS: readonly CallEndReason[] = [
   'busy',
   'missed',
   'answered-elsewhere',
+  'already-answered',
   'unavailable-offline',
   'unavailable-blocked',
   'unavailable-rate-limited',

@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { retractMessage } from '@chat/application/retract-message.js';
 import type { Conversation } from '@chat/domain/conversation.js';
 import type { Message } from '@chat/domain/message.js';
-import { FakeConversationRepository, FakeMessageRepository } from '@chat/tests/unit/fakes.js';
+import {
+  FakeConversationRepository,
+  FakeMessageRepository,
+  RecordingEventPublisher,
+} from '@chat/tests/unit/fakes.js';
 
 const NOW = new Date('2026-09-26T00:00:00.000Z');
 const clock = { now: () => NOW };
@@ -135,6 +139,82 @@ describe('retractMessage — moderation (FR-7.2)', () => {
     expect(second.ok).toBe(true);
     if (!second.ok) return;
     expect(second.value.retractedReason).toBe('the real reason');
+  });
+
+  describe('retractMessage — publishes MessageRetracted (BUG-009)', () => {
+    const withEvents = (seed: Message[]) => {
+      const events = new RecordingEventPublisher();
+      return { events, ports: { ...ports(seed), events } };
+    };
+
+    it('publishes one MessageRetracted for a user retraction, with seq and who, and never MessageSent', async () => {
+      const { events, ports: p } = withEvents([message()]);
+
+      await retractMessage(p, {
+        conversationId: CONVERSATION,
+        messageId: 'msg-1',
+        by: { kind: 'user', userId: SENDER },
+      });
+
+      expect(events.published).toHaveLength(1);
+      expect(events.published[0]).toMatchObject({
+        type: 'MessageRetracted',
+        messageId: 'msg-1',
+        conversationId: CONVERSATION,
+        seq: 7,
+        retractedBy: SENDER,
+      });
+      expect(events.published[0]).not.toHaveProperty('reason');
+    });
+
+    it('publishes for a moderation retraction too (FR-7.2): the reason, and no retractedBy', async () => {
+      const { events, ports: p } = withEvents([message()]);
+
+      await retractMessage(p, {
+        conversationId: CONVERSATION,
+        messageId: 'msg-1',
+        by: { kind: 'service', reason: 'banned term' },
+      });
+
+      expect(events.published).toHaveLength(1);
+      expect(events.published[0]).toMatchObject({ type: 'MessageRetracted', reason: 'banned term' });
+      expect(events.published[0]).not.toHaveProperty('retractedBy');
+    });
+
+    it('a repeated retraction publishes nothing: only a retraction that happened is announced', async () => {
+      const { events, ports: p } = withEvents([message()]);
+      const input = {
+        conversationId: CONVERSATION,
+        messageId: 'msg-1',
+        by: { kind: 'user', userId: SENDER },
+      } as const;
+
+      await retractMessage(p, input);
+      await retractMessage(p, input);
+
+      expect(events.published).toHaveLength(1);
+    });
+
+    it('a refused retraction publishes nothing', async () => {
+      const { events, ports: p } = withEvents([message()]);
+
+      const result = await retractMessage(p, {
+        conversationId: CONVERSATION,
+        messageId: 'msg-1',
+        by: { kind: 'user', userId: SOMEONE_ELSE },
+      });
+
+      expect(result.ok).toBe(false);
+      expect(events.published).toHaveLength(0);
+    });
+
+    it('still retracts when no publisher is configured', async () => {
+      const result = await retractMessage(
+        { ...ports([message()]), events: undefined },
+        { conversationId: CONVERSATION, messageId: 'msg-1', by: { kind: 'user', userId: SENDER } },
+      );
+      expect(result.ok).toBe(true);
+    });
   });
 
   describe('retractMessage — a system message (D-121)', () => {

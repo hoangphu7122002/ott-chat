@@ -166,6 +166,28 @@ export interface ConversationPreferenceRepository {
 
   /** How many conversations, other than `exceptConversationId`, this user has pinned right now. */
   countPinned(userId: string, exceptConversationId: string): Promise<Result<number, AppError>>;
+
+  /**
+   * BUG-010 — delete the conversation **from this member's own list**: hide it,
+   * and clear their history up to the conversation's head *as the database sees
+   * it in this same statement* (never a head the caller read earlier, which a
+   * message in flight would race). Also unpins it, and moves their read mark to
+   * the head so nothing cleared is left counting as unread.
+   *
+   * Idempotent, and deleting again clears what arrived since. The membership
+   * stays live — the member is still in the group and still receives it — so
+   * this is not `MembershipRepository.remove`. Only touches a live membership.
+   * The conversation reappears in the list as soon as a message newer than the
+   * clear exists; nothing on the send path writes for that.
+   */
+  hide(conversationId: string, userId: string, now: Date): Promise<Result<void, AppError>>;
+
+  /**
+   * Shows a hidden conversation in the member's list again **without** bringing
+   * back what they cleared. For "open a direct conversation": the person asked
+   * for this thread, so it must be in their list even before anyone speaks.
+   */
+  unhide(conversationId: string, userId: string): Promise<Result<void, AppError>>;
 }
 
 /**
@@ -712,7 +734,7 @@ export interface BlockChecker {
 }
 
 /**
- * D-157 — are two people friends? Read from chat's own copy of
+ * D-159 — are two people friends? Read from chat's own copy of
  * `identity.friend_requests` (`chat.friendships`, D-129): a live row between
  * them with status `accepted`. Symmetric, like `BlockChecker`.
  */
@@ -791,7 +813,9 @@ export interface ModerationReviewRepository {
    * `restore` clears the moderation retraction; `retract` puts it back from the
    * review's own snapshot (an earlier restore is being reversed). The message
    * row keeps its `seq`; `changed_seq` moves with the trigger, so clients
-   * converge through `/sync`. No event is published: retraction has none either.
+   * converge through `/sync`. No event is published for a review's effect, even
+   * though a retraction itself now publishes `MessageRetracted` (D-157): this
+   * is a reversal, not a retraction, and a live client sees it on its next load.
    */
   record(review: ModerationReview, effect: ReviewEffect, now: Date): Promise<Result<void, AppError>>;
 }
@@ -836,7 +860,7 @@ export interface ModerationLog {
 
 /**
  * The state chat keeps a copy of instead of reading identity's tables (D-129):
- * who a user is, whether they are an admin, who has blocked whom, who is friends with whom (D-157). Every one is
+ * who a user is, whether they are an admin, who has blocked whom, who is friends with whom (D-159). Every one is
  * a full snapshot (D-130), applied newest-wins.
  */
 export type DirectoryEvent =
@@ -945,4 +969,26 @@ export interface IceRelayCredentials {
 export interface CallRouteCache {
   get(conversationId: string, senderId: string): string | undefined;
   set(conversationId: string, senderId: string, peerId: string): void;
+}
+
+/**
+ * BUG-008 — who answered a call first. A person signed in on two devices rings on both; the
+ * first `accept` or `decline` to arrive is the answer, and a second one must lose cleanly
+ * rather than reach the caller (two accepts means two answers to one offer, and the device that
+ * lost sits in "connecting" until it times out with a connection error).
+ *
+ * **Atomic across containers**: two answers can land on two Lambda containers within
+ * milliseconds, so an in-process map cannot decide this (as `CallRouteCache` can for a block).
+ * The deployed adapter is one conditional write; the dev server's is a `Map`.
+ *
+ * Keyed by conversation and call, so a member of another conversation cannot claim someone
+ * else's call by guessing its id. **Idempotent for the winner**: the same connection claiming
+ * again (a retransmitted frame) is `won` again. Claims expire; a call id is never reused.
+ */
+export interface CallAnswerClaims {
+  claim(
+    conversationId: string,
+    callId: string,
+    connectionId: string,
+  ): Promise<Result<'won' | 'lost', AppError>>;
 }

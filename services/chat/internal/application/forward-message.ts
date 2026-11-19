@@ -91,7 +91,7 @@ export const forwardMessage = async (
     events?: EventPublisher | undefined;
     policy?: ContentPolicy | undefined;
     blocks?: BlockChecker | undefined;
-    /** D-157. Consulted for a **direct** target only. Absent fails closed. */
+    /** D-159. Consulted for a **direct** target only. Absent fails closed. */
     friends?: FriendshipChecker | undefined;
     /** E06 — a forward is a send into the target, so it spends the same `chat.send` budget. */
     limiter?: RateLimiter | undefined;

@@ -495,7 +495,7 @@ async function loadChatDeps(
       preferences: createConversationPreferenceRepository(db),
       // D-120 — absent, every direct open/send answers 500 (fails closed).
       blocks: createBlockChecker(db),
-      // D-157 — absent, every direct open/send answers 500 (fails closed).
+      // D-159 — absent, every direct open/send answers 500 (fails closed).
       friends: createFriendshipChecker(db),
       commonGroups: createCommonGroupsReader(db),
       sync: createSyncReader(db),

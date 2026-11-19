@@ -16,6 +16,7 @@ import { notFriendsError } from '@chat/domain/friendship.js';
 import type {
   BlockChecker,
   FriendshipChecker,
+  ConversationPreferenceRepository,
   ConversationRepository,
   MembershipRepository,
   OutboxRelayTrigger,
@@ -38,10 +39,15 @@ export const openDirectConversation = async (
     memberships: MembershipRepository;
     /** D-120. Absent **fails closed**: no conversation is opened without the check. */
     blocks?: BlockChecker | undefined;
-    /** D-157. Absent **fails closed**: no conversation is opened without the check. */
+    /** D-159. Absent **fails closed**: no conversation is opened without the check. */
     friends?: FriendshipChecker | undefined;
     /** D-145 — woken once the new conversation row is committed. Absent: nothing to wake. */
     outboxRelay?: OutboxRelayTrigger | undefined;
+    /**
+     * BUG-010 — asking for the thread puts it back in the caller's list if they
+     * had deleted it (history stays cleared). Absent: nothing to unhide.
+     */
+    preferences?: ConversationPreferenceRepository | undefined;
     clock: Clock;
   },
   input: OpenDirectConversationInput,
@@ -59,7 +65,7 @@ export const openDirectConversation = async (
   if (!blocked.ok) return blocked;
   if (blocked.value) return err(blockedError());
 
-  // D-157, BUG-001: friends only. After the block check, so a blocker is never
+  // D-159, BUG-001: friends only. After the block check, so a blocker is never
   // revealed as `NOT_FRIENDS`; for an existing conversation too.
   if (ports.friends === undefined) {
     return err(appError(ErrorCode.Internal, 'friendship check is not configured in this environment'));
@@ -71,7 +77,13 @@ export const openDirectConversation = async (
   const directKey = directKeyFor(input.callerId, input.otherUserId);
   const existing = await ports.conversations.findDirectByKey(directKey);
   if (!existing.ok) return existing;
-  if (existing.value !== null) return ok(existing.value);
+  if (existing.value !== null) {
+    if (ports.preferences !== undefined) {
+      const shown = await ports.preferences.unhide(existing.value.id, input.callerId);
+      if (!shown.ok) return shown;
+    }
+    return ok(existing.value);
+  }
 
   const now = ports.clock.now();
   const created = await ports.conversations.createDirect(uuidv7(), directKey, now);

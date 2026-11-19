@@ -43,6 +43,7 @@ export type CallUnavailableReason = 'blocked' | 'offline' | 'rate_limited';
  * | `invite` | caller | ring the other person; says voice or video |
  * | `ringing` | callee | "your invite reached a screen" |
  * | `accept` / `decline` | callee | answer; the server also tells the callee's other tabs |
+ * | `answered` | server | this device's answer lost: another device of the callee answered first (BUG-008) |
  * | `busy` | callee | already in a call |
  * | `cancel` | caller | gave up before an answer |
  * | `offer` / `answer` / `ice` | either | WebRTC negotiation, sent only after `accept` |
@@ -60,7 +61,14 @@ export type CallSignalDto =
   | { readonly kind: 'offer'; readonly sdp: string }
   | { readonly kind: 'answer'; readonly sdp: string }
   | { readonly kind: 'ice'; readonly candidate: IceCandidateDto }
-  | { readonly kind: 'unavailable'; readonly reason: CallUnavailableReason };
+  | { readonly kind: 'unavailable'; readonly reason: CallUnavailableReason }
+  /**
+   * BUG-008 — the server's word, never a client's (dropped if received), sent to **one** connection:
+   * the one whose `accept` or `decline` arrived second. Only the first answer of a call is relayed, so
+   * the loser is told it is not in the call, in words, instead of negotiating one that will never connect.
+   * A client that does not know this kind must ignore it.
+   */
+  | { readonly kind: 'answered' };
 
 /** Upper bounds the server enforces on what it relays; an SDP for audio+video is a few KB. */
 export const CALL_LIMITS = { sdpChars: 16_000, candidateChars: 2_000 } as const;

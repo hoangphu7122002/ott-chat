@@ -5,14 +5,14 @@ import { createTestProfile, db, sql } from './support.js';
 
 const repository = createFriendRequestRepository(db);
 
-/** What the trigger wrote for one request (D-157): its snapshots, oldest first. */
+/** What the trigger wrote for one request (D-159): its snapshots, oldest first. */
 const events = async (requestId: string) =>
   sql<{ payload: { status: string; fromUserId: string; toUserId: string; deletedAt: string | null } }[]>`
     select payload from identity.outbox
      where type = 'FriendshipChanged' and payload->>'requestId' = ${requestId}
      order by occurred_at`;
 
-describe('friend_requests_outbox: every change chat copies is an event (D-157, BUG-001)', () => {
+describe('friend_requests_outbox: every change chat copies is an event (D-159, BUG-001)', () => {
   it('writes a snapshot for the request, its acceptance, and the unfriending', async () => {
     const a = await createTestProfile();
     const b = await createTestProfile();

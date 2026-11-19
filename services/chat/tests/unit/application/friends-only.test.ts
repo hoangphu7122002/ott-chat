@@ -25,7 +25,7 @@ import {
 import { FakeBlockChecker, FakeFriendshipChecker } from '@chat/tests/unit/people-fakes.js';
 
 /**
- * BUG-001 (D-157): a direct conversation is for friends only — opening it, and
+ * BUG-001 (D-159): a direct conversation is for friends only — opening it, and
  * sending into it. BUG-012 (D-120): a block also cuts reactions and read receipts.
  */
 
@@ -62,7 +62,7 @@ const expectNotFriends = (result: Result<unknown, AppError>): void => {
   expect(result.error).toEqual(notFriendsError());
 };
 
-describe('notFriendsError (D-157)', () => {
+describe('notFriendsError (D-159)', () => {
   it('is FORBIDDEN with detail.reason NOT_FRIENDS — the reason chat’s contract publishes', () => {
     expect(notFriendsError()).toMatchObject({ code: 'FORBIDDEN', detail: { reason: 'NOT_FRIENDS' } });
     expect(NOT_FRIENDS_REASON).toBe(CONTRACT_NOT_FRIENDS_REASON);

@@ -161,6 +161,14 @@ export interface UpdateConversationPreferencesRequest {
 }
 
 /**
+ * `DELETE /api/v1/conversations/:id` — delete the conversation from the
+ * caller's own list (BUG-010). No body, 204. The other members are untouched
+ * and a group member stays in the group. The caller's history is cleared; a
+ * later message from anyone brings the conversation back, with only what was
+ * said after the deletion.
+ */
+
+/**
  * `POST /api/v1/conversations` — opens a direct conversation with `userId`,
  * or creates a named group with `memberIds`. FR-2.1, FR-2.2.
  */
@@ -196,7 +204,7 @@ export interface TransferOwnershipRequest {
 }
 
 /**
- * D-157. `POST /api/v1/conversations { kind: 'direct' }`, and a send or forward into a
+ * D-159. `POST /api/v1/conversations { kind: 'direct' }`, and a send or forward into a
  * direct conversation, are refused between people who are not friends: 403
  * `{ error: { code: 'FORBIDDEN', detail: { reason: 'NOT_FRIENDS' } } }`. History stays
  * readable; only new content is refused. A block is answered `BLOCKED` first

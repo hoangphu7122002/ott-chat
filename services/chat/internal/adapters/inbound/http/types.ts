@@ -117,7 +117,7 @@ export interface ChatDeps {
   readonly blocks?: BlockChecker;
 
   /**
-   * D-157 — friendship, read from chat's copy of `identity.friend_requests`.
+   * D-159 — friendship, read from chat's copy of `identity.friend_requests`.
    * Same contract as `blocks`: absent fails closed, opening or sending in a
    * direct conversation answers 500. Groups never consult it.
    */

@@ -1,5 +1,5 @@
 /**
- * One friend request, after a change (D-157). A snapshot of the row: the pair
+ * One friend request, after a change (D-159). A snapshot of the row: the pair
  * are friends exactly when `status` is `accepted` and `deletedAt` is null.
  * `chat` keeps a copy to refuse a direct conversation or message between people
  * who are not friends.

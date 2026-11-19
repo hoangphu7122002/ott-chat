@@ -26,7 +26,7 @@ describe('describeSendFailure', () => {
     expect(failure).toEqual({ reason: { key: 'people.blockedNotice' }, retryable: false });
   });
 
-  it('a not-friends refusal says our own sentence and is not retryable (D-157)', () => {
+  it('a not-friends refusal says our own sentence and is not retryable (D-159)', () => {
     const failure = describeSendFailure({
       code: 'FORBIDDEN',
       message: 'you can only message friends',

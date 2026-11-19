@@ -78,7 +78,42 @@ const messageEditedBody = JSON.stringify({
   memberIds: ['sender', 'r1'],
 });
 
+const messageRetractedBody = JSON.stringify({
+  type: 'MessageRetracted',
+  eventId: 'e5',
+  occurredAt: NOW.toISOString(),
+  messageId: 'm1',
+  conversationId: 'c1',
+  seq: 1,
+  retractedBy: 'sender',
+  message: { ...storedMessage, body: '', retractedAt: NOW.toISOString() },
+  memberIds: ['sender', 'r1'],
+});
+
 describe('processRecord', () => {
+  it('BUG-009 — routes a MessageRetracted body to fan-out as a message frame with retractedAt', async () => {
+    const deps = makeDeps();
+
+    const result = await processRecord(deps, messageRetractedBody);
+
+    expect(result.ok).toBe(true);
+    expect(deps.poster.posted).toHaveLength(2);
+    expect(deps.poster.posted[0]?.frame).toMatchObject({
+      type: 'message',
+      message: { id: 'm1', body: '', retractedAt: NOW.toISOString() },
+    });
+  });
+
+  it('BUG-009 — a redelivered MessageRetracted body announces once', async () => {
+    const deps = makeDeps();
+
+    await processRecord(deps, messageRetractedBody);
+    const second = await processRecord(deps, messageRetractedBody);
+
+    expect(second.ok).toBe(true);
+    expect(deps.poster.posted).toHaveLength(2);
+  });
+
   it('FR-5.12 — routes a MessageEdited body to fan-out as a message frame with the new text', async () => {
     const deps = makeDeps();
 

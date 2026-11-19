@@ -20,7 +20,7 @@ export class FakeBlockChecker implements BlockChecker {
   }
 }
 
-/** D-157: unordered pairs who are friends, answered symmetrically, like the real read of `chat.friendships`. */
+/** D-159: unordered pairs who are friends, answered symmetrically, like the real read of `chat.friendships`. */
 export class FakeFriendshipChecker implements FriendshipChecker {
   private readonly pairs = new Set<string>();
 

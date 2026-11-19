@@ -5,7 +5,7 @@ import type { DirectoryEvent, DirectoryWriter } from '@chat/application/ports.js
 import { blocks, friendships, users } from './schema.js';
 
 /**
- * `DirectoryWriter` over `chat.users`, `chat.blocks` and `chat.friendships` (D-129, D-157).
+ * `DirectoryWriter` over `chat.users`, `chat.blocks` and `chat.friendships` (D-129, D-159).
  *
  * Each upsert updates only when the incoming snapshot is newer than the one
  * held (`setWhere`), so applying the same snapshot twice, or an older one after
