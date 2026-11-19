@@ -21,7 +21,7 @@ locals {
   edge = {
     # Every route that has no entry below. Aggregate requests per second across
     # all callers, and the burst the bucket holds.
-    default = { rate = 100, burst = 200 }
+    default = { rate = 1000, burst = 2000 }
 
     # The routes that cost something or reach another person. The key is the
     # exact API Gateway route key, so it must also exist as a route (services.tf
