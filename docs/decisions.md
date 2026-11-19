@@ -123,6 +123,8 @@ All 52 decisions, grouped (ids are non-contiguous — some were merged or withdr
 | D-163 | **Someone who left a group keeps reading what was said while they were in it; added back, they see everything, the gap too** | FR-4.5, FR-2.3, FR-2.4, FR-2.5, FR-4.3; QA BUG-015. (1) **`chat.conversation_members.left_at_seq`** is the conversation head at the moment of leaving or removal, set **in the same statement** as `deleted_at` (never a head read earlier). A **former member** reads, read-only, `seq > greatest(joined_at_seq, cleared_before_seq)` and `seq <= left_at_seq`: history, gallery, search, and the media view-URL route. (2) **Nothing live**: sending, typing, reactions, calls, uploads, `/sync`, fan-out and notifications stay on the live-membership read (`find`, `deleted_at is null`), so no new message is delivered; the roster (`/members`) stays refused. (3) **The thread stays in their list** with `left: true`, `unreadCount` 0 and a preview no newer than the leave; they may delete it from their list (D-158). The web client swaps the composer for a notice. (4) **Rejoin keeps the original floor** (`joined_at_seq` untouched): old messages and **the gap are visible**; `left_at_seq` is cleared; read and delivered marks move to the head so the gap is history, not unread. **Supersedes D-158's "re-adding resets both columns"** for `cleared_before_seq`: a thread the member deleted stays cleared, `hidden_at` is reset. Amends FR-4.3's "from the moment they joined" to the **first** join. (5) **Same rule for a removal by the owner** (the code made no distinction); see §50. (6) Migration `20261119170000`: one nullable column, a backfill for rows that left earlier (newest message at or before `deleted_at`), a partial index; an erased account (FR-1.12) has no value and reads nothing. No new table, no infrastructure, $0 (NFR-16). |
 | D-164 | **Rule 1 amended: ONE dedicated VPC with public subnets, an internet gateway and free gateway endpoints is allowed, for an ECS Fargate experiment; NAT Gateway, ALB and interface endpoints stay forbidden** | NFR-16 ($0), Stage 6 of the vision. (1) Rule 1 forbade every VPC because Supabase and Neon are outside AWS and a VPC then meant a NAT Gateway at about $43/month. A public subnet needs no NAT: the task has its own public IP, inbound is closed except from the API Gateway VPC Link's security group, and Neon, Cognito, SNS and SSM are reached over TLS. (2) **Allowed:** one VPC `ott-ecs-api-dev`, public subnets only, an IGW, security groups, S3 and DynamoDB **gateway** endpoints (free), an ECS cluster, ECR, Cloud Map, an API Gateway VPC Link. **Still forbidden:** NAT Gateway, ALB/NLB, interface endpoints (about $7-9 each per AZ), a second VPC. (3) Idle cost is about $0: the service defaults to `desired_count = 0`, and a public IPv4 is billed only while a task runs ($0.005/h). (4) The route stays on Lambda by default, so the experiment can never take the API down. See `docs/plan/ecs-experiment.md` for the measurement. **Supersedes** the VPC clause of rule 1 and the VPC clause of D-02's reasoning. |
 
+| D-165 | **identity wakes its own outbox relay after a write; the call route cache lives 10 s, not 60** | QA "Huy": after A blocked B, B could still message A for ~1.5 min. (1) The `identity` HTTP function invokes the identity outbox relay (`InvocationType: Event`, alias `live`) after any non-GET request that is not a 4xx, exactly as chat does (D-145): same adapter shape, `OUTBOX_RELAY_FUNCTION_NAME` + `lambda:InvokeFunction` on that one function (`outbox.tf`). Best-effort, errors swallowed and logged once; the `rate(1 minute)` schedule stays as the safety net; `event_id` keeps it idempotent. (2) `CallRouteCache` TTL 60 s to 10 s (`CALL_ROUTE_TTL_MS`): the cache is per WebSocket container and a `BlockChanged` is applied by another function, so TTL is the only bound that holds. Terraform: one IAM statement and one env var. ~$0 (NFR-16). |
+
 ---
 
 ---
@@ -2118,7 +2120,7 @@ objection no longer holds and what is still left out.
 | | |
 |---|---|
 | **Who may signal whom** | Only the two members of a **direct** conversation. The peer is read off the conversation's key, never off the frame; the sender off the authenticated connection (`TypingIntentFrame`'s rule). A group, a non-member, someone who left: dropped |
-| **Blocks** | An `invite` across a block rings nobody; the caller is told `unavailable: blocked` (as a blocked message is told BLOCKED, D-120). **Every kind** that finds no cached route is checked against blocks, not only `invite`; a blocked person's offer, candidate or hang-up is dropped. Signals of a call in progress reuse the checked route for 60 s in the container (`CallRouteCache`), so ~20 candidates cost three reads, not sixty (D-145: reads wake Neon) and a block or leave lags up to a minute inside a warm container |
+| **Blocks** | An `invite` across a block rings nobody; the caller is told `unavailable: blocked` (as a blocked message is told BLOCKED, D-120). **Every kind** that finds no cached route is checked against blocks, not only `invite`; a blocked person's offer, candidate or hang-up is dropped. Signals of a call in progress reuse the checked route for 10 s in the container (D-164; was 60 s) (`CallRouteCache`), so ~20 candidates cost three reads, not sixty (D-145: reads wake Neon) and a block or leave lags up to ten seconds inside a warm container |
 | **Offline** | No open socket for the callee: `unavailable: offline` at once, and a *missed call* line. Nothing rings for 45 s into the void |
 | **Never stored** | No SDP, candidate or signal touches Postgres, DynamoDB or the bus. The only trace of a call is the call log |
 | **Limits (D-148)** | `chat.callFrame` 150 / 10 s per connection and `chat.callInvite` 6 / min per user, counted in-process beside `chat.wsFrame` (a call's candidate burst would be cut off by the 30-frame typing guard); `chat.callLog` and `chat.callIceServers` 120 / h per user in `chat.rate_counters`. **The in-process ones are per container, so they stop a loop, not an attacker: the real backstop is API Gateway's throttle on the WebSocket `$default` route** (all callers together), and on `GET /calls/ice-servers` and `POST /calls/log` (`edge.routes`) |
@@ -2144,7 +2146,7 @@ objection no longer holds and what is still left out.
   and Chromium's fake media devices. Symmetric NAT, a real TURN relay, Safari/Firefox and a phone's WebView are
   not covered (`docs/ops/calls.md`).
 - **A TURN credential is not per-person in Cloudflare's model**; ours is minted per request and short-lived, which is the control we have. **The `static` provider is worse**: one long-lived credential, given to every authenticated user, held in SSM, the Lambda environment and Terraform state (`docs/ops/calls.md`). A failed mint is logged (`warn`, scrubbed) and answered with STUN only.
-- **The in-process route cache is per container.** A cold container re-checks; a removed member can keep signalling for up to a minute inside a warm one.
+- **The in-process route cache is per container.** A cold container re-checks; a removed member can keep signalling for up to ten seconds inside a warm one (D-164).
 - **The dev socket** gives `make dev` a WebSocket (in-memory connections, the Lambda's own `createHandler`), because `make dev` had none. It is **on by default** (`DEV_WS=0` turns it off): a call check that needs a socket nobody starts silently never runs. The connection banner and the typing indicator now behave locally as they do deployed; the whole e2e suite was run with it.
 - **A latent deadlock, fixed.** `pinMessage`/`unpinMessage` checked blocks through a checker built on the pool *inside* a transaction; the pool is `max: 1`, so a pin in a **direct** conversation waited for the one connection it already held. `GroupStores` now carries a transaction-bound `blocks`, and `calls.test.ts` fails without it.
 - Terraform (`terraform/live/dev/calls.tf`, route keys in `services.tf`, limits in `config/limits`) is written and **not applied**.
@@ -2444,6 +2446,16 @@ about $43/month per AZ) is avoidable and is still forbidden; the VPC itself cost
 The user decided this on 2026-11-19. The rule is **amended**, not worked around, so that the
 list of "never create" resources stays true and a reviewer can still reject a NAT or an ALB.
 
+## 52. D-165 — identity wakes its own outbox relay; the call route cache lives ten seconds
+
+*(2026-11-19 — QA "Huy": "I blocked someone and they could still message me for about a minute and a half".)*
+
+### Why
+
+1. identity writes a block and its `identity.outbox` row in one transaction (a trigger, D-130). Nothing published the row until the relay's `rate(1 minute)` schedule fired (0 to 60 s), then SNS, SQS and chat's consumer applied it to chat's copy of blocks (a few more seconds, more on a cold container).
+2. chat had already removed the same wait from its own outbox (D-145: invoke the relay right after a committed write). identity had not, because D-145 was about Neon and identity's database is Supabase, which is not metered by compute. The poll stayed at one minute for cost reasons that never applied to a wake.
+3. (1) ∧ (2) → the block took effect after the schedule, not after the write.
+
 ### Decision
 
 | | |
@@ -2459,3 +2471,17 @@ list of "never create" resources stays true and a reviewer can still reject a NA
 - Running: Fargate ARM 0.25 vCPU / 0.5 GB $0.0123/h on demand, up to 70 % less on Spot, plus the public IPv4 at $0.005/h. Figures and the month-long total are in `docs/plan/ecs-experiment.md`.
 - The Cloud Map private DNS namespace is a Route 53 private hosted zone: **$0.50/month** idle. It is the only recurring cost with no task running.
 - A VPC is a second place a mistake can open a port. The security group allows 8080 from the VPC Link's group only, and nothing else is ever added to it.
+
+| **When** | After the response of any **non-GET request that is not a 4xx** (`entrypoints/http/main.ts`). 4xx is refused before it wrote; a 5xx is included, since `blockUser` commits the block first. A wake with nothing to publish is a no-op in the relay. |
+| **Why in the entrypoint** | identity's outbox rows come from **triggers** on `profiles`, `blocks`, `friend_requests` and `account_roles`, so no use case owns "the write that queued one". One rule at the edge covers block, unblock, friend requests, role changes and profile edits, and any route added later. |
+| **How** | `OutboxRelayTrigger` port (`application/ports.ts`), `wakeOutboxRelay` (swallows everything), adapter `adapters/outbound/outbox/relay-trigger.ts` (the only place `@aws-sdk/client-lambda` is imported, rule 6; same debounce, 2 s timeout and log-once as chat's). Absent `OUTBOX_RELAY_FUNCTION_NAME` means no wake (`make dev`, tests). |
+| **Safety net** | `rate(1 minute)` unchanged. A lost wake costs lateness, never the event. |
+| **Not covered** | identity's SQS consumer (account-deletion step reports) writes no row a user waits on; it keeps the schedule. |
+| **Call route cache** | `CALL_ROUTE_TTL_MS` 60 s to 10 s. It is per container, and `BlockChanged` is applied by the SQS consumer (another function), so no invalidation can reach a WebSocket container; the time-to-live is the dependable bound. Ten seconds still absorbs the ICE-candidate burst after an `invite` (D-145's reason for the cache). |
+
+### Cost
+
+- ~$0: one more Lambda invoke per mutating identity request (free tier), no Neon involved.
+- A mutating identity request waits for the invoke call to be accepted (tens of ms; 2 s ceiling).
+- A block still takes a few seconds (relay, SNS, SQS, consumer), not zero. Numbers in `docs/ops/realtime-latency.md`.
+- A warm call can run up to 10 s of extra reads: three per route per 10 s, only while signals keep flowing.

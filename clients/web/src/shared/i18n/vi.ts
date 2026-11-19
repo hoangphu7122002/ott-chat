@@ -224,6 +224,7 @@ export const vi: Record<MessageKey, string> = {
 
   /* Statistics (the caller's own figures; system-wide ones moved to the admin app, D-125). */
   'chart.loading': 'Đang tải…',
+  'route.loading': 'Đang tải…',
   'chart.loadFailed': 'Không tải được số liệu này.',
   'chart.empty': 'Chưa có dữ liệu.',
   'chart.lineLabel': 'biểu đồ đường',
@@ -692,7 +693,6 @@ export const vi: Record<MessageKey, string> = {
   'suggestions.addLabel': 'Gửi lời mời kết bạn cho {name}',
   'suggestions.showMore': 'Xem thêm ({count})',
   'suggestions.showLess': 'Thu gọn',
-  'profile.nav.label': 'Các mục cài đặt',
   'profile.section.appearance': 'Giao diện và ngôn ngữ',
   'stats.section.overview': 'Tổng quan',
   'stats.section.trends': 'Xu hướng',

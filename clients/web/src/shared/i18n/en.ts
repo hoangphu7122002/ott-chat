@@ -241,6 +241,7 @@ export const en = {
 
   /* Statistics (the caller's own figures; system-wide ones moved to the admin app, D-125). */
   'chart.loading': 'Loading…',
+  'route.loading': 'Loading…',
   'chart.loadFailed': 'Could not load this figure.',
   'chart.empty': 'No data yet.',
   'chart.lineLabel': 'line chart',
@@ -711,7 +712,6 @@ export const en = {
   'suggestions.addLabel': 'Send {name} a friend request',
   'suggestions.showMore': 'Show more ({count})',
   'suggestions.showLess': 'Show less',
-  'profile.nav.label': 'Settings sections',
   'profile.section.appearance': 'Appearance and language',
   'stats.section.overview': 'Overview',
   'stats.section.trends': 'Trends',

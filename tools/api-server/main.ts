@@ -51,6 +51,16 @@ function clampIdleTimeout(): void {
   }
 }
 
+/**
+ * Identity and chat each wake their own outbox relay, and both read the same variable name
+ * (`OUTBOX_RELAY_FUNCTION_NAME`) in their Lambdas. One container has one environment, so the
+ * task carries `IDENTITY_OUTBOX_RELAY_FUNCTION_NAME` and `CHAT_OUTBOX_RELAY_FUNCTION_NAME`
+ * and each service is handed its own copy of the environment.
+ */
+function serviceEnv(prefix: string): Record<string, string | undefined> {
+  return { ...process.env, OUTBOX_RELAY_FUNCTION_NAME: process.env[`${prefix}_OUTBOX_RELAY_FUNCTION_NAME`] };
+}
+
 const onUnexpected = (cause: unknown): void => {
   console.error('[api-server] unhandled error', cause);
 };
@@ -80,8 +90,8 @@ async function main(): Promise<void> {
 
   const { server, drain } = createApiServer({
     mounts: [
-      serviceMount(identityApp, createIdentityDeps(identity.db, process.env), onUnexpected),
-      serviceMount(chatApp, createChatDeps(chat.db, process.env), onUnexpected),
+      serviceMount(identityApp, createIdentityDeps(identity.db, serviceEnv('IDENTITY')), onUnexpected),
+      serviceMount(chatApp, createChatDeps(chat.db, serviceEnv('CHAT')), onUnexpected),
       serviceMount(analyticsApp, createAnalyticsDeps(analytics.db), onUnexpected),
     ],
     onUnexpected,

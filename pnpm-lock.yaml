@@ -347,6 +347,9 @@ importers:
 
   services/identity:
     dependencies:
+      '@aws-sdk/client-lambda':
+        specifier: ^3.1169.0
+        version: 3.1169.0
       '@aws-sdk/client-sns':
         specifier: ^3.716.0
         version: 3.1136.0

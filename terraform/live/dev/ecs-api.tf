@@ -64,7 +64,8 @@ locals {
       ))
     },
     local.events_environment,
-    local.outbox_wake_environment,
+    # Each service wakes its own relay; the container tells them apart by prefix (tools/api-server).
+    { for key, env in local.outbox_wake_environment : "${upper(key)}_OUTBOX_RELAY_FUNCTION_NAME" => env["OUTBOX_RELAY_FUNCTION_NAME"] },
     local.calls_lambda_environment,
   )
 
@@ -73,6 +74,7 @@ locals {
   # identity and chat: their half of the avatar prefix).
   ecs_task_policy_sources = [
     local.extra_policy_json["chat"],
+    local.extra_policy_json["identity"],
     data.aws_iam_policy_document.identity_avatars.json,
     data.aws_iam_policy_document.chat_avatars.json,
   ]

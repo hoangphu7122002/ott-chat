@@ -1,5 +1,5 @@
 import { fixedClock, ok } from '@ott/kernel';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createHandler, type ApiGatewayHttpEvent } from '@identity/entrypoints/http/main.js';
 import type { VerifyAccessToken } from '@ott/platform/http';
 import type { IdentityDeps } from '@identity/adapters/inbound/http/types.js';
@@ -12,6 +12,7 @@ import {
   FakeAdminDirectory,
   FakeBlockRepository,
   FakeFriendRequestRepository,
+  FakeOutboxRelayTrigger,
   FakeProfileRepository,
 } from '@identity/tests/unit/fakes.js';
 
@@ -168,5 +169,84 @@ describe('createHandler', () => {
     expect(JSON.parse(result.body ?? '{}')).toEqual({
       error: { code: 'INTERNAL', message: 'internal error' },
     });
+  });
+});
+
+/**
+ * D-165: identity's outbox rows come from triggers, so the entrypoint wakes the
+ * relay after any request that may have written, once the work is done, and
+ * never lets the wake change the answer.
+ */
+describe('createHandler: waking the outbox relay (D-165)', () => {
+  const patchMe = (body: unknown): ApiGatewayHttpEvent =>
+    event({
+      rawPath: '/api/v1/me',
+      requestContext: { http: { method: 'PATCH' } },
+      body: JSON.stringify(body),
+    });
+
+  it('wakes it once, after the change is stored, for a successful write', async () => {
+    const deps = makeDeps();
+    const relay = new FakeOutboxRelayTrigger({ observe: () => deps.profiles.findById('user-1') });
+    const handler = createHandler({ ...deps, outboxRelay: relay });
+
+    const result = await handler(patchMe({ displayName: 'Alicia' }));
+
+    expect(result.statusCode).toBe(204);
+    expect(relay.wakes).toBe(1);
+    const seen = (await relay.observed[0]) as Awaited<ReturnType<typeof deps.profiles.findById>>;
+    expect(seen.ok && seen.value.displayName.value).toBe('Alicia');
+  });
+
+  it('does not wake it for a read', async () => {
+    const relay = new FakeOutboxRelayTrigger();
+    const handler = createHandler({ ...makeDeps(), outboxRelay: relay });
+
+    const result = await handler(event({}));
+
+    expect(result.statusCode).toBe(200);
+    expect(relay.wakes).toBe(0);
+  });
+
+  it('does not wake it for a write refused before it wrote (4xx)', async () => {
+    const relay = new FakeOutboxRelayTrigger();
+    const handler = createHandler({ ...makeDeps(), outboxRelay: relay });
+
+    expect((await handler(patchMe({ displayName: '' }))).statusCode).toBe(400);
+    expect((await handler({ ...patchMe({ displayName: 'Alicia' }), headers: {} })).statusCode).toBe(401);
+
+    expect(relay.wakes).toBe(0);
+  });
+
+  it('wakes it when a write fails with a 5xx, which may have committed part of it', async () => {
+    const deps = makeDeps();
+    const relay = new FakeOutboxRelayTrigger();
+    const handler = createHandler({
+      ...deps,
+      profiles: { ...deps.profiles, updateDisplayName: () => Promise.reject(new Error('boom')) } as never,
+      outboxRelay: relay,
+    });
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const result = await handler(patchMe({ displayName: 'Alicia' }));
+    quiet.mockRestore();
+
+    expect(result.statusCode).toBe(500);
+    expect(relay.wakes).toBe(1);
+  });
+
+  it('a wake that throws does not change the answer', async () => {
+    const relay = new FakeOutboxRelayTrigger({ fail: true });
+    const handler = createHandler({ ...makeDeps(), outboxRelay: relay });
+
+    const result = await handler(patchMe({ displayName: 'Alicia' }));
+
+    expect(result.statusCode).toBe(204);
+    expect(relay.wakes).toBe(1);
+  });
+
+  it('works unchanged where there is no relay to wake (local dev, tests)', async () => {
+    const result = await createHandler(makeDeps())(patchMe({ displayName: 'Alicia' }));
+    expect(result.statusCode).toBe(204);
   });
 });

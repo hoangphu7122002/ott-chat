@@ -1,5 +1,4 @@
 export { ConversationListPage } from './pages/ConversationListPage';
-export { ConversationPage } from './pages/ConversationPage';
 export type { ChatService } from './services';
 export { createChatService } from './services';
 export { useChatService } from './hooks/useChatService';
