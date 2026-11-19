@@ -14,6 +14,12 @@ variable "tags" {
   default     = {}
 }
 
+variable "access_log_retention_days" {
+  description = "How long the stage's access logs are kept. 7: they answer \"what happened to that request this week\", and storage is billed per GB-month."
+  type        = number
+  default     = 7
+}
+
 variable "cors_allow_origins" {
   description = "Origins allowed by CORS (D-127). Empty = no cors_configuration (same-origin web only). Bearer tokens, so credentials are always off."
   type        = list(string)
