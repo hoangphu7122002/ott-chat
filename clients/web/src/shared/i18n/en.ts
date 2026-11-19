@@ -593,6 +593,8 @@ export const en = {
   'auth.error.invalidCredentials': 'Incorrect email or password.',
   'auth.error.emailNotConfirmed':
     'Your email is not confirmed yet. Open the confirmation link we emailed you, then sign in.',
+  'auth.error.accountLocked':
+    'This account has been locked by an administrator. Contact an administrator to unlock it.',
   'auth.error.invalidOtp': 'That code is wrong or has expired. Check the latest email, or send a new code.',
   'auth.error.rateLimited': 'Too many attempts. Wait a minute, then try again.',
   'auth.error.network': 'Could not reach the server. Check your connection and try again.',

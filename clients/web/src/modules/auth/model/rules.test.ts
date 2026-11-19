@@ -244,6 +244,9 @@ describe('auth & profile client rules', () => {
       );
       // Known-safe messages -> a catalogue key, never the provider's English (BUG-8)
       expect(sanitiseSignInError('Email not confirmed', fallback)).toBe('auth.error.emailNotConfirmed');
+      // D-126 lock: Supabase answers this before checking the password, so naming it leaks nothing new
+      expect(sanitiseSignInError('User is banned', fallback)).toBe('auth.error.accountLocked');
+      expect(sanitiseSignInError('User is banned', 'auth.error.invalidOtp')).toBe('auth.error.accountLocked');
       expect(sanitiseSignInError('Email rate limit exceeded', fallback)).toBe('auth.error.rateLimited');
       expect(sanitiseSignInError('over_email_send_rate_limit', fallback)).toBe('auth.error.rateLimited');
       expect(

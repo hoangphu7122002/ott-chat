@@ -366,10 +366,17 @@ export function sanitisePasswordFlowError(rawMessage: string, fallbackKey: Messa
  * the confirmation, so the message reaches only someone who already typed the
  * right password, and without it a user who has not clicked the confirmation
  * link was told their password was wrong.
+ *
+ * `User is banned` is on the list too: an admin locked the account (D-126), and
+ * without it the person was told their password was wrong and kept retrying.
+ * Hiding it would protect nothing: Supabase answers `user_banned` before it
+ * checks the password, so the raw API already tells anyone the address is
+ * locked (measured on dev, 2026-11-19, with a right and a wrong password).
  */
 export function sanitiseSignInError(rawMessage: string, fallbackKey: MessageKey): MessageKey {
   const key = providerMessageKey(rawMessage);
   if (key === 'email not confirmed') return 'auth.error.emailNotConfirmed';
+  if (key === 'user is banned') return 'auth.error.accountLocked';
   return knownProviderErrorKey(key) ?? fallbackKey;
 }
 
