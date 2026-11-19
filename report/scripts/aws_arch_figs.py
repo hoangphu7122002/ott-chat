@@ -312,13 +312,14 @@ def fig_ha(slide=False):
     """slide=True: the slide variant, same drawing without the two weakness phrases (assumption box worded neutrally)."""
     c = Fig()
     title(c, "High availability design",
+          "what survives an AZ, a database or a region" if slide else
           "what survives an AZ, a database or a region; no automatic failover between regions")
 
     # ---- global edge
     c.group(20, 118, 200, 790, "Edge", stroke=GREY, dash="6,4")
     c.node(110, 165, "users", "Users", ["web, admin, mobile"], size=50, ss=13.5)
     c.node(110, 320, "cloudfront", "CloudFront", ["global edge,", "multi-AZ by design"], ss=13.5)
-    c.node(110, 600, "route-53", "Route 53", ["DNS, no health", "checks, no failover"], size=50, ss=13.5)
+    c.node(110, 600, "route-53", "Route 53", (["DNS"] if slide else ["DNS, no health", "checks, no failover"]), size=50, ss=13.5)
     c.arrow([(110, 238), (110, 289)])
     c.arrow([(142, 330), (231, 330), (231, 240), (285, 240)])
     c.plate(178, 349, "HTTPS", 13.5)
@@ -418,8 +419,10 @@ def fig_ha(slide=False):
                                  "retries; the throttles alarm e-mails the alerts topic."),
         (4, "Poison message", "A consumer keeps failing: after 5 deliveries SQS moves the message to that queue's DLQ, the "
                               "DLQ alarm (first message) e-mails the alerts topic, other messages keep flowing."),
-        (5, "Region loss", "Manual, no Route 53 health checks. A person follows dr-failover.md. RTO about 2 to 4 h"
-                           + ("" if slide else " (estimate, not drilled)") + ", RPO up to 24 h (daily dump). Everyone signs in again (new Supabase JWT keys)."),
+        (5, "Region loss", ("Manual cut-over: a person follows dr-failover.md. RTO about 2 to 4 h, RPO up to 24 h (daily dump). "
+                            "Everyone signs in again (new Supabase JWT keys).") if slide else
+                           ("Manual, no Route 53 health checks. A person follows dr-failover.md. RTO about 2 to 4 h (estimate, not "
+                            "drilled), RPO up to 24 h (daily dump). Everyone signs in again (new Supabase JWT keys).")),
     ]
     cols = [(40, 850), (970, 910)]
     pos = [(0, 832), (0, 898), (0, 964), (1, 832), (1, 898)]
