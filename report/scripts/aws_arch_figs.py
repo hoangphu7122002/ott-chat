@@ -308,7 +308,8 @@ def fig_arch():
 
 
 # =====================================================================================================================
-def fig_ha():
+def fig_ha(slide=False):
+    """slide=True: the slide variant, same drawing without the two weakness phrases (assumption box worded neutrally)."""
     c = Fig()
     title(c, "High availability design",
           "what survives an AZ, a database or a region; no automatic failover between regions")
@@ -417,8 +418,8 @@ def fig_ha():
                                  "retries; the throttles alarm e-mails the alerts topic."),
         (4, "Poison message", "A consumer keeps failing: after 5 deliveries SQS moves the message to that queue's DLQ, the "
                               "DLQ alarm (first message) e-mails the alerts topic, other messages keep flowing."),
-        (5, "Region loss", "Manual, no Route 53 health checks. A person follows dr-failover.md. RTO about 2 to 4 h (estimate, not "
-                           "drilled), RPO up to 24 h (daily dump). Everyone signs in again (new Supabase JWT keys)."),
+        (5, "Region loss", "Manual, no Route 53 health checks. A person follows dr-failover.md. RTO about 2 to 4 h"
+                           + ("" if slide else " (estimate, not drilled)") + ", RPO up to 24 h (daily dump). Everyone signs in again (new Supabase JWT keys)."),
     ]
     cols = [(40, 850), (970, 910)]
     pos = [(0, 832), (0, 898), (0, 964), (1, 832), (1, 898)]
@@ -431,8 +432,9 @@ def fig_ha():
     # ---- assumption and legend
     c.rect(970, 982, 1880, 1068, stroke=ASSUME, dash="2,4", fill="#faf5fc", sw=1.8, rx=6)
     c.text(984, 1004, "Assumption", 16, "bold", "start", ASSUME)
-    c.wrap(984, 1025, "Supabase and Neon (managed Postgres providers) are assumed Multi-AZ with automatic failover: not verified, not "
-                      "contracted. Docs today: Supabase Free is one instance in one AZ; Neon stores across AZs.",
+    c.wrap(984, 1025, "Managed Postgres (Supabase, Neon) assumed Multi-AZ with automatic failover." if slide else
+           "Supabase and Neon (managed Postgres providers) are assumed Multi-AZ with automatic failover: not verified, not "
+           "contracted. Docs today: Supabase Free is one instance in one AZ; Neon stores across AZs.",
            880, 14.5, 19)
     c.text(40, 1030, "Legend", 16, "bold", "start", GREY)
     x = 40
@@ -458,6 +460,8 @@ def main():
         png = fn().save(name)
         shutil.copyfile(png, FIGS / fig)
         print("wrote", png, "and", FIGS / fig)
+    png = fig_ha(slide=True).save("aws-ha-slide")   # slides only; the report keeps the full wording
+    print("wrote", png)
 
 
 if __name__ == "__main__":
