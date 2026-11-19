@@ -31,6 +31,8 @@ last values, the server version and the run's duration. The drill and a real res
 Nothing secret is in the bucket's key names, the function's environment or its logs: the function is handed the
 SSM parameter **names** and reads the connection strings itself (rule 4).
 
+The dumps are also replicated to Sydney and restored there every day: [`disaster-recovery.md`](disaster-recovery.md), `make dr-check`.
+
 ## Is it working? (30 seconds)
 
 ```bash

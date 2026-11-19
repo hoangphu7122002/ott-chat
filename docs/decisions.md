@@ -2383,6 +2383,11 @@ Neon and Supabase free have no cross-region replica. Region-level logical replic
 | **Not built** | Neon logical replication, Supabase sync, Route 53 health checks, automatic failover, restore drill. |
 | **Failover** | Manual runbook `docs/ops/dr-failover.md`. |
 
+### As built (2026-11-19)
+
+- `live/dev-dr` (state in Sydney) holds only the replica buckets; `live/dev` holds the replication, the daily restore Lambda (`ott-dr-restore-dev`, Singapore, 20:00 UTC) and the Sydney Neon projects. **No Sydney compute, no alarm, no KMS key, no VPC**: `scripts/dr-idle-audit.sh` fails if one appears. The restore logs one JSON line per database instead of raising an alarm, because the account is past CloudWatch's ten free alarms.
+- The restore applies the owners' migrations to the standby, then truncate-and-reloads each table in its own transaction; a table it cannot write is rolled back and recorded, the rest still load. See `docs/ops/disaster-recovery.md`.
+
 ### Cost
 
 - RPO up to 24 h and a new sign-in for everyone after a failover.

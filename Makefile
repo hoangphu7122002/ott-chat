@@ -269,7 +269,16 @@ db-backup-local: ## dump the LOCAL databases in the exact format the Lambda writ
 db-restore-drill: ## restore the newest dump into scratch local databases and verify row counts: make db-restore-drill [BACKUP_BUCKET=<bucket>]
 	./scripts/db-restore-drill.sh $(if $(BACKUP_BUCKET),--s3 $(BACKUP_BUCKET),--dir $(BACKUP_DIR))
 
-.PHONY: deploy-backup db-backup-local db-restore-drill
+deploy-restore: ## ship the DR restore Lambda (Sydney standby databases); FLAGS=--run also restores now (AWS_PROFILE required)
+	./scripts/deploy-restore.sh dev $(FLAGS)
+
+dr-check: ## Sydney pilot light: newest dump age per database, replication status, last restore (AWS_PROFILE required)
+	./scripts/dr-check.sh
+
+dr-idle-audit: ## fail if the Sydney Terraform plan holds anything that costs money while idle (AWS_PROFILE required)
+	./scripts/dr-idle-audit.sh
+
+.PHONY: deploy-backup db-backup-local db-restore-drill deploy-restore dr-check dr-idle-audit
 
 deploy-admin: ## build the admin app and put it behind its own CloudFront (AWS_PROFILE required)
 	./scripts/deploy-admin.sh dev
