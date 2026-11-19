@@ -16,6 +16,7 @@ import { createSharedConnection } from '@web/modules/chat/services/sharedConnect
 import type { Connectable } from '@web/modules/chat/services/sharedConnection';
 import type { ClientFrame, SocketFrame } from '@chat/contract/api/socket';
 import { createConversationRefresher } from './conversationRefresh';
+import { applyPushedMessage } from './livePush';
 import { useChatService } from './useChatService';
 
 const BACKFILL_PAGE_SIZE = 50;
@@ -179,7 +180,7 @@ function buildSocket(chatService: ChatService, myUserId: string | null): Connect
     onFrame: (frame) => {
       if (frame.type === 'message') {
         const message: SentMessage = { ...frame.message, status: 'sent' };
-        useMessagesStore.getState().mergeMessages(message.conversationId, [message]);
+        void applyPushedMessage(chatService, message);
         refresher.schedule();
         return;
       }
