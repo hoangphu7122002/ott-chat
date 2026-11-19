@@ -79,3 +79,15 @@ variable "acm_certificate_arn" {
   default     = ""
   description = "us-east-1 ACM certificate covering every alias."
 }
+
+variable "content_security_policy_report_only" {
+  type        = string
+  default     = ""
+  description = "Value of a Content-Security-Policy-Report-Only response header. Empty = no CSP header. Report-only on purpose: it logs violations to the browser console and blocks nothing."
+}
+
+variable "permissions_policy" {
+  type        = string
+  default     = "camera=(self), microphone=(self), geolocation=()"
+  description = "Permissions-Policy response header. The app does 1-1 calls (getUserMedia audio and video), so camera and microphone stay on for the app's own origin; it never uses geolocation, screen share or notifications."
+}

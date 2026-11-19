@@ -6,9 +6,9 @@ environment (D-141). Each item is one small PR, applied by hand with `terraform 
 
 | Item | Status | PR |
 |---|---|---|
-| A. S3 refuses plain HTTP (web, admin, media; backup already did) | DONE | this file's first PR |
+| A. S3 refuses plain HTTP (web, admin, media; backup already did) | DONE | #234 |
 | TLS 1.2 minimum on CloudFront | DONE (already) | none needed |
-| B. CloudFront response headers policy | NOT DONE | |
+| B. CloudFront response headers policy (both distributions) | DONE | this PR |
 | C. Budget + Neon usage + uptime monitor | NOT DONE | |
 | D. SNS encryption for the events topic | NOT DONE | |
 | E. DB TLS verify (`DB_TLS`) | NOT DONE | |
@@ -49,3 +49,47 @@ Both distributions use a custom ACM certificate (`chat.phufamily.com`,
 `minimum_protocol_version = "TLSv1.2_2021"`. The `TLSv1` fallback in that file applies only to
 a distribution with no certificate (the default `*.cloudfront.net` certificate cannot take a
 higher floor); neither distribution is in that case. Nothing to change.
+
+## B. CloudFront response headers policy
+
+One `aws_cloudfront_response_headers_policy` per distribution (`modules/frontend`), attached to the
+default behaviour and to every ordered one (`/downloads/*`, `/api/v1/*`, `/uploads/*`,
+`/avatars/*`), so no path is left out. The `/uploads/*` behaviour still requires a signed URL
+(`trusted_key_groups` untouched).
+
+| Header                               | Value                                              | Why                                                                                                                                                                                                                                                                  |
+| ------------------------------------ | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Strict-Transport-Security`          | `max-age=86400`                                    | One day to start. No `includeSubDomains`, no `preload`: both are hard to take back. Raise to 1 week, 1 month, 1 year in steps.                                                                                                                                        |
+| `X-Content-Type-Options`             | `nosniff`                                          |                                                                                                                                                                                                                                                                        |
+| `X-Frame-Options`                    | `SAMEORIGIN`                                       | The app embeds nothing and is framed by nothing (no `iframe`, `embed` or `object` in `clients/`).                                                                                                                                                                     |
+| `Referrer-Policy`                    | `strict-origin-when-cross-origin`                  |                                                                                                                                                                                                                                                                        |
+| `Permissions-Policy`                 | `camera=(self), microphone=(self), geolocation=()` | Chosen from the client: `getUserMedia({audio, video})` for calls (`modules/calls/services/rtc.ts`) needs camera and microphone; there is no `getDisplayMedia` (no screen share), no Notification API and no geolocation.                                              |
+| `Content-Security-Policy-Report-Only` | `local.csp_report_only` in `live/dev/edge.tf`      | **Report-only: blocks nothing.**                                                                                                                                                                                                                                       |
+
+No `Cross-Origin-Opener-Policy`: `same-origin` severs `window.opener`, which breaks Google sign-in.
+
+CSP `connect-src`, and where each entry comes from: `'self'` (the `/api/v1` calls), the Supabase
+`https` and `wss` host (the sign-in call, read from the SSM `supabase-url`),
+`*.execute-api.<region>.amazonaws.com` over `https` and `wss` (HTTP API and chat WebSocket),
+`https://*.cloudfront.net` (signed media and avatar URLs are built on the distribution's
+`cloudfront.net` name, so they are cross-origin from `chat.phufamily.com`; also in `img-src` and
+`media-src`) and the media bucket (the presigned POST goes to S3). The two wildcards exist because
+naming the exact ids is a Terraform dependency cycle (the WebSocket API and the media URLs depend on
+the distribution). `script-src` allows one inline script by hash (the theme bootstrap in
+`index.html`, identical in both SPAs; changing it changes the hash). There is no report endpoint:
+violations show only in the browser console. **Enforce nothing until a pass through sign-in, a
+message, an upload, a media view and a call is clean.**
+
+Tested after apply (2026-11-19):
+
+| Check                                                                                                          | Result                                                                                                                 |
+| -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `curl -I` on `chat.phufamily.com`, `admin.chat.phufamily.com`, `/api/v1/*`, the media distribution `/uploads/*` | all six headers present on each                                                                                        |
+| Headless Chromium on both sign-in pages                                                                        | 200, renders, zero console messages                                                                                    |
+| Headless Chromium: email sign-in as the dev test user, land on the chat list                                   | works; WebSocket to `execute-api` opened; **zero CSP report-only violations**, zero errors                             |
+| Unsigned `/uploads/*`                                                                                          | still 403                                                                                                              |
+
+Not tested: a real call (camera and microphone prompts), an upload through the UI, the Android shell
+(the packaged app serves its own assets from `https://localhost`, so these headers do not reach it).
+
+**Rollback:** remove `response_headers_policy_id` from the behaviours (or the policy) and apply.
