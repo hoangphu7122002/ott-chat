@@ -50,6 +50,9 @@ const BASE = env.BASE;
 const ROUNDS = Number(env.ROUNDS);
 const POLL_MS = 250;
 const GIVE_UP_MS = 150_000;
+// A pause between the setup and the action under test, as a person has: the
+// latency is of the action, not of the call made a moment earlier.
+const SETTLE_MS = Number(env.SETTLE_MS ?? 3000);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const signin = async (email, password) => {
@@ -129,18 +132,20 @@ for (let i = 1; i <= ROUNDS; i++) {
   const { conversationId, friendshipMs } = await prepare();
   friendMs.push(friendshipMs);
 
+  await sleep(SETTLE_MS);
   const t0 = Date.now();
   expectOk(await call(blockerToken, "PUT", `/blocks/${blockedId}`), "PUT /blocks");
   const blocked = await until(t0, "block", () => send(conversationId), (r) => r.status === 403 && reasonOf(r) === "BLOCKED");
   blockMs.push(blocked.ms);
 
+  await sleep(SETTLE_MS);
   const u0 = Date.now();
   expectOk(await call(blockerToken, "DELETE", `/blocks/${blockedId}`), "DELETE /blocks");
   const lifted = await until(u0, "unblock", () => send(conversationId), (r) => reasonOf(r) !== "BLOCKED");
   unblockMs.push(lifted.ms);
 
   console.log(
-    `round ${i}: friendship-to-open ${(friendshipMs / 1000).toFixed(1)}s | block-to-refused ${(blocked.ms / 1000).toFixed(1)}s | unblock-to-lifted ${(lifted.ms / 1000).toFixed(1)}s (then ${reasonOf(lifted.answer)})`,
+    `round ${i} (block at ${new Date(t0).toISOString()}, unblock at ${new Date(u0).toISOString()}): friendship-to-open ${(friendshipMs / 1000).toFixed(1)}s | block-to-refused ${(blocked.ms / 1000).toFixed(1)}s | unblock-to-lifted ${(lifted.ms / 1000).toFixed(1)}s (then ${reasonOf(lifted.answer)})`,
   );
 }
 
