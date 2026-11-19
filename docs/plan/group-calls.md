@@ -37,7 +37,7 @@ The 1-1 design assumes a pair. For groups:
   id wins) does not work. Replace glare with a conditional put: one active call per conversation, the loser joins.
 - **Call log** is written once by the caller's client and only for direct conversations. A group needs the **server** to
   write `call_started` / `call_ended` (system messages through `commitGroupChange`, no migration).
-- **Limits**: `callFrame` 150/10 s per connection and API Gateway `$default` 1000 rps / burst 2000 (raised from 50 / 100) are too low for mesh.
+- **Limits**: `callFrame` 150/10 s per connection and API Gateway `$default` 100 rps / burst 200 (raised from 50 / 100) are too low for mesh.
 - **Machine and controller** hold one `peerUserId`, one `RTCPeerConnection`, one remote stream: a participants map and a
   peer map are needed. `CALLS_ENABLED` covers everything: add `GROUP_CALLS_ENABLED`.
 - **State**: live roster in a DynamoDB table `ott-calls-<env>` (TTL, heartbeat, conditional put). Neon is not touched per
