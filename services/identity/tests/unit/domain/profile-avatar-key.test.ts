@@ -77,3 +77,20 @@ describe('checkStoredAvatar', () => {
     expect(checkStoredAvatar({ contentType: 'image/webp', sizeBytes: 100 }, 100).ok).toBe(true);
   });
 });
+
+describe('the same rules for a cover (D-167)', () => {
+  it('say "cover" where an avatar would say "avatar", and accept and refuse the same things', () => {
+    const upload = checkAvatarUpload('image/gif', 10, 100, 'cover');
+    expect(!upload.ok && upload.error.message).toContain('cover');
+    expect(checkAvatarUpload('image/webp', 10, 100, 'cover').ok).toBe(true);
+
+    const foreign = checkProfileAvatarKey(ME, newProfileAvatarKey(OTHER, FILE, 'webp'), 'cover');
+    expect(!foreign.ok && foreign.error.code).toBe('FORBIDDEN');
+    expect(!foreign.ok && foreign.error.message).toContain('cover');
+    const shape = checkProfileAvatarKey(ME, `${profileAvatarPrefix(ME)}x.gif`, 'cover');
+    expect(!shape.ok && shape.error.message).toBe('not a cover key');
+
+    const stored = checkStoredAvatar({ contentType: 'text/html', sizeBytes: 1 }, 100, 'cover');
+    expect(!stored.ok && stored.error.message).toContain('stored cover');
+  });
+});

@@ -5,6 +5,7 @@ import {
   deleteFriend,
   getBlocks,
   getFriendRequests,
+  getPeopleSuggestions,
   getUser,
   postAcceptFriendRequest,
   postCancelFriendRequest,
@@ -13,7 +14,15 @@ import {
   putBlock,
 } from './handlers/people.js';
 import { postMeAvatarUploadUrl } from './handlers/avatar.js';
+import { postMeCoverUploadUrl } from './handlers/cover.js';
 import { getAdminMe } from './handlers/admin.js';
+import {
+  deleteAdminAdmin,
+  getAdminAdmins,
+  getRoleAudit,
+  postAdminAdmin,
+  putAdminRoles,
+} from './handlers/admin-admins.js';
 import { getAdminUsers, postAdminLock, postAdminUnlock } from './handlers/admin-users.js';
 import { postAdminDeletion, postMeDeletion } from './handlers/account-deletion.js';
 import type { IdentityDeps } from './types.js';
@@ -38,8 +47,13 @@ const routes: readonly Route<IdentityDeps>[] = requireUuidParams([
   { method: 'put', path: '/blocks/:userId', handler: putBlock },
   { method: 'delete', path: '/blocks/:userId', handler: deleteBlock },
 
+  // D-160 (FR-1.15) — people you may know: friends of friends, most mutual first.
+  { method: 'get', path: '/people/suggestions', handler: getPeopleSuggestions },
+
   // D-122 — profile avatar upload (FR-1.3). Under /me, so API Gateway needs `/me/{proxy+}`.
   { method: 'post', path: '/me/avatar/upload-url', handler: postMeAvatarUploadUrl },
+  // D-167 — profile cover upload (FR-1.3): the same presign, a per-user rule on top.
+  { method: 'post', path: '/me/cover/upload-url', handler: postMeCoverUploadUrl },
 
   // release #13 (D-125) — the admin app asks whether its user is an admin.
   { method: 'get', path: '/admin/me', handler: getAdminMe },
@@ -48,6 +62,14 @@ const routes: readonly Route<IdentityDeps>[] = requireUuidParams([
   { method: 'get', path: '/admin/users', handler: getAdminUsers },
   { method: 'post', path: '/admin/users/:userId/lock', handler: postAdminLock },
   { method: 'post', path: '/admin/users/:userId/unlock', handler: postAdminUnlock },
+
+  // D-154 (FR-1.13) — who administers the system: list, grant by email, revoke.
+  { method: 'get', path: '/admin/admins', handler: getAdminAdmins },
+  { method: 'post', path: '/admin/admins', handler: postAdminAdmin },
+  { method: 'delete', path: '/admin/admins/:userId', handler: deleteAdminAdmin },
+  // D-161 — roles: edit which roles an admin holds; the audit trail of role changes.
+  { method: 'put', path: '/admin/admins/:userId/roles', handler: putAdminRoles },
+  { method: 'get', path: '/admin/role-audit', handler: getRoleAudit },
 
   // D-147 (FR-1.10, FR-1.11) — account deletion: the user's own, and an admin's.
   { method: 'post', path: '/me/deletion', handler: postMeDeletion },

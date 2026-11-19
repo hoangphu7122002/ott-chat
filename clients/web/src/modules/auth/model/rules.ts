@@ -366,10 +366,17 @@ export function sanitisePasswordFlowError(rawMessage: string, fallbackKey: Messa
  * the confirmation, so the message reaches only someone who already typed the
  * right password, and without it a user who has not clicked the confirmation
  * link was told their password was wrong.
+ *
+ * `User is banned` is on the list too: an admin locked the account (D-126), and
+ * without it the person was told their password was wrong and kept retrying.
+ * Hiding it would protect nothing: Supabase answers `user_banned` before it
+ * checks the password, so the raw API already tells anyone the address is
+ * locked (measured on dev, 2026-11-19, with a right and a wrong password).
  */
 export function sanitiseSignInError(rawMessage: string, fallbackKey: MessageKey): MessageKey {
   const key = providerMessageKey(rawMessage);
   if (key === 'email not confirmed') return 'auth.error.emailNotConfirmed';
+  if (key === 'user is banned') return 'auth.error.accountLocked';
   return knownProviderErrorKey(key) ?? fallbackKey;
 }
 
@@ -438,13 +445,42 @@ export function hasEmailPasswordIdentity(user: SessionProviderInfo | null | unde
   return true;
 }
 
+/** `user_metadata` flag the app sets whenever a password is created (sign-up, reset, change). */
+export const HAS_PASSWORD_METADATA_KEY = 'has_password';
+
+export interface PasswordAccountInfo extends SessionProviderInfo {
+  readonly user_metadata?: Record<string, unknown> | undefined;
+}
+
+/**
+ * FR-1.4 / BUG-017: does this account have a password to re-authenticate with?
+ * Supabase gives an account an `email` identity when it is created by an emailed
+ * code too, so the identity alone cannot say. In order:
+ * 1. the app's own `has_password` flag (set when a password is created) → yes;
+ * 2. no `email` identity (Google only) → no;
+ * 3. the session's `amr` (`methods`) is readable and has no `password`, i.e. an
+ *    emailed-code session of an account with no flag → no;
+ * 4. otherwise (password session, unreadable token, mock session) → yes.
+ * A password account created before the flag that signs in by code is told to use
+ * "Forgot password?", which sets the flag.
+ */
+export function accountHasPassword(
+  user: PasswordAccountInfo | null | undefined,
+  methods: readonly string[] | null,
+): boolean {
+  if (user?.user_metadata?.[HAS_PASSWORD_METADATA_KEY] === true) return true;
+  if (!hasEmailPasswordIdentity(user)) return false;
+  if (methods === null) return true;
+  return methods.includes('password');
+}
+
 export interface AuthSessionUser {
   readonly id: string;
   readonly email: string;
   readonly displayName: string;
   /**
-   * FR-1.4: `false` when the account signed in only through an OAuth provider
-   * (e.g. Google) and has no `email` identity / password set yet.
+   * FR-1.4: `false` when the account has no password set yet: it signed in through
+   * Google, or by an emailed code, and never created one (see {@link accountHasPassword}).
    */
   readonly hasPassword?: boolean;
   /** `true` when the session user has no name yet — see {@link needsDisplayName}. */
@@ -452,22 +488,24 @@ export interface AuthSessionUser {
 }
 
 /**
- * The screens of the one email-first flow, in the order a person meets them:
- * `email` (Google, or an address) → `code` (the one-time code) → `name` (new
- * users only). `password`, `forgotPassword` and `resetPassword` are the
- * secondary path for accounts that have a password.
+ * The screens of the sign-in (D-155; D-146's email-first landing is gone).
+ * `landing` offers two ways in, Google and email and password. `password` is
+ * where the rest lives: `register` (a new account), `email` (the emailed code's
+ * address) → `code`, and `forgotPassword`. `code` is also where Google ends.
+ * `name` (a new account that came by emailed code) and `resetPassword` (the
+ * recovery link) are entered by the app. Order is `model/signInFlow.ts`.
  */
-export type AuthFormMode = 'email' | 'code' | 'name' | 'password' | 'forgotPassword' | 'resetPassword';
+export type AuthFormMode =
+  'landing' | 'email' | 'code' | 'name' | 'password' | 'register' | 'forgotPassword' | 'resetPassword';
 
 /**
  * FR-1.2: Decides whether the "Continue with Google" button is rendered on
- * `SignInPage`. Shown only when Google OAuth is enabled (`hasGoogleSignIn`)
- * and the screen is one where starting an OAuth flow makes sense (`email`, or
- * `password`).
+ * `SignInPage`: only when Google OAuth is enabled (`hasGoogleSignIn`) and on
+ * the landing, where it is one of the two choices. Google always ends with an
+ * emailed code (D-155), so it is not offered mid-way through another flow.
  */
 export function shouldShowGoogleSignIn(mode: AuthFormMode, hasGoogleSignIn: boolean): boolean {
-  if (!hasGoogleSignIn) return false;
-  return mode === 'email' || mode === 'password';
+  return hasGoogleSignIn && mode === 'landing';
 }
 
 export type AuthSessionState<U extends AuthSessionUser = AuthSessionUser> =
@@ -475,6 +513,13 @@ export type AuthSessionState<U extends AuthSessionUser = AuthSessionUser> =
   | { readonly status: 'signedOut'; readonly error: MessageKey | null }
   | { readonly status: 'passwordRecovery'; readonly user: U; readonly error: MessageKey | null }
   | { readonly status: 'needsProfile'; readonly user: U; readonly error: MessageKey | null }
+  /** Google returned, its session was discarded, and a code is awaited (D-155): nobody is signed in. */
+  | {
+      readonly status: 'awaitingCode';
+      readonly email: string;
+      readonly sentAt: number | null;
+      readonly error: MessageKey | null;
+    }
   | { readonly status: 'signedIn'; readonly user: U };
 
 /**

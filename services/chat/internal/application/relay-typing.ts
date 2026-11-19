@@ -1,7 +1,14 @@
 import { err, forbidden, ok, type AppError, type Result } from '@ott/kernel';
 import type { TypingFrame } from '@chat/contract/api/socket.js';
 import { isDeleted } from '@chat/domain/membership.js';
-import type { ConnectionPoster, ConnectionRepository, MembershipRepository } from './ports.js';
+import type {
+  BlockChecker,
+  ConnectionPoster,
+  ConnectionRepository,
+  ConversationRepository,
+  MembershipRepository,
+} from './ports.js';
+import { refuseAcrossBlock } from './refuse-across-block.js';
 
 /** D-11: **max 1 event per 3 s**. Enforced here, not only in the browser. */
 const MIN_INTERVAL_MS = 3_000;
@@ -43,6 +50,10 @@ export const relayTyping = async (
     memberships: MembershipRepository;
     connections: ConnectionRepository;
     poster: ConnectionPoster;
+    /** BUG-012 — to tell a direct conversation from a group of two. */
+    conversations: ConversationRepository;
+    /** BUG-012, D-120. Absent fails closed for a direct conversation: nothing is relayed. */
+    blocks?: BlockChecker | undefined;
   },
   input: RelayTypingInput,
 ): Promise<Result<void, AppError>> => {
@@ -66,6 +77,17 @@ export const relayTyping = async (
   // `listMembers` returns — a group that ten people have *ever* been in is
   // not a group of ten.
   if (members.value.length >= MAX_GROUP_SIZE) return ok(undefined);
+
+  // BUG-012, D-120: a block cuts the signal both ways. Only a conversation of
+  // exactly two can be direct, so a group never pays for this read. Silently
+  // dropped, like the rate limit — typing has no error channel, and the
+  // refusal must not tell the typist they were blocked.
+  if (members.value.length === 2) {
+    const conversation = await ports.conversations.findById(input.conversationId);
+    if (!conversation.ok) return conversation;
+    const blocked = await refuseAcrossBlock(ports.blocks, conversation.value, input.typistId);
+    if (!blocked.ok) return ok(undefined);
+  }
 
   const others = members.value.map((m) => m.userId).filter((id) => id !== input.typistId);
   if (others.length === 0) return ok(undefined);

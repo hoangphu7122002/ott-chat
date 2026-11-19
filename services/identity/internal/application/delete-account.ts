@@ -5,6 +5,7 @@ import {
   type AccountDeletion,
 } from '@identity/domain/account-deletion.js';
 import { isDeleted } from '@identity/domain/profile.js';
+import { isSuperadmin, superadminProtected, type RoleName } from '@identity/domain/role.js';
 import { checkAdminTarget } from './admin-accounts.js';
 import type {
   AccountDeletionRepository,
@@ -17,8 +18,8 @@ import type {
 /**
  * FR-1.10 — a user deletes their own account. The caller re-types their
  * account email (`confirmEmail`); anything else is INVALID and nothing is
- * written. An admin is refused (CONFLICT): an admin leaves `identity.admins`
- * first, by hand (D-125).
+ * written. Anyone holding a role is refused (CONFLICT): their roles are revoked
+ * first (D-154); a superadmin is refused with `SUPERADMIN_PROTECTED` (D-161).
  *
  * Idempotent: asking again after the saga started returns it, so a retry after
  * a lost response is harmless. Everything after the request — the services
@@ -46,9 +47,14 @@ export const deleteMyAccount = async (
     return err(invalid('the email does not match this account'));
   }
 
-  const admin = await ports.admins.isAdmin(input.userId);
-  if (!admin.ok) return admin;
-  if (admin.value) return err(appError(ErrorCode.Conflict, 'an admin account cannot be deleted here'));
+  const roles = await ports.admins.rolesOf(input.userId);
+  if (!roles.ok) return roles;
+  if (isSuperadmin(roles.value)) return err(superadminProtected('deleted'));
+  if (roles.value.length > 0) {
+    return err(
+      appError(ErrorCode.Conflict, 'an admin account cannot be deleted here', { reason: 'HOLDS_ROLE' }),
+    );
+  }
 
   return ports.deletions.request({
     targetId: input.userId,
@@ -62,15 +68,31 @@ export const deleteMyAccount = async (
 
 /**
  * FR-1.11 — an admin deletes an account. Same saga, audited in
- * `identity.admin_audit`. Not yourself and not another admin (CONFLICT), an
- * unknown account is NOT_FOUND. Sent again for an unfinished saga it re-drives
+ * `identity.admin_audit`. Not yourself, not a superadmin, not anyone holding a
+ * role (CONFLICT — `checkAdminTarget`); an unknown account is NOT_FOUND. Sent again for an unfinished saga it re-drives
  * it (D-147): every step is idempotent, so a repeat only does what is missing.
  */
 export const adminDeleteAccount = async (
-  ports: { adminAccounts: AdminAccountRepository; deletions: AccountDeletionRepository; clock: Clock },
-  input: { readonly actorId: string; readonly targetId: string; readonly reason: string | null },
+  ports: {
+    adminAccounts: AdminAccountRepository;
+    admins: AdminDirectory;
+    deletions: AccountDeletionRepository;
+    clock: Clock;
+  },
+  input: {
+    readonly actorId: string;
+    readonly actorRoles: readonly RoleName[];
+    readonly targetId: string;
+    readonly reason: string | null;
+  },
 ): Promise<Result<AccountDeletion, AppError>> => {
-  const allowed = await checkAdminTarget(ports, input.actorId, input.targetId);
+  const allowed = await checkAdminTarget(ports, {
+    actorId: input.actorId,
+    actorRoles: input.actorRoles,
+    targetId: input.targetId,
+    permission: 'accounts.delete',
+    what: 'delete',
+  });
   if (!allowed.ok) return allowed;
   return ports.deletions.request({
     targetId: input.targetId,

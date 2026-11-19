@@ -8,7 +8,11 @@ import type {
   MentionDto,
   SetReactionRequest,
 } from '@chat/contract/api/message.js';
-import type { SummarizeConversationRequest, TranslateMessageRequest } from '@chat/contract/api/ai.js';
+import type {
+  AskAiRequest,
+  SummarizeConversationRequest,
+  TranslateMessageRequest,
+} from '@chat/contract/api/ai.js';
 
 /**
  * Shape only — is this the JSON the route expects at all. How long a group
@@ -213,6 +217,12 @@ export type SummarizeConversationBody = {
   readonly targetLang?: string;
 };
 
+export type AskAiBody = {
+  readonly messageId: string;
+  readonly conversationId: string;
+  readonly targetLang?: string;
+};
+
 type AssertKeysMatch<A, B> = [Exclude<keyof A, keyof B>] extends [never]
   ? [Exclude<keyof B, keyof A>] extends [never]
     ? true
@@ -233,6 +243,14 @@ export type _TranslateAgreement = Assert<
 export type _SummarizeAgreement = Assert<
   AssertKeysMatch<SummarizeConversationBody, SummarizeConversationRequest> extends true
     ? SummarizeConversationRequest extends SummarizeConversationBody
+      ? true
+      : never
+    : never
+>;
+
+export type _AskAgreement = Assert<
+  AssertKeysMatch<AskAiBody, AskAiRequest> extends true
+    ? AskAiRequest extends AskAiBody
       ? true
       : never
     : never
@@ -264,8 +282,23 @@ const summarizeConversationBodySchema: z.ZodType<SummarizeConversationBody, z.Zo
     ...(value.targetLang === undefined ? {} : { targetLang: value.targetLang }),
   }));
 
+const askAiBodySchema: z.ZodType<AskAiBody, z.ZodTypeDef, unknown> = z
+  .object({
+    messageId: idSchema,
+    conversationId: idSchema,
+    targetLang: targetLangSchema.optional(),
+  })
+  .transform((value): AskAiBody => ({
+    messageId: value.messageId,
+    conversationId: value.conversationId,
+    ...(value.targetLang === undefined ? {} : { targetLang: value.targetLang }),
+  }));
+
 export const parseTranslateMessageBody = (body: unknown): Result<TranslateMessageBody, AppError> =>
   parseWith(translateMessageBodySchema, body);
 
 export const parseSummarizeConversationBody = (body: unknown): Result<SummarizeConversationBody, AppError> =>
   parseWith(summarizeConversationBodySchema, body);
+
+export const parseAskAiBody = (body: unknown): Result<AskAiBody, AppError> =>
+  parseWith(askAiBodySchema, body);

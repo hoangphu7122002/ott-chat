@@ -14,16 +14,19 @@ import type { FriendRequestResponse } from '@identity/application/ports.js';
 import { removeFriend } from '@identity/application/remove-friend.js';
 import { respondToFriendRequest } from '@identity/application/respond-to-friend-request.js';
 import { sendFriendRequest } from '@identity/application/send-friend-request.js';
+import { suggestPeople } from '@identity/application/suggest-people.js';
 import { unblockUser } from '@identity/application/unblock-user.js';
 import { respondFrom, withCaller } from '@identity/adapters/inbound/http/handlers.js';
 import {
   toBlockedUserDto,
   toListedFriendRequestDto,
+  toPersonSuggestionDto,
   toUserProfileDto,
 } from '@identity/adapters/inbound/http/translate/dto.js';
 import {
   parseFriendRequestsQuery,
   parseSendFriendRequestBody,
+  parseSuggestionsQuery,
 } from '@identity/adapters/inbound/http/translate/request.js';
 import type { IdentityDeps } from '@identity/adapters/inbound/http/types.js';
 
@@ -141,6 +144,19 @@ export async function deleteBlock(deps: IdentityDeps, request: HttpRequest): Pro
       { blockerId: caller.userId, blockedId: userId.value },
     );
     return respondFrom(result, noContentResponse);
+  });
+}
+
+/** `GET /people/suggestions?limit=` → `PersonSuggestionDto[]` — people you may know (D-160, FR-1.15). */
+export async function getPeopleSuggestions(deps: IdentityDeps, request: HttpRequest): Promise<HttpResponse> {
+  return withCaller(deps, request, async (caller) => {
+    const parsed = parseSuggestionsQuery(request.query);
+    if (!parsed.ok) return errorResponse(parsed.error);
+    const result = await suggestPeople(
+      { requests: deps.requests, profiles: deps.profiles, limiter: deps.limiter },
+      { callerId: caller.userId, limit: parsed.value.limit },
+    );
+    return respondFrom(result, (suggested) => okResponse(suggested.map(toPersonSuggestionDto)));
   });
 }
 

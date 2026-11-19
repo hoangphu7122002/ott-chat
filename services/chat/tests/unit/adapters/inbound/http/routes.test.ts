@@ -37,6 +37,7 @@ describe('chatApp', () => {
         'put /conversations/:id/messages/:messageId/reactions',
         'delete /conversations/:id/messages/:messageId/reactions',
         'put /conversations/:id/read',
+        'put /conversations/:id/delivered',
 
         // Release #11, B5 — gallery and search (D-123).
         'get /conversations/:id/media',
@@ -52,15 +53,17 @@ describe('chatApp', () => {
         'put /conversations/:id/pin',
         'delete /conversations/:id/pin',
         'put /conversations/:id/preferences',
+        'delete /conversations/:id', // BUG-010 — delete from my own list
 
         // FR-14, D-153 — 1-1 calls: ICE servers and the call log.
         'get /calls/status',
         'get /calls/ice-servers',
         'post /calls/log',
 
-        // E18 (FR-10.2, FR-10.3, D-143) — message translation & conversation summary.
+        // E18 (FR-10.2, FR-10.3, D-143) & FR-10.4 (D-156) — message translation, conversation summary & @ottAI ask.
         'post /ai/translate',
         'post /ai/summarize',
+        'post /ai/ask',
       ].sort(),
     );
   });

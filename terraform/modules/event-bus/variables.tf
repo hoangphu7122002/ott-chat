@@ -38,7 +38,14 @@ variable "consumers" {
 variable "max_receive_count" {
   description = "Deliveries before a message moves to its consumer's DLQ (NFR-15)."
   type        = number
-  default     = 3
+  # 5, AWS's floor for a Lambda consumer: a receive the function was throttled
+  # on still counts, so at 3 a few minutes of throttling, a deploy or a slow
+  # database could park good events in the DLQ (audit 2026-11, A3). Each retry
+  # waits one visibility timeout, so 5 gives a transient fault ~4-5 minutes.
+  # Keep in step with LAST_DELIVERY_ATTEMPT in
+  # services/identity/contract/events/account-deletion-step-reported.ts — a test
+  # fails when they differ.
+  default = 5
 }
 
 variable "dlq_message_retention_seconds" {
@@ -53,13 +60,24 @@ variable "dlq_alarm_threshold" {
   default     = 0
 }
 
-variable "alarm_actions" {
+variable "dlq_alarm_actions" {
   description = <<-EOT
     SNS topic ARNs (or other CloudWatch alarm targets) notified when a DLQ's
-    depth alarm fires. Empty by default: this project has no on-call topic
-    yet. The alarm is still created either way — "an alarm nobody set is a
-    DLQ nobody reads", and the alarm existing is what this ticket is scoped
-    to. Wiring a real destination is a follow-up, not this ticket.
+    depth alarm changes state. A message in a DLQ has used every retry and is
+    deleted after its retention unless a human redrives it, so this is the
+    alarm that pages. The alarm is created either way — "an alarm nobody set
+    is a DLQ nobody reads".
+  EOT
+  type        = list(string)
+  default     = []
+}
+
+variable "alarm_actions" {
+  description = <<-EOT
+    SNS topic ARNs notified when a consumer's Errors alarm changes state.
+    Empty by default: one failed invocation is retried by SQS and pages nobody;
+    deploy-service.sh reads these alarms for its rollback watch, and a record
+    that exhausts its retries reaches the DLQ, whose alarm does page.
   EOT
   type        = list(string)
   default     = []

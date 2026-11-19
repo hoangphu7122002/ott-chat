@@ -40,11 +40,20 @@ const directoryEventSchema = z.discriminatedUnion('type', [
     blockedId: z.string(),
     deletedAt: z.string().nullable(),
   }),
+  z.object({
+    ...envelope,
+    type: z.literal('FriendshipChanged'),
+    requestId: z.string(),
+    fromUserId: z.string(),
+    toUserId: z.string(),
+    status: z.string(),
+    deletedAt: z.string().nullable(),
+  }),
 ]);
 
 const looseEnvelopeSchema = z.object({ type: z.string() }).passthrough();
 
-const DIRECTORY_TYPES = new Set(['ProfileChanged', 'AdminChanged', 'BlockChanged']);
+const DIRECTORY_TYPES = new Set(['ProfileChanged', 'AdminChanged', 'BlockChanged', 'FriendshipChanged']);
 
 const accountDeletedSchema = z.object({
   ...envelope,

@@ -17,7 +17,7 @@ import {
  * Plan §2 item 2 (API half): "Their token gets 403 on all six system routes
  * and on /analytics/admin/by-user, and 401 without a token." D-125: one gate,
  * `authenticateAdmin` — 401 without a valid token, 403 without a live
- * `identity.admins` row. `/admin/me` (identity) is the same gate.
+ * `identity.account_roles` admin row (D-161). `/admin/me` (identity) is the same gate.
  */
 
 const created: string[] = [];
@@ -93,7 +93,7 @@ test('D-125: the gate follows the table live — revoked (deleted_at) is 403, re
   expect(await getStatus(request, SYSTEM_ROUTES[1], a.token), 'analytics must see the revoke').toBe(403);
   expect(await getStatus(request, BY_USER, a.token)).toBe(403);
 
-  makeAdmin(a.id, a.email);
+  makeAdmin(a.id);
   expect(await getStatus(request, '/admin/me', a.token)).toBe(200);
 });
 

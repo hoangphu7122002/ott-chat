@@ -3,6 +3,7 @@ import type { AccountDeletionStepReportedEvent } from '@identity/contract/events
 import type { MemberSince } from '@chat/domain/group-successor.js';
 import type { AdminChangedEvent } from '@identity/contract/events/admin-changed.js';
 import type { BlockChangedEvent } from '@identity/contract/events/block-changed.js';
+import type { FriendshipChangedEvent } from '@identity/contract/events/friendship-changed.js';
 import type { ProfileChangedEvent } from '@identity/contract/events/profile-changed.js';
 import type { SocketFrame } from '@chat/contract/api/socket.js';
 import type { ChatEvent } from '@chat/contract/events/chat-event.js';
@@ -99,6 +100,11 @@ export interface ConversationListEntry {
    */
   readonly hasUnreadMention?: boolean;
   /**
+   * D-163 — the caller left or was removed, and is reading the thread
+   * read-only up to that moment: no unread, nothing newer, no composer.
+   */
+  readonly left?: boolean;
+  /**
    * `null` for a group — which has a name of its own — and for a direct
    * conversation with no second member, which is what one looks like between
    * being created and its members being written (T10).
@@ -165,6 +171,28 @@ export interface ConversationPreferenceRepository {
 
   /** How many conversations, other than `exceptConversationId`, this user has pinned right now. */
   countPinned(userId: string, exceptConversationId: string): Promise<Result<number, AppError>>;
+
+  /**
+   * BUG-010 — delete the conversation **from this member's own list**: hide it,
+   * and clear their history up to the conversation's head *as the database sees
+   * it in this same statement* (never a head the caller read earlier, which a
+   * message in flight would race). Also unpins it, and moves their read mark to
+   * the head so nothing cleared is left counting as unread.
+   *
+   * Idempotent, and deleting again clears what arrived since. The membership
+   * stays live — the member is still in the group and still receives it — so
+   * this is not `MembershipRepository.remove`. Only touches a live membership.
+   * The conversation reappears in the list as soon as a message newer than the
+   * clear exists; nothing on the send path writes for that.
+   */
+  hide(conversationId: string, userId: string, now: Date): Promise<Result<void, AppError>>;
+
+  /**
+   * Shows a hidden conversation in the member's list again **without** bringing
+   * back what they cleared. For "open a direct conversation": the person asked
+   * for this thread, so it must be in their list even before anyone speaks.
+   */
+  unhide(conversationId: string, userId: string): Promise<Result<void, AppError>>;
 }
 
 /**
@@ -193,7 +221,16 @@ export interface NamedMembership {
  * authorisation must never read eventually-consistent data.
  */
 export interface MembershipRepository {
+  /** **Live memberships only** — the authorisation read for everything that writes or delivers. */
   find(conversationId: string, userId: string): Promise<Result<Membership | null, AppError>>;
+
+  /**
+   * D-163 — the membership **whether or not it is live**: a person who left or
+   * was removed comes back with `deletedAt` and `leftAtSeq` set. Only for the
+   * read-only paths (history, gallery, search, media, hiding the thread) — never
+   * for anything that sends or delivers, which stay on `find`.
+   */
+  findIncludingFormer(conversationId: string, userId: string): Promise<Result<Membership | null, AppError>>;
 
   /**
    * **Live memberships only** — who should still receive what happens here.
@@ -217,6 +254,13 @@ export interface MembershipRepository {
    */
   listMembersWithNames(conversationId: string): Promise<Result<NamedMembership[], AppError>>;
 
+  /**
+   * Adding someone who is not live. A person never in the group gets
+   * `joinedAtSeq` as their floor (`0` = the head, resolved by the store). A
+   * former member is **revived with their original floor** (D-163): they see
+   * everything they could before, and what was said while they were away. Their
+   * read and delivered marks move to the head, so the gap is not "unread".
+   */
   add(
     conversationId: string,
     userId: string,
@@ -225,7 +269,11 @@ export interface MembershipRepository {
     now: Date,
   ): Promise<Result<void, AppError>>;
 
-  /** A soft delete (FR-2.4, FR-2.5) — takes effect immediately, no replication lag. */
+  /**
+   * A soft delete (FR-2.4, FR-2.5) — takes effect immediately, no replication
+   * lag. D-163: seals `leftAtSeq` to the conversation head **in the same
+   * statement**, and unpins the thread.
+   */
   remove(conversationId: string, userId: string, now: Date): Promise<Result<void, AppError>>;
 }
 
@@ -273,12 +321,16 @@ export interface MessageRepository {
    * strictly greater, which is what the adapter does and what the fake did
    * not until #56. A member does not see what was said before they joined
    * (FR-2.3), and `joinedAtSeq` is the head at the moment they did.
+   *
+   * D-163: `ceilingSeq`, when set, is the last seq returned (inclusive) — a
+   * former member reads up to the moment they left. `null`/omitted: no ceiling.
    */
   historyBefore(
     conversationId: string,
     beforeSeq: number | null,
     joinedAtSeq: number,
     limit: number,
+    ceilingSeq?: number | null,
   ): Promise<Result<Message[], AppError>>;
 
   /**
@@ -363,6 +415,8 @@ export interface MessageRepository {
     conversationId: string,
     key: string,
     joinedAtSeq: number,
+    /** D-163 — a former member's ceiling (inclusive); omitted for a member. */
+    ceilingSeq?: number | null,
   ): Promise<Result<boolean, AppError>>;
 }
 
@@ -651,6 +705,8 @@ export interface ConversationBrowser {
     beforeSeq: number | null,
     joinedAtSeq: number,
     limit: number,
+    /** D-163 — a former member's ceiling (inclusive); omitted for a member. */
+    ceilingSeq?: number | null,
   ): Promise<Result<Message[], AppError>>;
 
   searchBefore(
@@ -659,6 +715,7 @@ export interface ConversationBrowser {
     beforeSeq: number | null,
     joinedAtSeq: number,
     limit: number,
+    ceilingSeq?: number | null,
   ): Promise<Result<Message[], AppError>>;
 }
 
@@ -667,13 +724,26 @@ export interface ReadStateRepository {
    * Monotonic: never moves the mark back. `advanced` says whether this call
    * moved it — `false` for a replay or a lower `seq` — so a caller can announce
    * a real change without reading the mark first (FR-3.7, `ReadAdvanced`).
+   *
+   * **Also lifts the delivery mark to at least `seq`, in the same statement**
+   * (D-165): a message cannot be read without having been stored on a device,
+   * so `last_delivered_seq >= last_read_seq` holds for every member without the
+   * caller making a second call.
    */
   markRead(
     conversationId: string,
     userId: string,
     seq: number,
   ): Promise<Result<{ readonly advanced: boolean }, AppError>>;
-  markDelivered(conversationId: string, userId: string, seq: number): Promise<Result<void, AppError>>;
+  /**
+   * Monotonic, and `advanced` has the same meaning as for `markRead` (FR-3.7,
+   * D-165, `DeliveredAdvanced`). Never touches the read mark.
+   */
+  markDelivered(
+    conversationId: string,
+    userId: string,
+    seq: number,
+  ): Promise<Result<{ readonly advanced: boolean }, AppError>>;
 }
 
 /**
@@ -708,6 +778,15 @@ export interface ContentPolicy {
  */
 export interface BlockChecker {
   blockedBetween(a: string, b: string): Promise<Result<boolean, AppError>>;
+}
+
+/**
+ * D-159 — are two people friends? Read from chat's own copy of
+ * `identity.friend_requests` (`chat.friendships`, D-129): a live row between
+ * them with status `accepted`. Symmetric, like `BlockChecker`.
+ */
+export interface FriendshipChecker {
+  friendsBetween(a: string, b: string): Promise<Result<boolean, AppError>>;
 }
 
 /**
@@ -781,7 +860,9 @@ export interface ModerationReviewRepository {
    * `restore` clears the moderation retraction; `retract` puts it back from the
    * review's own snapshot (an earlier restore is being reversed). The message
    * row keeps its `seq`; `changed_seq` moves with the trigger, so clients
-   * converge through `/sync`. No event is published: retraction has none either.
+   * converge through `/sync`. No event is published for a review's effect, even
+   * though a retraction itself now publishes `MessageRetracted` (D-157): this
+   * is a reversal, not a retraction, and a live client sees it on its next load.
    */
   record(review: ModerationReview, effect: ReviewEffect, now: Date): Promise<Result<void, AppError>>;
 }
@@ -826,10 +907,11 @@ export interface ModerationLog {
 
 /**
  * The state chat keeps a copy of instead of reading identity's tables (D-129):
- * who a user is, whether they are an admin, who has blocked whom. Every one is
+ * who a user is, whether they are an admin, who has blocked whom, who is friends with whom (D-159). Every one is
  * a full snapshot (D-130), applied newest-wins.
  */
-export type DirectoryEvent = ProfileChangedEvent | AdminChangedEvent | BlockChangedEvent;
+export type DirectoryEvent =
+  ProfileChangedEvent | AdminChangedEvent | BlockChangedEvent | FriendshipChangedEvent;
 
 export interface DirectoryWriter {
   /** `'stale'` when the copy already holds a later snapshot; not an error, not retried. */
@@ -889,7 +971,7 @@ export interface AiTextGenerateResult {
 
 export interface AiTextPort {
   generate(
-    feature: 'summarize' | 'translate',
+    feature: 'smart_reply' | 'summarize' | 'translate',
     prompt: string,
     callerUserId: string,
     idempotencyKey: string,
@@ -923,7 +1005,7 @@ export interface IceRelayCredentials {
 
 /**
  * D-153 — "this user may signal this peer in this conversation", remembered for
- * a minute inside one warm container, so the ~20 ICE candidates of one call cost
+ * ten seconds inside one warm container (`CALL_ROUTE_TTL_MS`), so the ~20 ICE candidates of one call cost
  * the three reads of the `invite` once rather than 20 times (D-145: every read
  * is a Neon wake). In-process on purpose, like the frame counter (D-148): a
  * cold container, or one that never saw the `invite`, simply checks again.
@@ -934,4 +1016,26 @@ export interface IceRelayCredentials {
 export interface CallRouteCache {
   get(conversationId: string, senderId: string): string | undefined;
   set(conversationId: string, senderId: string, peerId: string): void;
+}
+
+/**
+ * BUG-008 — who answered a call first. A person signed in on two devices rings on both; the
+ * first `accept` or `decline` to arrive is the answer, and a second one must lose cleanly
+ * rather than reach the caller (two accepts means two answers to one offer, and the device that
+ * lost sits in "connecting" until it times out with a connection error).
+ *
+ * **Atomic across containers**: two answers can land on two Lambda containers within
+ * milliseconds, so an in-process map cannot decide this (as `CallRouteCache` can for a block).
+ * The deployed adapter is one conditional write; the dev server's is a `Map`.
+ *
+ * Keyed by conversation and call, so a member of another conversation cannot claim someone
+ * else's call by guessing its id. **Idempotent for the winner**: the same connection claiming
+ * again (a retransmitted frame) is `won` again. Claims expire; a call id is never reused.
+ */
+export interface CallAnswerClaims {
+  claim(
+    conversationId: string,
+    callId: string,
+    connectionId: string,
+  ): Promise<Result<'won' | 'lost', AppError>>;
 }

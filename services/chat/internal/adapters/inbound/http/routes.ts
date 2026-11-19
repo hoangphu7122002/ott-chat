@@ -2,12 +2,19 @@ import { getConversationMedia, getMessageSearch } from './handlers/browse.js';
 import { postConversationAvatarUploadUrl } from './handlers/avatar.js';
 import { getMediaViewUrl, postMediaUploadUrl } from './handlers/media.js';
 import { patchMessageBody } from './handlers/edit.js';
-import { deletePin, getPin, postForwardMessage, putPin, putPreferences } from './handlers/extras.js';
+import {
+  deleteConversation,
+  deletePin,
+  getPin,
+  postForwardMessage,
+  putPin,
+  putPreferences,
+} from './handlers/extras.js';
 import { getCallIceServers, getCallsStatus, postCallLog } from './handlers/calls.js';
 import { getPresence } from './handlers/presence.js';
 import { deleteReaction, putReaction } from './handlers/reactions.js';
 import { patchMessage } from './handlers/retraction.js';
-import { putReadPosition } from './handlers/read-state.js';
+import { putDeliveredPosition, putReadPosition } from './handlers/read-state.js';
 import { getSync } from './handlers/sync.js';
 import { assertRoutesAreUnambiguous, requireUuidParams, type HttpApp, type Route } from '@ott/platform/http';
 import {
@@ -22,7 +29,7 @@ import {
   postOwner,
 } from './handlers.js';
 import { getAdminModeration, putModerationReview } from './handlers/admin-moderation.js';
-import { postAiSummarize, postAiTranslate } from './handlers/ai.js';
+import { postAiAsk, postAiSummarize, postAiTranslate } from './handlers/ai.js';
 import type { ChatDeps } from './types.js';
 
 const routes: readonly Route<ChatDeps>[] = requireUuidParams([
@@ -72,6 +79,8 @@ const routes: readonly Route<ChatDeps>[] = requireUuidParams([
   { method: 'put', path: '/conversations/:id/messages/:messageId/reactions', handler: putReaction },
   { method: 'delete', path: '/conversations/:id/messages/:messageId/reactions', handler: deleteReaction },
   { method: 'put', path: '/conversations/:id/read', handler: putReadPosition },
+  // FR-3.7, D-165 — the device's own acknowledgement: the second tick.
+  { method: 'put', path: '/conversations/:id/delivered', handler: putDeliveredPosition },
 
   // release #11, B5 — looking back through one conversation (D-123). Static
   // `search` beats the dynamic `:messageId`, and `media` has one segment
@@ -85,6 +94,8 @@ const routes: readonly Route<ChatDeps>[] = requireUuidParams([
   { method: 'put', path: '/conversations/:id/pin', handler: putPin },
   { method: 'delete', path: '/conversations/:id/pin', handler: deletePin },
   { method: 'put', path: '/conversations/:id/preferences', handler: putPreferences },
+  // BUG-010 — "delete conversation" from the caller's own list; the other side keeps everything.
+  { method: 'delete', path: '/conversations/:id', handler: deleteConversation },
 
   // FR-14, D-153 — 1-1 calls: ICE servers, and the call log the caller writes when a call ends.
   // A noun of its own (`/calls`): a call is not a message and not under one conversation's path.
@@ -100,10 +111,11 @@ const routes: readonly Route<ChatDeps>[] = requireUuidParams([
   // FR-7.3 (D-152) — admin only: approve a removal, or reject it (and, for "the message was fine", restore it).
   { method: 'put', path: '/admin/moderation/:messageId/review', handler: putModerationReview },
 
-  // E18 (FR-10.2, FR-10.3, D-143) — exact routes override ai's `/ai/{proxy+}`
-  // so chat enforces membership and `joinedAtSeq` before calling ai.
+  // E18 (FR-10.2, FR-10.3, D-143) & FR-10.4 (D-156) — exact routes override
+  // ai's `/ai/{proxy+}` so chat enforces membership and `joinedAtSeq` before calling ai.
   { method: 'post', path: '/ai/translate', handler: postAiTranslate },
   { method: 'post', path: '/ai/summarize', handler: postAiSummarize },
+  { method: 'post', path: '/ai/ask', handler: postAiAsk },
 ]);
 
 // Checked once, at load: `/conversations/:id/members/:userId` and

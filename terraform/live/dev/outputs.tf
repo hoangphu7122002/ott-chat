@@ -66,3 +66,8 @@ output "admin_distribution_id" {
   description = "Needed to invalidate the admin cache after a sync."
   value       = module.admin_frontend.distribution_id
 }
+
+output "alerts_topic_arn" {
+  description = "SNS topic the critical alarms publish to (alerts.tf). Subscribe an e-mail with aws sns subscribe."
+  value       = aws_sns_topic.alerts.arn
+}

@@ -5,10 +5,11 @@ import type { ReadStateRepository } from '@chat/application/ports.js';
 import { conversationMembers as members } from './schema.js';
 
 /**
- * FR-3.7, FR-9.2 — delivery and read position.
+ * FR-3.7, FR-9.2, D-165 — delivery and read position.
  *
- * **The monotonic compare runs inside SQL (`greatest()` for delivered, a
- * `last_read_seq < seq` guard for read), never read-compare-write in TypeScript.**
+ * **The monotonic compare runs inside SQL (a `last_<mark>_seq < seq` guard for
+ * both, `greatest()` for the delivery lift a read performs), never
+ * read-compare-write in TypeScript.**
  * That is the port's own contract (`ports.ts`): a replayed or out-of-order
  * request is expected, not an error, and enforcing "never move it back"
  * with a read followed by a conditional write would reopen exactly the race
@@ -33,7 +34,9 @@ export const createReadStateRepository = (db: Database): ReadStateRepository => 
       // "did it move": no row, no advance, nothing to announce.
       const moved = await db
         .update(members)
-        .set({ lastReadSeq: seq })
+        // D-165: read implies delivered — lifted in the same statement, so
+        // `last_delivered_seq >= last_read_seq` never needs a second call.
+        .set({ lastReadSeq: seq, lastDeliveredSeq: sql`greatest(${members.lastDeliveredSeq}, ${seq})` })
         .where(
           and(
             eq(members.conversationId, conversationId),
@@ -48,13 +51,27 @@ export const createReadStateRepository = (db: Database): ReadStateRepository => 
     }
   },
 
-  async markDelivered(conversationId: string, userId: string, seq: number): Promise<Result<void, AppError>> {
+  async markDelivered(
+    conversationId: string,
+    userId: string,
+    seq: number,
+  ): Promise<Result<{ readonly advanced: boolean }, AppError>> {
     try {
-      await db
+      // Same one-statement guard as `markRead`: the rows it touches ARE the
+      // answer to "did it move" (D-165, `DeliveredAdvanced`). The read mark is
+      // never touched here.
+      const moved = await db
         .update(members)
-        .set({ lastDeliveredSeq: sql`greatest(${members.lastDeliveredSeq}, ${seq})` })
-        .where(and(eq(members.conversationId, conversationId), eq(members.userId, userId)));
-      return ok(undefined);
+        .set({ lastDeliveredSeq: seq })
+        .where(
+          and(
+            eq(members.conversationId, conversationId),
+            eq(members.userId, userId),
+            lt(members.lastDeliveredSeq, seq),
+          ),
+        )
+        .returning({ userId: members.userId });
+      return ok({ advanced: moved.length > 0 });
     } catch (error) {
       return err(toAppError('markDelivered', error));
     }

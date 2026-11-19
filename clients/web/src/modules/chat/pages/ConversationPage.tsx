@@ -10,12 +10,14 @@ import { SummaryCard } from '@web/modules/chat/components/SummaryCard';
 import { TypingIndicator } from '@web/modules/chat/components/TypingIndicator';
 import { MessageBubble } from '@web/modules/chat/components/MessageBubble';
 import { SystemLine } from '@web/modules/chat/components/SystemLine';
+import { useAiAssistant } from '@web/modules/chat/hooks/useAiAssistant';
 import { useConversationSummary } from '@web/modules/chat/hooks/useConversationSummary';
 import { useRefreshGroup } from '@web/modules/chat/hooks/useGroupAdmin';
 import {
   computeFallbackSummaryRange,
   computeUnreadSummaryRange,
   defaultTargetLang,
+  extractAiQuestion,
   resolveAiStatusAnnouncement,
 } from '@web/modules/chat/model/ai';
 import type { AiLoadingSnapshot } from '@web/modules/chat/model/ai';
@@ -41,7 +43,7 @@ import { avatarUrlByUserId, conversationAvatar } from '@web/modules/chat/model/a
 import { isNearBottom, scrollTopAfterPrepend, shouldLoadOlder } from '@web/modules/chat/model/scrollback';
 import { appendedOwnMessage, messageKey, shouldFollowBottom } from '@web/modules/chat/model/follow';
 import { fullTime, shortTime } from '@web/modules/chat/model/message-time';
-import type { ChatMessage } from '@web/modules/chat/model/types';
+import type { ChatMessage, SentMessage } from '@web/modules/chat/model/types';
 
 // `getRouteApi` (rather than importing the route object from `routes/`) keeps
 // this page decoupled from the router — `routes/router.tsx` is what wires the
@@ -201,6 +203,8 @@ export function ConversationPage() {
   // genuinely nameless, which is the whole of EVAL D10.
   const listLoaded = useConversationsStore((state) => state.loaded);
   const isGroup = conversation?.kind === 'group';
+  // D-163: out of the group, read-only. Every call below that live membership refuses is off for it.
+  const left = conversation?.left === true;
 
   // T10 put the peer's name on the conversation, so a direct thread is titled
   // by the person it is with. `Direct message` survives only for a direct
@@ -246,11 +250,20 @@ export function ConversationPage() {
   // `null` until read; it feeds the header's dot and its status line.
   const peerOnline = usePresenceOf(isGroup ? null : (conversation?.peerUserId ?? null));
   const { messages, hasMore, loadedOnce, loadingMore, loadMore, loadError } = useMessages(conversationId);
+  const { requestAsk } = useAiAssistant();
+  const handleMessageSent = useCallback(
+    (sent: SentMessage) => {
+      if (extractAiQuestion(sent.body) === null) return;
+      requestAsk(sent.id, conversationId, defaultTargetLang(locale));
+    },
+    [conversationId, locale, requestAsk],
+  );
   // E06 (FR-11.1): a 429 on a send keeps the message, shows it as "Retrying…" and
   // says why once — the hook retries by itself, this only raises the notice.
   const rateLimitNotice = useNoticeToast();
-  const { send, retry, failedClientMsgId, failure } = useSendMessage(conversationId, {
+  const { send, retryMessage, failedClientMsgId, failure } = useSendMessage(conversationId, {
     onRateLimited: () => rateLimitNotice.notify(t('send.rateLimited')),
+    onSent: handleMessageSent,
   });
   // FR-3.5, D-11. The 3-second interval is inside the hook, and the server
   // holds the same limit — a rate limit only the client applies is not one.
@@ -265,6 +278,7 @@ export function ConversationPage() {
   const { reportVisible, members, formerMembers, membersReady } = useReadReceipts(
     conversationId,
     myUserId ?? '',
+    !left,
   );
 
   // One `userId -> displayName` lookup for the whole thread, over the members
@@ -417,8 +431,9 @@ export function ConversationPage() {
     setAnnouncement('');
   }, [conversationId]);
 
-  // EVAL D13: announce AI summary/translation transitions politely once settled.
+  // EVAL D13: announce AI summary/translation/@ottAI ask transitions politely once settled.
   const translationsByMessage = useAiResultsStore((state) => state.translationsByMessage);
+  const asksByMessage = useAiResultsStore((state) => state.asksByMessage);
   const sentMessageIds = useMemo(() => {
     const ids = new Set<string>();
     for (const message of messages) {
@@ -434,6 +449,7 @@ export function ConversationPage() {
       summaryState,
       translationsByMessage,
       sentMessageIds,
+      asksByMessage,
     );
     aiLoadingRef.current = next;
     if (announcementKey !== null) {
@@ -441,7 +457,7 @@ export function ConversationPage() {
     } else if (startedLoading) {
       setAnnouncement('');
     }
-  }, [conversationId, summaryState, translationsByMessage, sentMessageIds, t]);
+  }, [conversationId, summaryState, translationsByMessage, asksByMessage, sentMessageIds, t]);
 
   // Scroll. A thread opens at its newest message — the pane used to open at
   // the top with the newest message clipped under the composer (T3) — and
@@ -743,7 +759,7 @@ export function ConversationPage() {
             {!isGroup && conversation.peerUserId !== null && (
               <CallButtons conversationId={conversationId} peerUserId={conversation.peerUserId} />
             )}
-            {summarizeEnabled && fallbackSummaryRange !== null && (
+            {!left && summarizeEnabled && fallbackSummaryRange !== null && (
               <button
                 type="button"
                 aria-label={t('ai.summarize.label')}
@@ -771,7 +787,7 @@ export function ConversationPage() {
         )}
       </header>
 
-      {summarizeEnabled && unreadRange !== null && !bannerDismissed && !summaryState?.visible && (
+      {!left && summarizeEnabled && unreadRange !== null && !bannerDismissed && !summaryState?.visible && (
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-hairline bg-accent-soft px-pane-x py-1.5">
           <button
             type="button"
@@ -803,7 +819,7 @@ export function ConversationPage() {
       <SummaryCard conversationId={conversationId} />
 
       {/* D-144 — the pinned message, and the dialog Forward opens. Both render nothing until used. */}
-      <PinnedMessageBar conversationId={conversationId} />
+      {!left && <PinnedMessageBar conversationId={conversationId} />}
       <ForwardDialog />
 
       {/* The composer is the primary control on this screen and it is the last
@@ -931,7 +947,11 @@ export function ConversationPage() {
               }
 
               const { isMine, startsRun, endsRun } = row;
-              const failed = message.status === 'sending' && message.clientMsgId === failedClientMsgId;
+              // Failed in this tab (`failedClientMsgId`), or failed before a reload and
+              // restored from storage still marked so (BUG-013).
+              const failedHere = message.status === 'sending' && message.clientMsgId === failedClientMsgId;
+              const failed = failedHere || (message.status === 'sending' && message.failed !== undefined);
+              const failedRetryable = failedHere ? failure?.retryable === true : failed;
               const gap = opensDay ? '' : startsRun ? 'mt-msg-gap' : 'mt-msg-gap-run';
 
               // The run *label* only in a group, and only on somebody else's
@@ -995,8 +1015,13 @@ export function ConversationPage() {
                       {...(senderName !== undefined && { senderName })}
                       {...(avatarName !== undefined && { avatarName })}
                       {...(avatarUrl !== undefined && { avatarUrl })}
-                      {...(failed && failure !== null && { failedReason: failure.reason })}
-                      {...(failed && failure?.retryable === true && { onRetry: retry })}
+                      {...(failed && {
+                        failedReason:
+                          failedHere && failure !== null ? failure.reason : { key: 'bubble.failed' },
+                      })}
+                      {...(failed &&
+                        failedRetryable &&
+                        message.status === 'sending' && { onRetry: () => retryMessage(message) })}
                     />
                   </div>
                 </div>
@@ -1019,8 +1044,21 @@ export function ConversationPage() {
       </div>
 
       <div className="shrink-0">
-        <TypingIndicator typists={typists} />
-        <Composer onSend={send} onTyping={onKeystroke} />
+        {left ? (
+          // D-163: out of the group, the thread stays readable up to the moment they left.
+          <p
+            role="status"
+            data-testid="left-notice"
+            className="border-t border-border-subtle px-pane-x py-3 text-center text-sm text-text-secondary"
+          >
+            {t('thread.left.readOnly')}
+          </p>
+        ) : (
+          <>
+            <TypingIndicator typists={typists} />
+            <Composer onSend={send} onTyping={onKeystroke} />
+          </>
+        )}
       </div>
 
       {/* `/c/$conversationId/info` — the info drawer (C1, plan §5). */}

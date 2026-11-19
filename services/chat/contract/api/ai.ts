@@ -1,7 +1,9 @@
 /**
- * Wire contracts for on-demand AI features served by the chat service (FR-10.2, FR-10.3, D-143).
+ * Wire contracts for on-demand AI features served by the chat service (FR-10.2, FR-10.3, FR-10.4, D-143, D-156).
  * Defined once in contract/api and imported across service and client (D-68).
  */
+
+export const OTT_AI_HANDLE = '@ottAI';
 
 export interface TranslateMessageRequest {
   readonly messageId: string;
@@ -33,4 +35,19 @@ export interface SummarizeConversationResponse {
   readonly summary: string;
   readonly cached: boolean;
   readonly truncated?: boolean;
+}
+
+export interface AskAiRequest {
+  readonly messageId: string;
+  readonly conversationId: string;
+  readonly targetLang?: 'vi' | 'en';
+}
+
+export interface AskAiResponse {
+  readonly messageId: string;
+  readonly conversationId: string;
+  readonly targetLang: 'vi' | 'en';
+  readonly answer: string;
+  readonly contextCount: number;
+  readonly cached: boolean;
 }

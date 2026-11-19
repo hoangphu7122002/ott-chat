@@ -55,7 +55,7 @@ export const UNFILTERED: SQL = sql`0`;
  * falls back to what it has loaded; the per-reader read paths are exact.
  */
 export const NEWEST_MEMBER_FLOOR: SQL = sql`coalesce((
-  select max(m.joined_at_seq) from chat.conversation_members m
+  select max(greatest(m.joined_at_seq, m.cleared_before_seq)) from chat.conversation_members m
    where m.conversation_id = chat.messages.conversation_id and m.deleted_at is null
 ), 0)`;
 

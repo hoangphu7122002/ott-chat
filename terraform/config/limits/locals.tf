@@ -21,7 +21,7 @@ locals {
   edge = {
     # Every route that has no entry below. Aggregate requests per second across
     # all callers, and the burst the bucket holds.
-    default = { rate = 50, burst = 100 }
+    default = { rate = 100, burst = 200 }
 
     # The routes that cost something or reach another person. The key is the
     # exact API Gateway route key, so it must also exist as a route (services.tf
@@ -32,6 +32,7 @@ locals {
       "POST /api/v1/friend-requests"                      = { rate = 3, burst = 6 }
       "POST /api/v1/contacts"                             = { rate = 3, burst = 6 }
       "POST /api/v1/me/avatar/upload-url"                 = { rate = 5, burst = 10 }
+      "POST /api/v1/me/cover/upload-url"                  = { rate = 5, burst = 10 }
       "POST /api/v1/conversations/{id}/avatar/upload-url" = { rate = 5, burst = 10 }
       "POST /api/v1/conversations/{id}/media/upload-url"  = { rate = 10, burst = 20 }
       # FR-14, D-153 — a TURN credential mint reaches a vendor; a call log writes a message.
@@ -55,6 +56,8 @@ locals {
     "chat.createGroup" = { limit = 60, windowSec = 3600 }
     "chat.search"      = { limit = 120, windowSec = 60 }
     "chat.wsFrame"     = { limit = 30, windowSec = 10 }
+    # FR-3.7, D-165 — delivery acknowledgements; the client batches them, so this meets only a script.
+    "chat.deliver" = { limit = 1200, windowSec = 60 }
     # FR-14, D-153 — 1-1 calls. callFrame/callInvite are counted in-process on the
     # socket (one call is ~20-40 ICE candidates a side); callLog and
     # callIceServers are per-user counters in chat's Postgres.
@@ -64,5 +67,11 @@ locals {
     "chat.callIceServers"    = { limit = 120, windowSec = 3600 }
     "identity.friendRequest" = { limit = 60, windowSec = 3600 }
     "identity.search"        = { limit = 120, windowSec = 60 }
+    # D-160 — "people you may know" (friends of friends).
+    "identity.suggestions" = { limit = 30, windowSec = 60 }
+    # D-154 — an admin granting or revoking admin access.
+    "identity.adminChange" = { limit = 30, windowSec = 3600 }
+    # D-167 — a presigned upload for a profile cover.
+    "identity.coverUpload" = { limit = 20, windowSec = 3600 }
   }
 }

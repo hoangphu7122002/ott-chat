@@ -1,5 +1,6 @@
-import type { AdminMeDto } from '@identity/contract/api/admin';
+import type { AdminMeDto, AdminPermission } from '@identity/contract/api/admin';
 import type { ApiResult } from '@admin/api/errors';
+import type { AwaitingCode } from './googleCode';
 
 /**
  * Where the person is between "opened the app" and "inside it". The screen is a
@@ -7,11 +8,68 @@ import type { ApiResult } from '@admin/api/errors';
  */
 export type AuthState =
   | { readonly status: 'restoring' }
-  | { readonly status: 'signed-out'; readonly reason?: 'expired' }
+  | { readonly status: 'signed-out'; readonly reason?: 'expired' | 'oauth-failed' }
+  /**
+   * Google returned a session and it was discarded; a code was emailed and only
+   * the session its entry creates counts (D-155). Draws the sign-in page, on the code step.
+   */
+  | ({ readonly status: 'awaiting-code' } & AwaitingCode)
   | { readonly status: 'checking' }
   | { readonly status: 'admin'; readonly me: AdminMeDto }
-  | { readonly status: 'not-admin' }
+  /** `email` is the account that was refused, so the person can tell an admin which one to grant. */
+  | { readonly status: 'not-admin'; readonly email?: string }
   | { readonly status: 'error' };
+
+/** What the app draws for each state. Only `app` shows anything of the admin app. */
+export type Screen = 'checking' | 'sign-in' | 'not-admin' | 'error' | 'app';
+
+/**
+ * What the caller may do, as `/admin/me` listed it (D-161). The page uses it only
+ * to decide what to offer: every request is checked again by the server, by
+ * the same permission. Never a role name: a role is what grants permissions.
+ */
+export function can(me: Pick<AdminMeDto, 'permissions'>, permission: AdminPermission): boolean {
+  return me.permissions.includes(permission);
+}
+
+/** The app's sections, and the permission each needs to be shown (D-161). */
+export const SECTION_PERMISSION = {
+  dashboard: 'stats.view',
+  users: 'stats.view',
+  accounts: 'accounts.view',
+  moderation: 'moderation.review',
+  admins: 'roles.view',
+} as const satisfies Record<string, AdminPermission>;
+
+export type SectionId = keyof typeof SECTION_PERMISSION;
+
+/** The sections this caller may open, in nav order. */
+export function sectionsFor(me: Pick<AdminMeDto, 'permissions'>): SectionId[] {
+  return (Object.keys(SECTION_PERMISSION) as SectionId[]).filter((id) => can(me, SECTION_PERMISSION[id]));
+}
+
+/**
+ * The guard's one decision, as data: **only `admin` — a 200 from `/admin/me`
+ * that lists `admin.access` — reaches the app.** Restoring, checking, signed
+ * out, refused and failed all draw something else, so no admin screen mounts
+ * (and so no admin request is made) before the server has said yes.
+ */
+export function screenFor(state: AuthState): Screen {
+  switch (state.status) {
+    case 'restoring':
+    case 'checking':
+      return 'checking';
+    case 'signed-out':
+    case 'awaiting-code':
+      return 'sign-in';
+    case 'not-admin':
+      return 'not-admin';
+    case 'error':
+      return 'error';
+    case 'admin':
+      return can(state.me, 'admin.access') ? 'app' : 'not-admin';
+  }
+}
 
 /** What `GET /admin/me` said, as a state. 200 → admin, 403 → not an admin, 401 → sign in again, else error. */
 export function classifyAdminMe(result: ApiResult<AdminMeDto>): AuthState {

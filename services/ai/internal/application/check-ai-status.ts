@@ -14,11 +14,20 @@ export async function checkAiStatus(
   userId: string,
 ): Promise<Result<AiStatusResponse, AppError>> {
   const provider = deps.provider ?? 'openai';
-  const [summarizeEnabled, translateEnabled, summarizeConsentRes, translateConsentRes] = await Promise.all([
+  const [
+    summarizeEnabled,
+    translateEnabled,
+    smartReplyEnabled,
+    summarizeConsentRes,
+    translateConsentRes,
+    smartReplyConsentRes,
+  ] = await Promise.all([
     deps.featureFlags.isFeatureEnabled('summarize'),
     deps.featureFlags.isFeatureEnabled('translate'),
+    deps.featureFlags.isFeatureEnabled('smart_reply'),
     deps.consentStore.findConsent(userId, 'summarize', provider),
     deps.consentStore.findConsent(userId, 'translate', provider),
+    deps.consentStore.findConsent(userId, 'smart_reply', provider),
   ]);
 
   if (!summarizeConsentRes.ok) {
@@ -26,6 +35,9 @@ export async function checkAiStatus(
   }
   if (!translateConsentRes.ok) {
     return translateConsentRes;
+  }
+  if (!smartReplyConsentRes.ok) {
+    return smartReplyConsentRes;
   }
 
   return ok({
@@ -36,6 +48,10 @@ export async function checkAiStatus(
     translate: {
       enabled: translateEnabled,
       hasConsent: isConsentValid(translateConsentRes.value, 'translate'),
+    },
+    smartReply: {
+      enabled: smartReplyEnabled,
+      hasConsent: isConsentValid(smartReplyConsentRes.value, 'smart_reply'),
     },
     noticeVersion: AI_PRIVACY_NOTICE_VERSION,
   });

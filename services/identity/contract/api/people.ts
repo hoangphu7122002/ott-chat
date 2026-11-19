@@ -23,6 +23,8 @@ export interface UserProfileDto {
   readonly id: string;
   readonly displayName: string;
   readonly avatarUrl: string | null;
+  /** D-167. The profile cover, shown to whoever may see the profile, exactly as the avatar is. */
+  readonly coverUrl: string | null;
   readonly friendship: FriendshipState;
 }
 
@@ -73,6 +75,24 @@ export interface BlockedUserDto {
 }
 
 /**
+ * `GET /api/v1/people/suggestions?limit=20` (D-160, FR-1.15) — "people you may
+ * know": friends of the caller's friends, most mutual friends first.
+ *
+ * Never someone the caller is already friends with or has a pending request
+ * with (either direction), never anyone blocked either way, never the caller,
+ * never a deleted account. Mutual friends only: nothing about presence,
+ * contacts imported from elsewhere or conversations. `limit` is 1..50
+ * (default 20). Never the email (FR-1.5).
+ */
+export interface PersonSuggestionDto {
+  readonly id: string;
+  readonly displayName: string;
+  readonly avatarUrl: string | null;
+  /** How many of the caller's friends are also this person's friends; always >= 1. */
+  readonly mutualCount: number;
+}
+
+/**
  * `POST /api/v1/me/avatar/upload-url` → presigned POST for
  * `avatars/users/<me>/<uuid>.webp`, then `PATCH /api/v1/me { avatarKey }`
  * (D-122). Same request/response shape as chat's group avatar.
@@ -81,3 +101,9 @@ export interface ProfileAvatarUploadUrlRequest {
   readonly contentType: 'image/webp' | 'image/jpeg' | 'image/png';
   readonly sizeBytes: number;
 }
+
+/**
+ * D-167. `POST /api/v1/me/cover/upload-url` → the same presigned POST, for a key
+ * under the same `avatars/users/<me>/` prefix; then `PATCH /api/v1/me { coverKey }`.
+ */
+export type ProfileCoverUploadUrlRequest = ProfileAvatarUploadUrlRequest;

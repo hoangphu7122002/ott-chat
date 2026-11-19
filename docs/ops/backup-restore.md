@@ -31,6 +31,8 @@ last values, the server version and the run's duration. The drill and a real res
 Nothing secret is in the bucket's key names, the function's environment or its logs: the function is handed the
 SSM parameter **names** and reads the connection strings itself (rule 4).
 
+The dumps are also replicated to Sydney and restored there every day: [`disaster-recovery.md`](disaster-recovery.md), `make dr-check`.
+
 ## Is it working? (30 seconds)
 
 ```bash
@@ -42,14 +44,15 @@ aws cloudwatch describe-alarms --alarm-name-prefix ott-backup-dev --query 'Metri
 ```
 
 Each log line has `BackupSuccess` (1/0), `BackupRows`, `BackupBytes`, `BackupDurationMs` and, on failure, `error`
-(a connection string is replaced by `<url>`). **No alarm topic is wired yet** (`alarm_actions = []`, vision F7): until
-Stage 3 an alarm is a state in the console, not a message. Look at it, or add the SNS ARN to `live/dev/backup.tf`.
+(a connection string is replaced by `<url>`). The **stale** alarms e-mail the team through the SNS topic `ott-alerts-dev`
+(`stale_alarm_actions` in `live/dev/backup.tf`, D-160); the **slow** alarm is informational and shows only in the console.
 
 ## First deploy
 
 1. A human reads the plan and applies: `terraform -chdir=terraform/live/dev plan`, then `apply` (D-70; CI cannot).
-   ⚠️ Read the **whole** plan: at the time of writing it also wants to replace the two Neon projects (`org_id`
-   differs from state) — that is not this change, and **must not be applied blind**; the dumps are what make it survivable.
+   Read the **whole** plan. The old `org_id` drift on the two Neon projects is gone: on 2026-11-19 `plan` on main
+   printed "No changes". If a plan ever wants to replace a `neon_project`, that is not your change, and **must not
+   be applied blind**; the dumps are what make it survivable.
 2. `make deploy-backup FLAGS=--run` — ships the code, takes one backup now (wakes both Neon projects once).
 3. `aws s3 ls` as above; three manifests.
 4. `make db-restore-drill BACKUP_BUCKET=$B` against the local stack (`make dev-up` first). It must end `✓` three times.
@@ -120,7 +123,7 @@ Cheapest first; each is a schedule or a tier, not a redesign.
 | Step | RPO | Cost | Note |
 |---|---|---|---|
 | **Now**: daily at 02:00 | ≤ 24 h | ~$0 | |
-| **Supabase hourly**: a second schedule for the `supabase` target only (`rate(1 hour)`) | ≤ 1 h for sign-in and identity | ~$0 | Supabase Free is not metered by compute (D-145), so the poll costs nothing. Needs a short-lived **hourly tier** (`hourly/`, expire in 2 days) so 24 runs a day do not fill `daily/` |
+| **Supabase hourly** (not doing: backups stay daily): a second schedule for the `supabase` target only (`rate(1 hour)`) | ≤ 1 h for sign-in and identity | ~$0 | Supabase Free is not metered by compute (D-145), so the poll costs nothing. Needs a short-lived **hourly tier** (`hourly/`, expire in 2 days) so 24 runs a day do not fill `daily/` |
 | **Neon chat hourly** | ≤ 1 h | ~15 CU-hours a month for chat, of 100 | Each run keeps the compute awake the 5 minutes before it suspends: 24 × 5 min × 0.25 CU ≈ 0.5 CU-h a day. D-145 burned the whole Free allowance by keeping chat awake 24 h; this is a tenth of that, **on top of** real traffic. Check the usage after a week; back off to every 4 h if it climbs |
 | **Neon logical replication** to a second Neon project | seconds | ≈ $19/month (Launch: the source never scales to zero) | Vision §5.2. Also gives the Sydney standby its data |
 | **Move chat's dump to a container with `pg_dump`** | unchanged | ECR + image pipeline | Only when the `-slow` alarm fires: it changes how long a dump takes, not how often |

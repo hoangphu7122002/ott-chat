@@ -34,8 +34,13 @@ export const createEventEnricher =
           .where(and(eq(members.conversationId, event.conversationId), isNull(members.deletedAt)))
       ).map((row) => row.userId);
 
-      // `MessageEdited` is enriched exactly like `MessageSent`: the same DTO and the same members (FR-5.12).
-      if (event.type === 'MessageSent' || event.type === 'MessageEdited') {
+      // `MessageEdited` and `MessageRetracted` are enriched exactly like `MessageSent`:
+      // the same DTO and the same members (FR-5.12, BUG-009).
+      if (
+        event.type === 'MessageSent' ||
+        event.type === 'MessageEdited' ||
+        event.type === 'MessageRetracted'
+      ) {
         const rows = await db
           .select({
             messages,
@@ -58,7 +63,9 @@ export const createEventEnricher =
       }
 
       // A read position names no message and no reaction: members are all it needs.
-      if (event.type === 'ReadAdvanced') return ok({ ...event, memberIds });
+      if (event.type === 'ReadAdvanced' || event.type === 'DeliveredAdvanced') {
+        return ok({ ...event, memberIds });
+      }
 
       const reactionRows = await db
         .select({ userId: reactions.userId, code: reactions.reaction })

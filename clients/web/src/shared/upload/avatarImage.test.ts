@@ -1,18 +1,20 @@
 import { describe, expect, it, vi } from 'vitest';
-import { AVATAR_MAX_BYTES, AVATAR_MAX_EDGE_PX } from '@chat/contract/api/avatar';
-import type { AvatarCanvas, AvatarImageDeps, AvatarTarget, CropRect } from './avatarImage';
+import { AVATAR_MAX_BYTES } from '@chat/contract/api/avatar';
+import { COVER_MAX_BYTES } from '@identity/contract/api/profile';
+import type { AvatarImageDeps, AvatarTarget, CoverTarget, CropCanvas } from './avatarImage';
 import {
   AVATAR_INPUT_MAX_BYTES,
-  CENTRED,
+  OUTPUT_SOURCE_MAX_EDGE_PX,
   checkAvatarBytes,
   checkAvatarInput,
-  panByDrag,
   renderAvatar,
-  squareCrop,
+  renderCrop,
   submitAvatar,
-  targetEdge,
+  submitCover,
   uploadFailure,
 } from './avatarImage';
+import { COVER_CROP, fillView, fitView, zoomTo } from './cropModel';
+import type { DrawTransform, Size } from './cropModel';
 
 describe('checkAvatarInput — the type allow-list and the input cap', () => {
   it.each(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])('accepts %s', (type) => {
@@ -41,50 +43,6 @@ describe('checkAvatarBytes — the server cap, before a byte is sent', () => {
   });
 });
 
-describe('squareCrop', () => {
-  it('centres the largest square on a landscape picture', () => {
-    expect(squareCrop(1600, 900)).toEqual({ sx: 350, sy: 0, size: 900 });
-  });
-  it('centres on a portrait picture', () => {
-    expect(squareCrop(900, 1600)).toEqual({ sx: 0, sy: 350, size: 900 });
-  });
-  it('a square picture is its own crop', () => {
-    expect(squareCrop(512, 512, { x: 0, y: 1 })).toEqual({ sx: 0, sy: 0, size: 512 });
-  });
-  it('pan moves along the long axis only, and clamps', () => {
-    expect(squareCrop(1600, 900, { x: 0, y: 1 })).toEqual({ sx: 0, sy: 0, size: 900 });
-    expect(squareCrop(1600, 900, { x: 1, y: 0 })).toEqual({ sx: 700, sy: 0, size: 900 });
-    expect(squareCrop(1600, 900, { x: 7, y: -3 })).toEqual({ sx: 700, sy: 0, size: 900 });
-  });
-});
-
-describe('targetEdge', () => {
-  it('caps at the contract edge', () => {
-    expect(targetEdge(3000)).toBe(AVATAR_MAX_EDGE_PX);
-  });
-  it('never upscales a small crop', () => {
-    expect(targetEdge(200)).toBe(200);
-  });
-  it('is at least one pixel', () => {
-    expect(targetEdge(0)).toBe(1);
-  });
-});
-
-describe('panByDrag', () => {
-  const landscape = { width: 2000, height: 1000 }; // in a 200px view: 400 wide, 200 free
-
-  it('dragging right shows more of the left', () => {
-    expect(panByDrag(CENTRED, 100, 0, landscape, 200)).toEqual({ x: 0, y: 0.5 });
-  });
-  it('dragging left shows more of the right, and clamps at the edge', () => {
-    expect(panByDrag(CENTRED, -50, 0, landscape, 200).x).toBeCloseTo(0.75);
-    expect(panByDrag(CENTRED, -1000, 0, landscape, 200).x).toBe(1);
-  });
-  it('the short axis does not move', () => {
-    expect(panByDrag(CENTRED, 0, 80, landscape, 200)).toEqual(CENTRED);
-  });
-});
-
 describe('uploadFailure', () => {
   it('403 is an expired upload link, 0 is no answer, anything else is a failure', () => {
     expect(uploadFailure(403)).toBe('expired');
@@ -100,73 +58,148 @@ function fakeDeps(
     width?: number;
     height?: number;
     encodes?: readonly string[];
-    bytes?: number;
+    /** Bytes of the blob for the n-th `toBlob` call (the last one repeats). */
+    bytes?: readonly number[];
     decodeFails?: boolean;
   } = {},
 ) {
-  const { width = 1600, height = 900, encodes = ['image/webp', 'image/jpeg'], bytes = 40_000 } = options;
-  const draws: Array<{ crop: CropRect; edge: number }> = [];
+  const { width = 1600, height = 900, encodes = ['image/webp', 'image/jpeg'], bytes = [40_000] } = options;
+  const draws: Array<{ image: Size; transform: DrawTransform; background: string }> = [];
+  const encoded: Array<{ type: string; quality: number }> = [];
+  const decodedAt: Array<number | undefined> = [];
   const close = vi.fn();
-  const canvas: AvatarCanvas = {
+  const canvas: CropCanvas = {
     width: 0,
     height: 0,
-    draw: (_source, crop, edge) => {
-      draws.push({ crop, edge });
+    draw: (_source, image, transform, background) => {
+      draws.push({ image, transform, background });
       return true;
     },
     // A browser that cannot encode the type hands back a PNG, not null.
-    toBlob: (type) =>
-      Promise.resolve(
-        new Blob([new Uint8Array(bytes)], { type: encodes.includes(type) ? type : 'image/png' }),
-      ),
+    toBlob: (type, quality) => {
+      encoded.push({ type, quality });
+      const size = bytes[Math.min(encoded.length - 1, bytes.length - 1)] ?? 0;
+      return Promise.resolve(
+        new Blob([new Uint8Array(size)], { type: encodes.includes(type) ? type : 'image/png' }),
+      );
+    },
   };
   const deps: AvatarImageDeps = {
-    decode: () =>
-      options.decodeFails === true
+    decode: (_file, maxEdge) => {
+      decodedAt.push(maxEdge);
+      return options.decodeFails === true
         ? Promise.reject(new Error('not an image'))
-        : Promise.resolve({ width, height, source: 'bitmap', close }),
+        : Promise.resolve({ width, height, source: 'bitmap', close });
+    },
     createCanvas: () => canvas,
   };
-  return { deps, canvas, draws, close };
+  return { deps, canvas, draws, encoded, decodedAt, close };
 }
 
 const file = new Blob(['x'], { type: 'image/png' });
+const SHOT: Size = { width: 1600, height: 900 };
+const fill = fillView(SHOT, 1);
 
 describe('renderAvatar', () => {
-  it('crops square, resizes to the cap and encodes WebP', async () => {
+  it('draws the view into a square at the cap, filled white, and encodes WebP', async () => {
     const { deps, canvas, draws, close } = fakeDeps();
-    const result = await renderAvatar(file, CENTRED, deps);
+    const result = await renderAvatar(file, fill, deps);
     expect(result.ok && result.contentType).toBe('image/webp');
     expect(canvas.width).toBe(512);
     expect(canvas.height).toBe(512);
-    expect(draws).toEqual([{ crop: { sx: 350, sy: 0, size: 900 }, edge: 512 }]);
+    expect(draws).toHaveLength(1);
+    expect(draws[0]?.background).toBe('#ffffff');
+    // Filled 16:9 in a 512 square: the short side (900) meets the frame, centred.
+    expect(draws[0]?.transform.scale).toBeCloseTo(512 / 900);
+    expect(draws[0]?.transform.tx).toBe(256);
+    expect(draws[0]?.transform.ty).toBe(256);
     expect(close).toHaveBeenCalled();
+  });
+
+  it('draws what the editor drew: a zoomed, moved view lands in the same place at output scale', async () => {
+    const { deps, draws } = fakeDeps();
+    const view = zoomTo(fillView(SHOT, 1), 2, SHOT, 1, { x: 0.25, y: 0 });
+    await renderAvatar(file, view, deps);
+    expect(draws[0]?.transform.tx).toBeCloseTo(256 + view.x * 512);
+    expect(draws[0]?.transform.rotation).toBe(0);
+  });
+
+  it('decodes the file at the output edge, not the editor’s preview edge', async () => {
+    const { deps, decodedAt } = fakeDeps();
+    await renderAvatar(file, fill, deps);
+    expect(decodedAt).toEqual([OUTPUT_SOURCE_MAX_EDGE_PX]);
+  });
+
+  it('never upscales: a 200 px photo gives a 200 px avatar', async () => {
+    const { deps, canvas } = fakeDeps({ width: 200, height: 200 });
+    await renderAvatar(file, fillView({ width: 200, height: 200 }, 1), deps);
+    expect(canvas.width).toBe(200);
+    expect(canvas.height).toBe(200);
   });
 
   it('falls back to JPEG when the browser cannot encode WebP', async () => {
     const { deps } = fakeDeps({ encodes: ['image/jpeg'] });
-    const result = await renderAvatar(file, CENTRED, deps);
+    const result = await renderAvatar(file, fill, deps);
     expect(result.ok && result.contentType).toBe('image/jpeg');
   });
 
   it('refuses when it encodes neither', async () => {
     const { deps } = fakeDeps({ encodes: [] });
-    expect(await renderAvatar(file, CENTRED, deps)).toEqual({ ok: false, failure: 'unreadable' });
+    expect(await renderAvatar(file, fill, deps)).toEqual({ ok: false, failure: 'unreadable' });
   });
 
-  it('refuses an encoded avatar over the byte cap', async () => {
-    const { deps, close } = fakeDeps({ bytes: AVATAR_MAX_BYTES + 1 });
-    expect(await renderAvatar(file, CENTRED, deps)).toEqual({ ok: false, failure: 'tooLarge' });
+  it('refuses an image still over the byte cap after the lowest quality', async () => {
+    const { deps, close, encoded } = fakeDeps({ bytes: [AVATAR_MAX_BYTES + 1] });
+    expect(await renderAvatar(file, fill, deps)).toEqual({ ok: false, failure: 'tooLarge' });
     expect(close).toHaveBeenCalled();
+    // Every quality of both types was tried before giving up.
+    expect(encoded).toHaveLength(8);
   });
 
   it('a file that does not decode is unreadable', async () => {
     const { deps } = fakeDeps({ decodeFails: true });
-    expect(await renderAvatar(file, CENTRED, deps)).toEqual({ ok: false, failure: 'unreadable' });
+    expect(await renderAvatar(file, fill, deps)).toEqual({ ok: false, failure: 'unreadable' });
   });
 });
 
-describe('submitAvatar — upload-url, presigned POST, set by key', () => {
+describe('renderCrop — the cover', () => {
+  it('cuts a 3:1 file, 1500 wide at most, WebP', async () => {
+    const photo: Size = { width: 4000, height: 3000 };
+    const { deps, canvas, draws } = fakeDeps({ width: 4000, height: 3000 });
+    const result = await renderCrop(file, fillView(photo, 3), COVER_CROP, deps);
+    expect(result.ok && result.contentType).toBe('image/webp');
+    expect(canvas.width).toBe(1500);
+    expect(canvas.height).toBe(500);
+    // Filled 4:3 into 3:1: the width meets the frame.
+    expect(draws[0]?.transform.scale).toBeCloseTo(1500 / 4000);
+  });
+
+  it('shows the whole photo with Fit, white bands above and below', async () => {
+    const photo: Size = { width: 1000, height: 1000 };
+    const { deps, draws } = fakeDeps({ width: 1000, height: 1000 });
+    await renderCrop(file, fitView(), COVER_CROP, deps);
+    // Fit: the 1000 px height meets the 500 px frame height.
+    expect(draws[0]?.transform.scale).toBeCloseTo(500 / photo.height);
+    expect(draws[0]?.background).toBe('#ffffff');
+  });
+
+  it('steps the quality down until the file fits, and reports the first type that fits', async () => {
+    // Over the cap at 0.85 and 0.75, under it at 0.65.
+    const { deps, encoded } = fakeDeps({
+      bytes: [COVER_MAX_BYTES + 5, COVER_MAX_BYTES + 1, COVER_MAX_BYTES - 1],
+    });
+    const result = await renderCrop(file, fillView(SHOT, 3), COVER_CROP, deps);
+    expect(result.ok && result.contentType).toBe('image/webp');
+    expect(encoded.map((entry) => entry.quality)).toEqual([0.85, 0.75, 0.65]);
+  });
+
+  it('the cover cap is the avatar cap', () => {
+    expect(COVER_MAX_BYTES).toBe(AVATAR_MAX_BYTES);
+    expect(COVER_CROP.maxBytes).toBe(COVER_MAX_BYTES);
+  });
+});
+
+describe('submitAvatar and submitCover — upload-url, presigned POST, set by key', () => {
   const rendered = {
     blob: new Blob([new Uint8Array(100)], { type: 'image/webp' }),
     contentType: 'image/webp' as const,
@@ -224,5 +257,40 @@ describe('submitAvatar — upload-url, presigned POST, set by key', () => {
         Promise.resolve({ ok: false, error: { code: 'NETWORK', message: 'x', clientText: 'network' } }),
     });
     expect(await submitAvatar(rendered, offline, upload)).toEqual({ ok: false, failure: 'network' });
+  });
+});
+
+describe('submitCover (D-167)', () => {
+  const rendered = {
+    blob: new Blob([new Uint8Array(100)], { type: 'image/webp' }),
+    contentType: 'image/webp' as const,
+  };
+
+  it('uploads, then sets the key through setCover, never setAvatar', async () => {
+    const setCover = vi.fn<CoverTarget['setCover']>(() => Promise.resolve({ ok: true, value: undefined }));
+    const requestUploadUrl = vi.fn<CoverTarget['requestUploadUrl']>(() =>
+      Promise.resolve({
+        ok: true,
+        value: { url: 'https://bucket', fields: { key: 'k' }, key: 'avatars/users/u/2.webp' },
+      }),
+    );
+    const upload = vi.fn(() => Promise.resolve({ ok: true } as const));
+
+    expect(await submitCover(rendered, { requestUploadUrl, setCover }, upload)).toEqual({ ok: true });
+    expect(requestUploadUrl).toHaveBeenCalledWith({ contentType: 'image/webp', sizeBytes: 100 });
+    expect(setCover).toHaveBeenCalledWith('avatars/users/u/2.webp');
+  });
+
+  it('a refusal from the API keeps the server’s words', async () => {
+    const result = await submitCover(
+      rendered,
+      {
+        requestUploadUrl: () =>
+          Promise.resolve({ ok: false, error: { code: 'RATE_LIMITED', message: 'slow down', status: 429 } }),
+        setCover: () => Promise.resolve({ ok: true, value: undefined }),
+      },
+      () => Promise.resolve({ ok: true }),
+    );
+    expect(result).toEqual({ ok: false, failure: 'failed', reason: 'slow down' });
   });
 });

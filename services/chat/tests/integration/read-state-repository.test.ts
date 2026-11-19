@@ -106,4 +106,57 @@ describe('the read-state repository: markDelivered', () => {
 
     expect((await readMarks(conversationId, userId)).lastDeliveredSeq).toBe(8);
   });
+
+  it('reports `advanced` only when the mark actually moved (D-165)', async () => {
+    const { id: conversationId } = await createTestGroupConversation();
+    const userId = testUserId();
+    await addTestMember(conversationId, userId);
+
+    const first = await repository.markDelivered(conversationId, userId, 5);
+    const replay = await repository.markDelivered(conversationId, userId, 5);
+    const lower = await repository.markDelivered(conversationId, userId, 2);
+    const higher = await repository.markDelivered(conversationId, userId, 6);
+
+    expect([first, replay, lower, higher].map((r) => r.ok && r.value.advanced)).toEqual([
+      true,
+      false,
+      false,
+      true,
+    ]);
+  });
+
+  it("does not move a different member's delivered mark in the same conversation", async () => {
+    const { id: conversationId } = await createTestGroupConversation();
+    const userId = testUserId();
+    const otherUserId = testUserId();
+    await addTestMember(conversationId, userId);
+    await addTestMember(conversationId, otherUserId);
+
+    await repository.markDelivered(conversationId, userId, 9);
+
+    expect((await readMarks(conversationId, otherUserId)).lastDeliveredSeq).toBe(0);
+  });
+});
+
+describe('delivered >= read, always (D-165)', () => {
+  it('a read lifts the delivered mark to at least that seq, in the same call', async () => {
+    const { id: conversationId } = await createTestGroupConversation();
+    const userId = testUserId();
+    await addTestMember(conversationId, userId);
+
+    await repository.markRead(conversationId, userId, 7);
+
+    expect(await readMarks(conversationId, userId)).toEqual({ lastReadSeq: 7, lastDeliveredSeq: 7 });
+  });
+
+  it('a read never lowers a delivered mark that is already further on', async () => {
+    const { id: conversationId } = await createTestGroupConversation();
+    const userId = testUserId();
+    await addTestMember(conversationId, userId);
+    await repository.markDelivered(conversationId, userId, 12);
+
+    await repository.markRead(conversationId, userId, 7);
+
+    expect(await readMarks(conversationId, userId)).toEqual({ lastReadSeq: 7, lastDeliveredSeq: 12 });
+  });
 });

@@ -1,10 +1,10 @@
 import { useId, useState } from 'react';
 import type { MessageDto } from '@chat/contract/api/message';
 import { useConversationSearch } from '@web/modules/chat/hooks/useConversationSearch';
-import { SEARCH_QUERY_MAX, browseDate, highlightSegments } from '@web/modules/chat/model/browse';
+import { SEARCH_QUERY_MAX, browseDateTime, highlightSegments } from '@web/modules/chat/model/browse';
 import { UNKNOWN_PERSON_KEY, personName } from '@web/modules/chat/model/display-name';
 import { useJumpStore } from '@web/stores/jumpStore';
-import { useI18n } from '@web/shared/i18n';
+import { INTL_LOCALE, useI18n } from '@web/shared/i18n';
 import type { BrowseSectionContext } from './browseContext';
 import { LoadMoreSentinel } from './BrowseMediaSection';
 
@@ -22,7 +22,7 @@ export interface BrowseSearchSectionProps {
  * message list if it has to.
  */
 export function BrowseSearchSection({ ctx }: BrowseSearchSectionProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const inputId = useId();
   const [raw, setRaw] = useState('');
   const search = useConversationSearch(ctx.conversation.id, raw);
@@ -109,7 +109,7 @@ export function BrowseSearchSection({ ctx }: BrowseSearchSectionProps) {
               ctx.namesByUserId.get(message.senderId) ?? message.senderDisplayName,
               t(UNKNOWN_PERSON_KEY),
             );
-            const date = browseDate(message.createdAt);
+            const date = browseDateTime(message.createdAt, INTL_LOCALE[locale]);
             return (
               <li key={message.id}>
                 <button

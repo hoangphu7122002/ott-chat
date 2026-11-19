@@ -44,3 +44,9 @@ variable "tags" {
   type    = map(string)
   default = {}
 }
+
+variable "alarm_actions" {
+  description = "SNS topic ARNs notified when the Errors alarm (three failing 5-minute periods in a row) changes state. Empty: pages nobody."
+  type        = list(string)
+  default     = []
+}

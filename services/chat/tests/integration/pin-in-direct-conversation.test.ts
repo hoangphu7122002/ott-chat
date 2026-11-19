@@ -1,15 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { systemClock } from '@ott/kernel';
+import { openDatabase } from '@ott/platform/postgres';
 import { createBlockChecker } from '@chat/adapters/outbound/store/block-checker.js';
 import { createTransactionRunner } from '@chat/adapters/outbound/store/transaction-runner.js';
 import { pinMessage, unpinMessage } from '@chat/application/pin-message.js';
 import { directKeyFor } from '@chat/domain/direct-key.js';
-import { addTestMember, createTestDirectConversation, createTestMessage, db, testUserId } from './support.js';
+import {
+  addTestMember,
+  createTestDirectConversation,
+  createTestMessage,
+  chatDatabaseUrl,
+  testUserId,
+} from './support.js';
 
 /**
  * A block check inside a transaction must read **through the transaction**.
  *
- * The pool is `max: 1` (one connection per Lambda container). A use case that
+ * A pool of one connection (the pool here is opened with `max: 1` on purpose — production defaults to 5, which would hide this bug until the pool is busy). A use case that
  * checks blocks from inside `TransactionRunner.run` with a checker built on the
  * pool asks for a connection the transaction is holding, and waits for it until
  * the Lambda times out. Only a **direct** conversation checks blocks, and
@@ -17,9 +24,10 @@ import { addTestMember, createTestDirectConversation, createTestMessage, db, tes
  * direct conversation hung. Found by the call log's integration test (D-153);
  * `GroupStores.blocks` is the fix. Without it this file times out.
  */
+const { db: singleConnectionDb } = openDatabase(chatDatabaseUrl, { max: 1 });
 const ports = {
-  transaction: createTransactionRunner(db),
-  blocks: createBlockChecker(db),
+  transaction: createTransactionRunner(singleConnectionDb),
+  blocks: createBlockChecker(singleConnectionDb),
   clock: systemClock,
 };
 

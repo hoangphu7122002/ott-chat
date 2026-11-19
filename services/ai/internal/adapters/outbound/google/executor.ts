@@ -48,6 +48,14 @@ export interface GoogleGenAiExecutor {
 // refuses anything under 10s (400 INVALID_ARGUMENT "Minimum allowed deadline
 // is 10s") — 7s was rejected on every call. 12s leaves margin over that floor.
 export const MIN_GEMINI_DEADLINE_MS = 10_000;
+
+/**
+ * Gemma models hosted on Gemini API generate internal thought tokens natively
+ * but reject `thinkingConfig.thinkingLevel` with `400 INVALID_ARGUMENT`.
+ */
+export function supportsGoogleThinkingConfig(model: string): boolean {
+  return !model.startsWith('gemma-');
+}
 const DEFAULT_TIMEOUT_MS = 12_000;
 // 2 attempts at most, and only after a fast failure (429/503/network): a call
 // that timed out is not retried, so the worst case is ~1s + 1s + 12s = 14s, inside

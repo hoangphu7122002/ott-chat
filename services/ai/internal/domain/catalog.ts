@@ -99,6 +99,52 @@ export const KNOWN_MODELS: Readonly<Record<string, ModelInfo>> = {
     pricing: { inputPer1MTokens: 1_500_000, outputPer1MTokens: 7_500_000 },
     contextWindowTokens: 1_048_576,
   },
+  // Google Gemini 3.5 Flash-Lite: fast low-latency tier supporting thinkingLevel=LOW.
+  'gemini-3.5-flash-lite': {
+    id: 'gemini-3.5-flash-lite',
+    provider: 'google',
+    capability: 'text',
+    pricing: { inputPer1MTokens: 300_000, outputPer1MTokens: 2_500_000 },
+    contextWindowTokens: 1_048_576,
+    defaultMaxOutputTokens: 256,
+    thinkingHeadroomTokens: GEMINI_THINKING_HEADROOM_TOKENS,
+  },
+  'gemini-3.5-flash-lite-moderation': {
+    id: 'gemini-3.5-flash-lite',
+    provider: 'google',
+    capability: 'moderation',
+    // Rule 20: Moderation is free to user quota
+    pricing: { inputPer1MTokens: 0, outputPer1MTokens: 0 },
+    contextWindowTokens: 1_048_576,
+  },
+  // Gemma 4 models hosted on Google Gemini API; emit thought tokens (`thinking: true`)
+  // and count them against maxOutputTokens, so they carry thinkingHeadroomTokens.
+  'gemma-4-31b-it': {
+    id: 'gemma-4-31b-it',
+    provider: 'google',
+    capability: 'text',
+    pricing: { inputPer1MTokens: 150_000, outputPer1MTokens: 600_000 },
+    contextWindowTokens: 262_144,
+    defaultMaxOutputTokens: 256,
+    thinkingHeadroomTokens: GEMINI_THINKING_HEADROOM_TOKENS,
+  },
+  'gemma-4-26b-a4b-it': {
+    id: 'gemma-4-26b-a4b-it',
+    provider: 'google',
+    capability: 'text',
+    pricing: { inputPer1MTokens: 150_000, outputPer1MTokens: 600_000 },
+    contextWindowTokens: 262_144,
+    defaultMaxOutputTokens: 256,
+    thinkingHeadroomTokens: GEMINI_THINKING_HEADROOM_TOKENS,
+  },
+  'gemma-4-31b-it-moderation': {
+    id: 'gemma-4-31b-it',
+    provider: 'google',
+    capability: 'moderation',
+    // Rule 20: Moderation is free to user quota
+    pricing: { inputPer1MTokens: 0, outputPer1MTokens: 0 },
+    contextWindowTokens: 262_144,
+  },
 };
 
 export function defaultModelForFeature(feature: AiFeature, provider: AiProvider = 'openai'): ModelInfo {

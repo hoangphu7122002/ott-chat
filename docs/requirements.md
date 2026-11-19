@@ -1,6 +1,7 @@
 # REQUIREMENTS — OTT messaging system (Zalo-like)
 
-**Version:** 1.3 · **Date:** 2026-09-21
+
+**Version:** 1.14 · **Date:** 2026-11-20
 **Status:** four points awaiting confirmation from the lecturer — see §9.
 
 > Deliverable of **stage 1** of the five stages the brief mandates
@@ -110,8 +111,8 @@ decision in the system — is built by the team. The report must draw this line 
 
 | Id | Requirement | Built by | Priority | Acceptance criteria |
 |---|---|---|---|---|
-| FR-1.1 | Register with email + password | Supabase | **M** | New email → account created **and a profile row created in the same transaction** (DB trigger). Duplicate email → clear error |
-| FR-1.2 | Sign in and sign out | Supabase | **M** | Correct credentials → JWT issued; incorrect → an error that does not reveal whether the email exists |
+| FR-1.1 | Register with email + password | Supabase | **M** | New email → account created **and a profile row created in the same transaction** (DB trigger). Duplicate email → clear error. The form is *Create a new account*, a button inside the password sign-in screen *(D-155)*; the admin app has none |
+| FR-1.2 | Sign in and sign out | Supabase | **M** | The first screen offers exactly two choices, *Continue with Google* and *Sign in with email and password* *(D-155)*. Correct credentials → JWT issued; incorrect → an error that does not reveal whether the email exists. An emailed 6-digit code is a link inside the password screen. **Google always ends with an emailed code:** the OAuth session is discarded on this device and only the session the correct code creates is signed in; a wrong or expired code, a rate limit and a reload each leave the person on the code step with a plain message |
 | FR-1.3 | View and edit profile (display name, avatar) | **team** | **M** | After saving, the new name appears in every conversation *(satisfied naturally: clients join on `profiles`, no denormalised copy)* |
 | FR-1.4 | Change password | Supabase | **S** | Requires the current password |
 | FR-1.5 | Search users by email or name | **team** | **M** | Returns matches without exposing other users' full email addresses |
@@ -122,6 +123,10 @@ decision in the system — is built by the team. The report must draw this line 
 | FR-1.10 | **Delete my own account** *(D-147)* | **team** | **S** | Profile settings → *Delete account* → a dialog that names what is lost and asks the person to re-type their account email. A wrong email changes nothing. After confirming: signed out at once, sign-in no longer works, and everyone else sees "Deleted user". An admin account is refused |
 | FR-1.11 | **An admin deletes an account** *(D-147)* | **team** | **S** | Admin Accounts page → *Delete*, with an optional reason. Refused for yourself and for another admin; audited in `identity.admin_audit`. The row shows the deletion's progress per service and, if a step failed, why; *Retry deletion* re-drives it |
 | FR-1.12 | **Account deletion is a saga across services** *(D-147)* | **team** | **S** | identity marks the account deleted and emits `AccountDeleted` through its outbox in one transaction. chat, analytics, notification and media each erase or anonymise their own data and report back; every step is idempotent and safe to redeliver; the sign-in (`auth.users`) is removed last, only when all four reported. Messages stay, under "Deleted user" (those carrying a file are retracted and the file deleted). A group the person owned passes to its longest-standing member (FR-2.5), or closes when nobody else is in it. A step that gives up is visible to an admin before it reaches a dead-letter queue |
+| FR-1.13 | **A superadmin manages the admins; nobody removes a superadmin** *(D-154, D-161)* | **team** | **S** | Roles are additive (admin, superadmin); a person may hold several, and *user* is everyone. Admin *Admins* page: each person with role badges (granted by, since), a search, and — for a **superadmin only** — *Add by email*, *Edit roles* and *Remove*, each confirmed first, plus a paginated read-only *Recent role changes*. Grant needs an **existing** account (404 *No account has this email*; none is created) and is idempotent; a superadmin target is refused (409 *SUPERADMIN_PROTECTED*). Removing ends the role, never the account. **Nobody — the superadmin included — revokes, edits, locks, unlocks or deletes a superadmin**, and nobody changes their own roles; no endpoint or UI can make a superadmin (an operator does, D-161). An admin sees the list read-only. Every change and every refused attempt on a superadmin is audited in `identity.admin_audit` in the same transaction. The admin app signs in like the web *(D-155)*: *Continue with Google* (ending with an emailed code) or email and password (emailed code as a link), and **has no way to register**; a signed-in non-admin sees only the refusal screen, naming their email |
+| FR-1.14 | **A Zalo-like friends area** *(D-160)* | **team** | **S** | *Danh bạ* is a menu — *Friends (N)*, *Friend requests* (a badge for the incoming count), *Blocked* — beside the page it points at; no groups entry (no group invitations). Friends: header *Bạn bè (N)*, a filter box (ignores case and accents), A–Z / Z–A, letter headers, a `…` per row (*View profile*, *Message*, *Unfriend* and *Block*, each asking first), empty states. Blocked: who I blocked with *Unblock*, an empty state; unblocking refreshes the friends, requests and suggestions lists. **Nothing on these screens shows who is online** |
+| FR-1.15 | **People you may know** *(D-160)* | **team** | **S** | `GET /api/v1/people/suggestions?limit=20` (max 50): friends of my friends, most mutual friends first, each with `mutualCount`; never me, a friend, a pending request or a block either way, or a deleted account; mutual friends are the only signal; the query is bounded and metered (`identity.suggestions`). The friends page lists them with *Kết bạn* / *Đã gửi lời mời* and "N bạn chung"; absent when there is nothing to suggest |
+| FR-1.16 | **A profile cover photo, and a crop editor that lets me choose what to keep** *(D-167)* | **team** | **S** | Profile → *Add cover* / *Change cover* / *Remove cover* (asks first) beside the photo's controls; the banner at the top of my profile card, and of anyone's profile page, shows the cover and falls back to today's flat colour. A cover is uploaded like an avatar (`POST /me/cover/upload-url` → presigned POST under `avatars/users/<me>/`, then `PATCH /me { coverKey }`; 512 KB, JPEG/PNG/WebP, 429 past 20 an hour) and deleted with the account. The avatar, a group's photo and the cover share one crop editor: drag, wheel / trackpad pinch / touch pinch / slider / `+` `-` to zoom 1x to 4x, *Fit* (whole photo) and *Fill*, *Rotate* 90 degrees, *Reset*; the photo never leaves the frame; the true shape (circle, soft square, 3:1 banner) over a dimmed ring; live previews at 96 and 40 px, or a mini banner; arrow keys move. The file is cropped and resized in the browser (512 px square; 1500 x 500) |
 
 ### FR-2 · Group management  *(brief item 1)*
 
@@ -132,12 +137,14 @@ and must never be read from eventually-consistent data.
 |---|---|---|---|
 | FR-2.1 | Create a group with a name | **M** | The creator becomes Group Owner (A3) |
 | FR-2.2 | List my groups | **M** | Lists every group the user belongs to |
-| FR-2.3 | Add members to a group | **M** | A3 only; a new member sees messages **from the moment they joined** |
-| FR-2.4 | Remove members from a group | **M** | A3 only; the removed user receives no further messages **immediately** — the check reads the chat service's own table, with no replication lag |
+| FR-2.3 | Add members to a group | **M** | A3 only; a new member sees messages **from the moment they joined**. Added back after leaving, they see everything they could before **and what was said while they were away** (FR-4.5, D-163) |
+| FR-2.4 | Remove members from a group | **M** | A3 only; the removed user receives no further messages **immediately** — the check reads the chat service's own table, with no replication lag. They keep reading, read-only, what was said until then (FR-4.5, D-163) |
 | FR-2.5 | Leave a group | **M** | Any member may leave; an A3 must transfer ownership first. *(An A3 who deletes their account, FR-1.12, hands the group to its longest-standing member, or closes it when alone — D-147.)* |
 | FR-2.6 | Rename the group, change its avatar | **S** | A3 only |
 | FR-2.7 | Roles: Owner / Member | **M** | A Member cannot call group admin APIs |
+| FR-2.9 | Delete a conversation from my own list | **C** | Per member, like Zalo: the conversation leaves **my** list and my history in it is cleared; the other people keep theirs and a group member stays in the group. A new message from anyone brings it back with only what was said after the deletion. Deleting again clears what arrived since (D-158) |
 | FR-2.8 | Pin and mute a conversation in my own list | **C** | Pinned conversations sort first (max 5, newest pin first); muted ones drop the unread badge's emphasis and out of the title total. Per member — nobody else sees it; read state and the unread count are untouched by mute (D-144) |
+| FR-2.10 | A direct conversation is for friends only | **M** | Opening one, sending into it and forwarding into it are refused 403 `NOT_FRIENDS` between people who are not friends; the conversation and its history stay readable, and sending resumes when they are friends again. A blocked pair is answered `BLOCKED` first (D-159, amending D-120) |
 
 ### FR-3 · One-to-one chat  *(brief item 2)*
 
@@ -146,10 +153,10 @@ and must never be read from eventually-consistent data.
 | FR-3.1 | Send and receive messages in real time | **M** | An online recipient sees the message without reloading |
 | FR-3.2 | View conversation history, paginated | **M** | Scrolling up loads the previous 50 messages, keyed by `seq` — never `OFFSET` |
 | FR-3.3 | Correct message order within a conversation | **M** | Displayed by the server-assigned `seq`, not by arrival order |
-| FR-3.4 | Online / offline presence | **S** | Correct within 2 minutes; client heartbeat every 60 s, pull-based (D-10) |
-| FR-3.5 | Typing indicator | **C** | Appears while the other party types, clears after 3 s. Rate-limited to 1 event / 3 s; **disabled in groups of 10 or more** (D-11) |
+| FR-3.4 | Online / offline presence | **S** | Across a block (either direction) the answer is `online: false` (D-159). Correct within 2 minutes; client heartbeat every 60 s, pull-based (D-10) |
+| FR-3.5 | Typing indicator | **C** | Never relayed across a block, in either direction (D-159). Appears while the other party types, clears after 3 s. Rate-limited to 1 event / 3 s; **disabled in groups of 10 or more** (D-11) |
 | FR-3.6 | Messages sent while the recipient is offline still arrive later | **M** | On next sign-in every missed message is present |
-| FR-3.7 | **Message status: sending → sent → delivered → read** | **S** | Implemented as `last_delivered_seq` / `last_read_seq` on membership (D-09). In a group: "seen by N". Read state is shared across a user's devices |
+| FR-3.7 | **Message status: sending → sent → delivered → seen** | **S** | Shown under the sender's **newest** message only, the same rule for a direct conversation and a group (D-166): *Sent* (stored), *Delivered* (the device of **every** other live member has acknowledged storing it), *Seen* (every other live member has read it); partial progress is "Seen by N", and a group's per-person Seen / Delivered / Not yet delivered is one tap away, **names without times** (a cursor cannot give them). Delivered is a device acknowledgement of a stored `seq`, sent after a push or a sync whether or not the thread is open. Across a block no read or delivery receipt is announced (D-159). Implemented as `last_delivered_seq` / `last_read_seq` on membership (D-09), `delivered >= read` always. Read state is shared across a user's devices. *Not built: a setting to hide your own receipts (Phase 2).* |
 | FR-3.8 | **Duplicate-free send with optimistic display** | **M** | The client generates `client_msg_id` before sending; a retry after a dropped ack does not create a second message (`UNIQUE (conversation_id, client_msg_id)`) (D-08) |
 
 ### FR-4 · Group chat  *(brief item 2)*
@@ -158,7 +165,8 @@ and must never be read from eventually-consistent data.
 |---|---|---|---|
 | FR-4.1 | Deliver to every online member | **M** | All online members receive it |
 | FR-4.2 | Group history, paginated | **M** | As FR-3.2 |
-| FR-4.3 | New members see only messages from the time they joined | **S** | Enforced by a `joined_at_seq` floor on the membership row |
+| FR-4.3 | New members see only messages from the time they joined | **S** | Enforced by a `joined_at_seq` floor on the membership row. The floor is the **first** join: rejoining does not move it (FR-4.5) |
+| FR-4.5 | **A former member reads what was said while they were in; added back, they see everything** *(D-163)* | **S** | After leaving or being removed, the thread stays in the person's list **read-only**: history, gallery and search up to the head at the moment they left (`left_at_seq`), nothing newer, no composer, no unread, no notification, no member list. Added back, they see their earlier messages **and the gap**; the gap is not counted unread. Deleting the thread from their own list (FR-2.9) still wins |
 | FR-4.4 | **Sender latency independent of group size** | **M** | "Sent" is acknowledged after the write, before fan-out (D-07). Ack time for a 2-person and a 50-person conversation differ by < 20 ms |
 
 ### FR-5 · Message content types  *(brief item 2)*
@@ -169,7 +177,7 @@ and must never be read from eventually-consistent data.
 | FR-5.2 | `image` | **M** | Upload ≤ 10 MB; thumbnail appears in the chat pane |
 | FR-5.3 | `video` | **M** | Upload **≤ 25 MB, `.mp4` (H.264) only**; plays in the browser, **including seeking after 5 minutes of viewing** (D-50, D-51) |
 | FR-5.4 | `document` | **M** | Upload ≤ 25 MB, downloadable under its original filename |
-| FR-5.5 | `emotion` — **reactions** on a message | **M** | Tap ❤️; everyone in the conversation sees it; tapping again changes or removes it. The **code** is stored (`heart`), never the character |
+| FR-5.5 | `emotion` — **reactions** on a message | **M** | Across a block a reaction is refused 403 `BLOCKED` (D-159). Tap ❤️; everyone in the conversation sees it; tapping again changes or removes it. The **code** is stored (`heart`), never the character |
 | FR-5.6 | Retract / delete your own message | **S** | Disappears for everyone, leaving a "retracted" marker; soft delete only |
 | FR-5.7 | Reply to a specific message | **C** | Reply on a message; the composer shows a quote bar (✕ or Esc cancels); the sent message shows the original's sender and a short preview, "retracted" or a media label; clicking it jumps to the original, loading older history if needed. The original must be in the same conversation and sent after the replier joined |
 | FR-5.8 | **Video poster frame** | **S** | Generated client-side with `<canvas>` before upload and stored as a separate image (D-52) |
@@ -232,6 +240,7 @@ Served from pre-aggregated tables in the `analytics` schema, never by aggregatin
 | FR-10.1 | AI spend guardrails & fail-closed kill switches | **M** | Atomic quota reservation, per-user daily cap ($0.05), system daily budget ($2.00) returning 429 RATE_LIMITED with `retryAfterSec` and `resetAt`. SSM kill switches disable features within 30s without redeployment (D-142). |
 | FR-10.2 | Translate message on demand | **S** | A user can translate a single text message in their conversation to `vi` or `en`. Rejects non-members and pre-join messages with 403; short-circuits identical target language; caches translation for 24 hours (D-143). |
 | FR-10.3 | Summarize conversation on demand | **S** | A user can request an AI summary of unread messages or up to 200 messages in their conversation. Rejects pre-join messages with 403; filters out retracted/deleted/attachment messages; anonymizes speakers to `Speaker N`; caches summary for 24 hours (D-143). |
+| FR-10.4 | Ask `@ottAI` assistant in conversation | **S** | A member can mention `@ottAI <question>` in a message and request a contextual AI reply using up to 20 preceding live text messages (`seq > joined_at_seq`). Preserves `< 200 ms` send latency (FR-4.4), anonymizes speakers to `Speaker N`, isolates `<chat_transcript>` and `<user_question>`, caches replies for 24 hours, and purges output on message retraction (D-156). |
 
 
 ### FR-11 · Rate limiting and abuse controls  *(new)*
@@ -274,7 +283,7 @@ Served from pre-aggregated tables in the `analytics` schema, never by aggregatin
 | NFR-12 | **Deployment** | Each function **deploys independently** | Deploy one; the others do not restart |
 | NFR-13 | | **Weekly releases to the cloud** *(brief item 5)* | GitHub Actions history |
 | NFR-14 | **Observability** | **Structured JSON** logs carrying a `traceId` end to end; X-Ray enabled | One request traceable across services |
-| NFR-15 | | An event failing 3 times lands in a **DLQ with an alarm**, and can be redriven | `redrive_allow_policy` present on every DLQ; alarm fires within 5 minutes |
+| NFR-15 | | An event failing 5 times (the queue's `maxReceiveCount`) lands in a **DLQ with an alarm**, and can be redriven | `redrive_allow_policy` present on every DLQ; alarm fires within 5 minutes |
 | NFR-16 | **Cost** | **$0/month** of recurring infrastructure; a domain is the only committed spend | See [`architecture.md`](./architecture.md) §4 |
 | NFR-17 | **Compatibility** | **Every path is versioned `/v1/`** and breaking changes are blocked in CI | `oasdiff` fails the PR. Required because packaged apps cannot be force-updated |
 | NFR-18 | | The API is reachable from **web and from packaged apps** | CORS allows `tauri://localhost`, `capacitor://localhost` and the web origin |
@@ -305,7 +314,7 @@ Served from pre-aggregated tables in the `analytics` schema, never by aggregatin
 
 | Brief requires | Corresponding requirements |
 |---|---|
-| Account management | FR-1.1 … FR-1.12 |
+| Account management | FR-1.1 … FR-1.16 |
 | Group list management | FR-2.1 … FR-2.7 |
 | 1-to-1 chat | FR-3.1 … FR-3.8 |
 | Group chat | FR-4.1 … FR-4.4 |
@@ -353,9 +362,9 @@ The only flow whose latency a user perceives, and the axis of every architectura
 
 | Id | Use case | Actor | Requirements |
 |---|---|---|---|
-| UC-02 | Register an account | A1 | FR-1.1 |
-| UC-03 | Sign in | A1 | FR-1.2, FR-1.8 |
-| UC-04 | Find and add a contact | A2 | FR-1.5, FR-1.6 |
+| UC-02 | Register an account (*Create a new account*, inside the password screen) | A1 | FR-1.1 |
+| UC-03 | Sign in (Google, ending with an emailed code; or email and password) | A1 | FR-1.2, FR-1.8 |
+| UC-04 | Find and add a contact | A2 | FR-1.5, FR-1.6, FR-1.14, FR-1.15 |
 | UC-05 | Create a group and add members | A2 → A3 | FR-2.1, FR-2.3 |
 | UC-06 | View conversation history | A2 | FR-3.2, FR-4.2 |
 | UC-07 | Send an image / video / document | A2 | FR-5.2 … FR-5.4, FR-5.8, FR-5.9 |
@@ -363,6 +372,7 @@ The only flow whose latency a user perceives, and the axis of every architectura
 | UC-09 | Retract a message | A2 | FR-5.6 |
 | UC-16 | Edit a message you sent | A2 | FR-5.12 |
 | UC-17 | Mention a member of a group | A2 | FR-5.13, FR-8.4 |
+| UC-18 | Manage admins: grant, edit roles, remove; read the role audit (superadmin) | A4 | FR-1.13 |
 | UC-10 | Leave a group / remove a member | A2, A3 | FR-2.4, FR-2.5 |
 | UC-11 | View activity reports | A4 | FR-6.1 … FR-6.6 |
 | UC-12 | Moderate and retract a violating message | A5 (A4 reviews it) | FR-7.1, FR-7.2, FR-7.3 |
@@ -370,6 +380,7 @@ The only flow whose latency a user perceives, and the axis of every architectura
 | UC-14 | Translate a message on demand | A2 | FR-10.2 |
 | UC-15 | Summarize conversation messages on demand | A2 | FR-10.3 |
 | UC-16 | Delete an account (own, or an admin's) | A2, A4 | FR-1.10 … FR-1.12, FR-2.5 |
+| UC-19 | Ask `@ottAI` assistant in a conversation | A2 | FR-10.4 |
 
 ---
 
@@ -419,3 +430,13 @@ When any of these is answered, record it here **and** in [`roadmap.md`](./roadma
 | **1.5** | **2026-11-18** | Added FR-7.3 (an admin reviews what moderation retracted: approve, or reject — and restore when the message was fine) under D-152; UC-12 gains FR-7.3 |
 | **1.4** | **2026-11-18** | Added FR-1.10 (delete my own account), FR-1.11 (an admin deletes an account) and FR-1.12 (deletion is a saga across services); UC-16; FR-2.5 gains the rule for a group whose owner deletes their account (D-147). Implements E14 (#74) |
 | **1.5** | **2026-11-18** | Added FR-14 (1-1 voice and video calls, FR-14.1 … FR-14.6; FR-14.6 deferred as E20); §1.3 now excludes group calls, screen sharing and ringing a closed app instead of all calls (D-153) |
+| **1.6** | **2026-11-18** | Added FR-1.13 (an admin grants and revokes admin access; the admin app signs in like the web) under D-154, amending D-125's "admins are written by hand only"; UC-18 |
+| **1.7** | **2026-11-19** | FR-1.2: the sign-in has two choices (Google, email and password) and Google always ends with an emailed code; FR-1.1: registration is a button inside the password screen; FR-1.13: the admin app cannot register. D-155, partly superseding D-146's email-first landing; UC-02, UC-03 reworded |
+| **1.9** | **2026-11-19** | Added FR-2.10 (direct conversations are for friends only) and, for FR-3.4, FR-3.5, FR-3.7 and FR-5.5, that a block cuts presence, typing, read receipts and reactions, under D-159 (amending D-120); BUG-001, BUG-012 |
+| **1.8** | **2026-11-18** | Added FR-10.4 and UC-19 (`@ottAI` contextual assistant mention in conversations) under D-156 |
+| **1.9** | **2026-11-19** | Added FR-2.10 (delete a conversation from my own list) under D-158; closes BUG-010, which was a feature gap, not a defect |
+| **1.10** | **2026-11-19** | Added FR-1.14 (a Zalo-like friends area: a menu of Friends, Friend requests and Blocked; a filterable, sortable friends list with a row menu) and FR-1.15 (people you may know, from mutual friends only) under D-160; UC-04 gains both. No presence anywhere on these screens |
+| **1.11** | **2026-11-19** | FR-1.13: roles (admin, superadmin); only a superadmin adds, edits and removes admins, and a superadmin can never be revoked, locked or deleted; UC-18 reworded. D-161, superseding D-154's grant/revoke rules |
+| **1.12** | **2026-11-19** | FR-4.5: a former group member reads, read-only, up to the moment they left, and sees the gap when added back; FR-2.3, FR-2.4, FR-4.3 cross-reference it. D-163, BUG-015 |
+| **1.13** | **2026-11-19** | FR-3.7: the status under your newest message is Sent, Delivered, Seen, for a direct conversation and a group alike, from a real device acknowledgement; the group's per-person breakdown is names without times. D-166 |
+| **1.14** | **2026-11-20** | Added FR-1.16 (a profile cover photo; one crop editor with zoom, Fit/Fill, rotate and live previews for the avatar, a group's photo and the cover) under D-167 |

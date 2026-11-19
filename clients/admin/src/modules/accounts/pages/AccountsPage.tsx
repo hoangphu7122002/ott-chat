@@ -88,7 +88,9 @@ function StatusBadges({ user }: { readonly user: AdminUserDto }) {
         </span>
       )}
       {isAdmin && (
-        <span className={`${BADGE} bg-accent-soft text-accent-fg`}>{t('accounts.status.admin')}</span>
+        <span className={`${BADGE} bg-accent-soft text-accent-fg`}>
+          {t(user.roles.includes('superadmin') ? 'accounts.status.superadmin' : 'accounts.status.admin')}
+        </span>
       )}
       {user.deletion !== null && (
         <ul data-testid="deletion-steps" className="mt-1 w-full text-xs text-text-secondary">

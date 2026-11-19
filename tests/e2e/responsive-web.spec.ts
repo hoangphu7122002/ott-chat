@@ -53,20 +53,13 @@ import {
 
 async function expectSignedOutScreen(page: Page, touch: boolean): Promise<void> {
   await page.goto('/');
-  // Screen 1 of the email-first flow: an address, Continue, and the way to a password.
-  const email = page.getByLabel('Email');
-  await expect(email).toBeVisible();
-  await expectInViewport(page, email);
-  await expectInViewport(page, page.getByRole('button', { name: 'Continue', exact: true }));
+  // The landing: two choices (D-155). Google is shown only where it is enabled; the password choice always is.
+  await expect(usePasswordLink(page)).toBeVisible();
   await expectInViewport(page, usePasswordLink(page));
   await expectNoHorizontalOverflow(page);
   await expectOneMain(page);
   await expectOneH1(page);
-  if (touch) {
-    await expectTapTarget(email);
-    await expectTapTarget(page.getByRole('button', { name: 'Continue', exact: true }));
-    await expectTapTarget(usePasswordLink(page));
-  }
+  if (touch) await expectTapTarget(usePasswordLink(page));
   // The password form, reached from it.
   await showPasswordForm(page);
   await expectInViewport(page, page.getByLabel('Password'));

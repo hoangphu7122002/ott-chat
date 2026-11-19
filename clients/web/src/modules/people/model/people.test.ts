@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { ApiError } from '@web/api';
+import { BLOCKED_REASON } from '@web/modules/people/types';
 import type { FriendRequestDto, FriendshipState } from '@web/modules/people/types';
 import {
   blockAwareErrorText,
   incomingBadge,
   isBlockedRefusal,
+  isNotFriendsRefusal,
+  isSelf,
   pendingRequestWith,
+  peopleActionErrorText,
   profileActions,
+  searchRowOffer,
 } from './people';
 
 describe('profileActions', () => {
@@ -96,6 +101,105 @@ describe('blockAwareErrorText', () => {
   it('falls through to apiErrorText otherwise', () => {
     expect(blockAwareErrorText({ code: 'FORBIDDEN', message: 'banned term', status: 403 })).toEqual({
       text: 'banned term',
+    });
+  });
+});
+
+const notFriends: ApiError = {
+  code: 'FORBIDDEN',
+  message: 'you can only message friends',
+  status: 403,
+  detail: { reason: 'NOT_FRIENDS' },
+};
+
+describe('isNotFriendsRefusal (D-159)', () => {
+  it('is a 403 whose detail says NOT_FRIENDS', () => {
+    expect(isNotFriendsRefusal(notFriends)).toBe(true);
+  });
+  it('is not a block, another 403, nor the reason on another status', () => {
+    expect(isNotFriendsRefusal(blocked)).toBe(false);
+    expect(isNotFriendsRefusal({ code: 'FORBIDDEN', message: 'not a member', status: 403 })).toBe(false);
+    expect(isNotFriendsRefusal({ ...notFriends, status: 400 })).toBe(false);
+  });
+  it('a block is still the neutral block sentence, and not-friends has its own', () => {
+    expect(blockAwareErrorText(blocked)).toEqual({ key: 'people.blockedNotice' });
+    expect(blockAwareErrorText(notFriends)).toEqual({ key: 'people.notFriendsNotice' });
+  });
+});
+
+describe('searchRowOffer (BUG-001, D-159)', () => {
+  it('offers Message only to a friend', () => {
+    expect(searchRowOffer(true, undefined)).toEqual({ message: true, add: 'friends' });
+  });
+  it('offers Add, and no Message, to someone who is not a friend', () => {
+    expect(searchRowOffer(false, undefined)).toEqual({ message: false, add: 'add' });
+  });
+  it('after Add, says the request was sent and still offers no Message', () => {
+    expect(searchRowOffer(false, 'pending')).toEqual({ message: false, add: 'requestSent' });
+  });
+  it('after Add answered into friendship (they had asked first), offers Message', () => {
+    expect(searchRowOffer(false, 'accepted')).toEqual({ message: true, add: 'friends' });
+  });
+});
+
+describe('isSelf (BUG-006)', () => {
+  it('is true only for the signed-in user', () => {
+    expect(isSelf('me', 'me')).toBe(true);
+    expect(isSelf('me', 'u2')).toBe(false);
+  });
+
+  it('is false while nobody is signed in, never "undefined equals undefined"', () => {
+    expect(isSelf(null, 'me')).toBe(false);
+    expect(isSelf(undefined, 'me')).toBe(false);
+    expect(isSelf(null, '')).toBe(false);
+  });
+});
+
+describe('INVALID refusals read in our words (BUG-006)', () => {
+  const invalid: ApiError = {
+    code: 'INVALID',
+    status: 400,
+    message: 'cannot open a direct conversation with yourself',
+  };
+
+  it('never quotes the server English for INVALID', () => {
+    expect(blockAwareErrorText(invalid)).toEqual({ key: 'people.invalidNotice' });
+  });
+
+  it('still quotes the server for other refusals, and a block still wins', () => {
+    expect(blockAwareErrorText({ code: 'FORBIDDEN', status: 403, message: 'nope' })).toEqual({
+      text: 'nope',
+    });
+    expect(
+      blockAwareErrorText({
+        code: 'FORBIDDEN',
+        status: 403,
+        message: 'x',
+        detail: { reason: BLOCKED_REASON },
+      }),
+    ).toEqual({ key: 'people.blockedNotice' });
+  });
+});
+
+describe('peopleActionErrorText (BUG-005)', () => {
+  it('says the request changed for a 409 or a 404, not the server sentence', () => {
+    const conflict: ApiError = {
+      code: 'CONFLICT',
+      status: 409,
+      message: 'friend request is no longer pending',
+    };
+    expect(peopleActionErrorText(conflict)).toEqual({ key: 'people.requestChanged' });
+    expect(peopleActionErrorText({ code: 'NOT_FOUND', status: 404, message: 'x' })).toEqual({
+      key: 'people.requestChanged',
+    });
+  });
+
+  it('leaves every other failure to blockAwareErrorText', () => {
+    expect(peopleActionErrorText({ code: 'INVALID', status: 400, message: 'x' })).toEqual({
+      key: 'people.invalidNotice',
+    });
+    expect(peopleActionErrorText({ code: 'NETWORK', message: 'x', clientText: 'network' })).toEqual({
+      key: 'error.network',
     });
   });
 });

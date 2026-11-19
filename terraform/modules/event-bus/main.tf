@@ -13,6 +13,15 @@
 
 resource "aws_sns_topic" "this" {
   name = "${var.name}-topic"
+
+  # Encrypted at rest with the AWS-managed key (free). Safe HERE only because
+  # every publisher is a Lambda with an IAM role and every subscriber is an SQS
+  # queue with SSE-SQS (hardening item D, docs/ops/hardening.md). It would NOT be
+  # safe on a topic that CloudWatch alarms, EventBridge or S3 publish to: they
+  # cannot use the AWS-managed key, which is why the alerts topic has none.
+  # Rollback: set this to "" and apply.
+  kms_master_key_id = "alias/aws/sns"
+
   tags = var.tags
 }
 
@@ -116,7 +125,7 @@ resource "aws_sns_topic_subscription" "this" {
 #
 # "An alarm nobody set is a DLQ nobody reads, which is the same as no DLQ
 # with more moving parts." The alarm exists regardless of whether anything
-# is wired to `alarm_actions` yet — see that variable's description.
+# is wired to `dlq_alarm_actions` — see that variable's description.
 
 resource "aws_cloudwatch_metric_alarm" "dlq_depth" {
   for_each = var.consumers
@@ -133,8 +142,8 @@ resource "aws_cloudwatch_metric_alarm" "dlq_depth" {
   threshold           = var.dlq_alarm_threshold
   treat_missing_data  = "notBreaching"
 
-  alarm_actions = var.alarm_actions
-  ok_actions    = var.alarm_actions
+  alarm_actions = var.dlq_alarm_actions
+  ok_actions    = var.dlq_alarm_actions
 
   tags = var.tags
 }

@@ -1,180 +1,121 @@
 \appendix
-\section{Reproduction steps}\label{app:repro}
+\section{Running and deploying the system}\label{app:repro}
 
-The commands below come from the repository's own Makefile and from \file{.claude/skills/getting-started} and \file{.claude/skills/deploying}. We ran none of them for this appendix; the command names are checked against the Makefile on 2026-11-18. No step needs a secret in this text: values are written to the local stack by \texttt{make env-local} and to the cloud by an administrator with \file{scripts/put-secrets.sh}.
+The commands below are targets of the repository's Makefile. None of them needs a secret in this text: local values are written by \texttt{make env-local}, and cloud values are written to SSM Parameter Store by an administrator with \file{scripts/put-secrets.sh}. The prerequisites are Node.js~22 (the version in \file{.nvmrc}), pnpm through corepack, and Docker.
 
-\subsection{Run the system on a laptop}
-
-The prerequisites are Node.js 22 (the version in \file{.nvmrc}, chosen with \texttt{nvm use}), pnpm through corepack, and Docker.
+\needspace{11\baselineskip}
+\subsection*{On a laptop}
 
 \begin{verbatim}
-nvm use                # Node 22 (corepack needs it)
+nvm use                # Node 22
 make install           # dependencies and the git hooks
 make dev-up            # Supabase and LocalStack in Docker
 make env-local         # .env files from the running stack
 make ci-full           # the whole pipeline; run it green first
-make dev               # API :3000, web :5173, Studio :54323
-make dev-admin         # admin console on :5174 (proxies /api to the API)
+make dev               # API :3000, web :5173, admin :5174, Studio :54323
 \end{verbatim}
 
-\texttt{make ci} runs the gate a pull request must pass (types, lint, formatting, the five architecture rules, unit and integration tests). \texttt{make lint-arch-verify} proves that those rules still reject a violation, and it should pass after any change to module resolution.
+\texttt{make ci} runs the gate that every pull request must pass: types, lint, formatting, the dependency rules, the deploy-matrix guard, and the unit and integration tests. \texttt{make lint-arch-verify} proves that the dependency rules still reject a planted violation.
 
-\subsection{Run the tests}
+\needspace{11\baselineskip}
+\subsection*{Tests}
 
 \begin{verbatim}
-make test-unit         # use cases and kernel; no Docker, no AWS, no network
+make test-unit         # domain and use cases; no Docker, no network
 make test-integration  # real Postgres and LocalStack
 make test-e2e          # Playwright against the local stack
-make test-e2e-dev      # @smoke test on deployed dev
-make supply-chain      # file guard, audit, gitleaks
+make test-e2e-dev      # smoke-tagged browser test against deployed dev
+make supply-chain      # file guard, dependency audit, gitleaks
 \end{verbatim}
 
-The tests of 2026-11-18 ran as follows: \texttt{make test-unit} gave 3,141 passed tests (Chapter~\ref{sec:ch10}). A manual restore drill for the backups runs with \texttt{make db-restore-drill} against a local database (D-151). The smoke scripts \file{scripts/smoke-realtime.sh}, \file{smoke-moderation.sh}, \file{smoke-statistics.sh}, \file{smoke-identity.sh}, \file{smoke-media.sh} and \file{smoke-ai.sh} run against the deployed stack.
+\needspace{6\baselineskip}
+\subsection*{Deploying to dev}
 
-\subsection{Deploy to dev}
+Terraform changes infrastructure; a script ships function code and moves the \texttt{live} alias (D-70). Schema goes first, then code, then the web bundles. A merge to \texttt{main} runs the same steps in GitHub Actions.
 
-Deployment by hand works, and the deploy workflow ships the same steps from GitHub Actions. Terraform changes infrastructure only, and function code is shipped by a script (D-70). The order matters: schema first, then code, then the web bundle.
-
+\needspace{8\baselineskip}
 \begin{verbatim}
-export AWS_PROFILE=<an admin profile for the project account>
-make db-migrate-cloud                    # each owner's migrations
-make deploy-service SERVICE=chat         # ship, smoke, watch; rollback
-make deploy-web                          # build web, put behind CloudFront
-make deploy-admin                        # the admin console
-make api-dev                             # call dev; prints URL and token
+make db-migrate-cloud                 # each owner's migrations
+make deploy-service SERVICE=chat      # publish a version, move `live`, watch
+make deploy-web                       # web bundle behind CloudFront
+make deploy-admin                     # admin console
+make api-dev                          # call dev; prints the URL and a token
 \end{verbatim}
 
-A Terraform change to a function's environment does not reach the running function until the next code deploy, because the \texttt{live} alias is moved by the deploy script and not by Terraform. The deploying skill explains how to check this with \texttt{aws lambda get-function-configuration --qualifier live}.
-
-\subsection{Build the Android app and this report}
+\needspace{11\baselineskip}
+\subsection*{The Android app and this report}
 
 \begin{verbatim}
-make mobile-build      # web build, then cap sync
+make mobile-build      # web build, then Capacitor sync (needs AWS_PROFILE)
 make mobile-android    # debug APK (JDK 21, Android SDK)
-make -C report pdf     # this report, in report/build/main.pdf
+make -C report pdf     # this report (XeLaTeX, latexmk, biber)
 \end{verbatim}
 
-The figures of Chapters~\ref{sec:ch10} to~\ref{sec:ch13} are redrawn with \texttt{python3 report/scripts/ch10\_figs.py} (and \texttt{ch11\_figs.py}, \texttt{ch12\_figs.py}, \texttt{ch13\_figs.py}); the test counts of Chapter~\ref{sec:ch10} come from \texttt{ch10\_extract.py}; the generator needs Google Chrome to write the PNG files.
-
-\section{Glossary}\label{app:glossary}
-
-The terms are those of \file{GLOSSARY.md}, which is the authority when code and text disagree. We add the few terms of the course that the report uses.
-
-\begin{table}[htbp]
-\centering\small
-\begin{tabularx}{\linewidth}{@{}p{0.20\linewidth}X@{}}
-\toprule
-Term & Meaning in this report \\
-\midrule
-\texttt{seq} & the position of a message in the order of everything said, assigned by the server at insert; the only authority on display order, and the cursor for paging and sync (D-48) \\
-\texttt{client\_msg\_id} & an identifier the client creates before sending, so a retry returns the message already stored instead of a second one (D-08) \\
-Sent, delivered, read & three claims: stored with a \texttt{seq}; acknowledged by a device; seen by a person; the last two are one number per member (D-07, D-09) \\
-Sync & asking for everything after a given \texttt{seq}; one mechanism covers being offline, a lost packet and a second device (FR-9.3) \\
-Connection & one open WebSocket session; a user may hold several, and none is the system of record \\
-Fan-out & delivery of one message to every connected member of a conversation, done after the acknowledgement so the sender does not wait \\
-Event bus & the SNS topic that every consumer subscribes to; each consumer has its own SQS queue and dead-letter queue (D-57) \\
-Dead-letter queue (DLQ) & the queue that receives an event after its retries fail, with an alarm and a rule that allows redrive \\
-Idempotent consumer & a consumer that can see the same event twice and change nothing the second time; the key is \texttt{(event\_id, handler)} (D-56) \\
-Outbox & a table written in the same transaction as a change, by trigger, and drained to the bus by a scheduled function (D-130) \\
-Authentication, authorisation & who the caller is (the identity provider's job) against what the caller may do (ours, in the use case) (D-36) \\
-Soft delete & every row has \texttt{deleted\_at} and every query filters it (NFR-10) \\
-Retract & removal of a message from view by its sender or by moderation; the row and its \texttt{seq} remain \\
-Moderation & scanning of message text after it is sent, and retraction of a violating message (detect and retract, D-116) \\
-AI gateway & the \texttt{ai} service that owns consent, a daily spend ledger and a kill switch for calls to an external model (D-142) \\
-Saga & a multi-step change across services with no shared transaction: each service does its own step and reports it, as in account deletion (D-147) \\
-Rate limit & a cap on how often one user may do an action, counted per window; over it the answer is 429 with a wait time (D-148) \\
-Architecture characteristic & a quality the system must have, such as performance or deployability, derived from a business driver (course, Richards and Ford) \\
-Instability $I$ & $C_e / (C_a + C_e)$, the share of a module's dependencies that point outward \\
-Connascence & the degree to which a change in one component forces a change in another; stronger forms are harder to change \\
-Origin-verify header & a shared secret that only CloudFront sends, checked in each handler (D-99) \\
-Kill switch & a setting that turns a feature off: an SSM parameter for the AI features (a missing value means off, D-142), the \texttt{CALLS\_ENABLED} variable for calls (D-153) \\
-\bottomrule
-\end{tabularx}
-\end{table}
+The figures are drawn by the Python scripts in \file{report/scripts/} (standard library only); Google Chrome turns their SVG output into PNG.
 
 \section{Decision index}\label{app:decisions}
 
-The decision log \file{docs/decisions.md} holds the full text of each decision. The table lists the decisions this report cites most, with a one-line summary, in numeric order up to D-153. The chapter column names where the report discusses it.
+The decision log \file{docs/decisions.md} and the records in \file{docs/ADR/} hold the full text, the alternatives and the consequences of each decision. Table~\ref{tab:app-decisions} lists the ones this report relies on.
 
 \begin{table}[htbp]
 \centering\small
-\begin{tabularx}{\linewidth}{@{}p{0.09\linewidth}Xp{0.14\linewidth}@{}}
+\caption[Decisions cited in this report]{Decisions cited in this report.}\label{tab:app-decisions}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.14\linewidth}>{\raggedright\arraybackslash}X@{}}
 \toprule
-Decision & Summary & Chapter \\
+Decision & Summary \\
 \midrule
-D-02 & Lambda rather than ECS: free sockets on API Gateway, about \$102 per month avoided for the ECS design & \ref{sec:ch11}, \ref{sec:ch13} \\
-D-05 & PostgreSQL rather than MySQL: schema per service, native UTF-8 & \ref{sec:ch04} \\
-D-07 & acknowledge right after insert, then fan out & \ref{sec:ch05} \\
-D-08 & client-generated \texttt{client\_msg\_id} for idempotent retries & \ref{sec:ch05}, \ref{sec:ch12} \\
-D-09 & delivered and read as one number per member, not a row per message & \ref{sec:ch05} \\
-D-14 & \texttt{/v1/} in every path because packaged apps cannot be force-updated & \ref{sec:ch08} \\
-D-17 & media by presigned POST with size, type and key limits & \ref{sec:ch11} \\
-D-36 & Supabase for database and authentication only & \ref{sec:ch11}, \ref{sec:ch13} \\
-D-37 & the client never talks to the database; only the sign-in call goes to the provider & \ref{sec:ch12} \\
-D-41 & message and conversation summary in one local transaction; no read-model consumer & \ref{sec:ch04} \\
-D-42, D-43 & no VPC; seven security layers & \ref{sec:ch11} \\
-D-44, D-45 & rate limiting in DynamoDB and a web application firewall, both deferred; the limit was later built differently as D-148, the firewall stays out & \ref{sec:ch11} \\
-D-48, D-49 & order never from the bus; chat owns membership so authorisation never reads a replica & \ref{sec:ch05}, \ref{sec:ch13} \\
-D-50, D-51 & media viewing through CloudFront signed URLs; video limited to mp4 and 25~MB & \ref{sec:ch11} \\
-D-56, D-57 & idempotency key \texttt{(event\_id, handler)}; a DLQ, alarm and redrive policy per queue & \ref{sec:ch08} \\
-D-68 & TypeScript across the repository; types shared, not generated & \ref{sec:ch06}, \ref{sec:ch13} \\
-D-70, D-78 & Terraform for infrastructure only, CI deploys code; CI authenticates by OIDC & \ref{sec:ch09}, \ref{sec:ch11} \\
-D-96, D-98 & API address is a build-time variable; no custom domain at first, one CloudFront distribution & \ref{sec:ch12} \\
-D-99 & API Gateway as the origin, with a shared secret header from CloudFront & \ref{sec:ch11} \\
-D-100 & no per-service database roles; schemas separate by convention & \ref{sec:ch11}, \ref{sec:ch13} \\
-D-104, D-105 & no foreign keys and no CHECK constraints; the code enforces & \ref{sec:ch04} \\
-D-115 & one service-to-service call over HTTP with a second shared secret & \ref{sec:ch11} \\
-D-116 & moderation in two tiers: refuse cheaply, retract expensively & \ref{sec:ch05} \\
-D-117 & CloudFront signed URLs from a trusted key group & \ref{sec:ch11} \\
-D-119 & local-first client: IndexedDB per user and delta sync & \ref{sec:ch12} \\
-D-125, D-126 & admin list written by hand; account lock through \texttt{banned\_until} & \ref{sec:ch11}, \ref{sec:ch12} \\
-D-127 & CORS for the native shell, one origin & \ref{sec:ch12} \\
-D-128 & supply chain: no dependency runs code unless allow-listed & \ref{sec:ch11} \\
-D-129, D-130 & a database per service (analytics and chat on Neon); transactional outbox & \ref{sec:ch04}, \ref{sec:ch13} \\
-D-141 & dev is the only environment & \ref{sec:ch09}, \ref{sec:ch13} \\
-D-142, D-143 & AI gateway with spend ceilings, kill switch and consent; translate and summarise on demand & \ref{sec:ch11} \\
-D-144 & chat extras: forward, one pinned message, pin and mute a conversation; mute is presentation only & \ref{sec:ch12} \\
-D-145 & the chat outbox relay runs after a write and hourly, not every minute, because the poll spent the free database quota & \ref{sec:ch04}, \ref{sec:ch11} \\
-D-146 & sign-in and sign-up are one email-first flow with a six-digit code & \ref{sec:ch11}, \ref{sec:ch12} \\
-D-147 & account deletion as a saga: identity emits an event, four services erase, the sign-in goes last & \ref{sec:ch11} \\
-D-148 & rate limiting: API Gateway throttles at the edge and a per-user counter in each service's Postgres & \ref{sec:ch11} \\
-D-149 & edit a sent message within 15 minutes; @mention group members & \ref{sec:ch12} \\
-D-150 & statistics round 2: sent and received, top conversations, hour of day, membership churn & \ref{sec:ch12} \\
-D-151 & daily database backups to our own versioned bucket; the schema is git & \ref{sec:ch11}, \ref{sec:ch13} \\
-D-152 & admin review of moderation retractions on the server; only ``wrongly retracted'' restores & \ref{sec:ch12} \\
-D-153 & one-to-one calls over WebRTC, signalled on the chat socket, relayed and never stored & \ref{sec:ch11}, \ref{sec:ch12} \\
+D-01 & microservices as the style, chosen because it raises the problems the course teaches how to solve \\
+D-02 & Lambda rather than containers: sockets on API Gateway, no idle cost \\
+ADR-001 & layered code inside every service: domain, application, adapters, entrypoints, contract \\
+D-70, \mbox{ADR-003} & Terraform owns infrastructure; CI ships code and moves the \texttt{live} alias \\
+D-08 & a client-generated \texttt{client\_msg\_id} makes a retried send idempotent \\
+D-56, D-57 & consumers deduplicate on \texttt{(event\_id, handler)}; one queue and one DLQ per consumer \\
+D-104 & no foreign keys anywhere; soft deletes are the integrity model \\
+D-115 & one service may call another over HTTP with a shared service token \\
+D-116 & moderation in two tiers: refuse cheaply, retract expensively \\
+D-119 & local-first web client: IndexedDB per user and delta sync by \texttt{seq} \\
+D-128 & supply chain: no dependency runs install scripts unless allow-listed \\
+D-129 & a database per service (chat and analytics on Neon, the rest on Supabase) \\
+D-130 & events that carry state leave through a transactional outbox \\
+D-141 & dev is the only environment \\
+D-142, D-143 & AI provider seam, spend guardrails, kill switch and consent; translate and summarise on demand \\
+D-145 & chat's outbox relay runs after a write, with an hourly safety poll \\
+D-146 & sign-in and sign-up are one email-first flow \\
+D-147 & account deletion is a saga across services; the sign-in goes last \\
+D-148 & rate limiting: API Gateway at the edge, a per-user counter in each service's database \\
+D-149 & edit a sent message and mention members of a group \\
+D-150 & richer per-user statistics from the events the bus already carries \\
+D-151 & daily database backups to a versioned S3 bucket \\
+D-152 & an administrator reviews what moderation retracted and can restore it \\
+D-153 & one-to-one voice and video calls \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
+\clearpage % keeps Table~\ref{tab:app-decisions} in Appendix B, before the map
 \section{Repository map}\label{app:repomap}
 
-The layout is fixed by AGENTS.md and ADR-001. A service is a public contract and a private implementation; the shared folders hold only what has no business meaning.
+The layout is fixed by \file{AGENTS.md} and ADR-001. A service is a public contract and a private implementation; the shared folders hold only code with no business meaning.
 
 \begin{verbatim}
-kernel/            pure code, no I/O; importable by domain and application
-platform/          outside world; adapters only (http, jwt, postgres)
-services/<name>/   identity chat analytics ai moderation
-                   notification realtime media (8 services)
-  contract/          the only part another service or a client may import
+kernel/             pure code, no I/O; importable by domain and application
+platform/           the outside world: http, jwt, postgres, storage adapters
+services/<name>/    ai analytics chat identity media moderation
+                    notification realtime
+  contract/           the only part another service or a client may import
   internal/
-    domain/            entities; standard library only
-    application/       use cases and the port interfaces they need
-    adapters/          inbound/http, outbound/store, outbound/events ...
-    entrypoints/       one folder per deployed function
-  db/migrations/     forward-only SQL owned by this service
-  tests/             unit/ and integration/
-clients/web   React web client     clients/admin   admin console
-clients/theme  design tokens and display preferences shared by both
-clients/mobile  Capacitor Android shell   clients/macos  SwiftUI apps
-terraform/         bootstrap/ config/ modules/ live/dev
-scripts/           deploy, smoke, secrets and guard scripts (.sh only)
-tools/dev-server   local API that mounts services over Express
-tools/backup, tools/keepalive   scheduled Lambdas: daily dump; Supabase ping
-tests/e2e          Playwright suites
-docs/              requirements, architecture, decisions, ADR, plans
-report/            this report (LaTeX), scripts, QA fact-check files
+    domain/             entities and rules; standard library only
+    application/        use cases and the port interfaces they need
+    adapters/           inbound (http, sqs) and outbound (store, events, ...)
+    entrypoints/        one folder per deployed function (lambda.ts)
+  db/migrations/      forward-only SQL owned by this service
+  tests/              unit/ and integration/
+clients/            web (React)  admin  mobile (Capacitor, Android)
+                    macos (SwiftUI)  theme (shared design tokens)
+tools/              dev-server  keepalive  backup
+terraform/          bootstrap/  config/  modules/  live/dev
+scripts/            deploy, smoke, secrets and guard scripts
+tests/e2e/          Playwright suites
+docs/               requirements, architecture, decisions, ADR, plans
+report/             this report: LaTeX sources, figure scripts, data
 \end{verbatim}
-
-The \texttt{media} service has no HTTP function. It holds one SQS consumer that deletes a deleted account's objects (D-147). The folders \texttt{services/*/internal/entrypoints} hold the deployed functions, and about 16 Lambda functions exist in all by our count of Terraform on 2026-11-18: four HTTP functions, the chat WebSocket function, seven queue consumers, two outbox relays, a keep-alive and a backup.
-

@@ -59,6 +59,7 @@ function requestWith(overrides: Partial<HttpRequest> = {}): HttpRequest {
 
 /** Seeds a group with Alice (`user-1`) as owner and sender, Bob (`user-2`) as a plain member. */
 async function seedGroupWithMessage(deps: ChatDeps): Promise<{ messageId: string }> {
+  await deps.conversations.createGroup('conv-1', { value: 'Lớp CO5185' }, 'user-1', clock.now());
   await deps.memberships.add('conv-1', 'user-1', { value: 'owner' }, 1, clock.now());
   await deps.memberships.add('conv-1', 'user-2', { value: 'member' }, 1, clock.now());
   const sent = await deps.messages.send('conv-1', 'user-1', { value: 'text' }, 'hi', 'client-1', clock.now());

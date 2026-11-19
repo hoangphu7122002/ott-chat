@@ -8,6 +8,7 @@ import type { Message } from '@chat/domain/message.js';
 import {
   FakeConversationRepository,
   FakeMessageRepository,
+  RecordingEventPublisher,
   withTransaction,
 } from '@chat/tests/unit/fakes.js';
 
@@ -136,6 +137,30 @@ describe('PATCH /conversations/:id/messages/:messageId', () => {
     );
 
     expect(response.status).toBe(403);
+  });
+
+  it('BUG-009: publishes MessageRetracted for a retraction, so the other members see it live', async () => {
+    const events = new RecordingEventPublisher();
+
+    const response = await patchMessage(
+      { ...deps(), events },
+      request({ headers: { authorization: 'Bearer sender' } }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(events.published).toHaveLength(1);
+    expect(events.published[0]).toMatchObject({ type: 'MessageRetracted', messageId: 'msg-1', seq: 7 });
+  });
+
+  it('BUG-009: a service (moderation) retraction is published the same way', async () => {
+    const events = new RecordingEventPublisher();
+
+    await patchMessage(
+      { ...deps(), events },
+      request({ headers: { [SERVICE_TOKEN_HEADER]: 'the-real-token' }, body: { reason: 'banned' } }),
+    );
+
+    expect(events.published[0]).toMatchObject({ type: 'MessageRetracted', reason: 'banned' });
   });
 
   it('answers 401 when a user presents no credentials at all', async () => {

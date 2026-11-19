@@ -22,6 +22,8 @@ import type {
   MessageSearchPageDto,
 } from '@chat/contract/api/conversation-browse';
 import type {
+  AskAiRequest,
+  AskAiResponse,
   SummarizeConversationRequest,
   SummarizeConversationResponse,
   TranslateMessageRequest,
@@ -133,6 +135,15 @@ export interface ChatService {
    * the mark forward, so a replayed or out-of-order call is harmless.
    */
   markRead(conversationId: string, seq: number): Promise<ApiResult<void>>;
+
+  /**
+   * `PUT /api/v1/conversations/:id/delivered` — this device has **stored**
+   * everything up to `seq` (FR-3.7, D-165), the second tick under the sender's
+   * newest message. Sent for conversations that are not open too, after a push
+   * or a sync; debounced and only forward (`hooks/deliveryAck.ts`). Same
+   * monotonic, idempotent guarantee as `markRead`; a read lifts it for free.
+   */
+  markDelivered(conversationId: string, seq: number): Promise<ApiResult<void>>;
 
   /**
    * `GET /api/v1/conversations/:id/members` — who is here and how far each
@@ -261,6 +272,13 @@ export interface ChatService {
     change: UpdateConversationPreferencesRequest,
   ): Promise<ApiResult<void>>;
 
+  /**
+   * `DELETE /api/v1/conversations/:id` — delete the conversation from the
+   * caller's own list (BUG-010). Idempotent; the other members and the group
+   * membership are untouched. The list is re-read afterwards: the server owns it.
+   */
+  deleteConversation(conversationId: string): Promise<ApiResult<void>>;
+
   // --- E18: Summarize & translate on demand (FR-10, D-143) ---
 
   /** `POST /api/v1/ai/translate` — translates one live text message on demand (FR-10.2). */
@@ -270,4 +288,7 @@ export interface ChatService {
   summarizeConversation(
     request: SummarizeConversationRequest,
   ): Promise<ApiResult<SummarizeConversationResponse>>;
+
+  /** `POST /api/v1/ai/ask` — answers an `@ottAI` mention message with conversation context (FR-10.4). */
+  askAi(request: AskAiRequest): Promise<ApiResult<AskAiResponse>>;
 }

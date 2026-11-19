@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fillGaps, formatUtcDay, utcDayRange } from './days';
+import { clockTime, fillGaps, formatUtcDay, utcDayRange } from './days';
 
 describe('utcDayRange', () => {
   it('returns `days` UTC calendar days ending at the given instant, oldest first', () => {
@@ -67,5 +67,20 @@ describe('formatUtcDay', () => {
   it('adds the year only when asked', () => {
     expect(formatUtcDay('2026-09-28', 'en-GB', true)).toContain('2026');
     expect(formatUtcDay('2026-09-28', 'en-GB')).not.toContain('2026');
+  });
+});
+
+describe('clockTime (BUG-011)', () => {
+  it("prints HH:mm, 24-hour, of the instant in the reader's zone", () => {
+    const at = new Date(2026, 10, 19, 9, 5, 30).getTime();
+    expect(clockTime(at, 'en')).toBe('09:05');
+    expect(clockTime(at, 'vi')).toBe('09:05');
+    expect(clockTime(new Date(2026, 10, 19, 23, 59).getTime(), 'en')).toBe('23:59');
+  });
+
+  it('prints nothing for "never read" or a bad instant, not 01:00', () => {
+    expect(clockTime(0, 'en')).toBe('');
+    expect(clockTime(Number.NaN, 'en')).toBe('');
+    expect(clockTime(-5, 'en')).toBe('');
   });
 });

@@ -41,6 +41,40 @@ describe('parseEventBody', () => {
     });
   });
 
+  it('parses a well-formed DeliveredAdvanced event (FR-3.7, D-165)', () => {
+    const result = parseEventBody(
+      JSON.stringify({
+        type: 'DeliveredAdvanced',
+        eventId: 'e10',
+        occurredAt: '2026-09-25T10:00:00.000Z',
+        conversationId: 'c1',
+        userId: 'u1',
+        lastDeliveredSeq: 3,
+        memberIds: ['u1', 'u2'],
+      }),
+    );
+
+    expect(result).toEqual({
+      ok: true,
+      value: expect.objectContaining({ type: 'DeliveredAdvanced', userId: 'u1', lastDeliveredSeq: 3 }),
+    });
+  });
+
+  it('fails on a DeliveredAdvanced event with a non-numeric lastDeliveredSeq', () => {
+    const result = parseEventBody(
+      JSON.stringify({
+        type: 'DeliveredAdvanced',
+        eventId: 'e10',
+        occurredAt: '2026-09-25T10:00:00.000Z',
+        conversationId: 'c1',
+        userId: 'u1',
+        lastDeliveredSeq: 'three',
+      }),
+    );
+
+    expect(result.ok).toBe(false);
+  });
+
   it('fails on a ReadAdvanced event with a non-numeric lastReadSeq', () => {
     const result = parseEventBody(
       JSON.stringify({
@@ -136,6 +170,43 @@ describe('parseEventBody', () => {
         type: 'MessageEdited',
         eventId: 'e-edit',
         occurredAt: '2026-11-18T10:02:00.000Z',
+        messageId: 'm1',
+        conversationId: 'c1',
+      }),
+    );
+    expect(result.ok).toBe(false);
+  });
+
+  it('BUG-009 — parses a MessageRetracted event, carrying the retracted message and members through', () => {
+    const result = parseEventBody(
+      JSON.stringify({
+        type: 'MessageRetracted',
+        eventId: 'e-retract',
+        occurredAt: '2026-11-19T10:02:00.000Z',
+        messageId: 'm1',
+        conversationId: 'c1',
+        seq: 3,
+        retractedBy: 's1',
+        message: { id: 'm1', conversationId: 'c1', body: '', retractedAt: '2026-11-19T10:02:00.000Z' },
+        memberIds: ['s1', 'r1'],
+      }),
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok || result.value === 'ignored') return;
+    expect(result.value.type).toBe('MessageRetracted');
+    expect(result.value).toMatchObject({
+      memberIds: ['s1', 'r1'],
+      message: { retractedAt: expect.any(String) },
+    });
+  });
+
+  it('BUG-009 — a MessageRetracted with no seq is malformed, so it fails rather than being dropped', () => {
+    const result = parseEventBody(
+      JSON.stringify({
+        type: 'MessageRetracted',
+        eventId: 'e-retract',
+        occurredAt: '2026-11-19T10:02:00.000Z',
         messageId: 'm1',
         conversationId: 'c1',
       }),

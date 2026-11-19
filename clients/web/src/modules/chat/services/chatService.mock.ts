@@ -11,6 +11,8 @@ import type { MessageDto, ReactionSummaryDto, ReplyToDto } from '@chat/contract/
 import type { SystemEventDto } from '@chat/contract/api/system-event';
 import type { MediaGalleryKind } from '@chat/contract/api/conversation-browse';
 import type {
+  AskAiRequest,
+  AskAiResponse,
   SummarizeConversationRequest,
   SummarizeConversationResponse,
   TranslateMessageRequest,
@@ -193,11 +195,14 @@ export function createMockChatService(currentUserId: string): ChatService {
   );
   /** The caller's own read mark, per conversation — monotonic, like the real store. */
   const readMarks = new Map<string, number>();
+  /** The caller's own delivery mark, per conversation — monotonic, lifted by a read (D-165). */
+  const deliveredMarks = new Map<string, number>();
   /** Who is in each conversation now, and who was — `MemberPageDto`'s two lists, kept apart. */
   const rosters = new Map<string, Roster>();
-  /** In-memory caches for E18 mock AI results so repeated requests simulate `cached: true`. */
+  /** In-memory caches for E18 & FR-10.4 mock AI results so repeated requests simulate `cached: true`. */
   const translationCache = new Map<string, TranslateMessageResponse>();
   const summaryCache = new Map<string, SummarizeConversationResponse>();
+  const askCache = new Map<string, AskAiResponse>();
 
   const nameOf = (userId: string): string | null =>
     userId === currentUserId ? SEED_CURRENT_USER_NAME : (MOCK_PEOPLE[userId] ?? null);
@@ -206,6 +211,7 @@ export function createMockChatService(currentUserId: string): ChatService {
     role,
     joinedAtSeq,
     lastReadSeq: joinedAtSeq,
+    lastDeliveredSeq: joinedAtSeq,
     displayName: nameOf(userId),
     avatarUrl: null,
   });
@@ -274,17 +280,21 @@ export function createMockChatService(currentUserId: string): ChatService {
   const pinnedByConversation = new Map<string, string>();
   const preferences = new Map<string, { pinnedAt?: string; mutedAt?: string }>();
   const MAX_PINNED = 5;
+  /** BUG-010 — conversations this user deleted from their own list. */
+  const hiddenConversations = new Set<string>();
 
   /** The list as the server orders it: this user's pins first, newest pin first, then as stored. */
   const listWithPreferences = (): readonly ConversationDto[] => {
-    const decorated = conversations.map((c) => {
-      const { pinnedAt, mutedAt } = preferences.get(c.id) ?? {};
-      return {
-        ...c,
-        ...(pinnedAt === undefined ? {} : { pinnedAt }),
-        ...(mutedAt === undefined ? {} : { mutedAt }),
-      };
-    });
+    const decorated = conversations
+      .filter((c) => !hiddenConversations.has(c.id))
+      .map((c) => {
+        const { pinnedAt, mutedAt } = preferences.get(c.id) ?? {};
+        return {
+          ...c,
+          ...(pinnedAt === undefined ? {} : { pinnedAt }),
+          ...(mutedAt === undefined ? {} : { mutedAt }),
+        };
+      });
     const pinned = decorated
       .filter((c) => c.pinnedAt !== undefined)
       .sort((a, b) => (b.pinnedAt ?? '').localeCompare(a.pinnedAt ?? ''));
@@ -537,6 +547,15 @@ export function createMockChatService(currentUserId: string): ChatService {
       return { ok: true, value: undefined };
     },
 
+    deleteConversation: async (conversationId) => {
+      if (!conversations.some((c) => c.id === conversationId)) {
+        return failure(ErrorCode.NotFound, 'conversation not found');
+      }
+      hiddenConversations.add(conversationId);
+      preferences.delete(conversationId);
+      return { ok: true, value: undefined };
+    },
+
     // --- release #6: media (ticket #45) ---
 
     // Stateless on purpose — nothing here is stored in `messagesByConversation`,
@@ -571,6 +590,13 @@ export function createMockChatService(currentUserId: string): ChatService {
     // caller look correct here and fail only against the deployed stack.
     markRead: async (conversationId, seq) => {
       readMarks.set(conversationId, Math.max(readMarks.get(conversationId) ?? 0, seq));
+      // D-165: read implies delivered, as the real store does in one statement.
+      deliveredMarks.set(conversationId, Math.max(deliveredMarks.get(conversationId) ?? 0, seq));
+      return { ok: true, value: undefined };
+    },
+
+    markDelivered: async (conversationId, seq) => {
+      deliveredMarks.set(conversationId, Math.max(deliveredMarks.get(conversationId) ?? 0, seq));
       return { ok: true, value: undefined };
     },
 
@@ -581,7 +607,11 @@ export function createMockChatService(currentUserId: string): ChatService {
         value: {
           items: roster.items.map((m) =>
             m.userId === currentUserId
-              ? { ...m, lastReadSeq: readMarks.get(conversationId) ?? m.lastReadSeq }
+              ? {
+                  ...m,
+                  lastReadSeq: readMarks.get(conversationId) ?? m.lastReadSeq,
+                  lastDeliveredSeq: deliveredMarks.get(conversationId) ?? m.lastDeliveredSeq,
+                }
               : m,
           ),
           // Somebody who left: their messages are still in the thread and still
@@ -903,6 +933,71 @@ export function createMockChatService(currentUserId: string): ChatService {
       summaryCache.set(cacheKey, result);
       return { ok: true, value: result };
     },
+
+    askAi: async (request: AskAiRequest): Promise<ApiResult<AskAiResponse>> => {
+      if (
+        !conversations.some((c) => c.id === request.conversationId) &&
+        !messagesByConversation.has(request.conversationId)
+      ) {
+        return failure(ErrorCode.NotFound, 'conversation not found');
+      }
+
+      const memberRow = rosterOf(request.conversationId).items.find((m) => m.userId === currentUserId);
+      if (!memberRow) return failure(ErrorCode.Forbidden, 'not a member');
+
+      const all = messagesByConversation.get(request.conversationId) ?? [];
+      const found = all.find((m) => m.id === request.messageId);
+      if (!found) return failure(ErrorCode.NotFound, 'message not found');
+      if (found.seq <= memberRow.joinedAtSeq) {
+        return failure(ErrorCode.Forbidden, 'cannot ask AI about messages sent before you joined');
+      }
+      if (found.retractedAt !== undefined) {
+        return failure(ErrorCode.Conflict, 'retracted messages cannot be used to ask AI');
+      }
+      if (found.kind !== 'text') {
+        return failure(ErrorCode.Invalid, 'only text messages can invoke @ottAI');
+      }
+
+      const question = extractMockAiQuestion(found.body);
+      if (question === null) {
+        return failure(ErrorCode.Invalid, 'question after @ottAI is empty');
+      }
+
+      const targetLang = request.targetLang ?? 'vi';
+      const cacheKey = `${found.id}:${targetLang}`;
+      const hit = askCache.get(cacheKey);
+      if (hit) {
+        return { ok: true, value: { ...hit, cached: true } };
+      }
+
+      const context = all
+        .filter(
+          (m) =>
+            m.kind === 'text' &&
+            m.retractedAt === undefined &&
+            m.body.trim().length > 0 &&
+            m.seq > memberRow.joinedAtSeq &&
+            m.seq < found.seq,
+        )
+        .sort((a, b) => b.seq - a.seq)
+        .slice(0, 20);
+
+      const answer =
+        targetLang === 'vi'
+          ? `[ottAI] Phản hồi cho "${question}" (dựa trên ${context.length} tin nhắn ngữ cảnh).`
+          : `[ottAI] Answer for "${question}" (using ${context.length} context messages).`;
+
+      const result: AskAiResponse = {
+        messageId: found.id,
+        conversationId: request.conversationId,
+        targetLang,
+        answer,
+        contextCount: context.length,
+        cached: false,
+      };
+      askCache.set(cacheKey, result);
+      return { ok: true, value: result };
+    },
   };
 }
 
@@ -978,6 +1073,7 @@ function seedRoster(currentUserId: string): Roster {
         role: 'owner',
         joinedAtSeq: 0,
         lastReadSeq: 0,
+        lastDeliveredSeq: 0,
         displayName: SEED_CURRENT_USER_NAME,
         avatarUrl: null,
       },
@@ -986,6 +1082,7 @@ function seedRoster(currentUserId: string): Roster {
         role: 'member',
         joinedAtSeq: 0,
         lastReadSeq: 1,
+        lastDeliveredSeq: 1,
         displayName: SEED_OTHER_USER_NAME,
         avatarUrl: null,
       },
@@ -996,6 +1093,7 @@ function seedRoster(currentUserId: string): Roster {
         role: 'member',
         joinedAtSeq: 0,
         lastReadSeq: 0,
+        lastDeliveredSeq: 0,
         displayName: MOCK_PEOPLE['seed-departed'] ?? null,
         avatarUrl: null,
       },
@@ -1040,4 +1138,14 @@ function isMockSameLanguage(text: string, targetLang: 'vi' | 'en'): boolean {
 
 function mockTranslateBody(text: string, targetLang: 'vi' | 'en'): string {
   return targetLang === 'vi' ? `[Bản dịch VI] ${text}` : `[EN translation] ${text}`;
+}
+
+function extractMockAiQuestion(body: string): string | null {
+  if (!/(?:^|[^\p{L}\p{N}_.])@ottai(?![\p{L}\p{N}_])/iu.test(body)) return null;
+  const stripped = body
+    .replace(/(^|[^\p{L}\p{N}_.])@ottai(?![\p{L}\p{N}_])/giu, '$1')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/^[\s,:;-]+/, '')
+    .trim();
+  return stripped.length > 0 ? stripped : null;
 }

@@ -10,7 +10,7 @@ const ANON =
 // D-125 (release #13): the six system routes are admin-only and the System page
 // moved from the user web to the admin app (http://localhost:5174). The intent
 // of this file is unchanged — the system figures are right — so it now runs as
-// a fresh admin (an `identity.admins` row inserted by SQL), via the API and the
+// a fresh admin (an `identity.account_roles` admin row inserted by SQL), via the API and the
 // admin app, instead of as the plain user `AN`.
 
 const admins: string[] = [];

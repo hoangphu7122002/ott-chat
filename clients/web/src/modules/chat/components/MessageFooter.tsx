@@ -7,12 +7,14 @@ import type { ReactionRequest } from '@web/modules/chat/model/reactionIntent';
 import { canEdit } from '@web/modules/chat/model/edit-message';
 import { canRetract } from '@web/modules/chat/model/retraction';
 import type { ChatMessage } from '@web/modules/chat/model/types';
+import { useConversationsStore } from '@web/stores/conversationsStore';
 import { useEditStore } from '@web/stores/editStore';
 import { useMessagesStore } from '@web/stores/messagesStore';
 import { useChatService } from '@web/modules/chat/hooks/useChatService';
+import { useAiAssistant } from '@web/modules/chat/hooks/useAiAssistant';
 import { useMessageTranslation } from '@web/modules/chat/hooks/useMessageTranslation';
 import { requestSync } from '@web/modules/chat/hooks/useSync';
-import { canTranslateMessage, defaultTargetLang } from '@web/modules/chat/model/ai';
+import { canAskAi, canTranslateMessage, defaultTargetLang } from '@web/modules/chat/model/ai';
 import type { ChatService } from '@web/modules/chat/services';
 import { useI18n } from '@web/shared/i18n';
 import { ReplyAction, ReplyIcon, startReply } from './ReplyAction';
@@ -84,7 +86,8 @@ function ReactionChip({
 }: {
   readonly reaction: ReactionSummaryDto;
   readonly label: string;
-  readonly onTap: () => void;
+  /** Absent on a read-only thread (D-163): the chip is shown, not pressable. */
+  readonly onTap?: () => void;
 }) {
   const previous = useRef({ count: reaction.count, mine: reaction.mine });
   const [popping, setPopping] = useState(false);
@@ -102,6 +105,7 @@ function ReactionChip({
     <button
       type="button"
       onClick={onTap}
+      disabled={onTap === undefined}
       aria-pressed={reaction.mine}
       aria-label={label}
       tabIndex={-1}
@@ -162,7 +166,13 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
   const auth = useAuthContext();
   const chatService = useChatService();
   const { translateEnabled, requestTranslate } = useMessageTranslation();
+  const { smartReplyEnabled, requestAsk } = useAiAssistant();
   const mergeMessages = useMessagesStore((state) => state.mergeMessages);
+  // D-163: out of the group the thread is read-only. A reaction, reply, edit,
+  // retract or ask-AI would be refused (403), so none of them is offered.
+  const readOnly = useConversationsStore(
+    (state) => state.conversations.find((c) => c.id === message.conversationId)?.left === true,
+  );
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pressing, setPressing] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -258,7 +268,7 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
   // the bubble belongs to `MessageBubble`, which this release does not open.
   useEffect(() => {
     const bubble = rootRef.current?.parentElement;
-    if (!bubble || !window.matchMedia('(hover: none)').matches) return;
+    if (readOnly || !bubble || !window.matchMedia('(hover: none)').matches) return;
 
     const onDown = (event: PointerEvent) => {
       if (event.pointerType !== 'mouse') startLongPress();
@@ -277,7 +287,7 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
       bubble.removeEventListener('pointerleave', cancelLongPress);
       bubble.removeEventListener('contextmenu', onContextMenu);
     };
-  }, [message.status, startLongPress, cancelLongPress]);
+  }, [message.status, readOnly, startLongPress, cancelLongPress]);
 
   const togglePicker = useCallback(() => {
     // A long press has already opened it; the click that follows the release
@@ -303,6 +313,13 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
     setPickerOpen(false);
     requestTranslate(message.id, message.conversationId, defaultTargetLang(locale));
   }, [locale, message, requestTranslate]);
+
+  const showAsk = canAskAi(message, smartReplyEnabled);
+  const handleAsk = useCallback(() => {
+    if (message.status !== 'sent') return;
+    setPickerOpen(false);
+    requestAsk(message.id, message.conversationId, defaultTargetLang(locale));
+  }, [locale, message, requestAsk]);
 
   // FR-5.7. The same action as the hover button, for touch: it lives in this menu.
   const handleReply = useCallback(() => {
@@ -341,6 +358,22 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
   }, [chatService, isMine, mergeMessages, message, retracting]);
 
   if (message.status !== 'sent') return null;
+
+  if (readOnly) {
+    const shown = message.reactions ?? [];
+    if (shown.length === 0) return null;
+    return (
+      <div className={`flex flex-wrap gap-1 mt-0.5 ${isMine ? 'justify-end' : 'justify-start'}`}>
+        {shown.map((reaction) => (
+          <ReactionChip
+            key={reaction.code}
+            reaction={reaction}
+            label={t('reaction.chip', { code: reaction.code, count: reaction.count })}
+          />
+        ))}
+      </div>
+    );
+  }
 
   // Read at render, and the popover re-renders on every open, so the offer is as fresh as the open.
   const showEdit = pickerOpen && canEdit(message, isMine, Date.now());
@@ -462,10 +495,10 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
           {/* Copy, forward, pin (D-144) — their own component, one line here. */}
           <MessageActions message={message} onDone={() => setPickerOpen(false)} />
 
-          {/* FR-5.6, UC-09 — retracting your own message (main, `0b2524f`), and
-                E18 FR-10.2 on-demand translation. Both live inside the message
-                action popover so un-touched bubbles keep zero idle chrome. */}
-          {(showTranslate || canRetract(message, isMine) || canReplyTo(message) || showEdit) && (
+          {/* FR-5.6, UC-09 — retracting your own message (main, `0b2524f`),
+                E18 FR-10.2 on-demand translation, and FR-10.4 @ottAI assistant reply.
+                All live inside the message action popover so un-touched bubbles keep zero idle chrome. */}
+          {(showTranslate || showAsk || canRetract(message, isMine) || canReplyTo(message) || showEdit) && (
             <div className="mt-1 flex flex-col border-t border-hairline pt-1">
               {canReplyTo(message) && (
                 <button
@@ -495,6 +528,16 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
                 >
                   <TranslateIcon />
                   <span>{t('ai.translate.action')}</span>
+                </button>
+              )}
+              {showAsk && (
+                <button
+                  type="button"
+                  onClick={handleAsk}
+                  className="flex h-tap items-center gap-2 rounded-field px-3 text-left text-sm font-medium text-text-primary hover:bg-surface-hover pointer-fine:h-hit"
+                >
+                  <AssistantIcon />
+                  <span>{t('ai.ask.action')}</span>
                 </button>
               )}
               {canRetract(message, isMine) && (
@@ -598,6 +641,31 @@ function TranslateIcon() {
         d="M3.5 5.5h7M7 3.5v2m1.8 0c-.4 3-2 5.4-4.3 6.8M5.8 8.3c.9 1.3 2 2.4 3.3 3.2"
       />
       <path strokeLinecap="round" strokeLinejoin="round" d="m10.8 16.5 2.7-7 2.7 7m-4.5-2.2h3.6" />
+    </svg>
+  );
+}
+
+/** Inline AI spark icon (`BRIEF.md`). */
+function AssistantIcon() {
+  return (
+    <svg
+      viewBox="0 0 20 20"
+      className="size-4 shrink-0 text-accent"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      aria-hidden="true"
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M10 3 11.4 7.1 15.5 8.5 11.4 9.9 10 14 8.6 9.9 4.5 8.5 8.6 7.1 10 3Z"
+      />
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M15.5 13 16.2 14.8 18 15.5 16.2 16.2 15.5 18 14.8 16.2 13 15.5 14.8 14.8 15.5 13Z"
+      />
     </svg>
   );
 }

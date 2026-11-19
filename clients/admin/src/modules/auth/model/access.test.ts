@@ -1,9 +1,25 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AdminMeDto } from '@identity/contract/api/admin';
 import type { ApiResult } from '@admin/api/errors';
-import { canSubmitAdminSignIn, checkAccess, classifyAdminMe, isValidAdminEmail } from './access';
+import {
+  can,
+  canSubmitAdminSignIn,
+  checkAccess,
+  classifyAdminMe,
+  isValidAdminEmail,
+  screenFor,
+  sectionsFor,
+  type AuthState,
+} from './access';
 
-const me: AdminMeDto = { userId: 'u1', email: 'a@x.test', displayName: 'A' };
+const me: AdminMeDto = {
+  userId: 'u1',
+  email: 'a@x.test',
+  displayName: 'A',
+  roles: ['admin'],
+  permissions: ['admin.access', 'roles.view'],
+  manageableRoles: [],
+};
 const failed = (status?: number): ApiResult<AdminMeDto> => ({
   ok: false,
   error: { code: 'X', message: 'm', ...(status === undefined ? {} : { status }) },
@@ -25,6 +41,65 @@ describe('classifyAdminMe', () => {
   it('a 500, or no response at all, is a retryable error, not a verdict on the account', () => {
     expect(classifyAdminMe(failed(500))).toEqual({ status: 'error' });
     expect(classifyAdminMe(failed())).toEqual({ status: 'error' });
+  });
+});
+
+describe('screenFor', () => {
+  const states: AuthState[] = [
+    { status: 'restoring' },
+    { status: 'checking' },
+    { status: 'signed-out' },
+    { status: 'signed-out', reason: 'expired' },
+    { status: 'signed-out', reason: 'oauth-failed' },
+    { status: 'awaiting-code', email: 'a@x.test', sentAt: 1, notice: null },
+    { status: 'not-admin' },
+    { status: 'not-admin', email: 'a@x.test' },
+    { status: 'error' },
+    { status: 'admin', me },
+  ];
+
+  it('only an answered 200 (status admin) draws the app', () => {
+    expect(states.filter((s) => screenFor(s) === 'app').map((s) => s.status)).toEqual(['admin']);
+  });
+
+  it('draws the waiting screen until /admin/me has answered', () => {
+    expect(screenFor({ status: 'restoring' })).toBe('checking');
+    expect(screenFor({ status: 'checking' })).toBe('checking');
+  });
+
+  it('waiting for the code after Google draws the sign-in page, never the app', () => {
+    expect(screenFor({ status: 'awaiting-code', email: 'a@x.test', sentAt: null, notice: null })).toBe(
+      'sign-in',
+    );
+  });
+
+  it('a signed-in non-admin gets the refusal screen, never the app', () => {
+    expect(screenFor({ status: 'not-admin', email: 'a@x.test' })).toBe('not-admin');
+  });
+
+  it('a 200 that does not list admin.access is refused too: the guard reads permissions, not roles (D-161)', () => {
+    expect(screenFor({ status: 'admin', me: { ...me, permissions: ['roles.view'] } })).toBe('not-admin');
+    expect(screenFor({ status: 'admin', me: { ...me, roles: ['superadmin'], permissions: [] } })).toBe(
+      'not-admin',
+    );
+  });
+});
+
+describe('sectionsFor (D-161)', () => {
+  it('shows a section only with its permission', () => {
+    expect(sectionsFor({ permissions: ['admin.access', 'roles.view'] })).toEqual(['admins']);
+    expect(
+      sectionsFor({ permissions: ['stats.view', 'accounts.view', 'moderation.review', 'roles.view'] }),
+    ).toEqual(['dashboard', 'users', 'accounts', 'moderation', 'admins']);
+    expect(sectionsFor({ permissions: [] })).toEqual([]);
+  });
+});
+
+describe('can (D-161)', () => {
+  it('answers from the permissions /admin/me listed, never from role names', () => {
+    expect(can(me, 'roles.view')).toBe(true);
+    expect(can(me, 'roles.manage')).toBe(false);
+    expect(can({ permissions: ['roles.manage'] }, 'roles.manage')).toBe(true);
   });
 });
 

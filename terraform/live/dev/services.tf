@@ -25,14 +25,19 @@ locals {
         # release #11 B2 — other people (D-120): a profile, friend requests, blocks.
         "ANY /api/v1/users/{proxy+}",
         # release #13 (D-125): `GET /admin/me`, the admin app's "am I an admin" check.
+        # Also carries `/admin/users/*` (D-126) and `/admin/admins[/{userId}]` (D-154):
+        # `{proxy+}` matches one or more segments, so no route key of its own is needed.
         "ANY /api/v1/admin/{proxy+}",
         "ANY /api/v1/friend-requests",
         "ANY /api/v1/friend-requests/{proxy+}",
         "ANY /api/v1/friends/{proxy+}",
         "ANY /api/v1/blocks",
         "ANY /api/v1/blocks/{proxy+}",
+        # D-160 — `GET /people/suggestions` ("people you may know"). A noun of its own:
+        # `/users/{proxy+}` is a person by id, this is a list of strangers.
+        "ANY /api/v1/people/{proxy+}",
         # E06 (D-148) — the exception to "nouns, never routes". API Gateway
-        # throttles per route key, and these three are the identity routes that
+        # throttles per route key, and these four are the identity routes that
         # reach another person or presign an upload; an `ANY` route cannot be
         # throttled harder for one method. The more specific key wins over the
         # `ANY` ones above and targets the same function, so the router in
@@ -41,6 +46,8 @@ locals {
         "POST /api/v1/friend-requests",
         "POST /api/v1/contacts",
         "POST /api/v1/me/avatar/upload-url",
+        # D-167: the profile cover's presign, throttled like the avatar's.
+        "POST /api/v1/me/cover/upload-url",
       ]
       needs_supabase        = true
       realtime              = false
@@ -51,6 +58,9 @@ locals {
       calls_ai              = false
       # E06 (D-148): reads RATE_LIMITS (config/limits) for its per-user rules.
       rate_limited = true
+      # D-165: wakes identity's outbox relay after a write (outbox.tf), so a block
+      # does not wait for the one-minute schedule.
+      wakes_outbox_relay = true
     }
 
     # FR-2, FR-3, FR-4 — conversations, groups, membership, history.
@@ -75,11 +85,12 @@ locals {
         # FR-7.3, D-152 — an admin reviews one retraction. Same reason as above: the
         # exact route outranks identity's `/admin/{proxy+}`.
         "ANY /api/v1/admin/moderation/{messageId}/review",
-        # FR-10.2, FR-10.3, D-143 — user-facing translate/summarize endpoints; exact
-        # routes override ai service's `/ai/{proxy+}` so chat enforces membership
+        # FR-10.2, FR-10.3, FR-10.4, D-143, D-156 — user-facing translate/summarize/ask endpoints;
+        # exact routes override ai service's `/ai/{proxy+}` so chat enforces membership
         # and `joined_at_seq` before delegating generation to ai.
         "ANY /api/v1/ai/translate",
         "ANY /api/v1/ai/summarize",
+        "ANY /api/v1/ai/ask",
         # E06 (D-148) — per-route throttles need per-route keys; see identity's
         # note above. Send a message, create a group (or open a direct chat), and
         # the three upload-URL routes. Same function, same router.
@@ -123,8 +134,10 @@ locals {
       rate_limited = true
       # FR-14.3, D-153: `GET /calls/ice-servers` is the one function that may mint a TURN credential.
       serves_calls = true
-      memory_size  = 256
-      timeout      = 25
+      # 512 MB: the send-message path (insert, outbox, fan-out trigger) is the
+      # hot one. More memory is more CPU, which shortens the cold start too.
+      memory_size = 512
+      timeout     = 25
     }
 
     # FR-6 — activity statistics. Second entrypoint on the same service tree as
@@ -230,12 +243,13 @@ module "service" {
     # R11 B4: MEDIA_BUCKET + AVATAR_PUBLIC_BASE_URL for identity and chat (media.tf).
     lookup(local.avatar_lambda_environment, each.key, {}),
     lookup(local.service_database_environment, each.key, {}),
-    try(each.value.wakes_outbox_relay, false) ? local.outbox_wake_environment : {},
+    try(each.value.wakes_outbox_relay, false) ? local.outbox_wake_environment[each.key] : {},
     # FR-14.3, D-153: TURN credentials for calls, from SSM via calls.tf. Empty unless
     # `local.calls_turn_provider` is set, which is a valid configuration (STUN only).
     try(each.value.serves_calls, false) ? local.calls_lambda_environment : {},
     # E06 (D-148): the per-user rules, from config/limits. Overrides the defaults
     # compiled into the function (`rate-rules.ts`); reaches it on its next deploy.
-    try(each.value.rate_limited, false) ? { RATE_LIMITS = module.config_limits.app_json } : {},
+    # Only this service's rules: the environment is capped at 4 KB.
+    try(each.value.rate_limited, false) ? { RATE_LIMITS = module.config_limits.app_json_by_service[each.key] } : {},
   )
 }

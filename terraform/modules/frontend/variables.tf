@@ -35,9 +35,9 @@ variable "origin_secret_header_value" {
 }
 
 variable "price_class" {
-  description = "CloudFront price class"
+  description = "CloudFront price class. 200 adds Asia (Singapore, Hong Kong, Japan, India, ...) to the US and Europe of 100; the users are in Vietnam."
   type        = string
-  default     = "PriceClass_100"
+  default     = "PriceClass_200"
 }
 
 variable "tags" {
@@ -78,4 +78,16 @@ variable "acm_certificate_arn" {
   type        = string
   default     = ""
   description = "us-east-1 ACM certificate covering every alias."
+}
+
+variable "content_security_policy_report_only" {
+  type        = string
+  default     = ""
+  description = "Value of a Content-Security-Policy-Report-Only response header. Empty = no CSP header. Report-only on purpose: it logs violations to the browser console and blocks nothing."
+}
+
+variable "permissions_policy" {
+  type        = string
+  default     = "camera=(self), microphone=(self), geolocation=()"
+  description = "Permissions-Policy response header. The app does 1-1 calls (getUserMedia audio and video), so camera and microphone stay on for the app's own origin; it never uses geolocation, screen share or notifications."
 }

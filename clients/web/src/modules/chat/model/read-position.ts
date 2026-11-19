@@ -100,5 +100,27 @@ export function withAdvancedRead(
 ): readonly MemberDto[] {
   const target = members.find((member) => member.userId === userId);
   if (target === undefined || target.lastReadSeq >= seq) return members;
-  return members.map((member) => (member === target ? { ...member, lastReadSeq: seq } : member));
+  // Read implies delivered (D-165): the server lifts both in one statement, so
+  // the local copy lifts both too, and a `ReadFrame` alone is enough to turn a
+  // sender's "Sent" into "Seen" without waiting for a `DeliveredFrame`.
+  return members.map((member) =>
+    member === target
+      ? { ...member, lastReadSeq: seq, lastDeliveredSeq: Math.max(member.lastDeliveredSeq ?? 0, seq) }
+      : member,
+  );
+}
+
+/**
+ * Applies a `DeliveredFrame` (FR-3.7, D-165): raises `userId`'s
+ * `lastDeliveredSeq` to `seq`, never lowers it, and returns the **same array**
+ * when nothing changes — same contract as `withAdvancedRead`.
+ */
+export function withAdvancedDelivered(
+  members: readonly MemberDto[],
+  userId: string,
+  seq: number,
+): readonly MemberDto[] {
+  const target = members.find((member) => member.userId === userId);
+  if (target === undefined || (target.lastDeliveredSeq ?? 0) >= seq) return members;
+  return members.map((member) => (member === target ? { ...member, lastDeliveredSeq: seq } : member));
 }

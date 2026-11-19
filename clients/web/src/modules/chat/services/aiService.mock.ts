@@ -4,7 +4,11 @@ import type { ApiResult } from '@web/api';
 import type { AiService, RecordAiConsentInput } from './aiService';
 
 export interface MockAiServiceOptions {
-  readonly enabled?: { readonly summarize?: boolean; readonly translate?: boolean };
+  readonly enabled?: {
+    readonly summarize?: boolean;
+    readonly translate?: boolean;
+    readonly smartReply?: boolean;
+  };
   readonly initialConsent?: Partial<Record<AiFeature, boolean>>;
   readonly noticeVersion?: string;
 }
@@ -18,9 +22,11 @@ export function createMockAiService(userId: string, options: MockAiServiceOption
   const noticeVersion = options.noticeVersion ?? AI_PRIVACY_NOTICE_VERSION;
   const summarizeEnabled = options.enabled?.summarize ?? true;
   const translateEnabled = options.enabled?.translate ?? true;
+  const smartReplyEnabled = options.enabled?.smartReply ?? true;
   const consentByFeature = new Map<AiFeature, boolean>([
     ['summarize', options.initialConsent?.summarize ?? false],
     ['translate', options.initialConsent?.translate ?? false],
+    ['smart_reply', options.initialConsent?.smart_reply ?? false],
   ]);
 
   return {
@@ -34,6 +40,10 @@ export function createMockAiService(userId: string, options: MockAiServiceOption
         translate: {
           enabled: translateEnabled,
           hasConsent: consentByFeature.get('translate') ?? false,
+        },
+        smartReply: {
+          enabled: smartReplyEnabled,
+          hasConsent: consentByFeature.get('smart_reply') ?? false,
         },
         noticeVersion,
       },

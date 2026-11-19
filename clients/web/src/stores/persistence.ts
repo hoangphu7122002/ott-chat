@@ -1,4 +1,5 @@
 import type { ChatCache, ChatSnapshot, ClientStorage } from '@web/shared/storage/clientStorage';
+import { isFailedSend, parseFailedSends } from '@web/modules/chat/model/failed-send';
 import type { ChatMessage, SentMessage } from '@web/modules/chat/model/types';
 import { useConversationsStore } from './conversationsStore';
 import { useMessagesStore } from './messagesStore';
@@ -47,14 +48,21 @@ export function hydrateStores(snapshot: ChatSnapshot): void {
 
     if (missing.length > 0) messages.mergeMessages(conversationId, missing);
     if (current === undefined) messages.setNextBeforeSeq(conversationId, cached.nextBeforeSeq);
+
+    // BUG-013: a send that failed comes back **failed**, to wait for Retry. It goes
+    // through `mergeMessages` like everything else, so a copy the server already
+    // has (the ack was lost, not the request) wins and the failed one is dropped.
+    const failed = parseFailedSends(cached.failed);
+    if (failed.length > 0) messages.mergeMessages(conversationId, failed);
   }
 }
 
 /**
  * Saves what the stores hold into `chat` as it changes, at most once per
  * `debounceMs`. Only what changed is written: the list when its reference
- * changes, and each conversation whose entry did. Only `sent` messages are
- * kept (`ClientStorage` says why); the adapter trims to the newest N.
+ * changes, and each conversation whose entry did. Only `sent` messages and
+ * failed sends are kept (`ClientStorage` says why); the adapter trims to the
+ * newest N.
  *
  * Whatever the stores already hold when this starts is written too — the
  * network may have answered before the storage finished opening.
@@ -81,10 +89,12 @@ export function startWriteThrough(chat: ChatCache, debounceMs = WRITE_THROUGH_DE
     for (const conversationId of dirtyConversationIds) {
       const entry = byConversation[conversationId];
       if (entry === undefined) continue;
+      const failed = entry.messages.filter(isFailedSend);
       ignoreFailure(
         chat.saveMessages(conversationId, {
           messages: entry.messages.filter(isSent),
           nextBeforeSeq: entry.nextBeforeSeq,
+          ...(failed.length === 0 ? {} : { failed }),
         }),
       );
     }

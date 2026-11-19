@@ -1,6 +1,6 @@
 import { appError, ErrorCode, err, fixedClock, ok } from '@ott/kernel';
 import { describe, expect, it } from 'vitest';
-import { putReadPosition } from '@chat/adapters/inbound/http/handlers/read-state.js';
+import { putDeliveredPosition, putReadPosition } from '@chat/adapters/inbound/http/handlers/read-state.js';
 import type { ChatDeps } from '@chat/adapters/inbound/http/types.js';
 import type { HttpRequest, VerifyAccessToken } from '@ott/platform/http';
 import {
@@ -169,5 +169,64 @@ describe('putReadPosition', () => {
     const response = await putReadPosition(deps, requestWith({ body: { seq: 5 } }));
 
     expect(response.status).toBe(500);
+  });
+});
+
+describe('putDeliveredPosition (FR-3.7, D-165)', () => {
+  const live = (userId: string) => ({
+    conversationId: 'convo-1',
+    userId,
+    role: { value: 'member' as const },
+    joinedAtSeq: 0,
+    lastReadSeq: 0,
+    lastDeliveredSeq: 0,
+    deletedAt: null,
+  });
+
+  it("moves the caller's delivered mark and leaves the read mark alone, 204", async () => {
+    const readState = new FakeReadStateRepository();
+    const deps = makeDeps({ memberships: new FakeMembershipRepository([live('user-1')]), readState });
+
+    const response = await putDeliveredPosition(deps, requestWith({ body: { seq: 5 } }));
+
+    expect(response.status).toBe(204);
+    expect(readState.deliveredMarks.get('convo-1:user-1')).toBe(5);
+    expect(readState.readMarks.get('convo-1:user-1')).toBeUndefined();
+  });
+
+  it('a lower seq changes nothing and still answers 204', async () => {
+    const readState = new FakeReadStateRepository();
+    const deps = makeDeps({ memberships: new FakeMembershipRepository([live('user-1')]), readState });
+
+    await putDeliveredPosition(deps, requestWith({ body: { seq: 10 } }));
+    const response = await putDeliveredPosition(deps, requestWith({ body: { seq: 3 } }));
+
+    expect(response.status).toBe(204);
+    expect(readState.deliveredMarks.get('convo-1:user-1')).toBe(10);
+  });
+
+  it('401 without a token, 403 for a non-member, 400 for a body with no seq', async () => {
+    const deps = makeDeps({ readState: new FakeReadStateRepository() });
+
+    const noToken = await putDeliveredPosition(deps, requestWith({ headers: {}, body: { seq: 5 } }));
+    const stranger = await putDeliveredPosition(deps, requestWith({ body: { seq: 5 } }));
+    const noSeq = await putDeliveredPosition(deps, requestWith({ body: {} }));
+
+    expect([noToken.status, stranger.status, noSeq.status]).toEqual([401, 403, 400]);
+  });
+
+  it('429s a caller over the chat.deliver limit and does not move the mark', async () => {
+    const readState = new FakeReadStateRepository();
+    const limiter = { take: async () => err(appError(ErrorCode.RateLimited, 'slow down')) };
+    const deps = makeDeps({
+      memberships: new FakeMembershipRepository([live('user-1')]),
+      readState,
+      limiter,
+    });
+
+    const response = await putDeliveredPosition(deps, requestWith({ body: { seq: 5 } }));
+
+    expect(response.status).toBe(429);
+    expect(readState.deliveredMarks.size).toBe(0);
   });
 });

@@ -26,13 +26,20 @@ describe('identityApp', () => {
         'get /blocks',
         'put /blocks/:userId',
         'delete /blocks/:userId',
+        'get /people/suggestions', // D-160
         'post /me/avatar/upload-url',
+        'post /me/cover/upload-url', // D-167
         'post /me/deletion',
         'get /admin/me', // D-125, release #13 ticket S1
         'get /admin/users', // D-126, release #14 ticket S3
         'post /admin/users/:userId/lock',
         'post /admin/users/:userId/deletion',
         'post /admin/users/:userId/unlock',
+        'get /admin/admins', // D-154
+        'post /admin/admins',
+        'delete /admin/admins/:userId',
+        'put /admin/admins/:userId/roles', // D-161
+        'get /admin/role-audit',
       ].sort(),
     );
   });

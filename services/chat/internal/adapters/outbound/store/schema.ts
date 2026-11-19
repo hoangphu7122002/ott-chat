@@ -78,6 +78,14 @@ export const conversationMembers = chat.table(
     /** This member's own pin and mute of the conversation in their list. */
     pinnedAt: timestamp('pinned_at', { withTimezone: true, mode: 'string' }),
     mutedAt: timestamp('muted_at', { withTimezone: true, mode: 'string' }),
+
+    /** BUG-010 — the member deleted the thread from their own list (not `deletedAt`: still a member). */
+    hiddenAt: timestamp('hidden_at', { withTimezone: true, mode: 'string' }),
+    /** BUG-010 — history at or below this is gone for this member; their floor is `greatest(joinedAtSeq, this)`. */
+    clearedBeforeSeq: bigint('cleared_before_seq', { mode: 'number' }).default(0).notNull(),
+
+    /** D-163 — the head when this member left or was removed; they read up to it, read-only. Null while in. */
+    leftAtSeq: bigint('left_at_seq', { mode: 'number' }),
   },
   (table) => [
     primaryKey({ columns: [table.conversationId, table.userId], name: 'conversation_members_pkey' }),
@@ -85,6 +93,10 @@ export const conversationMembers = chat.table(
     index('conversation_members_user_idx')
       .using('btree', table.userId)
       .where(sql`deleted_at is null`),
+    // D-163 — "threads this user is out of but may still read".
+    index('conversation_members_former_user_idx')
+      .using('btree', table.userId)
+      .where(sql`deleted_at is not null and left_at_seq is not null`),
   ],
 );
 
@@ -198,6 +210,16 @@ export const blocks = chat.table(
   },
   (table) => [primaryKey({ columns: [table.blockerId, table.blockedId], name: 'blocks_pkey' })],
 );
+
+/** chat's own copy of `identity.friend_requests` (D-129, D-159), fed by FriendshipChanged. */
+export const friendships = chat.table('friendships', {
+  requestId: uuid('request_id').primaryKey(),
+  fromUserId: uuid('from_user_id').notNull(),
+  toUserId: uuid('to_user_id').notNull(),
+  status: text('status').notNull(),
+  deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
+  sourceAt: timestamp('source_at', { withTimezone: true, mode: 'string' }).notNull(),
+});
 
 /**
  * FR-7.3, D-152 — the moderation review trail: one row per admin decision on a

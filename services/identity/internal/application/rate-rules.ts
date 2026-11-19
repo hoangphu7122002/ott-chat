@@ -13,6 +13,12 @@ import { ok, type AppError, type RateLimiter, type RateRules, type Result } from
 export const IdentityRate = {
   friendRequest: 'identity.friendRequest',
   search: 'identity.search',
+  /** D-160 — "people you may know": a read that joins friend-of-friend rows, so it is metered. */
+  suggestions: 'identity.suggestions',
+  /** D-154 — an admin granting or revoking admin access. */
+  adminChange: 'identity.adminChange',
+  /** D-167 — a presigned upload for a profile cover: it mints an S3 write grant, so it is metered per user. */
+  coverUpload: 'identity.coverUpload',
 } as const;
 
 export type IdentityRateRule = (typeof IdentityRate)[keyof typeof IdentityRate];
@@ -20,6 +26,9 @@ export type IdentityRateRule = (typeof IdentityRate)[keyof typeof IdentityRate];
 export const IDENTITY_RATE_DEFAULTS: RateRules = {
   [IdentityRate.friendRequest]: { limit: 60, windowSec: 3600 },
   [IdentityRate.search]: { limit: 120, windowSec: 60 },
+  [IdentityRate.suggestions]: { limit: 30, windowSec: 60 },
+  [IdentityRate.adminChange]: { limit: 30, windowSec: 3600 },
+  [IdentityRate.coverUpload]: { limit: 20, windowSec: 3600 },
 };
 
 /** An absent limiter means "no limit"; one that cannot count fails open (`createRateLimiter`). */

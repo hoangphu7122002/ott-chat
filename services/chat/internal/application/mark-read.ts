@@ -1,7 +1,14 @@
 import { err, forbidden, ok, uuidv7, type AppError, type Clock, type Result } from '@ott/kernel';
 import { isDeleted } from '@chat/domain/membership.js';
 import type { ReadAdvancedEvent } from '@chat/contract/events/read-advanced.js';
-import type { EventPublisher, MembershipRepository, ReadStateRepository } from './ports.js';
+import type {
+  BlockChecker,
+  ConversationRepository,
+  EventPublisher,
+  MembershipRepository,
+  ReadStateRepository,
+} from './ports.js';
+import { refuseAcrossBlock } from './refuse-across-block.js';
 
 export interface MarkReadInput {
   readonly conversationId: string;
@@ -20,6 +27,10 @@ export interface MarkReadInput {
  * use (AGENTS rule 12): a non-member or a removed member is refused, not
  * silently turned into a no-op.
  *
+ * **Across a block the mark still moves but nothing is announced** (BUG-012,
+ * D-120): the caller keeps their own unread count right, and the other person
+ * gets no read receipt. Not an error — a thread opening must not fail.
+ *
  * **Announces only a real advance.** The repository says whether the mark
  * moved; a replay or a lower `seq` publishes nothing. `events` is optional and
  * best-effort, same contract as `setReaction`'s: the mark is already committed
@@ -28,9 +39,12 @@ export interface MarkReadInput {
  */
 export const markRead = async (
   ports: {
+    conversations: ConversationRepository;
     memberships: MembershipRepository;
     readState: ReadStateRepository;
     events?: EventPublisher | undefined;
+    /** BUG-012, D-120 — read receipts stop across a block. Absent fails closed for a direct conversation. */
+    blocks?: BlockChecker | undefined;
     clock: Clock;
   },
   input: MarkReadInput,
@@ -46,6 +60,12 @@ export const markRead = async (
 
   const { events } = ports;
   if (marked.value.advanced && events !== undefined) {
+    const conversation = await ports.conversations.findById(input.conversationId);
+    if (!conversation.ok) return ok(undefined);
+    // Any refusal — a block, or an unconfigured check — means no receipt.
+    const blocked = await refuseAcrossBlock(ports.blocks, conversation.value, input.callerId);
+    if (!blocked.ok) return ok(undefined);
+
     const event: ReadAdvancedEvent = {
       type: 'ReadAdvanced',
       eventId: uuidv7(),

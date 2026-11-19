@@ -2,7 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react';
 import type { ConversationDto } from '@chat/contract/api/conversation';
 import { useI18n } from '@web/shared/i18n';
+import { ConfirmDialog } from '@web/shared/feedback/ConfirmDialog';
 import { useConversationPreferences } from '@web/modules/chat/hooks/useConversationPreferences';
+import { useDeleteConversation } from '@web/modules/chat/hooks/useDeleteConversation';
+import { conversationLabel } from '@web/modules/chat/model/conversation-label';
 import { isMuted, isPinned } from '@web/modules/chat/model/message-actions';
 
 /** A touch has to rest this long on a row to open its menu — the same as the reaction picker's. */
@@ -55,10 +58,13 @@ export function useRowMenuTrigger() {
 }
 
 /**
- * The menu itself: Pin / Unpin and Mute / Unmute. A `role="menu"` of two
- * buttons, 44px each, the first focused on open; ↑ ↓ move, Escape and a press
- * outside close, and a refusal from the server (the pin limit) is shown inside
- * it rather than lost. Positioned against the row (`relative` on the wrapper).
+ * The menu itself: Pin / Unpin, Mute / Unmute and Delete conversation (BUG-010).
+ * A `role="menu"` of three buttons, 44px each, the first focused on open; ↑ ↓
+ * move, Escape and a press outside close, and a refusal from the server (the
+ * pin limit) is shown inside it rather than lost. Delete asks first — it clears
+ * the caller's history, which has no undo — in a dialog that lives inside this
+ * component, so closing the menu is also what dismisses it. Positioned against
+ * the row (`relative` on the wrapper).
  */
 export function ConversationRowMenu({
   conversation,
@@ -69,6 +75,8 @@ export function ConversationRowMenu({
 }) {
   const { t, text } = useI18n();
   const { change, pending, error, clearError } = useConversationPreferences();
+  const deletion = useDeleteConversation();
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const pinned = isPinned(conversation);
   const muted = isMuted(conversation);
@@ -89,6 +97,7 @@ export function ConversationRowMenu({
   };
 
   const onKeyDown = (event: React.KeyboardEvent) => {
+    if (confirmingDelete) return; // the dialog owns the keyboard while it is open
     if (event.key === 'Escape') {
       event.stopPropagation();
       onClose();
@@ -106,37 +115,72 @@ export function ConversationRowMenu({
     'flex h-tap w-full items-center gap-2 rounded-field px-3 text-left text-sm font-medium text-text-primary hover:bg-surface-hover disabled:opacity-60 panes:h-9';
 
   return (
-    <div
-      ref={rootRef}
-      role="menu"
-      aria-label={t('row.menu')}
-      onKeyDown={onKeyDown}
-      className="absolute right-2 top-full z-20 mt-0.5 flex w-56 flex-col rounded-panel bg-panel-bg p-1 shadow-popover ring-1 ring-hairline"
-    >
-      <button
-        type="button"
-        role="menuitem"
-        disabled={pending !== null}
-        onClick={() => void choose({ pinned: !pinned })}
-        className={item}
+    // `contents`: the wrapper only exists so a press inside the dialog still counts as
+    // "inside" for the outside-press close; the menu keeps its own absolute box.
+    <div ref={rootRef} className="contents">
+      <div
+        role="menu"
+        aria-label={t('row.menu')}
+        onKeyDown={onKeyDown}
+        className="absolute right-2 top-full z-20 mt-0.5 flex w-56 flex-col rounded-panel bg-panel-bg p-1 shadow-popover ring-1 ring-hairline"
       >
-        <PinGlyph className="size-4 shrink-0 text-text-secondary" />
-        {pinned ? t('row.unpin') : t('row.pin')}
-      </button>
-      <button
-        type="button"
-        role="menuitem"
-        disabled={pending !== null}
-        onClick={() => void choose({ muted: !muted })}
-        className={item}
-      >
-        <MuteGlyph className="size-4 shrink-0 text-text-secondary" />
-        {muted ? t('row.unmute') : t('row.mute')}
-      </button>
-      {error !== null && (
-        <p role="alert" className="px-3 py-1.5 text-xs text-danger">
-          {text(error)}
-        </p>
+        <button
+          type="button"
+          role="menuitem"
+          disabled={pending !== null}
+          onClick={() => void choose({ pinned: !pinned })}
+          className={item}
+        >
+          <PinGlyph className="size-4 shrink-0 text-text-secondary" />
+          {pinned ? t('row.unpin') : t('row.pin')}
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          disabled={pending !== null}
+          onClick={() => void choose({ muted: !muted })}
+          className={item}
+        >
+          <MuteGlyph className="size-4 shrink-0 text-text-secondary" />
+          {muted ? t('row.unmute') : t('row.mute')}
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          disabled={pending !== null}
+          onClick={() => {
+            clearError();
+            deletion.clearError();
+            setConfirmingDelete(true);
+          }}
+          className={`${item} text-danger`}
+          data-testid="row-menu-delete"
+        >
+          <TrashGlyph className="size-4 shrink-0" />
+          {t('row.delete')}
+        </button>
+        {error !== null && (
+          <p role="alert" className="px-3 py-1.5 text-xs text-danger">
+            {text(error)}
+          </p>
+        )}
+      </div>
+      {confirmingDelete && (
+        <ConfirmDialog
+          title={t('row.delete.confirmTitle', { name: conversationLabel(conversation, t) })}
+          body={t('row.delete.confirmBody')}
+          confirmLabel={t('row.delete.confirmLabel')}
+          cancelLabel={t('group.cancel')}
+          pending={deletion.pending}
+          error={deletion.error === null ? null : text(deletion.error)}
+          testIds={{ confirm: 'row-delete-confirm' }}
+          onConfirm={() => {
+            void deletion.remove(conversation.id).then((ok) => {
+              if (ok) onClose();
+            });
+          }}
+          onCancel={() => setConfirmingDelete(false)}
+        />
       )}
     </div>
   );
@@ -186,6 +230,23 @@ export function PinGlyph({ className }: { readonly className: string }) {
       strokeLinejoin="round"
     >
       <path d="M7.5 3h5l-.8 4.2L14.5 10H5.5l2.8-2.8L7.5 3ZM10 10v7" />
+    </svg>
+  );
+}
+
+export function TrashGlyph({ className }: { readonly className: string }) {
+  return (
+    <svg
+      viewBox="0 0 20 20"
+      aria-hidden="true"
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M4 6h12M8 6V4h4v2M6 6l.7 10h6.6L14 6M8.5 9v4.5M11.5 9v4.5" />
     </svg>
   );
 }

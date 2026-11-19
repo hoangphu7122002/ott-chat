@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -20,13 +20,24 @@ const SERVICES = join(__dirname, '..', '..', 'services');
 const IMPLICIT =
   /\b[a-zA-Z]+: (?:uuid|text|integer|bigint|boolean|timestamp|jsonb|varchar|date|smallint|numeric)\((?:\)|\{)/;
 
-function storeFiles(dir: string): string[] {
-  return readdirSync(dir).flatMap((entry) => {
-    const path = join(dir, entry);
-    if (statSync(path).isDirectory())
-      return entry === 'node_modules' || entry === 'tests' ? [] : storeFiles(path);
-    return path.includes(`${join('outbound', 'store')}`) && path.endsWith('.ts') ? [path] : [];
+// Every store adapter lives in services/<service>/internal/adapters/outbound/store
+// (ADR-001). Walking only those folders, instead of stat-ing every file under
+// services/, keeps the test far inside its timeout on slow file systems
+// (a repository on /mnt/c under WSL took over 5 s for the full walk).
+function filesUnder(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return entry.name === 'tests' ? [] : filesUnder(path);
+    return entry.name.endsWith('.ts') ? [path] : [];
   });
+}
+
+function storeFiles(services: string): string[] {
+  return readdirSync(services, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => join(services, entry.name, 'internal', 'adapters', 'outbound', 'store'))
+    .filter((dir) => existsSync(dir))
+    .flatMap(filesUnder);
 }
 
 describe('Drizzle columns', () => {

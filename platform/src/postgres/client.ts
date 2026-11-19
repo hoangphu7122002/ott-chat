@@ -1,5 +1,6 @@
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
+import { poolMax, poolTimeouts, tlsOptions } from './pool-options.js';
 
 /**
  * The one place that knows how a database is opened.
@@ -11,10 +12,19 @@ import postgres from 'postgres';
  * prepared statements work — which means getting this wrong is green on a
  * laptop and broken in the cloud.
  */
-const open = (url: string) => {
+const open = (url: string, max: number = poolMax(process.env)) => {
   const sql = postgres(url, {
     prepare: false,
-    max: 1, // one connection per Lambda container; the pooler multiplexes, not us
+    // Default 5, `DB_POOL_MAX` overrides; why, and the connection math, in `pool-options.ts`.
+    max,
+    // Timeouts and why `statement_timeout` is absent: see `pool-options.ts`.
+    // postgres.js has no pool 'error' event to subscribe to: an error on an idle
+    // connection is not thrown anywhere — the connection closes and the next
+    // query opens a fresh one — so there is nothing here that can crash the process.
+    ...poolTimeouts(process.env),
+    // `DB_TLS=verify` checks the certificate of Neon hosts only; unset, nothing
+    // is added and the URL's `sslmode` stands. See `tlsOptions`.
+    ...tlsOptions(process.env, url),
   });
   return { sql, db: drizzle(sql) };
 };
@@ -34,7 +44,7 @@ export const { sql, db } = open(process.env.DATABASE_URL ?? DEFAULT_LOCAL_URL);
  * service (`tools/dev-server`), and for a service's own integration tests, once
  * that service has a database of its own. A Lambda never needs this.
  */
-export const openDatabase = (url: string) => open(url);
+export const openDatabase = (url: string, options: { readonly max?: number } = {}) => open(url, options.max);
 
 /** What an adapter is handed. Named for the role, not the vendor. */
 export type Database = typeof db;

@@ -21,6 +21,7 @@ export const toProfile = (row: ProfileRow): Profile => ({
   email: { value: row.email },
   displayName: { value: row.displayName },
   avatarUrl: row.avatarUrl,
+  coverUrl: row.coverUrl,
   deletedAt: toDate(row.deletedAt),
 });
 

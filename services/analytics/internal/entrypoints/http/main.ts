@@ -38,7 +38,10 @@ function parseJsonBody(event: ApiGatewayHttpEvent): Result<unknown, AppError> {
 }
 
 function toResult(response: HttpResponse): ApiGatewayHttpResult {
-  const base = { statusCode: response.status, headers: { 'content-type': 'application/json' } };
+  const base = {
+    statusCode: response.status,
+    headers: { 'content-type': 'application/json', ...(response.headers ?? {}) },
+  };
   return response.body === undefined ? base : { ...base, body: JSON.stringify(response.body) };
 }
 

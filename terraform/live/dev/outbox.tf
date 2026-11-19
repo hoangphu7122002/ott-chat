@@ -3,7 +3,10 @@
 # Supabase, chat's in its Neon project (D-129).
 #
 # When they run (D-145):
-#   identity - every minute. Supabase is not metered by compute.
+#   identity - every minute (Supabase is not metered by compute), plus an
+#              asynchronous invoke from the identity HTTP function after a
+#              request that may have written (D-165), so a block reaches chat
+#              in seconds, not up to a minute and a half later.
 #   chat     - once an hour as a safety net, plus an asynchronous invoke from
 #              the chat HTTP function right after a committed conversation change
 #              (`outbox_wake` below). Neon suspends compute after 5 idle minutes,
@@ -32,23 +35,28 @@ locals {
     key => "${module.config_general.resource_prefix}-${key}-outbox-${local.environment}"
   }
 
-  # D-145 - what the chat HTTP function needs to wake chat's relay: its name in
-  # an env var and `lambda:InvokeFunction` on that one function. The relay is
-  # deployed to its `live` alias (scripts/deploy-service.sh), so both name it.
+  # D-145, D-165 - what an HTTP function needs to wake its own service's relay:
+  # that relay's name in an env var and `lambda:InvokeFunction` on that one
+  # function. The relay is deployed to its `live` alias
+  # (scripts/deploy-service.sh), so both name it. chat has done this since D-145;
+  # identity since D-165, because a block waited for its one-minute schedule
+  # (up to ~1.5 min until chat refused the blocked person's messages).
   # Built from config rather than module outputs for the reason event-bus.tf
   # gives for the topic ARN: the policy JSON must be known at plan time.
-  chat_outbox_relay_alias = "${local.outbox_relay_names["chat"]}:live"
+  outbox_relay_aliases = { for key, name in local.outbox_relay_names : key => "${name}:live" }
   outbox_wake_environment = {
-    OUTBOX_RELAY_FUNCTION_NAME = local.chat_outbox_relay_alias
+    for key, alias in local.outbox_relay_aliases : key => { OUTBOX_RELAY_FUNCTION_NAME = alias }
   }
 }
 
 data "aws_iam_policy_document" "outbox_wake" {
+  for_each = local.outbox_relay_aliases
+
   statement {
-    sid       = "WakeChatOutboxRelay"
+    sid       = "WakeOwnOutboxRelay"
     effect    = "Allow"
     actions   = ["lambda:InvokeFunction"]
-    resources = ["arn:aws:lambda:${module.config_aws.region}:${module.config_aws.account_id}:function:${local.chat_outbox_relay_alias}"]
+    resources = ["arn:aws:lambda:${module.config_aws.region}:${module.config_aws.account_id}:function:${each.value}"]
   }
 }
 
@@ -60,6 +68,10 @@ module "outbox_relay" {
   description         = "Publishes ${each.key}.outbox to the event bus (D-130)."
   schedule_expression = each.value
   policy_json         = data.aws_iam_policy_document.events_publish.json
+
+  # A relay failing three 5-minute periods in a row means copies of identity's
+  # and chat's data stop updating (alerts.tf, A5).
+  alarm_actions = local.alert_actions
 
   environment = merge(
     local.supabase_environment,

@@ -3,6 +3,7 @@ import {
   DISPLAY_NAME_MAX,
   PASSWORD_MAX_LENGTH,
   checkPasswordStrength,
+  accountHasPassword,
   hasEmailPasswordIdentity,
   isValidDisplayName,
   isValidEmail,
@@ -244,6 +245,9 @@ describe('auth & profile client rules', () => {
       );
       // Known-safe messages -> a catalogue key, never the provider's English (BUG-8)
       expect(sanitiseSignInError('Email not confirmed', fallback)).toBe('auth.error.emailNotConfirmed');
+      // D-126 lock: Supabase answers this before checking the password, so naming it leaks nothing new
+      expect(sanitiseSignInError('User is banned', fallback)).toBe('auth.error.accountLocked');
+      expect(sanitiseSignInError('User is banned', 'auth.error.invalidOtp')).toBe('auth.error.accountLocked');
       expect(sanitiseSignInError('Email rate limit exceeded', fallback)).toBe('auth.error.rateLimited');
       expect(sanitiseSignInError('over_email_send_rate_limit', fallback)).toBe('auth.error.rateLimited');
       expect(
@@ -325,15 +329,42 @@ describe('auth & profile client rules', () => {
       expect(hasEmailPasswordIdentity(null)).toBe(true);
     });
 
-    it('shouldShowGoogleSignIn hides Google OAuth when disabled or on verification/reset screens (FR-1.2)', () => {
-      expect(shouldShowGoogleSignIn('email', false)).toBe(false);
-      expect(shouldShowGoogleSignIn('password', false)).toBe(false);
-      expect(shouldShowGoogleSignIn('email', true)).toBe(true);
-      expect(shouldShowGoogleSignIn('password', true)).toBe(true);
-      expect(shouldShowGoogleSignIn('code', true)).toBe(false);
-      expect(shouldShowGoogleSignIn('name', true)).toBe(false);
-      expect(shouldShowGoogleSignIn('forgotPassword', true)).toBe(false);
-      expect(shouldShowGoogleSignIn('resetPassword', true)).toBe(false);
+    it('accountHasPassword: an emailed-code account has an email identity but no password (BUG-017)', () => {
+      const emailIdentity = { identities: [{ provider: 'email' }] };
+      // emailed-code session, no flag: no password, so no old-password form
+      expect(accountHasPassword(emailIdentity, ['otp'])).toBe(false);
+      // Google account (code step ends in otp): no email identity
+      expect(accountHasPassword({ identities: [{ provider: 'google' }] }, ['otp'])).toBe(false);
+      // password session, unreadable token, mock session: the form stays
+      expect(accountHasPassword(emailIdentity, ['password'])).toBe(true);
+      expect(accountHasPassword(emailIdentity, ['otp', 'password'])).toBe(true);
+      expect(accountHasPassword(emailIdentity, null)).toBe(true);
+      // the app's flag wins, even for a code session or a Google-only account that set one
+      expect(accountHasPassword({ ...emailIdentity, user_metadata: { has_password: true } }, ['otp'])).toBe(
+        true,
+      );
+      expect(
+        accountHasPassword({ identities: [{ provider: 'google' }], user_metadata: { has_password: true } }, [
+          'otp',
+        ]),
+      ).toBe(true);
+      expect(accountHasPassword(null, null)).toBe(true);
+    });
+
+    it('shouldShowGoogleSignIn: Google is one of the two landing choices, and nowhere else (FR-1.2, D-155)', () => {
+      expect(shouldShowGoogleSignIn('landing', false)).toBe(false);
+      expect(shouldShowGoogleSignIn('landing', true)).toBe(true);
+      for (const mode of [
+        'email',
+        'password',
+        'register',
+        'code',
+        'name',
+        'forgotPassword',
+        'resetPassword',
+      ] as const) {
+        expect(shouldShowGoogleSignIn(mode, true)).toBe(false);
+      }
     });
   });
 

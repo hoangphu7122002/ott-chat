@@ -45,6 +45,9 @@ export async function signUpThrowaway(
   displayName: string,
 ): Promise<void> {
   await page.goto('/');
+  // Landing → password screen → the emailed code (D-155 put it behind the password screen).
+  await page.getByRole('button', { name: 'Sign in with email and password' }).click();
+  await page.getByRole('button', { name: 'Email me a one-time code' }).click();
   await page.getByLabel('Email').fill(email);
   const sentAt = Date.now() - 1000;
   const heading = page.getByRole('heading', { level: 1 });

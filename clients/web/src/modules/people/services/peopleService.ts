@@ -3,6 +3,7 @@ import type {
   BlockedUserDto,
   FriendRequestDirection,
   FriendRequestDto,
+  PersonSuggestionDto,
   UserProfileDto,
 } from '@web/modules/people/types';
 
@@ -51,4 +52,11 @@ export interface PeopleService {
 
   /** `DELETE /blocks/:userId` — does not restore a friendship. */
   unblock(userId: string): Promise<ApiResult<void>>;
+
+  /**
+   * `GET /people/suggestions?limit=` — people you may know (D-160, FR-1.15):
+   * friends of your friends, most mutual friends first. Never a friend, a pending
+   * request, a block or yourself.
+   */
+  listSuggestions(limit?: number): Promise<ApiResult<readonly PersonSuggestionDto[]>>;
 }

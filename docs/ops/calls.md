@@ -23,6 +23,14 @@ and before telling anyone calls "work".
 
 Both people must have the app **open**. A closed app does not ring (E20, below).
 
+**Two devices, one answer (BUG-008).** A person signed in on two devices rings on both. The first `accept` or `decline` claims
+the call (`CallAnswerClaims`: one conditional write in the connections table, key `call-answer#<conversation>#<call>`, expiring
+after 10 minutes) and is relayed to the caller and echoed to the answerer's other sockets, which stop ringing. A second answer
+— a second device pressing Accept before the first one's echo arrived — gets `answered` on that connection alone and goes no
+further: the caller hears one answer, and the losing device says "This call was already answered on another device" instead of
+sitting in "connecting" until it fails. Not run against a real two-device phone + web pair; the unit tests cover the relay and the
+controller, the adapter ran against LocalStack.
+
 ## Configuration
 
 Nothing is required: with no TURN configured, `GET /calls/ice-servers` answers public STUN
@@ -33,12 +41,21 @@ The chat function reads **one** of these, checked in this order:
 
 | Provider | Environment | Credential |
 |---|---|---|
-| Cloudflare Realtime TURN | `CALL_CF_TURN_KEY_ID`, `CALL_CF_TURN_API_TOKEN` | minted **per request**, valid `CALL_TURN_TTL_SEC` (default 3600, minimum 60) |
+| Cloudflare Realtime TURN | `CALL_CF_TURN_KEY_ID`, `CALL_CF_TURN_API_TOKEN` (local dev, tests; **win if set**) — or, deployed, `CALL_CF_TURN_SSM_PREFIX`, and the function reads the two values from SSM | minted **per request**, valid `CALL_TURN_TTL_SEC` (default 3600, minimum 60) |
 | A TURN server you run (coturn) | `CALL_TURN_URLS` (comma separated), `CALL_TURN_USERNAME`, `CALL_TURN_CREDENTIAL` | the static account, as configured |
 | neither | — | STUN only |
 
-A relay that cannot be minted (Cloudflare down, wrong token) degrades to STUN: the call still
-starts, and `chat` logs `turn mint failed` without the response body or the token.
+A relay that cannot be minted (Cloudflare down, wrong token, or SSM unreadable) degrades to STUN: the call still
+starts, and `chat` logs `turn mint failed` / `turn credentials unreadable from ssm` without the response body or any value.
+
+**Why SSM at runtime, not environment variables.** A Lambda's whole environment is capped at **4096 bytes**. Chat's
+was 3823; the two Cloudflare values made it 4153 and AWS rejected the apply (nothing changed). Deployed, the
+environment now holds one pointer (`CALL_CF_TURN_SSM_PREFIX=/ott-chat/dev`, 36 B → **3859 B**, 237 B headroom) and the
+function reads `<prefix>/calls-cf-turn-key-id` and `<prefix>/calls-cf-turn-api-token` itself (`@ott/platform/ssm`),
+caching them in the container for 5 minutes. Terraform grants `ssm:GetParameter` on those two ARNs only and never reads
+the values, so they are not in state. A rotation (step 2 again) reaches a warm container within 5 minutes; no apply
+or deploy. Measure before adding any chat variable:
+`aws lambda get-function-configuration --function-name ott-chat-dev --query Environment.Variables` (sum of key + value bytes).
 
 ### Turning on Cloudflare TURN (a person does this; nothing here does it for you)
 
@@ -54,7 +71,9 @@ starts, and `chat` logs `turn mint failed` without the response body or the toke
    aws ssm put-parameter --type SecureString --overwrite \
      --name /ott-chat/dev/calls-cf-turn-api-token --value '<api token>'
    ```
-3. In `terraform/live/dev/calls.tf` set `local.calls_turn_provider = "cloudflare"`, read the plan, apply:
+3. In `terraform/live/dev/calls.tf` set `local.calls_turn_provider = "cloudflare"`, read the plan (expect: one new env
+   var `CALL_CF_TURN_SSM_PREFIX` and the chat role's inline policy gaining `ReadCloudflareTurnParameters`; **no** secret
+   in the diff), apply:
 
    ```bash
    terraform -chdir=terraform/live/dev plan
@@ -147,11 +166,13 @@ side is what that bucket carries; many simultaneous call setups would throttle e
 what to raise. The HTTP routes are throttled the same way (`edge.routes`: `GET /calls/ice-servers`, `POST /calls/log`,
 5 req/s, burst 10).
 
-**The route cache lags a block or a leave by up to 60 s.** A signal that finds its route cached skips the membership and
-block reads (`CallRouteCache`), so a person blocked or removed in the middle of a call can keep signalling inside a warm
-container for up to a minute. A new `invite`, and any signal that finds no cached route (a cold container, a minute
-later), is checked in full — for **every** kind, not only `invite`. Accepted: it bounds the reads one call costs
-(D-145), and it only extends a call that was already allowed.
+**The route cache lags a block or a leave by up to 10 s** (was 60 s; D-165). A signal that finds its route cached skips
+the membership and block reads (`CallRouteCache`), so a person blocked or removed in the middle of a call can keep
+signalling inside a warm container for up to ten seconds. A new `invite`, and any signal that finds no cached route (a
+cold container, ten seconds later), is checked in full — for **every** kind, not only `invite`. Accepted: it bounds the
+reads one call costs (D-145), and it only extends a call that was already allowed. The cache is dropped by time and not
+by the `BlockChanged` event because it lives in the WebSocket function's container and the event is applied by the SQS
+consumer, another function: nothing in this process can reach it.
 
 ## Running it locally
 

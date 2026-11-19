@@ -7,6 +7,7 @@ import { db } from '@ott/platform/postgres';
 import { CHAT_RATE_DEFAULTS } from '@chat/application/rate-rules.js';
 import { parseCallsEnabled } from '@chat/domain/call.js';
 import { createCallRouteCache } from '@chat/application/relay-call-signal.js';
+import { createCallAnswerClaims } from '@chat/adapters/outbound/connections/call-answer-claims.js';
 import { createConnectionPoster } from '@chat/adapters/outbound/connections/connection-poster.js';
 import { createConnectionRepository } from '@chat/adapters/outbound/connections/connection-repository.js';
 import { createBlockChecker } from '@chat/adapters/outbound/store/block-checker.js';
@@ -49,6 +50,8 @@ const typingDeps =
         conversations: createConversationRepository(db),
         blocks: createBlockChecker(db),
         callRoutes: createCallRouteCache(() => Date.now()),
+        // BUG-008 — first answer wins, decided by one conditional write so two containers agree.
+        callAnswers: createCallAnswerClaims(client),
         // D-153 — the calls kill switch; unset is on.
         callsEnabled: parseCallsEnabled(process.env['CALLS_ENABLED']),
         poster: createConnectionPoster(new ApiGatewayManagementApiClient({ endpoint: wsEndpoint })),

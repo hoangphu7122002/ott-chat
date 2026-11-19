@@ -59,6 +59,7 @@ test('real stack enforces authz/pre-join on /ai/translate & /ai/summarize and pe
     const status = (await ownerApi.get('/ai/status')) as {
       translate: { enabled: boolean; hasConsent: boolean };
       summarize: { enabled: boolean; hasConsent: boolean };
+      smartReply: { enabled: boolean; hasConsent: boolean };
       noticeVersion: string;
     };
     expect(status.noticeVersion).toBe(AI_PRIVACY_NOTICE_VERSION);
@@ -159,6 +160,7 @@ test('browser UI covers first-time consent, message translation toggle, unread s
       body: JSON.stringify({
         summarize: { enabled: true, hasConsent: consentGranted },
         translate: { enabled: true, hasConsent: consentGranted },
+        smartReply: { enabled: true, hasConsent: consentGranted },
         noticeVersion: AI_PRIVACY_NOTICE_VERSION,
       }),
     });
@@ -268,6 +270,7 @@ test('browser UI covers first-time consent, message translation toggle, unread s
         body: JSON.stringify({
           summarize: { enabled: false, hasConsent: true },
           translate: { enabled: false, hasConsent: true },
+          smartReply: { enabled: false, hasConsent: true },
           noticeVersion: AI_PRIVACY_NOTICE_VERSION,
         }),
       });

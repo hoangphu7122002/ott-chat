@@ -32,6 +32,7 @@ const member = (userId: string, role: MemberDto['role'] = 'member', displayName 
   role,
   joinedAtSeq: 0,
   lastReadSeq: 0,
+  lastDeliveredSeq: 0,
   displayName,
 });
 

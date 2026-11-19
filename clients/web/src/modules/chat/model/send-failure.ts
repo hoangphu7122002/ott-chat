@@ -1,7 +1,7 @@
 import type { ApiError } from '@web/api';
 import { apiErrorText } from '@web/api';
 import type { FailureText } from '@web/shared/i18n';
-import { isBlockedRefusal } from '@web/modules/people/model/people';
+import { isBlockedRefusal, isNotFriendsRefusal } from '@web/modules/people/model/people';
 
 /**
  * What the sender is told when a send fails, and whether "Retry" can help.
@@ -31,6 +31,8 @@ export function describeSendFailure(error: ApiError): SendFailure {
   // D-120: a block is refused the same either way round, so the sentence is
   // ours and neutral, never the server's words and never "X blocked you".
   if (isBlockedRefusal(error)) return { reason: { key: 'people.blockedNotice' }, retryable: false };
+  // D-159: not friends (any more) — nothing to retry; the way forward is a friend request.
+  if (isNotFriendsRefusal(error)) return { reason: { key: 'people.notFriendsNotice' }, retryable: false };
   // E06 (D-148): reached only when the automatic retries in `rate-limit.ts` ran
   // out. The message is intact and the same request can still go — slow down,
   // then tap Retry.

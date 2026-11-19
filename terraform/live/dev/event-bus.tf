@@ -27,6 +27,10 @@ module "event_bus" {
 
   name = local.event_bus_name
 
+  # A message in a DLQ has used every retry and needs a human (alerts.tf, A5).
+  # The consumers' Errors alarms stay quiet: SQS retries one failure.
+  dlq_alarm_actions = local.alert_actions
+
   consumers = {
     # FR-8.1 unread badge, FR-8.2 reaction notifications (T2).
     #
@@ -48,6 +52,9 @@ module "event_bus" {
         { CONNECTIONS_TABLE = local.connections_table },
       )
       extra_policy_json = data.aws_iam_policy_document.account_deletion_chat_consumer.json
+      # 512 MB: the send-message path's consumers (this and `realtime`) are the
+      # only ones raised above the module default of 128.
+      memory_size = 512
     }
     # Its own database since D-129 (neon.tf). D-147: pseudonymises a deleted
     # account's activity and reports the step.
@@ -92,6 +99,9 @@ module "event_bus" {
         CHAT_API_BASE_URL = "https://${module.frontend.distribution_domain_name}"
         SERVICE_TOKEN     = aws_ssm_parameter.service_token.value
       })
+      # The retract call to chat times out at 10 s (F11); the Lambda must outlive it
+      # or it is killed before the timeout surfaces and the record is retried.
+      timeout = 30
     }
     # Fan-out's new home (T7) — chat-ws's $connect/$disconnect stays chat's,
     # this consumer only reads the same connections table to deliver.
@@ -102,6 +112,7 @@ module "event_bus" {
     realtime = {
       environment       = merge(local.supabase_environment, local.realtime_environment)
       extra_policy_json = data.aws_iam_policy_document.realtime.json
+      memory_size       = 512
     }
   }
 
@@ -137,7 +148,7 @@ locals {
     EVENTS_TOPIC_ARN = local.event_bus_topic_arn
   }
 
-  # A service can opt into `realtime`, `publishes_events`, `reads_ai_ssm`,
+  # A service can opt into `realtime`, `publishes_events`, `reads_ai_ssm`, `serves_calls`,
   # or any combination (services.tf). Combining them here — rather than
   # ternaries fighting over one field — keeps "one role per function" (D-43
   # layer 6) true even for the one service that needs more than one thing.
@@ -147,7 +158,7 @@ locals {
   # which is unknown until apply, and a `for_each` key set cannot depend on
   # an unknown value ("Invalid for_each argument" — this failed exactly that
   # way before the key set was made static).
-  services_with_extra_policy = { for key, svc in local.services : key => true if svc.realtime || svc.publishes_events || svc.reads_ai_ssm || try(svc.wakes_outbox_relay, false) }
+  services_with_extra_policy = { for key, svc in local.services : key => true if svc.realtime || svc.publishes_events || svc.reads_ai_ssm || try(svc.wakes_outbox_relay, false) || (try(svc.serves_calls, false) && local.calls_turn_provider == "cloudflare") }
 }
 
 data "aws_iam_policy_document" "combined_extra" {
@@ -157,7 +168,9 @@ data "aws_iam_policy_document" "combined_extra" {
     local.services[each.key].realtime ? data.aws_iam_policy_document.realtime.json : "",
     local.services[each.key].publishes_events ? data.aws_iam_policy_document.events_publish.json : "",
     local.services[each.key].reads_ai_ssm ? data.aws_iam_policy_document.ai_ssm.json : "",
-    try(local.services[each.key].wakes_outbox_relay, false) ? data.aws_iam_policy_document.outbox_wake.json : "",
+    try(local.services[each.key].wakes_outbox_relay, false) ? data.aws_iam_policy_document.outbox_wake[each.key].json : "",
+    # FR-14.3, D-153: the function that mints TURN credentials reads them from SSM (calls.tf).
+    try(local.services[each.key].serves_calls, false) && local.calls_turn_provider == "cloudflare" ? data.aws_iam_policy_document.calls_cf_turn_ssm.json : "",
   ])
 }
 

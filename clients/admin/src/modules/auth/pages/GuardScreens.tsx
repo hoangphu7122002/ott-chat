@@ -40,8 +40,12 @@ export function CheckingScreen() {
   );
 }
 
-/** A signed-in account that `/admin/me` refused (403). Sign out is the only way on. */
-export function NotAdminScreen() {
+/**
+ * A signed-in account that `/admin/me` refused (403). Sign out is the only way
+ * on. It names the account, so the person can ask an admin to grant exactly that
+ * email (Administrators page); nothing of the admin app has rendered or loaded.
+ */
+export function NotAdminScreen({ email }: { readonly email: string | null }) {
   const { t } = useI18n();
   const { signOut } = useAuth();
   const heading = useFocusOnMount<HTMLHeadingElement>();
@@ -54,6 +58,12 @@ export function NotAdminScreen() {
         {t('guard.notAdmin.title')}
       </h1>
       <p className="mt-2 text-sm text-text-secondary">{t('guard.notAdmin.body')}</p>
+      {email !== null && (
+        <p className="mt-2 text-sm">
+          {t('guard.notAdmin.account')} <strong className="break-all font-semibold">{email}</strong>
+        </p>
+      )}
+      <p className="mt-2 text-sm text-text-secondary">{t('guard.notAdmin.ask')}</p>
       <button type="button" onClick={() => void signOut()} className={BUTTON}>
         {t('nav.signOut')}
       </button>

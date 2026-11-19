@@ -16,6 +16,8 @@ import { createSharedConnection } from '@web/modules/chat/services/sharedConnect
 import type { Connectable } from '@web/modules/chat/services/sharedConnection';
 import type { ClientFrame, SocketFrame } from '@chat/contract/api/socket';
 import { createConversationRefresher } from './conversationRefresh';
+import { createDeliveryAcker, setActiveDeliveryAcker } from './deliveryAck';
+import { applyPushedMessage } from './livePush';
 import { useChatService } from './useChatService';
 
 const BACKFILL_PAGE_SIZE = 50;
@@ -158,6 +160,15 @@ export function useChatSocket(): void {
 function buildSocket(chatService: ChatService, myUserId: string | null): Connectable {
   const tokenStorage = createTokenStorage();
   const refresher = createConversationRefresher(chatService);
+  // FR-3.7, D-165: the second tick. Lives and dies with the session's socket;
+  // `useSync` reaches it through `noteStoredMessages`.
+  const acker =
+    myUserId === null
+      ? null
+      : createDeliveryAcker(
+          (conversationId, seq) => chatService.markDelivered(conversationId, seq),
+          myUserId,
+        );
 
   const socket = createChatSocket({
     wsUrl: resolveWsUrl(
@@ -179,7 +190,9 @@ function buildSocket(chatService: ChatService, myUserId: string | null): Connect
     onFrame: (frame) => {
       if (frame.type === 'message') {
         const message: SentMessage = { ...frame.message, status: 'sent' };
-        useMessagesStore.getState().mergeMessages(message.conversationId, [message]);
+        void applyPushedMessage(chatService, message);
+        // Stored in this device's store: that is what "delivered" means.
+        acker?.note(message.conversationId, [message]);
         refresher.schedule();
         return;
       }
@@ -207,6 +220,18 @@ function buildSocket(chatService: ChatService, myUserId: string | null): Connect
         // The reader's *other* device: its unread badge is the server's
         // number (see conversationRefresh), so refetch the list for it.
         if (frame.userId === myUserId) refresher.schedule();
+        return;
+      }
+
+      if (frame.type === 'delivered') {
+        // FR-3.7, D-165: someone's device stored the messages up to a mark —
+        // the second tick. Patches `lastDeliveredSeq` in the member rows the
+        // status line reads; a high-water mark, so a replay or an out-of-order
+        // frame changes nothing. An old client never sees this branch: the
+        // frame is additive and an unknown `type` falls through below.
+        useReadStateStore
+          .getState()
+          .advanceDelivered(frame.conversationId, frame.userId, frame.lastDeliveredSeq);
         return;
       }
 
@@ -242,15 +267,21 @@ function buildSocket(chatService: ChatService, myUserId: string | null): Connect
   return {
     connect() {
       activeSocket = socket;
+      setActiveDeliveryAcker(acker);
       socket.connect();
     },
     disconnect() {
       refresher.cancel();
+      acker?.stop();
       socket.disconnect();
-      // Only clear the module-level handle if this instance is still the
+      // Only clear the module-level handles if this instance is still the
       // current one — a replacement built for a different key has already
-      // pointed `activeSocket` at itself by the time this one is torn down.
-      if (activeSocket === socket) activeSocket = null;
+      // pointed `activeSocket` (and the acker) at itself by the time this one
+      // is torn down.
+      if (activeSocket === socket) {
+        activeSocket = null;
+        setActiveDeliveryAcker(null);
+      }
     },
   };
 }

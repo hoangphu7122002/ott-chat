@@ -22,6 +22,9 @@ const STATUS_BY_CODE: Record<ErrorCode, number> = {
 
 export const statusForError = (code: ErrorCode): number => STATUS_BY_CODE[code];
 
+/** `Retry-After` on a 503 that did not say how long (seconds). */
+export const DEFAULT_UNAVAILABLE_RETRY_AFTER_SEC = 2;
+
 /** What a caller is told about any INTERNAL error — never more (W-14). */
 export const INTERNAL_ERROR_MESSAGE = 'internal error';
 
@@ -58,6 +61,11 @@ export const errorResponse = (error: AppError): HttpResponse => {
   const headers: Record<string, string> = {};
   if (error.code === 'RATE_LIMITED' && typeof error.detail?.retryAfterSec === 'number') {
     headers['retry-after'] = String(error.detail.retryAfterSec);
+  }
+  // 503 tells a client when to come back (RFC 9110 `Retry-After`, delay-seconds).
+  if (error.code === 'UNAVAILABLE') {
+    const wait = error.detail?.retryAfterSec;
+    headers['retry-after'] = String(typeof wait === 'number' ? wait : DEFAULT_UNAVAILABLE_RETRY_AFTER_SEC);
   }
   return {
     status: statusForError(error.code),

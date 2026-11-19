@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ConversationDto } from '@chat/contract/api/conversation';
-import type { SentMessage } from '@web/modules/chat/model/types';
+import { markFailed } from '@web/modules/chat/model/failed-send';
+import type { SendingMessage, SentMessage } from '@web/modules/chat/model/types';
 import { MAX_CACHED_MESSAGES_PER_CONVERSATION, type ClientStorage } from './clientStorage';
 
 /**
@@ -83,6 +84,30 @@ export function describeClientStorageContract(
       const sending = { ...message('c1', 2), status: 'sending' } as unknown as SentMessage;
       await storage.chat.saveMessages('c1', { messages: [message('c1', 1), sending], nextBeforeSeq: null });
       expect((await storage.chat.load()).messages.c1?.messages).toEqual([message('c1', 1)]);
+    });
+
+    it('keeps a failed send, still failed, beside the sent messages (BUG-013)', async () => {
+      const storage = await open('alice');
+      const inFlight: SendingMessage = {
+        status: 'sending',
+        clientMsgId: 'client-f',
+        conversationId: 'c1',
+        senderId: 'u1',
+        kind: 'text',
+        body: 'hello',
+        createdAt: '2026-11-19T10:00:00.000Z',
+      };
+      const failed = markFailed(inFlight, { kind: 'text', body: 'hello', clientMsgId: 'client-f' });
+
+      await storage.chat.saveMessages('c1', {
+        messages: [message('c1', 1)],
+        nextBeforeSeq: null,
+        failed: [failed, inFlight as never],
+      });
+
+      const cached = (await storage.chat.load()).messages.c1;
+      expect(cached?.messages).toEqual([message('c1', 1)]);
+      expect(cached?.failed).toEqual([failed]);
     });
 
     it('drops a conversation: its messages and its place in the list, nothing else', async () => {

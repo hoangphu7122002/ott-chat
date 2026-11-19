@@ -24,6 +24,8 @@ export interface Profile {
   readonly email: Email;
   readonly displayName: DisplayName;
   readonly avatarUrl: string | null;
+  /** D-167. The profile cover's public URL, or `null`. */
+  readonly coverUrl: string | null;
   readonly deletedAt: Date | null;
 }
 

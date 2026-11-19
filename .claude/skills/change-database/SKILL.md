@@ -204,6 +204,7 @@ is the failure `make ci-full` exists to catch. It resets from zero every time fo
 
 - [ ] `make db-new SVC=… NAME=…` in the owner's folder; never a dashboard edit, never an edit to an applied migration
 - [ ] `TEXT`, `deleted_at`, service schema, not `public`
+- [ ] `ALTER TABLE … ENABLE ROW LEVEL SECURITY` on every new table in a Supabase schema (no policies: services bypass it, the Data API gets nothing)
 - [ ] No `ON DELETE CASCADE`; cross-schema goes through `*_refs`
 - [ ] `security definer` functions have `set search_path = ''` and fully qualified names
 - [ ] `schema.ts` updated by hand and `tests/integration/schema.test.ts` passes

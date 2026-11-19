@@ -11,10 +11,11 @@ import { sql } from '@e2e/qa/groups-support';
  *
  * ### Making an admin
  *
- * D-125: admins are a hand-written list, `identity.admins`, written with psql
- * and never by the API. So the specs do exactly that: register a fresh user
- * (same helper the privacy and r12 rounds use), then insert the row by SQL.
- * Every run uses fresh users; `dropAdmins` removes the rows afterwards.
+ * D-161: an admin is a live `identity.account_roles` row with role 'admin'
+ * (D-125's `identity.admins` is legacy). The specs write it by SQL, the way an
+ * operator would: register a fresh user (same helper the privacy and r12
+ * rounds use), then insert the row. Every run uses fresh users; `dropAdmins`
+ * removes the rows afterwards.
  *
  * ### The admin app
  *
@@ -38,26 +39,28 @@ export async function freshAccount(request: APIRequestContext, tag: string): Pro
   return { ...u, api: apiFor(request, u.token) };
 }
 
-/** Grant `identity.admins` to `userId`, the way an operator would (psql). */
-export function makeAdmin(userId: string, email: string): void {
-  sql(`insert into identity.admins (user_id, email) values ('${userId}', '${email}')
-       on conflict (user_id) do update set deleted_at = null, email = excluded.email`);
+/** Grant role `admin` to `userId`, the way an operator would (psql). */
+export function makeAdmin(userId: string): void {
+  sql(`insert into identity.account_roles (user_id, role) values ('${userId}', 'admin')
+       on conflict do nothing`);
 }
 
-/** Revoke by soft delete (NFR-10), the documented way. */
+/** Revoke the way the API does: the grant ends (revoked_at), the row stays. */
 export function revokeAdmin(userId: string): void {
-  sql(`update identity.admins set deleted_at = now() where user_id = '${userId}'`);
+  sql(`update identity.account_roles set revoked_at = now()
+       where user_id = '${userId}' and role = 'admin' and revoked_at is null and deleted_at is null`);
 }
 
 export function dropAdmins(userIds: readonly string[]): void {
   if (userIds.length === 0) return;
-  sql(`delete from identity.admins where user_id in (${userIds.map((i) => `'${i}'`).join(',')})`);
+  sql(`delete from identity.account_roles
+       where role = 'admin' and user_id in (${userIds.map((i) => `'${i}'`).join(',')})`);
 }
 
 /** A fresh user who is an ott admin. */
 export async function freshAdmin(request: APIRequestContext, tag: string): Promise<Account> {
   const u = await freshAccount(request, tag);
-  makeAdmin(u.id, u.email);
+  makeAdmin(u.id);
   return u;
 }
 

@@ -28,12 +28,16 @@ module "chat_ws" {
   environment = merge(local.supabase_environment, local.service_database_environment["chat"], local.calls_switch_environment, {
     CONNECTIONS_TABLE = local.connections_table
     # E06 (D-148): the per-connection frame guard reads its rule from here.
-    RATE_LIMITS = module.config_limits.app_json
+    RATE_LIMITS = module.config_limits.app_json_by_service["chat"]
   })
 
   # E06 (D-148): API Gateway's throttle on the socket. Every client frame lands
   # on $default, so one stage-wide setting covers typing and heartbeats.
   throttle = module.config_limits.edge.websocket
+
+  # 512 MB: $connect verifies a JWT and reads membership, and every frame of the
+  # send path passes through here. The module default (128) is for the rest.
+  memory_size = 512
 }
 
 # What a service needs to announce a message over the socket: read the

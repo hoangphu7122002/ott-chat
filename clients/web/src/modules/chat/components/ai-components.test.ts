@@ -5,14 +5,29 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AI_PRIVACY_NOTICE_TEXT, AI_PRIVACY_NOTICE_VERSION } from '@ai/contract/api/ai';
 import { I18nProvider, en, useI18n, vi as viCatalogue } from '@web/shared/i18n';
-import { resolveAiStatusAnnouncement, type AiLoadingSnapshot } from '@web/modules/chat/model/ai';
+import {
+  OTT_AI_PICKER_ID,
+  resolveAiStatusAnnouncement,
+  type AiLoadingSnapshot,
+} from '@web/modules/chat/model/ai';
 import type { SentMessage } from '@web/modules/chat/model/types';
 import { useAiResultsStore } from '@web/stores/aiResultsStore';
+import { useAiAssistant } from '@web/modules/chat/hooks/useAiAssistant';
+import { AiAssistantReply } from './AiAssistantReply';
 import { AiConsentDialog } from './AiConsentDialog';
+import { MentionPicker } from './MentionPicker';
 import { MessageTranslation } from './MessageTranslation';
 import { SummaryCard } from './SummaryCard';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const mockState = {
+  smartReplyEnabled: true,
+  smartReplyConsent: true,
+  acceptConsent: vi.fn(),
+  invalidateStatus: vi.fn(),
+  askAi: vi.fn(),
+};
 
 vi.mock('@web/modules/auth', () => ({
   useAuthContext: () => ({
@@ -26,11 +41,12 @@ vi.mock('@web/modules/chat/hooks/useAiStatus', () => ({
     status: {
       summarize: { enabled: true, hasConsent: true },
       translate: { enabled: true, hasConsent: true },
+      smartReply: { enabled: mockState.smartReplyEnabled, hasConsent: mockState.smartReplyConsent },
       noticeVersion: AI_PRIVACY_NOTICE_VERSION,
     },
     isLoading: false,
-    acceptConsent: vi.fn(),
-    invalidateStatus: vi.fn(),
+    acceptConsent: mockState.acceptConsent,
+    invalidateStatus: mockState.invalidateStatus,
   }),
 }));
 
@@ -38,6 +54,7 @@ vi.mock('@web/modules/chat/hooks/useChatService', () => ({
   useChatService: () => ({
     translateMessage: vi.fn(),
     summarizeConversation: vi.fn(),
+    askAi: mockState.askAi,
   }),
 }));
 
@@ -77,6 +94,11 @@ async function renderWithProviders(
 describe('E18 AI UI components', () => {
   beforeEach(() => {
     useAiResultsStore.getState().reset();
+    mockState.smartReplyEnabled = true;
+    mockState.smartReplyConsent = true;
+    mockState.acceptConsent.mockReset();
+    mockState.invalidateStatus.mockReset();
+    mockState.askAi.mockReset();
     client = new QueryClient();
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -255,13 +277,20 @@ describe('E18 AI UI components', () => {
     expect(fullViEl.innerHTML).not.toContain('Tóm tắt một phần (giới hạn độ dài)');
   });
 
-  it('defines matching Task 6 i18n keys in both en and vi catalogues', () => {
+  it('defines matching Task 6 and FR-10.4 i18n keys in both en and vi catalogues', () => {
     const requiredKeys = [
       'ai.summarize.truncated',
       'ai.status.summaryReady',
       'ai.status.summaryFailed',
       'ai.status.translationReady',
       'ai.status.translationFailed',
+      'ai.ask.action',
+      'ai.ask.title',
+      'ai.ask.loading',
+      'ai.ask.hide',
+      'ai.ask.suggestionHint',
+      'ai.status.askReady',
+      'ai.status.askFailed',
     ] as const;
 
     const enMap: Record<string, string> = en;
@@ -428,5 +457,161 @@ describe('E18 AI UI components', () => {
       'en',
     );
     expect(liveRegion()?.textContent).toBe('');
+  });
+
+  it('AiAssistantReply renders answer + context count, escapes XSS, hides on retraction, and preserves tap-target Retry', async () => {
+    useAiResultsStore.getState().resolveAsk({
+      messageId: 'm1',
+      conversationId: 'c1',
+      targetLang: 'en',
+      answer: 'Deadline is Friday <script>alert(1)</script>',
+      contextCount: 4,
+      cached: true,
+    });
+
+    const el = await renderWithProviders(
+      createElement(AiAssistantReply, { message: sampleMessage, isMine: false }),
+      'en',
+    );
+    const html = el.innerHTML;
+    expect(html).toContain('@ottAI reply');
+    expect(html).toContain('AI-generated');
+    expect(html).toContain('Cached');
+    expect(html).toContain('With 4 context messages');
+    expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+    expect(html).not.toContain('<script>');
+    expect(html).not.toContain('<p class="whitespace-pre-wrap');
+
+    // Retracted message hides the assistant reply immediately.
+    const retractedEl = await renderWithProviders(
+      createElement(AiAssistantReply, {
+        message: { ...sampleMessage, retractedAt: '2026-11-18T00:01:00.000Z', body: '' },
+        isMine: false,
+      }),
+      'en',
+    );
+    expect(retractedEl.innerHTML).toBe('');
+
+    // Error state Retry button keeps 44px touch target classes.
+    useAiResultsStore.getState().failAsk('m1', 'en', {
+      code: 'UNAVAILABLE',
+      message: 'down',
+      status: 503,
+    });
+    const errEl = await renderWithProviders(
+      createElement(AiAssistantReply, { message: sampleMessage, isMine: false }),
+      'en',
+    );
+    const retryButton = [...errEl.querySelectorAll('button')].find((btn) => btn.textContent === 'Retry');
+    expect(retryButton).toBeDefined();
+    expect(retryButton?.className).toContain('tap-target');
+    expect(retryButton?.className).toContain('pointer-fine:min-h-8');
+  });
+
+  it('AiConsentDialog consents with smart_reply and runs askAi on Agree for kind ask', async () => {
+    mockState.acceptConsent.mockResolvedValue({ ok: true, value: { consented: true } });
+    mockState.askAi.mockResolvedValue({
+      ok: true,
+      value: {
+        messageId: 'm1',
+        conversationId: 'c1',
+        targetLang: 'en',
+        answer: 'Confirmed answer',
+        contextCount: 2,
+        cached: false,
+      },
+    });
+
+    useAiResultsStore.getState().openConsentPrompt({
+      kind: 'ask',
+      messageId: 'm1',
+      conversationId: 'c1',
+      targetLang: 'en',
+    });
+
+    const el = await renderWithProviders(createElement(AiConsentDialog), 'en');
+    expect(el.innerHTML).toContain('AI Data Processing Notice');
+    const agreeButton = [...el.querySelectorAll('button')].find((btn) => btn.textContent === 'I Agree');
+    expect(agreeButton).toBeDefined();
+
+    await act(async () => {
+      agreeButton?.click();
+    });
+
+    expect(mockState.acceptConsent).toHaveBeenCalledWith('smart_reply');
+    expect(mockState.askAi).toHaveBeenCalledWith({
+      messageId: 'm1',
+      conversationId: 'c1',
+      targetLang: 'en',
+    });
+    expect(useAiResultsStore.getState().asksByMessage['m1']?.results['en']?.answer).toBe('Confirmed answer');
+  });
+
+  it('useAiAssistant prompts consent when missing and invalidates status on 403/503', async () => {
+    let hookApi: ReturnType<typeof useAiAssistant> | null = null;
+    function AssistantHarness() {
+      hookApi = useAiAssistant();
+      return null;
+    }
+
+    mockState.smartReplyConsent = false;
+    await renderWithProviders(createElement(AssistantHarness), 'vi');
+    await act(async () => {
+      hookApi?.requestAsk('m-new', 'c1', 'vi');
+    });
+    expect(mockState.askAi).not.toHaveBeenCalled();
+    expect(useAiResultsStore.getState().pendingConsent).toEqual({
+      kind: 'ask',
+      messageId: 'm-new',
+      conversationId: 'c1',
+      targetLang: 'vi',
+    });
+
+    useAiResultsStore.getState().closeConsentPrompt();
+    mockState.smartReplyConsent = true;
+    mockState.askAi.mockResolvedValueOnce({
+      ok: false,
+      error: { code: 'FORBIDDEN', message: 'User consent required', status: 403 },
+    });
+    await renderWithProviders(createElement(AssistantHarness), 'vi');
+    await act(async () => {
+      hookApi?.requestAsk('m-new', 'c1', 'vi');
+    });
+    expect(mockState.invalidateStatus).toHaveBeenCalledTimes(1);
+    expect(useAiResultsStore.getState().pendingConsent).toEqual({
+      kind: 'ask',
+      messageId: 'm-new',
+      conversationId: 'c1',
+      targetLang: 'vi',
+    });
+
+    mockState.askAi.mockResolvedValueOnce({
+      ok: false,
+      error: { code: 'UNAVAILABLE', message: 'Kill switch', status: 503 },
+    });
+    await act(async () => {
+      await hookApi?.runAsk('m-503', 'c1', 'vi');
+    });
+    expect(mockState.invalidateStatus).toHaveBeenCalledTimes(2);
+  });
+
+  it('MentionPicker renders @ottAI candidate with AI badge and suggestion hint', async () => {
+    const onPick = vi.fn();
+    const el = await renderWithProviders(
+      createElement(MentionPicker, {
+        candidates: [{ userId: OTT_AI_PICKER_ID, displayName: 'ottAI' }],
+        activeId: OTT_AI_PICKER_ID,
+        onPick,
+        onHover: vi.fn(),
+      }),
+      'vi',
+    );
+    expect(el.innerHTML).toContain('@ottAI');
+    expect(el.innerHTML).toContain('Hỏi trợ lý AI trong cuộc trò chuyện này');
+    const opt = el.querySelector('[role="option"]');
+    await act(async () => {
+      opt?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    });
+    expect(onPick).toHaveBeenCalledWith({ userId: OTT_AI_PICKER_ID, displayName: 'ottAI' });
   });
 });

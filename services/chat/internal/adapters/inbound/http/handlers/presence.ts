@@ -13,7 +13,8 @@ const notConfiguredError = appError(ErrorCode.Internal, 'presence is not configu
  *
  * Not conversation-scoped: presence is a fact about a user, not a membership,
  * and FR-3.4 does not ask for contact-scoped visibility — any signed-in
- * caller may ask about any `userId`. `withCaller` still guards the route
+ * caller may ask about any `userId`, **except across a block** (BUG-012,
+ * D-120): then the answer is `online: false`, both ways. `withCaller` still guards the route
  * (must be signed in at all), same as every other handler in this service.
  *
  * `deps.connections` is optional the same way `deps.media` is (release #6):
@@ -23,15 +24,15 @@ const notConfiguredError = appError(ErrorCode.Internal, 'presence is not configu
  * has not been given what it needs.
  */
 export async function getPresence(deps: ChatDeps, request: HttpRequest): Promise<HttpResponse> {
-  return withCaller(deps, request, async () => {
+  return withCaller(deps, request, async (caller) => {
     const userId = requireParam(request, 'userId');
     if (!userId.ok) return errorResponse(userId.error);
 
     if (deps.connections === undefined) return errorResponse(notConfiguredError);
 
     const result = await readPresence(
-      { connections: deps.connections, clock: deps.clock },
-      { userId: userId.value },
+      { connections: deps.connections, clock: deps.clock, blocks: deps.blocks },
+      { userId: userId.value, callerId: caller.userId },
     );
     if (!result.ok) return errorResponse(result.error);
 

@@ -29,6 +29,23 @@ export const createMembershipRepository = (db: Executor): MembershipRepository =
     }
   },
 
+  /** D-163 — no `deleted_at` filter: the point is to return someone who left, with where their reading stops. */
+  async findIncludingFormer(
+    conversationId: string,
+    userId: string,
+  ): Promise<Result<Membership | null, AppError>> {
+    try {
+      const [row] = await db
+        .select()
+        .from(members)
+        .where(and(eq(members.conversationId, conversationId), eq(members.userId, userId)))
+        .limit(1);
+      return ok(row === undefined ? null : toMembership(row));
+    } catch (error) {
+      return err(toAppError('findIncludingFormer', error));
+    }
+  },
+
   async listMembers(conversationId: string): Promise<Result<Membership[], AppError>> {
     try {
       const rows = await db
@@ -76,21 +93,19 @@ export const createMembershipRepository = (db: Executor): MembershipRepository =
   },
 
   /**
-   * Idempotent: re-adding a member who was previously removed revives the
-   * row (clears `deleted_at`, takes the new role and `joinedAtSeq`) rather
-   * than erroring or duplicating — the same `ON CONFLICT` shape identity's
-   * `contact-repository.ts` uses for its own idempotent `add`.
+   * Idempotent. A person **never in the group** gets `joinedAtSeq` as their
+   * floor, where `0` is the sentinel "use the conversation's current head" —
+   * the same one `chat.set_joined_at_seq` (a `before insert` trigger) resolves
+   * for a fresh insert, resolved here too so the two writes agree.
    *
-   * `joinedAtSeq === 0` is the sentinel "use the conversation's current
-   * head", the same one `chat.set_joined_at_seq` (a `before insert` trigger,
-   * see the migration) resolves for a fresh insert. That trigger never fires
-   * for the row an `ON CONFLICT DO UPDATE` produces — Postgres discards the
-   * candidate row once the conflict path is taken — so a revival that wrote
-   * the sentinel straight through would silently reset `joinedAtSeq` to 0
-   * and hand a rejoining member the whole prior history (FR-2.3, FR-4.3).
-   * Resolving the sentinel here, identically on both the insert and the
-   * conflict path, keeps the two writes from disagreeing about what it
-   * means.
+   * A **former member is revived with their original floor** (D-163, BUG-015):
+   * `joined_at_seq` and `joined_at` are not touched, so they see everything they
+   * could while in, and what was said while they were away. (Before D-163 the
+   * revival moved the floor to the head and the gap was lost.) `deleted_at` and
+   * `left_at_seq` are cleared; `last_read_seq` / `last_delivered_seq` move up to
+   * the head so the gap is history, not an unread badge; `cleared_before_seq`
+   * stays — deleting a thread is the person's own choice (D-158) — and
+   * `hidden_at` is cleared so it is in their list again.
    */
   async add(
     conversationId: string,
@@ -100,10 +115,8 @@ export const createMembershipRepository = (db: Executor): MembershipRepository =
     now: Date,
   ): Promise<Result<void, AppError>> {
     try {
-      const joinedAtSeqValue =
-        joinedAtSeq === 0
-          ? sql`coalesce((select last_message_seq from chat.conversations where id = ${conversationId}), 0)`
-          : sql`${joinedAtSeq}`;
+      const head = sql`coalesce((select last_message_seq from chat.conversations where id = ${conversationId}), 0)`;
+      const joinedAtSeqValue = joinedAtSeq === 0 ? head : sql`${joinedAtSeq}`;
 
       await db
         .insert(members)
@@ -118,9 +131,11 @@ export const createMembershipRepository = (db: Executor): MembershipRepository =
           target: [members.conversationId, members.userId],
           set: {
             role: role.value,
-            joinedAtSeq: joinedAtSeqValue,
-            joinedAt: now.toISOString(),
             deletedAt: null,
+            leftAtSeq: null,
+            lastReadSeq: sql`greatest(${members.lastReadSeq}, ${head})`,
+            lastDeliveredSeq: sql`greatest(${members.lastDeliveredSeq}, ${head})`,
+            hiddenAt: null,
           },
           // Only a removed member is revived. A live row is left alone, so a
           // repeated add can never move an existing member's history floor.
@@ -132,12 +147,21 @@ export const createMembershipRepository = (db: Executor): MembershipRepository =
     }
   },
 
-  /** A soft delete (FR-2.4, FR-2.5) — takes effect immediately, no replication lag. */
+  /**
+   * A soft delete (FR-2.4, FR-2.5) — takes effect immediately, no replication
+   * lag. D-163: `left_at_seq` is the head **as the database sees it in this same
+   * statement**, so a message in flight cannot land between "the head I read"
+   * and "the moment I left". The thread is unpinned: a pin is for a live chat.
+   */
   async remove(conversationId: string, userId: string, now: Date): Promise<Result<void, AppError>> {
     try {
       await db
         .update(members)
-        .set({ deletedAt: now.toISOString() })
+        .set({
+          deletedAt: now.toISOString(),
+          leftAtSeq: sql`coalesce((select last_message_seq from chat.conversations where id = ${conversationId}), 0)`,
+          pinnedAt: null,
+        })
         .where(
           and(
             eq(members.conversationId, conversationId),

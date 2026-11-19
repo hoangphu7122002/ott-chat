@@ -2,6 +2,7 @@ import type { Clock, RateLimiter } from '@ott/kernel';
 import type { VerifyAccessToken } from '@ott/platform/http';
 import type {
   BlockChecker,
+  CallAnswerClaims,
   CallRouteCache,
   ConnectionPoster,
   ConnectionRepository,
@@ -48,6 +49,8 @@ export interface ChatWsDeps {
   readonly conversations?: ConversationRepository;
   readonly blocks?: BlockChecker;
   readonly callRoutes?: CallRouteCache;
+  /** BUG-008 — first answer wins across containers. Absent means every answer is relayed. */
+  readonly callAnswers?: CallAnswerClaims;
   /**
    * D-153 — the calls kill switch (`CALLS_ENABLED`). `false` makes the socket drop every `call` frame
    * before any read, silently: a client gets no answer, which is what its status probe has already told

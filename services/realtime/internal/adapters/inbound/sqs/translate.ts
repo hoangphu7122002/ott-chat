@@ -2,7 +2,9 @@ import { z } from 'zod';
 import { err, invalid, ok, type AppError, type Result } from '@ott/kernel';
 import { parseWith } from '@ott/platform/http';
 import type { MessageDto } from '@chat/contract/api/message.js';
+import type { DeliveredAdvancedEvent } from '@chat/contract/events/delivered-advanced.js';
 import type { MessageEditedEvent } from '@chat/contract/events/message-edited.js';
+import type { MessageRetractedEvent } from '@chat/contract/events/message-retracted.js';
 import type { MessageSentEvent } from '@chat/contract/events/message-sent.js';
 import type { ReactionAddedEvent } from '@chat/contract/events/reaction-added.js';
 import type { ReactionRemovedEvent } from '@chat/contract/events/reaction-removed.js';
@@ -69,6 +71,23 @@ const messageEditedSchema = envelopeSchema.extend({
 });
 
 /**
+ * `MessageRetracted` (BUG-009) — a message was withdrawn by its sender or by
+ * moderation. Carries the retracted `message` and `memberIds` and is announced
+ * as the same `message` frame. `retractedBy` and `reason` are optional on the
+ * contract and not read here; they pass through unchecked.
+ */
+const messageRetractedSchema = envelopeSchema.extend({
+  type: z.literal('MessageRetracted'),
+  messageId: z.string(),
+  conversationId: z.string(),
+  seq: z.number().int().nonnegative(),
+  retractedBy: z.string().optional(),
+  reason: z.string().optional(),
+  message: messageSchema.optional(),
+  memberIds: memberIdsSchema.optional(),
+});
+
+/**
  * Release #7, T1: `ReactionAdded` used to be ignored here — "realtime has
  * nothing to announce for a reaction, only a message" was true until that
  * ticket and is not anymore. `reaction` is validated as shape only; this
@@ -128,12 +147,27 @@ const readAdvancedSchema = envelopeSchema.extend({
   memberIds: memberIdsSchema.optional(),
 });
 
+/**
+ * `DeliveredAdvanced` (FR-3.7, D-165) — a member's device stored everything up
+ * to a `seq`. Realtime rebroadcasts it as a `DeliveredFrame` to the other
+ * members; `memberIds` is the fan-out list (D-129).
+ */
+const deliveredAdvancedSchema = envelopeSchema.extend({
+  type: z.literal('DeliveredAdvanced'),
+  conversationId: z.string(),
+  userId: z.string(),
+  lastDeliveredSeq: z.number().int().nonnegative(),
+  memberIds: memberIdsSchema.optional(),
+});
+
 const ACTIONABLE_TYPES = new Set([
   'MessageSent',
   'MessageEdited',
+  'MessageRetracted',
   'ReactionAdded',
   'ReactionRemoved',
   'ReadAdvanced',
+  'DeliveredAdvanced',
 ]);
 
 /**
@@ -162,9 +196,11 @@ export function parseEventBody(
 ): Result<
   | MessageSentEvent
   | MessageEditedEvent
+  | MessageRetractedEvent
   | ReactionAddedEvent
   | ReactionRemovedEvent
   | ReadAdvancedEvent
+  | DeliveredAdvancedEvent
   | 'ignored',
   AppError
 > {
@@ -178,9 +214,13 @@ export function parseEventBody(
   const loose = looseEnvelopeSchema.safeParse(raw);
   if (loose.success && !ACTIONABLE_TYPES.has(loose.data.type)) return ok('ignored');
   if (loose.success && loose.data.type === 'MessageEdited') return parseEvent(messageEditedSchema, raw);
+  if (loose.success && loose.data.type === 'MessageRetracted') return parseEvent(messageRetractedSchema, raw);
   if (loose.success && loose.data.type === 'ReactionAdded') return parseEvent(reactionAddedSchema, raw);
   if (loose.success && loose.data.type === 'ReactionRemoved') return parseEvent(reactionRemovedSchema, raw);
   if (loose.success && loose.data.type === 'ReadAdvanced') return parseEvent(readAdvancedSchema, raw);
+  if (loose.success && loose.data.type === 'DeliveredAdvanced') {
+    return parseEvent(deliveredAdvancedSchema, raw);
+  }
 
   return parseEvent(messageSentSchema, raw);
 }

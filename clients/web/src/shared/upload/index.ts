@@ -1,5 +1,5 @@
 export { uploadToPresignedPost } from './uploadToPresignedPost';
 export type { FetchLike, UploadResult } from './uploadToPresignedPost';
-export { AvatarPicker } from './AvatarPicker';
-export type { AvatarPickerProps } from './AvatarPicker';
-export type { AvatarTarget } from './avatarImage';
+export { AvatarPicker, CoverPicker } from './AvatarPicker';
+export type { AvatarPickerProps, CoverPickerProps } from './AvatarPicker';
+export type { AvatarTarget, CoverTarget } from './avatarImage';

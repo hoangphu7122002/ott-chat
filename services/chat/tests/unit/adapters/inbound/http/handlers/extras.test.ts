@@ -1,6 +1,7 @@
 import { appError, ErrorCode, err, fixedClock, ok, uuidv7 } from '@ott/kernel';
 import { describe, expect, it } from 'vitest';
 import {
+  deleteConversation,
   deletePin,
   getPin,
   postForwardMessage,
@@ -137,5 +138,39 @@ describe('PUT …/preferences', () => {
     void _unused;
     const response = await putPreferences(without, request({ params: { id: SRC }, body: { pinned: true } }));
     expect(response.status).toBe(500);
+  });
+});
+
+describe('DELETE /conversations/:id (BUG-010)', () => {
+  it('answers 204 and hides the conversation for the caller', async () => {
+    const { deps } = await makeDeps();
+    const response = await deleteConversation(deps, request({ params: { id: SRC } }));
+    expect(response.status).toBe(204);
+    const preferences = deps.preferences as FakeConversationPreferenceRepository;
+    expect(preferences.hidden.has(`${SRC}:ann`)).toBe(true);
+  });
+
+  it('answers 204 again when it is already deleted', async () => {
+    const { deps } = await makeDeps();
+    await deleteConversation(deps, request({ params: { id: SRC } }));
+    expect((await deleteConversation(deps, request({ params: { id: SRC } }))).status).toBe(204);
+  });
+
+  it('answers 404 for a conversation that does not exist', async () => {
+    const { deps } = await makeDeps();
+    expect((await deleteConversation(deps, request({ params: { id: uuidv7() } }))).status).toBe(404);
+  });
+
+  it('answers 401 without a token', async () => {
+    const { deps } = await makeDeps();
+    const response = await deleteConversation(deps, request({ headers: {}, params: { id: SRC } }));
+    expect(response.status).toBe(401);
+  });
+
+  it('answers 500, not a crash, where no store is configured', async () => {
+    const { deps } = await makeDeps();
+    const { preferences: _unused, ...without } = deps;
+    void _unused;
+    expect((await deleteConversation(without, request({ params: { id: SRC } }))).status).toBe(500);
   });
 });

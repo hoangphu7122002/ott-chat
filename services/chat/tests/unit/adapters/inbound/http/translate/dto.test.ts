@@ -297,9 +297,16 @@ describe('toMemberDto', () => {
       role: 'member',
       joinedAtSeq: 3,
       lastReadSeq: 0,
+      lastDeliveredSeq: 0,
       displayName: 'Bình',
       avatarUrl: null,
     });
+  });
+
+  it('carries how far the member has stored what was sent, which is what "Delivered" compares (D-165)', () => {
+    expect(toMemberDto(named({ membership: { ...membership, lastDeliveredSeq: 9 } })).lastDeliveredSeq).toBe(
+      9,
+    );
   });
 
   it('carries the name the member goes by right now (FR-1.3)', () => {

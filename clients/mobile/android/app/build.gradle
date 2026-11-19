@@ -7,8 +7,11 @@ android {
         applicationId "vn.phufamily.ottchat"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        // Stamped by scripts/mobile/publish-apk.sh. A phone refuses to install an APK whose
+        // versionCode is not higher than the installed one, so each publish passes the next
+        // number; a plain build (make mobile-android) keeps 1 / "1.0".
+        versionCode Integer.parseInt(System.getenv('OTT_VERSION_CODE') ?: '1')
+        versionName System.getenv('OTT_VERSION_NAME') ?: '1.0'
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,8 +19,27 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // The release key lives OUTSIDE the repo (scripts/mobile/create-keystore.sh); only its
+    // location is read here, from the environment. The password is read from a file, never
+    // from the environment or a gradle property, so it cannot reach a log or `ps`.
+    def keystoreFile = System.getenv('OTT_KEYSTORE_FILE')
+    def keystorePasswordFile = System.getenv('OTT_KEYSTORE_PASSWORD_FILE')
+    signingConfigs {
+        release {
+            if (keystoreFile && keystorePasswordFile) {
+                def password = file(keystorePasswordFile).text.trim()
+                storeFile file(keystoreFile)
+                storePassword password
+                keyAlias 'ott-chat'
+                keyPassword password
+            }
+        }
+    }
     buildTypes {
         release {
+            if (keystoreFile && keystorePasswordFile) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

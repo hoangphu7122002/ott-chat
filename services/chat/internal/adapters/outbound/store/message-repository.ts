@@ -271,6 +271,7 @@ export const createMessageRepository = (db: Executor) => {
       beforeSeq: number | null,
       joinedAtSeq: number,
       limit: number,
+      ceilingSeq: number | null = null,
     ): Promise<Result<Message[], AppError>> {
       try {
         const rows = await db
@@ -292,6 +293,8 @@ export const createMessageRepository = (db: Executor) => {
               eq(messages.conversationId, conversationId),
               isNull(messages.deletedAt),
               gt(messages.seq, joinedAtSeq),
+              // D-163: a former member reads up to the seq they left at.
+              ceilingSeq === null ? undefined : lte(messages.seq, ceilingSeq),
               beforeSeq === null ? undefined : lt(messages.seq, beforeSeq),
             ),
           )
@@ -494,6 +497,7 @@ export const createMessageRepository = (db: Executor) => {
       conversationId: string,
       key: string,
       joinedAtSeq: number,
+      ceilingSeq: number | null = null,
     ): Promise<Result<boolean, AppError>> {
       try {
         const rows = await db
@@ -516,6 +520,8 @@ export const createMessageRepository = (db: Executor) => {
               // who joins a group could fetch every attachment ever posted in it,
               // including the ones their own history read correctly hides.
               gt(messages.seq, joinedAtSeq),
+              // D-163: and a former member only up to the seq they left at.
+              ceilingSeq === null ? undefined : lte(messages.seq, ceilingSeq),
             ),
           )
           .limit(1);

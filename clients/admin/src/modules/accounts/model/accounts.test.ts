@@ -27,6 +27,7 @@ const user = (userId: string, extra: Partial<AdminUserDto> = {}): AdminUserDto =
   lockedUntil: null,
   deleted: false,
   isAdmin: false,
+  roles: [],
   deletion: null,
   ...extra,
 });

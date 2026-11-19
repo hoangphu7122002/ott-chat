@@ -2,7 +2,7 @@ import { uuidv7 } from '@ott/kernel';
 import { describe, expect, it } from 'vitest';
 import { createAdminAccountRepository } from '@identity/adapters/outbound/store/admin-account-repository.js';
 import type { AdminAccount } from '@identity/domain/admin-account.js';
-import { createTestProfile, db, softDeleteProfile, sql } from './support.js';
+import { createTestProfile, db, grantRoleRow, softDeleteProfile, sql } from './support.js';
 
 const repo = createAdminAccountRepository(db);
 
@@ -98,10 +98,10 @@ describe('the admin account repository (D-126)', () => {
     expect((await find(user.id))?.deleted).toBe(true);
 
     expect((await find(user.id))?.isAdmin).toBe(false);
-    await sql`insert into identity.admins (user_id, email) values (${user.id}, ${user.email})`;
-    expect((await find(user.id))?.isAdmin).toBe(true);
-    await sql`update identity.admins set deleted_at = now() where user_id = ${user.id}`;
-    expect((await find(user.id))?.isAdmin).toBe(false);
+    await grantRoleRow(user.id, 'admin');
+    expect(await find(user.id)).toMatchObject({ isAdmin: true, roles: ['admin'] });
+    await sql`update identity.account_roles set revoked_at = now() where user_id = ${user.id}`;
+    expect(await find(user.id)).toMatchObject({ isAdmin: false, roles: [] });
   });
 
   it('find answers null for an unknown user', async () => {

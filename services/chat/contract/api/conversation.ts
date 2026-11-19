@@ -108,6 +108,15 @@ export interface ConversationDto {
    */
   readonly hasUnreadMention?: true;
 
+  /**
+   * D-163, BUG-015 — present (and `true`) when the caller left this group or
+   * was removed from it: the thread stays in their list, **read-only**, up to
+   * the moment they left. No composer, `unreadCount` is `0`, nothing newer is
+   * delivered, and `lastMessage*` is the last thing they could see. Omitted
+   * for a conversation they are in, like `hasUnreadMention`.
+   */
+  readonly left?: true;
+
   // A direct conversation is "named by whoever the other person is" (GLOSSARY
   // "Direct conversation"). That is **per caller**, exactly like the fields
   // above: the same row is "Bình" to An and "An" to Bình, so it can never be a
@@ -161,6 +170,14 @@ export interface UpdateConversationPreferencesRequest {
 }
 
 /**
+ * `DELETE /api/v1/conversations/:id` — delete the conversation from the
+ * caller's own list (BUG-010). No body, 204. The other members are untouched
+ * and a group member stays in the group. The caller's history is cleared; a
+ * later message from anyone brings the conversation back, with only what was
+ * said after the deletion.
+ */
+
+/**
  * `POST /api/v1/conversations` — opens a direct conversation with `userId`,
  * or creates a named group with `memberIds`. FR-2.1, FR-2.2.
  */
@@ -194,3 +211,12 @@ export interface UpdateGroupRequest {
 export interface TransferOwnershipRequest {
   readonly userId: string;
 }
+
+/**
+ * D-159. `POST /api/v1/conversations { kind: 'direct' }`, and a send or forward into a
+ * direct conversation, are refused between people who are not friends: 403
+ * `{ error: { code: 'FORBIDDEN', detail: { reason: 'NOT_FRIENDS' } } }`. History stays
+ * readable; only new content is refused. A block is answered `BLOCKED` first
+ * (identity's `BLOCKED_REASON`), so this never reveals who blocked whom.
+ */
+export const NOT_FRIENDS_REASON = 'NOT_FRIENDS';

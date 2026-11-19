@@ -59,6 +59,17 @@ The user record this system owns: display name, avatar, email.
 - A profile is the **only** place a display name lives. Nothing copies it — renaming
   must appear everywhere at once (FR-1.3), which a copy would break.
 
+#### Cover photo
+The banner across the top of a profile (FR-1.16, D-167): one optional wide image, 3:1,
+that the person chose and framed, shown on their own profile and on anyone's profile page.
+
+- A property of the **profile**, in `identity.profiles.cover_url`, not a kind of message
+  attachment and not an avatar: `null` means the client draws its flat brand colour.
+- Set only from an uploaded object under the person's own `avatars/users/<id>/` prefix
+  (`PATCH /me { coverKey }`), never from a pasted URL, and removed with the account.
+- Cropped and resized in the browser to 1500 x 500, by the same crop editor that frames an
+  avatar. Not the same word as **cover** in "cover the frame" (a crop that fills it).
+
 #### Display name
 What other people see. 1–50 characters after trimming.
 
@@ -86,8 +97,18 @@ Unfriending ends it for both.
 One user refusing another (D-120). Ends any friendship and pending request between the
 two. While it stands, neither can send the other a friend request or open or send in a
 direct conversation with them — refused 403 with `reason: BLOCKED`, the same either way,
-so a block is never announced. Groups are unaffected. Unblocking does not restore the
+so a block is never announced, and in a direct conversation it also silences typing, presence
+(`online: false`), reactions and read receipts (D-159). Groups are unaffected. Unblocking does not restore the
 friendship.
+
+#### Friend suggestion
+Someone the caller may know, offered on the friends page as "people you may know" (D-160). A
+friend of one or more of the caller's friends, ranked by how many (the **mutual count**).
+
+- **Mutual friends are the only signal** — never presence, conversations or the phone book.
+- Never the caller, a friend, someone with a pending request either way, someone blocked
+  either way, or a deleted account. A declined or cancelled request does not exclude.
+- A suggestion is a stranger: it carries the display name and avatar, never the email.
 
 ---
 
@@ -104,7 +125,10 @@ conversation never changes kind.
   reads; it never aggregates over messages.
 
 #### Direct conversation
-A conversation between exactly two users.
+A conversation between exactly two users, who must be **friends** (D-159): opening one, and
+sending or forwarding into it, is refused 403 `NOT_FRIENDS` between people who are not. What
+was said stays readable; only new content is refused, and sending resumes when they are
+friends again.
 
 - **At most one per pair, ever.** Enforced by a normalised key built from both ids in
   sorted order, so (An, Bình) and (Bình, An) are the same conversation.
@@ -121,12 +145,64 @@ A user who is currently in a conversation.
 - Carries `joined_at_seq`: **a member sees nothing sent before they joined** (FR-4.3).
   Set from the conversation's head at the moment of joining, so no call site can forget it.
 - Leaving is a soft delete. The messages they sent stay.
+- **A member who leaves (or is removed) becomes a [former member](#former-member)**, who keeps
+  reading what was said up to the moment they left (D-163). Added back, the **first** join's
+  `joined_at_seq` still applies, so they see everything, the gap included.
+
+#### Former member
+A user who left a group or was removed from it. **Read-only**: they read messages with
+`seq <= left_at_seq` (the conversation head at the moment they left) and above their floor; they
+cannot send, are delivered nothing new, get no notification and no unread count, and do not see
+the member list. The thread stays in their list marked **left**, until they delete it from their
+own list. Not a [member](#member): authorisation to write or receive still needs a live
+membership (D-163, FR-4.5).
 
 #### Owner
 The member who may administer a group: rename it, add and remove members.
 
 - A group always has exactly one. An owner who wants to leave **must transfer ownership
   first** (FR-2.5) — the deletion sweep blocks rather than guessing.
+
+#### Role
+What a person may do in the system beyond being a user: zero or more, held at once, granted
+and revoked (`identity.account_roles`, D-161). *User* is everyone and is never stored.
+
+- A role is a name, a rank and a set of **permissions**; code checks a permission, never a role
+  name (`domain/role.ts`).
+- You grant or revoke only a role ranked **strictly below** your own, and never your own roles.
+- Revoking ends the grant (`revoked_at`); the account is untouched.
+
+#### Administrator
+A person holding the role `admin`: they may open the admin app, read system statistics and act on
+accounts and moderation (D-125, D-161). **Not an Owner** — an Owner administers one group; an
+Administrator administers the system, and neither implies the other.
+
+- **Granted to an existing account, by a Superadmin**, found by email (FR-1.13, D-161). No
+  account is created by granting. Granting an Administrator again changes nothing.
+- An Administrator sees who the others are but cannot grant, edit or remove them.
+- Every grant, revoke and refused attempt is a row in `identity.admin_audit`.
+
+#### Superadmin
+The role above Administrator: manages the Administrators (add, edit roles, remove) and reads
+their audit (D-161).
+
+- **Made only by an operator** (`identity.bootstrap_superadmin`), never by an endpoint or the app.
+- **Immutable**: nobody — themself included — revokes, edits, locks, unlocks or deletes one;
+  the service answers 409 and the database refuses every other path.
+- There is always at least one active Superadmin.
+
+#### Sign-in code
+The 6-digit one-time code emailed to an account's address (Supabase email OTP), which a person
+types to finish signing in.
+
+- **Google always ends with one** (FR-1.2, D-155): the session Google's redirect creates is not a
+  sign-in. The client discards it and counts only the session that verifying the code creates.
+  Until then the person is *waiting for the code*, not signed in.
+- The emailed-code link inside the password screen uses the same code.
+- It proves the address can receive mail now. It is **not a second factor the server enforces**:
+  the API does not know how a token was obtained (D-155).
+- A new code may be requested 60 seconds after the last one; the hosted project caps all emails
+  at 30 an hour.
 
 ---
 
@@ -199,6 +275,13 @@ Disappears from the thread when the pinned message is retracted.
 A member's own **pin** and **mute** of a conversation in their list. Per member, never
 per conversation: nobody else sees it, it writes no message and takes no `seq`. Muting
 changes presentation only — the unread count stays exact.
+
+#### Deleted conversation (from my list)
+A member's own **hide-and-clear** of a conversation (FR-2.9, D-158): it leaves their list and
+their history in it is cleared, for them alone. Not leaving: a group member stays a member and
+still receives it, and the other people see nothing change. A newer message brings the
+conversation back with only what came after. Stored as `hidden_at` + `cleared_before_seq` on the
+membership, never as `deleted_at` (that means *left or removed*).
 
 #### Reaction
 An emotion attached to a message by one user.
@@ -293,11 +376,20 @@ Three different claims, and they are not interchangeable.
 - **Sent** means *stored durably and given a `seq`*. It does **not** mean anyone
   received it. The acknowledgement is sent before fan-out, so how long it takes does
   not depend on how many members a conversation has (D-07).
-- **Delivered** means a recipient's device acknowledged receipt.
-- **Read** means a recipient saw it.
+- **Delivered** means a recipient's device acknowledged **having stored** the message —
+  after a push or a sync, whether or not the conversation is open (D-166). Not "arrived
+  on a socket", and not "was shown".
+- **Read** (the word on screen is **Seen**) means a recipient saw it. Reading implies
+  delivered: `delivered >= read` for every member, always.
 - Delivered and read are recorded as **one number each per member** — how far they have
   got — not as a row per message (D-09). They are per **user**, not per device: reading
-  on a phone clears the badge on a laptop.
+  on a phone clears the badge on a laptop, and the first device to acknowledge delivers it.
+- **A cursor says that, never when.** There is no per-message, per-recipient time, so
+  nothing in the app shows one (unlike WhatsApp's *Message info*).
+- **In a group, a message is Delivered / Seen when *every other live member* is** — the
+  minimum of their cursors; a member who left is not counted (D-163). The status is
+  drawn under the sender's **newest** message only. "Seen by N" is the partial case, and
+  the sheet behind it lists the other members as Seen, Delivered, Not yet delivered.
 
 #### Connection
 One open WebSocket session.
@@ -409,6 +501,13 @@ An on-demand, privacy-preserving synthesis of a conversation segment (`fromSeq` 
 - User identities are anonymized to deterministic labels (`Speaker 1`, `Speaker 2`, ...) before leaving the chat service seam, preventing PII transmission and enabling cross-member cache sharing.
 - Cached for 24 hours keyed by model and sha256 of the prompt. Never persisted in client IndexedDB.
 
+#### AI Assistant (@ottAI)
+An on-demand contextual reply to a conversation message containing `@ottAI`, generated via the AI Gateway (`smart_reply` feature, D-156).
+
+- Triggered only after the user's message is stored and assigned a `seq`, never inline on the `sendMessage` write path (preserving FR-4.4 and NFR-1).
+- Enforces caller membership and `seq > joined_at_seq` on both the trigger message and the preceding context window (up to 20 live text messages fetched via `historyBefore`).
+- Filters out soft-deleted, retracted, system, and attachment messages, and anonymizes all participants to deterministic `Speaker N` labels before leaving the chat service seam.
+- Cached for 24 hours in `ai.result_cache` by SHA-256 prompt hash so other members viewing the same `@ottAI` reply incur zero additional provider calls. Held only in client RAM (`aiResultsStore`), never persisted to `chat.messages` or client IndexedDB, and purged immediately if the trigger message is retracted.
 
 ---
 

@@ -1,5 +1,5 @@
 import { uuidv7 } from '@ott/kernel';
-import { db, sql } from '@ott/platform/postgres';
+import { db, sql, type Sql } from '@ott/platform/postgres';
 
 export { db, sql };
 
@@ -36,4 +36,27 @@ export const createTestProfile = async (
 /** Soft-deletes the profile created by `createTestProfile`, filtered by its own id (D-90). */
 export const softDeleteProfile = async (id: string): Promise<void> => {
   await sql`update identity.profiles set deleted_at = now() where id = ${id}`;
+};
+
+/** A postgres.js connection or transaction (`sql.begin` hands a subtype of `Sql`). */
+export type Tx = Parameters<Parameters<Sql['begin']>[1]>[0];
+
+/** D-161. Marks this transaction as an operator's: the superadmin guard then lets it act. */
+export const asOperator = async (tx: Tx | Sql): Promise<void> => {
+  await tx`select set_config('ott.superadmin_override', 'on', true)`;
+};
+
+/**
+ * D-161. A live role row written the way an operator would (SQL, no audit, no
+ * `granted_by`). `superadmin` needs the operator override, so it is written in
+ * a transaction of its own — or in `tx`, to stay inside one the test rolls back.
+ */
+export const grantRoleRow = async (userId: string, role: string, tx?: Tx): Promise<void> => {
+  const write = async (t: Tx) => {
+    if (role === 'superadmin') await asOperator(t);
+    await t`insert into identity.account_roles (user_id, role) values (${userId}, ${role})`;
+    if (role === 'superadmin') await t`select set_config('ott.superadmin_override', '', true)`;
+  };
+  if (tx !== undefined) await write(tx);
+  else await sql.begin(write);
 };

@@ -239,6 +239,16 @@ export class FakeMembershipRepository implements MembershipRepository {
     return ok(found === undefined || found.deletedAt !== null ? null : found);
   }
 
+  /** D-163 — what the real `remove` reads from `conversations.last_message_seq` in the same statement. */
+  head = 0;
+
+  async findIncludingFormer(
+    conversationId: string,
+    userId: string,
+  ): Promise<Result<Membership | null, AppError>> {
+    return ok(this.memberships.get(this.key(conversationId, userId)) ?? null);
+  }
+
   async listMembers(conversationId: string): Promise<Result<Membership[], AppError>> {
     // `isNull(members.deletedAt)` in the real query — a removed member is not
     // in the list, and fan-out must not post to them (FR-2.4).
@@ -287,7 +297,15 @@ export class FakeMembershipRepository implements MembershipRepository {
         deletedAt: null,
       });
     } else if (existing.deletedAt !== null) {
-      this.memberships.set(key, { ...existing, role, joinedAtSeq, deletedAt: null });
+      // D-163: a revival keeps the original floor and drops the departure's ceiling.
+      this.memberships.set(key, {
+        ...existing,
+        role,
+        lastReadSeq: Math.max(existing.lastReadSeq, this.head),
+        lastDeliveredSeq: Math.max(existing.lastDeliveredSeq, this.head),
+        deletedAt: null,
+        leftAtSeq: null,
+      });
     }
     return ok(undefined);
   }
@@ -296,7 +314,7 @@ export class FakeMembershipRepository implements MembershipRepository {
     const key = this.key(conversationId, userId);
     const existing = this.memberships.get(key);
     if (existing !== undefined && existing.deletedAt === null) {
-      this.memberships.set(key, { ...existing, deletedAt: now });
+      this.memberships.set(key, { ...existing, deletedAt: now, leftAtSeq: this.head });
     }
     return ok(undefined);
   }
@@ -477,9 +495,11 @@ export class FakeMessageRepository implements MessageRepository {
     beforeSeq: number | null,
     joinedAtSeq: number,
     limit: number,
+    ceilingSeq: number | null = null,
   ): Promise<Result<Message[], AppError>> {
     const page = this.messages
       .filter((m) => m.conversationId === conversationId)
+      .filter((m) => ceilingSeq === null || m.seq <= ceilingSeq)
       // Strictly greater, exactly as the real adapter's `gt(messages.seq,
       // joinedAtSeq)` — this read `>=` until #56, so every unit test here
       // asserted a cut-off one message wider than production's.
@@ -514,10 +534,12 @@ export class FakeMessageRepository implements MessageRepository {
     conversationId: string,
     key: string,
     joinedAtSeq: number,
+    ceilingSeq: number | null = null,
   ): Promise<Result<boolean, AppError>> {
     const found = this.messages.some(
       (m) =>
         m.conversationId === conversationId &&
+        (ceilingSeq === null || m.seq <= ceilingSeq) &&
         m.deletedAt === null &&
         (m.attachment?.key === key || m.attachment?.posterKey === key) &&
         m.seq > joinedAtSeq,
@@ -655,13 +677,20 @@ export class FakeReadStateRepository implements ReadStateRepository {
     const key = this.key(conversationId, userId);
     const current = this.readMarks.get(key) ?? 0;
     this.readMarks.set(key, Math.max(current, seq));
+    // D-165: read implies delivered, in the same step, as the real statement does.
+    this.deliveredMarks.set(key, Math.max(this.deliveredMarks.get(key) ?? 0, seq));
     return ok({ advanced: seq > current });
   }
 
-  async markDelivered(conversationId: string, userId: string, seq: number): Promise<Result<void, AppError>> {
+  async markDelivered(
+    conversationId: string,
+    userId: string,
+    seq: number,
+  ): Promise<Result<{ readonly advanced: boolean }, AppError>> {
     const key = this.key(conversationId, userId);
-    this.deliveredMarks.set(key, Math.max(this.deliveredMarks.get(key) ?? 0, seq));
-    return ok(undefined);
+    const current = this.deliveredMarks.get(key) ?? 0;
+    this.deliveredMarks.set(key, Math.max(current, seq));
+    return ok({ advanced: seq > current });
   }
 }
 
@@ -853,7 +882,7 @@ export const withTransaction = <D extends GroupStores>(
 
 export class FakeAiTextPort implements AiTextPort {
   readonly calls: {
-    feature: 'summarize' | 'translate';
+    feature: 'smart_reply' | 'summarize' | 'translate';
     prompt: string;
     callerUserId: string;
     idempotencyKey: string;
@@ -880,7 +909,7 @@ export class FakeAiTextPort implements AiTextPort {
   }
 
   async generate(
-    feature: 'summarize' | 'translate',
+    feature: 'smart_reply' | 'summarize' | 'translate',
     prompt: string,
     callerUserId: string,
     idempotencyKey: string,
@@ -922,6 +951,21 @@ export class FakeConversationPreferenceRepository implements ConversationPrefere
       pinnedAt: next(change.pinnedAt, current.pinnedAt),
       mutedAt: next(change.mutedAt, current.mutedAt),
     });
+    return ok(undefined);
+  }
+
+  /** BUG-010 — the conversations each user deleted from their list. */
+  readonly hidden = new Map<string, { hiddenAt: Date }>();
+
+  async hide(conversationId: string, userId: string, now: Date): Promise<Result<void, AppError>> {
+    this.hidden.set(this.key(conversationId, userId), { hiddenAt: now });
+    const current = this.get(conversationId, userId);
+    this.rows.set(this.key(conversationId, userId), { ...current, pinnedAt: null });
+    return ok(undefined);
+  }
+
+  async unhide(conversationId: string, userId: string): Promise<Result<void, AppError>> {
+    this.hidden.delete(this.key(conversationId, userId));
     return ok(undefined);
   }
 

@@ -53,8 +53,10 @@ module "backup" {
   targets             = [for t in local.backup_targets : t.name]
   ssm_parameter_names = [for t in local.backup_targets : t.param]
 
-  # No SNS topic exists yet (vision F7, Stage 3). Add its ARN here and in keepalive.tf together.
-  alarm_actions = []
+  # A stale backup pages (alerts.tf, A5): the recovery point is slipping. The
+  # slow-backup alarm is informational and pages nobody.
+  stale_alarm_actions = local.alert_actions
+  alarm_actions       = []
 
   tags = local.common_tags
 }

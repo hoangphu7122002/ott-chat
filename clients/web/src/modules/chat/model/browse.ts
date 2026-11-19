@@ -1,4 +1,5 @@
 import type { MessageDto } from '@chat/contract/api/message';
+import { shortTime } from './message-time';
 import { foldForSearch } from './search';
 import type { ChatMessage } from './types';
 
@@ -271,6 +272,15 @@ export function planJump(
 }
 
 // --- dates -------------------------------------------------------------------
+
+/** `19/11/2026 14:30`: full numeric date plus the thread's 24 h clock (`shortTime`). */
+export function browseDateTime(iso: string, locale: string): string {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return '';
+  const day = String(at.getDate()).padStart(2, '0');
+  const month = String(at.getMonth() + 1).padStart(2, '0');
+  return `${day}/${month}/${at.getFullYear()} ${shortTime(iso, locale)}`;
+}
 
 /**
  * `26/09` this year, `26/09/2024` before it — the same numeric form the

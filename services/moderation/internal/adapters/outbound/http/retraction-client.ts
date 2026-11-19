@@ -2,6 +2,13 @@ import { appError, err, ErrorCode, ok, type AppError, type Result } from '@ott/k
 import type { RetractionClient } from '@moderation/application/ports.js';
 
 /**
+ * Without a limit a hung chat holds the consumer until the Lambda times out —
+ * with the whole SQS batch behind it. 10 s leaves room for a chat cold start (Neon wake plus Lambda init); a
+ * timeout is reported as a failure, so the record is retried like any other.
+ */
+export const RETRACT_TIMEOUT_MS = 10_000;
+
+/**
  * Calls chat's own retraction capability — never chat's tables — over HTTP,
  * the same cross-service shape rule 4 pushes any inter-service call into.
  *
@@ -49,9 +56,17 @@ export const createHttpRetractionClient = (deps: {
               'x-ott-service-token': deps.serviceToken,
             },
             body: JSON.stringify({ reason }),
+            signal: AbortSignal.timeout(RETRACT_TIMEOUT_MS),
           },
         );
       } catch (error) {
+        // A timeout is a retryable failure, the same as a network error: the
+        // caller returns it, the record fails its batch item, SQS redelivers.
+        if (error instanceof Error && error.name === 'TimeoutError') {
+          return err(
+            appError(ErrorCode.Unavailable, `retract: chat did not answer in ${RETRACT_TIMEOUT_MS} ms`),
+          );
+        }
         const message = error instanceof Error ? error.message : 'unknown network error';
         return err(appError(ErrorCode.Internal, `retract: ${message}`));
       }

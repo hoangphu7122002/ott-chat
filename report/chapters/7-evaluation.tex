@@ -1,0 +1,69 @@
+\section{Evaluation and future work}\label{sec:b7}
+
+This chapter scores the system against the brief and against the three driving characteristics of Chapter~\ref{sec:b2}, collects the limitations in one place, and states what we would build next. The evidence is the repository on \texttt{main} and the QA run of 18 November 2026 (\file{report/qa/qa-run-2026-11-18.md}). Where we have no measurement we say so; a design intent is not counted as a result.
+
+\subsection{Scorecard}\label{sec:b7-score}
+
+Table~\ref{tab:b7-score} gives our verdict on each brief item and on the characteristics we ranked as driving, plus performance, the one target that the design was built around and did not reach.
+
+\begin{table}[tbp]
+\centering\small
+\caption[Scorecard against the brief and the driving characteristics]{Scorecard against the brief (items 1 to 8) and the characteristics of Chapter~\ref{sec:b2}. The verdicts are ours; the evidence column names where to check them.}\label{tab:b7-score}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{1.3cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+Item & Verdict & Evidence \\
+\midrule
+1 Accounts and groups & met & FR-1 and FR-2 built, including account deletion as a saga across four services (D-147); e2e specs in \file{tests/e2e/} \\
+2 One-to-one and group chat, five types & met & QA run of 18 November: 16 of 16 messages delivered live in direct and group chats, order 1 to 5 kept, a resent \texttt{client\_msg\_id} stored once. The four client gaps that run found were fixed on \texttt{main} afterwards, not yet re-run \\
+3 Activity statistics & met & Pre-aggregated tables in \texttt{analytics} (D-46, D-150); the admin pages showed real data on 18 November. The replay check was blocked (empty queues) and rests on an integration test \\
+4 Five stages & met & Figure~\ref{fig:b1-stages}: requirements, decision log and ADRs, 675 commits, \texttt{make ci}, e2e and smoke tests, Terraform and a deploy workflow \\
+5 Weekly cloud release & partly & All eight tags fall in 25--27 September; ISO weeks 41 and 42 have no commit. Every week from 43 to 47 has commits, and CI has deployed each push to \texttt{main} since 27 October \\
+6 Course solutions in the report & met & Chapter~\ref{sec:b4}; the trade-off of each decision is in \file{docs/decisions.md} \\
+7 Team, leader, allocation table & open & Table~\ref{tab:b1-team} is still to be completed by the team \\
+8 Deadlines & n/a & Organisational; not evidenced in the repository \\
+\midrule
+Cost (NFR-16) & partly & No VPC, NAT, load balancer or provisioned capacity; the stack is estimated at about \$0.50 per month (\file{docs/plan/architecture-vision.md} section 11), with no invoice to confirm it, plus about \$2.50 a month of CloudWatch alarms beyond the ten free ones (Section~\ref{sec:b6-alerting}). The free Neon quota ran out after 17~days in November (D-145) \\
+Deployability (NFR-12) & met & 16 functions, each with its own version and \texttt{live} alias; a 14-leg deploy matrix guarded by \file{scripts/check-deploy-matrix.sh}. The post-deploy alarm watch does not run in CI (Section~\ref{sec:b7-limits}) \\
+Data correctness (NFR-4, NFR-5) & met & Order from \texttt{seq}, duplicate-free send and idempotent consumers held in the QA run and in integration tests; no defect of this kind is open \\
+Performance (NFR-1) & not met & Send-to-render measured from a client at a p50 of about 570 to 600~ms (maximum about 1.5~s) against 200~ms; the figure includes the network round trip and possible cold starts, and server time was not isolated \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The functional items are met, and several features went beyond the Must list. Per-user rate limiting with edge throttling (D-148), the account-deletion saga (D-147), daily backups with a restore drill (D-151), admin review of moderation decisions with restore (D-152) and one-to-one voice and video calls (D-153) are all on \texttt{main}. The process items are weaker. Weekly release is the clearest gap: the first two weeks produced eight releases, then two weeks produced nothing, and only from late October did the deploy workflow give the weekly rhythm the brief asks for.
+
+Performance deserves a sentence of its own, because it is the characteristic we ranked below the drivers and the ranking shows. The acknowledgement path is short, but a live message then crosses SNS, SQS and the \texttt{realtime} function before it reaches a socket. Each of these components scales to zero and can be cold. We cannot say how the 570 to 600~ms split between network, cold starts and server work, because no run isolated them. The figure is therefore a failure end to end, and the server side remains unknown.
+
+\subsection{Limitations}\label{sec:b7-limits}
+
+Five limitations matter most. We checked each one on \texttt{main}.
+
+\begin{enumerate}
+\item \emph{No load test.} The \file{tests/} folder holds only the Playwright suite; there is no \file{tests/load}. NFR-2 (history page) and NFR-3 (200 connections) are unmeasured, and NFR-1 has one client-side sample.
+\item \emph{No tracing, no budget alarm.} The Terraform code configures neither X-Ray tracing nor AWS Budgets. NFR-14 asks for both a \texttt{traceId} on every log line and X-Ray, and a cost overrun would be found on the bill.
+\item \emph{The CI alarm watch is skipped.} \file{scripts/deploy-service.sh} watches the function's error alarm for 10~minutes after moving the \texttt{live} alias and rolls back if it fires. The CI role (\file{terraform/bootstrap/oidc.tf}) has no CloudWatch permission, the script reads the failed lookup as ``no alarm'', and it skips the watch. The workflow comment says the watch still runs. On a hand deploy it does; in CI the rollback is never armed.
+\item \emph{One environment.} Dev is the only environment (D-141), in one region, with sign-in on one Supabase instance. There is no promotion path to show and no second region to fail over to.
+\item \emph{The structured logger is not wired.} \file{platform/src/logger.ts} builds a JSON logger with a \texttt{traceId} and token redaction, and only its own tests call it. The services log through \texttt{console}, so the trace id does not follow a request across services.
+\end{enumerate}
+
+Items 3 and 5 share a pattern. A control exists in code and passes every check while doing nothing. The alarms were a third case until 19 November, when the critical ones were given an e-mail target (Section~\ref{sec:b6-alerting}). Smaller gaps belong to the same family: \texttt{oasdiff} is not in the pipeline, so NFR-17's breaking-change check is a review habit, and NFR-20 and the Postgres half of NFR-9 were replaced by decisions (D-68, D-100) without the requirement text being updated.
+
+\subsection{Future work}\label{sec:b7-future}
+
+The plans below are documents in \file{docs/plan/}. Figure~\ref{fig:b7-vision} sets the architecture vision against what is already built. The vision is a ladder of stages, each a complete system, with an estimated monthly cost that grows from about \$0.50 to \$4--6 before any change of compute. Slices of three stages were built during the project, out of the vision's order: verified deploys with alias rollback (Stage~0.5), rate limiting (Stage~3), and the outbox, backups and restore drill (Stage~4).
+
+\figs{fig-b7-vision.png}{0.95\linewidth}{The stages of the architecture vision}{The stages of the architecture vision (\file{docs/plan/architecture-vision.md}) with the slices built on \texttt{main} by 18 November 2026. Costs are the plan's cumulative monthly estimates.}{fig:b7-vision}
+
+The first step is to finish Stage~0.5, because it is the gate every later stage must pass. It adds a k6 load test with a recorded baseline, X-Ray across the event path, two AWS Budgets alerts and \texttt{oasdiff} on the API; its SNS alert topic is already built. To that list we add a read-only CloudWatch permission for the CI role and the wiring of the existing logger. All of it costs about \$0 and closes all five limitations except the single environment. Without the baseline, Stage~2, the managed publish-subscribe channel that aims at NFR-1, could not show that it improved anything.
+
+Stage~1 removes the last single-instance component. The plan (\file{docs/plan/cognito-migration.md}) replaces Supabase with Cognito and moves the identity schema to Neon in seven phases, each deployable and reversible on its own. Its one design decision keeps our user ids: Cognito does not let us choose its \texttt{sub}, so our UUID travels in a \texttt{uid} claim set by a token trigger, and no table is re-keyed. Passwords move lazily through a migrate-user trigger on first sign-in. Only phase C4 is visible to users, and it stays reversible because both token issuers remain trusted until the last phase.
+
+Moving the HTTP services to ECS Fargate is designed but deliberately not scheduled. It would add about \$20 per month, roughly five times the stack before it, and it would not raise availability, which the data tier sets. Figure~\ref{fig:b7-triggers} lists the measured triggers that would justify it. Every trigger reads data from Stage~0.5 and Stage~5 that we do not yet collect, which is one more reason to build the gate first. The move itself is small by construction: only the entrypoint folder of a service names its platform (\file{docs/plan/compute-migration.md}). Group calls were researched and parked (\file{docs/plan/group-calls.md}); their first precondition, a Lambda concurrency limit above 10, was met when AWS raised it to 1,000 on 18 November.
+
+\figs{fig-ch13-triggers.png}{0.8\linewidth}{Measured triggers for moving compute to ECS}{Measured triggers for moving compute to ECS and the written action for each (\file{docs/plan/architecture-vision.md} section 9).}{fig:b7-triggers}
+
+\subsection{Lessons about the architecture}\label{sec:b7-lessons}
+
+Some trade-offs paid off. Keeping order out of the event bus (D-48) let delta sync work with a single cursor and made the event path free to be slow without being wrong. Acknowledging a send before fan-out (D-07) made the sender's latency independent of group size, at the price that ``sent'' no longer means ``received''. A public \file{contract/} folder per service, with import rules checked in CI, let four people and many coding agents change the system in parallel; it also made the native macOS client possible without a backend change. And one Lambda alias per entrypoint gave us independent rollback almost for free.
+
+Others hurt. The same queues that give deployability and retries are the hops that keep NFR-1 out of reach, and we chose them knowing this. Splitting the databases per service (D-129) brought back eventual consistency into two authorisation checks, the admin flag and blocks, in the very place D-49 forbids it, and the later decision did not amend the earlier rule. The \$0 budget behaved like a technical constraint, not only a financial one: a relay that polled every minute exhausted a free compute quota in 17~days (D-145). The lesson we would carry to the next project is about evidence. Two of our five limitations, and the alarms until we wired them, are controls that look present and do nothing, and the load test that would have measured our headline target was planned from the start and never written. We would build the measurement in the second week, before the features that it is meant to judge.

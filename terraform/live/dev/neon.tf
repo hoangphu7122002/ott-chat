@@ -46,6 +46,15 @@ resource "neon_project" "service" {
     autoscaling_limit_min_cu = 0.25
     autoscaling_limit_max_cu = 0.25
   }
+
+  # The project IS the database: destroying it (a stray `terraform destroy`, or
+  # a `name`/`region_id` edit that forces a replace) deletes the data, and the
+  # 6 h point-in-time window goes with it. Must be a literal: Terraform reads
+  # `lifecycle` before it evaluates variables. To retire a service on purpose,
+  # set this to false and apply first, as its own change.
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 # Pooled (PgBouncer, transaction mode) — what platform/src/postgres/client.ts
@@ -74,8 +83,13 @@ resource "aws_ssm_parameter" "neon_database_url_direct" {
 # SUPABASE_URL and the JWT settings — they still need: Supabase is still where
 # users sign in.
 locals {
+  # DB_TLS=verify: the function checks Neon's certificate (platform/src/postgres/
+  # pool-options.ts, docs/ops/hardening.md item E). Tested against the pooler and the
+  # direct host of both projects. Rollback: "require" (or remove the line) and
+  # redeploy the service: a Terraform change to a function's environment does not
+  # reach the `live` alias until the next deploy.
   service_database_environment = {
-    analytics = { DATABASE_URL = aws_ssm_parameter.neon_database_url["analytics"].value }
-    chat      = { DATABASE_URL = aws_ssm_parameter.neon_database_url["chat"].value }
+    analytics = { DATABASE_URL = aws_ssm_parameter.neon_database_url["analytics"].value, DB_TLS = "verify" }
+    chat      = { DATABASE_URL = aws_ssm_parameter.neon_database_url["chat"].value, DB_TLS = "verify" }
   }
 }

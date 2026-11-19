@@ -12,6 +12,7 @@ const account = (userId: string, extra: Partial<AdminUserDto> = {}): AdminUserDt
   lockedUntil: null,
   deleted: false,
   isAdmin: false,
+  roles: [],
   deletion: null,
   ...extra,
 });

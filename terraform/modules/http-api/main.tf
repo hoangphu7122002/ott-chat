@@ -25,6 +25,23 @@ resource "aws_apigatewayv2_api" "this" {
   tags = var.tags
 }
 
+# Access logs: one JSON line per request, for "which route, how slow, which
+# integration error" when a 5xx is reported. `/aws/vendedlogs/` is the prefix
+# API Gateway's log delivery is built for: it does not grow the account's
+# CloudWatch Logs resource policy (5,120 characters, shared by every service
+# that delivers logs), which a `/aws/apigateway/...` name would.
+#
+# A fixed set of fields, none of them a secret, and nothing that can carry one:
+# no request headers (so no `Authorization`), no query string or path (so no
+# `?token=`), no body and no authorizer fields. It is excluded by what the
+# format names, not by filtering afterwards.
+resource "aws_cloudwatch_log_group" "access" {
+  name              = "/aws/vendedlogs/apigw/${var.name}"
+  retention_in_days = var.access_log_retention_days
+
+  tags = var.tags
+}
+
 # "$default" stage: no path segment in the invoke URL, auto-deployed on every
 # route/integration change so `terraform apply` (or a service module's apply)
 # is immediately live — there is no separate deploy step for the API itself.
@@ -32,6 +49,20 @@ resource "aws_apigatewayv2_stage" "default" {
   api_id      = aws_apigatewayv2_api.this.id
   name        = "$default"
   auto_deploy = true
+
+  access_log_settings {
+    destination_arn = aws_cloudwatch_log_group.access.arn
+    format = jsonencode({
+      requestId               = "$context.requestId"
+      ip                      = "$context.identity.sourceIp"
+      requestTime             = "$context.requestTime"
+      httpMethod              = "$context.httpMethod"
+      routeKey                = "$context.routeKey"
+      status                  = "$context.status"
+      responseLatency         = "$context.responseLatency"
+      integrationErrorMessage = "$context.integrationErrorMessage"
+    })
+  }
 
   # E06 (D-148): API Gateway's own throttle, the edge half of rate limiting —
   # $0, and nothing to run. A token bucket: `throttling_rate_limit` requests per

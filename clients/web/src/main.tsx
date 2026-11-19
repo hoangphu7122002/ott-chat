@@ -1,12 +1,19 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import { startPrewarm } from '@web/api/prewarm';
+import { getConfig } from '@web/configs';
+import { getFeatureFlags } from '@web/configs/feature-flags.config';
+import { installChunkReload } from '@web/routes/chunkReload';
 import './styles/index.css';
 
 const container = document.getElementById('root');
 if (!container) {
   throw new Error('#root element not found in index.html');
 }
+
+// A chunk deleted by a deploy while this tab was open: one reload, see routes/chunkReload.ts.
+installChunkReload();
 
 const root = createRoot(container);
 
@@ -25,6 +32,14 @@ try {
       <App />
     </StrictMode>,
   );
+  // Once per page load, after the first render has been handed to React: wakes
+  // each backend function's Lambda with an anonymous request. See api/prewarm.ts.
+  startPrewarm({
+    enabled: import.meta.env.PROD,
+    apiBaseUrl: getConfig().apiBaseUrl,
+    flags: getFeatureFlags(),
+    storage: sessionStorageOrNull(),
+  });
 } catch (cause) {
   console.error(cause);
   root.render(
@@ -35,4 +50,12 @@ try {
       </pre>
     </div>,
   );
+}
+
+function sessionStorageOrNull(): Storage | null {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null;
+  }
 }

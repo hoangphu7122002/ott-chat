@@ -11,7 +11,12 @@ import type { CallSignalDto } from '@chat/contract/api/call.js';
 import type { SocketFrame } from '@chat/contract/api/socket.js';
 import type { BlockChecker, ConnectionPoster } from '@chat/application/ports.js';
 import { CHAT_RATE_DEFAULTS } from '@chat/application/rate-rules.js';
-import { createCallRouteCache, relayCallSignal } from '@chat/application/relay-call-signal.js';
+import {
+  CALL_ROUTE_TTL_MS,
+  createCallRouteCache,
+  createMemoryCallAnswerClaims,
+  relayCallSignal,
+} from '@chat/application/relay-call-signal.js';
 import { directKeyFor } from '@chat/domain/direct-key.js';
 import type { Conversation } from '@chat/domain/conversation.js';
 import type { Membership } from '@chat/domain/membership.js';
@@ -64,7 +69,13 @@ class CountingBlocks implements BlockChecker {
 }
 
 const setUp = async (
-  options: { blocked?: boolean; peerOnline?: boolean; peerLeft?: boolean; limit?: number } = {},
+  options: {
+    blocked?: boolean;
+    peerOnline?: boolean;
+    peerLeft?: boolean;
+    limit?: number;
+    claims?: boolean;
+  } = {},
 ) => {
   const conversations = new FakeConversationRepository([direct, group]);
   const memberships = new FakeMembershipRepository([
@@ -91,7 +102,8 @@ const setUp = async (
     },
   });
   const routes = createCallRouteCache(() => NOW.getTime());
-  const ports = { conversations, memberships, blocks, connections, poster, limiter, routes };
+  const answers = options.claims === true ? createMemoryCallAnswerClaims() : undefined;
+  const ports = { conversations, memberships, blocks, connections, poster, limiter, routes, answers };
   const send = (signal: CallSignalDto, from = 'an', connectionId = 'conn-an-1', conversationId = 'convo-1') =>
     relayCallSignal(ports, {
       senderId: from,
@@ -217,6 +229,117 @@ describe('relayCallSignal (FR-14.1, D-153)', () => {
     expect(poster.posted.every((p) => p.frame.type === 'call' && p.frame.fromUserId === 'binh')).toBe(true);
   });
 
+  it('the server never accepts an `answered` from a client either', async () => {
+    const { send, poster } = await setUp({ claims: true });
+    await send({ kind: 'answered' }, 'binh', 'conn-binh-1');
+    expect(poster.posted).toEqual([]);
+  });
+
+  describe('first answer wins (BUG-008)', () => {
+    const ringBoth = async () => {
+      const world = await setUp({ claims: true });
+      await world.send({ kind: 'invite', media: 'video' });
+      world.poster.posted.length = 0;
+      return world;
+    };
+    const toConnection = (poster: { posted: { connectionId: string; frame: unknown }[] }, id: string) =>
+      poster.posted.filter((p) => p.connectionId === id).map((p) => p.frame);
+
+    it("a second accept from the callee's other device is answered `answered` and never reaches the caller", async () => {
+      const { send, poster } = await ringBoth();
+
+      await send({ kind: 'accept' }, 'binh', 'conn-binh-1');
+      poster.posted.length = 0;
+      const second = await send({ kind: 'accept' }, 'binh', 'conn-binh-2');
+
+      expect(second.ok).toBe(true);
+      // Exactly one frame, to the loser alone: nothing for the caller, nothing for the winner.
+      expect(poster.posted).toHaveLength(1);
+      expect(poster.posted[0]?.connectionId).toBe('conn-binh-2');
+      expect(poster.posted[0]?.frame).toEqual({
+        type: 'call',
+        conversationId: 'convo-1',
+        callId: CALL_ID,
+        fromUserId: 'binh',
+        signal: { kind: 'answered' },
+      });
+    });
+
+    it("the first accept still reaches the caller and the callee's other device", async () => {
+      const { send, poster } = await ringBoth();
+
+      await send({ kind: 'accept' }, 'binh', 'conn-binh-1');
+
+      expect(poster.posted.map((p) => p.connectionId).sort()).toEqual(['conn-an-1', 'conn-binh-2']);
+    });
+
+    it('a decline after an accept is dropped too: it cannot end the call the other device answered', async () => {
+      const { send, poster } = await ringBoth();
+
+      await send({ kind: 'accept' }, 'binh', 'conn-binh-1');
+      poster.posted.length = 0;
+      await send({ kind: 'decline' }, 'binh', 'conn-binh-2');
+
+      expect(toConnection(poster, 'conn-an-1')).toEqual([]);
+      expect(toConnection(poster, 'conn-binh-2')).toMatchObject([{ signal: { kind: 'answered' } }]);
+    });
+
+    it('an accept after a decline loses: a declined call is answered', async () => {
+      const { send, poster } = await ringBoth();
+
+      await send({ kind: 'decline' }, 'binh', 'conn-binh-1');
+      poster.posted.length = 0;
+      await send({ kind: 'accept' }, 'binh', 'conn-binh-2');
+
+      expect(toConnection(poster, 'conn-an-1')).toEqual([]);
+      expect(toConnection(poster, 'conn-binh-2')).toMatchObject([{ signal: { kind: 'answered' } }]);
+    });
+
+    it('a retransmitted accept from the winner is relayed again, not refused', async () => {
+      const { send, poster } = await ringBoth();
+
+      await send({ kind: 'accept' }, 'binh', 'conn-binh-1');
+      poster.posted.length = 0;
+      await send({ kind: 'accept' }, 'binh', 'conn-binh-1');
+
+      expect(toConnection(poster, 'conn-an-1')).toHaveLength(1);
+    });
+
+    it('does not arbitrate signals that are not answers: negotiation and hang-ups flow after the claim', async () => {
+      const { send, poster } = await ringBoth();
+      await send({ kind: 'accept' }, 'binh', 'conn-binh-1');
+      poster.posted.length = 0;
+
+      await send({ kind: 'answer', sdp: 'v=0' }, 'binh', 'conn-binh-1');
+      await send({ kind: 'ice', candidate: { candidate: 'c1' } }, 'binh', 'conn-binh-1');
+      await send({ kind: 'hangup' }, 'binh', 'conn-binh-1');
+
+      expect(toConnection(poster, 'conn-an-1')).toHaveLength(3);
+    });
+
+    it('a stranger is refused before any claim, so cannot take a call from its callee', async () => {
+      const { send, poster } = await ringBoth();
+
+      const result = await send({ kind: 'accept' }, 'mallory', 'conn-mallory');
+      expect(result.ok).toBe(false);
+
+      // The real callee still wins.
+      await send({ kind: 'accept' }, 'binh', 'conn-binh-1');
+      expect(poster.posted.map((p) => p.connectionId)).toContain('conn-an-1');
+    });
+
+    it('without a claims port every answer is relayed, as before', async () => {
+      const { send, poster } = await setUp();
+      await send({ kind: 'invite', media: 'voice' });
+      poster.posted.length = 0;
+
+      await send({ kind: 'accept' }, 'binh', 'conn-binh-1');
+      await send({ kind: 'accept' }, 'binh', 'conn-binh-2');
+
+      expect(toConnection(poster, 'conn-an-1')).toHaveLength(2);
+    });
+  });
+
   it("mid-call signals reuse the invite's checks: one block read for the whole call, not one per candidate", async () => {
     const { send, blocks } = await setUp();
     await send({ kind: 'invite', media: 'voice' });
@@ -308,5 +431,16 @@ describe('createCallRouteCache', () => {
     expect(cache.get('c', 'u')).toBe('peer');
     now = 1001;
     expect(cache.get('c', 'u')).toBeUndefined();
+  });
+
+  it('defaults to ten seconds (D-165): a block lands in a warm container that soon', () => {
+    let now = 0;
+    const cache = createCallRouteCache(() => now);
+    cache.set('c', 'u', 'peer');
+    now = CALL_ROUTE_TTL_MS - 1;
+    expect(cache.get('c', 'u')).toBe('peer');
+    now = CALL_ROUTE_TTL_MS;
+    expect(cache.get('c', 'u')).toBeUndefined();
+    expect(CALL_ROUTE_TTL_MS).toBe(10_000);
   });
 });

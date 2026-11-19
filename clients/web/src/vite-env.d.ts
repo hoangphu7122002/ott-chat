@@ -7,6 +7,9 @@ interface ImportMetaEnv {
   readonly VITE_AUTH_REDIRECT_URL?: string;
   /** Set to `'true'` only when Google OAuth is enabled in Supabase Auth (FR-1.2). */
   readonly VITE_GOOGLE_SIGN_IN?: string;
+  /** Stamped by `scripts/mobile/build-web.sh` into the APK's bundle; absent on the web. */
+  readonly VITE_APP_VERSION?: string;
+  readonly VITE_APP_BUILT_AT?: string;
   readonly VITE_SUPABASE_URL: string;
   readonly VITE_SUPABASE_ANON_KEY: string;
 }

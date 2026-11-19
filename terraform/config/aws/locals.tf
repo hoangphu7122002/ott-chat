@@ -11,6 +11,10 @@ locals {
   # Supabase projects already are.
   region = "ap-southeast-1"
 
+  # Disaster-recovery region (docs/ops/disaster-recovery.md): a pilot light of
+  # data copies, nothing running. Read by live/dev (replication) and live/dev-dr.
+  dr_region = "ap-southeast-2"
+
   # Where `scripts/put-secrets.sh` writes and Terraform reads (AGENTS.md rule 4).
   ssm_prefix = "/ott-chat/${var.environment}"
 }

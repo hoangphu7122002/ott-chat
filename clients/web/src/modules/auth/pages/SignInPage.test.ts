@@ -8,6 +8,9 @@ import type { MessageKey } from '@web/shared/i18n';
 import { SignInPage } from './SignInPage';
 import type { SignInPageProps } from './SignInPage';
 
+// The page now shows an Android-download link that reads /download/version.json; no network here.
+vi.mock('@web/modules/download/services/apkInfoService', () => ({ fetchApkInfo: async () => null }));
+
 /**
  * What a person can reach on the sign-in flow that `auth-form.test.ts` and
  * `email-first.test.ts` (pure functions) cannot say: the attributes a password
@@ -45,6 +48,7 @@ const render = (props: Partial<SignInPageProps> = {}) =>
         children: createElement(SignInPage, {
           error: null,
           onSignIn: () => Promise.resolve(),
+          onSignUp: () => Promise.resolve(null),
           onRequestEmailOtp: () => Promise.resolve(sent),
           onVerifyEmailOtp: () => Promise.resolve(),
           ...props,
@@ -92,49 +96,56 @@ const alerts = () => [...container.querySelectorAll('[role="alert"]')];
 const statuses = () => [...container.querySelectorAll('[role="status"]')].map((node) => node.textContent);
 const headings = () => [...container.querySelectorAll('h1')].map((heading) => heading.textContent);
 
+const LANDING_PASSWORD = 'Đăng nhập bằng email và mật khẩu';
+
+/** Landing → "Sign in with email and password". */
+const openPassword = (props: Partial<SignInPageProps> = {}) => {
+  render(props);
+  act(() => button(LANDING_PASSWORD).click());
+};
+
+/** Landing → password → "Email me a one-time code": the screen that asks for an address. */
+const openEmailScreen = (props: Partial<SignInPageProps> = {}) => {
+  openPassword(props);
+  act(() => button('Nhận mã đăng nhập qua email').click());
+};
+
 /** Opens the code screen the way a person does: an address, then Continue. */
 const reachCodeScreen = async (props: Partial<SignInPageProps> = {}) => {
-  render(props);
+  openEmailScreen(props);
   type(input('Email'), 'an@example.com');
   submit();
   await flush();
 };
 
-describe('SignInPage — screen 1, email first', () => {
-  it('leads with an email and Continue, not a password', () => {
-    render();
-    expect(queryInput('Email')).not.toBeNull();
-    expect(queryInput('Mật khẩu')).toBeNull();
-    expect(queryInput('Xác nhận mật khẩu mới')).toBeNull();
-    expect(button('Tiếp tục')).toBeDefined();
-    expect(container.textContent).toContain('Khi tiếp tục, bạn đồng ý');
+describe('SignInPage — the landing offers exactly two ways in', () => {
+  const choices = () =>
+    [...container.querySelectorAll('button')]
+      .filter((candidate) => candidate.closest('[role="group"]') === null)
+      .map((candidate) => candidate.textContent);
+
+  it('Google and email-and-password, in that order, and nothing else', () => {
+    render({ onSignInWithOAuth: () => Promise.resolve() });
+    expect(choices()).toEqual(['Tiếp tục với Google', LANDING_PASSWORD]);
+    expect(container.querySelectorAll('input')).toHaveLength(0);
+    expect(container.querySelector('button[type="submit"]')).toBeNull();
   });
 
-  it('has no sign-up-with-password on the first screen', () => {
-    render();
+  it('has no register button, no email field and no code link up here', () => {
+    render({ onSignInWithOAuth: () => Promise.resolve() });
     expect(container.textContent).not.toContain('Tạo tài khoản mới');
-    expect(container.textContent).not.toContain('Bạn mới dùng lần đầu?');
+    expect(container.textContent).not.toContain('Nhận mã đăng nhập qua email');
+    expect(queryInput('Email')).toBeNull();
+  });
+
+  it('shows only the password choice when Google is not enabled', () => {
+    render();
+    expect(choices()).toEqual([LANDING_PASSWORD]);
   });
 
   it('has exactly one h1', () => {
     render();
-    expect(headings()).toEqual(['Đăng nhập hoặc tạo tài khoản']);
-  });
-
-  it('tells the browser it is an email, with the right keyboard', () => {
-    render();
-    const email = input('Email');
-    expect(email.getAttribute('autocomplete')).toBe('email');
-    expect(email.getAttribute('inputmode')).toBe('email');
-    expect(email.getAttribute('autocapitalize')).toBe('none');
-  });
-
-  it('offers Google first, when it is enabled, and nothing when it is not', () => {
-    render();
-    expect(queryButton('Tiếp tục với Google')).toBeUndefined();
-    render({ onSignInWithOAuth: () => Promise.resolve() });
-    const buttons = [...container.querySelectorAll('button')].map((candidate) => candidate.textContent);
-    expect(buttons[0]).toBe('Tiếp tục với Google');
+    expect(headings()).toEqual(['Đăng nhập']);
   });
 
   it('does not take focus on arrival: on a phone the keyboard would cover Google', () => {
@@ -161,9 +172,58 @@ describe('SignInPage — screen 1, email first', () => {
     expect(document.activeElement).toBe(document.body);
   });
 
+  it('starts Google from the landing', () => {
+    const onSignInWithOAuth = vi.fn(() => Promise.resolve());
+    render({ onSignInWithOAuth });
+    act(() => button('Tiếp tục với Google').click());
+    expect(onSignInWithOAuth).toHaveBeenCalledWith('google');
+  });
+
+  it('Back from the password screen returns to the two choices', () => {
+    render({ onSignInWithOAuth: () => Promise.resolve() });
+    act(() => button(LANDING_PASSWORD).click());
+    expect(choices().includes('Tiếp tục với Google')).toBe(false);
+    act(() => button('Quay lại').click());
+    expect(choices()).toEqual(['Tiếp tục với Google', LANDING_PASSWORD]);
+  });
+
+  it('Google is not offered on the password screen: the landing is where it lives', () => {
+    openPassword({ onSignInWithOAuth: () => Promise.resolve() });
+    expect(queryButton('Tiếp tục với Google')).toBeUndefined();
+  });
+});
+
+describe('SignInPage — the emailed code, address first', () => {
+  it('is a minor link inside the password screen, with a form that asks for an address', () => {
+    openEmailScreen();
+    expect(headings()).toEqual(['Đăng nhập bằng mã']);
+    expect(queryInput('Mật khẩu')).toBeNull();
+    expect(button('Tiếp tục')).toBeDefined();
+    expect(container.textContent).toContain('Khi tiếp tục, bạn đồng ý');
+  });
+
+  it('tells the browser it is an email, with the right keyboard', () => {
+    openEmailScreen();
+    const email = input('Email');
+    expect(email.getAttribute('autocomplete')).toBe('email');
+    expect(email.getAttribute('inputmode')).toBe('email');
+    expect(email.getAttribute('autocapitalize')).toBe('none');
+  });
+
+  it('opens with the address field under the cursor', () => {
+    openEmailScreen();
+    expect(document.activeElement).toBe(input('Email'));
+  });
+
+  it('Back returns to the password screen', () => {
+    openEmailScreen();
+    act(() => button('Quay lại').click());
+    expect(headings()).toEqual(['Đăng nhập bằng mật khẩu']);
+  });
+
   it('an empty submit asks for nothing, lists what is wrong and moves focus to the summary', () => {
     const onRequestEmailOtp = vi.fn(() => Promise.resolve(sent));
-    render({ onRequestEmailOtp });
+    openEmailScreen({ onRequestEmailOtp });
     submit();
 
     expect(onRequestEmailOtp).not.toHaveBeenCalled();
@@ -179,7 +239,7 @@ describe('SignInPage — screen 1, email first', () => {
 
   it('sends a code to the normalised address and opens the code screen', async () => {
     const onRequestEmailOtp = vi.fn(() => Promise.resolve(sent));
-    render({ onRequestEmailOtp });
+    openEmailScreen({ onRequestEmailOtp });
     type(input('Email'), '  AN@Example.com ');
     submit();
     await flush();
@@ -187,12 +247,12 @@ describe('SignInPage — screen 1, email first', () => {
     expect(headings()).toEqual(['Kiểm tra email của bạn']);
   });
 
-  it('stays on the email screen when the code could not be sent (rate-limited)', async () => {
-    render({ onRequestEmailOtp: () => Promise.resolve(null), error: 'auth.error.rateLimited' });
+  it('stays on the address screen when the code could not be sent (rate-limited)', async () => {
+    openEmailScreen({ onRequestEmailOtp: () => Promise.resolve(null), error: 'auth.error.rateLimited' });
     type(input('Email'), 'an@example.com');
     submit();
     await flush();
-    expect(headings()).toEqual(['Đăng nhập hoặc tạo tài khoản']);
+    expect(headings()).toEqual(['Đăng nhập bằng mã']);
     expect(alerts()[0]?.textContent).toContain('quá nhanh');
   });
 
@@ -325,7 +385,7 @@ describe('SignInPage — screen 2, the code', () => {
   it('lets a person go back to a different email without retyping the rest', async () => {
     await reachCodeScreen();
     act(() => button('Dùng email khác').click());
-    expect(headings()).toEqual(['Đăng nhập hoặc tạo tài khoản']);
+    expect(headings()).toEqual(['Đăng nhập bằng mã']);
     expect(input('Email').value).toBe('an@example.com');
     expect(document.activeElement).toBe(input('Email'));
   });
@@ -373,11 +433,6 @@ describe('SignInPage — resending the code', () => {
 });
 
 describe('SignInPage — the password path', () => {
-  const openPassword = () => {
-    render();
-    act(() => button('Dùng mật khẩu thay thế').click());
-  };
-
   it('is reached from the first screen, and names itself with one h1', () => {
     openPassword();
     expect(headings()).toEqual(['Đăng nhập bằng mật khẩu']);
@@ -389,10 +444,29 @@ describe('SignInPage — the password path', () => {
     expect(input('Mật khẩu').getAttribute('autocomplete')).toBe('current-password');
   });
 
-  it('has no confirm-password and no way to sign up with a password', () => {
+  it('signing in asks for no confirm-password; creating an account is one button away', () => {
     openPassword();
     expect(queryInput('Xác nhận mật khẩu mới')).toBeNull();
-    expect(container.textContent).not.toContain('Tạo tài khoản');
+    expect(button('Tạo tài khoản mới')).toBeDefined();
+  });
+
+  it('offers no way to create an account when the page was not given the means', () => {
+    // Rendered without `onSignUp`, which the helper's defaults always supply.
+    act(() => {
+      root.render(
+        createElement(I18nProvider, {
+          initialLocale: 'vi',
+          children: createElement(SignInPage, {
+            error: null,
+            onSignIn: () => Promise.resolve(),
+            onRequestEmailOtp: () => Promise.resolve(sent),
+            onVerifyEmailOtp: () => Promise.resolve(),
+          }),
+        }),
+      );
+    });
+    act(() => button(LANDING_PASSWORD).click());
+    expect(queryButton('Tạo tài khoản mới')).toBeUndefined();
   });
 
   it('shows and hides the password with a button that is not named by an aria-label', () => {
@@ -406,10 +480,10 @@ describe('SignInPage — the password path', () => {
     expect(button('Ẩn mật khẩu')).toBeDefined();
   });
 
-  it('offers a way back to the code', () => {
+  it('offers the emailed code as a link, and a way back to the landing', () => {
     openPassword();
     act(() => button('Nhận mã đăng nhập qua email').click());
-    expect(headings()).toEqual(['Đăng nhập hoặc tạo tài khoản']);
+    expect(headings()).toEqual(['Đăng nhập bằng mã']);
   });
 
   it('does not disable the button before the first attempt', () => {
@@ -421,8 +495,7 @@ describe('SignInPage — the password path', () => {
 
   it('an empty submit calls nothing, lists what is wrong and moves focus to the summary', () => {
     const onSignIn = vi.fn(() => Promise.resolve());
-    render({ onSignIn });
-    act(() => button('Dùng mật khẩu thay thế').click());
+    openPassword({ onSignIn });
     submit();
 
     expect(onSignIn).not.toHaveBeenCalled();
@@ -460,8 +533,7 @@ describe('SignInPage — the password path', () => {
   it('drops a second submit while the first is in flight, and names the pending state', async () => {
     let finish: () => void = () => undefined;
     const onSignIn = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
-    render({ onSignIn });
-    act(() => button('Dùng mật khẩu thay thế').click());
+    openPassword({ onSignIn });
     type(input('Email'), 'an@example.com');
     type(input('Mật khẩu'), 'matkhau1');
 
@@ -494,8 +566,7 @@ describe('SignInPage — the password path', () => {
   });
 
   it('forgot password is still here, and returns to the password screen', () => {
-    render({ onRequestPasswordReset: () => Promise.resolve({ key: 'auth.resetLinkSentNotice' }) });
-    act(() => button('Dùng mật khẩu thay thế').click());
+    openPassword({ onRequestPasswordReset: () => Promise.resolve({ key: 'auth.resetLinkSentNotice' }) });
     act(() => button('Quên mật khẩu?').click());
     expect(headings()).toEqual(['Đặt lại mật khẩu']);
     act(() => button('Quay lại đăng nhập').click());
@@ -505,17 +576,15 @@ describe('SignInPage — the password path', () => {
 
 describe("SignInPage — the provider's answer", () => {
   const generic: MessageKey = 'auth.error.invalidCredentials';
-  const openPassword = (props: Partial<SignInPageProps> = {}) => {
-    render(props);
-    act(() => button('Dùng mật khẩu thay thế').click());
+  const openPasswordThenError = (props: Partial<SignInPageProps> = {}) => {
+    openPassword(props);
     // A mode switch hides a stale answer; a fresh `error` arrives after it.
     render({ ...props });
   };
 
   it('is one alert with the generic sentence, whatever the account', async () => {
     const onSignIn = vi.fn(() => Promise.resolve());
-    render({ onSignIn });
-    act(() => button('Dùng mật khẩu thay thế').click());
+    openPassword({ onSignIn });
     type(input('Email'), 'an@example.com');
     type(input('Mật khẩu'), 'sai-mat-khau1');
     submit();
@@ -527,8 +596,7 @@ describe("SignInPage — the provider's answer", () => {
 
   it('goes away as soon as the person edits a field', async () => {
     const onSignIn = vi.fn(() => Promise.resolve());
-    render({ onSignIn });
-    act(() => button('Dùng mật khẩu thay thế').click());
+    openPassword({ onSignIn });
     type(input('Email'), 'an@example.com');
     type(input('Mật khẩu'), 'sai-mat-khau1');
     submit();
@@ -540,7 +608,7 @@ describe("SignInPage — the provider's answer", () => {
 
   it('takes focus after the attempt that earned it', async () => {
     const onSignIn = vi.fn(() => Promise.resolve());
-    openPassword({ onSignIn, error: null });
+    openPasswordThenError({ onSignIn, error: null });
     type(input('Email'), 'an@example.com');
     type(input('Mật khẩu'), 'sai-mat-khau1');
     submit();
@@ -619,5 +687,204 @@ describe('SignInPage — screen 3, the name (new accounts only)', () => {
     render({ needsProfile: true, onCompleteProfile: () => Promise.resolve(null) });
     await flush();
     expect(headings()).toEqual(['Chúng tôi nên gọi bạn là gì?']);
+  });
+});
+
+describe('SignInPage — creating an account lives inside the password screen', () => {
+  const openRegister = (props: Partial<SignInPageProps> = {}) => {
+    openPassword(props);
+    act(() => button('Tạo tài khoản mới').click());
+  };
+
+  it('is one button away from the password screen and opens a form with its own h1', () => {
+    openRegister();
+    expect(headings()).toEqual(['Tạo tài khoản của bạn']);
+    expect(input('Email').getAttribute('autocomplete')).toBe('username');
+    expect(input('Mật khẩu').getAttribute('autocomplete')).toBe('new-password');
+    expect(input('Xác nhận mật khẩu mới').getAttribute('autocomplete')).toBe('new-password');
+    expect(document.activeElement).toBe(input('Email'));
+  });
+
+  it('an empty submit asks nothing of the server and lists the missing fields; the name is optional', () => {
+    const onSignUp = vi.fn(() => Promise.resolve(null));
+    openRegister({ onSignUp });
+    submit();
+    expect(onSignUp).not.toHaveBeenCalled();
+    expect(alerts()[0]?.textContent).toContain('Có 2 điều cần sửa');
+  });
+
+  it('checks the password rules and that both passwords match before asking', () => {
+    const onSignUp = vi.fn(() => Promise.resolve(null));
+    openRegister({ onSignUp });
+    type(input('Email'), 'an@example.com');
+    type(input('Mật khẩu'), 'matkhau1');
+    type(input('Xác nhận mật khẩu mới'), 'matkhau2');
+    submit();
+    expect(onSignUp).not.toHaveBeenCalled();
+    expect(input('Xác nhận mật khẩu mới').getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('creates the account with the normalised address and the trimmed name', async () => {
+    const onSignUp = vi.fn(() => Promise.resolve(null));
+    openRegister({ onSignUp });
+    type(input('Email'), '  AN@Example.com ');
+    type(input('Tên hiển thị'), '  An ');
+    type(input('Mật khẩu'), 'matkhau1');
+    type(input('Xác nhận mật khẩu mới'), 'matkhau1');
+    submit();
+    await flush();
+    expect(onSignUp).toHaveBeenCalledWith('an@example.com', 'matkhau1', 'An');
+  });
+
+  it('without a name, asks for none (the server derives one from the address)', async () => {
+    const onSignUp = vi.fn(() => Promise.resolve(null));
+    openRegister({ onSignUp });
+    type(input('Email'), 'an@example.com');
+    type(input('Mật khẩu'), 'matkhau1');
+    type(input('Xác nhận mật khẩu mới'), 'matkhau1');
+    submit();
+    await flush();
+    expect(onSignUp).toHaveBeenCalledWith('an@example.com', 'matkhau1', undefined);
+  });
+
+  it('an account that needs confirming returns to the password screen with the notice', async () => {
+    openRegister({ onSignUp: () => Promise.resolve({ key: 'auth.checkYourEmail' }) });
+    type(input('Email'), 'an@example.com');
+    type(input('Mật khẩu'), 'matkhau1');
+    type(input('Xác nhận mật khẩu mới'), 'matkhau1');
+    submit();
+    await flush();
+    expect(headings()).toEqual(['Đăng nhập bằng mật khẩu']);
+    expect(statuses().join(' ')).toContain('Đã tạo tài khoản');
+    expect(input('Email').value).toBe('an@example.com');
+    expect(input('Mật khẩu').value).toBe('');
+  });
+
+  it('Back returns to the password screen', () => {
+    openRegister();
+    act(() => button('Quay lại đăng nhập').click());
+    expect(headings()).toEqual(['Đăng nhập bằng mật khẩu']);
+  });
+});
+
+describe('SignInPage — the code step after Google (D-155)', () => {
+  const google = (sentAt: number | null = Date.now()) => ({ email: 'an@example.com', sentAt });
+  const resendButton = () =>
+    [...container.querySelectorAll('button')].find(
+      (candidate) =>
+        candidate.textContent?.startsWith('Gửi mã mới') || candidate.textContent === 'Gửi lại mã',
+    );
+
+  it('opens on the code step, not the landing, with the address masked and no other choice', () => {
+    render({ googleCode: google(), onSignInWithOAuth: () => Promise.resolve() });
+    expect(headings()).toEqual(['Kiểm tra email của bạn']);
+    expect(container.textContent).toContain('Google đã xác nhận a***@example.com');
+    expect(container.textContent).not.toContain('an@example.com');
+    expect(queryButton('Tiếp tục với Google')).toBeUndefined();
+    expect(queryInput('Email')).toBeNull();
+    expect(document.activeElement).toBe(input('Mã 6 chữ số'));
+  });
+
+  it('offers Cancel, not "use a different email": the address is Google’s to give', () => {
+    render({ googleCode: google() });
+    expect(queryButton('Hủy và bắt đầu lại')).toBeDefined();
+    expect(queryButton('Dùng email khác')).toBeUndefined();
+  });
+
+  it('verifies the code for Google’s address, by itself at the sixth digit', () => {
+    const onVerifyEmailOtp = vi.fn(() => Promise.resolve());
+    render({ googleCode: google(), onVerifyEmailOtp });
+    type(input('Mã 6 chữ số'), '12345');
+    expect(onVerifyEmailOtp).not.toHaveBeenCalled();
+    type(input('Mã 6 chữ số'), '123456');
+    expect(onVerifyEmailOtp).toHaveBeenCalledWith('an@example.com', '123456');
+  });
+
+  it('a wrong or expired code is one alert; the step, the field and the cursor stay', async () => {
+    render({ googleCode: google(), error: null });
+    type(input('Mã 6 chữ số'), '000000');
+    render({ googleCode: google(), error: 'auth.error.invalidOtp' });
+    await flush();
+    expect(alerts()).toHaveLength(1);
+    expect(alerts()[0]?.textContent).toContain('Mã không đúng hoặc đã hết hạn');
+    expect(headings()).toEqual(['Kiểm tra email của bạn']);
+    expect(input('Mã 6 chữ số').value).toBe('000000');
+    expect(document.activeElement).toBe(input('Mã 6 chữ số'));
+  });
+
+  it('counts down from the moment the code went out and unlocks after 60 s', () => {
+    vi.useFakeTimers();
+    render({ googleCode: google(Date.now() - 20_000) });
+    expect(resendButton()?.textContent).toBe('Gửi mã mới sau 0:40');
+    expect(resendButton()?.hasAttribute('disabled')).toBe(true);
+    render({ googleCode: google(Date.now() - 61_000) });
+    expect(resendButton()?.textContent).toBe('Gửi lại mã');
+    expect(resendButton()?.hasAttribute('disabled')).toBe(false);
+  });
+
+  it('a reload that lost the send time still lets the person ask again at once', () => {
+    render({ googleCode: google(null) });
+    expect(resendButton()?.hasAttribute('disabled')).toBe(false);
+  });
+
+  it('a resend goes through the Google route, never the account-creating one', async () => {
+    const onResendGoogleCode = vi.fn(() => Promise.resolve(sent));
+    const onRequestEmailOtp = vi.fn(() => Promise.resolve(sent));
+    render({ googleCode: google(Date.now() - 61_000), onResendGoogleCode, onRequestEmailOtp });
+    type(input('Mã 6 chữ số'), '123');
+    await act(async () => {
+      resendButton()?.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(onResendGoogleCode).toHaveBeenCalledTimes(1);
+    expect(onRequestEmailOtp).not.toHaveBeenCalled();
+    expect(input('Mã 6 chữ số').value).toBe('');
+    expect(statuses().join(' ')).toContain('Nếu địa chỉ hợp lệ');
+  });
+
+  it('a resend refused for rate limit says so in plain words', async () => {
+    const onResendGoogleCode = vi.fn(() => Promise.resolve(null));
+    render({ googleCode: google(Date.now() - 61_000), onResendGoogleCode });
+    await act(async () => {
+      resendButton()?.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    // The parent reports why through `error`, as `useAuth` does.
+    render({
+      googleCode: google(Date.now()),
+      onResendGoogleCode,
+      error: 'auth.google.codeRateLimited',
+    });
+    await flush();
+    expect(alerts()[0]?.textContent).toContain('Bạn vừa yêu cầu quá nhiều mã');
+    expect(alerts()[0]?.textContent).not.toMatch(/429|over_email_send_rate_limit/);
+  });
+
+  it('a first code refused for rate limit opens the step with the reason in an alert', () => {
+    render({ googleCode: google(), error: 'auth.google.codeRateLimited' });
+    expect(alerts()[0]?.textContent).toContain('Bạn vừa yêu cầu quá nhiều mã');
+    expect(headings()).toEqual(['Kiểm tra email của bạn']);
+  });
+
+  it('Cancel leaves through the parent, and the landing is back when the code step is gone', () => {
+    const onCancelGoogleCode = vi.fn();
+    render({ googleCode: google(), onCancelGoogleCode, onSignInWithOAuth: () => Promise.resolve() });
+    act(() => button('Hủy và bắt đầu lại').click());
+    expect(onCancelGoogleCode).toHaveBeenCalledTimes(1);
+    expect(headings()).toEqual(['Đăng nhập']);
+    // The parent then drops the step; the page stays on the landing.
+    render({ onSignInWithOAuth: () => Promise.resolve() });
+    expect(headings()).toEqual(['Đăng nhập']);
+    expect(queryButton('Tiếp tục với Google')).toBeDefined();
+  });
+
+  it('is shown when the app says a code is waiting, even after the page was already open', () => {
+    render({ onSignInWithOAuth: () => Promise.resolve() });
+    expect(headings()).toEqual(['Đăng nhập']);
+    render({ googleCode: google(), onSignInWithOAuth: () => Promise.resolve() });
+    expect(headings()).toEqual(['Kiểm tra email của bạn']);
+    expect(container.textContent).toContain('Google đã xác nhận');
   });
 });

@@ -9,7 +9,7 @@ import {
   FakeMessageRepository,
   withTransaction,
 } from '@chat/tests/unit/fakes.js';
-import { FakeBlockChecker } from '@chat/tests/unit/people-fakes.js';
+import { FakeBlockChecker, FakeFriendshipChecker } from '@chat/tests/unit/people-fakes.js';
 
 const clock = fixedClock(new Date('2026-01-01T00:00:00.000Z'));
 
@@ -132,7 +132,14 @@ describe('createHandler', () => {
   });
 
   it('decodes a base64-encoded body', async () => {
-    const handler = createHandler({ ...makeDeps(), blocks: new FakeBlockChecker() });
+    const handler = createHandler({
+      ...makeDeps(),
+      blocks: new FakeBlockChecker(),
+      friends: new FakeFriendshipChecker().befriend(
+        '00000000-0000-7000-8000-000000000001',
+        '00000000-0000-7000-8000-000000000002',
+      ),
+    });
     const body = Buffer.from(
       JSON.stringify({ kind: 'direct', userId: '00000000-0000-7000-8000-000000000002' }),
     ).toString('base64');

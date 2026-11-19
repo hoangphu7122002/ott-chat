@@ -15,6 +15,63 @@ resource "aws_s3_bucket" "media" {
   bucket = var.bucket_name
 
   tags = var.tags
+
+  # Every upload and avatar lives here. `lifecycle` cannot read a variable, so
+  # this is a literal in the module; to retire the bucket on purpose, set it to
+  # false and apply first, as its own change.
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+# Versioning, so an overwrite or a delete is recoverable for as long as the
+# rule below keeps the old version (30 days).
+resource "aws_s3_bucket_versioning" "media" {
+  bucket = aws_s3_bucket.media.id
+
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+# Without this versioning only ever adds: a delete leaves the bytes behind, and
+# the account-deletion consumer (D-147) would erase nothing. 30 days is the
+# window to undo a mistake and the longest an erased object's bytes stay.
+resource "aws_s3_bucket_lifecycle_configuration" "media" {
+  bucket = aws_s3_bucket.media.id
+
+  rule {
+    id     = "expire-noncurrent-and-abort-multipart"
+    status = "Enabled"
+
+    filter {}
+
+    noncurrent_version_expiration {
+      noncurrent_days = 30
+    }
+
+    # A presigned POST that never finished leaves parts that are billed and
+    # invisible to a listing.
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 7
+    }
+  }
+
+  # A delete marker left with no versions behind it is clutter that is still
+  # listed; S3 removes it once nothing is under it.
+  rule {
+    id     = "remove-orphaned-delete-markers"
+    status = "Enabled"
+
+    filter {}
+
+    expiration {
+      expired_object_delete_marker = true
+    }
+  }
+
+  # Versioning must be on before a rule that names noncurrent versions.
+  depends_on = [aws_s3_bucket_versioning.media]
 }
 
 # Never public, no exceptions (NFR-8) — all four flags, not a policy that
@@ -95,6 +152,26 @@ data "aws_iam_policy_document" "media_bucket" {
       test     = "StringEquals"
       variable = "AWS:SourceArn"
       values   = [var.distribution_arn]
+    }
+  }
+
+  # Refuse plain HTTP: an explicit Deny is the only thing that blocks it (an
+  # Allow-only policy does not). Merged into this bucket's single policy.
+  statement {
+    sid       = "DenyInsecureTransport"
+    effect    = "Deny"
+    actions   = ["s3:*"]
+    resources = [aws_s3_bucket.media.arn, "${aws_s3_bucket.media.arn}/*"]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+
+    condition {
+      test     = "Bool"
+      variable = "aws:SecureTransport"
+      values   = ["false"]
     }
   }
 }

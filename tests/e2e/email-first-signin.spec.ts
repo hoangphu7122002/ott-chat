@@ -3,8 +3,10 @@ import type { APIRequestContext, Page } from '@playwright/test';
 import { apiFor, conversationList, runId, tokenOf } from './support/fixtures';
 
 /**
- * The email-first sign-in (FR-1.1, FR-1.2): one flow for signing in and signing
- * up. Google or an address → a six-digit code → (new accounts only) a name.
+ * The emailed-code sign-in (FR-1.1, FR-1.2, D-146): landing → *Sign in with
+ * email and password* → *Email me a one-time code* → an address → a six-digit code
+ * → (new accounts only) a name. D-155 moved it behind the password screen; Google
+ * also ends on the code screen but cannot be driven here (real Google account).
  *
  * Needs the local stack with mocks off, like every spec here, and reads the
  * code from the local Supabase's mail catcher (Mailpit, the `inbucket` port in
@@ -62,6 +64,8 @@ const heading = (page: Page) => page.getByRole('heading', { level: 1 });
  */
 async function requestCode(page: Page, email: string): Promise<number> {
   await page.goto('/');
+  await page.getByRole('button', { name: 'Sign in with email and password' }).click();
+  await page.getByRole('button', { name: 'Email me a one-time code' }).click();
   await emailField(page).fill(email);
   const sentAt = Date.now() - 1000;
   await expect(async () => {
@@ -72,19 +76,24 @@ async function requestCode(page: Page, email: string): Promise<number> {
 }
 
 test.describe('email-first sign-in', () => {
-  test('screen 1: Continue is the way in, with a password as the other way', async ({ page }) => {
+  test('the landing offers two choices; the code is behind the password screen', async ({ page }) => {
     await page.goto('/');
-    await expect(heading(page)).toHaveText('Sign in or create an account');
+    await expect(heading(page)).toHaveText('Sign in');
+    await expect(page.getByRole('button', { name: 'Sign in with email and password' })).toBeVisible();
+    // No fields, no code link and no register button on the landing.
+    await expect(emailField(page)).toHaveCount(0);
+    await expect(page.getByLabel('Password')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Email me a one-time code' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /create a new account/i })).toHaveCount(0);
+    await expect(heading(page)).toHaveCount(1);
+
+    await page.getByRole('button', { name: 'Sign in with email and password' }).click();
+    await page.getByRole('button', { name: 'Email me a one-time code' }).click();
+    await expect(heading(page)).toHaveText('Sign in with a code');
     await expect(emailField(page)).toBeVisible();
     await expect(emailField(page)).toHaveAttribute('autocomplete', 'email');
     await expect(page.getByRole('button', { name: 'Continue', exact: true })).toBeVisible();
     await expect(page.getByText(/By continuing, you agree/)).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Use a password instead' })).toBeVisible();
-    // No password and no sign-up form on the first screen.
-    await expect(page.getByLabel('Password')).toHaveCount(0);
-    await expect(page.getByLabel('Confirm new password')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: /create an account/i })).toHaveCount(0);
-    await expect(heading(page)).toHaveCount(1);
   });
 
   test('a new person: address → code → name → in, with the name saved', async ({ page, request }) => {
@@ -220,17 +229,20 @@ test.describe('email-first sign-in', () => {
     await expect(resend).toBeDisabled();
 
     await page.getByRole('button', { name: 'Use a different email' }).click();
-    await expect(heading(page)).toHaveText('Sign in or create an account');
+    await expect(heading(page)).toHaveText('Sign in with a code');
     await expect(emailField(page)).toHaveValue(email);
     await expect(emailField(page)).toBeFocused();
   });
 
-  test('the password path is still there, with forgot password', async ({ page }) => {
+  test('the password screen has forgot password, the code link and registration', async ({ page }) => {
     await page.goto('/');
-    await page.getByRole('button', { name: 'Use a password instead' }).click();
+    await page.getByRole('button', { name: 'Sign in with email and password' }).click();
     await expect(heading(page)).toHaveText('Sign in with your password');
     await expect(page.getByLabel('Password')).toBeVisible();
     await expect(page.getByRole('button', { name: /forgot password/i })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Email me a one-time code' })).toBeVisible();
+    await page.getByRole('button', { name: 'Create a new account' }).click();
+    await expect(heading(page)).toHaveText('Create your account');
+    await expect(page.getByLabel('Confirm new password')).toBeVisible();
   });
 });

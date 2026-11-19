@@ -45,6 +45,7 @@ function member(userId: string, lastReadSeq: number): MemberDto {
     role: 'member',
     joinedAtSeq: 1,
     lastReadSeq,
+    lastDeliveredSeq: lastReadSeq,
     displayName: userId,
   };
 }
@@ -68,14 +69,26 @@ let container: HTMLElement;
 let root: Root;
 let latestHook: UseReadReceipts | null = null;
 
-function HookHarness({ conversationId, callerId }: { conversationId: string | null; callerId: string }) {
-  latestHook = useReadReceipts(conversationId, callerId);
+function HookHarness({
+  conversationId,
+  callerId,
+  enabled,
+}: {
+  conversationId: string | null;
+  callerId: string;
+  enabled: boolean;
+}) {
+  latestHook = useReadReceipts(conversationId, callerId, enabled);
   return null;
 }
 
-async function renderHook(conversationId: string | null, callerId = 'u1'): Promise<UseReadReceipts> {
+async function renderHook(
+  conversationId: string | null,
+  callerId = 'u1',
+  enabled = true,
+): Promise<UseReadReceipts> {
   await act(async () => {
-    root.render(createElement(HookHarness, { conversationId, callerId }));
+    root.render(createElement(HookHarness, { conversationId, callerId, enabled }));
   });
   if (latestHook === null) throw new Error('HookHarness did not render');
   return latestHook;
@@ -295,5 +308,57 @@ describe('useReadReceipts membersReady gating', () => {
     });
     expect(markReadMock).toHaveBeenCalledTimes(1);
     expect(markReadMock).toHaveBeenCalledWith('conv-1', 14);
+  });
+});
+
+describe('useReadReceipts on a thread the caller has left (D-163)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    latestHook = null;
+    listMembersMock.mockReset();
+    markReadMock.mockReset();
+    useReadStateStore.getState().reset();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(async () => {
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+    vi.useRealTimers();
+  });
+
+  it('asks for neither the roster nor a read mark while disabled', async () => {
+    const hook = await renderHook('conv-1', 'u1', false);
+    expect(hook.membersReady).toBe(false);
+    await act(async () => {
+      hook.reportVisible([sentMsg(12, 'conv-1')]);
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(listMembersMock).not.toHaveBeenCalled();
+    expect(markReadMock).not.toHaveBeenCalled();
+  });
+
+  it('loads the roster as soon as the caller is re-added, without a remount', async () => {
+    await renderHook('conv-1', 'u1', false);
+    expect(listMembersMock).not.toHaveBeenCalled();
+
+    listMembersMock.mockResolvedValue({
+      ok: true,
+      value: { items: [member('u1', 3), member('u2', 3)], formerMembers: [] },
+    });
+    markReadMock.mockResolvedValue({ ok: true, value: undefined });
+    const hook = await renderHook('conv-1', 'u1', true);
+
+    expect(listMembersMock).toHaveBeenCalledTimes(1);
+    expect(hook.membersReady).toBe(true);
+    await act(async () => {
+      hook.reportVisible([sentMsg(9, 'conv-1')]);
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(markReadMock).toHaveBeenCalledWith('conv-1', 9);
   });
 });

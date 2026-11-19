@@ -6,6 +6,7 @@ import {
   ADMIN_REASON_MAX_LENGTH,
 } from '@identity/domain/admin-account.js';
 import { DELETION_REASON_MAX_LENGTH } from '@identity/domain/account-deletion.js';
+import { SUGGESTION_LIMIT_DEFAULT, SUGGESTION_LIMIT_MAX } from '@identity/domain/friend-suggestion.js';
 import { z } from 'zod';
 
 /**
@@ -20,9 +21,15 @@ const updateMeBodySchema = z
     avatarUrl: z.null().optional(),
     // D-122: a key from `POST /me/avatar/upload-url`. One way to set the avatar per request.
     avatarKey: z.string().min(1).optional(),
+    // D-167: the same two fields for the cover. `null` removes it; a key from `POST /me/cover/upload-url` sets it.
+    coverUrl: z.null().optional(),
+    coverKey: z.string().min(1).optional(),
   })
   .refine((body) => body.avatarKey === undefined || body.avatarUrl === undefined, {
     message: 'send avatarKey or avatarUrl, not both',
+  })
+  .refine((body) => body.coverKey === undefined || body.coverUrl === undefined, {
+    message: 'send coverKey or coverUrl, not both',
   });
 const avatarUploadUrlBodySchema = z.object({
   contentType: z.string().min(1),
@@ -41,6 +48,8 @@ export const parseUpdateMeBody = (
     displayName?: string | undefined;
     avatarUrl?: null | undefined;
     avatarKey?: string | undefined;
+    coverUrl?: null | undefined;
+    coverKey?: string | undefined;
   },
   AppError
 > => parseWith(updateMeBodySchema, body);
@@ -65,6 +74,14 @@ export const parseFriendRequestsQuery = (
 
 export const parseSearchQuery = (query: unknown): Result<{ q: string; limit: number }, AppError> =>
   parseWith(searchQuerySchema, query);
+
+const suggestionsQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(SUGGESTION_LIMIT_MAX).default(SUGGESTION_LIMIT_DEFAULT),
+});
+
+/** D-160. `limit` 1..50, default 20: past the cap is refused (400), not clamped. */
+export const parseSuggestionsQuery = (query: unknown): Result<{ limit: number }, AppError> =>
+  parseWith(suggestionsQuerySchema, query);
 
 const adminUsersQuerySchema = z.object({
   q: z.string().trim().optional(),
@@ -107,10 +124,40 @@ export const parseAdminDeleteBody = (body: unknown): Result<{ reason: string | n
   return ok({ reason: reason === undefined || reason.length === 0 ? null : reason });
 };
 
+const adminGrantBodySchema = z.object({ email: z.string(), role: z.string().optional() });
+
+/**
+ * D-154, D-161. Shape only: whether `email` is an address is `createEmail`'s
+ * rule, and whether `role` names one is `parseRole`'s, both in the use case layer.
+ */
+export const parseAdminGrantBody = (
+  body: unknown,
+): Result<{ email: string; role?: string | undefined }, AppError> => parseWith(adminGrantBodySchema, body);
+
 /** An absent body or an empty reason is no reason (`null`). */
 export const parseAdminLockBody = (body: unknown): Result<{ reason: string | null }, AppError> => {
   const parsed = parseWith(adminLockBodySchema, body);
   if (!parsed.ok) return parsed;
   const reason = parsed.value?.reason;
   return ok({ reason: reason === undefined || reason.length === 0 ? null : reason });
+};
+
+const adminSetRolesBodySchema = z.object({ roles: z.array(z.string()).max(20) });
+
+/** D-161. Shape only: which names are roles, and which the caller may set, is the use case's. */
+export const parseAdminSetRolesBody = (body: unknown): Result<{ roles: string[] }, AppError> =>
+  parseWith(adminSetRolesBodySchema, body);
+
+const roleAuditQuerySchema = z.object({
+  limit: z.coerce.number().int().optional(),
+  cursor: z.string().min(1).optional(),
+});
+
+/** D-161. `limit`'s range is the use case's; `cursor` is opaque and checked by the store. */
+export const parseRoleAuditQuery = (
+  query: unknown,
+): Result<{ limit: number | null; cursor: string | null }, AppError> => {
+  const parsed = parseWith(roleAuditQuerySchema, query);
+  if (!parsed.ok) return parsed;
+  return ok({ limit: parsed.value.limit ?? null, cursor: parsed.value.cursor ?? null });
 };

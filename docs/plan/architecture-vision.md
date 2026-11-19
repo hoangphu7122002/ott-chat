@@ -149,7 +149,7 @@ them leaves a coherent system. Stages 0.5–5 cost **≈ $4–6/month** in total
 | F4 | Neon project lost, or a bad `DELETE` | history gone; Neon Free restores 6 h back (≤ 1 GB) | **Stage 1** (backups) |
 | F5 | Leaked Lambda configuration | DB URLs, JWT secret, CloudFront key, service token in plain env | **Stage 3** |
 | F6 | Flood, brute force, token in a log | no rate limit; JWT in the WebSocket query string | **Stage 3** (throttling) · Stage 2 (no token in a URL) |
-| F7 | An alarm fires | nobody is told (`alarm_actions = []`) | **Stage 3** |
+| F7 | An alarm fires | ~~nobody is told~~ built 2026-11-19: the critical alarms e-mail the team through SNS `ott-alerts-dev` (D-160) | **built** (S5, e-mail half) |
 | F8 | `MessageSent`/reaction publish fails | live delivery and counts miss it | **Stage 4** |
 | F9 | Neon quota exhausted | that database is down until month end | **Stage 0.5** (alarm) · Stage 4 (early warning) |
 | F10 | A backup that never restores | discovered on the worst day | **Stage 4** (drill) |
@@ -382,6 +382,10 @@ way: choose `us-east-1` for everything.
 > `COPY` dump of all three databases to a versioned S3 bucket, a freshness alarm and a restore drill: RPO ≤ 24 h, no
 > Object Lock, no CRR, `make db-restore-drill` instead of `make dr-drill`. The hourly cadence, Object Lock and the
 > Sydney copy below are still to do; the runbook lists the steps and their cost.
+>
+> **Region DR as decided, [D-162](../decisions.md), [`disaster-recovery.md`](../ops/disaster-recovery.md).** Backups stay
+> **daily** (RPO ≤ 24 h, not the hourly cadence above), no Neon logical replication, no Supabase sync: a pilot light
+> with no Lambda running, and empty Neon and Supabase projects in Sydney restored from the replicated dump.
 
 Backups go to an S3 bucket with **versioning**, **Object Lock (governance, 30
 days)**, noncurrent versions expiring after 30 days, and **CRR to
@@ -573,7 +577,7 @@ lives in the same Terraform.
 | S2 | **Asymmetric JWT (JWKS)**, done by construction once Cognito signs (RS256, Stage 1); remove the last `SUPABASE_JWT_SECRET` and the HS256 path | a leaked shared secret forging any user | $0 |
 | S3 | **Least-privilege DB roles**: `*_app` with DML on its own schema; `*_owner` only for migrations; one role per service on `ott-identity` too | one compromised function reaching all data | $0 |
 | S4 | **API Gateway throttling** per route, plus a per-user limit in DynamoDB (D-44, never built) | F6 — spam, brute force, a runaway bill | $0 |
-| S5 | **Alerting and audit**: one SNS topic with email wired to every alarm; CloudTrail management events to an Object-Locked bucket | F7 | $0 |
+| S5 | **Alerting and audit**: one SNS topic with email wired to every alarm; CloudTrail management events to an Object-Locked bucket. *The alerting half is built (2026-11-19, D-160): one topic, wired to the critical alarms only; CloudTrail is not.* | F7 | $0 |
 | S6 | Android tokens in the Keystore (Capacitor secure storage) instead of Preferences | token theft from a rooted or backed-up device | $0 |
 | S7 | Neon Free has no IP allow-list (Scale only): long random passwords, `sslmode=require`, a rotation runbook | — | $0 |
 | S8 | *Optional:* AWS WAF in front of CloudFront (rate rule + managed common rules) | L7 floods, common exploits | ≈ $8–10 |
@@ -740,6 +744,10 @@ answered by a database plan with an SLA (open question 4).
 ```
 
 ★ = new in this stage.
+
+**Tried on dev and not adopted** (D-164, 2026-11-19: warm latency was equal, the only gain was no cold start;
+see [`docs/ops/ecs-experiment.md`](../ops/ecs-experiment.md)). The design below stands, and the code is on the
+branch `experiment/ecs-fargate-api`.
 
 **Built only when a Stage 5 trigger fires** (§9, O4). Until then the HTTP
 services stay on Lambda, which scales to zero and is already multi-AZ. The

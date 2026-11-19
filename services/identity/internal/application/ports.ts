@@ -1,11 +1,15 @@
 import type { AppError, Clock, Result } from '@ott/kernel';
 import type { AccountDeletion, DeletionStep } from '@identity/domain/account-deletion.js';
 import type { AdminAccount, AdminAccountPage } from '@identity/domain/admin-account.js';
+import type { RoleAuditPage } from '@identity/domain/admin-audit.js';
+import type { AdminEntry, AdminGrant } from '@identity/domain/admin-roster.js';
 import type { AvatarUrl } from '@identity/domain/avatar-url.js';
+import type { CoverUrl } from '@identity/domain/cover-url.js';
 import type { Block } from '@identity/domain/block.js';
 import type { DisplayName } from '@identity/domain/display-name.js';
 import type { FriendRequest } from '@identity/domain/friend-request.js';
 import type { Profile } from '@identity/domain/profile.js';
+import type { RoleName } from '@identity/domain/role.js';
 
 export type { Clock };
 
@@ -17,6 +21,8 @@ export interface ProfileRepository {
   findByIds(ids: readonly string[]): Promise<Result<Profile[], AppError>>;
   updateDisplayName(id: string, name: DisplayName): Promise<Result<void, AppError>>;
   updateAvatar(id: string, avatar: AvatarUrl): Promise<Result<void, AppError>>;
+  /** D-167. Sets or (with `url: null`) clears the profile cover. */
+  updateCover(id: string, cover: CoverUrl): Promise<Result<void, AppError>>;
 }
 
 /** How a request's recipient answers it, or its sender takes it back. */
@@ -59,8 +65,21 @@ export interface FriendRequestRepository {
   listPending(userId: string, direction: 'incoming' | 'outgoing'): Promise<Result<FriendRequest[], AppError>>;
   /** `userId`'s live accepted requests, either direction: their friends. */
   listFriends(userId: string): Promise<Result<FriendRequest[], AppError>>;
+  /**
+   * D-160, FR-1.15 — "people you may know": friends of `userId`'s friends, most
+   * mutual friends first (ties by id), at most `limit`. Excludes `userId`, their
+   * friends, anyone with a pending request either way, anyone blocked either way
+   * and soft-deleted profiles. Bounded: it reads at most `MAX_FRIENDS_SCANNED`
+   * of the caller's friends, through the `from`/`to` indexes, never a table scan.
+   */
+  suggestByMutualFriends(userId: string, limit: number): Promise<Result<PersonSuggestion[], AppError>>;
 }
 
+/** One candidate from `suggestByMutualFriends`: who, and how many friends they share with the asker. */
+export interface PersonSuggestion {
+  readonly userId: string;
+  readonly mutualCount: number;
+}
 /** Blocks (D-120). Every read ignores unblocked (soft-deleted) rows. */
 export interface BlockRepository {
   /** Idempotent: blocking twice keeps one row; blocking again after an unblock revives it. */
@@ -75,9 +94,52 @@ export interface BlockRepository {
   list(blockerId: string): Promise<Result<Block[], AppError>>;
 }
 
-/** Who may use the admin app (D-125). A revoked (soft-deleted) row is no admin. */
+/**
+ * Who holds which management role (D-125, D-154, D-161): `identity.account_roles`.
+ * A revoked (or soft-deleted) grant is no role. `grant` and `revoke` write
+ * `identity.admin_audit` in the same transaction as the change: both happen or
+ * neither. Both lock the target's live grants and apply `checkRoleChange` to
+ * them inside that transaction, and both audit a refusal on a superadmin
+ * (`refused`) in it.
+ */
 export interface AdminDirectory {
-  isAdmin(userId: string): Promise<Result<boolean, AppError>>;
+  /** The live roles of `userId` that this build knows; `[]` for a plain user. Read on every admin request. */
+  rolesOf(userId: string): Promise<Result<RoleName[], AppError>>;
+  /** Everyone holding at least one live role, earliest grant first. */
+  list(): Promise<Result<AdminEntry[], AppError>>;
+  /**
+   * Grants `role` to the **existing, live account** whose email is `email`
+   * (already lower case; matched case-insensitively). Never creates an account:
+   * NOT_FOUND when no live account has that email. Idempotent: a role already
+   * held answers `alreadyAdmin: true` and writes nothing.
+   */
+  grant(input: RoleChange & { readonly email: string }): Promise<Result<AdminGrant, AppError>>;
+  /** Revokes `role` from `targetId` (sets `revoked_at`) and audits it. NOT_FOUND when they do not hold it. */
+  revoke(input: RoleChange & { readonly targetId: string }): Promise<Result<void, AppError>>;
+  /**
+   * Sets exactly which of the roles the actor may manage `targetId` holds
+   * (D-161): grants the missing, revokes the extra, each checked with
+   * `checkRoleChange` and audited, all in one transaction. A role the actor may
+   * not manage is never touched. NOT_FOUND when `targetId` is no live account.
+   * Returns the entry afterwards, `null` when no role is left.
+   */
+  setRoles(input: {
+    readonly actorId: string;
+    readonly actorRoles: readonly RoleName[];
+    readonly targetId: string;
+    readonly roles: readonly RoleName[];
+  }): Promise<Result<AdminEntry | null, AppError>>;
+  /** Audits a refused attempt on a superadmin (`refused`, `reason` = what was attempted). */
+  auditRefusal(actorId: string, targetId: string, attempted: string): Promise<Result<void, AppError>>;
+  /** `ROLE_AUDIT_ACTIONS` rows of `identity.admin_audit`, newest first, keyset-paged. */
+  roleAudit(limit: number, cursor: string | null): Promise<Result<RoleAuditPage, AppError>>;
+}
+
+/** Who changes which role. `actorRoles` were read live for this request (D-161). */
+export interface RoleChange {
+  readonly actorId: string;
+  readonly actorRoles: readonly RoleName[];
+  readonly role: RoleName;
 }
 
 /**
@@ -150,7 +212,7 @@ export interface AccountDeletionRepository {
 }
 
 /**
- * Where profile pictures are stored (D-122). The bytes never pass through this
+ * Where profile pictures, and the profile cover (D-167), are stored (D-122). The bytes never pass through this
  * service (AGENTS rule 10): it presigns an upload the browser sends straight
  * to storage, and later looks the object up before trusting its key (D-53).
  *
@@ -167,4 +229,25 @@ export interface AvatarStorage {
   ): Promise<Result<{ url: string; fields: Record<string, string> }, AppError>>;
   head(key: string): Promise<Result<{ contentType: string; sizeBytes: number } | null, AppError>>;
   publicUrl(key: string): string;
+}
+
+/**
+ * D-145, D-165: asks identity's outbox relay to run now. Every change identity
+ * publishes (a block, a friend request, a role, a profile, a deletion) is
+ * written to `identity.outbox` by a trigger, in the same transaction as the
+ * change (D-130); the relay publishes it, and until it runs another service's
+ * copy is stale: a blocked person can still message the blocker. The relay's
+ * schedule is one minute at best, so the HTTP entrypoint wakes it after a
+ * request that may have written.
+ *
+ * **Best-effort, and never throws.** Call it only after the change has
+ * committed: the relay reads what is committed. A wake that fails or is
+ * skipped costs lateness, not loss: the row is still in the outbox and the
+ * schedule publishes it. Implementations must therefore swallow their own
+ * failures, and a caller must never let a wake reach its own response. Waking
+ * twice is harmless: the relay is idempotent (`event_id`) and its runs split
+ * the backlog (`for update skip locked`).
+ */
+export interface OutboxRelayTrigger {
+  wake(): Promise<void>;
 }

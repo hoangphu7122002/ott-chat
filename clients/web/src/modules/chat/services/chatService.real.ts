@@ -27,6 +27,8 @@ import type {
 } from '@chat/contract/api/media';
 import type { SyncPageDto } from '@chat/contract/api/sync';
 import type {
+  AskAiRequest,
+  AskAiResponse,
   SummarizeConversationRequest,
   SummarizeConversationResponse,
   TranslateMessageRequest,
@@ -135,6 +137,9 @@ export function createRealChatService(currentUserId: string): ChatService {
 
     markRead: (conversationId, seq) =>
       apiCall(() => httpClient.put<void>(`/conversations/${conversationId}/read`, { seq })),
+
+    markDelivered: (conversationId, seq) =>
+      apiCall(() => httpClient.put<void>(`/conversations/${conversationId}/delivered`, { seq })),
 
     listMembers: (conversationId) =>
       apiCall(() => httpClient.get<MemberPageDto>(`/conversations/${conversationId}/members`)),
@@ -254,6 +259,9 @@ export function createRealChatService(currentUserId: string): ChatService {
         ),
       ),
 
+    deleteConversation: (conversationId) =>
+      apiCall(() => httpClient.delete<void>(`/conversations/${conversationId}`)),
+
     // --- E18: Summarize & translate on demand (D-143) ---
 
     translateMessage: (request) =>
@@ -268,5 +276,10 @@ export function createRealChatService(currentUserId: string): ChatService {
           request satisfies SummarizeConversationRequest,
         ),
       ),
+
+    // --- FR-10.4: @ottAI contextual mention (D-156) ---
+
+    askAi: (request) =>
+      apiCall(() => httpClient.post<AskAiResponse>('/ai/ask', request satisfies AskAiRequest)),
   };
 }

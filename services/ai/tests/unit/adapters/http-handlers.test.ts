@@ -166,6 +166,7 @@ describe('AI HTTP Inbound Adapter & Entrypoint', () => {
     expect(JSON.parse(okRes.body ?? '{}')).toEqual({
       translate: { enabled: true, hasConsent: true },
       summarize: { enabled: false, hasConsent: false },
+      smartReply: { enabled: true, hasConsent: false },
       noticeVersion: AI_PRIVACY_NOTICE_VERSION,
     });
   });

@@ -1,11 +1,6 @@
 import { adminDeleteAccount, deleteMyAccount } from '@identity/application/delete-account.js';
-import {
-  authenticateAdmin,
-  errorResponse,
-  okResponse,
-  type HttpRequest,
-  type HttpResponse,
-} from '@ott/platform/http';
+import { errorResponse, okResponse, type HttpRequest, type HttpResponse } from '@ott/platform/http';
+import { authorize } from '@identity/adapters/inbound/http/authorize.js';
 import { withCaller } from '@identity/adapters/inbound/http/handlers.js';
 import { toAccountDeletionDto } from '@identity/adapters/inbound/http/translate/dto.js';
 import {
@@ -34,14 +29,13 @@ export async function postMeDeletion(deps: IdentityDeps, request: HttpRequest): 
 
 /** `POST /admin/users/:userId/deletion` (FR-1.11). Admin only, audited; sent again it re-drives a blocked saga. */
 export async function postAdminDeletion(deps: IdentityDeps, request: HttpRequest): Promise<HttpResponse> {
-  const admin = await authenticateAdmin(request, deps.verifyAccessToken, (userId) =>
-    deps.admins.isAdmin(userId),
-  );
+  const admin = await authorize(deps, request, 'accounts.delete');
   if (!admin.ok) return errorResponse(admin.error);
   const body = parseAdminDeleteBody(request.body);
   if (!body.ok) return errorResponse(body.error);
   const result = await adminDeleteAccount(deps, {
-    actorId: admin.value.userId,
+    actorId: admin.value.caller.userId,
+    actorRoles: admin.value.roles,
     targetId: request.params['userId'] ?? '',
     reason: body.value.reason,
   });

@@ -104,13 +104,28 @@ All 52 decisions, grouped (ids are non-contiguous — some were merged or withdr
 | D-143 | **On-demand message translation and conversation summary** | E18 · Summarize & translate on demand (#78). API Gateway route ownership (chat owns user endpoints /ai/translate & /ai/summarize and calls ai /ai/generate internally), cache-before-cap semantics, Speaker N anonymization, and Vietnamese short-circuit detection. |
 | D-144 | **Chat extras: forward, pin a message, pin/mute a conversation** | FR-2.8, FR-5.10, FR-5.11. (1) **Who may pin a message: any current member**, group or direct — a pin is a shared bookmark, not moderation; the abuse bound is one pin per conversation plus a system line for every change (`message_pinned`/`message_unpinned`, D-121), which is also how other members' clients learn of it live, with no new event or socket frame. (2) **Forward is server-side**, not a client re-send: a client cannot send a media key it did not upload (FR-5.9), and forwarding must keep provenance (`messages.forwarded_from_id`, always the first link — feature-gaps.md §3). The wire carries only `forwarded: true`, never the original id. (3) **Pin/mute a conversation is per member** (`conversation_members.pinned_at/muted_at`), ordered by the server so no client re-sorts; max 5 pins. Mute is presentation: the unread count stays exact (FR-8.1). Server-side suppression of notifications is **not** done — the notification service has no read of chat preferences, and adding one would be a new cross-service dependency. No new infrastructure, $0 (NFR-16). Forward-only migration `20261118100000_chat_extras.sql`. |
 | D-145 | **chat's outbox relay runs after a write, not on a one-minute poll** | Neon's Free plan metered the poll: a relay that reads `chat.outbox` every minute keeps the compute awake 24/7 and spent 100 CU-hours in 17 days. The chat HTTP function now invokes the relay (`InvocationType: Event`) after a committed conversation change; the schedule is hourly, a safety net. At-least-once and the outbox as source of truth are unchanged. Corrects D-129's "scale-to-zero" and D-130's `rate(1 minute)`. |
-| D-146 | **Sign-in and sign-up are one email-first flow** | FR-1.1, FR-1.2. A first-time user who typed their email into the old password form got "wrong email or password" and had to find Sign up. Now one flow: Google or email, then a 6-digit code (Supabase `signInWithOtp`, `shouldCreateUser: true`), then a display-name step for new accounts only. New vs existing is decided from the verified session (`needsProfile`: code sign-in and no display name in metadata), never before the code, so the first screens answer the same for any address. Password sign-in, forgot and reset stay as "Use a password instead"; sign-up with a password is gone from the first screen. Supabase returns one error for a wrong and an expired code, so the UI says so. The hosted project still needs custom SMTP and `{{ .Token }}` in the Magic Link and Confirm-signup templates before addresses outside the team get codes (docs/ops/auth-providers.md). |
+| D-146 | **Sign-in and sign-up are one email-first flow** *(landing superseded by D-155; the emailed code and the name step stand)* | FR-1.1, FR-1.2. A first-time user who typed their email into the old password form got "wrong email or password" and had to find Sign up. Now one flow: Google or email, then a 6-digit code (Supabase `signInWithOtp`, `shouldCreateUser: true`), then a display-name step for new accounts only. New vs existing is decided from the verified session (`needsProfile`: code sign-in and no display name in metadata), never before the code, so the first screens answer the same for any address. Password sign-in, forgot and reset stay as "Use a password instead"; sign-up with a password is gone from the first screen. Supabase returns one error for a wrong and an expired code, so the UI says so. The hosted project still needs custom SMTP and `{{ .Token }}` in the Magic Link and Confirm-signup templates before addresses outside the team get codes (docs/ops/auth-providers.md). |
 | D-147 | **Account deletion is a saga: identity emits `AccountDeleted`, four services erase their own data, the sign-in goes last** | FR-1.10, FR-1.11, FR-1.12, FR-2.5. E14 (#74). No cross-service transaction exists, so identity soft-deletes and anonymises the profile, ends contacts, friend requests and blocks, and bans the sign-in **in one transaction with `AccountDeleted` in its outbox** (D-130). chat, analytics, notification and media each consume it from a queue, erase idempotently and report `AccountDeletionStepReported` back; identity removes `auth.users` only when all four are done. **Messages stay as "Deleted user"** (a group's history belongs to the group); those carrying a file are retracted and the file deleted. **A group the person owned passes to its longest-standing member, or closes when nobody else is in it** — it never blocks the deletion. **No grace period**: the typed email is the safeguard. Failure is visible (`failed` on the last delivery attempt, `blocked` in the admin list) and an admin re-sends to retry. A new `services/media` consumer and an `identity` queue; Terraform written, not applied. Migration `20261118120100_identity_account_deletion_saga.sql`. |
 | D-148 | **Rate limiting: API Gateway throttling at the edge, a per-user fixed-window counter in each service's own Postgres** | E06 · Rate limiting & abuse controls (#66), FR-11, NFR-21. (1) **Two layers, both $0 and no new always-on resource.** Edge: stage `default_route_settings` plus per-route `route_settings` on send message, create group, friend request and the upload-URL routes — a token bucket shared by all callers, so it bounds cost and Lambda concurrency, not one user. App: `RateLimiter` (kernel) called first in the use case for send, forward, react, create group, friend request and both searches, counted in `<schema>.rate_counters` with one atomic upsert. (2) **Postgres, not DynamoDB** (reverses D-44's storage): see §36. (3) **429 + `Retry-After`** with the ordinary envelope `{ error: { code: "RATE_LIMITED", detail: { retryAfterSec } } }` — the one `errorResponse` already emitted for AI quotas (D-142). (4) **A message is never lost**: the web client holds it in the send queue as "Retrying…" and resends the same `clientMsgId` after the wait. (5) Limits are configuration: `terraform/config/limits` → `RATE_LIMITS`; fails open if the counter is down. No WAF (D-45). |
 | D-149 | **Edit a message you sent, and @mention members of a group** | FR-5.12, FR-5.13, FR-8.4. (1) **An edit is a change to a message, not a new one**: same id and `seq`, `edited_at` set, body replaced in place; published as its own `MessageEdited` event so `realtime` shows it live while `analytics` and `notification` ignore it (a shared `MessageSent` would be counted twice). A trigger bumps `changed_seq`, so an offline client converges through `/sync` (FR-9.3). (2) **Who and when**: the sender only, `text` only, within 15 minutes of *sending* (`CHAT_EDIT_WINDOW_MINUTES`, default `EDIT_WINDOW_MS`); the new text is held to the banned-term policy; no version history is kept. (3) **Replies and pins read the message, so they follow an edit; a forwarded copy is a snapshot** (copy semantics, as for a retraction). (4) **Mentions are stored, not parsed**: `messages.mentions` is `[{ userId, start, length }]` into the body, validated as group-only, text-only, at most 20, live members other than the sender. (5) **A mention notifies as `mention`, not `message`** (one row per recipient), and the list shows an '@' badge derived at read time from the unread messages — mute does not hide it. Forward-only migration `20261118120000_chat_edit_and_mentions.sql`. No new infrastructure, $0 (NFR-16). |
 | D-152 | **An admin reviews what moderation retracted: approve keeps it, reject records why — and "removed by mistake" restores it** | FR-7.3. (1) **Supersedes D-126's "overturning a decision is not in scope"**: the admin app's Approve/Reject had no server behind them (they lived in `localStorage`), so a wrongly retracted message could never come back. (2) **Meaning**: *approved* = the removal was right (recorded, message stays retracted); *rejected* = doubted, with a reason (`wrongRetraction`, `needsReview`, `wrongReason`, `other`); *pending* = withdraw an earlier verdict. **Only `wrongRetraction` restores the message** — the other reasons say the removal is questionable, not that the words are acceptable, so none of them undoes it. Changing a verdict reverses a restore (the message is retracted again from the snapshot). (3) **Restore is a soft write**: `retracted_at/_by/_reason` cleared, `seq` kept, the existing trigger moves `changed_seq`, so clients converge through `/sync` exactly as they do for a retraction. The body never left the row (D-126's log reads it), so nothing is rebuilt. (4) **Audit is chat's own**: `chat.moderation_reviews`, append-only, shaped like `identity.admin_audit` (actor, action, target, reason). It is **not** `identity.admin_audit`: chat has its own database (D-129) and a service writes only its own schema, so writing identity's table would be a new cross-service dependency. It also keeps the retraction as it was, so the log can still list a message the decision restored. (5) **No event**: there is no `MessageRetracted` event to reverse, and `MessageEdited` is the sender's edit — a restore published as one would be counted by consumers. A live client therefore sees the message on its next load or `/sync`. (6) Only a *moderation* retraction can be reviewed; a sender's own (FR-5.6) is theirs and answers 404. `PUT /admin/moderation/:messageId/review`, idempotent. Forward-only migration `20261118130000_chat_moderation_reviews.sql`; the API Gateway route is in `terraform/live/dev/services.tf`, written and **not applied**. No new infrastructure, $0 (NFR-16). |
 | D-151 | **Database backups: a Node `COPY` dump per table to our own versioned S3, once a day; the schema is git** | Vision Stage 1 (F3, F4, F10), D-132's intent, first slice. Supabase Free has no backups and Neon Free restores only 6 h back, in place, in the provider's account. A scheduled Lambda (`tools/backup`, 02:00 Ho Chi Minh) streams `COPY … TO STDOUT` of every table of the three databases, one snapshot transaction each, gzipped into `daily/<db>/<stamp>/`, manifest last; Sundays are also kept under `weekly/`. **Node, not `pg_dump`**: no layer or container, no client-version matching, and the data is MB-scale. Data only — a restore applies the migrations first (D-129). **RPO ≤ 24 h as built**; the freshness alarm fires at 26 h. See §39. |
-| D-153 | **1-1 voice and video calls: WebRTC peer to peer, signalled over the existing chat socket, relayed statelessly** | FR-14. (1) **No media server.** Media is WebRTC between the two browsers; public STUN by default; **TURN is rented, not run** (Cloudflare Realtime free tier, minted per request behind `IceRelayProvider`, with a no-TURN fallback) — a TURN server we ran would break NFR-16's $0. (2) **Signalling is `call` frames on chat's WebSocket**, not a new service or socket: relayed to the other person of a **direct** conversation after membership and block checks, sender taken from the connection, never stored and never on the bus (D-11's reasoning), rate-limited with the D-148 conventions (`chat.callFrame`, `chat.callInvite` in-process; `chat.callLog`, `chat.callIceServers` in Postgres). (3) **The call log is a system message** (`call_ended`, D-121) written **once by the caller's client** through `POST /calls/log`, idempotent on `callId` = `client_msg_id`: the server never sees a call begin or end, the caller always knows the outcome. (4) **Both people must have the app open; ringing a closed app is deferred as E20** (FCM/VoIP push, feature-gaps §6). (5) The call logic is a pure state machine (`clients/web/src/modules/calls/model/`); `DEV_WS=1` gives `make dev` a socket for it. (6) Found on the way: a block check built on the pool, called from inside a transaction, deadlocks on a `max: 1` pool — pin/unpin had it; `GroupStores.blocks` is now transaction-bound. Terraform (route keys, limits, optional TURN variables) written, **not applied**. $0 (NFR-16). No migration. |
+| D-153 | **1-1 voice and video calls: WebRTC peer to peer, signalled over the existing chat socket, relayed statelessly** | FR-14. (1) **No media server.** Media is WebRTC between the two browsers; public STUN by default; **TURN is rented, not run** (Cloudflare Realtime free tier, minted per request behind `IceRelayProvider`, with a no-TURN fallback) — a TURN server we ran would break NFR-16's $0. (2) **Signalling is `call` frames on chat's WebSocket**, not a new service or socket: relayed to the other person of a **direct** conversation after membership and block checks, sender taken from the connection, never stored and never on the bus (D-11's reasoning), rate-limited with the D-148 conventions (`chat.callFrame`, `chat.callInvite` in-process; `chat.callLog`, `chat.callIceServers` in Postgres). (3) **The call log is a system message** (`call_ended`, D-121) written **once by the caller's client** through `POST /calls/log`, idempotent on `callId` = `client_msg_id`: the server never sees a call begin or end, the caller always knows the outcome. (4) **Both people must have the app open; ringing a closed app is deferred as E20** (FCM/VoIP push, feature-gaps §6). (5) The call logic is a pure state machine (`clients/web/src/modules/calls/model/`); `DEV_WS=1` gives `make dev` a socket for it. (6) Found on the way: a block check built on the pool, called from inside a transaction, deadlocks on a `max: 1` pool — pin/unpin had it; `GroupStores.blocks` is now transaction-bound. Terraform (route keys, limits, optional TURN variables) written, **not applied**. $0 (NFR-16). No migration. **Amended 2026-11-19 (7): Cloudflare's key id and token are read from SSM at runtime, not passed as environment variables** — a Lambda's environment is capped at 4096 bytes, chat's was 3823 and the two secrets (330) made it 4153, which AWS refused (§42). |
+| D-154 | **Admins grant and revoke admin access in the app; a revoke can never leave nobody — and the admin app signs in like the web** *(grant/revoke superseded by D-161; sign-in stands)* | FR-1.13. (1) **Amends D-125/D-126's "removing an admin is a psql change, never an API call"**: with one person able to make admins only through psql, handing the keys over needed the operator, and the Admins page had nothing to show but a list nobody could change. Admin access is now `GET/POST /admin/admins` and `DELETE /admin/admins/:userId`, all behind `authenticateAdmin` (401, then 403) — psql still works and is the way out if the roster is ever empty. (2) **Grant needs an existing account**, found by email (case-insensitive, live profile): none → 404, and **no account is ever created** here (the invitation is "sign in once, then ask an admin"; the 403 screen names the email to give). Idempotent: an admin already is one (200, `alreadyAdmin`, nothing written); a revoked row is revived (`deleted_at` cleared, `created_at` reset, so "since" is this grant). (3) **Revoke refuses yourself (409) and the last live admin (409)** — "someone else removes you" keeps a human's choice behind every revocation, and a roster of nobody cannot be repaired from the app. The last-admin rule is a **pure domain function run inside the transaction with every live row locked** (`select … for update`, fixed order), so two admins revoking each other at the same instant cannot empty the roster: the second waits, then counts one. (4) **Audit**: `identity.admin_audit` gains the actions `grant` and `revoke` (`target_id` = the person), written in the **same transaction** as the change. The table's shape already fits, so **no migration**. Who granted an admin is read back from the latest `grant` row (`null` for one added by psql or the seed). `AdminChanged` still flows from the existing `admins` trigger. (5) **Effect is immediate**: the gate reads the row on every request, so a revoked admin's token stops working at once — unlike lock (D-126), which waits for the token. (6) **Rate limit**: `identity.adminChange` 30 / h per admin (`rate_counters`, D-148). No API Gateway route key: `ANY /api/v1/admin/{proxy+}` already carries `/admin/admins[/{userId}]`. (7) **Admin sign-in = the web's**: password, *Continue with Google* (`VITE_GOOGLE_SIGN_IN`, redirect back to the admin origin, `detectSessionInUrl`), and the emailed code with **`shouldCreateUser: false`**. Only a 200 from `/admin/me` draws the app (`screenFor`); a signed-in non-admin sees the 403 screen. **Cost**: Google signs a stranger up in the shared Supabase project as it does for the web, so that stranger gets an ordinary account — the admin gate is what keeps them out. Terraform (limit only) written, **not applied**; the admin origin must be added to Supabase's redirect URLs (`docs/ops/auth-providers.md`). $0 (NFR-16). |
+| D-155 | **The sign-in landing offers two choices, registration lives in the password screen, and Google always ends with an emailed code** | FR-1.1, FR-1.2, FR-1.13. (1) **Landing = exactly two choices**, *Continue with Google* and *Sign in with email and password*, in both clients; this replaces D-146's email-first landing. The emailed code stays as a minor link inside the password screen. (2) **Web only: *Create a new account* is a button inside the password screen** (email, optional name, password, confirmation, `signUp`); the **admin app has no registration button or screen anywhere**. (3) **Google never signs anyone in by itself.** After the OAuth return the client takes the email from the session, ends that session on this device (`signOut({ scope: 'local' })`: no other device is touched), asks for a 6-digit code to that address with `shouldCreateUser: false`, and counts only the session `verifyOtp` returns. The OAuth session is recognised by the `oauth` entry in its access token's `amr` claim, so a reload keeps a code session and discards a Google one. The code step survives a reload (a `sessionStorage` marker, one hour, like the code's own life). (4) **The code after Google is a UX and identity choice, not a server-enforced second factor**: the API does not check `amr`, the OAuth token was valid for the instant it existed, and a Google user's address is usually the same Google account's inbox. (5) **It costs one email per Google sign-in** against the hosted limits (60 s per user, 30 per hour for the project once custom SMTP is on; 2 per hour before it), shared with every other code, reset and confirmation mail. Terraform: none. $0 (NFR-16). |
+| D-156 | **Contextual `@ottAI` assistant mention via chat-owned seam** | FR-10.4, UC-19. Two-step send-then-ask preserving FR-4.4 latency, `/api/v1/ai/ask` owned by `services/chat` delegating `smart_reply` to `services/ai`, `historyBefore` context window with `joinedAtSeq` floor, `<chat_transcript>` + `<user_question>` XML delimiter isolation, shared ARIA `MentionPicker` entry, and RAM-only `aiResultsStore` lifecycle with retraction pruning. |
+| D-157 | **A retraction is pushed live (`MessageRetracted`), and a call has exactly one answerer (first answer wins, decided by one conditional write)** | FR-5.6, FR-7.2, FR-14.1; QA BUG-009, BUG-008. (1) **`MessageRetracted` is its own event**, published by `retractMessage` after the write for both callers (the sender's FR-5.6 and moderation's FR-7.2 — one use case, one path), best-effort and awaited like `MessageEdited` (D-149). **Supersedes** D-152 §5's and the 2026-11-15 C&C view's "retraction has no event / no socket frame": a retraction reaches open clients now, and `/sync` (`changed_seq`) remains the record for offline ones. Only a retraction that **happened** is published (the idempotent early return announces nothing); `eventId` is the publisher's, once, so each consumer's `(eventId, handler)` claim absorbs a redelivery (D-56). The enricher adds the exact `MessageDto` (`retractedAt` set, `body`/`media` withheld) and `memberIds`. (2) **No new frame**: `realtime` sends the ordinary `message` frame carrying that DTO; the client's `merge` replaces the held message by id, and a client that knows nothing of retraction applies it as an updated message. `analytics` and `notification` ignore the type (a retraction is not a new message). A D-152 *restore* still publishes nothing. (3) **A call has one answerer.** The relay already echoed `accept`/`decline` to the answerer's other sockets, which stops the ringing only if the echo arrives before the second device answers. The relay now also claims the call for the **first** `accept` or `decline` (`CallAnswerClaims`); a second one is answered with a new server-originated signal `answered` to that connection alone and relayed no further, so the caller sees one answer and the loser is told in words (`already-answered`) instead of negotiating a connection that fails after 30 s. (4) **The claim is one DynamoDB conditional `PutItem` in the existing connections table** (`call-answer#<conversation>#<call>`, no `userId` so never in the by-user index, `expiresAt` TTL 10 min): two containers can both receive an answer within a millisecond, which an in-process map cannot arbitrate. No Terraform, no IAM (the socket role already writes that table), no migration; the dev server uses a `Map`. The claim is taken after membership and block checks, so a stranger cannot take a call. (5) **Additive contract**: `CallSignalDto` gains `answered` (server only; a client's is dropped); the web client ignores unknown signal kinds instead of throwing. An old web client that receives `answered` in a race throws in its frame handler (the socket survives); the race is the only case it is sent. No new infrastructure, $0 (NFR-16). |
+| D-158 | **Deleting a conversation is a per-member view: `hidden_at` + `cleared_before_seq` on the membership row, never `deleted_at`** | FR-2.9, BUG-010. (1) **`deleted_at` already means "left or removed"** and every authorisation read, fan-out and member list filters on it (AGENTS rule 12), so reusing it would stop a member who only tidied their list from receiving the group. Two new nullable-or-defaulted columns carry the view instead. (2) **History never comes back**: `cleared_before_seq` is set to the conversation's head *inside the same UPDATE* (no earlier read to race), and `rows.ts` exposes `joinedAtSeq = max(joined_at_seq, cleared_before_seq)`, so every floor in the application layer (history, gallery, search, AI context, forward, pin) honours it through one field; the four SQL statements that read the floor directly (list, sync, reply preview) use `greatest(...)`. (3) **Re-surfacing is derived, not written**: the list shows a hidden row when a message newer than the clear exists, so the send path (FR-4.4) writes nothing. Opening the direct conversation again clears `hidden_at` so the thread is in the list before anyone speaks, still without the old history. (4) **Deleting also unpins and moves `last_read_seq` to the head**, so nothing cleared stays unread. (5) `DELETE /api/v1/conversations/:id`, 204, idempotent, refused for a non-member; the other members, `chat.messages` and analytics are untouched. Re-adding a member who left resets both columns. A group admin system line (rename, add) also counts as "a new message" and re-surfaces the thread. |
+| D-159 | **A direct conversation is for friends only; a block also cuts typing, presence, reactions and read receipts** | FR-2.10, FR-3.4, FR-3.5, FR-3.7, FR-5.5. **Amends D-120**, which only forbade blocked pairs. (1) `chat` refuses to open, send into or forward into a direct conversation between non-friends: 403 `NOT_FRIENDS`. (2) `chat` keeps `chat.friendships`, a copy of `identity.friend_requests` fed by a new `FriendshipChanged` event (D-129, D-130), not a cross-service read. (3) A block is answered `BLOCKED` first, and now also silences typing, presence, reactions and read receipts. See §46. |
+| D-160 | **A Zalo-like friends area, and "people you may know" from mutual friends only** | FR-1.14, FR-1.15. Builds on D-120 and D-159; **no presence anywhere on these screens.** (1) Contacts is a menu — Friends (N), Friend requests (badge), Blocked — beside the page it points at. (2) `GET /api/v1/people/suggestions?limit=` (default 20, max 50, 400 beyond) returns friends of friends ranked by mutual count, from identity's own tables, in one bounded query over the existing `friend_requests`/`blocks` indexes: **no migration**. (3) Metered by its own per-user rule `identity.suggestions` (30/min). See §47. |
+| D-161 | **Roles: admin and superadmin. A superadmin manages admins and can never be removed, locked or deleted** | FR-1.13, UC-18. **Supersedes D-154's grant/revoke rules** (any admin grants, never the last admin). (1) **Additive roles** in `identity.account_roles` (`user_id, role, granted_by, granted_at, revoked_at`); *user* is everyone and never stored; `identity.admins` is legacy, copied in as `admin`, no longer read or written. (2) **Permissions, not role names**: `domain/role.ts` maps role → permissions and rank (superadmin 30 > admin 20; a future moderator is one line); every guard is `can(roles, permission)`. Granting, editing and removing roles need `roles.manage` (superadmin only), and only a role **ranked strictly below** your own, so **no endpoint can make a superadmin**: only `identity.bootstrap_superadmin(email)`, run by an operator (migration, `scripts/identity-superadmin.sh`). (3) **A superadmin is immutable** — not revoked, locked, unlocked, deleted or edited, by anyone, themself included: the use case answers 409 `SUPERADMIN_PROTECTED` (audited as `refused`), and Postgres triggers on `account_roles`, `profiles.deleted_at` and `auth.users` (ban, delete) refuse every other path (SQLSTATE `OT001`) unless an operator sets `ott.superadmin_override`; even then the last *active* superadmin stays, counted under one advisory lock. (4) Nobody changes their own roles. (5) Audit: `grant_role`, `revoke_role`, `refused` in `identity.admin_audit` (+ `role`), same transaction. (6) The JWT carries no role: identity reads roles per request; chat and analytics keep `is_admin` from `AdminChanged` (= holds any role), so a demotion reaches them one outbox run later. Superadmin powers exist only in identity. |
+| D-162 | **Region DR: pilot light with nothing running, daily backups, restore into Sydney projects** | NFR-16 ($0), HA. (1) Sydney (ap-southeast-2) holds copies of the data and an idle Terraform stack; Singapore stays primary. (2) **Backups stay daily** (D-151), RPO ≤ 24 h; the dumps are replicated to Sydney (S3 CRR) and restored into the Sydney Neon (chat, analytics) and Supabase projects. (3) **No Neon logical replication** (a subscriber keeps compute awake and burns the 100 CU-hours free) and **no continuous `auth.users` sync** (no public case, `permission denied for schema auth`). (4) Lambda, SQS consumers, schedules and alarms stay off in Sydney until a failover. (5) Failover is manual, RTO ≈ 2 to 4 h, users sign in again (new JWT keys). No restore drill by decision. See §49, `docs/ops/disaster-recovery.md`. |
+| D-163 | **Someone who left a group keeps reading what was said while they were in it; added back, they see everything, the gap too** | FR-4.5, FR-2.3, FR-2.4, FR-2.5, FR-4.3; QA BUG-015. (1) **`chat.conversation_members.left_at_seq`** is the conversation head at the moment of leaving or removal, set **in the same statement** as `deleted_at` (never a head read earlier). A **former member** reads, read-only, `seq > greatest(joined_at_seq, cleared_before_seq)` and `seq <= left_at_seq`: history, gallery, search, and the media view-URL route. (2) **Nothing live**: sending, typing, reactions, calls, uploads, `/sync`, fan-out and notifications stay on the live-membership read (`find`, `deleted_at is null`), so no new message is delivered; the roster (`/members`) stays refused. (3) **The thread stays in their list** with `left: true`, `unreadCount` 0 and a preview no newer than the leave; they may delete it from their list (D-158). The web client swaps the composer for a notice. (4) **Rejoin keeps the original floor** (`joined_at_seq` untouched): old messages and **the gap are visible**; `left_at_seq` is cleared; read and delivered marks move to the head so the gap is history, not unread. **Supersedes D-158's "re-adding resets both columns"** for `cleared_before_seq`: a thread the member deleted stays cleared, `hidden_at` is reset. Amends FR-4.3's "from the moment they joined" to the **first** join. (5) **Same rule for a removal by the owner** (the code made no distinction); see §50. (6) Migration `20261119170000`: one nullable column, a backfill for rows that left earlier (newest message at or before `deleted_at`), a partial index; an erased account (FR-1.12) has no value and reads nothing. No new table, no infrastructure, $0 (NFR-16). |
+| D-164 | **ECS Fargate for the HTTP services: tried on dev, not adopted. Rule 1 stays as it was** | NFR-16 ($0). (1) Built and measured on 2026-11-19 (one public-subnet VPC, Fargate Spot, API Gateway VPC Link, one route switched, no NAT/ALB/interface endpoints), then removed. (2) **Warm latency is equal** (ECS p50 43 ms, Lambda p50 61 ms, both p95 under 90 ms); the only gain is no cold start (Lambda cold about 1.8 s), which a pre-warm already covers. (3) Running cost about $6-10/month if left on, against $0 for Lambda. (4) **AGENTS rule 1 is unchanged**: never a NAT Gateway, ALB, VPC or VPC endpoint. The amendment that allowed one public VPC was reverted with the experiment. (5) Code and how to redo it: branch `experiment/ecs-fargate-api` and `docs/ops/ecs-experiment.md`. |
+
+| D-165 | **identity wakes its own outbox relay after a write; the call route cache lives 10 s, not 60** | QA "Huy": after A blocked B, B could still message A for ~1.5 min. (1) The `identity` HTTP function invokes the identity outbox relay (`InvocationType: Event`, alias `live`) after any non-GET request that is not a 4xx, exactly as chat does (D-145): same adapter shape, `OUTBOX_RELAY_FUNCTION_NAME` + `lambda:InvokeFunction` on that one function (`outbox.tf`). Best-effort, errors swallowed and logged once; the `rate(1 minute)` schedule stays as the safety net; `event_id` keeps it idempotent. (2) `CallRouteCache` TTL 60 s to 10 s (`CALL_ROUTE_TTL_MS`): the cache is per WebSocket container and a `BlockChanged` is applied by another function, so TTL is the only bound that holds. Terraform: one IAM statement and one env var. ~$0 (NFR-16). |
+| D-166 | **Message status Sent / Delivered / Seen from a real device acknowledgement; the cursor model stays, and it never gives times** | FR-3.7. Amends D-09's reading of "delivered", which the read route used to move to the same `seq` as "read". (1) **Cursor model kept**: `last_delivered_seq` / `last_read_seq` per member, no per-message table, **no migration**; `delivered >= read` always (a read lifts delivery in the same statement). (2) **Delivered = a device acknowledged having stored a `seq`**: the client sends `PUT /conversations/:id/delivered` after a push or a sync, for any conversation, in a 300 ms window, only forward; new `DeliveredAdvanced` event and `DeliveredFrame`, silenced across a block (D-159), former members refused (D-163), rate rule `chat.deliver`. (3) **Group = the minimum over the other live members**; a direct is the same rule with one member. (4) **Shown under the sender's newest message only**; partial progress is "Seen by N", and *Delivered to N of M* and the per-person Seen / Delivered / Not yet delivered live in a sheet, capped at 50 names. (5) **No per-member times**: a cursor cannot give them, unlike WhatsApp's Message info. The privacy toggle is Phase 2, not built. See §53. |
+| D-167 | **A profile cover photo shares the avatar's prefix, public URL and limits; the crop editor is one component with the photo's zoom measured from Fit** | FR-1.3, FR-1.16. (1) **Same storage as the avatar, no new infrastructure:** the cover is an object under `avatars/users/<id>/` (the key shape, the CloudFront `/avatars/*` behaviour and its path rule, the bucket policy, identity's IAM and the account-deletion purge already cover it), stored as `identity.profiles.cover_url` and served unsigned like an avatar. Cost: nothing says whether a key in that prefix was an avatar or a cover, so a person may set an old avatar as their cover; both are theirs and both public, so it is harmless. (2) **Mirrors the avatar's API:** `POST /me/cover/upload-url`, `PATCH /me { coverKey }` / `{ coverUrl: null }`, the key checked as the caller's and the object looked up and re-checked (type, 512 KB). Old objects are **not** deleted on replace or remove (as for avatars); the account purge takes them. No moderation: avatars have none, and moderation here is of messages. (3) **Metered per user and per route:** `identity.coverUpload` 20 per hour and an edge throttle on `POST /me/cover/upload-url` (D-148). The avatar route has no per-user rule; not added here. (4) **The crop editor measures zoom from Fit, not from Fill:** 1x shows the whole photo, Fill is the zoom at which it first covers the frame, so a wide screenshot in a circle can show all of itself, and the slider's top is 4x or Fill if that is more. The view is stored as fractions of the frame, so the stage, the live previews and the output canvas run one transform and show one picture. Output is as wide as the cap and the source pixels allow, empty bands white, WebP then JPEG with the quality stepped down until the file fits. ~$0 (NFR-16). |
 
 ---
 
@@ -1258,7 +1273,8 @@ sibling project could also grant.
 ### The decision
 
 - **`identity.admins (user_id, email, created_at, deleted_at)`.** It is
-  ott-chat's own list, written by hand with psql and never by the API. Being in
+  ott-chat's own list, written by hand with psql and never by the API *(an admin can now grant and
+  revoke through the app — D-154)*. Being in
   `bbl_admin.admins` grants nothing here, and the reverse is also true.
 - **One gate**, `authenticateAdmin` (`@ott/platform/http`): a valid token, or
   401; then a live `identity.admins` row, or 403. Each service answers
@@ -1308,7 +1324,8 @@ Release #14, web-admin phase 2.
   a prototype with no abuse yet. If that changes, the check belongs in
   `authenticate` (platform), behind a short cache.
 - An admin cannot lock themself or another admin (409). Removing an admin is
-  a psql change to `identity.admins` (D-125), never an API call.
+  a psql change to `identity.admins` (D-125), never an API call. *(Granting and revoking admin
+  access became an API in D-154; the rules above about lock and delete still stand.)*
 - Every lock and unlock writes `identity.admin_audit` in the same transaction.
 
 ### Moderation log
@@ -1374,7 +1391,7 @@ The realtime API does not inspect `Origin`: no server code reads it, and
 API Gateway WebSocket does not enforce it. The `$connect` route authenticates
 by token, so there is nothing to allow-list.
 
-**Amendment (2026-10-19, at apply).** API Gateway HTTP API rejects `capacitor://localhost` ("Invalid format for origin"); it accepts only http(s) origins. The allow-list is therefore **`https://localhost` only** (Android Capacitor, `androidScheme: 'https'`). iOS does not use Capacitor in this project (release #16: iOS is the native Swift app, which sends no `Origin` and needs no CORS). If a Capacitor iOS shell is ever added, it must use `CapacitorHttp` (native HTTP, outside CORS) rather than a custom-scheme origin.
+**Amendment (2026-10-19, at apply).** API Gateway HTTP API rejects `capacitor://localhost` ("Invalid format for origin"); it accepts only http(s) origins. The allow-list is therefore **`https://localhost` only** (Android Capacitor, `androidScheme: 'https'`). iOS does not use Capacitor in this project (release #16: iOS is the native Swift app, which sends no `Origin` and needs no CORS). If a Capacitor iOS shell is ever added, it must use `CapacitorHttp` (native HTTP, outside CORS) rather than a custom-scheme origin. **Amendment (2026-11-19, iOS).** A Capacitor iOS shell now exists (`clients/mobile/ios`, Swift Package Manager) alongside the native-Swift plan, and it follows the rule above: `iosScheme` cannot be `https` (WKWebView refuses a handler for a scheme it already handles), so the origin stays `capacitor://localhost` and the shell enables `CapacitorHttp` (native `fetch`/`XMLHttpRequest`, no `Origin`, outside CORS). `capacitor.config.ts` turns it on only when the CLI is invoked for `ios`, leaving Android's generated config unchanged. Untested on a device: it needs Xcode (`clients/mobile/README.md` § iOS). Separately, an installable PWA (manifest, `apple-touch-icon`, no service worker) lets iPhone users "Add to Home Screen" from Safari today.
 
 ---
 
@@ -1676,7 +1693,7 @@ Email or Google first, a 6-digit code second, a name for new accounts third. The
 - Delivery depends on the hosted project's SMTP: the built-in sender mails only team members, two per hour.
 - Wrong and expired codes cannot be told apart (one Supabase error); a 429 is shown as "too many attempts".
 - Android Back does not yet return to the email step; steps are not router history.
-- `useAuth.signUp` and its form rules are still exported and tested but unwired.
+- `useAuth.signUp` and its form rules are still exported and tested but unwired. *(Wired again by D-155: the password screen's *Create a new account*.)*
 
 ## 36. D-148 — Rate limiting: API Gateway at the edge, a per-user counter in each service's Postgres
 
@@ -2105,7 +2122,7 @@ objection no longer holds and what is still left out.
 | | |
 |---|---|
 | **Who may signal whom** | Only the two members of a **direct** conversation. The peer is read off the conversation's key, never off the frame; the sender off the authenticated connection (`TypingIntentFrame`'s rule). A group, a non-member, someone who left: dropped |
-| **Blocks** | An `invite` across a block rings nobody; the caller is told `unavailable: blocked` (as a blocked message is told BLOCKED, D-120). **Every kind** that finds no cached route is checked against blocks, not only `invite`; a blocked person's offer, candidate or hang-up is dropped. Signals of a call in progress reuse the checked route for 60 s in the container (`CallRouteCache`), so ~20 candidates cost three reads, not sixty (D-145: reads wake Neon) and a block or leave lags up to a minute inside a warm container |
+| **Blocks** | An `invite` across a block rings nobody; the caller is told `unavailable: blocked` (as a blocked message is told BLOCKED, D-120). **Every kind** that finds no cached route is checked against blocks, not only `invite`; a blocked person's offer, candidate or hang-up is dropped. Signals of a call in progress reuse the checked route for 10 s in the container (D-164; was 60 s) (`CallRouteCache`), so ~20 candidates cost three reads, not sixty (D-145: reads wake Neon) and a block or leave lags up to ten seconds inside a warm container |
 | **Offline** | No open socket for the callee: `unavailable: offline` at once, and a *missed call* line. Nothing rings for 45 s into the void |
 | **Never stored** | No SDP, candidate or signal touches Postgres, DynamoDB or the bus. The only trace of a call is the call log |
 | **Limits (D-148)** | `chat.callFrame` 150 / 10 s per connection and `chat.callInvite` 6 / min per user, counted in-process beside `chat.wsFrame` (a call's candidate burst would be cut off by the 30-frame typing guard); `chat.callLog` and `chat.callIceServers` 120 / h per user in `chat.rate_counters`. **The in-process ones are per container, so they stop a loop, not an attacker: the real backstop is API Gateway's throttle on the WebSocket `$default` route** (all callers together), and on `GET /calls/ice-servers` and `POST /calls/log` (`edge.routes`) |
@@ -2131,7 +2148,402 @@ objection no longer holds and what is still left out.
   and Chromium's fake media devices. Symmetric NAT, a real TURN relay, Safari/Firefox and a phone's WebView are
   not covered (`docs/ops/calls.md`).
 - **A TURN credential is not per-person in Cloudflare's model**; ours is minted per request and short-lived, which is the control we have. **The `static` provider is worse**: one long-lived credential, given to every authenticated user, held in SSM, the Lambda environment and Terraform state (`docs/ops/calls.md`). A failed mint is logged (`warn`, scrubbed) and answered with STUN only.
-- **The in-process route cache is per container.** A cold container re-checks; a removed member can keep signalling for up to a minute inside a warm one.
+- **The in-process route cache is per container.** A cold container re-checks; a removed member can keep signalling for up to ten seconds inside a warm one (D-164).
 - **The dev socket** gives `make dev` a WebSocket (in-memory connections, the Lambda's own `createHandler`), because `make dev` had none. It is **on by default** (`DEV_WS=0` turns it off): a call check that needs a socket nobody starts silently never runs. The connection banner and the typing indicator now behave locally as they do deployed; the whole e2e suite was run with it.
 - **A latent deadlock, fixed.** `pinMessage`/`unpinMessage` checked blocks through a checker built on the pool *inside* a transaction; the pool is `max: 1`, so a pin in a **direct** conversation waited for the one connection it already held. `GroupStores` now carries a transaction-bound `blocks`, and `calls.test.ts` fails without it.
 - Terraform (`terraform/live/dev/calls.tf`, route keys in `services.tf`, limits in `config/limits`) is written and **not applied**.
+- **Amendment, 2026-11-19: the Cloudflare secrets are read from SSM at runtime.** Passing `CALL_CF_TURN_KEY_ID` and `CALL_CF_TURN_API_TOKEN` as environment variables took the chat function's environment from 3823 to 4153 bytes; AWS caps it at 4096 and the apply failed (nothing changed). Dropping the big existing variables (the CloudFront signing key is 2.3 KB, `RATE_LIMITS` 522 B) was refused: they are not this change's to move. Now the environment carries one pointer, `CALL_CF_TURN_SSM_PREFIX=/ott-chat/dev` (36 B, final 3859 B), and the function reads `<prefix>/calls-cf-turn-key-id` and `…-api-token` through `@ott/platform/ssm` (`GetParameter`, decrypted), cached in the container for 5 minutes. Consequences: (a) Terraform grants `ssm:GetParameter` on exactly those two ARNs and holds **names only** — no data source, so the values are no longer in Terraform state, which the old design could not say; (b) a rotation reaches a warm container within 5 minutes with no apply or deploy; (c) an SSM failure degrades to STUN exactly like a failed mint, and is warned without the values; (d) the two environment variables still work and win, so `make dev` and unit tests need no SSM; (e) the socket function is not handed the pointer (it never mints). The `static` provider is unchanged. The same limit will bite the next variable added to chat: the headroom is 237 B.
+
+---
+
+## 43. D-154 — Admins grant and revoke admin access
+
+> **Grant and revoke superseded by D-161** (roles; only a superadmin manages admins; the last-admin rule became superadmin immutability). The sign-in section stands.
+
+*(2026-11-18)*
+
+D-125 made admins a hand-written list on purpose: the Supabase users are shared with a sibling project, so "admin" could not be a role or a claim, and there was one operator. That left the admin app unable to answer the first thing an admin is asked — "make her an admin too". This decision puts the list in the app, keeps D-125's table and gate, and says what may never be allowed.
+
+### What changes, what does not
+
+| | |
+|---|---|
+| **Unchanged** | `identity.admins (user_id, email, created_at, deleted_at)`; `authenticateAdmin` (valid token, then a live row); `GET /admin/me`; `AdminChanged` from the table's trigger; `bbl_admin.admins` grants nothing |
+| **New routes** | `GET /admin/admins` · `POST /admin/admins { email }` · `DELETE /admin/admins/:userId` — identity, all behind `authenticateAdmin` |
+| **Superseded** | D-125 "never by the API", D-126 "removing an admin is a psql change, never an API call". psql still works |
+
+### Rules
+
+| | |
+|---|---|
+| **Grant** | The account must exist and be live: found by email, case-insensitive, in `identity.profiles` / `auth.users`. No such account is **404** and nothing is created. A malformed address is 400 |
+| **Idempotent** | Granting an admin returns 200 `alreadyAdmin: true` and writes **nothing**, not even an audit row. A soft-deleted row is revived (`deleted_at = null`, `created_at = now()`) and audited as a new `grant` |
+| **Revoke** | Soft delete (`deleted_at`). **Yourself: 409. The last live admin: 409.** Someone who is no live admin: 404 |
+| **Why not yourself** | Every revocation is then somebody else's decision, so there is no "I locked myself out by mistake" and no admin can quietly remove the only person who could undo it |
+| **Why never the last** | The app has no other way to name an admin. A roster of nobody is repaired only with psql, which is exactly what this decision stops being the *normal* path |
+| **Atomic** | `revoke` locks every live row (`select … for update`, ordered by `user_id`) and runs `checkRevocation` on what it read, inside the transaction. Two admins revoking each other concurrently: the second waits for the first's commit, sees one live admin and gets 409. The integration test runs the rule on a roster of one inside a never-committed transaction (no test may count whole tables, D-90) |
+| **Audit** | `identity.admin_audit`, same transaction: `action` ∈ `grant`, `revoke` (the list is `ADMIN_AUDIT_ACTIONS`, not a CHECK, D-105), `actor_id` = the admin, `target_id` = the person. The table already had the columns: **no migration** |
+| **Who granted** | The email of the actor of the latest `grant` row at or after the admin's `created_at`; `null` for an admin added by psql or the seed |
+| **Effect** | Immediate. The gate reads the row per request (D-125), so a revoked admin's next call is 403. Lock (D-126) cannot say that: a banned token lives up to an hour |
+| **Limit** | `identity.adminChange`: 30 per hour per admin, counted in `identity.rate_counters` (D-148). `ANY /api/v1/admin/{proxy+}` already routes `/admin/admins`, so no new API Gateway route key |
+
+### The admin app signs in like the web (FR-1.2)
+
+- **Three ways in**: email and password; *Continue with Google* (`signInWithOAuth`, redirected back to the admin origin, `detectSessionInUrl: true`; a failed return shows one sentence); an emailed six-digit code. The admin app has its own `storageKey`, and copies the web's small pieces rather than importing them.
+- **Never creates an account**: the code is requested with `shouldCreateUser: false` and answers the same sentence whether or not the address has an account. **Google does create one** (GoTrue signs up any Google user, as for the web): the stranger lands on the 403 screen, which names the email so they can ask an admin to grant exactly that — and that is the whole invitation flow: *sign in once, then be added*.
+- **Nothing renders before the answer**: only `screenFor(state) === 'app'`, i.e. a 200 from `/admin/me`, mounts `AdminLayout`; restoring, checking, signed-out, refused and failed each draw a screen with no admin data and no admin request.
+
+### Cost
+
+- **A grant is an account-existence oracle for admins.** An admin who types an email learns whether it has an account (404 or not). Admins can already list every account (D-126), so this reveals nothing they cannot see.
+- **The Google redirect must be allow-listed** in Supabase for the admin origin, or Google returns to the web app; it is a console setting nobody can commit (`docs/ops/auth-providers.md`).
+- **Unproven against real Google, real mail and the hosted Supabase**: the redirect return and the emailed code are unit-tested with fakes, and the grant/revoke SQL against the local Postgres only.
+- **A concurrent revoke is tested by argument and by the rule on a roster of one, not by two live connections.**
+
+## 44. D-155 — Two sign-in choices, registration inside the password screen, Google ends with a code
+
+*(2026-11-19)*
+
+### Why
+
+D-146 put an email field and *Continue* on the first screen, which answered "a new person typed their email into a password form" and left two things unsaid. Registration was no longer a thing a person could choose: `signUp` was unwired. And *Continue with Google* was a different kind of sign-in from everything else: one redirect and a live session, with no proof, in this app, that the mailbox is reachable now. The product owner asked for the opposite shape: a landing with two plain choices, registration as a deliberate act, and one way every sign-in ends.
+
+### Decision
+
+**The landing.** *Continue with Google* and *Sign in with email and password*, nothing else (Google is shown only where it is enabled). Both clients, separate code (the admin app never imports from the web; the small pure files are copies and say so). The order of screens is a pure function (`model/signInFlow.ts` in each client), so no `if` in a component decides it.
+
+**Registration, web only.** The password screen has *Create a new account*, which opens a form (email, optional display name, password with the D-146 rules, confirmation) and calls `signUp` (FR-1.1). An account that needs confirming returns to the password screen with "check your email". The admin app has no such button, screen or event: `signInFlow` has no path to one, and a test enumerates every transition to prove it (FR-1.13: admin never creates an account).
+
+**Google ends with a code.**
+
+1. The browser returns with a Supabase session. `useAuth` (web) and `AuthProvider` (admin) read it, see `oauth` in its `amr`, and **never** mirror its token into `TokenStorage`, run the `/admin/me` guard, or draw a signed-in state.
+2. The verified email is taken from the session. The session is ended with `signOut({ scope: 'local' })` — this device only; if supabase-js cannot (it returns without removing the session when it cannot read it), the stored copy is removed by hand.
+3. A code is requested with `shouldCreateUser: false`: the OAuth sign-in already made the user row, and a typo must not make a second account.
+4. The person is on the code step: address masked, a 60 s resend countdown, plain messages for a wrong or expired code, a rate limit and an unreachable server, a focus and `role="alert"` pattern the other screens use, `vi` and `en` strings, *Cancel and start over* as the only way out (the address is Google's to give, not ours to retype).
+5. Only the session `verifyOtp` (type `email`) creates is signed in: its `amr` says `otp`, so a reload keeps it. The admin app then runs the `/admin/me` guard as before; a refused account sees the 403 screen.
+
+**A reload mid-flow** lands on the code step again (marker: address, start, last send; one hour). If the reload comes before the OAuth session was discarded, the same detection discards it and requests the code. A marker older than the code's life, or a failed Google return, starts over on the landing. A second announcement of the same session (supabase-js sends INITIAL_SESSION and a read; React StrictMode mounts twice) asks for **one** code: a second would land inside Supabase's 60 s window.
+
+**Mock mode.** The admin mock follows the same path: Google leaves an unverified mock session, the provider discards it and "emails" a code, `123456` signs in, and an address containing `ratelimited` answers as the hosted limit would. The web client has no mock identity (it always talks to Supabase), so its Google path is unit-tested with a fake client and checked by hand against the local stack.
+
+### What the code is, and is not
+
+**A UX and identity choice, not a server-enforced second factor.** Nothing on the server knows how a token was obtained: the API does not read `amr`, and the OAuth token was a valid bearer for the moment it existed (the client refuses to send it, but a modified client could). A Google user's email is usually the inbox of the same Google account, so an attacker who holds the Google session reads the code too. What the step buys is one uniform ending for every sign-in, proof that the address on the account can receive mail now, and no state in the app that means "signed in" without a code. If a real second factor is wanted, the place is the identity service (reject an OAuth-only token) and it needs its own decision.
+
+### Consequences
+
+- **One email per Google sign-in** against the hosted limits: 60 s per user and 30 per hour for the whole project once custom SMTP is on (2 per hour before it, D-146). The same budget pays for every emailed code, reset and confirmation mail, so about thirty sign-ins an hour exhaust it for everyone. Signing in with Google twice within a minute lands on the code step with a rate-limit message and the wait on the clock; the first code still works.
+- The detection depends on Supabase putting `oauth` in `amr`. It is documented GoTrue behaviour and unit-tested here against tokens shaped like it, but **not verified against real Google**. A token whose claim cannot be read is treated as trusted, because every GoTrue token has it and failing closed would sign out every legitimate session.
+- The Magic link template must carry `{{ .Token }}` for Google users too (docs/ops/auth-providers.md). A hosted project without custom SMTP can send to team members only, so Google sign-in is effectively closed to everyone else until it is on.
+- **The emailed-code link on the web still creates accounts** (`shouldCreateUser: true`, D-146 unchanged, with its name step), so registration has two doors on the web: the button, and a code sent to a new address. Not changed here, because the request kept that option as it was; closing it is one argument, and a decision for the owner.
+- The browser gate (`tests/e2e`) follows the new landing but does not drive Google (it needs a real Google account) or the code after it.
+- Android Back and the code step: steps are still not router history (as D-146).
+
+---
+
+## 45. D-156 — Contextual `@ottAI` assistant mention via chat-owned seam
+
+*(2026-11-18 — FR-10.4, UC-19)*
+
+### Why
+
+Users want to ask an AI assistant inside any 1-to-1 or group thread using `@ottAI <question>` with recent conversation context.
+Three naive implementations would violate the system's architecture invariants:
+1. **Calling the LLM synchronously inside `sendMessage`:** LLM inference takes 1–8 s, breaking `FR-4.4` / `NFR-1` (`< 200 ms` send latency independent of group size).
+2. **Triggering AI asynchronously from `MessageSent` SQS events:** A background SQS consumer has no interactive UI channel to prompt `AiConsentDialog` on missing consent (`403`) or surface quota caps (`429`), causing 4 wasted retries and DLQ alerts (`NFR-15`).
+3. **Writing AI answers as bot rows into `chat.messages`:** Inserting synthetic bot messages pollutes `FR-6` DAU/message analytics rollups and risks leaking content from retracted trigger messages (`FR-5.6`, `FR-7.2`).
+
+### Decision
+
+1. **Two-Step Invocation (`POST /conversations/:id/messages` → `POST /api/v1/ai/ask`):**
+   - `@ottAI` messages are sent and persisted as ordinary `text` messages without modifying `send-message.ts` (preserving `FR-4.4` and SOLID OCP/SRP).
+   - Once the message is acknowledged with a server-assigned `id` and `seq` (or when any member clicks the action on the message bubble), the client invokes `POST /api/v1/ai/ask` handled by **`services/chat`** (`ANY /api/v1/ai/ask` overriding `services/ai`'s `{proxy+}`).
+2. **Context Window via `historyBefore` (Immune to Global `seq` Gaps):**
+   - `services/chat` verifies caller membership, confirms `triggerMessage.seq > membership.joinedAtSeq` (`Rule 12`), and refuses deleted (`404`) or retracted (`409`) trigger messages.
+   - Instead of `listInRange(fromSeq = trigger.seq - 20)` — which can return 0 rows due to global cross-conversation `seq` increments or return the oldest messages under `ORDER BY seq ASC` — `askAi` queries `historyBefore(conversationId, triggerMessage.seq, membership.joinedAtSeq, 50)`, filters to live non-empty `text` messages (`!deleted`, `!retracted`), takes the newest 20, and reverses them into ascending `seq` order.
+3. **Speaker Anonymization & Dual XML Delimiter Isolation (`Rule 20`, `D-143`):**
+   - All participant UUIDs across context and trigger messages are deterministically mapped to `Speaker 1`, `Speaker 2`, ... before leaving `services/chat`.
+   - Context is enclosed in `<chat_transcript>` and the extracted question in `<user_question>`, both escaped against XML tag breakout, with system instructions treating enclosed text strictly as untrusted data.
+   - `askAi` invokes `services/ai` `POST /api/v1/ai/generate` with `feature: 'smart_reply'` and explicit `maxTokens: 800`, and `services/ai` reserves conservative output budget (`1000` default tokens + model `thinkingHeadroomTokens`).
+4. **Unified Consent, Shared `MentionPicker` & RAM-Only Client Lifecycle (`D-119`, `D-142`, `D-149`):**
+   - `GET /api/v1/ai/status` exposes `smartReply` status alongside `summarize` and `translate`, and `AiConsentDialog` records consent across all three interactive generative features (`summarize`, `translate`, `smart_reply`) in one confirmation.
+   - In `Composer`, `@ottAI` integrates into `origin/main`'s ARIA listbox `MentionPicker` (`OTT_AI_PICKER_ID`, available in both direct and group chats when `smartReply` is enabled outside edit mode) without adding a fake `chat.users` row or sending a synthetic `mentions` offset to the server.
+   - Replies are stored only in client RAM (`aiResultsStore.asksByMessage`), never persisted to `chat.messages` or `IndexedDB`, cleared on sign-out, and pruned immediately by `pruneRetractedMessages` if the trigger message is retracted.
+5. **Module Boundary Separation (`.dependency-cruiser.cjs` Rules 1 & 4b):**
+   - Server domain logic (`extractAiMentionQuestion`, `buildAskAiPrompt`) lives in `services/chat/internal/domain/ai-text.ts` (pure stdlib + `@ott/kernel`, no contract import).
+   - Shared wire DTOs (`AskAiRequest`, `AskAiResponse`, `OTT_AI_HANDLE`) live in `services/chat/contract/api/ai.ts`.
+   - Client pure rules (`hasAiMention`, `canAskAi`, `matchesAiMentionQuery`) live in `clients/web/src/modules/chat/model/ai.ts` without importing server `internal/`.
+
+## 46. D-159 — Direct conversations are friends only; a block cuts every side signal
+
+*(2026-11-19 — FR-2.10, FR-3.4, FR-3.5, FR-3.7, FR-5.5; BUG-001, BUG-012. **Decided by the product owner, not yet confirmed by the team**: the rule is "friends only", as Zalo's default.)*
+
+### Why
+
+D-120 made friendship real and made `chat` refuse a *blocked* pair, but never said who may talk at all. `openDirectConversation` checked blocks and nothing else, so anyone found in search could be opened and written to with one tap (`POST /conversations { kind: 'direct' }` answered 201 for a stranger), and the Contacts screen offered *Message* beside *Add* on every search result (BUG-001). Separately, D-120 stopped messages but not the signals around them: typing went over the socket and presence over `GET /presence/:userId`, neither of which asked about blocks, so a blocked person still saw the blocker online and typing (BUG-012).
+
+### Decision
+
+**Friends only (BUG-001).** Two people may open a direct conversation, and send or forward into one, only while they are friends: a live `accepted` request between them, either direction.
+
+- **Where.** `openDirectConversation` (for an existing conversation too), `sendMessage` and `forwardMessage`. Groups are never checked.
+- **Answer.** 403 `FORBIDDEN`, `detail.reason: 'NOT_FRIENDS'` (`NOT_FRIENDS_REASON`, `chat/contract/api/conversation.ts`). It is not `BLOCKED`: the caller is told what to do next (send a friend request). **A block is checked first**, so a blocked pair hears `BLOCKED`, never `NOT_FRIENDS` — unfriending-by-block must not announce itself.
+- **Existing conversations.** The rule is the same one for opening and sending, with no grandfathering: an existing conversation between two people who are not (or no longer) friends **stays in the list and its history stays readable**, but nothing new can be sent, and sending resumes the moment they are friends again. Chosen over hiding it because deleting what someone already received is a bigger loss than refusing the next message, and over a per-conversation "was friends" flag because that is a second copy of the same fact that can disagree with the first.
+- **Not covered, on purpose.** Calls (D-153), pins and call-log messages in a direct conversation still check blocks only: they need an existing conversation, and the refusal of the sends that make one worth having is the rule the report tests. Revisit if a stranger-in-an-old-conversation case shows up.
+
+**How `chat` knows (D-129).** `chat` has its own database and reads no other service's tables, so it keeps **`chat.friendships`**, a copy of `identity.friend_requests`, fed by a new **`FriendshipChanged`** event: a full snapshot of one request (`requestId`, `fromUserId`, `toUserId`, `status`, `deletedAt`), written by a trigger in the same transaction as the change (D-130), applied newest-wins by `occurredAt` like `BlockChanged`. It is keyed by request, not by pair, because a pair can hold several rows over time. `FriendshipChecker.friendsBetween(a, b)` is the port; its adapter is one indexed read of the copy, the same shape as `BlockChecker`. The migration also queues one snapshot per existing accepted friendship, so the copy is complete once the relay has drained them. Absent checker **fails closed** (500), as blocks do.
+
+**A block cuts every signal (BUG-012).** A block (either direction) in a direct conversation now also means:
+
+| Signal | Path | Across a block |
+| --- | --- | --- |
+| Typing | chat-ws, `relayTyping` | Not relayed, both ways. Dropped silently (no error channel on the socket, and the refusal must not reveal who blocked whom). Only a two-member conversation can be direct, so groups never pay for the lookup. |
+| Presence | `GET /presence/:userId`, `readPresence` | `online: false`, both ways; the heartbeat is not read. A caller asking about themselves is never checked. |
+| Reactions | `setReaction`, `removeReaction` | 403 `BLOCKED`, as a send. |
+| Read receipts | `markRead` | The reader's own mark still moves (their unread count stays right) but `ReadAdvanced` is **not** published, so the peer sees no receipt. Not an error: opening a thread must not fail. |
+
+The client needs no filter: the server no longer sends the frames and answers `online: false`, so the existing UI hides them. The *Message* button is the client part of BUG-001 (below).
+
+**Client.** Search results in Contacts offer *Message* only for a friend (the contacts list, or someone whose request the caller just answered into friendship); everyone else gets *Add* or *Request sent*. The profile page already offered *Message* only to friends. A `NOT_FRIENDS` refusal reads as one sentence in `vi` and `en` (`people.notFriendsNotice`) both when opening and when a send fails (not retryable).
+
+### Consequences
+
+- **A new friendship reaches `chat` after one outbox relay run (about a minute), exactly as a block does (D-129).** Accepting a request and tapping *Message* within that window can answer `NOT_FRIENDS`. Accepted, as D-129 accepted it for blocks; the retry succeeds. The unfriend side lags the same way, so a just-removed friend can still be messaged for about a minute.
+- **Conversations that existed before this change** between non-friends (legacy contacts migrated to pending requests by D-120, and any conversation opened through BUG-001) become read-only until they are friends.
+- **Unmoved:** `read-history` and the conversation list stay readable across a block and without friendship, by the same rule (history is not a signal). Delivery marks (`markDelivered`) are not announced to anyone and are unchanged.
+- Migrations `identity/20261119100000_identity_friendship_outbox.sql` (trigger and backfill) and `chat/20261119100000_chat_friendships.sql`. Both additive, forward-only, no foreign key, no CHECK. Deploy order: chat migration and code first, then identity (so chat can already consume the event), then the identity relay drains the backfill.
+
+---
+
+## 47. D-160 — The friends area, and people you may know
+
+*(2026-11-19 — FR-1.14, FR-1.15. A product ask: "a friends area like Zalo's, with no online or presence anything".)*
+
+### Why
+
+Contacts had one list and an inbox. A person with a few hundred friends could not filter or sort it, could not unfriend or block from it without opening a profile, had to dig for who they had blocked (a section at the bottom of the request inbox), and was never shown anyone they had not already searched for. Zalo's friends area answers each: a menu, a sorted and filterable list with a row menu, a blocked list, and "people you may know".
+
+### Decision
+
+**The menu.** *Friends (N)* · *Friend requests* (a badge for the incoming count, D-120) · *Blocked* (`/contacts/blocked`: who the caller blocked, with Unblock; the blocked section left the request inbox). In one column the menu is a row of tabs. There is **no Groups entry**: groups live in the conversation list, and there is no group-invitation inbox to point at. The find-people search (Add / Message, D-159) stays in the menu.
+
+**The friends page.** *Bạn bè (N)*, a filter box (accent- and case-insensitive; `đ` is `d`), A–Z / Z–A, friends under letter headers (`#` last either way), and a `…` per row: View profile, Message, **Unfriend** and **Block**, each confirming first, naming the person. Rules are pure and tested in `clients/web/src/modules/contacts/friendsList.ts`. Empty states: no friends (with a button to the search), and no match for the filter.
+
+**People you may know (`GET /api/v1/people/suggestions?limit=20`).** Friends of the caller's friends, **ranked by how many friends they share** (ties by id), each returned as `{ id, displayName, avatarUrl, mutualCount }` — never the email. Excluded, in the query: the caller, their friends, anyone with a **pending** request either way, anyone **blocked either way**, soft-deleted profiles. A declined or cancelled request, or an ended friendship, does not exclude: they may be suggested again. **Mutual friends are the only signal**: nothing from presence, conversations, contacts imported from elsewhere or the phone book.
+
+- **Bounded, not scanned.** One SQL statement, three index paths: the caller's friends through `friend_requests_from_idx` / `friend_requests_to_idx` (read at most `MAX_FRIENDS_SCANNED` = 1000, newest first), their friends the same way, and the exclusions through the same two indexes plus `blocks_pkey` and `blocks_blocked_idx`. The widest step is friends-of-at-most-1000-friends; `limit` is capped at 50 and the result is `limit` rows. The partial unique pair index (`least`, `greatest`) cannot serve this lookup, which is why the caller's own rows are read once into an `excluded` set rather than probed per candidate. **No migration is added**, because none is needed.
+- **Metered.** A read that joins friend-of-friend rows is the one worth scraping, so it has its own per-user rule `identity.suggestions` (30 per minute; `rate-rules.ts`, `terraform/config/limits`) and, as every route that is a noun of its own, an API Gateway route key (`ANY /api/v1/people/{proxy+}`, `terraform/live/dev/services.tf`). **Deploying it needs a `terraform apply` for the route and the limit, then the identity function.** Until then the web client's suggestions read 404, and the section is simply absent (it hides itself on any failure).
+- **On the screen.** Five rows, then *Show more*; each with *Kết bạn* and "N bạn chung"; after Add the row stays and says *Đã gửi lời mời* (the query is not re-read on send, because the server stops suggesting that person the moment the request exists). Accept, unfriend, block and unblock refresh it. It is asked for once per visit, not polled, unlike the friend lists around it (BUG-004).
+
+### Consequences
+
+- Another read path on `identity.friend_requests`, bounded as above. If a person's friend count ever passes the cap, the suggestions are computed from their 1000 newest friends: still correct, only less complete.
+- The request inbox no longer shows the blocked list; its link now lives in the menu. The profile page's Unblock is unchanged.
+- Unfriending from the row menu confirms; the profile page's Unfriend still does not (unchanged, out of scope).
+
+## 48. D-161 — Roles: admin and superadmin
+
+*(2026-11-19 — FR-1.13, UC-18. A product ask: "one superadmin who adds and removes admins, and whom nobody can remove".)*
+
+### Why
+
+D-154 let every admin grant and revoke every other admin, and guarded only "never the last one". Any admin could therefore remove every other admin but one, and nobody stood above the roster. The ask is a person who manages the admins and cannot be removed by anyone, with room for later roles (moderator).
+
+### Decision
+
+| | |
+|---|---|
+| **Roles** | Additive: a person holds zero or more. *user* is everyone and never stored. `identity.account_roles (id, user_id, role, granted_by, granted_at, revoked_at, deleted_at)`; one live row per `(user, role)` (partial unique index); a revoke sets `revoked_at` and a later grant adds a row, so the table is the history. No FK (D-104), no CHECK (D-105) |
+| **Legacy** | `identity.admins` (D-125) is copied in as `admin` (granted_by from the latest audited grant) and kept, no longer read or written |
+| **Permissions** | `services/identity/internal/domain/role.ts`: role → rank and permissions. superadmin (30): `roles.manage`, `audit.view`, and everything below; admin (20): `admin.access`, `accounts.*`, `moderation.review`, `stats.view`, `roles.view`. Guards call `can(roles, permission)`, never a role name. Adding moderator is one entry (rank 10) |
+| **Rank rule** | One function, `manageableRoles`: you grant or revoke only an *assignable* role ranked strictly below your highest. superadmin is not assignable, so **no endpoint or UI can make one** |
+| **Superadmin is immutable** | Not revoked, edited, locked, unlocked or deleted — by anyone, themself included. The use case answers **409 `SUPERADMIN_PROTECTED`** and audits a `refused` row. Nobody changes their own roles (409 `SELF`). A role holder is not locked or deleted (409 `HOLDS_ROLE`): remove the role first |
+| **Database backstop** | Triggers on `account_roles`, on `profiles.deleted_at` and on `auth.users` (a ban into the future, a delete) raise SQLSTATE `OT001` (→ 409) for a superadmin, unless the transaction sets `ott.superadmin_override = 'on'` (an operator). Even then the change may not leave zero **active** superadmins (live role, live profile, sign-in present and not banned), counted after `pg_advisory_xact_lock(7122002161)` so two removals cannot each count the other |
+| **Making one** | Only `identity.bootstrap_superadmin(email)`: idempotent, "no account" when none, audited with the nil actor. The migration runs it for the project owner's email; `make identity-superadmin EMAIL=…` / `scripts/identity-superadmin.sh` for an operator. Break-glass steps are in the script's header |
+| **Routes** | Additive. `GET /admin/me` adds `roles`, `permissions`, `manageableRoles`. `POST /admin/admins { email, role? }`, `DELETE /admin/admins/:userId?role=` (role defaults to `admin`), new `PUT /admin/admins/:userId/roles { roles }` (set exactly; `admin: null` when none left), new `GET /admin/role-audit?limit&cursor` (keyset, newest first). Mutations need `roles.manage`, the audit `audit.view`, the list `roles.view` |
+| **Audit** | `identity.admin_audit` + column `role`; actions `grant_role`, `revoke_role`, `refused`, written in the same transaction as the change |
+| **Tokens** | The JWT carries no role. identity reads roles per request, so a change is immediate there. chat and analytics keep `is_admin` from `AdminChanged`, which now means *holds any role*: a demotion reaches them one outbox run later. Superadmin powers exist only in identity |
+
+### Cost
+
+- Until the bootstrap has run in an environment, nobody can grant admin there. The migration promotes the owner's email only if that account exists; otherwise an operator runs the script after they sign in once.
+- An admin can no longer grant or revoke: that is a superadmin's job.
+- The override is a session setting any SQL client with table rights could set; it stops mistakes, not a hostile DBA. `session_replication_role = replica` also skips triggers.
+- A future moderator would hold `is_admin` in chat and analytics, because the event says "any role"; narrowing that is a contract change.
+
+## 49. D-162 — Region disaster recovery: pilot light, nothing running
+
+*(2026-11-19. Ask: "full HA at AZ and region level, SLA not needed, cost first".)*
+
+### Why
+
+Neon and Supabase free have no cross-region replica. Region-level logical replication keeps the Neon compute awake (the free 100 CU-hours go), and `auth.users` cannot be replicated without owner rights on the `auth` schema. No public case study of either was found; AWS's own strategies (backup and restore, pilot light) are documented but their RTO and RPO are design targets.
+
+### Decision
+
+| | |
+|---|---|
+| **Strategy** | Pilot light with no compute running. Data copies in Sydney; the Terraform stack there is built but switched off. |
+| **Backups** | Daily (D-151), up to 24 h of loss. Replicated to Sydney by S3 CRR, restored into Sydney Neon and Supabase projects. |
+| **Targets** | Supabase project (Sydney) and two Neon projects (Sydney, `neon-dr.tf`, scale to zero, `prevent_destroy`), URLs in SSM `/dr/`. |
+| **Not built** | Neon logical replication, Supabase sync, Route 53 health checks, automatic failover, restore drill. |
+| **Failover** | Manual runbook `docs/ops/dr-failover.md`. |
+
+### As built (2026-11-19)
+
+- `live/dev-dr` (state in Sydney) holds only the replica buckets; `live/dev` holds the replication, the daily restore Lambda (`ott-dr-restore-dev`, Singapore, 20:00 UTC) and the Sydney Neon projects. **No Sydney compute, no alarm, no KMS key, no VPC**: `scripts/dr-idle-audit.sh` fails if one appears. The restore logs one JSON line per database instead of raising an alarm, because the account is past CloudWatch's ten free alarms.
+- The restore applies the owners' migrations to the standby, then truncate-and-reloads each table in its own transaction; a table it cannot write is rolled back and recorded, the rest still load. See `docs/ops/disaster-recovery.md`.
+
+### Cost
+
+- RPO up to 24 h and a new sign-in for everyone after a failover.
+- RTO hours until the Sydney stack exists (`live/dev-dr`).
+- The Sydney stack must be kept in step with each release, or a failover runs old code.
+
+## 50. D-163 — A former group member reads read-only up to the moment they left
+
+*(2026-11-19 — FR-4.5, BUG-015: "after leaving I cannot see the messages from when I was in the group; after being added back I do not see what was sent while I was away". The product rule is the QA sheet's.)*
+
+### Why
+
+Every message read asked for a **live** membership (`deleted_at is null`), so leaving cut off history the person had already been entitled to. And a revival re-set `joined_at_seq` to today's head, so a returning member lost the gap. Both come from one idea, "membership is a yes/no", where it is really three states: in, out but entitled to what they saw, never in.
+
+### Decision
+
+| | |
+|---|---|
+| **Out of the group** | A former member reads messages with `seq <= left_at_seq` and above their floor. Read-only: no composer, no typing, no reactions, no upload, no call, no ask-AI, no member list. |
+| **Nothing new reaches them** | Fan-out, `/sync`, push, unread counts and notifications read live memberships only. `left_at_seq` never moves while they are out. |
+| **Where it lives** | `chat.conversation_members.left_at_seq bigint null`. `MembershipRepository.findIncludingFormer` is the **only** read that returns a departed row, and only the read-only paths use it (history, gallery, search, media view URL, delete-from-my-list). `domain/membership.ts` `historyAccess` turns a membership into `{ floor, ceiling }`. A departed row with no value reads nothing. |
+| **Back in** | `add` revives the row on its **original** `joined_at_seq`: old messages and the gap are visible. `left_at_seq` is cleared; `last_read_seq` / `last_delivered_seq` move to the head so the gap does not become a badge. A member who joined late still does not see what came before their first join. |
+| **Their own delete (D-158)** | `cleared_before_seq` survives leaving and rejoining: deleting a thread was their choice, and it is not undone by leaving. `hidden_at` is reset on rejoin. |
+| **Removed by the owner** | Same rule as leaving (no distinction existed in code). |
+| **The leave line** | The `member_left` / `member_removed` system line has the next seq, after the ceiling, so the former member's own thread ends at the last message before it. |
+
+### Privacy
+
+- A removed member keeps what they were already shown, as anyone who left; nothing newer, and not the roster. An owner who must cut someone off from **past** content cannot do it with a removal; that would be a separate "remove and erase history for them" action, not built.
+- A retraction (FR-5.6) or moderation retraction made **after** the leave still hides the body when the former member reads again, because history reads the current row; a message they already read stays read.
+- Media: the signed view URL is checked against the same floor and ceiling, so a key sent after they left is refused.
+- A former member's thread keeps the **names** of senders on messages (the messages carry them); the roster of current members is not exposed.
+
+### Cost
+
+- One nullable column, one partial index, one backfill statement; the list query reads former rows through that index.
+- `left_at_seq` is correct for rows that left before this change only to the resolution of `created_at <= deleted_at`.
+- An erased account's former memberships have no ceiling and read nothing (they cannot sign in anyway).
+
+## 51. D-164 — ECS Fargate tried on dev, not adopted
+
+*(2026-11-19. Ask: run the HTTP services on ECS Fargate on dev with idle cost about $0, and measure it against Lambda. The user first authorised one public-subnet VPC (an amendment of rule 1), then, after the measurement, dropped the idea and had it removed.)*
+
+### Why it was tried
+
+Rule 1 forbids a VPC because Supabase and Neon are outside AWS, which would force a NAT Gateway at $43/month. A public subnet needs no NAT, so Stage 6 of the vision (`docs/plan/architecture-vision.md` section 10) became testable at about $0 idle: `desired_count = 0`, a public IPv4 billed only while a task runs.
+
+### Decision
+
+| | |
+|---|---|
+| **Verdict** | **Not adopted.** Warm latency is equal; the only gain is no cold start, which a pre-warm already covers; running it costs about $6-10/month. |
+| **Rule 1** | **Unchanged.** The amendment was reverted in the same change that recorded the verdict. This record stays because it is why the rule still stands: the question was asked, measured and answered. |
+| **State** | Everything the experiment created was removed (36 resources, one `terraform apply`). Dev is back to Lambda only. |
+| **Redo** | Branch `experiment/ecs-fargate-api` (not merged), described in `docs/ops/ecs-experiment.md`. |
+
+### Numbers
+
+Measured with `GET /api/v1/me`, straight at API Gateway: Lambda warm p50 61 ms / p95 78 ms (n = 50), ECS warm p50 43 ms / p95 88 ms (n = 50), Lambda cold about 1.83 s (n = 35, from a 40-request concurrent burst, so it includes a new TLS connection per request). Method, prices and the Neon result are in `docs/ops/ecs-experiment.md`.
+
+## 52. D-165 — identity wakes its own outbox relay; the call route cache lives ten seconds
+
+*(2026-11-19 — QA "Huy": "I blocked someone and they could still message me for about a minute and a half".)*
+
+### Why
+
+1. identity writes a block and its `identity.outbox` row in one transaction (a trigger, D-130). Nothing published the row until the relay's `rate(1 minute)` schedule fired (0 to 60 s), then SNS, SQS and chat's consumer applied it to chat's copy of blocks (a few more seconds, more on a cold container).
+2. chat had already removed the same wait from its own outbox (D-145: invoke the relay right after a committed write). identity had not, because D-145 was about Neon and identity's database is Supabase, which is not metered by compute. The poll stayed at one minute for cost reasons that never applied to a wake.
+3. (1) ∧ (2) → the block took effect after the schedule, not after the write.
+
+### Decision
+
+| | |
+|---|---|
+
+| **When** | After the response of any **non-GET request that is not a 4xx** (`entrypoints/http/main.ts`). 4xx is refused before it wrote; a 5xx is included, since `blockUser` commits the block first. A wake with nothing to publish is a no-op in the relay. |
+| **Why in the entrypoint** | identity's outbox rows come from **triggers** on `profiles`, `blocks`, `friend_requests` and `account_roles`, so no use case owns "the write that queued one". One rule at the edge covers block, unblock, friend requests, role changes and profile edits, and any route added later. |
+| **How** | `OutboxRelayTrigger` port (`application/ports.ts`), `wakeOutboxRelay` (swallows everything), adapter `adapters/outbound/outbox/relay-trigger.ts` (the only place `@aws-sdk/client-lambda` is imported, rule 6; 2 s timeout and log-once as chat's, but **no debounce**). Absent `OUTBOX_RELAY_FUNCTION_NAME` means no wake (`make dev`, tests). |
+| **Why no debounce** | The first version copied chat's (skip a wake within 1 s, schedule a trailing one). Measured on dev: a trailing timer does not survive Lambda freezing the container, so it fired at the *next* request's thaw, before that request had written; the relay started ~70 ms after the handler, found nothing, and that request's own wake was skipped as "too soon". The block then waited for the schedule (56 s in 4 of 6 rounds). identity writes are rare and the relay is idempotent, so every mutating request invokes it. chat's adapter has the same debounce; its wakes are rarer and it was left alone. |
+| **Safety net** | `rate(1 minute)` unchanged. A lost wake costs lateness, never the event. |
+| **Not covered** | identity's SQS consumer (account-deletion step reports) writes no row a user waits on; it keeps the schedule. |
+| **Call route cache** | `CALL_ROUTE_TTL_MS` 60 s to 10 s. It is per container, and `BlockChanged` is applied by the SQS consumer (another function), so no invalidation can reach a WebSocket container; the time-to-live is the dependable bound. Ten seconds still absorbs the ICE-candidate burst after an `invite` (D-145's reason for the cache). |
+
+### Cost
+
+- ~$0: one more Lambda invoke per mutating identity request (free tier), no Neon involved.
+- A mutating identity request waits for the invoke call to be accepted (tens of ms; 2 s ceiling).
+- A block still takes a few seconds (relay, SNS, SQS, consumer), not zero. Numbers in `docs/ops/realtime-latency.md`.
+- A warm call can run up to 10 s of extra reads: three per route per 10 s, only while signals keep flowing.
+
+
+## 53. D-166 — Sent / Delivered / Seen from a real device acknowledgement
+
+*(2026-11-20 — FR-3.7. Research on how WhatsApp, Signal, Telegram, Matrix, Sendbird and Stream model receipts: servers that keep plaintext use a cursor per member; only E2EE apps with a per-message "info" screen pay a row per message per recipient.)*
+
+### Why
+
+1. The data was already a cursor: `conversation_members.last_delivered_seq` and `last_read_seq`, advanced with a monotonic guard (D-09).
+2. But `PUT /conversations/:id/read` moved **both** to the same `seq`, so "delivered" meant "read": there was no delivery acknowledgement at all, `lastDeliveredSeq` was not in `MemberDto`, and no event, frame or screen carried it. The sender saw only "Seen by N", or nothing.
+3. (1) ∧ (2) → the second tick needs a real acknowledgement and a way to show it, **not** a new table.
+
+### Decision
+
+| | |
+|---|---|
+| **Model** | Cursor kept. One number per member per conversation, so writes scale with members, not messages × members, and a second device costs nothing. `delivered >= read`: `markRead` also lifts `last_delivered_seq` with `greatest()` in the **same** statement. No migration. |
+| **Delivered means** | A device of that member acknowledged **having stored** the message: sent after it lands in the client store from a socket push or a `/sync`, in any conversation, open or not. Not "arrived on a socket" (lost on a crash) and not "was on screen" (that is Seen). |
+| **Route** | `PUT /conversations/:id/delivered`, body `{ seq }`, `204`, idempotent. A route of its own, not a `kind` on `/read`: a read is attention and also moves the unread badge, a delivery is a device fact sent for conversations that are not open. Same authorisation as read: the caller's live membership (a former member of D-163 is refused). |
+| **Client** | `createDeliveryAcker`: a 300 ms **window** opened by the first message (a trailing debounce would be starved by a busy chat), one request per conversation carrying the highest `seq`, only above what the session already sent, never for the caller's own messages, a failure forgotten and re-sent by the next message. Not persisted: after a reload the first push or sync re-acknowledges and the server publishes nothing if nothing moved. |
+| **Event / frame** | `DeliveredAdvanced` (`userId`, `lastDeliveredSeq`, `memberIds`) published **only when the mark actually advanced**; `realtime` rebroadcasts a `DeliveredFrame` to every member **except the acknowledger**. Both additive: an old client ignores an unknown frame `type`, an old consumer ignores an unknown event `type`. No SNS filter exists, so no Terraform change. A read does not publish `DeliveredAdvanced`; the client applies "read implies delivered" to a `ReadFrame`. |
+| **Block / former members** | As for reads (D-159, D-163): across a block in a direct conversation the mark still moves for its owner and **nothing is published**; the fan-out list is live members only. Reading `/members` still returns the other person's cursors, as it already did for `lastReadSeq`. |
+| **Limit** | `chat.deliver` 1200 per minute per user in `chat.rate_counters` (D-148), also in `terraform/config/limits`. The client batches, so only a script meets it. |
+| **Aggregation** | The minimum over the **other live** members: *Delivered* when every one's delivery mark is at or past the message, *Seen* when every read mark is. A direct conversation is the same rule with one member. A member who left is not counted (D-163). |
+| **Display** | Under the sender's **newest** message only, and only under their own: *Sent* / *Delivered* / *Seen*, i.e. "Đã gửi" / "Đã nhận" / "Đã xem". The existing "Seen by N" stays under the newest message that was read; "Seen by all" once nobody is left. *Delivered to N of M* is in the detail sheet only. |
+| **Detail sheet** | A group's line is a button: the other members as **Seen / Delivered / Not yet delivered**, from the cursors already in `readStateStore`, the first 50 of each and a count of the rest. **No times**: a cursor says that a person is past a message, never when. WhatsApp's Message info shows a time per name because it keeps a receipt per message per recipient; adding times here would mean inventing them, and needs a decision replacing D-09. |
+| **Not built** | A setting to hide your own receipts (Phase 2): it must be reciprocal (off means you do not see theirs) and gate **publication** only, never storage, because unread counts need the cursor. |
+
+### Cost
+
+- $0 (NFR-16): no table, no infrastructure, no migration.
+- **One extra request per conversation per 300 ms burst per receiving device, and one extra event.** For a message to a group of N members that is up to N acknowledgements, each fanned out to N-1 sockets: N² frames. Fine at the group sizes here; if groups grow, the lever is to stop publishing `DeliveredAdvanced` above a member count and let the roster refresh carry it. The 300 ms window is what keeps it from being one per message.
+- A missed acknowledgement costs the sender a tick until the next message, never a wrong one.
+
+## 54. D-167 — a profile cover photo reuses the avatar's storage; the crop editor measures zoom from Fit
+
+*(2026-11-20 — the avatar crop showed a wide screenshot in a circle with nothing to choose what part to keep.)*
+
+### Why
+
+1. The avatar crop could only drag a `cover`-fitted square: no zoom, no way to show the whole photo, no rotation, and a preview as large as nothing it would ever be shown at.
+2. The profile card already has a flat blue band where a cover goes. A cover is the same kind of thing as an avatar (a public image the owner chose), so it should cost the same: no new bucket, no new CloudFront behaviour, no new IAM.
+3. (1) ∧ (2) → fix the editor once, for every picture it frames, and add the cover as an avatar's twin.
+
+### Decision
+
+| | |
+|---|---|
+| **Storage** | `avatars/users/<userId>/<uuid>.<ext>`, the avatar's own prefix and key shape. Bucket policy, CloudFront path rule, identity IAM and the `media` purge (D-147) already match it. No Terraform beyond one route key and one throttle. |
+| **Column** | `identity.profiles.cover_url text null`, forward-only, additive. Same shape as `avatar_url`: an absolute URL written by the service, never by the client. |
+| **API** | `POST /me/cover/upload-url` (201, same body as an avatar's); `PATCH /me { coverKey }` sets, `{ coverUrl: null }` removes; `coverUrl` on `GET /me` and `GET /users/:id`. Additive. |
+| **Checks** | Key under the caller's prefix (403 before storage is asked), object exists (404), still `image/webp\|jpeg\|png` and at most `COVER_MAX_BYTES` = `AVATAR_MAX_BYTES` (512 KB). A unit test keeps the two limits equal. |
+| **Rate** | `identity.coverUpload` 20 per hour per user (`config/limits` `app`, mirrored in `rate-rules.ts` and checked by a test), and `POST /api/v1/me/cover/upload-url` 5/s burst 10 at the edge, routed in `services.tf`. |
+| **Cleanup** | None on replace or remove, like an avatar; the account-deletion saga clears the column and the media step purges the prefix. Cost: orphaned objects of at most 512 KB. |
+| **Moderation** | None. Avatars are not moderated; moderation in this system is of messages. |
+| **Crop model** | `cropModel.ts`: zoom 1 is Fit, Fill is `fillZoom`, the slider tops out at max(4, Fill); `x` and `y` are fractions of the frame, so stage, previews and output share one `DrawTransform`; the photo is clamped inside the frame on every axis where it is larger than it. A quarter turn resets to Fill. |
+| **Output** | Avatar 512 px square, cover 1500 x 500, never upscaled, white where Fit leaves a band; WebP then JPEG, quality 0.85 stepping to 0.5 until the file fits. The picked photo is held at 1600 px while editing and decoded at up to 4096 px to cut. |
+
+### Cost
+
+- ~$0: one more route key and throttle, no new resource.
+- A cover and an avatar in one prefix cannot be told apart by key. Acceptable while both are public and owned by the same person; a separate `covers/` prefix would need a CloudFront function change and a bucket-policy change.
+- Replacing a cover leaves the old object until the account is deleted.
+

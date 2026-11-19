@@ -7,7 +7,8 @@ import { openDatabase } from '@ott/platform/postgres';
  * Not `@ott/platform/postgres`'s `db`, which is the Supabase database.
  */
 const CHAT_LOCAL_URL = 'postgresql://chat_owner:local@127.0.0.1:54432/chat';
-export const { db, sql } = openDatabase(process.env['CHAT_DATABASE_URL'] ?? CHAT_LOCAL_URL);
+export const chatDatabaseUrl = process.env['CHAT_DATABASE_URL'] ?? CHAT_LOCAL_URL;
+export const { db, sql } = openDatabase(chatDatabaseUrl);
 
 /**
  * `chat.*` has no foreign key to `chat.users` (D-104), so a test never needs a

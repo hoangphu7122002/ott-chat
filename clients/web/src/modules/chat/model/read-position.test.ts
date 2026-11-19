@@ -5,6 +5,7 @@ import {
   ownReadSeq,
   seenByCount,
   shouldSendRead,
+  withAdvancedDelivered,
   withAdvancedRead,
 } from './read-position';
 import type { ChatMessage } from './types';
@@ -37,6 +38,7 @@ const member = (userId: string, lastReadSeq: number): MemberDto => ({
   role: 'member',
   joinedAtSeq: 0,
   lastReadSeq,
+  lastDeliveredSeq: lastReadSeq,
   displayName: null,
 });
 
@@ -93,6 +95,50 @@ describe('ownReadSeq', () => {
 
   it('is 0 when the caller is not in the list rather than throwing', () => {
     expect(ownReadSeq([member('a', 3)], 'me')).toBe(0);
+  });
+});
+
+describe('withAdvancedDelivered (a DeliveredFrame applied to the members, D-165)', () => {
+  const delivered = (userId: string, lastDeliveredSeq: number): MemberDto => ({
+    ...member(userId, 0),
+    lastDeliveredSeq,
+  });
+
+  it('raises that member’s delivery mark only, and leaves everyone else and the read mark alone', () => {
+    const members = [delivered('a', 3), delivered('b', 1)];
+
+    const next = withAdvancedDelivered(members, 'b', 6);
+
+    expect(next.map((m) => [m.userId, m.lastDeliveredSeq, m.lastReadSeq])).toEqual([
+      ['a', 3, 0],
+      ['b', 6, 0],
+    ]);
+    expect(next[0]).toBe(members[0]);
+  });
+
+  it('never lowers a mark — a late or replayed frame is a no-op, by identity', () => {
+    const members = [delivered('a', 5)];
+
+    expect(withAdvancedDelivered(members, 'a', 5)).toBe(members);
+    expect(withAdvancedDelivered(members, 'a', 2)).toBe(members);
+  });
+
+  it('ignores someone who is not in the list rather than inventing a row', () => {
+    const members = [delivered('a', 5)];
+
+    expect(withAdvancedDelivered(members, 'stranger', 9)).toBe(members);
+  });
+});
+
+describe('withAdvancedRead lifts delivery with it (D-165: delivered >= read, always)', () => {
+  it('a read past the delivery mark drags the delivery mark along', () => {
+    const next = withAdvancedRead([{ ...member('a', 0), lastDeliveredSeq: 2 }], 'a', 6);
+    expect(next[0]).toMatchObject({ lastReadSeq: 6, lastDeliveredSeq: 6 });
+  });
+
+  it('a read below the delivery mark leaves delivery where it was', () => {
+    const next = withAdvancedRead([{ ...member('a', 0), lastDeliveredSeq: 9 }], 'a', 6);
+    expect(next[0]).toMatchObject({ lastReadSeq: 6, lastDeliveredSeq: 9 });
   });
 });
 

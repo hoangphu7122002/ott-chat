@@ -2,12 +2,12 @@ import { err, forbidden, ok, type AppError, type Result } from '@ott/kernel';
 import { authenticate } from './authenticate.js';
 import type { HttpRequest, VerifiedCaller, VerifyAccessToken } from './types.js';
 
-/** "Is this user an admin?" — each service answers it from `identity.admins` (D-125). */
+/** "Is this user an admin?" — each service answers it from its own projection of AdminChanged (D-125, D-161). */
 export type IsAdmin = (userId: string) => Promise<Result<boolean, AppError>>;
 
 /**
  * The gate for every `/admin/*` route (D-125): a valid bearer token, or 401
- * (as `authenticate`); and a live row in `identity.admins`, or 403. One helper,
+ * (as `authenticate`); and an admin by the service's answer, or 403. One helper,
  * so no admin route can verify the token and forget the second half.
  */
 export async function authenticateAdmin(

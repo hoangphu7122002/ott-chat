@@ -14,7 +14,14 @@ export const profile = (id: string, name: string, deletedAt: Date | null = null)
   const email = createEmail(`${id}@example.com`);
   const displayName = createDisplayName(name);
   if (!email.ok || !displayName.ok) throw new Error('setup failed');
-  return { id, email: email.value, displayName: displayName.value, avatarUrl: null, deletedAt };
+  return {
+    id,
+    email: email.value,
+    displayName: displayName.value,
+    avatarUrl: null,
+    coverUrl: null,
+    deletedAt,
+  };
 };
 
 /** An, Bình and Chi, with empty request and block stores — the people ports every D-120 use case takes. */

@@ -2,6 +2,7 @@ import { err, invalid, ok, type AppError, type Result } from '@ott/kernel';
 import { errorResponse, handleRequest, type HttpResponse } from '@ott/platform/http';
 import { identityApp } from '@identity/adapters/inbound/http/routes.js';
 import type { IdentityDeps } from '@identity/adapters/inbound/http/types.js';
+import { wakeOutboxRelay } from '@identity/application/wake-outbox-relay.js';
 
 /**
  * A minimal, hand-written slice of the API Gateway HTTP API v2 event/result
@@ -35,7 +36,10 @@ function parseJsonBody(event: ApiGatewayHttpEvent): Result<unknown, AppError> {
 }
 
 function toResult(response: HttpResponse): ApiGatewayHttpResult {
-  const base = { statusCode: response.status, headers: { 'content-type': 'application/json' } };
+  const base = {
+    statusCode: response.status,
+    headers: { 'content-type': 'application/json', ...(response.headers ?? {}) },
+  };
   return response.body === undefined ? base : { ...base, body: JSON.stringify(response.body) };
 }
 
@@ -80,6 +84,25 @@ export function createHandler(deps: IdentityDeps) {
       },
     );
 
+    // D-165 — identity's outbox rows are written by triggers on the tables a
+    // request changes, so no one use case owns the wake: any request that may
+    // have written does it, after the commit.
+    if (mayHaveWritten(event.requestContext.http.method, response.status)) {
+      await wakeOutboxRelay(deps.outboxRelay);
+    }
+
     return toResult(response);
   };
+}
+
+/**
+ * A request that changed something: not a read, and not refused before it
+ * wrote (4xx). A 5xx counts: `blockUser` commits the block first, so a failure
+ * after it still left an outbox row. A wake with nothing to publish is a
+ * harmless no-op in the relay.
+ */
+function mayHaveWritten(method: string, status: number): boolean {
+  const m = method.toUpperCase();
+  if (m === 'GET' || m === 'HEAD' || m === 'OPTIONS') return false;
+  return status < 400 || status >= 500;
 }

@@ -15,10 +15,16 @@ import { I18nProvider } from '@web/shared/i18n';
  */
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+// The page now shows an Android-download link that reads /download/version.json; no network here.
+vi.mock('@web/modules/download/services/apkInfoService', () => ({ fetchApkInfo: async () => null }));
+
 const updateMutate = vi.fn();
 const removeMutate = vi.fn();
+const removeCoverMutate = vi.fn();
 const changePassword = vi.fn<(current: string, next: string) => Promise<null>>();
 let hookCall = 0;
+let accountHasPassword = true;
+let profileCover: string | null = 'https://cdn.test/c.webp';
 
 vi.mock('@web/modules/profile/hooks/useProfile', () => {
   const idle = { isPending: false, isError: false, isSuccess: false, reset: () => undefined };
@@ -26,12 +32,26 @@ vi.mock('@web/modules/profile/hooks/useProfile', () => {
     useProfileQuery: () => ({
       isPending: false,
       isError: false,
-      data: { id: 'u1', email: 'an@example.com', displayName: 'An', avatarUrl: 'https://cdn.test/a.webp' },
+      data: {
+        id: 'u1',
+        email: 'an@example.com',
+        displayName: 'An',
+        avatarUrl: 'https://cdn.test/a.webp',
+        coverUrl: profileCover,
+      },
     }),
-    // The page calls it twice per render: the name save first, the photo removal second.
-    useUpdateProfileMutation: () => ({ ...idle, mutate: hookCall++ % 2 === 0 ? updateMutate : removeMutate }),
+    // The page calls it three times per render, always in this order: the name save,
+    // the photo removal, the cover removal (D-167).
+    useUpdateProfileMutation: () => {
+      const which = hookCall++ % 3;
+      return { ...idle, mutate: which === 0 ? updateMutate : which === 1 ? removeMutate : removeCoverMutate };
+    },
     useProfileAvatarUpload: () => ({
       target: { requestUploadUrl: vi.fn(), setAvatar: vi.fn() },
+      refresh: () => undefined,
+    }),
+    useProfileCoverUpload: () => ({
+      target: { requestUploadUrl: vi.fn(), setCover: vi.fn() },
       refresh: () => undefined,
     }),
   };
@@ -46,7 +66,7 @@ vi.mock('@web/modules/auth', async (importOriginal) => ({
   ...(await importOriginal<typeof AuthModule>()),
   useAuthContext: () => ({
     status: 'signedIn',
-    user: { id: 'u1', email: 'an@example.com', displayName: 'An', hasPassword: true },
+    user: { id: 'u1', email: 'an@example.com', displayName: 'An', hasPassword: accountHasPassword },
     changePassword,
   }),
 }));
@@ -59,8 +79,11 @@ let root: Root;
 beforeEach(() => {
   updateMutate.mockReset();
   removeMutate.mockReset();
+  removeCoverMutate.mockReset();
   changePassword.mockReset();
   hookCall = 0;
+  accountHasPassword = true;
+  profileCover = 'https://cdn.test/c.webp';
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
@@ -120,10 +143,8 @@ describe('ProfilePage', () => {
     expect(confirm?.getAttribute('aria-disabled')).toBe('false');
   });
 
-  it('has one section nav whose entries each point at a real section, and one avatar', () => {
-    const nav = container.querySelector('nav[aria-label="Các mục cài đặt"]');
-    const entries = [...(nav?.querySelectorAll('button') ?? [])].map((button) => button.textContent);
-    expect(entries).toEqual(['Hồ sơ', 'Giao diện và ngôn ngữ', 'Bảo mật']);
+  it('has no section nav, the three sections in one column, and one avatar', () => {
+    expect(container.querySelector('nav[aria-label="Các mục cài đặt"]')).toBeNull();
     for (const id of ['settings-profile', 'settings-appearance', 'settings-security']) {
       expect(container.querySelector(`section#${id}`)).not.toBeNull();
     }
@@ -175,6 +196,18 @@ describe('ProfilePage', () => {
     ).toHaveLength(3);
   });
 
+  it('BUG-017: an account with no password (Google or emailed code) gets the Forgot-password guidance, no old-password form', () => {
+    accountHasPassword = false;
+    act(() => root.unmount());
+    root = createRoot(container);
+    act(() => {
+      root.render(createElement(I18nProvider, { initialLocale: 'vi', children: createElement(ProfilePage) }));
+    });
+    expect(container.textContent).toContain('Quên mật khẩu?');
+    expect(container.querySelectorAll('input[autocomplete="current-password"]')).toHaveLength(0);
+    expect(container.textContent).not.toContain('Mật khẩu hiện tại');
+  });
+
   describe('removing the photo', () => {
     const dialog = () => document.querySelector('dialog[role="alertdialog"]');
 
@@ -204,6 +237,74 @@ describe('ProfilePage', () => {
       expect(removeMutate).not.toHaveBeenCalled();
       expect(dialog()).toBeNull();
       expect(document.activeElement).toBe(opener);
+    });
+  });
+
+  describe('the cover photo (D-167)', () => {
+    const dialog = () => document.querySelector('dialog[role="alertdialog"]');
+    const remount = () => {
+      act(() => root.unmount());
+      hookCall = 0;
+      root = createRoot(container);
+      act(() => {
+        root.render(
+          createElement(I18nProvider, { initialLocale: 'vi', children: createElement(ProfilePage) }),
+        );
+      });
+    };
+
+    it('draws the cover in the banner, 3:1, over the flat colour', () => {
+      const banner = container.querySelector('[data-testid="cover-banner"]');
+      expect(banner?.className).toContain('aspect-[3/1]');
+      expect(banner?.querySelector('img')?.getAttribute('src')).toBe('https://cdn.test/c.webp');
+    });
+
+    it('falls back to today’s flat band when there is no cover', () => {
+      profileCover = null;
+      remount();
+      const banner = container.querySelector('[data-testid="cover-banner"]');
+      expect(banner?.className).toContain('h-24');
+      expect(banner?.className).not.toContain('aspect-');
+      expect(banner?.querySelector('img')).toBeNull();
+    });
+
+    it('offers "Đổi ảnh bìa" and "Gỡ ảnh bìa" with a cover, "Thêm ảnh bìa" and no remove without one', () => {
+      expect(button('Đổi ảnh bìa')).toBeDefined();
+      expect(button('Gỡ ảnh bìa')).toBeDefined();
+      profileCover = null;
+      remount();
+      expect(button('Thêm ảnh bìa')).toBeDefined();
+      expect([...container.querySelectorAll('button')].some((b) => b.textContent === 'Gỡ ảnh bìa')).toBe(
+        false,
+      );
+    });
+
+    it('states the cover’s shape and limits before anyone picks one', () => {
+      expect(container.textContent).toContain('Ảnh ngang (tỉ lệ 3:1) đẹp nhất');
+      expect(container.querySelector('input[aria-label="Chọn ảnh bìa"]')).not.toBeNull();
+    });
+
+    it('removing asks first, names what is lost, and confirming sends exactly the clear request', () => {
+      expect(dialog()).toBeNull();
+      act(() => button('Gỡ ảnh bìa').click());
+      expect(dialog()?.textContent).toContain('Gỡ ảnh bìa?');
+      expect(removeCoverMutate).not.toHaveBeenCalled();
+
+      const confirm = [...(dialog()?.querySelectorAll('button') ?? [])].find(
+        (b) => b.textContent === 'Gỡ ảnh bìa',
+      );
+      act(() => confirm?.click());
+      expect(removeCoverMutate).toHaveBeenCalledTimes(1);
+      expect(removeCoverMutate.mock.calls[0]?.[0]).toEqual({ coverUrl: null });
+      expect(removeMutate).not.toHaveBeenCalled();
+    });
+
+    it('a name Save still sends the name only, never the cover', () => {
+      const name = input('Tên hiển thị');
+      type(name, 'An Nguyen');
+      submitFormOf(name);
+      expect(updateMutate).toHaveBeenCalledWith({ displayName: 'An Nguyen' });
+      expect(removeCoverMutate).not.toHaveBeenCalled();
     });
   });
 });

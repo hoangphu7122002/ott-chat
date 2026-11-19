@@ -42,7 +42,7 @@ and what replaced it.
 
 | Reader | Reads | For |
 | --- | --- | --- |
-| ~~chat~~ | — | reads nothing across since D-129: `chat.users` and `chat.blocks` are its own copies, fed by `ProfileChanged`, `AdminChanged`, `BlockChanged` |
+| ~~chat~~ | — | reads nothing across since D-129: `chat.users`, `chat.blocks` and `chat.friendships` are its own copies, fed by `ProfileChanged`, `AdminChanged`, `BlockChanged`, `FriendshipChanged` (D-159) |
 | ~~realtime~~ | — | reads nothing across since D-129: `MessageSent` carries the `message` and `memberIds`, the reaction events carry `reactions` and `memberIds` |
 | ~~notification~~ | — | reads nothing across since D-129: who to notify is the event's `memberIds` |
 | ~~analytics~~ | — | reads nothing across since D-129: `analytics.users` and `analytics.conversations` are its own copies, fed by `ProfileChanged`, `AdminChanged`, `ConversationChanged` (D-130) |
@@ -71,16 +71,19 @@ for that id. It never means deleted.
 | --- | --- | --- |
 | `profiles` | `id` → `auth.users(id)` | created by the `handle_new_user` trigger on sign-up. Unique on `lower(email)` and `lower(display_name)`, among live rows only. |
 | `contacts` | `(owner_id, contact_id)` | **no longer read or written** (D-120): its live rows became `friend_requests` in `20260929020000`. Kept, forward-only (D-93). |
-| `friend_requests` | `id` | D-120. `status` pending/accepted/declined/cancelled, parsed in `domain/friend-request.ts` (D-105). A **partial unique index on `(least, greatest)` of the pair, where live** (pending or accepted, not deleted) makes asking twice a CONFLICT the code settles, not a duplicate. A friend = a live accepted row. Unfriend and block soft-delete it. |
+| `friend_requests` | `id` | D-120. `status` pending/accepted/declined/cancelled, parsed in `domain/friend-request.ts` (D-105). A **partial unique index on `(least, greatest)` of the pair, where live** (pending or accepted, not deleted) makes asking twice a CONFLICT the code settles, not a duplicate. A friend = a live accepted row. Unfriend and block soft-delete it. "People you may know" (D-160) walks it friend-to-friend through `friend_requests_from_idx` / `friend_requests_to_idx`, bounded (at most 1000 friends read), with no index of its own. |
 | `blocks` | `(blocker_id, blocked_id)` | D-120. Soft-deleted on unblock, revived on re-block. **Read by `chat`** (its `external-tables.ts`, D-06) to refuse direct conversations. |
 | `account_deletions` | | the record that the application-level cascade ran (NFR-10). |
+| `account_roles` | `id` | D-161. One row per role grant: `user_id`, `role` (a name from `domain/role.ts`, no CHECK), `granted_by` (null = an operator), `granted_at`, `revoked_at` (the grant ended). Live = `revoked_at` and `deleted_at` null; one live row per `(user_id, role)` (partial unique index). Triggers: `AdminChanged` (isAdmin = holds any live role) on every change, and the **superadmin guard** (SQLSTATE `OT001`, also on `profiles.deleted_at` and `auth.users` ban/delete): no superadmin is made or removed without `ott.superadmin_override`, and never the last active one. Made only by `identity.bootstrap_superadmin(email)`. |
+| `admins` | `user_id` | **Legacy** (D-125 → D-161): copied into `account_roles` as `admin`; no longer read or written. Kept, forward-only. |
+| `admin_audit` | `id` | D-126, D-154, D-161. Every admin action, same transaction as the change: `lock`, `unlock`, `delete`, `grant`/`revoke` (D-154), `grant_role`/`revoke_role`/`refused` (+ `role`, D-161). The bootstrap's actor is the nil uuid. |
 
 ### `chat`
 
 | Table | Key | Notes |
 | --- | --- | --- |
 | `conversations` | `id` (UUID v7) | `kind` is `'direct'` or `'group'` — enforced in the domain, not by the schema. `direct_key` is unique, so a direct conversation cannot be opened twice. Carries a denormalised last-message summary, maintained by a trigger — **do not read it; see below**. |
-| `conversation_members` | `(conversation_id, user_id)` | `joined_at_seq` is why a new member cannot read history. `last_read_seq` / `last_delivered_seq` drive unread counts. |
+| `conversation_members` | `(conversation_id, user_id)` | `joined_at_seq` is why a new member cannot read history. `last_read_seq` / `last_delivered_seq` drive unread counts. `deleted_at` = left or removed (authorisation). `hidden_at` + `cleared_before_seq` = deleted from my own list (D-158); still a member, history floor is `greatest(joined_at_seq, cleared_before_seq)`. |
 | `messages` | `id` (UUID v7) | **`seq` is `generated always as identity`** — the server assigns order; the client sorts by it, never by timestamp or arrival (AGENTS rule 11). `(conversation_id, client_msg_id)` unique makes a resend idempotent. |
 | `reactions` | `(message_id, user_id)` | the key *is* the rule: one per person per message, so tapping again is an update. `reaction` holds a **code** (`'heart'`), never the character — an emoji is a rendering choice and cannot be counted by type (FR-6.5). The list of codes is open, and lives in the domain. |
 | `moderation_reviews` | `id` (UUID v7) | FR-7.3, D-152. Append-only: one row per admin decision on a moderation retraction (`approved` / `rejected` + reason / `pending`); the newest row of a `message_id` is its review state. `restored` and the `retracted_at` / `retracted_reason` snapshot are written with the decision, so the moderation log still lists a message the decision restored. Chat's own audit in the shape of `identity.admin_audit`, which chat cannot write (D-129). |
