@@ -1,1 +1,0 @@
-export { createConsentRepository } from '@ai/adapters/outbound/store/consent-repository.js';
