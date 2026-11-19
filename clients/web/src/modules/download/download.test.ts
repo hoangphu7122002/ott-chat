@@ -105,12 +105,16 @@ describe('DownloadPage', () => {
     expect(text()).not.toContain('Tải APK');
   });
 
-  it('iPhone: points to the web version and offers no APK', async () => {
+  it('iPhone: the Safari Add to Home Screen steps, and no APK', async () => {
     fetchApkInfo.mockResolvedValue(INFO);
     await mount(createElement(DownloadPage, { userAgent: IPHONE, origin: 'https://x.test' }), 'en');
     expect(text()).toContain('There is no iOS app');
+    expect(container.querySelectorAll('ol li')).toHaveLength(3);
+    expect(text()).toContain('Add to Home Screen');
     expect(text()).not.toContain('Download APK');
-    expect(container.querySelector('ol')).toBeNull();
+    await mount(createElement(DownloadPage, { userAgent: IPHONE, origin: 'https://x.test' }), 'vi');
+    expect(text()).toContain('Thêm vào MH chính');
+    expect(link('/download/ott-chat-1.0.3.apk')).toBeNull();
   });
 
   it('Zalo / Facebook in-app browser: says to open Chrome and withholds the download button', async () => {

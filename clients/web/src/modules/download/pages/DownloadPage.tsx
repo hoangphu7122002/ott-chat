@@ -146,6 +146,11 @@ function Published({
             {t('download.ios.title')}
           </h2>
           <p className="text-sm text-text-secondary">{t('download.ios.body')}</p>
+          <ol className="list-decimal space-y-2 pl-5 text-sm text-text-secondary">
+            <li>{t('download.ios.step1')}</li>
+            <li>{t('download.ios.step2')}</li>
+            <li>{t('download.ios.step3')}</li>
+          </ol>
         </section>
       )}
 

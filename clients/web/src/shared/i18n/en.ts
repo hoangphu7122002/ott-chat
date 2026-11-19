@@ -593,6 +593,8 @@ export const en = {
   'auth.error.invalidCredentials': 'Incorrect email or password.',
   'auth.error.emailNotConfirmed':
     'Your email is not confirmed yet. Open the confirmation link we emailed you, then sign in.',
+  'auth.error.accountLocked':
+    'This account has been locked by an administrator. Contact an administrator to unlock it.',
   'auth.error.invalidOtp': 'That code is wrong or has expired. Check the latest email, or send a new code.',
   'auth.error.rateLimited': 'Too many attempts. Wait a minute, then try again.',
   'auth.error.network': 'Could not reach the server. Check your connection and try again.',
@@ -791,7 +793,10 @@ export const en = {
   'download.desktop.apkLink': 'Download the APK file on this computer instead',
   'download.ios.title': 'iPhone and iPad',
   'download.ios.body':
-    'There is no iOS app. Use the web version at chat.phufamily.com and add it to your Home Screen: Share > Add to Home Screen.',
+    'There is no iOS app. Use chat.phufamily.com in Safari and add it to your Home Screen, and it opens like an app.',
+  'download.ios.step1': 'Open chat.phufamily.com in Safari (not inside Zalo or Facebook).',
+  'download.ios.step2': 'Tap the Share button, then choose “Add to Home Screen”.',
+  'download.ios.step3': 'Tap “Add”. The Chat icon appears on your Home Screen.',
   'download.inapp.title': 'Open this page in Chrome',
   'download.inapp.body':
     'This in-app browser (Zalo, Facebook and similar) often blocks downloads. Open the page’s menu and choose “Open in browser” or “Open in Chrome”, or copy the link.',

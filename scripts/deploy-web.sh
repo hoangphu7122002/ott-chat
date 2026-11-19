@@ -74,11 +74,21 @@ echo "── syncing to s3://$bucket ──"
 # but are published by scripts/mobile/publish-apk.sh, not built here. Without the
 # exclude, --delete would remove them on the next web deploy (an excluded key is
 # neither uploaded nor deleted by sync).
+# The un-hashed files in public/ (manifest, icons) are handled below: their names never
+# change, so a year-long immutable cache would pin an old icon on every phone.
 aws s3 sync clients/web/dist "s3://$bucket" \
-  --delete --exclude "index.html" --exclude "download/*" \
+  --delete --exclude "index.html" --exclude "download/*" --exclude "manifest.webmanifest" \
+  --exclude "favicon.svg" --exclude "icon-*.png" --exclude "apple-touch-icon.png" \
   --cache-control "public,max-age=31536000,immutable"
 aws s3 cp clients/web/dist/index.html "s3://$bucket/index.html" \
   --cache-control "no-cache,must-revalidate"
+# PWA manifest (iPhone "Add to Home Screen"): the content type is set explicitly rather
+# than left to the CLI's extension guess, so it is application/manifest+json everywhere.
+aws s3 cp clients/web/dist/manifest.webmanifest "s3://$bucket/manifest.webmanifest" \
+  --content-type "application/manifest+json" --cache-control "no-cache,must-revalidate"
+for f in favicon.svg apple-touch-icon.png icon-192.png icon-512.png icon-maskable-512.png; do
+  aws s3 cp "clients/web/dist/$f" "s3://$bucket/$f" --cache-control "public,max-age=86400"
+done
 
 echo "── invalidating ──"
 aws cloudfront create-invalidation --distribution-id "$distribution" --paths "/*" \

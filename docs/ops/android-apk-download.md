@@ -28,7 +28,7 @@ removes the APK. `/download` (no trailing file) is the SPA route; `/download/<fi
 ## The web side
 
 - `/download` is public, outside the signed-in router (`App.tsx`). Android: **Tải APK** button + 4 steps;
-  desktop: QR code (local SVG, no external service) to the page; iPhone: use the web version;
+  desktop: QR code (local SVG, no external service) to the page; iPhone: Safari "Add to Home Screen" steps (PWA from #219);
   Zalo/Facebook in-app browser: "open in Chrome". It shows version, size, date, the APK SHA-256 and
   the signing-certificate SHA-256 with copy buttons, and a Play Protect note (never "turn it off").
 - Links: sign-in landing (and a dismissible banner on Android mobile web), and Profile > Appearance.

@@ -574,6 +574,7 @@ export const vi: Record<MessageKey, string> = {
   'auth.error.invalidCredentials': 'Email hoặc mật khẩu không đúng.',
   'auth.error.emailNotConfirmed':
     'Email của bạn chưa được xác nhận. Hãy mở liên kết xác nhận trong email rồi đăng nhập.',
+  'auth.error.accountLocked': 'Tài khoản này đã bị quản trị viên khoá. Hãy liên hệ quản trị viên để mở khoá.',
   'auth.error.invalidOtp': 'Mã không đúng hoặc đã hết hạn. Hãy kiểm tra email mới nhất hoặc gửi lại mã.',
   'auth.error.rateLimited': 'Bạn thao tác quá nhanh. Hãy đợi khoảng một phút rồi thử lại.',
   'auth.error.network': 'Không kết nối được máy chủ. Hãy kiểm tra mạng rồi thử lại.',
@@ -772,7 +773,10 @@ export const vi: Record<MessageKey, string> = {
   'download.desktop.apkLink': 'Hoặc tải tệp APK về máy tính này',
   'download.ios.title': 'iPhone và iPad',
   'download.ios.body':
-    'Chưa có ứng dụng iOS. Hãy dùng bản web tại chat.phufamily.com và thêm vào màn hình chính: Chia sẻ > Thêm vào MH chính.',
+    'Chưa có ứng dụng iOS. Hãy mở chat.phufamily.com bằng Safari và thêm vào màn hình chính, ứng dụng sẽ mở như một app.',
+  'download.ios.step1': 'Mở chat.phufamily.com bằng Safari (không mở trong Zalo hay Facebook).',
+  'download.ios.step2': 'Nhấn nút Chia sẻ, rồi chọn “Thêm vào MH chính” (Thêm vào màn hình chính).',
+  'download.ios.step3': 'Nhấn “Thêm”. Biểu tượng Chat sẽ xuất hiện trên màn hình chính.',
   'download.inapp.title': 'Mở trang này bằng Chrome',
   'download.inapp.body':
     'Trình duyệt trong ứng dụng (Zalo, Facebook…) thường chặn tải tệp. Mở menu của trang và chọn “Mở bằng trình duyệt” hoặc “Mở bằng Chrome”, hoặc sao chép liên kết.',

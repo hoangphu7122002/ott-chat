@@ -292,6 +292,9 @@ mobile-build: ## build clients/web for the Capacitor shell (SSM config, AWS_PROF
 mobile-sync: ## copy clients/web/dist into the Android project (cap sync)
 	pnpm --filter @ott/mobile sync
 
+mobile-ios-sync: ## copy clients/web/dist into the iOS project (cap sync ios; open it in Xcode: see clients/mobile/README.md)
+	pnpm --filter @ott/mobile sync:ios
+
 mobile-android: ## build the debug APK (needs JDK 17 + Android SDK, see clients/mobile/README.md)
 	pnpm --filter @ott/mobile android:debug
 
