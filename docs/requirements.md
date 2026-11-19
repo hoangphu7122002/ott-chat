@@ -1,6 +1,6 @@
 # REQUIREMENTS — OTT messaging system (Zalo-like)
 
-**Version:** 1.3 · **Date:** 2026-09-21
+**Version:** 1.6 · **Date:** 2026-11-19
 **Status:** four points awaiting confirmation from the lecturer — see §9.
 
 > Deliverable of **stage 1** of the five stages the brief mandates
@@ -274,7 +274,7 @@ Served from pre-aggregated tables in the `analytics` schema, never by aggregatin
 | NFR-12 | **Deployment** | Each function **deploys independently** | Deploy one; the others do not restart |
 | NFR-13 | | **Weekly releases to the cloud** *(brief item 5)* | GitHub Actions history |
 | NFR-14 | **Observability** | **Structured JSON** logs carrying a `traceId` end to end; X-Ray enabled | One request traceable across services |
-| NFR-15 | | An event failing 3 times lands in a **DLQ with an alarm**, and can be redriven | `redrive_allow_policy` present on every DLQ; alarm fires within 5 minutes |
+| NFR-15 | | An event failing 5 times (the queue's `maxReceiveCount`) lands in a **DLQ with an alarm**, and can be redriven | `redrive_allow_policy` present on every DLQ; alarm fires within 5 minutes |
 | NFR-16 | **Cost** | **$0/month** of recurring infrastructure; a domain is the only committed spend | See [`architecture.md`](./architecture.md) §4 |
 | NFR-17 | **Compatibility** | **Every path is versioned `/v1/`** and breaking changes are blocked in CI | `oasdiff` fails the PR. Required because packaged apps cannot be force-updated |
 | NFR-18 | | The API is reachable from **web and from packaged apps** | CORS allows `tauri://localhost`, `capacitor://localhost` and the web origin |
@@ -419,3 +419,4 @@ When any of these is answered, record it here **and** in [`roadmap.md`](./roadma
 | **1.5** | **2026-11-18** | Added FR-7.3 (an admin reviews what moderation retracted: approve, or reject — and restore when the message was fine) under D-152; UC-12 gains FR-7.3 |
 | **1.4** | **2026-11-18** | Added FR-1.10 (delete my own account), FR-1.11 (an admin deletes an account) and FR-1.12 (deletion is a saga across services); UC-16; FR-2.5 gains the rule for a group whose owner deletes their account (D-147). Implements E14 (#74) |
 | **1.5** | **2026-11-18** | Added FR-14 (1-1 voice and video calls, FR-14.1 … FR-14.6; FR-14.6 deferred as E20); §1.3 now excludes group calls, screen sharing and ringing a closed app instead of all calls (D-153) |
+| **1.6** | **2026-11-19** | NFR-15: an event moves to its DLQ after 5 failed deliveries instead of 3, AWS's floor for a Lambda consumer, because a throttled receive also counts (availability audit 2026-11, A3) |
