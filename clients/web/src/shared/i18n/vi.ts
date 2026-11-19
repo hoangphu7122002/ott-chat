@@ -574,6 +574,7 @@ export const vi: Record<MessageKey, string> = {
   'auth.error.invalidCredentials': 'Email hoặc mật khẩu không đúng.',
   'auth.error.emailNotConfirmed':
     'Email của bạn chưa được xác nhận. Hãy mở liên kết xác nhận trong email rồi đăng nhập.',
+  'auth.error.accountLocked': 'Tài khoản này đã bị quản trị viên khoá. Hãy liên hệ quản trị viên để mở khoá.',
   'auth.error.invalidOtp': 'Mã không đúng hoặc đã hết hạn. Hãy kiểm tra email mới nhất hoặc gửi lại mã.',
   'auth.error.rateLimited': 'Bạn thao tác quá nhanh. Hãy đợi khoảng một phút rồi thử lại.',
   'auth.error.network': 'Không kết nối được máy chủ. Hãy kiểm tra mạng rồi thử lại.',
