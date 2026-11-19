@@ -85,7 +85,7 @@ describe('createHttpRetractionClient', () => {
     if (!result.ok) expect(result.error.code).toBe('INTERNAL');
   });
 
-  it('gives the call a 3 s timeout signal', async () => {
+  it('gives the call a 10 s timeout signal', async () => {
     const timeout = vi.spyOn(AbortSignal, 'timeout');
     const fetchImpl = fakeFetch({ status: 204 });
     const client = createHttpRetractionClient({
@@ -96,7 +96,7 @@ describe('createHttpRetractionClient', () => {
 
     await client.retract('conv-1', 'msg-1', 'reason');
 
-    expect(timeout).toHaveBeenCalledWith(3000);
+    expect(timeout).toHaveBeenCalledWith(10_000);
     const init = (fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1];
     expect(init.signal).toBeInstanceOf(AbortSignal);
     timeout.mockRestore();

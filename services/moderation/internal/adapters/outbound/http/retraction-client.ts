@@ -2,6 +2,13 @@ import { appError, err, ErrorCode, ok, type AppError, type Result } from '@ott/k
 import type { RetractionClient } from '@moderation/application/ports.js';
 
 /**
+ * Without a limit a hung chat holds the consumer until the Lambda times out —
+ * with the whole SQS batch behind it. 10 s leaves room for a chat cold start (Neon wake plus Lambda init); a
+ * timeout is reported as a failure, so the record is retried like any other.
+ */
+export const RETRACT_TIMEOUT_MS = 10_000;
+
+/**
  * Calls chat's own retraction capability — never chat's tables — over HTTP,
  * the same cross-service shape rule 4 pushes any inter-service call into.
  *
@@ -25,13 +32,6 @@ import type { RetractionClient } from '@moderation/application/ports.js';
  * directly, so this adapter is testable without a network (same reason
  * `db`/`verifyAccessToken` are always parameters, never module singletons).
  */
-/**
- * Without a limit a hung chat holds the consumer until the Lambda times out —
- * with the whole SQS batch behind it. 3 s is far above chat's normal answer; a
- * timeout is reported as a failure, so the record is retried like any other.
- */
-export const RETRACT_TIMEOUT_MS = 3000;
-
 export const createHttpRetractionClient = (deps: {
   readonly baseUrl: string;
   readonly serviceToken: string;

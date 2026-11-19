@@ -18,7 +18,9 @@ import { createMessageRepository } from './message-repository.js';
  * A thrown error rolls back too, and becomes a failed `Result`.
  *
  * Under Supavisor's transaction-mode pooler a transaction holds its one
- * connection until it ends, which is what `max: 1` already assumes.
+ * connection until it ends, which holds regardless of pool size, so work inside `run` must read through the
+ * transaction's stores, never a pool-built checker (see
+ * `pin-in-direct-conversation.test.ts`, which pins the pool to one connection).
  */
 export const createTransactionRunner = (db: Database): TransactionRunner => ({
   async run<T>(work: (stores: GroupStores) => Promise<Result<T, AppError>>): Promise<Result<T, AppError>> {
