@@ -56,6 +56,9 @@ locals {
       calls_ai              = false
       # E06 (D-148): reads RATE_LIMITS (config/limits) for its per-user rules.
       rate_limited = true
+      # D-165: wakes identity's outbox relay after a write (outbox.tf), so a block
+      # does not wait for the one-minute schedule.
+      wakes_outbox_relay = true
     }
 
     # FR-2, FR-3, FR-4 — conversations, groups, membership, history.
@@ -238,7 +241,7 @@ module "service" {
     # R11 B4: MEDIA_BUCKET + AVATAR_PUBLIC_BASE_URL for identity and chat (media.tf).
     lookup(local.avatar_lambda_environment, each.key, {}),
     lookup(local.service_database_environment, each.key, {}),
-    try(each.value.wakes_outbox_relay, false) ? local.outbox_wake_environment : {},
+    try(each.value.wakes_outbox_relay, false) ? local.outbox_wake_environment[each.key] : {},
     # FR-14.3, D-153: TURN credentials for calls, from SSM via calls.tf. Empty unless
     # `local.calls_turn_provider` is set, which is a valid configuration (STUN only).
     try(each.value.serves_calls, false) ? local.calls_lambda_environment : {},

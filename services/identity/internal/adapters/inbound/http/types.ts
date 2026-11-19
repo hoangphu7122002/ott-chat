@@ -7,6 +7,7 @@ import type {
   AvatarStorage,
   BlockRepository,
   FriendRequestRepository,
+  OutboxRelayTrigger,
   ProfileRepository,
 } from '@identity/application/ports.js';
 
@@ -38,6 +39,12 @@ export interface IdentityDeps {
    * search. Optional like `avatars`: absent means unlimited.
    */
   readonly limiter?: RateLimiter;
+  /**
+   * D-165: wakes the outbox relay after a request that may have written.
+   * Optional: `OUTBOX_RELAY_FUNCTION_NAME` unset (`make dev`, tests) means no
+   * wake, and the relay's own schedule (or the dev server's loop) publishes.
+   */
+  readonly outboxRelay?: OutboxRelayTrigger;
   readonly clock: Clock;
   readonly verifyAccessToken: VerifyAccessToken;
 }
