@@ -13,6 +13,15 @@
 
 resource "aws_sns_topic" "this" {
   name = "${var.name}-topic"
+
+  # Encrypted at rest with the AWS-managed key (free). Safe HERE only because
+  # every publisher is a Lambda with an IAM role and every subscriber is an SQS
+  # queue with SSE-SQS (hardening item D, docs/ops/hardening.md). It would NOT be
+  # safe on a topic that CloudWatch alarms, EventBridge or S3 publish to: they
+  # cannot use the AWS-managed key, which is why the alerts topic has none.
+  # Rollback: set this to "" and apply.
+  kms_master_key_id = "alias/aws/sns"
+
   tags = var.tags
 }
 
