@@ -61,14 +61,17 @@ export function AdminLayout({ name, onSignOut }: { readonly name: string; readon
         >
           <span className="order-1 text-sm font-semibold sm:text-base">{t('app.title')}</span>
 
-          <nav aria-label={t('nav.landmark')} className="order-3 flex w-full gap-1 lg:order-2 lg:w-auto">
+          <nav
+            aria-label={t('nav.landmark')}
+            className="order-3 flex w-full flex-wrap gap-1 lg:order-2 lg:w-auto lg:flex-nowrap"
+          >
             {SECTIONS.map(({ id, label }) => (
               <button
                 key={id}
                 type="button"
                 aria-current={section === id ? 'page' : undefined}
                 onClick={() => choose(id)}
-                className={`flex min-h-9 flex-1 items-center justify-center rounded-field px-3 py-1.5 text-sm font-medium pointer-coarse:min-h-tap lg:flex-none ${
+                className={`flex min-h-9 flex-auto items-center justify-center rounded-field px-3 py-1.5 text-sm font-medium pointer-coarse:min-h-tap lg:flex-none ${
                   section === id
                     ? 'bg-accent-soft text-accent-fg'
                     : 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'
