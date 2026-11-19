@@ -23,7 +23,7 @@ export interface GroupAvatarEditorProps {
 }
 
 export function GroupAvatarEditor({ conversation, isOwner }: GroupAvatarEditorProps) {
-  if (conversation.kind !== 'group' || !isOwner) return null;
+  if (conversation.kind !== 'group' || !isOwner || conversation.left === true) return null;
   return <GroupAvatarEditorBody conversation={conversation} />;
 }
 

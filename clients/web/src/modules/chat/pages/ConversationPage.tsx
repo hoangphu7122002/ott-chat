@@ -203,6 +203,8 @@ export function ConversationPage() {
   // genuinely nameless, which is the whole of EVAL D10.
   const listLoaded = useConversationsStore((state) => state.loaded);
   const isGroup = conversation?.kind === 'group';
+  // D-163: out of the group, read-only. Every call below that live membership refuses is off for it.
+  const left = conversation?.left === true;
 
   // T10 put the peer's name on the conversation, so a direct thread is titled
   // by the person it is with. `Direct message` survives only for a direct
@@ -276,6 +278,7 @@ export function ConversationPage() {
   const { reportVisible, members, formerMembers, membersReady } = useReadReceipts(
     conversationId,
     myUserId ?? '',
+    !left,
   );
 
   // One `userId -> displayName` lookup for the whole thread, over the members
@@ -756,7 +759,7 @@ export function ConversationPage() {
             {!isGroup && conversation.peerUserId !== null && (
               <CallButtons conversationId={conversationId} peerUserId={conversation.peerUserId} />
             )}
-            {summarizeEnabled && fallbackSummaryRange !== null && (
+            {!left && summarizeEnabled && fallbackSummaryRange !== null && (
               <button
                 type="button"
                 aria-label={t('ai.summarize.label')}
@@ -784,7 +787,7 @@ export function ConversationPage() {
         )}
       </header>
 
-      {summarizeEnabled && unreadRange !== null && !bannerDismissed && !summaryState?.visible && (
+      {!left && summarizeEnabled && unreadRange !== null && !bannerDismissed && !summaryState?.visible && (
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-hairline bg-accent-soft px-pane-x py-1.5">
           <button
             type="button"
@@ -816,7 +819,7 @@ export function ConversationPage() {
       <SummaryCard conversationId={conversationId} />
 
       {/* D-144 — the pinned message, and the dialog Forward opens. Both render nothing until used. */}
-      <PinnedMessageBar conversationId={conversationId} />
+      {!left && <PinnedMessageBar conversationId={conversationId} />}
       <ForwardDialog />
 
       {/* The composer is the primary control on this screen and it is the last
@@ -1041,7 +1044,7 @@ export function ConversationPage() {
       </div>
 
       <div className="shrink-0">
-        {conversation?.left === true ? (
+        {left ? (
           // D-163: out of the group, the thread stays readable up to the moment they left.
           <p
             role="status"
