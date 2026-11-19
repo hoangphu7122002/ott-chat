@@ -412,6 +412,7 @@ export const vi: Record<MessageKey, string> = {
   'people.stateBlocked': 'Bạn đã chặn người này',
   'people.actionFailed': 'Không thực hiện được — hãy thử lại.',
   'people.blockedNotice': 'Hiện không thể nhắn tin với người này.',
+  'people.notFriendsNotice': 'Chỉ nhắn tin được với bạn bè. Hãy gửi lời mời kết bạn trước.',
   'people.invalidNotice': 'Không thể thực hiện thao tác này với người này.',
   'people.requestChanged': 'Lời mời đã thay đổi, đã làm mới danh sách.',
   'people.requestsTitle': 'Lời mời kết bạn',

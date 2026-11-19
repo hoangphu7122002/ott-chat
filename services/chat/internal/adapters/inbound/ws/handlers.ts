@@ -107,14 +107,16 @@ export async function defaultRoute(
   }
 
   if (frame?.type === 'typing') {
-    const { memberships, poster, connections } = deps;
-    if (memberships === undefined || poster === undefined) return okResponse;
+    const { memberships, poster, connections, conversations } = deps;
+    // BUG-012: `conversations` (and, for a direct one, `blocks`) is how typing tells a
+    // direct conversation from a group — an environment without it relays nothing.
+    if (memberships === undefined || poster === undefined || conversations === undefined) return okResponse;
 
     const owner = await connections.ownerOf(connectionId);
     if (!owner.ok || owner.value === null) return okResponse;
 
     await relayTyping(
-      { memberships, connections, poster },
+      { memberships, connections, poster, conversations, blocks: deps.blocks },
       { conversationId: frame.conversationId, typistId: owner.value, connectionId },
     );
     return okResponse;

@@ -2,10 +2,10 @@ import { sql } from 'drizzle-orm';
 import { err, ok, type AppError, type Result } from '@ott/kernel';
 import { toAppError, type Database } from '@ott/platform/postgres';
 import type { DirectoryEvent, DirectoryWriter } from '@chat/application/ports.js';
-import { blocks, users } from './schema.js';
+import { blocks, friendships, users } from './schema.js';
 
 /**
- * `DirectoryWriter` over `chat.users` and `chat.blocks` (D-129).
+ * `DirectoryWriter` over `chat.users`, `chat.blocks` and `chat.friendships` (D-129, D-159).
  *
  * Each upsert updates only when the incoming snapshot is newer than the one
  * held (`setWhere`), so applying the same snapshot twice, or an older one after
@@ -63,6 +63,24 @@ export const createDirectoryWriter = (db: Database): DirectoryWriter => ({
               setWhere: sql`${blocks.sourceAt} < ${event.occurredAt}`,
             })
             .returning({ blockerId: blocks.blockerId });
+          break;
+        case 'FriendshipChanged':
+          written = await db
+            .insert(friendships)
+            .values({
+              requestId: event.requestId,
+              fromUserId: event.fromUserId,
+              toUserId: event.toUserId,
+              status: event.status,
+              deletedAt: event.deletedAt,
+              sourceAt: event.occurredAt,
+            })
+            .onConflictDoUpdate({
+              target: friendships.requestId,
+              set: { status: event.status, deletedAt: event.deletedAt, sourceAt: event.occurredAt },
+              setWhere: sql`${friendships.sourceAt} < ${event.occurredAt}`,
+            })
+            .returning({ requestId: friendships.requestId });
           break;
       }
       return ok(written.length > 0 ? 'applied' : 'stale');

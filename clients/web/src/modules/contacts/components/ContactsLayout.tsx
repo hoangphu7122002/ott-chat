@@ -5,7 +5,7 @@ import { useContactsQuery, useUserSearchQuery } from '@web/modules/contacts/hook
 import { groupByInitial } from '@web/modules/contacts/groupByInitial';
 import { useSendFriendRequest, useFriendRequestsQuery } from '@web/modules/people/hooks/usePeople';
 import { useAuthContext } from '@web/modules/auth';
-import { incomingBadge, isSelf } from '@web/modules/people/model/people';
+import { incomingBadge, isSelf, searchRowOffer } from '@web/modules/people/model/people';
 import type { FriendRequestDto } from '@web/modules/people/types';
 import { useOpenDirectConversation } from '@web/modules/chat';
 import { UNKNOWN_PERSON_KEY, personName } from '@web/modules/chat/model/display-name';
@@ -176,6 +176,10 @@ function Sidebar({
   // UC-01: a 1:1 conversation starts from a person — a contact or a search result.
   const directMessage = useOpenDirectConversation();
   const searching = query.trim().length > 0;
+  // D-159 (BUG-001): who the caller may message — their friends, plus anyone whose
+  // request they have just answered into friendship.
+  const friendIds = new Set((contacts.data ?? []).map((contact) => contact.contactId));
+  const offer = (userId: string) => searchRowOffer(friendIds.has(userId), sent.get(userId));
 
   // A deep link to someone far down the alphabet must show them selected.
   const ready = contacts.isSuccess && !searching;
@@ -279,21 +283,25 @@ function Sidebar({
                       </span>
                     ) : (
                       <span className="flex shrink-0 items-center">
-                        <Button
-                          variant="accent-text"
-                          className="px-2"
-                          onClick={() => directMessage.open(user.id)}
-                          disabled={directMessage.pendingUserId !== null}
-                          aria-label={t('contacts.messageLabel', { name: user.displayName })}
-                        >
-                          {t('contacts.message')}
-                        </Button>
-                        {sent.has(user.id) ? (
+                        {/* D-159: the server refuses a conversation with a non-friend, so the
+                            button is only offered where it can work. */}
+                        {offer(user.id).message && (
+                          <Button
+                            variant="accent-text"
+                            className="px-2"
+                            onClick={() => directMessage.open(user.id)}
+                            disabled={directMessage.pendingUserId !== null}
+                            aria-label={t('contacts.messageLabel', { name: user.displayName })}
+                          >
+                            {t('contacts.message')}
+                          </Button>
+                        )}
+                        {offer(user.id).add !== 'add' ? (
                           <span
                             role="status"
                             className="shrink-0 px-2 text-sm font-medium text-text-secondary"
                           >
-                            {t(sent.get(user.id) === 'accepted' ? 'people.nowFriends' : 'people.requestSent')}
+                            {t(offer(user.id).add === 'friends' ? 'people.nowFriends' : 'people.requestSent')}
                           </span>
                         ) : (
                           <Button

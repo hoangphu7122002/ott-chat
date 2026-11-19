@@ -3,6 +3,7 @@ import type { AccountDeletionStepReportedEvent } from '@identity/contract/events
 import type { MemberSince } from '@chat/domain/group-successor.js';
 import type { AdminChangedEvent } from '@identity/contract/events/admin-changed.js';
 import type { BlockChangedEvent } from '@identity/contract/events/block-changed.js';
+import type { FriendshipChangedEvent } from '@identity/contract/events/friendship-changed.js';
 import type { ProfileChangedEvent } from '@identity/contract/events/profile-changed.js';
 import type { SocketFrame } from '@chat/contract/api/socket.js';
 import type { ChatEvent } from '@chat/contract/events/chat-event.js';
@@ -733,6 +734,15 @@ export interface BlockChecker {
 }
 
 /**
+ * D-159 — are two people friends? Read from chat's own copy of
+ * `identity.friend_requests` (`chat.friendships`, D-129): a live row between
+ * them with status `accepted`. Symmetric, like `BlockChecker`.
+ */
+export interface FriendshipChecker {
+  friendsBetween(a: string, b: string): Promise<Result<boolean, AppError>>;
+}
+
+/**
  * The profile's "groups in common" row (release #11 B3): the ids of live
  * **group** conversations both users are current members of. Never a direct
  * one. Ids only: the list row itself (summary, unread) is `listForUser`'s.
@@ -850,10 +860,11 @@ export interface ModerationLog {
 
 /**
  * The state chat keeps a copy of instead of reading identity's tables (D-129):
- * who a user is, whether they are an admin, who has blocked whom. Every one is
+ * who a user is, whether they are an admin, who has blocked whom, who is friends with whom (D-159). Every one is
  * a full snapshot (D-130), applied newest-wins.
  */
-export type DirectoryEvent = ProfileChangedEvent | AdminChangedEvent | BlockChangedEvent;
+export type DirectoryEvent =
+  ProfileChangedEvent | AdminChangedEvent | BlockChangedEvent | FriendshipChangedEvent;
 
 export interface DirectoryWriter {
   /** `'stale'` when the copy already holds a later snapshot; not an error, not retried. */

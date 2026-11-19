@@ -204,6 +204,16 @@ export const blocks = chat.table(
   (table) => [primaryKey({ columns: [table.blockerId, table.blockedId], name: 'blocks_pkey' })],
 );
 
+/** chat's own copy of `identity.friend_requests` (D-129, D-159), fed by FriendshipChanged. */
+export const friendships = chat.table('friendships', {
+  requestId: uuid('request_id').primaryKey(),
+  fromUserId: uuid('from_user_id').notNull(),
+  toUserId: uuid('to_user_id').notNull(),
+  status: text('status').notNull(),
+  deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
+  sourceAt: timestamp('source_at', { withTimezone: true, mode: 'string' }).notNull(),
+});
+
 /**
  * FR-7.3, D-152 — the moderation review trail: one row per admin decision on a
  * message moderation retracted. Append-only; a message's newest row is its

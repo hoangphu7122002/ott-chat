@@ -6,10 +6,12 @@ import {
   blockAwareErrorText,
   incomingBadge,
   isBlockedRefusal,
+  isNotFriendsRefusal,
   isSelf,
   pendingRequestWith,
   peopleActionErrorText,
   profileActions,
+  searchRowOffer,
 } from './people';
 
 describe('profileActions', () => {
@@ -100,6 +102,43 @@ describe('blockAwareErrorText', () => {
     expect(blockAwareErrorText({ code: 'FORBIDDEN', message: 'banned term', status: 403 })).toEqual({
       text: 'banned term',
     });
+  });
+});
+
+const notFriends: ApiError = {
+  code: 'FORBIDDEN',
+  message: 'you can only message friends',
+  status: 403,
+  detail: { reason: 'NOT_FRIENDS' },
+};
+
+describe('isNotFriendsRefusal (D-159)', () => {
+  it('is a 403 whose detail says NOT_FRIENDS', () => {
+    expect(isNotFriendsRefusal(notFriends)).toBe(true);
+  });
+  it('is not a block, another 403, nor the reason on another status', () => {
+    expect(isNotFriendsRefusal(blocked)).toBe(false);
+    expect(isNotFriendsRefusal({ code: 'FORBIDDEN', message: 'not a member', status: 403 })).toBe(false);
+    expect(isNotFriendsRefusal({ ...notFriends, status: 400 })).toBe(false);
+  });
+  it('a block is still the neutral block sentence, and not-friends has its own', () => {
+    expect(blockAwareErrorText(blocked)).toEqual({ key: 'people.blockedNotice' });
+    expect(blockAwareErrorText(notFriends)).toEqual({ key: 'people.notFriendsNotice' });
+  });
+});
+
+describe('searchRowOffer (BUG-001, D-159)', () => {
+  it('offers Message only to a friend', () => {
+    expect(searchRowOffer(true, undefined)).toEqual({ message: true, add: 'friends' });
+  });
+  it('offers Add, and no Message, to someone who is not a friend', () => {
+    expect(searchRowOffer(false, undefined)).toEqual({ message: false, add: 'add' });
+  });
+  it('after Add, says the request was sent and still offers no Message', () => {
+    expect(searchRowOffer(false, 'pending')).toEqual({ message: false, add: 'requestSent' });
+  });
+  it('after Add answered into friendship (they had asked first), offers Message', () => {
+    expect(searchRowOffer(false, 'accepted')).toEqual({ message: true, add: 'friends' });
   });
 });
 

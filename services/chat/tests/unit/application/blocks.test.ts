@@ -14,7 +14,11 @@ import {
   FakeMembershipRepository,
   FakeMessageRepository,
 } from '@chat/tests/unit/fakes.js';
-import { FakeBlockChecker, FakeCommonGroupsReader } from '@chat/tests/unit/people-fakes.js';
+import {
+  FakeBlockChecker,
+  FakeCommonGroupsReader,
+  FakeFriendshipChecker,
+} from '@chat/tests/unit/people-fakes.js';
 
 const NOW = new Date('2026-01-01T00:00:00Z');
 const clock = fixedClock(NOW);
@@ -53,6 +57,7 @@ const sendPorts = (blocks: BlockChecker | undefined) => ({
   ]),
   messages: new FakeMessageRepository(),
   blocks,
+  friends: new FakeFriendshipChecker().befriend('an', 'binh'),
   clock,
 });
 
@@ -69,6 +74,7 @@ const openPorts = (blocks: BlockChecker | undefined) => ({
   conversations: new FakeConversationRepository(),
   memberships: new FakeMembershipRepository(),
   blocks,
+  friends: new FakeFriendshipChecker().befriend('an', 'binh'),
   clock,
 });
 

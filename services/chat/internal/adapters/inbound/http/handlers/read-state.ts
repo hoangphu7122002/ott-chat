@@ -61,7 +61,14 @@ export async function putReadPosition(deps: ChatDeps, request: HttpRequest): Pro
   if (!delivered.ok) return errorResponse(delivered.error);
 
   const read = await markRead(
-    { memberships, readState, events: deps.events, clock: deps.clock },
+    {
+      conversations: deps.conversations,
+      memberships,
+      readState,
+      events: deps.events,
+      blocks: deps.blocks,
+      clock: deps.clock,
+    },
     { conversationId: conversationId.value, callerId: caller.value.userId, seq: parsed.value.seq },
   );
   if (!read.ok) return errorResponse(read.error);

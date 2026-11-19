@@ -42,7 +42,7 @@ and what replaced it.
 
 | Reader | Reads | For |
 | --- | --- | --- |
-| ~~chat~~ | — | reads nothing across since D-129: `chat.users` and `chat.blocks` are its own copies, fed by `ProfileChanged`, `AdminChanged`, `BlockChanged` |
+| ~~chat~~ | — | reads nothing across since D-129: `chat.users`, `chat.blocks` and `chat.friendships` are its own copies, fed by `ProfileChanged`, `AdminChanged`, `BlockChanged`, `FriendshipChanged` (D-159) |
 | ~~realtime~~ | — | reads nothing across since D-129: `MessageSent` carries the `message` and `memberIds`, the reaction events carry `reactions` and `memberIds` |
 | ~~notification~~ | — | reads nothing across since D-129: who to notify is the event's `memberIds` |
 | ~~analytics~~ | — | reads nothing across since D-129: `analytics.users` and `analytics.conversations` are its own copies, fed by `ProfileChanged`, `AdminChanged`, `ConversationChanged` (D-130) |

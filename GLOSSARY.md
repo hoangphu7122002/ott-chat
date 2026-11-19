@@ -86,7 +86,8 @@ Unfriending ends it for both.
 One user refusing another (D-120). Ends any friendship and pending request between the
 two. While it stands, neither can send the other a friend request or open or send in a
 direct conversation with them — refused 403 with `reason: BLOCKED`, the same either way,
-so a block is never announced. Groups are unaffected. Unblocking does not restore the
+so a block is never announced, and in a direct conversation it also silences typing, presence
+(`online: false`), reactions and read receipts (D-159). Groups are unaffected. Unblocking does not restore the
 friendship.
 
 ---
@@ -104,7 +105,10 @@ conversation never changes kind.
   reads; it never aggregates over messages.
 
 #### Direct conversation
-A conversation between exactly two users.
+A conversation between exactly two users, who must be **friends** (D-159): opening one, and
+sending or forwarding into it, is refused 403 `NOT_FRIENDS` between people who are not. What
+was said stays readable; only new content is refused, and sending resumes when they are
+friends again.
 
 - **At most one per pair, ever.** Enforced by a normalised key built from both ids in
   sorted order, so (An, Bình) and (Bình, An) are the same conversation.

@@ -7,7 +7,7 @@ import {
   FakeConversationRepository,
   FakeMembershipRepository,
 } from '@chat/tests/unit/fakes.js';
-import { FakeBlockChecker } from '@chat/tests/unit/people-fakes.js';
+import { FakeBlockChecker, FakeFriendshipChecker } from '@chat/tests/unit/people-fakes.js';
 import type { Conversation } from '@chat/domain/conversation.js';
 import type { Membership } from '@chat/domain/membership.js';
 
@@ -107,6 +107,7 @@ describe('openDirectConversation after a delete (BUG-010)', () => {
       memberships,
       preferences,
       blocks: new FakeBlockChecker(),
+      friends: new FakeFriendshipChecker().befriend('an', 'binh'),
       clock: fixedClock(T0),
     };
 

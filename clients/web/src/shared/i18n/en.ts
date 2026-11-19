@@ -431,6 +431,7 @@ export const en = {
   'people.stateBlocked': 'You blocked this person',
   'people.actionFailed': 'That did not work — try again.',
   'people.blockedNotice': 'You can’t message this person right now.',
+  'people.notFriendsNotice': 'You can only message friends. Send a friend request first.',
   'people.invalidNotice': 'That can’t be done for this person.',
   'people.requestChanged': 'That request has changed — the list was refreshed.',
   'people.requestsTitle': 'Friend requests',

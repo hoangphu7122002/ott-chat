@@ -3,12 +3,14 @@ import { fixedClock, isErr, isOk, ok, type AppError, type Result } from '@ott/ke
 import { setReaction } from '@chat/application/set-reaction.js';
 import { removeReaction } from '@chat/application/remove-reaction.js';
 import {
+  FakeConversationRepository,
   FakeMembershipRepository,
   FakeMessageRepository,
   FakeReactionRepository,
 } from '@chat/tests/unit/fakes.js';
 import type { EventPublisher } from '@chat/application/ports.js';
 import type { ChatEvent } from '@chat/contract/events/chat-event.js';
+import type { Conversation } from '@chat/domain/conversation.js';
 import type { Membership } from '@chat/domain/membership.js';
 import type { Message } from '@chat/domain/message.js';
 
@@ -21,6 +23,18 @@ class RecordingEventPublisher implements EventPublisher {
     return ok(undefined);
   }
 }
+
+/** A group: the block check does not reach it, so these tests keep proving what they proved before BUG-012. */
+const groupConversation: Conversation = {
+  id: 'convo-1',
+  kind: { value: 'group' },
+  directKey: null,
+  groupName: { value: 'Lớp CO5185' },
+  avatarUrl: null,
+  ownerId: 'member-1',
+  createdAt: NOW,
+  deletedAt: null,
+};
 
 const membership: Membership = {
   conversationId: 'convo-1',
@@ -48,6 +62,7 @@ const message: Message = {
 };
 
 const buildPorts = () => ({
+  conversations: new FakeConversationRepository([groupConversation]),
   memberships: new FakeMembershipRepository([membership]),
   messages: new FakeMessageRepository([message]),
   reactions: new FakeReactionRepository(),

@@ -202,3 +202,12 @@ export interface UpdateGroupRequest {
 export interface TransferOwnershipRequest {
   readonly userId: string;
 }
+
+/**
+ * D-159. `POST /api/v1/conversations { kind: 'direct' }`, and a send or forward into a
+ * direct conversation, are refused between people who are not friends: 403
+ * `{ error: { code: 'FORBIDDEN', detail: { reason: 'NOT_FRIENDS' } } }`. History stays
+ * readable; only new content is refused. A block is answered `BLOCKED` first
+ * (identity's `BLOCKED_REASON`), so this never reveals who blocked whom.
+ */
+export const NOT_FRIENDS_REASON = 'NOT_FRIENDS';
