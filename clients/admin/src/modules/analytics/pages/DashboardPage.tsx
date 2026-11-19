@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import { useIsFetching, useQueryClient } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import {
   BarChart,
@@ -26,6 +27,7 @@ import {
   churnIsEmpty,
   describeReactionCode,
   averageOf,
+  clockTime,
   formatUtcDay,
   peakOf,
   perDay,
@@ -54,6 +56,15 @@ export function DashboardPage() {
   const topGroups = useTopGroupsQuery(days);
   const registrations = useRegistrationsPerDayQuery(days);
   const churn = useMembershipChurnQuery(days);
+
+  const queryClient = useQueryClient();
+  const fetching = useIsFetching({ queryKey: ['admin', 'statistics'] }) > 0;
+  // BUG-011: the oldest figure on the page decides what "updated at" can honestly say.
+  const readAt = [messagesPerDay, dau, byKind, reactions, topGroups, registrations, churn].map(
+    (query) => query.dataUpdatedAt,
+  );
+  const updatedAt = clockTime(readAt.every((at) => at > 0) ? Math.min(...readAt) : 0, INTL_LOCALE[locale]);
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: ['admin', 'statistics'] });
 
   const intlLocale = INTL_LOCALE[locale];
   const windowDays = utcDayRange(days);
@@ -93,6 +104,21 @@ export function DashboardPage() {
             })}
         </p>
         <RangePicker value={days} onChange={setDays} />
+      </div>
+
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+        <p role="status" className="text-xs text-text-secondary">
+          {updatedAt !== '' && t('stats.updatedAt', { time: updatedAt })}
+        </p>
+        <button
+          type="button"
+          onClick={refresh}
+          disabled={fetching}
+          aria-busy={fetching || undefined}
+          className="tap-target flex items-center justify-center rounded-field border border-hairline px-3 text-sm font-medium text-text-primary transition-colors hover:bg-surface-hover disabled:opacity-50"
+        >
+          {t('stats.refresh')}
+        </button>
       </div>
 
       <section aria-label={t('stats.kpi.landmark')} className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-3">

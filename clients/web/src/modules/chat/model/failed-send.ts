@@ -1,0 +1,78 @@
+import type { SendMessageRequest } from '@chat/contract/api/message';
+import { pointerTo } from './reply-quote';
+import type { ChatMessage, FailedSendMessage, SendingMessage } from './types';
+
+/**
+ * A send that failed and can be tried again, kept across a reload (BUG-013).
+ *
+ * A `sending` message belongs to one tab's in-flight request, so it is never
+ * persisted (`ClientStorage`): a reload would resurrect a send nobody is
+ * retrying and draw it as "Sending…" for good. A **failed** one is different —
+ * the request stopped, the person was told, and they may still tap Retry — so it
+ * is the one `sending`-status copy that is kept, marked `failed` and carrying
+ * the request that Retry will resend with the same `clientMsgId` (FR-3.8). After
+ * a reload it comes back as failed, and nothing sends it until they tap.
+ *
+ * Pure: no React, no storage, no network.
+ */
+
+/** `message`, marked failed with the request Retry resends. Drops "Retrying…": it is no longer retrying. */
+export function markFailed(message: SendingMessage, request: SendMessageRequest): FailedSendMessage {
+  const { retrying: _retrying, ...rest } = message;
+  void _retrying;
+  return { ...rest, failed: { request } };
+}
+
+export function isFailedSend(message: ChatMessage): message is FailedSendMessage {
+  return message.status === 'sending' && message.failed !== undefined;
+}
+
+const KINDS: ReadonlySet<unknown> = new Set(['text', 'image', 'video', 'document']);
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * What a storage returned, back into failed sends — field by field, never cast:
+ * a malformed or foreign record is dropped, so a corrupt entry costs one message
+ * and cannot break hydration. Always comes back `failed`, never `retrying`: this
+ * is what keeps a rehydrated message from being treated as one in flight.
+ */
+export function parseFailedSends(value: unknown): FailedSendMessage[] {
+  if (!Array.isArray(value)) return [];
+  const result: FailedSendMessage[] = [];
+  for (const item of value as unknown[]) {
+    if (!isRecord(item) || item['status'] !== 'sending') continue;
+    const { clientMsgId, conversationId, senderId, kind, body, createdAt, failed } = item;
+    if (
+      typeof clientMsgId !== 'string' ||
+      typeof conversationId !== 'string' ||
+      typeof senderId !== 'string' ||
+      typeof body !== 'string' ||
+      typeof createdAt !== 'string' ||
+      !KINDS.has(kind) ||
+      !isRecord(failed) ||
+      !isRecord(failed['request'])
+    ) {
+      continue;
+    }
+    const request = failed['request'];
+    if (request['clientMsgId'] !== clientMsgId || typeof request['body'] !== 'string') continue;
+
+    result.push({
+      status: 'sending',
+      clientMsgId,
+      conversationId,
+      senderId,
+      kind: kind as SendingMessage['kind'],
+      body,
+      createdAt,
+      // The quote draws from the pointer the request carries; the thread resolves it.
+      ...(typeof request['replyToMessageId'] === 'string'
+        ? { replyTo: pointerTo(request['replyToMessageId']) }
+        : {}),
+      failed: { request: request as unknown as SendMessageRequest },
+    });
+  }
+  return result;
+}

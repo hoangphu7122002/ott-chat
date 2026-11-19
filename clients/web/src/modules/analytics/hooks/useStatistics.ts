@@ -29,6 +29,14 @@ export const STATISTICS_WINDOW_DAYS: StatisticsWindow = 30;
 const ZERO_ENGAGEMENT = { repliesSent: 0, forwardsSent: 0, mentionsMade: 0, mediaBytesSent: 0 } as const;
 const ZERO_HOURS: readonly number[] = Array.from({ length: 24 }, () => 0);
 
+/**
+ * BUG-011: opening the Statistics tab is a fresh read. The app-wide `staleTime`
+ * (30 s, `tanstack-query.config.ts`) made a visit inside that window serve the
+ * cache and send nothing, so figures from a minute ago looked current. `'always'`
+ * refetches on every mount, stale or not; the cached copy still paints first.
+ */
+export const STATISTICS_QUERY_OPTIONS = { refetchOnMount: 'always' } as const;
+
 const statisticsQueryKey = (metric: string, param: number) => ['statistics', metric, param] as const;
 
 /**
@@ -48,6 +56,7 @@ const statisticsQueryKey = (metric: string, param: number) => ['statistics', met
  */
 export function useMyActivityQuery(days: number) {
   return useQuery({
+    ...STATISTICS_QUERY_OPTIONS,
     queryKey: statisticsQueryKey('my-activity', days),
     queryFn: () =>
       Promise.all([

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ConversationDto } from '@chat/contract/api/conversation';
 import { createMemoryClientStorage } from '@web/shared/storage';
 import type { ChatSnapshot, ClientStorage } from '@web/shared/storage';
+import { markFailed } from '@web/modules/chat/model/failed-send';
 import type { SendingMessage, SentMessage } from '@web/modules/chat/model/types';
 import { useConversationsStore } from './conversationsStore';
 import { useMessagesStore } from './messagesStore';
@@ -287,5 +288,66 @@ describe('connectStoresToStorage (D-119)', () => {
 
     expect(conversations().loaded).toBe(false);
     stop();
+  });
+});
+
+describe('a failed send survives a reload (BUG-013)', () => {
+  const failedSend = () =>
+    markFailed(sending('client-f'), { kind: 'text', body: 'in flight', clientMsgId: 'client-f' });
+
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('is written beside the sent messages; one still in flight is not', async () => {
+    const storage = createMemoryClientStorage();
+    const stop = startWriteThrough(storage.chat);
+
+    useMessagesStore.getState().mergeMessages('c1', [sent(1), sending('client-x'), failedSend()]);
+    await vi.advanceTimersByTimeAsync(WRITE_THROUGH_DEBOUNCE_MS);
+    stop();
+
+    const saved = (await storage.chat.load()).messages.c1;
+    expect(saved?.messages).toEqual([sent(1)]);
+    expect(saved?.failed).toEqual([failedSend()]);
+  });
+
+  it('comes back failed after a reload, and is not turned into "sending"', async () => {
+    const storage = createMemoryClientStorage();
+    const stop = startWriteThrough(storage.chat);
+    useMessagesStore.getState().mergeMessages('c1', [sent(1), failedSend()]);
+    await vi.advanceTimersByTimeAsync(WRITE_THROUGH_DEBOUNCE_MS);
+    stop();
+
+    // A new page: empty stores, hydrated from what was saved.
+    useMessagesStore.getState().reset();
+    hydrateStores(await storage.chat.load());
+
+    const restored = messagesOf('c1')?.messages.find((message) => message.status === 'sending');
+    expect(restored).toEqual(failedSend());
+    expect(restored?.status === 'sending' && restored.failed?.request.clientMsgId).toBe('client-f');
+    expect(restored?.status === 'sending' && restored.retrying).toBeUndefined();
+  });
+
+  it('is dropped on hydrate when the server already has it (the ack was lost, not the request)', () => {
+    useMessagesStore.getState().mergeMessages('c1', [sent(1, { clientMsgId: 'client-f' })]);
+
+    hydrateStores(
+      snapshot({ messages: { c1: { messages: [], nextBeforeSeq: null, failed: [failedSend()] } } }),
+    );
+
+    expect(messagesOf('c1')?.messages).toEqual([sent(1, { clientMsgId: 'client-f' })]);
+  });
+
+  it('is forgotten once Retry succeeds', async () => {
+    const storage = createMemoryClientStorage();
+    const stop = startWriteThrough(storage.chat);
+    useMessagesStore.getState().mergeMessages('c1', [failedSend()]);
+    await vi.advanceTimersByTimeAsync(WRITE_THROUGH_DEBOUNCE_MS);
+
+    useMessagesStore.getState().mergeMessages('c1', [sent(1, { clientMsgId: 'client-f' })]);
+    await vi.advanceTimersByTimeAsync(WRITE_THROUGH_DEBOUNCE_MS);
+    stop();
+
+    expect((await storage.chat.load()).messages.c1?.failed).toBeUndefined();
   });
 });

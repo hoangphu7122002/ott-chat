@@ -7,6 +7,7 @@ import { pointerTo } from '@web/modules/chat/model/reply-quote';
 import { describeSendFailure } from '@web/modules/chat/model/send-failure';
 import { sendRespectingRateLimit } from '@web/modules/chat/model/rate-limit';
 import type { SendFailure } from '@web/modules/chat/model/send-failure';
+import { markFailed } from '@web/modules/chat/model/failed-send';
 import { createSendQueue } from '@web/modules/chat/model/send-queue';
 import { useConversationsStore } from '@web/stores/conversationsStore';
 import { useChatService } from './useChatService';
@@ -93,7 +94,13 @@ export function useSendMessage(conversationId: string, options: UseSendMessageOp
         return;
       }
 
-      setFailed({ request, senderId, failure: describeSendFailure(result.error) });
+      const failure = describeSendFailure(result.error);
+      // BUG-013: a failure Retry can still help is kept on the message itself, with
+      // its request, and persisted: after a reload it is still failed and still
+      // retryable, and nothing resends it until the person taps. One the server
+      // refused stays out — a reload could only show it again, unretryable.
+      if (failure.retryable) mergeMessages(conversationId, [markFailed(sendingMessage, request)]);
+      setFailed({ request, senderId, failure });
     },
     [chatService, conversationId, mergeMessages],
   );
@@ -111,9 +118,27 @@ export function useSendMessage(conversationId: string, options: UseSendMessageOp
     void attempt(failed.request, failed.senderId);
   }, [attempt, failed]);
 
+  /**
+   * Retry for one failed message — the one this tab just failed, or one that came
+   * back from storage after a reload (BUG-013), which has the request on it.
+   */
+  const retryMessage = useCallback(
+    (message: SendingMessage) => {
+      const request =
+        message.failed?.request ??
+        (failed?.failure.retryable && failed.request.clientMsgId === message.clientMsgId
+          ? failed.request
+          : undefined);
+      if (request === undefined) return;
+      void attempt(request, message.senderId);
+    },
+    [attempt, failed],
+  );
+
   return {
     send,
     retry,
+    retryMessage,
     failedClientMsgId: failed?.request.clientMsgId ?? null,
     failure: failed?.failure ?? null,
   };

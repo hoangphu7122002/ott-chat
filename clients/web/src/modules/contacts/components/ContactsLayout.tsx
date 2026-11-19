@@ -4,7 +4,8 @@ import { Link, Outlet, useRouterState } from '@tanstack/react-router';
 import { useContactsQuery, useUserSearchQuery } from '@web/modules/contacts/hooks/useContacts';
 import { groupByInitial } from '@web/modules/contacts/groupByInitial';
 import { useSendFriendRequest, useFriendRequestsQuery } from '@web/modules/people/hooks/usePeople';
-import { incomingBadge } from '@web/modules/people/model/people';
+import { useAuthContext } from '@web/modules/auth';
+import { incomingBadge, isSelf } from '@web/modules/people/model/people';
 import type { FriendRequestDto } from '@web/modules/people/types';
 import { useOpenDirectConversation } from '@web/modules/chat';
 import { UNKNOWN_PERSON_KEY, personName } from '@web/modules/chat/model/display-name';
@@ -158,6 +159,8 @@ function Sidebar({
   readonly onRequests: boolean;
 }) {
   const { t, text, tp, locale, formatNumber } = useI18n();
+  const auth = useAuthContext();
+  const meId = auth.status === 'signedIn' ? auth.user.id : null;
   const [query, setQuery] = useState('');
   const contacts = useContactsQuery();
   const search = useUserSearchQuery(query);
@@ -270,36 +273,45 @@ function Sidebar({
                         )}
                       </span>
                     </Link>
-                    <span className="flex shrink-0 items-center">
-                      <Button
-                        variant="accent-text"
-                        className="px-2"
-                        onClick={() => directMessage.open(user.id)}
-                        disabled={directMessage.pendingUserId !== null}
-                        aria-label={t('contacts.messageLabel', { name: user.displayName })}
-                      >
-                        {t('contacts.message')}
-                      </Button>
-                      {sent.has(user.id) ? (
-                        <span role="status" className="shrink-0 px-2 text-sm font-medium text-text-secondary">
-                          {t(sent.get(user.id) === 'accepted' ? 'people.nowFriends' : 'people.requestSent')}
-                        </span>
-                      ) : (
+                    {isSelf(meId, user.id) ? (
+                      <span className="shrink-0 px-2 text-sm font-medium text-text-secondary">
+                        {t('people.isYou')}
+                      </span>
+                    ) : (
+                      <span className="flex shrink-0 items-center">
                         <Button
                           variant="accent-text"
                           className="px-2"
-                          onClick={() =>
-                            addContact.mutate(user.id, {
-                              onSuccess: (request) =>
-                                setSent((current) => new Map(current).set(user.id, request.status)),
-                            })
-                          }
-                          disabled={addContact.isPending}
+                          onClick={() => directMessage.open(user.id)}
+                          disabled={directMessage.pendingUserId !== null}
+                          aria-label={t('contacts.messageLabel', { name: user.displayName })}
                         >
-                          {t('contacts.add')}
+                          {t('contacts.message')}
                         </Button>
-                      )}
-                    </span>
+                        {sent.has(user.id) ? (
+                          <span
+                            role="status"
+                            className="shrink-0 px-2 text-sm font-medium text-text-secondary"
+                          >
+                            {t(sent.get(user.id) === 'accepted' ? 'people.nowFriends' : 'people.requestSent')}
+                          </span>
+                        ) : (
+                          <Button
+                            variant="accent-text"
+                            className="px-2"
+                            onClick={() =>
+                              addContact.mutate(user.id, {
+                                onSuccess: (request) =>
+                                  setSent((current) => new Map(current).set(user.id, request.status)),
+                              })
+                            }
+                            disabled={addContact.isPending}
+                          >
+                            {t('contacts.add')}
+                          </Button>
+                        )}
+                      </span>
+                    )}
                   </li>
                 ))}
               </ul>
