@@ -781,7 +781,9 @@ export interface ModerationReviewRepository {
    * `restore` clears the moderation retraction; `retract` puts it back from the
    * review's own snapshot (an earlier restore is being reversed). The message
    * row keeps its `seq`; `changed_seq` moves with the trigger, so clients
-   * converge through `/sync`. No event is published: retraction has none either.
+   * converge through `/sync`. No event is published for a review's effect, even
+   * though a retraction itself now publishes `MessageRetracted` (D-157): this
+   * is a reversal, not a retraction, and a live client sees it on its next load.
    */
   record(review: ModerationReview, effect: ReviewEffect, now: Date): Promise<Result<void, AppError>>;
 }
@@ -934,4 +936,26 @@ export interface IceRelayCredentials {
 export interface CallRouteCache {
   get(conversationId: string, senderId: string): string | undefined;
   set(conversationId: string, senderId: string, peerId: string): void;
+}
+
+/**
+ * BUG-008 — who answered a call first. A person signed in on two devices rings on both; the
+ * first `accept` or `decline` to arrive is the answer, and a second one must lose cleanly
+ * rather than reach the caller (two accepts means two answers to one offer, and the device that
+ * lost sits in "connecting" until it times out with a connection error).
+ *
+ * **Atomic across containers**: two answers can land on two Lambda containers within
+ * milliseconds, so an in-process map cannot decide this (as `CallRouteCache` can for a block).
+ * The deployed adapter is one conditional write; the dev server's is a `Map`.
+ *
+ * Keyed by conversation and call, so a member of another conversation cannot claim someone
+ * else's call by guessing its id. **Idempotent for the winner**: the same connection claiming
+ * again (a retransmitted frame) is `won` again. Claims expire; a call id is never reused.
+ */
+export interface CallAnswerClaims {
+  claim(
+    conversationId: string,
+    callId: string,
+    connectionId: string,
+  ): Promise<Result<'won' | 'lost', AppError>>;
 }

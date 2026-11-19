@@ -1,8 +1,10 @@
 import { beforeAll, describe, expect, it } from 'vitest';
+import { createCallAnswerClaims } from '@chat/adapters/outbound/connections/call-answer-claims.js';
 import { createConnectionRepository } from '@chat/adapters/outbound/connections/connection-repository.js';
 import { client, ensureTableReady, testConnectionId, testUserId } from './connections-support.js';
 
 const repository = createConnectionRepository(client);
+const claims = createCallAnswerClaims(client);
 
 beforeAll(async () => {
   await ensureTableReady();
@@ -106,5 +108,44 @@ describe('the connections repository: lastHeartbeatFor', () => {
 
     const last = await repository.lastHeartbeatFor(userId);
     expect(last.ok && last.value?.toISOString()).toBe(newerHeartbeat.toISOString());
+  });
+});
+
+describe('the call answer claims (BUG-008)', () => {
+  const callId = () => `call-${testConnectionId()}`;
+
+  it('the first connection to claim a call wins and every later one loses', async () => {
+    const id = callId();
+    const first = testConnectionId();
+    const second = testConnectionId();
+
+    expect(await claims.claim('conv-1', id, first)).toEqual({ ok: true, value: 'won' });
+    expect(await claims.claim('conv-1', id, second)).toEqual({ ok: true, value: 'lost' });
+  });
+
+  it('is idempotent for the winner: a retransmitted frame is still the winner', async () => {
+    const id = callId();
+    const winner = testConnectionId();
+
+    await claims.claim('conv-1', id, winner);
+
+    expect(await claims.claim('conv-1', id, winner)).toEqual({ ok: true, value: 'won' });
+  });
+
+  it('is scoped to the conversation: the same call id elsewhere is a different call', async () => {
+    const id = callId();
+
+    await claims.claim('conv-1', id, testConnectionId());
+
+    expect(await claims.claim('conv-2', id, testConnectionId())).toEqual({ ok: true, value: 'won' });
+  });
+
+  it('leaves no trace in the by-user index: a claim is never a connection to post to', async () => {
+    const userId = testUserId();
+    await claims.claim('conv-1', callId(), testConnectionId());
+
+    const connections = await repository.listConnectionIdsFor([userId]);
+
+    expect(connections).toEqual({ ok: true, value: [] });
   });
 });

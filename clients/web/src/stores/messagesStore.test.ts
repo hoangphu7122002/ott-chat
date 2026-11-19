@@ -78,3 +78,31 @@ describe('messagesStore reaction intents (Q-9, Q-10)', () => {
     expect(useMessagesStore.getState().byConversation).toEqual({});
   });
 });
+
+describe('messagesStore retraction frame (BUG-009, FR-5.6)', () => {
+  const RETRACTED_AT = '2026-11-19T10:00:00.000Z';
+
+  beforeEach(() => {
+    useMessagesStore.getState().reset();
+    useMessagesStore.getState().mergeMessages('c1', [sent({ body: 'secret' })]);
+  });
+
+  it('a pushed retracted copy replaces what the recipient holds: same id, no body, no duplicate', () => {
+    // The `message` frame realtime sends for MessageRetracted: the HTTP DTO, retractedAt set, body withheld.
+    useMessagesStore.getState().mergeMessages('c1', [sent({ body: '', retractedAt: RETRACTED_AT })]);
+
+    const messages = useMessagesStore.getState().byConversation.c1?.messages ?? [];
+    expect(messages).toHaveLength(1);
+    const only = messages[0];
+    expect(only?.status === 'sent' && only.retractedAt).toBe(RETRACTED_AT);
+    expect(only?.status === 'sent' && only.body).toBe('');
+  });
+
+  it('applying the same retraction frame twice changes nothing (redelivery)', () => {
+    const frame = sent({ body: '', retractedAt: RETRACTED_AT });
+    useMessagesStore.getState().mergeMessages('c1', [frame]);
+    useMessagesStore.getState().mergeMessages('c1', [frame]);
+
+    expect(useMessagesStore.getState().byConversation.c1?.messages).toEqual([frame]);
+  });
+});

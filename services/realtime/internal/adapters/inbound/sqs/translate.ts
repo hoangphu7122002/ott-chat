@@ -3,6 +3,7 @@ import { err, invalid, ok, type AppError, type Result } from '@ott/kernel';
 import { parseWith } from '@ott/platform/http';
 import type { MessageDto } from '@chat/contract/api/message.js';
 import type { MessageEditedEvent } from '@chat/contract/events/message-edited.js';
+import type { MessageRetractedEvent } from '@chat/contract/events/message-retracted.js';
 import type { MessageSentEvent } from '@chat/contract/events/message-sent.js';
 import type { ReactionAddedEvent } from '@chat/contract/events/reaction-added.js';
 import type { ReactionRemovedEvent } from '@chat/contract/events/reaction-removed.js';
@@ -64,6 +65,23 @@ const messageEditedSchema = envelopeSchema.extend({
   messageId: z.string(),
   conversationId: z.string(),
   senderId: z.string(),
+  message: messageSchema.optional(),
+  memberIds: memberIdsSchema.optional(),
+});
+
+/**
+ * `MessageRetracted` (BUG-009) — a message was withdrawn by its sender or by
+ * moderation. Carries the retracted `message` and `memberIds` and is announced
+ * as the same `message` frame. `retractedBy` and `reason` are optional on the
+ * contract and not read here; they pass through unchecked.
+ */
+const messageRetractedSchema = envelopeSchema.extend({
+  type: z.literal('MessageRetracted'),
+  messageId: z.string(),
+  conversationId: z.string(),
+  seq: z.number().int().nonnegative(),
+  retractedBy: z.string().optional(),
+  reason: z.string().optional(),
   message: messageSchema.optional(),
   memberIds: memberIdsSchema.optional(),
 });
@@ -131,6 +149,7 @@ const readAdvancedSchema = envelopeSchema.extend({
 const ACTIONABLE_TYPES = new Set([
   'MessageSent',
   'MessageEdited',
+  'MessageRetracted',
   'ReactionAdded',
   'ReactionRemoved',
   'ReadAdvanced',
@@ -162,6 +181,7 @@ export function parseEventBody(
 ): Result<
   | MessageSentEvent
   | MessageEditedEvent
+  | MessageRetractedEvent
   | ReactionAddedEvent
   | ReactionRemovedEvent
   | ReadAdvancedEvent
@@ -178,6 +198,7 @@ export function parseEventBody(
   const loose = looseEnvelopeSchema.safeParse(raw);
   if (loose.success && !ACTIONABLE_TYPES.has(loose.data.type)) return ok('ignored');
   if (loose.success && loose.data.type === 'MessageEdited') return parseEvent(messageEditedSchema, raw);
+  if (loose.success && loose.data.type === 'MessageRetracted') return parseEvent(messageRetractedSchema, raw);
   if (loose.success && loose.data.type === 'ReactionAdded') return parseEvent(reactionAddedSchema, raw);
   if (loose.success && loose.data.type === 'ReactionRemoved') return parseEvent(reactionRemovedSchema, raw);
   if (loose.success && loose.data.type === 'ReadAdvanced') return parseEvent(readAdvancedSchema, raw);

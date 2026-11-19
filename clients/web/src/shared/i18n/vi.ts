@@ -717,6 +717,7 @@ export const vi: Record<MessageKey, string> = {
   'call.end.mediaFailed': 'Không thể bật micro hoặc camera.',
   'call.end.connectionFailed': 'Mất kết nối.',
   'call.end.otherTab': 'Bạn đang trong một cuộc gọi ở tab khác.',
+  'call.end.alreadyAnswered': 'Cuộc gọi này đã được nghe trên thiết bị khác.',
   'call.control.mute': 'Tắt tiếng',
   'call.control.unmute': 'Bật tiếng',
   'call.control.cameraOff': 'Tắt camera',

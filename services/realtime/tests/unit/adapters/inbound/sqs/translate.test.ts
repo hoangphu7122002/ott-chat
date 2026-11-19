@@ -143,6 +143,43 @@ describe('parseEventBody', () => {
     expect(result.ok).toBe(false);
   });
 
+  it('BUG-009 — parses a MessageRetracted event, carrying the retracted message and members through', () => {
+    const result = parseEventBody(
+      JSON.stringify({
+        type: 'MessageRetracted',
+        eventId: 'e-retract',
+        occurredAt: '2026-11-19T10:02:00.000Z',
+        messageId: 'm1',
+        conversationId: 'c1',
+        seq: 3,
+        retractedBy: 's1',
+        message: { id: 'm1', conversationId: 'c1', body: '', retractedAt: '2026-11-19T10:02:00.000Z' },
+        memberIds: ['s1', 'r1'],
+      }),
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok || result.value === 'ignored') return;
+    expect(result.value.type).toBe('MessageRetracted');
+    expect(result.value).toMatchObject({
+      memberIds: ['s1', 'r1'],
+      message: { retractedAt: expect.any(String) },
+    });
+  });
+
+  it('BUG-009 — a MessageRetracted with no seq is malformed, so it fails rather than being dropped', () => {
+    const result = parseEventBody(
+      JSON.stringify({
+        type: 'MessageRetracted',
+        eventId: 'e-retract',
+        occurredAt: '2026-11-19T10:02:00.000Z',
+        messageId: 'm1',
+        conversationId: 'c1',
+      }),
+    );
+    expect(result.ok).toBe(false);
+  });
+
   it('is ignored, not a failure, for an event type this consumer does not handle at all', () => {
     // Forward-compatible: a future event type arriving later must not poison the queue.
     const body = JSON.stringify({
