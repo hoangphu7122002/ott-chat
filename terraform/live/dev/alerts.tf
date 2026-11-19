@@ -49,6 +49,26 @@ data "aws_iam_policy_document" "alerts" {
       values   = [module.config_aws.account_id]
     }
   }
+
+  # budget.tf: the monthly cost budget tells the same people. Budgets cannot
+  # publish to a topic that does not name it here.
+  statement {
+    sid       = "BudgetsPublish"
+    effect    = "Allow"
+    actions   = ["sns:Publish"]
+    resources = [aws_sns_topic.alerts.arn]
+
+    principals {
+      type        = "Service"
+      identifiers = ["budgets.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceAccount"
+      values   = [module.config_aws.account_id]
+    }
+  }
 }
 
 resource "aws_sns_topic_policy" "alerts" {
