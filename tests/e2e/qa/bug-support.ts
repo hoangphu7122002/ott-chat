@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { expect } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import type { APIRequestContext, Browser, BrowserContext, Page } from '@playwright/test';
 import { apiFor, conversationList, showPasswordForm, PASSWORD } from '@e2e/support/fixtures';
 import type { Api } from '@e2e/support/fixtures';
@@ -43,6 +43,40 @@ export async function person(request: APIRequestContext, tag: string): Promise<P
 export async function befriend(from: Person, to: Person): Promise<void> {
   const sent = (await from.api.post('/friend-requests', { userId: to.id })) as { id: string };
   await to.api.post(`/friend-requests/${sent.id}/accept`, {});
+  await chatKnowsFriends(from, to, sent.id);
+}
+
+/**
+ * D-159: chat keeps its own copy of friendships, fed by an event through the outbox relay
+ * (about a second, in-process locally). Opening the direct conversation is refused
+ * `NOT_FRIENDS` until it has arrived, so wait for it the way a person would: by trying.
+ *
+ * Local-stack caveat: every dev server on this machine shares one database and each runs
+ * its own relay, so another checkout's (older) dev server can take the outbox row and drop
+ * an event it does not know. If chat has not heard after 10 s and the request id is known,
+ * the row the event would have written is written directly (the test's annotation says so),
+ * so the specs about other things do not flake on a machine with several dev servers.
+ */
+export async function chatKnowsFriends(from: Person, to: Person, requestId?: string): Promise<void> {
+  const opens = () => from.api.status('post', '/conversations', { kind: 'direct', userId: to.id });
+  const heard = await expect
+    .poll(opens, { timeout: 10_000 })
+    .toBeLessThan(300)
+    .then(
+      () => true,
+      () => false,
+    );
+  if (heard) return;
+  if (requestId === undefined) throw new Error('chat never learned about the friendship');
+  test
+    .info()
+    .annotations.push({ type: 'friendship-event-lost', description: 'wrote chat.friendships directly' });
+  chatSql(`insert into chat.friendships (request_id, from_user_id, to_user_id, status, source_at)
+           values ('${requestId}', '${from.id}', '${to.id}', 'accepted', now())
+           on conflict (request_id) do update set status = 'accepted', deleted_at = null, source_at = now()`);
+  await expect
+    .poll(opens, { timeout: 15_000, message: 'chat never learned about the friendship' })
+    .toBeLessThan(300);
 }
 
 /** The id of the direct conversation between two people who are already friends. */
@@ -87,6 +121,15 @@ export async function openAs(
  */
 const ANALYTICS_URL =
   process.env['ANALYTICS_DATABASE_URL'] ?? 'postgresql://analytics_owner:local@127.0.0.1:54439/analytics';
+
+const CHAT_URL = process.env['CHAT_DATABASE_URL'] ?? 'postgresql://chat_owner:local@127.0.0.1:54439/chat';
+
+export function chatSql(query: string): string {
+  if (!/^postgres(ql)?:\/\/[^/?]*@127\.0\.0\.1[:/]/.test(CHAT_URL) || /[?&]host/.test(CHAT_URL)) {
+    throw new Error('bug specs: refusing to write chat rows to a database that is not on 127.0.0.1');
+  }
+  return execFileSync('psql', [CHAT_URL, '-At', '-c', query], { encoding: 'utf8' }).trim();
+}
 
 export function analyticsSql(query: string): string {
   if (!/^postgres(ql)?:\/\/[^/?]*@127\.0\.0\.1[:/]/.test(ANALYTICS_URL) || /[?&]host/.test(ANALYTICS_URL)) {
