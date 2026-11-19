@@ -26,6 +26,7 @@ reads it automatically; any other agent that supports `AGENTS.md` picks it up di
 | **Adding or upgrading a dependency** | [`docs/design/supply-chain.md`](docs/design/supply-chain.md) — build scripts are allow-listed, new versions wait a day, `make supply-chain` |
 | **Touching AWS**                   | [`docs/ops/aws-account.md`](docs/ops/aws-account.md)                                                                                 |
 | Backups, or restoring a database   | [`docs/ops/backup-restore.md`](docs/ops/backup-restore.md) — what is dumped, the drill, the real restore, RPO                         |
+| Publishing the Android APK        | [`docs/ops/android-apk-download.md`](docs/ops/android-apk-download.md) — release key, `make mobile-publish-apk`, web deploys do not reach installed apps |
 | Driving work through tickets       | the **servant** skill, and [`docs/ops/servant.md`](docs/ops/servant.md)                                                              |
 
 ---

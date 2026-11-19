@@ -763,6 +763,51 @@ export const en = {
   'call.log.noAnswer': 'No answer',
   'call.log.declinedOut': 'Call declined',
   'call.log.declinedIn': 'Declined call',
+  /* The Android app download: the /download page, the links that lead to it, and the app's own version line. */
+  'download.link': 'Download Android app',
+  'download.linkMeta': 'Version {version} · {size}',
+  'download.banner.text': 'Get the Android app',
+  'download.banner.dismiss': 'Dismiss',
+  'download.title': 'Download the Android app',
+  'download.subtitle': 'Version {version} · {size} · {date}',
+  'download.cta': 'Download APK',
+  'download.loading': 'Loading…',
+  'download.unavailable': 'The Android app is not available yet. Please check back later.',
+  'download.warn.title': 'This app is not from Google Play',
+  'download.warn.body':
+    'Chrome or Play Protect may show a warning because the app is installed from outside Google Play. This is normal. Only download it from chat.phufamily.com.',
+  'download.warn.playProtect':
+    'If Play Protect asks, choose “More details”, then “Install anyway”. Do not turn Play Protect off.',
+  'download.steps.title': 'Install in 4 steps',
+  'download.step1':
+    'Download the APK. If Chrome says the file may be harmful, choose “Download anyway” or “Keep”.',
+  'download.step2': 'Open the downloaded file.',
+  'download.step3':
+    'When asked, allow installing from this source (Android 8 and later): Settings > Apps > Special app access > Install unknown apps > pick Chrome or Files > Allow from this source. Menu names vary by phone.',
+  'download.step4': 'Tap Install, then Open. You can switch the permission off again afterwards.',
+  'download.desktop.title': 'Scan with your phone',
+  'download.desktop.body': 'Open the camera on your Android phone and scan this code, or visit {url}.',
+  'download.desktop.qrLabel': 'QR code that opens {url}',
+  'download.desktop.apkLink': 'Download the APK file on this computer instead',
+  'download.ios.title': 'iPhone and iPad',
+  'download.ios.body':
+    'There is no iOS app. Use the web version at chat.phufamily.com and add it to your Home Screen: Share > Add to Home Screen.',
+  'download.inapp.title': 'Open this page in Chrome',
+  'download.inapp.body':
+    'This in-app browser (Zalo, Facebook and similar) often blocks downloads. Open the page’s menu and choose “Open in browser” or “Open in Chrome”, or copy the link.',
+  'download.inapp.copy': 'Copy link',
+  'download.verify.title': 'Verify the file',
+  'download.verify.hint':
+    'Optional. Compare the file’s SHA-256 with a hash app, or run apksigner verify --print-certs and compare the certificate.',
+  'download.verify.sha': 'APK SHA-256',
+  'download.verify.cert': 'Signing certificate SHA-256',
+  'download.copy': 'Copy',
+  'download.copied': 'Copied',
+  'download.updates': 'Updates: the app does not update itself yet. Come back to this page for new versions.',
+  'download.back': 'Back to the app',
+  'profile.section.app': 'App',
+  'profile.app.version': 'App version',
+  'profile.app.versionValue': '{version} · built {date}',
 };
 
 export type MessageKey = keyof typeof en;

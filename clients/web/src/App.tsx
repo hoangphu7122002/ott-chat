@@ -4,6 +4,7 @@ import { getConfig } from '@web/configs';
 import { PersistedQueryProvider } from '@web/configs/PersistedQueryProvider';
 import { queryClient } from '@web/configs/tanstack-query.config';
 import { AuthProvider, SignInPage, useAuthContext, useOnSessionEnd } from '@web/modules/auth';
+import { DOWNLOAD_PAGE_PATH, DownloadPage } from '@web/modules/download';
 import { profileService, useProfileAvatarUpload } from '@web/modules/profile';
 import { AvatarPicker } from '@web/shared/upload';
 import { ClientStorageProvider } from '@web/shared/storage';
@@ -66,6 +67,11 @@ function Routes() {
   // flips included) on every screen, signed in or not. The attribute itself was
   // already set before first paint by the inline script in index.html.
   useDisplayPreferences();
+
+  // `/download` is public and stands outside the signed-in router: a person
+  // opening it from a QR code or a chat link has no session, and must not see
+  // the sign-in form instead. Before the loading check so it never waits on auth.
+  if (window.location.pathname.replace(/\/+$/, '') === DOWNLOAD_PAGE_PATH) return <DownloadPage />;
 
   if (auth.status === 'loading') return null;
 

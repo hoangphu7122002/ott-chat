@@ -24,7 +24,9 @@ import { AVATAR_INPUT_MAX_BYTES, AVATAR_INPUT_TYPES } from '@web/shared/upload/a
 import type { Avatar } from '@web/shared/model/avatar';
 import { AVATAR_SHAPE_CLASS, PERSON_GLYPH_PATH, personAvatar } from '@web/shared/model/avatar';
 import { SegmentedControl } from '@web/shared/components/SegmentedControl';
-import { LocaleSwitch, useI18n } from '@web/shared/i18n';
+import { ApkDownloadLink } from '@web/modules/download';
+import { LocaleSwitch, INTL_LOCALE, useI18n } from '@web/shared/i18n';
+import { isNativeApp, readAppBuild } from '@web/shared/platform';
 import { useDisplayPreferences } from '@web/shared/theme/useDisplayPreferences';
 import type { FailureText } from '@web/shared/i18n';
 
@@ -461,6 +463,7 @@ export function ProfilePage() {
                 ]}
               />
             </div>
+            <AppRow />
           </section>
 
           {/* ── Bảo mật ───────────────────────────────────────────────────────── */}
@@ -591,6 +594,31 @@ export function ProfilePage() {
           onCancel={() => setConfirmingRemove(false)}
         />
       )}
+    </div>
+  );
+}
+
+/**
+ * The last row of the appearance section: in a browser, the way to the Android
+ * app's download page (nothing at all when no APK is published); inside the
+ * installed app, which web build it carries — that copy never updates by itself.
+ */
+function AppRow() {
+  const { t, locale } = useI18n();
+  if (!isNativeApp()) {
+    return <ApkDownloadLink align="start" wrapperClassName={settingRowClass} />;
+  }
+  const build = readAppBuild();
+  if (!build) return null;
+  const date = new Intl.DateTimeFormat(INTL_LOCALE[locale], { dateStyle: 'medium' }).format(
+    new Date(build.builtAt),
+  );
+  return (
+    <div className={settingRowClass}>
+      <span className="text-sm font-medium text-text-primary">{t('profile.app.version')}</span>
+      <span className="text-sm text-text-secondary">
+        {t('profile.app.versionValue', { version: build.version, date })}
+      </span>
     </div>
   );
 }

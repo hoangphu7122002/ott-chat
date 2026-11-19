@@ -56,6 +56,13 @@ make mobile-android            # debug APK: android/app/build/outputs/apk/debug/
   no AWS call: enough for `make mobile-sync`, useless at runtime.
 - If `android/` is ever missing: `pnpm --filter @ott/mobile android:add`.
 
+## Publishing for users
+
+`make mobile-publish-apk` builds the **release-signed** APK and publishes it to the site's
+`/download` page. Debug builds (`make mobile-android`) are for your own phone only. Signing key,
+caching, and the "web deploys do not reach installed apps" caveat:
+[`docs/ops/android-apk-download.md`](../../docs/ops/android-apk-download.md).
+
 ## Run on an emulator
 
 ```bash

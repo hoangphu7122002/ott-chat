@@ -294,3 +294,9 @@ mobile-sync: ## copy clients/web/dist into the Android project (cap sync)
 
 mobile-android: ## build the debug APK (needs JDK 17 + Android SDK, see clients/mobile/README.md)
 	pnpm --filter @ott/mobile android:debug
+
+mobile-android-release: ## build the RELEASE-signed APK (key outside the repo, see docs/ops/android-apk-download.md)
+	pnpm --filter @ott/mobile android:release
+
+mobile-publish-apk: ## build the release APK and publish it to the web bucket as /download (AWS_PROFILE required)
+	./scripts/mobile/publish-apk.sh

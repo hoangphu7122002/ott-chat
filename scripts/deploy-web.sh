@@ -69,8 +69,13 @@ VITE_USE_MOCK_ANALYTICS=false \
 echo "── syncing to s3://$bucket ──"
 # Hashed assets are immutable and cached for a year; index.html never is, or a
 # deploy would be invisible until someone's cache expired.
+#
+# `download/*` is excluded: the Android APK and its version.json live in this bucket
+# but are published by scripts/mobile/publish-apk.sh, not built here. Without the
+# exclude, --delete would remove them on the next web deploy (an excluded key is
+# neither uploaded nor deleted by sync).
 aws s3 sync clients/web/dist "s3://$bucket" \
-  --delete --exclude "index.html" \
+  --delete --exclude "index.html" --exclude "download/*" \
   --cache-control "public,max-age=31536000,immutable"
 aws s3 cp clients/web/dist/index.html "s3://$bucket/index.html" \
   --cache-control "no-cache,must-revalidate"

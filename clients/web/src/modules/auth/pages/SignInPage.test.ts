@@ -8,6 +8,9 @@ import type { MessageKey } from '@web/shared/i18n';
 import { SignInPage } from './SignInPage';
 import type { SignInPageProps } from './SignInPage';
 
+// The page now shows an Android-download link that reads /download/version.json; no network here.
+vi.mock('@web/modules/download/services/apkInfoService', () => ({ fetchApkInfo: async () => null }));
+
 /**
  * What a person can reach on the sign-in flow that `auth-form.test.ts` and
  * `email-first.test.ts` (pure functions) cannot say: the attributes a password
