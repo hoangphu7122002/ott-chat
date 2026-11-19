@@ -35,9 +35,9 @@ variable "origin_secret_header_value" {
 }
 
 variable "price_class" {
-  description = "CloudFront price class"
+  description = "CloudFront price class. 200 adds Asia (Singapore, Hong Kong, Japan, India, ...) to the US and Europe of 100; the users are in Vietnam."
   type        = string
-  default     = "PriceClass_100"
+  default     = "PriceClass_200"
 }
 
 variable "tags" {

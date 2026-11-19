@@ -34,6 +34,10 @@ module "chat_ws" {
   # E06 (D-148): API Gateway's throttle on the socket. Every client frame lands
   # on $default, so one stage-wide setting covers typing and heartbeats.
   throttle = module.config_limits.edge.websocket
+
+  # 512 MB: $connect verifies a JWT and reads membership, and every frame of the
+  # send path passes through here. The module default (128) is for the rest.
+  memory_size = 512
 }
 
 # What a service needs to announce a message over the socket: read the
