@@ -2,11 +2,8 @@ import { InvokeCommand, type LambdaClient } from '@aws-sdk/client-lambda';
 import type { OutboxRelayTrigger } from '@identity/application/ports.js';
 
 export interface RelayTriggerOptions {
-  /** At most one invoke per this many ms, per container. Default 1000. */
-  readonly minIntervalMs?: number;
   /** How long one invoke request may take before it is abandoned. Default 2000. */
   readonly timeoutMs?: number;
-  readonly now?: () => number;
   /** Called at most once per container, with the first failure. Default `console.warn`. */
   readonly warn?: (message: string, cause: unknown) => void;
 }
@@ -28,60 +25,38 @@ export interface RelayTriggerOptions {
  * one per request. The row is in the outbox either way, and the relay's
  * schedule publishes it.
  *
- * **Debounce.** A wake within `minIntervalMs` of the last invoke does not send
- * another; the relay is idempotent, but a burst should not be a stampede. A
- * wake skipped that way may have committed after the relay already read, so a
- * trailing invoke is scheduled for the end of the window. It is best-effort (a
- * frozen container runs it when next thawed), which the relay's schedule backs.
+ * **No debounce, on purpose** (chat's adapter has one; this one must not).
+ * A debounce has to schedule a trailing invoke for the wake it skipped, and a
+ * timer does not survive Lambda freezing the container between requests: it
+ * fires at the *next* request's thaw — before that request has written —
+ * and that request's own wake is then skipped as "too soon". Measured on dev
+ * (D-165): the relay started 70 ms after the handler did, found nothing, and the
+ * block waited for the schedule. identity writes are rare and the relay is
+ * idempotent and splits a backlog (`for update skip locked`), so one invoke per
+ * mutating request costs nothing worth saving.
  */
 export const createOutboxRelayTrigger = (
   client: Pick<LambdaClient, 'send'>,
   functionName: string,
-  {
-    minIntervalMs = 1000,
-    timeoutMs = 2000,
-    now = Date.now,
-    warn = (message, cause) => console.warn(message, cause),
-  }: RelayTriggerOptions = {},
+  { timeoutMs = 2000, warn = (message, cause) => console.warn(message, cause) }: RelayTriggerOptions = {},
 ): OutboxRelayTrigger => {
-  let lastInvokeAt = Number.NEGATIVE_INFINITY;
-  let trailing: ReturnType<typeof setTimeout> | undefined;
   let warned = false;
-
-  const invoke = async (): Promise<void> => {
-    lastInvokeAt = now();
-    try {
-      await client.send(
-        new InvokeCommand({ FunctionName: functionName, InvocationType: 'Event', Payload: '{}' }),
-        { abortSignal: AbortSignal.timeout(timeoutMs) },
-      );
-    } catch (cause) {
-      if (warned) return;
-      warned = true;
-      warn(
-        `outbox relay wake failed (later failures in this container are not logged): ${functionName}`,
-        cause,
-      );
-    }
-  };
 
   return {
     async wake(): Promise<void> {
-      const sinceLast = now() - lastInvokeAt;
-      if (sinceLast >= minIntervalMs) {
-        if (trailing !== undefined) {
-          clearTimeout(trailing);
-          trailing = undefined;
-        }
-        await invoke();
-        return;
+      try {
+        await client.send(
+          new InvokeCommand({ FunctionName: functionName, InvocationType: 'Event', Payload: '{}' }),
+          { abortSignal: AbortSignal.timeout(timeoutMs) },
+        );
+      } catch (cause) {
+        if (warned) return;
+        warned = true;
+        warn(
+          `outbox relay wake failed (later failures in this container are not logged): ${functionName}`,
+          cause,
+        );
       }
-      if (trailing !== undefined) return;
-      trailing = setTimeout(() => {
-        trailing = undefined;
-        void invoke();
-      }, minIntervalMs - sinceLast);
-      trailing.unref();
     },
   };
 };
