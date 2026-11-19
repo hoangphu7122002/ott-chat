@@ -24,6 +24,7 @@ export interface AccountDeletionStepReportedEvent {
 /**
  * Deliveries a consumer's queue allows before the message goes to the DLQ
  * (`max_receive_count` in terraform/modules/event-bus). A consumer reports
- * `failed` on this delivery — keep the two in step.
+ * `failed` on this delivery — keep the two in step
+ * (tests/unit/contract/last-delivery-attempt.test.ts checks it).
  */
-export const LAST_DELIVERY_ATTEMPT = 3;
+export const LAST_DELIVERY_ATTEMPT = 5;
