@@ -108,7 +108,7 @@ What makes the move cheap, and what each costs:
 | connection pool | small | Lambda forces `max: 1` and `prepare: false` (Supavisor transaction mode). A container may use a real pool and session mode — faster, and a line to remember |
 | SQS consumers | medium | The handler ports; the event-source mapping becomes a poll loop |
 | **WebSocket** | **large** | API Gateway holds the connection for you. A container holds it in-process, so a message for a user connected to *another* container needs cross-instance routing — a new component, and a new failure mode when a container dies holding sockets. `ConnectionPoster` is a port, so the code changes in one file; the infrastructure does not |
-| infrastructure | medium | Fargate needs a VPC. D-163 allows exactly one: public subnets, an IGW, free gateway endpoints, **no NAT**. It is built (`terraform/modules/ecs-api`) and switched off: `desired_count = 0`, every route on Lambda |
+| infrastructure | medium | Fargate needs a VPC. D-164 allows exactly one: public subnets, an IGW, free gateway endpoints, **no NAT**. It is built (`terraform/modules/ecs-api`) and switched off: `desired_count = 0`, every route on Lambda |
 
 **Rule 6 is what measures this.** `@aws-sdk` may appear only in `entrypoints/`
 and `adapters/outbound/`; an import into a use case fails `make ci` rather than
@@ -116,7 +116,7 @@ being discovered years later.
 
 ## Never create
 
-From AGENTS.md rule 1, amended by D-163:
+From AGENTS.md rule 1, amended by D-164:
 
 > **No NAT Gateway, no ALB/NLB, no interface VPC endpoint, no second VPC.**
 

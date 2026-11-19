@@ -150,10 +150,12 @@ describe('delete a conversation from my own list (BUG-010)', () => {
     expect(result.ok).toBe(false);
   });
 
-  it('re-adding a member who left starts a clean view', async () => {
+  it('re-adding a member who left shows the thread again but keeps the clear (D-163 over D-158)', async () => {
     const ann = testUserId();
     const bob = testUserId();
     const convo = await direct(ann, bob);
+    const last = await createTestMessage(convo.id, { senderId: bob, body: 'before the delete' });
+    const headAtDelete = last.seq;
     await deleteConversationForUser(ports, { conversationId: convo.id, callerId: ann });
     await memberships.remove(convo.id, ann, new Date());
     await memberships.add(convo.id, ann, { value: 'member' }, 0, new Date());
@@ -162,6 +164,7 @@ describe('delete a conversation from my own list (BUG-010)', () => {
       select hidden_at, cleared_before_seq from chat.conversation_members
        where conversation_id = ${convo.id} and user_id = ${ann}`;
     expect(row?.hidden_at).toBeNull();
-    expect(Number(row?.cleared_before_seq)).toBe(0);
+    // Deleting a thread was the member's own choice; leaving and rejoining does not undo it.
+    expect(Number(row?.cleared_before_seq)).toBe(headAtDelete);
   });
 });

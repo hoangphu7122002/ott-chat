@@ -49,3 +49,36 @@ export const poolTimeouts = (
   connect_timeout: positiveInt(env['DB_CONNECT_TIMEOUT_SEC'], DEFAULT_CONNECT_TIMEOUT_SEC),
   idle_timeout: positiveInt(env['DB_IDLE_TIMEOUT_SEC'], DEFAULT_IDLE_TIMEOUT_SEC),
 });
+
+/**
+ * Database TLS: `DB_TLS=require` (default) or `DB_TLS=verify`.
+ *
+ * What postgres.js does (platform/node_modules/postgres/src/connection.js, 3.4.9):
+ *   - `ssl: 'require'` — what `?sslmode=require` in a URL becomes — sets
+ *     `rejectUnauthorized: false`. The connection is encrypted but **the
+ *     certificate is not checked**: anyone on the path can present any certificate.
+ *   - `ssl: { rejectUnauthorized: true }` is `Object.assign`ed onto the options of
+ *     `tls.connect`, which then checks the chain against Node's trust store and the
+ *     host name against the certificate (SNI is the host, set by postgres.js).
+ *
+ * `verify` does that, but **only for Neon hosts**: Neon serves a Let's Encrypt
+ * certificate (public ISRG Root X1, already in Node's store), so no CA file is
+ * needed. Supabase's pooler chains to a per-project CA that is not in the store, so
+ * `verify` leaves it on `require` until a per-endpoint test passes
+ * (docs/ops/hardening.md). Anything else, and any other value, is today's behaviour.
+ * An explicit `ssl` option wins over `sslmode` in the URL, so no URL changes.
+ */
+export const isNeonHost = (url: string): boolean => {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return host === 'neon.tech' || host.endsWith('.neon.tech');
+  } catch {
+    return false;
+  }
+};
+
+export const tlsOptions = (
+  env: Readonly<Record<string, string | undefined>>,
+  url: string,
+): { readonly ssl?: { readonly rejectUnauthorized: true } } =>
+  env['DB_TLS'] === 'verify' && isNeonHost(url) ? { ssl: { rejectUnauthorized: true } } : {};

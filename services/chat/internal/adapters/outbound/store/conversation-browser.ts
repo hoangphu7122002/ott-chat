@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, isNull, lt, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, lt, lte, sql, type SQL } from 'drizzle-orm';
 import { err, ok } from '@ott/kernel';
 import { toAppError, type Database } from '@ott/platform/postgres';
 import type { ConversationBrowser } from '@chat/application/ports.js';
@@ -57,12 +57,15 @@ const pageConditions = (
   conversationId: string,
   beforeSeq: number | null,
   joinedAtSeq: number,
+  ceilingSeq: number | null,
 ): SQL | undefined =>
   and(
     eq(messages.conversationId, conversationId),
     isNull(messages.deletedAt),
     isNull(messages.retractedAt),
     gt(messages.seq, joinedAtSeq),
+    // D-163: a former member reads up to the seq they left at.
+    ceilingSeq === null ? undefined : lte(messages.seq, ceilingSeq),
     beforeSeq === null ? undefined : lt(messages.seq, beforeSeq),
   );
 
@@ -74,6 +77,7 @@ export const mediaPageQuery = (
   beforeSeq: number | null,
   joinedAtSeq: number,
   limit: number,
+  ceilingSeq: number | null = null,
 ) =>
   db
     .select({
@@ -86,7 +90,9 @@ export const mediaPageQuery = (
     // The sender's name in the same statement, as `historyBefore` does (T13),
     // and a system line's people (QA-5).
     .leftJoin(users, eq(users.id, messages.senderId))
-    .where(and(pageConditions(conversationId, beforeSeq, joinedAtSeq), eq(messages.kind, kind.value)))
+    .where(
+      and(pageConditions(conversationId, beforeSeq, joinedAtSeq, ceilingSeq), eq(messages.kind, kind.value)),
+    )
     .orderBy(desc(messages.seq))
     .limit(limit);
 
@@ -98,6 +104,7 @@ export const searchPageQuery = (
   beforeSeq: number | null,
   joinedAtSeq: number,
   limit: number,
+  ceilingSeq: number | null = null,
 ) =>
   db
     .select({
@@ -112,7 +119,7 @@ export const searchPageQuery = (
     .leftJoin(users, eq(users.id, messages.senderId))
     .where(
       and(
-        pageConditions(conversationId, beforeSeq, joinedAtSeq),
+        pageConditions(conversationId, beforeSeq, joinedAtSeq, ceilingSeq),
         sql`${searchVector} @@ to_tsquery('simple', chat.unaccent_immutable(${prefixQuery(terms)}))`,
       ),
     )
@@ -121,9 +128,9 @@ export const searchPageQuery = (
 
 /** Takes `db` as an argument — never a module singleton. */
 export const createConversationBrowser = (db: Database): ConversationBrowser => ({
-  async mediaBefore(conversationId, kind, beforeSeq, joinedAtSeq, limit) {
+  async mediaBefore(conversationId, kind, beforeSeq, joinedAtSeq, limit, ceilingSeq = null) {
     try {
-      const rows = await mediaPageQuery(db, conversationId, kind, beforeSeq, joinedAtSeq, limit);
+      const rows = await mediaPageQuery(db, conversationId, kind, beforeSeq, joinedAtSeq, limit, ceilingSeq);
       return ok(
         rows.map((row) => toMessage(row.messages, row.senderDisplayName, row.systemPeople, row.replyPreview)),
       );
@@ -132,12 +139,20 @@ export const createConversationBrowser = (db: Database): ConversationBrowser => 
     }
   },
 
-  async searchBefore(conversationId, terms, beforeSeq, joinedAtSeq, limit) {
+  async searchBefore(conversationId, terms, beforeSeq, joinedAtSeq, limit, ceilingSeq = null) {
     // The port's contract, kept here too: an empty tsquery is a NOTICE and a
     // match of nothing in Postgres, so skip the round trip.
     if (terms.length === 0) return ok([]);
     try {
-      const rows = await searchPageQuery(db, conversationId, terms, beforeSeq, joinedAtSeq, limit);
+      const rows = await searchPageQuery(
+        db,
+        conversationId,
+        terms,
+        beforeSeq,
+        joinedAtSeq,
+        limit,
+        ceilingSeq,
+      );
       return ok(
         rows.map((row) => toMessage(row.messages, row.senderDisplayName, row.systemPeople, row.replyPreview)),
       );

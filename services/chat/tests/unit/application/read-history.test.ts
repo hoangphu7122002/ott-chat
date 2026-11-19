@@ -71,6 +71,29 @@ describe('readHistory', () => {
     expect(isErr(result)).toBe(true);
   });
 
+  it('D-163 — a former member reads up to the seq they left at, and no further', async () => {
+    const memberships = new FakeMembershipRepository([
+      {
+        conversationId: 'convo-1',
+        userId: 'former',
+        role: { value: 'member' },
+        joinedAtSeq: 1,
+        lastReadSeq: 0,
+        lastDeliveredSeq: 0,
+        deletedAt: NOW,
+        leftAtSeq: 3,
+      },
+    ]);
+    const messages = new FakeMessageRepository([1, 2, 3, 4, 5].map(message));
+
+    const result = await readHistory(
+      { memberships, messages },
+      { conversationId: 'convo-1', callerId: 'former', beforeSeq: null, limit: 50 },
+    );
+
+    expect(result.ok && result.value.messages.map((m) => m.seq)).toEqual([3, 2]);
+  });
+
   it('refuses a non-member entirely', async () => {
     const memberships = new FakeMembershipRepository();
     const messages = new FakeMessageRepository([message(1)]);

@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { isErr, isOk } from '@ott/kernel';
+import { addMember } from '@chat/application/add-member.js';
 import { leaveGroup } from '@chat/application/leave-group.js';
+import { readHistory } from '@chat/application/read-history.js';
+import { sendMessage } from '@chat/application/send-message.js';
 import {
   FakeConversationRepository,
   FakeMembershipRepository,
@@ -23,7 +26,7 @@ const group: Conversation = {
   deletedAt: null,
 };
 
-const memberships = (): Membership[] => [
+const memberships = (floor = 1): Membership[] => [
   {
     conversationId: 'convo-1',
     userId: 'owner-1',
@@ -37,18 +40,18 @@ const memberships = (): Membership[] => [
     conversationId: 'convo-1',
     userId: 'member-1',
     role: { value: 'member' },
-    joinedAtSeq: 1,
+    joinedAtSeq: floor,
     lastReadSeq: 0,
     lastDeliveredSeq: 0,
     deletedAt: null,
   },
 ];
 
-const buildPorts = () =>
+const buildPorts = (floor = 1) =>
   groupChangePorts(
     {
       conversations: new FakeConversationRepository([group]),
-      memberships: new FakeMembershipRepository(memberships()),
+      memberships: new FakeMembershipRepository(memberships(floor)),
     },
     NOW,
   );
@@ -83,5 +86,63 @@ describe('leaveGroup', () => {
     const ports = buildPorts();
     await leaveGroup(ports, { conversationId: 'convo-1', userId: 'owner-1' });
     expect(systemMessages(ports.messages)).toHaveLength(0);
+  });
+
+  describe('D-163 — a former member reads what was said while they were in, read-only', () => {
+    const say = (ports: ReturnType<typeof buildPorts>, senderId: string, n: number) =>
+      ports.messages.send('convo-1', senderId, { value: 'text' }, `m${n}`, `c${n}`, NOW);
+
+    it('after leaving: reads up to the moment of leaving, nothing newer, and cannot send (BUG-015)', async () => {
+      const ports = buildPorts(0);
+      await say(ports, 'owner-1', 1);
+      await say(ports, 'member-1', 2);
+      ports.memberships.head = 2;
+      await leaveGroup(ports, { conversationId: 'convo-1', userId: 'member-1' });
+      await say(ports, 'owner-1', 3);
+
+      const history = await readHistory(ports, {
+        conversationId: 'convo-1',
+        callerId: 'member-1',
+        beforeSeq: null,
+        limit: 50,
+      });
+      expect(history.ok && history.value.messages.map((m) => m.seq)).toEqual([2, 1]);
+
+      const sent = await sendMessage(ports, {
+        conversationId: 'convo-1',
+        senderId: 'member-1',
+        kind: 'text',
+        body: 'hello?',
+        clientMsgId: 'late',
+      });
+      expect(!sent.ok && sent.error.code).toBe('FORBIDDEN');
+    });
+
+    it('after rejoining: sees the old messages and the ones sent while away, on the original floor', async () => {
+      const ports = buildPorts(0);
+      await say(ports, 'owner-1', 1);
+      ports.memberships.head = 1;
+      await leaveGroup(ports, { conversationId: 'convo-1', userId: 'member-1' });
+      await say(ports, 'owner-1', 3);
+      await say(ports, 'owner-1', 4);
+      ports.memberships.head = 5;
+      await addMember(ports, { conversationId: 'convo-1', callerId: 'owner-1', targetUserId: 'member-1' });
+
+      const history = await readHistory(ports, {
+        conversationId: 'convo-1',
+        callerId: 'member-1',
+        beforeSeq: null,
+        limit: 50,
+      });
+      const seqs = history.ok ? history.value.messages.map((m) => m.seq) : [];
+      expect(seqs).toContain(4);
+      expect(seqs).toContain(3);
+      expect(seqs).toContain(1);
+
+      const membership = await ports.memberships.find('convo-1', 'member-1');
+      expect(membership.ok && membership.value).toMatchObject({ joinedAtSeq: 0, leftAtSeq: null });
+      // The gap is history, not news: it does not count as unread.
+      expect(membership.ok && membership.value?.lastReadSeq).toBe(5);
+    });
   });
 });

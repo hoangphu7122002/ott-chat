@@ -136,8 +136,8 @@ and must never be read from eventually-consistent data.
 |---|---|---|---|
 | FR-2.1 | Create a group with a name | **M** | The creator becomes Group Owner (A3) |
 | FR-2.2 | List my groups | **M** | Lists every group the user belongs to |
-| FR-2.3 | Add members to a group | **M** | A3 only; a new member sees messages **from the moment they joined** |
-| FR-2.4 | Remove members from a group | **M** | A3 only; the removed user receives no further messages **immediately** — the check reads the chat service's own table, with no replication lag |
+| FR-2.3 | Add members to a group | **M** | A3 only; a new member sees messages **from the moment they joined**. Added back after leaving, they see everything they could before **and what was said while they were away** (FR-4.5, D-163) |
+| FR-2.4 | Remove members from a group | **M** | A3 only; the removed user receives no further messages **immediately** — the check reads the chat service's own table, with no replication lag. They keep reading, read-only, what was said until then (FR-4.5, D-163) |
 | FR-2.5 | Leave a group | **M** | Any member may leave; an A3 must transfer ownership first. *(An A3 who deletes their account, FR-1.12, hands the group to its longest-standing member, or closes it when alone — D-147.)* |
 | FR-2.6 | Rename the group, change its avatar | **S** | A3 only |
 | FR-2.7 | Roles: Owner / Member | **M** | A Member cannot call group admin APIs |
@@ -164,7 +164,8 @@ and must never be read from eventually-consistent data.
 |---|---|---|---|
 | FR-4.1 | Deliver to every online member | **M** | All online members receive it |
 | FR-4.2 | Group history, paginated | **M** | As FR-3.2 |
-| FR-4.3 | New members see only messages from the time they joined | **S** | Enforced by a `joined_at_seq` floor on the membership row |
+| FR-4.3 | New members see only messages from the time they joined | **S** | Enforced by a `joined_at_seq` floor on the membership row. The floor is the **first** join: rejoining does not move it (FR-4.5) |
+| FR-4.5 | **A former member reads what was said while they were in; added back, they see everything** *(D-163)* | **S** | After leaving or being removed, the thread stays in the person's list **read-only**: history, gallery and search up to the head at the moment they left (`left_at_seq`), nothing newer, no composer, no unread, no notification, no member list. Added back, they see their earlier messages **and the gap**; the gap is not counted unread. Deleting the thread from their own list (FR-2.9) still wins |
 | FR-4.4 | **Sender latency independent of group size** | **M** | "Sent" is acknowledged after the write, before fan-out (D-07). Ack time for a 2-person and a 50-person conversation differ by < 20 ms |
 
 ### FR-5 · Message content types  *(brief item 2)*
@@ -435,4 +436,5 @@ When any of these is answered, record it here **and** in [`roadmap.md`](./roadma
 | **1.9** | **2026-11-19** | Added FR-2.10 (delete a conversation from my own list) under D-158; closes BUG-010, which was a feature gap, not a defect |
 | **1.10** | **2026-11-19** | Added FR-1.14 (a Zalo-like friends area: a menu of Friends, Friend requests and Blocked; a filterable, sortable friends list with a row menu) and FR-1.15 (people you may know, from mutual friends only) under D-160; UC-04 gains both. No presence anywhere on these screens |
 | **1.11** | **2026-11-19** | FR-1.13: roles (admin, superadmin); only a superadmin adds, edits and removes admins, and a superadmin can never be revoked, locked or deleted; UC-18 reworded. D-161, superseding D-154's grant/revoke rules |
+| **1.12** | **2026-11-19** | FR-4.5: a former group member reads, read-only, up to the moment they left, and sees the gap when added back; FR-2.3, FR-2.4, FR-4.3 cross-reference it. D-163, BUG-015 |
 

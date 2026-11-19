@@ -1,6 +1,6 @@
 # ECS Fargate experiment (Stage 6, dev only)
 
-**Status:** in progress · **Date:** 2026-11-19 · **Decision:** D-163 · **Design:** [`architecture-vision.md`](./architecture-vision.md) §10
+**Status:** in progress · **Date:** 2026-11-19 · **Decision:** D-164 · **Design:** [`architecture-vision.md`](./architecture-vision.md) §10
 
 Question: does running the HTTP services on Fargate in a public-subnet VPC beat Lambda on
 latency, at a cost that is still about $0 when nothing runs?
@@ -12,7 +12,7 @@ Lambda). It is turned on only to measure.
 
 | Resource | Idle price | Notes |
 |---|---|---|
-| VPC, 2 public subnets, route table, internet gateway | $0 | no NAT Gateway, no ALB, no interface endpoints (rule 1, D-163) |
+| VPC, 2 public subnets, route table, internet gateway | $0 | no NAT Gateway, no ALB, no interface endpoints (rule 1, D-164) |
 | Security groups (task, VPC Link) | $0 | task: inbound 8080 from the VPC Link group only |
 | Gateway endpoints S3, DynamoDB | $0 | the only endpoint kind rule 1 allows |
 | ECS cluster, task definition, service (desired 0), `FARGATE_SPOT` capacity provider | $0 | Container Insights off |

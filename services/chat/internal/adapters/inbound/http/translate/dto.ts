@@ -100,6 +100,8 @@ export const toConversationDto = (input: Conversation | ConversationListEntry): 
     unreadCount: entry.unreadCount,
     // FR-5.13. Omitted, not `false`, when nobody unread mentions the caller.
     ...(entry.hasUnreadMention === true ? { hasUnreadMention: true as const } : {}),
+    // D-163. Omitted, not `false`, for a conversation the caller is in.
+    ...(entry.left === true ? { left: true as const } : {}),
 
     // `null` for a group, and for the bare-`Conversation` form above: a
     // conversation that has just been created has no members written yet, so
