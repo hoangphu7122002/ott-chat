@@ -254,6 +254,12 @@ resource "aws_ecs_service" "this" {
     rollback = true
   }
 
+  # How many tasks run is an operational switch (scripts/api-compute.sh, `ecs update-service`),
+  # like each route's target. Terraform sets the first value and leaves it.
+  lifecycle {
+    ignore_changes = [desired_count]
+  }
+
   # Image `latest` is pulled each time a task starts, so a new push reaches the next
   # task without a Terraform change; an environment or secret change is a new revision.
 

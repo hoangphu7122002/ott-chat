@@ -1,13 +1,10 @@
 # API Gateway -> VPC Link -> Cloud Map -> the task. API Gateway already terminates TLS,
 # throttles and routes, so no load balancer is needed (that is the $20/month saved).
 #
-# ONE route (`var.route_key`, GET /api/v1/me by default) is owned here. It is more
-# specific than the Lambda's `ANY /api/v1/me`, so it wins; its target is a variable:
-#
-#   route_to_ecs = false   -> the identity Lambda integration (today's behaviour, the default)
-#   route_to_ecs = true    -> the VPC Link integration below
-#
-# The Lambda integration is never removed, so switching back is one variable and one apply.
+# The VPC Link integration below is what scripts/api-compute.sh points routes at to move
+# them to the task; the Lambda integrations are never removed, so moving back is the same
+# one-call flip. One canary route (`var.route_key`, GET /api/v1/me) is owned here, more
+# specific than the Lambda's `ANY /api/v1/me`, so it can be flipped first on its own.
 
 resource "aws_apigatewayv2_vpc_link" "this" {
   name               = var.name
@@ -32,5 +29,12 @@ resource "aws_apigatewayv2_integration" "ecs" {
 resource "aws_apigatewayv2_route" "switchable" {
   api_id    = var.http_api_id
   route_key = var.route_key
-  target    = "integrations/${var.route_to_ecs ? aws_apigatewayv2_integration.ecs.id : var.lambda_integration_id}"
+  target    = "integrations/${var.lambda_integration_id}"
+
+  # Terraform creates it on Lambda and leaves it there. Which compute serves a route is
+  # an operational switch, flipped in seconds by scripts/api-compute.sh with `update-route`
+  # (no apply); without this, the next plan would try to flip it back.
+  lifecycle {
+    ignore_changes = [target]
+  }
 }

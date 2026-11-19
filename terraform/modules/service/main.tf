@@ -128,6 +128,13 @@ resource "aws_apigatewayv2_route" "this" {
   api_id    = var.http_api_id
   route_key = each.value
   target    = "integrations/${aws_apigatewayv2_integration.this.id}"
+
+  # Terraform creates every route on its Lambda. Which compute serves a route afterwards is an
+  # operational switch (scripts/api-compute.sh, D-164), flipped with `update-route`; without this
+  # the next plan would flip it back.
+  lifecycle {
+    ignore_changes = [target]
+  }
 }
 
 resource "aws_lambda_permission" "apigw" {

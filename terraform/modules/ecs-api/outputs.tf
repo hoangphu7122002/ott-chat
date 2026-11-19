@@ -24,7 +24,15 @@ output "route_key" {
   value       = aws_apigatewayv2_route.switchable.route_key
 }
 
-output "route_target" {
-  description = "lambda or ecs: where the switchable route goes right now"
-  value       = var.route_to_ecs ? "ecs" : "lambda"
+output "ecs_integration_id" {
+  description = "The VPC Link integration (Cloud Map -> the task). scripts/api-compute.sh points routes at it."
+  value       = aws_apigatewayv2_integration.ecs.id
+}
+
+output "cloud_map_namespace" {
+  value = aws_service_discovery_private_dns_namespace.this.name
+}
+
+output "cloud_map_service" {
+  value = aws_service_discovery_service.api.name
 }

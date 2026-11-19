@@ -98,18 +98,12 @@ variable "http_api_id" {
 }
 
 variable "route_key" {
-  description = "The ONE route this module owns, more specific than the Lambda's `ANY` route so it wins. D-164: the experiment switches one route, then measures."
+  description = "The canary route this module owns, more specific than the Lambda's `ANY` route so it wins. scripts/api-compute.sh flips it to the task FIRST and checks the answer before it flips any other route (D-164)."
   type        = string
   default     = "GET /api/v1/me"
 }
 
 variable "lambda_integration_id" {
-  description = "The Lambda integration the route points at by default (modules/service output `integration_id`). It stays deployed, which is what makes switching back one variable."
+  description = "The Lambda integration the route is created pointing at (modules/service output `integration_id`). Terraform always defaults to Lambda; after creation `target` belongs to scripts/api-compute.sh (ignore_changes)."
   type        = string
-}
-
-variable "route_to_ecs" {
-  description = "false (default): the route goes to Lambda, exactly as without this module. true: it goes through the VPC Link to the task. Only set it with desired_count >= 1, or the route answers 503."
-  type        = bool
-  default     = false
 }
