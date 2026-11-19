@@ -52,7 +52,10 @@ import { Button, ChartCardSkeleton, SectionTitle, SkeletonGroup, StatTileSkeleto
  * - **Error**: the query failed; every tile and card says so (`chart.loadFailed`).
  */
 const TILE_GRID = 'grid grid-cols-1 gap-3 @xl:grid-cols-3 @xl:gap-4';
-const CHART_GRID = 'grid grid-cols-1 items-start gap-4 @3xl:grid-cols-2';
+// Cards in a row stretch to the tallest one, and a lone last card takes the full
+// row, so sparse data (one bar, one spike) leaves no holes in the grid.
+const CHART_GRID =
+  'grid grid-cols-1 gap-4 @3xl:grid-cols-2 @3xl:[&>:last-child:nth-child(odd)]:col-span-2';
 
 export function MyActivityPage() {
   const { t, locale, formatNumber } = useI18n();

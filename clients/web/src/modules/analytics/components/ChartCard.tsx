@@ -38,7 +38,7 @@ export function ChartCard({
   const { t } = useI18n();
 
   return (
-    <section className="min-w-0 rounded-panel border border-hairline bg-panel-bg p-4">
+    <section className="h-full min-w-0 rounded-panel border border-hairline bg-panel-bg p-4">
       <h3 className="ellipsis text-sm font-semibold text-text-primary">{title}</h3>
 
       {isLoading && <p className="mt-4 text-sm text-text-secondary">{t('chart.loading')}</p>}
