@@ -101,7 +101,8 @@ describe('getPresence', () => {
   it('answers 500 rather than leaking presence when no block check is wired', async () => {
     const connections = new FakeConnectionRepository();
     await connections.register('user-2', 'conn-1', new Date('2026-01-01T00:01:30.000Z'));
-    const { blocks: _unused, ...rest } = makeDeps({ connections });
+    const rest = { ...makeDeps({ connections }) };
+    delete (rest as { blocks?: unknown }).blocks;
 
     const response = await getPresence(rest, requestWith({ params: { userId: 'user-2' } }));
 
