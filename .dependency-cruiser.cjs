@@ -114,8 +114,8 @@ module.exports = {
     // third-party package, which silently disabled rule 1 — `domain` could import a
     // database driver and nothing complained. `doNotFollow` still stops the crawl at
     // the boundary, so the cost is only the edge, not the whole tree.
-    // clients/mobile/android holds the built web bundle (cap sync) and Gradle output.
-    exclude: { path: '(^|/)(dist|tests)/|^clients/mobile/android/' },
+    // clients/mobile/{android,ios} hold the built web bundle (cap sync) and native build output.
+    exclude: { path: '(^|/)(dist|tests)/|^clients/mobile/(android|ios)/' },
     tsConfig: { fileName: 'tsconfig.base.json' },
     tsPreCompilationDeps: true,
     enhancedResolveOptions: {
