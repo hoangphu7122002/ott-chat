@@ -23,6 +23,16 @@ Updated 2026-11-19. Legend: DONE / TODO / DEFERRED.
 | Failover and failback runbook `dr-failover.md`, decision D-162 | DONE (PR8, docs only) |
 | Singapore `terraform plan` clean ("No changes", checked 2026-11-19; the old `org_id` drift is gone) | DONE (PR0) |
 
+## Bootstrap of `live/dev-dr` (once, by hand)
+State is in Sydney so a Singapore outage cannot take it: bucket `ott-tfstate-dr-810412312423` (versioned, SSE-S3, private, TLS-only), created by an admin with `scripts/dr-bootstrap-state.sh` (plain `aws s3api` puts, idempotent). Then:
+```bash
+export AWS_PROFILE=workflow-agent-810
+terraform -chdir=terraform/live/dev-dr init -backend-config=backend.hcl
+terraform -chdir=terraform/live/dev-dr apply        # Sydney replica buckets, nothing else
+scripts/dr-idle-audit.sh                            # must print OK
+```
+`dev-dr` holds the two replica buckets (`ott-backups-dev-<acct>-dr`, `ott-media-dev-<acct>-dr`; SSE-S3, `prevent_destroy`). Apply it before the replication in `live/dev`.
+
 ## Not doing
 Neon logical replication (keeps compute awake, burns the free CU-hours), continuous `auth.users` sync (nobody has proven it), Route 53 health checks and automatic failover, restore drill (user decision), customer-managed KMS.
 
