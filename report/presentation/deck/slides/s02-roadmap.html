@@ -1,0 +1,78 @@
+<section id="s02-roadmap">
+  <p class="eyebrow">01 · ARCHITECTURE</p>
+  <h2>Roadmap: four speakers</h2>
+
+  <div class="body">
+    <div class="row" style="gap: 16px; margin-bottom: 22px; align-items: center">
+      <span class="lab" style="color: #8c919e">WHY</span>
+      <div class="tint red" style="padding: 8px 24px">Serverless</div>
+      <div class="tint pur" style="padding: 8px 24px">Event-driven</div>
+      <div class="tint ora" style="padding: 8px 24px">Dev-only environment</div>
+      <p class="small" style="margin-left: 12px">$0 budget, weekly releases, 8 services</p>
+    </div>
+    <div class="row" style="height: 470px">
+      <div class="box f1" style="padding: 34px 30px; display: flex; flex-direction: column">
+        <div class="n c-red" style="font-size: 72px">01</div>
+        <p style="font-weight: 800; font-size: 30px; color: #272d3d; margin-top: 18px">Phu</p>
+        <p style="font-weight: 700; font-size: 26px; color: #272d3d; margin-top: 6px; line-height: 1.25">
+          Architecture, security, latency, availability
+        </p>
+        <p style="font-size: 23px; margin-top: 14px; line-height: 1.4">
+          Context and containers, views, style; seven security layers; NFR-1 against what we measured; what
+          survives a failure.
+        </p>
+        <p class="cap" style="margin-top: auto; padding-top: 14px">slides 03 to 12</p>
+      </div>
+      <div class="box f1" style="padding: 34px 30px; display: flex; flex-direction: column">
+        <div class="n c-pur" style="font-size: 72px">02</div>
+        <p style="font-weight: 800; font-size: 30px; color: #272d3d; margin-top: 18px">Cac</p>
+        <p style="font-weight: 700; font-size: 26px; color: #272d3d; margin-top: 6px; line-height: 1.25">
+          Core chat
+        </p>
+        <p style="font-size: 23px; margin-top: 14px; line-height: 1.4">
+          Requirements, sign-in, contacts and groups, send and ordering, realtime, receipts, content, calls,
+          delta sync.
+        </p>
+        <p class="cap" style="margin-top: auto; padding-top: 14px">slides 13 to 21</p>
+      </div>
+      <div class="box f1" style="padding: 34px 30px; display: flex; flex-direction: column">
+        <div class="n c-ora" style="font-size: 72px">03</div>
+        <p style="font-weight: 800; font-size: 30px; color: #272d3d; margin-top: 18px">Thong</p>
+        <p style="font-weight: 700; font-size: 26px; color: #272d3d; margin-top: 6px; line-height: 1.25">
+          AI, statistics, safety
+        </p>
+        <p style="font-size: 23px; margin-top: 14px; line-height: 1.4">
+          AI flow and guard, analytics, stats round 2, two-tier moderation and review, deletion saga.
+        </p>
+        <p class="cap" style="margin-top: auto; padding-top: 14px">slides 22 to 28</p>
+      </div>
+      <div class="box f1" style="padding: 34px 30px; display: flex; flex-direction: column">
+        <div class="n c-blue" style="font-size: 72px">04</div>
+        <p style="font-weight: 800; font-size: 30px; color: #272d3d; margin-top: 18px">Huy</p>
+        <p style="font-weight: 700; font-size: 26px; color: #272d3d; margin-top: 6px; line-height: 1.25">
+          Delivery and evaluation
+        </p>
+        <p style="font-size: 23px; margin-top: 14px; line-height: 1.4">
+          Deployment, data ownership, CI/CD, outbox and queues, fallacies, backups and cost, modularity,
+          tests, QA, demo, scorecard.
+        </p>
+        <p class="cap" style="margin-top: auto; padding-top: 14px">slides 29 to 39</p>
+      </div>
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">WHY</span
+    ><span class="txt"
+      >A zero-dollar budget, weekly releases and eight services: the architecture is the answer to those
+      constraints.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Neutral slide, Phu speaks. 40 s. Constraints first: the $0 budget forces Lambda that scales to zero;
+    weekly releases force small services and CI/CD; event-driven keeps services decoupled. Say "dev-only":
+    there is one environment, on purpose (D-141). Four blocks, handovers at slides 13, 22 and 29. Honest
+    framing up front: latency target not met, high availability deferred, QA fixes since 18 Nov not
+    re-measured.
+  </aside>
+</section>

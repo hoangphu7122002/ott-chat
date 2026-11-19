@@ -1,0 +1,45 @@
+<section id="s27-retract-review">
+  <p class="eyebrow">06 · AI AND SAFETY</p>
+  <h2>Retraction flow and admin review</h2>
+  <span class="spk thong">Thong</span>
+  <div class="body">
+    <div class="row" style="gap: 30px; align-items: stretch">
+      <div style="flex: 0 0 auto">
+        <div class="imgcard" style="width: 550px; height: 608px">
+          <img
+            src="../images/fig-ch05-moderation-retract.png"
+            alt="Sequence diagram of moderation and message retract"
+            style="width: 522px; height: 580px"
+          />
+        </div>
+      </div>
+      <div class="col f1" style="gap: 10px; justify-content: center; zoom: 1.3">
+        <p class="lab c-pur" style="font-size: 26px">Admin review (D-152, new)</p>
+        <div class="tint teal" style="">Approve<small>recorded, stays retracted</small></div>
+        <div class="tint red" style="">
+          Reject + reason<small>wrongRetraction / needsReview / wrongReason / other</small>
+        </div>
+        <div class="tint pur" style="">
+          Only wrongRetraction restores<small>clears retracted_*, keeps seq</small>
+        </div>
+        <p class="cap">audit: append-only moderation_reviews</p>
+      </div>
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >Review is now server-side and audited; it supersedes the client-only approve and reject of D-126.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Thong. 40 s. Left: reused from the moderation half of old slide 16. Right: merged 18 Nov (a28cef7, D-152,
+    FR-7.3). Approve is recorded and the message stays retracted; reject needs a reason; only wrongRetraction
+    restores the message (clears retracted_*, keeps seq, /sync converges); changing a verdict reverses the
+    restore. Audit table chat.moderation_reviews is append-only; routes ANY
+    /admin/moderation/{messageId}/review are owned by chat. The old demo note "approve and reject are
+    client-side only" is superseded: verify on the deployed stack before demoing. Sources: refresh-facts
+    section 3.
+  </aside>
+</section>

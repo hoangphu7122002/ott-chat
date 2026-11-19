@@ -1,0 +1,43 @@
+<section id="s03-containers">
+  <p class="eyebrow">01 · ARCHITECTURE</p>
+  <h2>System context and containers</h2>
+  <span class="spk phu">Phu</span>
+  <div class="body">
+    <div class="row" style="align-items: flex-start">
+      <div class="f2">
+        <div class="imgcard" style="height: 544px">
+          <img
+            src="../images/fig-ch01-context.png"
+            alt="C4 context diagram"
+            style="width: 640px; height: 442px"
+          />
+        </div>
+        <p class="cap" style="margin-top: 8px">C4 level 1: who and what is outside</p>
+      </div>
+      <div class="f3">
+        <div class="imgcard" style="height: 544px">
+          <img
+            src="../images/fig-ch03-container.png"
+            alt="C4 container diagram"
+            style="width: 502px; height: 520px"
+          />
+        </div>
+        <p class="cap" style="margin-top: 8px">C4 level 2: containers (14 of about 16 functions)</p>
+      </div>
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt">8 services, about 16 Lambdas, 3 databases, one region, no VPC.</span>
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Phu. 60 s. Left: web, admin, Android and Swift clients talk to ott-chat; five outside parties run parts of
+    it (AWS, Supabase, Neon, GitHub, one AI vendor) - recorded, not removed (fallacy 6). Right: CloudFront to
+    API Gateway to 4 HTTP functions, WebSocket gateway to chat-ws, one SNS topic to 7 SQS queues (each with a
+    DLQ) to 7 consumers, 2 outbox relays. Databases: Supabase (identity, notification, ai) and two Neon
+    projects (chat, analytics), D-129. Functions: 4 HTTP + 1 WS + 7 consumers + 4 scheduled = 16 (apply status
+    of backup and deletion queues not verified, so say "about 16"). Sources: ch01, ch03 (Fig container),
+    refresh-facts section 1.
+  </aside>
+</section>

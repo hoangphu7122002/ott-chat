@@ -1,0 +1,67 @@
+<section id="s11-ha-today">
+  <p class="eyebrow">04 · AVAILABILITY</p>
+  <h2>Availability today</h2>
+  <span class="spk phu">Phu</span>
+  <div class="body">
+    <div style="zoom: 1.3; flex: 1; display: flex; flex-direction: column; min-height: 0">
+      <div class="row" style="gap: 18px; height: 300px">
+        <div class="box f1" style="padding: 22px 20px; display: flex; flex-direction: column; gap: 14px">
+          <p class="k" style="font-size: 25px; line-height: 1.2; min-height: 60px">
+            One region, one environment
+          </p>
+          <span class="tag ora">limit</span>
+          <p style="font-size: 22px">survives a zone, not a region; dev only (D-141)</p>
+        </div>
+        <div class="box f1" style="padding: 22px 20px; display: flex; flex-direction: column; gap: 14px">
+          <p class="k" style="font-size: 25px; line-height: 1.2; min-height: 60px">
+            Supabase single instance
+          </p>
+          <span class="tag ora">limit</span>
+          <p style="font-size: 22px">sign-in and identity, no failover; keep-alive ping</p>
+        </div>
+        <div class="box f1" style="padding: 22px 20px; display: flex; flex-direction: column; gap: 14px">
+          <p class="k" style="font-size: 25px; line-height: 1.2; min-height: 60px">DLQ and retry</p>
+          <span class="tag teal">in place</span>
+          <p style="font-size: 22px">3 deliveries, DLQ kept 14 days, alarm per queue</p>
+        </div>
+        <div class="box f1" style="padding: 22px 20px; display: flex; flex-direction: column; gap: 14px">
+          <p class="k" style="font-size: 25px; line-height: 1.2; min-height: 60px">Automatic rollback</p>
+          <span class="tag ora">partial</span>
+          <p style="font-size: 22px">alias moves back; shown for hand deploys, skipped in CI</p>
+        </div>
+        <div class="box f1" style="padding: 22px 20px; display: flex; flex-direction: column; gap: 14px">
+          <p class="k" style="font-size: 25px; line-height: 1.2; min-height: 60px">S3 backups (D-151)</p>
+          <span class="tag ora">not verified</span>
+          <p style="font-size: 22px">daily dump, RPO up to 24 h, restore drill; RTO unmeasured</p>
+        </div>
+      </div>
+      <div class="row" style="gap: 14px; margin-top: 30px; align-items: center">
+        <span class="lab c-red" style="flex: 0 0 150px">NOT BUILT</span>
+        <div class="tint gry" style="padding: 12px 18px; font-size: 22px; flex: 1">standby region</div>
+        <div class="tint gry" style="padding: 12px 18px; font-size: 22px; flex: 1">Cognito + Neon</div>
+        <div class="tint gry" style="padding: 12px 18px; font-size: 22px; flex: 1">Object Lock</div>
+        <div class="tint gry" style="padding: 12px 18px; font-size: 22px; flex: 1">2nd-region copy</div>
+        <div class="tint gry" style="padding: 12px 18px; font-size: 22px; flex: 1">alarm targets</div>
+      </div>
+    </div>
+  </div>
+  <div class="take bad">
+    <span class="lbl">FINDING</span
+    ><span class="txt"
+      >HA is deferred on purpose. Only backups exist, and their Terraform is not verified applied.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Phu. 50 s. Be plain: we optimised cost, not availability (rating 2 of 5). Today: one AWS region
+    ap-southeast-1 and one environment; the vision says we survive the loss of a zone but not of a region.
+    Supabase Free is one instance, pauses after 7 idle days (daily keepalive Lambda, D-39). Queues:
+    maxReceiveCount 3, DLQ 14 days (SQS maximum), redrive only from own queue, DLQ alarm on first message but
+    alarm_actions empty. Rollback: deploy-service.sh moves the live alias back on failed smoke or alarm within
+    a 10-minute watch; in the two CI logs read the watch was skipped, so shown for hand deploys. Backups:
+    Lambda ott-backup-dev, cron 19:00 UTC = 02:00 HCM, 3 databases, gzip per table, S3 versioned and private,
+    daily 14 days, Sunday 56 days; make db-restore-drill manual monthly; no Object Lock, no second region;
+    hourly dumps impossible on Neon Free. The user deferred HA/standby work; only S3 backups exist. Sources:
+    ch09, ch11 11.7, ch13 limits L3 L5.
+  </aside>
+</section>

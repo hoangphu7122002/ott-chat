@@ -1,0 +1,80 @@
+<section id="s16-flow-send">
+  <p class="eyebrow">05 · CHAT CORE</p>
+  <h2>Flow 2: send, order, no duplicates</h2>
+  <span class="spk cac">Cac</span>
+  <div class="body">
+    <div class="row" style="align-items: stretch; gap: 30px">
+      <div style="flex: 0 0 auto">
+        <div class="imgcard" style="width: 605px; height: 608px">
+          <img
+            src="../images/fig-ch05-send-message.png"
+            alt="Sequence diagram of sending a message"
+            style="width: 577px; height: 580px"
+          />
+        </div>
+      </div>
+      <div
+        class="f1"
+        style="
+          display: flex;
+          flex-direction: column;
+          justify-content: space-between;
+          padding: 6px 10px 6px 30px;
+        "
+      >
+        <div style="display: flex; gap: 26px; align-items: flex-start">
+          <span class="n c-red" style="font-size: 60px; width: 50px">1</span>
+          <div>
+            <p style="font-size: 30px; font-weight: 800; color: #272d3d; line-height: 1.2">
+              POST, not WebSocket
+            </p>
+            <p style="font-size: 24px; margin-top: 4px">/conversations/:id/messages over HTTP</p>
+          </div>
+        </div>
+        <div style="display: flex; gap: 26px; align-items: flex-start">
+          <span class="n c-pur" style="font-size: 60px; width: 50px">2</span>
+          <div>
+            <p style="font-size: 30px; font-weight: 800; color: #272d3d; line-height: 1.2">
+              INSERT, then ack
+            </p>
+            <p style="font-size: 24px; margin-top: 4px">
+              membership check, tier-1 moderation, seq from the database
+            </p>
+          </div>
+        </div>
+        <div style="display: flex; gap: 26px; align-items: flex-start">
+          <span class="n c-ora" style="font-size: 60px; width: 50px">3</span>
+          <div>
+            <p style="font-size: 30px; font-weight: 800; color: #272d3d; line-height: 1.2">Duplicate-free</p>
+            <p style="font-size: 24px; margin-top: 4px">
+              unique client_msg_id: a resend adds nothing (QA: one message)
+            </p>
+          </div>
+        </div>
+        <div style="display: flex; gap: 26px; align-items: flex-start">
+          <span class="n c-blue" style="font-size: 60px; width: 50px">4</span>
+          <div>
+            <p style="font-size: 30px; font-weight: 800; color: #272d3d; line-height: 1.2">Fan-out after</p>
+            <p style="font-size: 24px; margin-top: 4px">publish MessageSent; the sender never waits (D-07)</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >The ack leaves after the INSERT (D-07); a unique client_msg_id makes a resend duplicate-free.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Cac. 50 s. Reused from old slide 12. Send path is HTTP POST, not WebSocket. Sender latency does not depend
+    on group size because the ack leaves right after the INSERT. Order is the server seq (identity column,
+    D-48), not arrival order. QA 18 Nov: same client_msg_id sent twice gave one message, also with a dropped
+    ack; order 1 to 5 kept live and after reload. QA 17 Nov BUG-2 (5 fast sends shown 4 1 2 3 5) fixed in
+    commit 6ff70eb: the client now sends one message at a time per conversation. Rate limit: a 429 keeps the
+    message in the thread as "Retrying", resends the same clientMsgId up to 5 times (D-148). Sources: ch05
+    flow 2, ch10 table of bugs.
+  </aside>
+</section>
