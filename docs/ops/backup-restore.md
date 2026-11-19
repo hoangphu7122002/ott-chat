@@ -120,7 +120,7 @@ Cheapest first; each is a schedule or a tier, not a redesign.
 | Step | RPO | Cost | Note |
 |---|---|---|---|
 | **Now**: daily at 02:00 | ≤ 24 h | ~$0 | |
-| **Supabase hourly**: a second schedule for the `supabase` target only (`rate(1 hour)`) | ≤ 1 h for sign-in and identity | ~$0 | Supabase Free is not metered by compute (D-145), so the poll costs nothing. Needs a short-lived **hourly tier** (`hourly/`, expire in 2 days) so 24 runs a day do not fill `daily/` |
+| **Supabase hourly** (not doing: backups stay daily): a second schedule for the `supabase` target only (`rate(1 hour)`) | ≤ 1 h for sign-in and identity | ~$0 | Supabase Free is not metered by compute (D-145), so the poll costs nothing. Needs a short-lived **hourly tier** (`hourly/`, expire in 2 days) so 24 runs a day do not fill `daily/` |
 | **Neon chat hourly** | ≤ 1 h | ~15 CU-hours a month for chat, of 100 | Each run keeps the compute awake the 5 minutes before it suspends: 24 × 5 min × 0.25 CU ≈ 0.5 CU-h a day. D-145 burned the whole Free allowance by keeping chat awake 24 h; this is a tenth of that, **on top of** real traffic. Check the usage after a week; back off to every 4 h if it climbs |
 | **Neon logical replication** to a second Neon project | seconds | ≈ $19/month (Launch: the source never scales to zero) | Vision §5.2. Also gives the Sydney standby its data |
 | **Move chat's dump to a container with `pg_dump`** | unchanged | ECR + image pipeline | Only when the `-slow` alarm fires: it changes how long a dump takes, not how often |
