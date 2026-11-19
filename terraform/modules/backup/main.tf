@@ -218,8 +218,8 @@ resource "aws_cloudwatch_metric_alarm" "fresh" {
     Target = each.key
   }
 
-  alarm_actions = var.alarm_actions
-  ok_actions    = var.alarm_actions
+  alarm_actions = var.stale_alarm_actions
+  ok_actions    = var.stale_alarm_actions
   tags          = var.tags
 }
 
