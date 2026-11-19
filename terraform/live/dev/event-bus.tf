@@ -99,6 +99,9 @@ module "event_bus" {
         CHAT_API_BASE_URL = "https://${module.frontend.distribution_domain_name}"
         SERVICE_TOKEN     = aws_ssm_parameter.service_token.value
       })
+      # The retract call to chat times out at 10 s (F11); the Lambda must outlive it
+      # or it is killed before the timeout surfaces and the record is retried.
+      timeout = 30
     }
     # Fan-out's new home (T7) — chat-ws's $connect/$disconnect stays chat's,
     # this consumer only reads the same connections table to deliver.
