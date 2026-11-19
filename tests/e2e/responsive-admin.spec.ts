@@ -34,6 +34,7 @@ const SECTIONS = [
   { nav: 'Users', heading: 'User activity' },
   { nav: 'Accounts', heading: 'Accounts' },
   { nav: 'Moderation', heading: 'Moderation log' },
+  { nav: 'Admins', heading: 'Administrators' },
 ] as const;
 
 const navButton = (page: Page, name: string) =>
