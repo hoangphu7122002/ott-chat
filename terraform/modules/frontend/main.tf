@@ -103,6 +103,62 @@ resource "aws_cloudfront_function" "avatar_paths" {
   JS
 }
 
+# Security headers on every response this distribution serves (the SPA, the
+# installers, the API and the two media behaviours). One policy, attached to
+# the default behaviour and to each ordered one, so no path is left out.
+#
+# - HSTS starts at one day, no includeSubDomains, no preload: both are hard to
+#   take back. Raise max-age in steps (1 week, 1 month, 1 year) once nothing
+#   has broken.
+# - No Cross-Origin-Opener-Policy: `same-origin` severs window.opener, which is
+#   what a Google sign-in popup uses to hand its result back.
+# - CSP is Report-Only: see var.content_security_policy_report_only.
+resource "aws_cloudfront_response_headers_policy" "security" {
+  name    = "${var.name}-security-headers"
+  comment = "HSTS 1 day, nosniff, frame SAMEORIGIN, referrer, permissions, CSP report-only"
+
+  security_headers_config {
+    strict_transport_security {
+      access_control_max_age_sec = 86400
+      include_subdomains         = false
+      preload                    = false
+      override                   = true
+    }
+
+    content_type_options {
+      override = true
+    }
+
+    frame_options {
+      frame_option = "SAMEORIGIN"
+      override     = true
+    }
+
+    referrer_policy {
+      referrer_policy = "strict-origin-when-cross-origin"
+      override        = true
+    }
+  }
+
+  custom_headers_config {
+    items {
+      header   = "Permissions-Policy"
+      value    = var.permissions_policy
+      override = true
+    }
+
+    dynamic "items" {
+      for_each = var.content_security_policy_report_only == "" ? [] : [var.content_security_policy_report_only]
+
+      content {
+        header   = "Content-Security-Policy-Report-Only"
+        value    = items.value
+        override = true
+      }
+    }
+  }
+}
+
 resource "aws_cloudfront_distribution" "this" {
   enabled             = true
   is_ipv6_enabled     = true
@@ -166,6 +222,8 @@ resource "aws_cloudfront_distribution" "this" {
     cache_policy_id        = data.aws_cloudfront_cache_policy.caching_optimized.id
     compress               = true
 
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.security.id
+
     function_association {
       event_type   = "viewer-request"
       function_arn = aws_cloudfront_function.spa_routes.arn
@@ -180,6 +238,8 @@ resource "aws_cloudfront_distribution" "this" {
     allowed_methods        = ["GET", "HEAD"]
     cached_methods         = ["GET", "HEAD"]
     cache_policy_id        = data.aws_cloudfront_cache_policy.caching_optimized.id
+
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.security.id
   }
 
   # behaviour 3: /api/v1/* -> API Gateway HTTP API (D-99), not Function URLs
@@ -191,6 +251,8 @@ resource "aws_cloudfront_distribution" "this" {
     cached_methods           = ["GET", "HEAD"]
     cache_policy_id          = data.aws_cloudfront_cache_policy.caching_disabled.id
     origin_request_policy_id = data.aws_cloudfront_origin_request_policy.all_viewer_except_host.id
+
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.security.id
   }
 
   # behaviour 4 (release #6, D-50, D-117): /media/* -> the media bucket,
@@ -240,6 +302,9 @@ resource "aws_cloudfront_distribution" "this" {
       cache_policy_id        = data.aws_cloudfront_cache_policy.caching_optimized.id
       compress               = false
 
+      # Headers only: the signed-URL requirement (trusted_key_groups) is unchanged.
+      response_headers_policy_id = aws_cloudfront_response_headers_policy.security.id
+
       trusted_key_groups = [ordered_cache_behavior.value.key_group_id]
     }
   }
@@ -267,6 +332,8 @@ resource "aws_cloudfront_distribution" "this" {
       cache_policy_id        = data.aws_cloudfront_cache_policy.caching_optimized.id
       # WebP/JPEG/PNG are already compressed.
       compress = false
+
+      response_headers_policy_id = aws_cloudfront_response_headers_policy.security.id
 
       function_association {
         event_type   = "viewer-request"
