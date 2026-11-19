@@ -120,6 +120,7 @@ All 52 decisions, grouped (ids are non-contiguous — some were merged or withdr
 | D-160 | **A Zalo-like friends area, and "people you may know" from mutual friends only** | FR-1.14, FR-1.15. Builds on D-120 and D-159; **no presence anywhere on these screens.** (1) Contacts is a menu — Friends (N), Friend requests (badge), Blocked — beside the page it points at. (2) `GET /api/v1/people/suggestions?limit=` (default 20, max 50, 400 beyond) returns friends of friends ranked by mutual count, from identity's own tables, in one bounded query over the existing `friend_requests`/`blocks` indexes: **no migration**. (3) Metered by its own per-user rule `identity.suggestions` (30/min). See §47. |
 | D-161 | **Roles: admin and superadmin. A superadmin manages admins and can never be removed, locked or deleted** | FR-1.13, UC-18. **Supersedes D-154's grant/revoke rules** (any admin grants, never the last admin). (1) **Additive roles** in `identity.account_roles` (`user_id, role, granted_by, granted_at, revoked_at`); *user* is everyone and never stored; `identity.admins` is legacy, copied in as `admin`, no longer read or written. (2) **Permissions, not role names**: `domain/role.ts` maps role → permissions and rank (superadmin 30 > admin 20; a future moderator is one line); every guard is `can(roles, permission)`. Granting, editing and removing roles need `roles.manage` (superadmin only), and only a role **ranked strictly below** your own, so **no endpoint can make a superadmin**: only `identity.bootstrap_superadmin(email)`, run by an operator (migration, `scripts/identity-superadmin.sh`). (3) **A superadmin is immutable** — not revoked, locked, unlocked, deleted or edited, by anyone, themself included: the use case answers 409 `SUPERADMIN_PROTECTED` (audited as `refused`), and Postgres triggers on `account_roles`, `profiles.deleted_at` and `auth.users` (ban, delete) refuse every other path (SQLSTATE `OT001`) unless an operator sets `ott.superadmin_override`; even then the last *active* superadmin stays, counted under one advisory lock. (4) Nobody changes their own roles. (5) Audit: `grant_role`, `revoke_role`, `refused` in `identity.admin_audit` (+ `role`), same transaction. (6) The JWT carries no role: identity reads roles per request; chat and analytics keep `is_admin` from `AdminChanged` (= holds any role), so a demotion reaches them one outbox run later. Superadmin powers exist only in identity. |
 | D-162 | **Region DR: pilot light with nothing running, daily backups, restore into Sydney projects** | NFR-16 ($0), HA. (1) Sydney (ap-southeast-2) holds copies of the data and an idle Terraform stack; Singapore stays primary. (2) **Backups stay daily** (D-151), RPO ≤ 24 h; the dumps are replicated to Sydney (S3 CRR) and restored into the Sydney Neon (chat, analytics) and Supabase projects. (3) **No Neon logical replication** (a subscriber keeps compute awake and burns the 100 CU-hours free) and **no continuous `auth.users` sync** (no public case, `permission denied for schema auth`). (4) Lambda, SQS consumers, schedules and alarms stay off in Sydney until a failover. (5) Failover is manual, RTO ≈ 2 to 4 h, users sign in again (new JWT keys). No restore drill by decision. See §49, `docs/ops/disaster-recovery.md`. |
+| D-163 | **Rule 1 amended: ONE dedicated VPC with public subnets, an internet gateway and free gateway endpoints is allowed, for an ECS Fargate experiment; NAT Gateway, ALB and interface endpoints stay forbidden** | NFR-16 ($0), Stage 6 of the vision. (1) Rule 1 forbade every VPC because Supabase and Neon are outside AWS and a VPC then meant a NAT Gateway at about $43/month. A public subnet needs no NAT: the task has its own public IP, inbound is closed except from the API Gateway VPC Link's security group, and Neon, Cognito, SNS and SSM are reached over TLS. (2) **Allowed:** one VPC `ott-ecs-api-dev`, public subnets only, an IGW, security groups, S3 and DynamoDB **gateway** endpoints (free), an ECS cluster, ECR, Cloud Map, an API Gateway VPC Link. **Still forbidden:** NAT Gateway, ALB/NLB, interface endpoints (about $7-9 each per AZ), a second VPC. (3) Idle cost is about $0: the service defaults to `desired_count = 0`, and a public IPv4 is billed only while a task runs ($0.005/h). (4) The route stays on Lambda by default, so the experiment can never take the API down. See `docs/plan/ecs-experiment.md` for the measurement. **Supersedes** the VPC clause of rule 1 and the VPC clause of D-02's reasoning. |
 
 ---
 
@@ -2393,3 +2394,34 @@ Neon and Supabase free have no cross-region replica. Region-level logical replic
 - RPO up to 24 h and a new sign-in for everyone after a failover.
 - RTO hours until the Sydney stack exists (`live/dev-dr`).
 - The Sydney stack must be kept in step with each release, or a failover runs old code.
+
+## 50. D-163 — Rule 1 amended: one public-subnet VPC for the ECS experiment
+
+*(2026-11-19. Ask: run the HTTP services on ECS Fargate on dev, idle cost about $0, and measure it against Lambda.)*
+
+### Why
+
+Rule 1 said "never create a VPC", for one reason: Supabase is outside AWS, so a VPC
+would force a NAT Gateway. That reason does not apply to a **public** subnet. A Fargate
+task there gets a public IP, reaches Neon, Cognito and SNS over TLS directly, and takes
+no inbound traffic except from API Gateway's VPC Link. So the thing rule 1 feared (NAT at
+about $43/month per AZ) is avoidable and is still forbidden; the VPC itself costs nothing.
+
+The user decided this on 2026-11-19. The rule is **amended**, not worked around, so that the
+list of "never create" resources stays true and a reviewer can still reject a NAT or an ALB.
+
+### Decision
+
+| | |
+|---|---|
+| **Allowed** | one VPC (`ott-ecs-api-dev`), two public subnets, an internet gateway, security groups, **gateway** endpoints for S3 and DynamoDB (free), an ECS cluster and Fargate service, an ECR repository, a Cloud Map namespace, an API Gateway VPC Link |
+| **Forbidden, unchanged** | NAT Gateway, ALB or NLB, **interface** endpoints, any second VPC |
+| **Default state** | `desired_count = 0`; every route still on Lambda. Nothing runs, nothing bills but the Cloud Map private zone ($0.50/month) and ECR storage (cents) |
+| **Turn on** | `ecs_desired_count = 1` and, per route, `ecs_route_enabled = true` (the Lambda integration stays deployed, so rolling back is one variable) |
+| **Where** | `terraform/modules/ecs-api`, `terraform/live/dev/ecs-api.tf`, `tools/api-server`, `tools/api-server/Dockerfile` |
+
+### Cost
+
+- Running: Fargate ARM 0.25 vCPU / 0.5 GB $0.0123/h on demand, up to 70 % less on Spot, plus the public IPv4 at $0.005/h. Figures and the month-long total are in `docs/plan/ecs-experiment.md`.
+- The Cloud Map private DNS namespace is a Route 53 private hosted zone: **$0.50/month** idle. It is the only recurring cost with no task running.
+- A VPC is a second place a mistake can open a port. The security group allows 8080 from the VPC Link's group only, and nothing else is ever added to it.

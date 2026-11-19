@@ -1,7 +1,7 @@
 # Architecture vision — region-level HA, realtime, security, fault tolerance
 
 Written for: the team, and §6 of the report (trade-off analysis).
-**Status:** proposal · **Date:** 2026-10-30 · **Builds on:** D-129, D-130,
+**Status:** proposal · Stage 6 (§10) is **being built as a dev experiment, switched off by default** (D-163, 2026-11-19; [`ecs-experiment.md`](./ecs-experiment.md)) · **Date:** 2026-10-30 · **Builds on:** D-129, D-130,
 [`compute-migration.md`](./compute-migration.md)
 
 Nothing here is built yet. The aim is a **better architecture, not a bigger
