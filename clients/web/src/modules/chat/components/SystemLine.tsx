@@ -24,7 +24,7 @@ const EMPTY: readonly MemberDto[] = [];
  * Once everything has loaded, an id with no profile at all reads "someone".
  */
 export function SystemLine({ message }: { readonly message: ChatMessage }) {
-  const { t, tp } = useI18n();
+  const { t, tp, locale } = useI18n();
   const auth = useAuthContext();
   const me = auth.status === 'signedIn' ? auth.user.id : '';
   const loadedItems = useReadStateStore((state) => state.membersByConversation[message.conversationId]);
@@ -51,7 +51,12 @@ export function SystemLine({ message }: { readonly message: ChatMessage }) {
         />
       ) : (
         <p className="max-w-full rounded-pill bg-panel-bg/70 px-3 py-1 text-center text-xs leading-vn text-text-secondary">
-          {systemLineText(event, { me, names, unknown: t('group.someone') }, { t, tp })}
+          {systemLineText(
+            event,
+            { me, names, unknown: t('group.someone') },
+            { t, tp },
+            { createdAt: message.createdAt, locale },
+          )}
         </p>
       )}
     </div>

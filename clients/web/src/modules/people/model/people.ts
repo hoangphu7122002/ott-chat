@@ -1,3 +1,4 @@
+import { ErrorCode } from '@ott/kernel';
 import type { ApiError } from '@web/api';
 import { apiErrorText } from '@web/api';
 import type { FailureText } from '@web/shared/i18n';
@@ -71,10 +72,35 @@ export function isBlockedRefusal(error: ApiError): boolean {
 }
 
 /**
+ * Is `userId` the signed-in user (BUG-006)? One predicate for every screen that
+ * shows a person — the profile page and the search results — so none of them
+ * offers Message or Add on yourself, which the server always refuses.
+ */
+export function isSelf(currentUserId: string | null | undefined, userId: string): boolean {
+  return currentUserId !== null && currentUserId !== undefined && currentUserId === userId;
+}
+
+/**
  * The words for a failure that may be a block. The refusal is deliberately the
  * same either way round, so the sentence is too: it never says who blocked
  * whom, and it replaces the server's own message rather than quoting it.
  */
 export function blockAwareErrorText(error: ApiError): FailureText {
-  return isBlockedRefusal(error) ? { key: 'people.blockedNotice' } : apiErrorText(error);
+  if (isBlockedRefusal(error)) return { key: 'people.blockedNotice' };
+  // BUG-006: INVALID is the server refusing an action that can never work (yourself,
+  // say) in its own English; the person gets a sentence in their language instead.
+  if (error.code === ErrorCode.Invalid) return { key: 'people.invalidNotice' };
+  return apiErrorText(error);
+}
+
+/**
+ * BUG-005: the words for a failed people action. 404 and 409 on a friend request
+ * mean the row the screen held is gone or no longer pending (cancelled, answered,
+ * or cancelled and re-sent under a new id). The hook has already re-read the
+ * list, so the sentence says that instead of quoting the server's English.
+ * Everything else is `blockAwareErrorText`.
+ */
+export function peopleActionErrorText(error: ApiError): FailureText {
+  if (error.status === 404 || error.status === 409) return { key: 'people.requestChanged' };
+  return blockAwareErrorText(error);
 }

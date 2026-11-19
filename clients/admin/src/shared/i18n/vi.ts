@@ -179,6 +179,8 @@ export const vi: Record<MessageKey, string> = {
   'chart.empty': 'Chưa có dữ liệu.',
   'chart.emptySince': 'Chưa có dữ liệu. Đếm từ {date}.',
   'chart.retry': 'Thử lại',
+  'stats.refresh': 'Làm mới',
+  'stats.updatedAt': 'Cập nhật lúc {time}',
   'chart.rangeUtc': '{from} – {to}, ngày tính theo giờ UTC',
   'chart.noActivity': 'Không có hoạt động nào trong khoảng này.',
   'chart.summary': '{title}: cao nhất {peak} ngày {peakDay}, {last} ngày {lastDay}.',

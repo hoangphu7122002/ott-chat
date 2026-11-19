@@ -16,7 +16,12 @@ import {
   useUnblock,
   useUnfriend,
 } from '@web/modules/people/hooks/usePeople';
-import { blockAwareErrorText, pendingRequestWith, profileActions } from '@web/modules/people/model/people';
+import {
+  isSelf,
+  pendingRequestWith,
+  peopleActionErrorText,
+  profileActions,
+} from '@web/modules/people/model/people';
 import type { ProfileAction } from '@web/modules/people/model/people';
 import type { FriendshipState, UserProfileDto } from '@web/modules/people/types';
 import { ConfirmDialog, useUndoToast } from '@web/shared/feedback';
@@ -65,7 +70,7 @@ export function PersonProfilePage() {
   const { userId } = routeApi.useParams();
   const auth = useAuthContext();
   const person = usePersonQuery(userId);
-  const isMe = auth.status === 'signedIn' && auth.user.id === userId;
+  const isMe = isSelf(auth.status === 'signedIn' ? auth.user.id : null, userId);
 
   if (person.isPending) {
     return <p className="px-1 text-sm text-text-secondary">{t('people.loading')}</p>;
@@ -183,7 +188,9 @@ function ProfileActions({
 
   const onFailure = (error: unknown) => {
     setFailure(
-      error instanceof ApiResultError ? blockAwareErrorText(error.apiError) : { key: 'people.actionFailed' },
+      error instanceof ApiResultError
+        ? peopleActionErrorText(error.apiError)
+        : { key: 'people.actionFailed' },
     );
   };
   const run = (

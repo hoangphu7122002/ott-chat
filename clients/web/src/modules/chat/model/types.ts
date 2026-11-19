@@ -1,4 +1,4 @@
-import type { MessageDto, ReplyToDto } from '@chat/contract/api/message';
+import type { MessageDto, ReplyToDto, SendMessageRequest } from '@chat/contract/api/message';
 
 /**
  * A message the client has drawn before the server has acknowledged it —
@@ -22,7 +22,19 @@ export interface SendingMessage {
    * "Retrying…" instead of "Sending…". Absent on every other message.
    */
   readonly retrying?: true;
+  /**
+   * BUG-013: the send stopped and can be tried again. Carries the request Retry
+   * resends (same `clientMsgId`, FR-3.8). Unlike every other `sending` copy this
+   * one survives a reload, and comes back still failed: only a tap on Retry
+   * sends it again (`model/failed-send.ts`).
+   */
+  readonly failed?: { readonly request: SendMessageRequest };
 }
+
+/** A `sending` message that failed and is waiting for Retry — see `SendingMessage.failed`. */
+export type FailedSendMessage = SendingMessage & {
+  readonly failed: { readonly request: SendMessageRequest };
+};
 
 /** A message the server has stored and assigned a `seq` to — from history, an ack, or (release #4) the socket. */
 export type SentMessage = MessageDto & { readonly status: 'sent' };

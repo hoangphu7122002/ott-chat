@@ -1,5 +1,6 @@
 import type { ConversationDto } from '@chat/contract/api/conversation';
-import type { SentMessage } from '@web/modules/chat/model/types';
+import { isFailedSend } from '@web/modules/chat/model/failed-send';
+import type { FailedSendMessage, SentMessage } from '@web/modules/chat/model/types';
 
 /**
  * What the browser keeps between visits (D-119) — release #10, T0.
@@ -14,9 +15,11 @@ import type { SentMessage } from '@web/modules/chat/model/types';
  * see each other's messages, and sign-out deletes the signed-out user's copy
  * outright (`wipe`) rather than trusting every reader to filter by user.
  *
- * Only `sent` messages are kept. A `sending` copy has no `seq` and belongs to
- * this tab's in-flight request; persisting it would resurrect a send nobody is
- * retrying.
+ * Only `sent` messages are kept, plus the sends that **failed** (BUG-013). A
+ * `sending` copy has no `seq` and belongs to this tab's in-flight request;
+ * persisting it would resurrect a send nobody is retrying. A failed one is
+ * waiting for the person to tap Retry, so it must still be there after a reload,
+ * and still failed.
  */
 export interface ClientStorage {
   readonly chat: ChatCache;
@@ -47,6 +50,8 @@ export interface CachedConversationMessages {
   readonly messages: readonly SentMessage[];
   /** The cursor for the page *before* the oldest cached message; `null` when history is complete. */
   readonly nextBeforeSeq: number | null;
+  /** BUG-013: sends that failed and may be retried; absent when there are none (and in older records). */
+  readonly failed?: readonly FailedSendMessage[];
 }
 
 export interface ChatCache {
@@ -75,10 +80,14 @@ export const MAX_CACHED_MESSAGES_PER_CONVERSATION = 200;
 /** Trims to the newest `MAX_CACHED_MESSAGES_PER_CONVERSATION` and fixes `nextBeforeSeq` to match. */
 export function trimForCache(value: CachedConversationMessages): CachedConversationMessages {
   const sent = value.messages.filter((message) => message.status === 'sent');
-  if (sent.length <= MAX_CACHED_MESSAGES_PER_CONVERSATION) return { ...value, messages: sent };
-  const kept = sent.slice(-MAX_CACHED_MESSAGES_PER_CONVERSATION);
+  const failed = (value.failed ?? []).filter(isFailedSend);
+  const kept = failed.length === 0 ? {} : { failed };
+  if (sent.length <= MAX_CACHED_MESSAGES_PER_CONVERSATION) {
+    return { messages: sent, nextBeforeSeq: value.nextBeforeSeq, ...kept };
+  }
+  const newest = sent.slice(-MAX_CACHED_MESSAGES_PER_CONVERSATION);
   // Something older than what is kept exists, so history is not complete any more.
-  return { messages: kept, nextBeforeSeq: kept[0]?.seq ?? value.nextBeforeSeq };
+  return { messages: newest, nextBeforeSeq: newest[0]?.seq ?? value.nextBeforeSeq, ...kept };
 }
 
 /**
