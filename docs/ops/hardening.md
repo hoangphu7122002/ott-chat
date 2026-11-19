@@ -9,7 +9,7 @@ environment (D-141). Each item is one small PR, applied by hand with `terraform 
 | A. S3 refuses plain HTTP (web, admin, media; backup already did) | DONE | #234 |
 | TLS 1.2 minimum on CloudFront | DONE (already) | none needed |
 | B. CloudFront response headers policy (both distributions) | DONE | #237 |
-| C. Budget (DONE, applied); Neon usage and uptime monitor (documented only) | DONE | this PR |
+| C. Budget (DONE, applied); Neon usage and uptime monitor (documented only) | DONE | #238 |
 | D. SNS encryption for the events topic | NOT DONE | |
 | E. DB TLS verify (`DB_TLS`) | NOT DONE | |
 
