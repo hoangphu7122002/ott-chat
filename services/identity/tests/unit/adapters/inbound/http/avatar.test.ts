@@ -30,6 +30,7 @@ const alice: Profile = {
   email: email.value,
   displayName: name.value,
   avatarUrl: null,
+  coverUrl: null,
   deletedAt: null,
 };
 

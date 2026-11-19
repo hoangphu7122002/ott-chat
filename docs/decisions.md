@@ -125,6 +125,7 @@ All 52 decisions, grouped (ids are non-contiguous — some were merged or withdr
 
 | D-165 | **identity wakes its own outbox relay after a write; the call route cache lives 10 s, not 60** | QA "Huy": after A blocked B, B could still message A for ~1.5 min. (1) The `identity` HTTP function invokes the identity outbox relay (`InvocationType: Event`, alias `live`) after any non-GET request that is not a 4xx, exactly as chat does (D-145): same adapter shape, `OUTBOX_RELAY_FUNCTION_NAME` + `lambda:InvokeFunction` on that one function (`outbox.tf`). Best-effort, errors swallowed and logged once; the `rate(1 minute)` schedule stays as the safety net; `event_id` keeps it idempotent. (2) `CallRouteCache` TTL 60 s to 10 s (`CALL_ROUTE_TTL_MS`): the cache is per WebSocket container and a `BlockChanged` is applied by another function, so TTL is the only bound that holds. Terraform: one IAM statement and one env var. ~$0 (NFR-16). |
 | D-166 | **Message status Sent / Delivered / Seen from a real device acknowledgement; the cursor model stays, and it never gives times** | FR-3.7. Amends D-09's reading of "delivered", which the read route used to move to the same `seq` as "read". (1) **Cursor model kept**: `last_delivered_seq` / `last_read_seq` per member, no per-message table, **no migration**; `delivered >= read` always (a read lifts delivery in the same statement). (2) **Delivered = a device acknowledged having stored a `seq`**: the client sends `PUT /conversations/:id/delivered` after a push or a sync, for any conversation, in a 300 ms window, only forward; new `DeliveredAdvanced` event and `DeliveredFrame`, silenced across a block (D-159), former members refused (D-163), rate rule `chat.deliver`. (3) **Group = the minimum over the other live members**; a direct is the same rule with one member. (4) **Shown under the sender's newest message only**; partial progress is "Seen by N", and *Delivered to N of M* and the per-person Seen / Delivered / Not yet delivered live in a sheet, capped at 50 names. (5) **No per-member times**: a cursor cannot give them, unlike WhatsApp's Message info. The privacy toggle is Phase 2, not built. See §53. |
+| D-167 | **A profile cover photo shares the avatar's prefix, public URL and limits; the crop editor is one component with the photo's zoom measured from Fit** | FR-1.3, FR-1.16. (1) **Same storage as the avatar, no new infrastructure:** the cover is an object under `avatars/users/<id>/` (the key shape, the CloudFront `/avatars/*` behaviour and its path rule, the bucket policy, identity's IAM and the account-deletion purge already cover it), stored as `identity.profiles.cover_url` and served unsigned like an avatar. Cost: nothing says whether a key in that prefix was an avatar or a cover, so a person may set an old avatar as their cover; both are theirs and both public, so it is harmless. (2) **Mirrors the avatar's API:** `POST /me/cover/upload-url`, `PATCH /me { coverKey }` / `{ coverUrl: null }`, the key checked as the caller's and the object looked up and re-checked (type, 512 KB). Old objects are **not** deleted on replace or remove (as for avatars); the account purge takes them. No moderation: avatars have none, and moderation here is of messages. (3) **Metered per user and per route:** `identity.coverUpload` 20 per hour and an edge throttle on `POST /me/cover/upload-url` (D-148). The avatar route has no per-user rule; not added here. (4) **The crop editor measures zoom from Fit, not from Fill:** 1x shows the whole photo, Fill is the zoom at which it first covers the frame, so a wide screenshot in a circle can show all of itself, and the slider's top is 4x or Fill if that is more. The view is stored as fractions of the frame, so the stage, the live previews and the output canvas run one transform and show one picture. Output is as wide as the cap and the source pixels allow, empty bands white, WebP then JPEG with the quality stepped down until the file fits. ~$0 (NFR-16). |
 
 ---
 
@@ -2515,3 +2516,34 @@ Measured with `GET /api/v1/me`, straight at API Gateway: Lambda warm p50 61 ms /
 - $0 (NFR-16): no table, no infrastructure, no migration.
 - **One extra request per conversation per 300 ms burst per receiving device, and one extra event.** For a message to a group of N members that is up to N acknowledgements, each fanned out to N-1 sockets: N² frames. Fine at the group sizes here; if groups grow, the lever is to stop publishing `DeliveredAdvanced` above a member count and let the roster refresh carry it. The 300 ms window is what keeps it from being one per message.
 - A missed acknowledgement costs the sender a tick until the next message, never a wrong one.
+
+## 54. D-167 — a profile cover photo reuses the avatar's storage; the crop editor measures zoom from Fit
+
+*(2026-11-20 — the avatar crop showed a wide screenshot in a circle with nothing to choose what part to keep.)*
+
+### Why
+
+1. The avatar crop could only drag a `cover`-fitted square: no zoom, no way to show the whole photo, no rotation, and a preview as large as nothing it would ever be shown at.
+2. The profile card already has a flat blue band where a cover goes. A cover is the same kind of thing as an avatar (a public image the owner chose), so it should cost the same: no new bucket, no new CloudFront behaviour, no new IAM.
+3. (1) ∧ (2) → fix the editor once, for every picture it frames, and add the cover as an avatar's twin.
+
+### Decision
+
+| | |
+|---|---|
+| **Storage** | `avatars/users/<userId>/<uuid>.<ext>`, the avatar's own prefix and key shape. Bucket policy, CloudFront path rule, identity IAM and the `media` purge (D-147) already match it. No Terraform beyond one route key and one throttle. |
+| **Column** | `identity.profiles.cover_url text null`, forward-only, additive. Same shape as `avatar_url`: an absolute URL written by the service, never by the client. |
+| **API** | `POST /me/cover/upload-url` (201, same body as an avatar's); `PATCH /me { coverKey }` sets, `{ coverUrl: null }` removes; `coverUrl` on `GET /me` and `GET /users/:id`. Additive. |
+| **Checks** | Key under the caller's prefix (403 before storage is asked), object exists (404), still `image/webp\|jpeg\|png` and at most `COVER_MAX_BYTES` = `AVATAR_MAX_BYTES` (512 KB). A unit test keeps the two limits equal. |
+| **Rate** | `identity.coverUpload` 20 per hour per user (`config/limits` `app`, mirrored in `rate-rules.ts` and checked by a test), and `POST /api/v1/me/cover/upload-url` 5/s burst 10 at the edge, routed in `services.tf`. |
+| **Cleanup** | None on replace or remove, like an avatar; the account-deletion saga clears the column and the media step purges the prefix. Cost: orphaned objects of at most 512 KB. |
+| **Moderation** | None. Avatars are not moderated; moderation in this system is of messages. |
+| **Crop model** | `cropModel.ts`: zoom 1 is Fit, Fill is `fillZoom`, the slider tops out at max(4, Fill); `x` and `y` are fractions of the frame, so stage, previews and output share one `DrawTransform`; the photo is clamped inside the frame on every axis where it is larger than it. A quarter turn resets to Fill. |
+| **Output** | Avatar 512 px square, cover 1500 x 500, never upscaled, white where Fit leaves a band; WebP then JPEG, quality 0.85 stepping to 0.5 until the file fits. The picked photo is held at 1600 px while editing and decoded at up to 4096 px to cut. |
+
+### Cost
+
+- ~$0: one more route key and throttle, no new resource.
+- A cover and an avatar in one prefix cannot be told apart by key. Acceptable while both are public and owned by the same person; a separate `covers/` prefix would need a CloudFront function change and a bucket-policy change.
+- Replacing a cover leaves the old object until the account is deleted.
+

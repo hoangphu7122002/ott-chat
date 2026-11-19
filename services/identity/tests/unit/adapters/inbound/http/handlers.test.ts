@@ -31,6 +31,7 @@ const alice: Profile = {
   email: email.value,
   displayName: displayName.value,
   avatarUrl: null,
+  coverUrl: null,
   deletedAt: null,
 };
 
@@ -43,6 +44,7 @@ const bob: Profile = {
   email: otherEmail.value,
   displayName: otherName.value,
   avatarUrl: null,
+  coverUrl: null,
   deletedAt: null,
 };
 
@@ -89,6 +91,7 @@ describe('getMe', () => {
       email: 'alice@example.com',
       displayName: 'Alice',
       avatarUrl: null,
+      coverUrl: null,
     });
   });
 

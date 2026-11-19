@@ -31,6 +31,7 @@ describe('createMockProfileService', () => {
         email: 'an@example.com',
         displayName: 'An Nguyen',
         avatarUrl: null,
+        coverUrl: null,
       },
     });
   });
@@ -58,7 +59,7 @@ describe('createMockProfileService', () => {
 });
 
 describe('applyProfileUpdate', () => {
-  const base = { id: 'u1', email: 'a@example.com', displayName: 'A', avatarUrl: null };
+  const base = { id: 'u1', email: 'a@example.com', displayName: 'A', avatarUrl: null, coverUrl: null };
 
   // QA-2: `avatarUrl` can only clear now (`null`); an avatar is set by `avatarKey`.
   it('renames and leaves the avatar when only displayName is sent (FR-1.3)', () => {
@@ -90,7 +91,7 @@ describe('createRealProfileService', () => {
       get: (url) => {
         expect(url).toBe('/me');
         return Promise.resolve({
-          data: { id: 'u1', email: 'a@b.com', displayName: 'A', avatarUrl: null },
+          data: { id: 'u1', email: 'a@b.com', displayName: 'A', avatarUrl: null, coverUrl: null },
         });
       },
     });
@@ -99,7 +100,7 @@ describe('createRealProfileService', () => {
 
     expect(result).toEqual({
       ok: true,
-      value: { id: 'u1', email: 'a@b.com', displayName: 'A', avatarUrl: null },
+      value: { id: 'u1', email: 'a@b.com', displayName: 'A', avatarUrl: null, coverUrl: null },
     });
   });
 
@@ -130,5 +131,76 @@ describe('createRealProfileService', () => {
 
     expect(sentBody).toEqual({ displayName: 'New Name' });
     expect(result).toEqual({ ok: true, value: undefined });
+  });
+
+  it('getCoverUploadUrl posts to /me/cover/upload-url (D-167)', async () => {
+    let seen: { url: string; body: unknown } | undefined;
+    const presigned = { url: 'https://bucket', fields: { key: 'k' }, key: 'avatars/users/u1/c.webp' };
+    const client = fakeClient({
+      post: (url, body) => {
+        seen = { url, body };
+        return Promise.resolve({ data: presigned });
+      },
+    });
+
+    const result = await createRealProfileService(client).getCoverUploadUrl({
+      contentType: 'image/webp',
+      sizeBytes: 90_000,
+    });
+
+    expect(seen).toEqual({
+      url: '/me/cover/upload-url',
+      body: { contentType: 'image/webp', sizeBytes: 90_000 },
+    });
+    expect(result).toEqual({ ok: true, value: presigned });
+  });
+
+  it('setCover patches { coverKey }, and nothing else', async () => {
+    let sentBody: unknown;
+    const client = fakeClient({
+      patch: (_url, body) => {
+        sentBody = body;
+        return Promise.resolve({ data: undefined });
+      },
+    });
+
+    await createRealProfileService(client).setCover('avatars/users/u1/c.webp');
+
+    expect(sentBody).toEqual({ coverKey: 'avatars/users/u1/c.webp' });
+  });
+});
+
+describe('the cover (D-167)', () => {
+  const base = { id: 'u1', email: 'a@example.com', displayName: 'A', avatarUrl: 'https://x/a.png' };
+
+  it('applyProfileUpdate removes the cover with null and leaves the avatar and name', () => {
+    expect(applyProfileUpdate({ ...base, coverUrl: 'https://x/c.webp' }, { coverUrl: null })).toEqual({
+      ...base,
+      coverUrl: null,
+    });
+  });
+
+  it('applyProfileUpdate leaves the cover when only the name is sent', () => {
+    expect(applyProfileUpdate({ ...base, coverUrl: 'https://x/c.webp' }, { displayName: 'B' })).toEqual({
+      ...base,
+      displayName: 'B',
+      coverUrl: 'https://x/c.webp',
+    });
+  });
+
+  it('the mock sets a cover for the caller’s own key and refuses anyone else’s', async () => {
+    const service = createMockProfileService();
+    const presigned = await service.getCoverUploadUrl({ contentType: 'image/webp', sizeBytes: 1000 });
+    expect(presigned.ok && presigned.value.key.startsWith('avatars/users/mock-user-1/')).toBe(true);
+
+    const refused = await service.setCover('avatars/users/someone-else/x.webp');
+    expect(!refused.ok && refused.error.code).toBe('FORBIDDEN');
+    const before = await service.getMe();
+    expect(before.ok && before.value.coverUrl).toBeNull();
+
+    if (!presigned.ok) throw new Error('no presign');
+    expect((await service.setCover(presigned.value.key)).ok).toBe(true);
+    const after = await service.getMe();
+    expect(after.ok && after.value.coverUrl).not.toBeNull();
   });
 });

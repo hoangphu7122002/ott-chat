@@ -1,7 +1,7 @@
 # REQUIREMENTS — OTT messaging system (Zalo-like)
 
 
-**Version:** 1.11 · **Date:** 2026-11-19
+**Version:** 1.14 · **Date:** 2026-11-20
 **Status:** four points awaiting confirmation from the lecturer — see §9.
 
 > Deliverable of **stage 1** of the five stages the brief mandates
@@ -126,6 +126,7 @@ decision in the system — is built by the team. The report must draw this line 
 | FR-1.13 | **A superadmin manages the admins; nobody removes a superadmin** *(D-154, D-161)* | **team** | **S** | Roles are additive (admin, superadmin); a person may hold several, and *user* is everyone. Admin *Admins* page: each person with role badges (granted by, since), a search, and — for a **superadmin only** — *Add by email*, *Edit roles* and *Remove*, each confirmed first, plus a paginated read-only *Recent role changes*. Grant needs an **existing** account (404 *No account has this email*; none is created) and is idempotent; a superadmin target is refused (409 *SUPERADMIN_PROTECTED*). Removing ends the role, never the account. **Nobody — the superadmin included — revokes, edits, locks, unlocks or deletes a superadmin**, and nobody changes their own roles; no endpoint or UI can make a superadmin (an operator does, D-161). An admin sees the list read-only. Every change and every refused attempt on a superadmin is audited in `identity.admin_audit` in the same transaction. The admin app signs in like the web *(D-155)*: *Continue with Google* (ending with an emailed code) or email and password (emailed code as a link), and **has no way to register**; a signed-in non-admin sees only the refusal screen, naming their email |
 | FR-1.14 | **A Zalo-like friends area** *(D-160)* | **team** | **S** | *Danh bạ* is a menu — *Friends (N)*, *Friend requests* (a badge for the incoming count), *Blocked* — beside the page it points at; no groups entry (no group invitations). Friends: header *Bạn bè (N)*, a filter box (ignores case and accents), A–Z / Z–A, letter headers, a `…` per row (*View profile*, *Message*, *Unfriend* and *Block*, each asking first), empty states. Blocked: who I blocked with *Unblock*, an empty state; unblocking refreshes the friends, requests and suggestions lists. **Nothing on these screens shows who is online** |
 | FR-1.15 | **People you may know** *(D-160)* | **team** | **S** | `GET /api/v1/people/suggestions?limit=20` (max 50): friends of my friends, most mutual friends first, each with `mutualCount`; never me, a friend, a pending request or a block either way, or a deleted account; mutual friends are the only signal; the query is bounded and metered (`identity.suggestions`). The friends page lists them with *Kết bạn* / *Đã gửi lời mời* and "N bạn chung"; absent when there is nothing to suggest |
+| FR-1.16 | **A profile cover photo, and a crop editor that lets me choose what to keep** *(D-167)* | **team** | **S** | Profile → *Add cover* / *Change cover* / *Remove cover* (asks first) beside the photo's controls; the banner at the top of my profile card, and of anyone's profile page, shows the cover and falls back to today's flat colour. A cover is uploaded like an avatar (`POST /me/cover/upload-url` → presigned POST under `avatars/users/<me>/`, then `PATCH /me { coverKey }`; 512 KB, JPEG/PNG/WebP, 429 past 20 an hour) and deleted with the account. The avatar, a group's photo and the cover share one crop editor: drag, wheel / trackpad pinch / touch pinch / slider / `+` `-` to zoom 1x to 4x, *Fit* (whole photo) and *Fill*, *Rotate* 90 degrees, *Reset*; the photo never leaves the frame; the true shape (circle, soft square, 3:1 banner) over a dimmed ring; live previews at 96 and 40 px, or a mini banner; arrow keys move. The file is cropped and resized in the browser (512 px square; 1500 x 500) |
 
 ### FR-2 · Group management  *(brief item 1)*
 
@@ -313,7 +314,7 @@ Served from pre-aggregated tables in the `analytics` schema, never by aggregatin
 
 | Brief requires | Corresponding requirements |
 |---|---|
-| Account management | FR-1.1 … FR-1.15 |
+| Account management | FR-1.1 … FR-1.16 |
 | Group list management | FR-2.1 … FR-2.7 |
 | 1-to-1 chat | FR-3.1 … FR-3.8 |
 | Group chat | FR-4.1 … FR-4.4 |
@@ -438,4 +439,4 @@ When any of these is answered, record it here **and** in [`roadmap.md`](./roadma
 | **1.11** | **2026-11-19** | FR-1.13: roles (admin, superadmin); only a superadmin adds, edits and removes admins, and a superadmin can never be revoked, locked or deleted; UC-18 reworded. D-161, superseding D-154's grant/revoke rules |
 | **1.12** | **2026-11-19** | FR-4.5: a former group member reads, read-only, up to the moment they left, and sees the gap when added back; FR-2.3, FR-2.4, FR-4.3 cross-reference it. D-163, BUG-015 |
 | **1.13** | **2026-11-19** | FR-3.7: the status under your newest message is Sent, Delivered, Seen, for a direct conversation and a group alike, from a real device acknowledgement; the group's per-person breakdown is names without times. D-166 |
-
+| **1.14** | **2026-11-20** | Added FR-1.16 (a profile cover photo; one crop editor with zoom, Fit/Fill, rotate and live previews for the avatar, a group's photo and the cover) under D-167 |

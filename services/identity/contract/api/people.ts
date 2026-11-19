@@ -23,6 +23,8 @@ export interface UserProfileDto {
   readonly id: string;
   readonly displayName: string;
   readonly avatarUrl: string | null;
+  /** D-167. The profile cover, shown to whoever may see the profile, exactly as the avatar is. */
+  readonly coverUrl: string | null;
   readonly friendship: FriendshipState;
 }
 
@@ -99,3 +101,9 @@ export interface ProfileAvatarUploadUrlRequest {
   readonly contentType: 'image/webp' | 'image/jpeg' | 'image/png';
   readonly sizeBytes: number;
 }
+
+/**
+ * D-167. `POST /api/v1/me/cover/upload-url` → the same presigned POST, for a key
+ * under the same `avatars/users/<me>/` prefix; then `PATCH /api/v1/me { coverKey }`.
+ */
+export type ProfileCoverUploadUrlRequest = ProfileAvatarUploadUrlRequest;

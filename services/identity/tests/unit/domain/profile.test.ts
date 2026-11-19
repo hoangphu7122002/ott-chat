@@ -12,6 +12,7 @@ const makeProfile = (deletedAt: Date | null): Profile => ({
   email: email.value,
   displayName: displayName.value,
   avatarUrl: null,
+  coverUrl: null,
   deletedAt,
 });
 

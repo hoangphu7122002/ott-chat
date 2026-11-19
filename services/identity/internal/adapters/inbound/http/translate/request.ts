@@ -21,9 +21,15 @@ const updateMeBodySchema = z
     avatarUrl: z.null().optional(),
     // D-122: a key from `POST /me/avatar/upload-url`. One way to set the avatar per request.
     avatarKey: z.string().min(1).optional(),
+    // D-167: the same two fields for the cover. `null` removes it; a key from `POST /me/cover/upload-url` sets it.
+    coverUrl: z.null().optional(),
+    coverKey: z.string().min(1).optional(),
   })
   .refine((body) => body.avatarKey === undefined || body.avatarUrl === undefined, {
     message: 'send avatarKey or avatarUrl, not both',
+  })
+  .refine((body) => body.coverKey === undefined || body.coverUrl === undefined, {
+    message: 'send coverKey or coverUrl, not both',
   });
 const avatarUploadUrlBodySchema = z.object({
   contentType: z.string().min(1),
@@ -42,6 +48,8 @@ export const parseUpdateMeBody = (
     displayName?: string | undefined;
     avatarUrl?: null | undefined;
     avatarKey?: string | undefined;
+    coverUrl?: null | undefined;
+    coverKey?: string | undefined;
   },
   AppError
 > => parseWith(updateMeBodySchema, body);

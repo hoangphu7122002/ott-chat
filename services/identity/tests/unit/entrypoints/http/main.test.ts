@@ -25,6 +25,7 @@ const alice: Profile = {
   email: email.value,
   displayName: displayName.value,
   avatarUrl: null,
+  coverUrl: null,
   deletedAt: null,
 };
 
@@ -62,6 +63,7 @@ describe('createHandler', () => {
       email: 'alice@example.com',
       displayName: 'Alice',
       avatarUrl: null,
+      coverUrl: null,
     });
   });
 
@@ -160,6 +162,7 @@ describe('createHandler', () => {
         findByIds: async () => ok([]),
         updateDisplayName: async () => ok(undefined),
         updateAvatar: async () => ok(undefined),
+        updateCover: async () => ok(undefined),
       },
     };
     const handler = createHandler(deps);

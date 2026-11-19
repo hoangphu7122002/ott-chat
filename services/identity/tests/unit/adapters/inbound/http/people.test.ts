@@ -68,7 +68,13 @@ describe('GET /users/:id', () => {
   it('returns UserProfileDto — never the email (FR-1.5)', async () => {
     const response = await call(makeDeps(), 'an', 'GET', `/users/${BINH}`);
     expect(response.status).toBe(200);
-    expect(response.body).toEqual({ id: BINH, displayName: 'Bình', avatarUrl: null, friendship: 'none' });
+    expect(response.body).toEqual({
+      id: BINH,
+      displayName: 'Bình',
+      avatarUrl: null,
+      coverUrl: null,
+      friendship: 'none',
+    });
     expect(JSON.stringify(response.body)).not.toContain('@');
   });
 

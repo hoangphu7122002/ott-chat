@@ -22,16 +22,24 @@ const EXTENSION_BY_CONTENT_TYPE: Readonly<Record<string, string>> = {
 
 const FILE_NAME = /^[0-9a-f-]{36}\.(webp|jpg|png)$/;
 
+/**
+ * What the object is called in an error message. A profile cover (D-167) lives
+ * under the same prefix, under the same key rules, so it reuses these checks and
+ * only says `cover` where an avatar would say `avatar`.
+ */
+export type ImageNoun = 'avatar' | 'cover';
+
 /** Checks what a browser says it is about to upload. */
 export const checkAvatarUpload = (
   contentType: string,
   sizeBytes: number,
   maxBytes: number,
+  noun: ImageNoun = 'avatar',
 ): Result<{ extension: string }, AppError> => {
   const extension = EXTENSION_BY_CONTENT_TYPE[contentType];
-  if (extension === undefined) return err(invalid(`unsupported avatar content type: ${contentType}`));
-  if (!Number.isInteger(sizeBytes) || sizeBytes <= 0) return err(invalid('avatar size must be positive'));
-  if (sizeBytes > maxBytes) return err(invalid(`avatar exceeds ${maxBytes} bytes`));
+  if (extension === undefined) return err(invalid(`unsupported ${noun} content type: ${contentType}`));
+  if (!Number.isInteger(sizeBytes) || sizeBytes <= 0) return err(invalid(`${noun} size must be positive`));
+  if (sizeBytes > maxBytes) return err(invalid(`${noun} exceeds ${maxBytes} bytes`));
   return ok({ extension });
 };
 
@@ -40,10 +48,15 @@ export const newProfileAvatarKey = (userId: string, id: string, extension: strin
   `${profileAvatarPrefix(userId)}${id}.${extension}`;
 
 /** A key handed back by a caller: theirs, and one file directly under their prefix. */
-export const checkProfileAvatarKey = (callerId: string, key: string): Result<void, AppError> => {
+export const checkProfileAvatarKey = (
+  callerId: string,
+  key: string,
+  noun: ImageNoun = 'avatar',
+): Result<void, AppError> => {
   const prefix = profileAvatarPrefix(callerId);
-  if (!key.startsWith(prefix)) return err(forbidden('avatar key does not belong to the caller'));
-  if (!FILE_NAME.test(key.slice(prefix.length))) return err(invalid('not an avatar key'));
+  if (!key.startsWith(prefix)) return err(forbidden(`${noun} key does not belong to the caller`));
+  if (!FILE_NAME.test(key.slice(prefix.length)))
+    return err(invalid(`not ${noun === 'cover' ? 'a cover' : 'an avatar'} key`));
   return ok(undefined);
 };
 
@@ -51,10 +64,11 @@ export const checkProfileAvatarKey = (callerId: string, key: string): Result<voi
 export const checkStoredAvatar = (
   stored: { readonly contentType: string; readonly sizeBytes: number },
   maxBytes: number,
+  noun: ImageNoun = 'avatar',
 ): Result<void, AppError> => {
   if (EXTENSION_BY_CONTENT_TYPE[stored.contentType] === undefined) {
-    return err(invalid(`stored avatar has an unsupported content type: ${stored.contentType}`));
+    return err(invalid(`stored ${noun} has an unsupported content type: ${stored.contentType}`));
   }
-  if (stored.sizeBytes > maxBytes) return err(invalid(`stored avatar exceeds ${maxBytes} bytes`));
+  if (stored.sizeBytes > maxBytes) return err(invalid(`stored ${noun} exceeds ${maxBytes} bytes`));
   return ok(undefined);
 };

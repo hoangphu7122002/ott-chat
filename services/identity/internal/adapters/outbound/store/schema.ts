@@ -44,6 +44,7 @@ export const profiles = identity.table(
     email: text('email').notNull(),
     displayName: text('display_name').notNull(),
     avatarUrl: text('avatar_url'),
+    coverUrl: text('cover_url'),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
     deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),

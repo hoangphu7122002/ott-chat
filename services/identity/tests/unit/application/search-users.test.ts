@@ -15,7 +15,14 @@ const makeProfile = (
   const email = createEmail(emailAddress);
   const displayName = createDisplayName(name);
   if (!email.ok || !displayName.ok) throw new Error('setup failed');
-  return { id, email: email.value, displayName: displayName.value, avatarUrl: null, deletedAt };
+  return {
+    id,
+    email: email.value,
+    displayName: displayName.value,
+    avatarUrl: null,
+    coverUrl: null,
+    deletedAt,
+  };
 };
 
 describe('searchUsers', () => {

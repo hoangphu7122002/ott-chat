@@ -14,16 +14,19 @@ import { avatarRulesText } from '@web/modules/profile/avatarRules';
 import { DeleteAccountDialog } from '@web/modules/profile/components/DeleteAccountDialog';
 import {
   useProfileAvatarUpload,
+  useProfileCoverUpload,
   useProfileQuery,
   useUpdateProfileMutation,
 } from '@web/modules/profile/hooks/useProfile';
 import { ConfirmDialog } from '@web/shared/feedback';
-import { AvatarPicker } from '@web/shared/upload';
+import { AvatarPicker, CoverPicker } from '@web/shared/upload';
 import { buttonClass } from '@web/shared/ui';
 import { AVATAR_INPUT_MAX_BYTES, AVATAR_INPUT_TYPES } from '@web/shared/upload/avatarImage';
 import type { Avatar } from '@web/shared/model/avatar';
 import { AVATAR_SHAPE_CLASS, PERSON_GLYPH_PATH, personAvatar } from '@web/shared/model/avatar';
+import { CoverBanner } from '@web/shared/components/CoverBanner';
 import { SegmentedControl } from '@web/shared/components/SegmentedControl';
+import { coverPresence } from '@web/shared/model/cover';
 import { ApkDownloadLink } from '@web/modules/download';
 import { LocaleSwitch, INTL_LOCALE, useI18n } from '@web/shared/i18n';
 import { isNativeApp, readAppBuild } from '@web/shared/platform';
@@ -129,13 +132,17 @@ export function ProfilePage() {
   const updateProfile = useUpdateProfileMutation();
   // Its own mutation, so a failed removal and a failed name save never share one error line.
   const removePhoto = useUpdateProfileMutation();
+  // And the cover's own (D-167), for the same reason.
+  const removeCover = useUpdateProfileMutation();
   const avatarUpload = useProfileAvatarUpload();
+  const coverUpload = useProfileCoverUpload();
   const ids = useId();
   const nameId = `${ids}-name`;
   const [displayName, setDisplayName] = useState<string | null>(null);
   // Leaving the field (or a submit) is what lets its error show; after that it is live.
   const [nameRevealed, setNameRevealed] = useState(false);
   const [confirmingRemove, setConfirmingRemove] = useState(false);
+  const [confirmingRemoveCover, setConfirmingRemoveCover] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
 
   const [currentPassword, setCurrentPassword] = useState('');
@@ -161,6 +168,7 @@ export function ProfilePage() {
   const nameError = nameRevealed && !nameCheck.ok ? t(nameCheck.errorKey) : undefined;
   const hasPassword = auth.status === 'signedIn' ? (auth.user.hasPassword ?? true) : true;
   const hasPhoto = profile.data.avatarUrl !== null;
+  const cover = coverPresence(profile.data.coverUrl);
   // Seeded on your id, exactly like every other person in the app — not on
   // anything about this screen.
   const me = personAvatar({
@@ -168,6 +176,7 @@ export function ProfilePage() {
     displayName: profile.data.displayName,
     avatarUrl: profile.data.avatarUrl,
   });
+  // One sentence of limits for both pictures: the same types, the same input cap.
   const rules = avatarRulesText(AVATAR_INPUT_TYPES, AVATAR_INPUT_MAX_BYTES);
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -249,7 +258,7 @@ export function ProfilePage() {
                 resized in the browser and saved the moment you choose "Use
                 photo": it is not a field of the form below, so Save neither
                 needs it nor touches it. */}
-            <div aria-hidden="true" className="h-24 bg-accent-soft @3xl:h-32" />
+            <CoverBanner coverUrl={cover} flatClassName="h-24 @3xl:h-32" />
             <div className="-mt-14 flex min-w-0 flex-col gap-4 px-5 @xl:flex-row @xl:items-start @3xl:px-6">
               <ProfileAvatar
                 avatar={me}
@@ -287,6 +296,31 @@ export function ProfilePage() {
                 {/* The constraint, before the person gets it wrong (WCAG 3.3.2). */}
                 <p className="text-xs text-text-muted">
                   {t('profile.avatarRules', { types: rules.types, size: rules.size })}
+                </p>
+                {/* D-167 — the cover: the banner above, changed or removed next to the photo's controls. */}
+                <div className="flex flex-wrap items-start gap-2">
+                  <CoverPicker
+                    target={coverUpload.target}
+                    hasCover={cover !== null}
+                    onSaved={coverUpload.refresh}
+                    disabled={removeCover.isPending}
+                  />
+                  {cover !== null && (
+                    <button
+                      type="button"
+                      disabled={removeCover.isPending}
+                      onClick={() => {
+                        removeCover.reset();
+                        setConfirmingRemoveCover(true);
+                      }}
+                      className={`${buttonClass('quiet')} px-4`}
+                    >
+                      {t('cover.remove')}
+                    </button>
+                  )}
+                </div>
+                <p className="text-xs text-text-muted">
+                  {t('cover.rules', { types: rules.types, size: rules.size })}
                 </p>
               </div>
             </div>
@@ -520,6 +554,23 @@ export function ProfilePage() {
             removePhoto.mutate({ avatarUrl: null }, { onSuccess: () => setConfirmingRemove(false) })
           }
           onCancel={() => setConfirmingRemove(false)}
+        />
+      )}
+
+      {/* The same for the cover: it goes back to the plain banner, and asks first. */}
+      {confirmingRemoveCover && (
+        <ConfirmDialog
+          title={t('cover.removeConfirmTitle')}
+          body={t('cover.removeConfirmBody')}
+          confirmLabel={t('cover.remove')}
+          cancelLabel={t('people.dialogCancel')}
+          fallbackFocus={() => document.getElementById(`${ids}-profile`)}
+          pending={removeCover.isPending}
+          error={removeCover.isError ? t('cover.removeFailed', { reason: removeCover.error.message }) : null}
+          onConfirm={() =>
+            removeCover.mutate({ coverUrl: null }, { onSuccess: () => setConfirmingRemoveCover(false) })
+          }
+          onCancel={() => setConfirmingRemoveCover(false)}
         />
       )}
     </div>

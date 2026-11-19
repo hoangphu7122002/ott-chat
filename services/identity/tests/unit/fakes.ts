@@ -75,6 +75,13 @@ export class FakeProfileRepository implements ProfileRepository {
     return ok(undefined);
   }
 
+  async updateCover(id: string, cover: { url: string | null }): Promise<Result<void, AppError>> {
+    const profile = this.profiles.get(id);
+    if (profile === undefined) return notFoundResult();
+    this.profiles.set(id, { ...profile, coverUrl: cover.url });
+    return ok(undefined);
+  }
+
   async updateDisplayName(id: string, name: Profile['displayName']): Promise<Result<void, AppError>> {
     const profile = this.profiles.get(id);
     if (profile === undefined) return notFoundResult();

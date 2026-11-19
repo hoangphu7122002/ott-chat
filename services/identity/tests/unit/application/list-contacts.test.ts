@@ -19,7 +19,14 @@ const profile = (id: string, name: string, deletedAt: Date | null = null): Profi
   const email = createEmail(`${id}@example.com`);
   const displayName = createDisplayName(name);
   if (!email.ok || !displayName.ok) throw new Error('setup failed');
-  return { id, email: email.value, displayName: displayName.value, avatarUrl: null, deletedAt };
+  return {
+    id,
+    email: email.value,
+    displayName: displayName.value,
+    avatarUrl: null,
+    coverUrl: null,
+    deletedAt,
+  };
 };
 
 const setup = (seed: Profile[]) => {

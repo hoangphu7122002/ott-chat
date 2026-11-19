@@ -49,6 +49,7 @@ export const toProfileDto = (profile: Profile): ProfileDto => ({
   email: profile.email.value,
   displayName: profile.displayName.value,
   avatarUrl: profile.avatarUrl,
+  coverUrl: profile.coverUrl,
 });
 
 export const toContactDto = ({ contactId, since, profile }: ListedContact): ContactDto => ({
@@ -67,6 +68,7 @@ export const toUserProfileDto = ({ profile, friendship }: UserProfileView): User
   id: profile.id,
   displayName: profile.displayName.value,
   avatarUrl: profile.avatarUrl,
+  coverUrl: profile.coverUrl,
   friendship,
 });
 

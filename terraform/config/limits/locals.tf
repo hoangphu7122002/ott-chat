@@ -32,6 +32,7 @@ locals {
       "POST /api/v1/friend-requests"                      = { rate = 3, burst = 6 }
       "POST /api/v1/contacts"                             = { rate = 3, burst = 6 }
       "POST /api/v1/me/avatar/upload-url"                 = { rate = 5, burst = 10 }
+      "POST /api/v1/me/cover/upload-url"                  = { rate = 5, burst = 10 }
       "POST /api/v1/conversations/{id}/avatar/upload-url" = { rate = 5, burst = 10 }
       "POST /api/v1/conversations/{id}/media/upload-url"  = { rate = 10, burst = 20 }
       # FR-14, D-153 — a TURN credential mint reaches a vendor; a call log writes a message.
@@ -70,5 +71,7 @@ locals {
     "identity.suggestions" = { limit = 30, windowSec = 60 }
     # D-154 — an admin granting or revoking admin access.
     "identity.adminChange" = { limit = 30, windowSec = 3600 }
+    # D-167 — a presigned upload for a profile cover.
+    "identity.coverUpload" = { limit = 20, windowSec = 3600 }
   }
 }

@@ -37,7 +37,7 @@ locals {
         # `/users/{proxy+}` is a person by id, this is a list of strangers.
         "ANY /api/v1/people/{proxy+}",
         # E06 (D-148) — the exception to "nouns, never routes". API Gateway
-        # throttles per route key, and these three are the identity routes that
+        # throttles per route key, and these four are the identity routes that
         # reach another person or presign an upload; an `ANY` route cannot be
         # throttled harder for one method. The more specific key wins over the
         # `ANY` ones above and targets the same function, so the router in
@@ -46,6 +46,8 @@ locals {
         "POST /api/v1/friend-requests",
         "POST /api/v1/contacts",
         "POST /api/v1/me/avatar/upload-url",
+        # D-167: the profile cover's presign, throttled like the avatar's.
+        "POST /api/v1/me/cover/upload-url",
       ]
       needs_supabase        = true
       realtime              = false

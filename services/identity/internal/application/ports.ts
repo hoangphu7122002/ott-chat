@@ -4,6 +4,7 @@ import type { AdminAccount, AdminAccountPage } from '@identity/domain/admin-acco
 import type { RoleAuditPage } from '@identity/domain/admin-audit.js';
 import type { AdminEntry, AdminGrant } from '@identity/domain/admin-roster.js';
 import type { AvatarUrl } from '@identity/domain/avatar-url.js';
+import type { CoverUrl } from '@identity/domain/cover-url.js';
 import type { Block } from '@identity/domain/block.js';
 import type { DisplayName } from '@identity/domain/display-name.js';
 import type { FriendRequest } from '@identity/domain/friend-request.js';
@@ -20,6 +21,8 @@ export interface ProfileRepository {
   findByIds(ids: readonly string[]): Promise<Result<Profile[], AppError>>;
   updateDisplayName(id: string, name: DisplayName): Promise<Result<void, AppError>>;
   updateAvatar(id: string, avatar: AvatarUrl): Promise<Result<void, AppError>>;
+  /** D-167. Sets or (with `url: null`) clears the profile cover. */
+  updateCover(id: string, cover: CoverUrl): Promise<Result<void, AppError>>;
 }
 
 /** How a request's recipient answers it, or its sender takes it back. */
@@ -209,7 +212,7 @@ export interface AccountDeletionRepository {
 }
 
 /**
- * Where profile pictures are stored (D-122). The bytes never pass through this
+ * Where profile pictures, and the profile cover (D-167), are stored (D-122). The bytes never pass through this
  * service (AGENTS rule 10): it presigns an upload the browser sends straight
  * to storage, and later looks the object up before trusting its key (D-53).
  *

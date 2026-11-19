@@ -55,6 +55,7 @@ export function createMockPeopleService(currentUserId = 'mock-user-1'): PeopleSe
     id: userId,
     displayName: SEED_PEOPLE[userId] ?? userId,
     avatarUrl: null,
+    coverUrl: null,
   });
   const addRequest = (fromUserId: string, toUserId: string): FriendRequestDto => {
     const request: FriendRequestDto = {
