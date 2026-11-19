@@ -25,6 +25,13 @@ import type { RetractionClient } from '@moderation/application/ports.js';
  * directly, so this adapter is testable without a network (same reason
  * `db`/`verifyAccessToken` are always parameters, never module singletons).
  */
+/**
+ * Without a limit a hung chat holds the consumer until the Lambda times out —
+ * with the whole SQS batch behind it. 3 s is far above chat's normal answer; a
+ * timeout is reported as a failure, so the record is retried like any other.
+ */
+export const RETRACT_TIMEOUT_MS = 3000;
+
 export const createHttpRetractionClient = (deps: {
   readonly baseUrl: string;
   readonly serviceToken: string;
@@ -49,9 +56,17 @@ export const createHttpRetractionClient = (deps: {
               'x-ott-service-token': deps.serviceToken,
             },
             body: JSON.stringify({ reason }),
+            signal: AbortSignal.timeout(RETRACT_TIMEOUT_MS),
           },
         );
       } catch (error) {
+        // A timeout is a retryable failure, the same as a network error: the
+        // caller returns it, the record fails its batch item, SQS redelivers.
+        if (error instanceof Error && error.name === 'TimeoutError') {
+          return err(
+            appError(ErrorCode.Unavailable, `retract: chat did not answer in ${RETRACT_TIMEOUT_MS} ms`),
+          );
+        }
         const message = error instanceof Error ? error.message : 'unknown network error';
         return err(appError(ErrorCode.Internal, `retract: ${message}`));
       }
