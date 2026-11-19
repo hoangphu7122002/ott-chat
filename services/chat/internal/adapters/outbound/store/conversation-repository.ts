@@ -265,7 +265,7 @@ export const createConversationRepository = (db: Executor): ConversationReposito
    * for each member, which is why the server orders and no client re-sorts.
    *
    * Four rules are in the `where` clauses, not in the caller:
-   * 1. `m.seq > cm.joined_at_seq` — strictly greater, matching
+   * 1. `m.seq > greatest(cm.joined_at_seq, cm.cleared_before_seq)` — strictly greater, matching
    *    `message-repository.ts`'s `historyBefore` exactly (FR-2.3, and #56 is
    *    what a mismatch here looks like). A member sees nothing said before they
    *    joined, so neither the preview nor the badge may come from it.
@@ -383,7 +383,7 @@ export const createConversationRepository = (db: Executor): ConversationReposito
             left join chat.users sp on sp.id = m.sender_id
            where m.conversation_id = c.id
              and m.deleted_at is null
-             and m.seq > cm.joined_at_seq
+             and m.seq > greatest(cm.joined_at_seq, cm.cleared_before_seq)
            order by m.seq desc
            limit 1
         ) last on true
@@ -396,7 +396,7 @@ export const createConversationRepository = (db: Executor): ConversationReposito
            where m.conversation_id = c.id
              and m.deleted_at is null
              and m.retracted_at is null
-             and m.seq > cm.joined_at_seq
+             and m.seq > greatest(cm.joined_at_seq, cm.cleared_before_seq)
              and m.seq > cm.last_read_seq
              and m.sender_id <> ${userId}
              and m.kind <> 'system'
@@ -412,7 +412,7 @@ export const createConversationRepository = (db: Executor): ConversationReposito
              where m.conversation_id = c.id
                and m.deleted_at is null
                and m.retracted_at is null
-               and m.seq > cm.joined_at_seq
+               and m.seq > greatest(cm.joined_at_seq, cm.cleared_before_seq)
                and m.seq > cm.last_read_seq
                and m.sender_id <> ${userId}
                and m.mentions @> jsonb_build_array(jsonb_build_object('userId', ${userId}::text))
@@ -429,6 +429,10 @@ export const createConversationRepository = (db: Executor): ConversationReposito
            limit 1
         ) peer on true
         where c.deleted_at is null
+          -- BUG-010: a thread the caller deleted stays out until something newer
+          -- than their clear exists. 'last' is already floored at the clear, so
+          -- "it has a message" is exactly "a message arrived after I deleted it".
+          and (cm.hidden_at is null or last.created_at is not null)
         order by (cm.pinned_at is not null) desc, cm.pinned_at desc nulls last,
                  last.created_at desc nulls last, c.created_at desc, c.id desc
       `);

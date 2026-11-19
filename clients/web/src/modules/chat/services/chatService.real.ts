@@ -256,6 +256,9 @@ export function createRealChatService(currentUserId: string): ChatService {
         ),
       ),
 
+    deleteConversation: (conversationId) =>
+      apiCall(() => httpClient.delete<void>(`/conversations/${conversationId}`)),
+
     // --- E18: Summarize & translate on demand (D-143) ---
 
     translateMessage: (request) =>

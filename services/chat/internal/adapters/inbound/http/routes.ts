@@ -2,7 +2,14 @@ import { getConversationMedia, getMessageSearch } from './handlers/browse.js';
 import { postConversationAvatarUploadUrl } from './handlers/avatar.js';
 import { getMediaViewUrl, postMediaUploadUrl } from './handlers/media.js';
 import { patchMessageBody } from './handlers/edit.js';
-import { deletePin, getPin, postForwardMessage, putPin, putPreferences } from './handlers/extras.js';
+import {
+  deleteConversation,
+  deletePin,
+  getPin,
+  postForwardMessage,
+  putPin,
+  putPreferences,
+} from './handlers/extras.js';
 import { getCallIceServers, getCallsStatus, postCallLog } from './handlers/calls.js';
 import { getPresence } from './handlers/presence.js';
 import { deleteReaction, putReaction } from './handlers/reactions.js';
@@ -85,6 +92,8 @@ const routes: readonly Route<ChatDeps>[] = requireUuidParams([
   { method: 'put', path: '/conversations/:id/pin', handler: putPin },
   { method: 'delete', path: '/conversations/:id/pin', handler: deletePin },
   { method: 'put', path: '/conversations/:id/preferences', handler: putPreferences },
+  // BUG-010 — "delete conversation" from the caller's own list; the other side keeps everything.
+  { method: 'delete', path: '/conversations/:id', handler: deleteConversation },
 
   // FR-14, D-153 — 1-1 calls: ICE servers, and the call log the caller writes when a call ends.
   // A noun of its own (`/calls`): a call is not a message and not under one conversation's path.

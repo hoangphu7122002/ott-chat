@@ -52,6 +52,7 @@ describe('chatApp', () => {
         'put /conversations/:id/pin',
         'delete /conversations/:id/pin',
         'put /conversations/:id/preferences',
+        'delete /conversations/:id', // BUG-010 — delete from my own list
 
         // FR-14, D-153 — 1-1 calls: ICE servers and the call log.
         'get /calls/status',

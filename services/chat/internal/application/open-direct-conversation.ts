@@ -14,6 +14,7 @@ import type { Conversation } from '@chat/domain/conversation.js';
 import { blockedError } from '@chat/domain/block.js';
 import type {
   BlockChecker,
+  ConversationPreferenceRepository,
   ConversationRepository,
   MembershipRepository,
   OutboxRelayTrigger,
@@ -38,6 +39,11 @@ export const openDirectConversation = async (
     blocks?: BlockChecker | undefined;
     /** D-145 — woken once the new conversation row is committed. Absent: nothing to wake. */
     outboxRelay?: OutboxRelayTrigger | undefined;
+    /**
+     * BUG-010 — asking for the thread puts it back in the caller's list if they
+     * had deleted it (history stays cleared). Absent: nothing to unhide.
+     */
+    preferences?: ConversationPreferenceRepository | undefined;
     clock: Clock;
   },
   input: OpenDirectConversationInput,
@@ -58,7 +64,13 @@ export const openDirectConversation = async (
   const directKey = directKeyFor(input.callerId, input.otherUserId);
   const existing = await ports.conversations.findDirectByKey(directKey);
   if (!existing.ok) return existing;
-  if (existing.value !== null) return ok(existing.value);
+  if (existing.value !== null) {
+    if (ports.preferences !== undefined) {
+      const shown = await ports.preferences.unhide(existing.value.id, input.callerId);
+      if (!shown.ok) return shown;
+    }
+    return ok(existing.value);
+  }
 
   const now = ports.clock.now();
   const created = await ports.conversations.createDirect(uuidv7(), directKey, now);

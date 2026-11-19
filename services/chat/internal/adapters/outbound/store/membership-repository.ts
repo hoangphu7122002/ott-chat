@@ -121,6 +121,9 @@ export const createMembershipRepository = (db: Executor): MembershipRepository =
             joinedAtSeq: joinedAtSeqValue,
             joinedAt: now.toISOString(),
             deletedAt: null,
+            // A new stay starts with a clean view (BUG-010): the old clear is moot, the floor is the new join.
+            hiddenAt: null,
+            clearedBeforeSeq: 0,
           },
           // Only a removed member is revived. A live row is left alone, so a
           // repeated add can never move an existing member's history floor.

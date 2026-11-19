@@ -103,6 +103,19 @@ describe('mock chat — chat extras (D-144)', () => {
     expect(cleared.ok && cleared.value[1]).not.toHaveProperty('mutedAt');
   });
 
+  it('deletes a conversation from the caller list only (BUG-010), and refuses an unknown one', async () => {
+    const service = createMockChatService(ME);
+    expect((await service.deleteConversation(GROUP)).ok).toBe(true);
+    const after = await service.listConversations();
+    expect(after.ok && after.value.map((c) => c.id)).toEqual([DIRECT]);
+
+    // Idempotent.
+    expect((await service.deleteConversation(GROUP)).ok).toBe(true);
+
+    const unknown = await service.deleteConversation('nope');
+    expect(!unknown.ok && unknown.error.code).toBe('NOT_FOUND');
+  });
+
   it('refuses an empty preference change', async () => {
     const service = createMockChatService(ME);
     const result = await service.setConversationPreferences(GROUP, {});

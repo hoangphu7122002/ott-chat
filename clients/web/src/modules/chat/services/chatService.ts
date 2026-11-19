@@ -263,6 +263,13 @@ export interface ChatService {
     change: UpdateConversationPreferencesRequest,
   ): Promise<ApiResult<void>>;
 
+  /**
+   * `DELETE /api/v1/conversations/:id` — delete the conversation from the
+   * caller's own list (BUG-010). Idempotent; the other members and the group
+   * membership are untouched. The list is re-read afterwards: the server owns it.
+   */
+  deleteConversation(conversationId: string): Promise<ApiResult<void>>;
+
   // --- E18: Summarize & translate on demand (FR-10, D-143) ---
 
   /** `POST /api/v1/ai/translate` — translates one live text message on demand (FR-10.2). */

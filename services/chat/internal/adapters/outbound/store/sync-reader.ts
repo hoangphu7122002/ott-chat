@@ -30,6 +30,8 @@ export const createSyncReader = (db: Database): SyncReader => ({
     const syncSeq = sql<number>`greatest(${messages.seq}, coalesce(${messages.changedSeq}, 0))`.mapWith(
       Number,
     );
+    // BUG-010: where this member's history starts — their join, or a later clear of the thread.
+    const historyFloor = sql`greatest(${members.joinedAtSeq}, ${members.clearedBeforeSeq})`;
     try {
       const rows = await db
         .select({
@@ -38,7 +40,7 @@ export const createSyncReader = (db: Database): SyncReader => ({
           senderDisplayName: users.displayName,
           systemPeople: messageSystemPeopleSql,
           // FR-5.7 — per reader: this membership's own floor, so a quote never reveals pre-join content.
-          replyPreview: replyPreviewOf(sql`${members.joinedAtSeq}`),
+          replyPreview: replyPreviewOf(historyFloor),
         })
         .from(messages)
         .innerJoin(
@@ -50,7 +52,7 @@ export const createSyncReader = (db: Database): SyncReader => ({
           ),
         )
         .leftJoin(users, eq(users.id, messages.senderId))
-        .where(and(isNull(messages.deletedAt), gt(syncSeq, since), gt(messages.seq, members.joinedAtSeq)))
+        .where(and(isNull(messages.deletedAt), gt(syncSeq, since), gt(messages.seq, historyFloor)))
         .orderBy(syncSeq)
         .limit(limit);
       return ok(

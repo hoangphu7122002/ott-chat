@@ -165,6 +165,28 @@ export interface ConversationPreferenceRepository {
 
   /** How many conversations, other than `exceptConversationId`, this user has pinned right now. */
   countPinned(userId: string, exceptConversationId: string): Promise<Result<number, AppError>>;
+
+  /**
+   * BUG-010 — delete the conversation **from this member's own list**: hide it,
+   * and clear their history up to the conversation's head *as the database sees
+   * it in this same statement* (never a head the caller read earlier, which a
+   * message in flight would race). Also unpins it, and moves their read mark to
+   * the head so nothing cleared is left counting as unread.
+   *
+   * Idempotent, and deleting again clears what arrived since. The membership
+   * stays live — the member is still in the group and still receives it — so
+   * this is not `MembershipRepository.remove`. Only touches a live membership.
+   * The conversation reappears in the list as soon as a message newer than the
+   * clear exists; nothing on the send path writes for that.
+   */
+  hide(conversationId: string, userId: string, now: Date): Promise<Result<void, AppError>>;
+
+  /**
+   * Shows a hidden conversation in the member's list again **without** bringing
+   * back what they cleared. For "open a direct conversation": the person asked
+   * for this thread, so it must be in their list even before anyone speaks.
+   */
+  unhide(conversationId: string, userId: string): Promise<Result<void, AppError>>;
 }
 
 /**
