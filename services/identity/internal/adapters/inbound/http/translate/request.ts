@@ -6,6 +6,7 @@ import {
   ADMIN_REASON_MAX_LENGTH,
 } from '@identity/domain/admin-account.js';
 import { DELETION_REASON_MAX_LENGTH } from '@identity/domain/account-deletion.js';
+import { SUGGESTION_LIMIT_DEFAULT, SUGGESTION_LIMIT_MAX } from '@identity/domain/friend-suggestion.js';
 import { z } from 'zod';
 
 /**
@@ -65,6 +66,14 @@ export const parseFriendRequestsQuery = (
 
 export const parseSearchQuery = (query: unknown): Result<{ q: string; limit: number }, AppError> =>
   parseWith(searchQuerySchema, query);
+
+const suggestionsQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(SUGGESTION_LIMIT_MAX).default(SUGGESTION_LIMIT_DEFAULT),
+});
+
+/** D-160. `limit` 1..50, default 20: past the cap is refused (400), not clamped. */
+export const parseSuggestionsQuery = (query: unknown): Result<{ limit: number }, AppError> =>
+  parseWith(suggestionsQuerySchema, query);
 
 const adminUsersQuerySchema = z.object({
   q: z.string().trim().optional(),

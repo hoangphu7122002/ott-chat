@@ -23,8 +23,11 @@ const service = {
   cancelFriendRequest: vi.fn(),
   sendFriendRequest: vi.fn(),
   block: vi.fn(),
+  unblock: vi.fn(),
+  unfriend: vi.fn(),
   listFriendRequests: vi.fn(),
   listBlocks: vi.fn(),
+  listSuggestions: vi.fn(),
   getUser: vi.fn(),
 };
 vi.mock('@web/modules/people/services', () => ({ peopleService: service }));
@@ -107,6 +110,40 @@ describe('other people actions', () => {
     await mutate(latest, 'u2');
 
     expect(invalidate).not.toHaveBeenCalled();
+  });
+});
+
+describe('what a people action refreshes (FR-1.14, FR-1.15)', () => {
+  const keysAfter = async (useHook: () => unknown, method: keyof typeof service) => {
+    service[method].mockResolvedValue({ ok: true, value: undefined });
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+    await mount(useHook);
+    await mutate(latest, 'u2');
+    return invalidate.mock.calls.map(([filters]) => filters?.queryKey);
+  };
+
+  it.each([
+    ['unblock', 'unblock', people.useUnblock],
+    ['block', 'block', people.useBlock],
+    ['unfriend', 'unfriend', people.useUnfriend],
+  ] as const)('%s refreshes the people, the friends and the suggestions', async (_name, method, useHook) => {
+    const keys = await keysAfter(useHook, method);
+    expect(keys).toContainEqual(['people']);
+    expect(keys).toContainEqual(['contacts']);
+    expect(keys).toContainEqual(['suggestions']);
+  });
+
+  it('sending a request leaves the suggestions alone: the row stays and says "Request sent"', async () => {
+    const keys = await keysAfter(people.useSendFriendRequest, 'sendFriendRequest');
+    expect(keys).toContainEqual(['people']);
+    expect(keys).not.toContainEqual(['suggestions']);
+  });
+
+  it('the suggestions are asked for once, not polled: the server meters them', async () => {
+    service.listSuggestions.mockResolvedValue({ ok: true, value: [] });
+    await mount(() => people.usePeopleSuggestionsQuery());
+    const options = client.getQueryCache().find({ queryKey: ['suggestions'] })?.observers[0]?.options;
+    expect(options?.refetchInterval).toBeUndefined();
   });
 });
 

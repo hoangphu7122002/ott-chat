@@ -19,6 +19,7 @@ import type {
   DeletionRequest,
   FriendRequestRepository,
   FriendRequestResponse,
+  PersonSuggestion,
   ProfileRepository,
 } from '@identity/application/ports.js';
 
@@ -159,6 +160,35 @@ export class FakeFriendRequestRepository implements FriendRequestRepository {
           r.status === 'accepted' &&
           (r.fromUserId === userId || r.toUserId === userId),
       ),
+    );
+  }
+
+  /**
+   * Friends of friends from the rows alone: it models the repository's ranking
+   * and its friend / pending exclusions, but cannot see blocks or deleted
+   * profiles (other stores). Those are the real query's, proved by the
+   * integration test; the use case drops deleted profiles itself.
+   */
+  async suggestByMutualFriends(userId: string, limit: number): Promise<Result<PersonSuggestion[], AppError>> {
+    const live = this.rows.filter((r) => r.deletedAt === null);
+    const other = (r: FriendRequest, id: string): string => (r.fromUserId === id ? r.toUserId : r.fromUserId);
+    const involving = (id: string, statuses: readonly string[]) =>
+      live.filter((r) => (r.fromUserId === id || r.toUserId === id) && statuses.includes(r.status));
+    const excluded = new Set([
+      userId,
+      ...involving(userId, ['pending', 'accepted']).map((r) => other(r, userId)),
+    ]);
+    const mutual = new Map<string, number>();
+    for (const friend of involving(userId, ['accepted']).map((r) => other(r, userId))) {
+      for (const candidate of involving(friend, ['accepted']).map((r) => other(r, friend))) {
+        if (!excluded.has(candidate)) mutual.set(candidate, (mutual.get(candidate) ?? 0) + 1);
+      }
+    }
+    return ok(
+      [...mutual.entries()]
+        .map(([id, mutualCount]) => ({ userId: id, mutualCount }))
+        .sort((a, b) => b.mutualCount - a.mutualCount || a.userId.localeCompare(b.userId))
+        .slice(0, limit),
     );
   }
 }

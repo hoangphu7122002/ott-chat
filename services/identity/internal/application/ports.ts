@@ -60,8 +60,21 @@ export interface FriendRequestRepository {
   listPending(userId: string, direction: 'incoming' | 'outgoing'): Promise<Result<FriendRequest[], AppError>>;
   /** `userId`'s live accepted requests, either direction: their friends. */
   listFriends(userId: string): Promise<Result<FriendRequest[], AppError>>;
+  /**
+   * D-160, FR-1.15 — "people you may know": friends of `userId`'s friends, most
+   * mutual friends first (ties by id), at most `limit`. Excludes `userId`, their
+   * friends, anyone with a pending request either way, anyone blocked either way
+   * and soft-deleted profiles. Bounded: it reads at most `MAX_FRIENDS_SCANNED`
+   * of the caller's friends, through the `from`/`to` indexes, never a table scan.
+   */
+  suggestByMutualFriends(userId: string, limit: number): Promise<Result<PersonSuggestion[], AppError>>;
 }
 
+/** One candidate from `suggestByMutualFriends`: who, and how many friends they share with the asker. */
+export interface PersonSuggestion {
+  readonly userId: string;
+  readonly mutualCount: number;
+}
 /** Blocks (D-120). Every read ignores unblocked (soft-deleted) rows. */
 export interface BlockRepository {
   /** Idempotent: blocking twice keeps one row; blocking again after an unblock revives it. */

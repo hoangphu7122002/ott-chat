@@ -2,10 +2,14 @@ import { apiCall, httpClient } from '@web/api';
 import type {
   BlockedUserDto,
   FriendRequestDto,
+  PersonSuggestionDto,
   SendFriendRequest,
   UserProfileDto,
 } from '@web/modules/people/types';
 import type { PeopleService } from './peopleService';
+
+/** How many suggestions the friends screen asks for (the server's default, stated so a change here is visible). */
+export const SUGGESTIONS_LIMIT = 20;
 
 /**
  * Only what `apiCall` needs from `httpClient`, so a test double is a small
@@ -51,5 +55,12 @@ export function createRealPeopleService(client: HttpClientLike = httpClient): Pe
     block: (userId) => apiCall(() => client.put<void>(`/blocks/${userId}`)),
 
     unblock: (userId) => apiCall(() => client.delete<void>(`/blocks/${userId}`)),
+
+    listSuggestions: (limit = SUGGESTIONS_LIMIT) =>
+      apiCall(() =>
+        client.get<readonly PersonSuggestionDto[]>('/people/suggestions', {
+          params: { limit: String(limit) },
+        }),
+      ),
   };
 }

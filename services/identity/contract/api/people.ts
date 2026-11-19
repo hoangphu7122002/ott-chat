@@ -73,6 +73,24 @@ export interface BlockedUserDto {
 }
 
 /**
+ * `GET /api/v1/people/suggestions?limit=20` (D-160, FR-1.15) — "people you may
+ * know": friends of the caller's friends, most mutual friends first.
+ *
+ * Never someone the caller is already friends with or has a pending request
+ * with (either direction), never anyone blocked either way, never the caller,
+ * never a deleted account. Mutual friends only: nothing about presence,
+ * contacts imported from elsewhere or conversations. `limit` is 1..50
+ * (default 20). Never the email (FR-1.5).
+ */
+export interface PersonSuggestionDto {
+  readonly id: string;
+  readonly displayName: string;
+  readonly avatarUrl: string | null;
+  /** How many of the caller's friends are also this person's friends; always >= 1. */
+  readonly mutualCount: number;
+}
+
+/**
  * `POST /api/v1/me/avatar/upload-url` → presigned POST for
  * `avatars/users/<me>/<uuid>.webp`, then `PATCH /api/v1/me { avatarKey }`
  * (D-122). Same request/response shape as chat's group avatar.
