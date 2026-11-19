@@ -61,6 +61,10 @@ module "outbox_relay" {
   schedule_expression = each.value
   policy_json         = data.aws_iam_policy_document.events_publish.json
 
+  # A relay failing three 5-minute periods in a row means copies of identity's
+  # and chat's data stop updating (alerts.tf, A5).
+  alarm_actions = local.alert_actions
+
   environment = merge(
     local.supabase_environment,
     local.events_environment,

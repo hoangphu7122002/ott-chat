@@ -116,7 +116,7 @@ resource "aws_sns_topic_subscription" "this" {
 #
 # "An alarm nobody set is a DLQ nobody reads, which is the same as no DLQ
 # with more moving parts." The alarm exists regardless of whether anything
-# is wired to `alarm_actions` yet — see that variable's description.
+# is wired to `dlq_alarm_actions` — see that variable's description.
 
 resource "aws_cloudwatch_metric_alarm" "dlq_depth" {
   for_each = var.consumers
@@ -133,8 +133,8 @@ resource "aws_cloudwatch_metric_alarm" "dlq_depth" {
   threshold           = var.dlq_alarm_threshold
   treat_missing_data  = "notBreaching"
 
-  alarm_actions = var.alarm_actions
-  ok_actions    = var.alarm_actions
+  alarm_actions = var.dlq_alarm_actions
+  ok_actions    = var.dlq_alarm_actions
 
   tags = var.tags
 }

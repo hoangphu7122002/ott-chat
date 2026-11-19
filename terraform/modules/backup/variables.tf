@@ -58,8 +58,14 @@ variable "duration_alarm_ms" {
   default     = 600000
 }
 
+variable "stale_alarm_actions" {
+  description = "SNS topic ARNs notified when a backup is stale (no success in stale_after_hours): the recovery point is slipping. Empty: pages nobody."
+  type        = list(string)
+  default     = []
+}
+
 variable "alarm_actions" {
-  description = "SNS topic ARNs to notify. Empty: the alarms exist but page nobody (no topic exists yet — vision F7, Stage 3)."
+  description = "SNS topic ARNs notified by the slow-backup alarm, which is informational. Empty: pages nobody."
   type        = list(string)
   default     = []
 }

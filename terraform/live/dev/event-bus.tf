@@ -27,6 +27,10 @@ module "event_bus" {
 
   name = local.event_bus_name
 
+  # A message in a DLQ has used every retry and needs a human (alerts.tf, A5).
+  # The consumers' Errors alarms stay quiet: SQS retries one failure.
+  dlq_alarm_actions = local.alert_actions
+
   consumers = {
     # FR-8.1 unread badge, FR-8.2 reaction notifications (T2).
     #

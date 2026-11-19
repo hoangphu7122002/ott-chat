@@ -128,6 +128,9 @@ resource "aws_cloudwatch_metric_alarm" "errors" {
   threshold           = 1
   treat_missing_data  = "notBreaching"
 
+  alarm_actions = var.alarm_actions
+  ok_actions    = var.alarm_actions
+
   dimensions = {
     FunctionName = aws_lambda_function.this.function_name
   }
