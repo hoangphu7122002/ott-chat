@@ -124,6 +124,7 @@ All 52 decisions, grouped (ids are non-contiguous — some were merged or withdr
 | D-164 | **Rule 1 amended: ONE dedicated VPC with public subnets, an internet gateway and free gateway endpoints is allowed, for an ECS Fargate experiment; NAT Gateway, ALB and interface endpoints stay forbidden** | NFR-16 ($0), Stage 6 of the vision. (1) Rule 1 forbade every VPC because Supabase and Neon are outside AWS and a VPC then meant a NAT Gateway at about $43/month. A public subnet needs no NAT: the task has its own public IP, inbound is closed except from the API Gateway VPC Link's security group, and Neon, Cognito, SNS and SSM are reached over TLS. (2) **Allowed:** one VPC `ott-ecs-api-dev`, public subnets only, an IGW, security groups, S3 and DynamoDB **gateway** endpoints (free), an ECS cluster, ECR, Cloud Map, an API Gateway VPC Link. **Still forbidden:** NAT Gateway, ALB/NLB, interface endpoints (about $7-9 each per AZ), a second VPC. (3) Idle cost is about $0: the service defaults to `desired_count = 0`, and a public IPv4 is billed only while a task runs ($0.005/h). (4) The route stays on Lambda by default, so the experiment can never take the API down. See `docs/plan/ecs-experiment.md` for the measurement. **Supersedes** the VPC clause of rule 1 and the VPC clause of D-02's reasoning. |
 
 | D-165 | **identity wakes its own outbox relay after a write; the call route cache lives 10 s, not 60** | QA "Huy": after A blocked B, B could still message A for ~1.5 min. (1) The `identity` HTTP function invokes the identity outbox relay (`InvocationType: Event`, alias `live`) after any non-GET request that is not a 4xx, exactly as chat does (D-145): same adapter shape, `OUTBOX_RELAY_FUNCTION_NAME` + `lambda:InvokeFunction` on that one function (`outbox.tf`). Best-effort, errors swallowed and logged once; the `rate(1 minute)` schedule stays as the safety net; `event_id` keeps it idempotent. (2) `CallRouteCache` TTL 60 s to 10 s (`CALL_ROUTE_TTL_MS`): the cache is per WebSocket container and a `BlockChanged` is applied by another function, so TTL is the only bound that holds. Terraform: one IAM statement and one env var. ~$0 (NFR-16). |
+| D-166 | **Message status Sent / Delivered / Seen from a real device acknowledgement; the cursor model stays, and it never gives times** | FR-3.7. Amends D-09's reading of "delivered", which the read route used to move to the same `seq` as "read". (1) **Cursor model kept**: `last_delivered_seq` / `last_read_seq` per member, no per-message table, **no migration**; `delivered >= read` always (a read lifts delivery in the same statement). (2) **Delivered = a device acknowledged having stored a `seq`**: the client sends `PUT /conversations/:id/delivered` after a push or a sync, for any conversation, in a 300 ms window, only forward; new `DeliveredAdvanced` event and `DeliveredFrame`, silenced across a block (D-159), former members refused (D-163), rate rule `chat.deliver`. (3) **Group = the minimum over the other live members**; a direct is the same rule with one member. (4) **Shown under the sender's newest message only**; partial progress is "Seen by N", and *Delivered to N of M* and the per-person Seen / Delivered / Not yet delivered live in a sheet, capped at 50 names. (5) **No per-member times**: a cursor cannot give them, unlike WhatsApp's Message info. The privacy toggle is Phase 2, not built. See §53. |
 
 ---
 
@@ -2485,3 +2486,36 @@ list of "never create" resources stays true and a reviewer can still reject a NA
 - A mutating identity request waits for the invoke call to be accepted (tens of ms; 2 s ceiling).
 - A block still takes a few seconds (relay, SNS, SQS, consumer), not zero. Numbers in `docs/ops/realtime-latency.md`.
 - A warm call can run up to 10 s of extra reads: three per route per 10 s, only while signals keep flowing.
+
+
+## 53. D-166 — Sent / Delivered / Seen from a real device acknowledgement
+
+*(2026-11-20 — FR-3.7. Research on how WhatsApp, Signal, Telegram, Matrix, Sendbird and Stream model receipts: servers that keep plaintext use a cursor per member; only E2EE apps with a per-message "info" screen pay a row per message per recipient.)*
+
+### Why
+
+1. The data was already a cursor: `conversation_members.last_delivered_seq` and `last_read_seq`, advanced with a monotonic guard (D-09).
+2. But `PUT /conversations/:id/read` moved **both** to the same `seq`, so "delivered" meant "read": there was no delivery acknowledgement at all, `lastDeliveredSeq` was not in `MemberDto`, and no event, frame or screen carried it. The sender saw only "Seen by N", or nothing.
+3. (1) ∧ (2) → the second tick needs a real acknowledgement and a way to show it, **not** a new table.
+
+### Decision
+
+| | |
+|---|---|
+| **Model** | Cursor kept. One number per member per conversation, so writes scale with members, not messages × members, and a second device costs nothing. `delivered >= read`: `markRead` also lifts `last_delivered_seq` with `greatest()` in the **same** statement. No migration. |
+| **Delivered means** | A device of that member acknowledged **having stored** the message: sent after it lands in the client store from a socket push or a `/sync`, in any conversation, open or not. Not "arrived on a socket" (lost on a crash) and not "was on screen" (that is Seen). |
+| **Route** | `PUT /conversations/:id/delivered`, body `{ seq }`, `204`, idempotent. A route of its own, not a `kind` on `/read`: a read is attention and also moves the unread badge, a delivery is a device fact sent for conversations that are not open. Same authorisation as read: the caller's live membership (a former member of D-163 is refused). |
+| **Client** | `createDeliveryAcker`: a 300 ms **window** opened by the first message (a trailing debounce would be starved by a busy chat), one request per conversation carrying the highest `seq`, only above what the session already sent, never for the caller's own messages, a failure forgotten and re-sent by the next message. Not persisted: after a reload the first push or sync re-acknowledges and the server publishes nothing if nothing moved. |
+| **Event / frame** | `DeliveredAdvanced` (`userId`, `lastDeliveredSeq`, `memberIds`) published **only when the mark actually advanced**; `realtime` rebroadcasts a `DeliveredFrame` to every member **except the acknowledger**. Both additive: an old client ignores an unknown frame `type`, an old consumer ignores an unknown event `type`. No SNS filter exists, so no Terraform change. A read does not publish `DeliveredAdvanced`; the client applies "read implies delivered" to a `ReadFrame`. |
+| **Block / former members** | As for reads (D-159, D-163): across a block in a direct conversation the mark still moves for its owner and **nothing is published**; the fan-out list is live members only. Reading `/members` still returns the other person's cursors, as it already did for `lastReadSeq`. |
+| **Limit** | `chat.deliver` 1200 per minute per user in `chat.rate_counters` (D-148), also in `terraform/config/limits`. The client batches, so only a script meets it. |
+| **Aggregation** | The minimum over the **other live** members: *Delivered* when every one's delivery mark is at or past the message, *Seen* when every read mark is. A direct conversation is the same rule with one member. A member who left is not counted (D-163). |
+| **Display** | Under the sender's **newest** message only, and only under their own: *Sent* / *Delivered* / *Seen*, i.e. "Đã gửi" / "Đã nhận" / "Đã xem". The existing "Seen by N" stays under the newest message that was read; "Seen by all" once nobody is left. *Delivered to N of M* is in the detail sheet only. |
+| **Detail sheet** | A group's line is a button: the other members as **Seen / Delivered / Not yet delivered**, from the cursors already in `readStateStore`, the first 50 of each and a count of the rest. **No times**: a cursor says that a person is past a message, never when. WhatsApp's Message info shows a time per name because it keeps a receipt per message per recipient; adding times here would mean inventing them, and needs a decision replacing D-09. |
+| **Not built** | A setting to hide your own receipts (Phase 2): it must be reciprocal (off means you do not see theirs) and gate **publication** only, never storage, because unread counts need the cursor. |
+
+### Cost
+
+- $0 (NFR-16): no table, no infrastructure, no migration.
+- **One extra request per conversation per 300 ms burst per receiving device, and one extra event.** For a message to a group of N members that is up to N acknowledgements, each fanned out to N-1 sockets: N² frames. Fine at the group sizes here; if groups grow, the lever is to stop publishing `DeliveredAdvanced` above a member count and let the roster refresh carry it. The 300 ms window is what keeps it from being one per message.
+- A missed acknowledgement costs the sender a tick until the next message, never a wrong one.
