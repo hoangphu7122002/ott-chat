@@ -22,13 +22,15 @@
       "Bash(gh pr diff:*)",
       "Bash(gh run list:*)",
       "Bash(git push:*)",
-      "Bash(gh pr create:*)"
+      "Bash(gh pr create:*)",
+      "Bash(pnpm exec playwright test:*)",
+      "Bash(aws:*)",
+      "Bash(terraform:*)",
+      "Bash(gh pr merge:*)",
+      "Bash(export:*)"
     ],
     "ask": [
-      "Bash(gh pr merge:*)",
-      "Bash(supabase db push:*)",
-      "Bash(terraform apply:*)",
-      "Bash(aws:*)"
+      "Bash(supabase db push:*)"
     ],
     "deny": [
       "Read(./.env)",
@@ -36,7 +38,18 @@
       "Read(./.env.*.local)",
       "Read(./**/.env)",
       "Bash(supabase db reset --linked:*)",
-      "Bash(terraform destroy:*)"
+      "Bash(terraform destroy:*)",
+      "Bash(terraform *destroy*)",
+      "Bash(git push --force:*)",
+      "Bash(git push -f:*)",
+      "Bash(git push * --force*)",
+      "Bash(aws s3 rb:*)",
+      "Bash(aws s3 rm * --recursive*)",
+      "Bash(aws dynamodb delete-table:*)"
     ]
+  },
+  "env": {
+    "AWS_PROFILE": "workflow-agent-810",
+    "AWS_REGION": "ap-southeast-1"
   }
 }

@@ -712,7 +712,6 @@ export const en = {
   'suggestions.addLabel': 'Send {name} a friend request',
   'suggestions.showMore': 'Show more ({count})',
   'suggestions.showLess': 'Show less',
-  'profile.nav.label': 'Settings sections',
   'profile.section.appearance': 'Appearance and language',
   'stats.section.overview': 'Overview',
   'stats.section.trends': 'Trends',

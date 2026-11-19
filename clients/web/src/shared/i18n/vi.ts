@@ -693,7 +693,6 @@ export const vi: Record<MessageKey, string> = {
   'suggestions.addLabel': 'Gửi lời mời kết bạn cho {name}',
   'suggestions.showMore': 'Xem thêm ({count})',
   'suggestions.showLess': 'Thu gọn',
-  'profile.nav.label': 'Các mục cài đặt',
   'profile.section.appearance': 'Giao diện và ngôn ngữ',
   'stats.section.overview': 'Tổng quan',
   'stats.section.trends': 'Xu hướng',
