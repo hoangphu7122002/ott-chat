@@ -74,6 +74,12 @@ export const vi: Record<MessageKey, string> = {
   'row.unmute': 'Bật lại thông báo',
   'row.pinned': 'Đã ghim',
   'row.muted': 'Đã tắt thông báo',
+  /* BUG-010 — xóa hội thoại khỏi danh sách của riêng mình. */
+  'row.delete': 'Xóa hội thoại',
+  'row.delete.confirmTitle': 'Xóa “{name}”?',
+  'row.delete.confirmBody':
+    'Hội thoại biến khỏi danh sách và lịch sử của bạn trong đó bị xóa. Người khác vẫn giữ nguyên, và tin nhắn mới sẽ đưa hội thoại trở lại.',
+  'row.delete.confirmLabel': 'Xóa hội thoại',
 
   /* The thread: its header, its landmarks, its day separators, its empty and error states. */
   'thread.landmark': 'Cuộc trò chuyện',

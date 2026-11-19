@@ -90,6 +90,7 @@ export async function postConversations(deps: ChatDeps, request: HttpRequest): P
           memberships: deps.memberships,
           blocks: deps.blocks,
           outboxRelay: deps.outboxRelay,
+          preferences: deps.preferences,
           clock: deps.clock,
         },
         { callerId: caller.userId, otherUserId: parsed.value.userId },

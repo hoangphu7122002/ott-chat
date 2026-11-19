@@ -78,6 +78,11 @@ export const conversationMembers = chat.table(
     /** This member's own pin and mute of the conversation in their list. */
     pinnedAt: timestamp('pinned_at', { withTimezone: true, mode: 'string' }),
     mutedAt: timestamp('muted_at', { withTimezone: true, mode: 'string' }),
+
+    /** BUG-010 — the member deleted the thread from their own list (not `deletedAt`: still a member). */
+    hiddenAt: timestamp('hidden_at', { withTimezone: true, mode: 'string' }),
+    /** BUG-010 — history at or below this is gone for this member; their floor is `greatest(joinedAtSeq, this)`. */
+    clearedBeforeSeq: bigint('cleared_before_seq', { mode: 'number' }).default(0).notNull(),
   },
   (table) => [
     primaryKey({ columns: [table.conversationId, table.userId], name: 'conversation_members_pkey' }),

@@ -224,6 +224,13 @@ A member's own **pin** and **mute** of a conversation in their list. Per member,
 per conversation: nobody else sees it, it writes no message and takes no `seq`. Muting
 changes presentation only — the unread count stays exact.
 
+#### Deleted conversation (from my list)
+A member's own **hide-and-clear** of a conversation (FR-2.9, D-157): it leaves their list and
+their history in it is cleared, for them alone. Not leaving: a group member stays a member and
+still receives it, and the other people see nothing change. A newer message brings the
+conversation back with only what came after. Stored as `hidden_at` + `cleared_before_seq` on the
+membership, never as `deleted_at` (that means *left or removed*).
+
 #### Reaction
 An emotion attached to a message by one user.
 

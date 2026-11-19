@@ -52,6 +52,50 @@ export const createConversationPreferenceRepository = (db: Database): Conversati
     }
   },
 
+  async hide(conversationId, userId, now): Promise<Result<void, AppError>> {
+    try {
+      // The head and the update are one statement: the history is cleared to the
+      // head at the moment the row changes, not to one read a moment before.
+      const head = sql`coalesce((select c.last_message_seq from chat.conversations c where c.id = ${conversationId}), 0)`;
+      await db
+        .update(members)
+        .set({
+          hiddenAt: now.toISOString(),
+          clearedBeforeSeq: head,
+          lastReadSeq: sql`greatest(${members.lastReadSeq}, ${head})`,
+          pinnedAt: null,
+        })
+        .where(
+          and(
+            eq(members.conversationId, conversationId),
+            eq(members.userId, userId),
+            isNull(members.deletedAt),
+          ),
+        );
+      return ok(undefined);
+    } catch (error) {
+      return err(toAppError('hideConversation', error));
+    }
+  },
+
+  async unhide(conversationId, userId): Promise<Result<void, AppError>> {
+    try {
+      await db
+        .update(members)
+        .set({ hiddenAt: null })
+        .where(
+          and(
+            eq(members.conversationId, conversationId),
+            eq(members.userId, userId),
+            isNull(members.deletedAt),
+          ),
+        );
+      return ok(undefined);
+    } catch (error) {
+      return err(toAppError('unhideConversation', error));
+    }
+  },
+
   async countPinned(userId: string, exceptConversationId: string): Promise<Result<number, AppError>> {
     try {
       const [row] = await db

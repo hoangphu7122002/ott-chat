@@ -82,6 +82,12 @@ export const en = {
   'row.unmute': 'Unmute conversation',
   'row.pinned': 'Pinned',
   'row.muted': 'Muted',
+  /* BUG-010 — delete a conversation from my own list. */
+  'row.delete': 'Delete conversation',
+  'row.delete.confirmTitle': 'Delete “{name}”?',
+  'row.delete.confirmBody':
+    'It is removed from your list and your history in it is cleared. The other people keep theirs, and a new message brings the conversation back.',
+  'row.delete.confirmLabel': 'Delete conversation',
 
   /* The thread: its header, its landmarks, its day separators, its empty and error states. */
   'thread.landmark': 'Conversation',

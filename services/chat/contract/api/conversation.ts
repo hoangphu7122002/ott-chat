@@ -161,6 +161,14 @@ export interface UpdateConversationPreferencesRequest {
 }
 
 /**
+ * `DELETE /api/v1/conversations/:id` — delete the conversation from the
+ * caller's own list (BUG-010). No body, 204. The other members are untouched
+ * and a group member stays in the group. The caller's history is cleared; a
+ * later message from anyone brings the conversation back, with only what was
+ * said after the deletion.
+ */
+
+/**
  * `POST /api/v1/conversations` — opens a direct conversation with `userId`,
  * or creates a named group with `memberIds`. FR-2.1, FR-2.2.
  */

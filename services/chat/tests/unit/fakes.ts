@@ -925,6 +925,21 @@ export class FakeConversationPreferenceRepository implements ConversationPrefere
     return ok(undefined);
   }
 
+  /** BUG-010 — the conversations each user deleted from their list. */
+  readonly hidden = new Map<string, { hiddenAt: Date }>();
+
+  async hide(conversationId: string, userId: string, now: Date): Promise<Result<void, AppError>> {
+    this.hidden.set(this.key(conversationId, userId), { hiddenAt: now });
+    const current = this.get(conversationId, userId);
+    this.rows.set(this.key(conversationId, userId), { ...current, pinnedAt: null });
+    return ok(undefined);
+  }
+
+  async unhide(conversationId: string, userId: string): Promise<Result<void, AppError>> {
+    this.hidden.delete(this.key(conversationId, userId));
+    return ok(undefined);
+  }
+
   async countPinned(userId: string, exceptConversationId: string): Promise<Result<number, AppError>> {
     const count = [...this.rows.entries()].filter(
       ([key, row]) =>
