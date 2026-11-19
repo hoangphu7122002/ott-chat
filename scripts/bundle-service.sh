@@ -27,6 +27,12 @@ mkdir -p "$OUT"
 # @ott/platform) and third-party ones alike end up inside index.mjs. The one
 # exception is @aws-sdk/*, which the Node 22 runtime already provides — bundling
 # it would add megabytes to ship a copy of what is already there.
+#
+# `--minify` shrinks what the runtime parses on a cold start (docs/ops/baseline.md).
+# No `--keep-names`: the only `error.name` checks in the code are on AWS SDK errors
+# (external, not minified) and runtime errors (AbortError, TimeoutError); no class of
+# ours is identified by name. No sourcemap: stack traces carry short function names
+# but keep their line and column, and nothing parses them.
 pnpm exec esbuild "$ENTRY" \
   --bundle \
   --platform=node \
@@ -34,6 +40,8 @@ pnpm exec esbuild "$ENTRY" \
   --format=esm \
   --outfile="$OUT/index.mjs" \
   --external:@aws-sdk/* \
+  --minify \
+  --legal-comments=none \
   --tsconfig=tsconfig.base.json \
   --log-level=warning \
   --banner:js="import{createRequire as __cr}from'module';const require=__cr(import.meta.url);"
