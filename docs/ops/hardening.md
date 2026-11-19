@@ -11,7 +11,7 @@ environment (D-141). Each item is one small PR, applied by hand with `terraform 
 | B. CloudFront response headers policy (both distributions) | DONE | #237 |
 | C. Budget (DONE, applied); Neon usage and uptime monitor (documented only) | DONE | #238 |
 | D. SNS encryption (AWS-managed key) for the events topic only | DONE | #241 |
-| E. DB TLS verify (`DB_TLS`): on for Neon (chat, analytics); Supabase stays `require` | DONE | this PR |
+| E. DB TLS verify (`DB_TLS`): on for Neon (chat, analytics); Supabase stays `require` | DONE | #249 |
 
 ## A. S3 deny non-HTTPS
 
