@@ -8,8 +8,8 @@ environment (D-141). Each item is one small PR, applied by hand with `terraform 
 |---|---|---|
 | A. S3 refuses plain HTTP (web, admin, media; backup already did) | DONE | #234 |
 | TLS 1.2 minimum on CloudFront | DONE (already) | none needed |
-| B. CloudFront response headers policy (both distributions) | DONE | this PR |
-| C. Budget + Neon usage + uptime monitor | NOT DONE | |
+| B. CloudFront response headers policy (both distributions) | DONE | #237 |
+| C. Budget (DONE, applied); Neon usage and uptime monitor (documented only) | DONE | #238 |
 | D. SNS encryption for the events topic | NOT DONE | |
 | E. DB TLS verify (`DB_TLS`) | NOT DONE | |
 
@@ -93,3 +93,51 @@ Not tested: a real call (camera and microphone prompts), an upload through the U
 (the packaged app serves its own assets from `https://localhost`, so these headers do not reach it).
 
 **Rollback:** remove `response_headers_policy_id` from the behaviours (or the policy) and apply.
+
+## C. Free guardrails
+
+### Cost budget — applied
+
+`aws_budgets_budget.monthly` (`live/dev/budget.tf`): **$5 a month, whole account, no actions** (a budget
+without actions is free). Two notifications: **actual spend over 80 % ($4)** and **forecast over 100 %**.
+They go to the existing `ott-alerts-dev` SNS topic, which already has the confirmed e-mail
+subscription, so no address is written in git (see `alerts.tf`). The topic policy gained a
+`budgets.amazonaws.com` publish statement; the topic is **not** encrypted, so nothing else changes
+there. Plan was 1 add, 1 change, 0 destroy; read back with `aws budgets describe-budgets`.
+
+It covers the whole account (it is shared; a `Project`-tag filter needs the tag activated as a cost
+allocation tag in the billing console, which Terraform cannot do). Month to date on 2026-11-19 the
+account had spent $0.92, so $5 is a tripwire, not a limit that stops anything.
+**Not tested:** an actual notification arriving (it only fires at $4 or on a forecast above $5).
+
+### Neon usage — how to read it (nothing created)
+
+Free plan, five projects (chat, analytics, identity's `ott-dev`, and the two DR projects).
+
+- **Console:** console.neon.tech, the organisation, Billing, Usage (compute hours, storage, transfer
+  against the plan), and per project, Monitoring.
+- **API**, with the key in SSM `/ott-chat/dev/neon-api-key` (read it with `aws ssm get-parameter
+  --with-decryption`; never paste it into a shell history): `GET https://console.neon.tech/api/v2/projects/{id}`
+  returns, for the current period, `compute_time_seconds` (CU-seconds, divide by 3600 for CU-hours),
+  `active_time_seconds`, `data_transfer_bytes`, `written_data_bytes` and `consumption_period_start`.
+  On 2026-11-19 `ott-chat-dev` showed 3.31 CU-h and `ott-analytics-dev` 1.61 CU-h (the plan
+  allowance is in the console, and the numbers differ between sources; trust the console).
+  `GET /consumption_history/projects` answers 403: it is a Scale-plan feature.
+- **Alarms: none created.** Neon has no alarm API on Free that CloudWatch could read, and a custom
+  poller would be a new Lambda to keep. The Neon console offers usage notifications; turn those on by
+  hand, they are free and alert only. A per-project `quota` (suspends the compute at a limit) was not
+  tried: whether Free accepts it is unproven, and a suspended database is an outage.
+
+### Uptime — external, free (nothing created)
+
+No CloudWatch Synthetics (a canary every 5 minutes is about 8,600 runs a month, roughly $10) and no
+Route 53 health check. Use an external free monitor (UptimeRobot's free plan is the usual choice;
+check its current limits when signing up) with two HTTPS checks and e-mail to the same person who is
+on `ott-alerts-dev`:
+
+1. `https://chat.phufamily.com/` — expect 200 (CloudFront and the web bucket).
+2. `https://chat.phufamily.com/api/v1/me` — expect **401** with the keyword `missing bearer token`
+   (CloudFront, API Gateway and the identity Lambda are all up; it fails before touching the database,
+   so it does not wake Neon). There is no `/health` endpoint, on purpose.
+
+**Not done:** creating the account, which is the owner's. Keep the interval at 5 minutes or more.
