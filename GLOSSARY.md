@@ -90,6 +90,15 @@ so a block is never announced, and in a direct conversation it also silences typ
 (`online: false`), reactions and read receipts (D-159). Groups are unaffected. Unblocking does not restore the
 friendship.
 
+#### Friend suggestion
+Someone the caller may know, offered on the friends page as "people you may know" (D-160). A
+friend of one or more of the caller's friends, ranked by how many (the **mutual count**).
+
+- **Mutual friends are the only signal** — never presence, conversations or the phone book.
+- Never the caller, a friend, someone with a pending request either way, someone blocked
+  either way, or a deleted account. A declined or cancelled request does not exclude.
+- A suggestion is a stranger: it carries the display name and avatar, never the email.
+
 ---
 
 ## Where conversation happens

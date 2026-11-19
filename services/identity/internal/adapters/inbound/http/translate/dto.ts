@@ -1,11 +1,17 @@
 import type { ListedBlock } from '@identity/application/list-blocks.js';
 import type { ListedContact } from '@identity/application/list-contacts.js';
 import type { ListedFriendRequest } from '@identity/application/list-friend-requests.js';
+import type { SuggestedPerson } from '@identity/application/suggest-people.js';
 import type { UserProfileView } from '@identity/application/get-user-profile.js';
 import type { FriendRequest } from '@identity/domain/friend-request.js';
 import type { Profile } from '@identity/domain/profile.js';
 import type { ContactDto } from '@identity/contract/api/contact.js';
-import type { BlockedUserDto, FriendRequestDto, UserProfileDto } from '@identity/contract/api/people.js';
+import type {
+  BlockedUserDto,
+  FriendRequestDto,
+  PersonSuggestionDto,
+  UserProfileDto,
+} from '@identity/contract/api/people.js';
 import type { ProfileDto } from '@identity/contract/api/profile.js';
 
 import { blockedReason, stepStates, type AccountDeletion } from '@identity/domain/account-deletion.js';
@@ -88,4 +94,12 @@ export const toBlockedUserDto = ({ block, profile }: ListedBlock): BlockedUserDt
   userId: block.blockedId,
   displayName: profile?.displayName.value ?? '',
   blockedAt: block.createdAt.toISOString(),
+});
+
+/** Field by field, like `toUserProfileDto`: the email must not reach anyone else (FR-1.5). */
+export const toPersonSuggestionDto = ({ profile, mutualCount }: SuggestedPerson): PersonSuggestionDto => ({
+  id: profile.id,
+  displayName: profile.displayName.value,
+  avatarUrl: profile.avatarUrl,
+  mutualCount,
 });

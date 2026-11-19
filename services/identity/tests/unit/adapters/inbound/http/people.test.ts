@@ -19,16 +19,19 @@ import { clock, profile } from '@identity/tests/unit/support.js';
  */
 const AN = '00000000-0000-7000-8000-00000000000a';
 const BINH = '00000000-0000-7000-8000-00000000000b';
+const CHI = '00000000-0000-7000-8000-00000000000c';
 
 const verify: VerifyAccessToken = async (token) =>
   token === 'an'
     ? ok({ userId: AN, email: 'an@example.com' })
     : token === 'binh'
       ? ok({ userId: BINH, email: 'binh@example.com' })
-      : err(appError(ErrorCode.Unauthorised, 'unknown token'));
+      : token === 'chi'
+        ? ok({ userId: CHI, email: 'chi@example.com' })
+        : err(appError(ErrorCode.Unauthorised, 'unknown token'));
 
 const makeDeps = (): IdentityDeps => ({
-  profiles: new FakeProfileRepository([profile(AN, 'An'), profile(BINH, 'Bình')]),
+  profiles: new FakeProfileRepository([profile(AN, 'An'), profile(BINH, 'Bình'), profile(CHI, 'Chi')]),
   requests: new FakeFriendRequestRepository(),
   blocks: new FakeBlockRepository(),
   admins: new FakeAdminDirectory(),
@@ -165,5 +168,41 @@ describe('blocks over HTTP', () => {
 
     expect((await call(deps, 'an', 'DELETE', `/blocks/${BINH}`)).status).toBe(204);
     expect((await call(deps, 'binh', 'POST', '/friend-requests', { body: { userId: AN } })).status).toBe(201);
+  });
+});
+
+describe('GET /people/suggestions (D-160, FR-1.15)', () => {
+  const befriend = async (deps: IdentityDeps, from: string, to: string, toToken: string) => {
+    const sent = await call(deps, from, 'POST', '/friend-requests', {
+      body: { userId: { an: AN, binh: BINH, chi: CHI }[to] },
+    });
+    await call(deps, toToken, 'POST', `/friend-requests/${idOf(sent)}/accept`);
+  };
+
+  it('lists a friend of a friend with the mutual count — never the email', async () => {
+    const deps = makeDeps();
+    await befriend(deps, 'an', 'binh', 'binh');
+    await befriend(deps, 'binh', 'chi', 'chi');
+
+    const response = await call(deps, 'an', 'GET', '/people/suggestions');
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual([{ id: CHI, displayName: 'Chi', avatarUrl: null, mutualCount: 1 }]);
+    expect(JSON.stringify(response.body)).not.toContain('@');
+  });
+
+  it('is an empty list with no friends, and 401 without a token', async () => {
+    const deps = makeDeps();
+    expect((await call(deps, 'an', 'GET', '/people/suggestions')).body).toEqual([]);
+    expect((await call(deps, 'nobody', 'GET', '/people/suggestions')).status).toBe(401);
+  });
+
+  it('caps limit at 50: 51, 0 and a word are 400; 50 is fine', async () => {
+    const deps = makeDeps();
+    const withLimit = (limit: string) => call(deps, 'an', 'GET', '/people/suggestions', { query: { limit } });
+    expect((await withLimit('50')).status).toBe(200);
+    expect((await withLimit('51')).status).toBe(400);
+    expect((await withLimit('0')).status).toBe(400);
+    expect((await withLimit('many')).status).toBe(400);
   });
 });

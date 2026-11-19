@@ -5,6 +5,7 @@ import {
   deleteFriend,
   getBlocks,
   getFriendRequests,
+  getPeopleSuggestions,
   getUser,
   postAcceptFriendRequest,
   postCancelFriendRequest,
@@ -38,6 +39,9 @@ const routes: readonly Route<IdentityDeps>[] = requireUuidParams([
   { method: 'get', path: '/blocks', handler: getBlocks },
   { method: 'put', path: '/blocks/:userId', handler: putBlock },
   { method: 'delete', path: '/blocks/:userId', handler: deleteBlock },
+
+  // D-160 (FR-1.15) — people you may know: friends of friends, most mutual first.
+  { method: 'get', path: '/people/suggestions', handler: getPeopleSuggestions },
 
   // D-122 — profile avatar upload (FR-1.3). Under /me, so API Gateway needs `/me/{proxy+}`.
   { method: 'post', path: '/me/avatar/upload-url', handler: postMeAvatarUploadUrl },

@@ -1,7 +1,7 @@
 # REQUIREMENTS — OTT messaging system (Zalo-like)
 
 
-**Version:** 1.9 · **Date:** 2026-11-19
+**Version:** 1.10 · **Date:** 2026-11-19
 **Status:** four points awaiting confirmation from the lecturer — see §9.
 
 > Deliverable of **stage 1** of the five stages the brief mandates
@@ -124,6 +124,8 @@ decision in the system — is built by the team. The report must draw this line 
 | FR-1.11 | **An admin deletes an account** *(D-147)* | **team** | **S** | Admin Accounts page → *Delete*, with an optional reason. Refused for yourself and for another admin; audited in `identity.admin_audit`. The row shows the deletion's progress per service and, if a step failed, why; *Retry deletion* re-drives it |
 | FR-1.12 | **Account deletion is a saga across services** *(D-147)* | **team** | **S** | identity marks the account deleted and emits `AccountDeleted` through its outbox in one transaction. chat, analytics, notification and media each erase or anonymise their own data and report back; every step is idempotent and safe to redeliver; the sign-in (`auth.users`) is removed last, only when all four reported. Messages stay, under "Deleted user" (those carrying a file are retracted and the file deleted). A group the person owned passes to its longest-standing member (FR-2.5), or closes when nobody else is in it. A step that gives up is visible to an admin before it reaches a dead-letter queue |
 | FR-1.13 | **An admin grants and revokes admin access** *(D-154)* | **team** | **S** | Admin *Admins* page: the live admins (name, email, since, granted by), an *Add by email* form and *Revoke* with a confirm. Grant needs an **existing** account (404 *No account has this email* otherwise; none is created), is idempotent for someone already an admin and revives a revoked one. Refused (409): revoking yourself, or the last remaining admin. Admin only (401 / 403 otherwise); every grant and revoke is audited in `identity.admin_audit` in the same transaction. The admin app signs in like the web *(D-155)*: *Continue with Google* (ending with an emailed code) or email and password (emailed code as a link), and **has no way to register**; a signed-in non-admin sees only the refusal screen, naming their email |
+| FR-1.14 | **A Zalo-like friends area** *(D-160)* | **team** | **S** | *Danh bạ* is a menu — *Friends (N)*, *Friend requests* (a badge for the incoming count), *Blocked* — beside the page it points at; no groups entry (no group invitations). Friends: header *Bạn bè (N)*, a filter box (ignores case and accents), A–Z / Z–A, letter headers, a `…` per row (*View profile*, *Message*, *Unfriend* and *Block*, each asking first), empty states. Blocked: who I blocked with *Unblock*, an empty state; unblocking refreshes the friends, requests and suggestions lists. **Nothing on these screens shows who is online** |
+| FR-1.15 | **People you may know** *(D-160)* | **team** | **S** | `GET /api/v1/people/suggestions?limit=20` (max 50): friends of my friends, most mutual friends first, each with `mutualCount`; never me, a friend, a pending request or a block either way, or a deleted account; mutual friends are the only signal; the query is bounded and metered (`identity.suggestions`). The friends page lists them with *Kết bạn* / *Đã gửi lời mời* and "N bạn chung"; absent when there is nothing to suggest |
 
 ### FR-2 · Group management  *(brief item 1)*
 
@@ -310,7 +312,7 @@ Served from pre-aggregated tables in the `analytics` schema, never by aggregatin
 
 | Brief requires | Corresponding requirements |
 |---|---|
-| Account management | FR-1.1 … FR-1.12 |
+| Account management | FR-1.1 … FR-1.15 |
 | Group list management | FR-2.1 … FR-2.7 |
 | 1-to-1 chat | FR-3.1 … FR-3.8 |
 | Group chat | FR-4.1 … FR-4.4 |
@@ -360,7 +362,7 @@ The only flow whose latency a user perceives, and the axis of every architectura
 |---|---|---|---|
 | UC-02 | Register an account (*Create a new account*, inside the password screen) | A1 | FR-1.1 |
 | UC-03 | Sign in (Google, ending with an emailed code; or email and password) | A1 | FR-1.2, FR-1.8 |
-| UC-04 | Find and add a contact | A2 | FR-1.5, FR-1.6 |
+| UC-04 | Find and add a contact | A2 | FR-1.5, FR-1.6, FR-1.14, FR-1.15 |
 | UC-05 | Create a group and add members | A2 → A3 | FR-2.1, FR-2.3 |
 | UC-06 | View conversation history | A2 | FR-3.2, FR-4.2 |
 | UC-07 | Send an image / video / document | A2 | FR-5.2 … FR-5.4, FR-5.8, FR-5.9 |
@@ -431,4 +433,5 @@ When any of these is answered, record it here **and** in [`roadmap.md`](./roadma
 | **1.9** | **2026-11-19** | Added FR-2.10 (direct conversations are for friends only) and, for FR-3.4, FR-3.5, FR-3.7 and FR-5.5, that a block cuts presence, typing, read receipts and reactions, under D-159 (amending D-120); BUG-001, BUG-012 |
 | **1.8** | **2026-11-18** | Added FR-10.4 and UC-19 (`@ottAI` contextual assistant mention in conversations) under D-156 |
 | **1.9** | **2026-11-19** | Added FR-2.10 (delete a conversation from my own list) under D-158; closes BUG-010, which was a feature gap, not a defect |
+| **1.10** | **2026-11-19** | Added FR-1.14 (a Zalo-like friends area: a menu of Friends, Friend requests and Blocked; a filterable, sortable friends list with a row menu) and FR-1.15 (people you may know, from mutual friends only) under D-160; UC-04 gains both. No presence anywhere on these screens |
 

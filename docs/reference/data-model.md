@@ -71,7 +71,7 @@ for that id. It never means deleted.
 | --- | --- | --- |
 | `profiles` | `id` → `auth.users(id)` | created by the `handle_new_user` trigger on sign-up. Unique on `lower(email)` and `lower(display_name)`, among live rows only. |
 | `contacts` | `(owner_id, contact_id)` | **no longer read or written** (D-120): its live rows became `friend_requests` in `20260929020000`. Kept, forward-only (D-93). |
-| `friend_requests` | `id` | D-120. `status` pending/accepted/declined/cancelled, parsed in `domain/friend-request.ts` (D-105). A **partial unique index on `(least, greatest)` of the pair, where live** (pending or accepted, not deleted) makes asking twice a CONFLICT the code settles, not a duplicate. A friend = a live accepted row. Unfriend and block soft-delete it. |
+| `friend_requests` | `id` | D-120. `status` pending/accepted/declined/cancelled, parsed in `domain/friend-request.ts` (D-105). A **partial unique index on `(least, greatest)` of the pair, where live** (pending or accepted, not deleted) makes asking twice a CONFLICT the code settles, not a duplicate. A friend = a live accepted row. Unfriend and block soft-delete it. "People you may know" (D-160) walks it friend-to-friend through `friend_requests_from_idx` / `friend_requests_to_idx`, bounded (at most 1000 friends read), with no index of its own. |
 | `blocks` | `(blocker_id, blocked_id)` | D-120. Soft-deleted on unblock, revived on re-block. **Read by `chat`** (its `external-tables.ts`, D-06) to refuse direct conversations. |
 | `account_deletions` | | the record that the application-level cascade ran (NFR-10). |
 

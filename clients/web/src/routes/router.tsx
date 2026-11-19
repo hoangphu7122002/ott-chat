@@ -14,6 +14,7 @@ import { ContactsPage } from '@web/modules/contacts/pages/ContactsPage';
 import { ContactsLayout } from '@web/modules/contacts/components/ContactsLayout';
 import { MyActivityPage } from '@web/modules/analytics/pages/MyActivityPage';
 import { PersonProfilePage } from '@web/modules/people/pages/PersonProfilePage';
+import { BlockedPage } from '@web/modules/people/pages/BlockedPage';
 import { FriendRequestsPage } from '@web/modules/people/pages/FriendRequestsPage';
 import { useFriendRequestsQuery } from '@web/modules/people/hooks/usePeople';
 import { incomingBadge } from '@web/modules/people/model/people';
@@ -182,11 +183,24 @@ const contactsRequestsRoute = createRoute({
   component: FriendRequestsPage,
 });
 
+// FR-1.14: who the caller blocked, with Unblock — a menu entry of the contacts frame.
+const contactsBlockedRoute = createRoute({
+  getParentRoute: () => contactsLayoutRoute,
+  path: '/contacts/blocked',
+  component: BlockedPage,
+});
+
 const routeTree = rootRoute.addChildren([
   homeRoute,
   conversationRoute.addChildren([conversationInfoRoute]),
   profileRoute,
-  contactsLayoutRoute.addChildren([contactsRoute, contactsRequestsRoute, personRoute, friendRequestsRoute]),
+  contactsLayoutRoute.addChildren([
+    contactsRoute,
+    contactsRequestsRoute,
+    contactsBlockedRoute,
+    personRoute,
+    friendRequestsRoute,
+  ]),
   statisticsRoute,
   myActivityRoute,
 ]);

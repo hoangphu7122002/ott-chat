@@ -33,6 +33,9 @@ locals {
         "ANY /api/v1/friends/{proxy+}",
         "ANY /api/v1/blocks",
         "ANY /api/v1/blocks/{proxy+}",
+        # D-160 — `GET /people/suggestions` ("people you may know"). A noun of its own:
+        # `/users/{proxy+}` is a person by id, this is a list of strangers.
+        "ANY /api/v1/people/{proxy+}",
         # E06 (D-148) — the exception to "nouns, never routes". API Gateway
         # throttles per route key, and these three are the identity routes that
         # reach another person or presign an upload; an `ANY` route cannot be
