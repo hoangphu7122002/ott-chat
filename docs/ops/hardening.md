@@ -10,7 +10,7 @@ environment (D-141). Each item is one small PR, applied by hand with `terraform 
 | TLS 1.2 minimum on CloudFront | DONE (already) | none needed |
 | B. CloudFront response headers policy (both distributions) | DONE | #237 |
 | C. Budget (DONE, applied); Neon usage and uptime monitor (documented only) | DONE | #238 |
-| D. SNS encryption (AWS-managed key) for the events topic only | DONE | this PR |
+| D. SNS encryption (AWS-managed key) for the events topic only | DONE | #241 |
 | E. DB TLS verify (`DB_TLS`) | NOT DONE | |
 
 ## A. S3 deny non-HTTPS
