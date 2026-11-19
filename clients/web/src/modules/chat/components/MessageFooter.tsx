@@ -7,6 +7,7 @@ import type { ReactionRequest } from '@web/modules/chat/model/reactionIntent';
 import { canEdit } from '@web/modules/chat/model/edit-message';
 import { canRetract } from '@web/modules/chat/model/retraction';
 import type { ChatMessage } from '@web/modules/chat/model/types';
+import { useConversationsStore } from '@web/stores/conversationsStore';
 import { useEditStore } from '@web/stores/editStore';
 import { useMessagesStore } from '@web/stores/messagesStore';
 import { useChatService } from '@web/modules/chat/hooks/useChatService';
@@ -85,7 +86,8 @@ function ReactionChip({
 }: {
   readonly reaction: ReactionSummaryDto;
   readonly label: string;
-  readonly onTap: () => void;
+  /** Absent on a read-only thread (D-163): the chip is shown, not pressable. */
+  readonly onTap?: () => void;
 }) {
   const previous = useRef({ count: reaction.count, mine: reaction.mine });
   const [popping, setPopping] = useState(false);
@@ -103,6 +105,7 @@ function ReactionChip({
     <button
       type="button"
       onClick={onTap}
+      disabled={onTap === undefined}
       aria-pressed={reaction.mine}
       aria-label={label}
       tabIndex={-1}
@@ -165,6 +168,11 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
   const { translateEnabled, requestTranslate } = useMessageTranslation();
   const { smartReplyEnabled, requestAsk } = useAiAssistant();
   const mergeMessages = useMessagesStore((state) => state.mergeMessages);
+  // D-163: out of the group the thread is read-only. A reaction, reply, edit,
+  // retract or ask-AI would be refused (403), so none of them is offered.
+  const readOnly = useConversationsStore(
+    (state) => state.conversations.find((c) => c.id === message.conversationId)?.left === true,
+  );
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pressing, setPressing] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -260,7 +268,7 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
   // the bubble belongs to `MessageBubble`, which this release does not open.
   useEffect(() => {
     const bubble = rootRef.current?.parentElement;
-    if (!bubble || !window.matchMedia('(hover: none)').matches) return;
+    if (readOnly || !bubble || !window.matchMedia('(hover: none)').matches) return;
 
     const onDown = (event: PointerEvent) => {
       if (event.pointerType !== 'mouse') startLongPress();
@@ -279,7 +287,7 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
       bubble.removeEventListener('pointerleave', cancelLongPress);
       bubble.removeEventListener('contextmenu', onContextMenu);
     };
-  }, [message.status, startLongPress, cancelLongPress]);
+  }, [message.status, readOnly, startLongPress, cancelLongPress]);
 
   const togglePicker = useCallback(() => {
     // A long press has already opened it; the click that follows the release
@@ -350,6 +358,22 @@ export function MessageFooter({ message, isMine }: MessageFooterProps) {
   }, [chatService, isMine, mergeMessages, message, retracting]);
 
   if (message.status !== 'sent') return null;
+
+  if (readOnly) {
+    const shown = message.reactions ?? [];
+    if (shown.length === 0) return null;
+    return (
+      <div className={`flex flex-wrap gap-1 mt-0.5 ${isMine ? 'justify-end' : 'justify-start'}`}>
+        {shown.map((reaction) => (
+          <ReactionChip
+            key={reaction.code}
+            reaction={reaction}
+            label={t('reaction.chip', { code: reaction.code, count: reaction.count })}
+          />
+        ))}
+      </div>
+    );
+  }
 
   // Read at render, and the popover re-renders on every open, so the offer is as fresh as the open.
   const showEdit = pickerOpen && canEdit(message, isMine, Date.now());

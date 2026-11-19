@@ -28,7 +28,7 @@ export function InfoHeaderSection({ ctx }: { readonly ctx: InfoSectionContext })
       {isGroup && membersLoaded && members.length > 0 && (
         <p className="text-sm text-text-secondary">{tp('thread.members', members.length)}</p>
       )}
-      {isGroup && isOwner && (
+      {isGroup && isOwner && conversation.left !== true && (
         <button
           type="button"
           onClick={() => setRenaming(true)}

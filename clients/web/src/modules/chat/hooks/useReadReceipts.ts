@@ -54,7 +54,17 @@ export interface UseReadReceipts {
  * **Reconnect**: members are refetched, which is how the caller's own mark
  * comes back rather than being assumed to be where this tab left it (FR-3.6).
  */
-export function useReadReceipts(conversationId: string | null, callerId: string): UseReadReceipts {
+export function useReadReceipts(
+  conversationId: string | null,
+  callerId: string,
+  /**
+   * False for a thread the caller has left (D-163): the roster and the read
+   * mark are live-membership only, so both calls would be refused. Nothing is
+   * requested, `membersReady` stays false and `reportVisible` is a no-op. Turning
+   * it back on (re-added) fetches the roster at once.
+   */
+  enabled = true,
+): UseReadReceipts {
   const chatService = useChatService();
   const setMembers = useReadStateStore((state) => state.setMembers);
   const members = useReadStateStore((state) =>
@@ -76,7 +86,7 @@ export function useReadReceipts(conversationId: string | null, callerId: string)
 
   const refreshMembers = useCallback(
     async (expectedEpoch?: number) => {
-      if (conversationId === null) return;
+      if (conversationId === null || !enabled) return;
       const result = await chatService.listMembers(conversationId);
       if (expectedEpoch !== undefined && epochRef.current !== expectedEpoch) return;
       if (!result.ok) return;
@@ -88,7 +98,7 @@ export function useReadReceipts(conversationId: string | null, callerId: string)
       sentUpTo.current = Math.max(sentUpTo.current, ownReadSeq(result.value.items, callerId));
       setReadyConversationId(conversationId);
     },
-    [chatService, conversationId, callerId, setMembers],
+    [chatService, conversationId, callerId, setMembers, enabled],
   );
 
   useEffect(() => {
@@ -101,7 +111,7 @@ export function useReadReceipts(conversationId: string | null, callerId: string)
     }
     setReadyConversationId(null);
 
-    if (conversationId === null) {
+    if (conversationId === null || !enabled) {
       return () => {
         epochRef.current += 1;
       };
@@ -117,11 +127,11 @@ export function useReadReceipts(conversationId: string | null, callerId: string)
       }
       pending.current = null;
     };
-  }, [conversationId, refreshMembers]);
+  }, [conversationId, enabled, refreshMembers]);
 
   const reportVisible = useCallback(
     (visible: readonly ChatMessage[]) => {
-      if (conversationId === null || readyConversationId !== conversationId) return;
+      if (!enabled || conversationId === null || readyConversationId !== conversationId) return;
 
       const candidate = highestVisibleSeq(visible);
       if (!shouldSendRead(candidate, sentUpTo.current)) return;
@@ -157,7 +167,7 @@ export function useReadReceipts(conversationId: string | null, callerId: string)
         });
       }, DEBOUNCE_MS);
     },
-    [chatService, conversationId, readyConversationId, refreshMembers],
+    [chatService, conversationId, enabled, readyConversationId, refreshMembers],
   );
 
   return { reportVisible, members, formerMembers, membersReady };
