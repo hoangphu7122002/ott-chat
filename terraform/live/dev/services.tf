@@ -239,6 +239,7 @@ module "service" {
     try(each.value.serves_calls, false) ? local.calls_lambda_environment : {},
     # E06 (D-148): the per-user rules, from config/limits. Overrides the defaults
     # compiled into the function (`rate-rules.ts`); reaches it on its next deploy.
-    try(each.value.rate_limited, false) ? { RATE_LIMITS = module.config_limits.app_json } : {},
+    # Only this service's rules: the environment is capped at 4 KB.
+    try(each.value.rate_limited, false) ? { RATE_LIMITS = module.config_limits.app_json_by_service[each.key] } : {},
   )
 }
