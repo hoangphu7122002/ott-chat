@@ -17,6 +17,15 @@ export interface MemberDto {
   readonly lastReadSeq: number;
 
   /**
+   * How far this member's device has **stored** what was sent (FR-3.7, D-165):
+   * a high-water mark like `lastReadSeq`, and never below it — reading a
+   * message lifts delivery to at least that `seq`. "Delivered" under the
+   * sender's newest message is a comparison of this field with the message's
+   * `seq`. A cursor carries no per-message time, so nothing here can say *when*.
+   */
+  readonly lastDeliveredSeq: number;
+
+  /**
    * The name this member goes by **now** (FR-1.3), read from
    * `identity.profiles` in the same statement (T10) rather than snapshotted
    * into chat (D-102) — so a rename shows in every conversation at once. This

@@ -365,11 +365,20 @@ Three different claims, and they are not interchangeable.
 - **Sent** means *stored durably and given a `seq`*. It does **not** mean anyone
   received it. The acknowledgement is sent before fan-out, so how long it takes does
   not depend on how many members a conversation has (D-07).
-- **Delivered** means a recipient's device acknowledged receipt.
-- **Read** means a recipient saw it.
+- **Delivered** means a recipient's device acknowledged **having stored** the message —
+  after a push or a sync, whether or not the conversation is open (D-166). Not "arrived
+  on a socket", and not "was shown".
+- **Read** (the word on screen is **Seen**) means a recipient saw it. Reading implies
+  delivered: `delivered >= read` for every member, always.
 - Delivered and read are recorded as **one number each per member** — how far they have
   got — not as a row per message (D-09). They are per **user**, not per device: reading
-  on a phone clears the badge on a laptop.
+  on a phone clears the badge on a laptop, and the first device to acknowledge delivers it.
+- **A cursor says that, never when.** There is no per-message, per-recipient time, so
+  nothing in the app shows one (unlike WhatsApp's *Message info*).
+- **In a group, a message is Delivered / Seen when *every other live member* is** — the
+  minimum of their cursors; a member who left is not counted (D-163). The status is
+  drawn under the sender's **newest** message only. "Seen by N" is the partial case, and
+  the sheet behind it lists the other members as Seen, Delivered, Not yet delivered.
 
 #### Connection
 One open WebSocket session.

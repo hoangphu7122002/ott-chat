@@ -162,6 +162,32 @@ describe('processRecord', () => {
     });
   });
 
+  it('routes a DeliveredAdvanced body to the delivery fan-out as a DeliveredFrame, to the others only (D-165)', async () => {
+    const deps = makeDeps();
+
+    const result = await processRecord(
+      deps,
+      JSON.stringify({
+        type: 'DeliveredAdvanced',
+        eventId: 'e-del',
+        occurredAt: NOW.toISOString(),
+        conversationId: 'c1',
+        userId: 'r1',
+        lastDeliveredSeq: 4,
+        memberIds: ['sender', 'r1'],
+      }),
+    );
+
+    expect(result.ok).toBe(true);
+    expect(deps.poster.posted).toHaveLength(1);
+    expect(deps.poster.posted[0]?.frame).toEqual({
+      type: 'delivered',
+      conversationId: 'c1',
+      userId: 'r1',
+      lastDeliveredSeq: 4,
+    });
+  });
+
   it('acknowledges a thin MessageSent / ReactionAdded (pre-D-129) without posting and without failing', async () => {
     const deps = makeDeps();
     const thin = (body: string) => {

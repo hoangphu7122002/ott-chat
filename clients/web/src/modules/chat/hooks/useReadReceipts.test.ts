@@ -45,6 +45,7 @@ function member(userId: string, lastReadSeq: number): MemberDto {
     role: 'member',
     joinedAtSeq: 1,
     lastReadSeq,
+    lastDeliveredSeq: lastReadSeq,
     displayName: userId,
   };
 }

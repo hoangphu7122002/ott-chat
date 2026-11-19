@@ -195,6 +195,8 @@ export function createMockChatService(currentUserId: string): ChatService {
   );
   /** The caller's own read mark, per conversation — monotonic, like the real store. */
   const readMarks = new Map<string, number>();
+  /** The caller's own delivery mark, per conversation — monotonic, lifted by a read (D-165). */
+  const deliveredMarks = new Map<string, number>();
   /** Who is in each conversation now, and who was — `MemberPageDto`'s two lists, kept apart. */
   const rosters = new Map<string, Roster>();
   /** In-memory caches for E18 & FR-10.4 mock AI results so repeated requests simulate `cached: true`. */
@@ -209,6 +211,7 @@ export function createMockChatService(currentUserId: string): ChatService {
     role,
     joinedAtSeq,
     lastReadSeq: joinedAtSeq,
+    lastDeliveredSeq: joinedAtSeq,
     displayName: nameOf(userId),
     avatarUrl: null,
   });
@@ -587,6 +590,13 @@ export function createMockChatService(currentUserId: string): ChatService {
     // caller look correct here and fail only against the deployed stack.
     markRead: async (conversationId, seq) => {
       readMarks.set(conversationId, Math.max(readMarks.get(conversationId) ?? 0, seq));
+      // D-165: read implies delivered, as the real store does in one statement.
+      deliveredMarks.set(conversationId, Math.max(deliveredMarks.get(conversationId) ?? 0, seq));
+      return { ok: true, value: undefined };
+    },
+
+    markDelivered: async (conversationId, seq) => {
+      deliveredMarks.set(conversationId, Math.max(deliveredMarks.get(conversationId) ?? 0, seq));
       return { ok: true, value: undefined };
     },
 
@@ -597,7 +607,11 @@ export function createMockChatService(currentUserId: string): ChatService {
         value: {
           items: roster.items.map((m) =>
             m.userId === currentUserId
-              ? { ...m, lastReadSeq: readMarks.get(conversationId) ?? m.lastReadSeq }
+              ? {
+                  ...m,
+                  lastReadSeq: readMarks.get(conversationId) ?? m.lastReadSeq,
+                  lastDeliveredSeq: deliveredMarks.get(conversationId) ?? m.lastDeliveredSeq,
+                }
               : m,
           ),
           // Somebody who left: their messages are still in the thread and still
@@ -1059,6 +1073,7 @@ function seedRoster(currentUserId: string): Roster {
         role: 'owner',
         joinedAtSeq: 0,
         lastReadSeq: 0,
+        lastDeliveredSeq: 0,
         displayName: SEED_CURRENT_USER_NAME,
         avatarUrl: null,
       },
@@ -1067,6 +1082,7 @@ function seedRoster(currentUserId: string): Roster {
         role: 'member',
         joinedAtSeq: 0,
         lastReadSeq: 1,
+        lastDeliveredSeq: 1,
         displayName: SEED_OTHER_USER_NAME,
         avatarUrl: null,
       },
@@ -1077,6 +1093,7 @@ function seedRoster(currentUserId: string): Roster {
         role: 'member',
         joinedAtSeq: 0,
         lastReadSeq: 0,
+        lastDeliveredSeq: 0,
         displayName: MOCK_PEOPLE['seed-departed'] ?? null,
         avatarUrl: null,
       },

@@ -1,3 +1,4 @@
+import type { DeliveredAdvancedEvent } from './delivered-advanced.js';
 import type { MessageEditedEvent } from './message-edited.js';
 import type { MessageRetractedEvent } from './message-retracted.js';
 import type { MessageSentEvent } from './message-sent.js';
@@ -18,4 +19,5 @@ export type ChatEvent =
   | MessageRetractedEvent
   | ReactionAddedEvent
   | ReactionRemovedEvent
-  | ReadAdvancedEvent;
+  | ReadAdvancedEvent
+  | DeliveredAdvancedEvent;

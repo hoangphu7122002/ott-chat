@@ -14,6 +14,8 @@ export const ChatRate = {
   send: 'chat.send',
   react: 'chat.react',
   createGroup: 'chat.createGroup',
+  /** FR-3.7, D-165 — delivery acknowledgements per user, in Postgres. Debounced by the client, so only a script meets it. */
+  deliver: 'chat.deliver',
   search: 'chat.search',
   /** WebSocket frames per connection (typing, heartbeat); counted in-process, not in Postgres. */
   wsFrame: 'chat.wsFrame',
@@ -33,6 +35,8 @@ export const CHAT_RATE_DEFAULTS: RateRules = {
   [ChatRate.send]: { limit: 300, windowSec: 60 },
   [ChatRate.react]: { limit: 300, windowSec: 60 },
   [ChatRate.createGroup]: { limit: 60, windowSec: 3600 },
+  // A phone catching up on 50 chats sends ~50 acks at once; 1200 a minute is far beyond any person.
+  [ChatRate.deliver]: { limit: 1200, windowSec: 60 },
   [ChatRate.search]: { limit: 120, windowSec: 60 },
   // The web client sends one typing frame per 3 s and one heartbeat a minute:
   // 30 in 10 s is about ten times what it ever sends.

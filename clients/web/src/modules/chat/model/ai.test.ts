@@ -34,6 +34,7 @@ const member = (userId: string, lastReadSeq: number, joinedAtSeq = 0): MemberDto
   role: 'member',
   joinedAtSeq,
   lastReadSeq,
+  lastDeliveredSeq: lastReadSeq,
   displayName: userId,
   avatarUrl: null,
 });

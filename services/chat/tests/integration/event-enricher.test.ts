@@ -157,4 +157,29 @@ describe('event enricher (D-129)', () => {
     expect(result.value.lastReadSeq).toBe(4);
     expect('reactions' in result.value).toBe(false);
   });
+
+  it('DeliveredAdvanced gets the current members only (D-163, D-165), and nothing else', async () => {
+    const { id: conversationId } = await createTestGroupConversation();
+    const [acker, other, departed] = [uuidv7(), uuidv7(), uuidv7()];
+    await addTestMember(conversationId, acker);
+    await addTestMember(conversationId, other);
+    await addTestMember(conversationId, departed);
+    await softDeleteTestMember(conversationId, departed);
+    const event: ChatEvent = {
+      type: 'DeliveredAdvanced',
+      eventId: uuidv7(),
+      occurredAt: new Date().toISOString(),
+      conversationId,
+      userId: acker,
+      lastDeliveredSeq: 4,
+    };
+
+    const result = await enrich(event);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok || result.value.type !== 'DeliveredAdvanced') return;
+    expect([...(result.value.memberIds ?? [])].sort()).toEqual([acker, other].sort());
+    expect(result.value.lastDeliveredSeq).toBe(4);
+    expect('reactions' in result.value).toBe(false);
+  });
 });

@@ -27,6 +27,7 @@ const member = (userId: string, lastReadSeq: number): MemberDto => ({
   role: 'member',
   joinedAtSeq: 0,
   lastReadSeq,
+  lastDeliveredSeq: lastReadSeq,
   displayName: userId,
 });
 

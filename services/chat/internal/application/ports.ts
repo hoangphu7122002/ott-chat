@@ -724,13 +724,26 @@ export interface ReadStateRepository {
    * Monotonic: never moves the mark back. `advanced` says whether this call
    * moved it — `false` for a replay or a lower `seq` — so a caller can announce
    * a real change without reading the mark first (FR-3.7, `ReadAdvanced`).
+   *
+   * **Also lifts the delivery mark to at least `seq`, in the same statement**
+   * (D-165): a message cannot be read without having been stored on a device,
+   * so `last_delivered_seq >= last_read_seq` holds for every member without the
+   * caller making a second call.
    */
   markRead(
     conversationId: string,
     userId: string,
     seq: number,
   ): Promise<Result<{ readonly advanced: boolean }, AppError>>;
-  markDelivered(conversationId: string, userId: string, seq: number): Promise<Result<void, AppError>>;
+  /**
+   * Monotonic, and `advanced` has the same meaning as for `markRead` (FR-3.7,
+   * D-165, `DeliveredAdvanced`). Never touches the read mark.
+   */
+  markDelivered(
+    conversationId: string,
+    userId: string,
+    seq: number,
+  ): Promise<Result<{ readonly advanced: boolean }, AppError>>;
 }
 
 /**

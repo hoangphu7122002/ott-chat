@@ -61,6 +61,7 @@ const member = (userId: string, displayName: string): MemberDto => ({
   role: 'member',
   joinedAtSeq: 0,
   lastReadSeq: 0,
+  lastDeliveredSeq: 0,
   displayName,
   avatarUrl: null,
 });

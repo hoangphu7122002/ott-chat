@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { err, invalid, ok, type AppError, type Result } from '@ott/kernel';
 import { parseWith } from '@ott/platform/http';
 import type { MessageDto } from '@chat/contract/api/message.js';
+import type { DeliveredAdvancedEvent } from '@chat/contract/events/delivered-advanced.js';
 import type { MessageEditedEvent } from '@chat/contract/events/message-edited.js';
 import type { MessageRetractedEvent } from '@chat/contract/events/message-retracted.js';
 import type { MessageSentEvent } from '@chat/contract/events/message-sent.js';
@@ -146,6 +147,19 @@ const readAdvancedSchema = envelopeSchema.extend({
   memberIds: memberIdsSchema.optional(),
 });
 
+/**
+ * `DeliveredAdvanced` (FR-3.7, D-165) — a member's device stored everything up
+ * to a `seq`. Realtime rebroadcasts it as a `DeliveredFrame` to the other
+ * members; `memberIds` is the fan-out list (D-129).
+ */
+const deliveredAdvancedSchema = envelopeSchema.extend({
+  type: z.literal('DeliveredAdvanced'),
+  conversationId: z.string(),
+  userId: z.string(),
+  lastDeliveredSeq: z.number().int().nonnegative(),
+  memberIds: memberIdsSchema.optional(),
+});
+
 const ACTIONABLE_TYPES = new Set([
   'MessageSent',
   'MessageEdited',
@@ -153,6 +167,7 @@ const ACTIONABLE_TYPES = new Set([
   'ReactionAdded',
   'ReactionRemoved',
   'ReadAdvanced',
+  'DeliveredAdvanced',
 ]);
 
 /**
@@ -185,6 +200,7 @@ export function parseEventBody(
   | ReactionAddedEvent
   | ReactionRemovedEvent
   | ReadAdvancedEvent
+  | DeliveredAdvancedEvent
   | 'ignored',
   AppError
 > {
@@ -202,6 +218,9 @@ export function parseEventBody(
   if (loose.success && loose.data.type === 'ReactionAdded') return parseEvent(reactionAddedSchema, raw);
   if (loose.success && loose.data.type === 'ReactionRemoved') return parseEvent(reactionRemovedSchema, raw);
   if (loose.success && loose.data.type === 'ReadAdvanced') return parseEvent(readAdvancedSchema, raw);
+  if (loose.success && loose.data.type === 'DeliveredAdvanced') {
+    return parseEvent(deliveredAdvancedSchema, raw);
+  }
 
   return parseEvent(messageSentSchema, raw);
 }

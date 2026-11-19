@@ -37,6 +37,7 @@ describe('chatApp', () => {
         'put /conversations/:id/messages/:messageId/reactions',
         'delete /conversations/:id/messages/:messageId/reactions',
         'put /conversations/:id/read',
+        'put /conversations/:id/delivered',
 
         // Release #11, B5 — gallery and search (D-123).
         'get /conversations/:id/media',

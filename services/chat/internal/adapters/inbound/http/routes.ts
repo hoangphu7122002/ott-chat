@@ -14,7 +14,7 @@ import { getCallIceServers, getCallsStatus, postCallLog } from './handlers/calls
 import { getPresence } from './handlers/presence.js';
 import { deleteReaction, putReaction } from './handlers/reactions.js';
 import { patchMessage } from './handlers/retraction.js';
-import { putReadPosition } from './handlers/read-state.js';
+import { putDeliveredPosition, putReadPosition } from './handlers/read-state.js';
 import { getSync } from './handlers/sync.js';
 import { assertRoutesAreUnambiguous, requireUuidParams, type HttpApp, type Route } from '@ott/platform/http';
 import {
@@ -79,6 +79,8 @@ const routes: readonly Route<ChatDeps>[] = requireUuidParams([
   { method: 'put', path: '/conversations/:id/messages/:messageId/reactions', handler: putReaction },
   { method: 'delete', path: '/conversations/:id/messages/:messageId/reactions', handler: deleteReaction },
   { method: 'put', path: '/conversations/:id/read', handler: putReadPosition },
+  // FR-3.7, D-165 — the device's own acknowledgement: the second tick.
+  { method: 'put', path: '/conversations/:id/delivered', handler: putDeliveredPosition },
 
   // release #11, B5 — looking back through one conversation (D-123). Static
   // `search` beats the dynamic `:messageId`, and `media` has one segment

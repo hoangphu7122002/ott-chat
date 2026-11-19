@@ -14,7 +14,8 @@ import type { MessageDto, ReactionSummaryDto } from './message.js';
  * frame kind and this file was built discriminated for exactly this moment.
  * Adding a kind must never be a breaking change to an existing one.
  */
-export type SocketFrame = MessageFrame | ReactionFrame | ReadFrame | PresenceFrame | TypingFrame | CallFrame;
+export type SocketFrame =
+  MessageFrame | ReactionFrame | ReadFrame | DeliveredFrame | PresenceFrame | TypingFrame | CallFrame;
 
 /** A message was sent (FR-3.1). Release #4. */
 export interface MessageFrame {
@@ -50,6 +51,22 @@ export interface ReadFrame {
   readonly conversationId: string;
   readonly userId: string;
   readonly lastReadSeq: number;
+}
+
+/**
+ * Someone's device acknowledged the messages up to a `seq` (FR-3.7, D-165).
+ *
+ * The second tick: a high-water mark exactly like `ReadFrame`, carrying the new
+ * mark and not a delta. **Additive** — a client from before this frame ignores
+ * an unknown `type`. Sent to the other members only (the acknowledging member's
+ * own devices have nothing to learn from it), and never across a block in a
+ * direct conversation (D-159).
+ */
+export interface DeliveredFrame {
+  readonly type: 'delivered';
+  readonly conversationId: string;
+  readonly userId: string;
+  readonly lastDeliveredSeq: number;
 }
 
 /**

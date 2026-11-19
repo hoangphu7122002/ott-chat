@@ -138,6 +138,9 @@ export function createRealChatService(currentUserId: string): ChatService {
     markRead: (conversationId, seq) =>
       apiCall(() => httpClient.put<void>(`/conversations/${conversationId}/read`, { seq })),
 
+    markDelivered: (conversationId, seq) =>
+      apiCall(() => httpClient.put<void>(`/conversations/${conversationId}/delivered`, { seq })),
+
     listMembers: (conversationId) =>
       apiCall(() => httpClient.get<MemberPageDto>(`/conversations/${conversationId}/members`)),
 

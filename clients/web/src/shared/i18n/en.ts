@@ -143,6 +143,24 @@ export const en = {
   'send.rateLimited': 'Too many requests, slow down',
   'read.seenBy': 'Seen by {who}',
   'read.seenByLabel': 'seen by {count}',
+  /* FR-3.7, D-165: the status under your newest message — Sent, Delivered, Seen.
+     "Delivered" = the other person's device has stored it; "Seen" = they read it.
+     In a group these are about EVERY other member: "Seen by N" (above) is the
+     partial case, and the per-person breakdown is in the sheet. */
+  'receipt.sent': 'Sent',
+  'receipt.delivered': 'Delivered',
+  'receipt.seen': 'Seen',
+  'receipt.seenByAll': 'Seen by all',
+  'receipt.sentLabel': 'sent',
+  'receipt.deliveredLabel': 'delivered',
+  'receipt.detail': 'Message status details',
+  'receipt.sheetTitle': 'Message status',
+  'receipt.group.seen': 'Seen',
+  'receipt.group.delivered': 'Delivered',
+  'receipt.group.pending': 'Not yet delivered',
+  'receipt.deliveredTo': 'Delivered to {count} of {total}',
+  'receipt.more': 'and {count} more',
+  'receipt.close': 'Close',
 
   /* Reactions. `reaction.pick` and `reaction.chip` are accessible names built
      from a reaction CODE (`like`, `heart`) — the code is domain vocabulary and
