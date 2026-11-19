@@ -37,7 +37,7 @@
 │   identity        chat-http       media          analytics-query           │
 │   profile         groups          presign        reads analytics.* only    │
 │   contacts        history                                                  │
-│   search          /ai/translate · /ai/summarize                            │
+│   search          /ai/translate · /ai/summarize · /ai/ask                  │
 │                                                                            │
 │   ai-http   /ai/* (status · consent · generate · moderate)                 │
 │   chat-ws   send · reactions · typing · presence                           │

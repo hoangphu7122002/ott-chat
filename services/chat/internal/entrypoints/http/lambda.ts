@@ -3,12 +3,14 @@ import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { LambdaClient } from '@aws-sdk/client-lambda';
 import { SNSClient } from '@aws-sdk/client-sns';
+import { SSMClient } from '@aws-sdk/client-ssm';
 import { systemClock } from '@ott/kernel';
 import { verifyAccessToken } from '@ott/platform';
 import { readServiceTokenConfig } from '@ott/platform/http';
 import { findTier1Term } from '@moderation/contract/policy.js';
 import { createPostgresRateLimiter, db } from '@ott/platform/postgres';
 import { parseCallsEnabled } from '@chat/domain/call.js';
+import { createParameterReader } from '@ott/platform/ssm';
 import { createIceRelayFromEnv } from '@chat/adapters/outbound/calls/ice-relay.js';
 import { CHAT_RATE_DEFAULTS } from '@chat/application/rate-rules.js';
 import { createPublicObjectStoreFromConfig } from '@ott/platform/storage';
@@ -198,7 +200,9 @@ const limiter = createPostgresRateLimiter({ db, schema: 'chat', defaults: CHAT_R
 const editWindowMs = readEditWindowMs(process.env);
 
 // FR-14.3, D-153 — Cloudflare TURN, a static TURN, or neither (STUN only), by environment.
-const iceRelay = createIceRelayFromEnv(process.env);
+// Deployed, the key id and token come from SSM (4 KB environment limit, D-153): a pointer in the
+// environment, values read and cached per container. `make dev` sets the two variables directly.
+const iceRelay = createIceRelayFromEnv(process.env, undefined, createParameterReader(new SSMClient({})));
 
 // D-153 — the calls kill switch. Unset is on; Terraform sets it explicitly (`terraform/live/dev/calls.tf`).
 const callsEnabled = parseCallsEnabled(process.env['CALLS_ENABLED']);

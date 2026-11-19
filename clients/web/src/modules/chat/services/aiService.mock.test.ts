@@ -12,6 +12,7 @@ describe('createMockAiService', () => {
     expect(initial.value).toEqual({
       summarize: { enabled: true, hasConsent: false },
       translate: { enabled: true, hasConsent: false },
+      smartReply: { enabled: true, hasConsent: false },
       noticeVersion: AI_PRIVACY_NOTICE_VERSION,
     });
 
@@ -27,5 +28,6 @@ describe('createMockAiService', () => {
     if (!updated.ok) return;
     expect(updated.value.translate.hasConsent).toBe(true);
     expect(updated.value.summarize.hasConsent).toBe(false);
+    expect(updated.value.smartReply.hasConsent).toBe(false);
   });
 });

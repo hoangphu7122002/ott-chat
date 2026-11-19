@@ -2,12 +2,17 @@ import { describe, expect, it } from 'vitest';
 import type { MemberDto } from '@chat/contract/api/member';
 import type { SendingMessage, SentMessage } from './types';
 import {
+  canAskAi,
   canSummarizeThread,
   canTranslateMessage,
   computeFallbackSummaryRange,
   computeUnreadSummaryRange,
   defaultTargetLang,
   describeAiError,
+  extractAiQuestion,
+  hasAiMention,
+  matchesAiMentionQuery,
+  resolveAiStatusAnnouncement,
 } from './ai';
 
 const msg = (seq: number, overrides: Partial<SentMessage> = {}): SentMessage => ({
@@ -174,5 +179,62 @@ describe('chat/model/ai', () => {
     ).toEqual({
       key: 'ai.error.consentRequired',
     });
+  });
+
+  it('detects @ottAI mentions, extracts questions, and guards canAskAi', () => {
+    expect(hasAiMention('@ottAI tóm tắt giúp')).toBe(true);
+    expect(hasAiMention('email@ottai.com')).toBe(false);
+    expect(extractAiQuestion('@ottAI: deadline là khi nào?')).toBe('deadline là khi nào?');
+    expect(extractAiQuestion('@ottAI   ')).toBeNull();
+
+    const askable = msg(10, { body: '@ottAI tóm tắt giúp' });
+    const retracted = msg(11, { body: '@ottAI retracted', retractedAt: '2026-11-18T00:00:00Z' });
+    const emptyMention = msg(12, { body: '@ottAI' });
+    expect(canAskAi(askable, true)).toBe(true);
+    expect(canAskAi(askable, false)).toBe(false);
+    expect(canAskAi(retracted, true)).toBe(false);
+    expect(canAskAi(emptyMention, true)).toBe(false);
+  });
+
+  it('matches partial @ottAI composer queries cleanly', () => {
+    expect(matchesAiMentionQuery('')).toBe(true);
+    expect(matchesAiMentionQuery('ot')).toBe(true);
+    expect(matchesAiMentionQuery('OTTai')).toBe(true);
+    expect(matchesAiMentionQuery('ottai extra')).toBe(false);
+    expect(matchesAiMentionQuery('binh')).toBe(false);
+  });
+
+  it('announces askReady and askFailed transitions cleanly via resolveAiStatusAnnouncement', () => {
+    const sentIds = new Set(['m1']);
+    const t0 = resolveAiStatusAnnouncement(null, 'c1', undefined, {}, sentIds, {});
+    expect(t0.announcementKey).toBeNull();
+
+    const t1 = resolveAiStatusAnnouncement(t0.next, 'c1', undefined, {}, sentIds, {
+      m1: { activeLang: 'vi', visible: true, loading: true, error: null, results: {} },
+    });
+    expect(t1.startedLoading).toBe(true);
+    expect(t1.announcementKey).toBeNull();
+
+    const t2 = resolveAiStatusAnnouncement(t1.next, 'c1', undefined, {}, sentIds, {
+      m1: {
+        activeLang: 'vi',
+        visible: true,
+        loading: false,
+        error: null,
+        results: { vi: { answer: 'Ok', contextCount: 1, cached: false } },
+      },
+    });
+    expect(t2.announcementKey).toBe('ai.status.askReady');
+
+    const t3 = resolveAiStatusAnnouncement(t1.next, 'c1', undefined, {}, sentIds, {
+      m1: {
+        activeLang: 'vi',
+        visible: true,
+        loading: false,
+        error: { code: 'UNAVAILABLE', message: 'down', status: 503 },
+        results: {},
+      },
+    });
+    expect(t3.announcementKey).toBe('ai.status.askFailed');
   });
 });

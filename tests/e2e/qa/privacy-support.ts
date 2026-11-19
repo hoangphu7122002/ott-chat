@@ -118,8 +118,8 @@ export const signOutButton = (page: Page) => page.getByRole('button', { name: 'S
  * profile's read-only email display have an "Email" label. Under load, the helper
  * would return while sign-out was still in flight, causing the storage checks to
  * run before the session-end cleanup (DB delete, token clear) had actually started.
- * Now it waits on the `Use a password instead` button, which exists only on
- * SignInPage's first screen (before the email-first redesign: `getByLabel('Password')`), and
+ * Now it waits on the `Sign in with email and password` button, which exists only on
+ * SignInPage's landing (before the email-first redesign: `getByLabel('Password')`), and
  * asserts the Sign out button is gone — it exists only on `/profile`, so when
  * both conditions are true, we know the sign-in screen is fully rendered.
  */
@@ -128,7 +128,7 @@ export async function signOutUi(page: Page): Promise<void> {
   await signOutButton(page).click();
   // QA-6: Wait for redirect away from /profile, then confirm the sign-in form
   // has appeared. The page's URL should change to "/" (the sign-in page), and
-  // `Use a password instead` is unique to SignInPage (ProfilePage has Email
+  // `Sign in with email and password` is unique to SignInPage (ProfilePage has Email
   // and Display Name but no such button).
   await expect(page).toHaveURL(/^[^#]*\/$/, { timeout: 10000 });
   await expect(usePasswordLink(page)).toBeVisible({ timeout: 5000 });

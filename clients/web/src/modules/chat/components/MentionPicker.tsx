@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { AvatarView } from '@web/shared/components/AvatarView';
 import { personAvatar } from '@web/shared/model/avatar';
 import { useI18n } from '@web/shared/i18n';
+import { OTT_AI_PICKER_ID } from '@web/modules/chat/model/ai';
 import type { MentionCandidate } from '@web/modules/chat/model/mentions';
 
 /** The ids the composer's textarea points at (`aria-controls`, `aria-activedescendant`). */
@@ -74,15 +75,32 @@ export function MentionPicker({
                 active ? 'bg-accent-soft ring-1 ring-accent' : 'hover:bg-surface-hover'
               }`}
             >
-              <AvatarView
-                avatar={personAvatar({
-                  userId: candidate.userId,
-                  displayName: candidate.displayName,
-                  avatarUrl: candidate.avatarUrl ?? null,
-                })}
-                size="sm"
-              />
-              <span className="ellipsis min-w-0 flex-1">{candidate.displayName}</span>
+              {candidate.userId === OTT_AI_PICKER_ID ? (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className="flex size-7 shrink-0 items-center justify-center rounded-pill bg-accent-soft text-micro font-bold text-accent"
+                  >
+                    AI
+                  </span>
+                  <span className="font-semibold text-accent">@{candidate.displayName}</span>
+                  <span className="ellipsis min-w-0 flex-1 text-micro text-text-muted">
+                    {t('ai.ask.suggestionHint')}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <AvatarView
+                    avatar={personAvatar({
+                      userId: candidate.userId,
+                      displayName: candidate.displayName,
+                      avatarUrl: candidate.avatarUrl ?? null,
+                    })}
+                    size="sm"
+                  />
+                  <span className="ellipsis min-w-0 flex-1">{candidate.displayName}</span>
+                </>
+              )}
             </li>
           );
         })}

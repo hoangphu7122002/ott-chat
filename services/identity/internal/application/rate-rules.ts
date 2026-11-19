@@ -13,6 +13,8 @@ import { ok, type AppError, type RateLimiter, type RateRules, type Result } from
 export const IdentityRate = {
   friendRequest: 'identity.friendRequest',
   search: 'identity.search',
+  /** D-154 — an admin granting or revoking admin access. */
+  adminChange: 'identity.adminChange',
 } as const;
 
 export type IdentityRateRule = (typeof IdentityRate)[keyof typeof IdentityRate];
@@ -20,6 +22,7 @@ export type IdentityRateRule = (typeof IdentityRate)[keyof typeof IdentityRate];
 export const IDENTITY_RATE_DEFAULTS: RateRules = {
   [IdentityRate.friendRequest]: { limit: 60, windowSec: 3600 },
   [IdentityRate.search]: { limit: 120, windowSec: 60 },
+  [IdentityRate.adminChange]: { limit: 30, windowSec: 3600 },
 };
 
 /** An absent limiter means "no limit"; one that cannot count fails open (`createRateLimiter`). */

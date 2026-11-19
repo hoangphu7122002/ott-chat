@@ -3,7 +3,7 @@ import type { ModerationCategoryScores } from '@ai/contract/api/ai.js';
 import { isRecord, parseNumberRecord } from '@ai/domain/index.js';
 import type { ModerationProviderPort, ModerationProviderResult } from '@ai/application/ports.js';
 import { ThinkingLevel } from '@google/genai/web';
-import type { GoogleGenAiExecutor } from './executor.js';
+import { supportsGoogleThinkingConfig, type GoogleGenAiExecutor } from './executor.js';
 
 const MODERATION_SYSTEM_INSTRUCTION =
   'You are a strict content safety classifier. Evaluate the user text and respond ONLY with a JSON object matching: ' +
@@ -83,7 +83,9 @@ export const createGoogleModerationAdapter = (
           responseMimeType: 'application/json',
           temperature: 0,
           // A yes/no classification; the default (MEDIUM) only adds latency.
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          ...(supportsGoogleThinkingConfig(model)
+            ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+            : {}),
         },
       });
 

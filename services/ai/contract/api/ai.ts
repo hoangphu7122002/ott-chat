@@ -151,6 +151,7 @@ export interface AiFeatureStatusDto {
 export interface AiStatusResponse {
   readonly summarize: AiFeatureStatusDto;
   readonly translate: AiFeatureStatusDto;
+  readonly smartReply: AiFeatureStatusDto;
   readonly noticeVersion: string;
 }
 

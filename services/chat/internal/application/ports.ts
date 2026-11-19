@@ -889,7 +889,7 @@ export interface AiTextGenerateResult {
 
 export interface AiTextPort {
   generate(
-    feature: 'summarize' | 'translate',
+    feature: 'smart_reply' | 'summarize' | 'translate',
     prompt: string,
     callerUserId: string,
     idempotencyKey: string,

@@ -41,7 +41,7 @@ export function estimateWorstCaseCost(
 
   let expectedMaxOutputTokens = maxOutputTokens ?? 100;
   if (maxOutputTokens === undefined) {
-    if (feature === 'summarize' || feature === 'translate') {
+    if (feature === 'summarize' || feature === 'translate' || feature === 'smart_reply') {
       expectedMaxOutputTokens = 1000;
     } else if (feature === 'embedding') {
       expectedMaxOutputTokens = 0;

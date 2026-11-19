@@ -22,7 +22,7 @@ import {
   postOwner,
 } from './handlers.js';
 import { getAdminModeration, putModerationReview } from './handlers/admin-moderation.js';
-import { postAiSummarize, postAiTranslate } from './handlers/ai.js';
+import { postAiAsk, postAiSummarize, postAiTranslate } from './handlers/ai.js';
 import type { ChatDeps } from './types.js';
 
 const routes: readonly Route<ChatDeps>[] = requireUuidParams([
@@ -100,10 +100,11 @@ const routes: readonly Route<ChatDeps>[] = requireUuidParams([
   // FR-7.3 (D-152) — admin only: approve a removal, or reject it (and, for "the message was fine", restore it).
   { method: 'put', path: '/admin/moderation/:messageId/review', handler: putModerationReview },
 
-  // E18 (FR-10.2, FR-10.3, D-143) — exact routes override ai's `/ai/{proxy+}`
-  // so chat enforces membership and `joinedAtSeq` before calling ai.
+  // E18 (FR-10.2, FR-10.3, D-143) & FR-10.4 (D-156) — exact routes override
+  // ai's `/ai/{proxy+}` so chat enforces membership and `joinedAtSeq` before calling ai.
   { method: 'post', path: '/ai/translate', handler: postAiTranslate },
   { method: 'post', path: '/ai/summarize', handler: postAiSummarize },
+  { method: 'post', path: '/ai/ask', handler: postAiAsk },
 ]);
 
 // Checked once, at load: `/conversations/:id/members/:userId` and

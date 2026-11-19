@@ -60,7 +60,7 @@ export const createAiHttpClient = (deps: {
 
   return {
     async generate(
-      feature: 'summarize' | 'translate',
+      feature: 'smart_reply' | 'summarize' | 'translate',
       prompt: string,
       callerUserId: string,
       idempotencyKey: string,

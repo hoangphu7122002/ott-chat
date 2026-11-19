@@ -124,5 +124,30 @@ describe('AI Model Catalog', () => {
         error: expect.stringContaining('is a text model, not a embedding model'),
       });
     });
+
+    it('resolves Gemma 4 overrides under provider google', () => {
+      const res = resolveModelSelection('google', {
+        text: 'gemma-4-31b-it',
+        moderation: 'gemma-4-31b-it-moderation',
+      });
+      expect(res.ok).toBe(true);
+      if (!res.ok) return;
+      expect(res.value.text.id).toBe('gemma-4-31b-it');
+      expect(res.value.moderation.id).toBe('gemma-4-31b-it');
+      expect(res.value.moderation.pricing).toEqual({ inputPer1MTokens: 0, outputPer1MTokens: 0 });
+    });
+
+    it('resolves Gemini 3.5 Flash-Lite overrides under provider google', () => {
+      const res = resolveModelSelection('google', {
+        text: 'gemini-3.5-flash-lite',
+        moderation: 'gemini-3.5-flash-lite-moderation',
+      });
+      expect(res.ok).toBe(true);
+      if (!res.ok) return;
+      expect(res.value.text.id).toBe('gemini-3.5-flash-lite');
+      expect(res.value.text.pricing).toEqual({ inputPer1MTokens: 300_000, outputPer1MTokens: 2_500_000 });
+      expect(res.value.moderation.id).toBe('gemini-3.5-flash-lite');
+      expect(res.value.moderation.pricing).toEqual({ inputPer1MTokens: 0, outputPer1MTokens: 0 });
+    });
   });
 });

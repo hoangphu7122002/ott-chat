@@ -853,7 +853,7 @@ export const withTransaction = <D extends GroupStores>(
 
 export class FakeAiTextPort implements AiTextPort {
   readonly calls: {
-    feature: 'summarize' | 'translate';
+    feature: 'smart_reply' | 'summarize' | 'translate';
     prompt: string;
     callerUserId: string;
     idempotencyKey: string;
@@ -880,7 +880,7 @@ export class FakeAiTextPort implements AiTextPort {
   }
 
   async generate(
-    feature: 'summarize' | 'translate',
+    feature: 'smart_reply' | 'summarize' | 'translate',
     prompt: string,
     callerUserId: string,
     idempotencyKey: string,

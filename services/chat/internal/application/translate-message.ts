@@ -1,14 +1,4 @@
-import {
-  appError,
-  err,
-  ErrorCode,
-  forbidden,
-  invalid,
-  notFound,
-  ok,
-  type AppError,
-  type Result,
-} from '@ott/kernel';
+import { ok, type AppError, type Result } from '@ott/kernel';
 import type { TranslateMessageResponse } from '@chat/contract/api/ai.js';
 import {
   buildTranslatePrompt,
@@ -16,8 +6,7 @@ import {
   parseTargetLang,
   validateTranslateLength,
 } from '@chat/domain/ai-text.js';
-import { isDeleted as isMembershipDeleted } from '@chat/domain/membership.js';
-import { isDeleted, isRetracted } from '@chat/domain/message.js';
+import { authorizeTextMessageForAi } from './ai-guards.js';
 import type { AiTextPort, MembershipRepository, MessageRepository } from './ports.js';
 
 export interface TranslateMessagePorts {
@@ -50,31 +39,9 @@ export async function translateMessage(
 
   // Rule 12: verify membership in the target conversation first so non-members
   // cannot probe whether any messageId exists across conversations.
-  const membershipRes = await ports.memberships.find(input.conversationId, input.callerId);
-  if (!membershipRes.ok) return membershipRes;
-  const membership = membershipRes.value;
-  if (membership === null || isMembershipDeleted(membership)) {
-    return err(forbidden('not a member of this conversation'));
-  }
-
-  const messageRes = await ports.messages.findById(input.messageId);
-  if (!messageRes.ok) return messageRes;
-  const message = messageRes.value;
-
-  if (isDeleted(message) || message.conversationId !== input.conversationId) {
-    return err(notFound('message'));
-  }
-
-  if (message.seq <= membership.joinedAtSeq) {
-    return err(forbidden('cannot translate messages sent before you joined'));
-  }
-
-  if (isRetracted(message)) {
-    return err(appError(ErrorCode.Conflict, 'retracted messages cannot be translated'));
-  }
-  if (message.kind.value !== 'text') {
-    return err(invalid('only text messages can be translated'));
-  }
+  const authRes = await authorizeTextMessageForAi(ports, input, 'translate');
+  if (!authRes.ok) return authRes;
+  const { message } = authRes.value;
 
   const validated = validateTranslateLength(message.body);
   if (!validated.ok) return validated;

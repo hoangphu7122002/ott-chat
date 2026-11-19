@@ -7,6 +7,18 @@ export interface AppConfig {
   readonly apiBaseUrl: string;
   readonly supabaseUrl: string | undefined;
   readonly supabaseAnonKey: string | undefined;
+  /**
+   * Where Google sends the person back (FR-1.2): `VITE_AUTH_REDIRECT_URL`, else
+   * this page's own origin. The origin must be in Supabase Auth's redirect URL
+   * allow-list (docs/ops/auth-providers.md); the admin app has its own.
+   */
+  readonly authRedirectUrl: string | undefined;
+  /**
+   * Whether Google is enabled in Supabase Auth (`VITE_GOOGLE_SIGN_IN=true`), as in
+   * clients/web: off by default, so the button never leads to Supabase's
+   * "provider is not enabled" page.
+   */
+  readonly googleSignInEnabled: boolean;
 }
 
 export interface FeatureFlags {
@@ -28,6 +40,10 @@ export function readConfig(env: EnvSource): AppConfig {
     apiBaseUrl: asString(env['VITE_API_BASE_URL']) ?? '/api/v1',
     supabaseUrl: asString(env['VITE_SUPABASE_URL']),
     supabaseAnonKey: asString(env['VITE_SUPABASE_ANON_KEY']),
+    authRedirectUrl:
+      asString(env['VITE_AUTH_REDIRECT_URL']) ??
+      (typeof window === 'undefined' ? undefined : window.location.origin),
+    googleSignInEnabled: asFlag(env['VITE_GOOGLE_SIGN_IN']),
   };
 }
 
