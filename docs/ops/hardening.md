@@ -10,7 +10,7 @@ environment (D-141). Each item is one small PR, applied by hand with `terraform 
 | TLS 1.2 minimum on CloudFront | DONE (already) | none needed |
 | B. CloudFront response headers policy (both distributions) | DONE | #237 |
 | C. Budget (DONE, applied); Neon usage and uptime monitor (documented only) | DONE | #238 |
-| D. SNS encryption for the events topic | NOT DONE | |
+| D. SNS encryption (AWS-managed key) for the events topic only | DONE | #241 |
 | E. DB TLS verify (`DB_TLS`) | NOT DONE | |
 
 ## A. S3 deny non-HTTPS
@@ -141,3 +141,35 @@ on `ott-alerts-dev`:
    so it does not wake Neon). There is no `/health` endpoint, on purpose.
 
 **Not done:** creating the account, which is the owner's. Keep the interval at 5 minutes or more.
+
+## D. SNS encryption for the events topic
+
+`ott-events-dev-topic` now has `kms_master_key_id = "alias/aws/sns"` (`modules/event-bus`). The AWS-managed
+key is free. **Only this topic.** The alerts topic (`ott-alerts-dev`) stays unencrypted: CloudWatch
+alarms cannot publish to a topic that uses `aws/sns` (its key policy cannot be edited), and the same is
+true of EventBridge and S3 notifications.
+
+Inventory before applying (terraform and the live topic):
+
+| Question                | Answer                                                                                                                                                                                                                       |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Publishers              | Lambdas through their IAM role (`events_publish` in `event-bus.tf`): the identity and chat outbox relays, chat and identity entrypoints. Plus a person running `aws sns publish` (the statistics smoke). Nothing else.        |
+| EventBridge, S3, alarms | None. The topic has only the default policy (`AWS:SourceOwner` = this account); no `aws_cloudwatch_event_*`, no `aws_s3_bucket_notification`; the DLQ alarms act on the alerts topic.                                         |
+| Subscriptions           | Seven, all SQS (moderation, analytics, identity, realtime, chat, media, notification), all `raw_message_delivery`, every queue on SSE-SQS (no customer key), so SNS delivery needs no key grant.                              |
+| Publisher IAM           | No `kms:*` needed: the AWS-managed key's policy allows principals of this account that may use SNS.                                                                                                                          |
+
+Verdict GO. Applied with `-target=module.event_bus.aws_sns_topic.this` (1 in-place change). A full plan at
+that moment also showed the API Gateway `$default` stage throttle changing from 200/100 (deployed) to 100/50
+(`main` then); another session was raising that limit (#239, #240) and had applied it by hand. It was not
+this change's, so it was left alone.
+
+Tested after apply (2026-11-19), a real message end to end: signed in as two dev users in headless
+Chromium, one sent a message (HTTP, chat Lambda, outbox, SNS topic, SQS, realtime consumer, WebSocket) and
+the other's open page showed it with no reload. Before the change the same script passed too. CloudWatch
+over the window: `NumberOfNotificationsDelivered` = 14 for 2 publishes (7 queues each),
+`NumberOfNotificationsFailed` = 0, all seven DLQs empty.
+
+Not run: a message that triggers each of the other six consumers' own work in isolation (their SQS
+delivery is proven by the delivered count; their handlers did not change).
+
+**Rollback:** `kms_master_key_id = ""` in `modules/event-bus/main.tf` and apply.
