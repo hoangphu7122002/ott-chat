@@ -138,6 +138,7 @@ export async function defaultRoute(
         poster,
         limiter: deps.frameGuard,
         routes: deps.callRoutes,
+        answers: deps.callAnswers,
       },
       { senderId: owner.value, connectionId, frame },
     );

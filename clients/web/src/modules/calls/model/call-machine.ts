@@ -47,6 +47,8 @@ export type CallEndReason =
   | 'busy'
   | 'missed'
   | 'answered-elsewhere'
+  /** BUG-008 — this device pressed Accept, but another device of the same person answered first. */
+  | 'already-answered'
   | 'unavailable-offline'
   | 'unavailable-blocked'
   | 'unavailable-rate-limited'
@@ -203,6 +205,7 @@ const UNLOGGED: ReadonlySet<CallEndReason> = new Set([
   'media-failed',
   'other-tab',
   'answered-elsewhere',
+  'already-answered',
   'unavailable-blocked',
   'unavailable-rate-limited',
 ]);
@@ -478,6 +481,20 @@ function onSignal(state: CallState, event: Extract<CallEvent, { type: 'signal' }
   // call (a stale cancel, another tab's call, a hangup after we ended) is not ours.
   if (state.callId !== event.callId || state.conversationId !== event.conversationId) return same(state);
 
+  // BUG-008 — the server's word that this device's own answer lost to another device of the same
+  // person (`fromUserId` is the answerer themselves; only this connection is told). A device that
+  // was only ringing leaves quietly; one that pressed Accept is told, in words, that the call was
+  // already answered — instead of sitting in "connecting" until it fails with a connection error.
+  // Never ends a call that is already connected: the claim is decided before any media flows.
+  if (signal.kind === 'answered') {
+    if (state.direction !== 'incoming') return same(state);
+    if (state.phase === 'incoming' && !state.accepting) return end(state, 'answered-elsewhere', event.now);
+    if (state.phase === 'incoming' || state.phase === 'connecting') {
+      return end(state, 'already-answered', event.now);
+    }
+    return same(state);
+  }
+
   // The answerer's *other* tab answered first: this tab stops ringing, quietly, and logs nothing.
   if (event.fromUserId === state.selfUserId) {
     if (
@@ -521,6 +538,9 @@ function onSignal(state: CallState, event: Extract<CallEvent, { type: 'signal' }
       return state.phase === 'outgoing'
         ? end(state, UNAVAILABLE_REASON[signal.reason], event.now)
         : same(state);
+    default:
+      // A signal kind a newer server added: not this client's to act on, and never a reason to throw.
+      return same(state);
   }
 }
 

@@ -731,6 +731,7 @@ export const en = {
   'call.end.mediaFailed': 'Could not start your microphone or camera.',
   'call.end.connectionFailed': 'The connection was lost.',
   'call.end.otherTab': 'You are already in a call in another tab.',
+  'call.end.alreadyAnswered': 'This call was already answered on another device.',
   'call.control.mute': 'Mute',
   'call.control.unmute': 'Unmute',
   'call.control.cameraOff': 'Turn camera off',
