@@ -42,8 +42,8 @@ aws cloudwatch describe-alarms --alarm-name-prefix ott-backup-dev --query 'Metri
 ```
 
 Each log line has `BackupSuccess` (1/0), `BackupRows`, `BackupBytes`, `BackupDurationMs` and, on failure, `error`
-(a connection string is replaced by `<url>`). **No alarm topic is wired yet** (`alarm_actions = []`, vision F7): until
-Stage 3 an alarm is a state in the console, not a message. Look at it, or add the SNS ARN to `live/dev/backup.tf`.
+(a connection string is replaced by `<url>`). The **stale** alarms e-mail the team through the SNS topic `ott-alerts-dev`
+(`stale_alarm_actions` in `live/dev/backup.tf`, D-160); the **slow** alarm is informational and shows only in the console.
 
 ## First deploy
 
