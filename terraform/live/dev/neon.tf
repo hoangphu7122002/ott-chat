@@ -46,6 +46,15 @@ resource "neon_project" "service" {
     autoscaling_limit_min_cu = 0.25
     autoscaling_limit_max_cu = 0.25
   }
+
+  # The project IS the database: destroying it (a stray `terraform destroy`, or
+  # a `name`/`region_id` edit that forces a replace) deletes the data, and the
+  # 6 h point-in-time window goes with it. Must be a literal: Terraform reads
+  # `lifecycle` before it evaluates variables. To retire a service on purpose,
+  # set this to false and apply first, as its own change.
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 # Pooled (PgBouncer, transaction mode) — what platform/src/postgres/client.ts
