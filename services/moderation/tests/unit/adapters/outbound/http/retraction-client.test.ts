@@ -84,4 +84,46 @@ describe('createHttpRetractionClient', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error.code).toBe('INTERNAL');
   });
+
+  it('gives the call a 10 s timeout signal', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    const fetchImpl = fakeFetch({ status: 204 });
+    const client = createHttpRetractionClient({
+      serviceToken: 't',
+      baseUrl: 'https://chat.internal',
+      fetchImpl,
+    });
+
+    await client.retract('conv-1', 'msg-1', 'reason');
+
+    expect(timeout).toHaveBeenCalledWith(10_000);
+    const init = (fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1];
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+    timeout.mockRestore();
+  });
+
+  it('reports a timeout as a failed (retryable) result, not a thrown error or a success', async () => {
+    const fetchImpl = vi.fn(
+      (_url: string, init: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          // Like real fetch: an already-aborted signal rejects with its reason.
+          if (init.signal?.aborted) reject(init.signal.reason);
+        }),
+    );
+    vi.spyOn(AbortSignal, 'timeout').mockReturnValue(
+      AbortSignal.abort(new DOMException('timed out', 'TimeoutError')),
+    );
+    const client = createHttpRetractionClient({
+      serviceToken: 't',
+      baseUrl: 'https://chat.internal',
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+
+    const result = await client.retract('conv-1', 'msg-1', 'reason');
+
+    expect(result.ok).toBe(false);
+    // moderateMessage treats only NOT_FOUND as done; anything else is retried.
+    if (!result.ok) expect(result.error.code).toBe('UNAVAILABLE');
+    vi.restoreAllMocks();
+  });
 });

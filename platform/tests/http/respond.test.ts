@@ -43,6 +43,19 @@ describe('errorResponse', () => {
   });
 });
 
+describe('errorResponse — UNAVAILABLE', () => {
+  it('answers 503 with a Retry-After header, from detail when given', () => {
+    const response = errorResponse(appError(ErrorCode.Unavailable, 'later', { retryAfterSec: 5 }));
+    expect(response.status).toBe(503);
+    expect(response.headers).toEqual({ 'retry-after': '5' });
+  });
+
+  it('defaults Retry-After to 2 seconds', () => {
+    const response = errorResponse(appError(ErrorCode.Unavailable, 'later'));
+    expect(response.headers).toEqual({ 'retry-after': '2' });
+  });
+});
+
 describe('errorResponse — INTERNAL (W-14)', () => {
   it('never puts the internal message or detail in the body, and reports it instead', () => {
     const reported: AppError[] = [];
