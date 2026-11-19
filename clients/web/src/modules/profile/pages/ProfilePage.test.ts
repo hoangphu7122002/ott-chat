@@ -15,6 +15,9 @@ import { I18nProvider } from '@web/shared/i18n';
  */
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+// The page now shows an Android-download link that reads /download/version.json; no network here.
+vi.mock('@web/modules/download/services/apkInfoService', () => ({ fetchApkInfo: async () => null }));
+
 const updateMutate = vi.fn();
 const removeMutate = vi.fn();
 const changePassword = vi.fn<(current: string, next: string) => Promise<null>>();

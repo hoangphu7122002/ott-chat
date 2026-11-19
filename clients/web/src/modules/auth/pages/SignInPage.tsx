@@ -28,6 +28,7 @@ import {
 import type { AuthFormMode } from '@web/modules/auth/model/rules';
 import { initialFlow, nextFlow } from '@web/modules/auth/model/signInFlow';
 import type { CodeOrigin, FlowEvent } from '@web/modules/auth/model/signInFlow';
+import { AndroidBanner, ApkDownloadLink } from '@web/modules/download';
 import { useI18n } from '@web/shared/i18n';
 import type { FailureText, MessageKey } from '@web/shared/i18n';
 
@@ -900,6 +901,13 @@ export function SignInPage({
             </div>
           )}
         </form>
+        {/* Landing only: the later steps are mid-task, and a link out would lose the form. */}
+        {isLanding && (
+          <div className="mt-6 flex flex-col items-center gap-3">
+            <AndroidBanner />
+            <ApkDownloadLink />
+          </div>
+        )}
       </div>
     </main>
   );

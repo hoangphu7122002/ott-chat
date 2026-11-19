@@ -1,4 +1,6 @@
 export { isNativeApp } from './isNativeApp';
+export { readAppBuild } from './appBuild';
+export type { AppBuild } from './appBuild';
 export {
   createSecureStore,
   createNativeSecureStore,
