@@ -1,7 +1,7 @@
 # Architecture vision — region-level HA, realtime, security, fault tolerance
 
 Written for: the team, and §6 of the report (trade-off analysis).
-**Status:** proposal · Stage 6 (§10) is **being built as a dev experiment, switched off by default** (D-164, 2026-11-19; [`ecs-experiment.md`](./ecs-experiment.md)) · **Date:** 2026-10-30 · **Builds on:** D-129, D-130,
+**Status:** proposal · **Date:** 2026-10-30 · **Builds on:** D-129, D-130,
 [`compute-migration.md`](./compute-migration.md)
 
 Nothing here is built yet. The aim is a **better architecture, not a bigger
@@ -744,6 +744,10 @@ answered by a database plan with an SLA (open question 4).
 ```
 
 ★ = new in this stage.
+
+**Tried on dev and not adopted** (D-164, 2026-11-19: warm latency was equal, the only gain was no cold start;
+see [`docs/ops/ecs-experiment.md`](../ops/ecs-experiment.md)). The design below stands, and the code is on the
+branch `experiment/ecs-fargate-api`.
 
 **Built only when a Stage 5 trigger fires** (§9, O4). Until then the HTTP
 services stay on Lambda, which scales to zero and is already multi-AZ. The

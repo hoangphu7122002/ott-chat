@@ -121,7 +121,7 @@ All 52 decisions, grouped (ids are non-contiguous — some were merged or withdr
 | D-161 | **Roles: admin and superadmin. A superadmin manages admins and can never be removed, locked or deleted** | FR-1.13, UC-18. **Supersedes D-154's grant/revoke rules** (any admin grants, never the last admin). (1) **Additive roles** in `identity.account_roles` (`user_id, role, granted_by, granted_at, revoked_at`); *user* is everyone and never stored; `identity.admins` is legacy, copied in as `admin`, no longer read or written. (2) **Permissions, not role names**: `domain/role.ts` maps role → permissions and rank (superadmin 30 > admin 20; a future moderator is one line); every guard is `can(roles, permission)`. Granting, editing and removing roles need `roles.manage` (superadmin only), and only a role **ranked strictly below** your own, so **no endpoint can make a superadmin**: only `identity.bootstrap_superadmin(email)`, run by an operator (migration, `scripts/identity-superadmin.sh`). (3) **A superadmin is immutable** — not revoked, locked, unlocked, deleted or edited, by anyone, themself included: the use case answers 409 `SUPERADMIN_PROTECTED` (audited as `refused`), and Postgres triggers on `account_roles`, `profiles.deleted_at` and `auth.users` (ban, delete) refuse every other path (SQLSTATE `OT001`) unless an operator sets `ott.superadmin_override`; even then the last *active* superadmin stays, counted under one advisory lock. (4) Nobody changes their own roles. (5) Audit: `grant_role`, `revoke_role`, `refused` in `identity.admin_audit` (+ `role`), same transaction. (6) The JWT carries no role: identity reads roles per request; chat and analytics keep `is_admin` from `AdminChanged` (= holds any role), so a demotion reaches them one outbox run later. Superadmin powers exist only in identity. |
 | D-162 | **Region DR: pilot light with nothing running, daily backups, restore into Sydney projects** | NFR-16 ($0), HA. (1) Sydney (ap-southeast-2) holds copies of the data and an idle Terraform stack; Singapore stays primary. (2) **Backups stay daily** (D-151), RPO ≤ 24 h; the dumps are replicated to Sydney (S3 CRR) and restored into the Sydney Neon (chat, analytics) and Supabase projects. (3) **No Neon logical replication** (a subscriber keeps compute awake and burns the 100 CU-hours free) and **no continuous `auth.users` sync** (no public case, `permission denied for schema auth`). (4) Lambda, SQS consumers, schedules and alarms stay off in Sydney until a failover. (5) Failover is manual, RTO ≈ 2 to 4 h, users sign in again (new JWT keys). No restore drill by decision. See §49, `docs/ops/disaster-recovery.md`. |
 | D-163 | **Someone who left a group keeps reading what was said while they were in it; added back, they see everything, the gap too** | FR-4.5, FR-2.3, FR-2.4, FR-2.5, FR-4.3; QA BUG-015. (1) **`chat.conversation_members.left_at_seq`** is the conversation head at the moment of leaving or removal, set **in the same statement** as `deleted_at` (never a head read earlier). A **former member** reads, read-only, `seq > greatest(joined_at_seq, cleared_before_seq)` and `seq <= left_at_seq`: history, gallery, search, and the media view-URL route. (2) **Nothing live**: sending, typing, reactions, calls, uploads, `/sync`, fan-out and notifications stay on the live-membership read (`find`, `deleted_at is null`), so no new message is delivered; the roster (`/members`) stays refused. (3) **The thread stays in their list** with `left: true`, `unreadCount` 0 and a preview no newer than the leave; they may delete it from their list (D-158). The web client swaps the composer for a notice. (4) **Rejoin keeps the original floor** (`joined_at_seq` untouched): old messages and **the gap are visible**; `left_at_seq` is cleared; read and delivered marks move to the head so the gap is history, not unread. **Supersedes D-158's "re-adding resets both columns"** for `cleared_before_seq`: a thread the member deleted stays cleared, `hidden_at` is reset. Amends FR-4.3's "from the moment they joined" to the **first** join. (5) **Same rule for a removal by the owner** (the code made no distinction); see §50. (6) Migration `20261119170000`: one nullable column, a backfill for rows that left earlier (newest message at or before `deleted_at`), a partial index; an erased account (FR-1.12) has no value and reads nothing. No new table, no infrastructure, $0 (NFR-16). |
-| D-164 | **Rule 1 amended: ONE dedicated VPC with public subnets, an internet gateway and free gateway endpoints is allowed, for an ECS Fargate experiment; NAT Gateway, ALB and interface endpoints stay forbidden** | NFR-16 ($0), Stage 6 of the vision. (1) Rule 1 forbade every VPC because Supabase and Neon are outside AWS and a VPC then meant a NAT Gateway at about $43/month. A public subnet needs no NAT: the task has its own public IP, inbound is closed except from the API Gateway VPC Link's security group, and Neon, Cognito, SNS and SSM are reached over TLS. (2) **Allowed:** one VPC `ott-ecs-api-dev`, public subnets only, an IGW, security groups, S3 and DynamoDB **gateway** endpoints (free), an ECS cluster, ECR, Cloud Map, an API Gateway VPC Link. **Still forbidden:** NAT Gateway, ALB/NLB, interface endpoints (about $7-9 each per AZ), a second VPC. (3) Idle cost is about $0: the service defaults to `desired_count = 0`, and a public IPv4 is billed only while a task runs ($0.005/h). (4) The route stays on Lambda by default, so the experiment can never take the API down. See `docs/plan/ecs-experiment.md` for the measurement. **Supersedes** the VPC clause of rule 1 and the VPC clause of D-02's reasoning. |
+| D-164 | **ECS Fargate for the HTTP services: tried on dev, not adopted. Rule 1 stays as it was** | NFR-16 ($0). (1) Built and measured on 2026-11-19 (one public-subnet VPC, Fargate Spot, API Gateway VPC Link, one route switched, no NAT/ALB/interface endpoints), then removed. (2) **Warm latency is equal** (ECS p50 43 ms, Lambda p50 61 ms, both p95 under 90 ms); the only gain is no cold start (Lambda cold about 1.8 s), which a pre-warm already covers. (3) Running cost about $6-10/month if left on, against $0 for Lambda. (4) **AGENTS rule 1 is unchanged**: never a NAT Gateway, ALB, VPC or VPC endpoint. The amendment that allowed one public VPC was reverted with the experiment. (5) Code and how to redo it: branch `experiment/ecs-fargate-api` and `docs/ops/ecs-experiment.md`. |
 
 | D-165 | **identity wakes its own outbox relay after a write; the call route cache lives 10 s, not 60** | QA "Huy": after A blocked B, B could still message A for ~1.5 min. (1) The `identity` HTTP function invokes the identity outbox relay (`InvocationType: Event`, alias `live`) after any non-GET request that is not a 4xx, exactly as chat does (D-145): same adapter shape, `OUTBOX_RELAY_FUNCTION_NAME` + `lambda:InvokeFunction` on that one function (`outbox.tf`). Best-effort, errors swallowed and logged once; the `rate(1 minute)` schedule stays as the safety net; `event_id` keeps it idempotent. (2) `CallRouteCache` TTL 60 s to 10 s (`CALL_ROUTE_TTL_MS`): the cache is per WebSocket container and a `BlockChanged` is applied by another function, so TTL is the only bound that holds. Terraform: one IAM statement and one env var. ~$0 (NFR-16). |
 
@@ -2431,20 +2431,26 @@ Every message read asked for a **live** membership (`deleted_at is null`), so le
 - `left_at_seq` is correct for rows that left before this change only to the resolution of `created_at <= deleted_at`.
 - An erased account's former memberships have no ceiling and read nothing (they cannot sign in anyway).
 
-## 51. D-164 — Rule 1 amended: one public-subnet VPC for the ECS experiment
+## 51. D-164 — ECS Fargate tried on dev, not adopted
 
-*(2026-11-19. Ask: run the HTTP services on ECS Fargate on dev, idle cost about $0, and measure it against Lambda.)*
+*(2026-11-19. Ask: run the HTTP services on ECS Fargate on dev with idle cost about $0, and measure it against Lambda. The user first authorised one public-subnet VPC (an amendment of rule 1), then, after the measurement, dropped the idea and had it removed.)*
 
-### Why
+### Why it was tried
 
-Rule 1 said "never create a VPC", for one reason: Supabase is outside AWS, so a VPC
-would force a NAT Gateway. That reason does not apply to a **public** subnet. A Fargate
-task there gets a public IP, reaches Neon, Cognito and SNS over TLS directly, and takes
-no inbound traffic except from API Gateway's VPC Link. So the thing rule 1 feared (NAT at
-about $43/month per AZ) is avoidable and is still forbidden; the VPC itself costs nothing.
+Rule 1 forbids a VPC because Supabase and Neon are outside AWS, which would force a NAT Gateway at $43/month. A public subnet needs no NAT, so Stage 6 of the vision (`docs/plan/architecture-vision.md` section 10) became testable at about $0 idle: `desired_count = 0`, a public IPv4 billed only while a task runs.
 
-The user decided this on 2026-11-19. The rule is **amended**, not worked around, so that the
-list of "never create" resources stays true and a reviewer can still reject a NAT or an ALB.
+### Decision
+
+| | |
+|---|---|
+| **Verdict** | **Not adopted.** Warm latency is equal; the only gain is no cold start, which a pre-warm already covers; running it costs about $6-10/month. |
+| **Rule 1** | **Unchanged.** The amendment was reverted in the same change that recorded the verdict. This record stays because it is why the rule still stands: the question was asked, measured and answered. |
+| **State** | Everything the experiment created was removed (36 resources, one `terraform apply`). Dev is back to Lambda only. |
+| **Redo** | Branch `experiment/ecs-fargate-api` (not merged), described in `docs/ops/ecs-experiment.md`. |
+
+### Numbers
+
+Measured with `GET /api/v1/me`, straight at API Gateway: Lambda warm p50 61 ms / p95 78 ms (n = 50), ECS warm p50 43 ms / p95 88 ms (n = 50), Lambda cold about 1.83 s (n = 35, from a 40-request concurrent burst, so it includes a new TLS connection per request). Method, prices and the Neon result are in `docs/ops/ecs-experiment.md`.
 
 ## 52. D-165 — identity wakes its own outbox relay; the call route cache lives ten seconds
 
@@ -2460,17 +2466,6 @@ list of "never create" resources stays true and a reviewer can still reject a NA
 
 | | |
 |---|---|
-| **Allowed** | one VPC (`ott-ecs-api-dev`), two public subnets, an internet gateway, security groups, **gateway** endpoints for S3 and DynamoDB (free), an ECS cluster and Fargate service, an ECR repository, a Cloud Map namespace, an API Gateway VPC Link |
-| **Forbidden, unchanged** | NAT Gateway, ALB or NLB, **interface** endpoints, any second VPC |
-| **Default state** | `desired_count = 0`; every route still on Lambda. Nothing runs, nothing bills but the Cloud Map private zone ($0.50/month) and ECR storage (cents) |
-| **Turn on** | `ecs_desired_count = 1` and, per route, `ecs_route_enabled = true` (the Lambda integration stays deployed, so rolling back is one variable) |
-| **Where** | `terraform/modules/ecs-api`, `terraform/live/dev/ecs-api.tf`, `tools/api-server`, `tools/api-server/Dockerfile` |
-
-### Cost
-
-- Running: Fargate ARM 0.25 vCPU / 0.5 GB $0.0123/h on demand, up to 70 % less on Spot, plus the public IPv4 at $0.005/h. Figures and the month-long total are in `docs/plan/ecs-experiment.md`.
-- The Cloud Map private DNS namespace is a Route 53 private hosted zone: **$0.50/month** idle. It is the only recurring cost with no task running.
-- A VPC is a second place a mistake can open a port. The security group allows 8080 from the VPC Link's group only, and nothing else is ever added to it.
 
 | **When** | After the response of any **non-GET request that is not a 4xx** (`entrypoints/http/main.ts`). 4xx is refused before it wrote; a 5xx is included, since `blockUser` commits the block first. A wake with nothing to publish is a no-op in the relay. |
 | **Why in the entrypoint** | identity's outbox rows come from **triggers** on `profiles`, `blocks`, `friend_requests` and `account_roles`, so no use case owns "the write that queued one". One rule at the edge covers block, unblock, friend requests, role changes and profile edits, and any route added later. |
