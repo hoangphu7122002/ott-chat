@@ -71,12 +71,13 @@ interface MediaMetaShape {
   readonly filename?: string;
   readonly durationMs?: number;
   readonly posterKey?: string;
+  readonly peaks?: readonly number[];
 }
 
 const parseMediaMeta = (value: unknown): MediaMetaShape | null => {
   if (typeof value !== 'object' || value === null) return null;
   const record = value as Record<string, unknown>;
-  const { contentType, sizeBytes, filename, durationMs, posterKey } = record;
+  const { contentType, sizeBytes, filename, durationMs, posterKey, peaks } = record;
   if (typeof contentType !== 'string' || typeof sizeBytes !== 'number') return null;
   return {
     contentType,
@@ -84,6 +85,9 @@ const parseMediaMeta = (value: unknown): MediaMetaShape | null => {
     ...(typeof filename === 'string' ? { filename } : {}),
     ...(typeof durationMs === 'number' ? { durationMs } : {}),
     ...(typeof posterKey === 'string' ? { posterKey } : {}),
+    ...(Array.isArray(peaks) && peaks.every((peak) => typeof peak === 'number')
+      ? { peaks: peaks as number[] }
+      : {}),
   };
 };
 

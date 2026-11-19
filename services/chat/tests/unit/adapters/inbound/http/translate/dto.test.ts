@@ -254,6 +254,7 @@ describe('toConversationDto', () => {
     ['image', 'Photo'],
     ['video', 'Video'],
     ['document', 'File'],
+    ['audio', 'Voice message'],
   ] as const)('describes a %s instead of previewing its empty body', (kind, expected) => {
     // A message that is not `text` carries its content in `media` and has no
     // body at all (FR-5.2 … FR-5.4) — previewing the body would render nothing.
@@ -457,6 +458,26 @@ describe('toMessageDto', () => {
     expect('filename' in (dto.media ?? {})).toBe(false);
     expect('durationMs' in (dto.media ?? {})).toBe(false);
     expect('posterKey' in (dto.media ?? {})).toBe(false);
+  });
+
+  it('FR-5.14: a voice message carries durationMs and peaks on the wire, and a retraction hides them with the media', () => {
+    const peaks = Array.from({ length: 48 }, (_, i) => i * 5);
+    const attachment: Attachment = {
+      key: 'uploads/user-1/voice',
+      contentType: 'audio/webm',
+      sizeBytes: 9000,
+      durationMs: 7000,
+      peaks,
+    };
+    const message: Message = { ...messageAt(12), kind: { value: 'audio' }, body: '', attachment };
+    expect(toMessageDto(message).media).toEqual({ ...attachment, peaks });
+    const retracted = toMessageDto({
+      ...message,
+      retractedAt: new Date('2026-01-02T00:00:00.000Z'),
+      retractedBy: 'user-1',
+      retractedReason: null,
+    });
+    expect('media' in retracted).toBe(false);
   });
 
   it('a retracted message carries neither body nor media', () => {

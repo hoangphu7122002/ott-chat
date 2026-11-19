@@ -164,3 +164,22 @@ describe('badgeIsLoud', () => {
     expect(badgeIsLoud(conversation({ unreadCount: 3, mutedAt: '2026-01-01T00:00:00.000Z' }))).toBe(false);
   });
 });
+
+describe('pinPreview for a voice message (FR-5.14)', () => {
+  const voice = (durationMs?: number) =>
+    sent({
+      kind: 'audio',
+      body: '',
+      media: {
+        key: 'k',
+        contentType: 'audio/webm',
+        sizeBytes: 1,
+        ...(durationMs === undefined ? {} : { durationMs }),
+      },
+    });
+
+  it("names it as a voice message, with the sender's own length when the message carries one", () => {
+    expect(pinPreview(voice(34_000))).toEqual({ kind: 'audio', key: 'pin.kind.audio', durationMs: 34_000 });
+    expect(pinPreview(voice())).toEqual({ kind: 'audio', key: 'pin.kind.audio' });
+  });
+});

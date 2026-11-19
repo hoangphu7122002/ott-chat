@@ -322,6 +322,39 @@ describe('the message repository: attachment (release #6, FR-5.2…FR-5.4)', () 
     });
   });
 
+  it('FR-5.14: a voice message round-trips durationMs and peaks through send, history and the media-ownership read', async () => {
+    const { id: conversationId } = await createTestGroupConversation();
+    const senderId = testUserId();
+    const peaks = Array.from({ length: 48 }, (_, i) => (i * 5) % 256);
+    const key = `uploads/${senderId}/voice`;
+
+    const sent = await repository.send(
+      conversationId,
+      senderId,
+      { value: 'audio' },
+      '',
+      uuidv7(),
+      new Date(),
+      { key, contentType: 'audio/webm', sizeBytes: 21_000, durationMs: 34_000, peaks },
+    );
+    if (!sent.ok) throw new Error('expected ok');
+    expect(sent.value.attachment).toEqual({
+      key,
+      contentType: 'audio/webm',
+      sizeBytes: 21_000,
+      durationMs: 34_000,
+      peaks,
+    });
+
+    const history = await repository.historyBefore(conversationId, null, 0, 10);
+    if (!history.ok) throw new Error('expected ok');
+    expect(history.value.find((m) => m.id === sent.value.id)?.attachment).toEqual(sent.value.attachment);
+
+    // D-53 / D-163: the view-url route's ownership check treats an audio key like any other.
+    const belongs = await repository.mediaBelongsToConversation(conversationId, key, 0);
+    expect(belongs.ok && belongs.value).toBe(true);
+  });
+
   it('a text message has no attachment — media_key/media_meta stay null', async () => {
     const { id: conversationId } = await createTestGroupConversation();
     const sent = await repository.send(

@@ -13,6 +13,7 @@ describe('the label catalogue keys', () => {
 
   it('covers every bucket `ContentKindDto` declares', () => {
     expect(Object.keys(CONTENT_KIND_LABEL_KEYS).sort()).toEqual([
+      'audio',
       'document',
       'image',
       'reaction',

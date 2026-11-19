@@ -16,7 +16,7 @@ function seededDailySeries(days: number, seed: number) {
   return points;
 }
 
-const CONTENT_KINDS: readonly ContentKindDto[] = ['text', 'image', 'video', 'document', 'reaction'];
+const CONTENT_KINDS: readonly ContentKindDto[] = ['text', 'image', 'video', 'document', 'audio', 'reaction'];
 
 /**
  * In-memory `AnalyticsService` (ADR-007 §4, D-108). Seeded and deterministic

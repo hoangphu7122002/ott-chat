@@ -10,10 +10,10 @@ import { type AppError, type Result, invalid, ok, err } from '@ott/kernel';
  * parser for what a client asks to send — refuses it.
  */
 export interface MessageKind {
-  readonly value: 'text' | 'image' | 'video' | 'document' | 'system';
+  readonly value: 'text' | 'image' | 'video' | 'document' | 'audio' | 'system';
 }
 
-const SENDABLE = ['text', 'image', 'video', 'document'] as const;
+const SENDABLE = ['text', 'image', 'video', 'document', 'audio'] as const;
 type Sendable = (typeof SENDABLE)[number];
 
 const isSendable = (input: string): input is Sendable => (SENDABLE as readonly string[]).includes(input);

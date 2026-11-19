@@ -36,6 +36,7 @@ export const replyPreviewOf = (floor: SQL): SQL<unknown> => sql`(
            'senderDisplayName', (select u.display_name from chat.users u where u.id = r.sender_id),
            'kind', r.kind,
            'retracted', r.retracted_at is not null,
+           'durationMs', case when r.kind = 'audio' and r.retracted_at is null then r.media_meta->'durationMs' end,
            'preview', case when r.retracted_at is not null or r.kind <> 'text' then ''
                            else left(coalesce(r.body, ''), ${sql.raw(String(REPLY_PREVIEW_MAX_CHARS))}) end)
     from chat.messages r
@@ -59,7 +60,7 @@ export const NEWEST_MEMBER_FLOOR: SQL = sql`coalesce((
    where m.conversation_id = chat.messages.conversation_id and m.deleted_at is null
 ), 0)`;
 
-const KINDS: readonly string[] = ['text', 'image', 'video', 'document', 'system'];
+const KINDS: readonly string[] = ['text', 'image', 'video', 'document', 'audio', 'system'];
 
 /**
  * The `jsonb` object back, shape-checked field by field. Anything malformed is
@@ -68,7 +69,10 @@ const KINDS: readonly string[] = ['text', 'image', 'video', 'document', 'system'
  */
 export const parseReplyRef = (messageId: string, value: unknown): ReplyRef => {
   if (typeof value !== 'object' || value === null) return { messageId, original: null };
-  const { seq, senderId, senderDisplayName, kind, preview, retracted } = value as Record<string, unknown>;
+  const { seq, senderId, senderDisplayName, kind, preview, retracted, durationMs } = value as Record<
+    string,
+    unknown
+  >;
   if (
     typeof seq !== 'number' ||
     typeof senderId !== 'string' ||
@@ -88,6 +92,7 @@ export const parseReplyRef = (messageId: string, value: unknown): ReplyRef => {
       kind: kind as MessageKind['value'],
       preview,
       retracted,
+      ...(typeof durationMs === 'number' ? { durationMs } : {}),
     },
   };
 };

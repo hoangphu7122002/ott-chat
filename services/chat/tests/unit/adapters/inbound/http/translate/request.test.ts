@@ -154,6 +154,41 @@ describe('parseSendMessageBody', () => {
     }
   });
 
+  it('FR-5.14: carries audio kind, durationMs and peaks through; the 40..64 rule is the domain rule, not the parser', () => {
+    const peaks = Array.from({ length: 48 }, (_, i) => i);
+    const result = parseSendMessageBody({
+      kind: 'audio',
+      body: '',
+      clientMsgId: CLIENT_MSG_ID,
+      media: {
+        key: 'uploads/user-1/abc',
+        contentType: 'audio/webm',
+        sizeBytes: 5000,
+        durationMs: 3000,
+        peaks,
+      },
+    });
+    expect(result.ok && result.value.media).toEqual({
+      key: 'uploads/user-1/abc',
+      contentType: 'audio/webm',
+      sizeBytes: 5000,
+      durationMs: 3000,
+      peaks,
+    });
+    const huge = parseSendMessageBody({
+      kind: 'audio',
+      body: '',
+      clientMsgId: CLIENT_MSG_ID,
+      media: {
+        key: 'k',
+        contentType: 'audio/webm',
+        sizeBytes: 1,
+        peaks: Array.from({ length: 5000 }, () => 1),
+      },
+    });
+    expect(huge.ok).toBe(false);
+  });
+
   it('leaves media undefined when the body has none — the existing text case must keep working', () => {
     const result = parseSendMessageBody({ kind: 'text', body: 'hi', clientMsgId: CLIENT_MSG_ID });
     expect(result.ok).toBe(true);

@@ -49,6 +49,7 @@ const uploadUrlBodySchema = z.object({
   contentType: z.string().min(1),
   sizeBytes: z.number().int().positive(),
   filename: z.string().min(1).max(255).optional(),
+  durationMs: z.number().positive().optional(),
 });
 
 /**
@@ -139,6 +140,16 @@ export async function postMediaUploadUrl(deps: ChatDeps, request: HttpRequest): 
   const limit = MEDIA_LIMITS[kind];
   if (parsed.data.sizeBytes > limit.maxSizeBytes) {
     return errorResponse(invalid(`${parsed.data.sizeBytes} bytes exceeds the ${kind} limit`));
+  }
+
+  // FR-5.14: an over-long recording is refused before a signed answer exists. The
+  // authoritative check is `sendMessage`'s, against the message's own `durationMs`.
+  if (
+    parsed.data.durationMs !== undefined &&
+    limit.maxDurationMs !== undefined &&
+    parsed.data.durationMs > limit.maxDurationMs
+  ) {
+    return errorResponse(invalid(`a ${kind} may last at most ${limit.maxDurationMs} ms`));
   }
 
   const result = await deps.media.uploadUrl(

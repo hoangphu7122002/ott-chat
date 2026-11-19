@@ -233,8 +233,18 @@ A member of a group named in a `text` message by its sender (FR-5.13, D-149).
   (a `mention` notification, FR-8.4) and marks their conversation in the list until they read it.
 
 #### Content type
-Which of the four kinds a message is. A **reaction is not a content type** — it is
-attached to a message, not sent as one.
+Which kind a message is: `text`, `image`, `video`, `document` or `audio` (a voice message).
+A **reaction is not a content type** — it is attached to a message, not sent as one.
+
+#### Voice message
+A message of kind `audio` (FR-5.14, D-168): a recording of the sender's voice, at most 5 minutes
+and 10 MB. It has **no body**; like an image it carries a media block, which for audio also holds
+its length (`durationMs`) and a **waveform** (`peaks`, 40 to 64 integers 0..255) taken while it was
+recorded. Recorded **tap-first** (tap to start, tap to stop into a draft you can play before
+sending; hold-to-record is only a shortcut). Never transcribed, so it is never scanned by
+moderation. Not a *call*: nothing is live, and a call blocks recording because the call owns the
+microphone. Called "voice message", never "voice note" or "audio message", in the UI and the code
+(the content type value is `audio`).
 
 #### System message
 A message the server writes into a group's history when the group changes — created,

@@ -8,6 +8,7 @@ import { useChatService } from '@web/modules/chat/hooks/useChatService';
 import { conversationLabel } from '@web/modules/chat/model/conversation-label';
 import { forwardTargets, pinPreview } from '@web/modules/chat/model/message-actions';
 import type { SentMessage } from '@web/modules/chat/model/types';
+import { formatDuration } from '@web/modules/chat/model/voice-media';
 import { Sheet, primaryButton, secondaryButton } from './info/Sheet';
 
 /**
@@ -53,7 +54,12 @@ function ForwardSheet({ message }: { readonly message: SentMessage }) {
   const [clientMsgId] = useState(() => crypto.randomUUID());
 
   const preview = pinPreview(message);
-  const previewText = preview.kind === 'text' ? preview.text : t(preview.key);
+  const previewText =
+    preview.kind === 'text'
+      ? preview.text
+      : preview.kind === 'audio' && preview.durationMs !== undefined
+        ? `${t(preview.key)} · ${formatDuration(preview.durationMs)}`
+        : t(preview.key);
 
   const send = async () => {
     if (chosen === null || sending) return;

@@ -23,7 +23,7 @@ const messageSentSchema = envelopeSchema.extend({
   senderId: z.string(),
   // `system` (D-121) parses, so it is acknowledged rather than sent to the
   // DLQ; `handleMessageSent` is what ignores it.
-  kind: z.enum(['text', 'image', 'video', 'document', 'system']),
+  kind: z.enum(['text', 'image', 'video', 'document', 'audio', 'system']),
   preview: z.string(),
   // D-129 — every current member, the sender included. Optional so a thin
   // event from before the cut-over still parses; `handleMessageSent`

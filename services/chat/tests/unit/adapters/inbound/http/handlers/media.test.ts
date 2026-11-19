@@ -134,6 +134,50 @@ describe('postMediaUploadUrl', () => {
     expect(response.status).toBe(400);
   });
 
+  it('FR-5.14: presigns an audio upload for each allowed audio type, never a codecs-suffixed one', async () => {
+    const deps = makeDeps({ media: fakeMediaSigner() });
+    await seedMembership(deps);
+    for (const contentType of ['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/aac', 'audio/mpeg']) {
+      const response = await postMediaUploadUrl(
+        deps,
+        requestWith({ body: { contentType, sizeBytes: 60_000, durationMs: 30_000 } }),
+      );
+      expect(response.status).toBe(201);
+    }
+    const withCodecs = await postMediaUploadUrl(
+      deps,
+      requestWith({ body: { contentType: 'audio/webm;codecs=opus', sizeBytes: 60_000 } }),
+    );
+    expect(withCodecs.status).toBe(400);
+  });
+
+  it('FR-5.14: refuses audio over 10 MB and a declared duration over 300000 ms before signing', async () => {
+    let signed = 0;
+    const deps = makeDeps({
+      media: fakeMediaSigner({
+        uploadUrl: async () => {
+          signed += 1;
+          return ok({ url: 'u', fields: {}, key: 'uploads/user-1/x' });
+        },
+      }),
+    });
+    await seedMembership(deps);
+    const tooBig = await postMediaUploadUrl(
+      deps,
+      requestWith({ body: { contentType: 'audio/webm', sizeBytes: 10 * 1024 * 1024 + 1 } }),
+    );
+    const tooLong = await postMediaUploadUrl(
+      deps,
+      requestWith({ body: { contentType: 'audio/webm', sizeBytes: 1000, durationMs: 300_001 } }),
+    );
+    const atCap = await postMediaUploadUrl(
+      deps,
+      requestWith({ body: { contentType: 'audio/webm', sizeBytes: 1000, durationMs: 300_000 } }),
+    );
+    expect([tooBig.status, tooLong.status, atCap.status]).toEqual([400, 400, 201]);
+    expect(signed).toBe(1);
+  });
+
   it('returns 201 with the presigned post on success', async () => {
     const deps = makeDeps({ media: fakeMediaSigner() });
     await seedMembership(deps);

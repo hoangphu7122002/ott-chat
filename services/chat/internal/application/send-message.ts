@@ -214,7 +214,18 @@ export const sendMessage = async (
     // The authoritative check: a client that uploaded within the presign's
     // limits and then claims a different kind is refused here, against the
     // *verified* content type and size — never the request's.
-    const verifiedOk = validateAttachment(kind.value, input.body, verified.value, limit);
+    // What S3 verified is the content type and size; the duration and waveform are
+    // the sender's claim (FR-5.14, D-168), checked here against the same limits.
+    const verifiedOk = validateAttachment(
+      kind.value,
+      input.body,
+      {
+        ...verified.value,
+        ...(claimed.durationMs === undefined ? {} : { durationMs: claimed.durationMs }),
+        ...(claimed.peaks === undefined ? {} : { peaks: claimed.peaks }),
+      },
+      limit,
+    );
     if (!verifiedOk.ok) return verifiedOk;
 
     attachment = {
@@ -224,6 +235,7 @@ export const sendMessage = async (
       ...(claimed.filename === undefined ? {} : { filename: claimed.filename }),
       ...(claimed.durationMs === undefined ? {} : { durationMs: claimed.durationMs }),
       ...(claimed.posterKey === undefined ? {} : { posterKey: claimed.posterKey }),
+      ...(claimed.peaks === undefined ? {} : { peaks: [...claimed.peaks] }),
     };
   }
 

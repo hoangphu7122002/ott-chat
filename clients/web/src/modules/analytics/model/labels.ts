@@ -4,7 +4,7 @@ import type { MessageKey } from '@web/shared/i18n';
  * Turning what the server says into what a person reads (T28).
  *
  * `/analytics/by-kind` answers `text`, `image`, `video`, `document`,
- * `reaction`, and `/analytics/reactions` answers `heart`, `haha`, `like` — or,
+ * `audio`, `reaction`, and `/analytics/reactions` answers `heart`, `haha`, `like` — or,
  * on this stack, `heart-01a0e446-cda7-769f-b003-b174e6227fae`. All of them are
  * **codes**: a wire vocabulary, not English, and rendering one raw beside a
  * fully translated heading is the same defect whichever language is on screen.
@@ -20,6 +20,7 @@ export const CONTENT_KIND_LABEL_KEYS = {
   image: 'stats.kind.image',
   video: 'stats.kind.video',
   document: 'stats.kind.document',
+  audio: 'stats.kind.audio',
   reaction: 'stats.kind.reaction',
 } as const satisfies Readonly<Record<string, MessageKey>>;
 

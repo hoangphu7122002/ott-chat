@@ -33,9 +33,16 @@ export interface AttachmentLike {
  * inventing its own MIME list, the same reason `validateAttachment` reads
  * `MEDIA_LIMITS` instead of a client-side copy of the numbers.
  */
-export const ACCEPTED_CONTENT_TYPES: readonly string[] = Object.values(MEDIA_LIMITS).flatMap(
-  (limit) => limit.allowedContentTypes,
+export const ACCEPTED_CONTENT_TYPES: readonly string[] = Object.entries(MEDIA_LIMITS).flatMap(
+  ([kind, limit]) =>
+    // Audio is the voice message's alone (FR-5.14): it needs a length and a waveform that only the
+    // recorder has, so the file picker does not offer it — an mp3 attached here would be refused.
+    kind === 'audio' ? [] : limit.allowedContentTypes,
 );
+
+/** A content type only the voice recorder may send; the file picker must refuse it. */
+export const isVoiceOnlyType = (contentType: string): boolean =>
+  mediaKindForContentType(contentType) === 'audio';
 
 export function validateAttachment(file: AttachmentLike): AttachmentValidationResult {
   const kind = mediaKindForContentType(file.type);

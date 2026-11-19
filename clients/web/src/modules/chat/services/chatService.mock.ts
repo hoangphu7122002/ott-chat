@@ -94,6 +94,35 @@ function seedConversations(currentUserId: string): ConversationDto[] {
   ];
 }
 
+/** Marks a mock voice upload's key; see `getMediaViewUrl`. */
+const MOCK_AUDIO_SUFFIX = '.audio';
+
+/** One second of 8 kHz mono silence, so a voice bubble built against the mock has something to play. */
+function silentWavDataUrl(): string {
+  const samples = 8000;
+  const bytes = new Uint8Array(44 + samples);
+  const view = new DataView(bytes.buffer);
+  const text = (offset: number, value: string): void => {
+    for (let i = 0; i < value.length; i += 1) bytes[offset + i] = value.charCodeAt(i);
+  };
+  text(0, 'RIFF');
+  view.setUint32(4, 36 + samples, true);
+  text(8, 'WAVEfmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); // PCM
+  view.setUint16(22, 1, true); // mono
+  view.setUint32(24, 8000, true);
+  view.setUint32(28, 8000, true);
+  view.setUint16(32, 1, true);
+  view.setUint16(34, 8, true); // 8-bit
+  text(36, 'data');
+  view.setUint32(40, samples, true);
+  bytes.fill(128, 44); // 8-bit PCM silence is the midpoint
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return `data:audio/wav;base64,${btoa(binary)}`;
+}
+
 /**
  * A few attachments before the text turns, so the shared-media panel (C4) has
  * something in every tab against the mock. Group only; the direct
@@ -383,6 +412,8 @@ export function createMockChatService(currentUserId: string): ChatService {
         ...(request.mentions === undefined || request.mentions.length === 0
           ? {}
           : { mentions: request.mentions }),
+        // FR-5.14: a voice message is its `media` block. Kept so the mock thread can draw (and play) it.
+        ...(request.media === undefined ? {} : { media: request.media }),
       };
       list.push(message);
       messagesByConversation.set(conversationId, list);
@@ -568,7 +599,9 @@ export function createMockChatService(currentUserId: string): ChatService {
       _conversationId,
       request: MediaUploadUrlRequest,
     ): Promise<ApiResult<MediaUploadUrlResponse>> => {
-      const key = `${mediaKeyPrefix(currentUserId)}${crypto.randomUUID()}`;
+      // An `.audio` suffix on a voice upload's key is how `getMediaViewUrl` below knows to hand back a playable clip.
+      const suffix = request.contentType.startsWith('audio/') ? MOCK_AUDIO_SUFFIX : '';
+      const key = `${mediaKeyPrefix(currentUserId)}${crypto.randomUUID()}${suffix}`;
       return {
         ok: true,
         value: { url: `mock://upload/${key}`, fields: { key, 'Content-Type': request.contentType }, key },
@@ -578,7 +611,8 @@ export function createMockChatService(currentUserId: string): ChatService {
     getMediaViewUrl: async (_conversationId, key): Promise<ApiResult<MediaViewUrlResponse>> => ({
       ok: true,
       value: {
-        url: `mock://view/${key}`,
+        // A voice message plays a second of silence; everything else keeps its unplayable `mock://` URL.
+        url: key.endsWith(MOCK_AUDIO_SUFFIX) ? silentWavDataUrl() : `mock://view/${key}`,
         expiresAt: new Date(Date.now() + MEDIA_URL_TTL_SECONDS.view * 1000).toISOString(),
       },
     }),

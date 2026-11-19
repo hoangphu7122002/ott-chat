@@ -19,13 +19,14 @@ const seedUserActivity = async (row: {
   imageCount?: number;
   videoCount?: number;
   documentCount?: number;
+  audioCount?: number;
   reactionsGiven?: number;
 }): Promise<void> => {
   await sql`
     insert into analytics.daily_user_activity
-      (day, user_id, messages_sent, text_count, image_count, video_count, document_count, reactions_given)
+      (day, user_id, messages_sent, text_count, image_count, video_count, document_count, audio_count, reactions_given)
     values (${row.day}, ${row.userId}, ${row.messagesSent ?? 0}, ${row.textCount ?? 0}, ${row.imageCount ?? 0},
-            ${row.videoCount ?? 0}, ${row.documentCount ?? 0}, ${row.reactionsGiven ?? 0})`;
+            ${row.videoCount ?? 0}, ${row.documentCount ?? 0}, ${row.audioCount ?? 0}, ${row.reactionsGiven ?? 0})`;
 };
 
 const nextDay = (day: string): string => {
@@ -61,6 +62,7 @@ describe('the my-activity reader, end to end', () => {
       imageCount: 1,
       videoCount: 1,
       documentCount: 2,
+      audioCount: 3,
       reactionsGiven: 5,
     });
 
@@ -73,6 +75,7 @@ describe('the my-activity reader, end to end', () => {
       { kind: 'image', count: 1 },
       { kind: 'video', count: 1 },
       { kind: 'document', count: 2 },
+      { kind: 'audio', count: 3 },
       { kind: 'reaction', count: 5 },
     ]);
     expect(result.value.totals.reactionsGiven).toBe(5);
@@ -94,6 +97,7 @@ describe('the my-activity reader, end to end', () => {
           { kind: 'image', count: 0 },
           { kind: 'video', count: 0 },
           { kind: 'document', count: 0 },
+          { kind: 'audio', count: 0 },
           { kind: 'reaction', count: 2 },
         ],
         totals: { messagesSent: 0, reactionsGiven: 2, activeDays: 1 },
@@ -145,6 +149,7 @@ describe('the my-activity reader, end to end', () => {
           { kind: 'image', count: 0 },
           { kind: 'video', count: 0 },
           { kind: 'document', count: 0 },
+          { kind: 'audio', count: 0 },
           { kind: 'reaction', count: 0 },
         ],
         totals: { messagesSent: 0, reactionsGiven: 0, activeDays: 0 },

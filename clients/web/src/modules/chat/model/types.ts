@@ -1,4 +1,4 @@
-import type { MessageDto, ReplyToDto, SendMessageRequest } from '@chat/contract/api/message';
+import type { MediaDto, MessageDto, ReplyToDto, SendMessageRequest } from '@chat/contract/api/message';
 
 /**
  * A message the client has drawn before the server has acknowledged it —
@@ -16,6 +16,11 @@ export interface SendingMessage {
   readonly createdAt: string;
   /** FR-5.7 — the pointer of a reply, so its quote draws before the server answers (the thread resolves it). */
   readonly replyTo?: ReplyToDto;
+  /**
+   * FR-5.14: the `media` block of an attachment message this client is sending (a voice message's
+   * waveform and length), so its bubble can draw before the server answers. Only voice reads it.
+   */
+  readonly media?: MediaDto;
   /**
    * E06 (FR-11.1): the server said "too many requests" and this message is waiting
    * to go again by itself. Same message, same `clientMsgId` — the bubble only says

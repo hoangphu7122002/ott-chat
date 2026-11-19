@@ -21,11 +21,12 @@
  */
 
 /**
- * The three kinds of attachment this system stores — same three names as
- * `MessageKindDto` in `message.ts` minus `text`, kept as a local literal
- * rather than imported so this file has no dependency on a frozen one.
+ * The four kinds of attachment this system stores — same names as
+ * `MessageKindDto` in `message.ts` minus `text` and `system`, kept as a local
+ * literal rather than imported so this file has no dependency on a frozen one.
+ * `audio` is the voice message (FR-5.14, D-166).
  */
-export type MediaKind = 'image' | 'video' | 'document';
+export type MediaKind = 'image' | 'video' | 'document' | 'audio';
 
 /**
  * Size and content-type limits, named once. #43 enforces these server-side,
@@ -53,7 +54,25 @@ export type MediaKind = 'image' | 'video' | 'document';
 interface MediaLimit {
   readonly maxSizeBytes: number;
   readonly allowedContentTypes: readonly string[];
+  /** Audio only (FR-5.14): the longest recording the server accepts, in milliseconds. */
+  readonly maxDurationMs?: number;
 }
+
+/** FR-5.14, D-166 — a voice message is at most five minutes. Server-validated at send; the recorder stops at the same number. */
+export const AUDIO_MAX_DURATION_MS = 5 * 60 * 1000;
+
+/** FR-5.14 — the shortest voice message the server stores; the recorder discards anything under one second. */
+export const AUDIO_MIN_DURATION_MS = 1;
+
+/**
+ * FR-5.14, D-166 — the waveform a voice message carries so a bubble draws on
+ * first paint without fetching or decoding any audio: between 40 and 64 bars,
+ * each one integer 0..255 (a quantised peak level). Stored in the message's
+ * media block, never derived on the server (no audio processing, D-51).
+ */
+export const AUDIO_PEAKS_MIN = 40;
+export const AUDIO_PEAKS_MAX = 64;
+export const AUDIO_PEAK_MAX_VALUE = 255;
 
 export const MEDIA_LIMITS: Readonly<Record<MediaKind, MediaLimit>> = {
   /** FR-5.2. PNG/JPEG/WebP/GIF: every current browser renders all four inline. */
@@ -73,13 +92,27 @@ export const MEDIA_LIMITS: Readonly<Record<MediaKind, MediaLimit>> = {
    * filename when it does not.
    */
   document: { maxSizeBytes: 25 * 1024 * 1024, allowedContentTypes: ['application/pdf'] },
+  /**
+   * FR-5.14, D-166. What `MediaRecorder` produces: WebM/Opus (Chrome, Firefox,
+   * Android WebView) or MP4/AAC (Safari), plus the two other containers a
+   * browser can play back. Bare MIME types, never with a `;codecs=` parameter:
+   * the presign pins `Content-Type` as an exact form field, so the client
+   * strips the parameter before it uploads. 10 MB is ~45 minutes at the
+   * 24–32 kbps the recorder asks for — far above the 5-minute cap, so the
+   * duration is the real limit and size only stops abuse.
+   */
+  audio: {
+    maxSizeBytes: 10 * 1024 * 1024,
+    allowedContentTypes: ['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/aac', 'audio/mpeg'],
+    maxDurationMs: AUDIO_MAX_DURATION_MS,
+  },
 };
 
 /** Every `MediaKind`, listed once so `mediaKindForContentType` has something
  * to search without reaching for `Object.keys` (which forgets the literal
  * keys of an object typed by an interface, and would need an `as` to get
  * them back). */
-const MEDIA_KINDS: readonly MediaKind[] = ['image', 'video', 'document'];
+const MEDIA_KINDS: readonly MediaKind[] = ['image', 'video', 'document', 'audio'];
 
 /**
  * The inverse of `MEDIA_LIMITS`: given a content type, which kind is it? So
@@ -150,6 +183,12 @@ export interface MediaUploadUrlRequest {
    * kinds anyway, the server simply ignores it.
    */
   readonly filename?: string;
+  /**
+   * Audio only (FR-5.14): the recording length, so an over-long upload is
+   * refused before a signed answer is handed out. Optional because the
+   * authoritative check is at send time, against the message's `durationMs`.
+   */
+  readonly durationMs?: number;
 }
 
 /**

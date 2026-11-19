@@ -61,6 +61,7 @@ describe('recordChatEvent', () => {
       imageCount: 1,
       videoCount: 0,
       documentCount: 0,
+      audioCount: 0,
     });
   });
 
