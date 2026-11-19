@@ -137,7 +137,7 @@ locals {
     EVENTS_TOPIC_ARN = local.event_bus_topic_arn
   }
 
-  # A service can opt into `realtime`, `publishes_events`, `reads_ai_ssm`,
+  # A service can opt into `realtime`, `publishes_events`, `reads_ai_ssm`, `serves_calls`,
   # or any combination (services.tf). Combining them here — rather than
   # ternaries fighting over one field — keeps "one role per function" (D-43
   # layer 6) true even for the one service that needs more than one thing.
@@ -147,7 +147,7 @@ locals {
   # which is unknown until apply, and a `for_each` key set cannot depend on
   # an unknown value ("Invalid for_each argument" — this failed exactly that
   # way before the key set was made static).
-  services_with_extra_policy = { for key, svc in local.services : key => true if svc.realtime || svc.publishes_events || svc.reads_ai_ssm || try(svc.wakes_outbox_relay, false) }
+  services_with_extra_policy = { for key, svc in local.services : key => true if svc.realtime || svc.publishes_events || svc.reads_ai_ssm || try(svc.wakes_outbox_relay, false) || (try(svc.serves_calls, false) && local.calls_turn_provider == "cloudflare") }
 }
 
 data "aws_iam_policy_document" "combined_extra" {
@@ -158,6 +158,8 @@ data "aws_iam_policy_document" "combined_extra" {
     local.services[each.key].publishes_events ? data.aws_iam_policy_document.events_publish.json : "",
     local.services[each.key].reads_ai_ssm ? data.aws_iam_policy_document.ai_ssm.json : "",
     try(local.services[each.key].wakes_outbox_relay, false) ? data.aws_iam_policy_document.outbox_wake.json : "",
+    # FR-14.3, D-153: the function that mints TURN credentials reads them from SSM (calls.tf).
+    try(local.services[each.key].serves_calls, false) && local.calls_turn_provider == "cloudflare" ? data.aws_iam_policy_document.calls_cf_turn_ssm.json : "",
   ])
 }
 

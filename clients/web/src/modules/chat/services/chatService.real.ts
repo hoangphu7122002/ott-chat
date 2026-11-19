@@ -271,7 +271,7 @@ export function createRealChatService(currentUserId: string): ChatService {
         ),
       ),
 
-    // --- FR-10.4: @ottAI contextual mention (D-154) ---
+    // --- FR-10.4: @ottAI contextual mention (D-156) ---
 
     askAi: (request) =>
       apiCall(() => httpClient.post<AskAiResponse>('/ai/ask', request satisfies AskAiRequest)),

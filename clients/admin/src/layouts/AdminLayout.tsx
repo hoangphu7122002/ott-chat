@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { AdminsPage } from '@admin/modules/admins/pages/AdminsPage';
 import { AccountsPage } from '@admin/modules/accounts/pages/AccountsPage';
 import { DashboardPage } from '@admin/modules/analytics/pages/DashboardPage';
 import { ModerationPage } from '@admin/modules/moderation/pages/ModerationPage';
@@ -14,6 +15,7 @@ const SECTIONS = [
   { id: 'users', label: 'nav.users' },
   { id: 'accounts', label: 'nav.accounts' },
   { id: 'moderation', label: 'nav.moderation' },
+  { id: 'admins', label: 'nav.admins' },
 ] as const satisfies readonly { id: string; label: MessageKey }[];
 
 type SectionId = (typeof SECTIONS)[number]['id'];
@@ -28,11 +30,11 @@ const SECTION_IDS = SECTIONS.map((s) => s.id);
 const GUTTER = 'pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]';
 
 /**
- * The frame the app lives in: a nav and the section it points at. Four sections,
+ * The frame the app lives in: a nav and the section it points at. Five sections,
  * held in state and mirrored to `?view=` rather than a router: a link opens one,
  * and each list keeps its sort and filters in the same query string.
  *
- * The header is one row only from `lg` (1024px) up, where the title, four
+ * The header is one row only from `lg` (1024px) up, where the title, five
  * sections, the signed-in name and the two controls all fit. Below that it is two
  * rows — title and controls, then the sections as a full-width tab bar — which a
  * phone or a portrait tablet can hold without the controls wrapping onto a line
@@ -103,6 +105,7 @@ export function AdminLayout({ name, onSignOut }: { readonly name: string; readon
         {section === 'users' && <UsersPage />}
         {section === 'accounts' && <AccountsPage />}
         {section === 'moderation' && <ModerationPage />}
+        {section === 'admins' && <AdminsPage />}
       </main>
     </div>
   );

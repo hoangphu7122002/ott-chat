@@ -6,6 +6,7 @@ import {
   type DeletionStep,
 } from '@identity/domain/account-deletion.js';
 import type { AdminAccount } from '@identity/domain/admin-account.js';
+import { checkRevocation, type AdminEntry, type AdminGrant } from '@identity/domain/admin-roster.js';
 import type { Block } from '@identity/domain/block.js';
 import { isLive, type FriendRequest } from '@identity/domain/friend-request.js';
 import type { Profile } from '@identity/domain/profile.js';
@@ -230,16 +231,63 @@ export class FakeAvatarStorage implements AvatarStorage {
   }
 }
 
-/** Admins are whoever was seeded; `failWith` makes every lookup fail. */
+/**
+ * Admins are whoever was seeded; `failWith` makes every lookup fail. Models the
+ * port's contract for D-154: `grant` finds an account by email among `accounts`
+ * (NOT_FOUND otherwise, never creating one), is idempotent for a live admin and
+ * revives a revoked one; `revoke` applies the domain's `checkRevocation`.
+ * `audit` records what the store would write to `identity.admin_audit`.
+ */
 export class FakeAdminDirectory implements AdminDirectory {
+  readonly audit: { action: 'grant' | 'revoke'; actorId: string; targetId: string }[] = [];
+  private readonly live: string[];
+
   constructor(
-    private readonly adminIds: readonly string[] = [],
+    adminIds: readonly string[] = [],
     private readonly failWith?: AppError,
-  ) {}
+    private readonly accounts: readonly { id: string; email: string }[] = [],
+  ) {
+    this.live = [...adminIds];
+  }
+
+  private entry(id: string): AdminEntry {
+    const email = this.accounts.find((a) => a.id === id)?.email ?? `${id}@example.com`;
+    return {
+      userId: id,
+      email,
+      displayName: id,
+      since: new Date('2026-01-01T00:00:00.000Z'),
+      grantedByEmail: null,
+    };
+  }
 
   async isAdmin(userId: string): Promise<Result<boolean, AppError>> {
     if (this.failWith !== undefined) return err(this.failWith);
-    return ok(this.adminIds.includes(userId));
+    return ok(this.live.includes(userId));
+  }
+
+  async list(): Promise<Result<AdminEntry[], AppError>> {
+    if (this.failWith !== undefined) return err(this.failWith);
+    return ok(this.live.map((id) => this.entry(id)));
+  }
+
+  async grant(actorId: string, email: string): Promise<Result<AdminGrant, AppError>> {
+    if (this.failWith !== undefined) return err(this.failWith);
+    const account = this.accounts.find((a) => a.email.toLowerCase() === email);
+    if (account === undefined) return err(notFound('account'));
+    if (this.live.includes(account.id)) return ok({ admin: this.entry(account.id), alreadyAdmin: true });
+    this.live.push(account.id);
+    this.audit.push({ action: 'grant', actorId, targetId: account.id });
+    return ok({ admin: this.entry(account.id), alreadyAdmin: false });
+  }
+
+  async revoke(actorId: string, targetId: string): Promise<Result<void, AppError>> {
+    if (this.failWith !== undefined) return err(this.failWith);
+    const allowed = checkRevocation({ actorId, targetId, liveAdminIds: this.live });
+    if (!allowed.ok) return allowed;
+    this.live.splice(this.live.indexOf(targetId), 1);
+    this.audit.push({ action: 'revoke', actorId, targetId });
+    return ok(undefined);
   }
 }
 

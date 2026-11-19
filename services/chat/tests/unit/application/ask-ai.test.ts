@@ -25,7 +25,7 @@ function makeMsg(overrides: Partial<Message> & { id: string; seq: number }): Mes
   };
 }
 
-describe('askAi Use Case (FR-10.4, UC-18, D-154)', () => {
+describe('askAi Use Case (FR-10.4, UC-19, D-156)', () => {
   it('fetches up to 20 newest eligible preceding messages via historyBefore across sparse global seqs, anonymizes speakers, and calls smart_reply', async () => {
     const preContext = Array.from({ length: 24 }, (_, idx) =>
       makeMsg({

@@ -21,7 +21,7 @@ const FALLBACK_QUERY_CLIENT = new QueryClient();
 
 /**
  * Fetches AI feature availability (`summarize`, `translate`, `smartReply`) and privacy consent
- * status from `services/ai` (`GET /api/v1/ai/status`, `D-142`, `D-143`, `D-154`).
+ * status from `services/ai` (`GET /api/v1/ai/status`, `D-142`, `D-143`, `D-156`).
  * Intentionally omitted from `PERSISTED_QUERY_ROOTS` so consent/feature state
  * always reflects live backend kill switches.
  */

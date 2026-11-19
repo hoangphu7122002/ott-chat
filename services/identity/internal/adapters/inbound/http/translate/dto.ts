@@ -11,7 +11,18 @@ import type { ProfileDto } from '@identity/contract/api/profile.js';
 import { blockedReason, stepStates, type AccountDeletion } from '@identity/domain/account-deletion.js';
 import type { AccountDeletionDto } from '@identity/contract/api/account-deletion.js';
 
+import type { AdminEntry } from '@identity/domain/admin-roster.js';
+import type { AdminEntryDto } from '@identity/contract/api/admin.js';
+
 export type { ContactDto, ProfileDto };
+
+export const toAdminEntryDto = (entry: AdminEntry): AdminEntryDto => ({
+  userId: entry.userId,
+  email: entry.email,
+  displayName: entry.displayName,
+  since: entry.since.toISOString(),
+  grantedByEmail: entry.grantedByEmail,
+});
 
 export const toAccountDeletionDto = (deletion: AccountDeletion): AccountDeletionDto => ({
   status: deletion.status,

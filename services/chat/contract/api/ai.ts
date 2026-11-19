@@ -1,5 +1,5 @@
 /**
- * Wire contracts for on-demand AI features served by the chat service (FR-10.2, FR-10.3, FR-10.4, D-143, D-154).
+ * Wire contracts for on-demand AI features served by the chat service (FR-10.2, FR-10.3, FR-10.4, D-143, D-156).
  * Defined once in contract/api and imported across service and client (D-68).
  */
 

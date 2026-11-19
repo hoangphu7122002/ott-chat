@@ -1,17 +1,25 @@
 \documentclass[11pt,a4paper]{article}
 \usepackage{common/bk-report}
-\usepackage[backend=biber,style=numeric,sorting=none]{biblatex}
+\usepackage[backend=biber,style=numeric,sorting=none,urldate=long,dateabbrev=false]{biblatex}
+% let long URLs in the bibliography break between letters instead of stretching the spaces around / and .
+\setcounter{biburlnumpenalty}{9000}
+\setcounter{biburllcpenalty}{7000}
+\setcounter{biburlucpenalty}{8000}
 \addbibresource{common/references.bib}
 \input{common/macros}
 
-% English (decided 2026-10-23). The supervisor field is left for the student to fill in.
+% The course report: seven chapters, about forty pages. The long, chapter-per-topic
+% version this was condensed from is main-long.tex (chapters-long/).
 
 \semester{Software Architecture (MH\_CO5185, HK1 2026--2027)}
 \course{Faculty of Computer Science and Engineering, HCMUT}
 \reporttitle{ott-chat: A Serverless, Event-Driven Messaging System Designed with the Course's Architecture Vocabulary}
 \supervisor{Phat T. Tran-Truong}
-\student{[Group members and IDs: see Chapter 1]}
-% \reportdate{...}: the cover shows the build date (\today) unless a date is set here
+% Student names keep their Vietnamese diacritics (fontspec covers them); the rest of the source stays ASCII.
+\student{Nguyễn Đắc Hoàng Phú -- \todo{ID} \\
+  & Nguyễn Quang Huy -- 2670294 \\
+  & Huỳnh Thanh Thống -- 2570059 \\
+  & Lê Phương Các -- 2570746}
 
 \begin{document}
 \makecover
@@ -19,27 +27,22 @@
 \tableofcontents
 \clearpage
 \listoffigures
+\clearpage
 \listoftables
 \input{common/abbreviations}
 \newpage
 
-\input{chapters/01-introduction}
-\input{chapters/02-requirements-characteristics}
-\input{chapters/03-architecture-overview}
-\input{chapters/04-services-data}
-\input{chapters/05-software-defined-flows}
-\input{chapters/06-design-principles}
-\input{chapters/07-modularity-metrics}
-\input{chapters/08-distributed-concerns}
-\input{chapters/09-delivery-infrastructure}
-\input{chapters/10-testing-quality}
-\input{chapters/11-security-cost}
-\input{chapters/12-clients-ux}
-\input{chapters/13-evaluation-discussion}
+\input{chapters/1-introduction}
+\input{chapters/2-requirements}
+\input{chapters/3-architecture}
+\input{chapters/4-course-solutions}
+\input{chapters/5-key-flows}
+\input{chapters/6-delivery-quality}
+\input{chapters/7-evaluation}
 
 \newpage
-\nocite{*}
 \printbibliography[title=\refsname]
 
+\clearpage
 \input{chapters/appendix}
 \end{document}

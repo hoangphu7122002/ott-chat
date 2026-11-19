@@ -1,12 +1,12 @@
 # Đặc tả & Kế hoạch triển khai tính năng Mention AI (`@ottAI`)
 
-**Trạng thái:** Spec & Plan (Option 1 — Thẻ trả lời AI đính kèm tin nhắn) · **Ngày lập:** 2026-11-18 · **Liên quan:** `FR-10.4`, `UC-18`, `D-142`, `D-143`, `D-154`, `AGENTS.md` Rules 6, 11, 12, 14, 17, 20.
+**Trạng thái:** Spec & Plan (Option 1 — Thẻ trả lời AI đính kèm tin nhắn) · **Ngày lập:** 2026-11-18 · **Liên quan:** `FR-10.4`, `UC-19`, `D-142`, `D-143`, `D-156`, `AGENTS.md` Rules 6, 11, 12, 14, 17, 20.
 
 ---
 
 ## 1. Mục tiêu & Phạm vi (Scope)
 
-1. **Tính năng người dùng (`FR-10.4`, `UC-18`):**
+1. **Tính năng người dùng (`FR-10.4`, `UC-19`):**
    - Trong bất kỳ cuộc trò chuyện nào (1-to-1 hoặc nhóm), thành viên có thể gọi trợ lý AI bằng cách gõ cú pháp `@ottAI <câu hỏi>` ngay trong ô nhập tin nhắn (`Composer`).
    - Khi người dùng gõ `@`, ô nhập hiển thị gợi ý nhanh `@ottAI` để chọn (click hoặc `Tab` / `Enter` khi menu gợi ý đang mở).
    - Tin nhắn chứa `@ottAI <câu hỏi>` vẫn được gửi và lưu như một tin nhắn `text` bình thường qua `POST /api/v1/conversations/:id/messages` (không làm chậm đường nóng gửi tin `< 200ms` theo `FR-4.4` / `NFR-1`, vẫn giữ nguyên cơ chế hàng đợi tuần tự `sendQueue` theo `FR-3.3`).
@@ -15,7 +15,7 @@
    - Mọi thành viên trong phòng chat nhìn thấy tin nhắn `@ottAI ...` đều có thể bấm nút **"Hỏi `@ottAI`" / "Xem trả lời AI"** ngay trên bubble đó để xem câu trả lời (tận dụng cơ chế cache SHA-256 24 giờ trong `ai.result_cache` với chi phí `$0` khi prompt ngữ cảnh giống nhau).
 
 2. **Ranh giới lưu trữ & Tuân thủ quy tắc kiến trúc:**
-   - Câu trả lời của `@ottAI` chỉ lưu trong **RAM trên client** (`aiResultsStore`), **không** ghi vào bảng `chat.messages` và **không** lưu vào `IndexedDB` (`D-119`, `D-142`, `D-154`), được dọn sạch ngay khi đăng xuất (`resetClientState.ts`) hoặc khi tin nhắn gốc bị thu hồi.
+   - Câu trả lời của `@ottAI` chỉ lưu trong **RAM trên client** (`aiResultsStore`), **không** ghi vào bảng `chat.messages` và **không** lưu vào `IndexedDB` (`D-119`, `D-142`, `D-156`), được dọn sạch ngay khi đăng xuất (`resetClientState.ts`) hoặc khi tin nhắn gốc bị thu hồi.
    - Không tạo user bot ảo trong `identity.profiles` hay `chat.users`, không phát sinh sự kiện `MessageSent` giả → bảo toàn tính chính xác tuyệt đối của thống kê DAU / hoạt động (`FR-6`) và luồng kiểm duyệt (`FR-7`).
    - Tận dụng 100% hạ tầng AI Gateway (`services/ai`) đã triển khai cho feature `'smart_reply'` (kill-switch SSM, consent notice version `2026-11-15`, giữ chỗ ngân sách nguyên tử, ẩn danh hóa `Speaker N`, redaction 2 lớp).
 

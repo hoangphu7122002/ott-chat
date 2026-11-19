@@ -91,7 +91,11 @@ function Routes() {
     <SignInPage
       error={auth.error}
       onSignIn={auth.signIn}
+      onSignUp={auth.signUp}
       {...(googleSignInEnabled ? { onSignInWithOAuth: auth.signInWithOAuth } : {})}
+      {...(auth.status === 'awaitingCode' ? { googleCode: { email: auth.email, sentAt: auth.sentAt } } : {})}
+      onResendGoogleCode={auth.resendGoogleCode}
+      onCancelGoogleCode={auth.cancelGoogleCode}
       onRequestEmailOtp={auth.requestEmailOtp}
       onVerifyEmailOtp={auth.verifyEmailOtp}
       onRequestPasswordReset={auth.requestPasswordReset}

@@ -25,6 +25,8 @@ locals {
         # release #11 B2 — other people (D-120): a profile, friend requests, blocks.
         "ANY /api/v1/users/{proxy+}",
         # release #13 (D-125): `GET /admin/me`, the admin app's "am I an admin" check.
+        # Also carries `/admin/users/*` (D-126) and `/admin/admins[/{userId}]` (D-154):
+        # `{proxy+}` matches one or more segments, so no route key of its own is needed.
         "ANY /api/v1/admin/{proxy+}",
         "ANY /api/v1/friend-requests",
         "ANY /api/v1/friend-requests/{proxy+}",
@@ -75,7 +77,7 @@ locals {
         # FR-7.3, D-152 — an admin reviews one retraction. Same reason as above: the
         # exact route outranks identity's `/admin/{proxy+}`.
         "ANY /api/v1/admin/moderation/{messageId}/review",
-        # FR-10.2, FR-10.3, FR-10.4, D-143, D-154 — user-facing translate/summarize/ask endpoints;
+        # FR-10.2, FR-10.3, FR-10.4, D-143, D-156 — user-facing translate/summarize/ask endpoints;
         # exact routes override ai service's `/ai/{proxy+}` so chat enforces membership
         # and `joined_at_seq` before delegating generation to ai.
         "ANY /api/v1/ai/translate",

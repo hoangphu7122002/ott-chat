@@ -262,7 +262,7 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
   const uploading = staged.some((item) => item.status === 'uploading');
 
   // The picker is open when completing `@`: group members (FR-5.13) plus `@ottAI` when enabled
-  // outside edit mode (FR-10.4, D-154), so direct and group threads share one ARIA listbox.
+  // outside edit mode (FR-10.4, D-156), so direct and group threads share one ARIA listbox.
   const offerAiMention = smartReplyEnabled && !editMode;
   const query = isGroup || offerAiMention ? activeMentionQuery(body, caret) : null;
   const openQuery = query !== null && dismissedAt !== query.start ? query : null;

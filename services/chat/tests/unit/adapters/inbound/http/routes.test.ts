@@ -58,7 +58,7 @@ describe('chatApp', () => {
         'get /calls/ice-servers',
         'post /calls/log',
 
-        // E18 (FR-10.2, FR-10.3, D-143) & FR-10.4 (D-154) — message translation, conversation summary & @ottAI ask.
+        // E18 (FR-10.2, FR-10.3, D-143) & FR-10.4 (D-156) — message translation, conversation summary & @ottAI ask.
         'post /ai/translate',
         'post /ai/summarize',
         'post /ai/ask',

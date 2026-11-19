@@ -64,7 +64,7 @@ export async function postAiSummarize(deps: ChatDeps, request: HttpRequest): Pro
   });
 }
 
-/** `POST /api/v1/ai/ask` — FR-10.4 on-demand `@ottAI` assistant mention reply (D-154). */
+/** `POST /api/v1/ai/ask` — FR-10.4 on-demand `@ottAI` assistant mention reply (D-156). */
 export async function postAiAsk(deps: ChatDeps, request: HttpRequest): Promise<HttpResponse> {
   return withCaller(deps, request, async (caller) => {
     if (deps.aiText === undefined || deps.newId === undefined) return errorResponse(aiNotConfiguredError);
