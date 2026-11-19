@@ -51,6 +51,8 @@ interface ConversationListRow {
   /** The caller's own pin and mute, from their membership row. */
   readonly pinned_at: Date | null;
   readonly muted_at: Date | null;
+  /** D-163 — the caller is out of this thread and reads it read-only. */
+  readonly is_former: boolean;
 }
 
 const toListEntry = (row: ConversationListRow): ConversationListEntry => ({
@@ -89,6 +91,7 @@ const toListEntry = (row: ConversationListRow): ConversationListEntry => ({
         },
   unreadCount: Number(row.unread_count),
   hasUnreadMention: row.has_unread_mention === true,
+  left: row.is_former === true,
   // A group is named by `c.name`; only a direct conversation has a peer, and
   // the statement's `c.kind = 'direct'` guard is what makes this null for one.
   directPeer:
@@ -365,12 +368,14 @@ export const createConversationRepository = (db: Executor): ConversationReposito
           peer.display_name        as peer_display_name,
           peer.avatar_url          as peer_avatar_url,
           cm.pinned_at,
-          cm.muted_at
+          cm.muted_at,
+          (cm.deleted_at is not null) as is_former
         from chat.conversations c
         join chat.conversation_members cm
           on cm.conversation_id = c.id
          and cm.user_id = ${userId}
-         and cm.deleted_at is null
+         -- D-163: a thread the caller is out of stays, read-only, up to the seq they left at.
+         and (cm.deleted_at is null or cm.left_at_seq is not null)
         left join lateral (
           select m.sender_id,
                  sp.display_name as sender_display_name,
@@ -384,6 +389,7 @@ export const createConversationRepository = (db: Executor): ConversationReposito
            where m.conversation_id = c.id
              and m.deleted_at is null
              and m.seq > greatest(cm.joined_at_seq, cm.cleared_before_seq)
+             and (cm.deleted_at is null or m.seq <= cm.left_at_seq)
            order by m.seq desc
            limit 1
         ) last on true
@@ -400,6 +406,7 @@ export const createConversationRepository = (db: Executor): ConversationReposito
              and m.seq > cm.last_read_seq
              and m.sender_id <> ${userId}
              and m.kind <> 'system'
+             and cm.deleted_at is null
         ) unread on true
         left join lateral (
           -- FR-5.13: derived from the messages, so reading the conversation clears it
@@ -414,6 +421,7 @@ export const createConversationRepository = (db: Executor): ConversationReposito
                and m.retracted_at is null
                and m.seq > greatest(cm.joined_at_seq, cm.cleared_before_seq)
                and m.seq > cm.last_read_seq
+               and cm.deleted_at is null
                and m.sender_id <> ${userId}
                and m.mentions @> jsonb_build_array(jsonb_build_object('userId', ${userId}::text))
           ) as has_unread_mention

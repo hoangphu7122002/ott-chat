@@ -223,6 +223,10 @@ export function ConversationListItem({ conversation, currentUserId, now }: Conve
                 <span className="sr-only">{t('row.pinned')}</span>
               </span>
             )}
+            {conversation.left === true && (
+              // D-163: read-only thread of a group the caller is out of.
+              <span className="shrink-0 self-center text-xs text-text-muted">{t('row.left')}</span>
+            )}
             {muted && (
               <span className="shrink-0 self-center text-text-muted">
                 <MuteGlyph className="size-3.5" />

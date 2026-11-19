@@ -56,6 +56,16 @@ describe('deleteConversationForUser (BUG-010)', () => {
     expect(preferences.hidden.has('c-1:bob')).toBe(false);
   });
 
+  it('D-163 — a former member can delete the read-only thread from their own list', async () => {
+    const { preferences, ports } = setup(convo('c-1'), [
+      membership('ann'),
+      { ...membership('bob', T0), leftAtSeq: 4 },
+    ]);
+    const result = await deleteConversationForUser(ports, { conversationId: 'c-1', callerId: 'bob' });
+    expect(isOk(result)).toBe(true);
+    expect(preferences.hidden.has('c-1:bob')).toBe(true);
+  });
+
   it('leaves the caller a member — it is a view, not leaving the group', async () => {
     const { memberships, ports } = setup();
     await deleteConversationForUser(ports, { conversationId: 'c-1', callerId: 'ann' });

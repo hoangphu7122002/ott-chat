@@ -100,6 +100,11 @@ export interface ConversationListEntry {
    */
   readonly hasUnreadMention?: boolean;
   /**
+   * D-163 — the caller left or was removed, and is reading the thread
+   * read-only up to that moment: no unread, nothing newer, no composer.
+   */
+  readonly left?: boolean;
+  /**
    * `null` for a group — which has a name of its own — and for a direct
    * conversation with no second member, which is what one looks like between
    * being created and its members being written (T10).
@@ -216,7 +221,16 @@ export interface NamedMembership {
  * authorisation must never read eventually-consistent data.
  */
 export interface MembershipRepository {
+  /** **Live memberships only** — the authorisation read for everything that writes or delivers. */
   find(conversationId: string, userId: string): Promise<Result<Membership | null, AppError>>;
+
+  /**
+   * D-163 — the membership **whether or not it is live**: a person who left or
+   * was removed comes back with `deletedAt` and `leftAtSeq` set. Only for the
+   * read-only paths (history, gallery, search, media, hiding the thread) — never
+   * for anything that sends or delivers, which stay on `find`.
+   */
+  findIncludingFormer(conversationId: string, userId: string): Promise<Result<Membership | null, AppError>>;
 
   /**
    * **Live memberships only** — who should still receive what happens here.
@@ -240,6 +254,13 @@ export interface MembershipRepository {
    */
   listMembersWithNames(conversationId: string): Promise<Result<NamedMembership[], AppError>>;
 
+  /**
+   * Adding someone who is not live. A person never in the group gets
+   * `joinedAtSeq` as their floor (`0` = the head, resolved by the store). A
+   * former member is **revived with their original floor** (D-163): they see
+   * everything they could before, and what was said while they were away. Their
+   * read and delivered marks move to the head, so the gap is not "unread".
+   */
   add(
     conversationId: string,
     userId: string,
@@ -248,7 +269,11 @@ export interface MembershipRepository {
     now: Date,
   ): Promise<Result<void, AppError>>;
 
-  /** A soft delete (FR-2.4, FR-2.5) — takes effect immediately, no replication lag. */
+  /**
+   * A soft delete (FR-2.4, FR-2.5) — takes effect immediately, no replication
+   * lag. D-163: seals `leftAtSeq` to the conversation head **in the same
+   * statement**, and unpins the thread.
+   */
   remove(conversationId: string, userId: string, now: Date): Promise<Result<void, AppError>>;
 }
 
@@ -296,12 +321,16 @@ export interface MessageRepository {
    * strictly greater, which is what the adapter does and what the fake did
    * not until #56. A member does not see what was said before they joined
    * (FR-2.3), and `joinedAtSeq` is the head at the moment they did.
+   *
+   * D-163: `ceilingSeq`, when set, is the last seq returned (inclusive) — a
+   * former member reads up to the moment they left. `null`/omitted: no ceiling.
    */
   historyBefore(
     conversationId: string,
     beforeSeq: number | null,
     joinedAtSeq: number,
     limit: number,
+    ceilingSeq?: number | null,
   ): Promise<Result<Message[], AppError>>;
 
   /**
@@ -386,6 +415,8 @@ export interface MessageRepository {
     conversationId: string,
     key: string,
     joinedAtSeq: number,
+    /** D-163 — a former member's ceiling (inclusive); omitted for a member. */
+    ceilingSeq?: number | null,
   ): Promise<Result<boolean, AppError>>;
 }
 
@@ -674,6 +705,8 @@ export interface ConversationBrowser {
     beforeSeq: number | null,
     joinedAtSeq: number,
     limit: number,
+    /** D-163 — a former member's ceiling (inclusive); omitted for a member. */
+    ceilingSeq?: number | null,
   ): Promise<Result<Message[], AppError>>;
 
   searchBefore(
@@ -682,6 +715,7 @@ export interface ConversationBrowser {
     beforeSeq: number | null,
     joinedAtSeq: number,
     limit: number,
+    ceilingSeq?: number | null,
   ): Promise<Result<Message[], AppError>>;
 }
 

@@ -108,6 +108,15 @@ export interface ConversationDto {
    */
   readonly hasUnreadMention?: true;
 
+  /**
+   * D-163, BUG-015 — present (and `true`) when the caller left this group or
+   * was removed from it: the thread stays in their list, **read-only**, up to
+   * the moment they left. No composer, `unreadCount` is `0`, nothing newer is
+   * delivered, and `lastMessage*` is the last thing they could see. Omitted
+   * for a conversation they are in, like `hasUnreadMention`.
+   */
+  readonly left?: true;
+
   // A direct conversation is "named by whoever the other person is" (GLOSSARY
   // "Direct conversation"). That is **per caller**, exactly like the fields
   // above: the same row is "Bình" to An and "An" to Bình, so it can never be a

@@ -134,6 +134,17 @@ A user who is currently in a conversation.
 - Carries `joined_at_seq`: **a member sees nothing sent before they joined** (FR-4.3).
   Set from the conversation's head at the moment of joining, so no call site can forget it.
 - Leaving is a soft delete. The messages they sent stay.
+- **A member who leaves (or is removed) becomes a [former member](#former-member)**, who keeps
+  reading what was said up to the moment they left (D-163). Added back, the **first** join's
+  `joined_at_seq` still applies, so they see everything, the gap included.
+
+#### Former member
+A user who left a group or was removed from it. **Read-only**: they read messages with
+`seq <= left_at_seq` (the conversation head at the moment they left) and above their floor; they
+cannot send, are delivered nothing new, get no notification and no unread count, and do not see
+the member list. The thread stays in their list marked **left**, until they delete it from their
+own list. Not a [member](#member): authorisation to write or receive still needs a live
+membership (D-163, FR-4.5).
 
 #### Owner
 The member who may administer a group: rename it, add and remove members.

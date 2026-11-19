@@ -239,6 +239,16 @@ export class FakeMembershipRepository implements MembershipRepository {
     return ok(found === undefined || found.deletedAt !== null ? null : found);
   }
 
+  /** D-163 — what the real `remove` reads from `conversations.last_message_seq` in the same statement. */
+  head = 0;
+
+  async findIncludingFormer(
+    conversationId: string,
+    userId: string,
+  ): Promise<Result<Membership | null, AppError>> {
+    return ok(this.memberships.get(this.key(conversationId, userId)) ?? null);
+  }
+
   async listMembers(conversationId: string): Promise<Result<Membership[], AppError>> {
     // `isNull(members.deletedAt)` in the real query — a removed member is not
     // in the list, and fan-out must not post to them (FR-2.4).
@@ -287,7 +297,15 @@ export class FakeMembershipRepository implements MembershipRepository {
         deletedAt: null,
       });
     } else if (existing.deletedAt !== null) {
-      this.memberships.set(key, { ...existing, role, joinedAtSeq, deletedAt: null });
+      // D-163: a revival keeps the original floor and drops the departure's ceiling.
+      this.memberships.set(key, {
+        ...existing,
+        role,
+        lastReadSeq: Math.max(existing.lastReadSeq, this.head),
+        lastDeliveredSeq: Math.max(existing.lastDeliveredSeq, this.head),
+        deletedAt: null,
+        leftAtSeq: null,
+      });
     }
     return ok(undefined);
   }
@@ -296,7 +314,7 @@ export class FakeMembershipRepository implements MembershipRepository {
     const key = this.key(conversationId, userId);
     const existing = this.memberships.get(key);
     if (existing !== undefined && existing.deletedAt === null) {
-      this.memberships.set(key, { ...existing, deletedAt: now });
+      this.memberships.set(key, { ...existing, deletedAt: now, leftAtSeq: this.head });
     }
     return ok(undefined);
   }
@@ -477,9 +495,11 @@ export class FakeMessageRepository implements MessageRepository {
     beforeSeq: number | null,
     joinedAtSeq: number,
     limit: number,
+    ceilingSeq: number | null = null,
   ): Promise<Result<Message[], AppError>> {
     const page = this.messages
       .filter((m) => m.conversationId === conversationId)
+      .filter((m) => ceilingSeq === null || m.seq <= ceilingSeq)
       // Strictly greater, exactly as the real adapter's `gt(messages.seq,
       // joinedAtSeq)` — this read `>=` until #56, so every unit test here
       // asserted a cut-off one message wider than production's.
@@ -514,10 +534,12 @@ export class FakeMessageRepository implements MessageRepository {
     conversationId: string,
     key: string,
     joinedAtSeq: number,
+    ceilingSeq: number | null = null,
   ): Promise<Result<boolean, AppError>> {
     const found = this.messages.some(
       (m) =>
         m.conversationId === conversationId &&
+        (ceilingSeq === null || m.seq <= ceilingSeq) &&
         m.deletedAt === null &&
         (m.attachment?.key === key || m.attachment?.posterKey === key) &&
         m.seq > joinedAtSeq,

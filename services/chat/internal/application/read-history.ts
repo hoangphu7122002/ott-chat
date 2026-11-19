@@ -1,5 +1,5 @@
 import { err, forbidden, ok, type AppError, type Result } from '@ott/kernel';
-import { isDeleted } from '@chat/domain/membership.js';
+import { historyAccess } from '@chat/domain/membership.js';
 import type { Message } from '@chat/domain/message.js';
 import type { MembershipRepository, MessageRepository, ReactionRepository } from './ports.js';
 
@@ -34,6 +34,10 @@ export interface ReadHistoryOutput {
  * removed member (deleted membership) is refused rather than floored at 0
  * (AGENTS rule 12).
  *
+ * D-163: someone who left or was removed still reads what was said while they
+ * were in — up to `leftAtSeq`, never beyond. Reading is the only thing a former
+ * member keeps; sending and delivery stay on the live-membership `find`.
+ *
  * T1b: reactions are joined here, not in the handler — `summarise` needs
  * `callerId` to compute `mine`, the same per-caller data this use case
  * already holds to check membership, and the handler has no business
@@ -48,17 +52,17 @@ export const readHistory = async (
   },
   input: ReadHistoryInput,
 ): Promise<Result<ReadHistoryOutput, AppError>> => {
-  const membership = await ports.memberships.find(input.conversationId, input.callerId);
+  const membership = await ports.memberships.findIncludingFormer(input.conversationId, input.callerId);
   if (!membership.ok) return membership;
-  if (membership.value === null || isDeleted(membership.value)) {
-    return err(forbidden('not a member of this conversation'));
-  }
+  const access = historyAccess(membership.value);
+  if (access === null) return err(forbidden('not a member of this conversation'));
 
   const page = await ports.messages.historyBefore(
     input.conversationId,
     input.beforeSeq,
-    membership.value.joinedAtSeq,
+    access.floor,
     input.limit,
+    access.ceiling,
   );
   if (!page.ok) return page;
 

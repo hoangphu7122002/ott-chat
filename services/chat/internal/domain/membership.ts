@@ -28,6 +28,32 @@ export interface Membership {
   readonly lastDeliveredSeq: number;
 
   readonly deletedAt: Date | null;
+
+  /**
+   * D-163 — the conversation head at the moment this member left or was
+   * removed: the last message they may still read. `null`/absent while they
+   * are in the group. A former member with no value here (an account erased
+   * by FR-1.12, a row nothing sealed) reads nothing.
+   */
+  readonly leftAtSeq?: number | null;
 }
 
 export const isDeleted = (membership: Membership): boolean => membership.deletedAt !== null;
+
+/**
+ * What a person may read of a conversation's history (D-163): `floor` is
+ * exclusive (FR-2.3), `ceiling` is inclusive and `null` for someone still in
+ * the group. A former member keeps what was said while they were in, read-only.
+ */
+export interface HistoryAccess {
+  readonly floor: number;
+  readonly ceiling: number | null;
+}
+
+/** `null`: no reading at all (never a member, or a former member nothing sealed). */
+export const historyAccess = (membership: Membership | null): HistoryAccess | null => {
+  if (membership === null) return null;
+  if (!isDeleted(membership)) return { floor: membership.joinedAtSeq, ceiling: null };
+  const ceiling = membership.leftAtSeq;
+  return ceiling === undefined || ceiling === null ? null : { floor: membership.joinedAtSeq, ceiling };
+};

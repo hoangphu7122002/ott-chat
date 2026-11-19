@@ -1,6 +1,6 @@
 import { err, forbidden, invalid, ok, type AppError, type RateLimiter, type Result } from '@ott/kernel';
 import { createGalleryKind } from '@chat/domain/gallery-kind.js';
-import type { Membership } from '@chat/domain/membership.js';
+import { historyAccess, type HistoryAccess } from '@chat/domain/membership.js';
 import type { Message } from '@chat/domain/message.js';
 import { createSearchQuery } from '@chat/domain/search-query.js';
 import type { ConversationBrowser, MembershipRepository } from './ports.js';
@@ -38,13 +38,14 @@ type Ports = {
   limiter?: RateLimiter | undefined;
 };
 
-type PageReader = (joinedAtSeq: number, limit: number) => Promise<Result<readonly Message[], AppError>>;
+type PageReader = (access: HistoryAccess, limit: number) => Promise<Result<readonly Message[], AppError>>;
 
 /**
  * The rules both reads share, in one place so they cannot drift apart:
  *
  * - member only, read from the caller's own membership row (AGENTS rule 12);
- *   a removed member reads back as absent and is refused, never floored at 0;
+ *   a removed member with nothing sealed is refused, never floored at 0.
+ *   D-163: one who left or was removed reads up to the seq they left at;
  * - the floor is that membership's `joinedAtSeq` (FR-4.3) — a member cannot
  *   find by searching what they cannot scroll to;
  * - one row past the page is read to learn whether an older page exists, so
@@ -61,11 +62,12 @@ const readPage = async (
   }
   const limit = Math.min(input.limit, MAX_BROWSE_LIMIT);
 
-  const membership = await ports.memberships.find(input.conversationId, input.callerId);
+  const membership = await ports.memberships.findIncludingFormer(input.conversationId, input.callerId);
   if (!membership.ok) return membership;
-  if (!isCurrent(membership.value)) return err(forbidden('not a member of this conversation'));
+  const access = historyAccess(membership.value);
+  if (access === null) return err(forbidden('not a member of this conversation'));
 
-  const rows = await read(membership.value.joinedAtSeq, limit + 1);
+  const rows = await read(access, limit + 1);
   if (!rows.ok) return rows;
 
   const hasMore = rows.value.length > limit;
@@ -73,9 +75,6 @@ const readPage = async (
   const oldest = items[items.length - 1];
   return ok({ items, nextBeforeSeq: hasMore && oldest !== undefined ? oldest.seq : null });
 };
-
-const isCurrent = (membership: Membership | null): membership is Membership =>
-  membership !== null && membership.deletedAt === null;
 
 /**
  * D-123, FR-5.2 … FR-5.4 — the shared-media panel: one conversation's images,
@@ -88,8 +87,15 @@ export const listMedia = async (
 ): Promise<Result<BrowsePage, AppError>> => {
   const kind = createGalleryKind(input.kind);
   if (!kind.ok) return kind;
-  return readPage(ports, input, (joinedAtSeq, limit) =>
-    ports.browse.mediaBefore(input.conversationId, kind.value, input.beforeSeq, joinedAtSeq, limit),
+  return readPage(ports, input, (access, limit) =>
+    ports.browse.mediaBefore(
+      input.conversationId,
+      kind.value,
+      input.beforeSeq,
+      access.floor,
+      limit,
+      access.ceiling,
+    ),
   );
 };
 
@@ -108,15 +114,16 @@ export const searchMessages = async (
   if (!limited.ok) return limited;
   const query = createSearchQuery(input.query);
   if (!query.ok) return query;
-  return readPage(ports, input, async (joinedAtSeq, limit) =>
+  return readPage(ports, input, async (access, limit) =>
     query.value.terms.length === 0
       ? ok([])
       : ports.browse.searchBefore(
           input.conversationId,
           query.value.terms,
           input.beforeSeq,
-          joinedAtSeq,
+          access.floor,
           limit,
+          access.ceiling,
         ),
   );
 };

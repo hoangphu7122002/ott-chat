@@ -65,13 +65,9 @@ export const createConversationPreferenceRepository = (db: Database): Conversati
           lastReadSeq: sql`greatest(${members.lastReadSeq}, ${head})`,
           pinnedAt: null,
         })
-        .where(
-          and(
-            eq(members.conversationId, conversationId),
-            eq(members.userId, userId),
-            isNull(members.deletedAt),
-          ),
-        );
+        // D-163: also a former member's row — they may tidy a read-only thread
+        // away. The deleted-at filter is off on purpose; the use case decides who may.
+        .where(and(eq(members.conversationId, conversationId), eq(members.userId, userId)));
       return ok(undefined);
     } catch (error) {
       return err(toAppError('hideConversation', error));

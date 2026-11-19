@@ -45,10 +45,11 @@ describe('the membership repository: add + find', () => {
     if (!found.ok) return;
     expect(found.value?.deletedAt).toBeNull();
     expect(found.value?.role.value).toBe('owner');
-    expect(found.value?.joinedAtSeq).toBe(5);
+    // D-163: a revival keeps the original floor — the 5 offered is for someone never in.
+    expect(found.value?.joinedAtSeq).toBe(0);
   });
 
-  it('a rejoin with the sentinel (0) still starts from the conversation head, not from the beginning', async () => {
+  it("a rejoin with the sentinel (0) keeps the first join's head, not today's and not the beginning", async () => {
     const { id: conversationId } = await createTestGroupConversation();
     const userId = testUserId();
     // Three messages exist before this user ever joins.

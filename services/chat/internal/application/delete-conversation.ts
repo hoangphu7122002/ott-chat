@@ -1,5 +1,6 @@
 import { err, forbidden, notFound, type AppError, type Clock, type Result } from '@ott/kernel';
 import { isDeleted as isConversationDeleted } from '@chat/domain/conversation.js';
+import { historyAccess } from '@chat/domain/membership.js';
 import type {
   ConversationPreferenceRepository,
   ConversationRepository,
@@ -42,9 +43,10 @@ export const deleteConversationForUser = async (
   if (!conversation.ok) return conversation;
   if (isConversationDeleted(conversation.value)) return err(notFound('conversation'));
 
-  const membership = await ports.memberships.find(input.conversationId, input.callerId);
+  // D-163: a former member can tidy their read-only thread out of the list too.
+  const membership = await ports.memberships.findIncludingFormer(input.conversationId, input.callerId);
   if (!membership.ok) return membership;
-  if (membership.value === null) return err(forbidden('not a member of this conversation'));
+  if (historyAccess(membership.value) === null) return err(forbidden('not a member of this conversation'));
 
   return ports.preferences.hide(input.conversationId, input.callerId, ports.clock.now());
 };

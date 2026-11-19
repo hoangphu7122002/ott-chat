@@ -57,7 +57,8 @@ export function MembersSection({ ctx }: { readonly ctx: InfoSectionContext }) {
     [members, conversation, me.userId, locale],
   );
 
-  if (conversation.kind !== 'group') return null;
+  // D-163: out of the group, there is no roster to read and nothing to administer.
+  if (conversation.kind !== 'group' || conversation.left === true) return null;
 
   const nameOf = (member: MemberDto) =>
     member.userId === me.userId ? t('group.you') : personName(member.displayName, t(UNKNOWN_PERSON_KEY));
