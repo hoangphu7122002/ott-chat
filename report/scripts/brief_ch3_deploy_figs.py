@@ -49,7 +49,9 @@ def fig_deployment():
     # operations
     c.out.append('<line x1="240" y1="1018" x2="1210" y2="1018" stroke="#b0bec5" stroke-width="1" stroke-dasharray="3,4"/>')
     node(c, 880, 950, "ssm", "Parameter Store", ["secrets, kill switches"], size=46)
-    node(c, 1110, 950, "cloudwatch", "CloudWatch", ["logs, alarms"], size=46)
+    node(c, 1010, 950, "cloudwatch", "CloudWatch", ["logs, 32 alarms"], size=46)
+    node(c, 1160, 950, "sns", "Alerts topic", ["e-mail, 15 alarms"], size=46)
+    c.edge("path", [(1035, 950), (1135, 950)])
     node(c, 1110, 610, "iam", "IAM", ["role per function, CI role"], size=46)
 
     # ---- outside AWS
@@ -101,7 +103,7 @@ def fig_deployment():
     c.note(40, 1125, "The functions reach Supabase, Neon and the AI provider over TLS (drawn as one bus). Browsers call Supabase directly only to sign in (D-37) "
                      "and reach the TURN relay directly during a call.", 13.5)
     c.note(40, 1146, "Not drawn: which function uses which store (the container view names them), the Terraform state bucket, and the account's Lambda "
-                     "concurrency limit of 10.", 13.5)
+                     "concurrency limit (1,000 since 18 November).", 13.5)
     ly = 1190
     c.text(44, ly, "What an arrow means", 17, "bold", "start", "#455a64")
     ax = 44
