@@ -10,7 +10,8 @@
     "sync:ios": "cap sync ios",
     "ios:add": "../../scripts/mobile/add-ios.sh",
     "android:add": "../../scripts/mobile/add-android.sh",
-    "android:debug": "cd android && ./gradlew assembleDebug"
+    "android:debug": "cd android && ./gradlew assembleDebug",
+    "android:release": "cd android && ./gradlew assembleRelease"
   },
   "dependencies": {
     "@capacitor/android": "8.5.3",

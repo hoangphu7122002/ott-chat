@@ -33,9 +33,16 @@ else
   fi
 fi
 
+# Stamped into the bundle so the installed app can say which copy of the web code it holds
+# (it never updates by itself). publish-apk.sh sets both; a plain `make mobile-build` gets "dev".
+APP_VERSION="${OTT_APP_VERSION:-dev}"
+APP_BUILT_AT="${OTT_APP_BUILT_AT:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
+
 echo "── building clients/web (api=$API_BASE_URL ws=$WS_URL) ──"
 VITE_API_BASE_URL="$API_BASE_URL" \
 VITE_WS_URL="$WS_URL" \
+VITE_APP_VERSION="$APP_VERSION" \
+VITE_APP_BUILT_AT="$APP_BUILT_AT" \
 VITE_SUPABASE_URL="$supabase_url" \
 VITE_SUPABASE_ANON_KEY="$supabase_key" \
 VITE_USE_MOCK_IDENTITY=false \

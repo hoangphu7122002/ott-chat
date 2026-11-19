@@ -5,6 +5,9 @@
 *.tfvars
 !*.tfvars.example
 secrets.*
+# Android signing keys live outside the repo (scripts/mobile/create-keystore.sh); never here.
+*.jks
+*.keystore
 
 # --- terraform: hard rule #3, never commit tfstate ---
 .terraform/
