@@ -25,37 +25,64 @@ import type { EventEnricher, EventPublisher } from '@chat/application/ports.js';
  * failure to enrich is a failure to publish — the same best-effort `Result`
  * the port already promises — never a thin event sent in its place, which
  * realtime could not deliver.
+ *
+ * **Every failure is logged here** (availability audit 2026-11, F2). The
+ * callers drop the `Result` by contract, so before this an event that never
+ * reached SNS left no trace at all: the message was saved, nobody else saw it
+ * live, nobody got a notification, and the logs were silent. The log carries
+ * the event's type and ids and the error, never the message body or preview.
+ * `logFailure` is injectable for tests only.
  */
+export type PublishFailureLog = (message: string, fields: Record<string, unknown>) => void;
+
+const logToConsole: PublishFailureLog = (message, fields) => console.error(message, fields);
+
 export const createEventPublisher = (
   client: SNSClient,
   topicArn: string,
   enrich: EventEnricher,
-): EventPublisher => ({
-  async publish(draft: ChatEvent): Promise<Result<void, AppError>> {
-    const enriched = await enrich(draft);
-    if (!enriched.ok) return enriched;
-    const event = enriched.value;
-    try {
-      await client.send(
-        new PublishCommand({
-          TopicArn: topicArn,
-          Message: JSON.stringify(event),
-          MessageAttributes: {
-            type: { DataType: 'String', StringValue: event.type },
-          },
-        }),
-      );
-      return ok(undefined);
-    } catch (error) {
-      const name = error instanceof Error ? error.name : undefined;
-      const message = error instanceof Error ? error.message : 'unknown SNS error';
-      return err(
-        appError(
+  logFailure: PublishFailureLog = logToConsole,
+): EventPublisher => {
+  const report = (stage: 'enrich' | 'sns', draft: ChatEvent, error: AppError): void =>
+    logFailure('chat event was not published', {
+      stage,
+      eventType: draft.type,
+      eventId: draft.eventId,
+      conversationId: draft.conversationId,
+      error: error.message,
+      ...(error.detail === undefined ? {} : { detail: error.detail }),
+    });
+
+  return {
+    async publish(draft: ChatEvent): Promise<Result<void, AppError>> {
+      const enriched = await enrich(draft);
+      if (!enriched.ok) {
+        report('enrich', draft, enriched.error);
+        return enriched;
+      }
+      const event = enriched.value;
+      try {
+        await client.send(
+          new PublishCommand({
+            TopicArn: topicArn,
+            Message: JSON.stringify(event),
+            MessageAttributes: {
+              type: { DataType: 'String', StringValue: event.type },
+            },
+          }),
+        );
+        return ok(undefined);
+      } catch (error) {
+        const name = error instanceof Error ? error.name : undefined;
+        const message = error instanceof Error ? error.message : 'unknown SNS error';
+        const failure = appError(
           ErrorCode.Internal,
           `publish: ${message}`,
           name === undefined ? undefined : { errorName: name },
-        ),
-      );
-    }
-  },
-});
+        );
+        report('sns', draft, failure);
+        return err(failure);
+      }
+    },
+  };
+};
