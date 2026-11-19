@@ -23,6 +23,8 @@ export interface ShellLayoutProps {
    * shell still owns no data.
    */
   contactsBadge?: string | null;
+  /** BUG-018: total unread across conversations, formatted (`unreadBadge`), or `null`. */
+  chatsBadge?: string | null;
   children?: ReactNode;
 }
 
@@ -115,7 +117,13 @@ function SignOutIcon({ className = iconBase }: IconProps) {
  * one accessible name, which e2e selectors pin, and the count is said in words
  * on the Contacts screen's own Friend requests entry.
  */
-function NavBadge({ value, ringClass }: { readonly value: string | null; readonly ringClass: string }) {
+export function NavBadge({
+  value,
+  ringClass,
+}: {
+  readonly value: string | null;
+  readonly ringClass: string;
+}) {
   if (value === null) return null;
   return (
     <span
@@ -172,7 +180,14 @@ const PAGE_TITLE_KEYS: Record<string, MessageKey> = {
  * The page itself never scrolls: the root is `h-full overflow-hidden` and every
  * scrolling region below it uses `scroll-pane` (which carries `min-height: 0`).
  */
-export function ShellLayout({ user, onSignOut, listPane, contactsBadge = null, children }: ShellLayoutProps) {
+export function ShellLayout({
+  user,
+  onSignOut,
+  listPane,
+  contactsBadge = null,
+  chatsBadge = null,
+  children,
+}: ShellLayoutProps) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const { t } = useI18n();
   useVisualViewportHeight();
@@ -201,7 +216,11 @@ export function ShellLayout({ user, onSignOut, listPane, contactsBadge = null, c
       : to === '/contacts'
         ? ['/contacts', '/friend-requests', '/u/'].some((prefix) => pathname.startsWith(prefix))
         : pathname.startsWith(to);
-  const badgeFor = (to: NavTarget) => (to === '/contacts' ? contactsBadge : null);
+  const badgeFor = (to: NavTarget) => (to === '/contacts' ? contactsBadge : to === '/' ? chatsBadge : null);
+  // The badge is aria-hidden, so the Chats link says the count: "Chats, 5 unread".
+  // Without a badge the name stays the bare label that e2e selectors pin.
+  const linkLabelFor = (to: NavTarget, label: string) =>
+    to === '/' && chatsBadge !== null ? t('nav.chatsUnread', { label, count: chatsBadge }) : label;
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-app-bg text-text-primary">
@@ -238,7 +257,7 @@ export function ShellLayout({ user, onSignOut, listPane, contactsBadge = null, c
               <Link
                 key={to}
                 to={to}
-                aria-label={label}
+                aria-label={linkLabelFor(to, label)}
                 title={label}
                 aria-current={isActive(to) ? 'page' : undefined}
                 className={`flex size-11 items-center justify-center rounded-panel transition-colors ${
@@ -353,7 +372,7 @@ export function ShellLayout({ user, onSignOut, listPane, contactsBadge = null, c
                 <Link
                   key={to}
                   to={to}
-                  aria-label={label}
+                  aria-label={linkLabelFor(to, label)}
                   aria-current={isActive(to) ? 'page' : undefined}
                   className={`tap-target flex flex-1 flex-col items-center justify-center gap-0.5 py-1.5 ${
                     isActive(to) ? 'text-accent-fg' : 'text-text-secondary'

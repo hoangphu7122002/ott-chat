@@ -22,6 +22,7 @@
 export const en = {
   /* Shell — the nav rail, the tab bar, and the frame every screen sits in. */
   'nav.chats': 'Chats',
+  'nav.chatsUnread': '{label}, {count} unread',
   'nav.contacts': 'Contacts',
   'nav.statistics': 'Statistics',
   'nav.profile': 'Profile',
