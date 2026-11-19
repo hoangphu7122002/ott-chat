@@ -1,4 +1,3 @@
-export { ContactsPage } from '@web/modules/contacts/pages/ContactsPage';
 export {
   useContactsQuery,
   useAddContactMutation,

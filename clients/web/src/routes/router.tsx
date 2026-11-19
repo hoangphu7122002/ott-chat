@@ -1,25 +1,98 @@
-import { Navigate, Outlet, createRootRoute, createRoute, createRouter } from '@tanstack/react-router';
+import { Suspense, lazy, useEffect } from 'react';
+import {
+  Navigate,
+  Outlet,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  lazyRouteComponent,
+} from '@tanstack/react-router';
 import { useAuthContext } from '@web/modules/auth';
 import { NoConversationSelected, ShellLayout } from '@web/shared/layouts/ShellLayout';
 import { ConversationListPage } from '@web/modules/chat/pages/ConversationListPage';
-import { ConversationPage } from '@web/modules/chat/pages/ConversationPage';
-import { ConversationInfoPage } from '@web/modules/chat/pages/ConversationInfoPage';
 import { useChatSocket } from '@web/modules/chat/hooks/useChatSocket';
 import { useSync } from '@web/modules/chat/hooks/useSync';
-import { CallLayer } from '@web/modules/calls/components/CallLayer';
 import { useCallSession } from '@web/modules/calls/hooks/useCallSession';
-import { ProfilePage } from '@web/modules/profile/pages/ProfilePage';
 import { useProfileQuery } from '@web/modules/profile';
-import { ContactsPage } from '@web/modules/contacts/pages/ContactsPage';
-import { ContactsLayout } from '@web/modules/contacts/components/ContactsLayout';
-import { MyActivityPage } from '@web/modules/analytics/pages/MyActivityPage';
-import { PersonProfilePage } from '@web/modules/people/pages/PersonProfilePage';
-import { BlockedPage } from '@web/modules/people/pages/BlockedPage';
-import { FriendRequestsPage } from '@web/modules/people/pages/FriendRequestsPage';
 import { useFriendRequestsQuery } from '@web/modules/people/hooks/usePeople';
 import { incomingBadge } from '@web/modules/people/model/people';
 import { totalUnread, unreadBadge } from '@web/modules/chat/model/unread';
 import { useConversationsStore } from '@web/stores/conversationsStore';
+import { guardedImport } from './chunkReload';
+import { RoutePending } from './RoutePending';
+
+/**
+ * Code splitting. The shell, the conversation list (`listPane`) and the home
+ * empty state stay in the main chunk, so the first screen after sign-in needs
+ * no second request. Every other screen is its own chunk, fetched when the
+ * route is first visited. `guardedImport` handles a chunk that a deploy
+ * deleted: one reload, see `chunkReload.ts`.
+ *
+ * Page modules are imported by path here, never through a module's `index.ts`:
+ * a barrel that re-exports a page drags it back into the main chunk.
+ */
+const loadConversationPage = guardedImport(() => import('@web/modules/chat/pages/ConversationPage'));
+const loadCallLayer = guardedImport(() => import('@web/modules/calls/components/CallLayer'));
+
+const ConversationPage = lazyRouteComponent(loadConversationPage, 'ConversationPage');
+const ConversationInfoPage = lazyRouteComponent(
+  guardedImport(() => import('@web/modules/chat/pages/ConversationInfoPage')),
+  'ConversationInfoPage',
+);
+const ProfilePage = lazyRouteComponent(
+  guardedImport(() => import('@web/modules/profile/pages/ProfilePage')),
+  'ProfilePage',
+);
+const ContactsLayout = lazyRouteComponent(
+  guardedImport(() => import('@web/modules/contacts/components/ContactsLayout')),
+  'ContactsLayout',
+);
+const ContactsPage = lazyRouteComponent(
+  guardedImport(() => import('@web/modules/contacts/pages/ContactsPage')),
+  'ContactsPage',
+);
+const MyActivityPage = lazyRouteComponent(
+  guardedImport(() => import('@web/modules/analytics/pages/MyActivityPage')),
+  'MyActivityPage',
+);
+const PersonProfilePage = lazyRouteComponent(
+  guardedImport(() => import('@web/modules/people/pages/PersonProfilePage')),
+  'PersonProfilePage',
+);
+const BlockedPage = lazyRouteComponent(
+  guardedImport(() => import('@web/modules/people/pages/BlockedPage')),
+  'BlockedPage',
+);
+const FriendRequestsPage = lazyRouteComponent(
+  guardedImport(() => import('@web/modules/people/pages/FriendRequestsPage')),
+  'FriendRequestsPage',
+);
+
+/**
+ * Calls must render on every route (the incoming-call dialog), but the screens
+ * are only drawn during a call: a chunk of their own, fetched at idle below so
+ * it is there before the first ring. `null` while it loads: nothing is on screen
+ * yet either way.
+ */
+const CallLayer = lazy(async () => {
+  const module = await loadCallLayer();
+  return { default: module.CallLayer };
+});
+
+/**
+ * Warms the two chunks a signed-in person is most likely to need next, once the
+ * shell has painted and the browser is idle: the thread, and the call screens.
+ * Not the rest — Statistics or Blocked are rare, and on mobile data a chunk
+ * nobody opens is a cost.
+ */
+function preloadLikelyChunks(): void {
+  const run = () => {
+    void loadConversationPage().catch(() => undefined);
+    void loadCallLayer().catch(() => undefined);
+  };
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 3000 });
+  else setTimeout(run, 1000);
+}
 
 /**
  * `/c/:conversationId` is the first URL this app has that names something
@@ -73,6 +146,7 @@ function RootLayout() {
   const incomingRequests = useFriendRequestsQuery('incoming');
   // BUG-018: unread across all conversations, live from the store the socket feeds.
   const unreadTotal = useConversationsStore((state) => totalUnread(state.conversations));
+  useEffect(preloadLikelyChunks, []);
   if (auth.status !== 'signedIn') return null;
 
   const displayName = profile.data?.displayName || auth.user.displayName;
@@ -88,7 +162,9 @@ function RootLayout() {
       >
         <Outlet />
       </ShellLayout>
-      <CallLayer />
+      <Suspense fallback={null}>
+        <CallLayer />
+      </Suspense>
     </>
   );
 }
@@ -210,7 +286,15 @@ const routeTree = rootRoute.addChildren([
   myActivityRoute,
 ]);
 
-export const chatRouter = createRouter({ routeTree });
+export const chatRouter = createRouter({
+  routeTree,
+  // A lazy route shows `RoutePending` only after 300 ms, then for at least
+  // 400 ms: a chunk that arrives in time never flashes it, and one that does not
+  // never blinks it on and off.
+  defaultPendingComponent: RoutePending,
+  defaultPendingMs: 300,
+  defaultPendingMinMs: 400,
+});
 
 declare module '@tanstack/react-router' {
   interface Register {
