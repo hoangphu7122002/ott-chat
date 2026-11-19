@@ -65,9 +65,21 @@ export interface ChatSocket {
   send(frame: SocketFrame | ClientFrame): void;
 }
 
-/** 0.5s, 1s, 2s, 4s, ... capped at 30s — enough spread that a dropped socket does not hammer the endpoint. */
-export function backoffDelayMs(attempt: number): number {
-  return Math.min(30_000, 500 * 2 ** attempt);
+const BACKOFF_BASE_MS = 500;
+const BACKOFF_CAP_MS = 30_000;
+/** Full jitter can draw ~0; a floor keeps a flapping server from being hot-looped. */
+const BACKOFF_FLOOR_MS = 250;
+
+/**
+ * Full jitter (AWS Architecture Blog, "Exponential Backoff And Jitter"): wait a
+ * uniform random time in `[0, min(30s, 500ms * 2^attempt)]`, never under 250 ms.
+ * Without jitter every client dropped by one server restart reconnects in the
+ * same instants and hits it together. `random` is injected so the function is
+ * pure and testable; it must return a value in `[0, 1)`.
+ */
+export function backoffDelayMs(attempt: number, random: () => number = Math.random): number {
+  const ceiling = Math.min(BACKOFF_CAP_MS, BACKOFF_BASE_MS * 2 ** attempt);
+  return Math.max(BACKOFF_FLOOR_MS, Math.floor(random() * ceiling));
 }
 
 function defaultScheduleReconnect(delayMs: number, run: () => void): CancelReconnect {

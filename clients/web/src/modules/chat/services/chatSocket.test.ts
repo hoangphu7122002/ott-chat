@@ -272,13 +272,27 @@ describe('send', () => {
   });
 });
 
-describe('backoffDelayMs', () => {
-  it('doubles from 500ms, capped at 30s', () => {
-    expect(backoffDelayMs(0)).toBe(500);
-    expect(backoffDelayMs(1)).toBe(1000);
-    expect(backoffDelayMs(2)).toBe(2000);
-    expect(backoffDelayMs(3)).toBe(4000);
-    expect(backoffDelayMs(20)).toBe(30_000);
+describe('backoffDelayMs (full jitter)', () => {
+  it('draws uniformly below a ceiling that doubles from 500ms, capped at 30s', () => {
+    const nearOne = () => 0.999999;
+    expect(backoffDelayMs(0, nearOne)).toBe(499);
+    expect(backoffDelayMs(1, nearOne)).toBe(999);
+    expect(backoffDelayMs(3, nearOne)).toBe(3999);
+    expect(backoffDelayMs(20, nearOne)).toBe(29_999);
+    expect(backoffDelayMs(2, () => 0.5)).toBe(1000);
+  });
+
+  it('never goes under the 250ms floor, even when the draw is 0', () => {
+    expect(backoffDelayMs(0, () => 0)).toBe(250);
+    expect(backoffDelayMs(10, () => 0)).toBe(250);
+  });
+
+  it('defaults to Math.random and stays inside [250, ceiling]', () => {
+    for (let i = 0; i < 100; i += 1) {
+      const d = backoffDelayMs(4);
+      expect(d).toBeGreaterThanOrEqual(250);
+      expect(d).toBeLessThanOrEqual(8000);
+    }
   });
 });
 
