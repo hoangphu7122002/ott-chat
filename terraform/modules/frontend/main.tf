@@ -149,12 +149,22 @@ resource "aws_cloudfront_distribution" "this" {
   }
 
   # behaviour 1: /* -> S3 (the SPA)
+  #
+  # `compress = true`: JS, CSS, HTML and the manifest go out gzip or brotli.
+  # Managed-CachingOptimized already keys on Accept-Encoding with both enabled,
+  # so no policy change is needed — and none is made: the same policy is what
+  # keeps `index.html` fresh today. Its TTLs are min 1 s / default 1 day / max
+  # 1 year and the origin's Cache-Control is honoured within them, so
+  # deploy-web.sh's `no-cache,must-revalidate` on index.html still means a 1 s
+  # cache, exactly as before. Content-Type comes from the object's metadata
+  # (set at upload), which is what CloudFront matches to decide what to compress.
   default_cache_behavior {
     target_origin_id       = "s3-web"
     viewer_protocol_policy = "redirect-to-https"
     allowed_methods        = ["GET", "HEAD"]
     cached_methods         = ["GET", "HEAD"]
     cache_policy_id        = data.aws_cloudfront_cache_policy.caching_optimized.id
+    compress               = true
 
     function_association {
       event_type   = "viewer-request"
