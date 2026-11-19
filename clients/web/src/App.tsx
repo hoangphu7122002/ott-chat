@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { getConfig } from '@web/configs';
 import { PersistedQueryProvider } from '@web/configs/PersistedQueryProvider';
 import { queryClient } from '@web/configs/tanstack-query.config';
 import { AuthProvider, SignInPage, useAuthContext, useOnSessionEnd } from '@web/modules/auth';
-import { DOWNLOAD_PAGE_PATH, DownloadPage } from '@web/modules/download';
+import { DOWNLOAD_PAGE_PATH } from '@web/modules/download';
 import { profileService, useProfileAvatarUpload } from '@web/modules/profile';
 import { AvatarPicker } from '@web/shared/upload';
 import { ClientStorageProvider } from '@web/shared/storage';
@@ -18,11 +18,16 @@ import {
   startNativeShell,
 } from '@web/routes';
 import type { HistoryGuard } from '@web/routes';
+import { guardedImport } from '@web/routes/chunkReload';
 import { useClientStorage } from '@web/shared/storage';
 import { resetClientState } from '@web/shared/storage/resetClientState';
 import { I18nProvider, useI18n } from '@web/shared/i18n';
 import type { MessageKey } from '@web/shared/i18n';
 import { useDisplayPreferences } from '@web/shared/theme/useDisplayPreferences';
+
+/** Public and rare (a QR code, a shared link), so a chunk of its own, not main-chunk weight. */
+const loadDownloadPage = guardedImport(() => import('@web/modules/download/pages/DownloadPage'));
+const DownloadPage = lazy(async () => ({ default: (await loadDownloadPage()).DownloadPage }));
 
 /**
  * The optional photo on the new-user name step: the same picker the profile
@@ -71,7 +76,13 @@ function Routes() {
   // `/download` is public and stands outside the signed-in router: a person
   // opening it from a QR code or a chat link has no session, and must not see
   // the sign-in form instead. Before the loading check so it never waits on auth.
-  if (window.location.pathname.replace(/\/+$/, '') === DOWNLOAD_PAGE_PATH) return <DownloadPage />;
+  if (window.location.pathname.replace(/\/+$/, '') === DOWNLOAD_PAGE_PATH) {
+    return (
+      <Suspense fallback={null}>
+        <DownloadPage />
+      </Suspense>
+    );
+  }
 
   if (auth.status === 'loading') return null;
 
