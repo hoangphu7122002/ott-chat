@@ -16,6 +16,7 @@ import { isDeleted as isMembershipDeleted } from '@chat/domain/membership.js';
 import { ChatRate, takeRate } from './rate-rules.js';
 import type {
   BlockChecker,
+  CallAnswerClaims,
   CallRouteCache,
   ConnectionPoster,
   ConnectionRepository,
@@ -33,6 +34,8 @@ export interface RelayCallSignalPorts {
   /** D-148 — the in-process limiter that also guards frames; absent means no invite limit. */
   readonly limiter?: RateLimiter | undefined;
   readonly routes?: CallRouteCache | undefined;
+  /** BUG-008 — first answer wins. Absent means every answer is relayed, as before. */
+  readonly answers?: CallAnswerClaims | undefined;
 }
 
 export interface RelayCallSignalInput {
@@ -71,7 +74,11 @@ export interface RelayCallSignalInput {
  *    would only make the caller wait.
  *
  * `accept` and `decline` are also sent to the answerer's **other** sockets, so a
- * second tab stops ringing: first answer wins.
+ * second tab stops ringing: first answer wins. **Only the first answer is relayed at all**
+ * (BUG-008): it claims the call (`CallAnswerClaims`), and a second `accept` or `decline` —
+ * from another device of the callee, perhaps before the first one's echo reached it — is
+ * answered with `answered` to that connection alone and goes no further, so the caller sees
+ * exactly one answer and the losing device is told so instead of failing to connect.
  */
 export const relayCallSignal = async (
   ports: RelayCallSignalPorts,
@@ -80,7 +87,8 @@ export const relayCallSignal = async (
   const { frame, senderId } = input;
   const { signal, conversationId } = frame;
 
-  if (signal.kind === 'unavailable') return ok(undefined);
+  // Both are the server's word, never a client's.
+  if (signal.kind === 'unavailable' || signal.kind === 'answered') return ok(undefined);
 
   const isInvite = signal.kind === 'invite';
   const cached = isInvite ? undefined : ports.routes?.get(conversationId, senderId);
@@ -118,6 +126,13 @@ export const relayCallSignal = async (
     return isInvite ? replyUnavailable(ports, input, peerId, 'offline') : ok(undefined);
   }
 
+  const isAnswer = signal.kind === 'accept' || signal.kind === 'decline';
+  if (isAnswer && ports.answers !== undefined) {
+    const claim = await ports.answers.claim(conversationId, frame.callId, input.connectionId);
+    if (!claim.ok) return claim;
+    if (claim.value === 'lost') return replyAnswered(ports, input, senderId);
+  }
+
   const out: CallFrame = {
     type: 'call',
     conversationId,
@@ -128,7 +143,7 @@ export const relayCallSignal = async (
   };
 
   const targets = [...peerConnections.value];
-  if (signal.kind === 'accept' || signal.kind === 'decline') {
+  if (isAnswer) {
     const own = await ports.connections.listConnectionIdsFor([senderId]);
     if (own.ok) targets.push(...own.value.filter((id) => id !== input.connectionId));
   }
@@ -178,6 +193,40 @@ const replyUnavailable = async (
   };
   await ports.poster.post(input.connectionId, frame).catch(() => undefined);
   return ok(undefined);
+};
+
+/** BUG-008 — tells the connection whose answer lost that the call is already answered; nobody else hears of it. */
+const replyAnswered = async (
+  ports: RelayCallSignalPorts,
+  input: RelayCallSignalInput,
+  senderId: string,
+): Promise<Result<void, AppError>> => {
+  const frame: CallFrame = {
+    type: 'call',
+    conversationId: input.frame.conversationId,
+    callId: input.frame.callId,
+    // The answerer themselves: the answer that won came from one of their own devices.
+    fromUserId: senderId,
+    signal: { kind: 'answered' },
+  };
+  await ports.poster.post(input.connectionId, frame).catch(() => undefined);
+  return ok(undefined);
+};
+
+/**
+ * A `Map`-backed `CallAnswerClaims` for the dev server and tests: one process, so a `Map` is
+ * atomic. Not for a deployed function, where two containers would each have their own.
+ */
+export const createMemoryCallAnswerClaims = (): CallAnswerClaims => {
+  const winners = new Map<string, string>();
+  return {
+    async claim(conversationId, callId, connectionId) {
+      const key = `${conversationId}|${callId}`;
+      const winner = winners.get(key);
+      if (winner === undefined) winners.set(key, connectionId);
+      return ok(winner === undefined || winner === connectionId ? 'won' : 'lost');
+    },
+  };
 };
 
 /** A `Map`-backed `CallRouteCache` with a time-to-live, for a container's lifetime (see the port). */

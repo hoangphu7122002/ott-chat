@@ -29,8 +29,19 @@ const block = {
   deletedAt: null,
 };
 
+const friendship = {
+  type: 'FriendshipChanged',
+  eventId: 'e4',
+  occurredAt: '2026-10-01T00:00:00.000Z',
+  requestId: 'r1',
+  fromUserId: 'u1',
+  toUserId: 'u2',
+  status: 'accepted',
+  deletedAt: null,
+};
+
 describe('parseDirectoryEvent', () => {
-  it.each([profile, admin, block])('parses a well-formed $type', (event) => {
+  it.each([profile, admin, block, friendship])('parses a well-formed $type', (event) => {
     expect(parseDirectoryEvent(event)).toEqual({ ok: true, value: event });
   });
 
@@ -45,6 +56,7 @@ describe('parseDirectoryEvent', () => {
     expect(parseDirectoryEvent(broken).ok).toBe(false);
     expect(parseDirectoryEvent({ ...block, blockedId: 5 }).ok).toBe(false);
     expect(parseDirectoryEvent({ ...admin, isAdmin: 'yes' }).ok).toBe(false);
+    expect(parseDirectoryEvent({ ...friendship, status: undefined }).ok).toBe(false);
   });
 
   it('something with no type at all is an error', () => {

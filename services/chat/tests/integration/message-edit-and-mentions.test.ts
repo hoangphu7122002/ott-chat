@@ -309,3 +309,35 @@ describe('the event enricher: MessageEdited (FR-5.12)', () => {
     expect([...memberIds].sort()).toEqual([sender, member].sort());
   });
 });
+
+describe('the event enricher: MessageRetracted (BUG-009)', () => {
+  it('carries the retracted message — retractedAt set, body withheld — and the current members', async () => {
+    const sender = testUserId();
+    const member = testUserId();
+    const convo = await createTestGroupConversation();
+    await addTestMember(convo.id, sender);
+    await addTestMember(convo.id, member);
+    const sent = await messages.send(convo.id, sender, TEXT, 'wrong chat', uuidv7(), new Date());
+    if (!sent.ok) throw new Error('setup');
+    await messages.retract(sent.value.id, sender, null, new Date());
+
+    const enriched = await createEventEnricher(db)({
+      type: 'MessageRetracted',
+      eventId: uuidv7(),
+      occurredAt: new Date().toISOString(),
+      messageId: sent.value.id,
+      conversationId: convo.id,
+      seq: sent.value.seq,
+      retractedBy: sender,
+    });
+
+    expect(enriched.ok).toBe(true);
+    if (!enriched.ok) return;
+    expect(enriched.value).toMatchObject({
+      type: 'MessageRetracted',
+      message: { id: sent.value.id, body: '', retractedAt: expect.any(String) },
+    });
+    const memberIds = 'memberIds' in enriched.value ? (enriched.value.memberIds ?? []) : [];
+    expect([...memberIds].sort()).toEqual([sender, member].sort());
+  });
+});

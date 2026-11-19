@@ -76,3 +76,32 @@ export async function publishMessageEdited(
     // Adapter threw rather than returned a failed `Result`: still not the caller's problem.
   });
 }
+
+/**
+ * `MessageRetracted` for a retraction that is **already committed** (FR-5.6,
+ * FR-7.2, BUG-009). Same best-effort contract as `publishMessageEdited`. A fresh
+ * `eventId` per retraction that actually happened; the use case does not call
+ * this for an already-retracted message, so a retry of the request announces
+ * nothing, and a redelivery of this event is absorbed by each consumer's
+ * `(eventId, handler)` claim (D-56).
+ */
+export async function publishMessageRetracted(
+  events: EventPublisher | undefined,
+  clock: Clock,
+  message: Message,
+): Promise<void> {
+  if (events === undefined) return;
+  const event: ChatEvent = {
+    type: 'MessageRetracted',
+    eventId: uuidv7(),
+    occurredAt: clock.now().toISOString(),
+    messageId: message.id,
+    conversationId: message.conversationId,
+    seq: message.seq,
+    ...(message.retractedBy === null ? {} : { retractedBy: message.retractedBy }),
+    ...(message.retractedReason === null ? {} : { reason: message.retractedReason }),
+  };
+  await events.publish(event).catch(() => {
+    // Adapter threw rather than returned a failed `Result`: still not the caller's problem.
+  });
+}

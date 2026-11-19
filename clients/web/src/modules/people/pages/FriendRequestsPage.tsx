@@ -11,7 +11,7 @@ import {
   useFriendRequestsQuery,
   useUnblock,
 } from '@web/modules/people/hooks/usePeople';
-import { blockAwareErrorText } from '@web/modules/people/model/people';
+import { peopleActionErrorText } from '@web/modules/people/model/people';
 import type { FriendRequestDirection } from '@web/modules/people/types';
 import { personAvatar } from '@web/shared/model/avatar';
 import { useI18n } from '@web/shared/i18n';
@@ -36,7 +36,9 @@ export function FriendRequestsPage() {
   const [failure, setFailure] = useState<FailureText | null>(null);
   const onError = (error: unknown) =>
     setFailure(
-      error instanceof ApiResultError ? blockAwareErrorText(error.apiError) : { key: 'people.actionFailed' },
+      error instanceof ApiResultError
+        ? peopleActionErrorText(error.apiError)
+        : { key: 'people.actionFailed' },
     );
 
   return (

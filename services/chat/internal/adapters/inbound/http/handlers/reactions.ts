@@ -82,10 +82,12 @@ export async function putReaction(deps: ChatDeps, request: HttpRequest): Promise
 
     const result = await setReaction(
       {
+        conversations: deps.conversations,
         memberships: deps.memberships,
         messages: deps.messages,
         reactions,
         events: deps.events,
+        blocks: deps.blocks,
         limiter: deps.limiter,
         clock: deps.clock,
       },
@@ -113,10 +115,12 @@ export async function deleteReaction(deps: ChatDeps, request: HttpRequest): Prom
 
     const result = await removeReaction(
       {
+        conversations: deps.conversations,
         memberships: deps.memberships,
         messages: deps.messages,
         reactions,
         events: deps.events,
+        blocks: deps.blocks,
         clock: deps.clock,
       },
       { conversationId: conversationId.value, messageId: messageId.value, callerId: caller.userId },

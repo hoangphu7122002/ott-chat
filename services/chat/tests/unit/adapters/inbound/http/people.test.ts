@@ -10,7 +10,11 @@ import {
   FakeMessageRepository,
   withTransaction,
 } from '@chat/tests/unit/fakes.js';
-import { FakeBlockChecker, FakeCommonGroupsReader } from '@chat/tests/unit/people-fakes.js';
+import {
+  FakeBlockChecker,
+  FakeCommonGroupsReader,
+  FakeFriendshipChecker,
+} from '@chat/tests/unit/people-fakes.js';
 
 /** Release #11 B3 through the real router: the 403 BLOCKED envelope, and `?commonWith=`. */
 const AN = '00000000-0000-7000-8000-00000000000a';
@@ -56,7 +60,8 @@ const BLOCKED_BODY = {
 describe('a block, over HTTP (D-120)', () => {
   it('opening and sending in a direct conversation are 403 BLOCKED both ways, with the same body', async () => {
     const blocks = new FakeBlockChecker();
-    const deps = makeDeps({ blocks });
+    // Friends first: a block is answered `BLOCKED` before friendship is asked (D-159).
+    const deps = makeDeps({ blocks, friends: new FakeFriendshipChecker().befriend(AN, BINH) });
     const opened = await call(deps, 'an', 'POST', '/conversations', {
       body: { kind: 'direct', userId: BINH },
     });
@@ -78,6 +83,54 @@ describe('a block, over HTTP (D-120)', () => {
       expect([open.status, open.body]).toEqual([403, BLOCKED_BODY]);
       expect([sent.status, sent.body]).toEqual([403, BLOCKED_BODY]);
     }
+  });
+});
+
+const NOT_FRIENDS_BODY = {
+  error: {
+    code: 'FORBIDDEN',
+    message: 'you can only message friends',
+    detail: { reason: 'NOT_FRIENDS' },
+  },
+};
+
+describe('friends only, over HTTP (D-159, BUG-001)', () => {
+  it('POST /conversations { kind: direct } for a stranger is 403 NOT_FRIENDS', async () => {
+    const deps = makeDeps({ blocks: new FakeBlockChecker(), friends: new FakeFriendshipChecker() });
+
+    const opened = await call(deps, 'an', 'POST', '/conversations', {
+      body: { kind: 'direct', userId: BINH },
+    });
+
+    expect([opened.status, opened.body]).toEqual([403, NOT_FRIENDS_BODY]);
+  });
+
+  it('a friend can be opened, and once unfriended the same conversation refuses a send', async () => {
+    const friends = new FakeFriendshipChecker().befriend(AN, BINH);
+    const deps = makeDeps({ blocks: new FakeBlockChecker(), friends });
+    const opened = await call(deps, 'an', 'POST', '/conversations', {
+      body: { kind: 'direct', userId: BINH },
+    });
+    expect(opened.status).toBe(201);
+    const id = (opened.body as { id: string }).id;
+    const send = () =>
+      call(deps, 'an', 'POST', `/conversations/${id}/messages`, {
+        body: { kind: 'text', body: 'chào', clientMsgId: uuidv7() },
+      });
+    expect((await send()).status).toBe(201);
+
+    friends.unfriend(AN, BINH);
+
+    const refused = await send();
+    expect([refused.status, refused.body]).toEqual([403, NOT_FRIENDS_BODY]);
+  });
+
+  it('with no friendship check wired, opening a direct conversation answers 500, never opens', async () => {
+    const deps = makeDeps({ blocks: new FakeBlockChecker() });
+    const opened = await call(deps, 'an', 'POST', '/conversations', {
+      body: { kind: 'direct', userId: BINH },
+    });
+    expect(opened.status).toBe(500);
   });
 });
 

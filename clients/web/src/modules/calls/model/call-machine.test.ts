@@ -288,6 +288,62 @@ describe('incoming call (the callee)', () => {
     expect(declinedElsewhere.state.phase).toBe('idle');
   });
 
+  describe("BUG-008: the server says this device's own answer lost", () => {
+    const answered = signal({ kind: 'answered' }, T0 + 1500, ME);
+
+    it('a device that was only ringing leaves quietly, like any answer elsewhere', () => {
+      const rung = run(idle(), invite()).state;
+      const out = run(rung, answered);
+      expect(out.state.phase).toBe('idle');
+      expect(sends(out.effects)).toEqual([]);
+      expect(out.effects).toContainEqual({ type: 'ring', mode: 'stop' });
+    });
+
+    it('a device that pressed Accept is told so, in words, and never sits in connecting', () => {
+      const accepting = run(idle(), invite(), { type: 'accept', now: T0 }).state;
+      const out = run(accepting, answered);
+      expect(out.state).toMatchObject({ phase: 'ended', endReason: 'already-answered' });
+      // Nothing is sent: a decline here would end the call the other device answered.
+      expect(sends(out.effects)).toEqual([]);
+      expect(out.effects).toContainEqual({ type: 'close-peer' });
+      expect(out.effects).toContainEqual({ type: 'lease', action: 'release' });
+    });
+
+    it('a device whose accept was already sent ends the same way, instead of failing 30 s later', () => {
+      const connecting = run(idle(), invite(), { type: 'accept', now: T0 }, mediaReady()).state;
+      expect(connecting.phase).toBe('connecting');
+      const out = run(connecting, answered);
+      expect(out.state).toMatchObject({ phase: 'ended', endReason: 'already-answered' });
+      expect(sends(out.effects)).toEqual([]);
+      expect(logs(out.effects)).toEqual([]);
+    });
+
+    it('never ends a call that is already connected', () => {
+      const connected = run(idle(), invite(), { type: 'accept', now: T0 }, mediaReady(), {
+        type: 'peer-state',
+        state: 'connected',
+        now: T0 + 1000,
+      }).state;
+      expect(run(connected, answered).state).toBe(connected);
+    });
+
+    it('is not ours when it names another call', () => {
+      const rung = run(idle(), invite()).state;
+      expect(run(rung, signal({ kind: 'answered' }, T0, ME, 'some-other-call')).state).toBe(rung);
+    });
+
+    it('the caller ignores it: it is only ever sent to an answerer', () => {
+      const ringing = run(idle(PEER), start(), mediaReady()).state;
+      expect(run(ringing, signal({ kind: 'answered' }, T0, PEER)).state).toBe(ringing);
+    });
+
+    it('a signal kind this client does not know is ignored, not thrown on', () => {
+      const rung = run(idle(), invite()).state;
+      const future = signal({ kind: 'from-the-future' } as unknown as CallSignalDto);
+      expect(run(rung, future).state).toBe(rung);
+    });
+  });
+
   it('does not stop for its own accept echoing back while it is itself accepting', () => {
     const accepting = run(idle(), invite(), { type: 'accept', now: T0 }).state;
     const echo = run(accepting, signal({ kind: 'accept' }, T0 + 10, ME));

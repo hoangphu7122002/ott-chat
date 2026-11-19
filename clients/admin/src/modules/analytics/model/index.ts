@@ -1,4 +1,4 @@
-export { utcDayRange, fillGaps, formatUtcDay } from './days';
+export { utcDayRange, fillGaps, formatUtcDay, clockTime } from './days';
 export type { DailyPoint } from './days';
 export { areaPath, axisMax, linePath, linePoints, proportionalScale } from './chartGeometry';
 export type { LinePoint } from './chartGeometry';

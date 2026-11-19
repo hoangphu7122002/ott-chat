@@ -15,7 +15,7 @@ import {
 import { verifyAccessToken } from '@ott/platform';
 import type { Database } from '@ott/platform/postgres';
 import { CHAT_RATE_DEFAULTS } from '@chat/application/rate-rules.js';
-import { createCallRouteCache } from '@chat/application/relay-call-signal.js';
+import { createCallRouteCache, createMemoryCallAnswerClaims } from '@chat/application/relay-call-signal.js';
 import type { ConnectionPoster, ConnectionRepository } from '@chat/application/ports.js';
 import type { SocketFrame } from '@chat/contract/api/socket.js';
 import { createBlockChecker } from '@chat/adapters/outbound/store/block-checker.js';
@@ -107,6 +107,7 @@ export function attachDevSocket(server: Server, chatDatabase: Database): void {
     conversations: createConversationRepository(chatDatabase),
     blocks: createBlockChecker(chatDatabase),
     callRoutes: createCallRouteCache(() => Date.now()),
+    callAnswers: createMemoryCallAnswerClaims(),
     callsEnabled: parseCallsEnabled(process.env['CALLS_ENABLED']),
     poster,
     // The same in-process frame guard the Lambda builds (D-148), with the same rules.

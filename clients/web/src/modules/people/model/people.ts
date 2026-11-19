@@ -1,7 +1,8 @@
+import { ErrorCode } from '@ott/kernel';
 import type { ApiError } from '@web/api';
 import { apiErrorText } from '@web/api';
 import type { FailureText } from '@web/shared/i18n';
-import { BLOCKED_REASON } from '@web/modules/people/types';
+import { BLOCKED_REASON, NOT_FRIENDS_REASON } from '@web/modules/people/types';
 import type { FriendRequestDto, FriendshipState } from '@web/modules/people/types';
 
 /**
@@ -71,10 +72,62 @@ export function isBlockedRefusal(error: ApiError): boolean {
 }
 
 /**
+ * D-159, BUG-001: chat refuses a direct conversation, and a send into one,
+ * between people who are not friends — 403 with `detail.reason === NOT_FRIENDS_REASON`.
+ */
+export function isNotFriendsRefusal(error: ApiError): boolean {
+  return error.status === 403 && error.detail?.reason === NOT_FRIENDS_REASON;
+}
+
+/**
+ * What a person row in the search results offers (BUG-001, D-159): Message
+ * only for a friend, because the server refuses it for anyone else; everyone
+ * else gets Add, or what the last Add came back as. `requestStatus` is that
+ * answer — `'accepted'` means they had already asked you, so you are friends now.
+ */
+export type SearchRowOffer =
+  | { readonly message: true; readonly add: 'friends' }
+  | { readonly message: false; readonly add: 'add' | 'requestSent' };
+
+export function searchRowOffer(
+  isFriend: boolean,
+  requestStatus: FriendRequestDto['status'] | undefined,
+): SearchRowOffer {
+  if (isFriend || requestStatus === 'accepted') return { message: true, add: 'friends' };
+  return { message: false, add: requestStatus === undefined ? 'add' : 'requestSent' };
+}
+
+/**
+ * Is `userId` the signed-in user (BUG-006)? One predicate for every screen that
+ * shows a person — the profile page and the search results — so none of them
+ * offers Message or Add on yourself, which the server always refuses.
+ */
+export function isSelf(currentUserId: string | null | undefined, userId: string): boolean {
+  return currentUserId !== null && currentUserId !== undefined && currentUserId === userId;
+}
+
+/**
  * The words for a failure that may be a block. The refusal is deliberately the
  * same either way round, so the sentence is too: it never says who blocked
  * whom, and it replaces the server's own message rather than quoting it.
  */
 export function blockAwareErrorText(error: ApiError): FailureText {
-  return isBlockedRefusal(error) ? { key: 'people.blockedNotice' } : apiErrorText(error);
+  if (isBlockedRefusal(error)) return { key: 'people.blockedNotice' };
+  if (isNotFriendsRefusal(error)) return { key: 'people.notFriendsNotice' };
+  // BUG-006: INVALID is the server refusing an action that can never work (yourself,
+  // say) in its own English; the person gets a sentence in their language instead.
+  if (error.code === ErrorCode.Invalid) return { key: 'people.invalidNotice' };
+  return apiErrorText(error);
+}
+
+/**
+ * BUG-005: the words for a failed people action. 404 and 409 on a friend request
+ * mean the row the screen held is gone or no longer pending (cancelled, answered,
+ * or cancelled and re-sent under a new id). The hook has already re-read the
+ * list, so the sentence says that instead of quoting the server's English.
+ * Everything else is `blockAwareErrorText`.
+ */
+export function peopleActionErrorText(error: ApiError): FailureText {
+  if (error.status === 404 || error.status === 409) return { key: 'people.requestChanged' };
+  return blockAwareErrorText(error);
 }

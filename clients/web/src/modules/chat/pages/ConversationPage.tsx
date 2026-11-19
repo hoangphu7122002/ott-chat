@@ -259,7 +259,7 @@ export function ConversationPage() {
   // E06 (FR-11.1): a 429 on a send keeps the message, shows it as "Retrying…" and
   // says why once — the hook retries by itself, this only raises the notice.
   const rateLimitNotice = useNoticeToast();
-  const { send, retry, failedClientMsgId, failure } = useSendMessage(conversationId, {
+  const { send, retryMessage, failedClientMsgId, failure } = useSendMessage(conversationId, {
     onRateLimited: () => rateLimitNotice.notify(t('send.rateLimited')),
     onSent: handleMessageSent,
   });
@@ -944,7 +944,11 @@ export function ConversationPage() {
               }
 
               const { isMine, startsRun, endsRun } = row;
-              const failed = message.status === 'sending' && message.clientMsgId === failedClientMsgId;
+              // Failed in this tab (`failedClientMsgId`), or failed before a reload and
+              // restored from storage still marked so (BUG-013).
+              const failedHere = message.status === 'sending' && message.clientMsgId === failedClientMsgId;
+              const failed = failedHere || (message.status === 'sending' && message.failed !== undefined);
+              const failedRetryable = failedHere ? failure?.retryable === true : failed;
               const gap = opensDay ? '' : startsRun ? 'mt-msg-gap' : 'mt-msg-gap-run';
 
               // The run *label* only in a group, and only on somebody else's
@@ -1008,8 +1012,13 @@ export function ConversationPage() {
                       {...(senderName !== undefined && { senderName })}
                       {...(avatarName !== undefined && { avatarName })}
                       {...(avatarUrl !== undefined && { avatarUrl })}
-                      {...(failed && failure !== null && { failedReason: failure.reason })}
-                      {...(failed && failure?.retryable === true && { onRetry: retry })}
+                      {...(failed && {
+                        failedReason:
+                          failedHere && failure !== null ? failure.reason : { key: 'bubble.failed' },
+                      })}
+                      {...(failed &&
+                        failedRetryable &&
+                        message.status === 'sending' && { onRetry: () => retryMessage(message) })}
                     />
                   </div>
                 </div>

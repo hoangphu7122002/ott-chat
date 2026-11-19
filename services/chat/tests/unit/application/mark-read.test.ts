@@ -3,8 +3,13 @@ import { err, fixedClock, isErr, ok, unavailable, type AppError, type Result } f
 import { markRead } from '@chat/application/mark-read.js';
 import type { EventPublisher } from '@chat/application/ports.js';
 import type { ChatEvent } from '@chat/contract/events/chat-event.js';
+import type { Conversation } from '@chat/domain/conversation.js';
 import type { Membership } from '@chat/domain/membership.js';
-import { FakeMembershipRepository, FakeReadStateRepository } from '@chat/tests/unit/fakes.js';
+import {
+  FakeConversationRepository,
+  FakeMembershipRepository,
+  FakeReadStateRepository,
+} from '@chat/tests/unit/fakes.js';
 
 const NOW = new Date('2026-01-01T00:00:00Z');
 
@@ -15,6 +20,19 @@ class RecordingEventPublisher implements EventPublisher {
     return ok(undefined);
   }
 }
+
+const NOW0 = NOW;
+/** A group: the block check does not reach it, so these tests keep proving what they proved before BUG-012. */
+const groupConversation: Conversation = {
+  id: 'convo-1',
+  kind: { value: 'group' },
+  directKey: null,
+  groupName: { value: 'Lớp CO5185' },
+  avatarUrl: null,
+  ownerId: 'member-1',
+  createdAt: NOW0,
+  deletedAt: null,
+};
 
 const member = (overrides: Partial<Membership> = {}): Membership => ({
   conversationId: 'convo-1',
@@ -28,6 +46,7 @@ const member = (overrides: Partial<Membership> = {}): Membership => ({
 });
 
 const build = (members: Membership[] = [member()]) => ({
+  conversations: new FakeConversationRepository([groupConversation]),
   memberships: new FakeMembershipRepository(members),
   readState: new FakeReadStateRepository(),
   events: new RecordingEventPublisher(),

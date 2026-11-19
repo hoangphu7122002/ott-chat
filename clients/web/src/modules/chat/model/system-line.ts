@@ -2,6 +2,7 @@ import type { SystemEventDto } from '@chat/contract/api/system-event';
 import type { MessageKey, PluralKey, Vars } from '@web/shared/i18n';
 import { formatCallDuration } from '@web/shared/model/call-duration';
 import { personName } from './display-name';
+import { shortTime } from './message-time';
 
 /**
  * A system message (D-121) as one sentence in the reader's language (C1).
@@ -183,11 +184,36 @@ export function unresolvedPeople(
   return systemEventPeople(event).filter((id) => id !== me && !names.has(id));
 }
 
+/**
+ * Where and when a system message sits, for the lines that print a time (BUG-003).
+ * Optional: a conversation-list row has no use for a clock and passes nothing.
+ */
+export interface SystemLineWhen {
+  /** The message's own `createdAt`: for a call log, the moment the caller's client wrote it, i.e. the call ended. */
+  readonly createdAt: string;
+  /** The reader's locale as `shortTime` takes it. */
+  readonly locale: string;
+}
+
+/**
+ * When a completed call began, as an ISO instant: the log is written when the
+ * call ends (`createdAt`) and carries the length, so the start is that long
+ * before. Derived rather than stored: the payload has no `startedAt`, and adding
+ * one would need a backend change for a time this already gives to within the
+ * seconds the log took to post. Empty for an unreadable `createdAt`.
+ */
+export function callStartedAt(createdAt: string, durationSec: number): string {
+  const ended = new Date(createdAt).getTime();
+  if (Number.isNaN(ended)) return '';
+  return new Date(ended - Math.max(0, durationSec) * 1000).toISOString();
+}
+
 /** The whole sentence for one system event. */
 export function systemLineText(
   event: SystemEventDto,
   names: SystemLineNames,
   translate: SystemLineTranslate,
+  when?: SystemLineWhen,
 ): string {
   const { t } = translate;
   const actor = resolvePerson(event.actorId, 'subject', names, translate);
@@ -218,7 +244,7 @@ export function systemLineText(
     case 'message_unpinned':
       return t('group.system.unpinned', { actor });
     case 'call_ended':
-      return callLogText(event, names.me, t);
+      return callLogText(event, names.me, t, when);
   }
 }
 
@@ -232,14 +258,19 @@ function callLogText(
   event: Extract<SystemEventDto, { type: 'call_ended' }>,
   me: string,
   t: SystemLineTranslate['t'],
+  when?: SystemLineWhen,
 ): string {
   const iCalled = event.actorId === me;
   const video = event.media === 'video';
   switch (event.outcome) {
-    case 'completed':
-      return t(video ? 'call.log.completedVideo' : 'call.log.completedVoice', {
-        duration: formatCallDuration(event.durationSec),
-      });
+    case 'completed': {
+      const duration = formatCallDuration(event.durationSec);
+      // BUG-003: "Video call · 23:52 · 0:19", the start time beside the length.
+      const time =
+        when === undefined ? '' : shortTime(callStartedAt(when.createdAt, event.durationSec), when.locale);
+      if (time === '') return t(video ? 'call.log.completedVideo' : 'call.log.completedVoice', { duration });
+      return t(video ? 'call.log.completedVideoAt' : 'call.log.completedVoiceAt', { time, duration });
+    }
     case 'declined':
       return t(iCalled ? 'call.log.declinedOut' : 'call.log.declinedIn');
     case 'missed':

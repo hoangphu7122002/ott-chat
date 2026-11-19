@@ -1,7 +1,7 @@
 # REQUIREMENTS — OTT messaging system (Zalo-like)
 
 
-**Version:** 1.6 · **Date:** 2026-11-18
+**Version:** 1.9 · **Date:** 2026-11-19
 **Status:** four points awaiting confirmation from the lecturer — see §9.
 
 > Deliverable of **stage 1** of the five stages the brief mandates
@@ -139,7 +139,9 @@ and must never be read from eventually-consistent data.
 | FR-2.5 | Leave a group | **M** | Any member may leave; an A3 must transfer ownership first. *(An A3 who deletes their account, FR-1.12, hands the group to its longest-standing member, or closes it when alone — D-147.)* |
 | FR-2.6 | Rename the group, change its avatar | **S** | A3 only |
 | FR-2.7 | Roles: Owner / Member | **M** | A Member cannot call group admin APIs |
+| FR-2.9 | Delete a conversation from my own list | **C** | Per member, like Zalo: the conversation leaves **my** list and my history in it is cleared; the other people keep theirs and a group member stays in the group. A new message from anyone brings it back with only what was said after the deletion. Deleting again clears what arrived since (D-158) |
 | FR-2.8 | Pin and mute a conversation in my own list | **C** | Pinned conversations sort first (max 5, newest pin first); muted ones drop the unread badge's emphasis and out of the title total. Per member — nobody else sees it; read state and the unread count are untouched by mute (D-144) |
+| FR-2.10 | A direct conversation is for friends only | **M** | Opening one, sending into it and forwarding into it are refused 403 `NOT_FRIENDS` between people who are not friends; the conversation and its history stay readable, and sending resumes when they are friends again. A blocked pair is answered `BLOCKED` first (D-159, amending D-120) |
 
 ### FR-3 · One-to-one chat  *(brief item 2)*
 
@@ -148,10 +150,10 @@ and must never be read from eventually-consistent data.
 | FR-3.1 | Send and receive messages in real time | **M** | An online recipient sees the message without reloading |
 | FR-3.2 | View conversation history, paginated | **M** | Scrolling up loads the previous 50 messages, keyed by `seq` — never `OFFSET` |
 | FR-3.3 | Correct message order within a conversation | **M** | Displayed by the server-assigned `seq`, not by arrival order |
-| FR-3.4 | Online / offline presence | **S** | Correct within 2 minutes; client heartbeat every 60 s, pull-based (D-10) |
-| FR-3.5 | Typing indicator | **C** | Appears while the other party types, clears after 3 s. Rate-limited to 1 event / 3 s; **disabled in groups of 10 or more** (D-11) |
+| FR-3.4 | Online / offline presence | **S** | Across a block (either direction) the answer is `online: false` (D-159). Correct within 2 minutes; client heartbeat every 60 s, pull-based (D-10) |
+| FR-3.5 | Typing indicator | **C** | Never relayed across a block, in either direction (D-159). Appears while the other party types, clears after 3 s. Rate-limited to 1 event / 3 s; **disabled in groups of 10 or more** (D-11) |
 | FR-3.6 | Messages sent while the recipient is offline still arrive later | **M** | On next sign-in every missed message is present |
-| FR-3.7 | **Message status: sending → sent → delivered → read** | **S** | Implemented as `last_delivered_seq` / `last_read_seq` on membership (D-09). In a group: "seen by N". Read state is shared across a user's devices |
+| FR-3.7 | **Message status: sending → sent → delivered → read** | **S** | Across a block no read receipt is announced (D-159). Implemented as `last_delivered_seq` / `last_read_seq` on membership (D-09). In a group: "seen by N". Read state is shared across a user's devices |
 | FR-3.8 | **Duplicate-free send with optimistic display** | **M** | The client generates `client_msg_id` before sending; a retry after a dropped ack does not create a second message (`UNIQUE (conversation_id, client_msg_id)`) (D-08) |
 
 ### FR-4 · Group chat  *(brief item 2)*
@@ -171,7 +173,7 @@ and must never be read from eventually-consistent data.
 | FR-5.2 | `image` | **M** | Upload ≤ 10 MB; thumbnail appears in the chat pane |
 | FR-5.3 | `video` | **M** | Upload **≤ 25 MB, `.mp4` (H.264) only**; plays in the browser, **including seeking after 5 minutes of viewing** (D-50, D-51) |
 | FR-5.4 | `document` | **M** | Upload ≤ 25 MB, downloadable under its original filename |
-| FR-5.5 | `emotion` — **reactions** on a message | **M** | Tap ❤️; everyone in the conversation sees it; tapping again changes or removes it. The **code** is stored (`heart`), never the character |
+| FR-5.5 | `emotion` — **reactions** on a message | **M** | Across a block a reaction is refused 403 `BLOCKED` (D-159). Tap ❤️; everyone in the conversation sees it; tapping again changes or removes it. The **code** is stored (`heart`), never the character |
 | FR-5.6 | Retract / delete your own message | **S** | Disappears for everyone, leaving a "retracted" marker; soft delete only |
 | FR-5.7 | Reply to a specific message | **C** | Reply on a message; the composer shows a quote bar (✕ or Esc cancels); the sent message shows the original's sender and a short preview, "retracted" or a media label; clicking it jumps to the original, loading older history if needed. The original must be in the same conversation and sent after the replier joined |
 | FR-5.8 | **Video poster frame** | **S** | Generated client-side with `<canvas>` before upload and stored as a separate image (D-52) |
@@ -426,5 +428,7 @@ When any of these is answered, record it here **and** in [`roadmap.md`](./roadma
 | **1.5** | **2026-11-18** | Added FR-14 (1-1 voice and video calls, FR-14.1 … FR-14.6; FR-14.6 deferred as E20); §1.3 now excludes group calls, screen sharing and ringing a closed app instead of all calls (D-153) |
 | **1.6** | **2026-11-18** | Added FR-1.13 (an admin grants and revokes admin access; the admin app signs in like the web) under D-154, amending D-125's "admins are written by hand only"; UC-18 |
 | **1.7** | **2026-11-19** | FR-1.2: the sign-in has two choices (Google, email and password) and Google always ends with an emailed code; FR-1.1: registration is a button inside the password screen; FR-1.13: the admin app cannot register. D-155, partly superseding D-146's email-first landing; UC-02, UC-03 reworded |
+| **1.9** | **2026-11-19** | Added FR-2.10 (direct conversations are for friends only) and, for FR-3.4, FR-3.5, FR-3.7 and FR-5.5, that a block cuts presence, typing, read receipts and reactions, under D-159 (amending D-120); BUG-001, BUG-012 |
 | **1.8** | **2026-11-18** | Added FR-10.4 and UC-19 (`@ottAI` contextual assistant mention in conversations) under D-156 |
+| **1.9** | **2026-11-19** | Added FR-2.10 (delete a conversation from my own list) under D-158; closes BUG-010, which was a feature gap, not a defect |
 

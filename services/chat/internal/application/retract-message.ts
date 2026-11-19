@@ -2,7 +2,8 @@ import { err, forbidden, invalid, notFound, type AppError, type Clock, type Resu
 import { isDeleted as isConversationDeleted } from '@chat/domain/conversation.js';
 import { isDeleted, isRetracted, type Message } from '@chat/domain/message.js';
 import { isSystemKind } from '@chat/domain/message-kind.js';
-import type { ConversationRepository, MessageRepository } from './ports.js';
+import { publishMessageRetracted } from './publish-message-sent.js';
+import type { ConversationRepository, EventPublisher, MessageRepository } from './ports.js';
 
 /**
  * Who is asking. The two callers want different things and are allowed
@@ -37,9 +38,18 @@ export interface RetractMessageInput {
  * the row keeps its `seq`, because history is ordered by `seq` and a hole in
  * it is indistinguishable, from the client's side, from a message that failed
  * to arrive.
+ *
+ * Published as `MessageRetracted` after the write (BUG-009), so a recipient's
+ * screen drops the text live. Only a retraction that **happened** is published:
+ * the idempotent early return above announces nothing.
  */
 export const retractMessage = async (
-  ports: { conversations: ConversationRepository; messages: MessageRepository; clock: Clock },
+  ports: {
+    conversations: ConversationRepository;
+    messages: MessageRepository;
+    events?: EventPublisher | undefined;
+    clock: Clock;
+  },
   input: RetractMessageInput,
 ): Promise<Result<Message, AppError>> => {
   const conversation = await ports.conversations.findById(input.conversationId);
@@ -74,5 +84,13 @@ export const retractMessage = async (
   const retractedBy = input.by.kind === 'user' ? input.by.userId : null;
   const reason = input.by.kind === 'service' ? input.by.reason : null;
 
-  return ports.messages.retract(input.messageId, retractedBy, reason, ports.clock.now());
+  const retracted = await ports.messages.retract(input.messageId, retractedBy, reason, ports.clock.now());
+  if (!retracted.ok) return retracted;
+
+  // BUG-009: tell every open client now, not at their next reload. Best-effort
+  // and awaited, as `editMessage`: the retraction is committed, and an offline
+  // client converges through `/sync` (`changed_seq`) regardless.
+  await publishMessageRetracted(ports.events, ports.clock, retracted.value);
+
+  return retracted;
 };

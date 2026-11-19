@@ -1,4 +1,5 @@
 import type { MessageEditedEvent } from './message-edited.js';
+import type { MessageRetractedEvent } from './message-retracted.js';
 import type { MessageSentEvent } from './message-sent.js';
 import type { ReactionAddedEvent } from './reaction-added.js';
 import type { ReadAdvancedEvent } from './read-advanced.js';
@@ -12,4 +13,9 @@ import type { ReactionRemovedEvent } from './reaction-removed.js';
  * either arm.
  */
 export type ChatEvent =
-  MessageSentEvent | MessageEditedEvent | ReactionAddedEvent | ReactionRemovedEvent | ReadAdvancedEvent;
+  | MessageSentEvent
+  | MessageEditedEvent
+  | MessageRetractedEvent
+  | ReactionAddedEvent
+  | ReactionRemovedEvent
+  | ReadAdvancedEvent;

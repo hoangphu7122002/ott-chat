@@ -32,6 +32,30 @@ export const queryClient = new QueryClient({
 });
 
 /**
+ * BUG-004, interim: what a screen showing *other people's* state (a friend list,
+ * a request inbox, a profile's friendship) asks for until the server can push
+ * "your friendship changed" (`FriendshipChanged`, not built). Without it a tab
+ * kept the old state indefinitely: the app-wide defaults are `staleTime: 30 s`
+ * and no refetch on focus.
+ *
+ * - back on the tab: refetch (a short `staleTime`, or focus would find the data
+ *   "fresh" and send nothing);
+ * - while the tab is visible: poll every `LIVE_QUERY_POLL_MS`. TanStack pauses
+ *   an interval in a hidden tab (`refetchIntervalInBackground` stays false), so a
+ *   backgrounded tab costs nothing.
+ *
+ * This hides the symptom; it is not realtime. Apply it to the `['people']` and
+ * `['contacts']` queries only.
+ */
+export const LIVE_QUERY_POLL_MS = 20_000;
+export const LIVE_QUERY_OPTIONS = {
+  refetchOnWindowFocus: true,
+  refetchInterval: LIVE_QUERY_POLL_MS,
+  refetchIntervalInBackground: false,
+  staleTime: 5_000,
+} as const;
+
+/**
  * The first element of every query key that survives a reload (D-119):
  * `['profile', 'me']`, `['contacts']`, `['statistics', metric, param]`.
  *

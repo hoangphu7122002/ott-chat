@@ -1,5 +1,5 @@
 import { ok, type AppError, type Result } from '@ott/kernel';
-import type { BlockChecker, CommonGroupsReader } from '@chat/application/ports.js';
+import type { BlockChecker, CommonGroupsReader, FriendshipChecker } from '@chat/application/ports.js';
 
 /**
  * Release #11 B3 fakes, in their own file so `fakes.ts` — edited by every
@@ -17,6 +17,25 @@ export class FakeBlockChecker implements BlockChecker {
 
   async blockedBetween(a: string, b: string): Promise<Result<boolean, AppError>> {
     return ok(this.blocks.has(`${a}:${b}`) || this.blocks.has(`${b}:${a}`));
+  }
+}
+
+/** D-159: unordered pairs who are friends, answered symmetrically, like the real read of `chat.friendships`. */
+export class FakeFriendshipChecker implements FriendshipChecker {
+  private readonly pairs = new Set<string>();
+
+  befriend(a: string, b: string): this {
+    this.pairs.add([a, b].sort().join(':'));
+    return this;
+  }
+
+  unfriend(a: string, b: string): this {
+    this.pairs.delete([a, b].sort().join(':'));
+    return this;
+  }
+
+  async friendsBetween(a: string, b: string): Promise<Result<boolean, AppError>> {
+    return ok(this.pairs.has([a, b].sort().join(':')));
   }
 }
 
