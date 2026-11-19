@@ -83,8 +83,13 @@ resource "aws_ssm_parameter" "neon_database_url_direct" {
 # SUPABASE_URL and the JWT settings — they still need: Supabase is still where
 # users sign in.
 locals {
+  # DB_TLS=verify: the function checks Neon's certificate (platform/src/postgres/
+  # pool-options.ts, docs/ops/hardening.md item E). Tested against the pooler and the
+  # direct host of both projects. Rollback: "require" (or remove the line) and
+  # redeploy the service: a Terraform change to a function's environment does not
+  # reach the `live` alias until the next deploy.
   service_database_environment = {
-    analytics = { DATABASE_URL = aws_ssm_parameter.neon_database_url["analytics"].value }
-    chat      = { DATABASE_URL = aws_ssm_parameter.neon_database_url["chat"].value }
+    analytics = { DATABASE_URL = aws_ssm_parameter.neon_database_url["analytics"].value, DB_TLS = "verify" }
+    chat      = { DATABASE_URL = aws_ssm_parameter.neon_database_url["chat"].value, DB_TLS = "verify" }
   }
 }
