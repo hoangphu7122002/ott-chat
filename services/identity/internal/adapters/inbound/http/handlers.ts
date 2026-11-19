@@ -6,6 +6,7 @@ import { sendFriendRequest } from '@identity/application/send-friend-request.js'
 import { searchUsers } from '@identity/application/search-users.js';
 import { updateProfile } from '@identity/application/update-profile.js';
 import { avatarUrlFromBody } from './handlers/avatar.js';
+import { coverUrlFromBody } from './handlers/cover.js';
 import {
   authenticate,
   errorResponse,
@@ -53,6 +54,9 @@ export async function patchMe(deps: IdentityDeps, request: HttpRequest): Promise
     // so `updateProfile` below still validates both fields before writing either.
     const avatarUrl = await avatarUrlFromBody(deps, caller.userId, parsed.value);
     if (!avatarUrl.ok) return errorResponse(avatarUrl.error);
+    // D-166: the cover the same way, before anything is written.
+    const coverUrl = await coverUrlFromBody(deps, caller.userId, parsed.value);
+    if (!coverUrl.ok) return errorResponse(coverUrl.error);
 
     // A "/me" route has no way to name another user's id — the caller is
     // always the target. `updateProfile`'s FORBIDDEN branch exists for a
@@ -65,6 +69,7 @@ export async function patchMe(deps: IdentityDeps, request: HttpRequest): Promise
         targetId: caller.userId,
         ...(parsed.value.displayName !== undefined && { displayName: parsed.value.displayName }),
         ...(avatarUrl.value !== undefined && { avatarUrl: avatarUrl.value }),
+        ...(coverUrl.value !== undefined && { coverUrl: coverUrl.value }),
       },
     );
     return respondFrom(result, noContentResponse);

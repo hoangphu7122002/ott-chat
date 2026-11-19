@@ -2,6 +2,7 @@ import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { err, notFound, ok, type AppError, type Result } from '@ott/kernel';
 import { toAppError, type Database } from '@ott/platform/postgres';
 import type { AvatarUrl } from '@identity/domain/avatar-url.js';
+import type { CoverUrl } from '@identity/domain/cover-url.js';
 import type { DisplayName } from '@identity/domain/display-name.js';
 import type { Profile } from '@identity/domain/profile.js';
 import type { ProfileRepository } from '@identity/application/ports.js';
@@ -86,6 +87,19 @@ export const createProfileRepository = (db: Database): ProfileRepository => ({
       return updated.length === 0 ? err(notFound('profile')) : ok(undefined);
     } catch (error) {
       return err(toAppError('updateAvatar', error));
+    }
+  },
+
+  async updateCover(id: string, cover: CoverUrl): Promise<Result<void, AppError>> {
+    try {
+      const updated = await db
+        .update(profiles)
+        .set({ coverUrl: cover.url })
+        .where(and(eq(profiles.id, id), isNull(profiles.deletedAt)))
+        .returning({ id: profiles.id });
+      return updated.length === 0 ? err(notFound('profile')) : ok(undefined);
+    } catch (error) {
+      return err(toAppError('updateCover', error));
     }
   },
 });

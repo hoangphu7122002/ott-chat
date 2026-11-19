@@ -4,7 +4,10 @@
  * until the mock meets the real service.
  */
 export type { ProfileDto, UpdateProfileRequest } from '@identity/contract/api/profile';
-export type { ProfileAvatarUploadUrlRequest } from '@identity/contract/api/people';
+export type {
+  ProfileAvatarUploadUrlRequest,
+  ProfileCoverUploadUrlRequest,
+} from '@identity/contract/api/people';
 // Identity answers with chat's shape, by contract ("same request/response shape
 // as chat's group avatar", `@identity/contract/api/people`), and its handler
 // imports this very type — so the client does too, rather than a copy.

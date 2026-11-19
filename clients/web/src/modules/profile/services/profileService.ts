@@ -5,6 +5,7 @@ import type {
   AvatarUploadUrlResponse,
   DeleteMyAccountRequest,
   ProfileAvatarUploadUrlRequest,
+  ProfileCoverUploadUrlRequest,
   ProfileDto,
   UpdateProfileRequest,
 } from '@web/modules/profile/types';
@@ -33,6 +34,16 @@ export interface ProfileService {
   setAvatar(avatarKey: string): Promise<ApiResult<void>>;
 
   /**
+   * `POST /me/cover/upload-url` (D-166) — the same presigned POST, under the same
+   * `avatars/users/<me>/` prefix. Upload with `uploadToPresignedPost`, then
+   * `setCover(response.key)`. 429 past the per-user cover limit.
+   */
+  getCoverUploadUrl(request: ProfileCoverUploadUrlRequest): Promise<ApiResult<AvatarUploadUrlResponse>>;
+
+  /** `PATCH /me { coverKey }` — checked like an avatar key, then stored as the cover's URL. Removing a cover is `updateMe({ coverUrl: null })`. */
+  setCover(coverKey: string): Promise<ApiResult<void>>;
+
+  /**
    * `POST /me/deletion` (FR-1.10) → 202. 400 when `confirmEmail` is not the
    * caller's email, 409 for an admin account. Idempotent.
    */
@@ -48,6 +59,7 @@ const SEEDED_PROFILE: ProfileDto = {
   email: 'an@example.com',
   displayName: 'An Nguyen',
   avatarUrl: null,
+  coverUrl: null,
 };
 
 /**
@@ -78,6 +90,20 @@ export function createMockProfileService(seed: ProfileDto = SEEDED_PROFILE): Pro
         return Promise.resolve({ ok: false, error: { code: 'FORBIDDEN', message: 'not your avatar key' } });
       }
       profile = { ...profile, avatarUrl: MOCK_AVATAR_URL };
+      return Promise.resolve({ ok: true, value: undefined });
+    },
+    getCoverUploadUrl: (request) => {
+      const key = `avatars/users/${profile.id}/${crypto.randomUUID()}.webp`;
+      return Promise.resolve({
+        ok: true,
+        value: { url: `mock://upload/${key}`, fields: { key, 'Content-Type': request.contentType }, key },
+      });
+    },
+    setCover: (coverKey) => {
+      if (!coverKey.startsWith(`avatars/users/${profile.id}/`)) {
+        return Promise.resolve({ ok: false, error: { code: 'FORBIDDEN', message: 'not your cover key' } });
+      }
+      profile = { ...profile, coverUrl: MOCK_AVATAR_URL };
       return Promise.resolve({ ok: true, value: undefined });
     },
     deleteMyAccount: (request) => {
@@ -123,6 +149,10 @@ export function createRealProfileService(client: HttpClientLike = httpClient): P
       apiCall(() => client.post<AvatarUploadUrlResponse>('/me/avatar/upload-url', request)),
     setAvatar: (avatarKey) =>
       apiCall(() => client.patch<void>('/me', { avatarKey } satisfies UpdateProfileRequest)),
+    getCoverUploadUrl: (request) =>
+      apiCall(() => client.post<AvatarUploadUrlResponse>('/me/cover/upload-url', request)),
+    setCover: (coverKey) =>
+      apiCall(() => client.patch<void>('/me', { coverKey } satisfies UpdateProfileRequest)),
     deleteMyAccount: (request) => apiCall(() => client.post<AccountDeletionDto>('/me/deletion', request)),
   };
 }
@@ -133,5 +163,6 @@ export function applyProfileUpdate(profile: ProfileDto, request: UpdateProfileRe
     ...profile,
     ...(request.displayName !== undefined && { displayName: request.displayName.trim() }),
     ...(request.avatarUrl !== undefined && { avatarUrl: request.avatarUrl }),
+    ...(request.coverUrl !== undefined && { coverUrl: request.coverUrl }),
   };
 }

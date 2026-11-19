@@ -45,7 +45,14 @@ const profile = (id: string, name: string): Profile => {
   const email = createEmail(`${id}@example.com`);
   const displayName = createDisplayName(name);
   if (!email.ok || !displayName.ok) throw new Error('setup failed');
-  return { id, email: email.value, displayName: displayName.value, avatarUrl: null, deletedAt: null };
+  return {
+    id,
+    email: email.value,
+    displayName: displayName.value,
+    avatarUrl: null,
+    coverUrl: null,
+    deletedAt: null,
+  };
 };
 
 describe('sendFriendRequest — per-user limit', () => {

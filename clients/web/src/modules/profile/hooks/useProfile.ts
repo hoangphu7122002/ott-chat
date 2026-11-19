@@ -3,7 +3,7 @@ import { unwrapApiResult } from '@web/api';
 import { profileService } from '@web/modules/profile/services';
 import { applyProfileUpdate } from '@web/modules/profile/services/profileService';
 import type { ProfileDto, UpdateProfileRequest } from '@web/modules/profile/types';
-import type { AvatarTarget } from '@web/shared/upload';
+import type { AvatarTarget, CoverTarget } from '@web/shared/upload';
 
 /** Server state the app goes and asks for (ADR-007 §5) — one key, this screen's whole cache. */
 export const profileQueryKey = ['profile', 'me'] as const;
@@ -42,6 +42,21 @@ export function useProfileAvatarUpload() {
   const queryClient = useQueryClient();
   return {
     target: profileAvatarTarget,
+    refresh: () => void queryClient.invalidateQueries({ queryKey: profileQueryKey }),
+  };
+}
+
+/** The two calls `CoverPicker` drives for your own cover (D-166). */
+const profileCoverTarget: CoverTarget = {
+  requestUploadUrl: (request) => profileService.getCoverUploadUrl(request),
+  setCover: (coverKey) => profileService.setCover(coverKey),
+};
+
+/** Your own cover, uploaded: like the avatar, the server makes the URL, so the profile is refetched. */
+export function useProfileCoverUpload() {
+  const queryClient = useQueryClient();
+  return {
+    target: profileCoverTarget,
     refresh: () => void queryClient.invalidateQueries({ queryKey: profileQueryKey }),
   };
 }

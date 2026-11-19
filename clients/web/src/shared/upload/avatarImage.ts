@@ -1,25 +1,28 @@
-import { AVATAR_MAX_BYTES, AVATAR_MAX_EDGE_PX } from '@chat/contract/api/avatar';
+import { AVATAR_MAX_BYTES } from '@chat/contract/api/avatar';
 import type { AvatarUploadUrlRequest, AvatarUploadUrlResponse } from '@chat/contract/api/avatar';
 import type { ApiError, ApiResult } from '@web/api';
+import { AVATAR_CROP, CROP_BACKGROUND, drawTransform, outputSize, workingSize } from './cropModel';
+import type { CropSpec, CropView, DrawTransform, Size } from './cropModel';
+import { paintPhoto } from './cropPaint';
 import type { UploadResult } from './uploadToPresignedPost';
 
 /**
- * An avatar, from the file a person picked to the key the server stores
- * (D-122, release #11 C2). The browser crops it square and resizes it to
- * {@link AVATAR_MAX_EDGE_PX} before anything leaves the machine — D-52's
- * precedent, the same reason a video's poster frame is drawn here: there is
- * no resize Lambda, so this *is* the resize.
+ * A profile image, from the file a person picked to the key the server stores
+ * (D-122 avatars, D-166 covers). The browser crops it and resizes it before
+ * anything leaves the machine — D-52's precedent, the same reason a video's
+ * poster frame is drawn here: there is no resize Lambda, so this *is* the
+ * resize. What is cropped is decided by the editor (`ImageCropPicker`) as a
+ * {@link CropView}; the arithmetic is `cropModel.ts`, the painting `cropPaint.ts`.
  *
- * Three layers, so each is testable without a browser (jsdom is not
- * installed in this client — see `testing-frontend`):
+ * Three layers, so each is testable without a browser:
  *
- *  - pure arithmetic and rules: {@link squareCrop}, {@link targetEdge},
- *    {@link panByDrag}, {@link checkAvatarInput}, {@link checkAvatarBytes},
- *    {@link uploadFailure};
- *  - {@link renderAvatar}: decode → draw → encode, over an injectable
+ *  - rules: {@link checkAvatarInput}, {@link checkAvatarBytes}, {@link uploadFailure};
+ *  - {@link renderCrop}: decode → draw → encode, over an injectable
  *    {@link AvatarImageDeps} whose default is the real DOM;
- *  - {@link submitAvatar}: upload-url → presigned POST → set-by-key, over
- *    injected service calls, so profile and group share one flow.
+ *  - {@link submitImage}: upload-url → presigned POST → set-by-key, over
+ *    injected service calls, so profile, group and cover share one flow.
+ *
+ * The names say `avatar` for history; the same rules, failures and flow serve a cover.
  */
 
 /**
@@ -35,6 +38,20 @@ export const AVATAR_INPUT_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'ima
  * runs out of memory. The cap the server enforces is on the output.
  */
 export const AVATAR_INPUT_MAX_BYTES = 20 * 1024 * 1024;
+
+/**
+ * The longest side the photo is held at while it is being cropped (previews and
+ * the stage redraw on every pointer move). A 48 MP picture is painted from a
+ * copy this size, so dragging stays smooth.
+ */
+export const PREVIEW_MAX_EDGE_PX = 1600;
+
+/**
+ * The longest side the photo is decoded at when the file is finally cut. Sharp
+ * enough for a 4x zoom into a 1500 px cover, small enough that a 48 MP file does
+ * not need its full bitmap in memory.
+ */
+export const OUTPUT_SOURCE_MAX_EDGE_PX = 4096;
 
 /** Why an avatar did not get set. Each one is one sentence under `avatar.error.*`. */
 export type AvatarFailure =
@@ -53,74 +70,12 @@ export function checkAvatarInput(file: { readonly type: string; readonly size: n
 }
 
 /**
- * The encoded avatar against the server's cap. The presign's
+ * The encoded image against the server's cap. The presign's
  * `content-length-range` would refuse it anyway, but as a bare 400 from S3
  * after the upload; checking here says *why*, before a byte is sent.
  */
 export function checkAvatarBytes(sizeBytes: number, maxBytes: number = AVATAR_MAX_BYTES): AvatarCheck {
   return sizeBytes > 0 && sizeBytes <= maxBytes ? OK : { ok: false, failure: 'tooLarge' };
-}
-
-/** Where the square sits inside the picture: each axis 0…1 of the free range, 0.5 is centred. */
-export interface Pan {
-  readonly x: number;
-  readonly y: number;
-}
-
-export const CENTRED: Pan = { x: 0.5, y: 0.5 };
-
-const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
-
-/** A square in source pixels: `drawImage(source, sx, sy, size, size, …)`. */
-export interface CropRect {
-  readonly sx: number;
-  readonly sy: number;
-  readonly size: number;
-}
-
-/**
- * The largest square that fits, placed by `pan`. Only the long axis has any
- * room, so on a landscape photo `pan.y` does nothing, and vice versa.
- *
- * `pan` has the same meaning as a CSS `object-position` percentage on an
- * `object-fit: cover` square, which is what lets the preview be a plain
- * `<img>` that shows exactly what this will cut.
- */
-export function squareCrop(width: number, height: number, pan: Pan = CENTRED): CropRect {
-  const size = Math.min(width, height);
-  return {
-    sx: Math.round((width - size) * clamp01(pan.x)),
-    sy: Math.round((height - size) * clamp01(pan.y)),
-    size,
-  };
-}
-
-/** The output edge: never larger than the crop (no upscaling a tiny image), never larger than the cap. */
-export function targetEdge(cropSize: number, maxEdge: number = AVATAR_MAX_EDGE_PX): number {
-  return Math.max(1, Math.min(Math.round(cropSize), maxEdge));
-}
-
-/**
- * Dragging the preview. The picture is drawn `cover` in a `viewSize` square,
- * so its long side overhangs by `scaled - viewSize` pixels; dragging right by
- * `dx` shows more of the left, which is a smaller `pan.x`.
- */
-export function panByDrag(
-  pan: Pan,
-  dx: number,
-  dy: number,
-  image: { readonly width: number; readonly height: number },
-  viewSize: number,
-): Pan {
-  const short = Math.min(image.width, image.height);
-  if (short <= 0 || viewSize <= 0) return pan;
-  const scale = viewSize / short;
-  const freeX = image.width * scale - viewSize;
-  const freeY = image.height * scale - viewSize;
-  return {
-    x: freeX > 0 ? clamp01(pan.x - dx / freeX) : pan.x,
-    y: freeY > 0 ? clamp01(pan.y - dy / freeY) : pan.y,
-  };
 }
 
 /**
@@ -140,8 +95,14 @@ export function uploadFailure(status: number): AvatarFailure {
 export const ENCODE_TYPES = ['image/webp', 'image/jpeg'] as const;
 export type EncodedType = (typeof ENCODE_TYPES)[number];
 
-/** `toBlob` quality for both lossy formats. A 512 px face at 0.85 is 30–90 KB, far under the cap. */
-export const ENCODE_QUALITY = 0.85;
+/**
+ * `toBlob` qualities, tried in order until the file fits the cap. 0.85 is what a
+ * face at 512 px (30–90 KB) or a cover at 1500 x 500 (100–300 KB) needs; the
+ * lower rungs exist for a noisy photo as JPEG, which can overshoot 512 KB.
+ */
+export const ENCODE_QUALITIES = [0.85, 0.75, 0.65, 0.5] as const;
+/** The first rung: what a photo is encoded at when it fits. */
+export const ENCODE_QUALITY = ENCODE_QUALITIES[0];
 
 export interface DecodedImage {
   readonly width: number;
@@ -151,26 +112,44 @@ export interface DecodedImage {
   close(): void;
 }
 
-export interface AvatarCanvas {
+export interface CropCanvas {
   width: number;
   height: number;
-  /** `(source, sx, sy, sw, sh, 0, 0, edge, edge)`, the nine-argument form. */
-  draw(source: unknown, crop: CropRect, edge: number): boolean;
+  /** Fills `background`, then draws `source` (`image` pixels) by `transform`. `false`: no 2D context. */
+  draw(source: unknown, image: Size, transform: DrawTransform, background: string): boolean;
   toBlob(type: string, quality: number): Promise<Blob | null>;
 }
 
-/** What {@link renderAvatar} needs from the browser. The default is the DOM; a test fakes both. */
+/** What {@link renderCrop} needs from the browser. The default is the DOM; a test fakes both. */
 export interface AvatarImageDeps {
-  decode(file: Blob): Promise<DecodedImage>;
-  createCanvas(): AvatarCanvas;
+  /**
+   * Decodes `file`. With `maxEdge`, a picture whose long side is longer is
+   * reduced to it before it is handed back, and the original bitmap is released.
+   */
+  decode(file: Blob, maxEdge?: number): Promise<DecodedImage>;
+  createCanvas(): CropCanvas;
 }
 
 export const domImageDeps: AvatarImageDeps = {
   // `createImageBitmap` applies EXIF orientation by default, so a portrait
   // phone photo is not drawn on its side.
-  decode: async (file) => {
+  decode: async (file, maxEdge) => {
     const bitmap = await createImageBitmap(file);
-    return { width: bitmap.width, height: bitmap.height, source: bitmap, close: () => bitmap.close() };
+    const target = maxEdge === undefined ? bitmap : workingSize(bitmap, maxEdge);
+    if (target.width === bitmap.width && target.height === bitmap.height) {
+      return { width: bitmap.width, height: bitmap.height, source: bitmap, close: () => bitmap.close() };
+    }
+    try {
+      // A browser that ignores the resize options hands back the full size: its own answer is what counts.
+      const scaled = await createImageBitmap(bitmap, {
+        resizeWidth: target.width,
+        resizeHeight: target.height,
+        resizeQuality: 'high',
+      });
+      return { width: scaled.width, height: scaled.height, source: scaled, close: () => scaled.close() };
+    } finally {
+      bitmap.close();
+    }
   },
   createCanvas: () => {
     const canvas = document.createElement('canvas');
@@ -187,21 +166,12 @@ export const domImageDeps: AvatarImageDeps = {
       set height(value: number) {
         canvas.height = value;
       },
-      draw: (source, crop, edge) => {
+      draw: (source, image, transform, background) => {
         const context = canvas.getContext('2d');
         if (context === null) return false;
-        context.imageSmoothingQuality = 'high';
-        context.drawImage(
-          source as CanvasImageSource,
-          crop.sx,
-          crop.sy,
-          crop.size,
-          crop.size,
-          0,
-          0,
-          edge,
-          edge,
-        );
+        context.fillStyle = background;
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        paintPhoto(context, source as CanvasImageSource, image, transform);
         return true;
       },
       toBlob: (type, quality) => new Promise((resolve) => canvas.toBlob(resolve, type, quality)),
@@ -209,56 +179,97 @@ export const domImageDeps: AvatarImageDeps = {
   },
 };
 
-export type RenderedAvatar =
+export type RenderedImage =
   | { readonly ok: true; readonly blob: Blob; readonly contentType: EncodedType }
   | { readonly ok: false; readonly failure: AvatarFailure };
 
 /**
- * Crops, resizes and encodes. A browser that cannot encode a type does not
- * fail — `toBlob` silently hands back a PNG — so the answer's own `type` is
- * what says whether WebP worked, and JPEG is the fallback.
+ * Cuts the picked file by `view` and encodes it. The file is decoded again here,
+ * at up to {@link OUTPUT_SOURCE_MAX_EDGE_PX}, rather than reusing the editor's
+ * reduced copy, so a deep zoom is as sharp as the photo allows; the view means
+ * the same thing at any resolution (`cropModel.ts`). The output is as wide as
+ * `spec` and the source pixels allow, with Fit's empty bands filled white.
+ *
+ * A browser that cannot encode a type does not fail — `toBlob` silently hands
+ * back a PNG — so the answer's own `type` is what says whether WebP worked, and
+ * JPEG is the fallback. Within a type, quality steps down until the file fits.
  */
-export async function renderAvatar(
+export async function renderCrop(
   file: Blob,
-  pan: Pan = CENTRED,
+  view: CropView,
+  spec: CropSpec = AVATAR_CROP,
   deps: AvatarImageDeps = domImageDeps,
-): Promise<RenderedAvatar> {
+): Promise<RenderedImage> {
   let image: DecodedImage;
   try {
-    image = await deps.decode(file);
+    image = await deps.decode(file, OUTPUT_SOURCE_MAX_EDGE_PX);
   } catch {
     return { ok: false, failure: 'unreadable' };
   }
 
   try {
     if (image.width <= 0 || image.height <= 0) return { ok: false, failure: 'unreadable' };
-    const crop = squareCrop(image.width, image.height, pan);
-    const edge = targetEdge(crop.size);
+    const size = outputSize(spec, image, view);
     const canvas = deps.createCanvas();
-    canvas.width = edge;
-    canvas.height = edge;
-    if (!canvas.draw(image.source, crop, edge)) return { ok: false, failure: 'unreadable' };
+    canvas.width = size.width;
+    canvas.height = size.height;
+    const transform = drawTransform(image, view, spec.aspect, { x: 0, y: 0, ...size });
+    if (!canvas.draw(image.source, image, transform, CROP_BACKGROUND))
+      return { ok: false, failure: 'unreadable' };
 
+    let tooLarge = false;
     for (const type of ENCODE_TYPES) {
-      const blob = await canvas.toBlob(type, ENCODE_QUALITY);
-      if (blob === null || blob.type !== type) continue;
-      const bytes = checkAvatarBytes(blob.size);
-      if (!bytes.ok) return bytes;
-      return { ok: true, blob, contentType: type };
+      for (const quality of ENCODE_QUALITIES) {
+        const blob = await canvas.toBlob(type, quality);
+        // `null`, or a PNG: this browser cannot encode `type`; no quality will change that.
+        if (blob === null || blob.type !== type) break;
+        if (checkAvatarBytes(blob.size, spec.maxBytes).ok) return { ok: true, blob, contentType: type };
+        tooLarge = true;
+      }
     }
-    return { ok: false, failure: 'unreadable' };
+    return { ok: false, failure: tooLarge ? 'tooLarge' : 'unreadable' };
   } finally {
     image.close();
   }
 }
 
+/** The avatar (and group avatar) crop: a square, at most {@link AVATAR_CROP}'s width. */
+export const renderAvatar = (
+  file: Blob,
+  view: CropView,
+  deps: AvatarImageDeps = domImageDeps,
+): Promise<RenderedImage> => renderCrop(file, view, AVATAR_CROP, deps);
+
 // --- upload → set ---------------------------------------------------------------
 
-/** The two calls a profile or a group supplies; everything between them is the same. */
+/** The two calls an avatar, a group photo or a cover supplies; everything between them is the same. */
+export interface ImageUploadTarget {
+  requestUploadUrl(request: AvatarUploadUrlRequest): Promise<ApiResult<AvatarUploadUrlResponse>>;
+  /** `PATCH` the key the upload produced onto whatever holds the image. */
+  setKey(key: string): Promise<ApiResult<void>>;
+}
+
+/** What a profile or a group supplies for an avatar. */
 export interface AvatarTarget {
   requestUploadUrl(request: AvatarUploadUrlRequest): Promise<ApiResult<AvatarUploadUrlResponse>>;
   setAvatar(avatarKey: string): Promise<ApiResult<void>>;
 }
+
+/** What a profile supplies for its cover (D-166). */
+export interface CoverTarget {
+  requestUploadUrl(request: AvatarUploadUrlRequest): Promise<ApiResult<AvatarUploadUrlResponse>>;
+  setCover(coverKey: string): Promise<ApiResult<void>>;
+}
+
+export const avatarUploadTarget = (target: AvatarTarget): ImageUploadTarget => ({
+  requestUploadUrl: (request) => target.requestUploadUrl(request),
+  setKey: (key) => target.setAvatar(key),
+});
+
+export const coverUploadTarget = (target: CoverTarget): ImageUploadTarget => ({
+  requestUploadUrl: (request) => target.requestUploadUrl(request),
+  setKey: (key) => target.setCover(key),
+});
 
 export type SubmitResult =
   { readonly ok: true } | { readonly ok: false; readonly failure: AvatarFailure; readonly reason?: string };
@@ -266,16 +277,16 @@ export type SubmitResult =
 type Upload = (url: string, fields: Readonly<Record<string, string>>, blob: Blob) => Promise<UploadResult>;
 
 /**
- * Upload-url → presigned POST → `PATCH { avatarKey }`. Every step asks for a
- * fresh URL, so retrying after `expired` is calling this again.
+ * Upload-url → presigned POST → `PATCH { …Key }`. Every step asks for a fresh
+ * URL, so retrying after `expired` is calling this again.
  *
  * An API refusal keeps the server's words as `reason` — quoted, not
  * translated, the same rule as `FailureText` — and a transport failure is
  * `network`.
  */
-export async function submitAvatar(
+export async function submitImage(
   rendered: { readonly blob: Blob; readonly contentType: EncodedType },
-  target: AvatarTarget,
+  target: ImageUploadTarget,
   upload: Upload,
 ): Promise<SubmitResult> {
   const fromApi = (error: ApiError): SubmitResult => {
@@ -293,7 +304,21 @@ export async function submitAvatar(
   const sent = await upload(presigned.value.url, presigned.value.fields, rendered.blob);
   if (!sent.ok) return { ok: false, failure: uploadFailure(sent.status) };
 
-  const set = await target.setAvatar(presigned.value.key);
+  const set = await target.setKey(presigned.value.key);
   if (!set.ok) return fromApi(set.error);
   return { ok: true };
 }
+
+/** {@link submitImage} for an avatar. */
+export const submitAvatar = (
+  rendered: { readonly blob: Blob; readonly contentType: EncodedType },
+  target: AvatarTarget,
+  upload: Upload,
+): Promise<SubmitResult> => submitImage(rendered, avatarUploadTarget(target), upload);
+
+/** {@link submitImage} for a cover. */
+export const submitCover = (
+  rendered: { readonly blob: Blob; readonly contentType: EncodedType },
+  target: CoverTarget,
+  upload: Upload,
+): Promise<SubmitResult> => submitImage(rendered, coverUploadTarget(target), upload);

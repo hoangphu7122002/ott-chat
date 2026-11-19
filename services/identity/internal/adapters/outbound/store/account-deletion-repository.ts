@@ -129,7 +129,8 @@ export const createAccountDeletionRepository = (db: Database): AccountDeletionRe
                  set deleted_at = ${at}::timestamptz,
                      display_name = ${DELETED_USER_NAME},
                      email = ${anonymisedEmail(input.targetId)},
-                     avatar_url = null
+                     avatar_url = null,
+                     cover_url = null
                where id = ${input.targetId}`,
         );
         await tx.execute(

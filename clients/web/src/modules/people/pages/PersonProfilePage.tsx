@@ -27,6 +27,7 @@ import type { FriendshipState, UserProfileDto } from '@web/modules/people/types'
 import { ConfirmDialog, useUndoToast } from '@web/shared/feedback';
 import { Button, buttonClass, cardClass } from '@web/shared/ui';
 import type { ButtonVariant } from '@web/shared/ui';
+import { CoverBanner } from '@web/shared/components/CoverBanner';
 import { groupAvatar, personAvatar } from '@web/shared/model/avatar';
 import { useI18n } from '@web/shared/i18n';
 import type { FailureText, MessageKey } from '@web/shared/i18n';
@@ -101,9 +102,10 @@ function ProfileCard({ person, isMe }: { readonly person: UserProfileDto; readon
 
   return (
     <section aria-labelledby="person-name" className={`${cardClass} text-center`}>
-      {/* A banner of the brand wash for the avatar to overlap — decorative, and a
-          token colour, so it is soft blue on white and deep blue on near-black. */}
-      <div aria-hidden="true" className="h-28 bg-accent-soft" />
+      {/* The person's cover when they set one (D-166); otherwise a banner of the brand
+          wash for the avatar to overlap — decorative, and a token colour, so it is soft
+          blue on white and deep blue on near-black. */}
+      <CoverBanner coverUrl={person.coverUrl} flatClassName="h-28" />
       <div className="flex flex-col items-center gap-3 px-6 pb-8">
         <AvatarBadge
           size="xl"

@@ -48,8 +48,10 @@ test('profile avatar: 1200x800 PNG → crop → saved; others see it in list, th
   await pa
     .getByLabel('Choose a photo')
     .setInputFiles({ name: 'big.png', mimeType: 'image/png', buffer: solidPng(1200, 800, [20, 120, 220]) });
-  await expect(pa.getByRole('img', { name: 'Photo preview' })).toBeVisible();
-  const box = await pa.getByRole('img', { name: 'Photo preview' }).boundingBox();
+  // D-166: the crop stage is a labelled group on a canvas, with a zoom slider beside it.
+  await expect(pa.getByRole('group', { name: /Photo crop area/ })).toBeVisible();
+  await expect(pa.getByRole('slider', { name: 'Zoom' })).toBeVisible();
+  const box = await pa.getByRole('group', { name: /Photo crop area/ }).boundingBox();
   console.log('crop preview box', JSON.stringify(box));
   const reqs: string[] = [];
   pa.on('request', (r) => {

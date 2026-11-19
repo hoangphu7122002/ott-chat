@@ -89,6 +89,36 @@ describe('the profile repository: findByIds', () => {
   });
 });
 
+describe('the profile repository: updateCover (D-166)', () => {
+  it('a new profile has no cover; setting, then clearing it leaves the avatar alone', async () => {
+    const profile = await createTestProfile();
+    const fresh = await repository.findById(profile.id);
+    await repository.updateAvatar(profile.id, { url: 'https://cdn.example.com/a.png' });
+
+    const set = await repository.updateCover(profile.id, { url: 'https://cdn.example.com/c.webp' });
+    const afterSet = await repository.findById(profile.id);
+    const cleared = await repository.updateCover(profile.id, { url: null });
+    const afterClear = await repository.findById(profile.id);
+
+    expect(fresh.ok && fresh.value.coverUrl).toBeNull();
+    expect(set.ok && cleared.ok).toBe(true);
+    expect(afterSet.ok && afterSet.value.coverUrl).toBe('https://cdn.example.com/c.webp');
+    expect(afterSet.ok && afterSet.value.avatarUrl).toBe('https://cdn.example.com/a.png');
+    expect(afterClear.ok && afterClear.value.coverUrl).toBeNull();
+    expect(afterClear.ok && afterClear.value.avatarUrl).toBe('https://cdn.example.com/a.png');
+  });
+
+  it('reports not found for a soft-deleted profile, and writes nothing', async () => {
+    const profile = await createTestProfile();
+    await softDeleteProfile(profile.id);
+
+    const result = await repository.updateCover(profile.id, { url: 'https://cdn.example.com/c.webp' });
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.code).toBe('NOT_FOUND');
+  });
+});
+
 describe('the profile repository: updateAvatar', () => {
   it('sets, then clears, the avatar of a profile that exists', async () => {
     const profile = await createTestProfile();

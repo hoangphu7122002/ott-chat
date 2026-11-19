@@ -38,6 +38,23 @@ describe('parseUpdateMeBody', () => {
     const result = parseUpdateMeBody({ displayName: 42 });
     expect(result.ok).toBe(false);
   });
+
+  it('refuses a string coverUrl — only coverKey sets a cover (D-166)', () => {
+    const result = parseUpdateMeBody({ coverUrl: 'https://evil.example.com/track.png' });
+    expect(!result.ok && result.error.code).toBe('INVALID');
+  });
+
+  it('accepts a null coverUrl (removing the cover) and a coverKey', () => {
+    const removed = parseUpdateMeBody({ coverUrl: null });
+    expect(removed.ok && removed.value.coverUrl).toBeNull();
+    const set = parseUpdateMeBody({ coverKey: 'avatars/users/u/x.webp' });
+    expect(set.ok && set.value.coverKey).toBe('avatars/users/u/x.webp');
+  });
+
+  it('refuses coverKey and coverUrl together, but allows a cover next to an avatar', () => {
+    expect(parseUpdateMeBody({ coverKey: 'k', coverUrl: null }).ok).toBe(false);
+    expect(parseUpdateMeBody({ coverKey: 'k', avatarKey: 'a' }).ok).toBe(true);
+  });
 });
 
 describe('parseAddContactBody', () => {

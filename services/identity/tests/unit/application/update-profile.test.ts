@@ -15,6 +15,7 @@ const alice: Profile = {
   email: email.value,
   displayName: displayName.value,
   avatarUrl: null,
+  coverUrl: null,
   deletedAt: null,
 };
 
@@ -106,5 +107,53 @@ describe('updateProfile — avatar (FR-1.3)', () => {
     const profiles = new FakeProfileRepository([alice]);
     const result = await updateProfile({ profiles }, { callerId: 'user-1', targetId: 'user-1' });
     expect(isErr(result)).toBe(true);
+  });
+});
+
+describe('updateProfile — cover (FR-1.3, D-166)', () => {
+  it('sets the cover without touching the name or the avatar', async () => {
+    const profiles = new FakeProfileRepository([{ ...alice, avatarUrl: 'https://cdn.example.com/a.png' }]);
+    const result = await updateProfile(
+      { profiles },
+      { callerId: 'user-1', targetId: 'user-1', coverUrl: 'https://cdn.example.com/c.webp' },
+    );
+    expect(isOk(result)).toBe(true);
+
+    const after = await profiles.findById('user-1');
+    expect(after.ok && after.value.coverUrl).toBe('https://cdn.example.com/c.webp');
+    expect(after.ok && after.value.avatarUrl).toBe('https://cdn.example.com/a.png');
+    expect(after.ok && after.value.displayName.value).toBe('Alice');
+  });
+
+  it('clears the cover with null, leaving the avatar', async () => {
+    const profiles = new FakeProfileRepository([
+      { ...alice, avatarUrl: 'https://cdn.example.com/a.png', coverUrl: 'https://cdn.example.com/c.webp' },
+    ]);
+    await updateProfile({ profiles }, { callerId: 'user-1', targetId: 'user-1', coverUrl: null });
+
+    const after = await profiles.findById('user-1');
+    expect(after.ok && after.value.coverUrl).toBeNull();
+    expect(after.ok && after.value.avatarUrl).toBe('https://cdn.example.com/a.png');
+  });
+
+  it('writes nothing when the cover is invalid, even with a valid name alongside it', async () => {
+    const profiles = new FakeProfileRepository([alice]);
+    const result = await updateProfile(
+      { profiles },
+      { callerId: 'user-1', targetId: 'user-1', displayName: 'Alice B', coverUrl: 'javascript:alert(1)' },
+    );
+    expect(isErr(result)).toBe(true);
+
+    const after = await profiles.findById('user-1');
+    expect(after.ok && after.value.displayName.value).toBe('Alice');
+  });
+
+  it('refuses a cover on another person’s profile', async () => {
+    const profiles = new FakeProfileRepository([alice]);
+    const result = await updateProfile(
+      { profiles },
+      { callerId: 'user-2', targetId: 'user-1', coverUrl: 'https://cdn.example.com/c.webp' },
+    );
+    expect(!result.ok && result.error.code).toBe('FORBIDDEN');
   });
 });

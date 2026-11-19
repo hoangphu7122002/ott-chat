@@ -15,6 +15,7 @@ const alice: Profile = {
   email: email.value,
   displayName: displayName.value,
   avatarUrl: null,
+  coverUrl: null,
   deletedAt: null,
 };
 

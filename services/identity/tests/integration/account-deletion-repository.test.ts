@@ -39,7 +39,9 @@ const populated = async () => {
             values (${uuidv7()}, ${subject.id}, ${friend.id}, 'accepted'),
                    (${uuidv7()}, ${stranger.id}, ${subject.id}, 'pending')`;
   await sql`insert into identity.blocks (blocker_id, blocked_id) values (${subject.id}, ${stranger.id}), (${stranger.id}, ${subject.id})`;
-  await sql`update identity.profiles set avatar_url = 'https://cdn.test/a.png' where id = ${subject.id}`;
+  await sql`update identity.profiles
+               set avatar_url = 'https://cdn.test/a.png', cover_url = 'https://cdn.test/c.webp'
+             where id = ${subject.id}`;
   return { subject, friend, stranger };
 };
 
@@ -51,11 +53,18 @@ describe('AccountDeletionRepository.request (FR-1.10, FR-1.11, D-147)', () => {
 
     expect(saga).toMatchObject({ userId: subject.id, status: 'pending', stepsDone: [], reason: 'because' });
     const [profile] = await sql<
-      { display_name: string; email: string; avatar_url: string | null; deleted_at: Date | null }[]
-    >`select display_name, email, avatar_url, deleted_at from identity.profiles where id = ${subject.id}`;
+      {
+        display_name: string;
+        email: string;
+        avatar_url: string | null;
+        cover_url: string | null;
+        deleted_at: Date | null;
+      }[]
+    >`select display_name, email, avatar_url, cover_url, deleted_at from identity.profiles where id = ${subject.id}`;
     expect(profile?.display_name).toBe('Deleted user');
     expect(profile?.email).toBe(`deleted-${subject.id}@deleted.invalid`);
     expect(profile?.avatar_url).toBeNull();
+    expect(profile?.cover_url).toBeNull(); // D-166: the cover goes with the avatar
     expect(profile?.deleted_at).not.toBeNull();
 
     const live = async (query: Promise<{ n: string }[]>) => Number((await query)[0]?.n);
