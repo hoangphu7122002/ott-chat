@@ -1,0 +1,67 @@
+<section id="s48-quality">
+  <p class="eyebrow">07 · DELIVERY AND QA</p>
+  <h2>Quality and modularity in numbers</h2>
+  <div class="body">
+    <div style="zoom: 1.3">
+      <div class="row" style="gap: 36px; align-items: flex-start">
+        <div class="f2">
+          <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px">
+            <div class="kpi"><b class="c-teal">0</b><span>forbidden imports in 2,108</span></div>
+            <div class="kpi"><b class="c-red">3,775</b><span>unit tests passed, 387 files</span></div>
+            <div class="kpi"><b class="c-pur">121</b><span>Playwright spec files</span></div>
+            <div class="kpi"><b class="c-ora">17</b><span>Lambda functions, 8 services</span></div>
+            <div class="kpi"><b class="c-blue">653</b><span>modules in the import graph</span></div>
+            <div class="kpi"><b class="c-teal">66 s</b><span>median deploy; PR check 455 s</span></div>
+          </div>
+        </div>
+        <div class="f2" style="padding-top: 4px">
+          <div style="margin-bottom: 14px">
+            <div style="display: flex; justify-content: space-between; font-size: 22px">
+              <span style="font-weight: 700; color: #272d3d">Deploy to Dev runs that succeeded</span
+              ><span style="font-weight: 800">93 of 100 (93%)</span>
+            </div>
+            <div class="bar" style="background: #eee; margin-top: 6px">
+              <i style="width: 93%; background: #178f6f"></i>
+            </div>
+          </div>
+          <div style="margin-bottom: 14px">
+            <div style="display: flex; justify-content: space-between; font-size: 22px">
+              <span style="font-weight: 700; color: #272d3d">Imports between services that are type-only</span
+              ><span style="font-weight: 800">27 of 31 (87%)</span>
+            </div>
+            <div class="bar" style="background: #eee; margin-top: 6px">
+              <i style="width: 87%; background: #6b4fd0"></i>
+            </div>
+          </div>
+          <div style="margin-bottom: 14px">
+            <div style="display: flex; justify-content: space-between; font-size: 22px">
+              <span style="font-weight: 700; color: #272d3d">Files with LCOM4 = 1 (one responsibility)</span
+              ><span style="font-weight: 800">70 of 102 (69%)</span>
+            </div>
+            <div class="bar" style="background: #eee; margin-top: 6px">
+              <i style="width: 69%; background: #2b44a0"></i>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >No forbidden import in 2,108, 3,775 unit tests green, and 93 of 100 deploys succeeded.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Huy. 50 s. Sources: dependency-cruiser over 653 modules and 2,108 imports, 0 errors (report ch06/ch07,
+    report/data); 31 service-to-service contract imports, 27 type-only (connascence of type, weak); LCOM4
+    equals 1 in 70 of 102 files scored; unit tests 3,775 passed in 387 files (docs/ops/baseline.md, run
+    2026-11-19; the report chapter says 3,141, run on 18 Nov before more tests landed); 121 Playwright spec
+    files counted on main on 2026-11-20 (18 default + 103 evaluator specs); Lambda functions 17 (baseline.md
+    lists 17); Deploy to Dev: 100 runs 2026-10-27 to 2026-11-19, 93 succeeded (gh run list on 2026-11-20; on
+    18 Nov it was 43 runs and 36 successes); median PR check about 455 s and deploy about 66 s from the 18 Nov
+    count. If asked: coupling findings (event type strings in 11 consumer files, one contract cycle
+    chat/identity, chat is the largest service) are in ch07.
+  </aside>
+</section>
