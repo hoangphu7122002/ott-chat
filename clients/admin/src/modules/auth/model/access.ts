@@ -1,4 +1,4 @@
-import type { AdminMeDto } from '@identity/contract/api/admin';
+import type { AdminMeDto, AdminPermission } from '@identity/contract/api/admin';
 import type { ApiResult } from '@admin/api/errors';
 import type { AwaitingCode } from './googleCode';
 
@@ -24,10 +24,35 @@ export type AuthState =
 export type Screen = 'checking' | 'sign-in' | 'not-admin' | 'error' | 'app';
 
 /**
- * The guard's one decision, as data: **only `admin` — a 200 from `/admin/me` —
- * reaches the app.** Restoring, checking, signed out, refused and failed all
- * draw something else, so no admin screen mounts (and so no admin request is
- * made) before the server has said yes.
+ * What the caller may do, as `/admin/me` listed it (D-161). The page uses it only
+ * to decide what to offer: every request is checked again by the server, by
+ * the same permission. Never a role name: a role is what grants permissions.
+ */
+export function can(me: Pick<AdminMeDto, 'permissions'>, permission: AdminPermission): boolean {
+  return me.permissions.includes(permission);
+}
+
+/** The app's sections, and the permission each needs to be shown (D-161). */
+export const SECTION_PERMISSION = {
+  dashboard: 'stats.view',
+  users: 'stats.view',
+  accounts: 'accounts.view',
+  moderation: 'moderation.review',
+  admins: 'roles.view',
+} as const satisfies Record<string, AdminPermission>;
+
+export type SectionId = keyof typeof SECTION_PERMISSION;
+
+/** The sections this caller may open, in nav order. */
+export function sectionsFor(me: Pick<AdminMeDto, 'permissions'>): SectionId[] {
+  return (Object.keys(SECTION_PERMISSION) as SectionId[]).filter((id) => can(me, SECTION_PERMISSION[id]));
+}
+
+/**
+ * The guard's one decision, as data: **only `admin` — a 200 from `/admin/me`
+ * that lists `admin.access` — reaches the app.** Restoring, checking, signed
+ * out, refused and failed all draw something else, so no admin screen mounts
+ * (and so no admin request is made) before the server has said yes.
  */
 export function screenFor(state: AuthState): Screen {
   switch (state.status) {
@@ -42,7 +67,7 @@ export function screenFor(state: AuthState): Screen {
     case 'error':
       return 'error';
     case 'admin':
-      return 'app';
+      return can(state.me, 'admin.access') ? 'app' : 'not-admin';
   }
 }
 

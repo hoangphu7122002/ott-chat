@@ -1,23 +1,27 @@
 import type { HttpRequest, HttpResponse } from '@ott/platform/http';
-import { authenticateAdmin, errorResponse, okResponse } from '@ott/platform/http';
+import { errorResponse, okResponse } from '@ott/platform/http';
+import { manageableRoles, permissionsOf } from '@identity/domain/role.js';
+import { authorize } from '@identity/adapters/inbound/http/authorize.js';
 import type { IdentityDeps } from '@identity/adapters/inbound/http/types.js';
 import type { AdminMeDto } from '@identity/contract/api/admin.js';
 
 /**
- * `GET /admin/me` (D-125). Answers through `authenticateAdmin`: 401 without a
- * valid token, 403 for a signed-in non-admin, `AdminMeDto` otherwise.
+ * `GET /admin/me` (D-125, D-161). Through `authorize` with `admin.access`: 401
+ * without a valid token, 403 for a caller holding no role, `AdminMeDto`
+ * otherwise — with the roles and permissions read live for this request.
  */
 export async function getAdminMe(deps: IdentityDeps, request: HttpRequest): Promise<HttpResponse> {
-  const caller = await authenticateAdmin(request, deps.verifyAccessToken, (userId) =>
-    deps.admins.isAdmin(userId),
-  );
-  if (!caller.ok) return errorResponse(caller.error);
-  const profile = await deps.profiles.findById(caller.value.userId);
+  const admin = await authorize(deps, request, 'admin.access');
+  if (!admin.ok) return errorResponse(admin.error);
+  const profile = await deps.profiles.findById(admin.value.caller.userId);
   if (!profile.ok) return errorResponse(profile.error);
   const dto: AdminMeDto = {
-    userId: caller.value.userId,
-    email: caller.value.email,
+    userId: admin.value.caller.userId,
+    email: admin.value.caller.email,
     displayName: profile.value.displayName.value,
+    roles: admin.value.roles,
+    permissions: permissionsOf(admin.value.roles),
+    manageableRoles: manageableRoles(admin.value.roles),
   };
   return okResponse(dto);
 }

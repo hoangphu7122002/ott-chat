@@ -1,12 +1,14 @@
 import type { AppError, Clock, Result } from '@ott/kernel';
 import type { AccountDeletion, DeletionStep } from '@identity/domain/account-deletion.js';
 import type { AdminAccount, AdminAccountPage } from '@identity/domain/admin-account.js';
+import type { RoleAuditPage } from '@identity/domain/admin-audit.js';
 import type { AdminEntry, AdminGrant } from '@identity/domain/admin-roster.js';
 import type { AvatarUrl } from '@identity/domain/avatar-url.js';
 import type { Block } from '@identity/domain/block.js';
 import type { DisplayName } from '@identity/domain/display-name.js';
 import type { FriendRequest } from '@identity/domain/friend-request.js';
 import type { Profile } from '@identity/domain/profile.js';
+import type { RoleName } from '@identity/domain/role.js';
 
 export type { Clock };
 
@@ -90,33 +92,51 @@ export interface BlockRepository {
 }
 
 /**
- * Who may use the admin app (D-125), and who may change that (D-154). A revoked
- * (soft-deleted) row is no admin. `grant` and `revoke` write
- * `identity.admin_audit` in the same transaction as the change to
- * `identity.admins`: both happen or neither.
+ * Who holds which management role (D-125, D-154, D-161): `identity.account_roles`.
+ * A revoked (or soft-deleted) grant is no role. `grant` and `revoke` write
+ * `identity.admin_audit` in the same transaction as the change: both happen or
+ * neither. Both lock the target's live grants and apply `checkRoleChange` to
+ * them inside that transaction, and both audit a refusal on a superadmin
+ * (`refused`) in it.
  */
 export interface AdminDirectory {
-  isAdmin(userId: string): Promise<Result<boolean, AppError>>;
-  /** Every live admin, oldest grant first. */
+  /** The live roles of `userId` that this build knows; `[]` for a plain user. Read on every admin request. */
+  rolesOf(userId: string): Promise<Result<RoleName[], AppError>>;
+  /** Everyone holding at least one live role, earliest grant first. */
   list(): Promise<Result<AdminEntry[], AppError>>;
   /**
-   * Makes the **existing, live account** whose email is `email` (already
-   * normalised to lower case; matched case-insensitively) an admin. Never
-   * creates an account: NOT_FOUND when no live account has that email.
-   *
-   * Idempotent: someone who already is an admin is returned with
-   * `alreadyAdmin: true` and nothing is written (no audit row either). A
-   * revoked row is revived (`deleted_at` cleared, `created_at` reset) and audited
-   * as a new `grant`.
+   * Grants `role` to the **existing, live account** whose email is `email`
+   * (already lower case; matched case-insensitively). Never creates an account:
+   * NOT_FOUND when no live account has that email. Idempotent: a role already
+   * held answers `alreadyAdmin: true` and writes nothing.
    */
-  grant(actorId: string, email: string): Promise<Result<AdminGrant, AppError>>;
+  grant(input: RoleChange & { readonly email: string }): Promise<Result<AdminGrant, AppError>>;
+  /** Revokes `role` from `targetId` (sets `revoked_at`) and audits it. NOT_FOUND when they do not hold it. */
+  revoke(input: RoleChange & { readonly targetId: string }): Promise<Result<void, AppError>>;
   /**
-   * Revokes `targetId` (soft delete) and audits it. Locks the live roster first
-   * and applies `checkRevocation` to it, so the rules hold even when two admins
-   * revoke each other at once: CONFLICT for yourself or the last admin,
-   * NOT_FOUND when `targetId` is no live admin.
+   * Sets exactly which of the roles the actor may manage `targetId` holds
+   * (D-161): grants the missing, revokes the extra, each checked with
+   * `checkRoleChange` and audited, all in one transaction. A role the actor may
+   * not manage is never touched. NOT_FOUND when `targetId` is no live account.
+   * Returns the entry afterwards, `null` when no role is left.
    */
-  revoke(actorId: string, targetId: string): Promise<Result<void, AppError>>;
+  setRoles(input: {
+    readonly actorId: string;
+    readonly actorRoles: readonly RoleName[];
+    readonly targetId: string;
+    readonly roles: readonly RoleName[];
+  }): Promise<Result<AdminEntry | null, AppError>>;
+  /** Audits a refused attempt on a superadmin (`refused`, `reason` = what was attempted). */
+  auditRefusal(actorId: string, targetId: string, attempted: string): Promise<Result<void, AppError>>;
+  /** `ROLE_AUDIT_ACTIONS` rows of `identity.admin_audit`, newest first, keyset-paged. */
+  roleAudit(limit: number, cursor: string | null): Promise<Result<RoleAuditPage, AppError>>;
+}
+
+/** Who changes which role. `actorRoles` were read live for this request (D-161). */
+export interface RoleChange {
+  readonly actorId: string;
+  readonly actorRoles: readonly RoleName[];
+  readonly role: RoleName;
 }
 
 /**

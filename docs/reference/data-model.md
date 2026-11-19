@@ -74,6 +74,9 @@ for that id. It never means deleted.
 | `friend_requests` | `id` | D-120. `status` pending/accepted/declined/cancelled, parsed in `domain/friend-request.ts` (D-105). A **partial unique index on `(least, greatest)` of the pair, where live** (pending or accepted, not deleted) makes asking twice a CONFLICT the code settles, not a duplicate. A friend = a live accepted row. Unfriend and block soft-delete it. "People you may know" (D-160) walks it friend-to-friend through `friend_requests_from_idx` / `friend_requests_to_idx`, bounded (at most 1000 friends read), with no index of its own. |
 | `blocks` | `(blocker_id, blocked_id)` | D-120. Soft-deleted on unblock, revived on re-block. **Read by `chat`** (its `external-tables.ts`, D-06) to refuse direct conversations. |
 | `account_deletions` | | the record that the application-level cascade ran (NFR-10). |
+| `account_roles` | `id` | D-161. One row per role grant: `user_id`, `role` (a name from `domain/role.ts`, no CHECK), `granted_by` (null = an operator), `granted_at`, `revoked_at` (the grant ended). Live = `revoked_at` and `deleted_at` null; one live row per `(user_id, role)` (partial unique index). Triggers: `AdminChanged` (isAdmin = holds any live role) on every change, and the **superadmin guard** (SQLSTATE `OT001`, also on `profiles.deleted_at` and `auth.users` ban/delete): no superadmin is made or removed without `ott.superadmin_override`, and never the last active one. Made only by `identity.bootstrap_superadmin(email)`. |
+| `admins` | `user_id` | **Legacy** (D-125 → D-161): copied into `account_roles` as `admin`; no longer read or written. Kept, forward-only. |
+| `admin_audit` | `id` | D-126, D-154, D-161. Every admin action, same transaction as the change: `lock`, `unlock`, `delete`, `grant`/`revoke` (D-154), `grant_role`/`revoke_role`/`refused` (+ `role`, D-161). The bootstrap's actor is the nil uuid. |
 
 ### `chat`
 

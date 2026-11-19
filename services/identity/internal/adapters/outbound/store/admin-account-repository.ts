@@ -1,16 +1,18 @@
 import { sql, type SQL } from 'drizzle-orm';
 import { err, invalid, notFound, ok, uuidv7, type AppError, type Result } from '@ott/kernel';
-import { toAppError, type Database } from '@ott/platform/postgres';
+import type { Database } from '@ott/platform/postgres';
 import type { AdminAccountRepository } from '@identity/application/ports.js';
 import type { AdminAccount } from '@identity/domain/admin-account.js';
 import type { AdminAuditAction } from '@identity/domain/admin-audit.js';
 import type { AccountDeletion } from '@identity/domain/account-deletion.js';
+import { knownRoles } from '@identity/domain/role.js';
 import { toDeletion } from './account-deletion-repository.js';
+import { toStoreError } from './superadmin-guard.js';
 
 /**
  * D-126. Raw SQL over three tables, two of them not identity's own:
  * `auth.users` (read; `banned_until` written) and `identity.profiles` /
- * `identity.admins` / `identity.admin_audit`. A lock is `banned_until = now() +
+ * `identity.account_roles` / `identity.admin_audit`. A lock is `banned_until = now() +
  * 100 years`, which is what makes GoTrue refuse both sign-in and token refresh.
  *
  * Search is accent-insensitive through `extensions.unaccent` (the extension D-123
@@ -31,7 +33,7 @@ interface AccountRow {
   readonly cursor_ts: string; // ISO, µs — the keyset position
   readonly locked_until: string | null; // ISO, ms; null when not in the future
   readonly deleted: boolean;
-  readonly is_admin: boolean;
+  readonly roles: string[];
   // `account_deletions`, left-joined (D-147): `d_user_id` is null when no saga exists.
   readonly d_user_id: string | null;
   readonly d_requested_by: string | null;
@@ -67,7 +69,8 @@ const toAccount = (row: AccountRow): AdminAccount => ({
   createdAt: new Date(row.created_at),
   lockedUntil: row.locked_until === null ? null : new Date(row.locked_until),
   deleted: row.deleted,
-  isAdmin: row.is_admin,
+  isAdmin: row.roles.length > 0,
+  roles: knownRoles(row.roles),
   deletion: deletionOf(row),
 });
 
@@ -82,7 +85,9 @@ const SELECT = sql`
          ${ISO('p.created_at', 'US')} as cursor_ts,
          case when u.banned_until > now() then ${ISO('u.banned_until', 'MS')} end as locked_until,
          (p.deleted_at is not null) as deleted,
-         (a.user_id is not null) as is_admin,
+         coalesce((select array_agg(r.role order by r.role) from identity.account_roles r
+                    where r.user_id = p.id and r.revoked_at is null and r.deleted_at is null),
+                  '{}') as roles,
          d.user_id as d_user_id, d.requested_by as d_requested_by, d.reason as d_reason,
          d.status as d_status, d.steps_done as d_steps_done, d.steps_failed as d_steps_failed,
          ${ISO('d.requested_at', 'MS')} as d_requested_at, ${ISO('d.completed_at', 'MS')} as d_completed_at
@@ -90,7 +95,6 @@ const SELECT = sql`
   -- left join: the sign-in is removed last in a deletion (D-147), and the account
   -- must stay on the list, with its saga, after that.
   left join auth.users u on u.id = p.id
-  left join identity.admins a on a.user_id = p.id and a.deleted_at is null
   left join identity.account_deletions d on d.user_id = p.id`;
 
 const CURSOR_TS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
@@ -136,7 +140,7 @@ export const createAdminAccountRepository = (db: Database): AdminAccountReposito
         return ok(undefined);
       });
     } catch (error) {
-      return err(toAppError(action, error));
+      return err(toStoreError(action, error));
     }
   };
 
@@ -170,7 +174,7 @@ export const createAdminAccountRepository = (db: Database): AdminAccountReposito
             rows.length > limit && last !== undefined ? encodeCursor(last.cursor_ts, last.id) : null,
         });
       } catch (error) {
-        return err(toAppError('listAdminAccounts', error));
+        return err(toStoreError('listAdminAccounts', error));
       }
     },
 
@@ -180,7 +184,7 @@ export const createAdminAccountRepository = (db: Database): AdminAccountReposito
         const row = rows[0];
         return ok(row === undefined ? null : toAccount(row));
       } catch (error) {
-        return err(toAppError('findAdminAccount', error));
+        return err(toStoreError('findAdminAccount', error));
       }
     },
 

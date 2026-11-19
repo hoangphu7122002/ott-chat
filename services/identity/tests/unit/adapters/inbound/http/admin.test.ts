@@ -18,13 +18,19 @@ const verify: VerifyAccessToken = async (token) =>
     ? ok({ userId: 'an', email: 'an@example.com' })
     : token === 'binh-token'
       ? ok({ userId: 'binh', email: 'binh@example.com' })
-      : err(appError(ErrorCode.Unauthorised, 'unknown token'));
+      : token === 'root-token'
+        ? ok({ userId: 'root', email: 'root@example.com' })
+        : err(appError(ErrorCode.Unauthorised, 'unknown token'));
 
 const deps = (): IdentityDeps => ({
-  profiles: new FakeProfileRepository([profile('an', 'An'), profile('binh', 'Bình')]),
+  profiles: new FakeProfileRepository([
+    profile('an', 'An'),
+    profile('binh', 'Bình'),
+    profile('root', 'Root'),
+  ]),
   requests: new FakeFriendRequestRepository(),
   blocks: new FakeBlockRepository(),
-  admins: new FakeAdminDirectory(['an']),
+  admins: new FakeAdminDirectory(['an'], undefined, [], ['root']),
   adminAccounts: new FakeAdminAccountRepository(),
   deletions: new FakeAccountDeletionRepository(),
   clock: fixedClock(new Date('2026-01-01T00:00:00.000Z')),
@@ -47,9 +53,24 @@ describe('GET /admin/me (D-125)', () => {
     expect((await getAdminMe(deps(), asToken('binh-token'))).status).toBe(403);
   });
 
-  it("200 with the admin's id, email and display name", async () => {
+  it("200 with the admin's id, email, display name, roles and permissions (D-161)", async () => {
     const response = await getAdminMe(deps(), asToken('an-token'));
     expect(response.status).toBe(200);
-    expect(response.body).toEqual({ userId: 'an', email: 'an@example.com', displayName: 'An' });
+    expect(response.body).toMatchObject({
+      userId: 'an',
+      email: 'an@example.com',
+      displayName: 'An',
+      roles: ['admin'],
+      manageableRoles: [],
+    });
+    const permissions = (response.body as { permissions: string[] }).permissions;
+    expect(permissions).toContain('admin.access');
+    expect(permissions).not.toContain('roles.manage');
+  });
+
+  it('a superadmin gets every permission and may manage admin, never superadmin', async () => {
+    const response = await getAdminMe(deps(), asToken('root-token'));
+    expect(response.body).toMatchObject({ roles: ['superadmin'], manageableRoles: ['admin'] });
+    expect((response.body as { permissions: string[] }).permissions).toContain('roles.manage');
   });
 });

@@ -6,7 +6,20 @@ import {
   type DeletionStep,
 } from '@identity/domain/account-deletion.js';
 import type { AdminAccount } from '@identity/domain/admin-account.js';
-import { checkRevocation, type AdminEntry, type AdminGrant } from '@identity/domain/admin-roster.js';
+import {
+  isRoleAuditAction,
+  type AdminAuditAction,
+  type RoleAuditAction,
+  type RoleAuditPage,
+} from '@identity/domain/admin-audit.js';
+import { toAdminEntry, type AdminEntry, type AdminGrant } from '@identity/domain/admin-roster.js';
+import {
+  checkRoleChange,
+  manageableRoles,
+  SUPERADMIN_PROTECTED,
+  superadminProtected,
+  type RoleName,
+} from '@identity/domain/role.js';
 import type { Block } from '@identity/domain/block.js';
 import { isLive, type FriendRequest } from '@identity/domain/friend-request.js';
 import type { Profile } from '@identity/domain/profile.js';
@@ -21,6 +34,7 @@ import type {
   FriendRequestResponse,
   PersonSuggestion,
   ProfileRepository,
+  RoleChange,
 } from '@identity/application/ports.js';
 
 /** Hand-written in-memory fake — no mocking library, no I/O. */
@@ -262,62 +276,164 @@ export class FakeAvatarStorage implements AvatarStorage {
 }
 
 /**
- * Admins are whoever was seeded; `failWith` makes every lookup fail. Models the
- * port's contract for D-154: `grant` finds an account by email among `accounts`
- * (NOT_FOUND otherwise, never creating one), is idempotent for a live admin and
- * revives a revoked one; `revoke` applies the domain's `checkRevocation`.
- * `audit` records what the store would write to `identity.admin_audit`.
+ * Roles are whoever was seeded: `adminIds` hold `admin`, `superadminIds` hold
+ * `superadmin`; `failWith` makes every call fail. Models the port's contract
+ * (D-154, D-161): `grant` finds an account by email among `accounts` (NOT_FOUND
+ * otherwise, never creating one) and is idempotent; `grant`, `revoke` and
+ * `setRoles` apply the domain's `checkRoleChange` and audit a refusal on a
+ * superadmin. `audit` records what the store would write to `identity.admin_audit`.
  */
 export class FakeAdminDirectory implements AdminDirectory {
-  readonly audit: { action: 'grant' | 'revoke'; actorId: string; targetId: string }[] = [];
-  private readonly live: string[];
+  readonly audit: { action: AdminAuditAction; actorId: string; targetId: string; role: string | null }[] = [];
+  private readonly held = new Map<string, RoleName[]>();
 
   constructor(
     adminIds: readonly string[] = [],
     private readonly failWith?: AppError,
     private readonly accounts: readonly { id: string; email: string }[] = [],
+    superadminIds: readonly string[] = [],
   ) {
-    this.live = [...adminIds];
+    for (const id of adminIds) this.held.set(id, ['admin']);
+    for (const id of superadminIds) this.held.set(id, [...(this.held.get(id) ?? []), 'superadmin']);
   }
 
-  private entry(id: string): AdminEntry {
+  private roles(id: string): RoleName[] {
+    return this.held.get(id) ?? [];
+  }
+
+  private entry(id: string): AdminEntry | null {
     const email = this.accounts.find((a) => a.id === id)?.email ?? `${id}@example.com`;
-    return {
-      userId: id,
-      email,
-      displayName: id,
-      since: new Date('2026-01-01T00:00:00.000Z'),
-      grantedByEmail: null,
-    };
+    const since = new Date('2026-01-01T00:00:00.000Z');
+    return toAdminEntry(
+      { userId: id, email, displayName: id },
+      this.roles(id).map((role) => ({ role, since, grantedByEmail: null })),
+    );
   }
 
-  async isAdmin(userId: string): Promise<Result<boolean, AppError>> {
+  private check(input: {
+    actorId: string;
+    actorRoles: readonly RoleName[];
+    targetId: string;
+    role: RoleName;
+  }) {
+    const allowed = checkRoleChange({ ...input, targetRoles: this.roles(input.targetId) });
+    if (!allowed.ok && allowed.error.detail?.['reason'] === SUPERADMIN_PROTECTED) {
+      this.audit.push({
+        action: 'refused',
+        actorId: input.actorId,
+        targetId: input.targetId,
+        role: input.role,
+      });
+    }
+    return allowed;
+  }
+
+  async rolesOf(userId: string): Promise<Result<RoleName[], AppError>> {
     if (this.failWith !== undefined) return err(this.failWith);
-    return ok(this.live.includes(userId));
+    return ok([...this.roles(userId)]);
   }
 
   async list(): Promise<Result<AdminEntry[], AppError>> {
     if (this.failWith !== undefined) return err(this.failWith);
-    return ok(this.live.map((id) => this.entry(id)));
+    return ok([...this.held.keys()].flatMap((id) => this.entry(id) ?? []));
   }
 
-  async grant(actorId: string, email: string): Promise<Result<AdminGrant, AppError>> {
+  async grant(input: RoleChange & { readonly email: string }): Promise<Result<AdminGrant, AppError>> {
     if (this.failWith !== undefined) return err(this.failWith);
-    const account = this.accounts.find((a) => a.email.toLowerCase() === email);
+    const account = this.accounts.find((a) => a.email.toLowerCase() === input.email);
     if (account === undefined) return err(notFound('account'));
-    if (this.live.includes(account.id)) return ok({ admin: this.entry(account.id), alreadyAdmin: true });
-    this.live.push(account.id);
-    this.audit.push({ action: 'grant', actorId, targetId: account.id });
-    return ok({ admin: this.entry(account.id), alreadyAdmin: false });
+    const allowed = this.check({ ...input, targetId: account.id });
+    if (!allowed.ok) return allowed;
+    const already = this.roles(account.id).includes(input.role);
+    if (!already) {
+      this.held.set(account.id, [...this.roles(account.id), input.role]);
+      this.audit.push({
+        action: 'grant_role',
+        actorId: input.actorId,
+        targetId: account.id,
+        role: input.role,
+      });
+    }
+    const admin = this.entry(account.id);
+    return admin === null ? err(notFound('administrator')) : ok({ admin, alreadyAdmin: already });
   }
 
-  async revoke(actorId: string, targetId: string): Promise<Result<void, AppError>> {
+  async revoke(input: RoleChange & { readonly targetId: string }): Promise<Result<void, AppError>> {
     if (this.failWith !== undefined) return err(this.failWith);
-    const allowed = checkRevocation({ actorId, targetId, liveAdminIds: this.live });
+    const allowed = this.check(input);
     if (!allowed.ok) return allowed;
-    this.live.splice(this.live.indexOf(targetId), 1);
-    this.audit.push({ action: 'revoke', actorId, targetId });
+    if (!this.roles(input.targetId).includes(input.role)) return err(notFound('role'));
+    this.held.set(
+      input.targetId,
+      this.roles(input.targetId).filter((r) => r !== input.role),
+    );
+    if (this.roles(input.targetId).length === 0) this.held.delete(input.targetId);
+    this.audit.push({
+      action: 'revoke_role',
+      actorId: input.actorId,
+      targetId: input.targetId,
+      role: input.role,
+    });
     return ok(undefined);
+  }
+
+  async setRoles(input: {
+    readonly actorId: string;
+    readonly actorRoles: readonly RoleName[];
+    readonly targetId: string;
+    readonly roles: readonly RoleName[];
+  }): Promise<Result<AdminEntry | null, AppError>> {
+    if (this.failWith !== undefined) return err(this.failWith);
+    if (!this.accounts.some((a) => a.id === input.targetId)) return err(notFound('account'));
+    const held = this.roles(input.targetId);
+    const manageable = manageableRoles(input.actorRoles);
+    const toGrant = manageable.filter((r) => input.roles.includes(r) && !held.includes(r));
+    const toRevoke = manageable.filter((r) => !input.roles.includes(r) && held.includes(r));
+    if (held.includes('superadmin')) {
+      this.audit.push({ action: 'refused', actorId: input.actorId, targetId: input.targetId, role: null });
+      return err(superadminProtected('changed'));
+    }
+    for (const role of [...toGrant, ...toRevoke]) {
+      const allowed = this.check({ ...input, role });
+      if (!allowed.ok) return allowed;
+    }
+    const next = [...held.filter((r) => !toRevoke.includes(r)), ...toGrant];
+    if (next.length === 0) this.held.delete(input.targetId);
+    else this.held.set(input.targetId, next);
+    for (const role of toGrant) {
+      this.audit.push({ action: 'grant_role', actorId: input.actorId, targetId: input.targetId, role });
+    }
+    for (const role of toRevoke) {
+      this.audit.push({ action: 'revoke_role', actorId: input.actorId, targetId: input.targetId, role });
+    }
+    return ok(this.entry(input.targetId));
+  }
+
+  async auditRefusal(actorId: string, targetId: string, attempted: string): Promise<Result<void, AppError>> {
+    if (this.failWith !== undefined) return err(this.failWith);
+    this.audit.push({ action: 'refused', actorId, targetId, role: null });
+    void attempted;
+    return ok(undefined);
+  }
+
+  async roleAudit(limit: number): Promise<Result<RoleAuditPage, AppError>> {
+    if (this.failWith !== undefined) return err(this.failWith);
+    const items = this.audit
+      .filter((row): row is typeof row & { action: RoleAuditAction } => isRoleAuditAction(row.action))
+      .slice(-limit)
+      .reverse()
+      .map((row, i) => ({
+        id: String(i),
+        at: new Date('2026-01-01T00:00:00.000Z'),
+        action: row.action,
+        role: row.role,
+        actorId: row.actorId,
+        actorEmail: null,
+        targetId: row.targetId,
+        targetEmail: null,
+        reason: null,
+      }));
+    return ok({ items, nextCursor: null });
   }
 }
 

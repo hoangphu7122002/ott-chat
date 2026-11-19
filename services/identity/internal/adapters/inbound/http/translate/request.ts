@@ -116,11 +116,15 @@ export const parseAdminDeleteBody = (body: unknown): Result<{ reason: string | n
   return ok({ reason: reason === undefined || reason.length === 0 ? null : reason });
 };
 
-const adminGrantBodySchema = z.object({ email: z.string() });
+const adminGrantBodySchema = z.object({ email: z.string(), role: z.string().optional() });
 
-/** D-154. Shape only: whether `email` is an address is `createEmail`'s rule, in the use case. */
-export const parseAdminGrantBody = (body: unknown): Result<{ email: string }, AppError> =>
-  parseWith(adminGrantBodySchema, body);
+/**
+ * D-154, D-161. Shape only: whether `email` is an address is `createEmail`'s
+ * rule, and whether `role` names one is `parseRole`'s, both in the use case layer.
+ */
+export const parseAdminGrantBody = (
+  body: unknown,
+): Result<{ email: string; role?: string | undefined }, AppError> => parseWith(adminGrantBodySchema, body);
 
 /** An absent body or an empty reason is no reason (`null`). */
 export const parseAdminLockBody = (body: unknown): Result<{ reason: string | null }, AppError> => {
@@ -128,4 +132,24 @@ export const parseAdminLockBody = (body: unknown): Result<{ reason: string | nul
   if (!parsed.ok) return parsed;
   const reason = parsed.value?.reason;
   return ok({ reason: reason === undefined || reason.length === 0 ? null : reason });
+};
+
+const adminSetRolesBodySchema = z.object({ roles: z.array(z.string()).max(20) });
+
+/** D-161. Shape only: which names are roles, and which the caller may set, is the use case's. */
+export const parseAdminSetRolesBody = (body: unknown): Result<{ roles: string[] }, AppError> =>
+  parseWith(adminSetRolesBodySchema, body);
+
+const roleAuditQuerySchema = z.object({
+  limit: z.coerce.number().int().optional(),
+  cursor: z.string().min(1).optional(),
+});
+
+/** D-161. `limit`'s range is the use case's; `cursor` is opaque and checked by the store. */
+export const parseRoleAuditQuery = (
+  query: unknown,
+): Result<{ limit: number | null; cursor: string | null }, AppError> => {
+  const parsed = parseWith(roleAuditQuerySchema, query);
+  if (!parsed.ok) return parsed;
+  return ok({ limit: parsed.value.limit ?? null, cursor: parsed.value.cursor ?? null });
 };

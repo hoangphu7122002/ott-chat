@@ -2,15 +2,24 @@ import { describe, expect, it, vi } from 'vitest';
 import type { AdminMeDto } from '@identity/contract/api/admin';
 import type { ApiResult } from '@admin/api/errors';
 import {
+  can,
   canSubmitAdminSignIn,
   checkAccess,
   classifyAdminMe,
   isValidAdminEmail,
   screenFor,
+  sectionsFor,
   type AuthState,
 } from './access';
 
-const me: AdminMeDto = { userId: 'u1', email: 'a@x.test', displayName: 'A' };
+const me: AdminMeDto = {
+  userId: 'u1',
+  email: 'a@x.test',
+  displayName: 'A',
+  roles: ['admin'],
+  permissions: ['admin.access', 'roles.view'],
+  manageableRoles: [],
+};
 const failed = (status?: number): ApiResult<AdminMeDto> => ({
   ok: false,
   error: { code: 'X', message: 'm', ...(status === undefined ? {} : { status }) },
@@ -66,6 +75,31 @@ describe('screenFor', () => {
 
   it('a signed-in non-admin gets the refusal screen, never the app', () => {
     expect(screenFor({ status: 'not-admin', email: 'a@x.test' })).toBe('not-admin');
+  });
+
+  it('a 200 that does not list admin.access is refused too: the guard reads permissions, not roles (D-161)', () => {
+    expect(screenFor({ status: 'admin', me: { ...me, permissions: ['roles.view'] } })).toBe('not-admin');
+    expect(screenFor({ status: 'admin', me: { ...me, roles: ['superadmin'], permissions: [] } })).toBe(
+      'not-admin',
+    );
+  });
+});
+
+describe('sectionsFor (D-161)', () => {
+  it('shows a section only with its permission', () => {
+    expect(sectionsFor({ permissions: ['admin.access', 'roles.view'] })).toEqual(['admins']);
+    expect(
+      sectionsFor({ permissions: ['stats.view', 'accounts.view', 'moderation.review', 'roles.view'] }),
+    ).toEqual(['dashboard', 'users', 'accounts', 'moderation', 'admins']);
+    expect(sectionsFor({ permissions: [] })).toEqual([]);
+  });
+});
+
+describe('can (D-161)', () => {
+  it('answers from the permissions /admin/me listed, never from role names', () => {
+    expect(can(me, 'roles.view')).toBe(true);
+    expect(can(me, 'roles.manage')).toBe(false);
+    expect(can({ permissions: ['roles.manage'] }, 'roles.manage')).toBe(true);
   });
 });
 

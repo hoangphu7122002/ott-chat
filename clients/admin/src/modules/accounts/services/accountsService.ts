@@ -70,6 +70,7 @@ export function seedAccounts(now: Date = new Date()): AdminUserDto[] {
     lockedUntil: null,
     deleted: false,
     isAdmin: false,
+    roles: [],
     deletion: null,
     ...extra,
   });
@@ -105,8 +106,11 @@ export function seedAccounts(now: Date = new Date()): AdminUserDto[] {
     }),
   ];
   const admins = [
-    { ...person(0, 'Mock Admin', 'admin@example.test', { isAdmin: true }), userId: MOCK_ADMIN_USER_ID },
-    person(9, 'Second Admin', 'admin2@example.test', { isAdmin: true }),
+    {
+      ...person(0, 'Mock Admin', 'admin@example.test', { isAdmin: true, roles: ['superadmin'] }),
+      userId: MOCK_ADMIN_USER_ID,
+    },
+    person(9, 'Second Admin', 'admin2@example.test', { isAdmin: true, roles: ['admin'] }),
   ];
   const filler = Array.from({ length: 40 }, (_, i) =>
     person(10 + i, `Mock User ${10 + i}`, `user${10 + i}@example.test`),
