@@ -10,7 +10,18 @@ import { LAST_DELIVERY_ATTEMPT } from '@identity/contract/events/account-deletio
  * shows as failed while it still has retries; report later and it never does,
  * because the message is already in the DLQ.
  */
-const VARIABLES = join(__dirname, '..', '..', '..', '..', '..', 'terraform', 'modules', 'event-bus', 'variables.tf');
+const VARIABLES = join(
+  __dirname,
+  '..',
+  '..',
+  '..',
+  '..',
+  '..',
+  'terraform',
+  'modules',
+  'event-bus',
+  'variables.tf',
+);
 
 function maxReceiveCountDefault(): number {
   const block = /variable "max_receive_count" \{[\s\S]*?\n\}/.exec(readFileSync(VARIABLES, 'utf8'));
