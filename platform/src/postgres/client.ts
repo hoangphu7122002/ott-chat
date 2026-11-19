@@ -1,5 +1,6 @@
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
+import { poolTimeouts } from './pool-options.js';
 
 /**
  * The one place that knows how a database is opened.
@@ -15,6 +16,11 @@ const open = (url: string) => {
   const sql = postgres(url, {
     prepare: false,
     max: 1, // one connection per Lambda container; the pooler multiplexes, not us
+    // Timeouts and why `statement_timeout` is absent: see `pool-options.ts`.
+    // postgres.js has no pool 'error' event to subscribe to: an error on an idle
+    // connection is not thrown anywhere — the connection closes and the next
+    // query opens a fresh one — so there is nothing here that can crash the process.
+    ...poolTimeouts(process.env),
   });
   return { sql, db: drizzle(sql) };
 };
