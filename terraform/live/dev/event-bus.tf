@@ -52,6 +52,9 @@ module "event_bus" {
         { CONNECTIONS_TABLE = local.connections_table },
       )
       extra_policy_json = data.aws_iam_policy_document.account_deletion_chat_consumer.json
+      # 512 MB: the send-message path's consumers (this and `realtime`) are the
+      # only ones raised above the module default of 128.
+      memory_size = 512
     }
     # Its own database since D-129 (neon.tf). D-147: pseudonymises a deleted
     # account's activity and reports the step.
@@ -106,6 +109,7 @@ module "event_bus" {
     realtime = {
       environment       = merge(local.supabase_environment, local.realtime_environment)
       extra_policy_json = data.aws_iam_policy_document.realtime.json
+      memory_size       = 512
     }
   }
 

@@ -129,8 +129,10 @@ locals {
       rate_limited = true
       # FR-14.3, D-153: `GET /calls/ice-servers` is the one function that may mint a TURN credential.
       serves_calls = true
-      memory_size  = 256
-      timeout      = 25
+      # 512 MB: the send-message path (insert, outbox, fan-out trigger) is the
+      # hot one. More memory is more CPU, which shortens the cold start too.
+      memory_size = 512
+      timeout     = 25
     }
 
     # FR-6 — activity statistics. Second entrypoint on the same service tree as
