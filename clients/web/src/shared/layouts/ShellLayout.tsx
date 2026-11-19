@@ -150,6 +150,7 @@ const NAV_ITEMS: readonly NavItem[] = [
 const PAGE_TITLE_KEYS: Record<string, MessageKey> = {
   '/contacts': 'nav.contacts',
   '/contacts/requests': 'people.requestsTitle',
+  '/contacts/blocked': 'people.blockedList',
   '/friend-requests': 'people.requestsTitle',
   '/profile': 'nav.profile',
   '/statistics': 'nav.statistics',

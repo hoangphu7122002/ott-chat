@@ -8,6 +8,7 @@ export type {
   FriendRequestDirection,
   FriendRequestDto,
   FriendshipState,
+  PersonSuggestionDto,
   SendFriendRequest,
   UserProfileDto,
 } from '@identity/contract/api/people';

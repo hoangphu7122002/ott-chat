@@ -64,6 +64,8 @@ locals {
     "chat.callIceServers"    = { limit = 120, windowSec = 3600 }
     "identity.friendRequest" = { limit = 60, windowSec = 3600 }
     "identity.search"        = { limit = 120, windowSec = 60 }
+    # D-160 — "people you may know" (friends of friends).
+    "identity.suggestions" = { limit = 30, windowSec = 60 }
     # D-154 — an admin granting or revoking admin access.
     "identity.adminChange" = { limit = 30, windowSec = 3600 }
   }

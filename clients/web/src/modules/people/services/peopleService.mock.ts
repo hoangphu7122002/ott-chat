@@ -4,6 +4,7 @@ import type {
   BlockedUserDto,
   FriendRequestDto,
   FriendshipState,
+  PersonSuggestionDto,
   UserProfileDto,
 } from '@web/modules/people/types';
 import type { PeopleService } from './peopleService';
@@ -167,6 +168,19 @@ export function createMockPeopleService(currentUserId = 'mock-user-1'): PeopleSe
     unblock: async (userId) => {
       blocks.delete(userId);
       return { ok: true, value: undefined };
+    },
+
+    // Mutual friends are not modelled in the mock (it has one friend), so each
+    // stranger who is no friend, request or block gets a fixed count — enough for
+    // the screen's states: a row, Add, Request sent, and gone once blocked.
+    listSuggestions: async (limit = 20) => {
+      const MUTUAL: Readonly<Record<string, number>> = { 'seed-dung': 3, 'seed-departed': 1 };
+      const value = Object.entries(MUTUAL)
+        .filter(([userId]) => friendshipWith(userId) === 'none')
+        .sort(([, a], [, b]) => b - a)
+        .slice(0, limit)
+        .map(([userId, mutualCount]): PersonSuggestionDto => ({ ...person(userId), mutualCount }));
+      return { ok: true, value };
     },
   };
 }

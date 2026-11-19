@@ -19,6 +19,14 @@ export const personQueryKey = (userId: string) => [...PEOPLE_KEY, 'user', userId
 export const friendRequestsQueryKey = (direction: FriendRequestDirection) =>
   [...PEOPLE_KEY, 'friend-requests', direction] as const;
 export const blocksQueryKey = [...PEOPLE_KEY, 'blocks'] as const;
+/**
+ * "People you may know" (D-160). Its own root, not under `['people']`: sending a
+ * request from the list must leave the row on screen saying "Request sent", and
+ * the server stops suggesting that person the moment it is sent, so a refetch
+ * would make the row vanish instead. Everything else that changes who is
+ * suggestable (accept, unfriend, block, unblock) refreshes it.
+ */
+export const suggestionsQueryKey = ['suggestions'] as const;
 
 export function usePersonQuery(userId: string) {
   return useQuery({
@@ -35,6 +43,18 @@ export function useFriendRequestsQuery(direction: FriendRequestDirection) {
     ...LIVE_QUERY_OPTIONS,
     queryKey: friendRequestsQueryKey(direction),
     queryFn: () => peopleService.listFriendRequests(direction).then(unwrapApiResult),
+  });
+}
+
+/**
+ * Not live-polled, unlike the lists around it: suggestions change slowly and the
+ * server meters the query (`identity.suggestions`). The default `staleTime` is
+ * what refreshes it on a later visit.
+ */
+export function usePeopleSuggestionsQuery() {
+  return useQuery({
+    queryKey: suggestionsQueryKey,
+    queryFn: () => peopleService.listSuggestions().then(unwrapApiResult),
   });
 }
 
@@ -61,12 +81,16 @@ export function useGroupsInCommonQuery(userId: string) {
  */
 function usePeopleMutation<T>(
   call: (id: string) => Promise<ApiResult<T>>,
-  { refreshOnError = false }: { readonly refreshOnError?: boolean } = {},
+  {
+    refreshOnError = false,
+    refreshSuggestions = true,
+  }: { readonly refreshOnError?: boolean; readonly refreshSuggestions?: boolean } = {},
 ) {
   const queryClient = useQueryClient();
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: PEOPLE_KEY });
     void queryClient.invalidateQueries({ queryKey: contactsQueryKey });
+    if (refreshSuggestions) void queryClient.invalidateQueries({ queryKey: suggestionsQueryKey });
   };
   return useMutation({
     mutationFn: (id: string) => call(id).then(unwrapApiResult),
@@ -80,7 +104,7 @@ function usePeopleMutation<T>(
 }
 
 export const useSendFriendRequest = () =>
-  usePeopleMutation((userId) => peopleService.sendFriendRequest(userId));
+  usePeopleMutation((userId) => peopleService.sendFriendRequest(userId), { refreshSuggestions: false });
 export const useAcceptFriendRequest = () =>
   usePeopleMutation((requestId) => peopleService.acceptFriendRequest(requestId), { refreshOnError: true });
 export const useDeclineFriendRequest = () =>

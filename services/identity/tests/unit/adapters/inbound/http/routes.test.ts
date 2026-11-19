@@ -26,6 +26,7 @@ describe('identityApp', () => {
         'get /blocks',
         'put /blocks/:userId',
         'delete /blocks/:userId',
+        'get /people/suggestions', // D-160
         'post /me/avatar/upload-url',
         'post /me/deletion',
         'get /admin/me', // D-125, release #13 ticket S1

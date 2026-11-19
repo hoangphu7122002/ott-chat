@@ -5,11 +5,9 @@ import { ApiResultError } from '@web/api';
 import { AvatarBadge } from '@web/modules/people/components/AvatarBadge';
 import {
   useAcceptFriendRequest,
-  useBlocksQuery,
   useCancelFriendRequest,
   useDeclineFriendRequest,
   useFriendRequestsQuery,
-  useUnblock,
 } from '@web/modules/people/hooks/usePeople';
 import { peopleActionErrorText } from '@web/modules/people/model/people';
 import type { FriendRequestDirection } from '@web/modules/people/types';
@@ -27,9 +25,9 @@ import {
 } from '@web/shared/ui';
 
 /**
- * The friend-request inbox (release #11 C3, D-120): what others asked you,
- * what you asked and are still waiting on, and who you blocked. Each person's
- * name opens their profile.
+ * The friend-request inbox (release #11 C3, D-120): what others asked you, and
+ * what you asked and are still waiting on. Each person's name opens their
+ * profile. Who you blocked has its own page (`BlockedPage`, FR-1.14).
  */
 export function FriendRequestsPage() {
   const { text } = useI18n();
@@ -45,7 +43,6 @@ export function FriendRequestsPage() {
     <div className="w-full space-y-6">
       <RequestList direction="incoming" onError={onError} />
       <RequestList direction="outgoing" onError={onError} />
-      <BlockedList onError={onError} />
       {failure !== null && (
         <p role="alert" className="px-1 text-sm text-danger">
           {text(failure)}
@@ -177,43 +174,6 @@ function RequestList({
                   </Button>
                 )}
               </span>
-            </ListRow>
-          ))}
-        </CardList>
-      )}
-    </Section>
-  );
-}
-
-function BlockedList({ onError }: { readonly onError: (error: unknown) => void }) {
-  const { t } = useI18n();
-  const blocks = useBlocksQuery();
-  const unblock = useUnblock();
-
-  return (
-    <Section id="requests-blocked" titleKey="people.blockedList">
-      {blocks.isPending && <PersonListSkeleton label={t('people.requestsLoading')} rows={2} />}
-      {blocks.isError && (
-        <p role="alert" className="px-1 text-sm text-danger">
-          {t('people.requestsLoadFailed')}
-        </p>
-      )}
-      {blocks.isSuccess && (
-        <CardList>
-          {blocks.data.length === 0 && <EmptyState variant="row" message={t('people.noBlocked')} />}
-          {blocks.data.map((blocked) => (
-            <ListRow key={blocked.userId}>
-              <AvatarBadge
-                avatar={personAvatar({ userId: blocked.userId, displayName: blocked.displayName })}
-              />
-              <PersonLink userId={blocked.userId} name={blocked.displayName} />
-              <Button
-                variant="quiet"
-                disabled={unblock.isPending}
-                onClick={() => unblock.mutate(blocked.userId, { onError })}
-              >
-                {t('people.unblock')}
-              </Button>
             </ListRow>
           ))}
         </CardList>

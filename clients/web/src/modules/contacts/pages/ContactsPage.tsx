@@ -1,25 +1,20 @@
-import { useI18n } from '@web/shared/i18n';
-import { EmptyState } from '@web/shared/ui';
+import { FriendsList } from '@web/modules/contacts/components/FriendsList';
+import { PeopleYouMayKnow } from '@web/modules/contacts/components/PeopleYouMayKnow';
 
 /**
- * `/contacts` — what the right-hand pane says when nobody is selected.
+ * `/contacts` — the friends screen (FR-1.14, FR-1.15): people you may know, then
+ * your friends. Zalo's "Danh sách bạn bè".
  *
- * Thin view (ADR-007 §1): the list itself — the contact query, search, adding
- * and the menu — lives in `ContactsLayout`, because it must stay mounted (with
- * its search text and scroll position) while the route beside it changes from
- * nothing to a person to the friend-request inbox. Below 48rem of pane the
- * layout hides this pane at `/contacts`, so on a phone the list is the page.
+ * Thin view (ADR-007 §1): the data and the rules are in the two components'
+ * hooks and in `friendsList.ts`; the menu beside it and the find-people search
+ * are `ContactsLayout`'s, which stays mounted while this route changes to the
+ * request inbox, the blocked list or a person.
  */
 export function ContactsPage() {
-  const { t } = useI18n();
-
   return (
-    <div className="my-auto">
-      <EmptyState
-        illustration="contacts"
-        message={t('contacts.selectPrompt')}
-        hint={t('contacts.selectHint')}
-      />
+    <div className="w-full space-y-6">
+      <PeopleYouMayKnow />
+      <FriendsList />
     </div>
   );
 }

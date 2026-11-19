@@ -97,3 +97,37 @@ describe('mock people — friend-request state machine (D-120)', () => {
     expect(await friendship(service, 'seed-alice')).toBe('none');
   });
 });
+
+describe('mock people — suggestions (D-160)', () => {
+  const ids = async (service: ReturnType<typeof createMockPeopleService>) => {
+    const result = await service.listSuggestions();
+    if (!result.ok) throw new Error('listSuggestions failed');
+    return result.value.map((person) => [person.id, person.mutualCount]);
+  };
+
+  it('lists strangers most mutual first, never a friend, a request or yourself', async () => {
+    const service = createMockPeopleService(ME);
+    expect(await ids(service)).toEqual([
+      ['seed-dung', 3],
+      ['seed-departed', 1],
+    ]);
+  });
+
+  it('drops someone once asked, or blocked, and brings them back when unblocked', async () => {
+    const service = createMockPeopleService(ME);
+    await service.sendFriendRequest('seed-dung');
+    expect(await ids(service)).toEqual([['seed-departed', 1]]);
+
+    await service.block('seed-departed');
+    expect(await ids(service)).toEqual([]);
+
+    await service.unblock('seed-departed');
+    expect(await ids(service)).toEqual([['seed-departed', 1]]);
+  });
+
+  it('honours the limit', async () => {
+    const service = createMockPeopleService(ME);
+    const one = await service.listSuggestions(1);
+    expect(one.ok && one.value).toHaveLength(1);
+  });
+});
