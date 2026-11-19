@@ -71,7 +71,7 @@ locals {
     "identity.suggestions" = { limit = 30, windowSec = 60 }
     # D-154 — an admin granting or revoking admin access.
     "identity.adminChange" = { limit = 30, windowSec = 3600 }
-    # D-166 — a presigned upload for a profile cover.
+    # D-167 — a presigned upload for a profile cover.
     "identity.coverUpload" = { limit = 20, windowSec = 3600 }
   }
 }

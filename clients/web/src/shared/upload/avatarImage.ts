@@ -8,7 +8,7 @@ import type { UploadResult } from './uploadToPresignedPost';
 
 /**
  * A profile image, from the file a person picked to the key the server stores
- * (D-122 avatars, D-166 covers). The browser crops it and resizes it before
+ * (D-122 avatars, D-167 covers). The browser crops it and resizes it before
  * anything leaves the machine — D-52's precedent, the same reason a video's
  * poster frame is drawn here: there is no resize Lambda, so this *is* the
  * resize. What is cropped is decided by the editor (`ImageCropPicker`) as a
@@ -255,7 +255,7 @@ export interface AvatarTarget {
   setAvatar(avatarKey: string): Promise<ApiResult<void>>;
 }
 
-/** What a profile supplies for its cover (D-166). */
+/** What a profile supplies for its cover (D-167). */
 export interface CoverTarget {
   requestUploadUrl(request: AvatarUploadUrlRequest): Promise<ApiResult<AvatarUploadUrlResponse>>;
   setCover(coverKey: string): Promise<ApiResult<void>>;

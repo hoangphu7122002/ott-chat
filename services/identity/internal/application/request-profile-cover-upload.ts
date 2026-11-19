@@ -13,7 +13,7 @@ export interface RequestProfileCoverUploadInput {
 }
 
 /**
- * FR-1.3, D-166: `POST /me/cover/upload-url`. A presigned POST for a fresh key
+ * FR-1.3, D-167: `POST /me/cover/upload-url`. A presigned POST for a fresh key
  * under the caller's own prefix, `avatars/users/<callerId>/<uuid>.<ext>`: the
  * cover shares the avatar's prefix, so the bucket policy, the CloudFront path
  * rule and the account-deletion purge already cover it. The key comes from the

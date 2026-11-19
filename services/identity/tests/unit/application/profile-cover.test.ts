@@ -13,13 +13,13 @@ const OTHER = '00000000-0000-7000-8000-000000000002';
 const FILE = '01920000-0000-7000-8000-00000000abcd';
 const myKey = `avatars/users/${ME}/${FILE}.webp`;
 
-describe('the cover limit (D-166)', () => {
+describe('the cover limit (D-167)', () => {
   it('is the avatar limit, so one number caps every profile image', () => {
     expect(COVER_MAX_BYTES).toBe(AVATAR_MAX_BYTES);
   });
 });
 
-describe('requestProfileCoverUpload (FR-1.3, D-166)', () => {
+describe('requestProfileCoverUpload (FR-1.3, D-167)', () => {
   it('presigns a fresh key under the caller’s avatar prefix, capped at COVER_MAX_BYTES, for 5 minutes', async () => {
     const avatars = new FakeAvatarStorage();
     const result = await requestProfileCoverUpload(
@@ -85,7 +85,7 @@ describe('requestProfileCoverUpload (FR-1.3, D-166)', () => {
   });
 });
 
-describe('resolveProfileCoverKey (D-166, D-53)', () => {
+describe('resolveProfileCoverKey (D-167, D-53)', () => {
   it('turns the caller’s uploaded key into its public URL', async () => {
     const avatars = new FakeAvatarStorage();
     avatars.objects.set(myKey, { contentType: 'image/webp', sizeBytes: 1000 });

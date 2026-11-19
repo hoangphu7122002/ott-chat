@@ -1,7 +1,7 @@
 import { coverPresence } from '@web/shared/model/cover';
 
 /**
- * The band at the top of a profile card (D-166): the person's cover photo when
+ * The band at the top of a profile card (D-167): the person's cover photo when
  * they have one, the brand wash it always was when they do not. One component
  * for your own profile and for anyone else's, so the two cannot disagree.
  *

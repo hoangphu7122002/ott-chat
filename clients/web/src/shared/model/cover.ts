@@ -1,5 +1,5 @@
 /**
- * Whether a profile has a cover to draw (D-166), and its URL. The one place
+ * Whether a profile has a cover to draw (D-167), and its URL. The one place
  * that turns what identity sent into a yes or a no, so the banner, the "Add
  * cover or Change cover" button and "Remove cover" cannot disagree about it.
  *

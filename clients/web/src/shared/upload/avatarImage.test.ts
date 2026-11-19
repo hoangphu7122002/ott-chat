@@ -260,7 +260,7 @@ describe('submitAvatar and submitCover — upload-url, presigned POST, set by ke
   });
 });
 
-describe('submitCover (D-166)', () => {
+describe('submitCover (D-167)', () => {
   const rendered = {
     blob: new Blob([new Uint8Array(100)], { type: 'image/webp' }),
     contentType: 'image/webp' as const,

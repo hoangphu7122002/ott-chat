@@ -17,7 +17,7 @@ export const IdentityRate = {
   suggestions: 'identity.suggestions',
   /** D-154 — an admin granting or revoking admin access. */
   adminChange: 'identity.adminChange',
-  /** D-166 — a presigned upload for a profile cover: it mints an S3 write grant, so it is metered per user. */
+  /** D-167 — a presigned upload for a profile cover: it mints an S3 write grant, so it is metered per user. */
   coverUpload: 'identity.coverUpload',
 } as const;
 

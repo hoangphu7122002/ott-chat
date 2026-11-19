@@ -34,7 +34,7 @@ export interface ProfileService {
   setAvatar(avatarKey: string): Promise<ApiResult<void>>;
 
   /**
-   * `POST /me/cover/upload-url` (D-166) — the same presigned POST, under the same
+   * `POST /me/cover/upload-url` (D-167) — the same presigned POST, under the same
    * `avatars/users/<me>/` prefix. Upload with `uploadToPresignedPost`, then
    * `setCover(response.key)`. 429 past the per-user cover limit.
    */

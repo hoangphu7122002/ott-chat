@@ -423,7 +423,7 @@ export const en = {
   'avatar.error.failed': 'The photo could not be saved.',
   'avatar.error.failedReason': 'The photo could not be saved: {reason}',
 
-  // crop.* and cover.* — the shared crop editor (avatar, group photo, cover) and the profile cover (D-166)
+  // crop.* and cover.* — the shared crop editor (avatar, group photo, cover) and the profile cover (D-167)
   'crop.stageAvatar': 'Photo crop area. Arrow keys move the photo; plus and minus zoom.',
   'crop.stageCover': 'Cover crop area. Arrow keys move the photo; plus and minus zoom.',
   'crop.hint': 'Drag to move. Scroll, pinch or use the slider to zoom.',

@@ -13,7 +13,7 @@ import type { IdentityDeps } from '@identity/adapters/inbound/http/types.js';
 import { parseAvatarUploadUrlBody } from '@identity/adapters/inbound/http/translate/request.js';
 
 /**
- * The profile cover (D-166). It rides on the avatar's storage (`deps.avatars`),
+ * The profile cover (D-167). It rides on the avatar's storage (`deps.avatars`),
  * so it is absent exactly where avatars are: 404, the same answer.
  */
 const coversUnavailable = (): AppError =>

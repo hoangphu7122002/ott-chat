@@ -64,7 +64,7 @@ describe('AccountDeletionRepository.request (FR-1.10, FR-1.11, D-147)', () => {
     expect(profile?.display_name).toBe('Deleted user');
     expect(profile?.email).toBe(`deleted-${subject.id}@deleted.invalid`);
     expect(profile?.avatar_url).toBeNull();
-    expect(profile?.cover_url).toBeNull(); // D-166: the cover goes with the avatar
+    expect(profile?.cover_url).toBeNull(); // D-167: the cover goes with the avatar
     expect(profile?.deleted_at).not.toBeNull();
 
     const live = async (query: Promise<{ n: string }[]>) => Number((await query)[0]?.n);

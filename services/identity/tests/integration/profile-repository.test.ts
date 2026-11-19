@@ -89,7 +89,7 @@ describe('the profile repository: findByIds', () => {
   });
 });
 
-describe('the profile repository: updateCover (D-166)', () => {
+describe('the profile repository: updateCover (D-167)', () => {
   it('a new profile has no cover; setting, then clearing it leaves the avatar alone', async () => {
     const profile = await createTestProfile();
     const fresh = await repository.findById(profile.id);

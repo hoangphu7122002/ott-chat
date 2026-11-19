@@ -67,7 +67,7 @@ const request = (body: unknown, params: Record<string, string> = {}): HttpReques
   body,
 });
 
-describe('POST /me/cover/upload-url (D-166)', () => {
+describe('POST /me/cover/upload-url (D-167)', () => {
   it('answers 201 with a presigned POST under the caller’s prefix', async () => {
     const response = await postMeCoverUploadUrl(
       makeDeps({ avatars: new FakeAvatarStorage() }),
@@ -126,7 +126,7 @@ describe('POST /me/cover/upload-url (D-166)', () => {
   });
 });
 
-describe('PATCH /me { coverKey } (D-166, D-53)', () => {
+describe('PATCH /me { coverKey } (D-167, D-53)', () => {
   it('stores the public URL of an uploaded key, and GET /me shows it next to the unchanged avatar', async () => {
     const avatars = new FakeAvatarStorage();
     avatars.objects.set(myKey, { contentType: 'image/webp', sizeBytes: 2048 });
@@ -201,7 +201,7 @@ describe('PATCH /me { coverKey } (D-166, D-53)', () => {
   });
 });
 
-describe('GET /users/:id carries the cover (D-166)', () => {
+describe('GET /users/:id carries the cover (D-167)', () => {
   it('shows another person’s cover and still never their email (FR-1.5)', async () => {
     const response = await getUser(makeDeps(), request(undefined, { id: OTHER }));
     expect(response.status).toBe(200);

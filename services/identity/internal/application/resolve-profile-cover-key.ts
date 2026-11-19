@@ -9,7 +9,7 @@ export interface ResolveProfileCoverKeyInput {
 }
 
 /**
- * FR-1.3, D-166, D-53: `PATCH /me { coverKey }`, before anything is stored. As
+ * FR-1.3, D-167, D-53: `PATCH /me { coverKey }`, before anything is stored. As
  * `resolveProfileAvatarKey`: the key must be under the caller's own prefix
  * (checked before storage is asked anything), an object must actually be there,
  * and what S3 holds must still be an image under the cap. Only then is the key

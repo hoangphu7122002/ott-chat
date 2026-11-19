@@ -24,7 +24,7 @@ import type { CropShape, CropView } from './cropModel';
 import { uploadToPresignedPost } from './uploadToPresignedPost';
 
 /**
- * Pick → crop → resize → upload → set (D-122 avatars, D-166 covers). One flow
+ * Pick → crop → resize → upload → set (D-122 avatars, D-167 covers). One flow
  * for your own avatar, a group's photo and your cover: the caller hands it the
  * two service calls as an {@link ImageUploadTarget}, the {@link CropShape} the
  * result will be drawn in, and the words for its buttons.

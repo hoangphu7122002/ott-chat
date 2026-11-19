@@ -39,7 +39,7 @@ describe('parseUpdateMeBody', () => {
     expect(result.ok).toBe(false);
   });
 
-  it('refuses a string coverUrl — only coverKey sets a cover (D-166)', () => {
+  it('refuses a string coverUrl — only coverKey sets a cover (D-167)', () => {
     const result = parseUpdateMeBody({ coverUrl: 'https://evil.example.com/track.png' });
     expect(!result.ok && result.error.code).toBe('INVALID');
   });

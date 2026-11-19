@@ -12,7 +12,7 @@ export interface UpdateProfileInput {
   readonly displayName?: string;
   /** Absent: leave the avatar as it is. `null`: clear it. */
   readonly avatarUrl?: string | null;
-  /** D-166. Absent: leave the cover as it is. `null`: remove it. */
+  /** D-167. Absent: leave the cover as it is. `null`: remove it. */
   readonly coverUrl?: string | null;
 }
 

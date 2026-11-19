@@ -21,7 +21,7 @@ export interface ProfileRepository {
   findByIds(ids: readonly string[]): Promise<Result<Profile[], AppError>>;
   updateDisplayName(id: string, name: DisplayName): Promise<Result<void, AppError>>;
   updateAvatar(id: string, avatar: AvatarUrl): Promise<Result<void, AppError>>;
-  /** D-166. Sets or (with `url: null`) clears the profile cover. */
+  /** D-167. Sets or (with `url: null`) clears the profile cover. */
   updateCover(id: string, cover: CoverUrl): Promise<Result<void, AppError>>;
 }
 
@@ -212,7 +212,7 @@ export interface AccountDeletionRepository {
 }
 
 /**
- * Where profile pictures, and the profile cover (D-166), are stored (D-122). The bytes never pass through this
+ * Where profile pictures, and the profile cover (D-167), are stored (D-122). The bytes never pass through this
  * service (AGENTS rule 10): it presigns an upload the browser sends straight
  * to storage, and later looks the object up before trusting its key (D-53).
  *

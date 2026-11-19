@@ -5,14 +5,14 @@ export interface ProfileDto {
   readonly displayName: string;
   readonly avatarUrl: string | null;
   /**
-   * D-166. The profile cover (a 3:1 banner), or `null`: the client draws its flat
+   * D-167. The profile cover (a 3:1 banner), or `null`: the client draws its flat
    * colour. Additive: a client that does not know the field ignores it.
    */
   readonly coverUrl: string | null;
 }
 
 /**
- * D-166. A cover is capped at the same bytes as an avatar (chat's
+ * D-167. A cover is capped at the same bytes as an avatar (chat's
  * `AVATAR_MAX_BYTES`, 512 KB; a unit test keeps the two equal): the browser
  * resizes it to {@link COVER_WIDTH_PX} x {@link COVER_HEIGHT_PX} (3:1) and encodes it
  * as WebP or JPEG before it leaves the machine, so there is one object per
@@ -40,10 +40,10 @@ export interface UpdateProfileRequest {
    * Never together with `avatarUrl`.
    */
   readonly avatarKey?: string;
-  /** D-166. **Only `null`, to remove the cover**; absent: unchanged. Same reason as `avatarUrl`. */
+  /** D-167. **Only `null`, to remove the cover**; absent: unchanged. Same reason as `avatarUrl`. */
   readonly coverUrl?: null;
   /**
-   * D-166. The `key` from `POST /me/cover/upload-url`, once the upload has
+   * D-167. The `key` from `POST /me/cover/upload-url`, once the upload has
    * finished. Checked like `avatarKey` (the caller's prefix, the object exists,
    * still an image under the cap), then stored as its public URL. Never together
    * with `coverUrl`; may travel with `avatarKey` and `displayName`.

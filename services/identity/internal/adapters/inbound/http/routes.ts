@@ -52,7 +52,7 @@ const routes: readonly Route<IdentityDeps>[] = requireUuidParams([
 
   // D-122 — profile avatar upload (FR-1.3). Under /me, so API Gateway needs `/me/{proxy+}`.
   { method: 'post', path: '/me/avatar/upload-url', handler: postMeAvatarUploadUrl },
-  // D-166 — profile cover upload (FR-1.3): the same presign, a per-user rule on top.
+  // D-167 — profile cover upload (FR-1.3): the same presign, a per-user rule on top.
   { method: 'post', path: '/me/cover/upload-url', handler: postMeCoverUploadUrl },
 
   // release #13 (D-125) — the admin app asks whether its user is an admin.

@@ -24,7 +24,7 @@ import type { CropShape, CropView, Point, Size } from './cropModel';
 import { paintPreview, paintStage } from './cropPaint';
 
 /**
- * The crop editor (D-166): the stage a person moves a photo on, the controls
+ * The crop editor (D-167): the stage a person moves a photo on, the controls
  * that move it for them, and previews at the sizes it will really be shown.
  * Shared by the profile avatar, a group's photo and the profile cover; what
  * differs is the {@link CropShape}, and so the frame cut out of the dimmed ring

@@ -133,7 +133,7 @@ describe('createRealProfileService', () => {
     expect(result).toEqual({ ok: true, value: undefined });
   });
 
-  it('getCoverUploadUrl posts to /me/cover/upload-url (D-166)', async () => {
+  it('getCoverUploadUrl posts to /me/cover/upload-url (D-167)', async () => {
     let seen: { url: string; body: unknown } | undefined;
     const presigned = { url: 'https://bucket', fields: { key: 'k' }, key: 'avatars/users/u1/c.webp' };
     const client = fakeClient({
@@ -170,7 +170,7 @@ describe('createRealProfileService', () => {
   });
 });
 
-describe('the cover (D-166)', () => {
+describe('the cover (D-167)', () => {
   const base = { id: 'u1', email: 'a@example.com', displayName: 'A', avatarUrl: 'https://x/a.png' };
 
   it('applyProfileUpdate removes the cover with null and leaves the avatar and name', () => {

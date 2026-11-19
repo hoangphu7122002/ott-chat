@@ -23,7 +23,7 @@ const EXTENSION_BY_CONTENT_TYPE: Readonly<Record<string, string>> = {
 const FILE_NAME = /^[0-9a-f-]{36}\.(webp|jpg|png)$/;
 
 /**
- * What the object is called in an error message. A profile cover (D-166) lives
+ * What the object is called in an error message. A profile cover (D-167) lives
  * under the same prefix, under the same key rules, so it reuses these checks and
  * only says `cover` where an avatar would say `avatar`.
  */

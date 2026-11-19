@@ -46,7 +46,7 @@ export function useProfileAvatarUpload() {
   };
 }
 
-/** The two calls `CoverPicker` drives for your own cover (D-166). */
+/** The two calls `CoverPicker` drives for your own cover (D-167). */
 const profileCoverTarget: CoverTarget = {
   requestUploadUrl: (request) => profileService.getCoverUploadUrl(request),
   setCover: (coverKey) => profileService.setCover(coverKey),

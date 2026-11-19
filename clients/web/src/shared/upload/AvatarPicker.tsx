@@ -6,7 +6,7 @@ import type { ImagePickerLabels } from './ImageCropPicker';
 
 /**
  * The avatar picker and the cover picker: `ImageCropPicker` with the words and
- * the shape of each (D-122, D-166). Everything that matters — decoding, the
+ * the shape of each (D-122, D-167). Everything that matters — decoding, the
  * crop editor, resizing, uploading — is in `ImageCropPicker`.
  */
 

@@ -21,7 +21,7 @@ const updateMeBodySchema = z
     avatarUrl: z.null().optional(),
     // D-122: a key from `POST /me/avatar/upload-url`. One way to set the avatar per request.
     avatarKey: z.string().min(1).optional(),
-    // D-166: the same two fields for the cover. `null` removes it; a key from `POST /me/cover/upload-url` sets it.
+    // D-167: the same two fields for the cover. `null` removes it; a key from `POST /me/cover/upload-url` sets it.
     coverUrl: z.null().optional(),
     coverKey: z.string().min(1).optional(),
   })

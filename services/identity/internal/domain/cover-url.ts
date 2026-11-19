@@ -1,7 +1,7 @@
 import { type AppError, type Result, invalid, ok, err } from '@ott/kernel';
 
 /**
- * A profile cover (FR-1.3, D-166): an absolute `https:` (or `http:`, for the
+ * A profile cover (FR-1.3, D-167): an absolute `https:` (or `http:`, for the
  * local stack) URL, or `null` to remove it. The image itself never passes
  * through here — this is only where to find it (AGENTS rule 10). The same rule
  * as {@link import('./avatar-url.js').AvatarUrl}, stated again with its own

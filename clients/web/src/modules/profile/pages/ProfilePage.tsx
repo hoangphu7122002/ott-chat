@@ -132,7 +132,7 @@ export function ProfilePage() {
   const updateProfile = useUpdateProfileMutation();
   // Its own mutation, so a failed removal and a failed name save never share one error line.
   const removePhoto = useUpdateProfileMutation();
-  // And the cover's own (D-166), for the same reason.
+  // And the cover's own (D-167), for the same reason.
   const removeCover = useUpdateProfileMutation();
   const avatarUpload = useProfileAvatarUpload();
   const coverUpload = useProfileCoverUpload();
@@ -297,7 +297,7 @@ export function ProfilePage() {
                 <p className="text-xs text-text-muted">
                   {t('profile.avatarRules', { types: rules.types, size: rules.size })}
                 </p>
-                {/* D-166 — the cover: the banner above, changed or removed next to the photo's controls. */}
+                {/* D-167 — the cover: the banner above, changed or removed next to the photo's controls. */}
                 <div className="flex flex-wrap items-start gap-2">
                   <CoverPicker
                     target={coverUpload.target}

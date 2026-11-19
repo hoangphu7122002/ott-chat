@@ -41,7 +41,7 @@ vi.mock('@web/modules/profile/hooks/useProfile', () => {
       },
     }),
     // The page calls it three times per render, always in this order: the name save,
-    // the photo removal, the cover removal (D-166).
+    // the photo removal, the cover removal (D-167).
     useUpdateProfileMutation: () => {
       const which = hookCall++ % 3;
       return { ...idle, mutate: which === 0 ? updateMutate : which === 1 ? removeMutate : removeCoverMutate };
@@ -240,7 +240,7 @@ describe('ProfilePage', () => {
     });
   });
 
-  describe('the cover photo (D-166)', () => {
+  describe('the cover photo (D-167)', () => {
     const dialog = () => document.querySelector('dialog[role="alertdialog"]');
     const remount = () => {
       act(() => root.unmount());

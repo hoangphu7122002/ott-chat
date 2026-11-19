@@ -2,7 +2,7 @@ import { AVATAR_MAX_BYTES, AVATAR_MAX_EDGE_PX } from '@chat/contract/api/avatar'
 import { COVER_HEIGHT_PX, COVER_MAX_BYTES, COVER_WIDTH_PX } from '@identity/contract/api/profile';
 
 /**
- * The arithmetic of the crop editor (D-166), shared by the avatar and the
+ * The arithmetic of the crop editor (D-167), shared by the avatar and the
  * cover: where the photo sits inside a fixed crop frame, what zooming, panning
  * and rotating do to that, and what rectangle ends up in the uploaded file.
  * Pure — no React, no DOM, no canvas — so every rule here is a one-line test.

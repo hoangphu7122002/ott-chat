@@ -2,7 +2,7 @@ import { CROP_BACKGROUND, drawTransform } from './cropModel';
 import type { CropShape, CropView, DrawTransform, Rect, Size, StageLayout } from './cropModel';
 
 /**
- * Painting a crop (D-166). The stage, the live previews and the encoded file are
+ * Painting a crop (D-167). The stage, the live previews and the encoded file are
  * three canvases that must show the same picture, so they run **one** function:
  * `paintPhoto` applies a `DrawTransform` from `cropModel.ts`, and what differs
  * between them is only the frame it is given. What is painted around the photo

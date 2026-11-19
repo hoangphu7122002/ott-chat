@@ -110,7 +110,7 @@ describe('updateProfile — avatar (FR-1.3)', () => {
   });
 });
 
-describe('updateProfile — cover (FR-1.3, D-166)', () => {
+describe('updateProfile — cover (FR-1.3, D-167)', () => {
   it('sets the cover without touching the name or the avatar', async () => {
     const profiles = new FakeProfileRepository([{ ...alice, avatarUrl: 'https://cdn.example.com/a.png' }]);
     const result = await updateProfile(

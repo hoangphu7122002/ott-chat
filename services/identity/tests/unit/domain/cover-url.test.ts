@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createCoverUrl } from '@identity/domain/cover-url.js';
 
-describe('createCoverUrl (D-166)', () => {
+describe('createCoverUrl (D-167)', () => {
   it('accepts an https URL, trimmed', () => {
     expect(createCoverUrl('  https://cdn.example.com/c.webp ')).toEqual({
       ok: true,

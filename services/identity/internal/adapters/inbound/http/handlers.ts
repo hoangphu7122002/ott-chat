@@ -54,7 +54,7 @@ export async function patchMe(deps: IdentityDeps, request: HttpRequest): Promise
     // so `updateProfile` below still validates both fields before writing either.
     const avatarUrl = await avatarUrlFromBody(deps, caller.userId, parsed.value);
     if (!avatarUrl.ok) return errorResponse(avatarUrl.error);
-    // D-166: the cover the same way, before anything is written.
+    // D-167: the cover the same way, before anything is written.
     const coverUrl = await coverUrlFromBody(deps, caller.userId, parsed.value);
     if (!coverUrl.ok) return errorResponse(coverUrl.error);
 

@@ -46,7 +46,7 @@ locals {
         "POST /api/v1/friend-requests",
         "POST /api/v1/contacts",
         "POST /api/v1/me/avatar/upload-url",
-        # D-166: the profile cover's presign, throttled like the avatar's.
+        # D-167: the profile cover's presign, throttled like the avatar's.
         "POST /api/v1/me/cover/upload-url",
       ]
       needs_supabase        = true

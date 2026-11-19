@@ -102,7 +102,7 @@ function ProfileCard({ person, isMe }: { readonly person: UserProfileDto; readon
 
   return (
     <section aria-labelledby="person-name" className={`${cardClass} text-center`}>
-      {/* The person's cover when they set one (D-166); otherwise a banner of the brand
+      {/* The person's cover when they set one (D-167); otherwise a banner of the brand
           wash for the avatar to overlap — decorative, and a token colour, so it is soft
           blue on white and deep blue on near-black. */}
       <CoverBanner coverUrl={person.coverUrl} flatClassName="h-28" />

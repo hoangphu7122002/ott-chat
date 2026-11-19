@@ -60,7 +60,7 @@ The user record this system owns: display name, avatar, email.
   must appear everywhere at once (FR-1.3), which a copy would break.
 
 #### Cover photo
-The banner across the top of a profile (FR-1.16, D-166): one optional wide image, 3:1,
+The banner across the top of a profile (FR-1.16, D-167): one optional wide image, 3:1,
 that the person chose and framed, shown on their own profile and on anyone's profile page.
 
 - A property of the **profile**, in `identity.profiles.cover_url`, not a kind of message

@@ -401,7 +401,7 @@ export const vi: Record<MessageKey, string> = {
   'avatar.error.failed': 'Không lưu được ảnh.',
   'avatar.error.failedReason': 'Không lưu được ảnh: {reason}',
 
-  // crop.* and cover.* — the shared crop editor (avatar, group photo, cover) and the profile cover (D-166)
+  // crop.* and cover.* — the shared crop editor (avatar, group photo, cover) and the profile cover (D-167)
   'crop.stageAvatar': 'Vùng cắt ảnh. Phím mũi tên để di chuyển ảnh; phím cộng và trừ để phóng to, thu nhỏ.',
   'crop.stageCover':
     'Vùng cắt ảnh bìa. Phím mũi tên để di chuyển ảnh; phím cộng và trừ để phóng to, thu nhỏ.',
