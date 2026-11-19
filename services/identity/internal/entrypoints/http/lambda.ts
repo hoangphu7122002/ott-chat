@@ -1,3 +1,4 @@
+import { LambdaClient } from '@aws-sdk/client-lambda';
 import { systemClock } from '@ott/kernel';
 import { verifyAccessToken } from '@ott/platform';
 import { createPostgresRateLimiter, db } from '@ott/platform/postgres';
@@ -8,6 +9,7 @@ import { createAccountDeletionRepository } from '@identity/adapters/outbound/sto
 import { createBlockRepository } from '@identity/adapters/outbound/store/block-repository.js';
 import { createFriendRequestRepository } from '@identity/adapters/outbound/store/friend-request-repository.js';
 import { createPublicObjectStoreFromConfig } from '@ott/platform/storage';
+import { createOutboxRelayTrigger } from '@identity/adapters/outbound/outbox/relay-trigger.js';
 import { createProfileRepository } from '@identity/adapters/outbound/store/profile-repository.js';
 import { createHandler } from './main.js';
 
@@ -47,7 +49,20 @@ const avatars =
  */
 const limiter = createPostgresRateLimiter({ db, schema: 'identity', defaults: IDENTITY_RATE_DEFAULTS });
 
+/**
+ * D-164: after a request that may have written, wake identity's outbox relay
+ * instead of leaving the event to its one-minute schedule (D-145 did this for
+ * chat). `OUTBOX_RELAY_FUNCTION_NAME` is set by Terraform (`outbox.tf`) and
+ * names the relay's `live` alias; unset, nothing is woken.
+ */
+const outboxRelayFunction = process.env['OUTBOX_RELAY_FUNCTION_NAME'];
+const outboxRelay =
+  outboxRelayFunction === undefined || outboxRelayFunction.length === 0
+    ? {}
+    : { outboxRelay: createOutboxRelayTrigger(new LambdaClient({}), outboxRelayFunction) };
+
 export const handler = createHandler({
+  ...outboxRelay,
   limiter,
   profiles: createProfileRepository(db),
   requests: createFriendRequestRepository(db),

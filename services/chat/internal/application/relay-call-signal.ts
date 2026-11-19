@@ -68,7 +68,7 @@ export interface RelayCallSignalInput {
  *    `unavailable`, as a blocked message is told BLOCKED; any other blocked
  *    signal is dropped. Signals of a call already in progress reuse the cached
  *    route (see `CallRouteCache`), so a block takes effect on the next call or
- *    within a minute, not mid-sentence.
+ *    within ten seconds, not mid-sentence.
  * 5. An `invite` to someone with no open socket answers `unavailable: offline`
  *    at once — v1 has no push for a closed app (E20), so ringing for 45 s
  *    would only make the caller wait.
@@ -106,7 +106,7 @@ export const relayCallSignal = async (
   }
 
   // **Every kind that is not answered from the route cache is checked against blocks**, not
-  // only `invite`: a blocked person whose cache entry is gone (a cold container, 60 s elapsed,
+  // only `invite`: a blocked person whose cache entry is gone (a cold container, 10 s elapsed,
   // a first frame sent to a different container) must not be able to push an offer, a
   // candidate or a hang-up to the other person's sockets. Absent `blocks` fails closed.
   if (cached === undefined) {
@@ -229,8 +229,23 @@ export const createMemoryCallAnswerClaims = (): CallAnswerClaims => {
   };
 };
 
+/**
+ * How long a checked call route is reused (D-164; was 60 s). The cache is per
+ * container and a `BlockChanged` is applied by another function (the SQS
+ * consumer), so there is no way to drop an entry from here when a block lands:
+ * the time-to-live is the only bound a warm container honours. Ten seconds
+ * still covers the burst of ICE candidates that follows an `invite` (the reason
+ * the cache exists, D-145), and cuts the worst-case lag of a block or a leave
+ * mid-call from a minute to ten seconds.
+ */
+export const CALL_ROUTE_TTL_MS = 10_000;
+
 /** A `Map`-backed `CallRouteCache` with a time-to-live, for a container's lifetime (see the port). */
-export const createCallRouteCache = (now: () => number, ttlMs = 60_000, maxEntries = 500): CallRouteCache => {
+export const createCallRouteCache = (
+  now: () => number,
+  ttlMs = CALL_ROUTE_TTL_MS,
+  maxEntries = 500,
+): CallRouteCache => {
   const entries = new Map<string, { peerId: string; expiresAt: number }>();
   const key = (conversationId: string, senderId: string): string => `${conversationId}|${senderId}`;
   return {

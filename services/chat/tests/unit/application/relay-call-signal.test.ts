@@ -12,6 +12,7 @@ import type { SocketFrame } from '@chat/contract/api/socket.js';
 import type { BlockChecker, ConnectionPoster } from '@chat/application/ports.js';
 import { CHAT_RATE_DEFAULTS } from '@chat/application/rate-rules.js';
 import {
+  CALL_ROUTE_TTL_MS,
   createCallRouteCache,
   createMemoryCallAnswerClaims,
   relayCallSignal,
@@ -430,5 +431,16 @@ describe('createCallRouteCache', () => {
     expect(cache.get('c', 'u')).toBe('peer');
     now = 1001;
     expect(cache.get('c', 'u')).toBeUndefined();
+  });
+
+  it('defaults to ten seconds (D-164): a block lands in a warm container that soon', () => {
+    let now = 0;
+    const cache = createCallRouteCache(() => now);
+    cache.set('c', 'u', 'peer');
+    now = CALL_ROUTE_TTL_MS - 1;
+    expect(cache.get('c', 'u')).toBe('peer');
+    now = CALL_ROUTE_TTL_MS;
+    expect(cache.get('c', 'u')).toBeUndefined();
+    expect(CALL_ROUTE_TTL_MS).toBe(10_000);
   });
 });

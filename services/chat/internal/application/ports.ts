@@ -992,7 +992,7 @@ export interface IceRelayCredentials {
 
 /**
  * D-153 — "this user may signal this peer in this conversation", remembered for
- * a minute inside one warm container, so the ~20 ICE candidates of one call cost
+ * ten seconds inside one warm container (`CALL_ROUTE_TTL_MS`), so the ~20 ICE candidates of one call cost
  * the three reads of the `invite` once rather than 20 times (D-145: every read
  * is a Neon wake). In-process on purpose, like the frame counter (D-148): a
  * cold container, or one that never saw the `invite`, simply checks again.

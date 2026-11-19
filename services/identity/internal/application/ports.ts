@@ -227,3 +227,24 @@ export interface AvatarStorage {
   head(key: string): Promise<Result<{ contentType: string; sizeBytes: number } | null, AppError>>;
   publicUrl(key: string): string;
 }
+
+/**
+ * D-145, D-164: asks identity's outbox relay to run now. Every change identity
+ * publishes (a block, a friend request, a role, a profile, a deletion) is
+ * written to `identity.outbox` by a trigger, in the same transaction as the
+ * change (D-130); the relay publishes it, and until it runs another service's
+ * copy is stale: a blocked person can still message the blocker. The relay's
+ * schedule is one minute at best, so the HTTP entrypoint wakes it after a
+ * request that may have written.
+ *
+ * **Best-effort, and never throws.** Call it only after the change has
+ * committed: the relay reads what is committed. A wake that fails or is
+ * skipped costs lateness, not loss: the row is still in the outbox and the
+ * schedule publishes it. Implementations must therefore swallow their own
+ * failures, and a caller must never let a wake reach its own response. Waking
+ * twice is harmless: the relay is idempotent (`event_id`) and its runs split
+ * the backlog (`for update skip locked`).
+ */
+export interface OutboxRelayTrigger {
+  wake(): Promise<void>;
+}

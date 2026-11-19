@@ -32,6 +32,7 @@ import type {
   DeletionRequest,
   FriendRequestRepository,
   FriendRequestResponse,
+  OutboxRelayTrigger,
   PersonSuggestion,
   ProfileRepository,
   RoleChange,
@@ -537,5 +538,20 @@ export class FakeAccountDeletionRepository implements AccountDeletionRepository 
     const done: AccountDeletion = { ...current, status: 'completed', completedAt: now };
     this.sagas.set(userId, done);
     return ok(done);
+  }
+}
+
+/** D-164: counts wakes, and can be told to fail the way an unreachable Lambda would. */
+export class FakeOutboxRelayTrigger implements OutboxRelayTrigger {
+  wakes = 0;
+  /** What `observe` returned at the moment of each wake (e.g. the committed state a relay would read). */
+  readonly observed: unknown[] = [];
+
+  constructor(private readonly options: { readonly fail?: boolean; readonly observe?: () => unknown } = {}) {}
+
+  async wake(): Promise<void> {
+    this.wakes += 1;
+    if (this.options.observe !== undefined) this.observed.push(this.options.observe());
+    if (this.options.fail === true) throw new Error('lambda unreachable');
   }
 }

@@ -7,11 +7,11 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@aws-sdk/client-lambda": "^3.1169.0",
     "@aws-sdk/client-sns": "^3.716.0",
     "@ott/kernel": "workspace:*",
     "@ott/platform": "workspace:*",
-    "zod": "^3.24.1",
-    "drizzle-orm": "^0.45.3"
-  },
-  "devDependencies": {}
+    "drizzle-orm": "^0.45.3",
+    "zod": "^3.24.1"
+  }
 }

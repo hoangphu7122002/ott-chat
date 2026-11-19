@@ -168,7 +168,7 @@ data "aws_iam_policy_document" "combined_extra" {
     local.services[each.key].realtime ? data.aws_iam_policy_document.realtime.json : "",
     local.services[each.key].publishes_events ? data.aws_iam_policy_document.events_publish.json : "",
     local.services[each.key].reads_ai_ssm ? data.aws_iam_policy_document.ai_ssm.json : "",
-    try(local.services[each.key].wakes_outbox_relay, false) ? data.aws_iam_policy_document.outbox_wake.json : "",
+    try(local.services[each.key].wakes_outbox_relay, false) ? data.aws_iam_policy_document.outbox_wake[each.key].json : "",
     # FR-14.3, D-153: the function that mints TURN credentials reads them from SSM (calls.tf).
     try(local.services[each.key].serves_calls, false) && local.calls_turn_provider == "cloudflare" ? data.aws_iam_policy_document.calls_cf_turn_ssm.json : "",
   ])

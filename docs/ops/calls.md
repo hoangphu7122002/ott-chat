@@ -166,11 +166,13 @@ side is what that bucket carries; many simultaneous call setups would throttle e
 what to raise. The HTTP routes are throttled the same way (`edge.routes`: `GET /calls/ice-servers`, `POST /calls/log`,
 5 req/s, burst 10).
 
-**The route cache lags a block or a leave by up to 60 s.** A signal that finds its route cached skips the membership and
-block reads (`CallRouteCache`), so a person blocked or removed in the middle of a call can keep signalling inside a warm
-container for up to a minute. A new `invite`, and any signal that finds no cached route (a cold container, a minute
-later), is checked in full — for **every** kind, not only `invite`. Accepted: it bounds the reads one call costs
-(D-145), and it only extends a call that was already allowed.
+**The route cache lags a block or a leave by up to 10 s** (was 60 s; D-164). A signal that finds its route cached skips
+the membership and block reads (`CallRouteCache`), so a person blocked or removed in the middle of a call can keep
+signalling inside a warm container for up to ten seconds. A new `invite`, and any signal that finds no cached route (a
+cold container, ten seconds later), is checked in full — for **every** kind, not only `invite`. Accepted: it bounds the
+reads one call costs (D-145), and it only extends a call that was already allowed. The cache is dropped by time and not
+by the `BlockChanged` event because it lives in the WebSocket function's container and the event is applied by the SQS
+consumer, another function: nothing in this process can reach it.
 
 ## Running it locally
 
