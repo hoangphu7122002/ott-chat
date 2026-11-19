@@ -29,19 +29,21 @@ export interface DeletionStepReporter {
 export const HANDLER_NAME = 'notification';
 
 /**
- * `public.processed_events`, from this consumer's side (D-56). Keyed by
- * `(eventId, handler)`, never `eventId` alone — three consumers see the same
- * event, and a narrower key would let whichever ran first suppress the
- * other two.
- *
- * `claim` is the insert-before-act half of the pattern: call it before doing
- * anything else, and only act on `'claimed'`. `'duplicate'` means some
- * earlier delivery of this exact (event, handler) pair already ran — skip,
- * do not repeat the side effect.
+ * The `public.processed_events` key this write claims (D-56): `(eventId,
+ * handler)`, never `eventId` alone — every consumer sees the same event, and a
+ * narrower key would let whichever ran first suppress the others.
  */
-export interface EventStore {
-  claim(eventId: string, handler: string): Promise<Result<'claimed' | 'duplicate', AppError>>;
+export interface EventClaim {
+  readonly eventId: string;
+  readonly handler: string;
 }
+
+/**
+ * What a claimed write reports: `'applied'` when this call did the work,
+ * `'duplicate'` when an earlier delivery of the same `(eventId, handler)`
+ * already did it, so nothing was written.
+ */
+export type ClaimedWrite = 'applied' | 'duplicate';
 
 export interface MessageNotification {
   readonly id: string;
@@ -66,9 +68,22 @@ export interface ReactionNotificationUpsert {
   readonly now: Date;
 }
 
-/** `notification.notifications` — the table this service owns. */
+/**
+ * `notification.notifications` — the table this service owns.
+ *
+ * Each write takes the event's `claim` and makes the claim and the write **one
+ * Postgres transaction**, as analytics' `AnalyticsWriter.apply` does. When they
+ * were two calls, a write that failed after the claim left the event marked
+ * done: SQS redelivered it, the claim said `'duplicate'`, the record was
+ * acknowledged, and the notification was gone with no error and nothing in the
+ * DLQ (availability audit 2026-11, F1). Now a failed write rolls the claim back
+ * and the redelivery does the whole event again.
+ */
 export interface NotificationRepository {
-  createMessageNotifications(notifications: readonly MessageNotification[]): Promise<Result<void, AppError>>;
+  createMessageNotifications(
+    claim: EventClaim,
+    notifications: readonly MessageNotification[],
+  ): Promise<Result<ClaimedWrite, AppError>>;
 
   /**
    * FR-8.2 — merges into the latest still-open reaction notification for
@@ -83,7 +98,8 @@ export interface NotificationRepository {
    * predicate from `domain/`; only the atomicity is a storage concern.
    */
   upsertReactionNotification(
+    claim: EventClaim,
     input: ReactionNotificationUpsert,
     windowMs: number,
-  ): Promise<Result<void, AppError>>;
+  ): Promise<Result<ClaimedWrite, AppError>>;
 }
