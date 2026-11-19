@@ -28,7 +28,7 @@ module "chat_ws" {
   environment = merge(local.supabase_environment, local.service_database_environment["chat"], local.calls_switch_environment, {
     CONNECTIONS_TABLE = local.connections_table
     # E06 (D-148): the per-connection frame guard reads its rule from here.
-    RATE_LIMITS = module.config_limits.app_json
+    RATE_LIMITS = module.config_limits.app_json_by_service["chat"]
   })
 
   # E06 (D-148): API Gateway's throttle on the socket. Every client frame lands
