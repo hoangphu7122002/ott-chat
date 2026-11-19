@@ -134,6 +134,24 @@ put in a shell history.
 `VITE_API_BASE_URL` is deliberately unset: the app calls the relative `/api/v1`,
 which CloudFront serves from the same origin (D-96).
 
+## The ECS experiment (switched off)
+
+The HTTP services can also run as one container (`tools/api-server`, D-164). It is **off by
+default**: `ecs_desired_count = 0`, every route on Lambda, nothing billing but the $0.50
+Cloud Map zone. Never leave it on without a reason: a running task is about $6-13/month.
+
+```bash
+export AWS_PROFILE=workflow-agent-810
+./scripts/build-api-image.sh                                   # arm64 image -> ECR (cents of storage)
+cd terraform/live/dev
+terraform apply -var ecs_desired_count=1                       # a task starts, public IPv4 bills
+terraform apply -var ecs_desired_count=1 -var ecs_route_enabled=true   # GET /api/v1/me via the task
+terraform apply                                                # all back: route on Lambda, 0 tasks
+```
+
+The Lambda integration is never removed, so the last line is the rollback. See
+`docs/plan/ecs-experiment.md` for what was measured.
+
 ## Through GitHub Actions
 
 Two workflows in `.github/workflows/`, shaped like the reference project's:

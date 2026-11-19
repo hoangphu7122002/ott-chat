@@ -787,12 +787,18 @@ deployment, this is the design to build, at the cost in §11.
 
 | # | Step | Done when |
 |---|---|---|
-| E1 | **The server:** `services/api-server/main.ts`, built from `tools/dev-server`'s mounts without the dev-only parts (LocalStack fallbacks, the in-process relay); `/healthz`; graceful `SIGTERM`; each service on its own `DATABASE_URL` (`IDENTITY_`, `CHAT_`, `ANALYTICS_`). A pool of a few connections through each Neon pooler, `prepare: false` kept | the same e2e suite passes against it locally |
+| E1 | **The server:** `tools/api-server/main.ts` (not `services/`: it imports three services' entrypoints, which rule 4 forbids inside `services/`), built from `tools/dev-server`'s mounts without the dev-only parts (LocalStack fallbacks, the in-process relay); `/healthz`; graceful `SIGTERM`; each service on its own `DATABASE_URL` (`IDENTITY_`, `CHAT_`, `ANALYTICS_`). A pool of a few connections through each Neon pooler, `prepare: false` kept | the same e2e suite passes against it locally |
 | E2 | **The image:** a multi-stage Dockerfile, `node:22-alpine`, `linux/arm64`, esbuild bundle, non-root user, read-only root FS; pushed to ECR with a lifecycle rule (keep 10) | the image is under 100 MB and starts in under 2 s |
 | E3 | **Terraform `modules/ecs-api`:** VPC, 2 public subnets, IGW, SGs, gateway endpoints, ECS cluster with capacity providers (`FARGATE` base 1, `FARGATE_SPOT` weight 1), task definition with **secrets from SSM** (the agent injects them; Stage 2's S1 for free), service of 2 spread across AZs, deployment circuit breaker with rollback, Cloud Map SRV registration, VPC Link, target tracking on CPU 60 % (2–4 tasks) | `terraform plan` shows only new resources; both tasks are healthy in different AZs |
 | E4 | **Route by route:** switch one route (`GET /api/v1/me`) to the VPC Link, run the smokes, then the rest of identity, chat and analytics | the three smokes pass with every HTTP route on ECS; switching a route back works |
 | E5 | **Deploy:** `scripts/deploy-api-image.sh` (buildx arm64 → ECR → new task definition → wait for a stable service), added to the deploy matrix | a code change reaches both tasks with no failed request in the canary |
 | E6 | **Chaos check:** stop the Spot task, then the whole AZ a task | API availability holds; the canary sees no 5xx; ECS replaces the task |
+
+**Experiment status (D-164, 2026-11-19):** E1-E4 are built on dev, one route, and measured
+([`ecs-experiment.md`](./ecs-experiment.md)); the service is switched off (`desired_count = 0`) and the route is
+back on Lambda. E5 (deploy script) and E6 (chaos) are not built, and the two-task
+service across two AZs with CPU autoscaling is replaced by a single Spot task: the question was
+latency and idle cost, not availability.
 
 **Dev-only saving (optional):** scheduled scaling to 0 tasks outside demo hours,
 with the routes switched to Lambda. This cuts the compute line by about two

@@ -21,6 +21,7 @@
       "@identity/contract/*": ["services/identity/contract/*"],
       "@identity/*": ["services/identity/*"],
       "@backup/*": ["tools/backup/src/*"],
+      "@api-server/*": ["tools/api-server/*"],
       "@keepalive/*": ["tools/keepalive/src/*"],
       "@kernel/*": ["kernel/src/*"],
       "@platform/*": ["platform/src/*"],

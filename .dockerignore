@@ -1,0 +1,19 @@
+# The build context for tools/api-server/Dockerfile is the repository root.
+# Keep it to what the esbuild bundle can import; everything else only slows the upload.
+**/node_modules
+.git
+.claude
+.github
+dist
+docs
+report
+terraform
+supabase
+tests
+clients/mobile
+clients/web/dist
+clients/admin/dist
+**/*.log
+.env
+.env.*
+**/.env
