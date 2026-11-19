@@ -1,9 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { useNavigate } from '@tanstack/react-router';
 import { getCallController } from '@web/modules/calls/hooks/useCallSession';
 import { usePeerLabel } from '@web/modules/calls/hooks/usePeerLabel';
 import { isCallProblem } from '@web/modules/calls/model/call-machine';
 import type { CallState } from '@web/modules/calls/model/call-machine';
 import { callStatusKey } from '@web/modules/calls/model/call-status';
+import { canRedial, isOfflineEnd, redialSecondsLeft } from '@web/modules/calls/model/call-unavailable';
 import { AvatarView } from '@web/shared/components/AvatarView';
 import { useI18n } from '@web/shared/i18n';
 import { formatCallDuration } from '@web/shared/model/call-duration';
@@ -20,6 +22,18 @@ function useElapsedSeconds(connectedAtMs: number | null): number | null {
     return () => clearInterval(handle);
   }, [connectedAtMs]);
   return connectedAtMs === null ? null : Math.max(0, Math.floor((now - connectedAtMs) / 1000));
+}
+
+/** Wall clock, re-read each second while `active` — drives the "Call again" countdown. */
+function useNowWhile(active: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active) return;
+    setNow(Date.now());
+    const handle = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(handle);
+  }, [active]);
+  return now;
 }
 
 /**
@@ -89,6 +103,11 @@ export function CallScreen({
   const status = t(callStatusKey(state));
   const problem = ended && isCallProblem(state.endReason);
   const controller = getCallController();
+  const navigate = useNavigate();
+  const offline = isOfflineEnd(state);
+  const nowMs = useNowWhile(offline);
+  const waitSeconds = offline ? redialSecondsLeft(state, nowMs) : 0;
+  const redialable = canRedial(state);
 
   const toggle =
     'flex size-14 items-center justify-center rounded-pill border border-hairline text-text-primary hover:bg-surface-hover aria-pressed:bg-accent aria-pressed:text-accent-contrast';
@@ -123,20 +142,57 @@ export function CallScreen({
               className="h-full w-full object-cover"
             />
           ) : (
-            <div className="flex flex-col items-center gap-3 px-6 text-center">
-              <span className={state.phase === 'outgoing' ? 'animate-pulse' : ''}>
+            <div className="flex max-w-full flex-col items-center gap-3 px-6 text-center">
+              <span
+                className={`relative ${state.phase === 'outgoing' ? 'animate-pulse' : ''} ${offline ? 'opacity-50 grayscale' : ''}`}
+              >
                 <AvatarView avatar={peer.avatar} size="xl" />
+                {offline && (
+                  <span
+                    aria-hidden="true"
+                    data-testid="call-offline-badge"
+                    title={t('call.offline.badge')}
+                    className="absolute -bottom-1 -right-1 flex size-8 items-center justify-center rounded-pill border-2 border-thread-bg bg-danger-solid text-accent-contrast"
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      className="size-4"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                    >
+                      <path
+                        d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11 11 0 0 0 3.6.6 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.6 3.6a1 1 0 0 1-.25 1z"
+                        fill="currentColor"
+                        stroke="none"
+                      />
+                      <path d="M3 3l18 18" />
+                    </svg>
+                  </span>
+                )}
               </span>
-              <p aria-hidden="true" className="break-words text-xl font-bold">
-                {peer.name}
-              </p>
+              {offline ? (
+                <div role="alert" data-testid="call-offline" className="flex flex-col gap-1">
+                  <p className="break-words text-xl font-bold">
+                    {t('call.offline.title', { name: peer.name })}
+                  </p>
+                  <p className="break-words text-sm text-text-secondary">{t('call.offline.subtitle')}</p>
+                </div>
+              ) : (
+                <p aria-hidden="true" className="break-words text-xl font-bold">
+                  {peer.name}
+                </p>
+              )}
             </div>
           )}
           {/* The remote sound. Always mounted, so a voice call and a video call play the same way. */}
           <MediaView stream={remoteStream} kind="audio" />
 
           {/* Status, top-left over the stage, with a panel behind it so it reads on any picture. */}
-          <div className="absolute left-3 top-[max(0.75rem,env(safe-area-inset-top))] max-w-[calc(100%-1.5rem)] rounded-panel bg-panel-bg/85 px-3 py-1.5 text-sm">
+          <div
+            className={`${offline ? 'hidden' : ''} absolute left-3 top-[max(0.75rem,env(safe-area-inset-top))] max-w-[calc(100%-1.5rem)] rounded-panel bg-panel-bg/85 px-3 py-1.5 text-sm`}
+          >
             {remoteHasVideo && !ended && <span className="mr-2 font-bold">{peer.name}</span>}
             <span
               data-testid="call-status"
@@ -181,7 +237,47 @@ export function CallScreen({
           aria-label={t('call.control.group')}
           className="flex shrink-0 items-center justify-center gap-5 border-t border-hairline bg-panel-bg px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
         >
-          {ended ? (
+          {ended && offline && redialable ? (
+            <div className="flex w-full max-w-sm flex-col gap-2">
+              <button
+                type="button"
+                data-testid="call-again"
+                disabled={waitSeconds > 0}
+                onClick={() => {
+                  if (state.conversationId !== null && state.peerUserId !== null && state.media !== null) {
+                    controller?.start(state.conversationId, state.peerUserId, state.media);
+                  }
+                }}
+                className="tap-target rounded-field bg-accent px-6 text-sm font-semibold text-accent-contrast hover:bg-accent-strong disabled:opacity-50"
+              >
+                {waitSeconds > 0
+                  ? t('call.control.callAgainWait', { count: waitSeconds })
+                  : t('call.control.callAgain')}
+              </button>
+              <button
+                type="button"
+                data-testid="call-send-message"
+                onClick={() => {
+                  const conversationId = state.conversationId;
+                  controller?.dismiss();
+                  if (conversationId !== null)
+                    void navigate({ to: '/c/$conversationId', params: { conversationId } });
+                }}
+                className="tap-target rounded-field border border-hairline px-6 text-sm font-semibold text-text-primary hover:bg-surface-hover"
+              >
+                {t('call.control.sendMessage')}
+              </button>
+              <button
+                ref={hangup}
+                type="button"
+                onClick={() => controller?.dismiss()}
+                data-testid="call-close"
+                className="tap-target rounded-field px-6 text-sm font-semibold text-text-secondary hover:bg-surface-hover"
+              >
+                {t('call.control.close')}
+              </button>
+            </div>
+          ) : ended ? (
             <button
               ref={hangup}
               type="button"

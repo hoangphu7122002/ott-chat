@@ -232,6 +232,35 @@ describe('devices', () => {
     expect(an.peers).toHaveLength(0);
   });
 
+  it.each([
+    ['offline', 'unavailable-offline'],
+    ['blocked', 'unavailable-blocked'],
+  ] as const)(
+    'an unavailable callee (%s) releases the camera, microphone and peer at once',
+    async (reason, end) => {
+      const { network, an } = setup();
+      an.controller.start(CONV, 'binh', 'video');
+      await network.settle();
+      const callId = an.controller.snapshot().state.callId ?? '';
+      expect(an.media[0]?.tracks.some((t) => t.stopped)).toBe(false);
+
+      an.controller.handleFrame({
+        type: 'call',
+        conversationId: CONV,
+        callId,
+        fromUserId: 'binh',
+        signal: { kind: 'unavailable', reason },
+      });
+
+      expect(an.controller.snapshot().state).toMatchObject({ phase: 'ended', endReason: end });
+      expect(an.media[0]?.tracks.every((t) => t.stopped)).toBe(true);
+      expect(an.controller.snapshot().localStream).toBeNull();
+      // Offline is logged once, as missed; blocked is never logged.
+      expect(an.logged.length).toBe(reason === 'offline' ? 1 : 0);
+      if (reason === 'offline') expect(an.logged[0]?.request).toMatchObject({ outcome: 'missed' });
+    },
+  );
+
   it('mute and camera switch the real tracks', async () => {
     const { an } = await answered('video');
     const [tracks] = [an.media[0]?.tracks ?? []];
