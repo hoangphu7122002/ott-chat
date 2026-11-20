@@ -53,13 +53,36 @@ cannot be updated to a release one. `minifyEnabled` is still off (R8 untested wi
 ## Caveat: the APK is a snapshot of the web app
 
 The app bundles the web build (`webDir`, no `server.url`). **A web deploy does not reach installed
-apps.** Web changes arrive only after `make mobile-publish-apk` and each user installing the new APK
-(there is no in-app updater yet). The API is shared, so backend changes are live at once; a
-breaking API change strands old APKs. The about line in Profile tells which build a phone holds.
+apps.** Web changes arrive only after `make mobile-publish-apk` and each user installing the new APK,
+which the app now offers itself (next section). The API is shared, so backend changes are live at once;
+a breaking API change strands old APKs. The about line in Profile tells which build a phone holds.
+
+## In-app update (D-186)
+
+The installed app checks `version.json` at launch and on return to the foreground, at most every 6 h
+(native only; the web and PWA run nothing). A higher `versionCode` than `getInfo().build` shows a banner
+*Update 1.0.x available* with **Update** / **Later** (Later is remembered per `versionCode` in
+`localStorage`). Settings > App has **Check for updates** and the installed version.
+
+**Update** = `ApkUpdatePlugin` (`clients/mobile/android/app/src/main/java/vn/phufamily/ottchat/`):
+download `/download/ott-chat-<version>.apk` (https, `chat.phufamily.com` only, no redirects) into
+`cacheDir/apk-update/`, verify the SHA-256 from `version.json` (mismatch: file deleted, error with Retry),
+then open Android's installer through the FileProvider. Two things the person still does, by Android's
+design: allow *Install unknown apps* for ott chat once (the app opens that screen and explains), and tap
+**Install** every time.
+
+What this means for publishing:
+
+- **Never change the signing key** and **never lower `versionCode`** (`publish-apk.sh` already guarantees
+  the second): Android refuses to replace an app signed differently, and the app only offers a higher code.
+- **`version.json` is the trigger and `sha256` the integrity check**, so upload the APK first and the JSON
+  second (the script does). A JSON that points at a missing file makes the update fail with a network error.
+- The first APK with the updater is the last one installed by hand: phones on 1.0.6 or older need one
+  manual install of the next version. Test an upgrade by installing 1.0.N, then publishing 1.0.N+1.
 
 ## Follow-ups (not built)
 
-- In-app update check against `version.json` (banner; forced update below a minimum).
+- Forced update below a minimum version; resuming an interrupted download.
 - Android developer verification (Google, phased from Sep 2026 in some countries, global 2027+):
   register the developer account and the release key before sideloaded APKs are blocked.
 - Run `make mobile-publish-apk` from CI; test an upgrade v1 → v2 on real devices.

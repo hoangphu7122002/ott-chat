@@ -909,7 +909,8 @@ export const en = {
   'download.verify.cert': 'Signing certificate SHA-256',
   'download.copy': 'Copy',
   'download.copied': 'Copied',
-  'download.updates': 'Updates: the app does not update itself yet. Come back to this page for new versions.',
+  'download.updates':
+    'Updates: the installed app checks this page for new versions and offers to update itself. You still confirm the install once.',
   'download.back': 'Back to the app',
   'profile.section.app': 'App',
   'profile.section.privacy': 'Privacy',
@@ -922,6 +923,27 @@ export const en = {
   'profile.privacy.error': 'Could not save. Your setting was not changed.',
   'profile.app.version': 'App version',
   'profile.app.versionValue': '{version} · built {date}',
+  'update.banner.text': 'Update {version} available',
+  'update.action': 'Update',
+  'update.later': 'Later',
+  'update.retry': 'Retry',
+  'update.downloading': 'Downloading…',
+  'update.downloadingPercent': 'Downloading {percent}%',
+  'update.installerOpened': 'Confirm the install on the Android screen. If you closed it, tap Retry.',
+  'update.permission.body':
+    'Android needs your permission once: in the screen that just opened, allow ott chat to install apps, then come back and tap Continue.',
+  'update.permission.continue': 'Continue',
+  'update.error.integrity':
+    'The downloaded file did not match the published checksum, so it was not installed.',
+  'update.error.network': 'The download failed. Check your connection and try again.',
+  'update.error.storage': 'Not enough free space to download the update.',
+  'update.error.unknown': 'The update could not be installed. Try again.',
+  'update.row.title': 'App updates',
+  'update.row.installed': 'Installed: {version}',
+  'update.row.check': 'Check for updates',
+  'update.row.checking': 'Checking…',
+  'update.row.upToDate': 'You are on the latest version.',
+  'update.row.failed': 'Could not check for updates. Try again later.',
 
   // --- Voice messages (FR-5.14, D-166). One block, kept apart, so a merge touches one place. ---
   'voice.title': 'Voice message',
