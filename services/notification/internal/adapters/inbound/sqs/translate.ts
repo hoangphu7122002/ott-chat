@@ -31,6 +31,10 @@ const messageSentSchema = envelopeSchema.extend({
   memberIds: z.array(z.string()).optional(),
   // FR-5.13 — who the message @mentions; absent for an ordinary message.
   mentionedUserIds: z.array(z.string()).optional(),
+  // D-189 — who may be sent a phone notification, and the title to show. Optional: an event
+  // from before D-189 parses, and gets no push.
+  pushAudienceIds: z.array(z.string()).optional(),
+  senderName: z.string().nullable().optional(),
 });
 
 const reactionAddedSchema = envelopeSchema.extend({
@@ -87,13 +91,18 @@ export function parseEventBody(body: string): Result<ChatEvent | AccountDeletedE
   if (!parsed.ok) return parsed;
   // zod reports an absent optional as `undefined`; the contract's `memberIds?`
   // (exactOptionalPropertyTypes) wants the key absent instead.
-  const { memberIds, mentionedUserIds, ...event } = parsed.value as typeof parsed.value & {
-    memberIds?: string[] | undefined;
-    mentionedUserIds?: string[] | undefined;
-  };
+  const { memberIds, mentionedUserIds, pushAudienceIds, senderName, ...event } =
+    parsed.value as typeof parsed.value & {
+      memberIds?: string[] | undefined;
+      mentionedUserIds?: string[] | undefined;
+      pushAudienceIds?: string[] | undefined;
+      senderName?: string | null | undefined;
+    };
   return ok({
     ...event,
     ...(memberIds === undefined ? {} : { memberIds }),
     ...(mentionedUserIds === undefined ? {} : { mentionedUserIds }),
+    ...(pushAudienceIds === undefined ? {} : { pushAudienceIds }),
+    ...(senderName === undefined ? {} : { senderName }),
   });
 }

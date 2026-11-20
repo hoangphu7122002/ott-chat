@@ -243,4 +243,43 @@ describe('event enricher (D-129)', () => {
       expect([...(result.value.memberIds ?? [])].sort()).toEqual([acker.id, other.id].sort());
     });
   });
+  // D-189 — the phone-notification audience is decided where mutes and blocks live.
+  describe('MessageSent push audience (D-189)', () => {
+    it('names the sender and leaves out the sender, a muted member and a member blocked with the sender', async () => {
+      const { id: conversationId } = await createTestGroupConversation();
+      const sender = await createTestProfile({ displayName: 'Ada Sender' });
+      const [plain, muted, blockedBySender, blocker] = [
+        await createTestProfile(),
+        await createTestProfile(),
+        await createTestProfile(),
+        await createTestProfile(),
+      ];
+      for (const user of [sender, plain, muted, blockedBySender, blocker]) {
+        await addTestMember(conversationId, user.id);
+      }
+      await sql`update chat.conversation_members set muted_at = now() where conversation_id = ${conversationId} and user_id = ${muted.id}`;
+      await sql`insert into chat.blocks (blocker_id, blocked_id, source_at) values (${sender.id}, ${blockedBySender.id}, now()), (${blocker.id}, ${sender.id}, now())`;
+      const message = await createTestMessage(conversationId, { senderId: sender.id, body: 'hi' });
+
+      const result = await enrich(messageSent(conversationId, message.id, sender.id));
+
+      if (!result.ok || result.value.type !== 'MessageSent') throw new Error('not enriched');
+      expect(result.value.pushAudienceIds).toEqual([plain.id]);
+      expect(result.value.senderName).toBe('Ada Sender');
+    });
+
+    it('a block that has ended no longer silences the push', async () => {
+      const { id: conversationId } = await createTestGroupConversation();
+      const [sender, other] = [await createTestProfile(), await createTestProfile()];
+      await addTestMember(conversationId, sender.id);
+      await addTestMember(conversationId, other.id);
+      await sql`insert into chat.blocks (blocker_id, blocked_id, source_at, deleted_at) values (${other.id}, ${sender.id}, now(), now())`;
+      const message = await createTestMessage(conversationId, { senderId: sender.id });
+
+      const result = await enrich(messageSent(conversationId, message.id, sender.id));
+
+      if (!result.ok || result.value.type !== 'MessageSent') throw new Error('not enriched');
+      expect(result.value.pushAudienceIds).toEqual([other.id]);
+    });
+  });
 });

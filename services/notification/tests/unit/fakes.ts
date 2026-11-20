@@ -18,6 +18,10 @@ export class FakeEventStore implements EventStore {
     return ok('claimed');
   }
 
+  async has(eventId: string, handler: string): Promise<Result<boolean, AppError>> {
+    return ok(this.claimed.has(`${eventId}:${handler}`));
+  }
+
   /** Test helper: how many distinct (eventId, handler) pairs were ever claimed. */
   get size(): number {
     return this.claimed.size;

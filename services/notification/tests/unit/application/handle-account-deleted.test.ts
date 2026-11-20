@@ -1,3 +1,4 @@
+import { makePushPorts } from '@notification/tests/unit/push-fakes.js';
 import { describe, expect, it } from 'vitest';
 import { fixedClock } from '@ott/kernel';
 import { handleAccountDeleted } from '@notification/application/handle-account-deleted.js';
@@ -64,11 +65,13 @@ describe('handleAccountDeleted — notification (D-147)', () => {
 describe('processRecord routes AccountDeleted (D-147)', () => {
   const deps = () => {
     const { ports } = setup();
+    const events = new FakeEventStore();
     return {
-      events: new FakeEventStore(),
+      events,
       notifications: new FakeNotificationRepository(),
       clock: fixedClock(NOW),
       deletion: ports,
+      push: makePushPorts(events, fixedClock(NOW)),
     };
   };
 

@@ -53,12 +53,18 @@ module "event_bus" {
     # `supabase_environment`, so its DATABASE_URL wins.
     notification = {
       filter_policy = local.skip_presence_filter
+      #
+      # FR-8.5, D-189 — also sends phone notifications. Two pointers, no secrets (the environment is
+      # capped at 4 KB): `FCM_SSM_PREFIX` (the function reads `<prefix>/fcm-service-account-json` at
+      # run time, and sends nothing while it is absent) and `CONNECTIONS_TABLE` (whom to skip: a
+      # person with a socket open). push.tf grants exactly those two reads.
       environment = merge(
         local.supabase_environment,
         local.service_database_environment["notification"],
         local.events_environment,
+        local.notification_push_environment,
       )
-      extra_policy_json = data.aws_iam_policy_document.events_publish.json
+      extra_policy_json = data.aws_iam_policy_document.notification_consumer.json
     }
     # FR-6 analytics intake — rolls into analytics.daily_* (T3).
     # chat keeps copies of identity's users and blocks (D-129), and (D-147)

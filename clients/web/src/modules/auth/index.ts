@@ -1,4 +1,5 @@
 export { AuthProvider, useAuthContext, useOnSessionEnd } from './contexts/AuthContext';
+export { registerBeforeSignOut } from './services/beforeSignOut';
 export { SignInPage } from './pages/SignInPage';
 export { PasswordField } from './components/PasswordField';
 export { OtpCodeInput } from './components/OtpCodeInput';

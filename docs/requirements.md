@@ -235,6 +235,8 @@ Served from pre-aggregated tables in the `analytics` schema, never by aggregatin
 | FR-8.3 | Email for offline recipients | **C** | — |
 | FR-8.4 | A mention notifies, and marks the conversation | **C** | A member named in a message gets a `mention` notification instead of the ordinary one, and their conversation list shows an '@' badge beside the unread count until they read it — also when the conversation is muted (D-149) |
 
+| FR-8.5 | **The Android app is notified of a new message while it is closed** *(D-189)* | **C** | A member who is not the sender, has not muted the conversation, has no block with the sender and has **no open connection** gets a phone notification on each of their registered Android devices (up to 10): the sender's name, the message's first 100 characters (`Photo`, `Voice message` or `Poll: …` for non-text), one notification per conversation. Tapping it opens that conversation. Nothing is shown while the app is open. Settings → Push notifications switches it, says when Android has blocked it and where to change that; the person is asked for permission once. Signing out stops it on that phone. Free: Firebase Cloud Messaging. Until the Firebase project is configured nothing is sent and nothing fails |
+
 ### FR-9 · Multi-device and offline catch-up  *(new)*
 
 | Id | Requirement | Priority | Acceptance criteria |
@@ -449,6 +451,7 @@ When any of these is answered, record it here **and** in [`roadmap.md`](./roadma
 | **1.11** | **2026-11-19** | FR-1.13: roles (admin, superadmin); only a superadmin adds, edits and removes admins, and a superadmin can never be revoked, locked or deleted; UC-18 reworded. D-161, superseding D-154's grant/revoke rules |
 | **1.12** | **2026-11-19** | FR-4.5: a former group member reads, read-only, up to the moment they left, and sees the gap when added back; FR-2.3, FR-2.4, FR-4.3 cross-reference it. D-163, BUG-015 |
 | **1.13** | **2026-11-19** | FR-3.7: the status under your newest message is Sent, Delivered, Seen, for a direct conversation and a group alike, from a real device acknowledgement; the group's per-person breakdown is names without times. D-166 |
+| **1.20** | **2026-11-21** | Added FR-8.5 (the Android app is notified of a new message while it is closed, through Firebase Cloud Messaging: not the sender, not muted, no block, no open connection; tap opens the conversation; a Settings switch) under D-189 |
 | **1.19** | **2026-11-20** | Added FR-3.10 (friends online: an *Online (N)* section on the Friends screen, pulled once, pushed on a person's first connection and last disconnection to their online friends only, re-pulled every 60 s as a safety net); FR-3.4 note updated, under D-181 (amends D-10) and D-182 |
 | **1.18** | **2026-11-20** | Added FR-5.16 (link preview: lazy on render, SSRF-safe server fetch, no image) under D-178 and D-180, and FR-5.17 (poll: single or multiple choice, anonymous option, close time or manual close, live tally) under D-179; FR-6.3 counts `audio` and `poll` |
 | **1.17** | **2026-11-20** | Added FR-3.9 (two privacy toggles, read receipts and last seen / online, reciprocal; groups exclude members with receipts off from "Seen by"); FR-3.7 note updated, under D-173 and D-174 |
