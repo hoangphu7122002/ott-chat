@@ -6,4 +6,5 @@ export type {
   DevicePlatformDto,
   RegisterDeviceRequest,
   RegisterDeviceResponse,
+  RegisterWebPushDeviceRequest,
 } from '@notification/contract/api/device';

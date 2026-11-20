@@ -774,6 +774,7 @@ async function startLocalOutboxRelay(localBucket: boolean): Promise<void> {
       { createAccountErasure: createNotificationErasure },
       { createDeviceRepository: createNotificationDevices },
       { noopPushSender },
+      { noopWebPushSender },
     ] = await Promise.all([
       import('@ott/platform/postgres'),
       import('@analytics/entrypoints/sqs/main.js'),
@@ -795,6 +796,7 @@ async function startLocalOutboxRelay(localBucket: boolean): Promise<void> {
       import('@notification/adapters/outbound/store/account-erasure.js'),
       import('@notification/adapters/outbound/store/device-repository.js'),
       import('@notification/adapters/outbound/push/fcm-sender.js'),
+      import('@notification/adapters/outbound/push/web-push-sender.js'),
     ]);
     const analytics = await serviceDatabase('analytics');
     const chat = await serviceDatabase('chat');
@@ -867,6 +869,7 @@ async function startLocalOutboxRelay(localBucket: boolean): Promise<void> {
           devices: createNotificationDevices(notification.db),
           online: { whoIsOnline: async () => ok(new Set<string>()) },
           sender: noopPushSender,
+          webPush: noopWebPushSender,
           clock: systemClock,
         },
       }),

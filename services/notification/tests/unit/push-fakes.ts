@@ -7,14 +7,18 @@ import type {
   OnlineUsers,
   PushOutcome,
   PushSender,
+  WebPushSender,
 } from '@notification/application/ports.js';
 import type { SendMessagePushPorts } from '@notification/application/send-message-push.js';
+import type { WebPushSubscription } from '@notification/domain/device.js';
 import type { PushPayload } from '@notification/domain/push-message.js';
 
 interface DeviceRow {
   userId: string;
   token: string;
   platform: string;
+  provider: 'fcm' | 'webpush';
+  webPush: WebPushSubscription | null;
   appVersion: string | null;
   lastSeenAt: Date;
   deleted: boolean;
@@ -32,6 +36,8 @@ export class FakeDeviceRepository implements DeviceRepository {
         userId: input.userId,
         token: input.token,
         platform: input.platform,
+        provider: input.provider,
+        webPush: input.webPush,
         appVersion: input.appVersion,
         lastSeenAt: input.now,
         deleted: false,
@@ -39,6 +45,8 @@ export class FakeDeviceRepository implements DeviceRepository {
     } else {
       existing.userId = input.userId;
       existing.platform = input.platform;
+      existing.provider = input.provider;
+      existing.webPush = input.webPush;
       existing.appVersion = input.appVersion;
       existing.lastSeenAt = input.now;
       existing.deleted = false;
@@ -61,7 +69,12 @@ export class FakeDeviceRepository implements DeviceRepository {
     return ok(
       this.rows
         .filter((row) => !row.deleted && userIds.includes(row.userId))
-        .map((row) => ({ userId: row.userId, token: row.token })),
+        .map((row) => ({
+          userId: row.userId,
+          token: row.token,
+          provider: row.provider,
+          webPush: row.webPush,
+        })),
     );
   }
 
@@ -71,7 +84,39 @@ export class FakeDeviceRepository implements DeviceRepository {
   }
 
   seed(userId: string, token: string, lastSeenAt = new Date('2026-09-25T09:00:00.000Z')): void {
-    this.rows.push({ userId, token, platform: 'android', appVersion: null, lastSeenAt, deleted: false });
+    this.rows.push({
+      userId,
+      token,
+      platform: 'android',
+      provider: 'fcm',
+      webPush: null,
+      appVersion: null,
+      lastSeenAt,
+      deleted: false,
+    });
+  }
+
+  /** A Web Push device; its token is the endpoint's stand-in (the real one is `webPushDeviceKey`). */
+  seedWebPush(
+    userId: string,
+    token: string,
+    subscription: WebPushSubscription = {
+      endpoint: `https://fcm.googleapis.com/fcm/send/${token}`,
+      p256dh: 'k',
+      auth: 'a',
+    },
+    lastSeenAt = new Date('2026-09-25T09:00:00.000Z'),
+  ): void {
+    this.rows.push({
+      userId,
+      token,
+      platform: 'web',
+      provider: 'webpush',
+      webPush: subscription,
+      appVersion: null,
+      lastSeenAt,
+      deleted: false,
+    });
   }
 
   live(userId: string): string[] {
@@ -101,11 +146,23 @@ export class RecordingPushSender implements PushSender {
   }
 }
 
+/** Answers per endpoint (default `sent`) and records every send. */
+export class RecordingWebPushSender implements WebPushSender {
+  readonly sent: { subscription: WebPushSubscription; payload: PushPayload }[] = [];
+  readonly outcomes = new Map<string, PushOutcome>();
+
+  async send(subscription: WebPushSubscription, payload: PushPayload): Promise<PushOutcome> {
+    this.sent.push({ subscription, payload });
+    return this.outcomes.get(subscription.endpoint) ?? 'sent';
+  }
+}
+
 export interface PushFakes extends SendMessagePushPorts {
   readonly events: EventStore;
   readonly devices: FakeDeviceRepository;
   readonly online: FakeOnlineUsers;
   readonly sender: RecordingPushSender;
+  readonly webPush: RecordingWebPushSender;
 }
 
 export const makePushPorts = (events: EventStore, clock: Clock): PushFakes => ({
@@ -113,5 +170,6 @@ export const makePushPorts = (events: EventStore, clock: Clock): PushFakes => ({
   devices: new FakeDeviceRepository(),
   online: new FakeOnlineUsers(),
   sender: new RecordingPushSender(),
+  webPush: new RecordingWebPushSender(),
   clock,
 });

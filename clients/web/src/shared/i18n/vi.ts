@@ -960,6 +960,18 @@ export const vi: Record<MessageKey, string> = {
   'push.row.blockedHelp':
     'Để bật, hãy cho phép ott chat gửi thông báo trong Cài đặt của Android, rồi quay lại đây.',
 
+  // --- Thông báo đẩy trên web (FR-8.6, D-191). Trình duyệt và ứng dụng trên Màn hình chính iPhone; một khối riêng để gộp nhánh chỉ đụng một chỗ. ---
+  'webpush.row.title': 'Thông báo đẩy',
+  'webpush.row.hint':
+    'Nhận thông báo khi có tin nhắn mới ngay cả lúc ứng dụng đã đóng. Chỉ áp dụng cho thiết bị này; cuộc trò chuyện đã tắt tiếng và tin nhắn của bạn không bao giờ báo.',
+  'webpush.status.on': 'Đang bật. Bạn sẽ nhận thông báo tin nhắn mới khi ứng dụng đã đóng.',
+  'webpush.status.off': 'Đang tắt. Trình duyệt sẽ xin quyền khi bạn bật tính năng này.',
+  'webpush.status.failed': 'Không bật được. Kiểm tra kết nối rồi thử lại.',
+  'webpush.status.denied':
+    'Trình duyệt đang chặn. Để bật, hãy cho phép thông báo cho trang này trong cài đặt trình duyệt hoặc hệ thống, rồi quay lại.',
+  'webpush.status.needsInstall':
+    'Trên iPhone, thông báo chỉ hoạt động từ Màn hình chính. Trong Safari, chạm Chia sẻ, chọn Thêm vào MH chính, mở ott chat từ biểu tượng mới rồi bật tại đó.',
+
   // --- Tin nhắn thoại (FR-5.14, D-166). Một khối riêng để gộp nhánh chỉ đụng một chỗ. ---
   'voice.title': 'Tin nhắn thoại',
   'voice.mic': 'Ghi âm tin nhắn thoại',

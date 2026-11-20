@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ok, systemClock, uuidv7 } from '@ott/kernel';
 import type { AccountDeletionStepReportedEvent } from '@identity/contract/events/account-deletion-step-reported.js';
 import { createAccountErasure } from '@notification/adapters/outbound/store/account-erasure.js';
+import { webPushDeviceKey } from '@notification/domain/device.js';
 import { createDeviceRepository } from '@notification/adapters/outbound/store/device-repository.js';
 import { createEventStore } from '@notification/adapters/outbound/store/event-store.js';
 import { createNotificationRepository } from '@notification/adapters/outbound/store/notification-repository.js';
@@ -22,6 +23,7 @@ const events = createEventStore(db);
 const devices = createDeviceRepository(db);
 const online = new Set<string>();
 const sent: { token: string; payload: PushPayload }[] = [];
+const sentWeb: string[] = [];
 const deadTokens = new Set<string>();
 const handler = createHandler({
   events,
@@ -46,6 +48,13 @@ const handler = createHandler({
       send: async (token, payload) => {
         sent.push({ token, payload });
         return deadTokens.has(token) ? 'unregistered' : 'sent';
+      },
+    },
+    // D-191 — a Web Push device is the same row in the same table; the push service is faked.
+    webPush: {
+      send: async (subscription) => {
+        sentWeb.push(subscription.endpoint);
+        return deadTokens.has(subscription.endpoint) ? 'unregistered' : 'sent';
       },
     },
     clock: systemClock,
@@ -141,7 +150,18 @@ describe('notification SQS consumer over its own database', () => {
     const device = (userId: string): Promise<string> => {
       const token = `device-${uuidv7()}`;
       return devices
-        .register({ userId, token, platform: 'android', appVersion: null, now: new Date() }, 10)
+        .register(
+          {
+            userId,
+            token,
+            provider: 'fcm',
+            platform: 'android',
+            appVersion: null,
+            webPush: null,
+            now: new Date(),
+          },
+          10,
+        )
         .then(() => token);
     };
 
@@ -167,6 +187,31 @@ describe('notification SQS consumer over its own database', () => {
 
       expect(sent.filter((s) => s.token === token)).toHaveLength(0);
       online.delete(recipient);
+    });
+
+    it('pushes to a Web Push device through the web sender, and retires it when the push service says 410', async () => {
+      const [sender, recipient] = [uuidv7(), uuidv7()];
+      const endpoint = `https://updates.push.services.mozilla.com/wpush/v2/${uuidv7()}`;
+      await devices.register(
+        {
+          userId: recipient,
+          token: webPushDeviceKey(endpoint),
+          provider: 'webpush',
+          platform: 'web',
+          appVersion: null,
+          webPush: { endpoint, p256dh: 'k', auth: 'a', userAgent: 'test' },
+          now: new Date(),
+        },
+        10,
+      );
+      sentWeb.length = 0;
+      deadTokens.add(endpoint);
+
+      const response = await handler({ Records: [record(pushEvent(sender, [recipient]))] });
+
+      expect(response.batchItemFailures).toEqual([]);
+      expect(sentWeb).toEqual([endpoint]);
+      expect(await devices.activeForUsers([recipient])).toEqual({ ok: true, value: [] });
     });
 
     it('retires a device FCM reports dead, in the database', async () => {

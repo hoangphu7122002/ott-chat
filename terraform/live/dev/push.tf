@@ -19,12 +19,30 @@
 #
 # Unconfigured is a working state: with no parameter behind the pointer the sender is a no-op and
 # every message is acknowledged as before, so this can be applied before the Firebase project exists.
+#
+# FR-8.6, D-191 — Web Push (VAPID) for the iPhone PWA and for desktop/Android browsers, the second
+# provider beside FCM. Also **plan only**. It adds to the same consumer:
+#   - `VAPID_SUBJECT` in its environment (~30 bytes; the contact push services see, an https URL of
+#     this site). The VAPID pair itself is found through the existing `FCM_SSM_PREFIX` pointer — one
+#     prefix, so the 4 KB environment budget grows by one short string and nothing else;
+#   - two more read grants, one resource each:
+#       ssm:GetParameter  on  <prefix>/vapid-public    (String; public by design, the web build embeds it)
+#       ssm:GetParameter  on  <prefix>/vapid-private   (SecureString; the signing key)
+# Nothing here creates or reads a key (rule 4, and the private key must never reach tfstate): a person
+# runs `scripts/gen-vapid.sh` and stores its output with `aws ssm put-parameter`
+# (`docs/ops/web-push.md`). Unconfigured is a working state here too: no parameters, no web push, and
+# every message is acknowledged as before. Rotating the pair silences every existing subscription
+# (browsers are tied to the public key they subscribed with), so people turn it on again.
 locals {
   fcm_service_account_parameter = "${module.config_aws.ssm_prefix}/fcm-service-account-json"
+  vapid_public_parameter        = "${module.config_aws.ssm_prefix}/vapid-public"
+  vapid_private_parameter       = "${module.config_aws.ssm_prefix}/vapid-private"
 
   notification_push_environment = {
     FCM_SSM_PREFIX    = module.config_aws.ssm_prefix
     CONNECTIONS_TABLE = local.connections_table
+    # RFC 8292 `sub`: a mailto: or https: contact. Apple's push service rejects a token without one.
+    VAPID_SUBJECT = "https://${local.chat_host}"
   }
 }
 
@@ -34,6 +52,17 @@ data "aws_iam_policy_document" "notification_push" {
     effect    = "Allow"
     actions   = ["ssm:GetParameter"]
     resources = ["arn:aws:ssm:${module.config_aws.region}:${module.config_aws.account_id}:parameter${local.fcm_service_account_parameter}"]
+  }
+
+  # D-191 — the VAPID pair, read at run time (cached) by the Web Push sender. Two parameters, named.
+  statement {
+    sid     = "ReadVapidKeys"
+    effect  = "Allow"
+    actions = ["ssm:GetParameter"]
+    resources = [
+      "arn:aws:ssm:${module.config_aws.region}:${module.config_aws.account_id}:parameter${local.vapid_public_parameter}",
+      "arn:aws:ssm:${module.config_aws.region}:${module.config_aws.account_id}:parameter${local.vapid_private_parameter}",
+    ]
   }
 
   # Read-only, and only the index it needs: notification may ask "does this person have a live

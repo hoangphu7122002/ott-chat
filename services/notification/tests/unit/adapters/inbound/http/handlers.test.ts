@@ -3,6 +3,7 @@ import { fixedClock, ok } from '@ott/kernel';
 import { handleRequest, type VerifyAccessToken } from '@ott/platform/http';
 import { notificationApp } from '@notification/adapters/inbound/http/routes.js';
 import type { NotificationHttpDeps } from '@notification/adapters/inbound/http/types.js';
+import { webPushDeviceKey } from '@notification/domain/device.js';
 import { FakeDeviceRepository } from '@notification/tests/unit/push-fakes.js';
 
 const TOKEN = 'fGx3k:APA91bH-realistic_looking.token0123456789';
@@ -63,6 +64,51 @@ describe('POST /devices (FR-8.5)', () => {
     const response = await call(deps, 'POST', '/devices', { body });
     expect(response.status).toBe(400);
     expect(deps.devices.rows).toHaveLength(0);
+  });
+});
+
+describe('POST /devices for Web Push (FR-8.6, D-191)', () => {
+  const endpoint = 'https://updates.push.services.mozilla.com/wpush/v2/abc';
+  const subscription = {
+    endpoint,
+    // `expirationTime` is what a browser's toJSON() adds; it is ignored, not refused.
+    expirationTime: null,
+    keys: {
+      p256dh: Buffer.concat([Buffer.from([4]), Buffer.alloc(64, 7)]).toString('base64url'),
+      auth: Buffer.alloc(16, 9).toString('base64url'),
+    },
+  };
+
+  it('registers a subscription and answers 201; DELETE by its endpoint hash retires it', async () => {
+    const deps = makeDeps();
+
+    const created = await call(deps, 'POST', '/devices', {
+      body: { provider: 'webpush', subscription, userAgent: 'Firefox' },
+    });
+    expect(created.status).toBe(201);
+    expect(deps.devices.live('u1')).toEqual([webPushDeviceKey(endpoint)]);
+
+    const deleted = await call(deps, 'DELETE', `/devices/${webPushDeviceKey(endpoint)}`);
+    expect(deleted.status).toBe(204);
+    expect(deps.devices.live('u1')).toEqual([]);
+  });
+
+  it.each([
+    ['an endpoint that is not a push service (SSRF)', { endpoint: 'https://internal.example/hook' }],
+    ['plain http', { endpoint: 'http://updates.push.services.mozilla.com/x' }],
+    ['keys of the wrong size', { keys: { p256dh: 'AAAA', auth: 'AAAA' } }],
+  ])('answers 400 for %s', async (_name, override) => {
+    const deps = makeDeps();
+    const response = await call(deps, 'POST', '/devices', {
+      body: { provider: 'webpush', subscription: { ...subscription, ...override } },
+    });
+    expect(response.status).toBe(400);
+    expect(deps.devices.rows).toHaveLength(0);
+  });
+
+  it('answers 400 when the subscription is missing', async () => {
+    const response = await call(makeDeps(), 'POST', '/devices', { body: { provider: 'webpush' } });
+    expect(response.status).toBe(400);
   });
 });
 

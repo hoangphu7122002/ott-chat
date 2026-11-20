@@ -58,7 +58,7 @@ The Home Screen app keeps its own storage: expect to sign in again.
 
 ## Not covered (comes later)
 
-- Push notifications: **Web Push, separate change**. The install guide already says they are coming. What exists today (D-190) works only while the app is running: tab title `(N)`, the Home Screen icon badge, and an opt-in notification from Settings for a live message while the app is in the background.
+- Push notifications: **Web Push (D-191), [`web-push.md`](web-push.md)**. From the Home Screen app, Settings → Push notifications gives a notification while the app is closed (iOS 16.4+, permission asked on the tap, never from a Safari tab). Alongside it, D-190 works while the app is running: tab title `(N)`, the Home Screen icon badge, and an opt-in notification from Settings for a live message while the app is in the background.
 - Anything while the app is closed: no background delivery on iOS Safari.
 
 ## Report
