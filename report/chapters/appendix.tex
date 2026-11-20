@@ -88,6 +88,12 @@ D-150 & richer per-user statistics from the events the bus already carries \\
 D-151 & daily database backups to a versioned S3 bucket \\
 D-152 & an administrator reviews what moderation retracted and can restore it \\
 D-153 & one-to-one voice and video calls \\
+D-161 & roles admin and superadmin; the superadmin manages admins and cannot be removed \\
+D-162 & region disaster recovery as a pilot light in Sydney: data copies, nothing running \\
+D-164 & ECS Fargate for the HTTP services tried on dev and not adopted \\
+D-165 & identity wakes its own outbox relay after each write \\
+D-166 & message status Sent / Delivered / Seen from a device acknowledgement \\
+D-168 & voice messages as a new content kind, \texttt{audio} \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -113,7 +119,7 @@ services/<name>/    ai analytics chat identity media moderation
 clients/            web (React)  admin  mobile (Capacitor, Android)
                     macos (SwiftUI)  theme (shared design tokens)
 tools/              dev-server  keepalive  backup
-terraform/          bootstrap/  config/  modules/  live/dev
+terraform/          bootstrap/  config/  modules/  live/dev  live/dev-dr
 scripts/            deploy, smoke, secrets and guard scripts
 tests/e2e/          Playwright suites
 docs/               requirements, architecture, decisions, ADR, plans

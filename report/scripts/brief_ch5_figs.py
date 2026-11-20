@@ -153,7 +153,7 @@ def ai():
     s.note("pg", "return the cached text; no cost, no provider call", num=True)
     s.els("cache miss")
     s.msg("ai", "pg", "reserve the worst-case cost (rows locked);\ncaps 0.05 / 2 / 20 USD")
-    s.msg("ai", "llm", "gemini-3.8-flash, 12 s deadline,\nno retry after a timeout")
+    s.msg("ai", "llm", "gemini-3.5-flash-lite, 12 s deadline,\nno retry after a timeout")
     s.msg("llm", "ai", "text + token counts", "res")
     s.msg("ai", "pg", "settle the real cost (or cancel);\ncache 24 h")
     s.end()

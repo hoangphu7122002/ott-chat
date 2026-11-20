@@ -11,7 +11,7 @@ from arch_icons import node, group, label_at
 
 def fig_deployment():
     c = Fig(4, "Deployment view: AWS and the rented providers",
-            "what runs where on main: one AWS account and region, four providers outside AWS, CI from GitHub", W=1600)
+            "what runs where on main: one AWS account and serving region (Sydney holds standby copies only, D-162), four providers outside AWS, CI from GitHub", W=1600)
 
     # ---- clients
     group(c, 24, 150, 176, 760, "Clients", stroke="#546e7a", dash="6,4")
@@ -36,11 +36,11 @@ def fig_deployment():
     node(c, 620, 450, "lambda", "7 SQS consumers", ["notification, chat, analytics,", "identity, media, moderation, realtime"])
     node(c, 620, 610, "lambda", "4 HTTP functions", ["identity, chat, analytics, ai"])
     node(c, 620, 790, "lambda", "chat-ws", ["connect, typing, call signals"])
-    node(c, 620, 950, "lambda", "4 scheduled functions", ["2 outbox relays, keepalive, backup"])
+    node(c, 620, 950, "lambda", "5 scheduled functions", ["2 relays, keepalive, backup, DR restore"])
 
     # integration
     node(c, 880, 450, "sqs", "7 SQS queues", ["one DLQ each"])
-    node(c, 880, 610, "sns", "SNS topic", ["11 event types"])
+    node(c, 880, 610, "sns", "SNS topic", ["14 event types"])
 
     # data
     node(c, 1110, 290, "s3", "S3", ["web, admin, media, backup"])

@@ -22,7 +22,7 @@ Folder & What it holds & Size \\
 \end{tabularx}
 \end{table}
 
-The central rule is ADR-003's D-70: \emph{Terraform owns the infrastructure, CI ships the code}. The Lambda resources in the modules ignore changes to their code and to the version their alias points at (\texttt{ignore\_changes = [filename, source\_code\_hash]} and \texttt{[function\_version]}), so a \texttt{terraform apply} never rolls back a deployed function, and a code deploy never needs the Terraform state. A code change reaches a function in seconds; an infrastructure change goes through a reviewed plan and an apply that only a human with an admin identity may run. The trade-off is two sources of truth that must agree: a function declared in Terraform but not yet applied cannot receive code, which is the situation of the D-147 consumers today (Section~\ref{sec:b5-deletion}).
+The central rule is ADR-003's D-70: \emph{Terraform owns the infrastructure, CI ships the code}. The Lambda resources in the modules ignore changes to their code and to the version their alias points at (\texttt{ignore\_changes = [filename, source\_code\_hash]} and \texttt{[function\_version]}), so a \texttt{terraform apply} never rolls back a deployed function, and a code deploy never needs the Terraform state. A code change reaches a function in seconds; an infrastructure change goes through a reviewed plan and an apply that only a human with an admin identity may run. The trade-off is two sources of truth that must agree: a function declared in Terraform but not yet applied cannot receive code, which was the situation of the D-147 consumers for several days before their apply (Section~\ref{sec:b5-deletion}).
 
 ADR-003 first planned two environments, with a tag deploying to production. D-141 reduced this to dev only, because a second environment doubles every recurring line of a bill whose target is \$0 (NFR-16). The cost is that dev is also the demonstration system: there is no staging step between a merge and the stack the users see.
 
@@ -46,7 +46,7 @@ Each leg calls \file{scripts/deploy-service.sh}. The script bundles the function
 
 Brief item~5 asks for a weekly release to the cloud. Figure~\ref{fig:b6-commits} gives the evidence we have, from \texttt{git log} and \texttt{git tag} on main.
 
-\figs{fig-b6-commits.png}{0.88\linewidth}{Commits on main per ISO week of 2026}{Commits on main per ISO week of 2026 (675 in total). Week~47 runs only to Wednesday 18 November.}{fig:b6-commits}
+\figs{fig-b6-commits.png}{0.88\linewidth}{Commits on main per ISO week of 2026}{Commits on main per ISO week of 2026 (759 in total). Week~47 runs only to Friday 20 November.}{fig:b6-commits}
 
 The eight tags \texttt{v1.0.0} to \texttt{v8.0.0} were all created between 25 and 27 September, inside week~39. They mark releases, but they are a burst, not a weekly rhythm. Weeks~41 and~42 have no commit at all. GitHub Actions has run the workflows since 27 October; before that the account had no Actions minutes, and deploys were made by hand with the same \file{scripts/deploy-service.sh}. From week~43 on, every week has commits, and since 27 October every push to main deploys the changed functions to dev. We read the brief's weekly release as met from week~43, through deploy-on-merge, and not over the whole term.
 
@@ -57,7 +57,7 @@ Figure~\ref{fig:b6-pyramid} shows the test layers with their counts on main. Eac
 
 \figs{fig-b6-pyramid.png}{0.82\linewidth}{Test layers on main}{Test layers on main, 2026-11-18. The base row is the static checks, which run no code.}{fig:b6-pyramid}
 
-The \emph{unit} layer, 3,155 unit tests in 342 files, tests domain rules and use cases with in-memory fakes for every port. It runs in seconds with no Docker, no AWS and no network, so it is the layer a developer runs on every save and the pre-push hook runs before every push. That speed is a consequence of the layered design of each service: a use case depends on ports it owns, so a test can hand it fakes. The \emph{integration} layer, 59 files, tests the adapters against a real Postgres and LocalStack: the SQL, the \texttt{ON CONFLICT} rules, the triggers and the outbox. A fake cannot prove these. Both layers run in the \texttt{gate} job on every pull request. The \emph{end-to-end} layer has 113 Playwright spec files under \file{tests/e2e} that drive the web and admin clients against the local stack, often with two signed-in users; they run with \texttt{make test-e2e} and are not part of CI. The six \emph{smoke} scripts (\file{scripts/smoke-*.sh}) call the deployed dev stack with \texttt{curl} and real AWS, one per area (identity, media, moderation, realtime, statistics, AI). Under all of them sit the static gates: TypeScript in strict mode, ESLint, Prettier, the dependency-cruiser rules that encode the layer boundaries, and two guard scripts. A separate script deliberately breaks each architecture rule and checks that the rule still fails, because a rule that silently stops matching passes forever.
+The \emph{unit} layer, 4,278 unit tests in 416 files, tests domain rules and use cases with in-memory fakes for every port. It runs in seconds with no Docker, no AWS and no network, so it is the layer a developer runs on every save and the pre-push hook runs before every push. That speed is a consequence of the layered design of each service: a use case depends on ports it owns, so a test can hand it fakes. The \emph{integration} layer, 66 files, tests the adapters against a real Postgres and LocalStack: the SQL, the \texttt{ON CONFLICT} rules, the triggers and the outbox. A fake cannot prove these. Both layers run in the \texttt{gate} job on every pull request. The \emph{end-to-end} layer has 121 Playwright spec files under \file{tests/e2e} that drive the web and admin clients against the local stack, often with two signed-in users; they run with \texttt{make test-e2e} and are not part of CI. The six \emph{smoke} scripts (\file{scripts/smoke-*.sh}) call the deployed dev stack with \texttt{curl} and real AWS, one per area (identity, media, moderation, realtime, statistics, AI). Under all of them sit the static gates: TypeScript in strict mode, ESLint, Prettier, the dependency-cruiser rules that encode the layer boundaries, and two guard scripts. A separate script deliberately breaks each architecture rule and checks that the rule still fails, because a rule that silently stops matching passes forever.
 
 Two manual QA runs tested the deployed dev stack in a real browser. The first, on 2026-11-17, found that live delivery did not connect at all, because the web bundle was built without the WebSocket address, and that five fast messages could arrive out of order; both were fixed the same day (the fixes are on main with the QA bug ids in their commit messages). The second, on 2026-11-18, passed real-time delivery in one-to-one and group chats (16 of 16 messages), message order, duplicate-free send, contacts, typing and the admin statistics. It listed four gaps in the real-time path, all fixed on main since, reported the NFR-1 latency as not met end to end (Section~\ref{sec:b5-send}), and could not check the AI features because the provider answered 503 (\file{report/qa/qa-run-2026-11-18.md}). Both runs found defects that every automated layer had passed, which is the argument for keeping a human check at the top of the pyramid.
 
@@ -87,6 +87,10 @@ Backup slow, keepalive & no & Informational; nothing breaks before the next run 
 
 The topic sends an e-mail when an alarm enters \texttt{ALARM} and another when it returns to \texttt{OK}, not one per minute while it stays red. E-mail addresses are subscribed by hand with \texttt{aws sns subscribe} and confirmed by their owner, so no address sits in git, in the Terraform state or in the plan the CI prints.
 
+The same topic carries the monthly AWS budget: \$5, an e-mail at 80\% of actual and at 100\% of forecast spend, and no automatic action, so a runaway cost is reported but nothing is switched off.
+
+Backups and region recovery complete the operational picture. The databases are dumped to a versioned S3 bucket once a day (D-151), so the recovery point is at most 24~hours. Since 19 November the dumps and the media bucket are replicated to Sydney (\texttt{ap-southeast-2}), and a scheduled function restores the newest dump into two standby Neon projects there every day. This is a pilot light (D-162): nothing in Sydney runs or serves traffic, it costs about nothing, and a regional failover is manual, with an estimated recovery time of two to four hours and users signing in again (\file{docs/ops/disaster-recovery.md}).
+
 % ---------------------------------------------------------------------------------------------------------------
 \subsection{Security and cost}\label{sec:b6-security}
 
@@ -94,19 +98,21 @@ D-43 names seven security layers, all free, in the order a request meets them. T
 
 \begin{table}[tbp]
 \centering\small
-\caption[Security layers on main]{Security layers on main, in the order a request meets them (D-43, D-148).}\label{tab:b6-security}
+\caption[Security layers on main]{Security layers on main, in the order a request meets them (D-43, D-148, hardening batch of 19 November).}\label{tab:b6-security}
 \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{0.1\linewidth}@{}}
 \toprule
 Layer & Mechanism & Status \\
 \midrule
 Single entry & CloudFront is the only public address of the web app and the HTTP API; the WebSocket API is reached directly & built \\
+Transport & TLS~1.2 or newer at CloudFront; the S3 buckets refuse plain HTTP; the functions verify the Neon certificate (\texttt{DB\_TLS=verify}); the events topic is encrypted with the AWS-managed key (\file{docs/ops/hardening.md}) & built \\
+Browser headers & HSTS, \texttt{nosniff}, frame and referrer policies on both distributions; the Content Security Policy is report-only so far & partly \\
 Origin secret & CloudFront adds a random header, generated by Terraform into SSM; the functions refuse a request without it (D-99) & built \\
-Rate limiting & API Gateway throttles per stage and per route (e.g.\ send: 20 per second, burst 40); each service keeps a per-user counter in its own Postgres and answers 429 with \texttt{retryAfterSec}; the counter fails open (D-148) & built \\
+Rate limiting & API Gateway throttles per stage (100 per second, burst 200) and per route (e.g.\ send: 20 per second, burst 40); each service keeps a per-user counter in its own Postgres and answers 429 with \texttt{retryAfterSec}; the counter fails open (D-148) & built \\
 Authentication & Every route except sign-up and sign-in verifies the JWT: signature, issuer, expiry & built \\
 Authorisation & Membership, ownership, admin and block checks inside the use case, from the owner's own tables & built \\
 Input validation & Request schemas at the handler; presigned upload limits on size and type & built \\
 IAM per function & One role per Lambda with logs plus only what that function needs & built \\
-Database roles & One login per database, no per-schema role (D-100); since D-129 each service has its own database, which narrows the blast radius & not built \\
+Database access & Row level security is on for every app table with no policy, so the public Supabase key reads nothing through the Data API while the services, which bypass it, are unchanged. There is still one login per database and no per-schema role (D-100); since D-129 each service has its own database, which narrows the blast radius & partly \\
 \bottomrule
 \end{tabularx}
 \end{table}
