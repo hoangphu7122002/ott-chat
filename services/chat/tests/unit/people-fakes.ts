@@ -1,5 +1,10 @@
 import { ok, type AppError, type Result } from '@ott/kernel';
-import type { BlockChecker, CommonGroupsReader, FriendshipChecker } from '@chat/application/ports.js';
+import type {
+  BlockChecker,
+  CommonGroupsReader,
+  FriendshipChecker,
+  PresencePrivacyReader,
+} from '@chat/application/ports.js';
 
 /**
  * Release #11 B3 fakes, in their own file so `fakes.ts` — edited by every
@@ -17,6 +22,20 @@ export class FakeBlockChecker implements BlockChecker {
 
   async blockedBetween(a: string, b: string): Promise<Result<boolean, AppError>> {
     return ok(this.blocks.has(`${a}:${b}`) || this.blocks.has(`${b}:${a}`));
+  }
+}
+
+/** D-173: users who turned "Show last seen / online" off, like the real read of `chat.users`. */
+export class FakePresencePrivacy implements PresencePrivacyReader {
+  private readonly hiding = new Set<string>();
+
+  hide(userId: string): this {
+    this.hiding.add(userId);
+    return this;
+  }
+
+  async hidingPresence(userIds: readonly string[]): Promise<Result<ReadonlySet<string>, AppError>> {
+    return ok(new Set(userIds.filter((id) => this.hiding.has(id))));
   }
 }
 

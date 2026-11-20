@@ -86,12 +86,21 @@ final class FakePeople: PeopleAPIPort, @unchecked Sendable {
         return ProfileDto(id: "me", email: "me@example.com", displayName: request.displayName ?? "Me", avatarUrl: request.avatarKey.map { "https://cdn/\($0)" })
     }
 
+    private var _privacy: [UpdatePrivacyRequest] = []
+    var privacyUpdates: [UpdatePrivacyRequest] { lock.withLock { _privacy } }
+    var privacyError: (any Error)?
+    func updatePrivacy(_ request: UpdatePrivacyRequest) async throws {
+        if let privacyError { throw privacyError }
+        lock.withLock { _privacy.append(request) }
+    }
+
     func profileAvatarUploadUrl(_ request: AvatarUploadUrlRequest) async throws -> UploadUrlResponse {
         lock.withLock { _avatarRequests.append(request) }
         return UploadUrlResponse(url: "https://s3.example/me-avatar", fields: ["policy": "p"], key: "avatars/users/me/\(_avatarRequests.count).jpg")
     }
 
-    func me() async throws -> ProfileDto { throw Unexpected() }
+    var meProfile: ProfileDto?
+    func me() async throws -> ProfileDto { if let meProfile { return meProfile }; throw Unexpected() }
     func searchUsers(query: String) async throws -> [UserSearchResultDto] { throw Unexpected() }
     func userProfile(id: String) async throws -> UserProfileDto { throw Unexpected() }
     func contacts() async throws -> [ContactDto] { throw Unexpected() }

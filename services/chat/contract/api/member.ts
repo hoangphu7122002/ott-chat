@@ -48,6 +48,16 @@ export interface MemberDto {
    * wire so a response from before release #11 still parses.
    */
   readonly avatarUrl?: string | null;
+
+  /**
+   * FR-3.9, D-173. `true` when this member's read position is **withheld from
+   * you** — they turned "Show read receipts" off, or you did — and `lastReadSeq`
+   * is then `0` and means nothing. A client leaves such a member out of "Seen by
+   * N" and the group's Seen minimum (it would otherwise wait forever); their
+   * delivery (`lastDeliveredSeq`) is still real. Absent means `false`. Never `true`
+   * for yourself.
+   */
+  readonly readHidden?: boolean;
 }
 
 /** `GET /api/v1/conversations/:id/members` — members only. */

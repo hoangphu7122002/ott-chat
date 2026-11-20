@@ -124,4 +124,47 @@ describe('listMembers', () => {
       ['ghost', null],
     ]);
   });
+
+  // FR-3.9, D-173: the cursor is recorded for everyone; what a caller is shown is filtered.
+  describe('read receipts privacy', () => {
+    const readOf = (value: Awaited<ReturnType<typeof listMembers>>, userId: string) => {
+      if (!value.ok) throw new Error('refused');
+      return value.value.members.find((m) => m.membership.userId === userId)?.membership;
+    };
+
+    it('withholds the read mark of a member who turned receipts off, and says so', async () => {
+      const memberships = new FakeMembershipRepository([
+        member('a', 5),
+        member('b', 4),
+        member('c', 3),
+      ]).hideReceipts('b');
+
+      const result = await listMembers({ memberships }, { conversationId: 'convo-1', callerId: 'a' });
+
+      expect(readOf(result, 'b')?.lastReadSeq).toBe(0);
+      expect(readOf(result, 'b')?.lastDeliveredSeq).toBe(4); // delivery is never hidden
+      expect(readOf(result, 'c')?.lastReadSeq).toBe(3);
+      if (result.ok) expect([...(result.value.readHidden ?? [])]).toEqual(['b']);
+    });
+
+    it('is reciprocal: a caller with receipts off sees nobody else’s read marks', async () => {
+      const memberships = new FakeMembershipRepository([member('a', 5), member('b', 4)]).hideReceipts('a');
+
+      const result = await listMembers({ memberships }, { conversationId: 'convo-1', callerId: 'a' });
+
+      expect(readOf(result, 'a')?.lastReadSeq).toBe(5);
+      expect(readOf(result, 'b')?.lastReadSeq).toBe(0);
+      expect(readOf(result, 'b')?.lastDeliveredSeq).toBe(4);
+      if (result.ok) expect([...(result.value.readHidden ?? [])]).toEqual(['b']);
+    });
+
+    it('never hides the caller from themselves', async () => {
+      const memberships = new FakeMembershipRepository([member('a', 5)]).hideReceipts('a');
+
+      const result = await listMembers({ memberships }, { conversationId: 'convo-1', callerId: 'a' });
+
+      expect(readOf(result, 'a')?.lastReadSeq).toBe(5);
+      if (result.ok) expect(result.value.readHidden?.size).toBe(0);
+    });
+  });
 });

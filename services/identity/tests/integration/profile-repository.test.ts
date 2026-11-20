@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { uuidv7 } from '@ott/kernel';
 import { createProfileRepository } from '@identity/adapters/outbound/store/profile-repository.js';
-import { createTestProfile, db, softDeleteProfile } from './support.js';
+import { createTestProfile, db, softDeleteProfile, sql } from './support.js';
 
 const repository = createProfileRepository(db);
 
@@ -162,5 +162,58 @@ describe('the profile repository: updateDisplayName', () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.error.code).toBe('NOT_FOUND');
+  });
+});
+
+describe('the profile repository: updatePrivacy (D-173)', () => {
+  it('a new profile shares both; each toggle changes alone and the name is untouched', async () => {
+    const profile = await createTestProfile();
+    const fresh = await repository.findById(profile.id);
+
+    const first = await repository.updatePrivacy(profile.id, { showReadReceipts: false });
+    const afterFirst = await repository.findById(profile.id);
+    const second = await repository.updatePrivacy(profile.id, { showLastSeen: false });
+    const afterSecond = await repository.findById(profile.id);
+    await repository.updatePrivacy(profile.id, { showReadReceipts: true });
+    const afterBack = await repository.findById(profile.id);
+
+    expect(fresh.ok && [fresh.value.showReadReceipts, fresh.value.showLastSeen]).toEqual([true, true]);
+    expect(first.ok && second.ok).toBe(true);
+    expect(afterFirst.ok && [afterFirst.value.showReadReceipts, afterFirst.value.showLastSeen]).toEqual([
+      false,
+      true,
+    ]);
+    expect(afterSecond.ok && [afterSecond.value.showReadReceipts, afterSecond.value.showLastSeen]).toEqual([
+      false,
+      false,
+    ]);
+    expect(afterBack.ok && [afterBack.value.showReadReceipts, afterBack.value.showLastSeen]).toEqual([
+      true,
+      false,
+    ]);
+    expect(afterBack.ok && afterBack.value.displayName.value).toBe(profile.displayName);
+  });
+
+  it('reports not found for a soft-deleted profile, and writes nothing', async () => {
+    const profile = await createTestProfile();
+    await softDeleteProfile(profile.id);
+
+    const result = await repository.updatePrivacy(profile.id, { showLastSeen: false });
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error.code).toBe('NOT_FOUND');
+  });
+
+  it('a change reaches chat: the outbox gets a ProfileChanged carrying both flags', async () => {
+    const profile = await createTestProfile();
+    await repository.updatePrivacy(profile.id, { showLastSeen: false });
+
+    const rows = await sql<{ payload: { showReadReceipts: boolean; showLastSeen: boolean } }[]>`
+      select payload from identity.outbox
+       where type = 'ProfileChanged' and payload->>'userId' = ${profile.id}
+       order by occurred_at desc limit 1`;
+
+    expect(rows[0]?.payload).toMatchObject({ showReadReceipts: true, showLastSeen: false });
   });
 });

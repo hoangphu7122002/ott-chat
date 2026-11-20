@@ -1,5 +1,6 @@
 import { err, forbidden, ok, type AppError, type Result } from '@ott/kernel';
 import { isDeleted } from '@chat/domain/membership.js';
+import { mayShowRead } from '@chat/domain/receipt-privacy.js';
 import type { MembershipRepository, NamedMembership } from './ports.js';
 
 export interface ListMembersInput {
@@ -20,6 +21,13 @@ export interface ListMembersInput {
 export interface ConversationMembers {
   readonly members: readonly NamedMembership[];
   readonly formerMembers: readonly NamedMembership[];
+  /**
+   * FR-3.9, D-173 — people whose `lastReadSeq` was **withheld from this caller**
+   * (their value is 0): they, or the caller, turned read receipts off. A client
+   * leaves them out of "Seen by N" instead of waiting for a read that will never
+   * be shown. Never contains the caller. Absent = nobody is hidden.
+   */
+  readonly readHidden?: ReadonlySet<string>;
 }
 
 /**
@@ -53,8 +61,21 @@ export const listMembers = async (
   const named = await ports.memberships.listMembersWithNames(input.conversationId);
   if (!named.ok) return named;
 
+  // FR-3.9, D-173: the cursors stay in the table; what this caller is shown is
+  // filtered here. Reciprocal: a read position is shown only when both share.
+  const viewerShows =
+    named.value.find((entry) => entry.membership.userId === input.callerId)?.showReadReceipts ?? true;
+  const readHidden = new Set<string>();
+  const filtered = named.value.map((entry): NamedMembership => {
+    if (entry.membership.userId === input.callerId) return entry;
+    if (mayShowRead(viewerShows, entry.showReadReceipts ?? true)) return entry;
+    readHidden.add(entry.membership.userId);
+    return { ...entry, membership: { ...entry.membership, lastReadSeq: 0 } };
+  });
+
   return ok({
-    members: named.value.filter((entry) => !isDeleted(entry.membership)),
-    formerMembers: named.value.filter((entry) => isDeleted(entry.membership)),
+    members: filtered.filter((entry) => !isDeleted(entry.membership)),
+    formerMembers: filtered.filter((entry) => isDeleted(entry.membership)),
+    readHidden,
   });
 };

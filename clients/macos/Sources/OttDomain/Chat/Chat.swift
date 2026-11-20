@@ -206,11 +206,41 @@ public struct MemberDto: Codable, Sendable, Hashable, Identifiable {
     public let lastReadSeq: Int
     public let displayName: String?
     public let avatarUrl: String?
+    /// FR-3.9: true when this member's read mark is withheld (they, or the viewer, turned read
+    /// receipts off). `lastReadSeq` is then 0 and meaningless. Absent on the wire means false.
+    public let readHidden: Bool
     public var id: String { userId }
 
-    public init(userId: String, role: MemberRole, joinedAtSeq: Int, lastReadSeq: Int, displayName: String? = nil, avatarUrl: String? = nil) {
+    public init(userId: String, role: MemberRole, joinedAtSeq: Int, lastReadSeq: Int, displayName: String? = nil, avatarUrl: String? = nil, readHidden: Bool = false) {
         self.userId = userId; self.role = role; self.joinedAtSeq = joinedAtSeq
         self.lastReadSeq = lastReadSeq; self.displayName = displayName; self.avatarUrl = avatarUrl
+        self.readHidden = readHidden
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case userId, role, joinedAtSeq, lastReadSeq, displayName, avatarUrl, readHidden
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        userId = try c.decode(String.self, forKey: .userId)
+        role = try c.decode(MemberRole.self, forKey: .role)
+        joinedAtSeq = try c.decode(Int.self, forKey: .joinedAtSeq)
+        lastReadSeq = try c.decode(Int.self, forKey: .lastReadSeq)
+        displayName = try c.decodeIfPresent(String.self, forKey: .displayName)
+        avatarUrl = try c.decodeIfPresent(String.self, forKey: .avatarUrl)
+        readHidden = try c.decodeIfPresent(Bool.self, forKey: .readHidden) ?? false
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(userId, forKey: .userId)
+        try c.encode(role, forKey: .role)
+        try c.encode(joinedAtSeq, forKey: .joinedAtSeq)
+        try c.encode(lastReadSeq, forKey: .lastReadSeq)
+        try c.encodeIfPresent(displayName, forKey: .displayName)
+        try c.encodeIfPresent(avatarUrl, forKey: .avatarUrl)
+        if readHidden { try c.encode(true, forKey: .readHidden) }
     }
 }
 

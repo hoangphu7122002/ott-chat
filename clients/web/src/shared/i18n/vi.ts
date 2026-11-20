@@ -148,6 +148,7 @@ export const vi: Record<MessageKey, string> = {
   'receipt.group.pending': 'Chưa nhận',
   'receipt.deliveredTo': 'Đã nhận: {count}/{total} người',
   'receipt.more': 'và {count} người khác',
+  'receipt.offNote': 'Không hiển thị: {count} người trong số này (hoặc bạn) đã tắt báo đã xem.',
   'receipt.close': 'Đóng',
 
   /* Reactions. `reaction.pick` and `reaction.chip` are accessible names built
@@ -887,6 +888,14 @@ export const vi: Record<MessageKey, string> = {
   'download.updates': 'Cập nhật: ứng dụng chưa tự cập nhật. Hãy quay lại trang này khi có phiên bản mới.',
   'download.back': 'Về ứng dụng',
   'profile.section.app': 'Ứng dụng',
+  'profile.section.privacy': 'Quyền riêng tư',
+  'profile.privacy.readReceipts': 'Hiện trạng thái đã xem',
+  'profile.privacy.readReceiptsHint':
+    'Nếu tắt, người khác sẽ không thấy khi bạn đã đọc tin nhắn của họ, và bạn cũng không thấy khi họ đã đọc tin nhắn của bạn. Bạn vẫn thấy Đã gửi và Đã nhận.',
+  'profile.privacy.lastSeen': 'Hiện lần truy cập cuối và trạng thái trực tuyến',
+  'profile.privacy.lastSeenHint':
+    'Nếu tắt, người khác sẽ thấy bạn ngoại tuyến, và bạn cũng không thấy khi họ trực tuyến.',
+  'profile.privacy.error': 'Không lưu được. Cài đặt của bạn chưa thay đổi.',
   'profile.app.version': 'Phiên bản ứng dụng',
   'profile.app.versionValue': '{version} · build {date}',
 

@@ -73,8 +73,10 @@ const userRow = async (id: string) => {
       is_admin: boolean;
       profile_at: Date | null;
       admin_at: Date | null;
+      show_read_receipts: boolean;
+      show_last_seen: boolean;
     }[]
-  >`select display_name, avatar_url, is_admin, profile_at, admin_at from chat.users where id = ${id}`;
+  >`select display_name, avatar_url, is_admin, profile_at, admin_at, show_read_receipts, show_last_seen from chat.users where id = ${id}`;
   return rows[0];
 };
 
@@ -108,6 +110,35 @@ describe('directory writer: ProfileChanged', () => {
     const event = profile(id, 10, 'Once');
     expect(await outcome(event)).toBe('applied');
     expect(await outcome(event)).toBe('stale');
+  });
+});
+
+describe('directory writer: privacy flags (D-173)', () => {
+  it('a snapshot without the flags (from before the toggles) reads as shared', async () => {
+    const id = uuidv7();
+    await outcome(profile(id, 10, 'An'));
+    const row = await userRow(id);
+    expect(row?.show_read_receipts).toBe(true);
+    expect(row?.show_last_seen).toBe(true);
+  });
+
+  it('copies the flags from a newer snapshot and turns them back on', async () => {
+    const id = uuidv7();
+    await outcome(profile(id, 10, 'An'));
+    expect(await outcome({ ...profile(id, 20, 'An'), showReadReceipts: false, showLastSeen: false })).toBe(
+      'applied',
+    );
+    expect(await userRow(id)).toMatchObject({ show_read_receipts: false, show_last_seen: false });
+
+    await outcome({ ...profile(id, 30, 'An'), showReadReceipts: true, showLastSeen: false });
+    expect(await userRow(id)).toMatchObject({ show_read_receipts: true, show_last_seen: false });
+  });
+
+  it('an older snapshot does not undo a newer privacy choice', async () => {
+    const id = uuidv7();
+    await outcome({ ...profile(id, 20, 'An'), showReadReceipts: false });
+    expect(await outcome({ ...profile(id, 10, 'An'), showReadReceipts: true })).toBe('stale');
+    expect((await userRow(id))?.show_read_receipts).toBe(false);
   });
 });
 

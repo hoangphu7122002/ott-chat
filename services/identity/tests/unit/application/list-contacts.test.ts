@@ -25,6 +25,8 @@ const profile = (id: string, name: string, deletedAt: Date | null = null): Profi
     displayName: displayName.value,
     avatarUrl: null,
     coverUrl: null,
+    showReadReceipts: true,
+    showLastSeen: true,
     deletedAt,
   };
 };

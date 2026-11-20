@@ -19,4 +19,8 @@ export interface ProfileChangedEvent {
   readonly createdAt: string;
   /** Set once the account is deleted (NFR-10). The profile is never removed. */
   readonly deletedAt: string | null;
+  /** D-173. Optional on the wire: an event from before the toggles reads as true (shown). */
+  readonly showReadReceipts?: boolean | undefined;
+  /** D-173. As `showReadReceipts`. */
+  readonly showLastSeen?: boolean | undefined;
 }

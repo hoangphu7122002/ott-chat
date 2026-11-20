@@ -24,9 +24,14 @@ export interface ReadAdvancedEvent extends EventEnvelope {
   readonly lastReadSeq: number;
 
   /**
-   * D-129 — every current member of the conversation, added by the publisher
-   * from chat's store (adapters/outbound/store/event-enricher.ts), never by a
-   * use case. Optional only so a thin draft type-checks before enrichment.
+   * D-129 — the members to tell, added by the publisher from chat's store
+   * (adapters/outbound/store/event-enricher.ts), never by a use case. Optional only
+   * so a thin draft type-checks before enrichment.
+   *
+   * **FR-3.9, D-173: this is the audience, not the roster.** The cursor is always
+   * recorded, but the list is the reader's own id plus — when the reader shows read
+   * receipts — the other members who show them too. realtime fans out to exactly
+   * this list and needs no privacy knowledge of its own.
    */
   readonly memberIds?: readonly string[];
 }

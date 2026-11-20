@@ -24,6 +24,8 @@ export const createDirectoryWriter = (db: Database): DirectoryWriter => ({
               id: event.userId,
               displayName: event.displayName,
               avatarUrl: event.avatarUrl,
+              showReadReceipts: event.showReadReceipts ?? true,
+              showLastSeen: event.showLastSeen ?? true,
               profileAt: event.occurredAt,
             })
             .onConflictDoUpdate({
@@ -31,6 +33,8 @@ export const createDirectoryWriter = (db: Database): DirectoryWriter => ({
               set: {
                 displayName: event.displayName,
                 avatarUrl: event.avatarUrl,
+                showReadReceipts: event.showReadReceipts ?? true,
+                showLastSeen: event.showLastSeen ?? true,
                 profileAt: event.occurredAt,
               },
               setWhere: sql`${users.profileAt} is null or ${users.profileAt} < ${event.occurredAt}`,

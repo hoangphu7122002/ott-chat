@@ -9,6 +9,10 @@ export interface ProfileDto {
    * colour. Additive: a client that does not know the field ignores it.
    */
   readonly coverUrl: string | null;
+  /** D-173, FR-3.9. Show my read receipts (and see others'). Default true. Only ever returned to the owner. */
+  readonly showReadReceipts: boolean;
+  /** D-173, FR-3.9. Show my last seen / online (and see others'). Default true. Only ever returned to the owner. */
+  readonly showLastSeen: boolean;
 }
 
 /**
@@ -49,4 +53,8 @@ export interface UpdateProfileRequest {
    * with `coverUrl`; may travel with `avatarKey` and `displayName`.
    */
   readonly coverKey?: string;
+  /** D-173. Absent: unchanged. */
+  readonly showReadReceipts?: boolean;
+  /** D-173. Absent: unchanged. */
+  readonly showLastSeen?: boolean;
 }

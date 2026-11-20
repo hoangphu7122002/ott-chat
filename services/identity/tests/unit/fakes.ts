@@ -82,6 +82,16 @@ export class FakeProfileRepository implements ProfileRepository {
     return ok(undefined);
   }
 
+  async updatePrivacy(
+    id: string,
+    privacy: { showReadReceipts?: boolean; showLastSeen?: boolean },
+  ): Promise<Result<void, AppError>> {
+    const profile = this.profiles.get(id);
+    if (profile === undefined) return notFoundResult();
+    this.profiles.set(id, { ...profile, ...privacy });
+    return ok(undefined);
+  }
+
   async updateDisplayName(id: string, name: Profile['displayName']): Promise<Result<void, AppError>> {
     const profile = this.profiles.get(id);
     if (profile === undefined) return notFoundResult();

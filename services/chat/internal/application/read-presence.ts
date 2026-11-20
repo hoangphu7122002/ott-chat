@@ -1,5 +1,6 @@
 import { appError, err, ErrorCode, ok, type AppError, type Clock, type Result } from '@ott/kernel';
-import type { BlockChecker, ConnectionRepository } from './ports.js';
+import { mayShowPresence } from '@chat/domain/receipt-privacy.js';
+import type { BlockChecker, ConnectionRepository, PresencePrivacyReader } from './ports.js';
 
 /** FR-3.4: correct within 2 minutes, not real-time — the accuracy D-10 traded push away for. */
 const ONLINE_WINDOW_MS = 2 * 60 * 1000;
@@ -27,6 +28,12 @@ export const readPresence = async (
     clock: Clock;
     /** BUG-012, D-120. Absent fails closed: presence is not answered without the check. */
     blocks?: BlockChecker | undefined;
+    /**
+     * FR-3.9, D-173 — "show last seen / online" is reciprocal: if either of the two
+     * has it off the answer is `online: false`. Absent fails closed for anyone but
+     * yourself (an unconfigured environment must not reveal presence).
+     */
+    privacy?: PresencePrivacyReader | undefined;
   },
   input: ReadPresenceInput,
 ): Promise<Result<Presence, AppError>> => {
@@ -39,6 +46,16 @@ export const readPresence = async (
     const blocked = await ports.blocks.blockedBetween(input.callerId, input.userId);
     if (!blocked.ok) return blocked;
     if (blocked.value) return ok({ userId: input.userId, online: false });
+
+    if (ports.privacy === undefined) {
+      return err(appError(ErrorCode.Internal, 'presence privacy is not configured in this environment'));
+    }
+    const hiding = await ports.privacy.hidingPresence([input.callerId, input.userId]);
+    if (!hiding.ok) return hiding;
+    // The heartbeat is still recorded (record-heartbeat.ts); only the answer changes.
+    if (mayShowPresence(!hiding.value.has(input.callerId), !hiding.value.has(input.userId)) === false) {
+      return ok({ userId: input.userId, online: false });
+    }
   }
 
   const lastHeartbeat = await ports.connections.lastHeartbeatFor(input.userId);

@@ -25,6 +25,9 @@ const directoryEventSchema = z.discriminatedUnion('type', [
     avatarUrl: z.string().nullable(),
     createdAt: z.string(),
     deletedAt: z.string().nullable(),
+    // D-173: absent on an event from before the toggles; the writer reads that as shown.
+    showReadReceipts: z.boolean().optional(),
+    showLastSeen: z.boolean().optional(),
   }),
   z.object({
     ...envelope,

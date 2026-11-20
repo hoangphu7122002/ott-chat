@@ -201,6 +201,8 @@ export class FakeMembershipRepository implements MembershipRepository {
   private readonly memberships = new Map<string, Membership>();
   private readonly names: ReadonlyMap<string, string>;
   private readonly avatars: ReadonlyMap<string, string>;
+  /** D-173 — users who turned read receipts off; everybody else shares. */
+  private readonly receiptsOff = new Set<string>();
 
   /**
    * `names` is what `identity.profiles` would answer for a user id (T10). It is
@@ -259,6 +261,12 @@ export class FakeMembershipRepository implements MembershipRepository {
     );
   }
 
+  /** D-173 — `userId` turned "Show read receipts" off. */
+  hideReceipts(userId: string): this {
+    this.receiptsOff.add(userId);
+    return this;
+  }
+
   async listMembersWithNames(conversationId: string): Promise<Result<NamedMembership[], AppError>> {
     // No `deleted_at` filter on either side, matching the real query: this is
     // the list that still has to name a member who left, because the messages
@@ -270,6 +278,7 @@ export class FakeMembershipRepository implements MembershipRepository {
           membership,
           displayName: this.names.get(membership.userId) ?? null,
           avatarUrl: this.avatars.get(membership.userId) ?? null,
+          showReadReceipts: !this.receiptsOff.has(membership.userId),
         })),
     );
   }

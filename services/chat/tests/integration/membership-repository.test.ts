@@ -5,6 +5,7 @@ import {
   createTestMessage,
   createTestProfile,
   db,
+  setTestPrivacy,
   softDeleteTestMember,
   softDeleteTestProfile,
   sql,
@@ -175,6 +176,26 @@ describe('the membership repository: listMembersWithNames', () => {
     const byId = new Map(result.value.map((entry) => [entry.membership.userId, entry.avatarUrl]));
     expect(byId.get(withAvatar.id)).toBe(url);
     expect(byId.get(without.id)).toBeNull();
+  });
+
+  it('carries each member’s read-receipt flag, shared when chat has no row (D-173)', async () => {
+    const { id: conversationId } = await createTestGroupConversation();
+    const hides = await createTestProfile({ displayName: 'An' });
+    const shares = await createTestProfile({ displayName: 'Bình' });
+    const noRow = testUserId();
+    await setTestPrivacy(hides.id, { showReadReceipts: false });
+    for (const id of [hides.id, shares.id, noRow]) {
+      await repository.add(conversationId, id, { value: 'member' }, 0, new Date());
+    }
+
+    const result = await repository.listMembersWithNames(conversationId);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const flags = new Map(result.value.map((entry) => [entry.membership.userId, entry.showReadReceipts]));
+    expect(flags.get(hides.id)).toBe(false);
+    expect(flags.get(shares.id)).toBe(true);
+    expect(flags.get(noRow)).toBe(true);
   });
 
   it('still resolves a SOFT-DELETED profile, with its name', async () => {

@@ -200,6 +200,10 @@ export const users = chat.table('users', {
   /** D-122 — the public URL of their picture, or null. */
   avatarUrl: text('avatar_url'),
   isAdmin: boolean('is_admin').notNull().default(false),
+  /** D-173 — copy of identity.profiles.show_read_receipts, fed by ProfileChanged. Default shown. */
+  showReadReceipts: boolean('show_read_receipts').notNull().default(true),
+  /** D-173 — copy of identity.profiles.show_last_seen. */
+  showLastSeen: boolean('show_last_seen').notNull().default(true),
   profileAt: timestamp('profile_at', { withTimezone: true, mode: 'string' }),
   adminAt: timestamp('admin_at', { withTimezone: true, mode: 'string' }),
 });

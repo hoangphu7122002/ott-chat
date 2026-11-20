@@ -168,3 +168,43 @@ describe('capped — a big group cannot render a thousand rows', () => {
     expect(capped(Array.from({ length: RECEIPT_DETAIL_LIMIT }, (_, i) => i)).hidden).toBe(0);
   });
 });
+
+// FR-3.9, D-173 — a member whose read position is withheld from you is not waited for.
+describe('receipts with read receipts off (readHidden)', () => {
+  const hiddenMember = (userId: string, lastDeliveredSeq: number): MemberDto => ({
+    ...member(userId, 0, lastDeliveredSeq),
+    readHidden: true,
+  });
+
+  it('a direct conversation with a hidden person never reaches Seen, only Delivered', () => {
+    expect(receiptStatus([member(ME, 5, 5), hiddenMember('an', 5)], 5, ME)).toBe('delivered');
+    expect(receiptStatus([member(ME, 5, 5), hiddenMember('an', 2)], 5, ME)).toBe('sent');
+  });
+
+  it('a group is Seen when everyone who shares has read it, hidden members excluded from the minimum', () => {
+    const members = [member(ME, 5, 5), member('an', 5, 5), hiddenMember('binh', 5)];
+    expect(receiptStatus(members, 5, ME)).toBe('seen');
+  });
+
+  it('a group is not Seen while one sharing member has not read it', () => {
+    const members = [member(ME, 5, 5), member('an', 5, 5), member('cuong', 0, 5), hiddenMember('binh', 5)];
+    expect(receiptStatus(members, 5, ME)).toBe('delivered');
+  });
+
+  it('keeps the hidden member out of seen and in delivered or pending by delivery', () => {
+    const { seen, delivered, pending, hidden } = receiptsFor(
+      [member(ME, 5, 5), hiddenMember('a', 5), hiddenMember('b', 1)],
+      5,
+      ME,
+    );
+    expect(seen).toEqual([]);
+    expect(delivered.map((m) => m.userId)).toEqual(['a']);
+    expect(pending.map((m) => m.userId)).toEqual(['b']);
+    expect(hidden.map((m) => m.userId)).toEqual(['a', 'b']);
+  });
+
+  it('does not trust a hidden member whose server forgot to zero the read mark', () => {
+    const leaky: MemberDto = { ...member('an', 9, 9), readHidden: true };
+    expect(receiptsFor([member(ME, 5, 5), leaky], 5, ME).seen).toEqual([]);
+  });
+});

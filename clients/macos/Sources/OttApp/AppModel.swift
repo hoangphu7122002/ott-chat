@@ -17,6 +17,8 @@ final class AppModel {
     private(set) var launching = true
 
     @ObservationIgnored private let chatPort: any ChatAPIPort
+    /// Settings > Privacy (FR-3.9).
+    let privacy: PrivacyStore
     @ObservationIgnored private let live: LiveController?
     @ObservationIgnored private let shell: ShellComposition?
     @ObservationIgnored private let media: MediaServices?
@@ -26,6 +28,7 @@ final class AppModel {
 
     init(composition: AppComposition, time: any TimeSource = SystemTimeSource()) {
         session = composition.session; chatPort = composition.chat
+        privacy = PrivacyStore(people: composition.people)
         live = composition.live; shell = composition.shell; media = composition.media; self.time = time
         // The chat state must not outlive the account; the SQLite wipe is `LiveController.signOut`.
         session.addSignOutHook { [weak self] in self?.dropChats() }

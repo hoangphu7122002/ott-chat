@@ -76,7 +76,12 @@ export const createMembershipRepository = (db: Executor): MembershipRepository =
   async listMembersWithNames(conversationId: string): Promise<Result<NamedMembership[], AppError>> {
     try {
       const rows = await db
-        .select({ member: members, displayName: users.displayName, avatarUrl: users.avatarUrl })
+        .select({
+          member: members,
+          displayName: users.displayName,
+          avatarUrl: users.avatarUrl,
+          showReadReceipts: users.showReadReceipts,
+        })
         .from(members)
         .leftJoin(users, eq(users.id, members.userId))
         .where(eq(members.conversationId, conversationId));
@@ -85,6 +90,8 @@ export const createMembershipRepository = (db: Executor): MembershipRepository =
           membership: toMembership(row.member),
           displayName: row.displayName,
           avatarUrl: row.avatarUrl ?? null,
+          // No `chat.users` row (left join) shares: the default (D-173).
+          showReadReceipts: row.showReadReceipts ?? true,
         })),
       );
     } catch (error) {
