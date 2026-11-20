@@ -54,6 +54,7 @@ final class FixtureChatPort: ChatAPIPort, @unchecked Sendable {
     func transferOwnership(conversationId: String, to userId: String) async throws {}
     func sync(since: Int, limit: Int?) async throws -> SyncPageDto { try unsupported() }
     func presence(userId: String) async throws -> PresenceDto { try unsupported() }
+    func friendsOnline() async throws -> FriendsOnlineDto { try unsupported() }
     func mediaUploadUrl(conversationId: String, _ request: MediaUploadUrlRequest) async throws -> UploadUrlResponse { try unsupported() }
     func mediaViewUrl(conversationId: String, key: String) async throws -> MediaViewUrlResponse { try unsupported() }
     func conversationAvatarUploadUrl(conversationId: String, _ request: AvatarUploadUrlRequest) async throws -> UploadUrlResponse { try unsupported() }

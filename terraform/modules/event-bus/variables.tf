@@ -22,6 +22,11 @@ variable "consumers" {
     # which is the mistake D-43 layer 6 exists to prevent.
     extra_policy_json = optional(string)
 
+    # An SNS subscription filter policy (JSON) on the `type` message attribute, or null for
+    # "every event". Exists so a consumer that has no use for the most frequent event on the bus
+    # (`PresenceChanged`, FR-3.10, D-181) is not invoked for it at all.
+    filter_policy = optional(string)
+
     memory_size                = optional(number)
     timeout                    = optional(number)
     log_retention_days         = optional(number)

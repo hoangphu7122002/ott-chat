@@ -11,7 +11,8 @@ public enum SocketFrame: Sendable, Hashable, Decodable {
     case poll(conversationId: String, messageId: String, poll: PollDto)
     /// A read high-water mark moved.
     case read(conversationId: String, userId: String, lastReadSeq: Int)
-    /// Declared in the contract and never sent (D-10 chose presence by pull).
+    /// A friend's first connection opened or last one closed (FR-3.10, D-181; amends D-10). Sent only to
+    /// their online friends, never across a block or a hidden last seen. A state: applying it twice changes nothing.
     case presence(userId: String, online: Bool)
     /// Never stored (D-11).
     case typing(conversationId: String, userId: String)

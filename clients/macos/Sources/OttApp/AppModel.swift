@@ -32,6 +32,7 @@ final class AppModel {
     @ObservationIgnored private var inviteTools: [String: InviteTools] = [:]
     @ObservationIgnored private var groupInvites: [String: GroupInviteStore] = [:]
     @ObservationIgnored private var attachmentStores: [String: AttachmentStore] = [:]
+    @ObservationIgnored private var friendsOnlineStores: [String: FriendsOnlineStore] = [:]
 
     init(composition: AppComposition, time: any TimeSource = SystemTimeSource()) {
         session = composition.session; chatPort = composition.chat
@@ -92,6 +93,21 @@ final class AppModel {
         return tools
     }
 
+    /// Friends online (FR-3.10, D-181), one store per signed-in user. Follows the socket's `presence` frames,
+    /// reconnects and activation, and pauses its 60-second timer while the app is inactive. Dropped on
+    /// sign-out like the chat state: the next account must not see this one's friends.
+    func friendsOnline(for user: AuthUser) -> FriendsOnlineStore {
+        if let existing = friendsOnlineStores[user.id] { return existing }
+        let socket = live?.socket
+        let store = FriendsOnlineStore(
+            chat: chatPort, people: peoplePort,
+            isActive: { socket?.isActive ?? true }
+        )
+        if let socket { store.attach(to: socket) }
+        friendsOnlineStores[user.id] = store
+        return store
+    }
+
     func signOut() async { await session.signOut() }
 
     private func wire(_ store: ChatStore, to shell: ShellComposition) {
@@ -132,6 +148,8 @@ final class AppModel {
         groupInvites = [:]
         for store in attachmentStores.values { store.reset() }
         attachmentStores = [:]
+        for store in friendsOnlineStores.values { store.reset() }
+        friendsOnlineStores = [:]
         shell?.badge.clear()
     }
 }

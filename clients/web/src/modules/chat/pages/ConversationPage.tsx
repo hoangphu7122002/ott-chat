@@ -25,7 +25,8 @@ import { isSystemMessage, layoutThread } from '@web/modules/chat/model/thread-la
 import { useMessages } from '@web/modules/chat/hooks/useMessages';
 import { useUnseenMessages } from '@web/modules/chat/hooks/useUnseenMessages';
 import { useJumpToMessage } from '@web/modules/chat/hooks/useJumpToMessage';
-import { usePresenceHeartbeat, usePresenceOf } from '@web/modules/chat/hooks/usePresence';
+import { useFriendsOnline } from '@web/modules/chat/hooks/useFriendsOnline';
+import { usePresenceOf } from '@web/modules/chat/hooks/usePresence';
 import { PresenceStatus } from '@web/modules/chat/components/PresenceStatus';
 import { useReadReceipts } from '@web/modules/chat/hooks/useReadReceipts';
 import { useTyping } from '@web/modules/chat/hooks/useTyping';
@@ -252,15 +253,23 @@ export function ConversationPage() {
       ? personAvatar({ seedFallback: conversationId })
       : conversationAvatar(conversation);
 
-  // Presence by pull (FR-3.4, D-10): a beat every 60s while this tab is
-  // visible, and nothing else. Nobody is notified; who is online is read on
-  // demand. See `usePresence` for why push was ruled out.
-  usePresenceHeartbeat(myUserId !== null);
-  // Presence, pull half (FR-3.4, D-10): a read every 60s while this page is
-  // open, direct conversations only (a group has no single "online" to show,
-  // and one read per member would be exactly the N×M cost D-10 ruled out).
-  // `null` until read; it feeds the header's dot and its status line.
-  const peerOnline = usePresenceOf(isGroup ? null : (conversation?.peerUserId ?? null));
+  // The presence beat (FR-3.4, D-10) is the shell's now, for the whole session (`RootLayout`).
+  //
+  // The header's dot and status line (direct conversations only: a group has no single "online"
+  // to show). FR-3.10, D-181: it reads the friends-online list the Friends screen shares — one
+  // request for every friend, kept current by `presence` frames — so it updates the moment the
+  // other person comes or goes. A direct conversation is between friends (D-159); a former
+  // friend therefore reads offline, which is the privacy-safe direction. Until that list has been
+  // read, or if it cannot be, the per-person pull below answers exactly as it always did.
+  const peerUserId = isGroup ? null : (conversation?.peerUserId ?? null);
+  const friendsOnline = useFriendsOnline();
+  const pulledPeerOnline = usePresenceOf(friendsOnline.ready ? null : peerUserId);
+  const peerOnline =
+    peerUserId === null
+      ? null
+      : friendsOnline.ready
+        ? friendsOnline.online.has(peerUserId)
+        : pulledPeerOnline;
   const { messages, hasMore, loadedOnce, loadingMore, loadMore, loadError } = useMessages(conversationId);
   const { requestAsk } = useAiAssistant();
   const handleMessageSent = useCallback(

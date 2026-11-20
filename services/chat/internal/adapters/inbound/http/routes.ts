@@ -19,7 +19,7 @@ import {
 } from './handlers/group-invite.js';
 import { postLinkPreview } from './handlers/link-preview.js';
 import { postPollClose, putPollVotes } from './handlers/polls.js';
-import { getPresence } from './handlers/presence.js';
+import { getFriendsOnline, getPresence } from './handlers/presence.js';
 import { deleteReaction, putReaction } from './handlers/reactions.js';
 import { patchMessage } from './handlers/retraction.js';
 import { putDeliveredPosition, putReadPosition } from './handlers/read-state.js';
@@ -60,6 +60,9 @@ const uuidRoutes: readonly Route<ChatDeps>[] = requireUuidParams([
   // implementation, so there is no 501 stub for another release to fill in.
   // Not conversation-scoped — see `handlers/presence.ts`.
   { method: 'get', path: '/presence/:userId', handler: getPresence },
+  // FR-3.10, D-181 — the caller's own friends who are online. A static segment beats `:userId`
+  // (`matchRoute` tries static before dynamic), so "friends" is never read as a user id.
+  { method: 'get', path: '/presence/friends', handler: getFriendsOnline },
 
   // FR-9.3, D-19 — delta sync after being offline. Its own noun: it spans
   // every conversation the caller is in, not one of them.

@@ -11,6 +11,8 @@ import { useAuthContext } from '@web/modules/auth';
 import { NoConversationSelected, ShellLayout } from '@web/shared/layouts/ShellLayout';
 import { ConversationListPage } from '@web/modules/chat/pages/ConversationListPage';
 import { useChatSocket } from '@web/modules/chat/hooks/useChatSocket';
+import { useFriendsOnlineFeed } from '@web/modules/chat/hooks/useFriendsOnline';
+import { usePresenceHeartbeat } from '@web/modules/chat/hooks/usePresence';
 import { useSync } from '@web/modules/chat/hooks/useSync';
 import { useCallSession } from '@web/modules/calls/hooks/useCallSession';
 import { useProfileQuery } from '@web/modules/profile';
@@ -152,6 +154,11 @@ function RootLayout() {
   // unmount on /contacts, /profile and /statistics, and a page-held socket was
   // closed and reopened on every trip through them.
   useChatSocket();
+  // FR-3.4, FR-3.10 (D-10, D-181): the presence beat for the whole session, so a person on any page
+  // stays "online" to their friends, and the `presence` frames patch the friends-online list
+  // whichever screen is open. Both were per-page before presence reached the friends screen.
+  usePresenceHeartbeat(auth.status === 'signedIn');
+  useFriendsOnlineFeed();
   // FR-14, D-153: calls ride the same socket, and the screens must exist on every route.
   useCallSession();
   // Release #11 C3: the incoming friend-request count, badged on Contacts.

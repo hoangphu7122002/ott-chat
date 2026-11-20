@@ -37,6 +37,8 @@ export const ChatRate = {
   inviteManage: 'chat.inviteManage',
   /** D-176 — joining by an invite link. Counts every attempt, hit or miss: it is the brake on guessing a token. */
   inviteJoin: 'chat.inviteJoin',
+  /** FR-3.10, D-181 — `GET /presence/friends` per user, in Postgres. The client asks once a minute. */
+  presenceFriends: 'chat.presenceFriends',
 } as const;
 
 export type ChatRateRule = (typeof ChatRate)[keyof typeof ChatRate];
@@ -64,6 +66,9 @@ export const CHAT_RATE_DEFAULTS: RateRules = {
   [ChatRate.callIceServers]: { limit: 120, windowSec: 3600 },
   [ChatRate.inviteManage]: { limit: 30, windowSec: 3600 },
   [ChatRate.inviteJoin]: { limit: 30, windowSec: 3600 },
+  // One pull a minute plus one per screen opened and per reconnect: 120 a minute is far beyond a
+  // person, and an answer is cheap (two caches), so this meets only a script.
+  [ChatRate.presenceFriends]: { limit: 120, windowSec: 60 },
 };
 
 /**

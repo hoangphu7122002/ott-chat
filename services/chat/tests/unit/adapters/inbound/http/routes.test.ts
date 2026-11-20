@@ -26,6 +26,8 @@ describe('chatApp', () => {
         // Release #7, T5 — presence by pull (FR-3.4, D-10). Owns its own
         // implementation, unlike the 501 stubs below.
         'get /presence/:userId',
+        // FR-3.10, D-181 — the caller's own friends who are online.
+        'get /presence/friends',
         // FR-9.3, D-19 — delta sync.
         'get /sync',
 

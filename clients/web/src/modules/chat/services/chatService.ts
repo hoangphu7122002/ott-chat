@@ -1,6 +1,6 @@
 import type { ConversationDto } from '@chat/contract/api/conversation';
 import type { MemberPageDto } from '@chat/contract/api/member';
-import type { PresenceDto } from '@chat/contract/api/presence';
+import type { FriendsOnlineDto, PresenceDto } from '@chat/contract/api/presence';
 import type {
   EditMessageRequest,
   MessageDto,
@@ -193,6 +193,14 @@ export interface ChatService {
    * client has to threshold itself.
    */
   getPresence(userId: string): Promise<ApiResult<PresenceDto>>;
+
+  /**
+   * `GET /api/v1/presence/friends` (FR-3.10, D-181) — which of the caller's own
+   * friends are online. The initial state and the 60-second safety net of
+   * `useFriendsOnline`; changes in between arrive as `PresenceFrame`s. Takes no
+   * user id: the server reads the caller from the token.
+   */
+  getFriendsOnline(): Promise<ApiResult<FriendsOnlineDto>>;
 
   // --- release #11: groups (T0b seam for C1, C2; D-121) ---
   // Every group change below is also written as a `kind: 'system'` message in

@@ -42,6 +42,12 @@ variable "environment" {
   default     = {}
 }
 
+variable "extra_policy_json" {
+  description = "An additional IAM policy for the function's role, or null (FR-3.10, D-181: publishing PresenceChanged to the event bus). Same contract as modules/service."
+  type        = string
+  default     = null
+}
+
 variable "memory_size" {
   description = "Lambda memory, MB"
   type        = number

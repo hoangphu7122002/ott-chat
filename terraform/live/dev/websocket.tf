@@ -25,11 +25,14 @@ module "chat_ws" {
   # told to guess — the repository reads CONNECTIONS_TABLE and falls back to the
   # unsuffixed name only so LocalStack integration tests need no wiring.
   # DATABASE_URL is chat's own database (D-129): $connect reads membership.
-  environment = merge(local.supabase_environment, local.service_database_environment["chat"], local.calls_switch_environment, {
+  environment = merge(local.supabase_environment, local.service_database_environment["chat"], local.calls_switch_environment, local.events_environment, {
     CONNECTIONS_TABLE = local.connections_table
     # E06 (D-148): the per-connection frame guard reads its rule from here.
     RATE_LIMITS = module.config_limits.app_json_by_service["chat"]
   })
+
+  # FR-3.10, D-181: $connect / $disconnect publish PresenceChanged (EVENTS_TOPIC_ARN above).
+  extra_policy_json = data.aws_iam_policy_document.events_publish.json
 
   # E06 (D-148): API Gateway's throttle on the socket. Every client frame lands
   # on $default, so one stage-wide setting covers typing and heartbeats.
@@ -46,9 +49,11 @@ module "chat_ws" {
 # Gateway in a shared account (rule 18, D-43 layer 6).
 data "aws_iam_policy_document" "realtime" {
   statement {
-    sid     = "ReadConnections"
-    effect  = "Allow"
-    actions = ["dynamodb:Query", "dynamodb:GetItem", "dynamodb:DeleteItem"]
+    sid    = "ReadConnections"
+    effect = "Allow"
+    # `Scan`: FR-3.10, D-181 — the friends-online pull (chat) and the presence push (realtime) each read
+    # "who is connected" once for everyone and cache it, instead of one Query per friend.
+    actions = ["dynamodb:Query", "dynamodb:GetItem", "dynamodb:DeleteItem", "dynamodb:Scan"]
     resources = [
       module.chat_ws.table_arn,
       "${module.chat_ws.table_arn}/index/*",

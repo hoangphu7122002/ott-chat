@@ -732,6 +732,7 @@ export const vi: Record<MessageKey, string> = {
   'contacts.back': 'Về danh bạ',
   // FR-1.14 — màn hình bạn bè: tiêu đề, ô lọc, sắp xếp, menu của từng dòng.
   'contacts.friendsTitle': 'Bạn bè ({count})',
+  'contacts.onlineTitle': 'Đang hoạt động ({count})',
   'contacts.filterPlaceholder': 'Tìm bạn bè',
   'contacts.filterLabel': 'Tìm trong danh sách bạn bè',
   'contacts.sortLabel': 'Sắp xếp bạn bè',

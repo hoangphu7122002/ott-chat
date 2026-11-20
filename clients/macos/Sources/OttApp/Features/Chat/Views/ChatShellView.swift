@@ -11,6 +11,8 @@ struct ChatShellView: View {
     var attachments: AttachmentStore?
     /// F1, F2: the QR sheet and the group invite sheets; nil hides both (previews, tests).
     var invites: InviteTools?
+    /// FR-3.10, D-181: the *Online (N)* section above the conversations; nil hides it (previews, tests).
+    var friendsOnline: FriendsOnlineStore?
     let signOut: () -> Void
 
     @State private var showingQr = false
@@ -23,6 +25,7 @@ struct ChatShellView: View {
                     user: user, isRefreshing: isRefreshing, reload: { Task { await chat.reloadList() } },
                     showQrCode: invites == nil ? nil : { showingQr = true }, signOut: signOut
                 )
+                if let friendsOnline { OnlineFriendsView(store: friendsOnline) }
                 ConversationListView(
                     list: chat.list, selectedId: chat.selectedId, myUserId: user.id,
                     select: { id in Task { await chat.select(id) } }
@@ -41,6 +44,9 @@ struct ChatShellView: View {
             }
         }
         .task { await chat.start() }
+        // The pull and its 60-second timer live while this window is on screen; frames arrive through the socket.
+        .task { friendsOnline?.start() }
+        .onDisappear { friendsOnline?.stop() }
         .sheet(isPresented: $showingQr) {
             if let invites {
                 QrCodeSheet(tools: invites, onJoined: { conversationId in

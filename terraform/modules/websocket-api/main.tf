@@ -161,6 +161,17 @@ resource "aws_iam_role_policy" "manage_connections" {
   policy = data.aws_iam_policy_document.manage_connections.json
 }
 
+# FR-3.10, D-181 — anything this function needs that no other module consumer does. Today that
+# is publishing `PresenceChanged` to the event bus (`sns:Publish` on one topic, nothing wider).
+# Null creates nothing, so an environment with no bus keeps exactly the role it had.
+resource "aws_iam_role_policy" "extra" {
+  count = var.extra_policy_json == null ? 0 : 1
+
+  name   = "${local.function_name}-extra"
+  role   = aws_iam_role.this.id
+  policy = var.extra_policy_json
+}
+
 # --- the function itself ---
 resource "aws_lambda_function" "this" {
   function_name = local.function_name
@@ -204,6 +215,7 @@ resource "aws_lambda_function" "this" {
     aws_iam_role_policy.logs,
     aws_iam_role_policy.dynamodb,
     aws_iam_role_policy.manage_connections,
+    aws_iam_role_policy.extra,
   ]
 
   tags = var.tags

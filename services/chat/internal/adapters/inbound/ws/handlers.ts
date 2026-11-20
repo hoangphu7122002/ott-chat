@@ -4,6 +4,7 @@ import { recordHeartbeat } from '@chat/application/record-heartbeat.js';
 import { ChatRate } from '@chat/application/rate-rules.js';
 import { relayCallSignal } from '@chat/application/relay-call-signal.js';
 import { relayTyping } from '@chat/application/relay-typing.js';
+import { trackConnectionClosed, trackConnectionOpened } from '@chat/application/track-presence.js';
 import { CALL_LIMITS, isCallMedia, type CallSignalDto } from '@chat/contract/api/call.js';
 import type { CallIntentFrame, ClientFrame } from '@chat/contract/api/socket.js';
 import { isCallId } from '@chat/domain/call.js';
@@ -43,18 +44,62 @@ export async function connect(
   if (!verified.ok) return errorResponse(verified.error);
 
   const registered = await deps.connections.register(verified.value.userId, connectionId, deps.clock.now());
-  return registered.ok ? okResponse : errorResponse(registered.error);
+  if (!registered.ok) return errorResponse(registered.error);
+
+  // FR-3.10, D-181 — the person's first connection tells their friends. Best-effort and
+  // time-boxed: a slow database or bus must never hold the socket open.
+  await withinDeadline(
+    trackConnectionOpened(
+      { connections: deps.connections, events: deps.events, clock: deps.clock },
+      { userId: verified.value.userId, connectionId },
+    ),
+  );
+  return okResponse;
 }
 
 /**
  * `$disconnect` — best-effort. API Gateway does not promise to deliver this
  * event, so it can fire twice, or never; `forget` is idempotent precisely so
  * this always answers 200 regardless, and its `Result` is not inspected.
+ *
+ * FR-3.10, D-181: the owner is read **before** the row goes (afterwards nothing says whose
+ * it was), and only when there is a bus to tell. A second `$disconnect` for the same id finds
+ * no owner and announces nothing, so a duplicate delivery is harmless.
  */
 export async function disconnect(deps: ChatWsDeps, connectionId: string): Promise<WsResponse> {
+  const owner =
+    deps.events === undefined ? null : await deps.connections.ownerOf(connectionId).catch(() => null);
   await deps.connections.forget(connectionId);
+  if (owner !== null && owner.ok && owner.value !== null) {
+    await withinDeadline(
+      trackConnectionClosed(
+        { connections: deps.connections, events: deps.events, clock: deps.clock },
+        { userId: owner.value, connectionId },
+      ),
+    );
+  }
   return okResponse;
 }
+
+/**
+ * How long a socket event waits for the presence announcement before giving up on it. The
+ * announcement reads the database and publishes to the bus; on a cold database that can take
+ * seconds, and presence is a nicety that must not delay `$connect`. An announcement that loses
+ * the race is simply lost — the clients' 60-second pull covers it (D-182).
+ */
+const PRESENCE_DEADLINE_MS = 2500;
+
+const withinDeadline = async (work: Promise<void>): Promise<void> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, PRESENCE_DEADLINE_MS);
+  });
+  try {
+    await Promise.race([work, deadline]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+};
 
 /**
  * `$default` — everything the client sends *up* this socket.

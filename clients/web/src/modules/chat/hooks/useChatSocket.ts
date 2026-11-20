@@ -248,8 +248,10 @@ function buildSocket(chatService: ChatService, myUserId: string | null): Connect
       // Everything else — `typing` (T6) today — goes to whoever is
       // subscribed. Nothing here writes it to a store: D-11 says typing is
       // never stored, and a store is exactly where it would survive a
-      // reload. `presence` is not handled and never will be: D-10 chose
-      // pull, and `PresenceFrame` is declared but never sent.
+      // reload. `presence` (FR-3.10, D-181) comes this way too: it is applied
+      // to the friends-online query cache by `useFriendsOnlineFeed`, which the
+      // shell mounts — a query cache, not a store, because the initial list is
+      // pulled and the frames only patch it.
       for (const listener of frameListeners) listener(frame);
     },
 

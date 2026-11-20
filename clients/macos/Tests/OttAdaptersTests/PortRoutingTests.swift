@@ -39,6 +39,19 @@ import OttKernel
         #expect(try lastRequest(server).path == "/api/v1/conversations/c1/members/u2")
     }
 
+    @Test func friendsOnlineIsAGetWithNoUserIdAndDecodesTheIds() async throws {
+        let server = StubServer { _ in .json(200, ["online": ["u2", "u3"]]) }
+        let chat: any ChatAPIPort = await makeClient(server)
+
+        let result = try await chat.friendsOnline()
+
+        let request = try lastRequest(server)
+        #expect(request.method == "GET")
+        #expect(request.path == "/api/v1/presence/friends")
+        #expect(request.url.query == nil)
+        #expect(result.online == ["u2", "u3"])
+    }
+
     @Test func chatReadsWithQueries() async throws {
         let server = StubServer { request in
             switch request.path {

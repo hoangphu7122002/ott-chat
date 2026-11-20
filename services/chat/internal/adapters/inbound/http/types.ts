@@ -1,5 +1,6 @@
 import type { Clock, RateLimiter } from '@ott/kernel';
 import type { HttpHandler, IsAdmin, ServiceTokenConfig, VerifyAccessToken } from '@ott/platform/http';
+import type { FriendsOnlineSource } from '@chat/application/friends-online-source.js';
 import type {
   AiTextPort,
   BlockChecker,
@@ -132,6 +133,13 @@ export interface ChatDeps {
    * Absent fails closed: `GET /presence/:userId` for anyone but yourself answers 500.
    */
   readonly presencePrivacy?: PresencePrivacyReader;
+
+  /**
+   * FR-3.10, D-181 — what `GET /presence/friends` reads, behind its two caches (D-182). Built
+   * once per container by the entrypoint so the caches survive between requests. Absent answers
+   * 500 naming the route.
+   */
+  readonly friendsOnline?: FriendsOnlineSource;
 
   /**
    * D-159 — friendship, read from chat's copy of `identity.friend_requests`.

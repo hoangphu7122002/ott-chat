@@ -6,7 +6,7 @@ import {
   UpdateTimeToLiveCommand,
   waitUntilTableExists,
 } from '@aws-sdk/client-dynamodb';
-import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
+import { DynamoDBDocumentClient, PutCommand } from '@aws-sdk/lib-dynamodb';
 import { uuidv7 } from '@ott/kernel';
 
 /** Same table `scripts/localstack-init/01-resources.sh` creates for `make dev-up`. */
@@ -73,6 +73,31 @@ export const ensureTableReady = async (): Promise<void> => {
   } catch {
     // best-effort, see above
   }
+};
+
+/**
+ * A connection row with an explicit heartbeat and TTL, shaped like chat's `register` writes it, for
+ * the presence reads (FR-3.10): `expiresAt` may be in the past to model a row the TTL sweep has not
+ * removed yet.
+ */
+export const putConnectionRow = async (row: {
+  readonly connectionId: string;
+  readonly userId: string;
+  readonly lastHeartbeat: Date;
+  readonly expiresAt?: Date;
+}): Promise<void> => {
+  await client.send(
+    new PutCommand({
+      TableName: CONNECTIONS_TABLE,
+      Item: {
+        connectionId: row.connectionId,
+        userId: row.userId,
+        connectedAt: row.lastHeartbeat.toISOString(),
+        lastHeartbeat: row.lastHeartbeat.toISOString(),
+        expiresAt: Math.floor((row.expiresAt ?? new Date(Date.now() + 24 * 60 * 60 * 1000)).getTime() / 1000),
+      },
+    }),
+  );
 };
 
 export const testUserId = (): string => uuidv7();

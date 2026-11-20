@@ -79,6 +79,14 @@ final class FakeChatPort: ChatAPIPort, @unchecked Sendable {
     func transferOwnership(conversationId: String, to userId: String) async throws {}
     func sync(since: Int, limit: Int?) async throws -> SyncPageDto { throw APIError.invalidResponse }
     func presence(userId: String) async throws -> PresenceDto { throw APIError.invalidResponse }
+    /// FR-3.10: what `GET /presence/friends` answers, and how often it was asked.
+    var friendsOnlineResult: Result<FriendsOnlineDto, APIError> = .success(FriendsOnlineDto(online: []))
+    private var _friendsOnlineCalls = 0
+    var friendsOnlineCalls: Int { lock.withLock { _friendsOnlineCalls } }
+    func friendsOnline() async throws -> FriendsOnlineDto {
+        lock.withLock { _friendsOnlineCalls += 1 }
+        return try friendsOnlineResult.get()
+    }
     func mediaUploadUrl(conversationId: String, _ request: MediaUploadUrlRequest) async throws -> UploadUrlResponse { throw APIError.invalidResponse }
     func mediaViewUrl(conversationId: String, key: String) async throws -> MediaViewUrlResponse { throw APIError.invalidResponse }
     func conversationAvatarUploadUrl(conversationId: String, _ request: AvatarUploadUrlRequest) async throws -> UploadUrlResponse { throw APIError.invalidResponse }

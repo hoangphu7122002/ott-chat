@@ -1,4 +1,5 @@
 import { processRecord, type RealtimeDeps } from '@realtime/adapters/inbound/sqs/handlers.js';
+import { isPresenceRecord } from '@realtime/adapters/inbound/sqs/translate.js';
 
 /**
  * A minimal, hand-written slice of the Lambda SQS event/result shape — just
@@ -39,7 +40,7 @@ export function createHandler(deps: RealtimeDeps) {
   return async function handler(event: SqsEvent): Promise<SqsBatchResponse> {
     const failures: { itemIdentifier: string }[] = [];
 
-    for (const record of event.Records) {
+    const run = async (record: SqsRecord): Promise<void> => {
       try {
         const result = await processRecord(deps, record.body);
         if (!result.ok) {
@@ -50,7 +51,17 @@ export function createHandler(deps: RealtimeDeps) {
         console.error('realtime sqs entrypoint: unhandled error', record.messageId, cause);
         failures.push({ itemIdentifier: record.messageId });
       }
+    };
+
+    // FR-3.10, D-181: a `PresenceChanged` "offline" waits out a debounce (up to 8 s) before it
+    // sends anything. Started here but not awaited in line, so it never holds a chat message that
+    // sits behind it in the same batch; the invocation still ends only when it has finished.
+    const presenceRuns: Promise<void>[] = [];
+    for (const record of event.Records) {
+      if (isPresenceRecord(record.body)) presenceRuns.push(run(record));
+      else await run(record);
     }
+    await Promise.all(presenceRuns);
 
     return { batchItemFailures: failures };
   };

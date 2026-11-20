@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { FriendRowMenu } from '@web/modules/contacts/components/FriendRowMenu';
 import { CONTACTS_SEARCH_ID } from '@web/modules/contacts/components/searchId';
-import { arrangeFriends, countFriends } from '@web/modules/contacts/friendsList';
+import { arrangeFriends, countFriends, splitOnline } from '@web/modules/contacts/friendsList';
 import type { SortDirection } from '@web/modules/contacts/groupByInitial';
 import { useContactsQuery } from '@web/modules/contacts/hooks/useContacts';
-import { useOpenDirectConversation } from '@web/modules/chat';
+import { useFriendsOnline, useOpenDirectConversation } from '@web/modules/chat';
+import type { ContactDto } from '@web/modules/contacts/types';
 import { UNKNOWN_PERSON_KEY, personName } from '@web/modules/chat/model/display-name';
 import { AvatarView } from '@web/shared/components/AvatarView';
 import { SegmentedControl } from '@web/shared/components/SegmentedControl';
@@ -55,6 +56,60 @@ export function FriendsList() {
     : [];
   const shown = countFriends(groups);
   const filtering = query.trim().length > 0;
+  // FR-3.10, D-181: the friends who are online, lifted into an *Online (N)* section at the top. The
+  // filter box and the sort have already been applied to `groups`, so they apply to both sections.
+  const friendsOnline = useFriendsOnline();
+  const split = splitOnline(groups, (contact) => contact.contactId, friendsOnline.online);
+
+  /**
+   * One friend's row. `online` draws the green dot (FR-3.10, D-181); the words are the *Online (N)*
+   * heading above it, so the dot stays decorative. A friend whose profile is gone has no dot: there is
+   * nobody to be online.
+   */
+  const renderFriend = (contact: ContactDto, online: boolean) => {
+    const avatar = (
+      <AvatarView
+        size="lg"
+        online={online && contact.displayName !== null}
+        avatar={personAvatar({
+          userId: contact.contactId,
+          displayName: contact.displayName,
+          avatarUrl: contact.avatarUrl,
+        })}
+      />
+    );
+    return (
+      <li key={contact.contactId} className="flex items-center gap-1 pr-2">
+        {/* FR-1.6 (T19/D3): `null` means identity has no live profile for the
+            id — said plainly (`UNKNOWN_PERSON`), never as a UUID. */}
+        {contact.displayName === null ? (
+          <span className={rowClass}>
+            {avatar}
+            <span className="ellipsis text-text-muted italic">{personName(null, t(UNKNOWN_PERSON_KEY))}</span>
+          </span>
+        ) : (
+          <>
+            <Link
+              to="/u/$userId"
+              params={{ userId: contact.contactId }}
+              data-person-row
+              data-person-id={contact.contactId}
+              className={`${rowClass} hover:bg-surface-hover`}
+            >
+              {avatar}
+              <span className="ellipsis font-medium">{contact.displayName}</span>
+            </Link>
+            <FriendRowMenu
+              userId={contact.contactId}
+              name={contact.displayName}
+              onMessage={directMessage.open}
+              messageBusy={directMessage.pendingUserId !== null}
+            />
+          </>
+        )}
+      </li>
+    );
+  };
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
     const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
@@ -129,9 +184,24 @@ export function FriendsList() {
         <EmptyState variant="row" message={t('contacts.noFriendMatches', { query: query.trim() })} />
       )}
 
-      {shown > 0 && (
+      {split.online.length > 0 && (
+        <section
+          aria-labelledby="friends-online-title"
+          data-testid="friends-online"
+          className="mb-3 rounded-panel border border-hairline bg-panel-bg pb-2"
+        >
+          <h3 id="friends-online-title" className="px-3 pt-3 pb-1 text-xs font-semibold text-accent-fg">
+            {t('contacts.onlineTitle', { count: formatNumber(split.online.length) })}
+          </h3>
+          <ul aria-labelledby="friends-online-title">
+            {split.online.map((contact) => renderFriend(contact, true))}
+          </ul>
+        </section>
+      )}
+
+      {split.groups.length > 0 && (
         <ul id="contacts-list" className="rounded-panel border border-hairline bg-panel-bg pb-2">
-          {groups.map((group) => (
+          {split.groups.map((group) => (
             <li key={group.letter}>
               <div
                 aria-hidden="true"
@@ -139,53 +209,7 @@ export function FriendsList() {
               >
                 {group.letter}
               </div>
-              <ul aria-label={group.letter}>
-                {group.items.map((contact) => {
-                  const avatar = (
-                    <AvatarView
-                      size="lg"
-                      avatar={personAvatar({
-                        userId: contact.contactId,
-                        displayName: contact.displayName,
-                        avatarUrl: contact.avatarUrl,
-                      })}
-                    />
-                  );
-                  return (
-                    <li key={contact.contactId} className="flex items-center gap-1 pr-2">
-                      {/* FR-1.6 (T19/D3): `null` means identity has no live profile for the
-                          id — said plainly (`UNKNOWN_PERSON`), never as a UUID. */}
-                      {contact.displayName === null ? (
-                        <span className={rowClass}>
-                          {avatar}
-                          <span className="ellipsis text-text-muted italic">
-                            {personName(null, t(UNKNOWN_PERSON_KEY))}
-                          </span>
-                        </span>
-                      ) : (
-                        <>
-                          <Link
-                            to="/u/$userId"
-                            params={{ userId: contact.contactId }}
-                            data-person-row
-                            data-person-id={contact.contactId}
-                            className={`${rowClass} hover:bg-surface-hover`}
-                          >
-                            {avatar}
-                            <span className="ellipsis font-medium">{contact.displayName}</span>
-                          </Link>
-                          <FriendRowMenu
-                            userId={contact.contactId}
-                            name={contact.displayName}
-                            onMessage={directMessage.open}
-                            messageBusy={directMessage.pendingUserId !== null}
-                          />
-                        </>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
+              <ul aria-label={group.letter}>{group.items.map((contact) => renderFriend(contact, false))}</ul>
             </li>
           ))}
         </ul>
