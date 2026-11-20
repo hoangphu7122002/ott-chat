@@ -1,0 +1,41 @@
+<section id="s47-ownership">
+  <p class="eyebrow">07 · DELIVERY AND QA</p>
+  <h2>Services and data ownership</h2>
+  <div class="body">
+    <div class="row" style="gap: 30px; align-items: stretch">
+      <div style="flex: 0 0 auto">
+        <div class="imgcard" style="width: 820px; height: 608px">
+          <img
+            src="../images/fig-ch04-partition.png"
+            alt="Source files of the eight services by layer"
+            style="width: 792px; height: 580px"
+          />
+        </div>
+      </div>
+      <div class="col f1" style="gap: 12px; justify-content: center; zoom: 1.15">
+        <div class="tint pur" style="">
+          Supabase<small>identity, notification, ai + idempotency ledger</small>
+        </div>
+        <div class="tint red" style="">Neon ott-chat<small>chat</small></div>
+        <div class="tint ora" style="">Neon ott-analytics<small>analytics</small></div>
+        <div class="tint gry" style="">No database<small>realtime, moderation, media</small></div>
+      </div>
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >Own schema per service and no foreign keys: any service can be lifted out with its data.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Huy. 50 s. Reused from old slide 7. Partitioned by domain, not by technical layer at the top level (layers
+    inside each service). A service writes only its own schema (rule 6, D-06); since D-129 chat and analytics
+    have their own Neon databases, identity/notification/ai stay on Supabase (Supabase Auth creates profiles).
+    D-100: one connection string, so the boundary is a convention checked by review and lint (NFR-9 partly
+    met). D-104/105: no foreign keys, no CHECK constraints so a schema can be lifted out whole. Chat is 155 of
+    360 service files; 79 percent of 353 code commits touch exactly one area (our sign, not proof). Sizes:
+    identity 66, ai 47, analytics 44, notification 16, realtime 17, moderation 9, media 6. Sources: ch04.
+  </aside>
+</section>

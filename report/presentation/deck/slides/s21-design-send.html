@@ -1,0 +1,101 @@
+<section id="s21-design-send">
+  <p class="eyebrow">05 · CHAT CORE</p>
+  <h2>Design: send, order and no duplicates</h2>
+  <div class="body">
+    <div style="zoom: 1.12">
+      <div style="display: flex; gap: 14px; align-items: center; margin-bottom: 14px">
+        <span class="tag red">OWNER</span
+        ><span style="font-size: 23px; font-weight: 700; color: #272d3d">chat service</span
+        ><span class="small">Neon database chat: conversations, conversation_members, messages</span>
+      </div>
+      <div style="display: flex; align-items: center; margin-bottom: 14px">
+        <span class="lab" style="flex: 0 0 130px; font-size: 20px; color: #5b6170">Send</span>
+        <div class="tint blue" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          Client<small>POST + clientMsgId</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint red" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          CloudFront + API GW<small>rate limit at the edge</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint pur" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          chat Lambda<small>one use case: sendMessage</small>
+        </div>
+      </div>
+      <div style="display: flex; align-items: center; margin-bottom: 14px">
+        <span class="lab" style="flex: 0 0 130px; font-size: 20px; color: #5b6170">In the use case</span>
+        <div class="tint gry" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          Rate limit<small>300 a minute per user (D-148)</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint teal" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          Membership<small>own table, never a copy</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint teal" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          Tier-1 moderation<small>banned terms, before INSERT</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint teal" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          INSERT<small>seq from the database, then ack</small>
+        </div>
+      </div>
+      <div style="display: flex; align-items: center; margin-bottom: 14px">
+        <span class="lab" style="flex: 0 0 130px; font-size: 20px; color: #5b6170">After the ack</span>
+        <div class="tint ora" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          Publish MessageSent<small>after commit (D-130)</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint ora" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          SNS topic
+        </div>
+        <div class="arr"></div>
+        <div class="tint gry" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          consumers<small>realtime, notification, analytics, moderation</small>
+        </div>
+      </div>
+      <div class="row" style="gap: 16px; margin-top: 6px">
+        <div class="box f1" style="padding: 14px 20px; min-width: 0">
+          <p class="lab c-red" style="font-size: 21px">Data</p>
+          <ul style="font-size: 21px; margin-top: 6px; padding-left: 22px; line-height: 1.3">
+            <li>chat.messages: seq is a database identity column</li>
+            <li>unique (conversation_id, client_msg_id)</li>
+            <li>chat.rate_counters for the limit</li>
+          </ul>
+        </div>
+        <div class="box f1" style="padding: 14px 20px; min-width: 0">
+          <p class="lab c-pur" style="font-size: 21px">Decisions</p>
+          <ul style="font-size: 21px; margin-top: 6px; padding-left: 22px; line-height: 1.3">
+            <li>D-07 ack after INSERT</li>
+            <li>D-48 order is the server seq, never the bus</li>
+            <li>D-148 per-user rate limit, 429 + Retry-After</li>
+          </ul>
+        </div>
+        <div class="box f1" style="padding: 14px 20px; min-width: 0">
+          <p class="lab c-ora" style="font-size: 21px">Trade-off</p>
+          <ul style="font-size: 21px; margin-top: 6px; padding-left: 22px; line-height: 1.3">
+            <li>"sent" is not "received": delivery is a consumer job</li>
+            <li>a resend with the same id returns the same message</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >The ack leaves after one INSERT, so sender latency does not depend on group size.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Cac. 55 s. Owner: chat, own Neon database (D-129). The client posts over HTTP with a clientMsgId. Use case
+    order: rate limit, membership read from chat own table (rule 12), tier-1 moderation (a pure function
+    behind a port), INSERT (seq is an identity column, D-48), ack. MessageSent is published after the commit,
+    awaited and best effort (D-130); fan-out is a consumer job so FR-4.4 (sender latency independent of group
+    size) holds. A duplicate clientMsgId returns the existing message (FR-3.8) and the client replaces its
+    pending copy. If asked: a failed publish leaves the message stored and the client repairs by delta sync;
+    QA 18 Nov: order 1 to 5 and no duplicate even with a dropped ack; QA BUG-2 (order 4 1 2 3 5) was fixed by
+    sending one message at a time per conversation.
+  </aside>
+</section>

@@ -1,0 +1,102 @@
+<section id="s22-design-realtime">
+  <p class="eyebrow">05 · CHAT CORE</p>
+  <h2>Design: real-time delivery</h2>
+  <div class="body">
+    <div style="zoom: 1.12">
+      <div style="display: flex; gap: 14px; align-items: center; margin-bottom: 14px">
+        <span class="tag red">OWNER</span
+        ><span style="font-size: 23px; font-weight: 700; color: #272d3d">realtime service</span
+        ><span class="small">DynamoDB table of connections (no relational database)</span>
+      </div>
+      <div style="display: flex; align-items: center; margin-bottom: 14px">
+        <span class="lab" style="flex: 0 0 90px; font-size: 20px; color: #5b6170">Push</span>
+        <div class="tint ora" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          MessageSent<small>SNS topic</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint ora" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          SQS realtime<small>+ DLQ, 5 deliveries</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint pur" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          realtime Lambda<small>finds the member sockets</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint gry" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          DynamoDB<small>user to connection ids</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint red" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          WebSocket API GW<small>PostToConnection</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint blue" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          Browser<small>socket</small>
+        </div>
+      </div>
+      <div style="display: flex; align-items: center; margin-bottom: 14px">
+        <span class="lab" style="flex: 0 0 90px; font-size: 20px; color: #5b6170">Connect</span>
+        <div class="tint blue" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          Browser<small>wss, token in URL</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint red" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          WebSocket API GW
+        </div>
+        <div class="arr"></div>
+        <div class="tint pur" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          chat-ws Lambda<small>verifies JWT, stores the row, heartbeat</small>
+        </div>
+      </div>
+      <div style="display: flex; align-items: center; margin-bottom: 14px">
+        <span class="lab" style="flex: 0 0 90px; font-size: 20px; color: #5b6170">Gap</span>
+        <div class="tint blue" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          Reconnect<small>backoff 0.5 to 30 s</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint pur" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          GET /sync<small>fills what the socket missed</small>
+        </div>
+      </div>
+      <div class="row" style="gap: 16px; margin-top: 6px">
+        <div class="box f1" style="padding: 14px 20px; min-width: 0">
+          <p class="lab c-pur" style="font-size: 21px">Data</p>
+          <ul style="font-size: 21px; margin-top: 6px; padding-left: 22px; line-height: 1.3">
+            <li>connection rows, 24 h, with a heartbeat (D-10)</li>
+            <li>a gone socket answers 410 and its row is deleted</li>
+          </ul>
+        </div>
+        <div class="box f1" style="padding: 14px 20px; min-width: 0">
+          <p class="lab c-red" style="font-size: 21px">Decisions</p>
+          <ul style="font-size: 21px; margin-top: 6px; padding-left: 22px; line-height: 1.3">
+            <li>D-130 publish inline after commit, consumers do fan-out</li>
+            <li>D-56 ledger (event_id, handler) makes a replay harmless</li>
+          </ul>
+        </div>
+        <div class="box f1" style="padding: 14px 20px; min-width: 0">
+          <p class="lab c-ora" style="font-size: 21px">Trade-off</p>
+          <ul style="font-size: 21px; margin-top: 6px; padding-left: 22px; line-height: 1.3">
+            <li>push is best effort; /sync is the safety net</li>
+            <li>chat never waits for a socket</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >Chat commits and publishes once; a separate queue and function push to every socket.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Cac. 45 s. Owner: realtime (consumer) and chat-ws (connect, typing, call frames). The realtime queue gets
+    MessageSent from the SNS topic; the consumer reads the connection rows from DynamoDB and posts a frame per
+    socket through the WebSocket API; a 410 deletes the stale row. One shared socket per session in the web
+    client. The socket carries a push, not a source of truth: after a gap the client calls /sync (next
+    slides). Measured: send to frame median 626 ms over 10 runs (docs/ops/realtime-latency.md). If asked:
+    inline publish is a known dual write (message stored, event lost on a crash) repaired by /sync; moving the
+    frame to the commit path is a roadmap item.
+  </aside>
+</section>

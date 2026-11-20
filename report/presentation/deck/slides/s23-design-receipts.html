@@ -1,0 +1,102 @@
+<section id="s23-design-receipts">
+  <p class="eyebrow">05 · CHAT CORE</p>
+  <h2>Design: receipts, typing and presence</h2>
+  <div class="body">
+    <div style="zoom: 1.12">
+      <div style="display: flex; gap: 14px; align-items: center; margin-bottom: 14px">
+        <span class="tag red">OWNER</span
+        ><span style="font-size: 23px; font-weight: 700; color: #272d3d">chat service + chat-ws</span
+        ><span class="small">Neon conversation_members cursors; DynamoDB connection rows</span>
+      </div>
+      <div style="display: flex; align-items: center; margin-bottom: 14px">
+        <span class="lab" style="flex: 0 0 130px; font-size: 20px; color: #5b6170">Receipts</span>
+        <div class="tint blue" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          Recipient device<small>stores the message</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint pur" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          PUT /delivered<small>seq</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint pur" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          PUT /read<small>seq (implies delivered)</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint teal" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          member row<small>last_delivered_seq, last_read_seq</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint red" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          frame to sender<small>socket</small>
+        </div>
+      </div>
+      <div style="display: flex; align-items: center; margin-bottom: 14px">
+        <span class="lab" style="flex: 0 0 130px; font-size: 20px; color: #5b6170">Typing</span>
+        <div class="tint blue" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          Typist<small>one frame per 3 s</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint pur" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          chat-ws<small>relays to members</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint blue" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          Others<small>indicator clears after 3 s</small>
+        </div>
+      </div>
+      <div style="display: flex; align-items: center; margin-bottom: 14px">
+        <span class="lab" style="flex: 0 0 130px; font-size: 20px; color: #5b6170">Presence</span>
+        <div class="tint blue" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          Heartbeat<small>on the socket</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint gry" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          DynamoDB<small>lastHeartbeat</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint blue" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          Direct header<small>online dot</small>
+        </div>
+      </div>
+      <div class="row" style="gap: 16px; margin-top: 6px">
+        <div class="box f1" style="padding: 14px 20px; min-width: 0">
+          <p class="lab c-pur" style="font-size: 21px">Data</p>
+          <ul style="font-size: 21px; margin-top: 6px; padding-left: 22px; line-height: 1.3">
+            <li>two cursors per member, not a row per message</li>
+            <li>nothing is stored for typing</li>
+          </ul>
+        </div>
+        <div class="box f1" style="padding: 14px 20px; min-width: 0">
+          <p class="lab c-red" style="font-size: 21px">Decisions</p>
+          <ul style="font-size: 21px; margin-top: 6px; padding-left: 22px; line-height: 1.3">
+            <li>D-166 Sent / Delivered / Seen from a real device ack</li>
+            <li>D-159 a block also cuts typing, presence and receipts</li>
+          </ul>
+        </div>
+        <div class="box f1" style="padding: 14px 20px; min-width: 0">
+          <p class="lab c-ora" style="font-size: 21px">Trade-off</p>
+          <ul style="font-size: 21px; margin-top: 6px; padding-left: 22px; line-height: 1.3">
+            <li>cursors give a status, never a time</li>
+            <li>cost grows with members, not with messages</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >One cursor per member answers "who has seen it" at a cost that does not grow with messages.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Cac. 45 s. Owner: chat (cursors on conversation_members, D-166) and chat-ws (typing frames). The status
+    under your newest message is computed on the client from the member cursors: Sent (acknowledged),
+    Delivered (the other device stored it: PUT /delivered), Seen (PUT /read, read implies delivered). The
+    cursor model stays and never gives times. Typing is a frame per 3 s, relayed, never stored. Presence is a
+    heartbeat row; D-159: a block cuts typing, presence, reactions and receipts. If asked: the live frame to
+    the sender needs the cloud socket; the local dev server has none (screens on the next slide were driven
+    through the API).
+  </aside>
+</section>

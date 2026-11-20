@@ -1,0 +1,59 @@
+<section id="s39-ai-guard">
+  <p class="eyebrow">06 · AI AND SAFETY</p>
+  <h2>AI guard: quota, consent, kill switch</h2>
+  <div class="body">
+    <div style="zoom: 1.45; flex: 1; display: flex; flex-direction: column; min-height: 0">
+      <div style="display: flex; align-items: center; margin-top: 20px">
+        <div class="tint blue" style="flex: 1; min-width: 0; font-size: 22px">
+          Request<small>selected text only</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint red" style="flex: 1; min-width: 0; font-size: 22px">
+          Kill switch<small>+ consent, fail closed</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint pur" style="flex: 1; min-width: 0; font-size: 22px">
+          Cache<small>SHA-256 key, free hit</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint ora" style="flex: 1; min-width: 0; font-size: 22px">
+          Reserve quota<small>worst case, atomic</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint teal" style="flex: 1; min-width: 0; font-size: 22px">
+          Provider<small>retry max 2</small>
+        </div>
+      </div>
+      <div class="row" style="gap: 18px; margin-top: 34px">
+        <div class="kpi f1"><b class="c-ora">$0.05</b><span>per user per day</span></div>
+        <div class="kpi f1"><b class="c-red">$2.00</b><span>per day, whole system</span></div>
+        <div class="kpi f1"><b class="c-pur">60 s</b><span>reservation expires</span></div>
+        <div class="kpi f1"><b class="c-teal">1,500 ms</b><span>cap on provider retries</span></div>
+      </div>
+      <div class="tint teal" style="margin-top: 30px; text-align: left; font-size: 24px">
+        Provider errors: at most two retries, then one generic message to the user; the reservation expires
+        after 60 s so a crashed call never locks the quota.
+      </div>
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >Spend is bounded before any call: $0.05 per user, $2.00 per day for the system, consent first.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Thong. 50 s. D-142: the gateway in the ai service owns spend and consent, not content. Order: kill switch
+    and consent for the current privacy notice (2026-11-15) first, switches are SSM parameters; missing
+    credential closes the feature with 503 (fail closed); result cache keyed by SHA-256 before any cost is
+    reserved (D-143); then atomic reservation of the worst-case cost against $0.05 per user per day and $2.00
+    per day for the system (429 when exceeded); reservation expires after 60 s so a crashed Lambda does not
+    lock a quota; provider retries capped at 1,500 ms. $2/day would be about $60 in a 30-day month: NFR-16
+    depends on the free provider quota. Privacy: no credentials, tokens, emails or unselected messages are
+    sent; raw prompts are never stored (rule 20). Moderation is the exception: reads message bodies, needs no
+    consent, costs nothing; E2EE ruled out for that reason. Honest finding: the 503 was the provider, not
+    fixed by us; executor retries at most twice after a fast 429/503, chat replaces provider errors with "AI
+    service is temporarily unavailable". Sources: ch11 11.8, refresh-facts section 4.
+  </aside>
+</section>

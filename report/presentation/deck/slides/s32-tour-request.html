@@ -1,0 +1,100 @@
+<section id="s32-tour-request">
+  <p class="eyebrow">05 · CODEBASE TOUR</p>
+  <h2>How a request travels, and how to add an endpoint</h2>
+  <div class="body">
+    <div style="zoom: 1.2">
+      <p class="lab c-red" style="margin-bottom: 6px">POST /api/v1/conversations/:id/messages</p>
+      <div style="display: flex; align-items: center; margin-bottom: 14px">
+        <div class="tint blue" style="flex: 1; min-width: 0; font-size: 20px; padding: 10px 8px">
+          web service<small>modules/chat/services, httpClient + JWT</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint red" style="flex: 1; min-width: 0; font-size: 20px; padding: 10px 8px">
+          CloudFront + API GW<small>/api/v1/...</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint ora" style="flex: 1; min-width: 0; font-size: 20px; padding: 10px 8px">
+          lambda.ts<small>wires adapters once, outside the handler</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint pur" style="flex: 1; min-width: 0; font-size: 20px; padding: 10px 8px">
+          routes.ts<small>route table, basePath /api/v1</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint pur" style="flex: 1; min-width: 0; font-size: 20px; padding: 10px 8px">
+          handlers<small>verify caller, zod parse, call, respond</small>
+        </div>
+      </div>
+      <div style="display: flex; align-items: center; margin-bottom: 14px">
+        <div class="tint pur" style="flex: 1; min-width: 0; font-size: 20px; padding: 10px 8px">
+          send-message.ts<small>use case: rules in order</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint gry" style="flex: 1; min-width: 0; font-size: 20px; padding: 10px 8px">
+          ports.ts<small>MessageRepository</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint teal" style="flex: 1; min-width: 0; font-size: 20px; padding: 10px 8px">
+          message-repository.ts<small>Drizzle, filters deleted_at</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint teal" style="flex: 1; min-width: 0; font-size: 20px; padding: 10px 8px">
+          Postgres<small>chat.messages</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint blue" style="flex: 1; min-width: 0; font-size: 20px; padding: 10px 8px">
+          Result<small>errorResponse maps AppError to a status</small>
+        </div>
+      </div>
+      <p class="lab c-pur" style="margin: 4px 0 6px">
+        Add an endpoint in the same order, each step testable before the next
+      </p>
+      <div style="display: flex; gap: 8px">
+        <div class="tint blue" style="flex: 1; min-width: 0; padding: 8px 6px; font-size: 20px">
+          <b>1</b> domain rule
+        </div>
+        <div class="tint gry" style="flex: 1; min-width: 0; padding: 8px 6px; font-size: 20px">
+          <b>2</b> port
+        </div>
+        <div class="tint pur" style="flex: 1; min-width: 0; padding: 8px 6px; font-size: 20px">
+          <b>3</b> use case
+        </div>
+        <div class="tint teal" style="flex: 1; min-width: 0; padding: 8px 6px; font-size: 20px">
+          <b>4</b> repository
+        </div>
+        <div class="tint ora" style="flex: 1; min-width: 0; padding: 8px 6px; font-size: 20px">
+          <b>5</b> schema, handler, route
+        </div>
+        <div class="tint red" style="flex: 1; min-width: 0; padding: 8px 6px; font-size: 20px">
+          <b>6</b> client type
+        </div>
+        <div class="tint teal" style="flex: 1; min-width: 0; padding: 8px 6px; font-size: 20px">
+          <b>7</b> prove it
+        </div>
+      </div>
+      <p class="small" style="margin-top: 10px">
+        First: find the FR id in requirements.md and check the nouns in GLOSSARY.md. Last: make ci-full and
+        make lint-arch-verify.
+      </p>
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >The order you build an endpoint in is the order the request travels: rule, port, use case, store,
+      handler, route.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Cac. 60 s. Source: .claude/skills/add-endpoint/SKILL.md (the steps and the checklist) and the files on
+    main: clients/web/src/modules/chat/services (real adapter over api/httpClient),
+    services/chat/internal/entrypoints/http/lambda.ts (builds the adapters outside the handler, rule 8) and
+    main.ts (createHandler), adapters/inbound/http/routes.ts (chatApp, assertRoutesAreUnambiguous at load),
+    handlers.ts (postMessages), application/send-message.ts, application/ports.ts,
+    adapters/outbound/store/message-repository.ts. The local dev server (tools/dev-server) mounts the very
+    same chatApp, so what you run locally is what Lambda runs. A handler that is longer than translate, call,
+    respond is doing a use case job; status codes come from errorResponse (STATUS_BY_CODE in
+    @ott/platform/http), never a literal. Write the unit test of the rule and of the use case before any SQL.
+  </aside>
+</section>
