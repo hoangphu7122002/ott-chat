@@ -566,7 +566,7 @@ describe('SignInPage — the password path', () => {
   });
 
   it('forgot password is still here, and returns to the password screen', () => {
-    openPassword({ onRequestPasswordReset: () => Promise.resolve({ key: 'auth.resetLinkSentNotice' }) });
+    openPassword({ onRequestPasswordReset: () => Promise.resolve({ kind: 'sent' }) });
     act(() => button('Quên mật khẩu?').click());
     expect(headings()).toEqual(['Đặt lại mật khẩu']);
     act(() => button('Quay lại đăng nhập').click());
@@ -886,5 +886,112 @@ describe('SignInPage — the code step after Google (D-155)', () => {
     render({ googleCode: google(), onSignInWithOAuth: () => Promise.resolve() });
     expect(headings()).toEqual(['Kiểm tra email của bạn']);
     expect(container.textContent).toContain('Google đã xác nhận');
+  });
+});
+
+describe('SignInPage — send reset link: feedback and resend wait (FR-1.7)', () => {
+  const SENT_TEXT =
+    'Nếu tài khoản tồn tại với an@example.com, chúng tôi đã gửi liên kết. Hãy kiểm tra cả thư rác.';
+  const submitButton = () => container.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+  const advance = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+
+  const openForgot = (onRequestPasswordReset: NonNullable<SignInPageProps['onRequestPasswordReset']>) => {
+    openPassword({ onRequestPasswordReset });
+    act(() => button('Quên mật khẩu?').click());
+    type(input('Email'), 'an@example.com');
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(new Date('2026-11-20T10:00:00Z'));
+  });
+
+  it('shows a busy label while sending, drops a second press, then confirms in a polite status', async () => {
+    let finish: (outcome: { kind: 'sent' }) => void = () => undefined;
+    const onRequestPasswordReset = vi.fn(
+      () => new Promise<{ kind: 'sent' }>((resolve) => (finish = resolve)),
+    );
+    openForgot(onRequestPasswordReset);
+    // The live region is on the page before its text arrives.
+    expect(container.querySelector('[role="status"][aria-live="polite"]')).not.toBeNull();
+
+    submit();
+    expect(submitButton().textContent).toBe('Đang gửi liên kết…');
+    expect(submitButton().getAttribute('aria-disabled')).toBe('true');
+    expect(submitButton().getAttribute('aria-busy')).toBe('true');
+    submit();
+    expect(onRequestPasswordReset).toHaveBeenCalledTimes(1);
+
+    finish({ kind: 'sent' });
+    await flush();
+    expect(statuses()).toContain(SENT_TEXT);
+    expect(container.querySelector('[role="status"][aria-live="polite"]')?.textContent).toBe(SENT_TEXT);
+    expect(alerts()).toEqual([]);
+  });
+
+  it('then locks for 60 s with a countdown on the button, which the live regions never repeat', async () => {
+    const onRequestPasswordReset = vi.fn(() => Promise.resolve({ kind: 'sent' } as const));
+    openForgot(onRequestPasswordReset);
+    submit();
+    await flush();
+    expect(submitButton().textContent).toBe('Gửi lại sau 1:00');
+    expect(submitButton().getAttribute('aria-disabled')).toBe('true');
+
+    submit();
+    await flush();
+    expect(onRequestPasswordReset).toHaveBeenCalledTimes(1);
+
+    const heard: string[] = [];
+    for (let tick = 0; tick < 5; tick += 1) {
+      advance(1000);
+      heard.push(...statuses().filter((text): text is string => text !== null && /\d:\d\d/.test(text)));
+    }
+    expect(submitButton().textContent).toBe('Gửi lại sau 0:55');
+    expect(heard).toEqual([]);
+
+    advance(55_000);
+    expect(submitButton().textContent).toBe('Gửi lại liên kết');
+    expect(submitButton().getAttribute('aria-disabled')).toBe('false');
+    // The end of the wait is announced once.
+    expect(statuses()).toContain('Bạn có thể gửi lại liên kết ngay bây giờ.');
+
+    submit();
+    await flush();
+    expect(onRequestPasswordReset).toHaveBeenCalledTimes(2);
+    expect(submitButton().textContent).toBe('Gửi lại sau 1:00');
+  });
+
+  it('a rate limit says so in one alert and restarts the wait; it is not a confirmation', async () => {
+    const onRequestPasswordReset = vi.fn(() => Promise.resolve({ kind: 'rateLimited' } as const));
+    openForgot(onRequestPasswordReset);
+    submit();
+    await flush();
+    expect(alerts()).toHaveLength(1);
+    expect(alerts()[0]?.textContent).toBe('Bạn thao tác quá nhanh. Hãy đợi khoảng một phút rồi thử lại.');
+    expect(statuses()).not.toContain(SENT_TEXT);
+    expect(submitButton().textContent).toBe('Gửi lại sau 1:00');
+    advance(60_000);
+    expect(submitButton().textContent).toBe('Gửi liên kết đặt lại');
+  });
+
+  it('a lost connection is an alert and does not start a wait', async () => {
+    openForgot(() => Promise.resolve({ kind: 'failed', errorKey: 'auth.error.network' } as const));
+    submit();
+    await flush();
+    expect(alerts()).toHaveLength(1);
+    expect(submitButton().textContent).toBe('Gửi liên kết đặt lại');
+    expect(submitButton().getAttribute('aria-disabled')).toBe('false');
+  });
+
+  it('a corrected address is not held back by the wait the wrong one started', async () => {
+    const onRequestPasswordReset = vi.fn(() => Promise.resolve({ kind: 'sent' } as const));
+    openForgot(onRequestPasswordReset);
+    submit();
+    await flush();
+    type(input('Email'), 'binh@example.com');
+    expect(submitButton().textContent).toBe('Gửi liên kết đặt lại');
+    submit();
+    await flush();
+    expect(onRequestPasswordReset).toHaveBeenLastCalledWith('binh@example.com');
   });
 });

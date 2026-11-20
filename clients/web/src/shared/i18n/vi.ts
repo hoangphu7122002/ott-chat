@@ -658,6 +658,11 @@ export const vi: Record<MessageKey, string> = {
   'auth.sendingResetLink': 'Đang gửi liên kết…',
   'auth.resetLinkSentNotice':
     'Nếu tài khoản tồn tại với email đó, chúng tôi đã gửi liên kết đặt lại mật khẩu.',
+  'auth.resetLinkSentTo':
+    'Nếu tài khoản tồn tại với {email}, chúng tôi đã gửi liên kết. Hãy kiểm tra cả thư rác.',
+  'auth.resendLinkIn': 'Gửi lại sau {time}',
+  'auth.resendResetLink': 'Gửi lại liên kết',
+  'auth.resetResendReady': 'Bạn có thể gửi lại liên kết ngay bây giờ.',
   'auth.backToSignIn': 'Quay lại đăng nhập',
   'auth.resetPasswordTagline': 'Đặt mật khẩu mới cho tài khoản của bạn.',
   'auth.newPassword': 'Mật khẩu mới',
@@ -677,8 +682,21 @@ export const vi: Record<MessageKey, string> = {
   'profile.error.currentPasswordRequired': 'Hãy nhập mật khẩu hiện tại.',
   'profile.error.currentPasswordWrong': 'Mật khẩu hiện tại không đúng.',
   'profile.error.passwordUpdateFailed': 'Không đổi được mật khẩu. Hãy thử lại.',
-  'profile.noPasswordHint':
-    'Bạn đã đăng nhập bằng Google hoặc mã gửi qua email nên tài khoản chưa có mật khẩu; hãy đặt mật khẩu qua mục “Quên mật khẩu?” ở màn hình đăng nhập để bật đăng nhập bằng mật khẩu.',
+  'profile.setPasswordSection': 'Đặt mật khẩu',
+  'profile.passwordStatusLabel': 'Mật khẩu',
+  'profile.passwordStatusNotSet': 'Chưa đặt',
+  'profile.setPasswordHint':
+    'Bạn đăng nhập bằng Google hoặc mã gửi qua email nên tài khoản chưa có mật khẩu. Đặt mật khẩu để có thêm một cách đăng nhập; đăng nhập bằng Google và mã email vẫn dùng được.',
+  'profile.setPassword': 'Đặt mật khẩu',
+  'profile.settingPassword': 'Đang đặt mật khẩu…',
+  'profile.passwordSet': 'Đã đặt mật khẩu. Bạn vẫn có thể đăng nhập bằng Google hoặc mã gửi qua email.',
+  'profile.passwordCodeSent': 'Chúng tôi đã gửi mã 6 chữ số tới {email} để xác nhận là bạn.',
+  'profile.confirmSetPassword': 'Xác nhận và đặt mật khẩu',
+  'profile.passwordCodeCancel': 'Quay lại',
+  'profile.error.codeInvalid': 'Mã sai hoặc đã hết hạn. Hãy xem email mới nhất, hoặc gửi mã mới.',
+  'profile.error.codeSendFailed': 'Không gửi được mã. Hãy thử lại sau một phút.',
+  'profile.error.passwordWeak': 'Mật khẩu này quá dễ đoán hoặc đã bị lộ. Hãy chọn mật khẩu khác.',
+  'profile.error.passwordSetFailed': 'Không đặt được mật khẩu. Hãy thử lại.',
 
   // ai.* — E18 Tóm tắt & dịch theo yêu cầu (FR-10, D-142, D-143).
   'ai.translate.action': 'Dịch',

@@ -1,6 +1,8 @@
 export { AuthProvider, useAuthContext, useOnSessionEnd } from './contexts/AuthContext';
 export { SignInPage } from './pages/SignInPage';
 export { PasswordField } from './components/PasswordField';
+export { OtpCodeInput } from './components/OtpCodeInput';
+export { ResendCodeButton } from './components/ResendCodeButton';
 export { TextField } from './components/TextField';
 export type { AuthUser, AuthState, UseAuthResult } from './hooks/useAuth';
 export { LocalStorageTokenStorage, createTokenStorage } from './services/tokenStorage';
@@ -20,6 +22,7 @@ export {
   isValidEmail,
   isValidOtpCode,
   isValidPassword,
+  maskEmail,
   normaliseDisplayName,
   normaliseEmail,
   normaliseOtpCode,
@@ -41,6 +44,8 @@ export {
   validateSignUpForm,
 } from './model/rules';
 export { changePasswordFieldFor } from './model/auth-form';
+export { validateReauthCodeForm } from './model/passwordFlows';
+export type { PasswordResetOutcome, SetPasswordOutcome } from './model/passwordFlows';
 export type { ChangePasswordField } from './model/auth-form';
 export type {
   AuthFormMode,

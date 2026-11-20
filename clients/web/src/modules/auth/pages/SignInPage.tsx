@@ -15,6 +15,7 @@ import {
 import type { AuthField, AuthFormValues } from '@web/modules/auth/model/auth-form';
 import {
   DISPLAY_NAME_MAX,
+  formatCountdown,
   maskEmail,
   normaliseDisplayName,
   shouldShowGoogleSignIn,
@@ -26,6 +27,9 @@ import {
   validateSignUpForm,
 } from '@web/modules/auth/model/rules';
 import type { AuthFormMode } from '@web/modules/auth/model/rules';
+import type { PasswordResetOutcome } from '@web/modules/auth/model/passwordFlows';
+import { cooldownKey, cooldownSecondsLeft, startCooldown } from '@web/modules/auth/model/resendCooldown';
+import type { Cooldown } from '@web/modules/auth/model/resendCooldown';
 import { initialFlow, nextFlow } from '@web/modules/auth/model/signInFlow';
 import type { CodeOrigin, FlowEvent } from '@web/modules/auth/model/signInFlow';
 import { AndroidBanner, ApkDownloadLink } from '@web/modules/download';
@@ -156,8 +160,11 @@ export interface SignInPageProps {
   onRequestEmailOtp(email: string): Promise<FailureText | null>;
   /** FR-1.2 — Verify the 6-digit one-time code sent to `email`. A failure arrives as the `error` prop. */
   onVerifyEmailOtp(email: string, code: string): Promise<void>;
-  /** FR-1.7 — Request a password reset email link. Never reveals whether the email exists. */
-  onRequestPasswordReset?(email: string): Promise<FailureText | null>;
+  /**
+   * FR-1.7 — Request a password reset email link. Never reveals whether the email
+   * exists: `sent` for any address, `rateLimited` (start the wait again) or `failed` (offline).
+   */
+  onRequestPasswordReset?(email: string): Promise<PasswordResetOutcome>;
   /** FR-1.7 — True when the user arrived via a password recovery link (`PASSWORD_RECOVERY` event). */
   passwordRecovery?: boolean;
   /** FR-1.7 — Set the new password during a recovery session. */
@@ -242,6 +249,12 @@ export function SignInPage({
   const [oauthSubmitting, setOauthSubmitting] = useState(false);
   const [resending, setResending] = useState(false);
   const [notice, setNotice] = useState<FailureText | null>(null);
+  // The address a reset link was last sent to: what the confirmation on the forgot screen names.
+  const [resetSentTo, setResetSentTo] = useState<string | null>(null);
+  // The wait before that address may ask again. Kept across screens (the server's limit does not
+  // care that someone went back and returned), cleared only by being over.
+  const [resetCooldown, setResetCooldown] = useState<Cooldown | null>(null);
+  const [now, setNow] = useState(() => Date.now());
   // The parent's answer to the name step, when it is not the `error` prop.
   const [localAnswer, setLocalAnswer] = useState<MessageKey | null>(null);
   // `Date.now()` of the last code sent — what the resend countdown counts from.
@@ -307,6 +320,15 @@ export function SignInPage({
     // Same: only a failed attempt moves focus.
   }, [focusSummary]);
 
+  // One timer while a wait is running: the label's number comes from the clock, not from counting ticks.
+  const waiting = resetCooldown !== null && resetCooldown.endsAt > now;
+  useEffect(() => {
+    if (!waiting) return;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [waiting, resetCooldown]);
+
   const isLanding = mode === 'landing';
   const isRegister = mode === 'register';
   const isEmail = mode === 'email';
@@ -347,6 +369,7 @@ export function SignInPage({
     setRevealed(NOTHING_REVEALED);
     setSummaryOpen(false);
     setNotice(null);
+    setResetSentTo(null);
     setLocalAnswer(null);
     setAnswerHidden(true);
   }
@@ -372,11 +395,21 @@ export function SignInPage({
     if (isForgotPassword) {
       const check = validatePasswordResetRequestForm(current.email);
       if (!check.ok || !onRequestPasswordReset) return null;
-      return onRequestPasswordReset(check.email).then((sentNotice) => {
-        if (sentNotice !== null) {
-          setField('email', check.email);
-          setNotice(sentNotice);
+      // Still waiting for this address: the button says so, and a press does nothing.
+      if (cooldownSecondsLeft(resetCooldown, check.email, Date.now()) > 0) return null;
+      setResetSentTo(null);
+      return onRequestPasswordReset(check.email).then((outcome) => {
+        const at = Date.now();
+        setNow(at);
+        setField('email', check.email);
+        if (outcome.kind === 'failed') {
+          setLocalAnswer(outcome.errorKey);
+          return;
         }
+        // Sent, or told to slow down: either way the next press is a minute away.
+        setResetCooldown(startCooldown(check.email, at));
+        if (outcome.kind === 'rateLimited') setLocalAnswer('auth.error.rateLimited');
+        else setResetSentTo(check.email);
       });
     }
 
@@ -569,6 +602,16 @@ export function SignInPage({
               ? t('auth.signingIn')
               : t('auth.sendingCode');
 
+  const resetSecondsLeft = isForgotPassword ? cooldownSecondsLeft(resetCooldown, values.email, now) : 0;
+  const resetCooling = resetSecondsLeft > 0;
+  // "Resend" only once a link went to the address now in the field; edit it and this is a fresh send.
+  const resetResend = resetSentTo !== null && cooldownKey(resetSentTo) === cooldownKey(values.email);
+  // Announced once, when the wait is over: a live region ticking every second would drown a screen reader.
+  const resetReady =
+    isForgotPassword &&
+    resetCooldown !== null &&
+    resetCooldown.key === cooldownKey(values.email) &&
+    !resetCooling;
   const busy = submitting || oauthSubmitting || resending;
   const showGoogle = shouldShowGoogleSignIn(mode, onSignInWithOAuth !== undefined);
 
@@ -771,7 +814,23 @@ export function SignInPage({
             </>
           )}
 
-          {notice !== null && (
+          {/* The one confirmation of a sent link. The region is on the page before its text arrives,
+              so a screen reader announces the text when it is added. */}
+          {isForgotPassword && (
+            <div role="status" aria-live="polite">
+              {resetSentTo !== null && (
+                <p className="rounded-field border border-accent bg-accent-soft px-4 py-3 text-sm font-medium text-accent-fg">
+                  {t('auth.resetLinkSentTo', { email: resetSentTo })}
+                </p>
+              )}
+            </div>
+          )}
+          {isForgotPassword && (
+            <p role="status" className="sr-only">
+              {resetReady ? t('auth.resetResendReady') : ''}
+            </p>
+          )}
+          {notice !== null && !isForgotPassword && (
             <p role="status" className="text-sm text-text-secondary">
               {text(notice)}
             </p>
@@ -787,11 +846,17 @@ export function SignInPage({
           {!isLanding && (
             <button
               type="submit"
-              aria-disabled={busy}
+              aria-disabled={busy || resetCooling}
               aria-busy={submitting}
               className="h-tap w-full rounded-field bg-accent px-4 text-base font-semibold text-accent-contrast transition-colors hover:bg-accent-strong aria-disabled:cursor-wait aria-disabled:opacity-60 aria-disabled:hover:bg-accent"
             >
-              {submitting ? busyLabel : idleLabel}
+              {submitting
+                ? busyLabel
+                : resetCooling
+                  ? t('auth.resendLinkIn', { time: formatCountdown(resetSecondsLeft) })
+                  : isForgotPassword && resetResend
+                    ? t('auth.resendResetLink')
+                    : idleLabel}
             </button>
           )}
 

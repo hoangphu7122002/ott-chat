@@ -30,6 +30,8 @@ import {
   sanitiseSignInError,
   sanitiseSignUpError,
 } from '@web/modules/auth/model/rules';
+import { classifyPasswordResetError, classifySetPasswordError } from '@web/modules/auth/model/passwordFlows';
+import type { PasswordResetOutcome, SetPasswordOutcome } from '@web/modules/auth/model/passwordFlows';
 import type { FailureText, MessageKey } from '@web/shared/i18n';
 
 export interface AuthUser {
@@ -94,11 +96,11 @@ export type UseAuthResult = AuthState & {
    */
   completeProfile(displayName: string): Promise<void>;
   /**
-   * FR-1.7: Request a password-reset link to `email`. Always resolves to the
-   * uniform "if an account exists, we sent a link" notice unless rate-limited
-   * (FR-1.2: never reveals whether the email exists).
+   * FR-1.7: Request a password-reset link to `email`. Resolves to `sent` for any
+   * address unless rate-limited or offline (FR-1.2: never reveals whether the
+   * email exists), so the page can show one confirmation and start the resend wait.
    */
-  requestPasswordReset(email: string): Promise<FailureText | null>;
+  requestPasswordReset(email: string): Promise<PasswordResetOutcome>;
   /**
    * FR-1.7: Complete a password recovery session by setting the new password.
    */
@@ -109,6 +111,15 @@ export type UseAuthResult = AuthState & {
    * to display on failure.
    */
   changePassword(currentPassword: string, newPassword: string): Promise<FailureText | null>;
+  /**
+   * FR-1.4: Set a first password on the signed-in account that has none (Google,
+   * or an emailed code), without leaving the signed-in state. `needsCode` means
+   * Supabase wants the emailed code first (`requestPasswordCode`); retry with it
+   * as `code`. On `done` the user's `hasPassword` is already `true`.
+   */
+  setPassword(newPassword: string, code?: string): Promise<SetPasswordOutcome>;
+  /** Emails the signed-in user the code that confirms a password change. `null` when sent, else why not. */
+  requestPasswordCode(): Promise<FailureText | null>;
   /**
    * "Send a new code" on the code step after Google, to Google's address and never
    * creating an account. Resolves to the notice to show, or `null` when it was not
@@ -457,27 +468,16 @@ export function useAuth(
     );
   }, []);
 
-  const requestPasswordReset = useCallback(async (email: string): Promise<FailureText | null> => {
+  const requestPasswordReset = useCallback(async (email: string): Promise<PasswordResetOutcome> => {
     const redirectTo = getConfig().authRedirectUrl;
     const { error } = await supabase.auth.resetPasswordForEmail(
       email,
       redirectTo !== undefined ? { redirectTo } : undefined,
     );
-    if (error) {
-      const fallback: MessageKey = 'auth.resetLinkSentNotice';
-      const sanitised = sanitisePasswordFlowError(error.message, fallback);
-      // FR-1.2 & FR-1.7: unless the error is in the known-safe allow-list
-      // (e.g. rate limit), show the uniform "if an account exists, we sent a link"
-      // notice so account existence is never revealed.
-      if (sanitised === fallback) {
-        setState({ status: 'signedOut', error: null });
-        return { key: 'auth.resetLinkSentNotice' };
-      }
-      setState({ status: 'signedOut', error: sanitised });
-      return null;
-    }
-    setState({ status: 'signedOut', error: null });
-    return { key: 'auth.resetLinkSentNotice' };
+    // FR-1.2 & FR-1.7: only a rate limit or a lost connection is told apart; any
+    // other answer is `sent`, so account existence is never revealed. The page
+    // owns what it shows: nothing here touches the auth state.
+    return classifyPasswordResetError(error);
   }, []);
 
   const completePasswordRecovery = useCallback(async (newPassword: string): Promise<boolean> => {
@@ -536,6 +536,36 @@ export function useAuth(
     [],
   );
 
+  const setPassword = useCallback(async (newPassword: string, code?: string): Promise<SetPasswordOutcome> => {
+    const { data, error } = await supabase.auth.updateUser({
+      password: newPassword,
+      data: { [HAS_PASSWORD_METADATA_KEY]: true },
+      ...(code !== undefined ? { nonce: code } : {}),
+    });
+    const outcome = classifySetPasswordError(error, code !== undefined);
+    if (outcome.kind === 'done') {
+      // Stay signed in: only the flag changes, so the Security section turns into the change form.
+      setState((previous) =>
+        previous.status === 'signedIn'
+          ? {
+              status: 'signedIn',
+              user: {
+                ...previous.user,
+                hasPassword: data.user ? accountHasPassword(data.user, null) : true,
+              },
+            }
+          : previous,
+      );
+    }
+    return outcome;
+  }, []);
+
+  const requestPasswordCode = useCallback(async (): Promise<FailureText | null> => {
+    const { error } = await supabase.auth.reauthenticate();
+    if (error === null) return null;
+    return { key: sanitisePasswordFlowError(error.message, 'profile.error.codeSendFailed') };
+  }, []);
+
   const signOut = useCallback(async () => {
     // This device only (FR-9.1, Q-3): the user's other devices stay signed in.
     // Normally onAuthStateChange drives the transition to signedOut, and with
@@ -562,6 +592,8 @@ export function useAuth(
     requestPasswordReset,
     completePasswordRecovery,
     changePassword,
+    setPassword,
+    requestPasswordCode,
     resendGoogleCode,
     cancelGoogleCode,
     signOut,
