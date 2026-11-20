@@ -916,6 +916,17 @@ export const vi: Record<MessageKey, string> = {
   'profile.privacy.lastSeen': 'Hiện lần truy cập cuối và trạng thái trực tuyến',
   'profile.privacy.lastSeenHint':
     'Nếu tắt, người khác sẽ thấy bạn ngoại tuyến, và bạn cũng không thấy khi họ trực tuyến.',
+  'notify.row.title': 'Thông báo trên máy tính và khi chạy nền',
+  'notify.row.hint':
+    'Hiện thông báo khi có tin nhắn đến lúc ứng dụng đang chạy nền. Chỉ áp dụng cho thiết bị này; cuộc trò chuyện đã tắt tiếng và tin nhắn của bạn không bao giờ báo.',
+  'notify.status.on': 'Đang bật. Bạn sẽ nhận thông báo tin nhắn mới khi ứng dụng chạy nền.',
+  'notify.status.off': 'Đang tắt.',
+  'notify.status.default': 'Đang tắt. Trình duyệt sẽ xin quyền khi bạn bật.',
+  'notify.status.denied':
+    'Trình duyệt đang chặn. Để bật, hãy cho phép thông báo cho trang này trong cài đặt trình duyệt hoặc hệ thống, rồi tải lại trang.',
+  'notify.status.unsupported':
+    'Trình duyệt này không hiển thị được thông báo. Trên iPhone, hãy thêm ứng dụng vào Màn hình chính trước.',
+  'notify.newMessage': 'Tin nhắn mới',
   'profile.privacy.error': 'Không lưu được. Cài đặt của bạn chưa thay đổi.',
   'profile.app.version': 'Phiên bản ứng dụng',
   'profile.app.versionValue': '{version} · build {date}',

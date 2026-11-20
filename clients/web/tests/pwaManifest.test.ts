@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 /**
  * iPhone "Add to Home Screen" (PWA) wiring. Nothing here runs a browser; it checks the
  * files a phone would fetch: the manifest is valid JSON, every icon it names exists as a
- * PNG of the declared size, and index.html links them. No service worker on purpose.
+ * PNG of the declared size, and index.html links them. No caching service worker on purpose.
  */
 const WEB = new URL('../', import.meta.url).pathname; // clients/web/
 const read = (rel: string): string => readFileSync(`${WEB}${rel}`, 'utf8');
@@ -81,7 +81,14 @@ describe('index.html', () => {
 
 describe('no caching service worker', () => {
   it('registers none: a cache-first worker would pin old bundles across deploys', () => {
-    expect(existsSync(`${WEB}public/sw.js`)).toBe(false);
+    // D-190: `public/sw.js` exists for notification clicks only. What D-188 forbids is a worker
+    // that can serve bytes: no `fetch` listener, no Cache API, no precache.
+    const worker = (existsSync(`${WEB}public/sw.js`) ? read('public/sw.js') : '').replace(
+      /\/\*[\s\S]*?\*\//g,
+      '',
+    );
+    expect(worker).not.toMatch(/addEventListener\(\s*['"](?:fetch|push|sync)['"]/);
+    expect(worker).not.toMatch(/\bcaches\b|importScripts/);
     expect(existsSync(`${WEB}public/service-worker.js`)).toBe(false);
     expect(read('src/main.tsx')).not.toMatch(/serviceWorker\.register/);
   });
