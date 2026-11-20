@@ -76,7 +76,7 @@ export function ReadIndicator({ message, isMine }: ReadIndicatorProps) {
 
   const callerId = auth.user.id;
   const thread = messages ?? [];
-  const { seen, delivered, pending } = receiptsFor(members, message.seq, callerId);
+  const { seen, delivered, pending, hidden } = receiptsFor(members, message.seq, callerId);
   const others = seen.length + delivered.length + pending.length;
   if (others === 0) return null;
 
@@ -90,7 +90,8 @@ export function ReadIndicator({ message, isMine }: ReadIndicatorProps) {
     // Direct: the one other person has read it. A group: names for one or two
     // readers, the number past that, "all" once nobody is left. The aria-label
     // is the count at every size — the qa suite reads it.
-    const everyone = seen.length === others;
+    // Members with receipts off are not waited for (FR-3.9, D-173).
+    const everyone = seen.length === others - hidden.length;
     const names = seen.map((reader) => personName(reader.displayName, t(UNKNOWN_PERSON_KEY))).join(', ');
     text =
       others === 1

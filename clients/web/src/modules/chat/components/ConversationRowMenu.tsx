@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react';
-import type { ConversationDto } from '@chat/contract/api/conversation';
+import type { ConversationDto, UpdateConversationPreferencesRequest } from '@chat/contract/api/conversation';
 import { useI18n } from '@web/shared/i18n';
 import { ConfirmDialog } from '@web/shared/feedback/ConfirmDialog';
 import { useConversationPreferences } from '@web/modules/chat/hooks/useConversationPreferences';
 import { useDeleteConversation } from '@web/modules/chat/hooks/useDeleteConversation';
 import { conversationLabel } from '@web/modules/chat/model/conversation-label';
-import { isMuted, isPinned } from '@web/modules/chat/model/message-actions';
+import { isArchived, isMarkedUnread, isMuted, isPinned } from '@web/modules/chat/model/message-actions';
 
 /** A touch has to rest this long on a row to open its menu — the same as the reaction picker's. */
 const LONG_PRESS_MS = 450;
@@ -80,6 +80,8 @@ export function ConversationRowMenu({
   const rootRef = useRef<HTMLDivElement | null>(null);
   const pinned = isPinned(conversation);
   const muted = isMuted(conversation);
+  const archived = isArchived(conversation);
+  const markedUnread = isMarkedUnread(conversation);
 
   useEffect(() => {
     rootRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
@@ -91,7 +93,7 @@ export function ConversationRowMenu({
     return () => document.removeEventListener('pointerdown', closeOnOutside);
   }, [onClose]);
 
-  const choose = async (update: { pinned?: boolean; muted?: boolean }) => {
+  const choose = async (update: UpdateConversationPreferencesRequest) => {
     clearError();
     if (await change(conversation.id, update)) onClose();
   };
@@ -143,6 +145,28 @@ export function ConversationRowMenu({
         >
           <MuteGlyph className="size-4 shrink-0 text-text-secondary" />
           {muted ? t('row.unmute') : t('row.mute')}
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          disabled={pending !== null}
+          onClick={() => void choose({ markedUnread: !markedUnread })}
+          className={item}
+          data-testid="row-menu-mark-unread"
+        >
+          <UnreadGlyph className="size-4 shrink-0 text-text-secondary" />
+          {markedUnread ? t('row.markRead') : t('row.markUnread')}
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          disabled={pending !== null}
+          onClick={() => void choose({ archived: !archived })}
+          className={item}
+          data-testid="row-menu-archive"
+        >
+          <ArchiveGlyph className="size-4 shrink-0 text-text-secondary" />
+          {archived ? t('row.unarchive') : t('row.archive')}
         </button>
         <button
           type="button"
@@ -230,6 +254,41 @@ export function PinGlyph({ className }: { readonly className: string }) {
       strokeLinejoin="round"
     >
       <path d="M7.5 3h5l-.8 4.2L14.5 10H5.5l2.8-2.8L7.5 3ZM10 10v7" />
+    </svg>
+  );
+}
+
+export function ArchiveGlyph({ className }: { readonly className: string }) {
+  return (
+    <svg
+      viewBox="0 0 20 20"
+      aria-hidden="true"
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M3 5h14v3H3zM4.5 8v8h11V8M8 11.5h4" />
+    </svg>
+  );
+}
+
+export function UnreadGlyph({ className }: { readonly className: string }) {
+  return (
+    <svg
+      viewBox="0 0 20 20"
+      aria-hidden="true"
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M3 5.5h11M3 5.5v9h12v-5M3 5.5l5.5 4.5 3-2.4" />
+      <circle cx="15.5" cy="5" r="2" fill="currentColor" />
     </svg>
   );
 }

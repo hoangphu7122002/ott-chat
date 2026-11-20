@@ -62,6 +62,8 @@ locals {
     "chat.vote" = { limit = 120, windowSec = 60 }
     # FR-5.16, D-178 — a link preview that costs a fetch (a cache hit is not counted).
     "chat.linkPreview" = { limit = 60, windowSec = 60 }
+    # FR-2.8, FR-2.11 - pin, mute, archive, mark-unread; one tap each.
+    "chat.preference"  = { limit = 120, windowSec = 60 }
     "chat.wsFrame"     = { limit = 30, windowSec = 10 }
     # FR-3.7, D-165 — delivery acknowledgements; the client batches them, so this meets only a script.
     "chat.deliver" = { limit = 1200, windowSec = 60 }

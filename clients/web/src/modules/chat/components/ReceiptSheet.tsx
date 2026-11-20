@@ -31,7 +31,7 @@ export interface ReceiptSheetProps {
  */
 export function ReceiptSheet({ members, seq, callerId, onClose }: ReceiptSheetProps) {
   const { t } = useI18n();
-  const { seen, delivered, pending } = receiptsFor(members, seq, callerId);
+  const { seen, delivered, pending, hidden } = receiptsFor(members, seq, callerId);
   const total = seen.length + delivered.length + pending.length;
   // "Delivered to N of M" counts everyone whose device has it, readers included:
   // a person who read it has certainly received it.
@@ -56,6 +56,11 @@ export function ReceiptSheet({ members, seq, callerId, onClose }: ReceiptSheetPr
       <p className="mb-3 text-sm text-text-secondary">
         {t('receipt.deliveredTo', { count: received, total })}
       </p>
+      {hidden.length > 0 && (
+        <p data-receipt-note="off" className="mb-3 text-xs text-text-muted">
+          {t('receipt.offNote', { count: hidden.length })}
+        </p>
+      )}
       {groups.map(
         (group) =>
           group.people.length > 0 && (

@@ -53,8 +53,19 @@ const bodyError = () => invalid('the request did not match the expected shape');
 const forwardBodySchema = z.object({ targetConversationId: idSchema, clientMsgId: idSchema });
 const pinBodySchema = z.object({ messageId: idSchema });
 const preferencesBodySchema = z
-  .object({ pinned: z.boolean().optional(), muted: z.boolean().optional() })
-  .refine((body) => body.pinned !== undefined || body.muted !== undefined);
+  .object({
+    pinned: z.boolean().optional(),
+    muted: z.boolean().optional(),
+    archived: z.boolean().optional(),
+    markedUnread: z.boolean().optional(),
+  })
+  .refine(
+    (body) =>
+      body.pinned !== undefined ||
+      body.muted !== undefined ||
+      body.archived !== undefined ||
+      body.markedUnread !== undefined,
+  );
 
 /** `POST …/messages/:messageId/forward` — 201 with the new message, as a send does. */
 export async function postForwardMessage(deps: ChatDeps, request: HttpRequest): Promise<HttpResponse> {
@@ -139,7 +150,7 @@ export async function deletePin(deps: ChatDeps, request: HttpRequest): Promise<H
   });
 }
 
-/** `PUT …/preferences` `{ pinned?, muted? }` — the caller's own, 204. */
+/** `PUT …/preferences` `{ pinned?, muted?, archived?, markedUnread? }` — the caller's own, 204. */
 export async function putPreferences(deps: ChatDeps, request: HttpRequest): Promise<HttpResponse> {
   if (deps.preferences === undefined) {
     return errorResponse(appError(ErrorCode.Internal, 'conversation preferences are not configured here'));
@@ -153,12 +164,20 @@ export async function putPreferences(deps: ChatDeps, request: HttpRequest): Prom
     if (!body.success) return errorResponse(bodyError());
 
     const result = await setConversationPreferences(
-      { conversations: deps.conversations, memberships: deps.memberships, preferences, clock: deps.clock },
+      {
+        conversations: deps.conversations,
+        memberships: deps.memberships,
+        preferences,
+        clock: deps.clock,
+        limiter: deps.limiter,
+      },
       {
         conversationId: conversationId.value,
         callerId: caller.userId,
         pinned: body.data.pinned,
         muted: body.data.muted,
+        archived: body.data.archived,
+        markedUnread: body.data.markedUnread,
       },
     );
     return result.ok ? noContentResponse() : errorResponse(result.error);

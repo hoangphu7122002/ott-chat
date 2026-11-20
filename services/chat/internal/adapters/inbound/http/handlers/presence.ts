@@ -31,7 +31,12 @@ export async function getPresence(deps: ChatDeps, request: HttpRequest): Promise
     if (deps.connections === undefined) return errorResponse(notConfiguredError);
 
     const result = await readPresence(
-      { connections: deps.connections, clock: deps.clock, blocks: deps.blocks },
+      {
+        connections: deps.connections,
+        clock: deps.clock,
+        blocks: deps.blocks,
+        privacy: deps.presencePrivacy,
+      },
       { userId: userId.value, callerId: caller.userId },
     );
     if (!result.ok) return errorResponse(result.error);

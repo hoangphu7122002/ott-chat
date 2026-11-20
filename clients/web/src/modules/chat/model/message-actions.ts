@@ -121,6 +121,22 @@ export function forwardTargets(
 /** Whether a conversation row is pinned / muted by the caller. */
 export const isPinned = (conversation: ConversationDto): boolean => conversation.pinnedAt !== undefined;
 export const isMuted = (conversation: ConversationDto): boolean => conversation.mutedAt !== undefined;
+/** FR-2.11 — archived by the caller and nothing said since (the server clears it on a new message). */
+export const isArchived = (conversation: ConversationDto): boolean => conversation.archivedAt !== undefined;
+/** FR-2.11 — marked unread by hand; opening the conversation clears it. */
+export const isMarkedUnread = (conversation: ConversationDto): boolean =>
+  conversation.markedUnreadAt !== undefined;
+
+/** The list's two sections, each in the order the server sent (FR-2.11). */
+export function splitArchived(conversations: readonly ConversationDto[]): {
+  readonly main: readonly ConversationDto[];
+  readonly archived: readonly ConversationDto[];
+} {
+  return {
+    main: conversations.filter((c) => !isArchived(c)),
+    archived: conversations.filter(isArchived),
+  };
+}
 
 /**
  * What unread count the list should *emphasise*. A muted conversation still has

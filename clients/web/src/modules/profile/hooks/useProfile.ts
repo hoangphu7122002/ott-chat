@@ -28,6 +28,31 @@ export function useUpdateProfileMutation() {
   });
 }
 
+/**
+ * FR-3.9, D-173 — the two privacy toggles. Optimistic: the switch moves at once
+ * and goes back, with an error line, if the server refuses (a toggle that lags
+ * the tap reads as broken). Only the changed field is sent.
+ */
+export function useProfilePrivacyMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (request: Pick<UpdateProfileRequest, 'showReadReceipts' | 'showLastSeen'>) =>
+      profileService.updateMe(request).then(unwrapApiResult),
+    onMutate: async (request) => {
+      await queryClient.cancelQueries({ queryKey: profileQueryKey });
+      const previous = queryClient.getQueryData<ProfileDto>(profileQueryKey);
+      queryClient.setQueryData<ProfileDto>(profileQueryKey, (current) =>
+        current ? applyProfileUpdate(current, request) : current,
+      );
+      return { previous };
+    },
+    onError: (_error, _request, context) => {
+      if (context?.previous) queryClient.setQueryData(profileQueryKey, context.previous);
+    },
+  });
+}
+
 /** The two calls `AvatarPicker` drives for your own avatar (D-122). Stateless, so one object serves every render. */
 const profileAvatarTarget: AvatarTarget = {
   requestUploadUrl: (request) => profileService.getAvatarUploadUrl(request),

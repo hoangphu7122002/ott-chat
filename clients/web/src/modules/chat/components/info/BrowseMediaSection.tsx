@@ -5,7 +5,7 @@ import { MessageAttachment } from '@web/modules/chat/components/MessageAttachmen
 import { useInView } from '@web/modules/chat/hooks/useInView';
 import { useMediaGallery } from '@web/modules/chat/hooks/useMediaGallery';
 import type { GalleryTab } from '@web/modules/chat/hooks/useMediaGallery';
-import { browseDate } from '@web/modules/chat/model/browse';
+import { browseDate, extractLinks } from '@web/modules/chat/model/browse';
 import { useI18n } from '@web/shared/i18n';
 import type { MessageKey } from '@web/shared/i18n';
 import type { BrowseSectionContext } from './browseContext';
@@ -14,7 +14,14 @@ import { GalleryTile } from './GalleryTile';
 const TABS: ReadonlyArray<{ readonly id: GalleryTab; readonly label: MessageKey }> = [
   { id: 'media', label: 'browse.tab.media' },
   { id: 'files', label: 'browse.tab.files' },
+  { id: 'links', label: 'browse.tab.links' },
 ];
+
+const EMPTY_KEY: Readonly<Record<GalleryTab, MessageKey>> = {
+  media: 'browse.media.empty',
+  files: 'browse.files.empty',
+  links: 'browse.links.empty',
+};
 
 export interface BrowseMediaSectionProps {
   readonly ctx: BrowseSectionContext;
@@ -38,7 +45,9 @@ export function BrowseMediaSection({ ctx }: BrowseMediaSectionProps) {
   const onTabKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
     event.preventDefault();
-    const next = tab === 'media' ? 'files' : 'media';
+    const at = TABS.findIndex((item) => item.id === tab);
+    const step = event.key === 'ArrowRight' ? 1 : -1;
+    const next = TABS[(at + step + TABS.length) % TABS.length]?.id ?? tab;
     setTab(next);
     document.getElementById(`${baseId}-tab-${next}`)?.focus();
   };
@@ -91,7 +100,7 @@ export function BrowseMediaSection({ ctx }: BrowseMediaSectionProps) {
                 </li>
               ))}
             </ul>
-          ) : (
+          ) : tab === 'files' ? (
             <ul className="flex flex-col gap-2">
               {gallery.items.map((message) => (
                 <li key={message.id}>
@@ -99,12 +108,18 @@ export function BrowseMediaSection({ ctx }: BrowseMediaSectionProps) {
                 </li>
               ))}
             </ul>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {gallery.items.map((message) => (
+                <li key={message.id}>
+                  <LinkRow message={message} />
+                </li>
+              ))}
+            </ul>
           ))}
 
         {gallery.done && gallery.items.length === 0 && (
-          <p className="py-6 text-center text-sm text-text-secondary">
-            {t(tab === 'media' ? 'browse.media.empty' : 'browse.files.empty')}
-          </p>
+          <p className="py-6 text-center text-sm text-text-secondary">{t(EMPTY_KEY[tab])}</p>
         )}
 
         {gallery.failed && (
@@ -125,6 +140,31 @@ export function BrowseMediaSection({ ctx }: BrowseMediaSectionProps) {
         )}
       </div>
     </section>
+  );
+}
+
+/**
+ * One message that holds links (FR-5.15): each URL as an anchor that opens in a
+ * new tab (`noopener noreferrer`), the date it was shared beneath. Text is the
+ * message body only, drawn as text — never as HTML.
+ */
+function LinkRow({ message }: { readonly message: MessageDto }) {
+  const urls = extractLinks(message.body);
+  return (
+    <div className="flex flex-col rounded-bubble bg-bubble-other-bg px-3 py-2">
+      {urls.map((url) => (
+        <a
+          key={url}
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="break-all text-sm text-accent-fg hover:underline"
+        >
+          {url}
+        </a>
+      ))}
+      <span className="pt-1 text-xs text-text-muted">{browseDate(message.createdAt)}</span>
+    </div>
   );
 }
 

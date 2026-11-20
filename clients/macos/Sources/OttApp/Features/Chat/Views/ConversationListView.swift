@@ -28,6 +28,22 @@ struct ConversationListContent: View {
     let selectedId: String?
     let myUserId: String?
     let select: (String) -> Void
+    @State private var showArchived = false
+
+    private func row(_ conversation: ConversationDto) -> some View {
+        let model = ConversationRowModel(conversation, me: myUserId)
+        let archived = ConversationDisplay.isArchived(conversation)
+        let marked = conversation.markedUnreadAt != nil
+        return Button { select(conversation.id) } label: {
+            ConversationRow(model: model, isSelected: conversation.id == selectedId)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("conversation-\(conversation.id)")
+        .contextMenu {
+            Button(archived ? "Unarchive" : "Archive") { Task { await list.setArchived(conversation.id, !archived) } }
+            Button(marked ? "Mark as read" : "Mark as unread") { Task { await list.setMarkedUnread(conversation.id, !marked) } }
+        }
+    }
 
     var body: some View {
         switch list.state {
@@ -51,13 +67,21 @@ struct ConversationListContent: View {
                 ).frame(minHeight: 240)
             } else {
                 LazyVStack(spacing: 2) {
-                    ForEach(list.visible) { conversation in
-                        let model = ConversationRowModel(conversation, me: myUserId)
-                        Button { select(conversation.id) } label: {
-                            ConversationRow(model: model, isSelected: conversation.id == selectedId)
+                    ForEach(list.visibleMain) { row($0) }
+                    if !list.visibleArchived.isEmpty {
+                        // FR-2.11: the archive is a section under the main list, closed until asked for.
+                        Button { showArchived.toggle() } label: {
+                            HStack {
+                                Image(systemName: showArchived ? "chevron.down" : "chevron.right").font(.caption)
+                                Text("Archived (\(list.visibleArchived.count))").font(.callout.weight(.semibold))
+                                Spacer()
+                            }
+                            .foregroundStyle(.secondary).padding(.horizontal, 10).padding(.vertical, 8)
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .accessibilityIdentifier("conversation-\(conversation.id)")
+                        .accessibilityIdentifier("archived-toggle")
+                        if showArchived { ForEach(list.visibleArchived) { row($0) } }
                     }
                 }
                 .padding(6)
@@ -86,7 +110,7 @@ struct ConversationRow: View {
                     Spacer(minLength: 4)
                     if model.hasUnread {
                         Circle().fill(Color.accentColor).frame(width: 9, height: 9)
-                            .accessibilityLabel("\(model.unreadCount) unread")
+                            .accessibilityLabel(model.unreadCount > 0 ? "\(model.unreadCount) unread" : "Marked as unread")
                     }
                 }
             }

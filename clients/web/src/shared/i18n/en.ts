@@ -81,6 +81,14 @@ export const en = {
   'row.unpin': 'Unpin conversation',
   'row.mute': 'Mute conversation',
   'row.unmute': 'Unmute conversation',
+  /* FR-2.11 — archive and mark as unread, per member. */
+  'row.archive': 'Archive conversation',
+  'row.unarchive': 'Unarchive conversation',
+  'row.markUnread': 'Mark as unread',
+  'row.markRead': 'Mark as read',
+  'row.markedUnread': 'Marked as unread',
+  'list.archived': 'Archived ({count})',
+  'list.archived.hide': 'Hide archived conversations',
   'row.pinned': 'Pinned',
   'row.muted': 'Muted',
   'row.left': 'Left',
@@ -160,6 +168,7 @@ export const en = {
   'receipt.group.pending': 'Not yet delivered',
   'receipt.deliveredTo': 'Delivered to {count} of {total}',
   'receipt.more': 'and {count} more',
+  'receipt.offNote': 'Not shown: read receipts are off for {count} of these people, or for you.',
   'receipt.close': 'Close',
 
   /* Reactions. `reaction.pick` and `reaction.chip` are accessible names built
@@ -510,6 +519,8 @@ export const en = {
   'browse.tabs': 'Shared in this conversation',
   'browse.tab.media': 'Photos/Videos',
   'browse.tab.files': 'Files',
+  'browse.tab.links': 'Links',
+  'browse.links.empty': 'No links shared yet.',
   'browse.media.empty': 'No photos or videos shared yet.',
   'browse.files.empty': 'No files shared yet.',
   'browse.media.failed': 'Could not load what was shared.',
@@ -899,6 +910,14 @@ export const en = {
   'download.updates': 'Updates: the app does not update itself yet. Come back to this page for new versions.',
   'download.back': 'Back to the app',
   'profile.section.app': 'App',
+  'profile.section.privacy': 'Privacy',
+  'profile.privacy.readReceipts': 'Show read receipts',
+  'profile.privacy.readReceiptsHint':
+    'If you turn this off, others will not see when you read their messages, and you will not see when they read yours. You still see Sent and Delivered.',
+  'profile.privacy.lastSeen': 'Show last seen and online',
+  'profile.privacy.lastSeenHint':
+    'If you turn this off, you appear offline to others, and you will not see when they are online.',
+  'profile.privacy.error': 'Could not save. Your setting was not changed.',
   'profile.app.version': 'App version',
   'profile.app.versionValue': '{version} · built {date}',
 

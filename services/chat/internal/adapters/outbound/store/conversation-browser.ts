@@ -2,7 +2,7 @@ import { and, desc, eq, gt, isNull, lt, lte, sql, type SQL } from 'drizzle-orm';
 import { err, ok } from '@ott/kernel';
 import { toAppError, type Database } from '@ott/platform/postgres';
 import type { ConversationBrowser } from '@chat/application/ports.js';
-import type { GalleryKind } from '@chat/domain/gallery-kind.js';
+import { LINK_BODY_PATTERN, type GalleryKind } from '@chat/domain/gallery-kind.js';
 import { messages, users } from './schema.js';
 import { toMessage } from './rows.js';
 import { messageSystemPeopleSql } from './system-people.js';
@@ -91,7 +91,13 @@ export const mediaPageQuery = (
     // and a system line's people (QA-5).
     .leftJoin(users, eq(users.id, messages.senderId))
     .where(
-      and(pageConditions(conversationId, beforeSeq, joinedAtSeq, ceilingSeq), eq(messages.kind, kind.value)),
+      and(
+        pageConditions(conversationId, beforeSeq, joinedAtSeq, ceilingSeq),
+        kind.value === 'link'
+          ? // D-170: the predicate of messages_conversation_links_seq_idx, character for character.
+            and(eq(messages.kind, 'text'), sql`${messages.body} ~* ${LINK_BODY_PATTERN}`)
+          : eq(messages.kind, kind.value),
+      ),
     )
     .orderBy(desc(messages.seq))
     .limit(limit);

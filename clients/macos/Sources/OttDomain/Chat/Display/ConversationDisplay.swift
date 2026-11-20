@@ -31,7 +31,24 @@ public enum ConversationDisplay {
         return text
     }
 
-    public static func hasUnread(_ c: ConversationDto) -> Bool { c.unreadCount > 0 }
+    /// Real unread messages, or the manual "mark as unread" flag (FR-2.11).
+    public static func hasUnread(_ c: ConversationDto) -> Bool { c.unreadCount > 0 || c.markedUnreadAt != nil }
+
+    public static func isArchived(_ c: ConversationDto) -> Bool { c.archivedAt != nil }
+
+    /// The http(s) URLs in a message body, in order, with trailing punctuation trimmed (FR-5.15). The same
+    /// simple pattern the server filters with, so a message the Links tab returns always yields one.
+    public static func links(in body: String) -> [String] {
+        guard let pattern = try? NSRegularExpression(pattern: "https?://[^\\s<>\"']+", options: [.caseInsensitive]) else { return [] }
+        let range = NSRange(body.startIndex..., in: body)
+        let trailing = CharacterSet(charactersIn: ".,;:!?)]}")
+        return pattern.matches(in: body, range: range).compactMap { match in
+            guard let r = Range(match.range, in: body) else { return nil }
+            var url = String(body[r])
+            while let last = url.unicodeScalars.last, trailing.contains(last) { url.removeLast() }
+            return url.count > 8 ? url : nil
+        }
+    }
 
     /// Case-insensitive match on title or preview text. A blank query matches everything.
     public static func matches(_ c: ConversationDto, query: String) -> Bool {

@@ -47,8 +47,9 @@ public enum ThreadLayout {
     }
 
     /// Other current members whose read mark is at or past `seq`. Pass current members only.
+    /// Members with `readHidden` (receipts off, FR-3.9) never count: their mark is meaningless.
     public static func seenBy(_ members: [MemberDto], seq: Int, callerId: String) -> [MemberDto] {
-        members.filter { $0.userId != callerId && $0.lastReadSeq >= seq }
+        members.filter { $0.userId != callerId && !$0.readHidden && $0.lastReadSeq >= seq }
     }
 
     /// The `seq` of the one message that shows "Seen": the newest own non-system sent message
@@ -60,6 +61,11 @@ public enum ThreadLayout {
             if !seenBy(members, seq: seq, callerId: myUserId).isEmpty { return seq }
         }
         return nil
+    }
+
+    /// Line for a member in a per-person read list; nil when the usual line applies.
+    public static func readStatusLabel(_ member: MemberDto) -> String? {
+        member.readHidden ? "Read receipts off" : nil
     }
 
     /// Whether this bubble offers Retract: own, stored, not already retracted.

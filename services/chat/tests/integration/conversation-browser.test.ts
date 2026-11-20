@@ -167,6 +167,81 @@ describe('the media gallery (D-123)', () => {
   });
 });
 
+describe('the Links tab (FR-5.15, D-170)', () => {
+  const links = async (conversationId: string, callerId: string) => {
+    const result = await listMedia(ports, {
+      conversationId,
+      callerId,
+      kind: 'link',
+      beforeSeq: null,
+      limit: 50,
+    });
+    if (!result.ok) throw new Error(result.error.message);
+    return result.value.items.map((m) => m.id);
+  };
+
+  it('returns live text messages containing an http(s) URL, newest first', async () => {
+    const { conversationId, userId } = await groupWithMember();
+    const a = await insertMessage(conversationId, { body: 'see https://example.com/a now' });
+    await insertMessage(conversationId, { body: 'no url here, only example.com' });
+    await insertMessage(conversationId, { kind: 'image' });
+    const b = await insertMessage(conversationId, { body: 'HTTP://UPPER.example/b' });
+    expect(await links(conversationId, userId)).toEqual([b.id, a.id]);
+  });
+
+  it('skips retracted links and ones from before the caller joined (FR-4.3)', async () => {
+    const convo = await createTestGroupConversation();
+    const preJoin = await insertMessage(convo.id, { body: 'https://old.example' });
+    const userId = testUserId();
+    await addTestMember(convo.id, userId, { joinedAtSeq: preJoin.seq });
+    await insertMessage(convo.id, { body: 'https://gone.example', retracted: true });
+    const live = await insertMessage(convo.id, { body: 'https://live.example' });
+    expect(await links(convo.id, userId)).toEqual([live.id]);
+  });
+
+  it('refuses a non-member', async () => {
+    const { conversationId } = await groupWithMember();
+    const result = await listMedia(ports, {
+      conversationId,
+      callerId: testUserId(),
+      kind: 'link',
+      beforeSeq: null,
+      limit: 50,
+    });
+    expect(!result.ok && result.error.code).toBe('FORBIDDEN');
+  });
+
+  it('reads the partial index messages_conversation_links_seq_idx', async () => {
+    const { conversationId } = await groupWithMember();
+    await sql`
+      insert into chat.messages (id, conversation_id, sender_id, kind, body, client_msg_id)
+      select gen_random_uuid(), ${conversationId}, gen_random_uuid(), 'text',
+             case when g % 100 = 0 then 'link https://x.example/' || g else 'x ' || g end,
+             gen_random_uuid()
+        from generate_series(1, 1000) g`;
+    let plan = '';
+    try {
+      await sql`analyze chat.messages`;
+      const { sql: text, params } = mediaPageQuery(
+        db,
+        conversationId,
+        { value: 'link' },
+        1_000_000,
+        0,
+        31,
+      ).toSQL();
+      await sql.begin(async (tx) => {
+        await tx`set local enable_seqscan = off`;
+        const rows = await tx.unsafe(`explain ${text}`, params as never[]);
+        plan = rows.map((row) => String(Object.values(row)[0])).join('\n');
+      });
+    } finally {
+      await sql`delete from chat.messages where conversation_id = ${conversationId}`;
+    }
+    expect(plan).toContain('messages_conversation_links_seq_idx');
+  });
+});
+
 describe('paging (FR-3.2)', () => {
   /** Follows `nextBeforeSeq` from the newest page to the end; returns every id seen and the page count. */
   const walk = async (

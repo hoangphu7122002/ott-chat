@@ -23,7 +23,10 @@ struct ChatShellView: View {
             .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 420)
         } detail: {
             if let thread = chat.selectedThread {
-                ThreadView(store: thread, conversation: chat.selectedConversation, attachments: attachments).id(thread.conversationId)
+                ThreadView(
+                    store: thread, conversation: chat.selectedConversation, attachments: attachments,
+                    sharedMedia: { chat.sharedMedia(for: thread.conversationId) }
+                ).id(thread.conversationId)
             } else {
                 StatusView(kind: .empty, title: "Select a conversation", message: "Pick one from the list to read and reply.")
             }

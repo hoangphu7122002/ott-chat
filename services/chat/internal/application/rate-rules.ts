@@ -21,6 +21,8 @@ export const ChatRate = {
   vote: 'chat.vote',
   /** FR-5.16, D-178 — link previews that cost a fetch (a cache hit costs nothing and is not counted). */
   linkPreview: 'chat.linkPreview',
+  /** FR-2.8, FR-2.11 — pin, mute, archive and mark-unread changes per user, in Postgres. One tap each, so only a script meets it. */
+  preference: 'chat.preference',
   /** WebSocket frames per connection (typing, heartbeat); counted in-process, not in Postgres. */
   wsFrame: 'chat.wsFrame',
   /** FR-14, D-153 — call signalling frames per connection. ICE candidates arrive in bursts, so wider than `wsFrame`. Counted in-process. */
@@ -46,6 +48,7 @@ export const CHAT_RATE_DEFAULTS: RateRules = {
   [ChatRate.vote]: { limit: 120, windowSec: 60 },
   // Each one is an outbound fetch of up to 3 s and 512 KB: a page of history with 30 new links is the most a person meets.
   [ChatRate.linkPreview]: { limit: 60, windowSec: 60 },
+  [ChatRate.preference]: { limit: 120, windowSec: 60 },
   // The web client sends one typing frame per 3 s and one heartbeat a minute:
   // 30 in 10 s is about ten times what it ever sends.
   [ChatRate.wsFrame]: { limit: 30, windowSec: 10 },

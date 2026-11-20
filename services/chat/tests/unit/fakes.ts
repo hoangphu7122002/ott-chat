@@ -204,6 +204,8 @@ export class FakeMembershipRepository implements MembershipRepository {
   private readonly memberships = new Map<string, Membership>();
   private readonly names: ReadonlyMap<string, string>;
   private readonly avatars: ReadonlyMap<string, string>;
+  /** D-173 — users who turned read receipts off; everybody else shares. */
+  private readonly receiptsOff = new Set<string>();
 
   /**
    * `names` is what `identity.profiles` would answer for a user id (T10). It is
@@ -262,6 +264,12 @@ export class FakeMembershipRepository implements MembershipRepository {
     );
   }
 
+  /** D-173 — `userId` turned "Show read receipts" off. */
+  hideReceipts(userId: string): this {
+    this.receiptsOff.add(userId);
+    return this;
+  }
+
   async listMembersWithNames(conversationId: string): Promise<Result<NamedMembership[], AppError>> {
     // No `deleted_at` filter on either side, matching the real query: this is
     // the list that still has to name a member who left, because the messages
@@ -273,6 +281,7 @@ export class FakeMembershipRepository implements MembershipRepository {
           membership,
           displayName: this.names.get(membership.userId) ?? null,
           avatarUrl: this.avatars.get(membership.userId) ?? null,
+          showReadReceipts: !this.receiptsOff.has(membership.userId),
         })),
     );
   }
@@ -997,21 +1006,40 @@ export class FakeAiTextPort implements AiTextPort {
  * contracts the use case leans on: a date **sets only where none is set**
  * (repeating a request keeps the first timestamp), and `null` clears.
  */
+interface FakePreferences {
+  pinnedAt: Date | null;
+  mutedAt: Date | null;
+  archivedAt: Date | null;
+  markedUnreadAt: Date | null;
+}
+
 export class FakeConversationPreferenceRepository implements ConversationPreferenceRepository {
-  private readonly rows = new Map<string, { pinnedAt: Date | null; mutedAt: Date | null }>();
+  private readonly rows = new Map<string, FakePreferences>();
 
   private key(conversationId: string, userId: string): string {
     return `${conversationId}:${userId}`;
   }
 
-  get(conversationId: string, userId: string): { pinnedAt: Date | null; mutedAt: Date | null } {
-    return this.rows.get(this.key(conversationId, userId)) ?? { pinnedAt: null, mutedAt: null };
+  get(conversationId: string, userId: string): FakePreferences {
+    return (
+      this.rows.get(this.key(conversationId, userId)) ?? {
+        pinnedAt: null,
+        mutedAt: null,
+        archivedAt: null,
+        markedUnreadAt: null,
+      }
+    );
   }
 
   async set(
     conversationId: string,
     userId: string,
-    change: { readonly pinnedAt?: Date | null; readonly mutedAt?: Date | null },
+    change: {
+      readonly pinnedAt?: Date | null;
+      readonly mutedAt?: Date | null;
+      readonly archivedAt?: Date | null;
+      readonly markedUnreadAt?: Date | null;
+    },
   ): Promise<Result<void, AppError>> {
     const current = this.get(conversationId, userId);
     const next = (now: Date | null | undefined, was: Date | null): Date | null =>
@@ -1019,6 +1047,8 @@ export class FakeConversationPreferenceRepository implements ConversationPrefere
     this.rows.set(this.key(conversationId, userId), {
       pinnedAt: next(change.pinnedAt, current.pinnedAt),
       mutedAt: next(change.mutedAt, current.mutedAt),
+      archivedAt: next(change.archivedAt, current.archivedAt),
+      markedUnreadAt: next(change.markedUnreadAt, current.markedUnreadAt),
     });
     return ok(undefined);
   }
@@ -1029,7 +1059,12 @@ export class FakeConversationPreferenceRepository implements ConversationPrefere
   async hide(conversationId: string, userId: string, now: Date): Promise<Result<void, AppError>> {
     this.hidden.set(this.key(conversationId, userId), { hiddenAt: now });
     const current = this.get(conversationId, userId);
-    this.rows.set(this.key(conversationId, userId), { ...current, pinnedAt: null });
+    this.rows.set(this.key(conversationId, userId), {
+      ...current,
+      pinnedAt: null,
+      archivedAt: null,
+      markedUnreadAt: null,
+    });
     return ok(undefined);
   }
 

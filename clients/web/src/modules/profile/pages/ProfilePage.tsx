@@ -12,6 +12,7 @@ import {
 import type { ChangePasswordField } from '@web/modules/auth';
 import { avatarRulesText } from '@web/modules/profile/avatarRules';
 import { DeleteAccountDialog } from '@web/modules/profile/components/DeleteAccountDialog';
+import { PrivacySection } from '@web/modules/profile/components/PrivacySection';
 import {
   useProfileAvatarUpload,
   useProfileCoverUpload,
@@ -427,6 +428,9 @@ export function ProfilePage() {
             </div>
             <AppRow />
           </section>
+
+          {/* ── Quyền riêng tư (FR-3.9, D-173) ──────────────────────────────── */}
+          <PrivacySection />
 
           {/* ── Bảo mật ───────────────────────────────────────────────────────── */}
           {/* FR-1.4 — Change password. Re-authenticates with the current password

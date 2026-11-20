@@ -16,6 +16,8 @@ const alice: Profile = {
   displayName: displayName.value,
   avatarUrl: null,
   coverUrl: null,
+  showReadReceipts: true,
+  showLastSeen: true,
   deletedAt: null,
 };
 

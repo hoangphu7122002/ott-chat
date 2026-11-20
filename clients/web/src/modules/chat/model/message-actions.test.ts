@@ -7,8 +7,11 @@ import {
   canForward,
   canPin,
   forwardTargets,
+  isArchived,
+  isMarkedUnread,
   pinPreview,
   pinSignal,
+  splitArchived,
   visiblePin,
 } from './message-actions';
 import type { ChatMessage, SentMessage } from './types';
@@ -182,6 +185,26 @@ describe('pinPreview for a voice message (FR-5.14)', () => {
   it("names it as a voice message, with the sender's own length when the message carries one", () => {
     expect(pinPreview(voice(34_000))).toEqual({ kind: 'audio', key: 'pin.kind.audio', durationMs: 34_000 });
     expect(pinPreview(voice())).toEqual({ kind: 'audio', key: 'pin.kind.audio' });
+  });
+});
+
+describe('archive and mark-unread (FR-2.11)', () => {
+  it('reads the two flags off the row', () => {
+    expect(isArchived(conversation())).toBe(false);
+    expect(isArchived(conversation({ archivedAt: '2026-01-01T00:00:00.000Z' }))).toBe(true);
+    expect(isMarkedUnread(conversation({ markedUnreadAt: '2026-01-01T00:00:00.000Z' }))).toBe(true);
+  });
+
+  it('splits the list in two sections, keeping the server order in each', () => {
+    const list = [
+      conversation({ id: 'a' }),
+      conversation({ id: 'b', archivedAt: '2026-01-01T00:00:00.000Z' }),
+      conversation({ id: 'c' }),
+      conversation({ id: 'd', archivedAt: '2026-01-02T00:00:00.000Z' }),
+    ];
+    const { main, archived } = splitArchived(list);
+    expect(main.map((c) => c.id)).toEqual(['a', 'c']);
+    expect(archived.map((c) => c.id)).toEqual(['b', 'd']);
   });
 });
 

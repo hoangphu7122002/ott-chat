@@ -19,6 +19,10 @@ describe('totalUnread', () => {
   it('sums unread across conversations', () => {
     expect(totalUnread([conv(2), conv(0), conv(5)])).toBe(7);
   });
+  it('leaves archived conversations out (FR-2.11)', () => {
+    const archived = { ...conv(4), id: 'archived', archivedAt: '2026-01-01T00:00:00Z' } as ConversationDto;
+    expect(totalUnread([conv(2), archived])).toBe(2);
+  });
   it('leaves muted conversations out', () => {
     expect(totalUnread([conv(2), conv(9, '2026-01-01T00:00:00Z')])).toBe(2);
   });

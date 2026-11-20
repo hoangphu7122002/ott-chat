@@ -8,6 +8,7 @@ import {
   createTestMessage,
   createTestProfile,
   db,
+  setTestPrivacy,
   softDeleteTestMember,
   sql,
 } from './support.js';
@@ -181,5 +182,65 @@ describe('event enricher (D-129)', () => {
     expect([...(result.value.memberIds ?? [])].sort()).toEqual([acker, other].sort());
     expect(result.value.lastDeliveredSeq).toBe(4);
     expect('reactions' in result.value).toBe(false);
+  });
+
+  // FR-3.9, D-173 — the cursor is recorded; who is told is decided here.
+  describe('ReadAdvanced audience under read-receipt privacy', () => {
+    const readEvent = (conversationId: string, readerId: string): ChatEvent => ({
+      type: 'ReadAdvanced',
+      eventId: uuidv7(),
+      occurredAt: new Date().toISOString(),
+      conversationId,
+      readerId,
+      lastReadSeq: 4,
+    });
+    const audience = async (conversationId: string, readerId: string) => {
+      const result = await enrich(readEvent(conversationId, readerId));
+      if (!result.ok || result.value.type !== 'ReadAdvanced') throw new Error('not enriched');
+      return [...(result.value.memberIds ?? [])].sort();
+    };
+
+    it('leaves out a member who turned receipts off', async () => {
+      const { id: conversationId } = await createTestGroupConversation();
+      const [reader, shares, hides] = [
+        await createTestProfile(),
+        await createTestProfile(),
+        await createTestProfile(),
+      ];
+      for (const user of [reader, shares, hides]) await addTestMember(conversationId, user.id);
+      await setTestPrivacy(hides.id, { showReadReceipts: false });
+
+      expect(await audience(conversationId, reader.id)).toEqual([reader.id, shares.id].sort());
+    });
+
+    it('is only the reader’s own devices when the reader turned receipts off', async () => {
+      const { id: conversationId } = await createTestGroupConversation();
+      const [reader, other] = [await createTestProfile(), await createTestProfile()];
+      await addTestMember(conversationId, reader.id);
+      await addTestMember(conversationId, other.id);
+      await setTestPrivacy(reader.id, { showReadReceipts: false });
+
+      expect(await audience(conversationId, reader.id)).toEqual([reader.id]);
+    });
+
+    it('never filters DeliveredAdvanced: Sent and Delivered stay visible', async () => {
+      const { id: conversationId } = await createTestGroupConversation();
+      const [acker, other] = [await createTestProfile(), await createTestProfile()];
+      await addTestMember(conversationId, acker.id);
+      await addTestMember(conversationId, other.id);
+      await setTestPrivacy(acker.id, { showReadReceipts: false });
+      await setTestPrivacy(other.id, { showReadReceipts: false });
+
+      const result = await enrich({
+        type: 'DeliveredAdvanced',
+        eventId: uuidv7(),
+        occurredAt: new Date().toISOString(),
+        conversationId,
+        userId: acker.id,
+        lastDeliveredSeq: 2,
+      });
+      if (!result.ok || result.value.type !== 'DeliveredAdvanced') throw new Error('not enriched');
+      expect([...(result.value.memberIds ?? [])].sort()).toEqual([acker.id, other.id].sort());
+    });
   });
 });

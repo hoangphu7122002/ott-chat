@@ -69,7 +69,10 @@ export function seenByMembers(
   seq: number,
   callerId: string,
 ): readonly MemberDto[] {
-  return members.filter((member) => member.userId !== callerId && member.lastReadSeq >= seq);
+  // FR-3.9, D-173: a member whose read position is withheld (`readHidden`) never counts.
+  return members.filter(
+    (member) => member.userId !== callerId && member.readHidden !== true && member.lastReadSeq >= seq,
+  );
 }
 
 /** How many of them there are — the number "seen by N" states. */

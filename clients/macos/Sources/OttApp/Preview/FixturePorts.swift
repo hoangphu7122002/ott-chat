@@ -47,6 +47,7 @@ final class FixtureChatPort: ChatAPIPort, @unchecked Sendable {
     func createConversation(_ request: CreateConversationRequest) async throws -> ConversationDto { try unsupported() }
     func updateConversation(id: String, _ request: UpdateGroupRequest) async throws {}
     func searchMessages(conversationId: String, query: String, beforeSeq: Int?, limit: Int?) async throws -> MessageSearchPageDto { try unsupported() }
+    func updateConversationPreferences(conversationId: String, _ request: UpdateConversationPreferencesRequest) async throws {}
     func mediaGallery(conversationId: String, kind: MediaGalleryKind, beforeSeq: Int?, limit: Int?) async throws -> MediaGalleryPageDto { try unsupported() }
     func addMember(conversationId: String, userId: String) async throws {}
     func removeMember(conversationId: String, userId: String) async throws {}

@@ -23,6 +23,11 @@ export interface ProfileRepository {
   updateAvatar(id: string, avatar: AvatarUrl): Promise<Result<void, AppError>>;
   /** D-167. Sets or (with `url: null`) clears the profile cover. */
   updateCover(id: string, cover: CoverUrl): Promise<Result<void, AppError>>;
+  /** D-173. Sets whichever of the two privacy toggles is present; the other is left alone. */
+  updatePrivacy(
+    id: string,
+    privacy: { readonly showReadReceipts?: boolean; readonly showLastSeen?: boolean },
+  ): Promise<Result<void, AppError>>;
 }
 
 /** How a request's recipient answers it, or its sender takes it back. */

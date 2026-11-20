@@ -6,6 +6,7 @@ import {
   notFound,
   type AppError,
   type Clock,
+  type RateLimiter,
   type Result,
 } from '@ott/kernel';
 import { isDeleted as isConversationDeleted } from '@chat/domain/conversation.js';
@@ -15,6 +16,7 @@ import {
   type PreferenceChange,
 } from '@chat/domain/conversation-preferences.js';
 import { isDeleted as isMembershipDeleted } from '@chat/domain/membership.js';
+import { ChatRate, takeRate } from './rate-rules.js';
 import type {
   ConversationPreferenceRepository,
   ConversationRepository,
@@ -40,6 +42,11 @@ export interface SetConversationPreferencesInput extends PreferenceChange {
  * beyond `MAX_PINNED_CONVERSATIONS` is a 409 that names the limit, so the user
  * is told what to do about it.
  *
+ * Archive and mark-unread (FR-2.11, D-171) ride the same call and the same row.
+ * Both are per member, idempotent and read-free. Archived is derived from the
+ * head recorded at archive time, so a newer message brings the thread back with
+ * nothing on the send path. Mark-unread is a flag that opening the thread clears.
+ *
  * Mute changes presentation only: the unread count is untouched, so unmuting
  * restores exactly what was there and FR-8.1's "accurate immediately" holds.
  */
@@ -49,10 +56,20 @@ export const setConversationPreferences = async (
     memberships: MembershipRepository;
     preferences: ConversationPreferenceRepository;
     clock: Clock;
+    /** FR-11.1 — absent: unlimited (`make dev`, unit tests of other rules). */
+    limiter?: RateLimiter | undefined;
   },
   input: SetConversationPreferencesInput,
 ): Promise<Result<void, AppError>> => {
-  const change = parsePreferenceChange({ pinned: input.pinned, muted: input.muted });
+  const limited = await takeRate(ports.limiter, ChatRate.preference, input.callerId);
+  if (!limited.ok) return limited;
+
+  const change = parsePreferenceChange({
+    pinned: input.pinned,
+    muted: input.muted,
+    archived: input.archived,
+    markedUnread: input.markedUnread,
+  });
   if (!change.ok) return change;
 
   const conversation = await ports.conversations.findById(input.conversationId);
@@ -66,7 +83,23 @@ export const setConversationPreferences = async (
   }
 
   const now = ports.clock.now();
-  const update: { pinnedAt?: Date | null; mutedAt?: Date | null } = {};
+  const update: {
+    pinnedAt?: Date | null;
+    mutedAt?: Date | null;
+    archivedAt?: Date | null;
+    markedUnreadAt?: Date | null;
+  } = {};
+
+  // FR-2.11 — archive is per member and never a message. Archiving drops the
+  // pin (a pinned row inside the Archived section would sort nowhere sensible);
+  // a pin in the same request wins over the archive.
+  if (change.value.archived === true) {
+    update.archivedAt = now;
+    update.pinnedAt = null;
+  }
+  if (change.value.archived === false) update.archivedAt = null;
+  if (change.value.markedUnread === true) update.markedUnreadAt = now;
+  if (change.value.markedUnread === false) update.markedUnreadAt = null;
 
   if (change.value.pinned === false) update.pinnedAt = null;
   if (change.value.muted === true) update.mutedAt = now;
@@ -88,6 +121,7 @@ export const setConversationPreferences = async (
       );
     }
     update.pinnedAt = now;
+    update.archivedAt = null; // pinning is bringing it back to the main list
   }
 
   return ports.preferences.set(input.conversationId, input.callerId, update);

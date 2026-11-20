@@ -430,6 +430,7 @@ async function loadChatDeps(
       { createSyncReader },
       { createConversationBrowser },
       { createBlockChecker },
+      { createPresencePrivacyReader },
       { createFriendshipChecker },
       { createCommonGroupsReader },
       { createTransactionRunner },
@@ -459,6 +460,7 @@ async function loadChatDeps(
       import('@chat/adapters/outbound/store/sync-reader.js'),
       import('@chat/adapters/outbound/store/conversation-browser.js'),
       import('@chat/adapters/outbound/store/block-checker.js'),
+      import('@chat/adapters/outbound/store/presence-privacy-reader.js'),
       import('@chat/adapters/outbound/store/friendship-checker.js'),
       import('@chat/adapters/outbound/store/common-groups-reader.js'),
       import('@chat/adapters/outbound/store/transaction-runner.js'),
@@ -507,6 +509,8 @@ async function loadChatDeps(
       preferences: createConversationPreferenceRepository(db),
       // D-120 — absent, every direct open/send answers 500 (fails closed).
       blocks: createBlockChecker(db),
+      // D-173 — absent, presence for anyone but yourself answers 500 (fails closed).
+      presencePrivacy: createPresencePrivacyReader(db),
       // D-159 — absent, every direct open/send answers 500 (fails closed).
       friends: createFriendshipChecker(db),
       commonGroups: createCommonGroupsReader(db),
