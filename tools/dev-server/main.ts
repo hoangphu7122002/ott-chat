@@ -447,7 +447,9 @@ async function loadChatDeps(
       { DynamoDBDocumentClient },
       media,
       avatars,
-      { findTier1Term },
+      { findTier1Term, TIER_1_BANNED_TERMS },
+      { createBannedTermRepository },
+      { createCachedBannedTerms },
     ] = await Promise.all([
       import('@chat/adapters/outbound/store/conversation-repository.js'),
       import('@chat/adapters/outbound/store/membership-repository.js'),
@@ -478,6 +480,8 @@ async function loadChatDeps(
       loadMediaDeps(),
       loadAvatarDeps(localBucket),
       import('@moderation/contract/policy.js'),
+      import('@chat/adapters/outbound/store/banned-term-repository.js'),
+      import('@chat/adapters/outbound/store/banned-term-cache.js'),
     ]);
     const dynamo = DynamoDBDocumentClient.from(new DynamoDBClient({}));
     // D-129 — chat's own database, not the Supabase one identity uses.
@@ -500,6 +504,9 @@ async function loadChatDeps(
       // day the two disagree, this file has stopped being the thing that
       // proves the HTTP path ports cleanly.
       policy: { check: findTier1Term },
+      // D-187 — the admin's banned terms and their editing routes, wired here too or `make dev` ignores them.
+      bannedTerms: createCachedBannedTerms(createBannedTermRepository(db), { nowMs: Date.now }),
+      builtInBannedTerms: TIER_1_BANNED_TERMS,
       // Release #7. Both were missing until a click on a reaction answered
       // 500 "reactions store not configured" — the ports are optional on
       // `ChatDeps` so the handlers degrade instead of crashing, and locally

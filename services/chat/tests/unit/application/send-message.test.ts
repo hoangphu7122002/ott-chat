@@ -11,6 +11,8 @@ import {
   type Result,
 } from '@ott/kernel';
 import { sendMessage } from '@chat/application/send-message.js';
+import type { BannedTermSource } from '@chat/application/ports.js';
+import { createBannedTerm } from '@chat/domain/banned-term.js';
 import {
   FakeConversationRepository,
   FakeMediaUrlSigner,
@@ -440,6 +442,58 @@ describe('sendMessage — the synchronous content policy (D-116, tier 1)', () =>
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.error.message).toContain('not a member');
+  });
+});
+
+describe('sendMessage — the admin banned terms (D-187)', () => {
+  const termsSource = (...raw: string[]): BannedTermSource => ({
+    active: () =>
+      Promise.resolve(
+        ok(
+          raw.map((r) => {
+            const parsed = createBannedTerm(r);
+            if (!parsed.ok) throw new Error('bad term');
+            return parsed.value;
+          }),
+        ),
+      ),
+  });
+
+  const sendBody = (
+    ports: ReturnType<typeof buildPorts> & { bannedTerms?: BannedTermSource },
+    body: string,
+  ) =>
+    sendMessage(ports, {
+      conversationId: 'convo-1',
+      senderId: 'member-1',
+      kind: 'text',
+      body,
+      clientMsgId: 'client-terms-1',
+    });
+
+  it('refuses a body with an admin term even when written without accents, and stores nothing', async () => {
+    const ports = { ...buildPorts(), bannedTerms: termsSource('đồ khốn') };
+    const result = await sendBody(ports, 'mày là do khon');
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error.code).toBe('FORBIDDEN');
+    expect(result.error.message).toBe('this message was not sent: it contains a banned term — "đồ khốn"');
+    const history = await ports.messages.historyBefore('convo-1', null, 0, 10);
+    expect(history.ok && history.value).toHaveLength(0);
+  });
+
+  it('lets the message through when the list cannot be read (fails open)', async () => {
+    const down: BannedTermSource = {
+      active: () => Promise.resolve(err(appError(ErrorCode.Unavailable, 'database down'))),
+    };
+    expect((await sendBody({ ...buildPorts(), bannedTerms: down }, 'đồ khốn')).ok).toBe(true);
+  });
+
+  it('sends a clean body', async () => {
+    expect((await sendBody({ ...buildPorts(), bannedTerms: termsSource('đồ khốn') }, 'xin chào')).ok).toBe(
+      true,
+    );
   });
 });
 

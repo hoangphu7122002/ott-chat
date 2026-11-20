@@ -1,4 +1,5 @@
 import { appError, err, ErrorCode, notFound, ok, uuidv7, type AppError, type Result } from '@ott/kernel';
+import type { BannedTerm, MatchableTerm } from '@chat/domain/banned-term.js';
 import type { Conversation } from '@chat/domain/conversation.js';
 import type { GroupName } from '@chat/domain/group-name.js';
 import type { GroupAvatar } from '@chat/domain/group-avatar.js';
@@ -10,6 +11,7 @@ import { isPollClosed, type Poll } from '@chat/domain/poll.js';
 import type { PollVoteRowDto } from '@chat/contract/api/poll.js';
 import type { MessageKind } from '@chat/domain/message-kind.js';
 import type {
+  BannedTermRepository,
   AiTextGenerateOptions,
   AiTextGenerateResult,
   AiTextPort,
@@ -1152,5 +1154,75 @@ export class FakeModerationReviewRepository implements ModerationReviewRepositor
     this.effects.push(effect);
     this.rows.push(review);
     return ok(undefined);
+  }
+}
+
+/**
+ * D-187 — `BannedTermRepository` in memory, with the contract the port documents: a duplicate
+ * folded form among live rows is `CONFLICT`, an unknown or removed id is `NOT_FOUND`.
+ * `failList` makes `list` fail once (the fail-open tests).
+ */
+export class FakeBannedTermRepository implements BannedTermRepository {
+  readonly rows: (BannedTerm & { deletedAt: Date | null })[] = [];
+  failList: AppError | null = null;
+  listCalls = 0;
+
+  constructor(seed: readonly MatchableTerm[] = []) {
+    for (const term of seed) {
+      const at = new Date('2026-01-01T00:00:00Z');
+      this.rows.push({
+        id: uuidv7(),
+        ...term,
+        createdBy: null,
+        createdAt: at,
+        updatedBy: null,
+        updatedAt: at,
+        deletedAt: null,
+      });
+    }
+  }
+
+  private live() {
+    return this.rows.filter((row) => row.deletedAt === null);
+  }
+
+  list(): Promise<Result<BannedTerm[], AppError>> {
+    this.listCalls += 1;
+    if (this.failList !== null) {
+      const error = this.failList;
+      this.failList = null;
+      return Promise.resolve(err(error));
+    }
+    return Promise.resolve(ok(this.live().map((row) => ({ ...row }))));
+  }
+
+  create(term: BannedTerm): Promise<Result<void, AppError>> {
+    if (this.live().some((row) => row.normalized === term.normalized)) {
+      return Promise.resolve(err(appError(ErrorCode.Conflict, `"${term.term}" is already on the list`)));
+    }
+    this.rows.push({ ...term, deletedAt: null });
+    return Promise.resolve(ok(undefined));
+  }
+
+  rename(
+    id: string,
+    next: MatchableTerm,
+    updatedBy: string,
+    now: Date,
+  ): Promise<Result<BannedTerm, AppError>> {
+    const row = this.live().find((r) => r.id === id);
+    if (row === undefined) return Promise.resolve(err(notFound('banned term')));
+    if (this.live().some((r) => r.id !== id && r.normalized === next.normalized)) {
+      return Promise.resolve(err(appError(ErrorCode.Conflict, `"${next.term}" is already on the list`)));
+    }
+    Object.assign(row, { term: next.term, normalized: next.normalized, updatedBy, updatedAt: now });
+    return Promise.resolve(ok({ ...row }));
+  }
+
+  remove(id: string, _removedBy: string, now: Date): Promise<Result<void, AppError>> {
+    const row = this.live().find((r) => r.id === id);
+    if (row === undefined) return Promise.resolve(err(notFound('banned term')));
+    row.deletedAt = now;
+    return Promise.resolve(ok(undefined));
   }
 }

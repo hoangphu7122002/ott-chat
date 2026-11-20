@@ -53,6 +53,11 @@ describe('chatApp', () => {
         'post /conversations/:id/avatar/upload-url',
         'get /admin/moderation', // D-126, release #14 ticket S4
         'put /admin/moderation/:messageId/review', // FR-7.3, D-152
+        // FR-7.1, D-187 — the editable banned terms.
+        'get /admin/moderation/terms',
+        'post /admin/moderation/terms',
+        'put /admin/moderation/terms/:id',
+        'delete /admin/moderation/terms/:id',
 
         // Chat extras — forward, pin a message, pin/mute a conversation.
         'post /conversations/:id/messages/:messageId/forward',

@@ -230,6 +230,12 @@ export const parseModerationReviewBody = (
 ): Result<{ readonly decision: string; readonly reason?: string | undefined }, AppError> =>
   parseWith(moderationReviewBodySchema, body);
 
+/** Shape only: how long a term may be and what folds to what is `domain/banned-term.ts`'s. */
+const bannedTermBodySchema = z.object({ term: z.string() });
+
+export const parseBannedTermBody = (body: unknown): Result<{ readonly term: string }, AppError> =>
+  parseWith(bannedTermBodySchema, body);
+
 export const parseEditMessageBody = (body: unknown): Result<EditMessageRequest, AppError> =>
   parseWith(editMessageBodySchema, body);
 

@@ -85,6 +85,10 @@ locals {
         # FR-7.3, D-152 — an admin reviews one retraction. Same reason as above: the
         # exact route outranks identity's `/admin/{proxy+}`.
         "ANY /api/v1/admin/moderation/{messageId}/review",
+        # FR-7.1, D-187 — the editable banned-term list: list and add, rename and remove one. Exact
+        # routes again, so they outrank identity's `/admin/{proxy+}`. Written, not applied.
+        "ANY /api/v1/admin/moderation/terms",
+        "ANY /api/v1/admin/moderation/terms/{id}",
         # FR-10.2, FR-10.3, FR-10.4, D-143, D-156 — user-facing translate/summarize/ask endpoints;
         # exact routes override ai service's `/ai/{proxy+}` so chat enforces membership
         # and `joined_at_seq` before delegating generation to ai.

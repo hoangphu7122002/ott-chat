@@ -7,7 +7,7 @@ import { SSMClient } from '@aws-sdk/client-ssm';
 import { systemClock } from '@ott/kernel';
 import { verifyAccessToken, withWarmup } from '@ott/platform';
 import { readServiceTokenConfig } from '@ott/platform/http';
-import { findTier1Term } from '@moderation/contract/policy.js';
+import { findTier1Term, TIER_1_BANNED_TERMS } from '@moderation/contract/policy.js';
 import { createPostgresRateLimiter, db } from '@ott/platform/postgres';
 import { parseCallsEnabled } from '@chat/domain/call.js';
 import { createParameterReader } from '@ott/platform/ssm';
@@ -21,6 +21,8 @@ import { createEventEnricher } from '@chat/adapters/outbound/store/event-enriche
 import { createEventPublisher } from '@chat/adapters/outbound/events/event-publisher.js';
 import { createOutboxRelayTrigger } from '@chat/adapters/outbound/outbox/relay-trigger.js';
 import { createMediaSignerFromEnv } from '@chat/adapters/outbound/media/media-signer.js';
+import { createBannedTermRepository } from '@chat/adapters/outbound/store/banned-term-repository.js';
+import { createCachedBannedTerms } from '@chat/adapters/outbound/store/banned-term-cache.js';
 import { createBlockChecker } from '@chat/adapters/outbound/store/block-checker.js';
 import { createPresencePrivacyReader } from '@chat/adapters/outbound/store/presence-privacy-reader.js';
 import { createFriendshipChecker } from '@chat/adapters/outbound/store/friendship-checker.js';
@@ -198,6 +200,14 @@ const avatars =
 const policy = { check: findTier1Term };
 
 /**
+ * D-187 — the admin's banned terms, enforced inline next to `policy` and read through a 60 s
+ * in-process cache. Built here, once per container, so the cache outlives a request; a failed
+ * read is logged and lets the message through. The same object serves `/admin/moderation/terms`,
+ * so an edit on this instance takes effect on it at once.
+ */
+const bannedTerms = createCachedBannedTerms(createBannedTermRepository(db), { nowMs: Date.now });
+
+/**
  * E06, FR-11.1, D-148 — the per-user limiter, counting in `chat.rate_counters`.
  * Rules are `CHAT_RATE_DEFAULTS` overridden by `RATE_LIMITS`, which Terraform sets
  * from `terraform/config/limits`. Fails open if the table is unreachable.
@@ -273,5 +283,7 @@ export const handler = withWarmup(
     ...media,
     ...avatars,
     policy,
+    bannedTerms,
+    builtInBannedTerms: TIER_1_BANNED_TERMS,
   }),
 );

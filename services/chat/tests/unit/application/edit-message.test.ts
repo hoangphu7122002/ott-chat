@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ErrorCode, fixedClock } from '@ott/kernel';
+import { appError, err, ErrorCode, fixedClock, ok } from '@ott/kernel';
 import { editMessage } from '@chat/application/edit-message.js';
 import type { Conversation } from '@chat/domain/conversation.js';
 import type { Membership } from '@chat/domain/membership.js';
@@ -230,6 +230,19 @@ describe('editMessage — what may be edited', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error.code).toBe(ErrorCode.Forbidden);
     expect(events.published).toHaveLength(0);
+  });
+
+  it('holds the new text to the admin banned terms too (D-187), and fails open when they cannot be read', async () => {
+    const { ports } = setup();
+    const bannedTerms = {
+      active: () => Promise.resolve(ok([{ term: 'Spam', normalized: 'spam' }])),
+    };
+    const refused = await editMessage({ ...ports, bannedTerms }, input({ body: 'buy SPAM now' }));
+    expect(!refused.ok && refused.error.code).toBe(ErrorCode.Forbidden);
+
+    const down = { active: () => Promise.resolve(err(appError(ErrorCode.Unavailable, 'down'))) };
+    const allowed = await editMessage({ ...ports, bannedTerms: down }, input({ body: 'buy spam now' }));
+    expect(allowed.ok).toBe(true);
   });
 });
 

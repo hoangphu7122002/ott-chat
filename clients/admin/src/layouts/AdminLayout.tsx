@@ -5,6 +5,7 @@ import type { SectionId } from '@admin/modules/auth/model/access';
 import { AdminsPage } from '@admin/modules/admins/pages/AdminsPage';
 import { AccountsPage } from '@admin/modules/accounts/pages/AccountsPage';
 import { DashboardPage } from '@admin/modules/analytics/pages/DashboardPage';
+import { BannedTermsPage } from '@admin/modules/bannedTerms/pages/BannedTermsPage';
 import { ModerationPage } from '@admin/modules/moderation/pages/ModerationPage';
 import { UsersPage } from '@admin/modules/users/pages/UsersPage';
 import { LocaleSwitch, useI18n } from '@admin/shared/i18n';
@@ -18,6 +19,7 @@ const SECTION_LABEL = {
   users: 'nav.users',
   accounts: 'nav.accounts',
   moderation: 'nav.moderation',
+  bannedTerms: 'nav.bannedTerms',
   admins: 'nav.admins',
 } as const satisfies Record<SectionId, MessageKey>;
 
@@ -30,11 +32,11 @@ const SECTION_PARAM = 'view';
 const GUTTER = 'pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]';
 
 /**
- * The frame the app lives in: a nav and the section it points at. Five sections,
+ * The frame the app lives in: a nav and the section it points at. Six sections,
  * held in state and mirrored to `?view=` rather than a router: a link opens one,
  * and each list keeps its sort and filters in the same query string.
  *
- * The header is one row only from `lg` (1024px) up, where the title, five
+ * The header is one row only from `lg` (1024px) up, where the title, six
  * sections, the signed-in name and the two controls all fit. Below that it is two
  * rows — title and controls, then the sections as a full-width tab bar — which a
  * phone or a portrait tablet can hold without the controls wrapping onto a line
@@ -120,6 +122,7 @@ export function AdminLayout({
             {section === 'users' && <UsersPage />}
             {section === 'accounts' && <AccountsPage />}
             {section === 'moderation' && <ModerationPage />}
+            {section === 'bannedTerms' && <BannedTermsPage />}
             {section === 'admins' && <AdminsPage />}
           </>
         )}

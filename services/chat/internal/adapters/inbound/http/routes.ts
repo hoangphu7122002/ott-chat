@@ -37,6 +37,12 @@ import {
   postOwner,
 } from './handlers.js';
 import { getAdminModeration, putModerationReview } from './handlers/admin-moderation.js';
+import {
+  deleteBannedTerm,
+  getBannedTerms,
+  postBannedTerm,
+  putBannedTerm,
+} from './handlers/admin-banned-terms.js';
 import { postAiAsk, postAiSummarize, postAiTranslate } from './handlers/ai.js';
 import type { ChatDeps } from './types.js';
 
@@ -127,6 +133,12 @@ const uuidRoutes: readonly Route<ChatDeps>[] = requireUuidParams([
   { method: 'get', path: '/admin/moderation', handler: getAdminModeration },
   // FR-7.3 (D-152) — admin only: approve a removal, or reject it (and, for "the message was fine", restore it).
   { method: 'put', path: '/admin/moderation/:messageId/review', handler: putModerationReview },
+  // FR-7.1, D-187 — admin only: the editable banned-term list. `terms` is a static segment, so it
+  // outranks `:messageId`; `PUT …/terms/:id` has a different shape from `PUT …/:messageId/review`.
+  { method: 'get', path: '/admin/moderation/terms', handler: getBannedTerms },
+  { method: 'post', path: '/admin/moderation/terms', handler: postBannedTerm },
+  { method: 'put', path: '/admin/moderation/terms/:id', handler: putBannedTerm },
+  { method: 'delete', path: '/admin/moderation/terms/:id', handler: deleteBannedTerm },
 
   // E18 (FR-10.2, FR-10.3, D-143) & FR-10.4 (D-156) — exact routes override
   // ai's `/ai/{proxy+}` so chat enforces membership and `joinedAtSeq` before calling ai.

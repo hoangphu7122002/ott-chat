@@ -199,6 +199,7 @@ export async function postMessages(deps: ChatDeps, request: HttpRequest): Promis
         media: deps.media,
         events: deps.events,
         policy: deps.policy,
+        bannedTerms: deps.bannedTerms,
         blocks: deps.blocks,
         friends: deps.friends,
         limiter: deps.limiter,

@@ -222,6 +222,7 @@ Served from pre-aggregated tables in the `analytics` schema, never by aggregatin
 | FR-7.1 | Scan text content after sending | **S** | A message containing a banned term is flagged |
 | FR-7.2 | Retract violating messages and notify the sender | **S** | The message disappears for recipients via `MessageRetracted`; the sender is told why |
 | FR-7.3 | **An admin reviews what moderation retracted** *(D-152)* | **C** | Admin Moderation page → *Approve* (the removal was right; the message stays retracted) or *Reject* with a reason. Only the reason *Removed by mistake* also **restores** the message: its `retracted_*` columns are cleared, it keeps its `seq` and reappears for every member (live clients on their next load, an offline one through `/sync`, FR-9.3). The other reasons are recorded and the message stays retracted. A decision can be changed or withdrawn, which reverses a restore. Admin only; every decision is kept in `chat.moderation_reviews` (who, what, when, why), and the log shows the reviewer's verdict on each entry |
+| FR-7.4 | **An admin edits the banned-term list** *(D-187)* | **C** | Admin Banned terms page → add, rename, delete (after a confirmation) and search. A message, an edit or a forward containing an active term (case and accents ignored, `dm` also catches `đm`) is refused with `403` quoting the term and is never stored. 2 to 50 characters, at most 500, a duplicate is `409`. The built-in terms are listed locked and always enforced. Takes effect within about a minute; if the list cannot be read, sending is not blocked |
 
 > **Detect-and-retract** is a conscious choice — reasoning in [`course/MAPPING.md`](./course/MAPPING.md) §7 Q4.
 
@@ -384,7 +385,7 @@ The only flow whose latency a user perceives, and the axis of every architectura
 | UC-18 | Manage admins: grant, edit roles, remove; read the role audit (superadmin) | A4 | FR-1.13 |
 | UC-10 | Leave a group / remove a member | A2, A3 | FR-2.4, FR-2.5 |
 | UC-11 | View activity reports | A4 | FR-6.1 … FR-6.6 |
-| UC-12 | Moderate and retract a violating message | A5 (A4 reviews it) | FR-7.1, FR-7.2, FR-7.3 |
+| UC-12 | Moderate and retract a violating message | A5 (A4 reviews it) | FR-7.1, FR-7.2, FR-7.3, FR-7.4 |
 | UC-13 | **Catch up after being offline on a second device** | A2 | FR-9.1 … FR-9.3 |
 | UC-14 | Translate a message on demand | A2 | FR-10.2 |
 | UC-15 | Summarize conversation messages on demand | A2 | FR-10.3 |

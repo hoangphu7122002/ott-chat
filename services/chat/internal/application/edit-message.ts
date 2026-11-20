@@ -14,7 +14,9 @@ import type {
   EventPublisher,
   MembershipRepository,
   MessageRepository,
+  BannedTermSource,
 } from './ports.js';
+import { findPolicyViolation } from './find-banned-term.js';
 
 export interface EditMessageInput {
   readonly conversationId: string;
@@ -67,6 +69,8 @@ export const editMessage = async (
     messages: MessageRepository;
     events?: EventPublisher | undefined;
     policy?: ContentPolicy | undefined;
+    /** D-187 — the admin's terms, checked after the built-in `policy`. Absent: not checked. A failed read lets the edit through. */
+    bannedTerms?: BannedTermSource | undefined;
     clock: Clock;
     editWindowMs?: number | undefined;
   },
@@ -107,7 +111,7 @@ export const editMessage = async (
     return err(invalid('a message cannot be edited to nothing — retract it instead'));
   }
 
-  const violation = ports.policy?.check(input.body) ?? null;
+  const violation = await findPolicyViolation(ports, [input.body]);
   if (violation !== null) {
     return err(forbidden(`this message was not saved: it contains a banned term — "${violation}"`));
   }

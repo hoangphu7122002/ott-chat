@@ -32,7 +32,9 @@ import type {
   MediaUrlSigner,
   MembershipRepository,
   MessageRepository,
+  BannedTermSource,
 } from './ports.js';
+import { findPolicyViolation } from './find-banned-term.js';
 import { ChatRate, takeRate } from './rate-rules.js';
 
 export interface SendMessageInput {
@@ -128,6 +130,8 @@ export const sendMessage = async (
     media?: MediaUrlSigner | undefined;
     events?: EventPublisher | undefined;
     policy?: ContentPolicy | undefined;
+    /** D-187 — the admin's terms, checked after the built-in `policy`. Absent: not checked. A failed read lets the send through. */
+    bannedTerms?: BannedTermSource | undefined;
     /**
      * D-120. Consulted for a **direct** conversation only; groups are
      * unaffected. Absent fails closed for a direct send (`refuse-across-block.ts`).
@@ -178,10 +182,7 @@ export const sendMessage = async (
   // After membership, not before: someone who is not in the conversation
   // should be told that, and not have the content of their message assessed.
   // FR-5.17: a poll's options are text people read too, so each is checked like the question.
-  const violation =
-    [input.body, ...(input.poll?.options ?? [])]
-      .map((text) => ports.policy?.check(text) ?? null)
-      .find((found) => found !== null) ?? null;
+  const violation = await findPolicyViolation(ports, [input.body, ...(input.poll?.options ?? [])]);
   if (violation !== null) {
     return err(forbidden(`this message was not sent: it contains a banned term — "${violation}"`));
   }
