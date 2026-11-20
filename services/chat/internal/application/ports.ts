@@ -166,7 +166,17 @@ export interface ConversationPreferenceRepository {
   set(
     conversationId: string,
     userId: string,
-    change: { readonly pinnedAt?: Date | null; readonly mutedAt?: Date | null },
+    change: {
+      readonly pinnedAt?: Date | null;
+      readonly mutedAt?: Date | null;
+      /**
+       * FR-2.11 — a date archives (idempotent, like a pin; the repository
+       * records the head in the same statement), `null` unarchives.
+       */
+      readonly archivedAt?: Date | null;
+      /** FR-2.11 — a manual unread flag; `null` clears. Opening the thread clears it too (`ReadStateRepository.markRead`). */
+      readonly markedUnreadAt?: Date | null;
+    },
   ): Promise<Result<void, AppError>>;
 
   /** How many conversations, other than `exceptConversationId`, this user has pinned right now. */

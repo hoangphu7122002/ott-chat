@@ -282,9 +282,11 @@ Any current member may pin or unpin; each change is written as a **system messag
 Disappears from the thread when the pinned message is retracted.
 
 #### Conversation preference
-A member's own **pin** and **mute** of a conversation in their list. Per member, never
+A member's own **pin**, **mute**, **archive** and **mark-unread** of a conversation in their list. Per member, never
 per conversation: nobody else sees it, it writes no message and takes no `seq`. Muting
-changes presentation only — the unread count stays exact.
+changes presentation only — the unread count stays exact. An **archived** conversation sits in
+an Archived section until a new message arrives (FR-2.11); **marked unread** is a manual flag that
+opening the conversation clears; neither is a message nor changes the count.
 
 #### Deleted conversation (from my list)
 A member's own **hide-and-clear** of a conversation (FR-2.9, D-158): it leaves their list and

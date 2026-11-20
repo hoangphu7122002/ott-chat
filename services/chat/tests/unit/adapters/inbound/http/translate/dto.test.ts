@@ -660,6 +660,8 @@ describe('toMessagePageDto', () => {
       const entry = (preferences?: {
         pinnedAt: Date | null;
         mutedAt: Date | null;
+        archivedAt: Date | null;
+        markedUnreadAt: Date | null;
       }): ConversationListEntry => ({
         conversation: groupConversation,
         lastMessage: null,
@@ -668,13 +670,21 @@ describe('toMessagePageDto', () => {
         ...(preferences === undefined ? {} : { preferences }),
       });
 
-      const on = toConversationDto(entry({ pinnedAt, mutedAt: pinnedAt }));
+      const on = toConversationDto(
+        entry({ pinnedAt, mutedAt: pinnedAt, archivedAt: pinnedAt, markedUnreadAt: pinnedAt }),
+      );
       expect(on.pinnedAt).toBe(pinnedAt.toISOString());
       expect(on.mutedAt).toBe(pinnedAt.toISOString());
+      expect(on.archivedAt).toBe(pinnedAt.toISOString());
+      expect(on.markedUnreadAt).toBe(pinnedAt.toISOString());
 
-      const off = toConversationDto(entry({ pinnedAt: null, mutedAt: null }));
+      const off = toConversationDto(
+        entry({ pinnedAt: null, mutedAt: null, archivedAt: null, markedUnreadAt: null }),
+      );
       expect(off).not.toHaveProperty('pinnedAt');
       expect(off).not.toHaveProperty('mutedAt');
+      expect(off).not.toHaveProperty('archivedAt');
+      expect(off).not.toHaveProperty('markedUnreadAt');
       expect(toConversationDto(entry())).not.toHaveProperty('pinnedAt');
     });
   });

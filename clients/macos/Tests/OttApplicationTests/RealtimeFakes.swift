@@ -177,6 +177,7 @@ final class FakeChatAPI: ChatAPIPort, @unchecked Sendable {
     func removeReaction(conversationId: String, messageId: String) async throws { throw unused() }
     func markRead(conversationId: String, seq: Int) async throws { throw unused() }
     func searchMessages(conversationId: String, query: String, beforeSeq: Int?, limit: Int?) async throws -> MessageSearchPageDto { throw unused() }
+    func updateConversationPreferences(conversationId: String, _ request: UpdateConversationPreferencesRequest) async throws { throw unused() }
     func mediaGallery(conversationId: String, kind: MediaGalleryKind, beforeSeq: Int?, limit: Int?) async throws -> MediaGalleryPageDto { throw unused() }
     func members(conversationId: String) async throws -> MemberPageDto { throw unused() }
     func addMember(conversationId: String, userId: String) async throws { throw unused() }

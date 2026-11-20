@@ -1,16 +1,23 @@
 import { err, invalid, ok, type AppError, type Result } from '@ott/kernel';
-import type { MessageKind } from './message-kind.js';
 
 /**
  * The content types the shared-media panel shows (D-123): every message kind
- * that carries an attachment. `text` is the one kind that never does, so it
- * is the one kind a gallery cannot be asked for.
+ * that carries an attachment, plus `link` (D-170). A plain `text` message is
+ * not a gallery kind.
  */
-export interface GalleryKind extends MessageKind {
-  readonly value: 'image' | 'video' | 'document';
+export interface GalleryKind {
+  readonly value: 'image' | 'video' | 'document' | 'link';
 }
 
-const VALUES = ['image', 'video', 'document'] as const;
+/**
+ * `link` (FR-5.15, D-170) is the one value that is not a message kind: it is a
+ * live `text` message whose body holds an http(s) URL. The store maps it to
+ * `kind = 'text'` plus {@link LINK_BODY_PATTERN}.
+ */
+const VALUES = ['image', 'video', 'document', 'link'] as const;
+
+/** The Postgres regex (case-insensitive) for "contains a URL". Same text as the partial index predicate. */
+export const LINK_BODY_PATTERN = 'https?://';
 type Value = (typeof VALUES)[number];
 
 const isValue = (input: string): input is Value => (VALUES as readonly string[]).includes(input);

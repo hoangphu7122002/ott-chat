@@ -23,6 +23,9 @@ public protocol ChatAPIPort: Sendable {
     /// `PUT /conversations/:id/read` (204). Debounced, monotonic.
     func markRead(conversationId: String, seq: Int) async throws
 
+    /// `PUT /conversations/:id/preferences` (204): the caller's own archive / mark-unread (FR-2.11).
+    func updateConversationPreferences(conversationId: String, _ request: UpdateConversationPreferencesRequest) async throws
+
     /// `GET /conversations/:id/messages/search?q=&before=&limit=`.
     func searchMessages(conversationId: String, query: String, beforeSeq: Int?, limit: Int?) async throws -> MessageSearchPageDto
     /// `GET /conversations/:id/media?kind=&before=&limit=`.

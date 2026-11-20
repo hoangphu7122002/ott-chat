@@ -6,17 +6,23 @@ import SwiftUI
 struct ThreadView: View {
     let store: ThreadStore
     let conversation: ConversationDto?
+    /// FR-5.15: builds the shared-media panel's store; nil hides the button.
+    var sharedMedia: (() -> SharedMediaStore)?
 
     @State private var composer: ComposerViewModel
+    @State private var sharing: SharedMediaStore?
 
-    init(store: ThreadStore, conversation: ConversationDto?, attachments: AttachmentStore? = nil) {
-        self.store = store; self.conversation = conversation
+    init(store: ThreadStore, conversation: ConversationDto?, attachments: AttachmentStore? = nil, sharedMedia: (() -> SharedMediaStore)? = nil) {
+        self.store = store; self.conversation = conversation; self.sharedMedia = sharedMedia
         _composer = State(initialValue: ComposerViewModel(thread: store, attachments: attachments))
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            ThreadHeader(conversation: conversation, memberCount: store.members?.items.count)
+            ThreadHeader(
+                conversation: conversation, memberCount: store.members?.items.count,
+                showShared: sharedMedia.map { make in { sharing = make() } }
+            )
             Divider()
             ScrollViewReader { proxy in
                 ScrollView {
@@ -39,12 +45,14 @@ struct ThreadView: View {
             Divider()
             ComposerView(model: composer)
         }
+        .sheet(item: $sharing) { SharedMediaView(store: $0) }
     }
 }
 
 struct ThreadHeader: View {
     let conversation: ConversationDto?
     let memberCount: Int?
+    var showShared: (() -> Void)?
 
     private var title: String { conversation.map(ConversationDisplay.title) ?? "Conversation" }
     private var isGroup: Bool { conversation?.kind == .group }
@@ -59,6 +67,11 @@ struct ThreadHeader: View {
                 }
             }
             Spacer()
+            if let showShared {
+                Button(action: showShared) { Image(systemName: "photo.on.rectangle.angled").foregroundStyle(.secondary) }
+                    .buttonStyle(.plain).help("Shared photos, files and links").accessibilityLabel("Shared media")
+                    .accessibilityIdentifier("shared-media-button")
+            }
         }
         .padding(.horizontal, 16).padding(.vertical, 10)
     }

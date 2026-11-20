@@ -75,6 +75,14 @@ export const vi: Record<MessageKey, string> = {
   'row.unmute': 'Bật lại thông báo',
   'row.pinned': 'Đã ghim',
   'row.muted': 'Đã tắt thông báo',
+  /* FR-2.11 — lưu trữ và đánh dấu chưa đọc, riêng từng thành viên. */
+  'row.archive': 'Lưu trữ cuộc trò chuyện',
+  'row.unarchive': 'Bỏ lưu trữ cuộc trò chuyện',
+  'row.markUnread': 'Đánh dấu chưa đọc',
+  'row.markRead': 'Đánh dấu đã đọc',
+  'row.markedUnread': 'Đã đánh dấu chưa đọc',
+  'list.archived': 'Đã lưu trữ ({count})',
+  'list.archived.hide': 'Ẩn các cuộc trò chuyện đã lưu trữ',
   'row.left': 'Đã rời nhóm',
   /* BUG-010 — xóa hội thoại khỏi danh sách của riêng mình. */
   'row.delete': 'Xóa hội thoại',
@@ -490,6 +498,8 @@ export const vi: Record<MessageKey, string> = {
   'browse.tabs': 'Đã chia sẻ trong cuộc trò chuyện',
   'browse.tab.media': 'Ảnh/Video',
   'browse.tab.files': 'File',
+  'browse.tab.links': 'Liên kết',
+  'browse.links.empty': 'Chưa có liên kết nào được chia sẻ.',
   'browse.media.empty': 'Chưa có ảnh hoặc video nào được chia sẻ.',
   'browse.files.empty': 'Chưa có file nào được chia sẻ.',
   'browse.media.failed': 'Không tải được nội dung đã chia sẻ.',

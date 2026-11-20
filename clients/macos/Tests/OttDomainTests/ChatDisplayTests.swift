@@ -226,6 +226,22 @@ private func msg(_ seq: Int, _ sender: String, _ time: String, kind: MessageKind
         )
     }
 
+    @Test func archivedAndManuallyUnreadAreFlagsOnTheRow() {
+        var c = convo()
+        #expect(!ConversationDisplay.isArchived(c))
+        #expect(!ConversationDisplay.hasUnread(c))
+        c.archivedAt = "2026-11-20T00:00:00.000Z"
+        c.markedUnreadAt = "2026-11-20T00:00:00.000Z"
+        #expect(ConversationDisplay.isArchived(c))
+        #expect(ConversationDisplay.hasUnread(c))
+    }
+
+    @Test func linksAreHttpUrlsWithTrailingPunctuationTrimmed() {
+        #expect(ConversationDisplay.links(in: "see https://example.com/a, and (http://b.example/x?y=1).") == ["https://example.com/a", "http://b.example/x?y=1"])
+        #expect(ConversationDisplay.links(in: "example.com only").isEmpty)
+        #expect(ConversationDisplay.links(in: "https://").isEmpty)
+    }
+
     @Test func titleIsGroupNameOrPeerNameNeverBlank() {
         #expect(ConversationDisplay.title(convo(name: " Trip ")) == "Trip")
         #expect(ConversationDisplay.title(convo(name: nil)) == "Group")

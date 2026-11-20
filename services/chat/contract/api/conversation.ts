@@ -157,6 +157,14 @@ export interface ConversationDto {
   readonly pinnedAt?: string;
   /** The caller's own mute, as an ISO timestamp. Omitted when not muted. Read state is unaffected by it. */
   readonly mutedAt?: string;
+  /**
+   * FR-2.11 — the caller archived this conversation and nothing has been said
+   * since (a new message clears it, D-171). ISO timestamp; omitted otherwise.
+   * The list still contains it: a client draws it in an Archived section.
+   */
+  readonly archivedAt?: string;
+  /** FR-2.11 — the caller marked it unread by hand; opening it clears this. ISO timestamp; omitted otherwise. */
+  readonly markedUnreadAt?: string;
 }
 
 /**
@@ -167,6 +175,10 @@ export interface ConversationDto {
 export interface UpdateConversationPreferencesRequest {
   readonly pinned?: boolean | undefined;
   readonly muted?: boolean | undefined;
+  /** FR-2.11 — also drops the pin; pinning an archived conversation unarchives it. */
+  readonly archived?: boolean | undefined;
+  /** FR-2.11 — the manual unread flag. */
+  readonly markedUnread?: boolean | undefined;
 }
 
 /**

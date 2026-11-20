@@ -22,11 +22,16 @@ final class FakeChatPort: ChatAPIPort, @unchecked Sendable {
     private var _reads: [Int] = []
     private var _reactionCalls: [String] = []
     private var _retracted: [String] = []
+    private var _preferenceCalls: [(String, UpdateConversationPreferencesRequest)] = []
+    /// `mediaGallery` answers by `"<kind wire>:<beforeSeq or nil>"`; anything else is an empty page.
+    var galleryPages: [String: MessagePageDto] = [:]
+    var preferenceError: APIError?
 
     var sent: [SendMessageRequest] { lock.withLock { _sent } }
     var reads: [Int] { lock.withLock { _reads } }
     var reactionCalls: [String] { lock.withLock { _reactionCalls } }
     var retracted: [String] { lock.withLock { _retracted } }
+    var preferenceCalls: [(String, UpdateConversationPreferencesRequest)] { lock.withLock { _preferenceCalls } }
 
     func conversations() async throws -> [ConversationDto] { try conversationsResult.get() }
     func messages(conversationId: String, beforeSeq: Int?, limit: Int?) async throws -> MessagePageDto {
@@ -62,7 +67,13 @@ final class FakeChatPort: ChatAPIPort, @unchecked Sendable {
     func createConversation(_ request: CreateConversationRequest) async throws -> ConversationDto { throw APIError.invalidResponse }
     func updateConversation(id: String, _ request: UpdateGroupRequest) async throws {}
     func searchMessages(conversationId: String, query: String, beforeSeq: Int?, limit: Int?) async throws -> MessageSearchPageDto { throw APIError.invalidResponse }
-    func mediaGallery(conversationId: String, kind: MediaGalleryKind, beforeSeq: Int?, limit: Int?) async throws -> MediaGalleryPageDto { throw APIError.invalidResponse }
+    func updateConversationPreferences(conversationId: String, _ request: UpdateConversationPreferencesRequest) async throws {
+        lock.withLock { _preferenceCalls.append((conversationId, request)) }
+        if let preferenceError { throw preferenceError }
+    }
+    func mediaGallery(conversationId: String, kind: MediaGalleryKind, beforeSeq: Int?, limit: Int?) async throws -> MediaGalleryPageDto {
+        galleryPages["\(kind.wire):\(beforeSeq.map(String.init) ?? "nil")"] ?? MessagePageDto(items: [], nextBeforeSeq: nil)
+    }
     func addMember(conversationId: String, userId: String) async throws {}
     func removeMember(conversationId: String, userId: String) async throws {}
     func transferOwnership(conversationId: String, to userId: String) async throws {}
@@ -362,6 +373,97 @@ func convo(_ id: String, name: String, preview: String? = nil, at time: String? 
         #expect(list.unreadTotal == 1)
         list.markRead(conversationId: "c1")
         #expect(list.unreadTotal == 0)
+    }
+}
+
+// MARK: - Archive, mark unread, shared media (FR-2.11, FR-5.15)
+
+@MainActor
+@Suite struct ArchiveAndSharedMediaTests {
+    @Test func archivingSendsOnlyArchivedMovesTheRowToTheArchiveAndLeavesTheBadge() async {
+        let port = FakeChatPort()
+        let rows = [convo("a", name: "A", unread: 3), convo("b", name: "B", unread: 1)]
+        port.conversationsResult = .success(rows)
+        let list = ConversationListStore(chat: port)
+        await list.load()
+        // The server's answer after the change: a is archived.
+        var archived = rows[0]; archived.archivedAt = "2026-11-20T00:00:00.000Z"
+        port.conversationsResult = .success([archived, rows[1]])
+
+        await list.setArchived("a", true)
+
+        #expect(port.preferenceCalls.map(\.0) == ["a"])
+        #expect(port.preferenceCalls.first?.1 == UpdateConversationPreferencesRequest(archived: true))
+        #expect(list.visibleMain.map(\.id) == ["b"])
+        #expect(list.visibleArchived.map(\.id) == ["a"])
+        #expect(list.unreadTotal == 1)
+    }
+
+    @Test func aRefusedChangeRollsBack() async {
+        let port = FakeChatPort()
+        port.conversationsResult = .success([convo("a", name: "A")])
+        let list = ConversationListStore(chat: port)
+        await list.load()
+        port.preferenceError = .invalidResponse
+
+        await list.setMarkedUnread("a", true)
+
+        #expect(list.conversations[0].markedUnreadAt == nil)
+    }
+
+    @Test func aNewMessageUnarchivesAndKeepsTheManualFlag() async {
+        let port = FakeChatPort()
+        var c = convo("c1", name: "A", at: "2026-10-01T00:00:00.000Z")
+        c.archivedAt = "2026-10-02T00:00:00.000Z"; c.markedUnreadAt = "2026-10-02T00:00:00.000Z"
+        port.conversationsResult = .success([c])
+        let list = ConversationListStore(chat: port)
+        await list.load()
+
+        list.apply(dto(seq: 1, body: "hello"), countsAsUnread: true)
+
+        #expect(list.conversations[0].archivedAt == nil)
+        #expect(list.conversations[0].markedUnreadAt != nil)
+        #expect(ConversationDisplay.hasUnread(list.conversations[0]))
+    }
+
+    @Test func openingAConversationMarkedUnreadClearsTheFlag() async {
+        let port = FakeChatPort()
+        var c = convo("c1", name: "A")
+        c.markedUnreadAt = "2026-10-02T00:00:00.000Z"
+        port.conversationsResult = .success([c])
+        let chat = ChatStore(chat: port, myUserId: "me")
+        await chat.start()
+
+        await chat.select("c1")
+
+        #expect(port.preferenceCalls.first?.1 == UpdateConversationPreferencesRequest(markedUnread: false))
+    }
+
+    @Test func linkTabMergesPagesBackwardsAndStopsAtTheEnd() async {
+        let port = FakeChatPort()
+        port.galleryPages["link:nil"] = MessagePageDto(items: [dto(seq: 9, body: "https://a.example"), dto(seq: 7, body: "see https://b.example")], nextBeforeSeq: 7)
+        port.galleryPages["link:7"] = MessagePageDto(items: [dto(seq: 3, body: "https://c.example")], nextBeforeSeq: nil)
+        let store = SharedMediaStore(conversationId: "c1", chat: port)
+
+        await store.select(.links)
+        #expect(store.items.map(\.seq) == [9, 7])
+        #expect(!store.isExhausted)
+        await store.loadMore()
+        #expect(store.items.map(\.seq) == [9, 7, 3])
+        #expect(store.isExhausted)
+        #expect(store.state == .loaded)
+    }
+
+    @Test func photosAndVideosShareOneNewestFirstList() async {
+        let port = FakeChatPort()
+        port.galleryPages["image:nil"] = MessagePageDto(items: [dto(seq: 5), dto(seq: 2)], nextBeforeSeq: nil)
+        port.galleryPages["video:nil"] = MessagePageDto(items: [dto(seq: 4)], nextBeforeSeq: nil)
+        let store = SharedMediaStore(conversationId: "c1", chat: port)
+
+        await store.select(.media)
+
+        #expect(store.items.map(\.seq) == [5, 4, 2])
+        #expect(store.isExhausted)
     }
 }
 

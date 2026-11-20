@@ -6,6 +6,7 @@ import {
   appendPage,
   browseDate,
   browseDateTime,
+  extractLinks,
   highlightRanges,
   highlightSegments,
   mergedVisible,
@@ -197,5 +198,19 @@ describe('browseDate', () => {
   });
   it('is empty for garbage', () => {
     expect(browseDate('nope', now)).toBe('');
+  });
+});
+
+describe('extractLinks (FR-5.15)', () => {
+  it('pulls every http(s) URL out of a body, trimming trailing punctuation', () => {
+    expect(extractLinks('see https://example.com/a, and (http://b.example/x?y=1).')).toEqual([
+      'https://example.com/a',
+      'http://b.example/x?y=1',
+    ]);
+  });
+
+  it('finds nothing in a body without a scheme, and never returns a bare scheme', () => {
+    expect(extractLinks('example.com only')).toEqual([]);
+    expect(extractLinks('https://')).toEqual([]);
   });
 });

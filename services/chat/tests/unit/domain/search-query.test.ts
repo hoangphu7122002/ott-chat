@@ -36,7 +36,7 @@ describe('SearchQuery (D-123)', () => {
 });
 
 describe('GalleryKind (D-123)', () => {
-  it.each(['image', 'video', 'document'])('accepts %s', (kind) => {
+  it.each(['image', 'video', 'document', 'link'])('accepts %s', (kind) => {
     expect(createGalleryKind(kind).ok).toBe(true);
   });
 

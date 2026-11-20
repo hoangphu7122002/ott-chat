@@ -126,6 +126,14 @@ describe('PUT …/preferences', () => {
     expect(response.status).toBe(204);
   });
 
+  it('answers 204 for archived and markedUnread alone (FR-2.11)', async () => {
+    const { deps } = await makeDeps();
+    for (const body of [{ archived: true }, { markedUnread: true }]) {
+      const response = await putPreferences(deps, request({ params: { id: SRC }, body }));
+      expect(response.status).toBe(204);
+    }
+  });
+
   it('answers 400 for an empty change', async () => {
     const { deps } = await makeDeps();
     const response = await putPreferences(deps, request({ params: { id: SRC }, body: {} }));

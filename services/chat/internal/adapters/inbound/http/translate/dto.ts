@@ -115,6 +115,10 @@ export const toConversationDto = (input: Conversation | ConversationListEntry): 
     // The caller's own pin and mute; omitted when off, like the system fields above.
     ...(entry.preferences?.pinnedAt ? { pinnedAt: entry.preferences.pinnedAt.toISOString() } : {}),
     ...(entry.preferences?.mutedAt ? { mutedAt: entry.preferences.mutedAt.toISOString() } : {}),
+    ...(entry.preferences?.archivedAt ? { archivedAt: entry.preferences.archivedAt.toISOString() } : {}),
+    ...(entry.preferences?.markedUnreadAt
+      ? { markedUnreadAt: entry.preferences.markedUnreadAt.toISOString() }
+      : {}),
   };
 };
 

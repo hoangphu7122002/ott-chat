@@ -78,6 +78,11 @@ export const conversationMembers = chat.table(
     /** This member's own pin and mute of the conversation in their list. */
     pinnedAt: timestamp('pinned_at', { withTimezone: true, mode: 'string' }),
     mutedAt: timestamp('muted_at', { withTimezone: true, mode: 'string' }),
+    /** FR-2.11 — archived in this member's list; effective only while no message is newer than `archivedAtSeq`. */
+    archivedAt: timestamp('archived_at', { withTimezone: true, mode: 'string' }),
+    archivedAtSeq: bigint('archived_at_seq', { mode: 'number' }),
+    /** FR-2.11 — marked unread by hand; cleared when the thread is opened. */
+    markedUnreadAt: timestamp('marked_unread_at', { withTimezone: true, mode: 'string' }),
 
     /** BUG-010 — the member deleted the thread from their own list (not `deletedAt`: still a member). */
     hiddenAt: timestamp('hidden_at', { withTimezone: true, mode: 'string' }),
