@@ -5,7 +5,7 @@ import { LambdaClient } from '@aws-sdk/client-lambda';
 import { SNSClient } from '@aws-sdk/client-sns';
 import { SSMClient } from '@aws-sdk/client-ssm';
 import { systemClock } from '@ott/kernel';
-import { verifyAccessToken } from '@ott/platform';
+import { verifyAccessToken, withWarmup } from '@ott/platform';
 import { readServiceTokenConfig } from '@ott/platform/http';
 import { findTier1Term } from '@moderation/contract/policy.js';
 import { createPostgresRateLimiter, db } from '@ott/platform/postgres';
@@ -215,61 +215,63 @@ const iceRelay = createIceRelayFromEnv(process.env, undefined, createParameterRe
 // D-153 — the calls kill switch. Unset is on; Terraform sets it explicitly (`terraform/live/dev/calls.tf`).
 const callsEnabled = parseCallsEnabled(process.env['CALLS_ENABLED']);
 
-export const handler = createHandler({
-  limiter,
-  iceRelay,
-  callsEnabled,
-  conversations: createConversationRepository(db),
-  memberships: createMembershipRepository(db),
-  messages: createMessageRepository(db),
-  // D-121 — a group change and its system message, one transaction.
-  transaction: createTransactionRunner(db),
-  // Release #7 — `chat.reactions` already exists in every environment
-  // (no migration this ticket, see the ticket body), so unlike `events`
-  // above this needs no env-var gate: it is always wired.
-  reactions: createReactionRepository(db),
-  // FR-5.17 — polls: tables in chat's own schema, so always wired (no env-var gate).
-  polls: createPollRepository(db),
-  // FR-5.16 — the SSRF-safe fetcher runs in this same Lambda (no VPC, no NAT: AGENTS rule 1),
-  // and its cache is a table in chat's database. No new resource.
-  linkFetcher: createSafeFetcher({ resolve: resolveAll, transport: createNodeTransport() }),
-  linkCache: createLinkPreviewCache(db),
-  readState: createReadStateRepository(db),
-  // Chat extras — the caller's own pin and mute, columns on their membership row.
-  preferences: createConversationPreferenceRepository(db),
-  // D-120 — `chat.blocks`, chat's copy (D-129), read at send time. Absent fails closed.
-  blocks: createBlockChecker(db),
-  // D-173 — `chat.users`, chat's copy of the profile's privacy flags. Absent fails closed.
-  presencePrivacy: createPresencePrivacyReader(db),
-  // D-159 — `chat.friendships`, chat's copy of friend_requests. Absent fails closed.
-  friends: createFriendshipChecker(db),
-  commonGroups: createCommonGroupsReader(db),
-  sync: createSyncReader(db),
-  // D-123 — gallery and search, plain reads of chat.messages.
-  browse: createConversationBrowser(db),
-  // T5, presence by pull (D-10): reads `lastHeartbeat` off the same
-  // `connections` table chat-ws writes. Not a poster — nothing here sends.
-  connections: createConnectionRepository(dynamo),
-  // FR-3.10, D-181 — friends online: the friend list (60 s) and "who is connected" (15 s) are
-  // cached in this container, so the source is built here once and not per request (D-182).
-  friendsOnline: createFriendsOnlineSource({
-    friends: createFriendPresenceReader(db),
+export const handler = withWarmup(
+  createHandler({
+    limiter,
+    iceRelay,
+    callsEnabled,
+    conversations: createConversationRepository(db),
+    memberships: createMembershipRepository(db),
+    messages: createMessageRepository(db),
+    // D-121 — a group change and its system message, one transaction.
+    transaction: createTransactionRunner(db),
+    // Release #7 — `chat.reactions` already exists in every environment
+    // (no migration this ticket, see the ticket body), so unlike `events`
+    // above this needs no env-var gate: it is always wired.
+    reactions: createReactionRepository(db),
+    // FR-5.17 — polls: tables in chat's own schema, so always wired (no env-var gate).
+    polls: createPollRepository(db),
+    // FR-5.16 — the SSRF-safe fetcher runs in this same Lambda (no VPC, no NAT: AGENTS rule 1),
+    // and its cache is a table in chat's database. No new resource.
+    linkFetcher: createSafeFetcher({ resolve: resolveAll, transport: createNodeTransport() }),
+    linkCache: createLinkPreviewCache(db),
+    readState: createReadStateRepository(db),
+    // Chat extras — the caller's own pin and mute, columns on their membership row.
+    preferences: createConversationPreferenceRepository(db),
+    // D-120 — `chat.blocks`, chat's copy (D-129), read at send time. Absent fails closed.
+    blocks: createBlockChecker(db),
+    // D-173 — `chat.users`, chat's copy of the profile's privacy flags. Absent fails closed.
+    presencePrivacy: createPresencePrivacyReader(db),
+    // D-159 — `chat.friendships`, chat's copy of friend_requests. Absent fails closed.
+    friends: createFriendshipChecker(db),
+    commonGroups: createCommonGroupsReader(db),
+    sync: createSyncReader(db),
+    // D-123 — gallery and search, plain reads of chat.messages.
+    browse: createConversationBrowser(db),
+    // T5, presence by pull (D-10): reads `lastHeartbeat` off the same
+    // `connections` table chat-ws writes. Not a poster — nothing here sends.
     connections: createConnectionRepository(dynamo),
+    // FR-3.10, D-181 — friends online: the friend list (60 s) and "who is connected" (15 s) are
+    // cached in this container, so the source is built here once and not per request (D-182).
+    friendsOnline: createFriendsOnlineSource({
+      friends: createFriendPresenceReader(db),
+      connections: createConnectionRepository(dynamo),
+      clock: systemClock,
+    }),
+    // D-125 / D-126 — the admin gate and the moderation log.
+    isAdmin: createIsAdmin(db),
+    moderationLog: createModerationLog(db),
+    moderationReviews: createModerationReviewRepository(db),
     clock: systemClock,
+    newId: randomUUID,
+    verifyAccessToken,
+    ...(editWindowMs === undefined ? {} : { editWindowMs }),
+    ...events,
+    ...outboxRelay,
+    ...serviceToken,
+    ...aiText,
+    ...media,
+    ...avatars,
+    policy,
   }),
-  // D-125 / D-126 — the admin gate and the moderation log.
-  isAdmin: createIsAdmin(db),
-  moderationLog: createModerationLog(db),
-  moderationReviews: createModerationReviewRepository(db),
-  clock: systemClock,
-  newId: randomUUID,
-  verifyAccessToken,
-  ...(editWindowMs === undefined ? {} : { editWindowMs }),
-  ...events,
-  ...outboxRelay,
-  ...serviceToken,
-  ...aiText,
-  ...media,
-  ...avatars,
-  policy,
-});
+);
