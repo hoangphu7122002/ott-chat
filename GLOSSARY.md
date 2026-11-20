@@ -369,6 +369,7 @@ FR-7.2) — not a person, and not a review queue.
   something this system computes or a value an operator configures per request. Since
   D-187 an admin edits part of that list (FR-7.4); those terms are refused **before**
   the message is stored, like the built-in English ones, rather than retracted after.
+  A DB term matches **whole words**, not a substring of a longer word (D-187).
 - Detect-and-retract is **one step, not two.** "Flagged" (FR-7.1's wording) is not a
   state anything stores in between — there is no queue holding a message for a human
   to confirm before it disappears. Reading "flagged" as a separate, persisted state
