@@ -19,6 +19,7 @@ import type { Executor } from './executor.js';
 import type { Attachment } from '@chat/domain/media.js';
 import type { Mention } from '@chat/domain/mention.js';
 import type { Message } from '@chat/domain/message.js';
+import type { Poll } from '@chat/domain/poll.js';
 import { SYSTEM_KIND, type MessageKind } from '@chat/domain/message-kind.js';
 import type { SystemEvent } from '@chat/domain/system-event.js';
 import { messages, users } from './schema.js';
@@ -129,6 +130,8 @@ export const createMessageRepository = (db: Executor) => {
       forwardedFromId: string | null = null,
       /** FR-5.13 — validated by `send-message.ts` (`resolveMentions`). Optional, like `attachment`. */
       mentions: readonly Mention[] = [],
+      /** FR-5.17 — the definition of a `poll`, validated by `createPoll`; null for every other kind. */
+      poll: Poll | null = null,
     ): Promise<Result<Message, AppError>> {
       try {
         const [row] = await db
@@ -163,6 +166,15 @@ export const createMessageRepository = (db: Executor) => {
             forwardedFromId,
             // `jsonb` through the query builder's own mapper (see `mediaMeta` above); null, not `[]`, for none.
             mentions: mentions.length === 0 ? null : mentions,
+            poll:
+              poll === null
+                ? null
+                : {
+                    options: poll.options,
+                    multiple: poll.multiple,
+                    anonymous: poll.anonymous,
+                    closesAt: poll.closesAt === null ? null : poll.closesAt.toISOString(),
+                  },
             createdAt: now.toISOString(),
           })
           .onConflictDoUpdate({

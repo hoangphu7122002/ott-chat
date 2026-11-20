@@ -54,6 +54,7 @@ export const countUserActivityRow = async (
            video_count::int as video_count,
            document_count::int as document_count,
            audio_count::int as audio_count,
+           poll_count::int as poll_count,
            reactions_given::int as reactions_given
       from analytics.daily_user_activity where day = ${day} and user_id = ${userId}`;
   return rows[0];

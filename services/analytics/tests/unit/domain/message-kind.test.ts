@@ -8,6 +8,7 @@ describe('contentCountColumnFor', () => {
     ['video', 'videoCount'],
     ['document', 'documentCount'],
     ['audio', 'audioCount'],
+    ['poll', 'pollCount'],
   ] as const)('maps %s to %s (FR-6.3 — distribution by content type)', (kind, column) => {
     expect(contentCountColumnFor(kind)).toBe(column);
   });

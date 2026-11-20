@@ -21,7 +21,7 @@ import type { MessageKind } from '@chat/domain/message-kind.js';
  * pointer (`rows.ts`).
  *
  * The preview is blanked here for a retracted original and for anything that
- * is not `text`, so retracted text never leaves the database in this column.
+ * is not `text` or a `poll` (whose question is its body), so retracted text never leaves the database in this column.
  *
  * Outer columns are written out as `chat.messages.*` and not interpolated from
  * the Drizzle table: the inner `r` also has `reply_to_id` and `conversation_id`,
@@ -37,7 +37,7 @@ export const replyPreviewOf = (floor: SQL): SQL<unknown> => sql`(
            'kind', r.kind,
            'retracted', r.retracted_at is not null,
            'durationMs', case when r.kind = 'audio' and r.retracted_at is null then r.media_meta->'durationMs' end,
-           'preview', case when r.retracted_at is not null or r.kind <> 'text' then ''
+           'preview', case when r.retracted_at is not null or r.kind not in ('text', 'poll') then ''
                            else left(coalesce(r.body, ''), ${sql.raw(String(REPLY_PREVIEW_MAX_CHARS))}) end)
     from chat.messages r
    where r.id = chat.messages.reply_to_id
@@ -60,7 +60,7 @@ export const NEWEST_MEMBER_FLOOR: SQL = sql`coalesce((
    where m.conversation_id = chat.messages.conversation_id and m.deleted_at is null
 ), 0)`;
 
-const KINDS: readonly string[] = ['text', 'image', 'video', 'document', 'audio', 'system'];
+const KINDS: readonly string[] = ['text', 'image', 'video', 'document', 'audio', 'poll', 'system'];
 
 /**
  * The `jsonb` object back, shape-checked field by field. Anything malformed is

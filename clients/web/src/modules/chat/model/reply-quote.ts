@@ -12,6 +12,7 @@ export type QuoteBody =
       readonly media: 'image' | 'video' | 'document' | 'audio';
       readonly durationMs?: number;
     }
+  | { readonly kind: 'poll'; readonly text: string }
   | { readonly kind: 'retracted' }
   | { readonly kind: 'unavailable' };
 
@@ -58,6 +59,11 @@ function bodyOf(
     return durationMs === undefined
       ? { kind: 'media', media: 'audio' }
       : { kind: 'media', media: 'audio', durationMs };
+  }
+  // FR-5.17: a poll quotes as "Poll: <question>" (the server's preview is the question).
+  if (kind === 'poll') {
+    const question = clampPreview(preview);
+    return question === '' ? { kind: 'unavailable' } : { kind: 'poll', text: question };
   }
   // A system line is never a reply target (the server refuses it); if one
   // arrives anyway it is shown as unavailable rather than as text.

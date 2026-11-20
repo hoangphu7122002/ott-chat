@@ -3,7 +3,7 @@ import { isErr, isOk } from '@ott/kernel';
 import { createMessageKind } from '@chat/domain/message-kind.js';
 
 describe('MessageKind', () => {
-  it.each(['text', 'image', 'video', 'document', 'audio'] as const)('accepts %s', (value) => {
+  it.each(['text', 'image', 'video', 'document', 'audio', 'poll'] as const)('accepts %s', (value) => {
     const result = createMessageKind(value);
     expect(isOk(result)).toBe(true);
     if (result.ok) expect(result.value.value).toBe(value);

@@ -38,6 +38,9 @@ locals {
       # FR-14, D-153 — a TURN credential mint reaches a vendor; a call log writes a message.
       "GET /api/v1/calls/ice-servers" = { rate = 5, burst = 10 }
       "POST /api/v1/calls/log"        = { rate = 5, burst = 10 }
+      # FR-5.16, D-178 — each uncached preview is an outbound fetch of up to 3 s and 512 KB from
+      # the chat function. Aggregate for all callers; the per-user limit is "chat.linkPreview".
+      "POST /api/v1/link-preview" = { rate = 10, burst = 20 }
     }
 
     # The chat WebSocket API's stage: every frame a client sends lands on
@@ -55,6 +58,10 @@ locals {
     "chat.react"       = { limit = 300, windowSec = 60 }
     "chat.createGroup" = { limit = 60, windowSec = 3600 }
     "chat.search"      = { limit = 120, windowSec = 60 }
+    # FR-5.17, D-179 — a vote or a poll close.
+    "chat.vote" = { limit = 120, windowSec = 60 }
+    # FR-5.16, D-178 — a link preview that costs a fetch (a cache hit is not counted).
+    "chat.linkPreview" = { limit = 60, windowSec = 60 }
     "chat.wsFrame"     = { limit = 30, windowSec = 10 }
     # FR-3.7, D-165 — delivery acknowledgements; the client batches them, so this meets only a script.
     "chat.deliver" = { limit = 1200, windowSec = 60 }

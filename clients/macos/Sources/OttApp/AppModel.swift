@@ -17,6 +17,8 @@ final class AppModel {
     private(set) var launching = true
 
     @ObservationIgnored private let chatPort: any ChatAPIPort
+    @ObservationIgnored private let pollPort: any PollAPIPort
+    @ObservationIgnored private let linkPreviewPort: any LinkPreviewAPIPort
     @ObservationIgnored private let live: LiveController?
     @ObservationIgnored private let shell: ShellComposition?
     @ObservationIgnored private let media: MediaServices?
@@ -26,6 +28,7 @@ final class AppModel {
 
     init(composition: AppComposition, time: any TimeSource = SystemTimeSource()) {
         session = composition.session; chatPort = composition.chat
+        pollPort = composition.polls; linkPreviewPort = composition.linkPreviews
         live = composition.live; shell = composition.shell; media = composition.media; self.time = time
         // The chat state must not outlive the account; the SQLite wipe is `LiveController.signOut`.
         session.addSignOutHook { [weak self] in self?.dropChats() }
@@ -40,7 +43,10 @@ final class AppModel {
     /// One store per signed-in user, created on first use.
     func chat(for user: AuthUser) -> ChatStore {
         if let existing = chats[user.id] { return existing }
-        let store = ChatStore(chat: chatPort, myUserId: user.id, live: live, time: time)
+        let store = ChatStore(
+            chat: chatPort, myUserId: user.id, live: live, time: time,
+            polls: pollPort, linkPreviews: LinkPreviewStore(port: linkPreviewPort)
+        )
         if let live { store.ingest(from: live) }
         if let shell { wire(store, to: shell) }
         chats[user.id] = store

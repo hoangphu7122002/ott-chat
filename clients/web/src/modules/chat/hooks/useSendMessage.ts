@@ -69,6 +69,7 @@ export function useSendMessage(conversationId: string, options: UseSendMessageOp
         createdAt: new Date().toISOString(),
         ...(request.replyToMessageId === undefined ? {} : { replyTo: pointerTo(request.replyToMessageId) }),
         ...(request.media === undefined ? {} : { media: request.media }),
+        ...(request.poll === undefined ? {} : { poll: request.poll }),
       };
       mergeMessages(conversationId, [sendingMessage]);
       setFailed(null);

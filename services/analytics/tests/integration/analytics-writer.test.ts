@@ -73,6 +73,29 @@ describe('the analytics writer, end to end', () => {
     });
   });
 
+  it('FR-5.17 — a poll counts under poll_count, once, and not as text', async () => {
+    const senderId = randomId();
+    const event: AnalyticsMessageSent = {
+      eventId: randomId(),
+      occurredAt: `${day}T10:30:00.000Z`,
+      type: 'MessageSent',
+      messageId: randomId(),
+      conversationId: randomId(),
+      senderId,
+      kind: 'poll',
+      preview: 'Poll: lunch?',
+    };
+
+    await writer.apply(event);
+    await writer.apply(event);
+
+    expect(await countUserActivityRow(day, senderId)).toMatchObject({
+      messages_sent: 1,
+      text_count: 0,
+      poll_count: 1,
+    });
+  });
+
   it('FR-6.4/FR-6.7 — a MessageSent replay does not change the conversation total either', async () => {
     // Same claim as the daily_user_activity row above (one `processed_events`
     // insert covers both tables) — this proves the conversation dimension

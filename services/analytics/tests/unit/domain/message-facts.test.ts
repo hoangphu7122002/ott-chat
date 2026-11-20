@@ -42,6 +42,7 @@ describe('messageIncrements', () => {
       videoCount: 0,
       documentCount: 0,
       audioCount: 0,
+      pollCount: 0,
       reactionsGiven: 0,
       replyCount: 0,
       forwardCount: 0,

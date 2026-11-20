@@ -102,6 +102,16 @@ import Testing
         #expect(await waitUntil { chat.selectedThread?.messages.first?.reactions.count == 1 })
     }
 
+    @Test func aPollFrameUpdatesTheThread() async {
+        let first = PollDto(multiple: false, anonymous: false, options: [PollOptionDto(id: "o1", text: "A", count: 0, mine: false)], voterCount: 0)
+        let message = MessageDto(id: "m1", conversationId: "c1", senderId: "other", kind: .poll, body: "Q", clientMsgId: "cm1", seq: 1, createdAt: "2026-10-19T09:00:00.000Z", poll: first)
+        port.pages[nil] = MessagePageDto(items: [message], nextBeforeSeq: nil)
+        await chat.select("c1")
+        let next = PollDto(multiple: false, anonymous: false, options: [PollOptionDto(id: "o1", text: "A", count: 1, mine: false)], voterCount: 1)
+        realtime.emit(.frame(.poll(conversationId: "c1", messageId: "m1", poll: next)))
+        #expect(await waitUntil { chat.selectedThread?.messages.first?.poll == next })
+    }
+
     @Test func syncUpdatesFlowIn() async {
         port.pages[nil] = MessagePageDto(items: [dto(seq: 1)], nextBeforeSeq: nil)
         await chat.select("c1")

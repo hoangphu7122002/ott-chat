@@ -233,7 +233,7 @@ A member of a group named in a `text` message by its sender (FR-5.13, D-149).
   (a `mention` notification, FR-8.4) and marks their conversation in the list until they read it.
 
 #### Content type
-Which kind a message is: `text`, `image`, `video`, `document` or `audio` (a voice message).
+Which kind a message is: `text`, `image`, `video`, `document`, `audio` (a voice message) or `poll`.
 A **reaction is not a content type** — it is attached to a message, not sent as one.
 
 #### Voice message
@@ -245,6 +245,21 @@ sending; hold-to-record is only a shortcut). Never transcribed, so it is never s
 moderation. Not a *call*: nothing is live, and a call blocks recording because the call owns the
 microphone. Called "voice message", never "voice note" or "audio message", in the UI and the code
 (the content type value is `audio`).
+
+#### Poll
+A message of kind `poll` (FR-5.17, D-179): a **question** (its `body`), **2 to 10 options**, whether a voter may
+choose **one or several**, whether it is **anonymous**, and optionally a **close time**. Its creator can close
+it by hand; nobody else can. A **vote** is a person's whole choice on a poll, replaced as a whole when they
+change it; an **anonymous** poll shows counts and your own choice, never who chose what. Not a reaction (a
+reaction is one emoji on any message) and not editable or forwardable. Called "poll", never "survey" or
+"vote message"; a *vote* is the verb, a *tally* the counts.
+
+#### Link preview
+The card under a `text` message that contains a web link (FR-5.16, D-178): the site, a title and a short
+description, fetched **by the server** (never by the reader's device) when the message is first rendered and
+cached by URL. It has **no image**, by decision. It is not a *file attachment* and not part of the message:
+nothing about it is stored on the message, and the same link shows the same card to everyone until the cache
+expires.
 
 #### System message
 A message the server writes into a group's history when the group changes — created,

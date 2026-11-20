@@ -1,4 +1,4 @@
-import { err, notFound, ok, uuidv7, type AppError, type Result } from '@ott/kernel';
+import { appError, err, ErrorCode, notFound, ok, uuidv7, type AppError, type Result } from '@ott/kernel';
 import type { Conversation } from '@chat/domain/conversation.js';
 import type { GroupName } from '@chat/domain/group-name.js';
 import type { GroupAvatar } from '@chat/domain/group-avatar.js';
@@ -6,6 +6,8 @@ import type { MemberRole } from '@chat/domain/member-role.js';
 import type { Membership } from '@chat/domain/membership.js';
 import type { Mention } from '@chat/domain/mention.js';
 import type { Message } from '@chat/domain/message.js';
+import { isPollClosed, type Poll } from '@chat/domain/poll.js';
+import type { PollVoteRowDto } from '@chat/contract/api/poll.js';
 import type { MessageKind } from '@chat/domain/message-kind.js';
 import type {
   AiTextGenerateOptions,
@@ -24,6 +26,7 @@ import type {
   ModerationReview,
   ModerationReviewRepository,
   NamedMembership,
+  PollRepository,
   ReactionRepository,
   ReadStateRepository,
   EventPublisher,
@@ -352,6 +355,8 @@ export class FakeMessageRepository implements MessageRepository {
     forwardedFromId: string | null = null,
     // FR-5.13 — validated by the use case before it gets here, like the real store's.
     mentions: readonly Mention[] = [],
+    // FR-5.17 — the validated definition of a poll.
+    poll: Poll | null = null,
   ): Promise<Result<Message, AppError>> {
     const existing = this.messages.find(
       (m) => m.conversationId === conversationId && m.clientMsgId === clientMsgId,
@@ -375,9 +380,16 @@ export class FakeMessageRepository implements MessageRepository {
       retractedReason: null,
       ...(mentions.length === 0 ? {} : { mentions }),
       ...(replyToId === null ? {} : { replyTo: { messageId: replyToId, original: null } }),
+      ...(poll === null ? {} : { poll }),
     };
     this.messages.push(message);
     return ok(message);
+  }
+
+  /** FR-5.17 — replace a stored message (a poll closed by hand changes its `poll`). */
+  replace(message: Message): void {
+    const index = this.messages.findIndex((m) => m.id === message.id);
+    if (index !== -1) this.messages[index] = message;
   }
 
   /** D-121. Every message this fake holds, for a test asserting what was written. */
@@ -599,6 +611,63 @@ export class FakeReactionRepository implements ReactionRepository {
     }
 
     return ok(result);
+  }
+}
+
+/**
+ * FR-5.17 — in-memory `PollRepository`. Like the real one it **replaces** a voter's rows with
+ * the list it is given, re-checks that the poll is open, and closes idempotently — but it
+ * does not enforce single choice either: that is the use case's rule, which is the point
+ * of testing it there.
+ */
+export class FakePollRepository implements PollRepository {
+  constructor(private readonly messages: FakeMessageRepository) {}
+
+  /** What a test asserts the store holds for one voter on one poll. */
+  votesOf(messageId: string, userId: string): string[] {
+    return this.stored.filter((r) => r.messageId === messageId && r.userId === userId).map((r) => r.optionId);
+  }
+
+  private readonly stored: { messageId: string; userId: string; optionId: string }[] = [];
+
+  async setVotes(
+    messageId: string,
+    voterId: string,
+    optionIds: readonly string[],
+    now: Date,
+  ): Promise<Result<void, AppError>> {
+    const message = await this.messages.findById(messageId);
+    if (!message.ok) return message;
+    const poll = message.value.poll;
+    if (poll === undefined || poll === null) return err(appError(ErrorCode.Invalid, 'not a poll'));
+    if (isPollClosed(poll, now)) return err(appError(ErrorCode.Conflict, 'this poll is closed'));
+    for (let i = this.stored.length - 1; i >= 0; i -= 1) {
+      const row = this.stored[i];
+      if (row !== undefined && row.messageId === messageId && row.userId === voterId)
+        this.stored.splice(i, 1);
+    }
+    for (const optionId of optionIds) this.stored.push({ messageId, userId: voterId, optionId });
+    return ok(undefined);
+  }
+
+  async votesFor(messageIds: readonly string[]): Promise<Result<Map<string, PollVoteRowDto[]>, AppError>> {
+    const result = new Map<string, PollVoteRowDto[]>();
+    for (const row of this.stored) {
+      if (!messageIds.includes(row.messageId)) continue;
+      const list = result.get(row.messageId) ?? [];
+      list.push({ userId: row.userId, optionId: row.optionId });
+      result.set(row.messageId, list);
+    }
+    return ok(result);
+  }
+
+  async close(messageId: string, now: Date): Promise<Result<void, AppError>> {
+    const message = await this.messages.findById(messageId);
+    if (!message.ok) return message;
+    const poll = message.value.poll;
+    if (poll === undefined || poll === null) return ok(undefined);
+    this.messages.replace({ ...message.value, poll: { ...poll, closedAt: poll.closedAt ?? now } });
+    return ok(undefined);
   }
 }
 

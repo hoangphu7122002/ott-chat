@@ -33,12 +33,17 @@ public final class ChatStore {
     @ObservationIgnored private let chat: any ChatAPIPort
     @ObservationIgnored private let live: LiveController?
     @ObservationIgnored private let time: any TimeSource
+    @ObservationIgnored private let polls: (any PollAPIPort)?
+    /// One cache of link cards for every thread of this user.
+    public let linkPreviews: LinkPreviewStore?
     @ObservationIgnored private var threads: [String: ThreadStore] = [:]
     /// The live handlers `ingest(from:)` added; `reset` removes them so a signed-out store goes quiet.
     @ObservationIgnored private var liveSubscription: (live: LiveController, socket: HandlerToken, sync: HandlerToken)?
 
-    public init(chat: any ChatAPIPort, myUserId: String, live: LiveController? = nil, time: any TimeSource = SystemTimeSource()) {
+    public init(chat: any ChatAPIPort, myUserId: String, live: LiveController? = nil, time: any TimeSource = SystemTimeSource(),
+                polls: (any PollAPIPort)? = nil, linkPreviews: LinkPreviewStore? = nil) {
         self.chat = chat; self.myUserId = myUserId; self.live = live; self.time = time
+        self.polls = polls; self.linkPreviews = linkPreviews
         list = ConversationListStore(chat: chat)
     }
 
@@ -52,7 +57,7 @@ public final class ChatStore {
 
     public func thread(for conversationId: String) -> ThreadStore {
         if let existing = threads[conversationId] { return existing }
-        let store = ThreadStore(conversationId: conversationId, myUserId: myUserId, chat: chat, live: live, time: time)
+        let store = ThreadStore(conversationId: conversationId, myUserId: myUserId, chat: chat, live: live, time: time, polls: polls, linkPreviews: linkPreviews)
         store.connect(
             onActivity: { [weak self] message, unread in self?.list.apply(message, countsAsUnread: unread) },
             onRead: { [weak self] id in
@@ -118,6 +123,8 @@ public final class ChatStore {
             if message.senderId != myUserId { onIncomingMessage?(message) }
         case let .frame(.reaction(conversationId, messageId, reactions)):
             ingestReactions(messageId: messageId, conversationId: conversationId, reactions: reactions)
+        case let .frame(.poll(conversationId, messageId, poll)):
+            threads[conversationId]?.ingestPoll(messageId: messageId, poll: poll)
         case let .frame(.read(conversationId, userId, _)):
             if userId != myUserId, let thread = threads[conversationId] { Task { await thread.reloadMembers() } }
         case .frame:
@@ -167,7 +174,7 @@ public final class ChatStore {
     /// Forget everything: runs on sign-out so the next account never sees this one's chats.
     public func reset() {
         unsubscribe()
-        selectedId = nil; threads = [:]; list.reset()
+        selectedId = nil; threads = [:]; list.reset(); linkPreviews?.reset()
         onSelectionChanged?(nil)
     }
 }

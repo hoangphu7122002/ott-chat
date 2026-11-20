@@ -6,6 +6,7 @@ import { listCommonGroups } from '@chat/application/list-common-groups.js';
 import { listConversations } from '@chat/application/list-conversations.js';
 import { listMembers } from '@chat/application/list-members.js';
 import { openDirectConversation } from '@chat/application/open-direct-conversation.js';
+import { loadPollViews } from '@chat/application/poll-view.js';
 import { readHistory } from '@chat/application/read-history.js';
 import { removeMember } from '@chat/application/remove-member.js';
 import { renameGroup } from '@chat/application/rename-group.js';
@@ -166,6 +167,7 @@ export async function getMessages(deps: ChatDeps, request: HttpRequest): Promise
         messages: deps.messages,
         memberships: deps.memberships,
         ...(deps.reactions === undefined ? {} : { reactions: deps.reactions }),
+        ...(deps.polls === undefined ? {} : { polls: deps.polls }),
       },
       {
         conversationId: conversationId.value,
@@ -175,7 +177,7 @@ export async function getMessages(deps: ChatDeps, request: HttpRequest): Promise
       },
     );
     return respondFrom(result, (history) =>
-      okResponse(toMessagePageDto(history.messages, parsed.value.limit, history.reactions)),
+      okResponse(toMessagePageDto(history.messages, parsed.value.limit, history.reactions, history.polls)),
     );
   });
 }
@@ -218,9 +220,16 @@ export async function postMessages(deps: ChatDeps, request: HttpRequest): Promis
           ? {}
           : { replyToMessageId: parsed.value.replyToMessageId }),
         ...(parsed.value.mentions === undefined ? {} : { mentions: parsed.value.mentions }),
+        ...(parsed.value.poll === undefined ? {} : { poll: parsed.value.poll }),
       },
     );
-    return respondFrom(result, (message) => okResponse(toMessageDto(message), 201));
+    if (!result.ok) return errorResponse(result.error);
+    // A retried poll send answers the poll as it stands now, not as it was first sent (FR-5.17).
+    const polls = await loadPollViews(deps, [result.value], caller.userId);
+    return okResponse(
+      toMessageDto(result.value, undefined, polls.ok ? polls.value.get(result.value.id) : undefined),
+      201,
+    );
   });
 }
 

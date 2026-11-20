@@ -5,6 +5,7 @@ import {
   badgeIsLoud,
   canCopyText,
   canForward,
+  canPin,
   forwardTargets,
   pinPreview,
   pinSignal,
@@ -181,5 +182,19 @@ describe('pinPreview for a voice message (FR-5.14)', () => {
   it("names it as a voice message, with the sender's own length when the message carries one", () => {
     expect(pinPreview(voice(34_000))).toEqual({ kind: 'audio', key: 'pin.kind.audio', durationMs: 34_000 });
     expect(pinPreview(voice())).toEqual({ kind: 'audio', key: 'pin.kind.audio' });
+  });
+});
+
+describe('polls (FR-5.17)', () => {
+  const poll = sent({ kind: 'poll', body: 'Lunch?' });
+
+  it('are not forwarded — the server cannot copy one — but can be pinned', () => {
+    expect(canForward(poll)).toBe(false);
+    expect(canPin(poll)).toBe(true);
+    expect(canForward(sent())).toBe(true);
+  });
+
+  it('preview in the pinned bar is the question', () => {
+    expect(pinPreview(poll)).toEqual({ kind: 'poll', key: 'pin.kind.poll', text: 'Lunch?' });
   });
 });

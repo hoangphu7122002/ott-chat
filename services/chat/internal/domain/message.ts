@@ -1,6 +1,7 @@
 import type { Attachment } from './media.js';
 import type { MessageKind } from './message-kind.js';
 import type { Mention } from './mention.js';
+import type { Poll } from './poll.js';
 import type { SystemEvent, SystemPerson } from './system-event.js';
 
 /**
@@ -140,6 +141,13 @@ export interface Message {
    * `send-message.ts` checking the target before the row is written.
    */
   readonly replyTo?: ReplyRef | null;
+
+  /**
+   * FR-5.17 — the poll's definition, present exactly when `kind` is `poll` (the
+   * question is `body`). Its votes are not here: they change, and are read as an
+   * aggregate (`PollRepository`). Optional for the reason `attachment` is.
+   */
+  readonly poll?: Poll | null;
 }
 
 export const isDeleted = (message: Message): boolean => message.deletedAt !== null;

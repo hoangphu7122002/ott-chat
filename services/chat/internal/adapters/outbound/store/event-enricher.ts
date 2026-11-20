@@ -4,7 +4,7 @@ import { toAppError, type Database } from '@ott/platform/postgres';
 import type { EventEnricher } from '@chat/application/ports.js';
 import { toMessageDto } from '@chat/adapters/translate/message-dto.js';
 import { toMessage } from './rows.js';
-import { conversationMembers as members, messages, reactions, users } from './schema.js';
+import { conversationMembers as members, messages, pollVotes, reactions, users } from './schema.js';
 import { messageSystemPeopleSql } from './system-people.js';
 import { NEWEST_MEMBER_FLOOR, replyPreviewOf } from './reply-preview.js';
 
@@ -60,6 +60,31 @@ export const createEventEnricher =
           toMessage(row.messages, row.senderDisplayName, row.systemPeople, row.replyPreview),
         );
         return ok({ ...event, message, memberIds });
+      }
+
+      // FR-5.17 — a poll change carries the poll (no tally) and every live vote after it; realtime
+      // tallies per recipient with `tallyPoll`, so `mine` is each member's own.
+      if (event.type === 'PollChanged') {
+        const [row] = await db
+          .select({
+            messages,
+            senderDisplayName: users.displayName,
+            systemPeople: messageSystemPeopleSql,
+            replyPreview: replyPreviewOf(NEWEST_MEMBER_FLOOR),
+          })
+          .from(messages)
+          .leftJoin(users, eq(users.id, messages.senderId))
+          .where(and(eq(messages.id, event.messageId), isNull(messages.deletedAt)))
+          .limit(1);
+        if (row === undefined) return ok({ ...event, memberIds });
+        const votes = await db
+          .select({ userId: pollVotes.voterId, optionId: pollVotes.optionId })
+          .from(pollVotes)
+          .where(and(eq(pollVotes.messageId, event.messageId), isNull(pollVotes.deletedAt)));
+        const message = toMessageDto(
+          toMessage(row.messages, row.senderDisplayName, row.systemPeople, row.replyPreview),
+        );
+        return ok({ ...event, message, votes, memberIds });
       }
 
       // A read position names no message and no reaction: members are all it needs.

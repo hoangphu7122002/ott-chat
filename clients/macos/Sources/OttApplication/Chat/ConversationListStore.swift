@@ -79,7 +79,7 @@ public final class ConversationListStore {
         if let last = c.lastMessageAt, last > message.createdAt { return }
         conversations[index] = ConversationDto(
             id: c.id, kind: c.kind, name: c.name, avatarUrl: c.avatarUrl, ownerId: c.ownerId, createdAt: c.createdAt,
-            lastMessageAt: message.createdAt, lastMessagePreview: message.isRetracted ? "Message retracted" : message.body,
+            lastMessageAt: message.createdAt, lastMessagePreview: message.isRetracted ? "Message retracted" : Self.previewText(message),
             lastMessageSenderId: message.senderId, lastMessageSenderDisplayName: message.senderDisplayName,
             lastMessageSystem: message.system, lastMessageSystemPeople: message.systemPeople,
             unreadCount: countsAsUnread ? c.unreadCount + 1 : c.unreadCount,
@@ -108,5 +108,11 @@ public final class ConversationListStore {
 
     static func message(_ error: any Error) -> String {
         (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+    }
+
+    /// A poll shows its question (the body); a kind this client does not know shows a neutral line.
+    static func previewText(_ message: MessageDto) -> String {
+        if case .unknown = message.kind, message.body.isEmpty { return "Unsupported message" }
+        return message.body
     }
 }

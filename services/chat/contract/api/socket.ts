@@ -1,5 +1,6 @@
 import type { CallSignalDto } from './call.js';
 import type { MessageDto, ReactionSummaryDto } from './message.js';
+import type { PollDto } from './poll.js';
 
 /**
  * What the server pushes over the WebSocket.
@@ -15,7 +16,14 @@ import type { MessageDto, ReactionSummaryDto } from './message.js';
  * Adding a kind must never be a breaking change to an existing one.
  */
 export type SocketFrame =
-  MessageFrame | ReactionFrame | ReadFrame | DeliveredFrame | PresenceFrame | TypingFrame | CallFrame;
+  | MessageFrame
+  | ReactionFrame
+  | PollFrame
+  | ReadFrame
+  | DeliveredFrame
+  | PresenceFrame
+  | TypingFrame
+  | CallFrame;
 
 /** A message was sent (FR-3.1). Release #4. */
 export interface MessageFrame {
@@ -36,6 +44,19 @@ export interface ReactionFrame {
   readonly conversationId: string;
   readonly messageId: string;
   readonly reactions: readonly ReactionSummaryDto[];
+}
+
+/**
+ * A vote was cast, changed or withdrawn, or a poll was closed (FR-5.17, D-179).
+ * Like `ReactionFrame`, the poll's **whole** tally — never a delta — computed per
+ * recipient, because `mine` is theirs. **Additive**: a client from before this
+ * frame ignores an unknown `type`.
+ */
+export interface PollFrame {
+  readonly type: 'poll';
+  readonly conversationId: string;
+  readonly messageId: string;
+  readonly poll: PollDto;
 }
 
 /**

@@ -20,13 +20,14 @@ const seedUserActivity = async (row: {
   videoCount?: number;
   documentCount?: number;
   audioCount?: number;
+  pollCount?: number;
   reactionsGiven?: number;
 }): Promise<void> => {
   await sql`
     insert into analytics.daily_user_activity
-      (day, user_id, messages_sent, text_count, image_count, video_count, document_count, audio_count, reactions_given)
+      (day, user_id, messages_sent, text_count, image_count, video_count, document_count, audio_count, poll_count, reactions_given)
     values (${row.day}, ${row.userId}, ${row.messagesSent ?? 0}, ${row.textCount ?? 0}, ${row.imageCount ?? 0},
-            ${row.videoCount ?? 0}, ${row.documentCount ?? 0}, ${row.audioCount ?? 0}, ${row.reactionsGiven ?? 0})`;
+            ${row.videoCount ?? 0}, ${row.documentCount ?? 0}, ${row.audioCount ?? 0}, ${row.pollCount ?? 0}, ${row.reactionsGiven ?? 0})`;
 };
 
 const seedReaction = async (day: string, reaction: string, count: number): Promise<void> => {
@@ -64,7 +65,7 @@ describe('the statistics repository, end to end', () => {
     expect(result).toEqual({ ok: true, value: [{ day, count: 3 }] });
   });
 
-  it('FR-6.3 — byKind totals the five content columns (audio is the voice message, FR-5.14) plus reactions over the whole range', async () => {
+  it('FR-6.3 — byKind totals the six content columns (audio is the voice message, FR-5.14; poll is FR-5.17) plus reactions over the whole range', async () => {
     const day = randomDay();
     await seedUserActivity({ day, userId: randomId(), textCount: 2, imageCount: 1 });
     await seedUserActivity({
@@ -73,6 +74,7 @@ describe('the statistics repository, end to end', () => {
       videoCount: 1,
       documentCount: 3,
       audioCount: 5,
+      pollCount: 6,
       reactionsGiven: 4,
     });
 
@@ -86,6 +88,7 @@ describe('the statistics repository, end to end', () => {
         { kind: 'video', count: 1 },
         { kind: 'document', count: 3 },
         { kind: 'audio', count: 5 },
+        { kind: 'poll', count: 6 },
         { kind: 'reaction', count: 4 },
       ],
     });
@@ -104,6 +107,7 @@ describe('the statistics repository, end to end', () => {
         { kind: 'video', count: 0 },
         { kind: 'document', count: 0 },
         { kind: 'audio', count: 0 },
+        { kind: 'poll', count: 0 },
         { kind: 'reaction', count: 0 },
       ],
     });

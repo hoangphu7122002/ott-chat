@@ -203,6 +203,7 @@ export const vi: Record<MessageKey, string> = {
   'stats.kind.video': 'Video',
   'stats.kind.document': 'Tệp',
   'stats.kind.audio': 'Tin nhắn thoại',
+  'stats.kind.poll': 'Bình chọn',
   'stats.kind.reaction': 'Cảm xúc',
   'stats.reaction.like': 'Thích',
   'stats.reaction.heart': 'Yêu thích',

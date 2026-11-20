@@ -7,6 +7,7 @@ import { useConnectionStore } from '@web/stores/connectionStore';
 import { useMessagesStore } from '@web/stores/messagesStore';
 import { useReadStateStore } from '@web/stores/readStateStore';
 import { hasCaughtUpOnBackfill, highestKnownSeq } from '@web/modules/chat/model/backfill';
+import { pollPatch } from '@web/modules/chat/model/poll';
 import { reactionPatch } from '@web/modules/chat/model/reactions';
 import type { SentMessage } from '@web/modules/chat/model/types';
 import { createChatSocket, resolveWsUrl } from '@web/modules/chat/services/chatSocket';
@@ -207,6 +208,15 @@ function buildSocket(chatService: ChatService, myUserId: string | null): Connect
         // comment, and merge.test.ts for the no-duplicate-render proof).
         const current = useMessagesStore.getState().byConversation[frame.conversationId]?.messages ?? [];
         const patched = reactionPatch(current, frame);
+        if (patched) useMessagesStore.getState().mergeMessages(frame.conversationId, [patched]);
+        return;
+      }
+
+      if (frame.type === 'poll') {
+        // FR-5.17: the whole tally for this recipient, never a delta — replace the poll on
+        // the message. A message this view has not loaded has nothing to patch.
+        const current = useMessagesStore.getState().byConversation[frame.conversationId]?.messages ?? [];
+        const patched = pollPatch(current, frame);
         if (patched) useMessagesStore.getState().mergeMessages(frame.conversationId, [patched]);
         return;
       }

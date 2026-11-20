@@ -30,6 +30,10 @@ import { createModerationLog } from '@chat/adapters/outbound/store/moderation-lo
 import { createModerationReviewRepository } from '@chat/adapters/outbound/store/moderation-review-repository.js';
 import { createMembershipRepository } from '@chat/adapters/outbound/store/membership-repository.js';
 import { createMessageRepository } from '@chat/adapters/outbound/store/message-repository.js';
+import { createLinkPreviewCache } from '@chat/adapters/outbound/store/link-preview-cache.js';
+import { createPollRepository } from '@chat/adapters/outbound/store/poll-repository.js';
+import { createSafeFetcher } from '@chat/adapters/outbound/link-preview/safe-fetcher.js';
+import { createNodeTransport, resolveAll } from '@chat/adapters/outbound/link-preview/node-transport.js';
 import { createReactionRepository } from '@chat/adapters/outbound/store/reaction-repository.js';
 import { createReadStateRepository } from '@chat/adapters/outbound/store/read-state-repository.js';
 import { createConversationPreferenceRepository } from '@chat/adapters/outbound/store/preference-repository.js';
@@ -221,6 +225,12 @@ export const handler = createHandler({
   // (no migration this ticket, see the ticket body), so unlike `events`
   // above this needs no env-var gate: it is always wired.
   reactions: createReactionRepository(db),
+  // FR-5.17 — polls: tables in chat's own schema, so always wired (no env-var gate).
+  polls: createPollRepository(db),
+  // FR-5.16 — the SSRF-safe fetcher runs in this same Lambda (no VPC, no NAT: AGENTS rule 1),
+  // and its cache is a table in chat's database. No new resource.
+  linkFetcher: createSafeFetcher({ resolve: resolveAll, transport: createNodeTransport() }),
+  linkCache: createLinkPreviewCache(db),
   readState: createReadStateRepository(db),
   // Chat extras — the caller's own pin and mute, columns on their membership row.
   preferences: createConversationPreferenceRepository(db),
