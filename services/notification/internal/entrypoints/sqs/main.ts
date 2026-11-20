@@ -35,8 +35,7 @@ export interface SqsBatchResponse {
  * The deployed entrypoint wires the real dependencies:
  *
  *   export const handler = createHandler({
- *     events: createEventStore(db),
- * *     notifications: createNotificationRepository(db),
+ *     notifications: createNotificationRepository(db),
  *     clock: systemClock,
  *   });
  *

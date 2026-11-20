@@ -1,28 +1,12 @@
-import { ok, type AppError, type Result } from '@ott/kernel';
+import { err, ok, type AppError, type Result } from '@ott/kernel';
 import { withinCoalesceWindow } from '@notification/domain/coalesce-window.js';
 import type {
-  EventStore,
+  ClaimedWrite,
+  EventClaim,
   MessageNotification,
   NotificationRepository,
   ReactionNotificationUpsert,
 } from '@notification/application/ports.js';
-
-/** Hand-written in-memory fake — no mocking library, no I/O. */
-export class FakeEventStore implements EventStore {
-  private readonly claimed = new Set<string>();
-
-  async claim(eventId: string, handler: string): Promise<Result<'claimed' | 'duplicate', AppError>> {
-    const key = `${eventId}:${handler}`;
-    if (this.claimed.has(key)) return ok('duplicate');
-    this.claimed.add(key);
-    return ok('claimed');
-  }
-
-  /** Test helper: how many distinct (eventId, handler) pairs were ever claimed. */
-  get size(): number {
-    return this.claimed.size;
-  }
-}
 
 interface ReactionRow {
   readonly id: string;
@@ -31,15 +15,52 @@ interface ReactionRow {
   readonly reaction: string;
 }
 
+/**
+ * Hand-written in-memory fake — no mocking library, no I/O.
+ *
+ * Mirrors the real adapter's contract (F1): every write claims its
+ * `(eventId, handler)` first and reports `'duplicate'` without writing when it
+ * was claimed before; a failing write (`failNextWrite`) leaves no claim behind,
+ * as the real transaction's rollback does.
+ */
 export class FakeNotificationRepository implements NotificationRepository {
   readonly messageNotifications: MessageNotification[] = [];
   readonly reactionNotifications = new Map<string, ReactionRow>();
+  private readonly claimed = new Set<string>();
+  /** Test hook: the next write fails with this error, and claims nothing. */
+  failNextWrite: AppError | undefined;
+
+  /** Test helper: how many distinct (eventId, handler) pairs were ever claimed. */
+  get claimedCount(): number {
+    return this.claimed.size;
+  }
+
+  /** Test helper: whether this exact (eventId, handler) pair was claimed. */
+  hasClaimed(eventId: string, handler: string): boolean {
+    return this.claimed.has(`${eventId}:${handler}`);
+  }
+
+  private claim(claim: EventClaim): Result<'claimed' | 'duplicate', AppError> {
+    if (this.failNextWrite !== undefined) {
+      const error = this.failNextWrite;
+      this.failNextWrite = undefined;
+      return err(error);
+    }
+    const key = `${claim.eventId}:${claim.handler}`;
+    if (this.claimed.has(key)) return ok('duplicate');
+    this.claimed.add(key);
+    return ok('claimed');
+  }
 
   async createMessageNotifications(
+    claim: EventClaim,
     notifications: readonly MessageNotification[],
-  ): Promise<Result<void, AppError>> {
+  ): Promise<Result<ClaimedWrite, AppError>> {
+    const claimed = this.claim(claim);
+    if (!claimed.ok) return claimed;
+    if (claimed.value === 'duplicate') return ok('duplicate');
     this.messageNotifications.push(...notifications);
-    return ok(undefined);
+    return ok('applied');
   }
 
   /**
@@ -52,9 +73,13 @@ export class FakeNotificationRepository implements NotificationRepository {
    * differs, and that mechanism is proven separately, against Postgres.
    */
   async upsertReactionNotification(
+    claim: EventClaim,
     input: ReactionNotificationUpsert,
     windowMs: number,
-  ): Promise<Result<void, AppError>> {
+  ): Promise<Result<ClaimedWrite, AppError>> {
+    const claimed = this.claim(claim);
+    if (!claimed.ok) return claimed;
+    if (claimed.value === 'duplicate') return ok('duplicate');
     const key = `${input.recipientId}:${input.messageId}`;
     const existing = this.reactionNotifications.get(key);
 
@@ -65,7 +90,7 @@ export class FakeNotificationRepository implements NotificationRepository {
         reactorId: input.reactorId,
         reaction: input.reaction,
       });
-      return ok(undefined);
+      return ok('applied');
     }
 
     this.reactionNotifications.set(key, {
@@ -74,6 +99,6 @@ export class FakeNotificationRepository implements NotificationRepository {
       reactorId: input.reactorId,
       reaction: input.reaction,
     });
-    return ok(undefined);
+    return ok('applied');
   }
 }

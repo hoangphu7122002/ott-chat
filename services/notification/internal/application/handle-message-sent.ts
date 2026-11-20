@@ -1,7 +1,7 @@
 import { uuidv7, type AppError, type Result } from '@ott/kernel';
 import type { MessageSentEvent } from '@chat/contract/events/message-sent.js';
 import { NotificationType } from '@notification/domain/notification-type.js';
-import { HANDLER_NAME, type Clock, type EventStore, type NotificationRepository } from './ports.js';
+import { HANDLER_NAME, type Clock, type NotificationRepository } from './ports.js';
 
 /**
  * FR-8.1 — an in-app notification of a new message, one row per recipient.
@@ -21,26 +21,22 @@ import { HANDLER_NAME, type Clock, type EventStore, type NotificationRepository 
  * longer a member) is ignored — `memberIds` is who is addressed, the mention list
  * only changes what they are told.
  *
- * Insert-before-act (D-56): the event is claimed before any notification is
- * written, so a crash between claiming and writing is retried from
- * scratch — never claim after acting.
+ * Idempotent per (eventId, handler) (D-56): the repository claims the event and
+ * writes the notifications in one transaction, so a failure rolls the claim back
+ * and the redelivery does it all again. An event with nobody to notify writes
+ * nothing and so claims nothing — a redelivery of it does nothing again.
  */
 export async function handleMessageSent(
   ports: {
-    events: EventStore;
     notifications: NotificationRepository;
     clock: Clock;
   },
   event: MessageSentEvent,
 ): Promise<Result<void, AppError>> {
   // D-121: a system message is a group change, not something anyone sent to
-  // you — nobody is notified about it. Ignored explicitly, before the claim:
-  // there is nothing to do, so nothing to make idempotent.
+  // you — nobody is notified about it. There is nothing to do, so nothing to
+  // make idempotent.
   if (event.kind === 'system') return { ok: true, value: undefined };
-
-  const claim = await ports.events.claim(event.eventId, HANDLER_NAME);
-  if (!claim.ok) return claim;
-  if (claim.value === 'duplicate') return { ok: true, value: undefined };
 
   // Thin pre-D-129 event: no member list to fan out to. Acknowledged, not failed.
   if (event.memberIds === undefined) return { ok: true, value: undefined };
@@ -60,5 +56,9 @@ export async function handleMessageSent(
   }));
 
   if (notifications.length === 0) return { ok: true, value: undefined };
-  return ports.notifications.createMessageNotifications(notifications);
+  const written = await ports.notifications.createMessageNotifications(
+    { eventId: event.eventId, handler: HANDLER_NAME },
+    notifications,
+  );
+  return written.ok ? { ok: true, value: undefined } : written;
 }

@@ -5,11 +5,10 @@ import {
 } from '@notification/application/handle-account-deleted.js';
 import { handleMessageSent } from '@notification/application/handle-message-sent.js';
 import { handleReactionAdded } from '@notification/application/handle-reaction-added.js';
-import type { Clock, EventStore, NotificationRepository } from '@notification/application/ports.js';
+import type { Clock, NotificationRepository } from '@notification/application/ports.js';
 import { parseEventBody } from './translate.js';
 
 export interface NotificationDeps {
-  readonly events: EventStore;
   readonly notifications: NotificationRepository;
   readonly clock: Clock;
   /** D-147 — erasing an account's notifications and reporting it. */

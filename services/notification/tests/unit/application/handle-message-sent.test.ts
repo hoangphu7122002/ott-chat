@@ -3,7 +3,7 @@ import { fixedClock } from '@ott/kernel';
 import type { MessageSentEvent } from '@chat/contract/events/message-sent.js';
 import { handleMessageSent } from '@notification/application/handle-message-sent.js';
 import { HANDLER_NAME } from '@notification/application/ports.js';
-import { FakeEventStore, FakeNotificationRepository } from '@notification/tests/unit/fakes.js';
+import { FakeNotificationRepository } from '@notification/tests/unit/fakes.js';
 
 const baseEvent: MessageSentEvent = {
   type: 'MessageSent',
@@ -19,7 +19,6 @@ const baseEvent: MessageSentEvent = {
 
 function makeDeps() {
   return {
-    events: new FakeEventStore(),
     notifications: new FakeNotificationRepository(),
     clock: fixedClock(new Date('2026-09-25T10:05:00.000Z')),
   };
@@ -81,8 +80,19 @@ describe('handleMessageSent', () => {
 
     await handleMessageSent(deps, baseEvent);
 
-    const duplicate = await deps.events.claim(baseEvent.eventId, HANDLER_NAME);
-    expect(duplicate).toEqual({ ok: true, value: 'duplicate' });
+    expect(deps.notifications.hasClaimed(baseEvent.eventId, HANDLER_NAME)).toBe(true);
+  });
+
+  it('F1 — a write that fails leaves no claim, so the redelivery writes the notifications', async () => {
+    const deps = makeDeps();
+    deps.notifications.failNextWrite = { code: 'INTERNAL', message: 'db down' };
+
+    const first = await handleMessageSent(deps, baseEvent);
+    const retry = await handleMessageSent(deps, baseEvent);
+
+    expect(first.ok).toBe(false); // the record goes back to SQS, not acknowledged
+    expect(retry.ok).toBe(true);
+    expect(deps.notifications.messageNotifications).toHaveLength(2);
   });
 
   it('D-121 — ignores a system message explicitly: no notification, nothing claimed', async () => {
@@ -92,7 +102,7 @@ describe('handleMessageSent', () => {
 
     expect(result.ok).toBe(true);
     expect(deps.notifications.messageNotifications).toHaveLength(0);
-    expect(deps.events.size).toBe(0);
+    expect(deps.notifications.claimedCount).toBe(0);
   });
 
   it('a conversation where the sender is the only member notifies nobody', async () => {

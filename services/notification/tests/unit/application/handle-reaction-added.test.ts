@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fixedClock } from '@ott/kernel';
 import type { ReactionAddedEvent } from '@chat/contract/events/reaction-added.js';
 import { handleReactionAdded } from '@notification/application/handle-reaction-added.js';
-import { FakeEventStore, FakeNotificationRepository } from '@notification/tests/unit/fakes.js';
+import { FakeNotificationRepository } from '@notification/tests/unit/fakes.js';
 
 function event(overrides: Partial<ReactionAddedEvent> = {}): ReactionAddedEvent {
   return {
@@ -20,7 +20,6 @@ function event(overrides: Partial<ReactionAddedEvent> = {}): ReactionAddedEvent 
 
 function makeDeps(at: string) {
   return {
-    events: new FakeEventStore(),
     notifications: new FakeNotificationRepository(),
     clock: fixedClock(new Date(at)),
   };
@@ -63,10 +62,8 @@ describe('handleReactionAdded', () => {
 
     // Same fake keys by (recipient, message), so this asserts the *last write* is a
     // fresh row (a new id), not a merge — see the id assertion below.
-    const first = await deps.events.claim('e1', 'notification');
-    const second = await deps.events.claim('e2', 'notification');
-    expect(first).toEqual({ ok: true, value: 'duplicate' });
-    expect(second).toEqual({ ok: true, value: 'duplicate' });
+    expect(deps.notifications.hasClaimed('e1', 'notification')).toBe(true);
+    expect(deps.notifications.hasClaimed('e2', 'notification')).toBe(true);
   });
 
   it('skips a duplicate delivery of the same reaction event', async () => {
@@ -75,6 +72,18 @@ describe('handleReactionAdded', () => {
     const second = await handleReactionAdded(deps, event());
 
     expect(second.ok).toBe(true);
+    expect(deps.notifications.reactionNotifications.size).toBe(1);
+  });
+
+  it('F1 — a write that fails leaves no claim, so the redelivery writes the notification', async () => {
+    const deps = makeDeps('2026-09-25T10:00:00.000Z');
+    deps.notifications.failNextWrite = { code: 'INTERNAL', message: 'db down' };
+
+    const first = await handleReactionAdded(deps, event());
+    const retry = await handleReactionAdded(deps, event());
+
+    expect(first.ok).toBe(false);
+    expect(retry.ok).toBe(true);
     expect(deps.notifications.reactionNotifications.size).toBe(1);
   });
 

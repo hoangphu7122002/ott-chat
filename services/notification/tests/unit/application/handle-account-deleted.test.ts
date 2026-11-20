@@ -4,7 +4,7 @@ import { handleAccountDeleted } from '@notification/application/handle-account-d
 import { processRecord } from '@notification/adapters/inbound/sqs/handlers.js';
 import { LAST_DELIVERY_ATTEMPT } from '@identity/contract/events/account-deletion-step-reported.js';
 import { FakeAccountErasure, RecordingStepReporter } from '@notification/tests/unit/erasure-fakes.js';
-import { FakeEventStore, FakeNotificationRepository } from '@notification/tests/unit/fakes.js';
+import { FakeNotificationRepository } from '@notification/tests/unit/fakes.js';
 
 const NOW = new Date('2026-02-01T00:00:00.000Z');
 const event = {
@@ -65,7 +65,6 @@ describe('processRecord routes AccountDeleted (D-147)', () => {
   const deps = () => {
     const { ports } = setup();
     return {
-      events: new FakeEventStore(),
       notifications: new FakeNotificationRepository(),
       clock: fixedClock(NOW),
       deletion: ports,

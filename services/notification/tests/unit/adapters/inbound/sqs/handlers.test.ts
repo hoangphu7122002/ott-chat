@@ -2,11 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { fixedClock } from '@ott/kernel';
 import { processRecord } from '@notification/adapters/inbound/sqs/handlers.js';
 import { FakeAccountErasure, RecordingStepReporter } from '@notification/tests/unit/erasure-fakes.js';
-import { FakeEventStore, FakeNotificationRepository } from '@notification/tests/unit/fakes.js';
+import { FakeNotificationRepository } from '@notification/tests/unit/fakes.js';
 
 function makeDeps() {
   return {
-    events: new FakeEventStore(),
     notifications: new FakeNotificationRepository(),
     clock: fixedClock(new Date('2026-09-25T10:00:00.000Z')),
     deletion: {

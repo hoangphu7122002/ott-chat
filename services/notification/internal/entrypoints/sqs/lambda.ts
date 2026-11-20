@@ -2,7 +2,6 @@ import { systemClock } from '@ott/kernel';
 import { createTopicPublisherFromArn } from '@ott/platform/events';
 import { db } from '@ott/platform/postgres';
 import { createAccountErasure } from '@notification/adapters/outbound/store/account-erasure.js';
-import { createEventStore } from '@notification/adapters/outbound/store/event-store.js';
 import { createNotificationRepository } from '@notification/adapters/outbound/store/notification-repository.js';
 import { createHandler } from './main.js';
 
@@ -26,7 +25,6 @@ if (topicArn === undefined || topicArn === '') throw new Error('EVENTS_TOPIC_ARN
 const reports = createTopicPublisherFromArn(topicArn);
 
 export const handler = createHandler({
-  events: createEventStore(db),
   notifications: createNotificationRepository(db),
   clock: systemClock,
   deletion: {

@@ -707,7 +707,6 @@ async function startLocalOutboxRelay(localBucket: boolean): Promise<void> {
       identitySqs,
       { createAccountDeletionRepository },
       notificationSqs,
-      { createEventStore },
       { createNotificationRepository },
       { createAccountErasure: createNotificationErasure },
     ] = await Promise.all([
@@ -726,7 +725,6 @@ async function startLocalOutboxRelay(localBucket: boolean): Promise<void> {
       import('@identity/entrypoints/sqs/main.js'),
       import('@identity/adapters/outbound/store/account-deletion-repository.js'),
       import('@notification/entrypoints/sqs/main.js'),
-      import('@notification/adapters/outbound/store/event-store.js'),
       import('@notification/adapters/outbound/store/notification-repository.js'),
       import('@notification/adapters/outbound/store/account-erasure.js'),
     ]);
@@ -788,7 +786,6 @@ async function startLocalOutboxRelay(localBucket: boolean): Promise<void> {
     });
     queues.set('notification', {
       handle: notificationSqs.createHandler({
-        events: createEventStore(identityDb),
         notifications: createNotificationRepository(identityDb),
         clock: systemClock,
         deletion: { erasure: createNotificationErasure(identityDb), reporter, clock: systemClock },
