@@ -1,6 +1,6 @@
 import { LambdaClient } from '@aws-sdk/client-lambda';
 import { systemClock } from '@ott/kernel';
-import { verifyAccessToken } from '@ott/platform';
+import { verifyAccessToken, withWarmup } from '@ott/platform';
 import { createPostgresRateLimiter, db } from '@ott/platform/postgres';
 import { IDENTITY_RATE_DEFAULTS } from '@identity/application/rate-rules.js';
 import { createAdminDirectory } from '@identity/adapters/outbound/store/admin-directory.js';
@@ -62,17 +62,19 @@ const outboxRelay =
     ? {}
     : { outboxRelay: createOutboxRelayTrigger(new LambdaClient({}), outboxRelayFunction) };
 
-export const handler = createHandler({
-  ...outboxRelay,
-  limiter,
-  profiles: createProfileRepository(db),
-  requests: createFriendRequestRepository(db),
-  blocks: createBlockRepository(db),
-  qr: createFriendQrRepository(db),
-  admins: createAdminDirectory(db),
-  adminAccounts: createAdminAccountRepository(db),
-  deletions: createAccountDeletionRepository(db),
-  clock: systemClock,
-  verifyAccessToken,
-  ...avatars,
-});
+export const handler = withWarmup(
+  createHandler({
+    ...outboxRelay,
+    limiter,
+    profiles: createProfileRepository(db),
+    requests: createFriendRequestRepository(db),
+    blocks: createBlockRepository(db),
+    qr: createFriendQrRepository(db),
+    admins: createAdminDirectory(db),
+    adminAccounts: createAdminAccountRepository(db),
+    deletions: createAccountDeletionRepository(db),
+    clock: systemClock,
+    verifyAccessToken,
+    ...avatars,
+  }),
+);
