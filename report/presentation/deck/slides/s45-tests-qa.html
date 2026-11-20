@@ -12,10 +12,10 @@
             Browser <small>121 spec files</small>
           </div>
           <div class="tint pur" style="width: 76%; padding: 10px; font-size: 21px">
-            Integration <small>real Postgres, 59 files</small>
+            Integration <small>real Postgres, 74 files</small>
           </div>
           <div class="tint red" style="width: 100%; padding: 10px; font-size: 21px">
-            Unit <small>3,775 passed in 387 files (baseline.md, 19 Nov)</small>
+            Unit <small>4,875 passed in 453 files (20 Nov)</small>
           </div>
           <div class="tint gry" style="width: 100%; padding: 8px; font-size: 20px">
             Swift package <small>413 tests</small>
@@ -42,21 +42,22 @@
   <div class="take">
     <span class="lbl">RESULT</span
     ><span class="txt"
-      >Five test layers, 3,775 unit tests, and an independent QA run: delivery 16 of 16, order kept, no
+      >Five test layers, 4,875 unit tests, and an independent QA run: delivery 16 of 16, order kept, no
       duplicates.</span
     >
   </div>
   <p class="pg"></p>
   <aside>
-    Huy. 55 s. Counts: unit 3,775 passed in 387 files (docs/ops/baseline.md, 2026-11-19); integration 432
-    tests in 59 files and Swift 413 counted on 18 Nov; Playwright spec files counted on 2026-11-20 (18 + 103);
-    no coverage percentage by design (D-92). QA 17 Nov (tester on deployed dev): 44 requirement rows, 33 pass,
-    3 partial, 4 fail, 4 not checked; defects: BUG-1 WS URL missing from the web bundle (fixed d256834), BUG-2
-    order 4 1 2 3 5 (fixed 6ff70eb), BUG-3 first load 6 to 10 s (cold start; pre-warm added in PR #252), BUG-4
-    admin unreachable (fixed 54bb684), BUG-5 favicon 403 (fixed a4a6b6d); the smoke test passed on the broken
-    deploy because it reloaded the page. QA 18 Nov: pass delivery 16/16, order, duplicate-free, contacts,
-    typing, admin stats; receipts, two sockets per tab, presence and typing 5 s were found and fixed in code
-    since; analytics replay and AI could not be run on the day. The later QA bug sheet BUG-001 to BUG-018 was
-    fixed in PRs #213-#216, #245-#253. Source: ch10, ch13.
+    Huy. 55 s. Counts: unit 4,875 passed in 453 files (full suite on main cfc1bda2, 2026-11-20); integration
+    74 files counted on 2026-11-20 (432 tests in 59 files on 18 Nov); Swift 413 counted on 18 Nov; Playwright
+    spec files counted on 2026-11-20 (18 + 103); no coverage percentage by design (D-92). QA 17 Nov (tester on
+    deployed dev): 44 requirement rows, 33 pass, 3 partial, 4 fail, 4 not checked; defects: BUG-1 WS URL
+    missing from the web bundle (fixed d256834), BUG-2 order 4 1 2 3 5 (fixed 6ff70eb), BUG-3 first load 6 to
+    10 s (cold start; pre-warm added in PR #252), BUG-4 admin unreachable (fixed 54bb684), BUG-5 favicon 403
+    (fixed a4a6b6d); the smoke test passed on the broken deploy because it reloaded the page. QA 18 Nov: pass
+    delivery 16/16, order, duplicate-free, contacts, typing, admin stats; receipts, two sockets per tab,
+    presence and typing 5 s were found and fixed in code since; analytics replay and AI could not be run on
+    the day. The later QA bug sheet BUG-001 to BUG-018 was fixed in PRs #213-#216, #245-#253. Source: ch10,
+    ch13.
   </aside>
 </section>

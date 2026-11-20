@@ -27,11 +27,13 @@
     stops at first failure. Delivery at least once; events are full snapshots applied newest-wins by
     occurredAt, so duplicates change nothing. Event bus: one SNS topic, raw delivery, 7 SQS queues and 7 DLQs
     (5 deliveries before the DLQ since PR #210) (notification, chat, analytics, identity, moderation,
-    realtime, media); no mediator, broker topology; 11 event types (chat 6, identity 5); envelope: add a
-    field, never remove one. Every consumer receives every event and ignores types it does not use. D-145:
-    one-minute poll burned Neon Free 100 compute-hours in 17 days; chat relay now hourly plus async wake;
-    unset wake = no wake in dev. Not on the outbox: MessageSent, MessageEdited, reactions, ReadAdvanced are
-    inline and best effort. DLQ alarm threshold 0; since PR #222 the DLQ, 5xx, throttle and stale-backup
-    alarms e-mail the ott-alerts-dev topic. Sources: ch04 4.6, ch08 8.3-8.5.
+    realtime, media); no mediator, broker topology; 16 event types (chat 10, identity 6, counted on main 20
+    Nov); envelope: add a field, never remove one. Every consumer receives every event and ignores types it
+    does not use. D-145: one-minute poll burned Neon Free 100 compute-hours in 17 days; chat relay now hourly
+    plus async wake; unset wake = no wake in dev. D-165: identity also wakes its relay after each write, so a
+    block reaches chat in about 0.4 s instead of 59 s (docs/ops/realtime-latency.md). Not on the outbox:
+    MessageSent, MessageEdited, MessageRetracted, reactions, ReadAdvanced, DeliveredAdvanced, PollChanged,
+    PresenceChanged are inline and best effort. DLQ alarm threshold 0; since PR #222 the DLQ, 5xx, throttle
+    and stale-backup alarms e-mail the ott-alerts-dev topic. Sources: ch04 4.6, ch08 8.3-8.5.
   </aside>
 </section>
