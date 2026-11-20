@@ -1,6 +1,13 @@
 import { appError, err, ErrorCode, ok, type AppError, type Result } from '@ott/kernel';
 import type { SocketFrame } from '@chat/contract/api/socket.js';
-import type { ConnectionPoster, ConnectionRepository, EventStore } from '@realtime/application/ports.js';
+import type {
+  ConnectionPoster,
+  ConnectionRepository,
+  EventStore,
+  OnlineConnection,
+  PresenceConnections,
+  Sleeper,
+} from '@realtime/application/ports.js';
 import type { Connection } from '@realtime/domain/connection.js';
 
 /** Hand-written in-memory fake — no mocking library, no I/O. */
@@ -58,6 +65,54 @@ export class FakeConnectionRepository implements ConnectionRepository {
     const index = this.connections.findIndex((c) => c.connectionId === connectionId);
     if (index !== -1) this.connections.splice(index, 1);
     return ok(undefined);
+  }
+}
+
+/**
+ * FR-3.10, D-181: the presence reads over a seeded list of connections, each with a heartbeat.
+ * Like the adapter, both answers apply the `since` bound — a dead connection (old heartbeat) is
+ * not online. `scans` counts the whole-table reads, which the cache test asserts on.
+ */
+export class FakePresenceConnections implements PresenceConnections {
+  private readonly rows: { userId: string; connectionId: string; lastHeartbeat: Date }[] = [];
+  scans = 0;
+
+  seed(userId: string, connectionId: string, lastHeartbeat: Date): this {
+    this.rows.push({ userId, connectionId, lastHeartbeat });
+    return this;
+  }
+
+  /** Test seam: the person's connections close between the event and the check. */
+  dropAllFor(userId: string): void {
+    for (let i = this.rows.length - 1; i >= 0; i -= 1) {
+      if (this.rows[i]?.userId === userId) this.rows.splice(i, 1);
+    }
+  }
+
+  async listOnline(since: Date): Promise<Result<OnlineConnection[], AppError>> {
+    this.scans += 1;
+    return ok(
+      this.rows
+        .filter((row) => row.lastHeartbeat.getTime() >= since.getTime())
+        .map(({ userId, connectionId }) => ({ userId, connectionId })),
+    );
+  }
+
+  async hasLiveConnection(userId: string, since: Date): Promise<Result<boolean, AppError>> {
+    return ok(
+      this.rows.some((row) => row.userId === userId && row.lastHeartbeat.getTime() >= since.getTime()),
+    );
+  }
+}
+
+/** A `Sleeper` that records how long it was asked to wait and returns at once, running `onSleep` first. */
+export class RecordingSleeper implements Sleeper {
+  readonly slept: number[] = [];
+  onSleep: () => void = () => undefined;
+
+  async sleep(ms: number): Promise<void> {
+    this.slept.push(ms);
+    this.onSleep();
   }
 }
 

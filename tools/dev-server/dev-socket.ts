@@ -74,6 +74,18 @@ function createMemoryConnections(): ConnectionRepository {
       }
       return ok(newest);
     },
+    async listOnlineUserIds(since) {
+      const online = new Set<string>();
+      for (const connection of connections.values()) {
+        if (connection.lastHeartbeat >= since) online.add(connection.userId);
+      }
+      return ok([...online]);
+    },
+    async listLiveConnectionIds(userId, since) {
+      return ok(
+        [...connections].filter(([, c]) => c.userId === userId && c.lastHeartbeat >= since).map(([id]) => id),
+      );
+    },
     async listConnectionIdsFor(userIds) {
       const wanted = new Set(userIds);
       return ok([...connections].filter(([, c]) => wanted.has(c.userId)).map(([id]) => id));

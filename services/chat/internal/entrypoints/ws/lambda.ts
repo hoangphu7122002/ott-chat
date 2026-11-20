@@ -1,6 +1,7 @@
 import { ApiGatewayManagementApiClient } from '@aws-sdk/client-apigatewaymanagementapi';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
+import { SNSClient } from '@aws-sdk/client-sns';
 import { createMemoryRateCounter, createRateLimiter, resolveRateRules, systemClock } from '@ott/kernel';
 import { verifyAccessToken } from '@ott/platform';
 import { db } from '@ott/platform/postgres';
@@ -10,7 +11,9 @@ import { createCallRouteCache } from '@chat/application/relay-call-signal.js';
 import { createCallAnswerClaims } from '@chat/adapters/outbound/connections/call-answer-claims.js';
 import { createConnectionPoster } from '@chat/adapters/outbound/connections/connection-poster.js';
 import { createConnectionRepository } from '@chat/adapters/outbound/connections/connection-repository.js';
+import { createEventPublisher } from '@chat/adapters/outbound/events/event-publisher.js';
 import { createBlockChecker } from '@chat/adapters/outbound/store/block-checker.js';
+import { createEventEnricher } from '@chat/adapters/outbound/store/event-enricher.js';
 import { createConversationRepository } from '@chat/adapters/outbound/store/conversation-repository.js';
 import { createMembershipRepository } from '@chat/adapters/outbound/store/membership-repository.js';
 import { createHandler } from './main.js';
@@ -69,8 +72,22 @@ const frameGuard = createRateLimiter({
   rules: resolveRateRules(CHAT_RATE_DEFAULTS, process.env['RATE_LIMITS']),
 });
 
+/**
+ * FR-3.10, D-181 — `PresenceChanged` on a person's first connection and last disconnection.
+ * Optional at this seam exactly like the HTTP function's bus: `EVENTS_TOPIC_ARN` is set by
+ * Terraform (`websocket.tf`) only where the bus exists, and absent means nothing is announced.
+ * The enricher reads chat's own database (`DATABASE_URL`, already set for `$connect`'s
+ * membership reads) to name the audience.
+ */
+const eventsTopicArn = process.env['EVENTS_TOPIC_ARN'];
+const events =
+  eventsTopicArn === undefined || eventsTopicArn.length === 0
+    ? {}
+    : { events: createEventPublisher(new SNSClient({}), eventsTopicArn, createEventEnricher(db)) };
+
 export const handler = createHandler({
   frameGuard,
+  ...events,
   connections: createConnectionRepository(client),
   ...typingDeps,
   clock: systemClock,

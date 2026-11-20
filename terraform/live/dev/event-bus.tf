@@ -20,6 +20,18 @@ locals {
   # `count = extra_policy_json == null ? 0 : 1` unresolvable at plan time
   # ("Invalid count argument") — this is exactly that failure, worked around.
   event_bus_topic_arn = "arn:aws:sns:${module.config_aws.region}:${module.config_aws.account_id}:${local.event_bus_name}-topic"
+
+  # FR-3.10, D-181 — `PresenceChanged` is the most frequent event on the bus (every first
+  # connection and last disconnect) and only `realtime` acts on it. Every other consumer skips it
+  # at the subscription, so it never invokes them. `$or` keeps a message with no `type`
+  # attribute flowing, so a future publisher that forgets the attribute is not silently dropped.
+  # `realtime` has no filter: it must see every event type it handles.
+  skip_presence_filter = jsonencode({
+    "$or" = [
+      { type = [{ "anything-but" = ["PresenceChanged"] }] },
+      { type = [{ "exists" = false }] },
+    ]
+  })
 }
 
 module "event_bus" {
@@ -37,6 +49,7 @@ module "event_bus" {
     # D-147: also erases what is addressed to a deleted account, and reports
     # the step — hence the topic's ARN and the right to publish to it.
     notification = {
+      filter_policy     = local.skip_presence_filter
       environment       = merge(local.supabase_environment, local.events_environment)
       extra_policy_json = data.aws_iam_policy_document.events_publish.json
     }
@@ -45,6 +58,7 @@ module "event_bus" {
     # erases a deleted account's chat data: it reports the step, posts the
     # "left" lines of the groups, and forgets the account's connections.
     chat = {
+      filter_policy = local.skip_presence_filter
       environment = merge(
         local.supabase_environment,
         local.service_database_environment["chat"],
@@ -59,6 +73,7 @@ module "event_bus" {
     # Its own database since D-129 (neon.tf). D-147: pseudonymises a deleted
     # account's activity and reports the step.
     analytics = {
+      filter_policy = local.skip_presence_filter
       environment = merge(
         local.supabase_environment,
         local.service_database_environment["analytics"],
@@ -71,11 +86,13 @@ module "event_bus" {
     # removes the sign-in. Writes identity's own tables and `auth.users`, so it
     # gets what identity's HTTP function gets: the Supabase database.
     identity = {
-      environment = local.supabase_environment
+      filter_policy = local.skip_presence_filter
+      environment   = local.supabase_environment
     }
     # D-147 — removes a deleted account's objects (`uploads/<id>/`,
     # `avatars/users/<id>/`) from the media bucket and reports the step.
     media = {
+      filter_policy = local.skip_presence_filter
       environment = merge(
         local.events_environment,
         { MEDIA_BUCKET = module.media.bucket_name },
@@ -95,6 +112,7 @@ module "event_bus" {
     # anything that did not come through the edge (D-99), and CloudFront adds
     # that header itself, so moderation needs one secret instead of two.
     moderation = {
+      filter_policy = local.skip_presence_filter
       environment = merge(local.supabase_environment, {
         CHAT_API_BASE_URL = "https://${module.frontend.distribution_domain_name}"
         SERVICE_TOKEN     = aws_ssm_parameter.service_token.value
@@ -113,6 +131,9 @@ module "event_bus" {
       environment       = merge(local.supabase_environment, local.realtime_environment)
       extra_policy_json = data.aws_iam_policy_document.realtime.json
       memory_size       = 512
+      # FR-3.10, D-181: a PresenceChanged "offline" waits out an 8 s debounce inside the invocation, so
+      # the default 10 s is too tight. The queue's visibility timeout follows (6 x timeout = 180 s).
+      timeout = 30
     }
   }
 

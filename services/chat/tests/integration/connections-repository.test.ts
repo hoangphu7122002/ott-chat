@@ -1,7 +1,13 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createCallAnswerClaims } from '@chat/adapters/outbound/connections/call-answer-claims.js';
 import { createConnectionRepository } from '@chat/adapters/outbound/connections/connection-repository.js';
-import { client, ensureTableReady, testConnectionId, testUserId } from './connections-support.js';
+import {
+  client,
+  ensureTableReady,
+  putConnectionRow,
+  testConnectionId,
+  testUserId,
+} from './connections-support.js';
 
 const repository = createConnectionRepository(client);
 const claims = createCallAnswerClaims(client);
@@ -37,6 +43,108 @@ describe('the connections repository: register', () => {
     const last = await repository.lastHeartbeatFor(userId);
     expect(last.ok).toBe(true);
     expect(last.ok && last.value?.toISOString()).toBe(now.toISOString());
+  });
+});
+
+// FR-3.10, D-181 — "who is connected", read for everyone at once.
+describe('the connections repository: listOnlineUserIds (a Scan, correct as rows expire)', () => {
+  const window = (): Date => new Date(Date.now() - 2 * 60 * 1000);
+
+  it('lists each user with a live connection once, across devices', async () => {
+    const [phoneUser, tabbed] = [testUserId(), testUserId()];
+    await putConnectionRow({
+      connectionId: testConnectionId(),
+      userId: phoneUser,
+      lastHeartbeat: new Date(),
+    });
+    await putConnectionRow({ connectionId: testConnectionId(), userId: tabbed, lastHeartbeat: new Date() });
+    await putConnectionRow({ connectionId: testConnectionId(), userId: tabbed, lastHeartbeat: new Date() });
+
+    const result = await repository.listOnlineUserIds(window());
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.filter((id) => id === tabbed)).toHaveLength(1);
+    expect(result.value).toContain(phoneUser);
+  });
+
+  it('leaves out a connection whose heartbeat is older than the window (a killed app, $disconnect not fired yet)', async () => {
+    const [stale, fresh] = [testUserId(), testUserId()];
+    await putConnectionRow({
+      connectionId: testConnectionId(),
+      userId: stale,
+      lastHeartbeat: new Date(Date.now() - 5 * 60 * 1000),
+    });
+    await putConnectionRow({ connectionId: testConnectionId(), userId: fresh, lastHeartbeat: new Date() });
+
+    const result = await repository.listOnlineUserIds(window());
+
+    expect(result.ok && result.value).toContain(fresh);
+    expect(result.ok && result.value).not.toContain(stale);
+  });
+
+  it('leaves out a row past its TTL even with a fresh heartbeat — the sweep lags, the read must not', async () => {
+    const expired = testUserId();
+    await putConnectionRow({
+      connectionId: testConnectionId(),
+      userId: expired,
+      lastHeartbeat: new Date(),
+      expiresAt: new Date(Date.now() - 60 * 1000),
+    });
+
+    const result = await repository.listOnlineUserIds(window());
+
+    expect(result.ok && result.value).not.toContain(expired);
+  });
+
+  it('a user stays listed while one of two devices is live and the other is dead', async () => {
+    const user = testUserId();
+    await putConnectionRow({
+      connectionId: testConnectionId(),
+      userId: user,
+      lastHeartbeat: new Date(Date.now() - 10 * 60 * 1000),
+    });
+    await putConnectionRow({ connectionId: testConnectionId(), userId: user, lastHeartbeat: new Date() });
+
+    const result = await repository.listOnlineUserIds(window());
+
+    expect(result.ok && result.value).toContain(user);
+  });
+});
+
+describe('the connections repository: listLiveConnectionIds (first / last connection)', () => {
+  const window = (): Date => new Date(Date.now() - 2 * 60 * 1000);
+
+  it('returns only this user’s connections with a heartbeat inside the window and a live TTL', async () => {
+    const user = testUserId();
+    const live = testConnectionId();
+    await putConnectionRow({ connectionId: live, userId: user, lastHeartbeat: new Date() });
+    await putConnectionRow({
+      connectionId: testConnectionId(),
+      userId: user,
+      lastHeartbeat: new Date(Date.now() - 10 * 60 * 1000),
+    });
+    await putConnectionRow({
+      connectionId: testConnectionId(),
+      userId: user,
+      lastHeartbeat: new Date(),
+      expiresAt: new Date(Date.now() - 1000),
+    });
+    await putConnectionRow({
+      connectionId: testConnectionId(),
+      userId: testUserId(),
+      lastHeartbeat: new Date(),
+    });
+
+    const result = await repository.listLiveConnectionIds(user, window());
+
+    expect(result.ok && result.value).toEqual([live]);
+  });
+
+  it('is empty for a user with no connection', async () => {
+    const result = await repository.listLiveConnectionIds(testUserId(), window());
+
+    expect(result.ok && result.value).toEqual([]);
   });
 });
 

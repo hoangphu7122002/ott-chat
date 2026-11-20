@@ -1,9 +1,10 @@
 import { appError, err, ErrorCode, ok, type AppError, type Clock, type Result } from '@ott/kernel';
+import { PRESENCE_ONLINE_WINDOW_MS } from '@chat/contract/api/presence.js';
 import { mayShowPresence } from '@chat/domain/receipt-privacy.js';
 import type { BlockChecker, ConnectionRepository, PresencePrivacyReader } from './ports.js';
 
-/** FR-3.4: correct within 2 minutes, not real-time — the accuracy D-10 traded push away for. */
-const ONLINE_WINDOW_MS = 2 * 60 * 1000;
+/** FR-3.4: correct within 2 minutes. One number, shared with `GET /presence/friends` and realtime. */
+const ONLINE_WINDOW_MS = PRESENCE_ONLINE_WINDOW_MS;
 
 export interface ReadPresenceInput {
   readonly userId: string;

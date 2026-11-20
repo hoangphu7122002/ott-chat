@@ -24,6 +24,8 @@ import { createMediaSignerFromEnv } from '@chat/adapters/outbound/media/media-si
 import { createBlockChecker } from '@chat/adapters/outbound/store/block-checker.js';
 import { createPresencePrivacyReader } from '@chat/adapters/outbound/store/presence-privacy-reader.js';
 import { createFriendshipChecker } from '@chat/adapters/outbound/store/friendship-checker.js';
+import { createFriendPresenceReader } from '@chat/adapters/outbound/store/friend-presence-reader.js';
+import { createFriendsOnlineSource } from '@chat/application/friends-online-source.js';
 import { createCommonGroupsReader } from '@chat/adapters/outbound/store/common-groups-reader.js';
 import { createConversationRepository } from '@chat/adapters/outbound/store/conversation-repository.js';
 import { createIsAdmin } from '@chat/adapters/outbound/store/is-admin.js';
@@ -248,6 +250,13 @@ export const handler = createHandler({
   // T5, presence by pull (D-10): reads `lastHeartbeat` off the same
   // `connections` table chat-ws writes. Not a poster — nothing here sends.
   connections: createConnectionRepository(dynamo),
+  // FR-3.10, D-181 — friends online: the friend list (60 s) and "who is connected" (15 s) are
+  // cached in this container, so the source is built here once and not per request (D-182).
+  friendsOnline: createFriendsOnlineSource({
+    friends: createFriendPresenceReader(db),
+    connections: createConnectionRepository(dynamo),
+    clock: systemClock,
+  }),
   // D-125 / D-126 — the admin gate and the moderation log.
   isAdmin: createIsAdmin(db),
   moderationLog: createModerationLog(db),

@@ -753,6 +753,7 @@ export const en = {
   'contacts.back': 'Back to contacts',
   // FR-1.14 — the friends screen: header, filter, sort, row menu.
   'contacts.friendsTitle': 'Friends ({count})',
+  'contacts.onlineTitle': 'Online ({count})',
   'contacts.filterPlaceholder': 'Search friends',
   'contacts.filterLabel': 'Search your friends',
   'contacts.sortLabel': 'Sort friends',

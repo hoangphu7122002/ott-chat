@@ -64,6 +64,8 @@ vi.mock('@web/modules/chat/hooks/useConversations', () => ({
   useConversations: () => ({ conversations: [], loading: false, error: null }),
 }));
 vi.mock('@web/modules/chat/hooks/useSync', () => ({ useSync: () => undefined }));
+// FR-3.10: the shell applies presence frames to the query cache; this test has no QueryClient.
+vi.mock('@web/modules/chat/hooks/useFriendsOnline', () => ({ useFriendsOnlineFeed: () => undefined }));
 vi.mock('@web/modules/profile', () => ({ useProfileQuery: () => ({ data: undefined }) }));
 vi.mock('@web/modules/people/hooks/usePeople', () => ({ useFriendRequestsQuery: () => ({ data: [] }) }));
 

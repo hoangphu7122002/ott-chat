@@ -39,7 +39,8 @@ struct RootView: View {
     private func shell(_ user: AuthUser, refreshing: Bool) -> some View {
         ChatShellView(
             chat: model.chat(for: user), user: user, isRefreshing: refreshing,
-            attachments: model.attachments(for: user), invites: model.invites(for: user)
+            attachments: model.attachments(for: user), invites: model.invites(for: user),
+            friendsOnline: model.friendsOnline(for: user)
         ) {
             Task { await model.signOut() }
         }

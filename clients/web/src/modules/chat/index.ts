@@ -3,6 +3,7 @@ export type { ChatService } from './services';
 export { createChatService } from './services';
 export { useChatService } from './hooks/useChatService';
 export { useChatSocket } from './hooks/useChatSocket';
+export { useFriendsOnline } from './hooks/useFriendsOnline';
 export { useConversations } from './hooks/useConversations';
 export { useOpenDirectConversation } from './hooks/useOpenDirectConversation';
 export { useMessages } from './hooks/useMessages';

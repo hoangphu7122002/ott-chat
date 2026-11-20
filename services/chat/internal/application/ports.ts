@@ -603,6 +603,24 @@ export interface ConnectionRepository {
    * conditional update — no second store, and no read-then-write to race.
    */
   tryRecordTyping(connectionId: string, now: Date, minIntervalMs: number): Promise<Result<boolean, AppError>>;
+
+  /**
+   * FR-3.10, D-181 — every user with at least one connection whose heartbeat is **at or after**
+   * `since`, each once. Read for **everyone at once**: the friends-online pull intersects it
+   * with the caller's friend list instead of asking after each friend (that would be N reads per
+   * request). `since` is the 2-minute window of FR-3.4, so this agrees with `lastHeartbeatFor`
+   * about who is online; a row the table's TTL sweep has not removed yet is excluded by its
+   * stale heartbeat, never handed back.
+   */
+  listOnlineUserIds(since: Date): Promise<Result<string[], AppError>>;
+
+  /**
+   * FR-3.10, D-181 — the connections `userId` holds whose heartbeat is at or after `since`.
+   * What decides "first connection" and "last connection": a connection whose app was killed
+   * and whose `$disconnect` has not fired yet is not live, so it neither suppresses the
+   * "online" of a fresh one nor keeps a person "online" after the real one closed.
+   */
+  listLiveConnectionIds(userId: string, since: Date): Promise<Result<string[], AppError>>;
 }
 
 /**
@@ -900,6 +918,21 @@ export interface PresencePrivacyReader {
  */
 export interface FriendshipChecker {
   friendsBetween(a: string, b: string): Promise<Result<boolean, AppError>>;
+}
+
+/**
+ * FR-3.10, D-181 — the friends whose online state `userId` may see and who may see
+ * `userId`'s: accepted friends (`chat.friendships`), minus any block either way
+ * (`chat.blocks`), minus anyone hiding last seen / online and everyone if `userId`
+ * hides theirs (`chat.users`, D-173). Chat's own copies, read at the moment of asking
+ * (AGENTS rule 12), never another service's tables. The rules are
+ * `domain/friend-presence.ts`; an adapter only reads the facts for them.
+ *
+ * The one reader behind both the pull (`GET /presence/friends`: whom may the caller see)
+ * and the push (`PresenceChanged`: whom may be told about the subject).
+ */
+export interface FriendPresenceReader {
+  eligibleFriendsOf(userId: string): Promise<Result<string[], AppError>>;
 }
 
 /**

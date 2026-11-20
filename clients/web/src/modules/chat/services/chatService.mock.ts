@@ -776,6 +776,9 @@ export function createMockChatService(currentUserId: string): ChatService {
       value: { userId, online: userId === SEED_OTHER_USER_ID },
     }),
 
+    // FR-3.10, D-181 — the seeded other user is the only online friend, for the same reason as above.
+    getFriendsOnline: async () => ({ ok: true, value: { online: [SEED_OTHER_USER_ID] } }),
+
     // --- release #11: groups (D-121) ---
 
     createGroup: async (name, memberIds) => {

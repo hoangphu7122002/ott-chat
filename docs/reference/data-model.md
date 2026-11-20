@@ -43,7 +43,7 @@ and what replaced it.
 | Reader | Reads | For |
 | --- | --- | --- |
 | ~~chat~~ | — | reads nothing across since D-129: `chat.users`, `chat.blocks` and `chat.friendships` are its own copies, fed by `ProfileChanged`, `AdminChanged`, `BlockChanged`, `FriendshipChanged` (D-159) |
-| ~~realtime~~ | — | reads nothing across since D-129: `MessageSent` carries the `message` and `memberIds`, the reaction events carry `reactions` and `memberIds` |
+| ~~realtime~~ | — | reads nothing across since D-129: `MessageSent` carries the `message` and `memberIds`, the reaction events carry `reactions` and `memberIds`, and `PresenceChanged` carries `audienceIds` (the friends after block and privacy, D-181; no table or migration for friends online, it reads `chat.friendships`, `chat.blocks` and `chat.users`, and the DynamoDB connections table) |
 | ~~notification~~ | — | reads nothing across since D-129: who to notify is the event's `memberIds` |
 | ~~analytics~~ | — | reads nothing across since D-129: `analytics.users` and `analytics.conversations` are its own copies, fed by `ProfileChanged`, `AdminChanged`, `ConversationChanged` (D-130) |
 

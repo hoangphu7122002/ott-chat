@@ -1,7 +1,8 @@
 import { appError, ErrorCode } from '@ott/kernel';
 import { errorResponse, okResponse, type HttpRequest, type HttpResponse } from '@ott/platform/http';
+import { readFriendsOnline } from '@chat/application/read-friends-online.js';
 import { readPresence } from '@chat/application/read-presence.js';
-import type { PresenceDto } from '@chat/contract/api/presence';
+import type { FriendsOnlineDto, PresenceDto } from '@chat/contract/api/presence';
 import { requireParam, withCaller } from '@chat/adapters/inbound/http/handlers.js';
 import type { ChatDeps } from '@chat/adapters/inbound/http/types.js';
 
@@ -23,6 +24,29 @@ const notConfiguredError = appError(ErrorCode.Internal, 'presence is not configu
  * blanket "not implemented" — the *route* is real, the environment just
  * has not been given what it needs.
  */
+/**
+ * `GET /presence/friends` — which of the caller's own friends are online (FR-3.10, D-181).
+ *
+ * The caller is the only input: the handler takes its id from the verified token and has no
+ * parameter that names anyone else, so there is no way to ask about a stranger's friends or
+ * about a stranger. Wired through `deps.friendsOnline`, one per container so its caches live
+ * (D-182); absent answers 500 naming the route, like `getPresence` does.
+ */
+export async function getFriendsOnline(deps: ChatDeps, request: HttpRequest): Promise<HttpResponse> {
+  return withCaller(deps, request, async (caller) => {
+    if (deps.friendsOnline === undefined) return errorResponse(notConfiguredError);
+
+    const result = await readFriendsOnline(
+      { source: deps.friendsOnline, limiter: deps.limiter },
+      { callerId: caller.userId },
+    );
+    if (!result.ok) return errorResponse(result.error);
+
+    const dto: FriendsOnlineDto = { online: result.value };
+    return okResponse(dto);
+  });
+}
+
 export async function getPresence(deps: ChatDeps, request: HttpRequest): Promise<HttpResponse> {
   return withCaller(deps, request, async (caller) => {
     const userId = requireParam(request, 'userId');

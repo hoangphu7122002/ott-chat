@@ -1,7 +1,8 @@
-import { ok, type AppError, type Result } from '@ott/kernel';
+import { appError, ErrorCode, err, ok, type AppError, type Result } from '@ott/kernel';
 import type {
   BlockChecker,
   CommonGroupsReader,
+  FriendPresenceReader,
   FriendshipChecker,
   PresencePrivacyReader,
 } from '@chat/application/ports.js';
@@ -55,6 +56,29 @@ export class FakeFriendshipChecker implements FriendshipChecker {
 
   async friendsBetween(a: string, b: string): Promise<Result<boolean, AppError>> {
     return ok(this.pairs.has([a, b].sort().join(':')));
+  }
+}
+
+/**
+ * FR-3.10: `eligibleFriendsOf` over a seeded list per person. It does **not** re-implement
+ * block and privacy filtering — those rules are `domain/friend-presence.ts` (own unit tests) and
+ * the SQL is proven against Postgres; this fake only stands for "the reader answered this".
+ * `calls` counts reads, which is what the cache tests assert on.
+ */
+export class FakeFriendPresenceReader implements FriendPresenceReader {
+  private readonly byUser = new Map<string, readonly string[]>();
+  readonly calls: string[] = [];
+  failing = false;
+
+  seed(userId: string, friendIds: readonly string[]): this {
+    this.byUser.set(userId, friendIds);
+    return this;
+  }
+
+  async eligibleFriendsOf(userId: string): Promise<Result<string[], AppError>> {
+    this.calls.push(userId);
+    if (this.failing) return err(appError(ErrorCode.Internal, 'friend read failed'));
+    return ok([...(this.byUser.get(userId) ?? [])]);
   }
 }
 

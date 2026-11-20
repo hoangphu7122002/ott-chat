@@ -253,8 +253,16 @@ function MediaAttachment({ message, isMine }: MessageAttachmentProps) {
   return null;
 }
 
-/** Every `kind` this build knows how to draw; anything else is a newer client's message. */
-const KNOWN_KINDS: ReadonlySet<string> = new Set(['text', 'image', 'video', 'document', 'audio', 'system']);
+/** Every `kind` this build knows how to draw (a poll has its own bubble, FR-5.17); anything else is a newer client's message. */
+const KNOWN_KINDS: ReadonlySet<string> = new Set([
+  'text',
+  'image',
+  'video',
+  'document',
+  'audio',
+  'system',
+  'poll',
+]);
 
 /**
  * The attachment above a bubble's text. Photos, videos and files are

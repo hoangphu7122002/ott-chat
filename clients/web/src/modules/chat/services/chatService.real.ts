@@ -1,6 +1,6 @@
 import { apiCall, httpClient } from '@web/api';
 import type { MemberPageDto } from '@chat/contract/api/member';
-import type { PresenceDto } from '@chat/contract/api/presence';
+import type { FriendsOnlineDto, PresenceDto } from '@chat/contract/api/presence';
 import type {
   ConversationDto,
   CreateConversationRequest,
@@ -178,6 +178,9 @@ export function createRealChatService(currentUserId: string): ChatService {
     // Not conversation-scoped: presence is a property of a person, not of a
     // room they happen to be in.
     getPresence: (userId) => apiCall(() => httpClient.get<PresenceDto>(`/presence/${userId}`)),
+
+    // FR-3.10, D-181 — the caller's own online friends; no id, the server reads the token.
+    getFriendsOnline: () => apiCall(() => httpClient.get<FriendsOnlineDto>('/presence/friends')),
 
     // --- release #11: groups (D-121) ---
     // Bodies are built as the contract types (`satisfies`), never bare

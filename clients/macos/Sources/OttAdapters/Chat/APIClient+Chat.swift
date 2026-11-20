@@ -75,6 +75,10 @@ extension APIClient: ChatAPIPort {
         try await get("/presence/\(userId)")
     }
 
+    public func friendsOnline() async throws -> FriendsOnlineDto {
+        try await get("/presence/friends")
+    }
+
     public func mediaUploadUrl(conversationId: String, _ request: MediaUploadUrlRequest) async throws -> UploadUrlResponse {
         try await send(.post("/conversations/\(conversationId)/media/upload-url", body: request))
     }

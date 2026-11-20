@@ -12,14 +12,19 @@ const HEARTBEAT_MS = 60_000;
 /**
  * The presence heartbeat (FR-3.4, D-10) — release #7, T5.
  *
- * **Pull, not push.** D-10, in its own words: push presence is N×M — every
+ * **Pull is the base.** D-10, in its own words: push presence is N×M — every
  * status change notifies everyone who can see that user — and FR-3.4 only
  * asks for accuracy within two minutes. So this sends a beat and nothing
  * else; who is online is *read* on demand by `usePresenceOf` below.
  *
- * `PresenceFrame` exists in the `SocketFrame` union and **is never sent**.
- * Its presence there is not a decision to use it; reversing D-10 needs a new
- * `D-nn` saying why, not a listener added here.
+ * `PresenceFrame` *is* sent now, narrowly: D-181 (FR-3.10) amends D-10 so that a
+ * friend's first connection and last disconnection are pushed to their online
+ * friends. This beat is unchanged and is what keeps the 2-minute window true;
+ * the frames are applied by `useFriendsOnlineFeed`, not here.
+ *
+ * It runs for the **whole signed-in session** (the shell mounts it), not only
+ * on a conversation page: with presence on the friends screen, a person who is
+ * reading their profile must not go offline after two minutes.
  *
  * The beat stops while the tab is hidden. A backgrounded tab is not a user
  * who is present, and a laptop asleep in a bag reporting "online" for hours
