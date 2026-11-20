@@ -85,6 +85,11 @@ export function parseOwnedInviteLink(url: string): InviteLink | null {
   return owned ? parseInviteLink(text) : null;
 }
 
+/** `ottchat://add|join/<token>`: the same link in the custom scheme the Android app registers, for "Open in app". */
+export function buildAppInviteLink(link: InviteLink): string {
+  return `ottchat:/${PATHS[link.kind]}${link.token}`;
+}
+
 const SEGMENT_KIND: Readonly<Record<string, InviteLinkKind>> = {
   add: 'friend',
   join: 'group',

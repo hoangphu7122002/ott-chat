@@ -22,6 +22,15 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- "Open in app" on the web /add and /join pages: ottchat://add|join/<token>
+                 (parseOwnedInviteLink reads it back; the web's buildAppInviteLink makes it). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="ottchat" />
+            </intent-filter>
+
         </activity>
 
         <provider
