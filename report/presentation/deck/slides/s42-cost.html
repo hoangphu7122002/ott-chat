@@ -194,10 +194,13 @@
     Cloudflare TURN free tier, Gemini free quota with a ceiling of $2.00 a day (about $60 in a 30-day month if
     the ceiling were reached every day: NFR-16 depends on the free quota), the domain is the owner family
     domain and is not priced here. NFR-16 target is $0 recurring: measured about $1 a month, so the strict
-    target is missed by about a dollar; say it plainly if asked. Neon (free plan is per project; D-184,
-    pending deploy, adds notification and ai projects at $0): the one-minute outbox poll used the 100 free
-    compute hours of the chat project in 17 days in November; a project out of hours is suspended, which would
-    have stopped chat until the month reset. It was found and fixed with D-145 (relay woken after a write plus
-    hourly); we did not measure the monthly usage after the change.
+    target is missed by about a dollar; say it plainly if asked. The optional Lambda warm-up (D-185, off by
+    default, switched on for demo days) sends about 26,000 invocations a month and about 9,700 GB-s worst
+    case, roughly 2 percent of the Lambda free tier, so its cost is about $0 and the $5 budget alarm is the
+    backstop. Neon (free plan is per project; D-184, pending deploy, adds notification and ai projects at $0):
+    the one-minute outbox poll used the 100 free compute hours of the chat project in 17 days in November; a
+    project out of hours is suspended, which would have stopped chat until the month reset. It was found and
+    fixed with D-145 (relay woken after a write plus hourly); we did not measure the monthly usage after the
+    change.
   </aside>
 </section>

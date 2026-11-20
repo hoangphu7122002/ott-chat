@@ -84,25 +84,25 @@
     ($12) and tasks ($9 each), about $102 a month for 8 services; break-even about 3,000 concurrent
     connections, NFR-3 asks 200. D-164: ECS Fargate built and measured on 2026-11-19 (one public-subnet VPC,
     Fargate Spot, VPC Link), warm p50 43 ms against 61 ms on Lambda, both p95 under 90 ms; the only gain was
-    no cold start (Lambda cold about 1.8 s), which the pre-warm covers; about $6-10 a month against $0;
-    removed, rule 1 unchanged. ADR-002 / D-68, D-69: Go (D-12) was chosen and reversed the same day because
-    the workload is all I/O; Java 3-10 s cold start; one language gives shared API types. D-48: SNS and SQS
-    Standard, not FIFO (FIFO has no free tier and order comes from seq). D-57: every queue has a DLQ, an alarm
-    and a redrive policy. D-10: presence by pull merged into the connections table. If asked: no decision row
-    compares Kafka or EventBridge as the bus; EventBridge is used only for schedules; managed pub/sub for
-    fan-out is a roadmap item (vision stage 2). --- D-36: Supabase replaces RDS and Cognito, database and auth
-    only: auth.users lives in the same Postgres, so the profile is created by a trigger in the same
-    transaction; no second source of truth (the decisive flaw of Cognito). D-03: budget $0, RDS replaced by
-    Supabase free tier. D-39: Supabase free projects pause after 7 idle days, so a daily keep-alive pings
-    them. D-129: one database used to hold every schema and every function connected as the same user, so "a
-    service writes only its own schema" was a convention nothing enforced; chat and analytics now have their
-    own Neon projects and notification and ai are moving to theirs (D-184, pending deploy); free plan, 100
-    compute-hours a month per project, D-145 fixed the poll that spent them in 17 days). ADR-003 / D-70, D-78:
-    Terraform manages infrastructure only; CI deploys function code and uses OIDC, never long-lived keys;
-    rejected: Terraform deploying code, one environment with alias freezing, manifest-driven Terraform. Rule
-    2: no SAM, CloudFormation, CDK. ADR-007 / ADR-006 / D-68: thin web view with a domain layer in chat only;
-    API types imported from services/*/contract. D-142 / D-143: AI gateway with consent, kill switch, cache
-    and quota ($0.05 per user, $2.00 a day). If asked: macOS has a Swift app and mobile has a Capacitor shell;
-    the domain is the owner family domain and not priced here.
+    no cold start (Lambda cold about 1.8 s), which the optional warm-up (D-185, off by default) can hide;
+    about $6-10 a month against $0; removed, rule 1 unchanged. ADR-002 / D-68, D-69: Go (D-12) was chosen and
+    reversed the same day because the workload is all I/O; Java 3-10 s cold start; one language gives shared
+    API types. D-48: SNS and SQS Standard, not FIFO (FIFO has no free tier and order comes from seq). D-57:
+    every queue has a DLQ, an alarm and a redrive policy. D-10: presence by pull merged into the connections
+    table. If asked: no decision row compares Kafka or EventBridge as the bus; EventBridge is used only for
+    schedules; managed pub/sub for fan-out is a roadmap item (vision stage 2). --- D-36: Supabase replaces RDS
+    and Cognito, database and auth only: auth.users lives in the same Postgres, so the profile is created by a
+    trigger in the same transaction; no second source of truth (the decisive flaw of Cognito). D-03: budget
+    $0, RDS replaced by Supabase free tier. D-39: Supabase free projects pause after 7 idle days, so a daily
+    keep-alive pings them. D-129: one database used to hold every schema and every function connected as the
+    same user, so "a service writes only its own schema" was a convention nothing enforced; chat and analytics
+    now have their own Neon projects and notification and ai are moving to theirs (D-184, pending deploy);
+    free plan, 100 compute-hours a month per project, D-145 fixed the poll that spent them in 17 days).
+    ADR-003 / D-70, D-78: Terraform manages infrastructure only; CI deploys function code and uses OIDC, never
+    long-lived keys; rejected: Terraform deploying code, one environment with alias freezing, manifest-driven
+    Terraform. Rule 2: no SAM, CloudFormation, CDK. ADR-007 / ADR-006 / D-68: thin web view with a domain
+    layer in chat only; API types imported from services/*/contract. D-142 / D-143: AI gateway with consent,
+    kill switch, cache and quota ($0.05 per user, $2.00 a day). If asked: macOS has a Swift app and mobile has
+    a Capacitor shell; the domain is the owner family domain and not priced here.
   </aside>
 </section>
