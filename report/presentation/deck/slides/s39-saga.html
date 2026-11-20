@@ -1,0 +1,80 @@
+<section id="s39-saga">
+  <p class="eyebrow">06 · AI AND SAFETY</p>
+  <h2>Account deletion: the first saga</h2>
+  <div class="body">
+    <div class="row" style="align-items: stretch; gap: 30px">
+      <div style="flex: 0 0 auto">
+        <div class="imgcard" style="width: 557px; height: 608px">
+          <img
+            src="../images/fig-ch05-account-deletion.png"
+            alt="Sequence diagram of account deletion saga"
+            style="width: 529px; height: 580px"
+          />
+        </div>
+      </div>
+      <div
+        class="f1"
+        style="
+          display: flex;
+          flex-direction: column;
+          justify-content: space-between;
+          padding: 6px 10px 6px 30px;
+        "
+      >
+        <div style="display: flex; gap: 26px; align-items: flex-start">
+          <span class="n c-red" style="font-size: 60px; width: 50px">1</span>
+          <div>
+            <p style="font-size: 30px; font-weight: 800; color: #272d3d; line-height: 1.2">One transaction</p>
+            <p style="font-size: 24px; margin-top: 4px">
+              anonymise, end contacts, ban sign-in, AccountDeleted to the outbox
+            </p>
+          </div>
+        </div>
+        <div style="display: flex; gap: 26px; align-items: flex-start">
+          <span class="n c-pur" style="font-size: 60px; width: 50px">2</span>
+          <div>
+            <p style="font-size: 30px; font-weight: 800; color: #272d3d; line-height: 1.2">Four erasers</p>
+            <p style="font-size: 24px; margin-top: 4px">
+              chat, analytics, notification, media; each step repeatable
+            </p>
+          </div>
+        </div>
+        <div style="display: flex; gap: 26px; align-items: flex-start">
+          <span class="n c-ora" style="font-size: 60px; width: 50px">3</span>
+          <div>
+            <p style="font-size: 30px; font-weight: 800; color: #272d3d; line-height: 1.2">Report back</p>
+            <p style="font-size: 24px; margin-top: 4px">AccountDeletionStepReported: done or failed</p>
+          </div>
+        </div>
+        <div style="display: flex; gap: 26px; align-items: flex-start">
+          <span class="n c-blue" style="font-size: 60px; width: 50px">4</span>
+          <div>
+            <p style="font-size: 30px; font-weight: 800; color: #272d3d; line-height: 1.2">Sign-in last</p>
+            <p style="font-size: 24px; margin-top: 4px">auth.users removed when all four are done</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">TRADE-OFF</span
+    ><span class="txt"
+      >No transaction spans services, so steps are repeatable and the irreversible one is last; no grace
+      period.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Thong. 55 s. FR-1.10 to 1.12, D-147, commit 7f6ba30. No transaction can span two Neon projects, Supabase,
+    DynamoDB and S3. Identity starts it in one local transaction: anonymise the profile, end contacts and
+    blocks, set banned_until on the sign-in, insert the saga row and write AccountDeleted to its outbox. Four
+    services erase their own data and publish AccountDeletionStepReported: chat (hands over or closes owned
+    groups, writes "left" lines, retracts file messages), analytics (re-keys activity to a random id),
+    notification, media (deletes under uploads/ and avatars/users/). Identity removes auth.users last, so a
+    half-finished erasure never leaves a person who can sign in without a profile. No compensation: only
+    forward; an admin can re-send for failed or blocked steps. Costs: messages stay as "Deleted user";
+    analytics keeps pseudonymised activity (legal sufficiency not decided); token valid up to 1 h. If asked:
+    Terraform for the two extra queues is defined in code, apply status not verified; saga not run on the
+    deployed stack. Sources: ch05 flow 10, ch08, ch11 11.5.
+  </aside>
+</section>

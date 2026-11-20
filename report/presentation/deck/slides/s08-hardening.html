@@ -1,0 +1,67 @@
+<section id="s08-hardening">
+  <p class="eyebrow">02 · SECURITY</p>
+  <h2>Hardening since 18 Nov</h2>
+  <div class="body">
+    <div
+      style="
+        zoom: 1.3;
+        display: grid;
+        grid-template-columns: 1fr 1fr 1fr;
+        gap: 18px;
+        flex: 1;
+        align-content: center;
+      "
+    >
+      <div class="tint teal" style="text-align: left; padding: 16px 20px">
+        <span style="font-size: 25px">S3 refuses plain HTTP</span
+        ><small>web, admin, media buckets; an http request is answered 403 (#234)</small>
+      </div>
+      <div class="tint teal" style="text-align: left; padding: 16px 20px">
+        <span style="font-size: 25px">CloudFront response headers</span
+        ><small>both distributions; CSP in report-only mode (#237)</small>
+      </div>
+      <div class="tint teal" style="text-align: left; padding: 16px 20px">
+        <span style="font-size: 25px">Row-level security</span
+        ><small>every Supabase app table, and Neon chat and analytics (#233, #236)</small>
+      </div>
+      <div class="tint blue" style="text-align: left; padding: 16px 20px">
+        <span style="font-size: 25px">DB TLS verify</span
+        ><small>Neon certificates checked, DB_TLS=verify on chat and analytics (#249)</small>
+      </div>
+      <div class="tint blue" style="text-align: left; padding: 16px 20px">
+        <span style="font-size: 25px">SNS events topic encrypted</span
+        ><small>AWS-managed key, no extra cost (#241)</small>
+      </div>
+      <div class="tint blue" style="text-align: left; padding: 16px 20px">
+        <span style="font-size: 25px">Roles: admin and superadmin</span
+        ><small>a superadmin manages admins and cannot be removed (D-161)</small>
+      </div>
+      <div class="tint pur" style="text-align: left; padding: 16px 20px">
+        <span style="font-size: 25px">Critical alarms e-mail a human</span
+        ><small>DLQ depth, HTTP 5xx, throttles, stale backup via one SNS topic (#222)</small>
+      </div>
+      <div class="tint pur" style="text-align: left; padding: 16px 20px">
+        <span style="font-size: 25px">Monthly cost budget</span><small>$5 a month, notify only (#238)</small>
+      </div>
+      <div class="tint pur" style="text-align: left; padding: 16px 20px">
+        <span style="font-size: 25px">DLQ after 5 deliveries</span
+        ><small>each consumer queue, kept 14 days (#210)</small>
+      </div>
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >Nine changes at about $0: transport, headers, row-level security, encryption, roles and alerting.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Phu. 50 s. Source: docs/ops/hardening.md (items A-E marked DONE with the checks that were run on dev on
+    2026-11-19: for example an http request to the three buckets answers 403, https still 200) and git log
+    origin/main 2026-11-19. Row-level security (#233, #236), roles (D-161), alerts (PR #222, topic
+    ott-alerts-dev, e-mail subscription made by hand so no address is in git) and the $5 budget (#238) come
+    from the commit messages. If asked: the CSP is report-only for now; the alerts topic itself stays
+    unencrypted so CloudWatch can publish; a WAF is not planned (D-45).
+  </aside>
+</section>

@@ -1,0 +1,105 @@
+<section id="s07-layers">
+  <p class="eyebrow">02 · SECURITY</p>
+  <h2>Seven layers, defence in depth</h2>
+  <div class="body">
+    <div style="zoom: 1.15; flex: 1; display: flex; flex-direction: column; min-height: 0">
+      <div class="row" style="flex: 1">
+        <div class="col f3" style="gap: 9px">
+          <div
+            class="tint teal"
+            style="text-align: left; display: flex; align-items: center; gap: 20px; padding: 9px 20px"
+          >
+            <span style="font-size: 30px; font-weight: 800; width: 30px">1</span
+            ><span style="font-weight: 800; width: 340px">CloudFront entry</span
+            ><span style="font-weight: 400; color: #5b6170; flex: 1; font-size: 22px"
+              >one public front door; WebSocket reached directly</span
+            ><span class="tag teal">CONFIG</span>
+          </div>
+          <div
+            class="tint blue"
+            style="text-align: left; display: flex; align-items: center; gap: 20px; padding: 9px 20px"
+          >
+            <span style="font-size: 30px; font-weight: 800; width: 30px">2</span
+            ><span style="font-weight: 800; width: 340px">Origin-verify header</span
+            ><span style="font-weight: 400; color: #5b6170; flex: 1; font-size: 22px"
+              >API Gateway refuses callers that skipped CloudFront (D-99)</span
+            ><span class="tag blue">CODE</span>
+          </div>
+          <div
+            class="tint blue"
+            style="text-align: left; display: flex; align-items: center; gap: 20px; padding: 9px 20px"
+          >
+            <span style="font-size: 30px; font-weight: 800; width: 30px">3</span
+            ><span style="font-weight: 800; width: 340px">JWT verification</span
+            ><span style="font-weight: 400; color: #5b6170; flex: 1; font-size: 22px"
+              >signature, issuer, expiry on every route but sign-up/in</span
+            ><span class="tag blue">CODE</span>
+          </div>
+          <div
+            class="tint blue"
+            style="text-align: left; display: flex; align-items: center; gap: 20px; padding: 9px 20px"
+          >
+            <span style="font-size: 30px; font-weight: 800; width: 30px">4</span
+            ><span style="font-weight: 800; width: 340px">Authorisation</span
+            ><span style="font-weight: 400; color: #5b6170; flex: 1; font-size: 22px"
+              >membership, owner, admin, block checks inside the use case</span
+            ><span class="tag blue">CODE</span>
+          </div>
+          <div
+            class="tint blue"
+            style="text-align: left; display: flex; align-items: center; gap: 20px; padding: 9px 20px"
+          >
+            <span style="font-size: 30px; font-weight: 800; width: 30px">5</span
+            ><span style="font-weight: 800; width: 340px">Input validation</span
+            ><span style="font-weight: 400; color: #5b6170; flex: 1; font-size: 22px"
+              >request schema; presigned-POST limits on uploads</span
+            ><span class="tag blue">CODE</span>
+          </div>
+          <div
+            class="tint teal"
+            style="text-align: left; display: flex; align-items: center; gap: 20px; padding: 9px 20px"
+          >
+            <span style="font-size: 30px; font-weight: 800; width: 30px">6</span
+            ><span style="font-weight: 800; width: 340px">IAM role per function</span
+            ><span style="font-weight: 400; color: #5b6170; flex: 1; font-size: 22px"
+              >logs plus only what that service needs</span
+            ><span class="tag teal">CONFIG</span>
+          </div>
+          <div
+            class="tint ora"
+            style="text-align: left; display: flex; align-items: center; gap: 20px; padding: 9px 20px"
+          >
+            <span style="font-size: 30px; font-weight: 800; width: 30px">7</span
+            ><span style="font-weight: 800; width: 340px">Narrow Postgres roles</span
+            ><span style="font-weight: 400; color: #5b6170; flex: 1; font-size: 22px"
+              >next: one role per schema (today one login, D-100)</span
+            ><span class="tag ora">NEXT</span>
+          </div>
+        </div>
+        <div class="col f1" style="justify-content: center">
+          <div class="box">
+            <p class="k" style="font-size: 28px">A control is checked in behaviour</p>
+            <p style="margin-top: 10px; font-size: 23px">
+              The origin header is set in Terraform, stored in SSM and verified by every handler (D-99).
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >Six layers built and checked at $0; layer 7 (narrow Postgres roles) is the next step.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Phu. 50 s. D-43 names seven free layers and a zero-trust stance: no hop is trusted for where it sits. Six
+    hold. Layer 7 failed on cost: D-100 chose one connection string per environment instead of six roles and
+    six secrets, so "a service writes only its own schema" is kept by review and the five architecture lint
+    rules; NFR-9 is therefore partly met. The origin-verify lesson (platform/src/http/origin.ts): a control
+    must be visible in behaviour; header is weak by design (D-99), it stops opportunistic direct access only.
+    Not done: no WAF (D-45). Sources: ch11 section 11.2, figure fig-ch11-layers.
+  </aside>
+</section>

@@ -1,0 +1,30 @@
+<section id="s14-aws-ha" style="padding: 40px 100px 0">
+  <p class="eyebrow" style="font-size: 20px">04 · AVAILABILITY</p>
+  <h2 style="font-size: 44px; margin-top: 4px">Availability: what is built, what is the target</h2>
+  <div style="margin-top: 14px; flex: 1; min-height: 0; display: flex; justify-content: center">
+    <img
+      src="../images/aws-ha-slide.png"
+      alt="AWS-style high availability diagram"
+      style="height: 760px; width: auto; border: 1.5px solid var(--line); border-radius: 8px"
+    />
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >Built: daily backups, replication to Sydney, a daily restore into standby databases, DLQs and e-mail
+      alerts. Dashed: the Sydney stack.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Phu. 70 s. Solid green frames are built; dashed red is the target; dotted purple is the provider side
+    (assumed). Built: regional AWS services (multi-AZ by AWS design); daily backup Lambda at 19:00 UTC to a
+    versioned S3 bucket; S3 cross-region replication to Sydney (D-162); daily restore at 20:00 UTC of the
+    newest dump into standby Supabase and Neon projects in Sydney (first run 2026-11-19: 17+9+11 tables
+    loaded, none failed); make dr-check; failover runbook docs/ops/dr-failover.md; DLQ after 5 deliveries with
+    e-mail alerts (PR #222); 503 on a database outage and client resend with the same clientMsgId (PR #227).
+    If asked: there is no automatic failover and no Sydney compute (pilot light, idle cost about $0); a region
+    failover is manual, RTO about 2 to 4 h, RPO up to 24 h; only one environment exists (D-141); Supabase and
+    Neon standby behaviour is the providers (assumed, no public runbook).
+  </aside>
+</section>

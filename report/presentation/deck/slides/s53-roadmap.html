@@ -1,0 +1,58 @@
+<section id="s53-roadmap">
+  <p class="eyebrow">07 · DELIVERY AND QA</p>
+  <h2>Roadmap: next steps</h2>
+  <div class="body">
+    <div class="row" style="zoom: 1.25; gap: 22px; flex: 1; align-items: stretch">
+      <div class="box f1" style="border: 2px dashed #c8c8c8; background: #fff">
+        <p class="lab c-red" style="font-size: 26px">Performance</p>
+        <ul style="margin-top: 12px">
+          <li>k6 baseline and X-Ray to isolate server time</li>
+          <li>re-measure NFR-1 end to end</li>
+          <li>shorter fan-out for realtime (managed pub/sub)</li>
+        </ul>
+      </div>
+      <div class="box f1" style="border: 2px dashed #c8c8c8; background: #fff">
+        <p class="lab c-ora" style="font-size: 26px">Availability</p>
+        <ul style="margin-top: 12px">
+          <li>pre-build the Sydney stack for a shorter RTO</li>
+          <li>automatic failover</li>
+          <li>Cognito and Neon for identity</li>
+          <li>scheduled restore drill</li>
+        </ul>
+      </div>
+      <div class="box f1" style="border: 2px dashed #c8c8c8; background: #fff">
+        <p class="lab c-pur" style="font-size: 26px">Security and cost</p>
+        <ul style="margin-top: 12px">
+          <li>one Postgres role per schema</li>
+          <li>WAF at the edge</li>
+          <li>apply and verify the remaining Terraform</li>
+          <li>bring the monthly cost to $0</li>
+        </ul>
+      </div>
+      <div class="box f1" style="border: 2px dashed #c8c8c8; background: #fff">
+        <p class="lab c-blue" style="font-size: 26px">Product</p>
+        <ul style="margin-top: 12px">
+          <li>closed-app push</li>
+          <li>group calls</li>
+          <li>message search, 2FA, invite links</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">NEXT</span
+    ><span class="txt"
+      >Gate first (measure), then performance and availability, then new product features.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Huy. 40 s. Order from report ch13 future work and architecture-vision.md: Stage 0.5 gate (k6 baseline,
+    X-Ray), re-measure NFR-1, apply and verify the Terraform written in the last week (deletion queues, calls,
+    edge limits), then product (closed-app push first). Limits behind each item, for Q&A only: one region and
+    one Supabase instance, no automatic failover (manual runbook, RTO 2-4 h), no WAF (D-45), Postgres roles
+    not split (D-100, NFR-9), alarms e-mail one topic, no distributed tracing, cold start 6-10 s on the first
+    request after idle accepted for $0, scope: no closed-app ring, no group calls, no search, no E2EE. Not
+    planned: polls. HA work was deferred by the owner except the backups and standby restore already built.
+  </aside>
+</section>

@@ -1,0 +1,127 @@
+<section id="s15-ha-failure">
+  <p class="eyebrow">04 · AVAILABILITY</p>
+  <h2>Failure modes and recovery</h2>
+  <div class="body">
+    <div style="zoom: 1.25">
+      <div class="row" style="gap: 36px; align-items: flex-start">
+        <div class="f3">
+          <table class="tbl" style="font-size: 22px">
+            <tr>
+              <th>Failure</th>
+              <th>What happens</th>
+              <th></th>
+            </tr>
+            <tr>
+              <td>Bad release</td>
+              <td>the live alias moves back in one call</td>
+              <td><span class="tag teal">contained</span></td>
+            </tr>
+            <tr>
+              <td>A consumer keeps failing</td>
+              <td>5 deliveries, then its DLQ (14 days); an e-mail goes out</td>
+              <td><span class="tag teal">handled</span></td>
+            </tr>
+            <tr>
+              <td>Publish fails after commit</td>
+              <td>the message is stored; /sync repairs the client</td>
+              <td><span class="tag teal">repaired</span></td>
+            </tr>
+            <tr>
+              <td>Neon free hours</td>
+              <td>relay wakes after a write plus hourly (D-145)</td>
+              <td><span class="tag teal">fixed</span></td>
+            </tr>
+            <tr>
+              <td>Database outage</td>
+              <td>503, pool timeouts; the client resends the same id</td>
+              <td><span class="tag teal">handled</span></td>
+            </tr>
+            <tr>
+              <td>Database lost</td>
+              <td>restore from the daily dump; Sydney standby loaded daily</td>
+              <td><span class="tag blue">RPO 24 h</span></td>
+            </tr>
+            <tr>
+              <td>Region lost</td>
+              <td>failover runbook, run by a person</td>
+              <td><span class="tag blue">RTO 2-4 h</span></td>
+            </tr>
+          </table>
+        </div>
+        <div class="f2">
+          <div class="col" style="gap: 10px">
+            <p class="lab c-ora">Roadmap (dashed)</p>
+            <div
+              class="tint"
+              style="
+                border-style: dashed;
+                color: #5b6170;
+                background: #fff;
+                text-align: left;
+                font-size: 22px;
+              "
+            >
+              Sydney stack pre-built<small>target RTO under 2 h</small>
+            </div>
+            <div
+              class="tint"
+              style="
+                border-style: dashed;
+                color: #5b6170;
+                background: #fff;
+                text-align: left;
+                font-size: 22px;
+              "
+            >
+              Automatic region failover<small>health check plus DNS</small>
+            </div>
+            <div
+              class="tint"
+              style="
+                border-style: dashed;
+                color: #5b6170;
+                background: #fff;
+                text-align: left;
+                font-size: 22px;
+              "
+            >
+              Cognito and Neon for identity<small>vision stage 1</small>
+            </div>
+            <div
+              class="tint"
+              style="
+                border-style: dashed;
+                color: #5b6170;
+                background: #fff;
+                text-align: left;
+                font-size: 22px;
+              "
+            >
+              Restore drill on a schedule<small>after the stack is pre-built</small>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >Release, queue, publish and database failures are contained; the data is copied to a second region
+      every day.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Phu. 50 s. Bad release: deploy-service.sh moves the live alias back. Consumer failure: maxReceiveCount 5
+    (PR #210, NFR-15), DLQ kept 14 days, alarm e-mails ott-alerts-dev (PR #222). Publish after commit: best
+    effort, /sync repairs. Neon hours: D-145 (the one-minute poll had used the 100 compute hours in 17 days;
+    chat is now woken after a write plus hourly). Database outage: PR #227 pool timeouts, 503 on a database
+    outage, WebSocket jitter; the web client resends with the same clientMsgId. Data: daily dump 19:00 UTC,
+    replication to Sydney, daily restore 20:00 UTC into the standby databases, make dr-check. If asked what is
+    NOT there: no automatic failover, no Sydney compute (pilot light), a failover is manual with RTO about 2
+    to 4 h and RPO up to 24 h, users sign in again after a failover (new JWT keys), one environment only
+    (D-141), if Supabase is down there is no sign-in on the primary, no restore drill by decision (D-162).
+    Right: roadmap items come from architecture-vision.md and dr-failover.md.
+  </aside>
+</section>

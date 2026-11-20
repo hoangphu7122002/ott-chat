@@ -1,0 +1,80 @@
+<section id="s17-flow-auth">
+  <p class="eyebrow">05 · CHAT CORE</p>
+  <h2>Flow 1: sign-up and sign-in</h2>
+  <div class="body">
+    <div class="row" style="align-items: stretch; gap: 30px">
+      <div style="flex: 0 0 auto">
+        <div class="imgcard" style="width: 536px; height: 608px">
+          <img
+            src="../images/fig-ch05-signup-signin.png"
+            alt="Sequence diagram of sign-up and sign-in"
+            style="width: 508px; height: 580px"
+          />
+        </div>
+      </div>
+      <div
+        class="f1"
+        style="
+          display: flex;
+          flex-direction: column;
+          justify-content: space-between;
+          padding: 6px 10px 6px 30px;
+        "
+      >
+        <div style="display: flex; gap: 26px; align-items: flex-start">
+          <span class="n c-red" style="font-size: 60px; width: 50px">1</span>
+          <div>
+            <p style="font-size: 30px; font-weight: 800; color: #272d3d; line-height: 1.2">A. Sign up</p>
+            <p style="font-size: 24px; margin-top: 4px">
+              auth.users row and profile in one transaction; a failing trigger fails the sign-up
+            </p>
+          </div>
+        </div>
+        <div style="display: flex; gap: 26px; align-items: flex-start">
+          <span class="n c-pur" style="font-size: 60px; width: 50px">2</span>
+          <div>
+            <p style="font-size: 30px; font-weight: 800; color: #272d3d; line-height: 1.2">B. Every call</p>
+            <p style="font-size: 24px; margin-top: 4px">
+              bearer JWT; each service checks signature, issuer and expiry
+            </p>
+          </div>
+        </div>
+        <div style="display: flex; gap: 26px; align-items: flex-start">
+          <span class="n c-ora" style="font-size: 60px; width: 50px">3</span>
+          <div>
+            <p style="font-size: 30px; font-weight: 800; color: #272d3d; line-height: 1.2">C. Copy</p>
+            <p style="font-size: 24px; margin-top: 4px">
+              ProfileChanged through the identity outbox to chat and analytics
+            </p>
+          </div>
+        </div>
+        <div style="display: flex; gap: 26px; align-items: flex-start">
+          <span class="n c-blue" style="font-size: 60px; width: 50px">4</span>
+          <div>
+            <p style="font-size: 30px; font-weight: 800; color: #272d3d; line-height: 1.2">
+              Email-first (D-146)
+            </p>
+            <p style="font-size: 24px; margin-top: 4px">
+              email or Google, 6-digit code, name step for new people
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >Account and profile are written in one transaction; every service checks the JWT itself.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Cac. 45 s. Reused from old slide 11. Sequence diagram, three phases: A sign-up creates auth.users and the
+    profile in one transaction (trigger handle_new_user), B every later call is authenticated by the service,
+    C the identity outbox relay copies the profile to chat and analytics. Sign-in is email-first since D-146:
+    email or Google, six-digit code (signInWithOtp), name step for new people; password path kept. Google
+    accepts school accounts only (consent screen Internal). The web client talks to Supabase only here (D-37,
+    rule 5). Sources: ch05 flow 1, ch11.
+  </aside>
+</section>
