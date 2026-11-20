@@ -59,7 +59,9 @@ export const handler = createHandler({
     sender:
       fcmPrefix === undefined || fcmPrefix === ''
         ? noopPushSender
-        : createFcmSender({ readServiceAccountJson: () => readParameter(`${fcmPrefix}/fcm-service-account-json`) }),
+        : createFcmSender({
+            readServiceAccountJson: () => readParameter(`${fcmPrefix}/fcm-service-account-json`),
+          }),
     clock: systemClock,
   },
 });

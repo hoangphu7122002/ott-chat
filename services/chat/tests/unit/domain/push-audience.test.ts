@@ -37,13 +37,17 @@ describe('pushAudience', () => {
 
   it('lists a person once', () => {
     expect(
-      pushAudience({ senderId: 'me', members: [member('an'), member('an')], blockedWithSenderIds: new Set() }),
+      pushAudience({
+        senderId: 'me',
+        members: [member('an'), member('an')],
+        blockedWithSenderIds: new Set(),
+      }),
     ).toEqual(['an']);
   });
 
   it('is empty when the sender is alone', () => {
-    expect(pushAudience({ senderId: 'me', members: [member('me')], blockedWithSenderIds: new Set() })).toEqual(
-      [],
-    );
+    expect(
+      pushAudience({ senderId: 'me', members: [member('me')], blockedWithSenderIds: new Set() }),
+    ).toEqual([]);
   });
 });

@@ -64,7 +64,11 @@ describe('parseWanted', () => {
 
 describe('registrationRequest', () => {
   it('names the platform and carries the version when there is one', () => {
-    expect(registrationRequest('tok', '1.4')).toEqual({ token: 'tok', platform: 'android', appVersion: '1.4' });
+    expect(registrationRequest('tok', '1.4')).toEqual({
+      token: 'tok',
+      platform: 'android',
+      appVersion: '1.4',
+    });
     expect(registrationRequest('tok', undefined)).toEqual({ token: 'tok', platform: 'android' });
     expect(registrationRequest('tok', '')).toEqual({ token: 'tok', platform: 'android' });
   });

@@ -91,7 +91,11 @@ export const createEventEnricher =
             ...event,
             message,
             memberIds,
-            pushAudienceIds: pushAudience({ senderId: event.senderId, members: memberRows, blockedWithSenderIds }),
+            pushAudienceIds: pushAudience({
+              senderId: event.senderId,
+              members: memberRows,
+              blockedWithSenderIds,
+            }),
             senderName: row.senderDisplayName,
           });
         }

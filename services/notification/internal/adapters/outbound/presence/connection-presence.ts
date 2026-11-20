@@ -28,7 +28,10 @@ const epochSeconds = (date: Date): number => Math.floor(date.getTime() / 1000);
  * answer about each is what decides whether to wake a phone. (realtime's presence push scans
  * and caches because it asks about a few hundred friends per event.)
  */
-export const createConnectionPresence = (client: DynamoDBDocumentClient, now: () => Date = () => new Date()): OnlineUsers => ({
+export const createConnectionPresence = (
+  client: DynamoDBDocumentClient,
+  now: () => Date = () => new Date(),
+): OnlineUsers => ({
   async whoIsOnline(userIds): Promise<Result<ReadonlySet<string>, AppError>> {
     const unique = [...new Set(userIds)];
     const online = new Set<string>();

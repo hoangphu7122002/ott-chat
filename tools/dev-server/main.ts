@@ -607,7 +607,8 @@ async function loadAnalyticsDeps(): Promise<AnalyticsDeps | undefined> {
  */
 async function loadNotificationDeps(): Promise<NotificationHttpDeps | undefined> {
   try {
-    const { createDeviceRepository } = await import('@notification/adapters/outbound/store/device-repository.js');
+    const { createDeviceRepository } =
+      await import('@notification/adapters/outbound/store/device-repository.js');
     const { db } = await serviceDatabase('notification');
     return { devices: createDeviceRepository(db), clock: systemClock, verifyAccessToken };
   } catch (cause) {

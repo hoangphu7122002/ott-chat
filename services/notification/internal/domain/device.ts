@@ -60,5 +60,9 @@ export const createDeviceRegistration = (raw: {
   if (appVersion.length > APP_VERSION_MAX_LENGTH) {
     return err(invalid(`appVersion must be at most ${APP_VERSION_MAX_LENGTH} characters`));
   }
-  return ok({ token: token.value, platform: platform.value, appVersion: appVersion === '' ? null : appVersion });
+  return ok({
+    token: token.value,
+    platform: platform.value,
+    appVersion: appVersion === '' ? null : appVersion,
+  });
 };

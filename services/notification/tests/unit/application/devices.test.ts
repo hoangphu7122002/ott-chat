@@ -24,7 +24,12 @@ describe('registerDevice (FR-8.5)', () => {
     const ports = setup();
     await registerDevice(ports, { userId: 'u1', token: token(1), platform: 'android' });
 
-    const again = await registerDevice(ports, { userId: 'u1', token: token(1), platform: 'android', appVersion: '2' });
+    const again = await registerDevice(ports, {
+      userId: 'u1',
+      token: token(1),
+      platform: 'android',
+      appVersion: '2',
+    });
 
     expect(again.ok).toBe(true);
     expect(ports.devices.rows).toHaveLength(1);
@@ -56,11 +61,14 @@ describe('registerDevice (FR-8.5)', () => {
     const ports = setup();
     for (let i = 0; i <= MAX_DEVICES_PER_USER; i++) {
       const at = new Date(Date.UTC(2026, 10, 21, 10, i));
-      await registerDevice({ devices: ports.devices, clock: fixedClock(at) }, {
-        userId: 'u1',
-        token: token(i),
-        platform: 'android',
-      });
+      await registerDevice(
+        { devices: ports.devices, clock: fixedClock(at) },
+        {
+          userId: 'u1',
+          token: token(i),
+          platform: 'android',
+        },
+      );
     }
 
     const live = ports.devices.live('u1');

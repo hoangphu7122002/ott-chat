@@ -7,7 +7,11 @@ import { FakeDeviceRepository } from '@notification/tests/unit/push-fakes.js';
 
 const TOKEN = 'fGx3k:APA91bH-realistic_looking.token0123456789';
 const verifyAccessToken: VerifyAccessToken = (token) =>
-  Promise.resolve(token === 'valid-u1' ? ok({ userId: 'u1', email: 'u1@example.com' }) : ok({ userId: 'u2', email: 'u2@example.com' }));
+  Promise.resolve(
+    token === 'valid-u1'
+      ? ok({ userId: 'u1', email: 'u1@example.com' })
+      : ok({ userId: 'u2', email: 'u2@example.com' }),
+  );
 
 const makeDeps = (): NotificationHttpDeps & { devices: FakeDeviceRepository } => ({
   devices: new FakeDeviceRepository(),
@@ -43,7 +47,10 @@ describe('POST /devices (FR-8.5)', () => {
   });
 
   it('answers 401 without a token', async () => {
-    const response = await call(makeDeps(), 'POST', '/devices', { body: { token: TOKEN, platform: 'android' }, bearer: null });
+    const response = await call(makeDeps(), 'POST', '/devices', {
+      body: { token: TOKEN, platform: 'android' },
+      bearer: null,
+    });
     expect(response.status).toBe(401);
   });
 
@@ -74,7 +81,9 @@ describe('DELETE /devices/:token (FR-8.5)', () => {
     const deps = makeDeps();
     deps.devices.seed('u1', TOKEN);
 
-    const response = await call(deps, 'DELETE', `/devices/${encodeURIComponent(TOKEN)}`, { bearer: 'someone-else' });
+    const response = await call(deps, 'DELETE', `/devices/${encodeURIComponent(TOKEN)}`, {
+      bearer: 'someone-else',
+    });
 
     expect(response.status).toBe(204);
     expect(deps.devices.live('u1')).toEqual([TOKEN]);

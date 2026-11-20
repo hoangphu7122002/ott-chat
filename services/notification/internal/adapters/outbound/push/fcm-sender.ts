@@ -1,6 +1,11 @@
 import type { PushOutcome, PushSender } from '@notification/application/ports.js';
 import type { MessagePush, PushPayload } from '@notification/domain/push-message.js';
-import { GOOGLE_TOKEN_URL, parseServiceAccount, signAssertion, type ServiceAccount } from './service-account.js';
+import {
+  GOOGLE_TOKEN_URL,
+  parseServiceAccount,
+  signAssertion,
+  type ServiceAccount,
+} from './service-account.js';
 
 /**
  * D-189 — a `PushSender` over FCM HTTP v1 (`POST /v1/projects/<id>/messages:send`).
@@ -195,7 +200,8 @@ export const createFcmSender = (options: FcmSenderOptions): PushSender => {
       // an error without a JSON body is classified by status alone
     }
     const details = body.error?.details ?? [];
-    const errorCode = details.map((d) => d.errorCode).find((c) => c !== undefined) ?? body.error?.status ?? '';
+    const errorCode =
+      details.map((d) => d.errorCode).find((c) => c !== undefined) ?? body.error?.status ?? '';
 
     if (status === 404 || errorCode === 'UNREGISTERED') return 'unregistered';
     if (errorCode === 'SENDER_ID_MISMATCH') return 'unregistered';

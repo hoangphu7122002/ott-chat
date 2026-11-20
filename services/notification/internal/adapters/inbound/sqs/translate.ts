@@ -91,12 +91,13 @@ export function parseEventBody(body: string): Result<ChatEvent | AccountDeletedE
   if (!parsed.ok) return parsed;
   // zod reports an absent optional as `undefined`; the contract's `memberIds?`
   // (exactOptionalPropertyTypes) wants the key absent instead.
-  const { memberIds, mentionedUserIds, pushAudienceIds, senderName, ...event } = parsed.value as typeof parsed.value & {
-    memberIds?: string[] | undefined;
-    mentionedUserIds?: string[] | undefined;
-    pushAudienceIds?: string[] | undefined;
-    senderName?: string | null | undefined;
-  };
+  const { memberIds, mentionedUserIds, pushAudienceIds, senderName, ...event } =
+    parsed.value as typeof parsed.value & {
+      memberIds?: string[] | undefined;
+      mentionedUserIds?: string[] | undefined;
+      pushAudienceIds?: string[] | undefined;
+      senderName?: string | null | undefined;
+    };
   return ok({
     ...event,
     ...(memberIds === undefined ? {} : { memberIds }),

@@ -76,7 +76,11 @@ export async function sendMessagePush(
       showPreview: true,
     });
 
-    const outcomes = await sendAll(ports.sender, devices.value.map((device) => device.token), payload);
+    const outcomes = await sendAll(
+      ports.sender,
+      devices.value.map((device) => device.token),
+      payload,
+    );
     const dead = outcomes.filter((o) => o.outcome === 'unregistered').map((o) => o.token);
     if (dead.length > 0) {
       const retired = await ports.devices.retire(dead, ports.clock.now());

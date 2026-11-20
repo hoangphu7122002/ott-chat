@@ -23,7 +23,13 @@ export function PushNotificationsRow() {
   const checked = view === 'on';
   const blocked = view === 'blocked';
   const status =
-    view === 'on' ? t('push.row.on') : blocked ? t('push.row.blocked') : view === 'off' ? t('push.row.off') : null;
+    view === 'on'
+      ? t('push.row.on')
+      : blocked
+        ? t('push.row.blocked')
+        : view === 'off'
+          ? t('push.row.off')
+          : null;
 
   return (
     <div className="flex min-w-0 items-start justify-between gap-4 py-3 first:pt-0 last:pb-0">

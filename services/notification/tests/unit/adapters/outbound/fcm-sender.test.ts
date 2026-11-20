@@ -63,7 +63,10 @@ describe('service account JWT (D-189)', () => {
     const jwt = signAssertion(account, 1_800_000_000_000);
 
     const [header, claims, signature] = jwt.split('.');
-    expect(JSON.parse(Buffer.from(header ?? '', 'base64url').toString())).toEqual({ alg: 'RS256', typ: 'JWT' });
+    expect(JSON.parse(Buffer.from(header ?? '', 'base64url').toString())).toEqual({
+      alg: 'RS256',
+      typ: 'JWT',
+    });
     expect(JSON.parse(Buffer.from(claims ?? '', 'base64url').toString())).toEqual({
       iss: 'push@ott-test.iam.gserviceaccount.com',
       scope: 'https://www.googleapis.com/auth/firebase.messaging',
@@ -83,7 +86,9 @@ describe('service account JWT (D-189)', () => {
   it('refuses text that is not a service-account key, without throwing', () => {
     expect(parseServiceAccount('not json')).toBeNull();
     expect(parseServiceAccount('{"project_id":"x"}')).toBeNull();
-    expect(parseServiceAccount(JSON.stringify({ project_id: 'x', client_email: 'e', private_key: 'junk' }))).toBeNull();
+    expect(
+      parseServiceAccount(JSON.stringify({ project_id: 'x', client_email: 'e', private_key: 'junk' })),
+    ).toBeNull();
   });
 });
 
@@ -127,7 +132,12 @@ describe('createFcmSender', () => {
   });
 
   it.each([
-    ['404 UNREGISTERED', 404, { error: { status: 'NOT_FOUND', details: [{ errorCode: 'UNREGISTERED' }] } }, 'unregistered'],
+    [
+      '404 UNREGISTERED',
+      404,
+      { error: { status: 'NOT_FOUND', details: [{ errorCode: 'UNREGISTERED' }] } },
+      'unregistered',
+    ],
     ['404 with no body', 404, undefined, 'unregistered'],
     [
       '400 INVALID_ARGUMENT naming the token',
@@ -140,8 +150,18 @@ describe('createFcmSender', () => {
       },
       'unregistered',
     ],
-    ['403 SENDER_ID_MISMATCH', 403, { error: { details: [{ errorCode: 'SENDER_ID_MISMATCH' }] } }, 'unregistered'],
-    ['400 INVALID_ARGUMENT about the payload', 400, { error: { status: 'INVALID_ARGUMENT', details: [] } }, 'rejected'],
+    [
+      '403 SENDER_ID_MISMATCH',
+      403,
+      { error: { details: [{ errorCode: 'SENDER_ID_MISMATCH' }] } },
+      'unregistered',
+    ],
+    [
+      '400 INVALID_ARGUMENT about the payload',
+      400,
+      { error: { status: 'INVALID_ARGUMENT', details: [] } },
+      'rejected',
+    ],
     ['403 without a known code', 403, { error: { status: 'PERMISSION_DENIED' } }, 'rejected'],
     ['429', 429, { error: { status: 'RESOURCE_EXHAUSTED' } }, 'retry'],
     ['500', 500, {}, 'retry'],
@@ -174,10 +194,18 @@ describe('createFcmSender', () => {
   });
 
   it('Google refusing the key is rejected (config), not retried; Google being down is a retry', async () => {
-    expect(await harness(() => respond(200), () => respond(400, { error: 'invalid_grant' })).sender.send('t', push)).toBe(
-      'rejected',
-    );
-    expect(await harness(() => respond(200), () => respond(503)).sender.send('t', push)).toBe('retry');
+    expect(
+      await harness(
+        () => respond(200),
+        () => respond(400, { error: 'invalid_grant' }),
+      ).sender.send('t', push),
+    ).toBe('rejected');
+    expect(
+      await harness(
+        () => respond(200),
+        () => respond(503),
+      ).sender.send('t', push),
+    ).toBe('retry');
   });
 
   it('is a no-op when the parameter is missing, and remembers it for a minute instead of asking SSM per device', async () => {
@@ -186,7 +214,9 @@ describe('createFcmSender', () => {
     const sender = createFcmSender({
       readServiceAccountJson: () => {
         reads += 1;
-        return Promise.reject(new Error('ssm parameter /ott-chat/dev/fcm-service-account-json unreadable: ParameterNotFound'));
+        return Promise.reject(
+          new Error('ssm parameter /ott-chat/dev/fcm-service-account-json unreadable: ParameterNotFound'),
+        );
       },
       fetch: (() => {
         throw new Error('must not call the network');
@@ -217,7 +247,8 @@ describe('createFcmSender', () => {
 
   it('a transient failure reading the parameter is a retry, not a skip', async () => {
     const sender = createFcmSender({
-      readServiceAccountJson: () => Promise.reject(new Error('ssm parameter x unreadable: ThrottlingException')),
+      readServiceAccountJson: () =>
+        Promise.reject(new Error('ssm parameter x unreadable: ThrottlingException')),
       log: silent,
     });
     expect(await sender.send('a', push)).toBe('retry');

@@ -74,7 +74,8 @@ describe('sendMessagePush (FR-8.5, D-189)', () => {
 
   it('sends nothing for an event with no audience (published before D-189), and does not claim it', async () => {
     const { ports, events } = setup();
-    const { pushAudienceIds: _omit, ...legacy } = event;
+    const legacy: MessageSentEvent = { ...event };
+    delete (legacy as { pushAudienceIds?: unknown }).pushAudienceIds;
 
     const result = await sendMessagePush(ports, legacy);
 

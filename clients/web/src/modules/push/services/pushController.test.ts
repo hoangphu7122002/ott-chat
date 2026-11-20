@@ -5,7 +5,16 @@ import type { DeviceService } from '@web/modules/push/services/deviceService';
 import type { PushPrefs } from '@web/modules/push/services/pushPrefs';
 import type { OsPermission, PushPluginLike } from '@web/shared/platform';
 
-function setup(options: { permission?: OsPermission; requestResult?: OsPermission; wanted?: boolean; asked?: boolean; token?: string | null; native?: boolean } = {}) {
+function setup(
+  options: {
+    permission?: OsPermission;
+    requestResult?: OsPermission;
+    wanted?: boolean;
+    asked?: boolean;
+    token?: string | null;
+    native?: boolean;
+  } = {},
+) {
   let permission: OsPermission = options.permission ?? 'granted';
   const requestResult = options.requestResult ?? 'granted';
   let onToken: ((token: string) => void) | undefined;
@@ -136,7 +145,10 @@ describe('PushController.start (D-189)', () => {
 
   it('a failed registration is swallowed: chat keeps working and the next launch tries again', async () => {
     const t = setup();
-    vi.mocked(t.devices.register).mockResolvedValueOnce({ ok: false, error: { code: 'NETWORK', message: 'x' } });
+    vi.mocked(t.devices.register).mockResolvedValueOnce({
+      ok: false,
+      error: { code: 'NETWORK', message: 'x' },
+    });
     await t.controller.start();
 
     t.token('tok');
@@ -212,7 +224,13 @@ describe('PushController.enable / disable / detach (D-189)', () => {
   });
 
   it('status reads the switch and Android’s permission; off the app it says nothing is allowed', async () => {
-    expect(await setup({ permission: 'denied' }).controller.status()).toEqual({ wanted: true, permission: 'denied' });
-    expect(await setup({ native: false }).controller.status()).toEqual({ wanted: false, permission: 'denied' });
+    expect(await setup({ permission: 'denied' }).controller.status()).toEqual({
+      wanted: true,
+      permission: 'denied',
+    });
+    expect(await setup({ native: false }).controller.status()).toEqual({
+      wanted: false,
+      permission: 'denied',
+    });
   });
 });

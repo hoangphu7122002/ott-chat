@@ -969,7 +969,8 @@ export const en = {
   'push.row.on': 'On',
   'push.row.off': 'Off',
   'push.row.blocked': 'Blocked by Android',
-  'push.row.blockedHelp': 'To turn this on, allow notifications for ott chat in Android Settings, then come back.',
+  'push.row.blockedHelp':
+    'To turn this on, allow notifications for ott chat in Android Settings, then come back.',
 
   // --- Voice messages (FR-5.14, D-166). One block, kept apart, so a merge touches one place. ---
   'voice.title': 'Voice message',

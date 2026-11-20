@@ -16,7 +16,9 @@ const register = (userId: string, tok: string, now = NOW, appVersion: string | n
   devices.register({ userId, token: tok, platform: 'android', appVersion, now }, 10);
 
 const row = async (tok: string) => {
-  const [r] = await sql<{ user_id: string; app_version: string | null; last_seen_at: Date; deleted_at: Date | null }[]>`
+  const [r] = await sql<
+    { user_id: string; app_version: string | null; last_seen_at: Date; deleted_at: Date | null }[]
+  >`
     select user_id, app_version, last_seen_at, deleted_at from notification.devices where token = ${tok}`;
   return r;
 };

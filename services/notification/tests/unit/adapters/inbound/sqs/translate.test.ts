@@ -56,7 +56,9 @@ describe('parseEventBody', () => {
     };
 
     const parsed = parseEventBody(JSON.stringify({ ...base, pushAudienceIds: ['r1'], senderName: 'Ada' }));
-    expect(parsed.ok && parsed.value !== 'ignored' && parsed.value.type === 'MessageSent' && parsed.value).toMatchObject({
+    expect(
+      parsed.ok && parsed.value !== 'ignored' && parsed.value.type === 'MessageSent' && parsed.value,
+    ).toMatchObject({
       pushAudienceIds: ['r1'],
       senderName: 'Ada',
     });

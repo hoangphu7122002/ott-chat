@@ -140,7 +140,9 @@ describe('notification SQS consumer over its own database', () => {
     });
     const device = (userId: string): Promise<string> => {
       const token = `device-${uuidv7()}`;
-      return devices.register({ userId, token, platform: 'android', appVersion: null, now: new Date() }, 10).then(() => token);
+      return devices
+        .register({ userId, token, platform: 'android', appVersion: null, now: new Date() }, 10)
+        .then(() => token);
     };
 
     it('pushes to a registered, offline recipient, once per event even when SQS delivers it twice', async () => {
