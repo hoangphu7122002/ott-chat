@@ -14,6 +14,10 @@ export interface UpdateProfileInput {
   readonly avatarUrl?: string | null;
   /** D-167. Absent: leave the cover as it is. `null`: remove it. */
   readonly coverUrl?: string | null;
+  /** D-173. Absent: unchanged. */
+  readonly showReadReceipts?: boolean;
+  /** D-173. Absent: unchanged. */
+  readonly showLastSeen?: boolean;
 }
 
 /**
@@ -30,7 +34,13 @@ export const updateProfile = async (
   if (input.callerId !== input.targetId) {
     return err(forbidden("cannot update another user's profile"));
   }
-  if (input.displayName === undefined && input.avatarUrl === undefined && input.coverUrl === undefined) {
+  if (
+    input.displayName === undefined &&
+    input.avatarUrl === undefined &&
+    input.coverUrl === undefined &&
+    input.showReadReceipts === undefined &&
+    input.showLastSeen === undefined
+  ) {
     return err(invalid('nothing to update'));
   }
 
@@ -55,6 +65,13 @@ export const updateProfile = async (
   }
   if (cover !== undefined) {
     const changed = await ports.profiles.updateCover(input.targetId, cover.value);
+    if (!changed.ok) return changed;
+  }
+  if (input.showReadReceipts !== undefined || input.showLastSeen !== undefined) {
+    const changed = await ports.profiles.updatePrivacy(input.targetId, {
+      ...(input.showReadReceipts !== undefined && { showReadReceipts: input.showReadReceipts }),
+      ...(input.showLastSeen !== undefined && { showLastSeen: input.showLastSeen }),
+    });
     if (!changed.ok) return changed;
   }
   return ok(undefined);

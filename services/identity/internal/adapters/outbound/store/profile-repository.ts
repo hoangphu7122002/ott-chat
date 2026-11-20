@@ -102,4 +102,23 @@ export const createProfileRepository = (db: Database): ProfileRepository => ({
       return err(toAppError('updateCover', error));
     }
   },
+
+  async updatePrivacy(
+    id: string,
+    privacy: { readonly showReadReceipts?: boolean; readonly showLastSeen?: boolean },
+  ): Promise<Result<void, AppError>> {
+    try {
+      const updated = await db
+        .update(profiles)
+        .set({
+          ...(privacy.showReadReceipts !== undefined && { showReadReceipts: privacy.showReadReceipts }),
+          ...(privacy.showLastSeen !== undefined && { showLastSeen: privacy.showLastSeen }),
+        })
+        .where(and(eq(profiles.id, id), isNull(profiles.deletedAt)))
+        .returning({ id: profiles.id });
+      return updated.length === 0 ? err(notFound('profile')) : ok(undefined);
+    } catch (error) {
+      return err(toAppError('updatePrivacy', error));
+    }
+  },
 });

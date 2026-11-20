@@ -213,6 +213,8 @@ export interface NamedMembership {
   readonly displayName: string | null;
   /** Their profile picture's public URL (D-122), read with the name; `null` when they have none. */
   readonly avatarUrl: string | null;
+  /** D-173 — their `show_read_receipts`, read with the name. Absent means shared (the default). */
+  readonly showReadReceipts?: boolean;
 }
 
 /**
@@ -778,6 +780,17 @@ export interface ContentPolicy {
  */
 export interface BlockChecker {
   blockedBetween(a: string, b: string): Promise<Result<boolean, AppError>>;
+}
+
+/**
+ * FR-3.9, D-173 — whether people share their last seen / online, read from chat's
+ * copy of `identity.profiles` (`chat.users`, fed by ProfileChanged). A person chat
+ * has no row for shares (the default), so a user whose event has not arrived
+ * behaves as before the toggle existed.
+ */
+export interface PresencePrivacyReader {
+  /** The subset of `userIds` that hide their presence. */
+  hidingPresence(userIds: readonly string[]): Promise<Result<ReadonlySet<string>, AppError>>;
 }
 
 /**

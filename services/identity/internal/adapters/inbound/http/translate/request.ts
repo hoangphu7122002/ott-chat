@@ -24,6 +24,9 @@ const updateMeBodySchema = z
     // D-167: the same two fields for the cover. `null` removes it; a key from `POST /me/cover/upload-url` sets it.
     coverUrl: z.null().optional(),
     coverKey: z.string().min(1).optional(),
+    // D-173: the two privacy toggles.
+    showReadReceipts: z.boolean().optional(),
+    showLastSeen: z.boolean().optional(),
   })
   .refine((body) => body.avatarKey === undefined || body.avatarUrl === undefined, {
     message: 'send avatarKey or avatarUrl, not both',
@@ -50,6 +53,8 @@ export const parseUpdateMeBody = (
     avatarKey?: string | undefined;
     coverUrl?: null | undefined;
     coverKey?: string | undefined;
+    showReadReceipts?: boolean | undefined;
+    showLastSeen?: boolean | undefined;
   },
   AppError
 > => parseWith(updateMeBodySchema, body);

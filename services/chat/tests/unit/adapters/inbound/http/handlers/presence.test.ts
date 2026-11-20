@@ -1,4 +1,4 @@
-import { FakeBlockChecker } from '@chat/tests/unit/people-fakes.js';
+import { FakeBlockChecker, FakePresencePrivacy } from '@chat/tests/unit/people-fakes.js';
 import { appError, ErrorCode, err, fixedClock, ok } from '@ott/kernel';
 import { describe, expect, it } from 'vitest';
 import { getPresence } from '@chat/adapters/inbound/http/handlers/presence.js';
@@ -25,6 +25,7 @@ function makeDeps(overrides: Partial<ChatDeps> = {}): ChatDeps {
     memberships: new FakeMembershipRepository(),
     messages: new FakeMessageRepository(),
     blocks: new FakeBlockChecker(),
+    presencePrivacy: new FakePresencePrivacy(),
     clock,
     verifyAccessToken,
     ...overrides,

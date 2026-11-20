@@ -26,6 +26,8 @@ const alice: Profile = {
   displayName: displayName.value,
   avatarUrl: null,
   coverUrl: null,
+  showReadReceipts: true,
+  showLastSeen: true,
   deletedAt: null,
 };
 
@@ -64,6 +66,8 @@ describe('createHandler', () => {
       displayName: 'Alice',
       avatarUrl: null,
       coverUrl: null,
+      showReadReceipts: true,
+      showLastSeen: true,
     });
   });
 
@@ -163,6 +167,7 @@ describe('createHandler', () => {
         updateDisplayName: async () => ok(undefined),
         updateAvatar: async () => ok(undefined),
         updateCover: async () => ok(undefined),
+        updatePrivacy: async () => ok(undefined),
       },
     };
     const handler = createHandler(deps);

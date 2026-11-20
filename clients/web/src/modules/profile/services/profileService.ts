@@ -60,6 +60,8 @@ const SEEDED_PROFILE: ProfileDto = {
   displayName: 'An Nguyen',
   avatarUrl: null,
   coverUrl: null,
+  showReadReceipts: true,
+  showLastSeen: true,
 };
 
 /**
@@ -164,5 +166,7 @@ export function applyProfileUpdate(profile: ProfileDto, request: UpdateProfileRe
     ...(request.displayName !== undefined && { displayName: request.displayName.trim() }),
     ...(request.avatarUrl !== undefined && { avatarUrl: request.avatarUrl }),
     ...(request.coverUrl !== undefined && { coverUrl: request.coverUrl }),
+    ...(request.showReadReceipts !== undefined && { showReadReceipts: request.showReadReceipts }),
+    ...(request.showLastSeen !== undefined && { showLastSeen: request.showLastSeen }),
   };
 }

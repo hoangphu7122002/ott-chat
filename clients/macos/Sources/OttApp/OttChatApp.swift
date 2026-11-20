@@ -24,5 +24,8 @@ public struct OttChatApp: App {
                     .disabled(!model.session.state.isSignedIn)
             }
         }
+        Settings {
+            PrivacySettingsView(store: model.privacy)
+        }
     }
 }

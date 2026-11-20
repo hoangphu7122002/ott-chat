@@ -9,6 +9,10 @@ extension APIClient: PeopleAPIPort {
         try await send(.patch("/me", body: request))
     }
 
+    public func updatePrivacy(_ request: UpdatePrivacyRequest) async throws {
+        try await sendVoid(.patch("/me", body: request))
+    }
+
     public func profileAvatarUploadUrl(_ request: AvatarUploadUrlRequest) async throws -> UploadUrlResponse {
         try await send(.post("/me/avatar/upload-url", body: request))
     }

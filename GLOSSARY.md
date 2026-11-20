@@ -391,6 +391,7 @@ Three different claims, and they are not interchangeable.
   on a socket", and not "was shown".
 - **Read** (the word on screen is **Seen**) means a recipient saw it. Reading implies
   delivered: `delivered >= read` for every member, always.
+- **Read receipts can be turned off per person** (FR-3.9, D-173), and that is mutual: you then see no Seen from anyone. Sent and Delivered are never hidden, and the numbers below are recorded either way; only what is shown changes.
 - Delivered and read are recorded as **one number each per member** — how far they have
   got — not as a row per message (D-09). They are per **user**, not per device: reading
   on a phone clears the badge on a laptop, and the first device to acknowledge delivers it.

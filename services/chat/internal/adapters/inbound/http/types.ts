@@ -3,6 +3,7 @@ import type { HttpHandler, IsAdmin, ServiceTokenConfig, VerifyAccessToken } from
 import type {
   AiTextPort,
   BlockChecker,
+  PresencePrivacyReader,
   FriendshipChecker,
   CommonGroupsReader,
   AvatarStorage,
@@ -115,6 +116,12 @@ export interface ChatDeps {
    * never consult it. Every real wiring (lambda, dev-server) provides it.
    */
   readonly blocks?: BlockChecker;
+
+  /**
+   * FR-3.9, D-173 — who hides last seen / online, from chat's copy of the profile.
+   * Absent fails closed: `GET /presence/:userId` for anyone but yourself answers 500.
+   */
+  readonly presencePrivacy?: PresencePrivacyReader;
 
   /**
    * D-159 — friendship, read from chat's copy of `identity.friend_requests`.

@@ -21,6 +21,7 @@ vi.mock('@web/modules/download/services/apkInfoService', () => ({ fetchApkInfo: 
 const updateMutate = vi.fn();
 const removeMutate = vi.fn();
 const removeCoverMutate = vi.fn();
+const privacyMutate = vi.fn();
 const changePassword = vi.fn<(current: string, next: string) => Promise<null>>();
 let hookCall = 0;
 let accountHasPassword = true;
@@ -46,6 +47,7 @@ vi.mock('@web/modules/profile/hooks/useProfile', () => {
       const which = hookCall++ % 3;
       return { ...idle, mutate: which === 0 ? updateMutate : which === 1 ? removeMutate : removeCoverMutate };
     },
+    useProfilePrivacyMutation: () => ({ ...idle, mutate: privacyMutate }),
     useProfileAvatarUpload: () => ({
       target: { requestUploadUrl: vi.fn(), setAvatar: vi.fn() },
       refresh: () => undefined,
@@ -80,6 +82,7 @@ beforeEach(() => {
   updateMutate.mockReset();
   removeMutate.mockReset();
   removeCoverMutate.mockReset();
+  privacyMutate.mockReset();
   changePassword.mockReset();
   hookCall = 0;
   accountHasPassword = true;
@@ -123,7 +126,13 @@ const submitFormOf = (field: Element | null) =>
 describe('ProfilePage', () => {
   it('groups the page into profile, appearance and language, and security sections', () => {
     const headings = [...container.querySelectorAll('h2')].map((heading) => heading.textContent);
-    expect(headings).toEqual(['Hồ sơ', 'Giao diện và ngôn ngữ', 'Bảo mật', 'Xóa tài khoản']);
+    expect(headings).toEqual([
+      'Hồ sơ',
+      'Giao diện và ngôn ngữ',
+      'Quyền riêng tư',
+      'Bảo mật',
+      'Xóa tài khoản',
+    ]);
     for (const section of container.querySelectorAll('section')) {
       expect(section.getAttribute('aria-labelledby')).not.toBeNull();
     }

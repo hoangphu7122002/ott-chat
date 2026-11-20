@@ -50,6 +50,8 @@ export const toProfileDto = (profile: Profile): ProfileDto => ({
   displayName: profile.displayName.value,
   avatarUrl: profile.avatarUrl,
   coverUrl: profile.coverUrl,
+  showReadReceipts: profile.showReadReceipts,
+  showLastSeen: profile.showLastSeen,
 });
 
 export const toContactDto = ({ contactId, since, profile }: ListedContact): ContactDto => ({

@@ -7,6 +7,8 @@ public protocol PeopleAPIPort: Sendable {
     func me() async throws -> ProfileDto
     /// `PATCH /me`.
     func updateMe(_ request: UpdateProfileRequest) async throws -> ProfileDto
+    /// `PATCH /me { showReadReceipts?, showLastSeen? }` (204).
+    func updatePrivacy(_ request: UpdatePrivacyRequest) async throws
     /// `POST /me/avatar/upload-url`.
     func profileAvatarUploadUrl(_ request: AvatarUploadUrlRequest) async throws -> UploadUrlResponse
 

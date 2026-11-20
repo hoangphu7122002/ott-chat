@@ -26,6 +26,10 @@ export interface Profile {
   readonly avatarUrl: string | null;
   /** D-167. The profile cover's public URL, or `null`. */
   readonly coverUrl: string | null;
+  /** D-173. `false`: no Seen to or from this person (FR-3.9). Cursors are still recorded. */
+  readonly showReadReceipts: boolean;
+  /** D-173. `false`: reads as offline to others, and sees nobody else's presence (FR-3.9). */
+  readonly showLastSeen: boolean;
   readonly deletedAt: Date | null;
 }
 

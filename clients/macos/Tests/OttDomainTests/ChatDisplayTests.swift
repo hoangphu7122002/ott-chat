@@ -76,6 +76,27 @@ private func msg(_ seq: Int, _ sender: String, _ time: String, kind: MessageKind
         #expect(ThreadLayout.receiptSeq([msg(2, me, at(19, 9, 0))], members: onlyMe, myUserId: me) == nil)
     }
 
+    @Test func hiddenMembersAreExcludedFromSeen() {
+        let members = [
+            MemberDto(userId: me, role: .owner, joinedAtSeq: 1, lastReadSeq: 9),
+            MemberDto(userId: "b", role: .member, joinedAtSeq: 1, lastReadSeq: 5),
+            MemberDto(userId: "c", role: .member, joinedAtSeq: 1, lastReadSeq: 0, readHidden: true),
+        ]
+        #expect(ThreadLayout.seenBy(members, seq: 4, callerId: me).map(\.userId) == ["b"])
+        #expect(ThreadLayout.seenBy(members, seq: 6, callerId: me).isEmpty)
+        #expect(ThreadLayout.readStatusLabel(members[2]) == "Read receipts off")
+        #expect(ThreadLayout.readStatusLabel(members[1]) == nil)
+    }
+
+    @Test func allOthersHiddenNeverReachesSeen() {
+        let members = [
+            MemberDto(userId: me, role: .owner, joinedAtSeq: 1, lastReadSeq: 9),
+            MemberDto(userId: "b", role: .member, joinedAtSeq: 1, lastReadSeq: 99, readHidden: true),
+            MemberDto(userId: "c", role: .member, joinedAtSeq: 1, lastReadSeq: 0, readHidden: true),
+        ]
+        #expect(ThreadLayout.receiptSeq([msg(2, me, at(19, 9, 0))], members: members, myUserId: me) == nil)
+    }
+
     @Test func receiptSkipsPendingMessages() {
         let pending = ChatMessage(pendingClientMsgId: "p", conversationId: "c", senderId: me, body: "x", createdAt: at(19, 9, 9))
         let members = [MemberDto(userId: "b", role: .member, joinedAtSeq: 1, lastReadSeq: 99)]

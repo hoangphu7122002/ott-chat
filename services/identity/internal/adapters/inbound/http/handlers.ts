@@ -70,6 +70,10 @@ export async function patchMe(deps: IdentityDeps, request: HttpRequest): Promise
         ...(parsed.value.displayName !== undefined && { displayName: parsed.value.displayName }),
         ...(avatarUrl.value !== undefined && { avatarUrl: avatarUrl.value }),
         ...(coverUrl.value !== undefined && { coverUrl: coverUrl.value }),
+        ...(parsed.value.showReadReceipts !== undefined && {
+          showReadReceipts: parsed.value.showReadReceipts,
+        }),
+        ...(parsed.value.showLastSeen !== undefined && { showLastSeen: parsed.value.showLastSeen }),
       },
     );
     return respondFrom(result, noContentResponse);

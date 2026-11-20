@@ -48,6 +48,13 @@ export interface MessageReceipts {
   readonly delivered: readonly MemberDto[];
   /** Nothing from their device yet: offline, or not opened the app since. */
   readonly pending: readonly MemberDto[];
+  /**
+   * FR-3.9, D-173 — members whose read position is withheld from you (`readHidden`:
+   * they, or you, turned read receipts off). Never in `seen`; each is **also** in
+   * `delivered` or `pending` by its delivery mark, which is never hidden. Counted
+   * out of "Seen by all", because their read will never be shown.
+   */
+  readonly hidden: readonly MemberDto[];
 }
 
 /** Every other live member, in exactly one of the three groups. */
@@ -55,18 +62,23 @@ export function receiptsFor(members: readonly MemberDto[], seq: number, callerId
   const seen: MemberDto[] = [];
   const delivered: MemberDto[] = [];
   const pending: MemberDto[] = [];
+  const hidden: MemberDto[] = [];
   for (const member of others(members, callerId)) {
-    if (member.lastReadSeq >= seq) seen.push(member);
+    if (member.readHidden === true) hidden.push(member);
+    // A hidden member's `lastReadSeq` is 0, so `>=` already keeps them out of `seen`;
+    // the explicit test is for a server that forgot to zero it.
+    if (member.readHidden !== true && member.lastReadSeq >= seq) seen.push(member);
     else if (deliveredThrough(member) >= seq) delivered.push(member);
     else pending.push(member);
   }
-  return { seen, delivered, pending };
+  return { seen, delivered, pending, hidden };
 }
 
 /**
  * The one word for a message. A direct conversation is a group of one other
- * person, so it is the same rule: **Seen** when *every* other live member has
- * read it (the minimum read mark is at or past it), **Delivered** when every
+ * person, so it is the same rule: **Seen** when *every* other live member who
+ * shares read receipts has read it (the minimum read mark is at or past it; a
+ * member with receipts off is excluded, FR-3.9, D-173), **Delivered** when every
  * one has stored it (the minimum delivery mark), otherwise **Sent**. A message
  * to a conversation with nobody else in it is just Sent.
  *
@@ -74,10 +86,14 @@ export function receiptsFor(members: readonly MemberDto[], seq: number, callerId
  * receipt line, and "Delivered to 3 of 5" is in the detail sheet only.
  */
 export function receiptStatus(members: readonly MemberDto[], seq: number, callerId: string): ReceiptStatus {
-  const { seen, delivered, pending } = receiptsFor(members, seq, callerId);
+  const { seen, delivered, pending, hidden } = receiptsFor(members, seq, callerId);
   const total = seen.length + delivered.length + pending.length;
   if (total === 0) return 'sent';
-  if (seen.length === total) return 'seen';
+  // FR-3.9, D-173: Seen = every member who shares receipts has read it. Members
+  // with receipts off are left out of that minimum, never waited for. If nobody
+  // is left, Seen is unreachable and the best answer is Delivered.
+  const sharing = total - hidden.length;
+  if (sharing > 0 && seen.length === sharing) return 'seen';
   if (pending.length === 0) return 'delivered';
   return 'sent';
 }

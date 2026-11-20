@@ -32,6 +32,8 @@ const alice: Profile = {
   displayName: displayName.value,
   avatarUrl: null,
   coverUrl: null,
+  showReadReceipts: true,
+  showLastSeen: true,
   deletedAt: null,
 };
 
@@ -45,6 +47,8 @@ const bob: Profile = {
   displayName: otherName.value,
   avatarUrl: null,
   coverUrl: null,
+  showReadReceipts: true,
+  showLastSeen: true,
   deletedAt: null,
 };
 
@@ -92,6 +96,8 @@ describe('getMe', () => {
       displayName: 'Alice',
       avatarUrl: null,
       coverUrl: null,
+      showReadReceipts: true,
+      showLastSeen: true,
     });
   });
 
