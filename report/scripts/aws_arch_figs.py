@@ -56,6 +56,7 @@ class Fig:
     def __init__(self):
         self.out = []
         self.markers = {}
+        self.w, self.h = W, H   # canvas size; slide figures set their own
 
     # ---- primitives
     def text(self, x, y, s, size=15, weight="normal", anchor="start", color=INK, italic=False, halo=False):
@@ -144,8 +145,8 @@ class Fig:
                 ref = 11 if not suffix else 1
                 defs.append(f'<marker id="{mid}{suffix}" markerWidth="12" markerHeight="12" refX="{ref}" refY="6" orient="auto" '
                             f'markerUnits="userSpaceOnUse"><path d="{d}" fill="{color}"/></marker>')
-        return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" '
-                f'font-family="{FONT}"><defs>{"".join(defs)}</defs><rect width="{W}" height="{H}" fill="#fff"/>'
+        return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{self.w}" height="{self.h}" viewBox="0 0 {self.w} {self.h}" '
+                f'font-family="{FONT}"><defs>{"".join(defs)}</defs><rect width="{self.w}" height="{self.h}" fill="#fff"/>'
                 + "".join(self.out) + "</svg>")
 
     def save(self, name):
@@ -160,7 +161,7 @@ class Fig:
                 try:
                     subprocess.run([CHROME, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run",
                                     f"--user-data-dir={tmp}/profile{attempt}", "--force-device-scale-factor=2",
-                                    f"--window-size={W},{H}", f"--screenshot={png}", f"file://{html}"],
+                                    f"--window-size={self.w},{self.h}", f"--screenshot={png}", f"file://{html}"],
                                    stderr=subprocess.DEVNULL, timeout=90, check=True)
                     break
                 except (subprocess.SubprocessError, OSError):

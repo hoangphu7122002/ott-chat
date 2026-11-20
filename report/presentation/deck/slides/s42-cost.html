@@ -1,0 +1,202 @@
+<section id="s42-cost">
+  <p class="eyebrow">08 · DELIVERY AND QA</p>
+  <h2>Cost per month: measured on the AWS bill</h2>
+  <div class="body">
+    <div class="row" style="gap: 36px; align-items: flex-start">
+      <div style="flex: 0 0 700px">
+        <div
+          style="
+            display: flex;
+            gap: 28px;
+            align-items: flex-end;
+            height: 380px;
+            border-bottom: 2px solid #e4e4e4;
+            padding: 0 14px;
+          "
+        >
+          <div style="display: flex; flex-direction: column; align-items: center; width: 150px">
+            <span style="font-size: 30px; font-weight: 800; color: #272d3d; margin-bottom: 6px">$1.17</span>
+            <div style="width: 110px; display: flex; flex-direction: column; justify-content: flex-end">
+              <div style="height: 21px; background: #8c919e"></div>
+              <div style="height: 109px; background: #178f6f"></div>
+              <div style="height: 24px; background: #f26a2e"></div>
+              <div style="height: 72px; background: #6b4fd0"></div>
+            </div>
+            <span style="font-size: 22px; font-weight: 700; color: #5b6170; margin-top: 8px">Sep</span>
+          </div>
+          <div style="display: flex; flex-direction: column; align-items: center; width: 150px">
+            <span style="font-size: 30px; font-weight: 800; color: #272d3d; margin-bottom: 6px">$1.43</span>
+            <div style="width: 110px; display: flex; flex-direction: column; justify-content: flex-end">
+              <div style="height: 26px; background: #2b44a0"></div>
+              <div style="height: 25px; background: #8c919e"></div>
+              <div style="height: 49px; background: #f26a2e"></div>
+              <div style="height: 72px; background: #6b4fd0"></div>
+              <div style="height: 103px; background: #d93c2e"></div>
+            </div>
+            <span style="font-size: 22px; font-weight: 700; color: #5b6170; margin-top: 8px">Oct</span>
+          </div>
+          <div style="display: flex; flex-direction: column; align-items: center; width: 150px">
+            <span style="font-size: 30px; font-weight: 800; color: #272d3d; margin-bottom: 6px">$1.03</span>
+            <div style="width: 110px; display: flex; flex-direction: column; justify-content: flex-end">
+              <div style="height: 19px; background: #2b44a0"></div>
+              <div style="height: 15px; background: #8c919e"></div>
+              <div style="height: 20px; background: #f26a2e"></div>
+              <div style="height: 44px; background: #6b4fd0"></div>
+              <div style="height: 100px; background: #d93c2e"></div>
+            </div>
+            <span style="font-size: 22px; font-weight: 700; color: #5b6170; margin-top: 8px">Nov 1-20</span>
+          </div>
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px 18px; margin-top: 12px">
+          <div style="display: flex; align-items: center; gap: 10px; font-size: 20px; color: #5b6170">
+            <i
+              style="
+                display: inline-block;
+                width: 18px;
+                height: 18px;
+                background: #d93c2e;
+                border-radius: 3px;
+              "
+            ></i
+            >Route 53 (DNS zone)
+          </div>
+          <div style="display: flex; align-items: center; gap: 10px; font-size: 20px; color: #5b6170">
+            <i
+              style="
+                display: inline-block;
+                width: 18px;
+                height: 18px;
+                background: #6b4fd0;
+                border-radius: 3px;
+              "
+            ></i
+            >ECR (container registry)
+          </div>
+          <div style="display: flex; align-items: center; gap: 10px; font-size: 20px; color: #5b6170">
+            <i
+              style="
+                display: inline-block;
+                width: 18px;
+                height: 18px;
+                background: #f26a2e;
+                border-radius: 3px;
+              "
+            ></i
+            >S3
+          </div>
+          <div style="display: flex; align-items: center; gap: 10px; font-size: 20px; color: #5b6170">
+            <i
+              style="
+                display: inline-block;
+                width: 18px;
+                height: 18px;
+                background: #178f6f;
+                border-radius: 3px;
+              "
+            ></i
+            >End User Messaging
+          </div>
+          <div style="display: flex; align-items: center; gap: 10px; font-size: 20px; color: #5b6170">
+            <i
+              style="
+                display: inline-block;
+                width: 18px;
+                height: 18px;
+                background: #8c919e;
+                border-radius: 3px;
+              "
+            ></i
+            >Tax
+          </div>
+          <div style="display: flex; align-items: center; gap: 10px; font-size: 20px; color: #5b6170">
+            <i
+              style="
+                display: inline-block;
+                width: 18px;
+                height: 18px;
+                background: #2b44a0;
+                border-radius: 3px;
+              "
+            ></i
+            >Other: SQS, API GW, CloudWatch, Cost Explorer
+          </div>
+        </div>
+        <p class="cap" style="margin-top: 10px">AWS Cost Explorer, unblended, read 2026-11-20 by the lead</p>
+      </div>
+      <div class="f1">
+        <table class="tbl" style="font-size: 21px">
+          <tr>
+            <th>Line</th>
+            <th>Monthly</th>
+            <th>Basis</th>
+          </tr>
+          <tr>
+            <td>AWS, measured</td>
+            <td>$1.0 to $1.5</td>
+            <td>Cost Explorer, 3 months</td>
+          </tr>
+          <tr>
+            <td>Lambda, DynamoDB, SNS</td>
+            <td>$0</td>
+            <td>inside the free tier</td>
+          </tr>
+          <tr>
+            <td>Supabase</td>
+            <td>$0</td>
+            <td>free plan, keep-alive ping</td>
+          </tr>
+          <tr>
+            <td>Neon (2 projects)</td>
+            <td>$0</td>
+            <td>free plan, 100 CU-hours each</td>
+          </tr>
+          <tr>
+            <td>Cloudflare TURN</td>
+            <td>$0</td>
+            <td>free tier, calls only</td>
+          </tr>
+          <tr>
+            <td>AI provider (Gemini)</td>
+            <td>$0</td>
+            <td>free quota; ceiling $2 a day</td>
+          </tr>
+          <tr>
+            <td>Domain phufamily.com</td>
+            <td>family domain</td>
+            <td>not priced for this project</td>
+          </tr>
+        </table>
+        <div class="row" style="gap: 14px; margin-top: 16px">
+          <div class="kpi f1">
+            <b class="c-teal" style="font-size: 38px">$1.0 to $1.5</b><span>a month, all-in (3 months)</span>
+          </div>
+          <div class="kpi f1">
+            <b class="c-blue" style="font-size: 38px">$5</b><span>monthly budget alarm</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >About $1 to $1.5 a month in total against a $5 budget; Lambda, DynamoDB and SNS stay inside free
+      tiers.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Huy. 60 s. AWS Cost Explorer, unblended cost, read on 2026-11-20 by the lead. Sep 2026 $1.17 (End User
+    Messaging 0.56, ECR 0.37, S3 0.127, tax 0.11). Oct $1.43 (Route 53 0.53, ECR 0.37, S3 0.256, tax 0.13, SQS
+    0.07, Cost Explorer 0.05, API Gateway 0.018). Nov 1-20 $1.03 (Route 53 0.515, ECR 0.227, S3 0.103, tax
+    0.08, CloudWatch 0.041, Cost Explorer 0.04, API Gateway 0.02). Lambda, DynamoDB, SNS are inside the free
+    tier. Other providers from report/chapters-long/11-security-cost.tex: Supabase and Neon free plans,
+    Cloudflare TURN free tier, Gemini free quota with a ceiling of $2.00 a day (about $60 in a 30-day month if
+    the ceiling were reached every day: NFR-16 depends on the free quota), the domain is the owner family
+    domain and is not priced here. NFR-16 target is $0 recurring: measured about $1 a month, so the strict
+    target is missed by about a dollar; say it plainly if asked. Neon: the one-minute outbox poll used the 100
+    free compute hours of the chat project in 17 days in November; a project out of hours is suspended, which
+    would have stopped chat until the month reset. It was found and fixed with D-145 (relay woken after a
+    write plus hourly); we did not measure the monthly usage after the change.
+  </aside>
+</section>

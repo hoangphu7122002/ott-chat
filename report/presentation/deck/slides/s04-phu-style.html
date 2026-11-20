@@ -1,0 +1,112 @@
+<section id="s04-phu-style">
+  <p class="eyebrow">01 · ARCHITECTURE</p>
+  <h2>Style, three views and ranked trade-offs</h2>
+  <div class="body">
+    <div style="zoom: 1">
+      <div style="display: flex; align-items: center; margin-bottom: 14px">
+        <span class="lab" style="flex: 0 0 110px; font-size: 20px; color: #5b6170">Ranked</span>
+        <div class="tint red" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          1 · Cost<small>$0 recurring (C-8)</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint pur" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          2 · Deployability<small>weekly, per function</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint ora" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          3 · Data correctness<small>order, no duplicates</small>
+        </div>
+      </div>
+      <div style="display: flex; align-items: center; margin-bottom: 14px">
+        <span class="lab" style="flex: 0 0 110px; font-size: 20px; color: #5b6170">Style</span>
+        <div class="tint blue" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          Microservices<small>own data, own migrations</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint blue" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          Event-driven<small>broker, no mediator</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint blue" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          Serverless compute<small>Lambda, API GW sockets</small>
+        </div>
+      </div>
+      <p class="lab c-blue" style="margin: 6px 0 4px">Three views of one system</p>
+      <div class="row" style="gap: 16px; margin-top: 6px">
+        <div class="box f1" style="padding: 14px 20px; min-width: 0">
+          <p class="lab c-blue" style="font-size: 21px">Module view</p>
+          <ul style="font-size: 20px; margin-top: 6px; padding-left: 22px; line-height: 1.3">
+            <li>contract/ is the only public folder</li>
+            <li>imports point inward, six rules checked</li>
+          </ul>
+        </div>
+        <div class="box f1" style="padding: 14px 20px; min-width: 0">
+          <p class="lab c-red" style="font-size: 21px">C&amp;C view</p>
+          <ul style="font-size: 20px; margin-top: 6px; padding-left: 22px; line-height: 1.3">
+            <li>request: CloudFront, API GW, Lambda</li>
+            <li>event: SNS, 7 SQS, 7 consumers</li>
+            <li>socket: WS API GW, chat-ws, DynamoDB</li>
+          </ul>
+        </div>
+        <div class="box f1" style="padding: 14px 20px; min-width: 0">
+          <p class="lab c-pur" style="font-size: 21px">Allocation view</p>
+          <ul style="font-size: 20px; margin-top: 6px; padding-left: 22px; line-height: 1.3">
+            <li>one region, ap-southeast-1, no VPC</li>
+            <li>Supabase and 2 Neon projects, rented</li>
+            <li>GitHub Actions, OIDC role, code only</li>
+          </ul>
+        </div>
+      </div>
+      <p class="lab c-teal" style="margin: 10px 0 4px">What each choice gained and cost</p>
+      <div class="row" style="gap: 16px; margin-top: 6px">
+        <div class="box f1" style="padding: 14px 20px; min-width: 0">
+          <p class="lab c-teal" style="font-size: 21px">Lambda, no VPC</p>
+          <ul style="font-size: 20px; margin-top: 6px; padding-left: 22px; line-height: 1.3">
+            <li>Gained: $0 when idle</li>
+            <li>Cost: slower first request, pre-warm ping</li>
+          </ul>
+        </div>
+        <div class="box f1" style="padding: 14px 20px; min-width: 0">
+          <p class="lab c-teal" style="font-size: 21px">Ack after INSERT</p>
+          <ul style="font-size: 20px; margin-top: 6px; padding-left: 22px; line-height: 1.3">
+            <li>Gained: sender speed free of group size</li>
+            <li>Cost: "sent" is not "received"</li>
+          </ul>
+        </div>
+        <div class="box f1" style="padding: 14px 20px; min-width: 0">
+          <p class="lab c-teal" style="font-size: 21px">Database per service</p>
+          <ul style="font-size: 20px; margin-top: 6px; padding-left: 22px; line-height: 1.3">
+            <li>Gained: no cross-schema reads</li>
+            <li>Cost: copies refresh within a minute</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >Microservices that own their data, event-driven, serverless: every gain has a price in the decision
+      log.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Phu. 50 s. Ranked characteristics are ours (the lecturer has not confirmed a list): cost (C-8, $0
+    recurring), deployability (weekly releases, one function at a time, NFR-12), data correctness (order and
+    no duplicates, NFR-4). Style: microservices (D-01 keeps the label on purpose, to meet the problems the
+    course teaches), event-driven with a broker and no mediator, serverless compute. Why microservices and not
+    just modules: each of the 8 services owns different data: its own schema and migrations
+    (services/*/db/migrations), no foreign keys across services (D-104), no reads of another service tables
+    (D-129), communication by events or HTTP with a service token, and each function deploys alone. Data,
+    factually: identity, notification and ai have their own schema on Supabase; chat and analytics have their
+    own Neon projects (D-129); realtime keeps its connections in DynamoDB; moderation and media have no
+    database (media uses S3). That is 3 database products or projects, not 8 database servers. Views: module
+    (contract/ public, internal/ private, six dependency-cruiser rules), component and connector (request,
+    event and socket paths), allocation (one region, no VPC D-42, single environment dev D-141, Supabase and
+    two Neon projects outside AWS). Trade-offs: D-02/D-42 Lambda and no VPC (a VPC would force a NAT Gateway
+    at $43 a month because Supabase is outside AWS); D-07 ack after INSERT; D-129 database per service with an
+    outbox (D-130). If asked: performance, simplicity and availability are rated 2 of 5 in the characteristics
+    ranking.
+  </aside>
+</section>

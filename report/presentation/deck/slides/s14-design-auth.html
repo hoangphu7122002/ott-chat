@@ -1,0 +1,48 @@
+<section id="s14-design-auth" style="padding: 40px 100px 0">
+  <p class="eyebrow" style="font-size: 20px">07 · CHAT CORE</p>
+  <h2 style="font-size: 44px; margin-top: 4px">Design: sign-in and identity</h2>
+  <div style="margin-top: 12px; display: flex; justify-content: center">
+    <img
+      src="../images/aws-auth.png"
+      alt="AWS diagram: email and Google sign-in sequence, then every call and the identity outbox"
+      style="width: 1480px; height: auto; border: 1.5px solid var(--line); border-radius: 8px"
+    />
+  </div>
+  <div style="display: flex; gap: 30px; width: 1480px; margin: 10px auto 0">
+    <div style="flex: 1; min-width: 0">
+      <span class="lab c-pur" style="font-size: 19px">OWNER AND DATA</span
+      ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
+        >identity service: Supabase Auth and schema identity (profiles, contacts, blocks, roles)</span
+      >
+    </div>
+    <div style="flex: 1; min-width: 0">
+      <span class="lab c-red" style="font-size: 19px">EVENTS</span
+      ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
+        >ProfileChanged and BlockChanged leave through the outbox; chat and analytics keep copies</span
+      >
+    </div>
+    <div style="flex: 1; min-width: 0">
+      <span class="lab c-ora" style="font-size: 19px">DECISION AND TRADE-OFF</span
+      ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
+        >D-155 Google or email, always a 6-digit code; D-37 sign-in is the only Supabase call. Copies
+        elsewhere refresh in about a minute</span
+      >
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt">Each service verifies the JWT itself, so identity stays a replaceable box.</span>
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Cac. 50 s. Owner: identity (Supabase Auth plus the identity schema). Sign-in is email-first (D-146,
+    D-155): landing with two choices, registration inside the password screen, Google always ends with an
+    emailed 6-digit code. After sign-in the client holds a bearer JWT; platform/src/jwt.ts verifies it in
+    every service (no API Gateway authoriser: nothing to pay for and nothing to bypass), and the origin-verify
+    header stops callers that skipped CloudFront (D-99). Sign-up writes auth.users and the profile in one
+    transaction (trigger). ProfileChanged and BlockChanged leave through the identity outbox to SNS, and chat
+    and analytics keep copies. If asked: the blocks and admin flag copies are eventually consistent, so
+    authorisation inside chat reads only chat own tables (AGENTS rule 12); the websocket token travels in the
+    URL and the logger rewrites token=.
+  </aside>
+</section>

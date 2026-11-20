@@ -1,0 +1,48 @@
+<section id="s35-design-saga" style="padding: 40px 100px 0">
+  <p class="eyebrow" style="font-size: 20px">07 · AI AND SAFETY</p>
+  <h2 style="font-size: 44px; margin-top: 4px">Design: account deletion as a saga</h2>
+  <div style="margin-top: 12px; display: flex; justify-content: center">
+    <img
+      src="../images/aws-saga.png"
+      alt="AWS diagram: account deletion saga across identity and four erasers"
+      style="width: 1480px; height: auto; border: 1.5px solid var(--line); border-radius: 8px"
+    />
+  </div>
+  <div style="display: flex; gap: 30px; width: 1480px; margin: 10px auto 0">
+    <div style="flex: 1; min-width: 0">
+      <span class="lab c-pur" style="font-size: 19px">OWNER AND DATA</span
+      ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
+        >identity starts it (identity.account_deletions); chat, analytics, notification and media erase their
+        own data</span
+      >
+    </div>
+    <div style="flex: 1; min-width: 0">
+      <span class="lab c-red" style="font-size: 19px">EVENTS</span
+      ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
+        >AccountDeleted from the identity outbox; four erasers answer with StepReported</span
+      >
+    </div>
+    <div style="flex: 1; min-width: 0">
+      <span class="lab c-ora" style="font-size: 19px">DECISION AND TRADE-OFF</span
+      ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
+        >D-147 forward only, every step repeatable, sign-in removed last. No cross-service rollback</span
+      >
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt">No cross-service transaction: repeatable steps, with the irreversible one last.</span>
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Thong. 55 s. FR-1.10 to 1.12, D-147. No transaction can span two Neon projects, Supabase, DynamoDB and S3.
+    Identity starts in one local transaction (anonymise the profile, end contacts and blocks, set banned_until
+    on the sign-in, insert the saga row, write AccountDeleted to its outbox). Four services erase their own
+    data and publish AccountDeletionStepReported; identity removes auth.users last. No compensation, only
+    forward; an admin can re-send failed steps. If asked: analytics keeps pseudonymised activity (legal
+    sufficiency not decided); the token stays valid up to one hour; the deletion queues and consumer roles are
+    applied and live (read-only AWS check, 20 Nov: the chat and media consumer roles carry the extra policy,
+    the identity function is deployed, the web client has the delete-account dialog); the QA notes record no
+    end-to-end run of the saga on the deployed stack.
+  </aside>
+</section>

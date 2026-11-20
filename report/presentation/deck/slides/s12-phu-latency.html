@@ -1,0 +1,40 @@
+<section id="s12-phu-latency" style="padding: 40px 100px 0">
+  <p class="eyebrow" style="font-size: 20px">06 · LATENCY</p>
+  <h2 style="font-size: 44px; margin-top: 4px">Latency in one slide</h2>
+  <div style="margin-top: 14px; flex: 1; min-height: 0; display: flex; justify-content: center">
+    <img
+      src="../images/aws-latency.png"
+      alt="AWS diagram: send path to ack and delivery path to the sockets"
+      style="
+        width: 1720px;
+        height: auto;
+        align-self: flex-start;
+        border: 1.5px solid var(--line);
+        border-radius: 8px;
+      "
+    />
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >The edge answers in about 100 ms; send to render fell from 4.2 s to 0.6 s; the goal is 200 ms.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Phu. 50 s. Edge: curl from the lead machine to https://chat.phufamily.com, 20 samples, 2026-11-20:
+    /v1/health p50 96 ms, p90 140, min 89, max 234; web index p50 105, p90 152. Send to render: QA run
+    2026-11-18, p50 570-600 ms in one session, server share not isolated; 4.2 s was the event path on 30 Oct
+    before the fixes (vision F16): two dates and paths, say so. Block: D-165 identity wakes its outbox relay
+    after a write, median 59 s to 0.4 s over 8 rounds (docs/ops/realtime-latency.md). Bundle: route-level code
+    splitting, 1,131 to 326 kB raw, 338 to 104.5 kB gzip (PR #252). Path: send is an HTTP POST acked after the
+    INSERT (D-07); delivery goes inline publish, SNS, SQS, realtime Lambda, DynamoDB lookup, WebSocket API
+    post. Also measured: POST /messages p50 113 ms and p95 298 ms from the API Gateway log (baseline.md); send
+    to frame median 626 ms over 10 runs; minify and ECS experiments measured and not adopted (baseline.md F5,
+    D-164). If asked: 200 ms is not yet reached end to end (570-600 ms); do not claim it. Failure modes, if
+    asked: bad release, alias moves back; consumer failure, 5 deliveries then DLQ and an e-mail; publish
+    failure, /sync repairs; Neon hours, relay wakes after a write (D-145); database outage, 503 and client
+    resend; database lost, restore from the daily dump (RPO up to 24 h); region lost, manual runbook (RTO 2-4
+    h).
+  </aside>
+</section>

@@ -1,0 +1,49 @@
+<section id="s33-design-moderation" style="padding: 40px 100px 0">
+  <p class="eyebrow" style="font-size: 20px">07 · AI AND SAFETY</p>
+  <h2 style="font-size: 44px; margin-top: 4px">Design: two-tier moderation and admin review</h2>
+  <div style="margin-top: 12px; display: flex; justify-content: center">
+    <img
+      src="../images/aws-moderation.png"
+      alt="AWS diagram: tier 1 sync check, tier 2 async moderation, admin review"
+      style="width: 1480px; height: auto; border: 1.5px solid var(--line); border-radius: 8px"
+    />
+  </div>
+  <div style="display: flex; gap: 30px; width: 1480px; margin: 10px auto 0">
+    <div style="flex: 1; min-width: 0">
+      <span class="lab c-pur" style="font-size: 19px">OWNER AND DATA</span
+      ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
+        >moderation service and chat; messages.retracted_* fields; moderation_reviews is append-only</span
+      >
+    </div>
+    <div style="flex: 1; min-width: 0">
+      <span class="lab c-red" style="font-size: 19px">EVENTS</span
+      ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
+        >MessageSent consumed by moderation; retract by HTTP with the service token (D-115)</span
+      >
+    </div>
+    <div style="flex: 1; min-width: 0">
+      <span class="lab c-ora" style="font-size: 19px">DECISION AND TRADE-OFF</span
+      ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
+        >D-116 sync tier 1, async tier 2 as the net; D-152 audited review. A retraction rides the same
+        /sync</span
+      >
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >A fast check before the write, a thorough check after, and an audited human review.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Thong. 55 s. Tier 1 is a pure function in the moderation contract, run by chat before the INSERT behind a
+    port, so a banned term never reaches the recipient (D-116: the first, fully asynchronous version took
+    about 3.5 s on dev for a retraction, two cold starts). Tier 2 is the SQS consumer that scans and calls
+    chat over HTTP with X-Ott-Service-Token (D-115); the retraction sets changed_seq so every client converges
+    through /sync. Admin review (D-152, FR-7.3): approve keeps the message removed, reject records a reason,
+    and only wrongRetraction puts the message back; every decision is an append-only row in
+    chat.moderation_reviews. If asked: ticket 32, a consumer deployed without an environment variable failed
+    on every message for one release; the DLQ alarm now e-mails a human.
+  </aside>
+</section>

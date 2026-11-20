@@ -1,0 +1,70 @@
+<section id="s16a-friends-online" style="padding: 40px 100px 0">
+  <p class="eyebrow" style="font-size: 20px">07 · CHAT CORE</p>
+  <h2 style="font-size: 44px; margin-top: 4px">Design: friends online, pulled once and pushed after</h2>
+  <div style="margin-top: 12px; display: flex; gap: 24px; align-items: flex-start; justify-content: center">
+    <img
+      src="../images/aws-presence.png"
+      alt="AWS diagram: GET /presence/friends, chat-ws, PresenceChanged through SNS and SQS to the realtime Lambda and friends' sockets"
+      style="width: 1180px; height: auto; border: 1.5px solid var(--line); border-radius: 8px"
+    />
+    <div style="flex: 1; min-width: 0">
+      <div
+        style="
+          width: 516px;
+          height: 330px;
+          overflow: hidden;
+          border: 1.5px solid var(--line);
+          border-radius: 8px;
+          background: #fff;
+        "
+      >
+        <img
+          src="../images/ui-friends-online-desktop.png"
+          alt="Contacts page with the Online section: two friends with green dots"
+          style="width: 1190px; height: auto; display: block; margin-left: -358px; margin-top: -139px"
+        />
+      </div>
+      <p class="cap" style="margin-top: 8px">Contacts: the Online section with green dots</p>
+    </div>
+  </div>
+  <div style="display: flex; gap: 30px; width: 1720px; margin: 10px auto 0">
+    <div style="flex: 1; min-width: 0">
+      <span class="lab c-pur" style="font-size: 19px">OWNER AND DATA</span
+      ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
+        >chat service and chat-ws; DynamoDB connection rows; friends, blocks and privacy from chat's own
+        tables</span
+      >
+    </div>
+    <div style="flex: 1; min-width: 0">
+      <span class="lab c-red" style="font-size: 19px">EVENTS</span
+      ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
+        >PresenceChanged on first connect and last disconnect, only to online eligible friends</span
+      >
+    </div>
+    <div style="flex: 1; min-width: 0">
+      <span class="lab c-ora" style="font-size: 19px">DECISION AND TRADE-OFF</span
+      ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
+        >D-181 push on top of the pull (amends D-10); D-182 caches. Re-pull every 60 s is the net</span
+      >
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >A pull gives the first state, a push keeps it fresh, and a 60 s re-pull is the safety net.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Cac. 40 s. FR-3.10, D-181 (amends D-10 pull-only presence), D-182 (caches). GET /presence/friends gives
+    the initial state: the caller's friends only, blocks and the privacy toggle honoured both ways; the friend
+    list is cached for about 60 s and the online set is read from DynamoDB once per Lambda about every 15 s.
+    Push: chat-ws emits PresenceChanged on a user's first connect and last disconnect (8 s debounce, so a
+    reload does not flap), SNS delivers it to the realtime queue, and the realtime Lambda pushes a presence
+    frame only to that user's online, eligible friends. The client re-pulls every 60 s as the safety net. Web:
+    an Online (N) section on Contacts with green dots; the macOS sidebar has an Online section.
+    PresenceChanged is the most frequent event on the bus, so SNS subscriptions filter it away from the 6
+    non-realtime consumers. The screenshot seeds online state in the local database, it is not live sockets
+    (light theme, Vietnamese UI).
+  </aside>
+</section>

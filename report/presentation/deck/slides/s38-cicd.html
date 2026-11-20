@@ -1,0 +1,35 @@
+<section id="s38-cicd" style="padding: 40px 100px 0">
+  <p class="eyebrow" style="font-size: 20px">08 · DELIVERY AND QA</p>
+  <h2 style="font-size: 44px; margin-top: 4px">CI/CD with OIDC and rollback</h2>
+  <div style="margin-top: 14px; flex: 1; min-height: 0; display: flex; justify-content: center">
+    <img
+      src="../images/aws-cicd.png"
+      alt="AWS diagram: GitHub Actions OIDC deploy with alias rollback"
+      style="
+        width: 1720px;
+        height: auto;
+        align-self: flex-start;
+        border: 1.5px solid var(--line);
+        border-radius: 8px;
+      "
+    />
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt">No AWS key in CI, a one-call rollback, and 93 of 100 deploys green since 27 Oct.</span>
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Huy. 55 s. Reused from the right half of old slide 17, updated. Deploy to Dev: 100 runs from 27 Oct to 19
+    Nov, 93 succeeded (gh run list, 20 Nov; on 18 Nov it was 43 runs, 36 successes); median pull-request check
+    about 455 s, median deploy about 66 s. Actions did not run for the first month (421 startup_failure runs);
+    first real run 27 Oct; the weekly rhythm is real only from then. OIDC role ott-github-ci (D-78): audience
+    sts.amazonaws.com, subject = this repo in two spellings, no long-lived key, no GitHub secrets; allows
+    updating ott-* functions and live alias, web buckets, CloudFront invalidation, SSM read; no terraform
+    apply (D-70). deploy-service.sh: bundle, publish version, move alias, smoke, watch the Errors alarm 10
+    min, move the alias back on failure; schema changes are never rolled back (new migration instead, D-93).
+    Matrix guard check-deploy-matrix.sh. If asked: CI calls deploy-service.sh with --no-smoke, so the
+    10-minute alarm watch runs on hand deploys only; AGENTS.md still calls CI dormant, the run history shows
+    it runs. Sources: ch09 9.3-9.6.
+  </aside>
+</section>

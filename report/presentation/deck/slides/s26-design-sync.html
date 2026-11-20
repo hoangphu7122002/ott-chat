@@ -1,0 +1,49 @@
+<section id="s26-design-sync" style="padding: 40px 100px 0">
+  <p class="eyebrow" style="font-size: 20px">07 · LIVE AND CALLS</p>
+  <h2 style="font-size: 44px; margin-top: 4px">Design: history, offline and delta sync</h2>
+  <div style="margin-top: 12px; display: flex; justify-content: center">
+    <img
+      src="../images/aws-sync.png"
+      alt="AWS diagram: delta sync with one cursor and one query"
+      style="width: 1600px; height: auto; border: 1.5px solid var(--line); border-radius: 8px"
+    />
+  </div>
+  <div style="display: flex; gap: 30px; width: 1600px; margin: 10px auto 0">
+    <div style="flex: 1; min-width: 0">
+      <span class="lab c-pur" style="font-size: 19px">OWNER AND DATA</span
+      ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
+        >chat service and the web client; chat.messages.changed_seq; IndexedDB, 200 messages per conversation
+        (D-119)</span
+      >
+    </div>
+    <div style="flex: 1; min-width: 0">
+      <span class="lab c-red" style="font-size: 19px">EVENTS</span
+      ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
+        >triggers on retract, edit and reaction set changed_seq, so the next /sync carries the change</span
+      >
+    </div>
+    <div style="flex: 1; min-width: 0">
+      <span class="lab c-ora" style="font-size: 19px">DECISION AND TRADE-OFF</span
+      ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
+        >D-19, D-48 one number covers new and changed messages. The cursor moves only from nextSince</span
+      >
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >One cursor and one query repair any gap: offline, a missed frame or a retraction.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Thong. 45 s. Owner: chat (sync reader) and the web client. GET /v1/sync?since=S returns new and changed
+    messages for every live membership of the caller; the join is the authorisation. changed_seq is set by
+    triggers on retract, edit and reaction changes, so a single cursor max(seq, changed_seq) covers both
+    (D-19, D-48). The client saves messages first and the cursor second, and moves the cursor only from
+    nextSince. IndexedDB keeps 200 messages per conversation, one database per user, deleted at sign-out
+    (D-119). Notifications (FR-8): unread badge, reactions coalesced, mentions notify. If asked: a seq is
+    taken at insert and visible at commit, so two out-of-order commits could in theory be skipped by a sync;
+    no test covers it.
+  </aside>
+</section>

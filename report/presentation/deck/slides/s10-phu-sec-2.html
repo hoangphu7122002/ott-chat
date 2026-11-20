@@ -1,0 +1,86 @@
+<section id="s10-phu-sec-2">
+  <p class="eyebrow">04 · SECURITY</p>
+  <h2>Security (2): hardening, secrets, limits, AI guard</h2>
+  <div class="body">
+    <div style="zoom: 1.15">
+      <p class="lab c-teal" style="margin-bottom: 6px">Hardening since 18 Nov</p>
+      <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px">
+        <div class="tint teal" style="text-align: left; padding: 8px 12px; font-size: 20px">
+          S3 refuses plain HTTP<small>#234</small>
+        </div>
+        <div class="tint teal" style="text-align: left; padding: 8px 12px; font-size: 20px">
+          CloudFront headers, CSP report-only<small>#237</small>
+        </div>
+        <div class="tint teal" style="text-align: left; padding: 8px 12px; font-size: 20px">
+          Row-level security on every table<small>#233, #236</small>
+        </div>
+        <div class="tint blue" style="text-align: left; padding: 8px 12px; font-size: 20px">
+          DB TLS verify on Neon<small>#249</small>
+        </div>
+        <div class="tint blue" style="text-align: left; padding: 8px 12px; font-size: 20px">
+          SNS events topic encrypted<small>#241</small>
+        </div>
+        <div class="tint blue" style="text-align: left; padding: 8px 12px; font-size: 20px">
+          Roles: admin, superadmin<small>D-161</small>
+        </div>
+        <div class="tint pur" style="text-align: left; padding: 8px 12px; font-size: 20px">
+          Alarms e-mail a human<small>#222</small>
+        </div>
+        <div class="tint pur" style="text-align: left; padding: 8px 12px; font-size: 20px">
+          $5 monthly budget alarm<small>#238</small>
+        </div>
+        <div class="tint pur" style="text-align: left; padding: 8px 12px; font-size: 20px">
+          DLQ after 5 deliveries<small>#210</small>
+        </div>
+      </div>
+      <p class="lab c-red" style="margin: 14px 0 6px">Secrets, limits and the AI guard</p>
+      <div class="row" style="gap: 14px">
+        <div class="box f1" style="padding: 12px 18px">
+          <p class="lab c-red" style="font-size: 20px">Secrets and IAM</p>
+          <b class="n c-red" style="font-size: 40px">0</b>
+          <ul style="font-size: 19px; margin: 4px 0 0; padding-left: 20px; line-height: 1.25">
+            <li>no long-lived AWS key in CI (OIDC)</li>
+            <li>SSM only; gitleaks over all history</li>
+          </ul>
+        </div>
+        <div class="box f1" style="padding: 12px 18px">
+          <p class="lab c-pur" style="font-size: 20px">Rate limit (D-148)</p>
+          <b class="n c-pur" style="font-size: 40px">300 / min</b>
+          <ul style="font-size: 19px; margin: 4px 0 0; padding-left: 20px; line-height: 1.25">
+            <li>chat.send per user; 429 + Retry-After</li>
+            <li>API GW 50/s burst 100, plus route limits</li>
+          </ul>
+        </div>
+        <div class="box f1" style="padding: 12px 18px">
+          <p class="lab c-ora" style="font-size: 20px">AI guard (D-142)</p>
+          <b class="n c-ora" style="font-size: 40px">$2.00</b>
+          <ul style="font-size: 19px; margin: 4px 0 0; padding-left: 20px; line-height: 1.25">
+            <li>per day for the system; $0.05 per user</li>
+            <li>consent and kill switch come first</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >Nine hardening changes at about $0, secrets only in SSM, per-user limits and a bounded AI spend.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Phu. 50 s. Hardening: docs/ops/hardening.md items A-E marked DONE with checks run on dev on 2026-11-19 (an
+    http request to the web, admin and media buckets answers 403, https still 200), plus the commits:
+    row-level security #233 and #236, roles D-161, alarms to the ott-alerts-dev topic #222 (e-mail
+    subscription made by hand so no address is in git), $5 budget #238, DLQ after 5 deliveries #210. Secrets:
+    hard rule 4, SSM only; CI role ott-github-ci via OIDC (D-78) cannot terraform apply; gitleaks over all
+    history. Rate limit (D-148): per-user fixed window in the service own Postgres, chat.send 300 a minute,
+    API Gateway default 50 rps burst 100 plus route limits, 429 with Retry-After and the client resends the
+    same id. AI guard (D-142): kill switch and consent first, cache before cost, atomic reservation, 60 s
+    expiry, ceilings $0.05 per user and $2.00 per day (about $60 a month if used every day, so NFR-16 depends
+    on the free quota). If asked: secrets are also copied into Lambda environment variables by Terraform
+    (readable with GetFunctionConfiguration); the CSP is report-only; the edge limits are defined in code and
+    were not exercised on the deployed stack.
+  </aside>
+</section>

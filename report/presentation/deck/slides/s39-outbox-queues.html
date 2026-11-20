@@ -1,0 +1,37 @@
+<section id="s39-outbox-queues" style="padding: 40px 100px 0">
+  <p class="eyebrow" style="font-size: 20px">08 · DELIVERY AND QA</p>
+  <h2 style="font-size: 44px; margin-top: 4px">Outbox, event bus and dead-letter queues</h2>
+  <div style="margin-top: 14px; flex: 1; min-height: 0; display: flex; justify-content: center">
+    <img
+      src="../images/aws-outbox.png"
+      alt="AWS diagram: outbox, relay, SNS, 7 SQS queues, dead-letter queues and alarm"
+      style="
+        width: 1720px;
+        height: auto;
+        align-self: flex-start;
+        border: 1.5px solid var(--line);
+        border-radius: 8px;
+      "
+    />
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >At-least-once delivery with newest-wins copies, a DLQ per queue and an e-mail on failure.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Huy. 55 s. Transactional outbox (D-130): a trigger writes the event row in the same transaction as the
+    change; a scheduled relay publishes with FOR UPDATE SKIP LOCKED, deletes published rows older than 7 days,
+    stops at first failure. Delivery at least once; events are full snapshots applied newest-wins by
+    occurredAt, so duplicates change nothing. Event bus: one SNS topic, raw delivery, 7 SQS queues and 7 DLQs
+    (5 deliveries before the DLQ since PR #210) (notification, chat, analytics, identity, moderation,
+    realtime, media); no mediator, broker topology; 11 event types (chat 6, identity 5); envelope: add a
+    field, never remove one. Every consumer receives every event and ignores types it does not use. D-145:
+    one-minute poll burned Neon Free 100 compute-hours in 17 days; chat relay now hourly plus async wake;
+    unset wake = no wake in dev. Not on the outbox: MessageSent, MessageEdited, reactions, ReadAdvanced are
+    inline and best effort. DLQ alarm threshold 0; since PR #222 the DLQ, 5xx, throttle and stale-backup
+    alarms e-mail the ott-alerts-dev topic. Sources: ch04 4.6, ch08 8.3-8.5.
+  </aside>
+</section>

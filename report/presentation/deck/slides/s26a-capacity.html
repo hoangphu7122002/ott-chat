@@ -1,0 +1,62 @@
+<section id="s26a-capacity" style="padding: 40px 100px 0">
+  <p class="eyebrow" style="font-size: 20px">07 · CAPACITY</p>
+  <h2 style="font-size: 44px; margin-top: 4px">Capacity: how many users can it carry?</h2>
+  <div style="margin-top: 12px; display: flex; justify-content: center">
+    <img
+      src="../images/aws-capacity.png"
+      alt="AWS diagram: send and delivery path with the limit of each hop and the database marked as the limit"
+      style="width: 1500px; height: auto; border: 1.5px solid var(--line); border-radius: 8px"
+    />
+  </div>
+  <div style="display: flex; gap: 30px; width: 1500px; margin: 10px auto 0">
+    <div style="flex: 1; min-width: 0">
+      <span class="lab c-pur" style="font-size: 19px">HEADROOM</span
+      ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
+        >Lambda about 6,400 active users; NFR-3 (200 connections) fits easily; a 429 loses nothing, the client
+        resends the same id</span
+      >
+    </div>
+    <div style="flex: 1; min-width: 0">
+      <span class="lab c-red" style="font-size: 19px">THE LIMIT</span
+      ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
+        >the database: Neon 0.25 CU and Supabase Nano, about 1,000 to 2,500 active users (3,000 to 8,000
+        connected)</span
+      >
+    </div>
+    <div style="flex: 1; min-width: 0">
+      <span class="lab c-ora" style="font-size: 19px">HOW SURE</span
+      ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
+        >estimate from published limits, not a load test; comfortable to about 300 active on today's
+        settings</span
+      >
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >Compute scales with the users; the database sets the limit: about 1,000 to 2,500 active users.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Thong. 50 s. Estimate from published limits and Little's law (concurrency = rate x duration), NOT a load
+    test: no load test exists in the repo (the vision's k6 test was never built). Source:
+    report/presentation/capacity-analysis.md. User model: an active user sends one message every 30 s in a 1-1
+    chat with the tab visible and one socket (0.15 HTTP requests per second, 0.117 WebSocket frames per
+    second, 0.1 bus events per second); connected users assume 20 percent active. Headroom first: Lambda
+    account concurrency is 1,000 and shared (about 40 used by sibling projects at the 7-day peak), which
+    supports about 6,400 active users; API Gateway account throttle 10,000 rps (about 20,000 users), SNS 1,500
+    messages a second (15,000), DynamoDB on-demand 4,000 writes a second (34,000); NFR-3 (200 connections)
+    fits easily; a 429 loses nothing because the client resends the same clientMsgId. The limit: the free
+    databases, Neon chat project fixed at 0.25 CU (600 to 1,900 active users) and Supabase Free pooler and
+    Nano (500 to 2,500). Comfortable today to about 300 active users (about 1,000 connected); the database
+    breaks somewhere in 1,000 to 2,500 active (3,000 to 8,000 connected at 20 percent active). Tunable detail,
+    for Q&A only: the WebSocket stage throttle is 50 rps for all callers (about 430 active users) and the send
+    route is 20 rps (600): both are config values in terraform/config/limits, raised for $0; throttled typing
+    and heartbeat frames are dropped and friends flip offline after 2 minutes. Caveats: the Lambda account is
+    shared with other projects; Supabase Auth allows 30 sign-ins per 5 minutes per IP (a class signing in from
+    one campus address); Neon Free is 100 CU-hours a month, about 400 hours awake at 0.25 CU; durations are
+    billed averages from a quiet week, so Lambda numbers are pessimistic; DB throughput is the least certain
+    input.
+  </aside>
+</section>

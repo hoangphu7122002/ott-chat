@@ -1,0 +1,48 @@
+<section id="s19-design-realtime" style="padding: 40px 100px 0">
+  <p class="eyebrow" style="font-size: 20px">07 · CHAT CORE</p>
+  <h2 style="font-size: 44px; margin-top: 4px">Design: real-time delivery</h2>
+  <div style="margin-top: 12px; display: flex; justify-content: center">
+    <img
+      src="../images/aws-realtime.png"
+      alt="AWS diagram: socket connect, push through SQS and the realtime Lambda, and the sync fallback"
+      style="width: 1480px; height: auto; border: 1.5px solid var(--line); border-radius: 8px"
+    />
+  </div>
+  <div style="display: flex; gap: 30px; width: 1480px; margin: 10px auto 0">
+    <div style="flex: 1; min-width: 0">
+      <span class="lab c-pur" style="font-size: 19px">OWNER AND DATA</span
+      ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
+        >realtime service and chat-ws; DynamoDB connection rows, 24 h with heartbeat (D-10)</span
+      >
+    </div>
+    <div style="flex: 1; min-width: 0">
+      <span class="lab c-red" style="font-size: 19px">EVENTS</span
+      ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
+        >MessageSent on the realtime queue; the (event_id, handler) ledger makes a replay harmless
+        (D-56)</span
+      >
+    </div>
+    <div style="flex: 1; min-width: 0">
+      <span class="lab c-ora" style="font-size: 19px">DECISION AND TRADE-OFF</span
+      ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
+        >D-130 inline publish, consumers fan out. Push is best effort; /sync is the safety net</span
+      >
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >Chat commits and publishes once; a separate queue and function push to every socket.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Cac. 45 s. Owner: realtime (consumer) and chat-ws (connect, typing, call frames). The realtime queue gets
+    MessageSent from the SNS topic; the consumer reads the connection rows from DynamoDB and posts a frame per
+    socket through the WebSocket API; a 410 deletes the stale row. One shared socket per session in the web
+    client. The socket carries a push, not a source of truth: after a gap the client calls /sync (next
+    slides). Measured: send to frame median 626 ms over 10 runs (docs/ops/realtime-latency.md). If asked:
+    inline publish is a known dual write (message stored, event lost on a crash) repaired by /sync; moving the
+    frame to the commit path is a roadmap item.
+  </aside>
+</section>
