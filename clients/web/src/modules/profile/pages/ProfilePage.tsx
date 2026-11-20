@@ -14,6 +14,7 @@ import { avatarRulesText } from '@web/modules/profile/avatarRules';
 import { SetPasswordSection } from '@web/modules/profile/components/SetPasswordSection';
 import { DeleteAccountDialog } from '@web/modules/profile/components/DeleteAccountDialog';
 import { PrivacySection } from '@web/modules/profile/components/PrivacySection';
+import { BackgroundNotificationsRow } from '@web/modules/profile/components/BackgroundNotificationsRow';
 import {
   useProfileAvatarUpload,
   useProfileCoverUpload,
@@ -431,6 +432,7 @@ export function ProfilePage() {
               />
             </div>
             <IosInstallRow className={settingRowClass} />
+            <BackgroundNotificationsRow className={settingRowClass} />
             <AppRow />
           </section>
 

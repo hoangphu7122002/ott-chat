@@ -938,6 +938,17 @@ export const en = {
   'profile.privacy.lastSeen': 'Show last seen and online',
   'profile.privacy.lastSeenHint':
     'If you turn this off, you appear offline to others, and you will not see when they are online.',
+  'notify.row.title': 'Desktop and background notifications',
+  'notify.row.hint':
+    'Show a notification when a message arrives while this app is in the background. Only on this device; muted chats and your own messages never notify.',
+  'notify.status.on': 'On. You will be notified of new messages while the app is in the background.',
+  'notify.status.off': 'Off.',
+  'notify.status.default': 'Off. Your browser will ask for permission when you turn this on.',
+  'notify.status.denied':
+    'Blocked by your browser. To turn this on, allow notifications for this site in your browser or system settings, then reload.',
+  'notify.status.unsupported':
+    'This browser cannot show notifications. On iPhone, add the app to the Home Screen first.',
+  'notify.newMessage': 'New message',
   'profile.privacy.error': 'Could not save. Your setting was not changed.',
   'profile.app.version': 'App version',
   'profile.app.versionValue': '{version} · built {date}',

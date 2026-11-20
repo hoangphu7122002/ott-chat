@@ -77,6 +77,21 @@ export function onChatFrame(listener: FrameListener): () => void {
 }
 
 /**
+ * Subscribers told of each live `message` frame (D-190: the background notifier). A frame
+ * only ever arrives here from the socket — never from history, sync or backfill — which is
+ * exactly the "live events only" guarantee an OS notification needs.
+ */
+type PushedMessageListener = (message: SentMessage) => void;
+const pushedMessageListeners = new Set<PushedMessageListener>();
+
+export function onPushedMessage(listener: PushedMessageListener): () => void {
+  pushedMessageListeners.add(listener);
+  return () => {
+    pushedMessageListeners.delete(listener);
+  };
+}
+
+/**
  * Subscribers told when the socket comes back after a drop (release #10 T3:
  * delta sync, D-119, is one) — the same shape as `onChatFrame`, so a hook
  * that needs to know about a reconnect subscribes instead of editing this one.
@@ -195,6 +210,7 @@ function buildSocket(chatService: ChatService, myUserId: string | null): Connect
         // Stored in this device's store: that is what "delivered" means.
         acker?.note(message.conversationId, [message]);
         refresher.schedule();
+        for (const listener of pushedMessageListeners) listener(message);
         return;
       }
 

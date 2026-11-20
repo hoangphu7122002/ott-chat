@@ -64,6 +64,10 @@ vi.mock('@web/modules/chat/hooks/useConversations', () => ({
   useConversations: () => ({ conversations: [], loading: false, error: null }),
 }));
 vi.mock('@web/modules/chat/hooks/useSync', () => ({ useSync: () => undefined }));
+// D-190: the notifier needs a QueryClient and a router; the socket count is what is under test here.
+vi.mock('@web/modules/chat/hooks/useBackgroundNotifications', () => ({
+  useBackgroundNotifications: () => undefined,
+}));
 // FR-3.10: the shell applies presence frames to the query cache; this test has no QueryClient.
 vi.mock('@web/modules/chat/hooks/useFriendsOnline', () => ({ useFriendsOnlineFeed: () => undefined }));
 vi.mock('@web/modules/profile', () => ({ useProfileQuery: () => ({ data: undefined }) }));
