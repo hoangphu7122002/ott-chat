@@ -22,6 +22,6 @@ output "app_json_by_service" {
   description = "{ <service> = RATE_LIMITS JSON holding only that service's rules }"
   value = {
     for service in distinct([for name in keys(local.app) : split(".", name)[0]]) :
-    service => jsonencode({ for name, rule in local.app : name => rule if startswith(name, "${service}.") })
+    service => jsonencode({ for name, rule in local.app : name => [rule.limit, rule.windowSec] if startswith(name, "${service}.") })
   }
 }

@@ -138,7 +138,13 @@ export const resolveRateRules = (defaults: RateRules, raw: string | undefined): 
   for (const [name, base] of Object.entries(defaults)) {
     const override = overrides[name];
     if (typeof override !== 'object' || override === null) continue;
-    const { limit, windowSec } = override as { limit?: unknown; windowSec?: unknown };
+    // Two spellings: `{ limit, windowSec }` and the compact `[limit, windowSec]` that Terraform
+    // emits, because the Lambda environment is capped at 4 KB and ott-chat-dev outgrew it
+    // with the object form. A function built before the array form read it as "no override"
+    // and kept its compiled default, which Terraform keeps equal to the configured number.
+    const { limit, windowSec } = Array.isArray(override)
+      ? { limit: override[0] as unknown, windowSec: override[1] as unknown }
+      : (override as { limit?: unknown; windowSec?: unknown });
     merged[name] = {
       limit: typeof limit === 'number' && Number.isInteger(limit) && limit >= 0 ? limit : base.limit,
       windowSec:
