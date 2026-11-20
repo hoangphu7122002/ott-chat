@@ -46,7 +46,7 @@
     dependency-cruiser fails the build on a cross-service import (six rules). Data, factually: identity stays
     on Supabase Postgres and Auth (Supabase Auth creates the profiles); chat, analytics, notification and ai
     each have their own Neon project: ott-chat, ott-analytics, ott-notification, ott-ai (D-129 for the first
-    two; D-184, pending deploy, moves notification and ai off Supabase); realtime keeps connections in
+    two; D-184 moved notification and ai off Supabase, cut over 2026-11-20); realtime keeps connections in
     DynamoDB; media uses S3; moderation has no database. Five databases, one per service that has one. No
     foreign keys across services (D-104). If asked: one connection string per environment, so the schema
     boundary is a convention checked by review and lint (D-100).

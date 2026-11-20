@@ -12,7 +12,7 @@
     <div style="flex: 1; min-width: 0">
       <span class="lab c-pur" style="font-size: 19px">OWNER AND DATA</span
       ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
-        >ai service, own Neon project ott-ai (D-184, pending): consent, ledger, daily totals, cache</span
+        >ai service, own Neon project ott-ai (D-184): consent, ledger, daily totals, cache</span
       >
     </div>
     <div style="flex: 1; min-width: 0">
@@ -50,10 +50,10 @@
     and $20 a month for the system); Gemini (gemini-3.5-flash-lite) with a 12 s deadline and one retry; settle
     in ai.usage_ledger and write the cache. Errors: provider failure becomes one generic message and the
     reservation is cancelled; a cap gives 429 with a reset time; missing consent re-opens the dialog. Stored
-    in the ai database (schema ai on Supabase today; its own Neon project ott-ai with D-184, pending deploy):
-    consent, usage_ledger, usage_daily, result_cache (the cache keeps the generated output, never the raw
-    prompt). Not wired, so not drawn: AI usage in analytics or the admin dashboard (SQL on the ai schema
-    only). The old note that a provider 503 blocked the feature is superseded: Gemini is the active provider.
-    OpenAI stays implemented behind the same port.
+    in the ai database (its own Neon project ott-ai since D-184, cut over 2026-11-20; the old schema stays in
+    Supabase until 2026-12-04): consent, usage_ledger, usage_daily, result_cache (the cache keeps the
+    generated output, never the raw prompt). Not wired, so not drawn: AI usage in analytics or the admin
+    dashboard (SQL on the ai schema only). The old note that a provider 503 blocked the feature is superseded:
+    Gemini is the active provider. OpenAI stays implemented behind the same port.
   </aside>
 </section>

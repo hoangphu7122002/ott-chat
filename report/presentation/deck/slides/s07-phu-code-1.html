@@ -35,8 +35,8 @@ terraform/ docs/ scripts/ tests/e2e</pre>
             </div>
             <div class="tint pur" style="text-align: left; padding: 10px 16px; font-size: 22px">
               Data<small
-                >own database and migrations (identity: Supabase; the other four: own Neon project, D-184
-                pending), no foreign keys</small
+                >own database and migrations (identity: Supabase; the other four: own Neon project, D-184), no
+                foreign keys</small
               >
             </div>
             <div class="tint ora" style="text-align: left; padding: 10px 16px; font-size: 22px">
@@ -102,9 +102,9 @@ terraform/ docs/ scripts/ tests/e2e</pre>
     terraform, docs, scripts, tests/e2e and supabase sit beside it. Independence: code (rule 4: no service
     reaches into another one internal/; contract/ is public, AGENTS rule 14, D-68), data (db/migrations beside
     the code, scripts/service-migrate.sh, forward only D-93; chat and analytics own Neon projects (D-129),
-    notification and ai follow (D-184, pending deploy); no foreign keys D-104) and run time (events SNS to
-    SQS, or HTTP with X-Ott-Service-Token D-115; scripts/deploy-service.sh publishes a version and moves the
-    live alias; the Deploy to Dev workflow has a changes job so only changed services deploy). Rules:
+    notification and ai followed (D-184, cut over 2026-11-20); no foreign keys D-104) and run time (events SNS
+    to SQS, or HTTP with X-Ott-Service-Token D-115; scripts/deploy-service.sh publishes a version and moves
+    the live alias; the Deploy to Dev workflow has a changes job so only changed services deploy). Rules:
     .dependency-cruiser.cjs (rule-1 domain pure, rule-2 application never imports adapters, rule-3 adapters
     never import each other, rule-4 service and client boundaries, rule-5 application never imports platform,
     rule-6 AWS at the edge, no-circular, no-orphans); the rules failed silently twice, hence make

@@ -96,7 +96,7 @@
     Supabase free tier. D-39: Supabase free projects pause after 7 idle days, so a daily keep-alive pings
     them. D-129: one database used to hold every schema and every function connected as the same user, so "a
     service writes only its own schema" was a convention nothing enforced; chat and analytics now have their
-    own Neon projects and notification and ai are moving to theirs (D-184, pending deploy); free plan, 100
+    own Neon projects and notification and ai moved to theirs (D-184, cut over 2026-11-20); free plan, 100
     compute-hours a month per project, D-145 fixed the poll that spent them in 17 days). ADR-003 / D-70, D-78:
     Terraform manages infrastructure only; CI deploys function code and uses OIDC, never long-lived keys;
     rejected: Terraform deploying code, one environment with alias freezing, manifest-driven Terraform. Rule

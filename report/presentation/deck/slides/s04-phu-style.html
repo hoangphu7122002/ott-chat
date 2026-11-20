@@ -100,13 +100,14 @@
     (services/*/db/migrations), no foreign keys across services (D-104), no reads of another service tables
     (D-129), communication by events or HTTP with a service token, and each function deploys alone. Data,
     factually: identity keeps Supabase Postgres and Auth (Supabase Auth creates the profiles); chat,
-    analytics, notification and ai each have their own Neon project (D-129; notification and ai are D-184,
-    pending deploy); realtime keeps its connections in DynamoDB; moderation and media have no database (media
-    uses S3). That is five databases, one per service that has one. Views: module (contract/ public, internal/
-    private, six dependency-cruiser rules), component and connector (request, event and socket paths),
-    allocation (one region, no VPC D-42, single environment dev D-141, Supabase and four Neon projects outside
-    AWS). Trade-offs: D-02/D-42 Lambda and no VPC (a VPC would force a NAT Gateway at $43 a month because
-    Supabase is outside AWS); D-07 ack after INSERT; D-129 database per service with an outbox (D-130). If
-    asked: performance, simplicity and availability are rated 2 of 5 in the characteristics ranking.
+    analytics, notification and ai each have their own Neon project (D-129; notification and ai moved off
+    Supabase with D-184, cut over 2026-11-20); realtime keeps its connections in DynamoDB; moderation and
+    media have no database (media uses S3). That is five databases, one per service that has one. Views:
+    module (contract/ public, internal/ private, six dependency-cruiser rules), component and connector
+    (request, event and socket paths), allocation (one region, no VPC D-42, single environment dev D-141,
+    Supabase and four Neon projects outside AWS). Trade-offs: D-02/D-42 Lambda and no VPC (a VPC would force a
+    NAT Gateway at $43 a month because Supabase is outside AWS); D-07 ack after INSERT; D-129 database per
+    service with an outbox (D-130). If asked: performance, simplicity and availability are rated 2 of 5 in the
+    characteristics ranking.
   </aside>
 </section>
