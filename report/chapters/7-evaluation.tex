@@ -7,7 +7,7 @@ This chapter scores the system against the brief and against the three driving c
 Table~\ref{tab:b7-score} gives our verdict on each brief item and on the characteristics we ranked as driving, plus performance, the one target that the design was built around and did not reach.
 
 \begin{table}[tbp]
-\centering\small
+\centering\footnotesize
 \caption[Scorecard against the brief and the driving characteristics]{Scorecard against the brief (items 1 to 8) and the characteristics of Chapter~\ref{sec:b2}. The verdicts are ours; the evidence column names where to check them.}\label{tab:b7-score}
 \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{1.3cm}>{\raggedright\arraybackslash}X@{}}
 \toprule
@@ -16,14 +16,14 @@ Item & Verdict & Evidence \\
 1 Accounts and groups & met & FR-1 and FR-2 built, including account deletion as a saga across four services (D-147) and admin roles under an immutable superadmin (D-161); e2e specs in \file{tests/e2e/} \\
 2 One-to-one and group chat, five types & met & Voice messages added as a further kind (D-168), and status Sent / Delivered / Seen from a device acknowledgement (D-166).  QA run of 18 November: 16 of 16 messages delivered live in direct and group chats, order 1 to 5 kept, a resent \texttt{client\_msg\_id} stored once. The four client gaps that run found were fixed on \texttt{main} afterwards, not yet re-run \\
 3 Activity statistics & met & Pre-aggregated tables in \texttt{analytics} (D-46, D-150); the admin pages showed real data on 18 November. The replay check was blocked (empty queues) and rests on an integration test \\
-4 Five stages & met & Figure~\ref{fig:b1-stages}: requirements, decision log and ADRs, 759 commits, \texttt{make ci}, e2e and smoke tests, Terraform and a deploy workflow \\
-5 Weekly cloud release & partly & All eight tags fall in 25--27 September; ISO weeks 41 and 42 have no commit. Every week from 43 to 47 has commits (220 in week 47 alone), and CI has deployed each push to \texttt{main} since 27 October \\
+4 Five stages & met & Figure~\ref{fig:b1-stages}: requirements, decision log and ADRs, 788 commits, \texttt{make ci}, e2e and smoke tests, Terraform and a deploy workflow \\
+5 Weekly cloud release & partly & All eight tags fall in 25--27 September; ISO weeks 41 and 42 have no commit. Every week from 43 to 47 has commits (220 in week~47 by 20 November), and CI has deployed each push to \texttt{main} since 27 October \\
 6 Course solutions in the report & met & Chapter~\ref{sec:b4}; the trade-off of each decision is in \file{docs/decisions.md} \\
 7 Team, leader, allocation table & open & Table~\ref{tab:b1-team} is still to be completed by the team \\
 8 Deadlines & n/a & Organisational; not evidenced in the repository \\
 \midrule
 Cost (NFR-16) & partly & No VPC, NAT, load balancer or provisioned capacity; the stack is estimated at about \$0.50 per month (\file{docs/plan/architecture-vision.md} section 11), with no invoice to confirm it, plus about \$2.50 a month of CloudWatch alarms beyond the ten free ones (Section~\ref{sec:b6-alerting}); a \$5 monthly budget now e-mails before the bill grows. The free Neon quota ran out after 17~days in November (D-145) \\
-Deployability (NFR-12) & met & 17 functions, each with its own version and \texttt{live} alias; a 14-leg deploy matrix guarded by \file{scripts/check-deploy-matrix.sh}. The post-deploy alarm watch does not run in CI (Section~\ref{sec:b7-limits}) \\
+Deployability (NFR-12) & met & 17 deployed functions (18 declared with \texttt{notification-http}, D-189), each with its own version and \texttt{live} alias; a 15-leg deploy matrix guarded by \file{scripts/check-deploy-matrix.sh}. The post-deploy alarm watch does not run in CI (Section~\ref{sec:b7-limits}) \\
 Data correctness (NFR-4, NFR-5) & met & Order from \texttt{seq}, duplicate-free send and idempotent consumers held in the QA run and in integration tests; no defect of this kind is open \\
 Performance (NFR-1) & not met & Send-to-render measured from a client at a p50 of about 570 to 600~ms in the QA run and a median of 626~ms in ten scripted runs on 19 November (maximum about 1.7~s) against 200~ms; the figure includes the network round trip and possible cold starts, and server time was not isolated \\
 \bottomrule

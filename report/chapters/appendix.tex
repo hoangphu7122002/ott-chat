@@ -4,7 +4,7 @@
 The decision log \file{docs/decisions.md} and the records in \file{docs/ADR/} hold the full text, the alternatives and the consequences of each decision. Table~\ref{tab:app-decisions} lists the ones this report relies on.
 
 \begin{table}[htbp]
-\centering\small
+\centering\footnotesize
 \caption[Decisions cited in this report]{Decisions cited in this report.}\label{tab:app-decisions}
 \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.14\linewidth}>{\raggedright\arraybackslash}X@{}}
 \toprule
@@ -21,7 +21,7 @@ D-115 & one service may call another over HTTP with a shared service token \\
 D-116 & moderation in two tiers: refuse cheaply, retract expensively \\
 D-119 & local-first web client: IndexedDB per user and delta sync by \texttt{seq} \\
 D-128 & supply chain: no dependency runs install scripts unless allow-listed \\
-D-129 & a database per service (chat and analytics on Neon, the rest on Supabase) \\
+D-129 & a database per service (chat and analytics on Neon; D-184 adds Neon projects for notification and ai) \\
 D-130 & events that carry state leave through a transactional outbox \\
 D-141 & dev is the only environment \\
 D-142, D-143 & AI provider seam, spend guardrails, kill switch and consent; translate and summarise on demand \\
@@ -40,6 +40,10 @@ D-164 & ECS Fargate for the HTTP services tried on dev and not adopted \\
 D-165 & identity wakes its own outbox relay after each write \\
 D-166 & message status Sent / Delivered / Seen from a device acknowledgement \\
 D-168 & voice messages as a new content kind, \texttt{audio} \\
+D-181 & friends online: pull initial state, push connect and disconnect with an SNS filter to \texttt{realtime} \\
+D-184 & \texttt{notification} and \texttt{ai} cut over to their own Neon projects; only \texttt{identity} stays on Supabase \\
+D-187 & admin-editable banned terms enforced inline at tier~1; built-in terms remain in code \\
+D-189, D-191 & closed-app push for new messages via FCM (Android) and Web Push VAPID (PWA and browsers), pending deploy \\
 \bottomrule
 \end{tabularx}
 \end{table}

@@ -4,7 +4,7 @@
   <div style="margin-top: 12px; display: flex; justify-content: center">
     <img
       src="../images/aws-serverless.png"
-      alt="AWS diagram: CloudFront and S3, API Gateway HTTP and WebSocket, 17 Lambdas, SNS and SQS, DynamoDB, EventBridge"
+      alt="AWS diagram: CloudFront and S3, API Gateway HTTP and WebSocket, 17 deployed (18 declared) Lambdas, SNS and SQS, DynamoDB, EventBridge"
       style="width: 1500px; height: auto; border: 1.5px solid var(--line); border-radius: 8px"
     />
   </div>
@@ -31,14 +31,15 @@
   <div class="take">
     <span class="lbl">RESULT</span
     ><span class="txt"
-      >17 functions and managed services, no VPC: nothing runs, and nothing is billed, while nobody
-      chats.</span
+      >17 deployed functions (18 declared) and managed services, no VPC: nothing runs, and nothing is billed,
+      while nobody chats.</span
     >
   </div>
   <p class="pg"></p>
   <aside>
-    Phu. 45 s. 17 Lambda functions: 4 HTTP (identity, chat, analytics, ai), 1 WebSocket (chat-ws), 7 SQS
-    consumers, 5 scheduled (2 outbox relays, keepalive, backup, dr-restore). API Gateway HTTP and WebSocket,
+    Phu. 45 s. 17 deployed Lambda functions (18 declared adding notification HTTP from D-189, written, not
+    applied): 4 deployed HTTP (identity, chat, analytics, ai; notification written), 1 WebSocket (chat-ws), 7
+    SQS consumers, 5 scheduled (2 outbox relays, keepalive, backup, dr-restore). API Gateway HTTP and WebSocket,
     CloudFront with S3 for the bundles and media, SNS and SQS for events, DynamoDB for socket connections,
     EventBridge for schedules. nodejs22.x on arm64, every function behind a live alias (deploy = publish a
     version and move the alias; rollback = move it back). No VPC (D-42): a VPC would force a NAT Gateway at

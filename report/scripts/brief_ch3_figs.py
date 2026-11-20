@@ -14,7 +14,7 @@ from ott_kit_c123 import Fig
 
 def fig_container():
     c = Fig(1, "Container view (C4 level 2) of ott-chat",
-            "four clients, the edge, 5 request functions, 2 outbox relays, one SNS topic, 7 queue consumers and the stores", W=1400)
+            "four clients, edge, 4 deployed (+1 pending) HTTP + chat-ws, 2 relays, SNS topic, 7 consumers, stores", W=1400)
     # AWS icon badge in the top-right corner of a box (AWS Architecture Icons, see arch_icons.py)
     from arch_icons import _uri
     _box = c.box
@@ -42,7 +42,7 @@ def fig_container():
     # request functions
     c.line([(700, 271), (700, 312)], "path")
     c.line([(130, 312), (780, 312)], "path")
-    http = [(130, "identity-http", "Supabase"), (330, "analytics-http", "Neon analytics"), (530, "ai-http", "Supabase, AI vendor"), (780, "chat-http", "Neon chat, S3, DynamoDB")]
+    http = [(130, "identity-http", "Supabase"), (330, "analytics-http", "Neon analytics"), (530, "ai-http", "Supabase/Neon + AI"), (780, "chat-http", "Neon chat, S3, DynamoDB")]
     for x, t, d in http:
         c.edge("path", [(x, 312), (x, 336)])
         c.box(x, 380, t, ["Lambda", d], "service", w=190 if x != 780 else 210, h=84, title_size=15, line_gap=19, tag_text="FUNCTION", aws="lambda")
@@ -53,7 +53,7 @@ def fig_container():
     # outbox relays and topic
     c.box(130, 535, "identity-outbox", ["Lambda, minute + wake-up", "drains identity.outbox"], "service", w=200, h=84, title_size=15, line_gap=19, tag_text="FUNCTION", aws="lambda")
     c.box(1150, 535, "chat-outbox", ["Lambda, hourly + wake-up", "drains chat.outbox"], "service", w=210, h=84, title_size=15, line_gap=19, tag_text="FUNCTION", aws="lambda")
-    c.box(640, 535, "SNS topic", ["one topic, 14 event types, raw delivery"], "queue", w=480, h=64, title_size=15, line_gap=19, aws="sns")
+    c.box(640, 535, "SNS topic", ["one topic, 16 event types (D-181)"], "queue", w=480, h=64, title_size=15, line_gap=19, aws="sns")
     c.edge("path", [(230, 535), (398, 535)])
     c.edge("path", [(1045, 535), (882, 535)])
     c.edge("path", [(830, 422), (830, 501)])
@@ -64,22 +64,22 @@ def fig_container():
     c.line([(640, 567), (640, 606)], "path")
     c.line([(110, 606), (1286, 606)], "path")
     c.label("event", 640, 600, "7 SQS queues, each with its own DLQ (5 deliveries, 14 days)", prefix=False)
-    cons = [("notification-sqs", "Supabase"), ("chat-sqs", "Neon chat, DynamoDB"), ("analytics-sqs", "Neon analytics"), ("identity-sqs", "Supabase, Auth"),
+    cons = [("notification-sqs", "Supabase/Neon D-184"), ("chat-sqs", "Neon chat, DynamoDB"), ("analytics-sqs", "Neon analytics"), ("identity-sqs", "Supabase, Auth"),
             ("media-sqs", "S3 media bucket"), ("moderation-sqs", "ledger; calls chat"), ("realtime-sqs", "DynamoDB; posts to WS")]
     for i, (t, d) in enumerate(cons):
         x = 110 + i * 196
         c.edge("event", [(x, 606), (x, 634)])
         c.box(x, 676, t, ["Lambda + queue", d], "service", w=184, h=80, title_size=14.5, line_gap=19, tag_text="FUNCTION", aws="lambda")
     # stores
-    sts = [(170, "Supabase", ["Auth; identity, notification,", "ai schemas; event ledger"], "external", 66),
+    sts = [(170, "Supabase", ["Auth; identity (+ notif/ai", "until D-184 cutover)"], "external", 66),
            (440, "Neon chat", ["chat schema"], "external", 66), (680, "Neon analytics", ["analytics schema"], "external", 66),
            (930, "DynamoDB", ["socket connections, TTL"], "store", 84), (1190, "S3", ["web, admin, media, backup"], "store", 84)]
     for x, t, d, k, h in sts:
         c.box(x, 790, t, d, k, w=250 if x == 170 else 220, h=h if x != 170 else 80, title_size=15, line_gap=19,
               tag_text="RENTED DB" if k == "external" else None,
               aws={"DynamoDB": "dynamodb", "S3": "s3"}.get(t, "postgresql"))
-    c.note(44, 872, "Each function names the stores it uses; arrows to the stores are left out to keep the figure readable. Three scheduled jobs are not drawn:", 13.5)
-    c.note(44, 892, "keepalive (daily ping of Supabase), backup (daily COPY dump of the three databases to S3, D-151) and dr-restore (daily restore into Sydney, D-162). 17 functions in all.", 13.5)
+    c.note(44, 872, "Each function names the stores it uses; arrows to the stores are left out. Three scheduled jobs are not drawn: keepalive, backup (D-151)", 13.5)
+    c.note(44, 892, "and dr-restore (D-162). 17 deployed functions (18 declared with notification-http, D-189 pending apply); Neon notif/ai cutover pending (D-184).", 13.5)
     c.legend_block(926, [("client", "Client program", "CLIENT"), ("external", "Managed edge or rented database", "EDGE / RENTED DB"),
                          ("service", "Lambda function we wrote", "FUNCTION"), ("queue", "SNS topic", "QUEUE"), ("store", "AWS data store", "STORE")],
                    [("path", "request, publish or invoke"), ("runtime", "two-way connection"), ("event", "queue delivery")],
@@ -95,6 +95,8 @@ EVENTS = [  # (event, publisher, path, consumers in CONS order)
     ("ReactionRemoved", "chat", "inline", "realtime"),
     ("ReadAdvanced", "chat", "inline", "realtime"),
     ("DeliveredAdvanced", "chat", "inline", "realtime"),
+    ("PollChanged", "chat", "inline", "realtime"),
+    ("PresenceChanged", "chat-ws", "inline", "realtime"),
     ("ConversationChanged", "chat", "outbox", "analytics"),
     ("ProfileChanged", "identity", "outbox", "chat analytics"),
     ("AdminChanged", "identity", "outbox", "chat analytics"),
@@ -108,7 +110,7 @@ CONS = ["notification", "chat", "analytics", "identity", "media", "moderation", 
 
 def fig_events():
     c = Fig(2, "Event catalogue: who publishes, who consumes",
-            "14 event types on one SNS topic; every queue receives every event and the consumer's parser ignores the types it does not handle", W=1400)
+            "16 event types on one SNS topic; PresenceChanged filters to realtime only (D-181); others reach all 7 queues", W=1400)
     x0, cw, y0 = 640, 106, 160
     c.text(40, y0 - 30, "Event type", 15, "bold", "start", "#455a64")
     c.text(330, y0 - 30, "Published by", 15, "bold", "start", "#455a64")
@@ -144,7 +146,7 @@ def fig_events():
         k = sum(1 for _, _, _, cs in EVENTS if n in cs.split())
         c.text(x0 + j * cw + cw / 2, yb + 26, str(k), 15, "bold", "middle")
     c.note(40, yb + 58, "Outbox: written by a trigger in the same transaction as the change, relayed to SNS (D-130). Inline: published by the use case after the commit,", 13.5)
-    c.note(40, yb + 78, "best effort. The AccountDeleted row is written in identity's outbox inside the deletion transaction (D-147). No SNS filter policy is set.", 13.5)
+    c.note(40, yb + 78, "best effort. The AccountDeleted row is written in identity's outbox inside the deletion transaction (D-147). PresenceChanged filters to realtime (D-181).", 13.5)
     # legend (hand-made: the marks are not boxes)
     ly = yb + 118
     c.text(44, ly, "What a mark means", 17, "bold", "start", "#455a64")
@@ -155,7 +157,7 @@ def fig_events():
     c.out.append(f'<rect x="770" y="{ly + 18}" width="76" height="24" fill="#ffffff" stroke="#263238" stroke-width="1.6"/>')
     c.text(808, ly + 35, "outbox", 13, "bold", "middle")
     c.text(860, ly + 35, "published through a transactional outbox", 14.5, "normal", "start")
-    c.text(44, ly + 76, "Take-away: realtime handles 7 types and identity only 1; MessageSent wakes 4 consumers, and each event costs 7 queue invocations.", 15.5, "bold", "start", "#37474f")
+    c.text(44, ly + 76, "Take-away: realtime handles 9 types and identity only 1; MessageSent wakes 4 consumers, and PresenceChanged goes only to realtime.", 15.5, "bold", "start", "#37474f")
     c.H = ly + 100
     c.save_fig("fig-b3-events")
 
@@ -163,13 +165,13 @@ def fig_events():
 def fig_ownership():
     c = Fig(3, "Data ownership: which service writes which store",
             "database per service (D-129); no foreign keys (D-104); a service never writes another service's schema", W=1600)
-    c.group(24, 150, 650, 470, "Supabase PostgreSQL")
+    c.group(24, 150, 650, 470, "Supabase (notif, ai -> Neon D-184 pending)")
     c.group(675, 150, 905, 470, "Neon ott-chat")
     c.group(930, 150, 1250, 470, "Neon ott-analytics")
     c.group(1275, 150, 1576, 470, "AWS")
-    st = [(105, 150, "identity", ["9 tables incl.", "outbox, rate", "counters"]), (260, 140, "notification", ["1 table"]), (400, 120, "ai", ["4 tables"]),
+    st = [(105, 150, "identity", ["11 tables incl.", "outbox, rate", "counters, QR"]), (260, 140, "notification", ["2 tables: inbox,", "devices (D-189)", "D-184 pending"]), (400, 120, "ai", ["4 tables", "D-184 pending"]),
           (560, 150, "public", ["processed_events", "(the ledger)"]),
-          (790, 200, "chat", ["9 tables incl.", "outbox, copies of", "users and blocks"]),
+          (790, 200, "chat", ["14 tables incl.", "outbox, copies,", "polls, bans"]),
           (1020, 160, "analytics", ["10 tables incl.", "copies of users,", "conversations"]), (1170, 130, "public", ["processed_", "events"]),
           (1350, 130, "DynamoDB", ["socket", "connections"]), (1495, 130, "S3 media", ["uploads,", "avatars"])]
     for x, w, t, d in st:
@@ -188,7 +190,7 @@ def fig_ownership():
     c.note(632, 520, "claim (event_id, handler)", 13.5, anchor="start")
     c.note(1245, 742, "chat-ws writes", 13, anchor="middle")
     c.note(1000, 794, "realtime reads; deletes a stale row on 410", 13, anchor="middle")
-    c.note(44, 830, "notification and analytics also claim their events in the ledger of their own database. media has no schema: it deletes a deleted account's objects (D-147).", 13.5)
+    c.note(44, 830, "D-184 created Neon projects ott-notification and ott-ai (cutover pending). notification and analytics also claim events in their own ledger; media owns no schema.", 13.5)
     c.legend_block(866, [("service", "Service (code we wrote)", "SERVICE"), ("store", "Schema, table or bucket", "STORE")],
                    [("path", "writes, owns"), ("supply", "reads or claims, never owns")],
                    "Take-away: six of eight services own a store; moderation and realtime own none and only claim events or read connections.")

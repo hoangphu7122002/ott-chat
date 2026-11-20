@@ -34,13 +34,13 @@ def fig_deployment():
 
     # compute
     node(c, 620, 450, "lambda", "7 SQS consumers", ["notification, chat, analytics,", "identity, media, moderation, realtime"])
-    node(c, 620, 610, "lambda", "4 HTTP functions", ["identity, chat, analytics, ai"])
+    node(c, 620, 610, "lambda", "4 HTTP (+1 pending)", ["identity, chat, analytics,", "ai (+ notification D-189)"])
     node(c, 620, 790, "lambda", "chat-ws", ["connect, typing, call signals"])
     node(c, 620, 950, "lambda", "5 scheduled functions", ["2 relays, keepalive, backup, DR restore"])
 
     # integration
     node(c, 880, 450, "sqs", "7 SQS queues", ["one DLQ each"])
-    node(c, 880, 610, "sns", "SNS topic", ["14 event types"])
+    node(c, 880, 610, "sns", "SNS topic", ["16 event types"])
 
     # data
     node(c, 1110, 290, "s3", "S3", ["web, admin, media, backup"])
@@ -57,8 +57,8 @@ def fig_deployment():
     # ---- outside AWS
     group(c, 1274, 150, 1576, 1090, "Outside AWS (rented)", stroke="#78909c", dash="6,4")
     node(c, 1425, 255, "github-actions", "GitHub Actions", ["CI/CD, OIDC token"])
-    node(c, 1425, 450, "postgresql", "Supabase", ["Auth; Postgres identity,", "notification, ai"])
-    node(c, 1425, 610, "postgresql", "Neon", ["Postgres chat, analytics"])
+    node(c, 1425, 450, "postgresql", "Supabase", ["Auth; identity", "(notif/ai until D-184)"])
+    node(c, 1425, 610, "postgresql", "Neon (4 projects)", ["chat, analytics live;", "notif, ai D-184 pending"])
     node(c, 1425, 790, "ai", "AI provider", ["Google Gemini (dev)"])
     node(c, 1425, 950, "cloudflare", "Cloudflare TURN", ["relay for 1-1 calls"])
 

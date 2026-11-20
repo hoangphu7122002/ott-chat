@@ -18,8 +18,8 @@
     <div style="flex: 1; min-width: 0">
       <span class="lab c-red" style="font-size: 19px">EVENTS</span
       ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
-        >every outbox event reaches the analytics queue; ledger (event_id, handler) makes a replay harmless
-        (D-56)</span
+        >MessageSent/ReactionAdded inline; dir &amp; deletion via outbox; consumer branches: rollup, copy,
+        erasure (D-56)</span
       >
     </div>
     <div style="flex: 1; min-width: 0">
@@ -36,13 +36,15 @@
   </div>
   <p class="pg"></p>
   <aside>
-    Thong. 50 s. Owner: analytics. A CQRS slice: events from the SNS topic reach the analytics queue; the
-    consumer claims (event_id, handler) in the idempotency ledger with INSERT ... ON CONFLICT DO NOTHING, so
-    redelivery is harmless (D-56, NFR-5), then rolls the event into pre-aggregated tables (D-46). The HTTP
-    side only reads rollups, for the personal statistics page and the admin dashboard (admin-only routes). Own
-    Neon database since D-129; its reader (an administrator) and its reasons to change differ from chat. Round
-    2 (D-150): sent and received, top conversations, engagement, hour of day, membership churn. If asked: the
-    idempotency proof is an integration test (analytics-writer.test.ts), the live replay check was blocked in
-    QA because the queues were empty.
+    Thong. 50 s. Owner: analytics. A CQRS slice: MessageSent and ReactionAdded publish inline from chat, while
+    ConversationChanged, ProfileChanged, AdminChanged and AccountDeleted arrive via outbox relays; in one
+    transaction the consumer claims (event_id, 'analytics') with INSERT ... ON CONFLICT DO NOTHING (D-56,
+    NFR-5) and branches into account erasure, directory copy updates, or pre-aggregated rollups (D-46;
+    MessageEdited and ReactionRemoved are ignored). The HTTP side only reads rollups, for the personal
+    statistics page and the admin dashboard (admin-only routes). Own Neon database since D-129; its reader
+    (an administrator) and its reasons to change differ from chat. Round 2 (D-150): sent and received
+    (received derived at read time as daily conversation total minus user sent), top conversations,
+    engagement, hour of day, membership churn. If asked: the idempotency proof is an integration test
+    (analytics-writer.test.ts), the live replay check was blocked in QA because the queues were empty.
   </aside>
 </section>
