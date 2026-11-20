@@ -1,0 +1,50 @@
+<section id="s07-phu-serverless" style="padding: 40px 100px 0">
+  <p class="eyebrow" style="font-size: 20px">01 · ARCHITECTURE</p>
+  <h2 style="font-size: 44px; margin-top: 4px">Serverless: one Lambda per entrypoint</h2>
+  <div style="margin-top: 12px; display: flex; justify-content: center">
+    <img
+      src="../images/aws-serverless.png"
+      alt="AWS diagram: CloudFront and S3, API Gateway HTTP and WebSocket, 17 Lambdas, SNS and SQS, DynamoDB, EventBridge"
+      style="width: 1500px; height: auto; border: 1.5px solid var(--line); border-radius: 8px"
+    />
+  </div>
+  <div style="display: flex; gap: 30px; width: 1500px; margin: 10px auto 0">
+    <div style="flex: 1; min-width: 0">
+      <span class="lab c-pur" style="font-size: 19px">COMPUTE</span
+      ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
+        >one function per entrypoint; nodejs22.x on arm64; live alias, rollback is an alias move</span
+      >
+    </div>
+    <div style="flex: 1; min-width: 0">
+      <span class="lab c-red" style="font-size: 19px">COST</span
+      ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
+        >$0 idle, pay per use; no VPC, so no NAT Gateway (D-42)</span
+      >
+    </div>
+    <div style="flex: 1; min-width: 0">
+      <span class="lab c-ora" style="font-size: 19px">TRADE-OFF</span
+      ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
+        >cold start on the first call, covered by a keepalive ping; ECS measured, not adopted (D-164)</span
+      >
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >17 functions and managed services, no VPC: nothing runs, and nothing is billed, while nobody
+      chats.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Phu. 45 s. 17 Lambda functions: 4 HTTP (identity, chat, analytics, ai), 1 WebSocket (chat-ws), 7 SQS
+    consumers, 5 scheduled (2 outbox relays, keepalive, backup, dr-restore). API Gateway HTTP and WebSocket,
+    CloudFront with S3 for the bundles and media, SNS and SQS for events, DynamoDB for socket connections,
+    EventBridge for schedules. nodejs22.x on arm64, every function behind a live alias (deploy = publish a
+    version and move the alias; rollback = move it back). No VPC (D-42): a VPC would force a NAT Gateway at
+    about $43 a month because Supabase and Neon are outside AWS. Cost: $0 when idle. Trade-off: the first call
+    after idle is a cold start, about 190-740 ms on chat measured (documented figure 1.8 s), covered by a
+    keepalive ping. ECS Fargate was built and measured on 2026-11-19 (warm p50 43 ms against 61 ms) and not
+    adopted (D-164): about $6-10 a month against $0, and the only gain was no cold start.
+  </aside>
+</section>

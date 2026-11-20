@@ -1,0 +1,48 @@
+<section id="s18-design-send" style="padding: 40px 100px 0">
+  <p class="eyebrow" style="font-size: 20px">07 · CHAT CORE</p>
+  <h2 style="font-size: 44px; margin-top: 4px">Design: send, order and no duplicates</h2>
+  <div style="margin-top: 12px; display: flex; justify-content: center">
+    <img
+      src="../images/aws-send.png"
+      alt="AWS diagram: send path, one INSERT, then MessageSent fan-out"
+      style="width: 1560px; height: auto; border: 1.5px solid var(--line); border-radius: 8px"
+    />
+  </div>
+  <div style="display: flex; gap: 30px; width: 1560px; margin: 10px auto 0">
+    <div style="flex: 1; min-width: 0">
+      <span class="lab c-pur" style="font-size: 19px">OWNER AND DATA</span
+      ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
+        >chat service; Neon chat: messages (seq is an identity column), rate_counters</span
+      >
+    </div>
+    <div style="flex: 1; min-width: 0">
+      <span class="lab c-red" style="font-size: 19px">EVENTS</span
+      ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
+        >MessageSent after the commit (D-130) to realtime, notification, analytics, moderation</span
+      >
+    </div>
+    <div style="flex: 1; min-width: 0">
+      <span class="lab c-ora" style="font-size: 19px">DECISION AND TRADE-OFF</span
+      ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
+        >D-07 ack after INSERT; D-48 order is the server seq. "Sent" is not "received"</span
+      >
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >The ack leaves after one INSERT, so sender latency does not depend on group size.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Cac. 55 s. Owner: chat, own Neon database (D-129). The client posts over HTTP with a clientMsgId. Use case
+    order: rate limit, membership read from chat own table (rule 12), tier-1 moderation (a pure function
+    behind a port), INSERT (seq is an identity column, D-48), ack. MessageSent is published after the commit,
+    awaited and best effort (D-130); fan-out is a consumer job so FR-4.4 (sender latency independent of group
+    size) holds. A duplicate clientMsgId returns the existing message (FR-3.8) and the client replaces its
+    pending copy. If asked: a failed publish leaves the message stored and the client repairs by delta sync;
+    QA 18 Nov: order 1 to 5 and no duplicate even with a dropped ack; QA BUG-2 (order 4 1 2 3 5) was fixed by
+    sending one message at a time per conversation.
+  </aside>
+</section>

@@ -1,0 +1,37 @@
+<section id="s09-phu-sec-1" style="padding: 40px 100px 0">
+  <p class="eyebrow" style="font-size: 20px">04 · SECURITY</p>
+  <h2 style="font-size: 44px; margin-top: 4px">Security (1): seven layers and the trust path</h2>
+  <div style="margin-top: 14px; flex: 1; min-height: 0; display: flex; justify-content: center">
+    <img
+      src="../images/aws-trust.png"
+      alt="AWS diagram: trust path for HTTP, WebSocket and service calls with seven security layers"
+      style="
+        width: 1720px;
+        height: auto;
+        align-self: flex-start;
+        border: 1.5px solid var(--line);
+        border-radius: 8px;
+      "
+    />
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >Six layers built at $0, and every hop proves identity: JWT, origin header or service token.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Phu. 50 s. D-43 names seven free layers and a zero-trust stance. 1 CloudFront as the only public entry; 2
+    a secret header only CloudFront sends, checked by the handler (D-99, platform/src/http/origin.ts); 3 JWT
+    verification in every service (platform/src/jwt.ts), algorithm read from the header, ES256 with JWKS on
+    hosted Supabase; 4 authorisation in the use case reading the owner own tables (rule 12; D-49); 5 request
+    schemas at the boundary and presigned-POST limits; 6 one IAM role per function; 7 narrow Postgres roles
+    are the next layer (D-100 chose one login per environment instead of six roles). Paths: HTTP, WebSocket
+    (token in the URL; the logger rewrites token=) and service calls (X-Ott-Service-Token, separate from the
+    origin header, D-115). Locks: a locked account is refused at sign-in at once (banned_until, D-126); an
+    already issued access token lives up to 1 hour. If asked: no WAF (D-45, about $8-10 a month); the origin
+    header is weak by design and stops opportunistic direct access only; the HS256 path stays reachable in the
+    cloud until Stage 3.
+  </aside>
+</section>

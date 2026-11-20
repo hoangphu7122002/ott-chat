@@ -1,0 +1,19 @@
+<section id="s03-aws-arch" style="padding: 40px 100px 0">
+  <p class="eyebrow" style="font-size: 20px">01 · ARCHITECTURE</p>
+  <h2 style="font-size: 44px; margin-top: 4px">Architecture on AWS: what runs where</h2>
+  <div style="margin-top: 14px; flex: 1; min-height: 0; display: flex; justify-content: center">
+    <img
+      src="../images/aws-arch.png"
+      alt="AWS-style architecture diagram"
+      style="height: 860px; width: auto; border: 1.5px solid var(--line); border-radius: 8px"
+    />
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Phu. 60 s. AWS-icon architecture diagram (report/presentation/images/aws-arch.png, made for the report).
+    Walk it left to right: clients, CloudFront (two distributions), API Gateway HTTP and WebSocket, Lambda
+    functions, SNS topic with one SQS queue and DLQ per consumer, DynamoDB for connections, S3, and the rented
+    databases (Supabase, two Neon projects). 17 functions. If asked: one region ap-southeast-1, one
+    environment (dev, D-141), no VPC (D-42).
+  </aside>
+</section>

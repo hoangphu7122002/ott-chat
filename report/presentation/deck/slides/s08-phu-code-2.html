@@ -1,0 +1,141 @@
+<section id="s08-phu-code-2">
+  <p class="eyebrow">03 · CODEBASE</p>
+  <h2>Codebase (2): layers, request path, patterns</h2>
+  <div class="body">
+    <div style="zoom: 1.12">
+      <div class="row" style="gap: 22px; align-items: flex-start">
+        <div style="flex: 0 0 640px">
+          <p class="lab c-pur" style="margin-bottom: 6px">Same shape in every service</p>
+          <pre
+            style="
+              margin: 0;
+              font-family: Menlo, Consolas, monospace;
+              font-size: 19px;
+              line-height: 1.38;
+              color: #272d3d;
+              background: #f8f8f8;
+              border-radius: 10px;
+              padding: 16px 22px;
+            "
+          >
+services/chat/
+  contract/     PUBLIC api + event types
+  internal/
+    domain/       rules, no libraries
+    application/  use cases + ports.ts
+    adapters/     inbound http sqs ws
+                  outbound store events media
+    entrypoints/  http sqs ws outbox (Lambda)
+  db/migrations/  tests/unit  tests/integration</pre>
+        </div>
+        <div class="f1">
+          <p class="lab c-red" style="margin-bottom: 6px">
+            POST /conversations/:id/messages, through the code
+          </p>
+          <div style="display: flex; align-items: center; margin-bottom: 14px">
+            <div class="tint blue" style="flex: 1; min-width: 0; font-size: 19px; padding: 10px 8px">
+              web service<small>httpClient + JWT</small>
+            </div>
+            <div class="arr"></div>
+            <div class="tint red" style="flex: 1; min-width: 0; font-size: 19px; padding: 10px 8px">
+              CloudFront, API GW<small>/api/v1</small>
+            </div>
+            <div class="arr"></div>
+            <div class="tint ora" style="flex: 1; min-width: 0; font-size: 19px; padding: 10px 8px">
+              lambda.ts<small>wires once</small>
+            </div>
+            <div class="arr"></div>
+            <div class="tint pur" style="flex: 1; min-width: 0; font-size: 19px; padding: 10px 8px">
+              routes.ts, handlers<small>parse, call, respond</small>
+            </div>
+          </div>
+          <div style="display: flex; align-items: center; margin-bottom: 14px">
+            <div class="tint pur" style="flex: 1; min-width: 0; font-size: 19px; padding: 10px 8px">
+              send-message.ts<small>use case</small>
+            </div>
+            <div class="arr"></div>
+            <div class="tint gry" style="flex: 1; min-width: 0; font-size: 19px; padding: 10px 8px">
+              ports.ts<small>interface</small>
+            </div>
+            <div class="arr"></div>
+            <div class="tint teal" style="flex: 1; min-width: 0; font-size: 19px; padding: 10px 8px">
+              message-repository.ts<small>Drizzle</small>
+            </div>
+            <div class="arr"></div>
+            <div class="tint teal" style="flex: 1; min-width: 0; font-size: 19px; padding: 10px 8px">
+              Postgres<small>chat.messages</small>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="lab c-teal" style="margin: 10px 0 6px">Six patterns, and the file to open first</p>
+      <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px">
+        <div class="box" style="padding: 10px 14px">
+          <p class="lab c-red" style="font-size: 20px">Outbox</p>
+          <p style="font-size: 18px; font-family: Menlo, monospace; color: #5b6170; line-height: 1.25">
+            platform/src/postgres/outbox.ts
+          </p>
+        </div>
+        <div class="box" style="padding: 10px 14px">
+          <p class="lab c-pur" style="font-size: 20px">SNS to SQS + DLQ</p>
+          <p style="font-size: 18px; font-family: Menlo, monospace; color: #5b6170; line-height: 1.25">
+            terraform/modules/event-bus
+          </p>
+        </div>
+        <div class="box" style="padding: 10px 14px">
+          <p class="lab c-ora" style="font-size: 20px">Ports and adapters</p>
+          <p style="font-size: 18px; font-family: Menlo, monospace; color: #5b6170; line-height: 1.25">
+            application/ports.ts
+          </p>
+        </div>
+        <div class="box" style="padding: 10px 14px">
+          <p class="lab c-blue" style="font-size: 20px">Mock or real (web)</p>
+          <p style="font-size: 18px; font-family: Menlo, monospace; color: #5b6170; line-height: 1.25">
+            api/serviceAdapter.ts
+          </p>
+        </div>
+        <div class="box" style="padding: 10px 14px">
+          <p class="lab c-teal" style="font-size: 20px">Schema per service</p>
+          <p style="font-size: 18px; font-family: Menlo, monospace; color: #5b6170; line-height: 1.25">
+            services/*/db/migrations
+          </p>
+        </div>
+        <div class="box" style="padding: 10px 14px">
+          <p class="lab c-red" style="font-size: 20px">Shared contract</p>
+          <p style="font-size: 18px; font-family: Menlo, monospace; color: #5b6170; line-height: 1.25">
+            services/*/contract/api
+          </p>
+        </div>
+      </div>
+      <p class="small" style="font-size: 20px; margin-top: 8px">
+        Add an endpoint in this order: domain rule, port, use case, repository, schema + handler + route,
+        client type, then make ci-full.
+      </p>
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >The order you build an endpoint in is the order the request travels, and the same six patterns repeat
+      in every service.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Phu. 50 s. Moved here from the codebase tour. Shape (services/chat on main): contract/ (public API types
+    and event schemas), internal/domain (rules, standard library only), application (one file per use case
+    plus ports.ts), adapters/inbound (http, sqs, ws) and adapters/outbound (store with Drizzle repositories,
+    events, outbox, media, ai), entrypoints (the Lambda handlers), db/migrations, tests/unit and
+    tests/integration; seven aliases per service in tsconfig.base.json (@chat/domain/*, application, adapters,
+    entrypoints, contract, tests, @chat/*). Request path: clients/web/src/modules/chat/services (real adapter
+    over api/httpClient) to CloudFront and API Gateway, entrypoints/http/lambda.ts (builds adapters once,
+    outside the handler, rule 8), adapters/inbound/http/routes.ts and handlers.ts (verify caller, zod parse,
+    call, respond), application/send-message.ts, application/ports.ts,
+    adapters/outbound/store/message-repository.ts, Postgres; errors map to a status in one place
+    (errorResponse). Patterns: outbox (platform/src/postgres/outbox.ts, D-130), SNS to SQS with a DLQ per
+    consumer (terraform/modules/event-bus), ports and adapters (use cases take ports first, unit tests use
+    fakes), mock or real on the web (createServiceAdapter in clients/web/src/api/serviceAdapter.ts), schema
+    per service, shared contract (D-68). Source: .claude/skills/add-endpoint. If asked: tests are five levels
+    (unit, integration, web logic, Playwright, deployed smoke); see the testing slide in the delivery block.
+  </aside>
+</section>

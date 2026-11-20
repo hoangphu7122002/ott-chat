@@ -1,0 +1,113 @@
+<section id="s07-phu-code-1">
+  <p class="eyebrow">03 · CODEBASE</p>
+  <h2>Codebase (1): monorepo, independence, enforced rules</h2>
+  <div class="body">
+    <div style="zoom: 1.02">
+      <div class="row" style="gap: 20px; align-items: flex-start">
+        <div style="flex: 0 0 520px">
+          <p class="lab c-red" style="margin-bottom: 6px">One pnpm workspace</p>
+          <pre
+            style="
+              margin: 0;
+              font-family: Menlo, Consolas, monospace;
+              font-size: 19px;
+              line-height: 1.38;
+              color: #272d3d;
+              background: #f8f8f8;
+              border-radius: 10px;
+              padding: 16px 22px;
+            "
+          >
+services/*  8 packages
+  identity chat realtime notification
+  analytics moderation media ai
+kernel/     pure: Result, Clock, ids
+platform/   HTTP kit, JWT, Postgres, S3
+clients/*   web admin mobile macos theme
+tools/      keepalive backup dev-server
+terraform/ docs/ scripts/ tests/e2e</pre>
+        </div>
+        <div class="f1">
+          <p class="lab c-pur" style="margin-bottom: 6px">Why services stay independent</p>
+          <div class="col" style="gap: 10px">
+            <div class="tint red" style="text-align: left; padding: 10px 16px; font-size: 22px">
+              Code<small>only contract/ crosses a service line</small>
+            </div>
+            <div class="tint pur" style="text-align: left; padding: 10px 16px; font-size: 22px">
+              Data<small
+                >own schema and migrations; chat and analytics: own Neon project, no foreign keys</small
+              >
+            </div>
+            <div class="tint ora" style="text-align: left; padding: 10px 16px; font-size: 22px">
+              Run time<small
+                >events or HTTP + service token; each function deploys and rolls back alone</small
+              >
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="row" style="gap: 20px; align-items: flex-start; margin-top: 14px">
+        <div style="flex: 0 0 300px">
+          <p class="lab c-blue" style="margin-bottom: 6px">Imports point inward</p>
+          <div class="col" style="gap: 0">
+            <div class="tint red" style="padding: 7px 10px; font-size: 20px">entrypoints</div>
+            <div class="arrv" style="flex: 0 0 10px; height: 10px"></div>
+            <div class="tint ora" style="padding: 7px 10px; font-size: 20px">adapters</div>
+            <div class="arrv" style="flex: 0 0 10px; height: 10px"></div>
+            <div class="tint pur" style="padding: 7px 10px; font-size: 20px">
+              application: use cases + ports
+            </div>
+            <div class="arrv" style="flex: 0 0 10px; height: 10px"></div>
+            <div class="tint blue" style="padding: 7px 10px; font-size: 20px">domain</div>
+            <div class="arrv" style="flex: 0 0 10px; height: 10px"></div>
+            <div class="tint teal" style="padding: 7px 10px; font-size: 20px">kernel</div>
+          </div>
+        </div>
+        <div class="f1">
+          <p class="lab c-blue" style="margin-bottom: 6px">Rules the build enforces (dependency-cruiser)</p>
+          <p class="small" style="font-size: 20px">
+            domain uses only the standard library · application never imports adapters · adapters never import
+            each other · no service reaches into another one's internal/ · application never imports platform
+            · AWS SDK stays at the edge · no cycles
+          </p>
+        </div>
+        <div class="f1">
+          <div class="col" style="gap: 8px">
+            <div class="tint teal" style="text-align: left; padding: 10px 16px; font-size: 22px">
+              make lint<small>types, eslint, prettier, six import rules</small>
+            </div>
+            <div class="tint pur" style="text-align: left; padding: 10px 16px; font-size: 22px">
+              make lint-arch-verify<small>each rule still rejects a violation</small>
+            </div>
+            <div class="tint red" style="text-align: left; padding: 10px 16px; font-size: 22px">
+              pre-push hook<small>lint + unit tests before a push</small>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >One workspace, one door per service, and a build that fails on a forbidden import: 0 in 2,108.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Phu. 50 s. Moved here from the codebase tour. Workspace: pnpm-workspace.yaml lists kernel, platform,
+    services/*, clients/*, tools/keepalive, tools/backup; the root package.json holds the shared tooling
+    (eslint, prettier, vitest, dependency-cruiser, Playwright, esbuild) and each package its own dependencies;
+    terraform, docs, scripts, tests/e2e and supabase sit beside it. Independence: code (rule 4: no service
+    reaches into another one internal/; contract/ is public, AGENTS rule 14, D-68), data (db/migrations beside
+    the code, scripts/service-migrate.sh, forward only D-93; chat and analytics own Neon projects D-129; no
+    foreign keys D-104) and run time (events SNS to SQS, or HTTP with X-Ott-Service-Token D-115;
+    scripts/deploy-service.sh publishes a version and moves the live alias; the Deploy to Dev workflow has a
+    changes job so only changed services deploy). Rules: .dependency-cruiser.cjs (rule-1 domain pure, rule-2
+    application never imports adapters, rule-3 adapters never import each other, rule-4 service and client
+    boundaries, rule-5 application never imports platform, rule-6 AWS at the edge, no-circular, no-orphans);
+    the rules failed silently twice, hence make lint-arch-verify; .githooks/pre-push runs make lint and make
+    test-unit. Result 18 Nov: 653 modules, 2,108 imports, 0 forbidden. If asked: AGENTS.md still says five
+    rules and one shared database; the config has six rules and D-129 split the databases.
+  </aside>
+</section>

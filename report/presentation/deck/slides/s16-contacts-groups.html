@@ -1,0 +1,48 @@
+<section id="s16-contacts-groups" style="padding: 40px 100px 0">
+  <p class="eyebrow" style="font-size: 20px">07 · CHAT CORE</p>
+  <h2 style="font-size: 44px; margin-top: 4px">Contacts and groups: who owns what</h2>
+  <div style="margin-top: 12px; display: flex; justify-content: center">
+    <img
+      src="../images/aws-owner.png"
+      alt="AWS diagram: what identity owns, what chat owns, and the events that copy between them"
+      style="width: 1420px; height: auto; border: 1.5px solid var(--line); border-radius: 8px"
+    />
+  </div>
+  <div style="display: flex; gap: 30px; width: 1420px; margin: 10px auto 0">
+    <div style="flex: 1; min-width: 0">
+      <span class="lab c-pur" style="font-size: 19px">OWNER AND DATA</span
+      ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
+        >identity: profiles, contacts, blocks (Supabase). chat: groups, membership, pin, mute (Neon)</span
+      >
+    </div>
+    <div style="flex: 1; min-width: 0">
+      <span class="lab c-red" style="font-size: 19px">EVENTS</span
+      ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
+        >ProfileChanged and BlockChanged leave through the identity outbox to the chat queue</span
+      >
+    </div>
+    <div style="flex: 1; min-width: 0">
+      <span class="lab c-ora" style="font-size: 19px">DECISION AND TRADE-OFF</span
+      ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
+        >D-49 membership from chat's own table; D-129 copies for blocks and the admin flag, about a minute
+        old</span
+      >
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">DEPENDENCY RULE</span
+    ><span class="txt"
+      >Authorisation reads only the owner's own table; copies are allowed only where a minute of lag is
+      harmless.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Cac. 45 s. Accounts, contacts, friend requests, blocks, admin directory and avatars belong to identity;
+    groups, membership, roles, pin and mute (FR-2.8, max 5 pins, mute is presentation only) belong to chat
+    (D-49), so a removed member gets nothing more at once (FR-2.4). A message is visible to a member only from
+    the seq at which they joined (FR-4.3). Since D-129 chat keeps copies of blocks and the admin flag fed by
+    identity events through the outbox: a block takes effect about a minute late and a revoked admin keeps
+    admin routes for up to about a minute (audit finding 9; rule 12 not amended). Sources: ch04, ch11 11.2.
+  </aside>
+</section>

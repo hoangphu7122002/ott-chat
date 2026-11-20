@@ -1,0 +1,39 @@
+<section id="s36-deployment" style="padding: 40px 100px 0">
+  <p class="eyebrow" style="font-size: 20px">08 · DELIVERY AND QA</p>
+  <h2 style="font-size: 44px; margin-top: 4px">Deployment on AWS, and the Terraform layout</h2>
+  <div style="margin-top: 14px; flex: 1; min-height: 0; display: flex; justify-content: center">
+    <img
+      src="../images/aws-terraform.png"
+      alt="AWS diagram: Terraform modules and the AWS resources they create"
+      style="
+        width: 1720px;
+        height: auto;
+        align-self: flex-start;
+        border: 1.5px solid var(--line);
+        border-radius: 8px;
+      "
+    />
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >Terraform owns infrastructure; scripts own code (D-70); nodejs22.x on arm64 behind a live alias.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Huy. 60 s. Reused from the right half of old slide 5. One region ap-southeast-1, two CloudFront
+    distributions, two gateways, 17 functions, one SNS topic with queues, one DynamoDB table, three S3 buckets
+    (a fourth, for backups, defined in code), SSM. No VPC (D-42). Databases outside AWS: Supabase and two Neon
+    projects. Terraform packages counted 18 Nov (the KPI tile is a fresh count of resource blocks on 20 Nov:
+    145 in 87 files): bootstrap (6 files, 8 resources; state bucket, OIDC provider and role, Actions
+    variables; applied once by hand), config (9 files, 0 resources: names, prefix ott-, SSM path), modules (36
+    files, 87 resources, nine modules at the time, now 11 in terraform/modules with dr-restore and
+    replica-bucket: service, http-api, frontend, media, websocket-api, event-bus, scheduled-function,
+    keepalive, backup), live/dev (17 files, 19 resources). Every HTTP Lambda is one for_each map; seven
+    consumers are a map. Functions are created with a placeholder zip and ignore_changes on code. If asked:
+    backup, DR restore and replication are applied and checked (docs/ops/disaster-recovery.md); deletion
+    queues, calls and edge limits are applied and live (checked read-only on 20 Nov: consumer roles, function
+    environments, routes and stage limits). Sources: ch09 9.1-9.2.
+  </aside>
+</section>

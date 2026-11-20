@@ -1,0 +1,50 @@
+<section id="s22-design-media" style="padding: 40px 100px 0">
+  <p class="eyebrow" style="font-size: 20px">07 · CHAT CORE</p>
+  <h2 style="font-size: 44px; margin-top: 4px">Design: media and message content</h2>
+  <div style="margin-top: 12px; display: flex; justify-content: center">
+    <img
+      src="../images/aws-media.png"
+      alt="AWS diagram: presigned upload straight to S3 and CloudFront signed view"
+      style="width: 1480px; height: auto; border: 1.5px solid var(--line); border-radius: 8px"
+    />
+  </div>
+  <div style="display: flex; gap: 30px; width: 1480px; margin: 10px auto 0">
+    <div style="flex: 1; min-width: 0">
+      <span class="lab c-pur" style="font-size: 19px">OWNER AND DATA</span
+      ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
+        >chat service (and the media consumer); private S3 media bucket, key and size in chat.messages</span
+      >
+    </div>
+    <div style="flex: 1; min-width: 0">
+      <span class="lab c-red" style="font-size: 19px">EVENTS</span
+      ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
+        >none on the upload path; the media consumer erases objects on account deletion</span
+      >
+    </div>
+    <div style="flex: 1; min-width: 0">
+      <span class="lab c-ora" style="font-size: 19px">DECISION AND TRADE-OFF</span
+      ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
+        >D-17, D-53 presigned POST then HeadObject; D-50 CloudFront signed URLs. Two steps for the client, no
+        byte crosses a Lambda</span
+      >
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >Media goes client to S3 and back through CloudFront, so Lambda only signs and checks.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Cac. 50 s. Owner: chat (routes) with the media service as an SQS consumer (cleans objects on account
+    deletion). Upload: the client asks for a presigned POST (valid 5 minutes, content-length-range,
+    Content-Type, key prefix uploads/&lt;userId&gt;/); the browser uploads straight to S3; when the message is
+    sent, chat calls HeadObject to check the object exists and is the caller own (D-53). Viewing uses
+    CloudFront signed URLs of 1 to 2 hours (D-50: CloudFront 1 TB free, S3 direct is $0.09 per GB). AGENTS
+    rule 10: media never passes through Lambda. Content kinds: text, image, video (mp4), document, reaction;
+    reply (read-time quote), forward (server-side copy, D-144), pin (one per conversation), edit (sender,
+    text, 15 min, D-149), @mention (D-149), voice (audio, D-168). If asked: no S3 lifecycle rule for orphan
+    uploads yet.
+  </aside>
+</section>

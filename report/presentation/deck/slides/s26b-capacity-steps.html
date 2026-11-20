@@ -1,0 +1,118 @@
+<section id="s26b-capacity-steps" style="padding: 40px 100px 0">
+  <p class="eyebrow" style="font-size: 20px">07 · CAPACITY</p>
+  <h2 style="font-size: 44px; margin-top: 4px">Capacity: the limits and what we change first</h2>
+  <div style="margin-top: 14px; display: flex; gap: 40px">
+    <div style="flex: 1.15; min-width: 0">
+      <p class="lab c-red" style="font-size: 21px; margin-bottom: 6px">Per hop, active users supported</p>
+      <table class="tbl" style="font-size: 21px; table-layout: fixed">
+        <tr>
+          <th style="width: 29%">Hop</th>
+          <th style="width: 32%">Limit</th>
+          <th style="width: 22%">Active users</th>
+          <th style="width: 17%"></th>
+        </tr>
+        <tr>
+          <td><b style="color: #272d3d">Lambda (account, shared)</b></td>
+          <td>1,000 concurrent</td>
+          <td>about 6,400</td>
+          <td><span class="tag teal">scales</span></td>
+        </tr>
+        <tr>
+          <td><b style="color: #272d3d">API Gateway, SNS, DynamoDB</b></td>
+          <td>10,000 rps, 1,500 msg/s, 4,000 writes/s</td>
+          <td>15,000 to 34,000</td>
+          <td><span class="tag teal">scales</span></td>
+        </tr>
+        <tr>
+          <td><b style="color: #272d3d">Edge throttles (config)</b></td>
+          <td>WebSocket 50 rps, send 20 rps</td>
+          <td>430 to 600</td>
+          <td><span class="tag teal">raised for $0</span></td>
+        </tr>
+        <tr>
+          <td><b style="color: #272d3d">Neon chat database, Free</b></td>
+          <td>0.25 CU, 100 CU-hours a month</td>
+          <td>600 to 1,900</td>
+          <td><span class="tag red">the limit</span></td>
+        </tr>
+        <tr>
+          <td><b style="color: #272d3d">Supabase Free pooler, Nano</b></td>
+          <td>200 pooler clients</td>
+          <td>500 to 2,500</td>
+          <td><span class="tag red">the limit</span></td>
+        </tr>
+      </table>
+      <p style="font-size: 20px; margin-top: 14px; color: #5b6170; line-height: 1.3">
+        Neon (PgBouncer) and Supabase (Supavisor) already pool connections. Estimate from published limits,
+        not a load test.
+      </p>
+    </div>
+    <div style="flex: 1; min-width: 0">
+      <p class="lab c-pur" style="font-size: 21px; margin-bottom: 6px">What we change first, per month</p>
+      <div
+        style="display: flex; gap: 16px; align-items: baseline; padding: 7px 0; border-top: 1px solid #e6e8ee"
+      >
+        <b class="c-ora" style="flex: 0 0 120px; font-size: 24px">$0</b
+        ><span style="font-size: 22px; line-height: 1.25; color: #272d3d"
+          >Raise the edge throttles (WebSocket 500 rps, send 200 rps); typing frames only on start and
+          stop</span
+        >
+      </div>
+      <div
+        style="display: flex; gap: 16px; align-items: baseline; padding: 7px 0; border-top: 1px solid #e6e8ee"
+      >
+        <b class="c-ora" style="flex: 0 0 120px; font-size: 24px">$19 to $38</b
+        ><span style="font-size: 22px; line-height: 1.25; color: #272d3d"
+          >Neon Launch, autoscaling 0.25 to 1 CU: no CU-hour cap, a higher CPU ceiling</span
+        >
+      </div>
+      <div
+        style="display: flex; gap: 16px; align-items: baseline; padding: 7px 0; border-top: 1px solid #e6e8ee"
+      >
+        <b class="c-ora" style="flex: 0 0 120px; font-size: 24px">$0 to $25</b
+        ><span style="font-size: 22px; line-height: 1.25; color: #272d3d"
+          >Smaller pools on Supabase consumers (DB_POOL_MAX 1 to 2); Supabase Pro if needed ($25, +$15
+          compute)</span
+        >
+      </div>
+      <div
+        style="display: flex; gap: 16px; align-items: baseline; padding: 7px 0; border-top: 1px solid #e6e8ee"
+      >
+        <b class="c-ora" style="flex: 0 0 120px; font-size: 24px">$0</b
+        ><span style="font-size: 22px; line-height: 1.25; color: #272d3d"
+          >Reserved concurrency for chat, chat-ws and realtime; the Lambda quota to 3,000 on request</span
+        >
+      </div>
+      <div
+        style="display: flex; gap: 16px; align-items: baseline; padding: 7px 0; border-top: 1px solid #e6e8ee"
+      >
+        <b class="c-ora" style="flex: 0 0 120px; font-size: 24px">$0</b
+        ><span style="font-size: 22px; line-height: 1.25; color: #272d3d"
+          >A k6 run, 200 to 2,000 sockets, to replace this estimate with measurements</span
+        >
+      </div>
+    </div>
+  </div>
+
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >The edge limits are knobs; one database plan and a pooler setting lift the ceiling.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Thong. 40 s. Same estimate as the previous slide (report/presentation/capacity-analysis.md section 6):
+    estimate from published limits, not a load test. Scales by itself: Lambda, SQS, SNS, DynamoDB on-demand,
+    the WebSocket socket count and CloudFront, up to the quotas in the table, with nothing to change until
+    about 6,000 active users; pay per use grows linearly (about $0.005 per active user-hour, list prices, an
+    assumption). The changes: the edge throttles live in terraform/config/limits and cost nothing; Neon Launch
+    is $0.106 per CU-hour (about $19 always on at 0.25 CU, about $38 with 8 hours a day at 1 CU); Supabase Pro
+    $25 plus Small compute $15; reserved concurrency shields these functions from sibling projects;
+    provisioned concurrency 1 on chat would hide the 736 ms cold start for about $5-6. RDS Proxy applies only
+    to RDS or Aurora, and Neon (PgBouncer) and Supabase (Supavisor) already pool. The 7-consumers-per-event
+    fan-out (3 events per message) is the largest cost line. Caveats if asked: the Lambda account is shared;
+    Neon Free gives about 400 awake hours a month at 0.25 CU, so steady daily use plus hourly backups could
+    suspend the chat database before month end; Supabase Auth allows 30 sign-ins per 5 minutes per IP.
+  </aside>
+</section>

@@ -1,0 +1,69 @@
+<section id="s31-stats">
+  <p class="eyebrow">07 · AI AND SAFETY</p>
+  <h2>Statistics, round 2, and the admin dashboard</h2>
+  <div class="body">
+    <div style="zoom: 1.45; flex: 1; display: flex; flex-direction: column; min-height: 0">
+      <p class="lab c-red" style="margin-bottom: 8px">
+        Round 1, checked in QA on the deployed stack (18 Nov)
+      </p>
+      <div class="row" style="gap: 12px">
+        <div class="tint red" style="flex: 1; min-width: 0; padding: 20px 12px">
+          DAU<small>daily active users</small>
+        </div>
+        <div class="tint red" style="flex: 1; min-width: 0; padding: 20px 12px">
+          Registrations<small>per day</small>
+        </div>
+        <div class="tint red" style="flex: 1; min-width: 0; padding: 20px 12px">
+          Messages<small>per day</small>
+        </div>
+        <div class="tint red" style="flex: 1; min-width: 0; padding: 20px 12px">
+          Top groups<small></small>
+        </div>
+        <div class="tint red" style="flex: 1; min-width: 0; padding: 20px 12px">
+          Content types<small></small>
+        </div>
+        <div class="tint red" style="flex: 1; min-width: 0; padding: 20px 12px">Reactions<small></small></div>
+      </div>
+      <p class="lab c-pur" style="margin: 28px 0 8px">Round 2 (D-150)</p>
+      <div class="row" style="gap: 12px">
+        <div class="tint pur" style="flex: 1; min-width: 0; padding: 20px 12px">
+          Sent / received<small>per user</small>
+        </div>
+        <div class="tint pur" style="flex: 1; min-width: 0; padding: 20px 12px">
+          Top conversations<small></small>
+        </div>
+        <div class="tint pur" style="flex: 1; min-width: 0; padding: 20px 12px">
+          Engagement<small></small>
+        </div>
+        <div class="tint pur" style="flex: 1; min-width: 0; padding: 20px 12px">
+          Hour of day<small>24 UTC buckets</small>
+        </div>
+        <div class="tint pur" style="flex: 1; min-width: 0; padding: 20px 12px">
+          Membership churn<small>joins and leaves</small>
+        </div>
+      </div>
+      <div class="row" style="gap: 16px; margin-top: 28px">
+        <div class="tint gry" style="flex: 2; font-size: 22px">
+          Admin dashboard: KPI tiles with deltas, sortable tables, explained empty states
+        </div>
+        <div class="tint gry" style="flex: 1; font-size: 22px">4 new analytics tables, one migration</div>
+      </div>
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >Admin sees real data from the deployed stack: eleven figures from pre-aggregated tables.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Thong. 45 s. Round 1 (QA 18 Nov passed): DAU, registrations per day, messages per day, top groups, content
+    types, reactions, all real data. Round 2 (D-150, commits 28cd403, d933290, 0769e86; migration
+    20261118140000_analytics_stats_round2.sql): sent/received, top conversations, engagement, hour-of-day (24
+    UTC buckets), membership churn; four new tables; churn counting date 2026-11-18. Admin dashboard UX
+    merged: KPI tiles with deltas, sections, merged group-membership chart, explained empty states, sortable
+    tables, moderation triage (batch, shortcuts, undo) in clients/admin. First load of the statistics page
+    after idle took 6 to 10 s (BUG-3, cold start). Sources: refresh-facts section 3, ch12.
+  </aside>
+</section>

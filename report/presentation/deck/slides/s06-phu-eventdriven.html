@@ -1,0 +1,51 @@
+<section id="s06-phu-eventdriven" style="padding: 40px 100px 0">
+  <p class="eyebrow" style="font-size: 20px">01 · ARCHITECTURE</p>
+  <h2 style="font-size: 44px; margin-top: 4px">Event-driven: outbox, topic, one queue per consumer</h2>
+  <div style="margin-top: 12px; display: flex; justify-content: center">
+    <img
+      src="../images/aws-eventdriven.png"
+      alt="AWS diagram: outbox relays and inline publish to SNS, seven SQS queues with DLQs, seven consumers"
+      style="width: 1500px; height: auto; border: 1.5px solid var(--line); border-radius: 8px"
+    />
+  </div>
+  <div style="display: flex; gap: 30px; width: 1500px; margin: 10px auto 0">
+    <div style="flex: 1; min-width: 0">
+      <span class="lab c-pur" style="font-size: 19px">PRODUCERS</span
+      ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
+        >outbox relays (same transaction as the change) and chat inline after the commit</span
+      >
+    </div>
+    <div style="flex: 1; min-width: 0">
+      <span class="lab c-red" style="font-size: 19px">DELIVERY</span
+      ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
+        >at least once; ledger (event_id, handler); newest wins; DLQ after 5, kept 14 days</span
+      >
+    </div>
+    <div style="flex: 1; min-width: 0">
+      <span class="lab c-ora" style="font-size: 19px">ADD A CONSUMER</span
+      ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
+        >one new key in the consumers map: queue, DLQ, own IAM role, Lambda</span
+      >
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >One topic and one queue per consumer: add a consumer without touching a producer.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Phu. 45 s. How it is built here, not theory. Producers: the identity and chat outbox relays publish rows
+    written in the same transaction as the change (D-130); chat also publishes MessageSent and other
+    high-frequency events inline after the commit. One SNS topic carries 11 event types. Each of the 7
+    consumers (notification, chat, analytics, identity, media, moderation, realtime) has its own SQS queue,
+    its own DLQ and its own IAM role scoped to that queue. Delivery is at least once; consumers claim
+    (event_id, handler) in a ledger, and events are full snapshots applied newest-wins, so a replay changes
+    nothing (D-56). After 5 deliveries a message moves to the DLQ (kept 14 days) and an alarm e-mails a
+    person. PresenceChanged is the most frequent event and is filtered away from 6 of the 7 queues (D-181, on
+    main). Adding a consumer is a new key in the consumers map of the event-bus module
+    (terraform/live/dev/event-bus.tf): queue, DLQ, role and a placeholder Lambda. No mediator: nobody
+    orchestrates, services only react.
+  </aside>
+</section>

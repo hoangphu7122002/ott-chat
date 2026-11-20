@@ -1,0 +1,48 @@
+<section id="s20-design-receipts" style="padding: 40px 100px 0">
+  <p class="eyebrow" style="font-size: 20px">07 · CHAT CORE</p>
+  <h2 style="font-size: 44px; margin-top: 4px">Design: receipts, typing and presence</h2>
+  <div style="margin-top: 12px; display: flex; justify-content: center">
+    <img
+      src="../images/aws-receipts.png"
+      alt="AWS diagram: receipts, typing and presence"
+      style="width: 1480px; height: auto; border: 1.5px solid var(--line); border-radius: 8px"
+    />
+  </div>
+  <div style="display: flex; gap: 30px; width: 1480px; margin: 10px auto 0">
+    <div style="flex: 1; min-width: 0">
+      <span class="lab c-pur" style="font-size: 19px">OWNER AND DATA</span
+      ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
+        >chat and chat-ws; two cursors per member (conversation_members); DynamoDB lastHeartbeat</span
+      >
+    </div>
+    <div style="flex: 1; min-width: 0">
+      <span class="lab c-red" style="font-size: 19px">EVENTS</span
+      ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
+        >a frame to the sender through the realtime path; typing is relayed, never stored</span
+      >
+    </div>
+    <div style="flex: 1; min-width: 0">
+      <span class="lab c-ora" style="font-size: 19px">DECISION AND TRADE-OFF</span
+      ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
+        >D-166 Sent, Delivered, Seen from a device ack; D-159 a block cuts all three. Cursors give a status,
+        never a time</span
+      >
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >One cursor per member answers "who has seen it" at a cost that does not grow with messages.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Cac. 45 s. Owner: chat (cursors on conversation_members, D-166) and chat-ws (typing frames). The status
+    under your newest message is computed on the client from the member cursors: Sent (acknowledged),
+    Delivered (the other device stored it: PUT /delivered), Seen (PUT /read, read implies delivered). The
+    cursor model stays and never gives times. Typing is a frame per 3 s, relayed, never stored. Presence is a
+    heartbeat row; D-159: a block cuts typing, presence, reactions and receipts. If asked: the live frame to
+    the sender needs the cloud socket; the local dev server has none (screens on the next slide were driven
+    through the API).
+  </aside>
+</section>

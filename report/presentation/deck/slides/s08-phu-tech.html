@@ -1,0 +1,105 @@
+<section id="s08-phu-tech">
+  <p class="eyebrow">02 · TECHNOLOGY</p>
+  <h2>Technology analysis: chosen, instead of, why, cost</h2>
+  <div class="body">
+    <table class="tbl" style="font-size: 22px; table-layout: fixed">
+      <tr>
+        <th style="width: 15%">Area</th>
+        <th style="width: 24%">Chosen</th>
+        <th style="width: 27%">Instead of</th>
+        <th style="width: 23%">Why</th>
+        <th style="width: 11%">Monthly</th>
+      </tr>
+      <tr>
+        <td>Compute</td>
+        <td><b style="color: #272d3d">Lambda, Node 22, arm64</b></td>
+        <td>ECS Fargate (built, measured, D-164), about $102 a month with ALB and Redis</td>
+        <td>scales to zero</td>
+        <td><span class="tag teal">$0</span></td>
+      </tr>
+      <tr>
+        <td>Language</td>
+        <td><b style="color: #272d3d">TypeScript</b></td>
+        <td>Go (reversed the same day), Java / Spring</td>
+        <td>I/O-bound work, shared API types</td>
+        <td><span class="tag teal">$0</span></td>
+      </tr>
+      <tr>
+        <td>Messaging</td>
+        <td><b style="color: #272d3d">SNS, one SQS queue and DLQ per consumer</b></td>
+        <td>SQS FIFO</td>
+        <td>order comes from seq, not the bus</td>
+        <td><span class="tag teal">$0</span></td>
+      </tr>
+      <tr>
+        <td>Realtime</td>
+        <td><b style="color: #272d3d">API Gateway WebSocket, DynamoDB</b></td>
+        <td>ECS + ALB + Redis backplane</td>
+        <td>sockets held for free, NFR-3 asks 200</td>
+        <td><span class="tag teal">$0 idle</span></td>
+      </tr>
+      <tr>
+        <td>Identity data</td>
+        <td><b style="color: #272d3d">Supabase Postgres and Auth</b></td>
+        <td>RDS + Cognito</td>
+        <td>one source of truth for users</td>
+        <td><span class="tag teal">$0</span></td>
+      </tr>
+      <tr>
+        <td>Chat, analytics data</td>
+        <td><b style="color: #272d3d">Neon, one project each</b></td>
+        <td>one shared database</td>
+        <td>each owner enforces its schema</td>
+        <td><span class="tag teal">$0 (Free)</span></td>
+      </tr>
+      <tr>
+        <td>Delivery</td>
+        <td><b style="color: #272d3d">Terraform; GitHub Actions with OIDC</b></td>
+        <td>CDK or SAM; long-lived AWS keys</td>
+        <td>no key in CI, rollback is an alias</td>
+        <td><span class="tag teal">$0</span></td>
+      </tr>
+      <tr>
+        <td>AI</td>
+        <td><b style="color: #272d3d">provider behind a port, Gemini active</b></td>
+        <td>one vendor hard-wired</td>
+        <td>spend, consent and kill switch in one place</td>
+        <td><span class="tag teal">$0, cap $2 a day</span></td>
+      </tr>
+    </table>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >Each choice beat its alternative on cost first: compute, messaging, realtime and data all run at $0
+      idle.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Phu. 55 s. Eight rows, one line each. All figures from docs/decisions.md and the ADRs. D-02: Lambda, not
+    ECS: API Gateway WebSocket holds sockets for free; ECS would add an ALB ($18 a month), a Redis backplane
+    ($12) and tasks ($9 each), about $102 a month for 8 services; break-even about 3,000 concurrent
+    connections, NFR-3 asks 200. D-164: ECS Fargate built and measured on 2026-11-19 (one public-subnet VPC,
+    Fargate Spot, VPC Link), warm p50 43 ms against 61 ms on Lambda, both p95 under 90 ms; the only gain was
+    no cold start (Lambda cold about 1.8 s), which the pre-warm covers; about $6-10 a month against $0;
+    removed, rule 1 unchanged. ADR-002 / D-68, D-69: Go (D-12) was chosen and reversed the same day because
+    the workload is all I/O; Java 3-10 s cold start; one language gives shared API types. D-48: SNS and SQS
+    Standard, not FIFO (FIFO has no free tier and order comes from seq). D-57: every queue has a DLQ, an alarm
+    and a redrive policy. D-10: presence by pull merged into the connections table. If asked: no decision row
+    compares Kafka or EventBridge as the bus; EventBridge is used only for schedules; managed pub/sub for
+    fan-out is a roadmap item (vision stage 2). --- D-36: Supabase replaces RDS and Cognito, database and auth
+    only: auth.users lives in the same Postgres, so the profile is created by a trigger in the same
+    transaction; no second source of truth (the decisive flaw of Cognito). D-03: budget $0, RDS replaced by
+    Supabase free tier. D-39: Supabase free projects pause after 7 idle days, so a daily keep-alive pings
+    them. D-129: one database used to hold every schema and every function connected as the same user, so "a
+    service writes only its own schema" was a convention nothing enforced; chat and analytics now have their
+    own Neon projects (free plan, 100 compute-hours a month each, D-145 fixed the poll that spent them in 17
+    days). ADR-003 / D-70, D-78: Terraform manages infrastructure only; CI deploys function code and uses
+    OIDC, never long-lived keys; rejected: Terraform deploying code, one environment with alias freezing,
+    manifest-driven Terraform. Rule 2: no SAM, CloudFormation, CDK. ADR-007 / ADR-006 / D-68: thin web view
+    with a domain layer in chat only; API types imported from services/*/contract. D-142 / D-143: AI gateway
+    with consent, kill switch, cache and quota ($0.05 per user, $2.00 a day). If asked: macOS has a Swift app
+    and mobile has a Capacitor shell; the domain is the owner family domain and not priced here.
+  </aside>
+</section>

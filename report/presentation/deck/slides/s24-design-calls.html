@@ -1,0 +1,48 @@
+<section id="s24-design-calls" style="padding: 40px 100px 0">
+  <p class="eyebrow" style="font-size: 20px">07 · LIVE AND CALLS</p>
+  <h2 style="font-size: 44px; margin-top: 4px">Design: one-to-one calls</h2>
+  <div style="margin-top: 12px; display: flex; justify-content: center">
+    <img
+      src="../images/aws-calls.png"
+      alt="AWS diagram: call signalling over the WebSocket, media peer to peer"
+      style="width: 1480px; height: auto; border: 1.5px solid var(--line); border-radius: 8px"
+    />
+  </div>
+  <div style="display: flex; gap: 30px; width: 1480px; margin: 10px auto 0">
+    <div style="flex: 1; min-width: 0">
+      <span class="lab c-pur" style="font-size: 19px">OWNER AND DATA</span
+      ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
+        >chat and chat-ws; DynamoDB call route (cache 10 s, D-165); the call log is one system message</span
+      >
+    </div>
+    <div style="flex: 1; min-width: 0">
+      <span class="lab c-red" style="font-size: 19px">EVENTS</span
+      ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
+        >call frames travel on the open socket, relayed and never stored</span
+      >
+    </div>
+    <div style="flex: 1; min-width: 0">
+      <span class="lab c-ora" style="font-size: 19px">DECISION AND TRADE-OFF</span
+      ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
+        >D-153 peer to peer over the existing socket; D-157 first answer wins. No media server to run; direct
+        calls only</span
+      >
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt">No media server: the socket we already run carries only the signalling.</span>
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Thong. 40 s. FR-14, D-153. Media is WebRTC between the two browsers; the chat WebSocket relays call frames
+    only between the two members of a direct conversation and stores nothing. STUN is public by default; a
+    TURN relay from Cloudflare is read from SSM at runtime (#208). One answerer: the first answer wins,
+    decided by one conditional write (D-157). A call ends with one system message written through POST
+    /calls/log. Limits: callFrame 150 per 10 s, callInvite 6 per minute; kill switch CALLS_ENABLED. Live on
+    dev (read-only AWS check, 20 Nov): both chat functions run with CALLS_ENABLED and the TURN key prefix, the
+    /calls routes exist on the HTTP API and the TURN parameters are in Parameter Store; the 'plan only'
+    comment in calls.tf is stale. If asked: ringing a closed app and group calls are roadmap items; unproven
+    on symmetric NAT, Safari and Firefox.
+  </aside>
+</section>
