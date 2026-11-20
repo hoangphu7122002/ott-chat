@@ -1,6 +1,8 @@
 import { err, invalid, ok, type AppError, type Result } from '@ott/kernel';
 import type { Message } from '@chat/domain/message.js';
-import type { ReactionRepository, SyncReader } from './ports.js';
+import type { PollDto } from '@chat/contract/api/poll.js';
+import type { PollRepository, ReactionRepository, SyncReader } from './ports.js';
+import { loadPollViews } from './poll-view.js';
 import type { ReactionSummary } from './read-history.js';
 
 export const DEFAULT_SYNC_LIMIT = 100;
@@ -18,6 +20,8 @@ export interface SyncPage {
   readonly hasMore: boolean;
   /** Current reaction summaries per message id; empty when the port is absent. */
   readonly reactions: ReadonlyMap<string, readonly ReactionSummary[]>;
+  /** FR-5.17 — current tallies of the polls in the delta, as this user sees them. */
+  readonly polls: ReadonlyMap<string, PollDto>;
 }
 
 /**
@@ -28,7 +32,7 @@ export interface SyncPage {
  * a second count query.
  */
 export const syncSince = async (
-  ports: { sync: SyncReader; reactions?: ReactionRepository },
+  ports: { sync: SyncReader; reactions?: ReactionRepository; polls?: PollRepository },
   input: SyncSinceInput,
 ): Promise<Result<SyncPage, AppError>> => {
   if (!Number.isInteger(input.since) || input.since < 0) {
@@ -56,5 +60,14 @@ export const syncSince = async (
     reactions = summary.value;
   }
 
-  return ok({ items, nextSince: last === undefined ? input.since : last.syncSeq, hasMore, reactions });
+  const polls = await loadPollViews(ports, items, input.userId);
+  if (!polls.ok) return polls;
+
+  return ok({
+    items,
+    nextSince: last === undefined ? input.since : last.syncSeq,
+    hasMore,
+    reactions,
+    polls: polls.value,
+  });
 };

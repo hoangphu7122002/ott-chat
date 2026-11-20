@@ -10,12 +10,20 @@ const PREVIEW_MAX_CHARS = 140;
 /** FR-5.14 — what a notification of a voice message says: it has no text, and a bare empty line reads as a bug. */
 export const VOICE_MESSAGE_PREVIEW = 'Voice message';
 
+/** FR-5.17 — a poll's notification text is its question, so it reads as what it is. */
+const POLL_PREVIEW_PREFIX = 'Poll: ';
+
+const truncate = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max)}…` : text);
+
 export function buildPreview(message: Message): string {
   if (message.kind.value === 'audio') return VOICE_MESSAGE_PREVIEW;
+  // The options are checked by the synchronous content policy at send time (tier 1); this
+  // preview — which tier 2, moderation, reads — carries the question.
+  if (message.kind.value === 'poll') {
+    return `${POLL_PREVIEW_PREFIX}${truncate(message.body, PREVIEW_MAX_CHARS - POLL_PREVIEW_PREFIX.length)}`;
+  }
   if (message.kind.value !== 'text') return '';
-  return message.body.length > PREVIEW_MAX_CHARS
-    ? `${message.body.slice(0, PREVIEW_MAX_CHARS)}…`
-    : message.body;
+  return truncate(message.body, PREVIEW_MAX_CHARS);
 }
 
 /**

@@ -1,4 +1,5 @@
 import type { MediaDto, SendMessageRequest } from '@chat/contract/api/message';
+import type { CreatePollRequest } from '@chat/contract/api/poll';
 import { pointerTo } from './reply-quote';
 import type { ChatMessage, FailedSendMessage, SendingMessage } from './types';
 
@@ -27,7 +28,7 @@ export function isFailedSend(message: ChatMessage): message is FailedSendMessage
   return message.status === 'sending' && message.failed !== undefined;
 }
 
-const KINDS: ReadonlySet<unknown> = new Set(['text', 'image', 'video', 'document', 'audio']);
+const KINDS: ReadonlySet<unknown> = new Set(['text', 'image', 'video', 'document', 'audio', 'poll']);
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -55,6 +56,23 @@ function voiceMediaOf(value: unknown): { readonly media: MediaDto } | Record<str
       sizeBytes,
       durationMs,
       ...(usablePeaks === undefined ? {} : { peaks: usablePeaks }),
+    },
+  };
+}
+
+/** The `poll` block of a stored poll send, field by field; anything malformed draws the question only. */
+function pollOf(value: unknown): { readonly poll: CreatePollRequest } | Record<string, never> {
+  if (!isRecord(value)) return {};
+  const { options, multiple, anonymous, closesAt } = value;
+  if (!Array.isArray(options) || !(options as unknown[]).every((option) => typeof option === 'string')) {
+    return {};
+  }
+  return {
+    poll: {
+      options: options as string[],
+      ...(multiple === true ? { multiple: true } : {}),
+      ...(anonymous === true ? { anonymous: true } : {}),
+      ...(typeof closesAt === 'string' ? { closesAt } : {}),
     },
   };
 }
@@ -100,6 +118,8 @@ export function parseFailedSends(value: unknown): FailedSendMessage[] {
         : {}),
       // A voice message draws its waveform from the request it will resend.
       ...(kind === 'audio' ? voiceMediaOf(request['media']) : {}),
+      // A poll draws its options from the request it will resend.
+      ...(kind === 'poll' ? pollOf(request['poll']) : {}),
       failed: { request: request as unknown as SendMessageRequest },
     });
   }

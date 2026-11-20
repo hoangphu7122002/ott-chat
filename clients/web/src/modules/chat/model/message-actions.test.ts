@@ -5,6 +5,7 @@ import {
   badgeIsLoud,
   canCopyText,
   canForward,
+  canPin,
   forwardTargets,
   isArchived,
   isMarkedUnread,
@@ -204,5 +205,19 @@ describe('archive and mark-unread (FR-2.11)', () => {
     const { main, archived } = splitArchived(list);
     expect(main.map((c) => c.id)).toEqual(['a', 'c']);
     expect(archived.map((c) => c.id)).toEqual(['b', 'd']);
+  });
+});
+
+describe('polls (FR-5.17)', () => {
+  const poll = sent({ kind: 'poll', body: 'Lunch?' });
+
+  it('are not forwarded — the server cannot copy one — but can be pinned', () => {
+    expect(canForward(poll)).toBe(false);
+    expect(canPin(poll)).toBe(true);
+    expect(canForward(sent())).toBe(true);
+  });
+
+  it('preview in the pinned bar is the question', () => {
+    expect(pinPreview(poll)).toEqual({ kind: 'poll', key: 'pin.kind.poll', text: 'Lunch?' });
   });
 });

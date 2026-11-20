@@ -67,7 +67,7 @@ const validateAudioShape = (
  * Ties a message `kind` to whether it may carry an attachment (FR-5.2 …
  * FR-5.4):
  *
- * - `text` has a body and **no** attachment.
+ * - `text` has a body and **no** attachment; nor has `poll` (FR-5.17), whose body is its question.
  * - `image`/`video`/`document`/`audio` has an attachment and an **empty**
  *   body, and the attachment's content type and size must fit `limit` — the
  *   kind's entry in `contract/api/media.ts`'s `MEDIA_LIMITS`.
@@ -101,10 +101,10 @@ export const validateAttachment = (
   attachment: Pick<Attachment, 'contentType' | 'sizeBytes' | 'durationMs' | 'peaks'> | undefined,
   limit: MediaLimit | undefined,
 ): Result<void, AppError> => {
-  if (kind.value === 'text') {
+  if (kind.value === 'text' || kind.value === 'poll') {
     return attachment === undefined
       ? ok(undefined)
-      : err(invalid('a text message may not carry an attachment'));
+      : err(invalid(`a ${kind.value} message may not carry an attachment`));
   }
 
   if (attachment === undefined) {

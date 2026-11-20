@@ -73,7 +73,7 @@ export interface DauDto {
  * available as the four `*_count` columns, and the requirement groups it with
  * them as one distribution.
  */
-export type ContentKindDto = 'text' | 'image' | 'video' | 'document' | 'audio' | 'reaction';
+export type ContentKindDto = 'text' | 'image' | 'video' | 'document' | 'audio' | 'poll' | 'reaction';
 
 export interface ContentKindCountDto {
   readonly kind: ContentKindDto;

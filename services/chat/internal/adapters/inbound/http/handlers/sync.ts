@@ -37,14 +37,18 @@ export async function getSync(deps: ChatDeps, request: HttpRequest): Promise<Htt
     if (!query.ok) return errorResponse(query.error);
 
     const result = await syncSince(
-      { sync: deps.sync, ...(deps.reactions === undefined ? {} : { reactions: deps.reactions }) },
+      {
+        sync: deps.sync,
+        ...(deps.reactions === undefined ? {} : { reactions: deps.reactions }),
+        ...(deps.polls === undefined ? {} : { polls: deps.polls }),
+      },
       { userId: caller.userId, since: query.value.since, limit: query.value.limit },
     );
     if (!result.ok) return errorResponse(result.error);
 
     const dto: SyncPageDto = {
       items: result.value.items.map((message) =>
-        toMessageDto(message, result.value.reactions.get(message.id)),
+        toMessageDto(message, result.value.reactions.get(message.id), result.value.polls.get(message.id)),
       ),
       nextSince: result.value.nextSince,
       hasMore: result.value.hasMore,

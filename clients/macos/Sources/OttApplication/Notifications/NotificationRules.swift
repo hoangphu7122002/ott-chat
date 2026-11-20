@@ -44,6 +44,7 @@ public enum NotificationRules {
         case .image: text = "Sent a photo"
         case .video: text = "Sent a video"
         case .document: text = message.media?.filename.map { "Sent \($0)" } ?? "Sent a document"
+        case .poll: text = message.body.isEmpty ? "Sent a poll" : "Poll: \(message.body)"
         case .system, .unknown: text = message.body.isEmpty ? "New message" : message.body
         }
         let body: String

@@ -9,6 +9,8 @@ struct MessageActions {
     var retract: () -> Void = {}
     var retry: () -> Void = {}
     var discard: () -> Void = {}
+    var vote: (_ optionId: String) -> Void = { _ in }
+    var closePoll: () -> Void = {}
 }
 
 struct MessageRowView: View {
@@ -17,6 +19,8 @@ struct MessageRowView: View {
     /// "Seen" / "Seen by N", only on the one message that carries the receipt.
     let receipt: String?
     let actions: MessageActions
+    /// Lazy link cards (FR-5.16); nil draws none.
+    var linkPreviews: LinkPreviewStore?
 
     private var message: ChatMessage { row.message }
     private let avatarSlot: CGFloat = 28
@@ -41,6 +45,10 @@ struct MessageRowView: View {
                 bubble
                 if !row.isMine { Spacer(minLength: 80) }
             }
+            if let url = LinkExtractor.previewURL(for: message), let linkPreviews {
+                LinkPreviewCard(url: url, store: linkPreviews)
+                    .padding(.leading, row.isMine ? 0 : avatarSlot + 8)
+            }
             if !message.reactions.isEmpty, !message.isRetracted {
                 ReactionChips(reactions: message.reactions, isMine: row.isMine, leading: row.isMine ? 0 : avatarSlot + 8, react: actions.react)
             }
@@ -59,7 +67,14 @@ struct MessageRowView: View {
             } else {
                 VStack(alignment: .leading, spacing: 4) {
                     if let media = message.media { MediaChip(media: media, isMine: row.isMine && !isFailed) }
-                    if !message.body.isEmpty {
+                    if case .unknown = message.kind {
+                        Text("Unsupported message").italic().foregroundStyle(.secondary)
+                    } else if message.kind == .poll, let poll = message.poll {
+                        PollView(
+                            question: message.body, poll: poll, canClose: row.isMine && message.isSent,
+                            onLightBubble: !(row.isMine && !isFailed), vote: actions.vote, close: actions.closePoll
+                        )
+                    } else if !message.body.isEmpty {
                         Text(message.body).textSelection(.enabled)
                     }
                 }

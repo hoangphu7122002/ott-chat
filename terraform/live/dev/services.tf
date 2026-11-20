@@ -105,6 +105,12 @@ locals {
         # minting a TURN credential reaches a vendor, and the call log writes a message.
         "GET /api/v1/calls/ice-servers",
         "POST /api/v1/calls/log",
+        # FR-5.16, D-178 — link preview: an outbound fetch of up to 3 s inside this same function
+        # (no VPC, no new resource), so it is throttled on its own key. A noun of its own: a
+        # preview is not under one conversation's path. The routes under `/conversations/{proxy+}`
+        # already carry polls (FR-5.17), so polls need no key here.
+        "ANY /api/v1/link-preview",
+        "POST /api/v1/link-preview",
       ]
       needs_supabase = true
       # chat announces a new message to whoever is connected (T3's fan-out), so

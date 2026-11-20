@@ -104,10 +104,12 @@ function createMockAnalyticsService(): AnalyticsService {
     getRegistrationsPerDay: (days) => ok({ points: seededSeries(days, 3) }),
     getByKind: (days) =>
       ok({
-        kinds: (['text', 'image', 'video', 'document', 'audio', 'reaction'] as const).map((kind, index) => ({
-          kind,
-          count: seededCount(kind, days + index) + 1,
-        })),
+        kinds: (['text', 'image', 'video', 'document', 'audio', 'poll', 'reaction'] as const).map(
+          (kind, index) => ({
+            kind,
+            count: seededCount(kind, days + index) + 1,
+          }),
+        ),
       }),
     getReactions: () =>
       ok({

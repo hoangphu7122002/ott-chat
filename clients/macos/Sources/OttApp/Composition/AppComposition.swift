@@ -11,6 +11,8 @@ import OttPlatform
 struct AppComposition {
     let session: SessionStore
     let chat: any ChatAPIPort
+    let polls: any PollAPIPort
+    let linkPreviews: any LinkPreviewAPIPort
     let people: any PeopleAPIPort
     let admin: any AdminAPIPort
     let shell: ShellComposition
@@ -41,7 +43,7 @@ struct AppComposition {
 
         return AppComposition(
             session: session,
-            chat: api, people: api, admin: api,
+            chat: api, polls: api, linkPreviews: api, people: api, admin: api,
             shell: ShellComposition(sender: api, currentUserId: { session.user?.id }),
             live: live,
             media: MediaWiring.live(chat: api, people: api)

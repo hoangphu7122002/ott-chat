@@ -8,6 +8,8 @@ import type { ConversationDto } from '@chat/contract/api/conversation';
 import type { MemberDto } from '@chat/contract/api/member';
 import { EDIT_WINDOW_MS } from '@chat/contract/api/message';
 import type { MessageDto, ReactionSummaryDto, ReplyToDto } from '@chat/contract/api/message';
+import { isPollClosed, POLL_LIMITS, tallyPoll } from '@chat/contract/api/poll';
+import type { CreatePollRequest, PollDto } from '@chat/contract/api/poll';
 import type { SystemEventDto } from '@chat/contract/api/system-event';
 import type { MediaGalleryKind } from '@chat/contract/api/conversation-browse';
 import type {
@@ -423,11 +425,71 @@ export function createMockChatService(currentUserId: string): ChatService {
           : { mentions: request.mentions }),
         // FR-5.14: a voice message is its `media` block. Kept so the mock thread can draw (and play) it.
         ...(request.media === undefined ? {} : { media: request.media }),
+        // FR-5.17: a poll is its `poll` block; the question is the body.
+        ...(request.kind === 'poll' && request.poll !== undefined ? { poll: mockPoll(request.poll) } : {}),
       };
       list.push(message);
       messagesByConversation.set(conversationId, list);
 
       return { ok: true, value: message };
+    },
+
+    // FR-5.17. The same refusals as the server: unknown option, two ids on a single-choice poll, closed.
+    votePoll: async (conversationId, messageId, optionIds): Promise<ApiResult<PollDto>> => {
+      const message = messagesByConversation.get(conversationId)?.find((m) => m.id === messageId);
+      if (message?.poll === undefined) return failure(ErrorCode.NotFound, 'poll not found');
+      if (isPollClosed(message.poll, Date.now())) return failure(ErrorCode.Conflict, 'this poll is closed');
+      const known = new Set(message.poll.options.map((option) => option.id));
+      const distinct = [...new Set(optionIds)];
+      if (distinct.some((id) => !known.has(id)) || (!message.poll.multiple && distinct.length > 1)) {
+        return failure(ErrorCode.Invalid, 'invalid choice');
+      }
+      const poll = tallyPoll(
+        message.poll,
+        distinct.map((optionId) => ({ userId: currentUserId, optionId })),
+        currentUserId,
+      );
+      applyToMessage(messagesByConversation, conversationId, messageId, (m) => ({ ...m, poll }));
+      return { ok: true, value: poll };
+    },
+
+    closePoll: async (conversationId, messageId): Promise<ApiResult<PollDto>> => {
+      const message = messagesByConversation.get(conversationId)?.find((m) => m.id === messageId);
+      if (message?.poll === undefined) return failure(ErrorCode.NotFound, 'poll not found');
+      if (message.senderId !== currentUserId)
+        return failure(ErrorCode.Forbidden, 'only the creator may close');
+      const poll: PollDto =
+        message.poll.closedAt === undefined
+          ? { ...message.poll, closedAt: new Date().toISOString() }
+          : message.poll;
+      applyToMessage(messagesByConversation, conversationId, messageId, (m) => ({ ...m, poll }));
+      return { ok: true, value: poll };
+    },
+
+    // FR-5.16: a fixed card for example.com, nothing for any other page — deterministic, no network.
+    getLinkPreview: async (url) => {
+      let parsed: URL;
+      try {
+        parsed = new URL(url);
+      } catch {
+        return failure(ErrorCode.Invalid, 'invalid url');
+      }
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        return failure(ErrorCode.Invalid, 'invalid url');
+      }
+      if (parsed.hostname !== 'example.com') return { ok: true, value: { preview: null } };
+      return {
+        ok: true,
+        value: {
+          preview: {
+            url: parsed.href,
+            host: parsed.hostname,
+            title: 'Example Domain',
+            description: 'This domain is for use in illustrative examples in documents.',
+            siteName: 'Example',
+          },
+        },
+      };
     },
 
     setReaction: async (conversationId, messageId, code) => {
@@ -1156,6 +1218,24 @@ function seedRoster(currentUserId: string): Roster {
         avatarUrl: null,
       },
     ],
+  };
+}
+
+/** A fresh poll as the server stores it: ids `o1…`, nobody has voted. `POLL_LIMITS` bounds the options. */
+function mockPoll(request: CreatePollRequest): PollDto {
+  const anonymous = request.anonymous === true;
+  return {
+    multiple: request.multiple === true,
+    anonymous,
+    ...(request.closesAt === undefined ? {} : { closesAt: request.closesAt }),
+    options: request.options.slice(0, POLL_LIMITS.maxOptions).map((text, index) => ({
+      id: `o${index + 1}`,
+      text,
+      count: 0,
+      mine: false,
+      ...(anonymous ? {} : { voterIds: [] }),
+    })),
+    voterCount: 0,
   };
 }
 

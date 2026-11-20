@@ -8,6 +8,8 @@ import type {
   MentionDto,
   SetReactionRequest,
 } from '@chat/contract/api/message.js';
+import { LINK_PREVIEW_URL_MAX_CHARS, type LinkPreviewRequest } from '@chat/contract/api/link-preview.js';
+import type { CreatePollRequest, VotePollRequest } from '@chat/contract/api/poll.js';
 import type {
   AskAiRequest,
   SummarizeConversationRequest,
@@ -50,7 +52,7 @@ const addMemberBodySchema = z.object({ userId: idSchema });
 
 const transferOwnershipBodySchema = z.object({ userId: idSchema });
 
-const messageKindSchema = z.enum(['text', 'image', 'video', 'document', 'audio']);
+const messageKindSchema = z.enum(['text', 'image', 'video', 'document', 'audio', 'poll']);
 
 /**
  * Shape only, same split as `messageKindSchema` above — whether a `media`
@@ -124,6 +126,26 @@ const mentionSchema: z.ZodType<MentionDto> = z.object({
 });
 const mentionsSchema = z.array(mentionSchema).max(100);
 
+/**
+ * FR-5.17 — shape only. 2..10 options, their length, the close-time window and
+ * "a poll needs a question" are `domain/poll.ts`'s rules; the caps here (a few
+ * times the domain's) only stop a hostile body being walked.
+ */
+const pollBodySchema = z
+  .object({
+    options: z.array(z.string().max(1000)).max(50),
+    multiple: z.boolean().optional(),
+    anonymous: z.boolean().optional(),
+    closesAt: z.string().max(64).optional(),
+  })
+  // `exactOptionalPropertyTypes`, as for `media`: an omitted field stays absent.
+  .transform((value): CreatePollRequest => ({
+    options: value.options,
+    ...(value.multiple === undefined ? {} : { multiple: value.multiple }),
+    ...(value.anonymous === undefined ? {} : { anonymous: value.anonymous }),
+    ...(value.closesAt === undefined ? {} : { closesAt: value.closesAt }),
+  }));
+
 const sendMessageBodySchema = z.object({
   kind: messageKindSchema,
   body: z.string(),
@@ -131,6 +153,17 @@ const sendMessageBodySchema = z.object({
   media: mediaBodySchema.optional(),
   replyToMessageId: idSchema.optional(), // FR-5.7
   mentions: mentionsSchema.optional(), // FR-5.13
+  poll: pollBodySchema.optional(), // FR-5.17
+});
+
+/** FR-5.17 — a vote is a list of option ids; which ids exist and how many are allowed is the use case's. */
+const votePollBodySchema: z.ZodType<VotePollRequest> = z.object({
+  optionIds: z.array(z.string().min(1).max(32)).max(50),
+});
+
+/** FR-5.16 — shape only; whether the URL may be fetched is `domain/link-preview.ts`'s. */
+const linkPreviewBodySchema: z.ZodType<LinkPreviewRequest> = z.object({
+  url: z.string().min(1).max(LINK_PREVIEW_URL_MAX_CHARS),
 });
 
 /** FR-5.12 — named by the contract type, like `setReactionBodySchema`, so the two cannot drift. */
@@ -202,6 +235,12 @@ export const parseEditMessageBody = (body: unknown): Result<EditMessageRequest, 
 
 export const parseHistoryQuery = (query: unknown): Result<HistoryQuery, AppError> =>
   parseWith(historyQuerySchema, query);
+
+export const parseVotePollBody = (body: unknown): Result<VotePollRequest, AppError> =>
+  parseWith(votePollBodySchema, body);
+
+export const parseLinkPreviewBody = (body: unknown): Result<LinkPreviewRequest, AppError> =>
+  parseWith(linkPreviewBodySchema, body);
 
 export const parseSetReactionBody = (body: unknown): Result<SetReactionRequest, AppError> =>
   parseWith(setReactionBodySchema, body);

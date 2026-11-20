@@ -6,6 +6,7 @@ import type { DeliveredAdvancedEvent } from '@chat/contract/events/delivered-adv
 import type { MessageEditedEvent } from '@chat/contract/events/message-edited.js';
 import type { MessageRetractedEvent } from '@chat/contract/events/message-retracted.js';
 import type { MessageSentEvent } from '@chat/contract/events/message-sent.js';
+import type { PollChangedEvent } from '@chat/contract/events/poll-changed.js';
 import type { ReactionAddedEvent } from '@chat/contract/events/reaction-added.js';
 import type { ReactionRemovedEvent } from '@chat/contract/events/reaction-removed.js';
 import type { ReadAdvancedEvent } from '@chat/contract/events/read-advanced.js';
@@ -48,7 +49,7 @@ const messageSentSchema = envelopeSchema.extend({
   senderId: z.string(),
   // `system` (D-121) included: a group change reaches every member's open
   // sockets like any message. Realtime is the one consumer that acts on it.
-  kind: z.enum(['text', 'image', 'video', 'document', 'audio', 'system']),
+  kind: z.enum(['text', 'image', 'video', 'document', 'audio', 'poll', 'system']),
   preview: z.string(),
   message: messageSchema.optional(),
   memberIds: memberIdsSchema.optional(),
@@ -136,6 +137,21 @@ const reactionRemovedSchema = envelopeSchema.extend({
 });
 
 /**
+ * `PollChanged` (FR-5.17) — a vote or a close. Carries the poll's message (no tally) and
+ * every live vote, so the whole tally is rebuilt per recipient, as a reaction summary is.
+ */
+const pollChangedSchema = envelopeSchema.extend({
+  type: z.literal('PollChanged'),
+  messageId: z.string(),
+  conversationId: z.string(),
+  actorId: z.string(),
+  change: z.enum(['voted', 'closed']),
+  message: messageSchema.optional(),
+  votes: z.array(z.object({ userId: z.string(), optionId: z.string() })).optional(),
+  memberIds: memberIdsSchema.optional(),
+});
+
+/**
  * `ReadAdvanced` (FR-3.7) — a member's read position moved forward. Realtime
  * rebroadcasts it as a `ReadFrame`; `memberIds` is the fan-out list (D-129).
  */
@@ -166,6 +182,7 @@ const ACTIONABLE_TYPES = new Set([
   'MessageRetracted',
   'ReactionAdded',
   'ReactionRemoved',
+  'PollChanged',
   'ReadAdvanced',
   'DeliveredAdvanced',
 ]);
@@ -199,6 +216,7 @@ export function parseEventBody(
   | MessageRetractedEvent
   | ReactionAddedEvent
   | ReactionRemovedEvent
+  | PollChangedEvent
   | ReadAdvancedEvent
   | DeliveredAdvancedEvent
   | 'ignored',
@@ -217,6 +235,7 @@ export function parseEventBody(
   if (loose.success && loose.data.type === 'MessageRetracted') return parseEvent(messageRetractedSchema, raw);
   if (loose.success && loose.data.type === 'ReactionAdded') return parseEvent(reactionAddedSchema, raw);
   if (loose.success && loose.data.type === 'ReactionRemoved') return parseEvent(reactionRemovedSchema, raw);
+  if (loose.success && loose.data.type === 'PollChanged') return parseEvent(pollChangedSchema, raw);
   if (loose.success && loose.data.type === 'ReadAdvanced') return parseEvent(readAdvancedSchema, raw);
   if (loose.success && loose.data.type === 'DeliveredAdvanced') {
     return parseEvent(deliveredAdvancedSchema, raw);

@@ -8,6 +8,7 @@ import {
   conversationMembers as members,
   conversations,
   messages,
+  pollVotes,
   reactions,
   users,
 } from './schema.js';
@@ -157,7 +158,14 @@ export const createAccountErasureStore = (db: Executor): AccountErasureStore => 
         .delete(reactions)
         .where(eq(reactions.userId, userId))
         .returning({ id: reactions.messageId });
-      return ok(rows.length);
+      // FR-5.17 — their poll votes are the same kind of thing: the user's own data about someone
+      // else's message. Withdrawn (soft, rule 7), so the tallies stop counting them.
+      const votes = await db
+        .update(pollVotes)
+        .set({ deletedAt: new Date().toISOString() })
+        .where(and(eq(pollVotes.voterId, userId), isNull(pollVotes.deletedAt)))
+        .returning({ id: pollVotes.messageId });
+      return ok(rows.length + votes.length);
     } catch (error) {
       return err(toAppError('removeReactions', error));
     }

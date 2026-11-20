@@ -17,6 +17,10 @@ export const ChatRate = {
   /** FR-3.7, D-165 — delivery acknowledgements per user, in Postgres. Debounced by the client, so only a script meets it. */
   deliver: 'chat.deliver',
   search: 'chat.search',
+  /** FR-5.17, D-179 — votes and poll closes per user. */
+  vote: 'chat.vote',
+  /** FR-5.16, D-178 — link previews that cost a fetch (a cache hit costs nothing and is not counted). */
+  linkPreview: 'chat.linkPreview',
   /** FR-2.8, FR-2.11 — pin, mute, archive and mark-unread changes per user, in Postgres. One tap each, so only a script meets it. */
   preference: 'chat.preference',
   /** WebSocket frames per connection (typing, heartbeat); counted in-process, not in Postgres. */
@@ -40,6 +44,10 @@ export const CHAT_RATE_DEFAULTS: RateRules = {
   // A phone catching up on 50 chats sends ~50 acks at once; 1200 a minute is far beyond any person.
   [ChatRate.deliver]: { limit: 1200, windowSec: 60 },
   [ChatRate.search]: { limit: 120, windowSec: 60 },
+  // Changing your mind is a few taps; a script flipping a vote is not.
+  [ChatRate.vote]: { limit: 120, windowSec: 60 },
+  // Each one is an outbound fetch of up to 3 s and 512 KB: a page of history with 30 new links is the most a person meets.
+  [ChatRate.linkPreview]: { limit: 60, windowSec: 60 },
   [ChatRate.preference]: { limit: 120, windowSec: 60 },
   // The web client sends one typing frame per 3 s and one heartbeat a minute:
   // 30 in 10 s is about ten times what it ever sends.

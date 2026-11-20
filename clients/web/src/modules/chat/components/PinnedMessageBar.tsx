@@ -23,7 +23,12 @@ export function PinnedMessageBar({ conversationId }: { readonly conversationId: 
   if (pinned === null) return null;
 
   const preview = pinPreview(pinned);
-  const previewText = preview.kind === 'text' ? preview.text : t(preview.key);
+  const previewText =
+    preview.kind === 'text'
+      ? preview.text
+      : preview.kind === 'poll'
+        ? `${t(preview.key)}: ${preview.text}`
+        : t(preview.key);
 
   return (
     <section

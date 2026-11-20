@@ -62,6 +62,7 @@ describe('recordChatEvent', () => {
       videoCount: 0,
       documentCount: 0,
       audioCount: 0,
+      pollCount: 0,
     });
   });
 

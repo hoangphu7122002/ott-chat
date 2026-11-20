@@ -203,6 +203,7 @@ export const en = {
   'stats.kind.video': 'Video',
   'stats.kind.document': 'File',
   'stats.kind.audio': 'Voice messages',
+  'stats.kind.poll': 'Poll',
   'stats.kind.reaction': 'Reaction',
   'stats.reaction.like': 'Like',
   'stats.reaction.heart': 'Love',

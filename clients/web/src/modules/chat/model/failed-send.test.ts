@@ -139,3 +139,38 @@ describe('a failed voice message (FR-5.14)', () => {
     expect(restored?.media?.peaks).toBeUndefined();
   });
 });
+
+describe('a failed poll send (FR-5.17)', () => {
+  const request: SendMessageRequest = {
+    kind: 'poll',
+    body: 'Lunch?',
+    clientMsgId: 'client-p',
+    poll: { options: ['Pho', 'Bun'], multiple: true, closesAt: '2026-11-21T00:00:00.000Z' },
+  };
+  const stored = (over: Record<string, unknown> = {}) => ({
+    status: 'sending',
+    clientMsgId: 'client-p',
+    conversationId: 'c1',
+    senderId: 'u1',
+    kind: 'poll',
+    body: 'Lunch?',
+    createdAt: '2026-11-19T10:00:00.000Z',
+    failed: { request },
+    ...over,
+  });
+
+  it('comes back after a reload with its options, still failed', () => {
+    const [restored] = parseFailedSends([stored()]);
+    expect(restored?.kind).toBe('poll');
+    expect(restored?.poll).toEqual(request.poll);
+    expect(restored !== undefined && isFailedSend(restored)).toBe(true);
+  });
+
+  it('keeps the message but not a malformed poll block', () => {
+    const [restored] = parseFailedSends([
+      stored({ failed: { request: { ...request, poll: { options: [1] } } } }),
+    ]);
+    expect(restored).toBeDefined();
+    expect(restored?.poll).toBeUndefined();
+  });
+});

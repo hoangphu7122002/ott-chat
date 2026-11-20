@@ -37,6 +37,7 @@ export const dailyUserActivity = analytics.table(
     videoCount: bigint('video_count', { mode: 'number' }).notNull().default(0),
     documentCount: bigint('document_count', { mode: 'number' }).notNull().default(0),
     audioCount: bigint('audio_count', { mode: 'number' }).notNull().default(0),
+    pollCount: bigint('poll_count', { mode: 'number' }).notNull().default(0),
     reactionsGiven: bigint('reactions_given', { mode: 'number' }).notNull().default(0),
     // D-150 — from MessageSent.message; folded into the same upsert as the counts above.
     replyCount: bigint('reply_count', { mode: 'number' }).notNull().default(0),

@@ -68,6 +68,37 @@ import OttKernel
         #expect(try await chat.conversations().isEmpty)
     }
 
+    @Test func pollAndLinkPreviewRoutes() async throws {
+        let server = StubServer { request in
+            request.path == "/api/v1/link-preview"
+                ? .json(200, ["preview": NSNull()])
+                : .json(200, ["multiple": false, "anonymous": false, "voterCount": 0, "options": [Int]()] as [String: Any])
+        }
+        let client = await makeClient(server)
+        let polls: any PollAPIPort = client
+        let previews: any LinkPreviewAPIPort = client
+
+        _ = try await polls.votePoll(conversationId: "c1", messageId: "m1", optionIds: ["o1", "o2"])
+        var request = try lastRequest(server)
+        #expect(request.method == "PUT")
+        #expect(request.path == "/api/v1/conversations/c1/messages/m1/poll/votes")
+        #expect(request.bodyJSON?["optionIds"] as? [String] == ["o1", "o2"])
+
+        _ = try await polls.votePoll(conversationId: "c1", messageId: "m1", optionIds: [])
+        #expect(try lastRequest(server).bodyJSON?["optionIds"] as? [String] == [])
+
+        _ = try await polls.closePoll(conversationId: "c1", messageId: "m1")
+        request = try lastRequest(server)
+        #expect(request.method == "POST")
+        #expect(request.path == "/api/v1/conversations/c1/messages/m1/poll/close")
+
+        let card = try await previews.linkPreview(url: "https://example.com")
+        #expect(card == nil)
+        request = try lastRequest(server)
+        #expect(request.method == "POST")
+        #expect(request.bodyJSON?["url"] as? String == "https://example.com")
+    }
+
     @Test func peopleRoutes() async throws {
         let server = StubServer { _ in .noContent }
         let people: any PeopleAPIPort = await makeClient(server)

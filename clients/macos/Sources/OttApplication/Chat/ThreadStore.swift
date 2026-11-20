@@ -35,6 +35,10 @@ public final class ThreadStore {
 
     @ObservationIgnored private let chat: any ChatAPIPort
     @ObservationIgnored private let time: any TimeSource
+    /// Votes and closes (FR-5.17). nil: polls are read-only (previews, tests).
+    @ObservationIgnored private let polls: (any PollAPIPort)?
+    /// Lazy link cards under text bubbles (FR-5.16). nil: no cards.
+    public let linkPreviews: LinkPreviewStore?
     /// Cache read before the network answers, write-through after it. nil: REST only.
     @ObservationIgnored private let live: LiveController?
     @ObservationIgnored private var lastReadSent = 0
@@ -47,9 +51,15 @@ public final class ThreadStore {
     /// and must not overwrite them.
     @ObservationIgnored private var reactionClock = 0
     @ObservationIgnored private var reactionFrames: [String: (stamp: Int, reactions: [ReactionSummaryDto])] = [:]
+    /// Same rule for poll frames: a page that began before a frame must not overwrite its tally.
+    @ObservationIgnored private var pollFrames: [String: (stamp: Int, poll: PollDto)] = [:]
 
-    public init(conversationId: String, myUserId: String, chat: any ChatAPIPort, live: LiveController? = nil, time: any TimeSource = SystemTimeSource()) {
+    public init(
+        conversationId: String, myUserId: String, chat: any ChatAPIPort, live: LiveController? = nil,
+        time: any TimeSource = SystemTimeSource(), polls: (any PollAPIPort)? = nil, linkPreviews: LinkPreviewStore? = nil
+    ) {
         self.conversationId = conversationId; self.myUserId = myUserId; self.chat = chat; self.live = live; self.time = time
+        self.polls = polls; self.linkPreviews = linkPreviews
     }
 
     /// `ChatStore` connects the sidebar: it hears about each stored message and each read mark.
@@ -152,6 +162,14 @@ public final class ThreadStore {
         messages[index] = messages[index].with(reactions: reactions)
     }
 
+    /// A poll frame carries the poll's whole tally for this reader. Unknown message: nothing to do.
+    public func ingestPoll(messageId: String, poll: PollDto) {
+        reactionClock += 1
+        pollFrames[messageId] = (reactionClock, poll)
+        guard let index = messages.firstIndex(where: { $0.serverId == messageId }) else { return }
+        messages[index] = messages[index].with(poll: poll)
+    }
+
     /// Marks the start of a REST request, for `fresh`.
     private func beginRequest() -> Int {
         reactionClock += 1
@@ -161,9 +179,10 @@ public final class ThreadStore {
     /// A page that began before a reaction frame is older than the frame: keep the reactions we hold.
     private func fresh(_ items: [MessageDto], since began: Int) -> [ChatMessage] {
         items.map { dto in
-            let message = ChatMessage(sent: dto)
-            guard let frame = reactionFrames[dto.id], frame.stamp > began else { return message }
-            return message.with(reactions: frame.reactions)
+            var message = ChatMessage(sent: dto)
+            if let frame = reactionFrames[dto.id], frame.stamp > began { message = message.with(reactions: frame.reactions) }
+            if let frame = pollFrames[dto.id], frame.stamp > began, message.poll != nil { message = message.with(poll: frame.poll) }
+            return message
         }
     }
 
@@ -234,6 +253,73 @@ public final class ThreadStore {
         } catch {
             if let current = messages.first(where: { $0.clientMsgId == clientMsgId }) { replace(current.with(reactions: before)) }
             actionError = "Could not update the reaction. \(Self.message(error))"
+        }
+    }
+
+    // MARK: - Polls
+
+    /// Tap on an option: single choice replaces (or withdraws your own), multiple toggles. Optimistic;
+    /// the server's answer replaces it, a failure puts the old tally back.
+    public func vote(clientMsgId: String, optionId: String) async {
+        guard let polls, let message = messages.first(where: { $0.clientMsgId == clientMsgId }),
+              message.isSent, !message.isRetracted, let serverId = message.serverId, let before = message.poll,
+              !before.isClosed(at: time.now()), before.options.contains(where: { $0.id == optionId }) else { return }
+        let choice = PollRules.choice(after: optionId, in: before)
+        let optimistic = PollRules.applying(choice: choice, to: before, userId: myUserId)
+        replace(message.with(poll: optimistic))
+        do {
+            let stored = try await polls.votePoll(conversationId: conversationId, messageId: serverId, optionIds: choice)
+            if let current = messages.first(where: { $0.clientMsgId == clientMsgId }) { replace(current.with(poll: stored)) }
+            await rememberPoll(clientMsgId: clientMsgId)
+        } catch {
+            // Roll back only if nothing newer (a frame) has replaced the optimistic tally meanwhile.
+            if let current = messages.first(where: { $0.clientMsgId == clientMsgId }), current.poll == optimistic {
+                replace(current.with(poll: before))
+            }
+            actionError = "Could not record your vote. \(Self.message(error))"
+        }
+    }
+
+    /// The creator closes the poll by hand; the server's answer replaces the tally.
+    public func closePoll(clientMsgId: String) async {
+        guard let polls, let message = messages.first(where: { $0.clientMsgId == clientMsgId }),
+              message.isSent, !message.isRetracted, message.senderId == myUserId, let serverId = message.serverId,
+              let poll = message.poll, !poll.isClosed(at: time.now()) else { return }
+        do {
+            let stored = try await polls.closePoll(conversationId: conversationId, messageId: serverId)
+            if let current = messages.first(where: { $0.clientMsgId == clientMsgId }) { replace(current.with(poll: stored)) }
+            await rememberPoll(clientMsgId: clientMsgId)
+        } catch {
+            actionError = "Could not close the poll. \(Self.message(error))"
+        }
+    }
+
+    /// Sends a poll. Not drawn before the server answers (the options need the server's ids).
+    /// Returns whether it was stored; on failure `actionError` says why.
+    @discardableResult
+    public func createPoll(question: String, options: [String], multiple: Bool = false, anonymous: Bool = false, closesAt: Date? = nil) async -> Bool {
+        let q = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        let opts = options.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        guard PollRules.validate(question: q, options: opts) else { return false }
+        let request = SendMessageRequest(
+            kind: .poll, body: q, clientMsgId: Ids.newClientMsgId(),
+            poll: CreatePollRequest(options: opts, multiple: multiple ? true : nil, anonymous: anonymous ? true : nil, closesAt: closesAt.map(Self.iso))
+        )
+        do {
+            let stored = try await chat.sendMessage(conversationId: conversationId, request)
+            messages = MessageMerge.merge(messages, [ChatMessage(sent: stored)])
+            onActivity?(stored, false)
+            await live?.remember(messages: [stored], conversationId: conversationId, for: myUserId)
+            return true
+        } catch {
+            actionError = "Could not create the poll. \(Self.message(error))"
+            return false
+        }
+    }
+
+    private func rememberPoll(clientMsgId: String) async {
+        if let dto = messages.first(where: { $0.clientMsgId == clientMsgId })?.sentMessage {
+            await live?.remember(messages: [dto], conversationId: conversationId, for: myUserId)
         }
     }
 

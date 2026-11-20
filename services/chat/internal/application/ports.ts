@@ -5,6 +5,7 @@ import type { AdminChangedEvent } from '@identity/contract/events/admin-changed.
 import type { BlockChangedEvent } from '@identity/contract/events/block-changed.js';
 import type { FriendshipChangedEvent } from '@identity/contract/events/friendship-changed.js';
 import type { ProfileChangedEvent } from '@identity/contract/events/profile-changed.js';
+import type { PollVoteRowDto } from '@chat/contract/api/poll.js';
 import type { SocketFrame } from '@chat/contract/api/socket.js';
 import type { ChatEvent } from '@chat/contract/events/chat-event.js';
 import type { Conversation } from '@chat/domain/conversation.js';
@@ -16,6 +17,7 @@ import type { MemberRole } from '@chat/domain/member-role.js';
 import type { Membership } from '@chat/domain/membership.js';
 import type { Mention } from '@chat/domain/mention.js';
 import type { Message } from '@chat/domain/message.js';
+import type { PageMetadata } from '@chat/domain/link-preview.js';
 import type { MessageKind } from '@chat/domain/message-kind.js';
 import type { RejectReason, ReviewEffect, ReviewVerdict } from '@chat/domain/moderation-review.js';
 import type { SystemEvent } from '@chat/domain/system-event.js';
@@ -665,6 +667,38 @@ export interface ReactionRepository {
 }
 
 /**
+ * FR-5.17, D-179 — polls: the votes on a poll message and closing it. The poll's
+ * *definition* is part of the message (`Message.poll`, written by
+ * `MessageRepository.send`), so it is not here.
+ */
+export interface PollRepository {
+  /**
+   * Make `optionIds` the voter's **whole** choice on the poll: rows for options not
+   * in the list are withdrawn, rows for the others are added (or revived), in one
+   * transaction that holds the poll's row lock, so two devices of one voter, or a
+   * vote racing a close, cannot interleave. `optionIds` has already been checked
+   * against the poll by `voteForOptions`; **single choice is enforced there, not
+   * here**, so this method writes whatever it is given. Re-checks, under the lock,
+   * that the poll is still open at `now` and answers CONFLICT if it is not.
+   * Idempotent: the same call twice leaves the same rows. `[]` withdraws the vote.
+   * A unique violation (a concurrent insert of the same row) is a CONFLICT the
+   * caller may retry, never an INTERNAL error.
+   */
+  setVotes(
+    messageId: string,
+    voterId: string,
+    optionIds: readonly string[],
+    now: Date,
+  ): Promise<Result<void, AppError>>;
+
+  /** Every live vote on each message asked about, in one query. A message with none is absent from the map. */
+  votesFor(messageIds: readonly string[]): Promise<Result<Map<string, PollVoteRowDto[]>, AppError>>;
+
+  /** Close the poll by hand. Idempotent: closing a closed poll keeps the first close time and answers ok. */
+  close(messageId: string, now: Date): Promise<Result<void, AppError>>;
+}
+
+/**
  * Release #7 — delivery and read position (FR-3.7, FR-9.2).
  *
  * **Monotonic.** Both methods move a high-water mark forward and must never move
@@ -965,7 +999,7 @@ export interface AccountErasureStore {
    * text stays, under the name "Deleted user".
    */
   retractAttachments(userId: string, now: Date): Promise<Result<number, AppError>>;
-  /** Removes their reactions. */
+  /** Removes their reactions and withdraws their poll votes. */
   removeReactions(userId: string): Promise<Result<number, AppError>>;
   /** chat's copy of them becomes "Deleted user" with no picture; blocks involving them end. */
   scrub(userId: string, now: Date): Promise<Result<void, AppError>>;
@@ -1061,4 +1095,39 @@ export interface CallAnswerClaims {
     callId: string,
     connectionId: string,
   ): Promise<Result<'won' | 'lost', AppError>>;
+}
+
+/**
+ * FR-5.16, D-178 — a web page, fetched for its card. The implementation is the
+ * SSRF-safe fetcher (`adapters/outbound/link-preview/`); this port is what the use
+ * case may rely on.
+ */
+export interface FetchedPage {
+  /** At most 512 KB of the page's start, decoded. Untrusted: parse, never render. */
+  readonly html: string;
+  /** The URL that finally answered, after validated redirects. */
+  readonly finalUrl: string;
+}
+
+export interface LinkPageFetcher {
+  /**
+   * `ok(null)` for **every** way a page can fail to be had — an address that is not
+   * public (at the first request or at any redirect), too many redirects, DNS,
+   * refusal, timeout, a status that is not 2xx, a type that is not HTML. It never
+   * says which, so the caller cannot map the network behind the function. An `err`
+   * is reserved for a defect in the fetcher itself.
+   */
+  fetchHtml(url: string): Promise<Result<FetchedPage | null, AppError>>;
+}
+
+/** What is cached for one URL: a card's text, or the fact that there is none. */
+export type CachedLinkPreview =
+  { readonly status: 'ok'; readonly metadata: PageMetadata } | { readonly status: 'none' };
+
+/** Cache of third-party page metadata by URL (hash), with a TTL. Never holds conversation data. */
+export interface LinkPreviewCache {
+  /** The unexpired answer for `url` at `now`, or `null`. An expired row is `null`. */
+  find(url: string, now: Date): Promise<Result<CachedLinkPreview | null, AppError>>;
+  /** Replace the answer for `url`; it expires at `expiresAt`. */
+  save(url: string, value: CachedLinkPreview, now: Date, expiresAt: Date): Promise<Result<void, AppError>>;
 }

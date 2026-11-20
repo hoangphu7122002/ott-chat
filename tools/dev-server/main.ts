@@ -421,6 +421,10 @@ async function loadChatDeps(
       { createMessageRepository },
       { createConnectionRepository },
       { createReactionRepository },
+      { createPollRepository },
+      { createLinkPreviewCache },
+      { createSafeFetcher },
+      { createNodeTransport, resolveAll },
       { createReadStateRepository },
       { createConversationPreferenceRepository },
       { createSyncReader },
@@ -447,6 +451,10 @@ async function loadChatDeps(
       import('@chat/adapters/outbound/store/message-repository.js'),
       import('@chat/adapters/outbound/connections/connection-repository.js'),
       import('@chat/adapters/outbound/store/reaction-repository.js'),
+      import('@chat/adapters/outbound/store/poll-repository.js'),
+      import('@chat/adapters/outbound/store/link-preview-cache.js'),
+      import('@chat/adapters/outbound/link-preview/safe-fetcher.js'),
+      import('@chat/adapters/outbound/link-preview/node-transport.js'),
       import('@chat/adapters/outbound/store/read-state-repository.js'),
       import('@chat/adapters/outbound/store/preference-repository.js'),
       import('@chat/adapters/outbound/store/sync-reader.js'),
@@ -493,6 +501,10 @@ async function loadChatDeps(
       // fine. Same shape as the analytics gap above it, and the sixth time
       // this file has been the place nobody updated (F-18).
       reactions: createReactionRepository(db),
+      // FR-5.17 / FR-5.16 — wired here too, or a click on a poll or a link answers 500 in `make dev` only.
+      polls: createPollRepository(db),
+      linkFetcher: createSafeFetcher({ resolve: resolveAll, transport: createNodeTransport() }),
+      linkCache: createLinkPreviewCache(db),
       readState: createReadStateRepository(db),
       preferences: createConversationPreferenceRepository(db),
       // D-120 — absent, every direct open/send answers 500 (fails closed).

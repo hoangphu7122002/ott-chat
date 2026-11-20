@@ -1,7 +1,9 @@
 import { err, forbidden, ok, type AppError, type Result } from '@ott/kernel';
 import { historyAccess } from '@chat/domain/membership.js';
 import type { Message } from '@chat/domain/message.js';
-import type { MembershipRepository, MessageRepository, ReactionRepository } from './ports.js';
+import type { PollDto } from '@chat/contract/api/poll.js';
+import type { MembershipRepository, MessageRepository, PollRepository, ReactionRepository } from './ports.js';
+import { loadPollViews } from './poll-view.js';
 
 export interface ReadHistoryInput {
   readonly conversationId: string;
@@ -25,6 +27,8 @@ export interface ReadHistoryOutput {
    * callers do not need to guard a second optional layer on top of the map.
    */
   readonly reactions: ReadonlyMap<string, readonly ReactionSummary[]>;
+  /** FR-5.17 — the tally of each live poll on the page, as the caller sees it. Empty when there is none or the port is absent. */
+  readonly polls: ReadonlyMap<string, PollDto>;
 }
 
 /**
@@ -49,6 +53,7 @@ export const readHistory = async (
     memberships: MembershipRepository;
     messages: MessageRepository;
     reactions?: ReactionRepository;
+    polls?: PollRepository;
   },
   input: ReadHistoryInput,
 ): Promise<Result<ReadHistoryOutput, AppError>> => {
@@ -66,8 +71,11 @@ export const readHistory = async (
   );
   if (!page.ok) return page;
 
+  const polls = await loadPollViews(ports, page.value, input.callerId);
+  if (!polls.ok) return polls;
+
   if (ports.reactions === undefined || page.value.length === 0) {
-    return ok({ messages: page.value, reactions: new Map() });
+    return ok({ messages: page.value, reactions: new Map(), polls: polls.value });
   }
 
   const summary = await ports.reactions.summarise(
@@ -76,5 +84,5 @@ export const readHistory = async (
   );
   if (!summary.ok) return summary;
 
-  return ok({ messages: page.value, reactions: summary.value });
+  return ok({ messages: page.value, reactions: summary.value, polls: polls.value });
 };
