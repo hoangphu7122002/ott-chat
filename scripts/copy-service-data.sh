@@ -216,8 +216,8 @@ SQL
       [ "$after" -eq "$src_n" ] || verdict="TARGET HAS EXTRA ROWS (--exact)"
       if [ "$verdict" = ok ]; then
         local sum_src sum_dst
-        sum_src=$(psql "$from" -Atc "select md5(coalesce(string_agg(t::text, E'\n' order by t::text), '')) from (select $cols from $qtable where $filter) t")
-        sum_dst=$(psql "$to" -Atc "select md5(coalesce(string_agg(t::text, E'\n' order by t::text), '')) from (select $cols from $qtable) t")
+        sum_src=$(psql "$from" -Atc "select md5(coalesce(string_agg(t::text, E'\n' order by t::text collate \"C\"), '')) from (select $cols from $qtable where $filter) t")
+        sum_dst=$(psql "$to" -Atc "select md5(coalesce(string_agg(t::text, E'\n' order by t::text collate \"C\"), '')) from (select $cols from $qtable) t")
         [ "$sum_src" = "$sum_dst" ] && verdict="ok, md5 equal" || verdict="MD5 DIFFERS"
       fi
     fi
