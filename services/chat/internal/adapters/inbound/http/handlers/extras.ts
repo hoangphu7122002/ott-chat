@@ -85,6 +85,7 @@ export async function postForwardMessage(deps: ChatDeps, request: HttpRequest): 
         messages: deps.messages,
         events: deps.events,
         policy: deps.policy,
+        bannedTerms: deps.bannedTerms,
         blocks: deps.blocks,
         friends: deps.friends,
         limiter: deps.limiter,

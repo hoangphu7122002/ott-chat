@@ -335,3 +335,19 @@ export const groupInvites = chat.table('group_invites', {
   revokedAt: timestamp('revoked_at', { withTimezone: true, mode: 'string' }),
   deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
 });
+
+/**
+ * FR-7.1, D-187 — the banned terms an admin edits. `normalized` is the folded form
+ * (`domain/banned-term.ts`) that text is matched against. The partial unique index on it
+ * (live rows only) is the migration's: `create` and `rename` depend on it to answer CONFLICT.
+ */
+export const bannedTerms = chat.table('banned_terms', {
+  id: uuid('id').primaryKey().notNull(),
+  term: text('term').notNull(),
+  normalized: text('normalized').notNull(),
+  createdBy: uuid('created_by'), // identity.profiles.id, the admin; null when seeded; no FK (D-104)
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+  updatedBy: uuid('updated_by'), // identity.profiles.id; null when seeded; no FK (D-104)
+  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+  deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
+});

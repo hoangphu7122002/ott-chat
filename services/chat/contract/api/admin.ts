@@ -60,3 +60,37 @@ export interface ModerationReviewResultDto {
   readonly messageId: string;
   readonly review: ModerationReviewDto | null;
 }
+
+/**
+ * `GET|POST /api/v1/admin/moderation/terms`, `PUT|DELETE /api/v1/admin/moderation/terms/:id` —
+ * admin only (FR-7.1, D-187): the banned-term list. A message (or an edit, or a forward) that
+ * contains an active term is refused and never stored.
+ *
+ * Matching is a substring of the folded text (lower case, accents dropped, `đ` read as `d`), so
+ * `dm` also catches `đm`. Built-in terms (`builtin: true`, D-116) are code: listed, never
+ * editable (`id` is `builtin:<term>`). `POST` answers 201 with the term; a duplicate of a live
+ * or built-in term answers 409; a term outside the limits answers 400. `PUT` renames in place
+ * (404, 409 as above). `DELETE` answers 204 (404 for an unknown id).
+ */
+export interface BannedTermDto {
+  readonly id: string;
+  readonly term: string;
+  readonly builtin: boolean;
+  /** Null for a built-in term. */
+  readonly createdAt: string | null;
+  readonly updatedAt: string | null;
+}
+
+export interface BannedTermListDto {
+  /** Built-in terms first, then the editable ones oldest first. */
+  readonly items: readonly BannedTermDto[];
+  readonly limits: {
+    readonly minLength: number;
+    readonly maxLength: number;
+    readonly maxTerms: number;
+  };
+}
+
+export interface BannedTermRequest {
+  readonly term: string;
+}

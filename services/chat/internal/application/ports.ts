@@ -8,6 +8,7 @@ import type { ProfileChangedEvent } from '@identity/contract/events/profile-chan
 import type { PollVoteRowDto } from '@chat/contract/api/poll.js';
 import type { SocketFrame } from '@chat/contract/api/socket.js';
 import type { ChatEvent } from '@chat/contract/events/chat-event.js';
+import type { BannedTerm, MatchableTerm } from '@chat/domain/banned-term.js';
 import type { Conversation } from '@chat/domain/conversation.js';
 import type { ConversationPreferences } from '@chat/domain/conversation-preferences.js';
 import type { GalleryKind } from '@chat/domain/gallery-kind.js';
@@ -1220,3 +1221,40 @@ export interface LinkPreviewCache {
   /** Replace the answer for `url`; it expires at `expiresAt`. */
   save(url: string, value: CachedLinkPreview, now: Date, expiresAt: Date): Promise<Result<void, AppError>>;
 }
+
+/**
+ * FR-7.1, D-187 — the editable banned terms, read on the write path of every send, edit and
+ * forward (the built-in English floor is `ContentPolicy`, which stays sync and total).
+ *
+ * `active` is the **enforcement** read: the list as of at most a minute ago (a per-instance cache
+ * in front of the repository, dropped on this instance's own writes). It may be stale across
+ * instances and **may fail**: the caller treats a failure as "no extra terms" and logs it, so the
+ * database being slow or down never blocks sending.
+ */
+export interface BannedTermSource {
+  active(): Promise<Result<readonly MatchableTerm[], AppError>>;
+}
+
+/**
+ * The admin's side of the banned-term list (`chat.banned_terms`). Soft-deleted rows are invisible
+ * to every method. Uniqueness is on the **folded** form among live rows, so `Địt` and `dit` are
+ * one term; a clash answers `CONFLICT`. An unknown or already-removed id answers `NOT_FOUND`.
+ */
+export interface BannedTermRepository {
+  /** Every live term, oldest first. Reads the database; never the cache. */
+  list(): Promise<Result<BannedTerm[], AppError>>;
+  /** `CONFLICT` when a live term has the same folded form. */
+  create(term: BannedTerm): Promise<Result<void, AppError>>;
+  /** Rename in place, keeping the id. `NOT_FOUND`; `CONFLICT` when another live term has the new folded form. */
+  rename(
+    id: string,
+    next: MatchableTerm,
+    updatedBy: string,
+    now: Date,
+  ): Promise<Result<BannedTerm, AppError>>;
+  /** Soft delete. `NOT_FOUND` when there is no live term with that id. */
+  remove(id: string, removedBy: string, now: Date): Promise<Result<void, AppError>>;
+}
+
+/** What the entrypoints wire: the repository, fronted by the cache that serves `BannedTermSource`. */
+export type BannedTermStore = BannedTermRepository & BannedTermSource;

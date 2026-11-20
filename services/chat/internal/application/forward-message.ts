@@ -25,7 +25,9 @@ import type {
   EventPublisher,
   MembershipRepository,
   MessageRepository,
+  BannedTermSource,
 } from './ports.js';
+import { findPolicyViolation } from './find-banned-term.js';
 import { ChatRate, takeRate } from './rate-rules.js';
 
 export interface ForwardMessageInput {
@@ -90,6 +92,8 @@ export const forwardMessage = async (
     messages: MessageRepositoryForForward;
     events?: EventPublisher | undefined;
     policy?: ContentPolicy | undefined;
+    /** D-187 — the admin's terms, checked after the built-in `policy`. Absent: not checked. A failed read lets the forward through. */
+    bannedTerms?: BannedTermSource | undefined;
     blocks?: BlockChecker | undefined;
     /** D-159. Consulted for a **direct** target only. Absent fails closed. */
     friends?: FriendshipChecker | undefined;
@@ -138,7 +142,7 @@ export const forwardMessage = async (
   const friends = await refuseOutsideFriendship(ports.friends, target.value, input.callerId);
   if (!friends.ok) return friends;
 
-  const violation = ports.policy?.check(message.body) ?? null;
+  const violation = await findPolicyViolation(ports, [message.body]);
   if (violation !== null) {
     return err(forbidden(`this message was not sent: it contains a banned term — "${violation}"`));
   }

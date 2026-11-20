@@ -22,6 +22,7 @@ import type {
   MediaUrlSigner,
   MembershipRepository,
   MessageRepository,
+  BannedTermStore,
   ModerationLog,
   ModerationReviewRepository,
   ReactionRepository,
@@ -165,6 +166,16 @@ export interface ChatDeps {
 
   /** D-152 — the moderation review trail. Absent answers 500 on `PUT /admin/moderation/:messageId/review` only. */
   readonly moderationReviews?: ModerationReviewRepository;
+
+  /**
+   * D-187 — the admin's banned terms: enforced on send, edit and forward (through the 60 s cache,
+   * failing open) and edited through `/admin/moderation/terms`. Absent: no extra terms are
+   * enforced and those routes answer 500.
+   */
+  readonly bannedTerms?: BannedTermStore;
+
+  /** D-187 — the code floor (D-116 tier 1), listed read-only and refused as a new term. Set by the entrypoint from moderation's contract. */
+  readonly builtInBannedTerms?: readonly string[];
 
   /** D-143 — on-demand AI generation port via services/ai. Absent answers 503 on `/ai/translate` & `/ai/summarize`. */
   readonly aiText?: AiTextPort;

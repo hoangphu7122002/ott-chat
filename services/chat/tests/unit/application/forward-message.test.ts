@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fixedClock, isErr, isOk, ok } from '@ott/kernel';
+import { appError, err, ErrorCode, fixedClock, isErr, isOk, ok } from '@ott/kernel';
 import { forwardMessage } from '@chat/application/forward-message.js';
 import {
   FakeConversationRepository,
@@ -212,5 +212,17 @@ describe('forwardMessage', () => {
     const { ports, original } = await setup();
     const result = await forwardMessage({ ...ports, policy: { check: () => 'hello' } }, input(original.id));
     expect(!result.ok && result.error.code).toBe('FORBIDDEN');
+  });
+
+  it('applies the admin banned terms to what it forwards (D-187), and fails open when they cannot be read', async () => {
+    const { ports, original } = await setup();
+    const bannedTerms = {
+      active: () => Promise.resolve(ok([{ term: 'hello', normalized: 'hello' }])),
+    };
+    const refused = await forwardMessage({ ...ports, bannedTerms }, input(original.id));
+    expect(!refused.ok && refused.error.code).toBe('FORBIDDEN');
+
+    const down = { active: () => Promise.resolve(err(appError(ErrorCode.Unavailable, 'down'))) };
+    expect((await forwardMessage({ ...ports, bannedTerms: down }, input(original.id))).ok).toBe(true);
   });
 });

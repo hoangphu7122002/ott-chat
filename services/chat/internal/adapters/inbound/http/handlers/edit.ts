@@ -36,6 +36,7 @@ export async function patchMessageBody(deps: ChatDeps, request: HttpRequest): Pr
         messages: deps.messages,
         events: deps.events,
         policy: deps.policy,
+        bannedTerms: deps.bannedTerms,
         clock: deps.clock,
         editWindowMs: deps.editWindowMs,
       },

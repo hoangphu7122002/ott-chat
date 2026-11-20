@@ -90,7 +90,7 @@ describe('sectionsFor (D-161)', () => {
     expect(sectionsFor({ permissions: ['admin.access', 'roles.view'] })).toEqual(['admins']);
     expect(
       sectionsFor({ permissions: ['stats.view', 'accounts.view', 'moderation.review', 'roles.view'] }),
-    ).toEqual(['dashboard', 'users', 'accounts', 'moderation', 'admins']);
+    ).toEqual(['dashboard', 'users', 'accounts', 'moderation', 'bannedTerms', 'admins']);
     expect(sectionsFor({ permissions: [] })).toEqual([]);
   });
 });

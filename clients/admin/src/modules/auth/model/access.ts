@@ -38,6 +38,8 @@ export const SECTION_PERMISSION = {
   users: 'stats.view',
   accounts: 'accounts.view',
   moderation: 'moderation.review',
+  /** D-187 — editing the banned terms is moderation work, so it needs the same permission. */
+  bannedTerms: 'moderation.review',
   admins: 'roles.view',
 } as const satisfies Record<string, AdminPermission>;
 
