@@ -7,7 +7,7 @@
         <div class="f2">
           <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px">
             <div class="kpi"><b class="c-teal">0</b><span>forbidden imports in 2,108</span></div>
-            <div class="kpi"><b class="c-red">3,775</b><span>unit tests passed, 387 files</span></div>
+            <div class="kpi"><b class="c-red">4,875</b><span>unit tests passed, 453 files</span></div>
             <div class="kpi"><b class="c-pur">121</b><span>Playwright spec files</span></div>
             <div class="kpi"><b class="c-ora">17</b><span>Lambda functions, 8 services</span></div>
             <div class="kpi"><b class="c-blue">653</b><span>modules in the import graph</span></div>
@@ -49,19 +49,19 @@
   <div class="take">
     <span class="lbl">RESULT</span
     ><span class="txt"
-      >No forbidden import in 2,108, 3,775 unit tests green, and 93 of 100 deploys succeeded.</span
+      >No forbidden import in 2,108, 4,875 unit tests green, and 93 of 100 deploys succeeded.</span
     >
   </div>
   <p class="pg"></p>
   <aside>
     Huy. 50 s. Sources: dependency-cruiser over 653 modules and 2,108 imports, 0 errors (report ch06/ch07,
     report/data); 31 service-to-service contract imports, 27 type-only (connascence of type, weak); LCOM4
-    equals 1 in 70 of 102 files scored; unit tests 3,775 passed in 387 files (docs/ops/baseline.md, run
-    2026-11-19; the report chapter says 3,141, run on 18 Nov before more tests landed); 121 Playwright spec
-    files counted on main on 2026-11-20 (18 default + 103 evaluator specs); Lambda functions 17 (baseline.md
-    lists 17); Deploy to Dev: 100 runs 2026-10-27 to 2026-11-19, 93 succeeded (gh run list on 2026-11-20; on
-    18 Nov it was 43 runs and 36 successes); median PR check about 455 s and deploy about 66 s from the 18 Nov
-    count. If asked: coupling findings (event type strings in 11 consumer files, one contract cycle
-    chat/identity, chat is the largest service) are in ch07.
+    equals 1 in 70 of 102 files scored; unit tests 4,875 passed in 453 files (full unit suite run on main
+    cfc1bda2, 2026-11-20; baseline.md recorded 3,775 in 387 on 19 Nov, before more tests landed); 121
+    Playwright spec files counted on main on 2026-11-20 (18 default + 103 evaluator specs); Lambda functions
+    17 (baseline.md lists 17); Deploy to Dev: 100 runs 2026-10-27 to 2026-11-19, 93 succeeded (gh run list on
+    2026-11-20; on 18 Nov it was 43 runs and 36 successes); median PR check about 455 s and deploy about 66 s
+    from the 18 Nov count. If asked: coupling findings (event type strings in 11 consumer files, one contract
+    cycle chat/identity, chat is the largest service) are in ch07.
   </aside>
 </section>
