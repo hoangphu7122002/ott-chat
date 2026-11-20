@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link, useRouterState } from '@tanstack/react-router';
 import type { AuthUser } from '@web/modules/auth';
+import { AppUpdateBanner } from '@web/modules/download';
 import { useI18n } from '@web/shared/i18n';
 import type { MessageKey } from '@web/shared/i18n';
 import { ConnectionBanner } from '@web/shared/layouts/ConnectionBanner';
@@ -240,6 +241,9 @@ export function ShellLayout({
       {/* Above the panes, in flow: it pushes the app down while it is showing
           rather than covering a header, and is zero-height while it is not. */}
       <ConnectionBanner />
+
+      {/* The installed Android app only: a newer APK is published (D-186). Nothing on the web. */}
+      <AppUpdateBanner />
 
       {/* Everything below the banner. The row/column switch lives here, not on
           the root, so the banner is always a full-width strip above the rail

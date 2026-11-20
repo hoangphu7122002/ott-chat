@@ -28,7 +28,7 @@ import { AVATAR_SHAPE_CLASS, PERSON_GLYPH_PATH, personAvatar } from '@web/shared
 import { CoverBanner } from '@web/shared/components/CoverBanner';
 import { SegmentedControl } from '@web/shared/components/SegmentedControl';
 import { coverPresence } from '@web/shared/model/cover';
-import { ApkDownloadLink } from '@web/modules/download';
+import { ApkDownloadLink, AppUpdateRow } from '@web/modules/download';
 import { LocaleSwitch, INTL_LOCALE, useI18n } from '@web/shared/i18n';
 import { isNativeApp, readAppBuild } from '@web/shared/platform';
 import { useDisplayPreferences } from '@web/shared/theme/useDisplayPreferences';
@@ -592,16 +592,20 @@ function AppRow() {
     return <ApkDownloadLink align="start" wrapperClassName={settingRowClass} />;
   }
   const build = readAppBuild();
-  if (!build) return null;
-  const date = new Intl.DateTimeFormat(INTL_LOCALE[locale], { dateStyle: 'medium' }).format(
-    new Date(build.builtAt),
-  );
+  const date = build
+    ? new Intl.DateTimeFormat(INTL_LOCALE[locale], { dateStyle: 'medium' }).format(new Date(build.builtAt))
+    : null;
   return (
-    <div className={settingRowClass}>
-      <span className="text-sm font-medium text-text-primary">{t('profile.app.version')}</span>
-      <span className="text-sm text-text-secondary">
-        {t('profile.app.versionValue', { version: build.version, date })}
-      </span>
-    </div>
+    <>
+      {build && date && (
+        <div className={settingRowClass}>
+          <span className="text-sm font-medium text-text-primary">{t('profile.app.version')}</span>
+          <span className="text-sm text-text-secondary">
+            {t('profile.app.versionValue', { version: build.version, date })}
+          </span>
+        </div>
+      )}
+      <AppUpdateRow />
+    </>
   );
 }

@@ -250,6 +250,7 @@ export function SignInPage({
   // while the next attempt runs and as soon as the person edits anything.
   const [answerHidden, setAnswerHidden] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [focusSummary, setFocusSummary] = useState(0);
   const summary = useRef<HTMLDivElement>(null);
   const codeInput = useRef<HTMLInputElement>(null);
@@ -701,19 +702,17 @@ export function SignInPage({
           )}
 
           {(isResetPassword || isRegister) && (
-            <TextField
+            <PasswordField
               id={fieldId('confirmPassword')}
               label={t('auth.confirmPassword')}
-              type={showPassword ? 'text' : 'password'}
               required
               autoComplete={autocompleteFor(mode, 'confirmPassword')}
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
               value={values.confirmPassword}
               onChange={(event) => setField('confirmPassword', event.target.value)}
               onBlur={blur('confirmPassword')}
               error={errorFor('confirmPassword')}
+              revealed={showConfirmPassword}
+              onRevealedChange={setShowConfirmPassword}
             />
           )}
 
