@@ -25,27 +25,30 @@
     <div style="flex: 1; min-width: 0">
       <span class="lab c-ora" style="font-size: 19px">DATA</span
       ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
-        >own schema or store each; no cross-service reads, no foreign keys (D-104, D-129)</span
+        >own database or store each (five databases); no cross-service reads, no foreign keys (D-104, D-129,
+        D-184)</span
       >
     </div>
   </div>
   <div class="take">
     <span class="lbl">RESULT</span
     ><span class="txt"
-      >Eight services, each with its own store and its own deploy: the boundary is checked by lint, not by
-      trust.</span
+      >Five databases, one per service that has one: eight services, each with its own store and its own
+      deploy.</span
     >
   </div>
   <p class="pg"></p>
   <aside>
     Phu. 45 s. Eight services: identity, notification, ai, chat, analytics, realtime, media, moderation. Each
-    has a contract/ folder as its only public surface, its own schema and migrations
+    has a contract/ folder as its only public surface, its own database and migrations
     (services/*/db/migrations), its own Lambda entrypoints with a live alias, and deploys alone (one function,
     one alias move). Synchronous calls are HTTP with the service token (D-115); everything else is an event.
-    dependency-cruiser fails the build on a cross-service import (six rules). Data, factually: identity,
-    notification and ai are schemas in one Supabase project; chat and analytics have their own Neon projects
-    (D-129); realtime keeps connections in DynamoDB; media uses S3; moderation has no database. Three database
-    products or projects, not eight servers. No foreign keys across services (D-104). If asked: one connection
-    string per environment, so the schema boundary is a convention checked by review and lint (D-100).
+    dependency-cruiser fails the build on a cross-service import (six rules). Data, factually: identity stays
+    on Supabase Postgres and Auth (Supabase Auth creates the profiles); chat, analytics, notification and ai
+    each have their own Neon project: ott-chat, ott-analytics, ott-notification, ott-ai (D-129 for the first
+    two; D-184, pending deploy, moves notification and ai off Supabase); realtime keeps connections in
+    DynamoDB; media uses S3; moderation has no database. Five databases, one per service that has one. No
+    foreign keys across services (D-104). If asked: one connection string per environment, so the schema
+    boundary is a convention checked by review and lint (D-100).
   </aside>
 </section>

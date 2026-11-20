@@ -19,8 +19,8 @@
     <div style="flex: 1; min-width: 0">
       <span class="lab c-red" style="font-size: 19px">THE LIMIT</span
       ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
-        >the database: Neon 0.25 CU and Supabase Nano, about 1,000 to 2,500 active users (3,000 to 8,000
-        connected)</span
+        >the database: the chat Neon project (0.25 CU) and Supabase Nano, about 1,000 to 2,500 active users
+        (3,000 to 8,000 connected)</span
       >
     </div>
     <div style="flex: 1; min-width: 0">
@@ -55,8 +55,9 @@
     route is 20 rps (600): both are config values in terraform/config/limits, raised for $0; throttled typing
     and heartbeat frames are dropped and friends flip offline after 2 minutes. Caveats: the Lambda account is
     shared with other projects; Supabase Auth allows 30 sign-ins per 5 minutes per IP (a class signing in from
-    one campus address); Neon Free is 100 CU-hours a month, about 400 hours awake at 0.25 CU; durations are
-    billed averages from a quiet week, so Lambda numbers are pessimistic; DB throughput is the least certain
-    input.
+    one campus address); Neon Free is 100 CU-hours a month per project (this analysis is about the chat
+    project; D-184 gives notification and ai their own projects, pending deploy, and shrinks the Supabase load
+    to identity and Auth), about 400 hours awake at 0.25 CU; durations are billed averages from a quiet week,
+    so Lambda numbers are pessimistic; DB throughput is the least certain input.
   </aside>
 </section>

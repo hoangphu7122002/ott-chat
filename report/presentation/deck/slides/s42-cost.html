@@ -146,9 +146,9 @@
             <td>free plan, keep-alive ping</td>
           </tr>
           <tr>
-            <td>Neon (2 projects)</td>
+            <td>Neon (2 projects, 4 with D-184)</td>
             <td>$0</td>
-            <td>free plan, 100 CU-hours each</td>
+            <td>free plan, 100 CU-hours per project</td>
           </tr>
           <tr>
             <td>Cloudflare TURN</td>
@@ -194,9 +194,10 @@
     Cloudflare TURN free tier, Gemini free quota with a ceiling of $2.00 a day (about $60 in a 30-day month if
     the ceiling were reached every day: NFR-16 depends on the free quota), the domain is the owner family
     domain and is not priced here. NFR-16 target is $0 recurring: measured about $1 a month, so the strict
-    target is missed by about a dollar; say it plainly if asked. Neon: the one-minute outbox poll used the 100
-    free compute hours of the chat project in 17 days in November; a project out of hours is suspended, which
-    would have stopped chat until the month reset. It was found and fixed with D-145 (relay woken after a
-    write plus hourly); we did not measure the monthly usage after the change.
+    target is missed by about a dollar; say it plainly if asked. Neon (free plan is per project; D-184,
+    pending deploy, adds notification and ai projects at $0): the one-minute outbox poll used the 100 free
+    compute hours of the chat project in 17 days in November; a project out of hours is suspended, which would
+    have stopped chat until the month reset. It was found and fixed with D-145 (relay woken after a write plus
+    hourly); we did not measure the monthly usage after the change.
   </aside>
 </section>
