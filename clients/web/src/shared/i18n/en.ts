@@ -679,6 +679,10 @@ export const en = {
   'auth.sendResetLink': 'Send reset link',
   'auth.sendingResetLink': 'Sending link…',
   'auth.resetLinkSentNotice': 'If an account exists for that email, we sent a password reset link.',
+  'auth.resetLinkSentTo': 'If an account exists for {email}, we sent a link. Check your spam folder too.',
+  'auth.resendLinkIn': 'Send again in {time}',
+  'auth.resendResetLink': 'Send the link again',
+  'auth.resetResendReady': 'You can send the link again now.',
   'auth.backToSignIn': 'Back to sign in',
   'auth.resetPasswordTagline': 'Choose a new password for your account.',
   'auth.newPassword': 'New password',
@@ -698,8 +702,22 @@ export const en = {
   'profile.error.currentPasswordRequired': 'Enter your current password.',
   'profile.error.currentPasswordWrong': 'Current password is incorrect.',
   'profile.error.passwordUpdateFailed': 'Could not change your password. Try again.',
-  'profile.noPasswordHint':
-    'You signed in with Google or an emailed code, so this account has no password yet; set a password with “Forgot password?” on the sign-in screen to enable password sign-in.',
+  'profile.setPasswordSection': 'Set a password',
+  'profile.passwordStatusLabel': 'Password',
+  'profile.passwordStatusNotSet': 'Not set',
+  'profile.setPasswordHint':
+    'You sign in with Google or an emailed code, so this account has no password. Set one to add another way in; Google and email-code sign-in keep working.',
+  'profile.setPassword': 'Set password',
+  'profile.settingPassword': 'Setting password…',
+  'profile.passwordSet': 'Password set. You can still sign in with Google or an email code.',
+  'profile.passwordCodeSent': 'We sent a 6-digit code to {email} to confirm it is you.',
+  'profile.confirmSetPassword': 'Confirm and set password',
+  'profile.passwordCodeCancel': 'Back',
+  'profile.error.codeInvalid':
+    'That code is wrong or has expired. Check the latest email, or send a new code.',
+  'profile.error.codeSendFailed': 'Could not send the code. Try again in a minute.',
+  'profile.error.passwordWeak': 'That password is too easy to guess or has leaked. Choose another one.',
+  'profile.error.passwordSetFailed': 'Could not set your password. Try again.',
 
   // ai.* — E18 Summarize & translate on demand (FR-10, D-142, D-143).
   'ai.translate.action': 'Translate',

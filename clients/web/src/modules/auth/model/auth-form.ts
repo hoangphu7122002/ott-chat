@@ -185,6 +185,7 @@ export function changePasswordFieldFor(key: MessageKey): ChangePasswordField | n
     case 'auth.error.passwordMissingLetter':
     case 'auth.error.passwordMissingDigit':
     case 'auth.error.passwordUnchanged':
+    case 'profile.error.passwordWeak':
       return 'newPassword';
     case 'auth.error.passwordMismatch':
       return 'confirmPassword';

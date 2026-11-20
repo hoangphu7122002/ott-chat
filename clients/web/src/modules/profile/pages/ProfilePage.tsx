@@ -11,6 +11,7 @@ import {
 } from '@web/modules/auth';
 import type { ChangePasswordField } from '@web/modules/auth';
 import { avatarRulesText } from '@web/modules/profile/avatarRules';
+import { SetPasswordSection } from '@web/modules/profile/components/SetPasswordSection';
 import { DeleteAccountDialog } from '@web/modules/profile/components/DeleteAccountDialog';
 import { PrivacySection } from '@web/modules/profile/components/PrivacySection';
 import {
@@ -153,6 +154,8 @@ export function ProfilePage() {
   const changing = useRef(false);
   const [passwordError, setPasswordError] = useState<FailureText | null>(null);
   const [passwordSuccess, setPasswordSuccess] = useState(false);
+  // A first password was just set: said once, above whichever form the section shows next.
+  const [passwordWasSet, setPasswordWasSet] = useState(false);
 
   if (profile.isPending) return <p className="text-sm text-text-secondary">{t('profile.loading')}</p>;
 
@@ -435,12 +438,18 @@ export function ProfilePage() {
           {/* ── Bảo mật ───────────────────────────────────────────────────────── */}
           {/* FR-1.4 — Change password. Re-authenticates with the current password
               before updating to the new password. For accounts with no password
-              (Google, or an emailed code; `accountHasPassword`, BUG-017), hides the password fields and tells the
-              user how to set an initial password via "Forgot password?". */}
+              (Google, or an emailed code; `accountHasPassword`, BUG-017) there is no current
+              password to ask for, so it offers "Set a password" instead; once set, the
+              section turns into the change form with the signed-in session intact. */}
           <section id="settings-security" aria-labelledby={`${ids}-security`} className={sectionClass}>
             <h2 id={`${ids}-security`} tabIndex={-1} className={`${sectionTitleClass} focus:outline-none`}>
               {t('profile.section.security')}
             </h2>
+
+            {/* On the page before its text arrives, so the confirmation is announced. */}
+            <p role="status" className={passwordWasSet ? 'text-sm font-medium text-text-primary' : 'sr-only'}>
+              {passwordWasSet ? t('profile.passwordSet') : ''}
+            </p>
 
             {hasPassword ? (
               <form noValidate onSubmit={handlePasswordSubmit} className="max-w-md space-y-4">
@@ -508,7 +517,13 @@ export function ProfilePage() {
                 </div>
               </form>
             ) : (
-              <p className="text-sm text-text-secondary">{t('profile.noPasswordHint')}</p>
+              <SetPasswordSection
+                email={auth.status === 'signedIn' ? auth.user.email : ''}
+                setPassword={auth.setPassword}
+                requestCode={auth.requestPasswordCode}
+                onSet={() => setPasswordWasSet(true)}
+                buttonClass={saveButtonClass}
+              />
             )}
           </section>
 

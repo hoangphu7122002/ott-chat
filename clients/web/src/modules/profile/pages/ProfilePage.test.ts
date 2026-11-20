@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as AuthModule from '@web/modules/auth';
+import type { SetPasswordOutcome } from '@web/modules/auth';
 import { I18nProvider } from '@web/shared/i18n';
 
 /**
@@ -23,6 +24,8 @@ const removeMutate = vi.fn();
 const removeCoverMutate = vi.fn();
 const privacyMutate = vi.fn();
 const changePassword = vi.fn<(current: string, next: string) => Promise<null>>();
+const setPassword = vi.fn<(next: string, code?: string) => Promise<SetPasswordOutcome>>();
+const requestPasswordCode = vi.fn<() => Promise<null>>();
 let hookCall = 0;
 let accountHasPassword = true;
 let profileCover: string | null = 'https://cdn.test/c.webp';
@@ -70,6 +73,8 @@ vi.mock('@web/modules/auth', async (importOriginal) => ({
     status: 'signedIn',
     user: { id: 'u1', email: 'an@example.com', displayName: 'An', hasPassword: accountHasPassword },
     changePassword,
+    setPassword,
+    requestPasswordCode,
   }),
 }));
 
@@ -84,6 +89,8 @@ beforeEach(() => {
   removeCoverMutate.mockReset();
   privacyMutate.mockReset();
   changePassword.mockReset();
+  setPassword.mockReset();
+  requestPasswordCode.mockReset();
   hookCall = 0;
   accountHasPassword = true;
   profileCover = 'https://cdn.test/c.webp';
@@ -107,6 +114,13 @@ const input = (label: string) => {
   const field = element === undefined ? null : document.getElementById(element.htmlFor);
   if (!(field instanceof HTMLInputElement)) throw new Error(`no input labelled ${label}`);
   return field;
+};
+const queryInputByLabel = (label: string) => {
+  const element = [...container.querySelectorAll('label')].find(
+    (candidate) => candidate.textContent === label,
+  );
+  const field = element === undefined ? null : document.getElementById(element.htmlFor);
+  return field instanceof HTMLInputElement ? field : null;
 };
 const button = (name: string) => {
   const found = [...container.querySelectorAll('button')].find((candidate) => candidate.textContent === name);
@@ -205,16 +219,95 @@ describe('ProfilePage', () => {
     ).toHaveLength(3);
   });
 
-  it('BUG-017: an account with no password (Google or emailed code) gets the Forgot-password guidance, no old-password form', () => {
-    accountHasPassword = false;
-    act(() => root.unmount());
-    root = createRoot(container);
-    act(() => {
-      root.render(createElement(I18nProvider, { initialLocale: 'vi', children: createElement(ProfilePage) }));
+  describe('an account with no password (Google or emailed code), BUG-017', () => {
+    const open = () => {
+      accountHasPassword = false;
+      act(() => root.unmount());
+      root = createRoot(container);
+      act(() => {
+        root.render(
+          createElement(I18nProvider, { initialLocale: 'vi', children: createElement(ProfilePage) }),
+        );
+      });
+    };
+    const flushAll = () =>
+      act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+    it('offers Set a password: status Not set, no current-password field, two fields with their own Show/Hide', () => {
+      open();
+      expect(container.textContent).toContain('Đặt mật khẩu');
+      expect(container.textContent).toContain('Chưa đặt');
+      expect(container.textContent).toContain('Google và mã email vẫn dùng được');
+      expect(container.querySelectorAll('input[autocomplete="current-password"]')).toHaveLength(0);
+      expect(container.textContent).not.toContain('Mật khẩu hiện tại');
+      expect(
+        [...container.querySelectorAll('button')].filter((b) => b.textContent === 'Hiện mật khẩu'),
+      ).toHaveLength(2);
     });
-    expect(container.textContent).toContain('Quên mật khẩu?');
-    expect(container.querySelectorAll('input[autocomplete="current-password"]')).toHaveLength(0);
-    expect(container.textContent).not.toContain('Mật khẩu hiện tại');
+
+    it('sends nothing for a mismatch, and says so under the confirmation', () => {
+      open();
+      type(input('Mật khẩu mới'), 'matkhaumoi1');
+      const confirm = input('Xác nhận mật khẩu mới');
+      type(confirm, 'matkhaumoi2');
+      submitFormOf(confirm);
+      expect(setPassword).not.toHaveBeenCalled();
+      expect(document.getElementById(confirm.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+        'Mật khẩu xác nhận không khớp.',
+      );
+    });
+
+    it('sets the password and turns into the change form with a status message', async () => {
+      open();
+      setPassword.mockResolvedValue({ kind: 'done' });
+      type(input('Mật khẩu mới'), 'matkhaumoi1');
+      const confirm = input('Xác nhận mật khẩu mới');
+      type(confirm, 'matkhaumoi1');
+      submitFormOf(confirm);
+      await flushAll();
+      expect(setPassword).toHaveBeenCalledWith('matkhaumoi1');
+      expect(container.querySelector('#settings-security [role="status"]')?.textContent).toBe(
+        'Đã đặt mật khẩu. Bạn vẫn có thể đăng nhập bằng Google hoặc mã gửi qua email.',
+      );
+    });
+
+    it('when Supabase wants it, emails a code, asks for it, and retries with it as the nonce', async () => {
+      open();
+      setPassword.mockResolvedValueOnce({ kind: 'needsCode' });
+      requestPasswordCode.mockResolvedValue(null);
+      type(input('Mật khẩu mới'), 'matkhaumoi1');
+      const confirm = input('Xác nhận mật khẩu mới');
+      type(confirm, 'matkhaumoi1');
+      submitFormOf(confirm);
+      await flushAll();
+      expect(requestPasswordCode).toHaveBeenCalledTimes(1);
+      expect(container.textContent).toContain('a***@example.com');
+
+      setPassword.mockResolvedValueOnce({ kind: 'done' });
+      type(input('Mã 6 chữ số'), '123456');
+      await flushAll();
+      expect(setPassword).toHaveBeenLastCalledWith('matkhaumoi1', '123456');
+    });
+
+    it('a wrong code is one alert and the code step stays open', async () => {
+      open();
+      setPassword.mockResolvedValueOnce({ kind: 'needsCode' });
+      requestPasswordCode.mockResolvedValue(null);
+      type(input('Mật khẩu mới'), 'matkhaumoi1');
+      const confirm = input('Xác nhận mật khẩu mới');
+      type(confirm, 'matkhaumoi1');
+      submitFormOf(confirm);
+      await flushAll();
+      setPassword.mockResolvedValueOnce({ kind: 'failed', failure: { key: 'profile.error.codeInvalid' } });
+      type(input('Mã 6 chữ số'), '000000');
+      await flushAll();
+      expect(container.querySelectorAll('[role="alert"]')).toHaveLength(1);
+      expect(container.querySelector('[role="alert"]')?.textContent).toContain('Mã sai hoặc đã hết hạn');
+      expect(queryInputByLabel('Mã 6 chữ số')).not.toBeNull();
+    });
   });
 
   describe('removing the photo', () => {

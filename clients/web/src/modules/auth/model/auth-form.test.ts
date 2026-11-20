@@ -234,4 +234,10 @@ describe('changePasswordFieldFor', () => {
     expect(changePasswordFieldFor('auth.error.network')).toBeNull();
     expect(changePasswordFieldFor('profile.error.passwordUpdateFailed')).toBeNull();
   });
+
+  it('puts a weak or leaked password under the new-password field, and the generic failure nowhere', () => {
+    expect(changePasswordFieldFor('profile.error.passwordWeak')).toBe('newPassword');
+    expect(changePasswordFieldFor('profile.error.passwordSetFailed')).toBeNull();
+    expect(changePasswordFieldFor('profile.error.codeInvalid')).toBeNull();
+  });
 });
