@@ -19,7 +19,8 @@
     <div style="flex: 1; min-width: 0">
       <span class="lab c-red" style="font-size: 19px">EVENTS</span
       ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
-        >triggers on retract, edit and reaction set changed_seq, so the next /sync carries the change</span
+        >triggers on retract, edit, reaction, poll vote/close and restore set changed_seq, so the next /sync
+        carries the change</span
       >
     </div>
     <div style="flex: 1; min-width: 0">
@@ -39,8 +40,9 @@
   <aside>
     Thong. 45 s. Owner: chat (sync reader) and the web client. GET /v1/sync?since=S returns new and changed
     messages for every live membership of the caller; the join is the authorisation. changed_seq is set by
-    triggers on retract, edit and reaction changes, so a single cursor max(seq, changed_seq) covers both
-    (D-19, D-48). The client saves messages first and the cursor second, and moves the cursor only from
+    triggers on retract, edit, reaction, poll vote/close and admin restore (D-152), so a single cursor
+    max(seq, changed_seq) covers all updates (D-19, D-48). The client saves messages first and the cursor
+    second, and moves the cursor only from
     nextSince. IndexedDB keeps 200 messages per conversation, one database per user, deleted at sign-out
     (D-119). Notifications (FR-8): unread badge, reactions coalesced, mentions notify. If asked: a seq is
     taken at insert and visible at commit, so two out-of-order commits could in theory be skipped by a sync;

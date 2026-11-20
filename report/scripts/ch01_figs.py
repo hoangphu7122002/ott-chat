@@ -20,16 +20,16 @@ def fig_context():
         c.label("path", 345, (y + ty) / 2 - 4, lab)
     c.box(565, 305, "ott-chat", ["[Software System]", "messaging, groups, media,", "1-1 calls, statistics,", "moderation, AI help"], "service", w=230, h=150, title_size=19, line_gap=22, tag_text="SYSTEM")
     ex = [("Supabase", "[External System]", "sign-in, identity data", "signs users in, stores identity [HTTPS, SQL over TLS]", 170),
-          ("Neon", "[External System]", "chat and analytics databases", "stores chat and statistics [SQL over TLS]", 305),
+          ("Neon", "[External System]", "chat, analytics; notif, ai", "stores chat, stats, notif/ai [SQL over TLS]", 305),
           ("AI vendor API", "[External System]", "OpenAI or Google Gemini", "translates, summarises [HTTPS]", 440)]
     for t, k, d, lab, y in ex:
         c.box(965, y, t, [k, d], "external", w=230, h=84, title_size=16, line_gap=19, tag_text="EXTERNAL")
         sy = 250 + (y - 170) / 270 * 110
         c.edge("path", [(680, sy), (850, y)])
         c.label("path", 765, (sy + y) / 2 - 6, {170: "identity data [TLS]", 305: "chat data [TLS]", 440: "prompts [HTTPS]"}[y])
-    c.note(44, 548, "Authentication is delegated to Supabase Auth (D-36). Every authorisation decision is ours (FR-1.9, D-49).", 14.5)
+    c.note(44, 548, "Auth is delegated to Supabase (D-36); authorisation is ours (FR-1.9, D-49). D-184 Neon notif/ai cutover pending.", 14.5)
     c.legend_block(572, [("actor", "Person", "PERSON"), ("service", "Software system we built", "SYSTEM"), ("external", "System we rent", "EXTERNAL")], ["path"],
-                   "Take-away: we build one system and rent the identity provider, two databases and the AI models.")
+                   "Take-away: we build one system and rent the identity provider, Neon databases and the AI models.")
     c.save_fig("fig-ch01-context")
 
 

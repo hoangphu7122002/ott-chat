@@ -23,7 +23,8 @@
   <p class="pg"></p>
   <aside>
     Huy. 60 s. Reused from the right half of old slide 5. One region ap-southeast-1, two CloudFront
-    distributions, two gateways, 17 functions, one SNS topic with queues, one DynamoDB table, three S3 buckets
+    distributions, two gateways, 17 deployed functions (18 declared with notification HTTP from D-189), one
+    SNS topic with queues, one DynamoDB table, three S3 buckets
     (a fourth, for backups, defined in code), SSM. No VPC (D-42). Databases outside AWS: Supabase (identity)
     and four Neon projects (chat, analytics, notification, ai; the last two are D-184, pending deploy).
     Terraform packages counted 18 Nov (the KPI tile is a fresh count of resource blocks on 20 Nov: 145 in 87
