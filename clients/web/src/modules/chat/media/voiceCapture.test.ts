@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createBrowserVoiceCapture } from './voiceCapture';
 import type { VoiceCaptureEnv } from './voiceCapture';
+import { stripMimeParams, voiceFilename } from '@web/modules/chat/model/voice-media';
 
 /**
  * The browser adapter against fakes of `getUserMedia`, `MediaRecorder` and Web Audio:
@@ -142,6 +143,17 @@ describe('support', () => {
     const session = await capture.start();
     expect(session.mimeType).toBe('audio/mp4');
     expect(FakeRecorder.instances[0]?.options.mimeType).toBe('audio/mp4');
+  });
+
+  it('iPhone Safari profile (no webm): records audio/mp4 and hands back an m4a-typed blob', async () => {
+    const { capture } = setup();
+    FakeRecorder.supported = new Set(['audio/mp4']);
+    expect(capture.isSupported()).toBe(true);
+    const session = await capture.start();
+    const blob = await session.stop();
+    expect(blob.type).toBe('audio/mp4');
+    expect(stripMimeParams(blob.type)).toBe('audio/mp4');
+    expect(voiceFilename(blob.type)).toBe('voice-message.m4a');
   });
 });
 

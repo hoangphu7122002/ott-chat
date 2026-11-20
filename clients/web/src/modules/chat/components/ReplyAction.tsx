@@ -35,7 +35,7 @@ export function ReplyAction({
       aria-label={t('reply.actionLabel')}
       title={t('reply.action')}
       tabIndex={-1}
-      className={`tap-target absolute z-10 inline-flex items-center justify-center opacity-0 transition-opacity group-hover:opacity-100 group-focus-within/msg:opacity-100 focus-visible:opacity-100 ${placement}`}
+      className={`tap-target absolute z-10 inline-flex items-center justify-center opacity-0 transition-opacity [@media(hover:none)]:pointer-events-none group-hover:opacity-100 group-focus-within/msg:opacity-100 focus-visible:opacity-100 ${placement}`}
     >
       <span className="inline-flex size-7 items-center justify-center rounded-pill bg-panel-bg text-text-muted shadow-popover ring-1 ring-hairline">
         <ReplyIcon />
