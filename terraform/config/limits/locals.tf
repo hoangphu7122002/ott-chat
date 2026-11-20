@@ -82,5 +82,12 @@ locals {
     "identity.adminChange" = { limit = 30, windowSec = 3600 }
     # D-167 — a presigned upload for a profile cover.
     "identity.coverUpload" = { limit = 20, windowSec = 3600 }
+    # D-175 — the friend QR: regenerating it, and resolving a scanned token (every attempt counts).
+    "identity.qrRotate"  = { limit = 10, windowSec = 3600 }
+    "identity.qrResolve" = { limit = 60, windowSec = 60 }
+    # D-176 — group invite links: an owner creating, regenerating or revoking one; anyone joining by one
+    # (every attempt counts, hit or miss — the brake on guessing).
+    "chat.inviteManage" = { limit = 30, windowSec = 3600 }
+    "chat.inviteJoin"   = { limit = 30, windowSec = 3600 }
   }
 }

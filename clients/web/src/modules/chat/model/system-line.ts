@@ -230,6 +230,8 @@ export function systemLineText(
       });
     case 'member_left':
       return t('group.system.left', { actor });
+    case 'member_joined':
+      return t('group.system.joinedByLink', { actor });
     case 'renamed':
       return t('group.system.renamed', { actor, name: event.name });
     case 'avatar_changed':

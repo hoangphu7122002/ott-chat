@@ -33,6 +33,10 @@ export const ChatRate = {
   callLog: 'chat.callLog',
   /** FR-14.3 — ICE-server (TURN credential) requests per user, in Postgres. */
   callIceServers: 'chat.callIceServers',
+  /** D-176 — an owner creating, regenerating or revoking a group's invite link, per user, in Postgres. */
+  inviteManage: 'chat.inviteManage',
+  /** D-176 — joining by an invite link. Counts every attempt, hit or miss: it is the brake on guessing a token. */
+  inviteJoin: 'chat.inviteJoin',
 } as const;
 
 export type ChatRateRule = (typeof ChatRate)[keyof typeof ChatRate];
@@ -58,6 +62,8 @@ export const CHAT_RATE_DEFAULTS: RateRules = {
   [ChatRate.callInvite]: { limit: 6, windowSec: 60 },
   [ChatRate.callLog]: { limit: 120, windowSec: 3600 },
   [ChatRate.callIceServers]: { limit: 120, windowSec: 3600 },
+  [ChatRate.inviteManage]: { limit: 30, windowSec: 3600 },
+  [ChatRate.inviteJoin]: { limit: 30, windowSec: 3600 },
 };
 
 /**

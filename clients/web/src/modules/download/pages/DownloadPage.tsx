@@ -1,5 +1,5 @@
 import { CopyValue } from '@web/modules/download/components/CopyValue';
-import { QrCode } from '@web/modules/download/components/QrCode';
+import { QrCode } from '@web/shared/components/QrCode';
 import { useApkInfo } from '@web/modules/download/hooks/useApkInfo';
 import {
   DOWNLOAD_PAGE_PATH,

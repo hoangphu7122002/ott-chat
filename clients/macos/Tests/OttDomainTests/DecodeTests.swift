@@ -234,7 +234,7 @@ import OttKernel
     @Test func everySystemEventRoundTrips() throws {
         let events: [SystemEventDto] = [
             .groupCreated(actorId: "a", name: "G"), .membersAdded(actorId: "a", userIds: ["b", "c"]),
-            .memberRemoved(actorId: "a", userId: "b"), .memberLeft(actorId: "a"), .renamed(actorId: "a", name: "H"),
+            .memberRemoved(actorId: "a", userId: "b"), .memberLeft(actorId: "a"), .memberJoined(actorId: "a"), .renamed(actorId: "a", name: "H"),
             .avatarChanged(actorId: "a"), .ownerTransferred(actorId: "a", userId: "b"),
         ]
         for event in events {

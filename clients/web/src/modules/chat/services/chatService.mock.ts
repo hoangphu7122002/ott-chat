@@ -299,6 +299,32 @@ export function createMockChatService(currentUserId: string): ChatService {
     }));
   };
 
+  // F2 (D-176): one live invite per group, with its token — the mock keeps it in the clear, the server a hash.
+  interface MockInvite {
+    token: string;
+    createdAt: string;
+    expiresAt: string | null;
+    maxUses: number | null;
+    useCount: number;
+  }
+  const invites = new Map<string, MockInvite>();
+  const mintInviteToken = (): string => {
+    const bytes = new Uint8Array(24);
+    globalThis.crypto.getRandomValues(bytes);
+    return btoa(String.fromCharCode(...bytes))
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_');
+  };
+  const inviteView = (invite: MockInvite) => ({
+    createdAt: invite.createdAt,
+    expiresAt: invite.expiresAt,
+    maxUses: invite.maxUses,
+    useCount: invite.useCount,
+    usable:
+      (invite.expiresAt === null || new Date(invite.expiresAt).getTime() > Date.now()) &&
+      (invite.maxUses === null || invite.useCount < invite.maxUses),
+  });
+
   /** The same refusals the server gives: not a group, not a member, not the owner. */
   const guardGroup = (conversationId: string, ownerOnly: boolean): ApiResult<Roster> => {
     const conversation = conversations.find((c) => c.id === conversationId);
@@ -873,6 +899,63 @@ export function createMockChatService(currentUserId: string): ChatService {
       updateConversation(conversationId, (c) => ({ ...c, avatarUrl: MOCK_AVATAR_URL }));
       appendSystem(conversationId, { type: 'avatar_changed', actorId: currentUserId });
       return { ok: true, value: undefined };
+    },
+
+    // --- F2 (FR-2.12, D-176): a group's invite link, with the server's refusals ---
+
+    getGroupInvite: async (conversationId) => {
+      const guarded = guardGroup(conversationId, true);
+      if (!guarded.ok) return guarded;
+      const invite = invites.get(conversationId);
+      return { ok: true, value: { invite: invite === undefined ? null : inviteView(invite) } };
+    },
+
+    createGroupInvite: async (conversationId, request = {}) => {
+      const guarded = guardGroup(conversationId, true);
+      if (!guarded.ok) return guarded;
+      const days = request.expiresInDays === undefined ? 7 : request.expiresInDays;
+      if (days !== null && (!Number.isInteger(days) || days < 1 || days > 365)) {
+        return failure(ErrorCode.Invalid, 'an invite lasts 1 to 365 days, or never');
+      }
+      const maxUses = request.maxUses ?? null;
+      if (maxUses !== null && (!Number.isInteger(maxUses) || maxUses < 1 || maxUses > 10_000)) {
+        return failure(ErrorCode.Invalid, 'an invite allows 1 to 10000 joins, or any number');
+      }
+      // Regenerating replaces the old link: it stops resolving, as on the server.
+      const created: MockInvite = {
+        token: mintInviteToken(),
+        createdAt: new Date().toISOString(),
+        expiresAt: days === null ? null : new Date(Date.now() + days * 86_400_000).toISOString(),
+        maxUses,
+        useCount: 0,
+      };
+      invites.set(conversationId, created);
+      return { ok: true, value: { ...inviteView(created), token: created.token } };
+    },
+
+    revokeGroupInvite: async (conversationId) => {
+      const guarded = guardGroup(conversationId, true);
+      if (!guarded.ok) return guarded;
+      invites.delete(conversationId);
+      return { ok: true, value: undefined };
+    },
+
+    joinGroupByInvite: async (token) => {
+      const found = [...invites.entries()].find(([, invite]) => invite.token === token);
+      // One answer for every unusable link, as on the server.
+      const unusable = failure(ErrorCode.NotFound, 'invite not found');
+      if (found === undefined) return unusable;
+      const [conversationId, invite] = found;
+      if (!inviteView(invite).usable) return unusable;
+      const roster = rosterOf(conversationId);
+      if (roster.items.some((m) => m.userId === currentUserId)) {
+        return { ok: true, value: { conversationId, joined: false } };
+      }
+      invite.useCount += 1;
+      roster.former = roster.former.filter((m) => m.userId !== currentUserId);
+      roster.items.push(member(currentUserId, 'member', lastSeq(conversationId)));
+      appendSystem(conversationId, { type: 'member_joined', actorId: currentUserId });
+      return { ok: true, value: { conversationId, joined: true } };
     },
 
     // --- release #11: looking back (D-123) ---

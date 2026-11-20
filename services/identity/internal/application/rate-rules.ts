@@ -19,6 +19,10 @@ export const IdentityRate = {
   adminChange: 'identity.adminChange',
   /** D-167 — a presigned upload for a profile cover: it mints an S3 write grant, so it is metered per user. */
   coverUpload: 'identity.coverUpload',
+  /** D-175 — regenerating my friend QR. A person does it rarely; a script rotating in a loop is what this stops. */
+  qrRotate: 'identity.qrRotate',
+  /** D-175 — resolving a scanned token to a profile. Counts every attempt, hit or miss: it is the brake on guessing. */
+  qrResolve: 'identity.qrResolve',
 } as const;
 
 export type IdentityRateRule = (typeof IdentityRate)[keyof typeof IdentityRate];
@@ -29,6 +33,8 @@ export const IDENTITY_RATE_DEFAULTS: RateRules = {
   [IdentityRate.suggestions]: { limit: 30, windowSec: 60 },
   [IdentityRate.adminChange]: { limit: 30, windowSec: 3600 },
   [IdentityRate.coverUpload]: { limit: 20, windowSec: 3600 },
+  [IdentityRate.qrRotate]: { limit: 10, windowSec: 3600 },
+  [IdentityRate.qrResolve]: { limit: 60, windowSec: 60 },
 };
 
 /** An absent limiter means "no limit"; one that cannot count fails open (`createRateLimiter`). */

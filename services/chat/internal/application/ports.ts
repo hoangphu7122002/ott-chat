@@ -11,6 +11,7 @@ import type { ChatEvent } from '@chat/contract/events/chat-event.js';
 import type { Conversation } from '@chat/domain/conversation.js';
 import type { ConversationPreferences } from '@chat/domain/conversation-preferences.js';
 import type { GalleryKind } from '@chat/domain/gallery-kind.js';
+import type { GroupInvite } from '@chat/domain/group-invite.js';
 import type { GroupName } from '@chat/domain/group-name.js';
 import type { GroupAvatar } from '@chat/domain/group-avatar.js';
 import type { MemberRole } from '@chat/domain/member-role.js';
@@ -288,7 +289,13 @@ export interface MembershipRepository {
    * lag. D-163: seals `leftAtSeq` to the conversation head **in the same
    * statement**, and unpins the thread.
    */
-  remove(conversationId: string, userId: string, now: Date): Promise<Result<void, AppError>>;
+  remove(
+    conversationId: string,
+    userId: string,
+    now: Date,
+    /** D-176 — set when the owner removes someone, absent when a member leaves; an invite link refuses the former. */
+    removedBy?: string,
+  ): Promise<Result<void, AppError>>;
 }
 
 /** What a use case needs from wherever messages are stored. */
@@ -434,6 +441,53 @@ export interface MessageRepository {
   ): Promise<Result<boolean, AppError>>;
 }
 
+/**
+ * A group's invite link (F2, FR-2.12, D-176). **The token is a secret and the
+ * store never holds it**: every method that takes one hashes it (SHA-256) before
+ * it reaches a query, and none returns one. The owner sees the token once, when
+ * it is made — `replaceActive` is the only method that is handed it, to hash and
+ * to give back nothing.
+ *
+ * At most one live (not revoked, not deleted) invite per group — the store's
+ * partial unique index. Every read filters `deleted_at`.
+ */
+export interface GroupInviteRepository {
+  /**
+   * Retires the group's live invite, if any, and stores a new one made from
+   * `token`; both in the caller's transaction. CONFLICT when a concurrent call
+   * made one first (the index): the caller may simply try again.
+   */
+  replaceActive(
+    invite: Omit<GroupInvite, 'useCount' | 'revokedAt'>,
+    token: string,
+    now: Date,
+  ): Promise<Result<GroupInvite, AppError>>;
+
+  /** The group's live invite — **in any state but revoked**: it may be expired or used up, and the owner should see that. `null` when there is none. */
+  findLiveForGroup(conversationId: string): Promise<Result<GroupInvite | null, AppError>>;
+
+  /** Revokes the group's live invite. `true` when there was one; revoking twice is not an error. Existing members stay. */
+  revokeForGroup(conversationId: string, now: Date): Promise<Result<boolean, AppError>>;
+
+  /**
+   * The invite for `token` **and its row locked until the transaction ends**
+   * (`for update`), whatever its state — the caller decides what each state
+   * means. Locking is what serialises two people (or one person's two taps)
+   * joining at once, so the count and the membership cannot disagree.
+   * `null` when no row has this token's hash.
+   */
+  lockByToken(token: string): Promise<Result<GroupInvite | null, AppError>>;
+
+  /**
+   * Counts one join: `use_count + 1`, **in one conditional statement** — only
+   * while the invite is not revoked, not expired at `now`, and under its
+   * `max_uses`. `false` when the condition failed, in which case nothing changed.
+   * The guard lives in the SQL, not in a read-then-write, so it holds even
+   * without the row lock.
+   */
+  consume(inviteId: string, now: Date): Promise<Result<boolean, AppError>>;
+}
+
 /** The stores a group change writes through, all bound to one transaction. */
 export interface GroupStores {
   readonly conversations: ConversationRepository;
@@ -449,6 +503,8 @@ export interface GroupStores {
    * back to the checker it was given.
    */
   readonly blocks?: BlockChecker;
+  /** D-176 — invite links. Optional so a fake runner need not supply one; absent, the invite use cases answer INTERNAL. */
+  readonly invites?: GroupInviteRepository;
 }
 
 /**

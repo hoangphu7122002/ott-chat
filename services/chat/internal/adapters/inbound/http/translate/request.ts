@@ -345,3 +345,17 @@ export const parseSummarizeConversationBody = (body: unknown): Result<SummarizeC
 
 export const parseAskAiBody = (body: unknown): Result<AskAiBody, AppError> =>
   parseWith(askAiBodySchema, body);
+
+/**
+ * `POST /conversations/:id/invite` (FR-2.12, D-176). Shape only: whether 400 days is too many is the
+ * domain's (`createInviteTerms`). An empty body is allowed and means "the defaults".
+ */
+const createGroupInviteBodySchema = z.object({
+  expiresInDays: z.number().nullable().optional(),
+  maxUses: z.number().nullable().optional(),
+});
+
+export const parseCreateGroupInviteBody = (
+  body: unknown,
+): Result<z.infer<typeof createGroupInviteBodySchema>, AppError> =>
+  parseWith(createGroupInviteBodySchema, body ?? {});

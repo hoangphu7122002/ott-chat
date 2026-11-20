@@ -2,6 +2,7 @@ import type { ApiError, ApiResult } from '@web/api';
 import { BLOCKED_REASON } from '@web/modules/people/types';
 import type {
   BlockedUserDto,
+  FriendQrDto,
   FriendRequestDto,
   FriendshipState,
   PersonSuggestionDto,
@@ -104,6 +105,19 @@ export function createMockPeopleService(currentUserId = 'mock-user-1'): PeopleSe
     return { ok: true, value: setStatus(requestId, status) };
   };
 
+  // D-175: every seeded person has a QR; mine is minted on first use and rotates.
+  const qrTokens = new Map<string, string>();
+  const mintToken = (): string => {
+    const bytes = new Uint8Array(24);
+    globalThis.crypto.getRandomValues(bytes);
+    return btoa(String.fromCharCode(...bytes))
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_');
+  };
+  const qrOwner = (token: string): string | undefined =>
+    [...qrTokens.entries()].find(([, current]) => current === token)?.[0];
+  for (const userId of Object.keys(SEED_PEOPLE)) qrTokens.set(userId, `seed-qr-${userId}`.padEnd(32, '0'));
+
   addRequest('seed-cuong', currentUserId);
   addRequest(currentUserId, 'seed-em');
 
@@ -112,6 +126,24 @@ export function createMockPeopleService(currentUserId = 'mock-user-1'): PeopleSe
       if (userId !== currentUserId && !(userId in SEED_PEOPLE)) return refuse('NOT_FOUND', 'user not found');
       const profile: UserProfileDto = { ...person(userId), friendship: friendshipWith(userId) };
       return { ok: true, value: profile };
+    },
+
+    getMyQr: async () => {
+      if (!qrTokens.has(currentUserId)) qrTokens.set(currentUserId, mintToken());
+      const value: FriendQrDto = { token: qrTokens.get(currentUserId)! };
+      return { ok: true, value };
+    },
+
+    rotateMyQr: async () => {
+      const value: FriendQrDto = { token: mintToken() };
+      qrTokens.set(currentUserId, value.token);
+      return { ok: true, value };
+    },
+
+    getUserByQr: async (token) => {
+      const owner = qrOwner(token);
+      if (owner === undefined) return refuse('NOT_FOUND', 'profile not found');
+      return { ok: true, value: { ...person(owner), friendship: friendshipWith(owner) } };
     },
 
     listFriendRequests: async (direction) => ({

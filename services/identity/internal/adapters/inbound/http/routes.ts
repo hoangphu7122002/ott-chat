@@ -13,6 +13,7 @@ import {
   postFriendRequest,
   putBlock,
 } from './handlers/people.js';
+import { getMeQr, getUserByQr, postMeQrRotate } from './handlers/qr.js';
 import { postMeAvatarUploadUrl } from './handlers/avatar.js';
 import { postMeCoverUploadUrl } from './handlers/cover.js';
 import { getAdminMe } from './handlers/admin.js';
@@ -27,7 +28,7 @@ import { getAdminUsers, postAdminLock, postAdminUnlock } from './handlers/admin-
 import { postAdminDeletion, postMeDeletion } from './handlers/account-deletion.js';
 import type { IdentityDeps } from './types.js';
 
-const routes: readonly Route<IdentityDeps>[] = requireUuidParams([
+const uuidRoutes: readonly Route<IdentityDeps>[] = requireUuidParams([
   { method: 'get', path: '/me', handler: getMe },
   { method: 'patch', path: '/me', handler: patchMe },
   { method: 'get', path: '/users', handler: getUsers },
@@ -74,7 +75,20 @@ const routes: readonly Route<IdentityDeps>[] = requireUuidParams([
   // D-147 (FR-1.10, FR-1.11) — account deletion: the user's own, and an admin's.
   { method: 'post', path: '/me/deletion', handler: postMeDeletion },
   { method: 'post', path: '/admin/users/:userId/deletion', handler: postAdminDeletion },
+
+  // D-175 (FR-1.17) — my friend QR: show it, regenerate it. Under /me, so `/me/{proxy+}` carries them.
+  { method: 'get', path: '/me/qr', handler: getMeQr },
+  { method: 'post', path: '/me/qr/rotate', handler: postMeQrRotate },
 ]);
+
+// A token is not a UUID, so this route stays out of `requireUuidParams`; its handler
+// checks the token's shape itself and answers a bad one exactly as an unknown one.
+// Under /users, so `/users/{proxy+}` carries it; `by-qr` is static, so it never shadows `/users/:id`.
+const tokenRoutes: readonly Route<IdentityDeps>[] = [
+  { method: 'get', path: '/users/by-qr/:token', handler: getUserByQr },
+];
+
+const routes: readonly Route<IdentityDeps>[] = [...uuidRoutes, ...tokenRoutes];
 
 // Checked once, at load: a table that cannot behave predictably fails the
 // container's cold start rather than the one request that hits the ambiguity.

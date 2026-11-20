@@ -1,9 +1,11 @@
 import { toMessageDto } from '@chat/adapters/translate/message-dto.js';
 import type { Conversation } from '@chat/domain/conversation.js';
 import type { Message } from '@chat/domain/message.js';
+import type { GroupInviteView } from '@chat/application/group-invite.js';
 import type { ConversationMembers } from '@chat/application/list-members.js';
 import type { ConversationListEntry, LastMessageSummary, NamedMembership } from '@chat/application/ports.js';
 import type { ConversationDto } from '@chat/contract/api/conversation.js';
+import type { GroupInviteDto } from '@chat/contract/api/group-invite.js';
 import type { MemberDto, MemberPageDto } from '@chat/contract/api/member.js';
 import type { MessageDto, MessagePageDto, ReactionSummaryDto } from '@chat/contract/api/message.js';
 import type { PollDto } from '@chat/contract/api/poll.js';
@@ -183,3 +185,12 @@ export const toMessagePageDto = (
 
 /** Re-exported: it lives in `adapters/translate/` so the socket poster may use it too. */
 export { toMessageDto };
+
+/** F2, D-176 — what the owner sees of their invite link. Field by field; the token is the use case's only for the creating call. */
+export const toGroupInviteDto = (view: GroupInviteView): GroupInviteDto => ({
+  createdAt: view.createdAt.toISOString(),
+  expiresAt: view.expiresAt === null ? null : view.expiresAt.toISOString(),
+  maxUses: view.maxUses,
+  useCount: view.useCount,
+  usable: view.usable,
+});

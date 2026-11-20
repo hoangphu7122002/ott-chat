@@ -131,6 +131,7 @@ async function loadIdentityDeps(localBucket: boolean): Promise<IdentityDeps | un
     const [
       { createProfileRepository },
       { createFriendRequestRepository },
+      { createFriendQrRepository },
       { createBlockRepository },
       { createAdminDirectory },
       { createAdminAccountRepository },
@@ -141,6 +142,7 @@ async function loadIdentityDeps(localBucket: boolean): Promise<IdentityDeps | un
     ] = await Promise.all([
       import('@identity/adapters/outbound/store/profile-repository.js'),
       import('@identity/adapters/outbound/store/friend-request-repository.js'),
+      import('@identity/adapters/outbound/store/friend-qr-repository.js'),
       import('@identity/adapters/outbound/store/block-repository.js'),
       import('@identity/adapters/outbound/store/admin-directory.js'),
       import('@identity/adapters/outbound/store/admin-account-repository.js'),
@@ -155,6 +157,7 @@ async function loadIdentityDeps(localBucket: boolean): Promise<IdentityDeps | un
       profiles: createProfileRepository(db),
       requests: createFriendRequestRepository(db),
       blocks: createBlockRepository(db),
+      qr: createFriendQrRepository(db),
       admins: createAdminDirectory(db),
       adminAccounts: createAdminAccountRepository(db),
       deletions: createAccountDeletionRepository(db),

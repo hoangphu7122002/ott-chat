@@ -30,6 +30,22 @@ export interface ProfileRepository {
   ): Promise<Result<void, AppError>>;
 }
 
+/**
+ * D-175 (FR-1.17) — the personal friend-QR token. One current token per user;
+ * issuing a new one kills the old at once.
+ */
+export interface FriendQrRepository {
+  /**
+   * The user's current token, creating one from `candidate` when they have none.
+   * Idempotent and safe under a race: two first calls both return the **same** token.
+   */
+  getOrCreate(userId: string, candidate: string, now: Date): Promise<Result<string, AppError>>;
+  /** Replaces the user's token with `token`; the previous one resolves to nobody from this moment. */
+  rotate(userId: string, token: string, now: Date): Promise<Result<void, AppError>>;
+  /** Whose token this is; `null` when it is unknown, rotated away or its owner's row is deleted. */
+  findUserId(token: string): Promise<Result<string | null, AppError>>;
+}
+
 /** How a request's recipient answers it, or its sender takes it back. */
 export type FriendRequestResponse = 'accepted' | 'declined' | 'cancelled';
 

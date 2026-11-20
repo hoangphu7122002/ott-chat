@@ -37,7 +37,12 @@ export const removeMember = async (
       return err(notFound('member'));
     }
 
-    const removed = await stores.memberships.remove(input.conversationId, input.targetUserId, now);
+    const removed = await stores.memberships.remove(
+      input.conversationId,
+      input.targetUserId,
+      now,
+      input.callerId,
+    );
     if (!removed.ok) return removed;
 
     // D-121. The removed member is no longer a member once this commits, so the

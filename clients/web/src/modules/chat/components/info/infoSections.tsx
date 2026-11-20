@@ -45,6 +45,7 @@
 import { BrowseMediaSection } from './BrowseMediaSection';
 import { BrowseSearchSection } from './BrowseSearchSection';
 import { GroupAvatarEditor } from './GroupAvatarEditor';
+import { GroupInviteSection } from './GroupInviteSection';
 import { InfoHeaderSection } from './InfoHeaderSection';
 import { MembersSection } from './MembersSection';
 import type { InfoSection } from './infoContext';
@@ -62,6 +63,9 @@ export const INFO_SECTIONS: readonly InfoSection[] = [
   // C4: search in this conversation, then its photos/videos and files (D-123).
   { id: 'browse-search', render: (ctx) => <BrowseSearchSection ctx={ctx} /> },
   { id: 'browse-media', render: (ctx) => <BrowseMediaSection ctx={ctx} /> },
+  // F2 (FR-2.12, D-176): the group's invite link, owner only. Above members, which stays last
+  // because it ends in Leave.
+  { id: 'invite-link', render: (ctx) => <GroupInviteSection ctx={ctx} /> },
   // C1: members, roles, and the group actions (FR-2.3–2.7). Last, as in Zalo,
   // because it ends with Leave, and nothing should sit below a destructive action.
   { id: 'members', render: (ctx) => <MembersSection ctx={ctx} /> },

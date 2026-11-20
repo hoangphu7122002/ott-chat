@@ -7,6 +7,7 @@ describe('parseSystemEventDto (D-121)', () => {
     { type: 'members_added', actorId: 'a', userIds: ['b', 'c'] },
     { type: 'member_removed', actorId: 'a', userId: 'b' },
     { type: 'member_left', actorId: 'b' },
+    { type: 'member_joined', actorId: 'b' },
     { type: 'renamed', actorId: 'a', name: 'Film club' },
     { type: 'avatar_changed', actorId: 'a' },
     { type: 'owner_transferred', actorId: 'a', userId: 'b' },

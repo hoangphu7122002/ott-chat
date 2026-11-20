@@ -17,6 +17,12 @@ import type {
 import type { SyncPageDto } from '@chat/contract/api/sync';
 import type { AvatarUploadUrlRequest, AvatarUploadUrlResponse } from '@chat/contract/api/avatar';
 import type {
+  CreateGroupInviteRequest,
+  CreatedGroupInviteDto,
+  GroupInviteStateDto,
+  JoinGroupResponse,
+} from '@chat/contract/api/group-invite';
+import type {
   MediaGalleryKind,
   MediaGalleryPageDto,
   MessageSearchPageDto,
@@ -234,6 +240,34 @@ export interface ChatService {
 
   /** `PATCH /api/v1/conversations/:id` `{ avatarKey }` — the key from the upload-url answer, once uploaded. */
   setGroupAvatar(conversationId: string, avatarKey: string): Promise<ApiResult<void>>;
+
+  // --- F2 (FR-2.12, D-176): a group's invite link ---
+
+  /**
+   * `GET /api/v1/conversations/:id/invite` — owner only. The current link's terms and use
+   * count, **never its token** (the server keeps only a hash); `invite: null` when there is none.
+   */
+  getGroupInvite(conversationId: string): Promise<ApiResult<GroupInviteStateDto>>;
+
+  /**
+   * `POST /api/v1/conversations/:id/invite` — owner only. Makes the link or **regenerates** it
+   * (the old one stops at once). The token is in this answer and nowhere else, ever: show it now.
+   * 429 when asked too often.
+   */
+  createGroupInvite(
+    conversationId: string,
+    request?: CreateGroupInviteRequest,
+  ): Promise<ApiResult<CreatedGroupInviteDto>>;
+
+  /** `DELETE /api/v1/conversations/:id/invite` — owner only; idempotent; nobody is removed. */
+  revokeGroupInvite(conversationId: string): Promise<ApiResult<void>>;
+
+  /**
+   * `POST /api/v1/conversations/join/:token` — join with the link. Already a member: `joined:
+   * false`. **One 404 for every link that cannot be used**; 403 `REMOVED_FROM_GROUP` for someone
+   * the owner removed; 429 when tried too often.
+   */
+  joinGroupByInvite(token: string): Promise<ApiResult<JoinGroupResponse>>;
 
   // --- release #11: looking back (T0b seam for C4; D-123) ---
 

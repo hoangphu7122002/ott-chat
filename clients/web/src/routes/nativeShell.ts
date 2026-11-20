@@ -1,4 +1,5 @@
 import type { RouterHistory } from '@tanstack/react-router';
+import { inviteRoutePath, parseOwnedInviteLink } from '@web/shared/model/invite-link';
 import {
   applySafeAreaAndStatusBar,
   conversationPath,
@@ -39,15 +40,18 @@ export function handleBack(history: ShellHistory, platform: Pick<NativeShellPlat
 }
 
 /**
- * An OS-delivered URL: opens that conversation if it is one of ours. A URL the
+ * An OS-delivered URL: opens that conversation, or a friend / group invite, if it is one of ours. A URL the
  * app is already showing is ignored (a cold start can deliver the same link
  * twice: once as the launch URL, once as `appUrlOpen`). Pushed, not replaced, so
  * Back returns to where the user was.
  */
 export function handleDeepLink(url: string, history: ShellHistory): void {
   const conversationId = parseDeepLink(url);
-  if (conversationId === null) return;
-  const path = conversationPath(conversationId);
+  // F1, F2 (D-175, D-176): `ottchat://add/<token>` and `ottchat://join/<token>` — a friend's QR and
+  // a group's invite link — open the same screens the web routes do.
+  const invite = conversationId === null ? parseOwnedInviteLink(url) : null;
+  if (conversationId === null && invite === null) return;
+  const path = conversationId !== null ? conversationPath(conversationId) : inviteRoutePath(invite!);
   if (history.location.pathname === path) return;
   history.push(path);
 }

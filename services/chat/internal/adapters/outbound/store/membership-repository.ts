@@ -140,6 +140,7 @@ export const createMembershipRepository = (db: Executor): MembershipRepository =
             role: role.value,
             deletedAt: null,
             leftAtSeq: null,
+            removedBy: null,
             lastReadSeq: sql`greatest(${members.lastReadSeq}, ${head})`,
             lastDeliveredSeq: sql`greatest(${members.lastDeliveredSeq}, ${head})`,
             hiddenAt: null,
@@ -160,7 +161,12 @@ export const createMembershipRepository = (db: Executor): MembershipRepository =
    * statement**, so a message in flight cannot land between "the head I read"
    * and "the moment I left". The thread is unpinned: a pin is for a live chat.
    */
-  async remove(conversationId: string, userId: string, now: Date): Promise<Result<void, AppError>> {
+  async remove(
+    conversationId: string,
+    userId: string,
+    now: Date,
+    removedBy?: string,
+  ): Promise<Result<void, AppError>> {
     try {
       await db
         .update(members)
@@ -168,6 +174,7 @@ export const createMembershipRepository = (db: Executor): MembershipRepository =
           deletedAt: now.toISOString(),
           leftAtSeq: sql`coalesce((select last_message_seq from chat.conversations where id = ${conversationId}), 0)`,
           pinnedAt: null,
+          removedBy: removedBy ?? null,
         })
         .where(
           and(

@@ -63,6 +63,7 @@ describe('systemLineText', () => {
       { type: 'members_added', actorId: 'an', userIds: ['binh'] },
       { type: 'member_removed', actorId: 'an', userId: 'binh' },
       { type: 'member_left', actorId: 'binh' },
+      { type: 'member_joined', actorId: 'binh' },
       { type: 'renamed', actorId: 'an', name: 'G2' },
       { type: 'avatar_changed', actorId: 'an' },
       { type: 'owner_transferred', actorId: 'an', userId: 'binh' },
@@ -87,6 +88,9 @@ describe('systemLineText', () => {
       }
     }
     expect(line({ type: 'member_left', actorId: 'binh' }, VI)).toBe('Bình đã rời nhóm');
+    expect(line({ type: 'member_joined', actorId: 'binh' }, VI)).toBe(
+      'Bình đã tham gia nhóm bằng liên kết mời',
+    );
   });
 });
 

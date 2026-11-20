@@ -103,6 +103,17 @@ function BlockedIcon() {
   );
 }
 
+function QrIcon() {
+  return (
+    <svg {...iconProps}>
+      <path
+        d="M4 4h6v6H4V4ZM14 4h6v6h-6V4ZM4 14h6v6H4v-6ZM14 14h3v3h-3v-3ZM20 14v3M14 20h3M20 20h0"
+        {...stroke}
+      />
+    </svg>
+  );
+}
+
 function BackIcon() {
   return (
     <svg {...iconProps} className="h-5 w-5 shrink-0 rtl:rotate-180">
@@ -111,7 +122,7 @@ function BackIcon() {
   );
 }
 
-type MenuPath = '/contacts' | '/friend-requests' | '/contacts/blocked';
+type MenuPath = '/contacts' | '/friend-requests' | '/contacts/blocked' | '/contacts/qr';
 
 /** One entry of the menu (Zalo's "Danh sách bạn bè", "Lời mời kết bạn"). A tab in one column, a row beside the page. */
 function MenuLink({
@@ -154,6 +165,7 @@ function Sidebar({
   onFriends,
   onRequests,
   onBlocked,
+  onQr,
 }: {
   readonly query: string;
   readonly onQuery: (value: string) => void;
@@ -161,6 +173,7 @@ function Sidebar({
   readonly onFriends: boolean;
   readonly onRequests: boolean;
   readonly onBlocked: boolean;
+  readonly onQr: boolean;
 }) {
   const { t, text, tp, formatNumber } = useI18n();
   const auth = useAuthContext();
@@ -241,6 +254,9 @@ function Sidebar({
                 </span>
               </span>
             )}
+          </MenuLink>
+          <MenuLink to="/contacts/qr" current={onQr} icon={<QrIcon />}>
+            <span className="ellipsis min-w-0 flex-1">{t('qr.menuEntry')}</span>
           </MenuLink>
           <MenuLink to="/contacts/blocked" current={onBlocked} icon={<BlockedIcon />}>
             <span className="ellipsis min-w-0 flex-1">{t('people.blockedList')}</span>
@@ -352,10 +368,11 @@ export function ContactsLayout() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const onRequests = REQUESTS_PATHS.includes(pathname);
   const onBlocked = pathname === '/contacts/blocked';
+  const onQr = pathname === '/contacts/qr';
   const selectedId = pathname.startsWith('/u/') ? decodeURIComponent(pathname.slice(3)) : null;
   const onPerson = selectedId !== null;
   // A person's profile is "inside" Friends: Friends stays the current entry, as it was.
-  const onFriends = !onRequests && !onBlocked;
+  const onFriends = !onRequests && !onBlocked && !onQr;
 
   const [query, setQuery] = useState('');
   const searching = query.trim().length > 0;
@@ -401,6 +418,7 @@ export function ContactsLayout() {
             onFriends={onFriends}
             onRequests={onRequests}
             onBlocked={onBlocked}
+            onQr={onQr}
           />
         </aside>
 

@@ -10,6 +10,12 @@ import type {
 } from '@chat/contract/api/conversation';
 import type { AddMemberRequest } from '@chat/contract/api/member';
 import type { AvatarUploadUrlResponse } from '@chat/contract/api/avatar';
+import type {
+  CreateGroupInviteRequest,
+  CreatedGroupInviteDto,
+  GroupInviteStateDto,
+  JoinGroupResponse,
+} from '@chat/contract/api/group-invite';
 import { COMMON_WITH_QUERY_PARAM } from '@chat/contract/api/conversation-browse';
 import type { MediaGalleryPageDto, MessageSearchPageDto } from '@chat/contract/api/conversation-browse';
 import type {
@@ -212,6 +218,25 @@ export function createRealChatService(currentUserId: string): ChatService {
           userId,
         } satisfies TransferOwnershipRequest),
       ),
+
+    getGroupInvite: (conversationId) =>
+      apiCall(() => httpClient.get<GroupInviteStateDto>(`/conversations/${conversationId}/invite`)),
+
+    createGroupInvite: (conversationId, request = {}) =>
+      apiCall(() =>
+        httpClient.post<CreatedGroupInviteDto>(
+          `/conversations/${conversationId}/invite`,
+          request satisfies CreateGroupInviteRequest,
+        ),
+      ),
+
+    revokeGroupInvite: (conversationId) =>
+      apiCall(() => httpClient.delete<void>(`/conversations/${conversationId}/invite`)),
+
+    // The token is URL-safe by construction; the encode only keeps a pasted oddity from
+    // changing the path. The server answers any bad token with the same 404.
+    joinGroupByInvite: (token) =>
+      apiCall(() => httpClient.post<JoinGroupResponse>(`/conversations/join/${encodeURIComponent(token)}`)),
 
     getGroupAvatarUploadUrl: (conversationId, request) =>
       apiCall(() =>

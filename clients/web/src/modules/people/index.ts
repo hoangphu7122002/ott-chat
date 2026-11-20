@@ -3,6 +3,7 @@ export type { PeopleService } from '@web/modules/people/services';
 export type {
   BlockedUserDto,
   FriendRequestDirection,
+  FriendQrDto,
   FriendRequestDto,
   FriendshipState,
   PersonSuggestionDto,
