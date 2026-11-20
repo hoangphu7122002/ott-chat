@@ -11,19 +11,21 @@ This is the map, not the procedure.
 
 ## Who owns what
 
-One Supabase database, one schema per service — **except a service that has been moved to a
-database of its own (D-129)**: today `analytics` and `chat`, in the Neon projects
-`ott-analytics-<env>` and `ott-chat-<env>`, with their schemas in `services/<svc>/db/migrations/`. A service writes only its own schema; one that
-still shares the Supabase database may read across (AGENTS rule 6), one that has moved reads
-nothing but its own and keeps copies instead (D-130).
+A database per service (D-129, D-184): **four services have a Neon project of their own** —
+`chat`, `analytics`, `notification` and `ai`, in `ott-<svc>-<env>`, with their schemas in
+`services/<svc>/db/migrations/` — and **only `identity` stays in the Supabase database**, beside
+Supabase Auth (which creates its profiles). A service writes only its own schema; one that has moved
+reads nothing but its own and keeps copies instead (D-130). notification and ai needed no copies: they
+read nothing another service owns.
 
 | Schema | Owner | Holds |
 | --- | --- | --- |
 | `identity` | identity service | who a user is, who they know, and the record of their deletion |
 | `chat` | chat service | **own database (Neon), D-129.** conversations, membership, messages, reactions, `outbox`, and copies of users (`users`) and blocks (`blocks`) fed by identity's events. The `chat` schema left in Supabase is frozen |
 | `analytics` | analytics worker | **own database (Neon), D-129.** daily rollups, and copies of users (`users`) and conversations (`conversations`) fed by events. The `analytics` schema left in Supabase is frozen |
-| `ai` | AI gateway | `usage_ledger`, `usage_daily`, `consent`, `result_cache` (D-142). Tracks micro-USD spend, daily rollups, user consent notices, and deterministic response caches (hashes only, no raw text). |
-| `public` | shared | `processed_events` only — the SQS idempotency ledger |
+| `notification` | notification service | **own database (Neon), D-184.** `notifications`: one row per in-app notification. Reads no other service's table; the recipients come in the event |
+| `ai` | AI gateway | **own database (Neon), D-184.** `usage_ledger`, `usage_daily`, `consent`, `result_cache` (D-142). Tracks micro-USD spend, daily rollups, user consent notices, and deterministic response caches (hashes only, no raw text). The `ai` and `notification` schemas left in Supabase are frozen |
+| `public` | shared | `processed_events` only — the SQS idempotency ledger (a copy in each database whose service consumes events: Supabase for identity, and chat, analytics and notification each in their own) |
 | `auth` | Supabase GoTrue | not ours. Do not write to it. |
 
 `public` holds exactly one table on purpose: Supabase exposes `public` through PostgREST, so

@@ -54,7 +54,9 @@
 
 ┌─ DATA ─────────────────────────────────────────────────────────────────────┐
 │  Supabase PostgreSQL + Supavisor pooler                                    │
-│    auth.users (Supabase-managed)  ···► identity.* chat.* analytics.* ai.*  │
+│    auth.users (Supabase-managed)  ···► identity.*   (the only service)     │
+│  Neon, one project per service (D-129, D-184)                              │
+│    chat.*    analytics.*    notification.*    ai.*                         │
 │  DynamoDB   connections   — WebSocket routing + presence, TTL              │
 │  S3         web + downloads · media                                        │
 └────────────────────────────────────────────────────────────────────────────┘
@@ -84,8 +86,8 @@ its origin is `tauri://localhost` — so the allowlist exists for the packaged a
 | **media** | `media` | CloudFront → APIGW | S3 media keys |
 | | `media` (consumer) | SQS | no tables: deletes a deleted account's objects (D-147) |
 | **identity** (consumer) | `identity` | SQS | records each service's account-deletion report; removes the sign-in last (D-147) |
-| **ai** | `ai-http` | CloudFront → APIGW (`/api/v1/ai/*`) | `ai.usage_ledger`, `ai.usage_daily`, `ai.consent`, `ai.result_cache` |
-| **notification** | `notification` | SQS | `identity.notifications` |
+| **ai** | `ai-http` | CloudFront → APIGW (`/api/v1/ai/*`) | `ai.usage_ledger`, `ai.usage_daily`, `ai.consent`, `ai.result_cache` (own Neon database, D-184) |
+| **notification** | `notification` | SQS | `notification.notifications` (own Neon database, D-184) |
 | **analytics** | `analytics` | SQS | `analytics.*` |
 | | `analytics-query` | CloudFront → APIGW | reads `analytics.*` only |
 | **moderation** | `moderation` | SQS | publishes `MessageRetracted` |

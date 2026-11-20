@@ -48,9 +48,16 @@ module "event_bus" {
     #
     # D-147: also erases what is addressed to a deleted account, and reports
     # the step — hence the topic's ARN and the right to publish to it.
+    #
+    # Its own database since D-184 (neon.tf): `service_database_environment` is merged after
+    # `supabase_environment`, so its DATABASE_URL wins.
     notification = {
-      filter_policy     = local.skip_presence_filter
-      environment       = merge(local.supabase_environment, local.events_environment)
+      filter_policy = local.skip_presence_filter
+      environment = merge(
+        local.supabase_environment,
+        local.service_database_environment["notification"],
+        local.events_environment,
+      )
       extra_policy_json = data.aws_iam_policy_document.events_publish.json
     }
     # FR-6 analytics intake — rolls into analytics.daily_* (T3).

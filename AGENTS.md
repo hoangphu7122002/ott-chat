@@ -20,12 +20,13 @@ reads it automatically; any other agent that supports `AGENTS.md` picks it up di
 | Building a feature                 | [`docs/requirements.md`](docs/requirements.md) — every feature maps to an FR id                                                      |
 | Writing code                       | [`docs/ADR/`](docs/ADR/) — seven records: layout · runtime · CI/CD · local dev · testing · packaging · frontend                                   |
 | Understanding the system           | [`docs/architecture.md`](docs/architecture.md)                                                                                       |
-| Asking _why_ a choice was made     | [`docs/decisions.md`](docs/decisions.md) — D-01…D-57, D-98…D-174, D-178…D-182, D-185                                                                           |
+| Asking _why_ a choice was made     | [`docs/decisions.md`](docs/decisions.md) — D-01…D-57, D-98…D-174, D-178…D-182, D-184, D-185                                                                           |
 | **Writing any part of the report** | [`docs/course/MAPPING.md`](docs/course/MAPPING.md) — this course grades Richards & Ford + Clean Architecture, **not** cloud patterns |
 | Planning                           | [`docs/roadmap.md`](docs/roadmap.md)                                                                                                 |
 | **Adding or upgrading a dependency** | [`docs/design/supply-chain.md`](docs/design/supply-chain.md) — build scripts are allow-listed, new versions wait a day, `make supply-chain` |
 | **Touching AWS**                   | [`docs/ops/aws-account.md`](docs/ops/aws-account.md)                                                                                 |
 | Backups, or restoring a database   | [`docs/ops/backup-restore.md`](docs/ops/backup-restore.md) — what is dumped, the drill, the real restore, RPO                         |
+| Moving a service's data to its own database | [`docs/ops/neon-service-cutover.md`](docs/ops/neon-service-cutover.md) — the order, `scripts/copy-service-data.sh`, roll-back (D-184) |
 | Publishing the Android APK        | [`docs/ops/android-apk-download.md`](docs/ops/android-apk-download.md) — release key, `make mobile-publish-apk`, web deploys do not reach installed apps |
 | Driving work through tickets       | the **servant** skill, and [`docs/ops/servant.md`](docs/ops/servant.md)                                                              |
 
@@ -142,7 +143,9 @@ the hook is not wired: `core.hooksPath` is git configuration and does not surviv
    sign-in call. Every business call goes through `/api/v1/` → Lambda. Breaking this deletes
    the service layer and with it the architecture the report is about.
 6. **One shared PostgreSQL database, many schemas. A service writes ONLY its own schema**, but
-   may read and join across. **There are no foreign keys anywhere** (D-104) — an id column names
+   may read and join across. *Since D-129 and D-184 that is true of identity alone:* chat,
+   analytics, notification and ai each have a Neon database of their own, read nothing else, and
+   keep event-fed copies of whatever they need (D-130; notification and ai need none). **There are no foreign keys anywhere** (D-104) — an id column names
    what it refers to in a comment. Integrity is the code that writes the row; soft deletes are
    what keep a reference resolvable. A join needs no key, so cross-schema reads are unaffected.
 7. **Use `TEXT`, never `VARCHAR(n)`.** Every table has `deleted_at`, and every query filters it.

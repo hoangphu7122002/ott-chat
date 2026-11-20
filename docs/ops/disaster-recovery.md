@@ -8,7 +8,7 @@ Updated 2026-11-19. Legend: DONE / TODO / DEFERRED.
 | Item | Status | Note |
 |---|---|---|
 | Supabase project Sydney (identity, Auth) | DONE | Created by hand. Session pooler on port 5432 for restore. URL and keys in SSM `/ott-chat/dev/dr/supabase-sydney-*`. Rotate the DB password and secret key (they were pasted in chat) |
-| Neon projects Sydney (chat, analytics) | DONE | `terraform/live/dev/neon-dr.tf`, scale to zero kept, no replication, `prevent_destroy`. URLs in SSM `/ott-chat/dev/dr/neon-*-database-url-direct` |
+| Neon projects Sydney (chat, analytics, notification, ai; the last two D-184) | DONE | `terraform/live/dev/neon-dr.tf`, scale to zero kept, no replication, `prevent_destroy`. URLs in SSM `/ott-chat/dev/dr/neon-*-database-url-direct` |
 | Daily dump (Neon + Supabase) to S3 Singapore | DONE | D-151, `backup.tf`, 19:00 UTC |
 | Daily restore into the Sydney DBs | DONE | Lambda `ott-dr-restore-dev` (Singapore), 20:00 UTC, `terraform/live/dev/dr-restore.tf`, code `tools/backup/src/restore*.ts`. Also keeps the Supabase free project from pausing |
 

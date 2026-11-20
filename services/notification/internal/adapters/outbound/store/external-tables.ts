@@ -1,9 +1,9 @@
 import { pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 /**
- * Tables this service uses but does not own. Since D-129 no other service's
- * data is read from the database — `MessageSent` carries its recipients —
- * so the only entry is the shared idempotency table.
+ * Tables this service uses that are not in its `notification` schema. Since
+ * D-129 no other service's data is read from the database — `MessageSent`
+ * carries its recipients — so the only entry is the idempotency table.
  *
  * Deliberately **not** in `schema.ts`: `tests/integration/schema.test.ts`
  * holds that file to an exact column match against the database, which is
@@ -13,9 +13,10 @@ import { pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core'
  */
 
 /**
- * `public.processed_events` — shared by every consumer of the event bus
- * (D-56), not owned by any one of them. Predates this service
- * (`supabase/migrations/20260921155714_bootstrap_schemas.sql`).
+ * `public.processed_events` — the idempotency table every consumer of the
+ * event bus keeps in its own database (D-56). Not in this service's schema, so
+ * not in `schema.ts`. Since D-184 notification's own database creates it
+ * (`20261120140000_notification_processed_events.sql`), as analytics' does.
  */
 export const processedEvents = pgTable(
   'processed_events',

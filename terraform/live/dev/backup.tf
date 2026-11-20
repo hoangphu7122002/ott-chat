@@ -1,10 +1,10 @@
-# Scheduled logical backups of the three databases (D-151, vision Stage 1 "backups in OUR S3").
+# Scheduled logical backups of the five databases (D-151, vision Stage 1 "backups in OUR S3").
 # Supabase Free has no backups at all and Neon Free restores only 6 hours back, in place — so the
 # only copy that survives a lost project or account is the one this writes.
 #
-#   what      identity + notification + ai + public + the two sign-in tables of `auth`
-#             (Supabase), chat (Neon), analytics (Neon) — data only; the schema is the
-#             migrations in git (D-129), applied first by the restore
+#   what      identity + public + the two sign-in tables of `auth` (Supabase), and chat,
+#             analytics, notification, ai (one Neon project each, D-184) — data only; the
+#             schema is the migrations in the repo (D-129), applied first by the restore
 #   when      once a day, 19:00 UTC = 02:00 in Ho Chi Minh: off-peak, and one connection per
 #             Neon project a day keeps it awake for seconds, ~1 CU-hour a month of 100 (D-145)
 #   where     S3, versioned, encrypted, private; ~14 daily + 8 weekly (modules/backup)
@@ -25,7 +25,9 @@ locals {
       # The pooler URL; the function swaps 6543 for the session port itself.
       param = "${module.config_aws.ssm_prefix}/database-url"
       # `auth` is Supabase's: only the two tables that are the sign-in are ours.
-      include = ["public", "identity", "notification", "ai", "auth.users", "auth.identities"]
+      # notification and ai left it for their own Neon projects (D-184): their frozen
+      # schemas here are not backed up, the live copies below are.
+      include = ["public", "identity", "auth.users", "auth.identities"]
     },
     {
       name    = "chat"
@@ -36,6 +38,16 @@ locals {
       name    = "analytics"
       param   = aws_ssm_parameter.neon_database_url_direct["analytics"].name
       include = ["public", "analytics"]
+    },
+    {
+      name    = "notification"
+      param   = aws_ssm_parameter.neon_database_url_direct["notification"].name
+      include = ["public", "notification"]
+    },
+    {
+      name    = "ai"
+      param   = aws_ssm_parameter.neon_database_url_direct["ai"].name
+      include = ["public", "ai"]
     },
   ]
 
@@ -65,7 +77,7 @@ module "backup_function" {
   source = "../../modules/scheduled-function"
 
   name                = local.backup_name
-  description         = "Dumps identity/notification (Supabase), chat and analytics (Neon) to S3 (D-151)."
+  description         = "Dumps identity (Supabase), chat, analytics, notification and ai (Neon) to S3 (D-151)."
   schedule_expression = "cron(0 19 * * ? *)"
   policy_json         = module.backup.policy_json
 
