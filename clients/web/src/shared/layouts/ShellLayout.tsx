@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Link, useRouterState } from '@tanstack/react-router';
 import type { AuthUser } from '@web/modules/auth';
 import { AppUpdateBanner } from '@web/modules/download';
-import { usePushRegistration } from '@web/modules/push';
+import { usePushRegistration, useWebPushRegistration } from '@web/modules/push';
 import { useI18n } from '@web/shared/i18n';
 import type { MessageKey } from '@web/shared/i18n';
 import { IosInstallBanner } from '@web/shared/ui/IosInstallGuide';
@@ -197,6 +197,8 @@ export function ShellLayout({
   useVisualViewportHeight();
   // D-189: the installed Android app registers this phone for new-message notifications. Nothing on the web.
   usePushRegistration();
+  // D-191: the web build (browsers and the iPhone Home Screen app) keeps its Web Push subscription fresh and releases it on sign-out.
+  useWebPushRegistration();
 
   // `/c/:id` is the only route that is "inside" a conversation. On mobile that
   // means the thread replaces the list and the tab bar steps out of the way;

@@ -148,7 +148,7 @@ On the phone, `adb logcat | grep -i -E "firebase|fcm|PushNotifications"` shows r
 ## What is deliberately not here
 
 - **An incoming-call ring** (phase C, FR-14.6): `PushPayload` has a `call` member and the sender refuses it.
-- **iPhone** (a PWA, [D-188](../decisions.md): Web Push is a separate change) and **email** (FR-8.3).
+- **iPhone and browsers**: Web Push, the second provider ([D-191](../decisions.md), [`web-push.md`](web-push.md)). **Email** (FR-8.3).
 - **A preview-privacy setting**: none exists, so the body is always the preview (100 characters). When one does,
   `buildMessagePush({ showPreview })` already takes it and falls back to `New message`.
 - **A per-user rate counter** on `POST /devices`: the cap of 10 live devices per user is the bound, and

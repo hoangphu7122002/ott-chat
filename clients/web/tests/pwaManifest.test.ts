@@ -80,14 +80,16 @@ describe('index.html', () => {
 });
 
 describe('no caching service worker', () => {
-  it('registers none: a cache-first worker would pin old bundles across deploys', () => {
-    // D-190: `public/sw.js` exists for notification clicks only. What D-188 forbids is a worker
-    // that can serve bytes: no `fetch` listener, no Cache API, no precache.
+  it('registers none that can serve bytes: a cache-first worker would pin old bundles across deploys', () => {
+    // D-190, D-191: `public/sw.js` answers a notification click and shows a Web Push message.
+    // What D-188 forbids is a worker that can serve bytes: no `fetch` listener, no Cache API, no
+    // precache, no background sync. `push` is allowed now, and `tests/serviceWorker.test.ts`
+    // drives it.
     const worker = (existsSync(`${WEB}public/sw.js`) ? read('public/sw.js') : '').replace(
       /\/\*[\s\S]*?\*\//g,
       '',
     );
-    expect(worker).not.toMatch(/addEventListener\(\s*['"](?:fetch|push|sync)['"]/);
+    expect(worker).not.toMatch(/addEventListener\(\s*['"](?:fetch|sync|periodicsync)['"]/);
     expect(worker).not.toMatch(/\bcaches\b|importScripts/);
     expect(existsSync(`${WEB}public/service-worker.js`)).toBe(false);
     expect(read('src/main.tsx')).not.toMatch(/serviceWorker\.register/);

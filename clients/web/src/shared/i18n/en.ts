@@ -983,6 +983,18 @@ export const en = {
   'push.row.blockedHelp':
     'To turn this on, allow notifications for ott chat in Android Settings, then come back.',
 
+  // --- Web Push (FR-8.6, D-191). Browsers and the iPhone Home Screen app; one block so a merge touches one place. ---
+  'webpush.row.title': 'Push notifications',
+  'webpush.row.hint':
+    'Get a notification for new messages even when the app is closed. Only on this device; muted chats and your own messages never notify.',
+  'webpush.status.on': 'On. You will be notified of new messages while the app is closed.',
+  'webpush.status.off': 'Off. Your browser will ask for permission when you turn this on.',
+  'webpush.status.failed': 'Could not turn this on. Check your connection and try again.',
+  'webpush.status.denied':
+    'Blocked by your browser. To turn this on, allow notifications for this site in your browser or system settings, then come back.',
+  'webpush.status.needsInstall':
+    'On iPhone, notifications work only from the Home Screen. In Safari tap Share, then Add to Home Screen, open ott chat from the new icon, and turn this on there.',
+
   // --- Voice messages (FR-5.14, D-166). One block, kept apart, so a merge touches one place. ---
   'voice.title': 'Voice message',
   'voice.mic': 'Record a voice message',

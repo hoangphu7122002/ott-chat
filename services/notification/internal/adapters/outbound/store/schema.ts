@@ -63,15 +63,21 @@ export const devices = notification.table(
   {
     id: uuid('id').primaryKey().notNull(), // UUID v7
     userId: uuid('user_id').notNull(), // identity.profiles.id; no FK (D-104)
-    token: text('token').notNull(), // the FCM registration token
+    token: text('token').notNull(), // FCM registration token, or sha256 hex of the endpoint (webpush)
     platform: text('platform').notNull(), // 'android' — parsed in domain/device.ts
     appVersion: text('app_version'),
+    provider: text('provider').default('fcm').notNull(), // 'fcm' | 'webpush' — parsed in domain/device.ts
+    endpoint: text('endpoint'), // webpush: the push service URL
+    p256dh: text('p256dh'), // webpush: the browser's ECDH public key, base64url
+    auth: text('auth'), // webpush: the browser's auth secret, base64url
+    userAgent: text('user_agent'),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
     lastSeenAt: timestamp('last_seen_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
     deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
   },
   (table) => [
     uniqueIndex('devices_token_unique').using('btree', table.token),
+    uniqueIndex('devices_endpoint_unique').using('btree', table.endpoint),
     index('devices_user_idx')
       .using('btree', table.userId, table.lastSeenAt.desc())
       .where(sql`deleted_at is null`),

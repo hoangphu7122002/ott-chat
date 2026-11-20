@@ -1,13 +1,15 @@
 import { err, ok, unavailable, type AppError, type Result } from '@ott/kernel';
 import type { MessageSentEvent } from '@chat/contract/events/message-sent.js';
-import { buildMessagePush } from '@notification/domain/push-message.js';
+import { buildMessagePush, type PushPayload } from '@notification/domain/push-message.js';
 import {
   PUSH_HANDLER_NAME,
+  type Device,
   type DeviceRepository,
   type EventStore,
   type OnlineUsers,
   type PushOutcome,
   type PushSender,
+  type WebPushSender,
   type Clock,
 } from './ports.js';
 
@@ -15,7 +17,10 @@ export interface SendMessagePushPorts {
   readonly events: EventStore;
   readonly devices: DeviceRepository;
   readonly online: OnlineUsers;
+  /** FCM, for the Android app (D-189). */
   readonly sender: PushSender;
+  /** Web Push, for browsers and the iPhone PWA (D-191). */
+  readonly webPush: WebPushSender;
   readonly clock: Clock;
 }
 
@@ -23,9 +28,9 @@ export interface SendMessagePushPorts {
 const SEND_CONCURRENCY = 10;
 
 /**
- * FR-8.5, D-189 — the phone-notification channel of `MessageSent`: for each person chat says
+ * FR-8.5, FR-8.6, D-189, D-191 — the phone-notification channel of `MessageSent`: for each person chat says
  * may be notified (`pushAudienceIds`: not the sender, not muted, no block) **who has no open
- * socket**, one notification per live device. A person with a socket open already sees the
+ * socket**, one notification per live device, whichever provider it is on (FCM or Web Push). A person with a socket open already sees the
  * message, so they get none. A person with no device registered costs one lookup.
  *
  * It runs beside `handleMessageSent` (the in-app record), not inside it, under its own
@@ -77,9 +82,10 @@ export async function sendMessagePush(
     });
 
     const outcomes = await sendAll(
-      ports.sender,
-      devices.value.map((device) => device.token),
-      payload,
+      devices.value.map((device) => ({
+        token: device.token,
+        send: () => sendTo(ports, device, payload),
+      })),
     );
     const dead = outcomes.filter((o) => o.outcome === 'unregistered').map((o) => o.token);
     if (dead.length > 0) {
@@ -94,19 +100,27 @@ export async function sendMessagePush(
   return claimed.ok ? ok(undefined) : claimed;
 }
 
+/** One device, by its provider. A Web Push row without its subscription is unusable: report it dead so it is retired. */
+function sendTo(ports: SendMessagePushPorts, device: Device, payload: PushPayload): Promise<PushOutcome> {
+  if (device.provider === 'webpush') {
+    return device.webPush === null
+      ? Promise.resolve('unregistered')
+      : ports.webPush.send(device.webPush, payload);
+  }
+  return ports.sender.send(device.token, payload);
+}
+
 async function sendAll(
-  sender: PushSender,
-  tokens: readonly string[],
-  payload: Parameters<PushSender['send']>[1],
+  targets: readonly { token: string; send: () => Promise<PushOutcome> }[],
 ): Promise<{ token: string; outcome: PushOutcome }[]> {
   const results: { token: string; outcome: PushOutcome }[] = [];
-  for (let i = 0; i < tokens.length; i += SEND_CONCURRENCY) {
-    const batch = tokens.slice(i, i + SEND_CONCURRENCY);
+  for (let i = 0; i < targets.length; i += SEND_CONCURRENCY) {
+    const batch = targets.slice(i, i + SEND_CONCURRENCY);
     results.push(
       ...(await Promise.all(
-        batch.map(async (token) => {
+        batch.map(async ({ token, send }) => {
           try {
-            return { token, outcome: await sender.send(token, payload) };
+            return { token, outcome: await send() };
           } catch {
             // A sender must not throw; if one does, it is a transient fault and the record is retried.
             return { token, outcome: 'retry' as const };

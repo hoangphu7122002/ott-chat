@@ -41,6 +41,12 @@ export interface AppConfig {
    * inside the native shell, whose origin (`https://localhost`) no other phone can open.
    */
   publicWebUrl: string | undefined;
+  /**
+   * FR-8.6, D-191: the Web Push (VAPID) public key, base64url (`VITE_VAPID_PUBLIC_KEY`, read from SSM
+   * by `scripts/deploy-web.sh`). Public by design. `undefined` when unset: Settings then does not
+   * offer Web Push, which is the state of every build made before the key pair exists.
+   */
+  vapidPublicKey: string | undefined;
   supabaseUrl: string;
   supabaseAnonKey: string;
 }
@@ -86,10 +92,16 @@ export function readConfig(env: EnvSource): AppConfig {
       ? env.VITE_PUBLIC_WEB_URL
       : undefined;
 
+  const vapidPublicKey =
+    typeof env.VITE_VAPID_PUBLIC_KEY === 'string' && env.VITE_VAPID_PUBLIC_KEY.trim().length > 0
+      ? env.VITE_VAPID_PUBLIC_KEY.trim()
+      : undefined;
+
   return {
     apiBaseUrl,
     wsUrl,
     publicWebUrl,
+    vapidPublicKey,
     authRedirectUrl,
     googleSignInEnabled,
     supabaseUrl: required(env, 'VITE_SUPABASE_URL'),

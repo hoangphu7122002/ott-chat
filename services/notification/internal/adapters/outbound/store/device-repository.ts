@@ -5,8 +5,11 @@ import type { Device, DeviceRepository } from '@notification/application/ports.j
 import { devices } from './schema.js';
 
 /**
- * `notification.devices` — the table this service owns (D-189). Takes the database as an
+ * `notification.devices` — the table this service owns (D-189, D-191). Takes the database as an
  * argument, returns `Result`, and filters `deleted_at` in every read.
+ *
+ * Both providers share the table: an FCM row has no endpoint or keys, a Web Push row's `token` is the
+ * hash of its endpoint, so `register`, `unregister` and `retire` work on `token` for either.
  *
  * `register` is one transaction: the upsert by token, then the cap. The upsert is the
  * `ON CONFLICT (token)` the unique index exists for, so two concurrent registrations of one token
@@ -25,6 +28,11 @@ export const createDeviceRepository = (db: Database): DeviceRepository => ({
             token: input.token,
             platform: input.platform,
             appVersion: input.appVersion,
+            provider: input.provider,
+            endpoint: input.webPush?.endpoint ?? null,
+            p256dh: input.webPush?.p256dh ?? null,
+            auth: input.webPush?.auth ?? null,
+            userAgent: input.webPush?.userAgent ?? null,
             createdAt: at,
             lastSeenAt: at,
           })
@@ -34,6 +42,11 @@ export const createDeviceRepository = (db: Database): DeviceRepository => ({
               userId: input.userId,
               platform: input.platform,
               appVersion: input.appVersion,
+              provider: input.provider,
+              endpoint: input.webPush?.endpoint ?? null,
+              p256dh: input.webPush?.p256dh ?? null,
+              auth: input.webPush?.auth ?? null,
+              userAgent: input.webPush?.userAgent ?? null,
               lastSeenAt: at,
               deletedAt: null,
             },
@@ -71,10 +84,27 @@ export const createDeviceRepository = (db: Database): DeviceRepository => ({
     if (userIds.length === 0) return ok([]);
     try {
       const rows = await db
-        .select({ userId: devices.userId, token: devices.token })
+        .select({
+          userId: devices.userId,
+          token: devices.token,
+          provider: devices.provider,
+          endpoint: devices.endpoint,
+          p256dh: devices.p256dh,
+          auth: devices.auth,
+        })
         .from(devices)
         .where(and(inArray(devices.userId, [...userIds]), isNull(devices.deletedAt)));
-      return ok(rows);
+      return ok(
+        rows.map((row): Device => ({
+          userId: row.userId,
+          token: row.token,
+          provider: row.provider === 'webpush' ? 'webpush' : 'fcm',
+          webPush:
+            row.endpoint !== null && row.p256dh !== null && row.auth !== null
+              ? { endpoint: row.endpoint, p256dh: row.p256dh, auth: row.auth }
+              : null,
+        })),
+      );
     } catch (error) {
       return err(toAppError('activeDevicesForUsers', error));
     }

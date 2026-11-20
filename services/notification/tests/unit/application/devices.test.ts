@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fixedClock } from '@ott/kernel';
-import { MAX_DEVICES_PER_USER } from '@notification/domain/device.js';
+import { MAX_DEVICES_PER_USER, webPushDeviceKey } from '@notification/domain/device.js';
 import { registerDevice } from '@notification/application/register-device.js';
 import { unregisterDevice } from '@notification/application/unregister-device.js';
 import { FakeDeviceRepository } from '@notification/tests/unit/push-fakes.js';
@@ -113,5 +113,64 @@ describe('unregisterDevice (FR-8.5)', () => {
   it('succeeds for a token that was never registered', async () => {
     const result = await unregisterDevice(setup(), { userId: 'u1', token: token(9) });
     expect(result.ok).toBe(true);
+  });
+});
+
+describe('registerDevice and unregisterDevice for Web Push (FR-8.6, D-191)', () => {
+  const endpoint = 'https://web.push.apple.com/QGabc123';
+  const keys = {
+    p256dh: Buffer.concat([Buffer.from([4]), Buffer.alloc(64, 7)]).toString('base64url'),
+    auth: Buffer.alloc(16, 9).toString('base64url'),
+  };
+  const subscribe = (userId: string, ep = endpoint) => ({
+    userId,
+    provider: 'webpush',
+    subscription: { endpoint: ep, keys },
+    userAgent: 'iPhone',
+  });
+
+  it('stores the subscription under the endpoint hash and is idempotent', async () => {
+    const ports = setup();
+
+    await registerDevice(ports, subscribe('u1'));
+    const again = await registerDevice(ports, subscribe('u1'));
+
+    expect(again.ok).toBe(true);
+    expect(ports.devices.rows).toHaveLength(1);
+    expect(ports.devices.live('u1')).toEqual([webPushDeviceKey(endpoint)]);
+    expect(ports.devices.rows[0]?.webPush).toMatchObject({ endpoint, ...keys });
+  });
+
+  it('refuses an endpoint off the allow-list and stores nothing', async () => {
+    const ports = setup();
+
+    const result = await registerDevice(ports, subscribe('u1', 'https://169.254.169.254/latest'));
+
+    expect(result.ok).toBe(false);
+    expect(ports.devices.rows).toHaveLength(0);
+  });
+
+  it('counts both providers toward the cap of ten', async () => {
+    const ports = setup();
+    for (let i = 1; i <= 6; i++) {
+      await registerDevice(ports, { userId: 'u1', token: token(i), platform: 'android' });
+    }
+    for (let i = 1; i <= 6; i++) {
+      await registerDevice(ports, subscribe('u1', `https://web.push.apple.com/sub${i}`));
+    }
+
+    expect(ports.devices.live('u1')).toHaveLength(MAX_DEVICES_PER_USER);
+  });
+
+  it('DELETE by endpoint hash retires the caller’s web device only', async () => {
+    const ports = setup();
+    await registerDevice(ports, subscribe('u1'));
+
+    await unregisterDevice(ports, { userId: 'u2', token: webPushDeviceKey(endpoint) });
+    expect(ports.devices.live('u1')).toHaveLength(1);
+
+    const result = await unregisterDevice(ports, { userId: 'u1', token: webPushDeviceKey(endpoint) });
+    expect(result.ok).toBe(true);
+    expect(ports.devices.live('u1')).toEqual([]);
   });
 });

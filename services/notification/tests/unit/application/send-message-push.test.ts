@@ -187,4 +187,76 @@ describe('sendMessagePush (FR-8.5, D-189)', () => {
     expect(result.ok).toBe(true);
     expect(ports.sender.sent).toHaveLength(0);
   });
+
+  describe('Web Push devices (FR-8.6, D-191)', () => {
+    it('sends a web device through the web sender with the same payload, and an Android one through FCM', async () => {
+      const { ports } = setup();
+      ports.devices.seedWebPush('r1', 'r1-browser');
+
+      const result = await sendMessagePush(ports, event);
+
+      expect(result.ok).toBe(true);
+      expect(ports.sender.sent.map((s) => s.token).sort()).toEqual(['r1-phone', 'r1-tablet', 'r2-phone']);
+      expect(ports.webPush.sent).toHaveLength(1);
+      expect(ports.webPush.sent[0]?.subscription.endpoint).toContain('r1-browser');
+      expect(ports.webPush.sent[0]?.payload).toEqual(ports.sender.sent[0]?.payload);
+    });
+
+    it('applies the same rules: nothing to someone online, to the sender, or on a system message', async () => {
+      const { ports } = setup();
+      ports.devices.seedWebPush('r1', 'r1-browser');
+      ports.devices.seedWebPush('sender', 'sender-browser');
+      ports.online.online.add('r1');
+
+      await sendMessagePush(ports, { ...event, pushAudienceIds: ['r1', 'sender'] });
+      await sendMessagePush(ports, { ...event, eventId: 'e2', kind: 'system' });
+
+      expect(ports.webPush.sent).toHaveLength(0);
+    });
+
+    it('retires a subscription the push service says is gone (404/410) and still finishes', async () => {
+      const { ports, events } = setup();
+      ports.devices.seedWebPush('r1', 'r1-browser');
+      ports.webPush.outcomes.set(`https://fcm.googleapis.com/fcm/send/r1-browser`, 'unregistered');
+
+      const result = await sendMessagePush(ports, event);
+
+      expect(result.ok).toBe(true);
+      expect(ports.devices.live('r1')).not.toContain('r1-browser');
+      expect(await events.has('e1', PUSH_HANDLER_NAME)).toEqual({ ok: true, value: true });
+    });
+
+    it('fails the record on 429/5xx so SQS retries, and withholds the claim', async () => {
+      const { ports, events } = setup();
+      ports.devices.seedWebPush('r1', 'r1-browser');
+      ports.webPush.outcomes.set(`https://fcm.googleapis.com/fcm/send/r1-browser`, 'retry');
+
+      const result = await sendMessagePush(ports, event);
+
+      expect(result.ok).toBe(false);
+      expect(await events.has('e1', PUSH_HANDLER_NAME)).toEqual({ ok: true, value: false });
+    });
+
+    it('is idempotent per (event, handler): a finished event sends nothing to anybody again', async () => {
+      const { ports } = setup();
+      ports.devices.seedWebPush('r1', 'r1-browser');
+      await sendMessagePush(ports, event);
+
+      await sendMessagePush(ports, event);
+
+      expect(ports.webPush.sent).toHaveLength(1);
+    });
+
+    it('treats a web row with no subscription data as dead and retires it', async () => {
+      const { ports } = setup();
+      ports.devices.seedWebPush('r1', 'broken');
+      const row = ports.devices.rows.find((r) => r.token === 'broken');
+      if (row !== undefined) row.webPush = null;
+
+      await sendMessagePush(ports, event);
+
+      expect(ports.devices.live('r1')).not.toContain('broken');
+      expect(ports.webPush.sent.some((s) => s.subscription.endpoint.includes('broken'))).toBe(false);
+    });
+  });
 });

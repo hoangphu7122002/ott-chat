@@ -1,6 +1,6 @@
 import type { AppError, Clock, Result } from '@ott/kernel';
 import type { NotificationType } from '@notification/domain/notification-type.js';
-import type { DevicePlatform } from '@notification/domain/device.js';
+import type { DevicePlatform, DeviceProvider, WebPushSubscription } from '@notification/domain/device.js';
 import type { PushPayload } from '@notification/domain/push-message.js';
 import type { AccountDeletionStepReportedEvent } from '@identity/contract/events/account-deletion-step-reported.js';
 
@@ -108,25 +108,32 @@ export interface NotificationRepository {
 /** A device that may be sent a phone notification, as the push channel needs it. */
 export interface Device {
   readonly userId: string;
+  /** FCM: the registration token. Web Push: the endpoint hash (`webPushDeviceKey`). Both retire by it. */
   readonly token: string;
+  readonly provider: DeviceProvider;
+  /** Present exactly when `provider` is `webpush` (D-191). */
+  readonly webPush: WebPushSubscription | null;
 }
 
 export interface DeviceRegistrationInput {
   readonly userId: string;
   readonly token: string;
+  readonly provider: DeviceProvider;
   readonly platform: DevicePlatform;
   readonly appVersion: string | null;
+  /** The subscription, exactly when `provider` is `webpush`. */
+  readonly webPush: (WebPushSubscription & { readonly userAgent: string | null }) | null;
   readonly now: Date;
 }
 
-/** `notification.devices` — the table this service owns (D-189). */
+/** `notification.devices` — the table this service owns (D-189, D-191). */
 export interface DeviceRepository {
   /**
    * **Idempotent upsert by token**: the same token again is one device with a newer
    * `last_seen_at`. A token is a physical install, so if it was registered to someone else (the
    * phone changed hands, or a sign-out never reached the server) or soft-deleted, it now belongs
    * to `userId` and is live again. Afterwards the user's live devices are cut to `maxPerUser`,
-   * oldest `last_seen_at` retired first (soft delete).
+   * oldest `last_seen_at` retired first (soft delete) — both providers counted together.
    */
   register(input: DeviceRegistrationInput, maxPerUser: number): Promise<Result<void, AppError>>;
 
@@ -140,7 +147,7 @@ export interface DeviceRepository {
   /** Live devices of these users. */
   activeForUsers(userIds: readonly string[]): Promise<Result<readonly Device[], AppError>>;
 
-  /** Retires tokens FCM said are dead, whoever owns them. Idempotent; an unknown token is ignored. */
+  /** Retires tokens FCM (or a push service) said are dead, whoever owns them. Idempotent; an unknown token is ignored. */
   retire(tokens: readonly string[], now: Date): Promise<Result<void, AppError>>;
 }
 
@@ -167,7 +174,17 @@ export interface OnlineUsers {
  */
 export type PushOutcome = 'sent' | 'unregistered' | 'retry' | 'rejected' | 'skipped';
 
-/** One notification to one device. Never throws: a failure is an outcome. */
+/** One notification to one FCM device. Never throws: a failure is an outcome. */
 export interface PushSender {
   send(token: string, payload: PushPayload): Promise<PushOutcome>;
+}
+
+/**
+ * D-191 — one notification to one Web Push subscription (the iPhone PWA, a desktop or Android
+ * browser), the second provider beside FCM. Same outcomes, read from the push service's status:
+ * 201 `sent`, 404/410 `unregistered`, 429/5xx/network `retry`, other 4xx `rejected`, no VAPID keys
+ * `skipped`. Never throws.
+ */
+export interface WebPushSender {
+  send(subscription: WebPushSubscription, payload: PushPayload): Promise<PushOutcome>;
 }

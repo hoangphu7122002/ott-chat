@@ -56,4 +56,12 @@ describe('readConfig', () => {
       /VITE_SUPABASE_ANON_KEY/,
     );
   });
+
+  it('reads the Web Push public key (D-191); unset or blank means no Web Push', () => {
+    const base = { VITE_SUPABASE_URL: 'http://127.0.0.1:54321', VITE_SUPABASE_ANON_KEY: 'anon-key' };
+    expect(readConfig(base).vapidPublicKey).toBeUndefined();
+    expect(readConfig({ ...base, VITE_VAPID_PUBLIC_KEY: '' }).vapidPublicKey).toBeUndefined();
+    expect(readConfig({ ...base, VITE_VAPID_PUBLIC_KEY: '  ' }).vapidPublicKey).toBeUndefined();
+    expect(readConfig({ ...base, VITE_VAPID_PUBLIC_KEY: ' BKey_1 ' }).vapidPublicKey).toBe('BKey_1');
+  });
 });

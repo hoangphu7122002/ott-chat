@@ -444,10 +444,16 @@ One open WebSocket session.
   message being stored, never from the connection.
 
 #### Device
-One installed copy of the Android app that is registered to be sent **phone notifications**, identified by its FCM registration token (FR-8.5, D-189). Not a **connection**: a connection is a live socket and vanishes; a device is a standing registration and is retired on sign-out, when the person switches push off, when FCM says the token is dead, or when the account is deleted.
+One installed copy of the Android app that is registered to be sent **phone notifications**, identified by its FCM registration token (FR-8.5, D-189), or one browser's **Web Push subscription** (FR-8.6, D-191). Not a **connection**: a connection is a live socket and vanishes; a device is a standing registration and is retired on sign-out, when the person switches push off, when FCM says the token is dead, or when the account is deleted.
 
 - A token is a physical install, so it belongs to whoever registered it last. A person has at most 10 live devices; the oldest is retired first.
 - A **phone notification** is sent per person who has **no open connection** (never per device of someone who has one), and per device they have registered. It is not the in-app notification record (FR-8.1), which exists either way.
+
+#### Web Push subscription
+One browser's standing offer to be pushed to: the endpoint a push service gave it (`PushManager.subscribe`) with the two keys that let the server encrypt for it, registered as a **device** with provider `webpush` (FR-8.6, D-191). It is how the iPhone Home Screen app and desktop/Android browsers get a **phone notification** while the app is closed, as the FCM token is for the Android app. The server's handle for it is the hex SHA-256 of the endpoint; the endpoint must be on a known push service (an SSRF guard). Not the tab-level notification (D-190), which an open page raises itself.
+
+- It belongs to whoever registered it last, and is dropped on sign-out, when the person switches it off, when the push service answers 404/410, or when the VAPID key pair is rotated (a subscription is bound to the key it was made with). It counts toward the cap of 10 devices.
+- iOS gives it only to the Home Screen app, and only after a tap on a Settings switch.
 
 #### Online
 A person is **online** when one of their connections has a heartbeat within the last two

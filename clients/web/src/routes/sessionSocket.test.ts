@@ -68,6 +68,10 @@ vi.mock('@web/modules/chat/hooks/useSync', () => ({ useSync: () => undefined }))
 vi.mock('@web/modules/chat/hooks/useBackgroundNotifications', () => ({
   useBackgroundNotifications: () => undefined,
 }));
+// D-191: Web Push registration needs the auth module's sign-out hook; the socket count is what is under test here.
+vi.mock('@web/modules/push/hooks/useWebPushRegistration', () => ({
+  useWebPushRegistration: () => undefined,
+}));
 // FR-3.10: the shell applies presence frames to the query cache; this test has no QueryClient.
 vi.mock('@web/modules/chat/hooks/useFriendsOnline', () => ({ useFriendsOnlineFeed: () => undefined }));
 vi.mock('@web/modules/profile', () => ({ useProfileQuery: () => ({ data: undefined }) }));
