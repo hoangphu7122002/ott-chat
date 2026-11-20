@@ -6,6 +6,7 @@ import { useRefreshGroup } from '@web/modules/chat/hooks/useGroupAdmin';
 import { REMOVED_FROM_GROUP_REASON } from '@chat/contract/api/group-invite';
 import { useI18n } from '@web/shared/i18n';
 import type { MessageKey } from '@web/shared/i18n';
+import { OpenInAppBanner } from '@web/shared/ui/OpenInAppBanner';
 import { Button, buttonClass, cardClass } from '@web/shared/ui';
 
 const routeApi = getRouteApi('/join/$token');
@@ -58,6 +59,7 @@ export function JoinByLinkPage() {
 
   return (
     <div className="mx-auto w-full max-w-md p-pane-x py-8">
+      <OpenInAppBanner link={{ kind: 'group', token }} />
       <section aria-labelledby="join-title" className={`${cardClass} space-y-4 p-6 text-center`}>
         <h2 id="join-title" className="text-lg font-semibold text-text-primary">
           {t('invite.join.title')}

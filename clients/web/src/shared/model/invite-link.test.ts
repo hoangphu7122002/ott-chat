@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { randomUrlToken } from '@ott/kernel';
 import {
+  buildAppInviteLink,
   buildInviteLink,
   DEFAULT_PUBLIC_WEB_ORIGIN,
   inviteRoutePath,
@@ -114,5 +115,15 @@ describe('parseOwnedInviteLink (what the OS hands the app)', () => {
     expect(parseOwnedInviteLink(`https://evil.example/add/${TOKEN}`)).toBeNull();
     expect(parseOwnedInviteLink(`https://chat.phufamily.com.evil.example/add/${TOKEN}`)).toBeNull();
     expect(parseOwnedInviteLink(`/add/${TOKEN}`)).toBeNull();
+  });
+});
+
+describe('buildAppInviteLink', () => {
+  it('builds the custom-scheme link for both kinds, and parseInviteLink reads it back', () => {
+    for (const kind of ['friend', 'group'] as const) {
+      const url = buildAppInviteLink({ kind, token: TOKEN });
+      expect(url).toBe(`ottchat://${kind === 'friend' ? 'add' : 'join'}/${TOKEN}`);
+      expect(parseOwnedInviteLink(url)).toEqual({ kind, token: TOKEN });
+    }
   });
 });

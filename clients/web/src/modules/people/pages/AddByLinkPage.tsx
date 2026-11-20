@@ -3,6 +3,7 @@ import { Link, getRouteApi, useNavigate } from '@tanstack/react-router';
 import { ApiResultError } from '@web/api';
 import { useUserByQrQuery } from '@web/modules/people/hooks/usePeople';
 import { useI18n } from '@web/shared/i18n';
+import { OpenInAppBanner } from '@web/shared/ui/OpenInAppBanner';
 import { buttonClass, cardClass } from '@web/shared/ui';
 
 const routeApi = getRouteApi('/add/$token');
@@ -37,6 +38,7 @@ export function AddByLinkPage() {
 
   return (
     <div className="mx-auto w-full max-w-md p-pane-x py-8">
+      <OpenInAppBanner link={{ kind: 'friend', token }} />
       <section className={`${cardClass} space-y-4 p-6 text-center`}>
         {owner.isError ? (
           <>
