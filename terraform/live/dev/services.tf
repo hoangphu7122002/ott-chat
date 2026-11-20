@@ -187,8 +187,8 @@ locals {
   # Like any env change, this reaches the running function only after
   # `terraform apply` AND `make deploy-service SERVICE=ai` (deploying skill).
   ai_models = {
-    text       = "gemini-3.8-flash"            # translate, summarize, smart reply
-    moderation = "gemini-3.8-flash-moderation" # same model, priced free (rule 20)
+    text       = "gemini-3.5-flash-lite"            # translate, summarize, smart reply
+    moderation = "gemini-3.5-flash-lite-moderation" # same model, priced free (rule 20)
     embedding  = "gemini-embedding-001"
   }
 
