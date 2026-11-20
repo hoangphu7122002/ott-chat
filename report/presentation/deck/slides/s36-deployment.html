@@ -24,16 +24,17 @@
   <aside>
     Huy. 60 s. Reused from the right half of old slide 5. One region ap-southeast-1, two CloudFront
     distributions, two gateways, 17 functions, one SNS topic with queues, one DynamoDB table, three S3 buckets
-    (a fourth, for backups, defined in code), SSM. No VPC (D-42). Databases outside AWS: Supabase and two Neon
-    projects. Terraform packages counted 18 Nov (the KPI tile is a fresh count of resource blocks on 20 Nov:
-    145 in 87 files): bootstrap (6 files, 8 resources; state bucket, OIDC provider and role, Actions
-    variables; applied once by hand), config (9 files, 0 resources: names, prefix ott-, SSM path), modules (36
-    files, 87 resources, nine modules at the time, now 11 in terraform/modules with dr-restore and
-    replica-bucket: service, http-api, frontend, media, websocket-api, event-bus, scheduled-function,
-    keepalive, backup), live/dev (17 files, 19 resources). Every HTTP Lambda is one for_each map; seven
-    consumers are a map. Functions are created with a placeholder zip and ignore_changes on code. If asked:
-    backup, DR restore and replication are applied and checked (docs/ops/disaster-recovery.md); deletion
-    queues, calls and edge limits are applied and live (checked read-only on 20 Nov: consumer roles, function
-    environments, routes and stage limits). Sources: ch09 9.1-9.2.
+    (a fourth, for backups, defined in code), SSM. No VPC (D-42). Databases outside AWS: Supabase (identity)
+    and four Neon projects (chat, analytics, notification, ai; the last two are D-184, pending deploy).
+    Terraform packages counted 18 Nov (the KPI tile is a fresh count of resource blocks on 20 Nov: 145 in 87
+    files): bootstrap (6 files, 8 resources; state bucket, OIDC provider and role, Actions variables; applied
+    once by hand), config (9 files, 0 resources: names, prefix ott-, SSM path), modules (36 files, 87
+    resources, nine modules at the time, now 11 in terraform/modules with dr-restore and replica-bucket:
+    service, http-api, frontend, media, websocket-api, event-bus, scheduled-function, keepalive, backup),
+    live/dev (17 files, 19 resources). Every HTTP Lambda is one for_each map; seven consumers are a map.
+    Functions are created with a placeholder zip and ignore_changes on code. If asked: backup, DR restore and
+    replication are applied and checked (docs/ops/disaster-recovery.md); deletion queues, calls and edge
+    limits are applied and live (checked read-only on 20 Nov: consumer roles, function environments, routes
+    and stage limits). Sources: ch09 9.1-9.2.
   </aside>
 </section>

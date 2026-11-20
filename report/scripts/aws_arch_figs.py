@@ -268,8 +268,8 @@ def fig_arch():
     c.node(1210, 860, "ssm", "Parameter Store", ["secrets, kill switches"], size=50)
 
     # ---- providers
-    c.node(1746, 260, "postgresql", "Supabase Postgres", ["identity, notification, ai", "and sign-in (Auth)"])
-    c.node(1746, 480, "postgresql", "Neon Postgres", ["chat, analytics"])
+    c.node(1746, 260, "postgresql", "Supabase Postgres", ["identity and sign-in", "(Auth)"])
+    c.node(1746, 480, "postgresql", "4 Neon projects", ["chat, analytics,", "notification, ai", "(last two D-184, pending)"])
     c.node(1746, 690, "ai", "Gemini (active)", ["OpenAI switchable (D-142)"])
     c.arrow([(1470, 430), (1580, 430)], head=False)
     c.arrow([(1580, 260), (1580, 690)], head=False)
@@ -283,7 +283,7 @@ def fig_arch():
         "Route 53 resolves the custom domain; the app loads over HTTPS",
         "CloudFront serves the bundles from S3 and media by signed URL",
         "API calls go through CloudFront to API Gateway HTTP, then a Lambda",
-        "The Lambda writes Supabase or Neon, then publishes to SNS",
+        "The Lambda writes its own database, then publishes to SNS",
         "SNS fans out to 7 SQS queues; 7 consumers process them",
         "After 5 failed deliveries: DLQ, alarm, e-mail to a person",
         "Browsers keep a WebSocket; chat-ws stores it in DynamoDB",
@@ -347,8 +347,8 @@ def fig_ha(slide=False):
     c.rect(852, 352, 1282, 664, stroke=AZBLUE, dash="8,5", sw=1.8)
     c.text(864, 375, "Availability Zone b", 15.5, "bold", "start", AZBLUE)
 
-    c.node(466, 440, "postgresql", "Supabase Postgres", ["primary: identity,", "notification, ai"], size=52, ts=16, ss=13.5)
-    c.node(466, 570, "postgresql", "Neon Postgres", ["primary: chat,", "analytics"], size=52, ts=16, ss=13.5)
+    c.node(466, 440, "postgresql", "Supabase Postgres", ["primary: identity", "and Auth"], size=52, ts=16, ss=13.5)
+    c.node(466, 570, "postgresql", "Neon Postgres", ["primary: chat, analytics,", "notification, ai (D-184)"], size=52, ts=16, ss=13.5)
     c.pill(566, 420, "built", GREEN)
     c.pill(566, 550, "built", GREEN)
     for y, t in ((440, "Supabase standby"), (570, "Neon standby")):
@@ -379,8 +379,8 @@ def fig_ha(slide=False):
     c.text(1611, 327, "RTO about 2 to 4 h, mostly this build", 14.5, "normal", "middle", TARGET)
     c.pill(1770, 178, "target", TARGET)
 
-    c.node(1450, 510, "postgresql", "Supabase Sydney", ["standby, loaded daily", "from the newest dump"], size=52, ts=16, ss=13.5)
-    c.node(1740, 510, "postgresql", "Neon Sydney", ["chat + analytics, standby,", "loaded daily"], size=52, ts=16, ss=13.5)
+    c.node(1450, 510, "postgresql", "Supabase Sydney", ["identity standby,", "loaded daily"], size=52, ts=16, ss=13.5)
+    c.node(1740, 510, "postgresql", "Neon Sydney", ["chat + analytics standby,", "notification, ai: D-184"], size=52, ts=16, ss=13.5)
     c.pill(1526, 490, "built", GREEN)
     c.pill(1816, 490, "built", GREEN)
     c.arrow([(1450, 378), (1450, 478)], color=TARGET, dash="7,4")

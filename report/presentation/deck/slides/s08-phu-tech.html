@@ -46,8 +46,10 @@
         <td><span class="tag teal">$0</span></td>
       </tr>
       <tr>
-        <td>Chat, analytics data</td>
-        <td><b style="color: #272d3d">Neon, one project each</b></td>
+        <td>Service data</td>
+        <td>
+          <b style="color: #272d3d">Neon, one project per service (chat, analytics, notification, ai)</b>
+        </td>
         <td>one shared database</td>
         <td>each owner enforces its schema</td>
         <td><span class="tag teal">$0 (Free)</span></td>
@@ -94,12 +96,13 @@
     Supabase free tier. D-39: Supabase free projects pause after 7 idle days, so a daily keep-alive pings
     them. D-129: one database used to hold every schema and every function connected as the same user, so "a
     service writes only its own schema" was a convention nothing enforced; chat and analytics now have their
-    own Neon projects (free plan, 100 compute-hours a month each, D-145 fixed the poll that spent them in 17
-    days). ADR-003 / D-70, D-78: Terraform manages infrastructure only; CI deploys function code and uses
-    OIDC, never long-lived keys; rejected: Terraform deploying code, one environment with alias freezing,
-    manifest-driven Terraform. Rule 2: no SAM, CloudFormation, CDK. ADR-007 / ADR-006 / D-68: thin web view
-    with a domain layer in chat only; API types imported from services/*/contract. D-142 / D-143: AI gateway
-    with consent, kill switch, cache and quota ($0.05 per user, $2.00 a day). If asked: macOS has a Swift app
-    and mobile has a Capacitor shell; the domain is the owner family domain and not priced here.
+    own Neon projects and notification and ai are moving to theirs (D-184, pending deploy); free plan, 100
+    compute-hours a month per project, D-145 fixed the poll that spent them in 17 days). ADR-003 / D-70, D-78:
+    Terraform manages infrastructure only; CI deploys function code and uses OIDC, never long-lived keys;
+    rejected: Terraform deploying code, one environment with alias freezing, manifest-driven Terraform. Rule
+    2: no SAM, CloudFormation, CDK. ADR-007 / ADR-006 / D-68: thin web view with a domain layer in chat only;
+    API types imported from services/*/contract. D-142 / D-143: AI gateway with consent, kill switch, cache
+    and quota ($0.05 per user, $2.00 a day). If asked: macOS has a Swift app and mobile has a Capacitor shell;
+    the domain is the owner family domain and not priced here.
   </aside>
 </section>

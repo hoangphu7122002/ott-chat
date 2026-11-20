@@ -52,7 +52,7 @@
           <p class="lab c-pur" style="font-size: 21px">Allocation view</p>
           <ul style="font-size: 20px; margin-top: 6px; padding-left: 22px; line-height: 1.3">
             <li>one region, ap-southeast-1, no VPC</li>
-            <li>Supabase and 2 Neon projects, rented</li>
+            <li>Supabase (identity) and 4 Neon projects, rented</li>
             <li>GitHub Actions, OIDC role, code only</li>
           </ul>
         </div>
@@ -99,14 +99,14 @@
     just modules: each of the 8 services owns different data: its own schema and migrations
     (services/*/db/migrations), no foreign keys across services (D-104), no reads of another service tables
     (D-129), communication by events or HTTP with a service token, and each function deploys alone. Data,
-    factually: identity, notification and ai have their own schema on Supabase; chat and analytics have their
-    own Neon projects (D-129); realtime keeps its connections in DynamoDB; moderation and media have no
-    database (media uses S3). That is 3 database products or projects, not 8 database servers. Views: module
-    (contract/ public, internal/ private, six dependency-cruiser rules), component and connector (request,
-    event and socket paths), allocation (one region, no VPC D-42, single environment dev D-141, Supabase and
-    two Neon projects outside AWS). Trade-offs: D-02/D-42 Lambda and no VPC (a VPC would force a NAT Gateway
-    at $43 a month because Supabase is outside AWS); D-07 ack after INSERT; D-129 database per service with an
-    outbox (D-130). If asked: performance, simplicity and availability are rated 2 of 5 in the characteristics
-    ranking.
+    factually: identity keeps Supabase Postgres and Auth (Supabase Auth creates the profiles); chat,
+    analytics, notification and ai each have their own Neon project (D-129; notification and ai are D-184,
+    pending deploy); realtime keeps its connections in DynamoDB; moderation and media have no database (media
+    uses S3). That is five databases, one per service that has one. Views: module (contract/ public, internal/
+    private, six dependency-cruiser rules), component and connector (request, event and socket paths),
+    allocation (one region, no VPC D-42, single environment dev D-141, Supabase and four Neon projects outside
+    AWS). Trade-offs: D-02/D-42 Lambda and no VPC (a VPC would force a NAT Gateway at $43 a month because
+    Supabase is outside AWS); D-07 ack after INSERT; D-129 database per service with an outbox (D-130). If
+    asked: performance, simplicity and availability are rated 2 of 5 in the characteristics ranking.
   </aside>
 </section>

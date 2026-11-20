@@ -35,11 +35,11 @@
   </div>
   <p class="pg"></p>
   <aside>
-    Thong. 55 s. FR-1.10 to 1.12, D-147. No transaction can span two Neon projects, Supabase, DynamoDB and S3.
-    Identity starts in one local transaction (anonymise the profile, end contacts and blocks, set banned_until
-    on the sign-in, insert the saga row, write AccountDeleted to its outbox). Four services erase their own
-    data and publish AccountDeletionStepReported; identity removes auth.users last. No compensation, only
-    forward; an admin can re-send failed steps. If asked: analytics keeps pseudonymised activity (legal
+    Thong. 55 s. FR-1.10 to 1.12, D-147. No transaction can span several Neon projects, Supabase, DynamoDB and
+    S3. Identity starts in one local transaction (anonymise the profile, end contacts and blocks, set
+    banned_until on the sign-in, insert the saga row, write AccountDeleted to its outbox). Four services erase
+    their own data and publish AccountDeletionStepReported; identity removes auth.users last. No compensation,
+    only forward; an admin can re-send failed steps. If asked: analytics keeps pseudonymised activity (legal
     sufficiency not decided); the token stays valid up to one hour; the deletion queues and consumer roles are
     applied and live (read-only AWS check, 20 Nov: the chat and media consumer roles carry the extra policy,
     the identity function is deployed, the web client has the delete-account dialog); the QA notes record no

@@ -20,11 +20,12 @@
     Phu. 70 s. Solid green frames are built; dashed red is the target; dotted purple is the provider side
     (assumed). Built: regional AWS services (multi-AZ by AWS design); daily backup Lambda at 19:00 UTC to a
     versioned S3 bucket; S3 cross-region replication to Sydney (D-162); daily restore at 20:00 UTC of the
-    newest dump into standby Supabase and Neon projects in Sydney (first run 2026-11-19: 17+9+11 tables
-    loaded, none failed); make dr-check; failover runbook docs/ops/dr-failover.md; DLQ after 5 deliveries with
-    e-mail alerts (PR #222); 503 on a database outage and client resend with the same clientMsgId (PR #227).
-    If asked: there is no automatic failover and no Sydney compute (pilot light, idle cost about $0); a region
-    failover is manual, RTO about 2 to 4 h, RPO up to 24 h; only one environment exists (D-141); Supabase and
-    Neon standby behaviour is the providers (assumed, no public runbook).
+    newest dump into standby Supabase and Neon projects in Sydney (first run 2026-11-19, before D-184: 17+9+11
+    tables loaded, none failed; the notification and ai Neon projects join the dump and restore list with
+    D-184, pending deploy); make dr-check; failover runbook docs/ops/dr-failover.md; DLQ after 5 deliveries
+    with e-mail alerts (PR #222); 503 on a database outage and client resend with the same clientMsgId (PR
+    #227). If asked: there is no automatic failover and no Sydney compute (pilot light, idle cost about $0); a
+    region failover is manual, RTO about 2 to 4 h, RPO up to 24 h; only one environment exists (D-141);
+    Supabase and Neon standby behaviour is the providers (assumed, no public runbook).
   </aside>
 </section>
