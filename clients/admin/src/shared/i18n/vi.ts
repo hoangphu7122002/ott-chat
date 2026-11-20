@@ -138,7 +138,7 @@ export const vi: Record<MessageKey, string> = {
 
   'terms.title': 'Từ cấm',
   'terms.intro':
-    'Tin nhắn, bản chỉnh sửa hoặc tin chuyển tiếp có chứa một trong các từ này sẽ bị từ chối và không được lưu. Việc so khớp không phân biệt hoa thường và dấu, nên “dm” cũng bắt được “đm”, và tìm cả trong từ dài hơn.',
+    'Tin nhắn, bản chỉnh sửa hoặc tin chuyển tiếp có chứa một trong các từ này sẽ bị từ chối và không được lưu. Việc so khớp không phân biệt hoa thường và dấu, nên “dm” cũng bắt được “đm”. Chỉ khớp nguyên từ: “scam” không bắt “scammer”.',
   'terms.delay': 'Thay đổi có hiệu lực ở dịch vụ chat trong khoảng một phút.',
   'terms.add.title': 'Thêm từ',
   'terms.add.hint': 'Từ {min} đến {max} ký tự. Một từ hoặc một cụm ngắn.',

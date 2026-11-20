@@ -1,4 +1,4 @@
-import { ErrorCode, invalid } from '@ott/kernel';
+import { appError, ErrorCode, invalid } from '@ott/kernel';
 import {
   authenticateAdmin,
   errorResponse,
@@ -26,6 +26,11 @@ import { requireParam, respondFrom } from '@chat/adapters/inbound/http/handlers.
 import type { ChatDeps } from '@chat/adapters/inbound/http/types.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A built-in term's id is `builtin:<term>` (`builtInDto`); `:` may arrive percent-encoded. */
+const BUILT_IN_ID = /^builtin(?::|%3a)/i;
+
+const readOnly = () => errorResponse(appError(ErrorCode.Conflict, 'built-in terms are read-only'));
 
 const toDto = (term: BannedTerm): BannedTermDto => ({
   id: term.id,
@@ -95,7 +100,7 @@ export async function postBannedTerm(deps: ChatDeps, request: HttpRequest): Prom
   return respondFrom(result, (term) => okResponse(toDto(term), 201));
 }
 
-/** `PUT /admin/moderation/terms/:id` `{ term }` — renames in place. 404 unknown id; 409 duplicate; 400 outside the limits. */
+/** `PUT /admin/moderation/terms/:id` `{ term }` — renames in place. 404 unknown id; 409 duplicate or a built-in id (read-only); 400 outside the limits. */
 export async function putBannedTerm(deps: ChatDeps, request: HttpRequest): Promise<HttpResponse> {
   const caller = await authenticateAdmin(request, deps.verifyAccessToken, deps.isAdmin);
   if (!caller.ok) return errorResponse(caller.error);
@@ -103,6 +108,7 @@ export async function putBannedTerm(deps: ChatDeps, request: HttpRequest): Promi
 
   const id = requireParam(request, 'id');
   if (!id.ok) return errorResponse(id.error);
+  if (BUILT_IN_ID.test(id.value)) return readOnly();
   if (!UUID.test(id.value)) return errorResponse(invalid('`id` is not valid'));
   const body = parseBannedTermBody(request.body);
   if (!body.ok) return errorResponse(body.error);
@@ -119,7 +125,7 @@ export async function putBannedTerm(deps: ChatDeps, request: HttpRequest): Promi
   return respondFrom(result, (term) => okResponse(toDto(term)));
 }
 
-/** `DELETE /admin/moderation/terms/:id` — 204; 404 for an unknown or already removed id. */
+/** `DELETE /admin/moderation/terms/:id` — 204; 404 for an unknown or already removed id; 409 for a built-in id (read-only). */
 export async function deleteBannedTerm(deps: ChatDeps, request: HttpRequest): Promise<HttpResponse> {
   const caller = await authenticateAdmin(request, deps.verifyAccessToken, deps.isAdmin);
   if (!caller.ok) return errorResponse(caller.error);
@@ -127,6 +133,7 @@ export async function deleteBannedTerm(deps: ChatDeps, request: HttpRequest): Pr
 
   const id = requireParam(request, 'id');
   if (!id.ok) return errorResponse(id.error);
+  if (BUILT_IN_ID.test(id.value)) return readOnly();
   if (!UUID.test(id.value)) return errorResponse(invalid('`id` is not valid'));
 
   const result = await removeBannedTerm(

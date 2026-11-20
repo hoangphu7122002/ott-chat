@@ -242,7 +242,8 @@ export function MessageBubble({
             above the **bubble** rather than above the footer row inside it —
             which is what had it covering the message it belonged to (D14). */}
         <div
-          className={`relative min-w-0 max-w-full break-words ${
+          // No iOS callout (link preview, copy bubble) on a long press: that gesture opens the message menu.
+          className={`relative min-w-0 max-w-full break-words [@media(hover:none)]:[-webkit-touch-callout:none] ${
             emojiOnly
               ? `${skin} px-1`
               : `rounded-bubble px-bubble-x py-bubble-y text-base leading-bubble ${skin} ${runCorners}`

@@ -34,8 +34,8 @@ export interface BannedTerm extends MatchableTerm {
  * decomposition, so stripping marks alone leaves it).
  *
  * So `Địt Mẹ`, `dit me` and `địt  mẹ` fold to the same string, and so do `đm` and `dm`.
- * The price is real and deliberate: folding makes the list match more than the words as
- * typed, and a term whose folded form is also an ordinary word will flag that word.
+ * Folding makes a comparison blind to accents, so `findBannedTerm` uses it only for a phrase of
+ * two or more words and always on whole words (D-187): one folded word is too often another word.
  */
 export const foldForMatching = (text: string): string =>
   text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/\s+/g, ' ').trim();
@@ -57,20 +57,57 @@ export const createBannedTerm = (raw: string): Result<MatchableTerm, AppError> =
   return ok({ term, normalized });
 };
 
+/** A word is a run of letters, digits and the combining marks that belong to them. */
+const NON_WORD = /[^\p{L}\p{N}\p{M}]+/u;
+
+const wordsOf = (text: string): string[] => text.split(NON_WORD).filter((word) => word.length > 0);
+
+/** Lower case, precomposed, `đ` read as `d` — and nothing else: `chó` and `cho` stay different words. */
+const lowerWords = (text: string): string[] =>
+  wordsOf(text.toLowerCase().normalize('NFC').replace(/đ/g, 'd'));
+
+/** Every accent dropped as well (`foldForMatching`), word by word. */
+const foldedWords = (text: string): string[] => wordsOf(foldForMatching(text));
+
+/** True when `needle` appears in `haystack` as consecutive whole words. */
+const containsWords = (haystack: readonly string[], needle: readonly string[]): boolean => {
+  if (needle.length === 0 || needle.length > haystack.length) return false;
+  for (let start = 0; start + needle.length <= haystack.length; start += 1) {
+    if (needle.every((word, offset) => haystack[start + offset] === word)) return true;
+  }
+  return false;
+};
+
 /**
- * Substring match of `text` against the folded form of every term. Returns the matched term as
- * the admin wrote it (callers quote it back to the sender) or `null`.
+ * Word-boundary match of `text` against every term. Returns the matched term as the admin wrote
+ * it (callers quote it back to the sender) or `null`.
  *
- * Substring, not word-boundary, for the reason D-116 gave: a false positive costs a sender one
- * "why was this rejected?"; a false negative is what FR-7.1 exists to catch. A plain
- * case-insensitive match is a subset of the folded one (folding only removes distinctions), so one
- * comparison covers both "as typed" and "without accents".
+ * Text and term are split into words (letters and digits; everything else, punctuation and
+ * spaces alike, separates), and a term matches only when its words appear as **consecutive whole
+ * words** of the text. Two passes, cheapest claim first:
+ *
+ * 1. **As typed**, lower case, `đ` read as `d`. This is the only pass a one-word term gets, so
+ *    `chó` never flags `cho` (give), `scam` flags `scam!` but not `scammer`, and `dm` and `đm`
+ *    are one term.
+ * 2. **Accents dropped on both sides**, only for a term of two or more words, and still on whole
+ *    words. This is what catches `dit me may` for `địt mẹ mày` when someone types without
+ *    accents. It is allowed for phrases only: two words that both fold onto a term are rare,
+ *    while one folded word is often another word of the language (`chó` folds to `cho`).
+ *
+ * This replaces the substring match of D-187's first cut, which flagged `lý do không có tiền`
+ * for `đồ khốn` (`do khon` is inside `do khong`) and `edit meeting` for `dit me`. The built-in
+ * English terms (`ContentPolicy`, D-116) are still substrings and are not touched here.
  */
 export const findBannedTerm = (text: string, terms: readonly MatchableTerm[]): string | null => {
   if (terms.length === 0) return null;
-  const folded = foldForMatching(text);
+  const typed = lowerWords(text);
+  let folded: string[] | null = null;
   for (const candidate of terms) {
-    if (candidate.normalized.length > 0 && folded.includes(candidate.normalized)) return candidate.term;
+    if (containsWords(typed, lowerWords(candidate.term))) return candidate.term;
+    const foldedTerm = wordsOf(candidate.normalized);
+    if (foldedTerm.length < 2) continue;
+    folded ??= foldedWords(text);
+    if (containsWords(folded, foldedTerm)) return candidate.term;
   }
   return null;
 };

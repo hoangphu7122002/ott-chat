@@ -139,7 +139,7 @@ export const en = {
 
   'terms.title': 'Banned terms',
   'terms.intro':
-    'A message, an edit or a forward that contains one of these terms is refused and never stored. Matching ignores case and accents, so “dm” also catches “đm”, and finds the term inside longer words.',
+    'A message, an edit or a forward that contains one of these terms is refused and never stored. Matching ignores case and accents, so “dm” also catches “đm”. A term matches whole words only: “scam” does not catch “scammer”.',
   'terms.delay': 'A change reaches the chat service within about a minute.',
   'terms.add.title': 'Add a term',
   'terms.add.hint': '{min} to {max} characters. A word or a short phrase.',

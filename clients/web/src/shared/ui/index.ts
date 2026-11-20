@@ -15,3 +15,4 @@ export { Skeleton, SkeletonGroup } from './Skeleton';
 export type { SkeletonGroupProps, SkeletonProps } from './Skeleton';
 export { Spinner } from './Spinner';
 export type { SpinnerProps } from './Spinner';
+export { IosInstallBanner, IosInstallRow } from './IosInstallGuide';

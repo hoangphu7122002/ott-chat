@@ -517,10 +517,11 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
 
   return (
     <div
-      className="relative shrink-0 border-t border-hairline bg-panel-bg"
-      // The iPhone home indicator sits under the bar; without this the send
-      // button's bottom third is not tappable in standalone mode.
-      style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
+      // The iPhone home indicator sits under the bar; without the inset the send
+      // button's bottom third is not tappable in standalone mode. While the keyboard
+      // is up (`data-keyboard`, useVisualViewportHeight) it covers that strip, so the
+      // inset would only be a gap above the keys.
+      className="relative shrink-0 border-t border-hairline bg-panel-bg pb-[env(safe-area-inset-bottom,0px)] [html[data-keyboard]_&]:pb-0"
     >
       {pickerOpen && (
         <MentionPicker

@@ -22,7 +22,7 @@ import {
 } from '@web/modules/profile/hooks/useProfile';
 import { ConfirmDialog } from '@web/shared/feedback';
 import { AvatarPicker, CoverPicker } from '@web/shared/upload';
-import { buttonClass } from '@web/shared/ui';
+import { IosInstallRow, buttonClass } from '@web/shared/ui';
 import { AVATAR_INPUT_MAX_BYTES, AVATAR_INPUT_TYPES } from '@web/shared/upload/avatarImage';
 import type { Avatar } from '@web/shared/model/avatar';
 import { AVATAR_SHAPE_CLASS, PERSON_GLYPH_PATH, personAvatar } from '@web/shared/model/avatar';
@@ -430,6 +430,7 @@ export function ProfilePage() {
                 ]}
               />
             </div>
+            <IosInstallRow className={settingRowClass} />
             <AppRow />
           </section>
 

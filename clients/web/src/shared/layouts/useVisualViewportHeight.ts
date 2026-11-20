@@ -43,9 +43,12 @@ export function useVisualViewportHeight(): void {
       const height = keyboardAwareHeight(window.innerHeight, viewport.height, viewport.scale);
       if (height === null) {
         root.style.removeProperty('--app-vh');
+        root.removeAttribute('data-keyboard');
         return;
       }
       root.style.setProperty('--app-vh', `${height}px`);
+      // The keyboard now covers the home-indicator strip, so the composer drops its bottom inset.
+      root.setAttribute('data-keyboard', '');
       if (viewport.offsetTop !== 0) window.scrollTo(0, 0);
     };
 
@@ -56,6 +59,7 @@ export function useVisualViewportHeight(): void {
       viewport.removeEventListener('resize', apply);
       viewport.removeEventListener('scroll', apply);
       root.style.removeProperty('--app-vh');
+      root.removeAttribute('data-keyboard');
     };
   }, []);
 }
