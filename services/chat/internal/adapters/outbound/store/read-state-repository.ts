@@ -45,6 +45,18 @@ export const createReadStateRepository = (db: Database): ReadStateRepository => 
           ),
         )
         .returning({ userId: members.userId });
+      // FR-2.11 — opening the thread clears a manual "unread" flag even when the
+      // read mark did not move (it was already at the head).
+      await db
+        .update(members)
+        .set({ markedUnreadAt: null })
+        .where(
+          and(
+            eq(members.conversationId, conversationId),
+            eq(members.userId, userId),
+            sql`${members.markedUnreadAt} is not null`,
+          ),
+        );
       return ok({ advanced: moved.length > 0 });
     } catch (error) {
       return err(toAppError('markRead', error));

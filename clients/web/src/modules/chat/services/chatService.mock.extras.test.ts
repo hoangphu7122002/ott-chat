@@ -103,6 +103,39 @@ describe('mock chat — chat extras (D-144)', () => {
     expect(cleared.ok && cleared.value[1]).not.toHaveProperty('mutedAt');
   });
 
+  it('archives and marks unread per caller (FR-2.11): archive drops the pin, pinning unarchives', async () => {
+    const service = createMockChatService(ME);
+    await service.setConversationPreferences(GROUP, { pinned: true });
+    await service.setConversationPreferences(GROUP, { archived: true, markedUnread: true });
+    const archived = await service.listConversations();
+    if (!archived.ok) throw new Error('list failed');
+    const row = archived.value.find((c) => c.id === GROUP);
+    expect(row?.archivedAt).toBeDefined();
+    expect(row?.markedUnreadAt).toBeDefined();
+    expect(row).not.toHaveProperty('pinnedAt');
+
+    await service.setConversationPreferences(GROUP, { markedUnread: false });
+    await service.setConversationPreferences(GROUP, { pinned: true });
+    const back = await service.listConversations();
+    const again = back.ok ? back.value.find((c) => c.id === GROUP) : undefined;
+    expect(again).not.toHaveProperty('archivedAt');
+    expect(again).not.toHaveProperty('markedUnreadAt');
+    expect(again?.pinnedAt).toBeDefined();
+  });
+
+  it('serves the Links tab: live text with an http(s) URL only', async () => {
+    const service = createMockChatService(ME);
+    await service.sendMessage(GROUP, {
+      kind: 'text',
+      body: 'docs at https://example.com/a.',
+      clientMsgId: 'l1',
+    });
+    await service.sendMessage(GROUP, { kind: 'text', body: 'no link here', clientMsgId: 'l2' });
+    const page = await service.getMediaGallery(GROUP, 'link', null, 10);
+    if (!page.ok) throw new Error('gallery failed');
+    expect(page.value.items.map((m) => m.body)).toEqual(['docs at https://example.com/a.']);
+  });
+
   it('deletes a conversation from the caller list only (BUG-010), and refuses an unknown one', async () => {
     const service = createMockChatService(ME);
     expect((await service.deleteConversation(GROUP)).ok).toBe(true);

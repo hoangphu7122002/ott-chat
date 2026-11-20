@@ -32,6 +32,7 @@ import { useTyping } from '@web/modules/chat/hooks/useTyping';
 import { useSendMessage } from '@web/modules/chat/hooks/useSendMessage';
 import { useAuthContext } from '@web/modules/auth';
 import { useAiResultsStore } from '@web/stores/aiResultsStore';
+import { useConversationPreferences } from '@web/modules/chat/hooks/useConversationPreferences';
 import { useConversationsStore } from '@web/stores/conversationsStore';
 import { UNKNOWN_PERSON_KEY, nameByUserId, personName } from '@web/modules/chat/model/display-name';
 import { useNoticeToast } from '@web/shared/feedback';
@@ -203,6 +204,17 @@ export function ConversationPage() {
   // genuinely nameless, which is the whole of EVAL D10.
   const listLoaded = useConversationsStore((state) => state.loaded);
   const isGroup = conversation?.kind === 'group';
+  // FR-2.11: opening a conversation marked unread by hand clears the flag. Goes
+  // through the preferences call (the server also clears it on any read), once per open.
+  const { change: changePreferences } = useConversationPreferences();
+  const markedUnreadAt = conversation?.markedUnreadAt;
+  const clearedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (markedUnreadAt === undefined || conversationId === undefined) return;
+    if (clearedFor.current === `${conversationId}:${markedUnreadAt}`) return;
+    clearedFor.current = `${conversationId}:${markedUnreadAt}`;
+    void changePreferences(conversationId, { markedUnread: false });
+  }, [markedUnreadAt, conversationId, changePreferences]);
   // D-163: out of the group, read-only. Every call below that live membership refuses is off for it.
   const left = conversation?.left === true;
 

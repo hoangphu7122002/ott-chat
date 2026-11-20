@@ -5,6 +5,7 @@ import { ConversationListItem } from '@web/modules/chat/components/ConversationL
 import { ConversationSearch } from '@web/modules/chat/components/ConversationSearch';
 import { CreateGroupDialog } from '@web/modules/chat/components/info/CreateGroupDialog';
 import { useConversations } from '@web/modules/chat/hooks/useConversations';
+import { splitArchived } from '@web/modules/chat/model/message-actions';
 import { filterConversations } from '@web/modules/chat/model/search';
 import { useI18n } from '@web/shared/i18n';
 import { ConversationListSkeleton, EmptyState, buttonClass } from '@web/shared/ui';
@@ -31,11 +32,15 @@ export function ConversationListPage() {
   // C1: "New group" opens a modal over whatever is on screen; it is not a
   // route, because it has nothing to deep-link to until the group exists.
   const [creatingGroup, setCreatingGroup] = useState(false);
+  // FR-2.11: the archive is a second section under the main list, closed until asked for.
+  const [showArchived, setShowArchived] = useState(false);
   const trimmedQuery = query.trim();
   const matches = useMemo(
     () => filterConversations(conversations, trimmedQuery),
     [conversations, trimmedQuery],
   );
+
+  const { main, archived } = useMemo(() => splitArchived(matches), [matches]);
 
   // UC-01 starts from a person, and people are found on the contacts screen,
   // so the compose control is a link there rather than a modal this pane would
@@ -107,7 +112,7 @@ export function ConversationListPage() {
               </Link>
             }
           />
-        ) : matches.length === 0 ? (
+        ) : main.length === 0 && archived.length === 0 ? (
           // A claim about the *query*, never about the account. "No
           // conversations yet." says the user has none; this says none of the
           // ones they have match what they typed, and the two must not be the
@@ -121,7 +126,7 @@ export function ConversationListPage() {
           // conversations last. Re-sorting here would fight the server and would
           // need a timestamp the row no longer shows.
           <nav aria-label={t('list.landmark')} className="py-1">
-            {matches.map((conversation) => (
+            {main.map((conversation) => (
               <ConversationListItem
                 key={conversation.id}
                 conversation={conversation}
@@ -129,6 +134,28 @@ export function ConversationListPage() {
                 now={now}
               />
             ))}
+            {archived.length > 0 && (
+              <section aria-label={t('list.archived', { count: archived.length })}>
+                <button
+                  type="button"
+                  aria-expanded={showArchived}
+                  onClick={() => setShowArchived((open) => !open)}
+                  data-testid="archived-toggle"
+                  className="tap-target flex w-full items-center px-pane-x text-left text-sm font-semibold text-text-secondary hover:bg-surface-hover"
+                >
+                  {t('list.archived', { count: archived.length })}
+                </button>
+                {showArchived &&
+                  archived.map((conversation) => (
+                    <ConversationListItem
+                      key={conversation.id}
+                      conversation={conversation}
+                      currentUserId={currentUserId}
+                      now={now}
+                    />
+                  ))}
+              </section>
+            )}
           </nav>
         )}
       </div>

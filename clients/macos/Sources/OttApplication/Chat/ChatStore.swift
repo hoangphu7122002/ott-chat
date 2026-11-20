@@ -71,6 +71,10 @@ public final class ChatStore {
         selectedId = conversationId
         if changed { onSelectionChanged?(conversationId) }
         guard let conversationId else { return }
+        // FR-2.11: opening a conversation marked unread by hand clears the flag.
+        if list.conversation(id: conversationId)?.markedUnreadAt != nil {
+            await list.setMarkedUnread(conversationId, false)
+        }
         let store = thread(for: conversationId)
         if store.load != .loaded || store.isStale {
             await store.open()
@@ -78,6 +82,11 @@ public final class ChatStore {
             list.markRead(conversationId: conversationId)
             onConversationRead?(conversationId)
         }
+    }
+
+    /// The shared-media panel of one conversation (FR-5.15): Photos/Videos, Files, Links.
+    public func sharedMedia(for conversationId: String) -> SharedMediaStore {
+        SharedMediaStore(conversationId: conversationId, chat: chat)
     }
 
     /// Paints the list from the cache, then loads it and writes it back.

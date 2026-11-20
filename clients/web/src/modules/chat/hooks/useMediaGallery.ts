@@ -14,12 +14,13 @@ import { useChatService } from './useChatService';
 
 const PAGE_SIZE = 30;
 
-/** The two gallery tabs. Photos/Videos is two server kinds drawn as one grid. */
-export type GalleryTab = 'media' | 'files';
+/** The gallery tabs. Photos/Videos is two server kinds drawn as one grid. */
+export type GalleryTab = 'media' | 'files' | 'links';
 
 const KINDS: Readonly<Record<GalleryTab, readonly MediaGalleryKind[]>> = {
   media: ['image', 'video'],
   files: ['document'],
+  links: ['link'],
 };
 
 /**

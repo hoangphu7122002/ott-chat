@@ -72,12 +72,14 @@ public enum SendableMessageKind: String, Codable, Sendable, Hashable {
 
 /// `GET /conversations/:id/media?kind=`.
 public enum MediaGalleryKind: WireEnum {
-    case image, video, document, unknown(String)
+    /// `link` (FR-5.15, D-170): live text messages whose body holds an http(s) URL.
+    case image, video, document, link, unknown(String)
     public init(wire: String) {
         switch wire {
         case "image": self = .image
         case "video": self = .video
         case "document": self = .document
+        case "link": self = .link
         default: self = .unknown(wire)
         }
     }
@@ -86,6 +88,7 @@ public enum MediaGalleryKind: WireEnum {
         case .image: "image"
         case .video: "video"
         case .document: "document"
+        case .link: "link"
         case let .unknown(value): value
         }
     }
@@ -108,14 +111,20 @@ public struct ConversationDto: Codable, Sendable, Hashable, Identifiable {
     public let peerUserId: String?
     public let peerDisplayName: String?
     public let peerAvatarUrl: String?
+    /// FR-2.11: the caller archived it and nothing has been said since (the server clears it on a new message).
+    public var archivedAt: String?
+    /// FR-2.11: marked unread by hand; opening the conversation clears it.
+    public var markedUnreadAt: String?
 
     public init(
         id: String, kind: ConversationKind, name: String? = nil, avatarUrl: String? = nil, ownerId: String? = nil,
         createdAt: String, lastMessageAt: String? = nil, lastMessagePreview: String? = nil,
         lastMessageSenderId: String? = nil, lastMessageSenderDisplayName: String? = nil,
         lastMessageSystem: SystemEventDto? = nil, lastMessageSystemPeople: [SystemPersonDto]? = nil,
-        unreadCount: Int = 0, peerUserId: String? = nil, peerDisplayName: String? = nil, peerAvatarUrl: String? = nil
+        unreadCount: Int = 0, peerUserId: String? = nil, peerDisplayName: String? = nil, peerAvatarUrl: String? = nil,
+        archivedAt: String? = nil, markedUnreadAt: String? = nil
     ) {
+        self.archivedAt = archivedAt; self.markedUnreadAt = markedUnreadAt
         self.id = id; self.kind = kind; self.name = name; self.avatarUrl = avatarUrl; self.ownerId = ownerId
         self.createdAt = createdAt; self.lastMessageAt = lastMessageAt; self.lastMessagePreview = lastMessagePreview
         self.lastMessageSenderId = lastMessageSenderId; self.lastMessageSenderDisplayName = lastMessageSenderDisplayName
@@ -259,6 +268,13 @@ public struct SendMessageRequest: Codable, Sendable, Hashable {
 public struct SetReactionRequest: Codable, Sendable, Hashable {
     public let code: String
     public init(code: String) { self.code = code }
+}
+
+/// `PUT /conversations/:id/preferences` answers 204. Absent means unchanged; at least one is required.
+public struct UpdateConversationPreferencesRequest: Codable, Sendable, Hashable {
+    public let archived: Bool?
+    public let markedUnread: Bool?
+    public init(archived: Bool? = nil, markedUnread: Bool? = nil) { self.archived = archived; self.markedUnread = markedUnread }
 }
 
 /// `PUT /conversations/:id/read` answers 204.

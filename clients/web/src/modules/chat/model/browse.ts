@@ -17,6 +17,18 @@ import type { ChatMessage } from './types';
 
 /** The server's bound (`MAX_SEARCH_QUERY_LENGTH`, chat domain) — after trimming. */
 export const SEARCH_QUERY_MAX = 100;
+
+/**
+ * The Links tab (FR-5.15, D-170): the server returns the messages whose body
+ * holds an http(s) URL; the client pulls the URLs out to show them. The same
+ * simple pattern the server filtered with, so every returned message yields at
+ * least one URL. Trailing punctuation that is almost never part of a link is
+ * trimmed.
+ */
+export function extractLinks(body: string): readonly string[] {
+  const found = body.match(/https?:\/\/[^\s<>"']+/gi) ?? [];
+  return found.map((url) => url.replace(/[.,;:!?)\]}]+$/, '')).filter((url) => url.length > 8);
+}
 /** How long typing must pause before a search is sent. */
 export const SEARCH_DEBOUNCE_MS = 300;
 

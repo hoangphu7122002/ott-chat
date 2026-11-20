@@ -51,6 +51,9 @@ interface ConversationListRow {
   /** The caller's own pin and mute, from their membership row. */
   readonly pinned_at: Date | null;
   readonly muted_at: Date | null;
+  /** FR-2.11 — null once a newer message has undone the archive. */
+  readonly archived_at: Date | null;
+  readonly marked_unread_at: Date | null;
   /** D-163 — the caller is out of this thread and reads it read-only. */
   readonly is_former: boolean;
 }
@@ -59,6 +62,8 @@ const toListEntry = (row: ConversationListRow): ConversationListEntry => ({
   preferences: {
     pinnedAt: row.pinned_at === null ? null : new Date(row.pinned_at),
     mutedAt: row.muted_at === null ? null : new Date(row.muted_at),
+    archivedAt: row.archived_at === null ? null : new Date(row.archived_at),
+    markedUnreadAt: row.marked_unread_at === null ? null : new Date(row.marked_unread_at),
   },
   // Not `rows.ts`'s `toConversation`: that is typed to the Drizzle row, whose
   // timestamps are strings. Same trust, same reasoning — `kind` was written by
@@ -369,6 +374,10 @@ export const createConversationRepository = (db: Executor): ConversationReposito
           peer.avatar_url          as peer_avatar_url,
           cm.pinned_at,
           cm.muted_at,
+          -- FR-2.11: archived only while nothing newer than the head at archive time exists.
+          case when cm.archived_at is not null and coalesce(c.last_message_seq, 0) <= cm.archived_at_seq
+               then cm.archived_at end as archived_at,
+          cm.marked_unread_at,
           (cm.deleted_at is not null) as is_former
         from chat.conversations c
         join chat.conversation_members cm

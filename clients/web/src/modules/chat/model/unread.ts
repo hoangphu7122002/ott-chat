@@ -1,5 +1,5 @@
 import type { ConversationDto } from '@chat/contract/api/conversation';
-import { isMuted } from '@web/modules/chat/model/message-actions';
+import { isArchived, isMuted } from '@web/modules/chat/model/message-actions';
 
 /**
  * BUG-018: total unread for the Chats nav icon. Same field the list rows show
@@ -9,7 +9,8 @@ import { isMuted } from '@web/modules/chat/model/message-actions';
 export function totalUnread(conversations: readonly ConversationDto[]): number {
   let total = 0;
   for (const conversation of conversations) {
-    if (isMuted(conversation)) continue;
+    // FR-2.11: an archived conversation is out of the main list, so out of the badge too.
+    if (isMuted(conversation) || isArchived(conversation)) continue;
     if (conversation.unreadCount > 0) total += conversation.unreadCount;
   }
   return total;
