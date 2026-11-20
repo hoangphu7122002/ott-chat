@@ -365,8 +365,10 @@ Hide a message from everyone while keeping a trace of it. A retraction wins over
 The automated consumer that may retract a message no user asked to retract (FR-7.1,
 FR-7.2) — not a person, and not a review queue.
 
-- Acts on a fixed list of **banned terms**, a business decision a moderator made, not
-  something this system computes or a value an operator configures per request.
+- Acts on a list of **banned terms**, a business decision a moderator made, not
+  something this system computes or a value an operator configures per request. Since
+  D-187 an admin edits part of that list (FR-7.4); those terms are refused **before**
+  the message is stored, like the built-in English ones, rather than retracted after.
 - Detect-and-retract is **one step, not two.** "Flagged" (FR-7.1's wording) is not a
   state anything stores in between — there is no queue holding a message for a human
   to confirm before it disappears. Reading "flagged" as a separate, persisted state
