@@ -64,6 +64,17 @@ make mobile-android            # debug APK: android/app/build/outputs/apk/debug/
 caching, and the "web deploys do not reach installed apps" caveat:
 [`docs/ops/android-apk-download.md`](../../docs/ops/android-apk-download.md).
 
+## Push notifications (Android)
+
+A new message rings the phone while the app is closed, through Firebase Cloud Messaging
+([D-189](../../docs/decisions.md), [`docs/ops/android-push-firebase.md`](../../docs/ops/android-push-firebase.md)).
+`@capacitor/push-notifications` is the plugin (never also `@capacitor-firebase/messaging`). In the
+repo: the `messages` notification channel is created in `MainActivity`, `POST_NOTIFICATIONS` is in the
+manifest, and `app/build.gradle` applies the Google services plugin **only if**
+`android/app/google-services.json` exists (git-ignored; downloaded from the Firebase console). **The
+build passes without it** (`./gradlew assembleDebug`); the app then runs as before and Settings → Push
+notifications cannot register. A web deploy does not reach an installed app, so push needs a new APK.
+
 ## Run on an emulator
 
 ```bash
@@ -149,8 +160,8 @@ while the app is suspended.
 ### Not done, not verified
 
 - **Push notifications**: need an APNs key (Developer Program), the Push Notifications
-  capability and a server side sender. A closed app is not rung (E20); a call needs the
-  app open, as on web.
+  capability and a server side sender (Android's is FCM, above; iOS is the PWA, D-188). A
+  closed app is not rung for a call (E20); a call needs the app open, as on web.
 - **Calls / WebRTC in WKWebView**: needs iOS 14.3+ (deployment target is 15). Expect a
   mic/camera prompt on first call, no calling in the background (the OS suspends the web
   view), and audio-route quirks (earpiece vs speaker). Untested.

@@ -30,6 +30,7 @@ import { CoverBanner } from '@web/shared/components/CoverBanner';
 import { SegmentedControl } from '@web/shared/components/SegmentedControl';
 import { coverPresence } from '@web/shared/model/cover';
 import { ApkDownloadLink, AppUpdateRow } from '@web/modules/download';
+import { PushNotificationsRow } from '@web/modules/push';
 import { LocaleSwitch, INTL_LOCALE, useI18n } from '@web/shared/i18n';
 import { isNativeApp, readAppBuild } from '@web/shared/platform';
 import { useDisplayPreferences } from '@web/shared/theme/useDisplayPreferences';
@@ -620,6 +621,7 @@ function AppRow() {
           </span>
         </div>
       )}
+      <PushNotificationsRow />
       <AppUpdateRow />
     </>
   );

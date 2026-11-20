@@ -20,6 +20,8 @@ import type { IdentityDeps } from '@identity/adapters/inbound/http/types.js';
 import { chatApp } from '@chat/adapters/inbound/http/routes.js';
 import { analyticsApp } from '@analytics/adapters/inbound/http/routes.js';
 import { aiApp } from '@ai/adapters/inbound/http/routes.js';
+import { notificationApp } from '@notification/adapters/inbound/http/routes.js';
+import type { NotificationHttpDeps } from '@notification/adapters/inbound/http/types.js';
 import type { ChatDeps } from '@chat/adapters/inbound/http/types.js';
 import { parseCallsEnabled } from '@chat/domain/call.js';
 import type { AnalyticsDeps } from '@analytics/adapters/inbound/http/types.js';
@@ -597,6 +599,23 @@ async function loadAnalyticsDeps(): Promise<AnalyticsDeps | undefined> {
   }
 }
 
+/**
+ * notification's HTTP side (D-189): `POST /devices`, `DELETE /devices/:token`, over notification's
+ * own database. Nothing locally sends a push (the consumer below gets the no-op sender), so a
+ * registered device is a row and nothing more; the routes exist so the app's registration call
+ * works against `make dev` instead of 404ing.
+ */
+async function loadNotificationDeps(): Promise<NotificationHttpDeps | undefined> {
+  try {
+    const { createDeviceRepository } = await import('@notification/adapters/outbound/store/device-repository.js');
+    const { db } = await serviceDatabase('notification');
+    return { devices: createDeviceRepository(db), clock: systemClock, verifyAccessToken };
+  } catch (cause) {
+    console.warn('[dev-server] could not load notification — its routes are not mounted.', cause);
+    return undefined;
+  }
+}
+
 async function loadAiDeps(localServiceToken: ServiceTokenConfig): Promise<AiDeps | undefined> {
   try {
     const activeProvider = process.env['AI_PROVIDER'] === 'google' ? 'google' : 'openai';
@@ -752,6 +771,8 @@ async function startLocalOutboxRelay(localBucket: boolean): Promise<void> {
       { createEventStore },
       { createNotificationRepository },
       { createAccountErasure: createNotificationErasure },
+      { createDeviceRepository: createNotificationDevices },
+      { noopPushSender },
     ] = await Promise.all([
       import('@ott/platform/postgres'),
       import('@analytics/entrypoints/sqs/main.js'),
@@ -771,6 +792,8 @@ async function startLocalOutboxRelay(localBucket: boolean): Promise<void> {
       import('@notification/adapters/outbound/store/event-store.js'),
       import('@notification/adapters/outbound/store/notification-repository.js'),
       import('@notification/adapters/outbound/store/account-erasure.js'),
+      import('@notification/adapters/outbound/store/device-repository.js'),
+      import('@notification/adapters/outbound/push/fcm-sender.js'),
     ]);
     const analytics = await serviceDatabase('analytics');
     const chat = await serviceDatabase('chat');
@@ -830,12 +853,21 @@ async function startLocalOutboxRelay(localBucket: boolean): Promise<void> {
       }),
       pending: [],
     });
+    const notificationEvents = createEventStore(notification.db);
     queues.set('notification', {
       handle: notificationSqs.createHandler({
-        events: createEventStore(notification.db),
+        events: notificationEvents,
         notifications: createNotificationRepository(notification.db),
         clock: systemClock,
         deletion: { erasure: createNotificationErasure(notification.db), reporter, clock: systemClock },
+        // D-189 — locally nobody is "online" and nothing is sent: there is no FCM project here.
+        push: {
+          events: notificationEvents,
+          devices: createNotificationDevices(notification.db),
+          online: { whoIsOnline: async () => ok(new Set<string>()) },
+          sender: noopPushSender,
+          clock: systemClock,
+        },
       }),
       pending: [],
     });
@@ -942,6 +974,9 @@ async function buildMounts(localBucket: boolean): Promise<readonly ServiceMount[
 
   const analyticsDeps = await loadAnalyticsDeps();
   if (analyticsDeps !== undefined) mounts.push(serviceMount(analyticsApp, analyticsDeps));
+
+  const notificationDeps = await loadNotificationDeps();
+  if (notificationDeps !== undefined) mounts.push(serviceMount(notificationApp, notificationDeps));
 
   const aiDeps = await loadAiDeps(localServiceToken);
   if (aiDeps !== undefined) mounts.push(serviceMount(aiApp, aiDeps));

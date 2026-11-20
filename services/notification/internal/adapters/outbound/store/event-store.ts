@@ -1,3 +1,4 @@
+import { and, eq } from 'drizzle-orm';
 import { err, ok, type AppError, type Result } from '@ott/kernel';
 import { toAppError, type Database } from '@ott/platform/postgres';
 import type { EventStore } from '@notification/application/ports.js';
@@ -21,6 +22,19 @@ export const createEventStore = (db: Database): EventStore => ({
       return ok(rows.length === 0 ? 'duplicate' : 'claimed');
     } catch (error) {
       return err(toAppError('claim', error));
+    }
+  },
+
+  async has(eventId: string, handler: string): Promise<Result<boolean, AppError>> {
+    try {
+      const rows = await db
+        .select({ eventId: processedEvents.eventId })
+        .from(processedEvents)
+        .where(and(eq(processedEvents.eventId, eventId), eq(processedEvents.handler, handler)))
+        .limit(1);
+      return ok(rows.length > 0);
+    } catch (error) {
+      return err(toAppError('has', error));
     }
   },
 });

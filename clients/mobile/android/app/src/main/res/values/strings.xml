@@ -4,4 +4,7 @@
     <string name="title_activity_main">ott chat</string>
     <string name="package_name">vn.phufamily.ottchat</string>
     <string name="custom_url_scheme">vn.phufamily.ottchat</string>
+    <!-- The notification channel for new messages (D-189). Shown in Android's per-app notification settings. -->
+    <string name="messages_channel_name">Messages</string>
+    <string name="messages_channel_description">New messages while the app is closed</string>
 </resources>

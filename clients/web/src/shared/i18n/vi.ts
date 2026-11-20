@@ -940,6 +940,15 @@ export const vi: Record<MessageKey, string> = {
   'update.row.upToDate': 'Bạn đang dùng phiên bản mới nhất.',
   'update.row.failed': 'Không kiểm tra được cập nhật. Hãy thử lại sau.',
 
+  // --- Thông báo đẩy (FR-8.5, D-189). Chỉ ứng dụng Android; một khối riêng để gộp nhánh chỉ đụng một chỗ. ---
+  'push.row.title': 'Thông báo đẩy',
+  'push.row.hint': 'Nhận thông báo khi có tin nhắn mới lúc ứng dụng đang đóng.',
+  'push.row.on': 'Đang bật',
+  'push.row.off': 'Đang tắt',
+  'push.row.blocked': 'Bị Android chặn',
+  'push.row.blockedHelp':
+    'Để bật, hãy cho phép ott chat gửi thông báo trong Cài đặt của Android, rồi quay lại đây.',
+
   // --- Tin nhắn thoại (FR-5.14, D-166). Một khối riêng để gộp nhánh chỉ đụng một chỗ. ---
   'voice.title': 'Tin nhắn thoại',
   'voice.mic': 'Ghi âm tin nhắn thoại',

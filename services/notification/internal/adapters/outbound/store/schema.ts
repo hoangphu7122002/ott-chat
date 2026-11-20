@@ -53,3 +53,27 @@ export const notifications = notification.table(
       .where(sql`deleted_at is null and type = 'reaction'`),
   ],
 );
+
+/**
+ * D-189, FR-8.5 — one row per installed app that can be sent a phone notification. `token` is
+ * unique over **all** rows, soft-deleted included, because registering is an upsert by token.
+ */
+export const devices = notification.table(
+  'devices',
+  {
+    id: uuid('id').primaryKey().notNull(), // UUID v7
+    userId: uuid('user_id').notNull(), // identity.profiles.id; no FK (D-104)
+    token: text('token').notNull(), // the FCM registration token
+    platform: text('platform').notNull(), // 'android' — parsed in domain/device.ts
+    appVersion: text('app_version'),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
+  },
+  (table) => [
+    uniqueIndex('devices_token_unique').using('btree', table.token),
+    index('devices_user_idx')
+      .using('btree', table.userId, table.lastSeenAt.desc())
+      .where(sql`deleted_at is null`),
+  ],
+);

@@ -8,6 +8,7 @@ import {
   minimizeApp,
   onAppUrlOpen,
   onBackButton,
+  onPushTap,
   parseDeepLink,
 } from '@web/shared/platform';
 
@@ -19,6 +20,8 @@ export interface NativeShellPlatform {
   isNativeApp(): boolean;
   onBackButton(handler: () => void): () => void;
   onAppUrlOpen(handler: (url: string) => void): () => void;
+  /** D-189: the in-app path of a notification the person tapped. */
+  onPushTap(handler: (path: string) => void): () => void;
   minimizeApp(): Promise<void>;
   applySafeAreaAndStatusBar(): Promise<void>;
 }
@@ -27,6 +30,7 @@ const defaultPlatform: NativeShellPlatform = {
   isNativeApp,
   onBackButton: (handler) => onBackButton(handler),
   onAppUrlOpen: (handler) => onAppUrlOpen(handler),
+  onPushTap: (handler) => onPushTap(handler),
   minimizeApp: () => minimizeApp(),
   applySafeAreaAndStatusBar: () => applySafeAreaAndStatusBar(),
 };
@@ -57,6 +61,16 @@ export function handleDeepLink(url: string, history: ShellHistory): void {
 }
 
 /**
+ * D-189: a tap on a new-message notification opens that conversation. The path is already the
+ * validated `/c/<id>` (`parsePushTapPath`). Pushed, not replaced, so Back returns to where the person
+ * was; ignored when it is the screen already showing.
+ */
+export function handlePushTap(path: string, history: ShellHistory): void {
+  if (history.location.pathname === path) return;
+  history.push(path);
+}
+
+/**
  * K2: everything the router needs to behave as a native shell: system bars and
  * safe areas, the hardware back button, and deep links. A no-op on the web
  * (returns at once, registers nothing). Returns the teardown.
@@ -70,8 +84,10 @@ export function startNativeShell(
   void platform.applySafeAreaAndStatusBar();
   const stopBack = platform.onBackButton(() => handleBack(history, platform));
   const stopLinks = platform.onAppUrlOpen((url) => handleDeepLink(url, history));
+  const stopPush = platform.onPushTap((path) => handlePushTap(path, history));
   return () => {
     stopBack();
     stopLinks();
+    stopPush();
   };
 }

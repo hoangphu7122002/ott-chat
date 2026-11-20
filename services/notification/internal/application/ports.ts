@@ -1,5 +1,7 @@
 import type { AppError, Clock, Result } from '@ott/kernel';
 import type { NotificationType } from '@notification/domain/notification-type.js';
+import type { DevicePlatform } from '@notification/domain/device.js';
+import type { PushPayload } from '@notification/domain/push-message.js';
 import type { AccountDeletionStepReportedEvent } from '@identity/contract/events/account-deletion-step-reported.js';
 
 export type { Clock };
@@ -29,6 +31,14 @@ export interface DeletionStepReporter {
 export const HANDLER_NAME = 'notification';
 
 /**
+ * D-189 — the phone-notification channel is its own handler of `MessageSent`, with its own
+ * `(eventId, handler)` key: it must be retryable on its own (a 429 from FCM is retried by SQS)
+ * without the in-app notification above having to run again, and the other way round. Like
+ * `HANDLER_NAME`, never change it once deployed.
+ */
+export const PUSH_HANDLER_NAME = 'notification-push';
+
+/**
  * `public.processed_events`, from this consumer's side (D-56). Keyed by
  * `(eventId, handler)`, never `eventId` alone — three consumers see the same
  * event, and a narrower key would let whichever ran first suppress the
@@ -41,6 +51,13 @@ export const HANDLER_NAME = 'notification';
  */
 export interface EventStore {
   claim(eventId: string, handler: string): Promise<Result<'claimed' | 'duplicate', AppError>>;
+
+  /**
+   * Whether `(eventId, handler)` was already claimed. Read-only: the push channel uses it to skip
+   * a finished event, then claims **after** it has sent, so a transient FCM failure leaves the
+   * event retryable (`claim`-before-act would make the retry look like a duplicate).
+   */
+  has(eventId: string, handler: string): Promise<Result<boolean, AppError>>;
 }
 
 export interface MessageNotification {
@@ -86,4 +103,71 @@ export interface NotificationRepository {
     input: ReactionNotificationUpsert,
     windowMs: number,
   ): Promise<Result<void, AppError>>;
+}
+
+/** A device that may be sent a phone notification, as the push channel needs it. */
+export interface Device {
+  readonly userId: string;
+  readonly token: string;
+}
+
+export interface DeviceRegistrationInput {
+  readonly userId: string;
+  readonly token: string;
+  readonly platform: DevicePlatform;
+  readonly appVersion: string | null;
+  readonly now: Date;
+}
+
+/** `notification.devices` — the table this service owns (D-189). */
+export interface DeviceRepository {
+  /**
+   * **Idempotent upsert by token**: the same token again is one device with a newer
+   * `last_seen_at`. A token is a physical install, so if it was registered to someone else (the
+   * phone changed hands, or a sign-out never reached the server) or soft-deleted, it now belongs
+   * to `userId` and is live again. Afterwards the user's live devices are cut to `maxPerUser`,
+   * oldest `last_seen_at` retired first (soft delete).
+   */
+  register(input: DeviceRegistrationInput, maxPerUser: number): Promise<Result<void, AppError>>;
+
+  /**
+   * Retires `userId`'s device with this token (soft delete). **Idempotent**, and a token that is
+   * not theirs or does not exist succeeds without effect: signing out must never fail, and one
+   * person must not be able to retire another's device.
+   */
+  unregister(userId: string, token: string, now: Date): Promise<Result<void, AppError>>;
+
+  /** Live devices of these users. */
+  activeForUsers(userIds: readonly string[]): Promise<Result<readonly Device[], AppError>>;
+
+  /** Retires tokens FCM said are dead, whoever owns them. Idempotent; an unknown token is ignored. */
+  retire(tokens: readonly string[], now: Date): Promise<Result<void, AppError>>;
+}
+
+/**
+ * D-189 — which of these people have a WebSocket open right now. A person with a live socket
+ * sees the message (and the in-app badge) already, so no phone notification is sent to them.
+ * Live means a heartbeat inside the presence window (D-10, D-181) — the same definition
+ * everything else here uses, because a killed app's row lingers until `$disconnect` is noticed.
+ * A failure to read is a failure, not "nobody is online": guessing offline would push to a
+ * person looking at the screen, and guessing online would drop the push.
+ */
+export interface OnlineUsers {
+  whoIsOnline(userIds: readonly string[]): Promise<Result<ReadonlySet<string>, AppError>>;
+}
+
+/**
+ * What FCM (or its stand-in) made of one send:
+ * - `sent`         delivered to FCM;
+ * - `unregistered` the token is dead (uninstalled, expired, wrong project): retire it;
+ * - `retry`        a transient failure (429, 5xx, network, our own token refresh): SQS retries;
+ * - `rejected`     FCM refused this message for a reason a retry will not fix (bad payload,
+ *                  missing permission). Logged, never retried, the device is kept;
+ * - `skipped`      no credentials configured: nothing was attempted. Not a failure.
+ */
+export type PushOutcome = 'sent' | 'unregistered' | 'retry' | 'rejected' | 'skipped';
+
+/** One notification to one device. Never throws: a failure is an outcome. */
+export interface PushSender {
+  send(token: string, payload: PushPayload): Promise<PushOutcome>;
 }

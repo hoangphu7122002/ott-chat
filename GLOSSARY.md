@@ -442,6 +442,12 @@ One open WebSocket session.
 - A connection is transient and may vanish without notice. Durability comes from the
   message being stored, never from the connection.
 
+#### Device
+One installed copy of the Android app that is registered to be sent **phone notifications**, identified by its FCM registration token (FR-8.5, D-189). Not a **connection**: a connection is a live socket and vanishes; a device is a standing registration and is retired on sign-out, when the person switches push off, when FCM says the token is dead, or when the account is deleted.
+
+- A token is a physical install, so it belongs to whoever registered it last. A person has at most 10 live devices; the oldest is retired first.
+- A **phone notification** is sent per person who has **no open connection** (never per device of someone who has one), and per device they have registered. It is not the in-app notification record (FR-8.1), which exists either way.
+
 #### Online
 A person is **online** when one of their connections has a heartbeat within the last two
 minutes (FR-3.4); that window is decided server-side and is the only definition (D-10).

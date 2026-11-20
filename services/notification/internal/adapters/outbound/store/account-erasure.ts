@@ -2,11 +2,12 @@ import { and, eq, isNull } from 'drizzle-orm';
 import { err, ok } from '@ott/kernel';
 import { toAppError, type Database } from '@ott/platform/postgres';
 import type { AccountErasure } from '@notification/application/ports.js';
-import { notifications } from './schema.js';
+import { devices, notifications } from './schema.js';
 
 /**
  * `AccountErasure` over `notification.notifications` (D-147, FR-1.12). A soft
- * delete (NFR-10) of what is addressed to the user; one statement, idempotent.
+ * delete (NFR-10) of what is addressed to the user, and (D-189) of the user's registered
+ * devices, so a deleted account is never sent a phone notification. Idempotent.
  */
 export const createAccountErasure = (db: Database): AccountErasure => ({
   async eraseFor(recipientId, now) {
@@ -15,6 +16,10 @@ export const createAccountErasure = (db: Database): AccountErasure => ({
         .update(notifications)
         .set({ deletedAt: now.toISOString() })
         .where(and(eq(notifications.recipientId, recipientId), isNull(notifications.deletedAt)));
+      await db
+        .update(devices)
+        .set({ deletedAt: now.toISOString() })
+        .where(and(eq(devices.userId, recipientId), isNull(devices.deletedAt)));
       return ok(undefined);
     } catch (error) {
       return err(toAppError('eraseFor', error));

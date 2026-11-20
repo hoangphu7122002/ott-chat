@@ -43,6 +43,30 @@ describe('parseEventBody', () => {
     expect(parseEventBody(JSON.stringify(event)).ok).toBe(true);
   });
 
+  it('D-189 — keeps pushAudienceIds and senderName on MessageSent, and rejects a malformed list', () => {
+    const base = {
+      type: 'MessageSent',
+      eventId: 'e1',
+      occurredAt: '2026-09-25T10:00:00.000Z',
+      messageId: 'm1',
+      conversationId: 'c1',
+      senderId: 's1',
+      kind: 'text',
+      preview: 'hi',
+    };
+
+    const parsed = parseEventBody(JSON.stringify({ ...base, pushAudienceIds: ['r1'], senderName: 'Ada' }));
+    expect(parsed.ok && parsed.value !== 'ignored' && parsed.value.type === 'MessageSent' && parsed.value).toMatchObject({
+      pushAudienceIds: ['r1'],
+      senderName: 'Ada',
+    });
+
+    const legacy = parseEventBody(JSON.stringify(base));
+    expect(legacy.ok && legacy.value !== 'ignored' && 'pushAudienceIds' in legacy.value).toBe(false);
+
+    expect(parseEventBody(JSON.stringify({ ...base, pushAudienceIds: 'r1' })).ok).toBe(false);
+  });
+
   it('FR-5.13 — keeps mentionedUserIds on MessageSent, and rejects a malformed list', () => {
     const event = {
       type: 'MessageSent',

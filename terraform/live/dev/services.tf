@@ -171,6 +171,31 @@ locals {
       calls_ai              = false
     }
 
+    # FR-8.5, D-189 — phone notifications: `POST /devices` and `DELETE /devices/{token}`, the Android
+    # app registering and retiring its FCM token. The HTTP side of the service whose SQS consumer is
+    # declared in event-bus.tf, exactly as analytics and chat have both. Its own database since D-184:
+    # `service_database_environment` below hands it the Neon URL; `needs_supabase` stays for the JWT
+    # settings it verifies tokens with. A noun of its own: a device is not under any other noun.
+    # Written, not applied (D-70).
+    notification = {
+      route_keys = [
+        "ANY /api/v1/devices",
+        "ANY /api/v1/devices/{proxy+}",
+        # E06 (D-148) — the one per-route throttle, so registering is bounded for all callers together
+        # (config/limits `edge.routes`). The per-user bound is the cap of 10 live devices, which
+        # makes a registration storm an upsert and not a table; there is no per-user counter, so no
+        # RATE_LIMITS in this function's environment (the 4 KB budget stays untouched).
+        "POST /api/v1/devices",
+      ]
+      needs_supabase        = true
+      realtime              = false
+      publishes_events      = false
+      accepts_service_calls = false
+      needs_media           = false
+      reads_ai_ssm          = false
+      calls_ai              = false
+    }
+
     # D-142, FR-10 — AI gateway: status, consent, and internal generate/moderate endpoints.
     # Its own database since D-184: the `lookup(local.service_database_environment, each.key)`
     # below hands it the Neon URL; `needs_supabase` stays for the JWT settings it verifies tokens with.

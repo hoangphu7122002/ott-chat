@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Link, useRouterState } from '@tanstack/react-router';
 import type { AuthUser } from '@web/modules/auth';
 import { AppUpdateBanner } from '@web/modules/download';
+import { usePushRegistration } from '@web/modules/push';
 import { useI18n } from '@web/shared/i18n';
 import type { MessageKey } from '@web/shared/i18n';
 import { ConnectionBanner } from '@web/shared/layouts/ConnectionBanner';
@@ -193,6 +194,8 @@ export function ShellLayout({
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const { t } = useI18n();
   useVisualViewportHeight();
+  // D-189: the installed Android app registers this phone for new-message notifications. Nothing on the web.
+  usePushRegistration();
 
   // `/c/:id` is the only route that is "inside" a conversation. On mobile that
   // means the thread replaces the list and the tab bar steps out of the way;

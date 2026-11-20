@@ -38,6 +38,22 @@ describe('AccountErasure over notification (FR-1.12, D-147)', () => {
     expect(await deletedAt(theirs)).toBeNull();
   });
 
+  it('also retires the user’s registered devices (D-189), and only theirs', async () => {
+    const gone = uuidv7();
+    const other = uuidv7();
+    const goneToken = `gone-token-${uuidv7()}`;
+    const otherToken = `other-token-${uuidv7()}`;
+    await sql`insert into notification.devices (id, user_id, token, platform) values (${uuidv7()}, ${gone}, ${goneToken}, 'android'), (${uuidv7()}, ${other}, ${otherToken}, 'android')`;
+
+    must(await erasure.eraseFor(gone, NOW));
+
+    const rows = await sql<{ token: string; deleted_at: Date | null }[]>`
+      select token, deleted_at from notification.devices where token in (${goneToken}, ${otherToken})`;
+    const byToken = new Map(rows.map((row) => [row.token, row.deleted_at]));
+    expect(byToken.get(goneToken)).not.toBeNull();
+    expect(byToken.get(otherToken)).toBeNull();
+  });
+
   it('is idempotent: a second run keeps the first deletion time and succeeds', async () => {
     const gone = uuidv7();
     const id = await notify(gone, uuidv7());

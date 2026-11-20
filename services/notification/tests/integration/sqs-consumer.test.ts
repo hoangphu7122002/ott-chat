@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { ok, systemClock, uuidv7 } from '@ott/kernel';
 import type { AccountDeletionStepReportedEvent } from '@identity/contract/events/account-deletion-step-reported.js';
 import { createAccountErasure } from '@notification/adapters/outbound/store/account-erasure.js';
+import { createDeviceRepository } from '@notification/adapters/outbound/store/device-repository.js';
 import { createEventStore } from '@notification/adapters/outbound/store/event-store.js';
 import { createNotificationRepository } from '@notification/adapters/outbound/store/notification-repository.js';
+import type { PushPayload } from '@notification/domain/push-message.js';
 import { createHandler } from '@notification/entrypoints/sqs/main.js';
 import { db, sql } from './support.js';
 
@@ -16,8 +18,13 @@ import { db, sql } from './support.js';
  * identity table, no chat table — so a `MessageSent` event and an `AccountDeleted` event are enough.
  */
 const reports: AccountDeletionStepReportedEvent[] = [];
+const events = createEventStore(db);
+const devices = createDeviceRepository(db);
+const online = new Set<string>();
+const sent: { token: string; payload: PushPayload }[] = [];
+const deadTokens = new Set<string>();
 const handler = createHandler({
-  events: createEventStore(db),
+  events,
   notifications: createNotificationRepository(db),
   clock: systemClock,
   deletion: {
@@ -26,6 +33,19 @@ const handler = createHandler({
       report: async (event) => {
         reports.push(event);
         return ok(undefined);
+      },
+    },
+    clock: systemClock,
+  },
+  // D-189 — the real devices table and event store; the connections table and FCM are faked.
+  push: {
+    events,
+    devices,
+    online: { whoIsOnline: async (ids) => ok(new Set(ids.filter((id) => online.has(id)))) },
+    sender: {
+      send: async (token, payload) => {
+        sent.push({ token, payload });
+        return deadTokens.has(token) ? 'unregistered' : 'sent';
       },
     },
     clock: systemClock,
@@ -110,5 +130,52 @@ describe('notification SQS consumer over its own database', () => {
     expect(reports.some((r) => r.userId === gone && r.step === 'notification' && r.outcome === 'done')).toBe(
       true,
     );
+  });
+
+  describe('the phone-notification channel (D-189)', () => {
+    const pushEvent = (senderId: string, audience: string[]) => ({
+      ...messageSent(senderId, [senderId, ...audience]),
+      pushAudienceIds: audience,
+      senderName: 'Ada',
+    });
+    const device = (userId: string): Promise<string> => {
+      const token = `device-${uuidv7()}`;
+      return devices.register({ userId, token, platform: 'android', appVersion: null, now: new Date() }, 10).then(() => token);
+    };
+
+    it('pushes to a registered, offline recipient, once per event even when SQS delivers it twice', async () => {
+      const [sender, recipient] = [uuidv7(), uuidv7()];
+      const token = await device(recipient);
+      sent.length = 0;
+      const body = pushEvent(sender, [recipient]);
+
+      await handler({ Records: [record(body)] });
+      await handler({ Records: [record(body)] });
+
+      expect(sent.filter((s) => s.token === token)).toHaveLength(1);
+    });
+
+    it('does not push to a recipient with an open socket', async () => {
+      const [sender, recipient] = [uuidv7(), uuidv7()];
+      const token = await device(recipient);
+      online.add(recipient);
+      sent.length = 0;
+
+      await handler({ Records: [record(pushEvent(sender, [recipient]))] });
+
+      expect(sent.filter((s) => s.token === token)).toHaveLength(0);
+      online.delete(recipient);
+    });
+
+    it('retires a device FCM reports dead, in the database', async () => {
+      const [sender, recipient] = [uuidv7(), uuidv7()];
+      const token = await device(recipient);
+      deadTokens.add(token);
+
+      const response = await handler({ Records: [record(pushEvent(sender, [recipient]))] });
+
+      expect(response.batchItemFailures).toEqual([]);
+      expect(await devices.activeForUsers([recipient])).toEqual({ ok: true, value: [] });
+    });
   });
 });

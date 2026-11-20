@@ -3,12 +3,16 @@ import { fixedClock } from '@ott/kernel';
 import { createHandler } from '@notification/entrypoints/sqs/main.js';
 import { FakeAccountErasure, RecordingStepReporter } from '@notification/tests/unit/erasure-fakes.js';
 import { FakeEventStore, FakeNotificationRepository } from '@notification/tests/unit/fakes.js';
+import { makePushPorts } from '@notification/tests/unit/push-fakes.js';
 
 function makeDeps() {
+  const events = new FakeEventStore();
+  const clock = fixedClock(new Date('2026-09-25T10:00:00.000Z'));
   return {
-    events: new FakeEventStore(),
+    events,
     notifications: new FakeNotificationRepository(),
-    clock: fixedClock(new Date('2026-09-25T10:00:00.000Z')),
+    clock,
+    push: makePushPorts(events, clock),
     deletion: {
       erasure: new FakeAccountErasure(),
       reporter: new RecordingStepReporter(),

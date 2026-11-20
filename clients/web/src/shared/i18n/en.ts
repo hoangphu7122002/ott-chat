@@ -963,6 +963,14 @@ export const en = {
   'update.row.upToDate': 'You are on the latest version.',
   'update.row.failed': 'Could not check for updates. Try again later.',
 
+  // --- Push notifications (FR-8.5, D-189). Android app only; one block so a merge touches one place. ---
+  'push.row.title': 'Push notifications',
+  'push.row.hint': 'Get a notification for new messages while the app is closed.',
+  'push.row.on': 'On',
+  'push.row.off': 'Off',
+  'push.row.blocked': 'Blocked by Android',
+  'push.row.blockedHelp': 'To turn this on, allow notifications for ott chat in Android Settings, then come back.',
+
   // --- Voice messages (FR-5.14, D-166). One block, kept apart, so a merge touches one place. ---
   'voice.title': 'Voice message',
   'voice.mic': 'Record a voice message',
