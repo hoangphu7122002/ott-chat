@@ -167,6 +167,12 @@ describe('resolveRateRules', () => {
     expect(resolveRateRules(defaults, '')).toBe(defaults);
   });
 
+  it('reads the compact [limit, windowSec] form and ignores a malformed one', () => {
+    const rules = resolveRateRules(defaults, '{"chat.send":[5,10],"chat.react":[0.5,"x"]}');
+    expect(rules['chat.send']).toEqual({ limit: 5, windowSec: 10 });
+    expect(rules['chat.react']).toEqual({ limit: 300, windowSec: 60 });
+  });
+
   it('overrides named rules and leaves the rest', () => {
     const rules = resolveRateRules(defaults, '{"chat.send":{"limit":5,"windowSec":10}}');
     expect(rules['chat.send']).toEqual({ limit: 5, windowSec: 10 });
