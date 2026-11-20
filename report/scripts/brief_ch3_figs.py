@@ -51,9 +51,9 @@ def fig_container():
     c.edge("path", [(675, 372), (627, 372)])
     c.note(651, 456, "service token", 12.5, anchor="middle")
     # outbox relays and topic
-    c.box(130, 535, "identity-outbox", ["Lambda, every minute", "drains identity.outbox"], "service", w=200, h=84, title_size=15, line_gap=19, tag_text="FUNCTION", aws="lambda")
+    c.box(130, 535, "identity-outbox", ["Lambda, minute + wake-up", "drains identity.outbox"], "service", w=200, h=84, title_size=15, line_gap=19, tag_text="FUNCTION", aws="lambda")
     c.box(1150, 535, "chat-outbox", ["Lambda, hourly + wake-up", "drains chat.outbox"], "service", w=210, h=84, title_size=15, line_gap=19, tag_text="FUNCTION", aws="lambda")
-    c.box(640, 535, "SNS topic", ["one topic, 11 event types, raw delivery"], "queue", w=480, h=64, title_size=15, line_gap=19, aws="sns")
+    c.box(640, 535, "SNS topic", ["one topic, 14 event types, raw delivery"], "queue", w=480, h=64, title_size=15, line_gap=19, aws="sns")
     c.edge("path", [(230, 535), (398, 535)])
     c.edge("path", [(1045, 535), (882, 535)])
     c.edge("path", [(830, 422), (830, 501)])
@@ -78,8 +78,8 @@ def fig_container():
         c.box(x, 790, t, d, k, w=250 if x == 170 else 220, h=h if x != 170 else 80, title_size=15, line_gap=19,
               tag_text="RENTED DB" if k == "external" else None,
               aws={"DynamoDB": "dynamodb", "S3": "s3"}.get(t, "postgresql"))
-    c.note(44, 872, "Each function names the stores it uses; arrows to the stores are left out to keep the figure readable. Two scheduled jobs are not drawn:", 13.5)
-    c.note(44, 892, "keepalive (daily ping of Supabase) and backup (daily COPY dump of the three databases to S3, D-151). 16 Lambda functions in all.", 13.5)
+    c.note(44, 872, "Each function names the stores it uses; arrows to the stores are left out to keep the figure readable. Three scheduled jobs are not drawn:", 13.5)
+    c.note(44, 892, "keepalive (daily ping of Supabase), backup (daily COPY dump of the three databases to S3, D-151) and dr-restore (daily restore into Sydney, D-162). 17 functions in all.", 13.5)
     c.legend_block(926, [("client", "Client program", "CLIENT"), ("external", "Managed edge or rented database", "EDGE / RENTED DB"),
                          ("service", "Lambda function we wrote", "FUNCTION"), ("queue", "SNS topic", "QUEUE"), ("store", "AWS data store", "STORE")],
                    [("path", "request, publish or invoke"), ("runtime", "two-way connection"), ("event", "queue delivery")],
@@ -90,13 +90,16 @@ def fig_container():
 EVENTS = [  # (event, publisher, path, consumers in CONS order)
     ("MessageSent", "chat", "inline", "notification analytics moderation realtime"),
     ("MessageEdited", "chat", "inline", "realtime"),
+    ("MessageRetracted", "chat", "inline", "realtime"),
     ("ReactionAdded", "chat", "inline", "notification analytics realtime"),
     ("ReactionRemoved", "chat", "inline", "realtime"),
     ("ReadAdvanced", "chat", "inline", "realtime"),
+    ("DeliveredAdvanced", "chat", "inline", "realtime"),
     ("ConversationChanged", "chat", "outbox", "analytics"),
     ("ProfileChanged", "identity", "outbox", "chat analytics"),
     ("AdminChanged", "identity", "outbox", "chat analytics"),
     ("BlockChanged", "identity", "outbox", "chat"),
+    ("FriendshipChanged", "identity", "outbox", "chat"),
     ("AccountDeleted", "identity", "outbox", "notification chat analytics media"),
     ("AccountDeletionStepReported", "chat, analytics, notification, media", "inline", "identity"),
 ]
@@ -105,7 +108,7 @@ CONS = ["notification", "chat", "analytics", "identity", "media", "moderation", 
 
 def fig_events():
     c = Fig(2, "Event catalogue: who publishes, who consumes",
-            "11 event types on one SNS topic; every queue receives every event and the consumer's parser ignores the types it does not handle", W=1400)
+            "14 event types on one SNS topic; every queue receives every event and the consumer's parser ignores the types it does not handle", W=1400)
     x0, cw, y0 = 640, 106, 160
     c.text(40, y0 - 30, "Event type", 15, "bold", "start", "#455a64")
     c.text(330, y0 - 30, "Published by", 15, "bold", "start", "#455a64")
@@ -152,7 +155,7 @@ def fig_events():
     c.out.append(f'<rect x="770" y="{ly + 18}" width="76" height="24" fill="#ffffff" stroke="#263238" stroke-width="1.6"/>')
     c.text(808, ly + 35, "outbox", 13, "bold", "middle")
     c.text(860, ly + 35, "published through a transactional outbox", 14.5, "normal", "start")
-    c.text(44, ly + 76, "Take-away: realtime handles 5 types and identity only 1; MessageSent wakes 4 consumers, and each event costs 7 queue invocations.", 15.5, "bold", "start", "#37474f")
+    c.text(44, ly + 76, "Take-away: realtime handles 7 types and identity only 1; MessageSent wakes 4 consumers, and each event costs 7 queue invocations.", 15.5, "bold", "start", "#37474f")
     c.H = ly + 100
     c.save_fig("fig-b3-events")
 

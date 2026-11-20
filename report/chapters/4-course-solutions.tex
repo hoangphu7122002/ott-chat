@@ -145,7 +145,7 @@ Meaning & An event type written as a string literal, \texttt{'MessageSent'} in 7
 Position & \texttt{MessageRepository.send} takes 7 positional parameters, four of them strings & Not changed yet; an object parameter would turn it into connascence of name \\
 Algorithm & The e-mail validation rule: three identical copies in identity, web and admin on 2026-11-17; message order by \texttt{seq} in client and server & Two copies remain on \texttt{main} (identity domain, web client). The \texttt{seq} rule is kept deliberately (below) \\
 Value (static) & \texttt{AVATAR\_MAX\_BYTES} used in 8 files of chat, identity and the web client & Shared by import from chat's contract, so it changes in one place \\
-Timing & Chat's copy of a block must reach chat before the next send is checked & Bounded by the relay schedule, about a minute (D-129); accepted \\
+Timing & Chat's copy of a block must reach chat before the next send is checked & Under a second since identity wakes its relay after each write (D-165), at most the one-minute poll; accepted (D-129) \\
 Value (dynamic) & The outbox row must match the business row it describes & Written by a trigger in the same transaction (D-130) \\
 Identity & The publisher must give each event exactly one \texttt{eventId}, and each consumer's handler name must differ, because the ledger key is \texttt{(event\_id, handler)} & The id is made once in the envelope; the handler names are distinct constants, checked by review only \\
 \bottomrule

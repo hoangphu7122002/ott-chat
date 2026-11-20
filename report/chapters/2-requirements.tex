@@ -4,34 +4,34 @@ Functional requirements say what the system does. They rarely decide its shape. 
 
 \subsection{Functional requirements}\label{sec:b2-fr}
 
-All requirements live in one file, \file{docs/requirements.md}, written on 21 September as the deliverable of the requirement stage and revised to version 1.5 on 18 November. It defines five actors: a guest (A1), a signed-in user (A2), a group owner (A3), an admin (A4) and the system itself (A5), which acts through moderation, notification and aggregation. Priorities follow MoSCoW. The file holds 75 functional requirements in 12 groups, of which 38 are Must, 25 Should, 11 Could and 1 Won't. Table~\ref{tab:b2-fr} summarises them by group, with the brief item each group answers.
+All requirements live in one file, \file{docs/requirements.md}, written on 21 September as the deliverable of the requirement stage and revised to version 1.14 on 20 November. It defines five actors: a guest (A1), a signed-in user (A2), a group owner (A3), an admin (A4) and the system itself (A5), which acts through moderation, notification and aggregation. Priorities follow MoSCoW. The file holds 84 functional requirements in 12 groups, of which 39 are Must, 32 Should, 12 Could and 1 Won't. Table~\ref{tab:b2-fr} summarises them by group, with the brief item each group answers.
 
 \begin{table}[tbp]
 \centering\small
-\caption[Functional requirements by group]{Functional requirements by group (counted from the tables of \file{docs/requirements.md} section 2, version 1.5). M, S, C, W are the MoSCoW priorities.}\label{tab:b2-fr}
+\caption[Functional requirements by group]{Functional requirements by group (counted from the tables of \file{docs/requirements.md} section 2, version 1.14). M, S, C, W are the MoSCoW priorities.}\label{tab:b2-fr}
 \begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}Xccccl@{}}
 \toprule
 Group & Subject & M & S & C & W & Brief item \\
 \midrule
-FR-1 & Accounts: sign-up, sign-in, profile, search, contacts, authorisation, account deletion & 7 & 5 & 0 & 0 & 1 \\
-FR-2 & Groups: create, add, remove, leave, roles, pin and mute & 6 & 1 & 1 & 0 & 1 \\
+FR-1 & Accounts: sign-up, sign-in, profile and cover photo, search, friends, authorisation, admin roles, account deletion & 7 & 9 & 0 & 0 & 1 \\
+FR-2 & Groups: create, add, remove, leave, roles, pin and mute & 7 & 1 & 2 & 0 & 1 \\
 FR-3 & One-to-one chat: real time, history, order, presence, status, no duplicates & 5 & 2 & 1 & 0 & 2 \\
-FR-4 & Group chat: fan-out, history, join floor, sender latency & 3 & 1 & 0 & 0 & 2 \\
-FR-5 & Content types and message actions: text, image, video, document, reaction; retract, reply, forward, pin, edit, mention & 6 & 2 & 5 & 0 & 2 \\
+FR-4 & Group chat: fan-out, history, join floor, sender latency & 3 & 2 & 0 & 0 & 2 \\
+FR-5 & Content types and message actions: text, image, video, document, voice, reaction; retract, reply, forward, pin, edit, mention & 6 & 3 & 5 & 0 & 2 \\
 FR-6 & Activity statistics & 4 & 3 & 0 & 0 & 3 \\
 FR-7 & Moderation after sending, admin review & 0 & 2 & 1 & 0 & added \\
 FR-8 & Notifications & 1 & 1 & 2 & 0 & added (from 2) \\
 FR-9 & Multi-device use and delta sync & 2 & 1 & 0 & 0 & added (from 2) \\
-FR-10 & AI translate and summarise, with spend guardrails & 1 & 2 & 0 & 0 & added \\
+FR-10 & AI translate and summarise, with spend guardrails & 1 & 3 & 0 & 0 & added \\
 FR-11 & Rate limiting and abuse controls & 2 & 1 & 1 & 0 & added \\
 FR-14 & One-to-one voice and video calls & 1 & 4 & 0 & 1 & added \\
 \midrule
-Total & & 38 & 25 & 11 & 1 & \\
+Total & & 39 & 32 & 12 & 1 & \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-The first six groups answer brief items 1 to 3 and hold 31 of the 38 Must requirements. The other six were added by the team. Some follow from item~2: a chat that works on a phone and a laptop at once needs multi-device delivery and a catch-up after being offline (FR-9), and an unread badge (FR-8.1). Others exist because a real messenger needs them and because each one exercises a course concept. Moderation is an asynchronous consumer, the AI service is a separate cost boundary, and rate limiting answers the fallacy that bandwidth is infinite. FR-14 entered last, with D-153.
+The first six groups answer brief items 1 to 3 and hold 32 of the 39 Must requirements. The other six were added by the team. Some follow from item~2: a chat that works on a phone and a laptop at once needs multi-device delivery and a catch-up after being offline (FR-9), and an unread badge (FR-8.1). Others exist because a real messenger needs them and because each one exercises a course concept. Moderation is an asynchronous consumer, the AI service is a separate cost boundary, and rate limiting answers the fallacy that bandwidth is infinite. FR-14 entered last, with D-153.
 
 A few requirements carry architectural weight. Removing one of them would change a seam, a technology or a dependency rule, not just a screen. FR-3.3 puts message order in a server-assigned sequence number \texttt{seq} instead of arrival order (D-48). FR-3.8 forbids a retried send from creating a second message, which forces a client-generated id with a unique key (D-08). FR-2.4 says a removed member receives nothing more, at once, so membership can never be read from an eventually consistent copy (D-49). FR-4.4 asks that the sender's latency not grow with the size of the group, which separates the acknowledgement from the fan-out (D-07). FR-6.7 asks that a replayed event leave every statistic unchanged, which makes each consumer idempotent (D-56). FR-1.12 makes account deletion a saga across services (D-147). Chapter~\ref{sec:b5} follows several of these through the running system.
 
@@ -83,7 +83,7 @@ The book's advice is to keep the list of driving characteristics short, because 
 
 \figs{fig-b2-ranking.png}{0.92\linewidth}{Ranking of the architecture characteristics}{Ranking of the architecture characteristics of ott-chat: three driving characteristics, six supporting ones kept above a floor, and four we chose not to optimise. The ranking is ours, derived from \file{docs/decisions.md}.}{fig:b2-rank}
 
-\paragraph{Driving characteristics.} \emph{Cost} comes first. Constraint C-8 sets the recurring budget at \$0 and so removes whole families of technology: no VPC, NAT gateway, load balancer, managed relational database, WAF or provisioned concurrency. The decision log prices the alternatives it rejected, for example containers behind a load balancer at about \$102 per month (D-02) and a NAT gateway at \$43 per month (D-42); both are estimates. Whenever cost met latency, cost won: D-69 handles the Node cold start with free means only (bundle size, arm64, a scheduled warmer) and accepts that the first call after idle is slow. \emph{Deployability} comes second because brief item~5 makes it a requirement. It is why each of the 16 functions has its own version and \texttt{live} alias and can be rolled back alone (D-70, applied again to the WebSocket function in D-114), why Terraform owns the infrastructure while CI ships only code (ADR-003), and why every schema change is a forward-only migration that runs before the code (D-93). \emph{Data correctness} comes third. Its failures are silent and permanent: a double-counted event or a message shown to a removed member raises no error. The rules behind it are hard rules in \file{AGENTS.md}, so breaking one needs a recorded variance: order from \texttt{seq} only, never from the event bus (D-48); a unique \texttt{client\_msg\_id} per conversation (D-08); idempotent consumers keyed by \texttt{(event\_id, handler)} (D-56); and authorisation that reads only the owning service's own tables (D-49).
+\paragraph{Driving characteristics.} \emph{Cost} comes first. Constraint C-8 sets the recurring budget at \$0 and so removes whole families of technology: no VPC, NAT gateway, load balancer, managed relational database, WAF or provisioned concurrency. The decision log prices the alternatives it rejected, for example containers behind a load balancer at about \$102 per month (D-02) and a NAT gateway at \$43 per month (D-42); both are estimates. Whenever cost met latency, cost won: D-69 handles the Node cold start with free means only (bundle size, arm64, a scheduled warmer) and accepts that the first call after idle is slow. \emph{Deployability} comes second because brief item~5 makes it a requirement. It is why each of the 17 functions has its own version and \texttt{live} alias and can be rolled back alone (D-70, applied again to the WebSocket function in D-114), why Terraform owns the infrastructure while CI ships only code (ADR-003), and why every schema change is a forward-only migration that runs before the code (D-93). \emph{Data correctness} comes third. Its failures are silent and permanent: a double-counted event or a message shown to a removed member raises no error. The rules behind it are the project's hard rules, so breaking one needs a recorded variance: order from \texttt{seq} only, never from the event bus (D-48); a unique \texttt{client\_msg\_id} per conversation (D-08); idempotent consumers keyed by \texttt{(event\_id, handler)} (D-56); and authorisation that reads only the owning service's own tables (D-49).
 
 \paragraph{Supporting characteristics.} Performance, testability, evolvability, security, modularity and fault tolerance each have a target and a mechanism, and each was bought at a price that the log records. Performance sits here, below the three drivers, for a structural reason. The send is acknowledged right after the database write (D-07), but live delivery then crosses an SNS topic, an SQS queue and a second function before it reaches a socket. Every hop exists because of cost or deployability, and every hop can be cold. Fault tolerance moved into this tier during the project, as the outbox (D-130), the account-deletion saga (D-147) and daily backups (D-151) were added; one dead-letter queue per consumer keeps a failing consumer from blocking the others.
 

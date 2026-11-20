@@ -17,7 +17,7 @@ def fig_ranking():
     for i, (t, l) in enumerate(tops):
         c.box(190 + i * 360, 172, t, l, "service", w=300, h=86, title_size=17, tag_text="DRIVING")
     c.group(15, 290, 1085, 440, "Supporting: kept above a floor")
-    sup = [("Performance", ["fast ack; delivery", "p50 570-600 ms"]), ("Testability", ["NFR-19, fakes,", "local stack"]),
+    sup = [("Performance", ["fast ack; delivery", "p50 570-630 ms"]), ("Testability", ["NFR-19, fakes,", "local stack"]),
            ("Evolvability", ["/v1/ paths,", "NFR-17, NFR-18"]), ("Security", ["JWT, IAM per fn,", "rate limits"]),
            ("Modularity", ["layers, contract/", "ADR-001"]), ("Fault tolerance", ["DLQ per queue,", "outbox, backups"])]
     for i, (t, l) in enumerate(sup):

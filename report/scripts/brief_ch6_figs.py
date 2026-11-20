@@ -9,8 +9,8 @@ Facts checked against main on 2026-11-18:
             legs call deploy-service.sh --no-smoke), scripts/deploy-service.sh (describe-alarms failing -> "None" ->
             watch skipped), terraform/bootstrap/oidc.tf (CI role has no cloudwatch action)
   commits   git log main --date=format:%G-W%V; git tag (v1.0.0..v8.0.0 dated 2026-09-25..27, ISO week 39)
-  pyramid   unit: 3,155 tests in 342 files (vitest.unit.config.ts, measured by the lead); integration: 59 files
-            (git ls-files '*tests/integration/*.test.ts'); e2e: 113 spec files under tests/e2e; 6 scripts/smoke-*.sh;
+  pyramid   unit: 4,278 tests in 416 files (vitest.unit.config.ts, measured by the lead); integration: 66 files
+            (git ls-files '*tests/integration/*.test.ts'); e2e: 121 spec files under tests/e2e; 6 scripts/smoke-*.sh;
             report/qa/qa-run-2026-11-18.md
 """
 from __future__ import annotations
@@ -64,9 +64,9 @@ def fig_pipeline():
 
 
 def fig_commits():
-    weeks = [("W39", 214), ("W40", 187), ("W41", 0), ("W42", 0), ("W43", 65), ("W44", 44), ("W45", 5), ("W46", 24), ("W47", 136)]
+    weeks = [("W39", 214), ("W40", 187), ("W41", 0), ("W42", 0), ("W43", 65), ("W44", 44), ("W45", 5), ("W46", 24), ("W47", 220)]
     c = Fig(2, "Commits on main per ISO week, 2026",
-            "675 commits; W47 runs to Wednesday 18 November; tags and the start of GitHub Actions marked")
+            "759 commits; W47 runs to Friday 20 November; tags and the start of GitHub Actions marked")
     x0, y0, w, h = 110, 120, 920, 380
     vmax = 250
     for t in range(0, vmax + 1, 50):
@@ -109,9 +109,9 @@ def fig_pyramid():
     cx, top, bot = 470, 110, 560
     levels = [("manual QA on deployed dev", "2 runs (17 and 18 Nov)", "#fce4ec", "#ad1457", "", "browser + scripts"),
               ("smoke scripts", "6 scripts, deployed dev", "#ede7f6", "#4527a0", "", "curl, real AWS"),
-              ("end-to-end (Playwright)", "113 spec files", "#e8f5e9", "#2e7d32", "", "local stack"),
-              ("integration", "59 files", "#fff3e0", "#e65100", "", "real Postgres + LocalStack"),
-              ("unit", "3,155 tests in 342 files", "#e3f2fd", "#1565c0", "", "no I/O, fakes")]
+              ("end-to-end (Playwright)", "121 spec files", "#e8f5e9", "#2e7d32", "", "local stack"),
+              ("integration", "66 files", "#fff3e0", "#e65100", "", "real Postgres + LocalStack"),
+              ("unit", "4,278 tests in 416 files", "#e3f2fd", "#1565c0", "", "no I/O, fakes")]
     n = len(levels)
     gap = 8
     hh = (bot - top - gap * (n - 1)) / n

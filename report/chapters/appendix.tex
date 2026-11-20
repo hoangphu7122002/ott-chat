@@ -1,58 +1,4 @@
 \appendix
-\section{Running and deploying the system}\label{app:repro}
-
-The commands below are targets of the repository's Makefile. None of them needs a secret in this text: local values are written by \texttt{make env-local}, and cloud values are written to SSM Parameter Store by an administrator with \file{scripts/put-secrets.sh}. The prerequisites are Node.js~22 (the version in \file{.nvmrc}), pnpm through corepack, and Docker.
-
-\needspace{11\baselineskip}
-\subsection*{On a laptop}
-
-\begin{verbatim}
-nvm use                # Node 22
-make install           # dependencies and the git hooks
-make dev-up            # Supabase and LocalStack in Docker
-make env-local         # .env files from the running stack
-make ci-full           # the whole pipeline; run it green first
-make dev               # API :3000, web :5173, admin :5174, Studio :54323
-\end{verbatim}
-
-\texttt{make ci} runs the gate that every pull request must pass: types, lint, formatting, the dependency rules, the deploy-matrix guard, and the unit and integration tests. \texttt{make lint-arch-verify} proves that the dependency rules still reject a planted violation.
-
-\needspace{11\baselineskip}
-\subsection*{Tests}
-
-\begin{verbatim}
-make test-unit         # domain and use cases; no Docker, no network
-make test-integration  # real Postgres and LocalStack
-make test-e2e          # Playwright against the local stack
-make test-e2e-dev      # smoke-tagged browser test against deployed dev
-make supply-chain      # file guard, dependency audit, gitleaks
-\end{verbatim}
-
-\needspace{6\baselineskip}
-\subsection*{Deploying to dev}
-
-Terraform changes infrastructure; a script ships function code and moves the \texttt{live} alias (D-70). Schema goes first, then code, then the web bundles. A merge to \texttt{main} runs the same steps in GitHub Actions.
-
-\needspace{8\baselineskip}
-\begin{verbatim}
-make db-migrate-cloud                 # each owner's migrations
-make deploy-service SERVICE=chat      # publish a version, move `live`, watch
-make deploy-web                       # web bundle behind CloudFront
-make deploy-admin                     # admin console
-make api-dev                          # call dev; prints the URL and a token
-\end{verbatim}
-
-\needspace{11\baselineskip}
-\subsection*{The Android app and this report}
-
-\begin{verbatim}
-make mobile-build      # web build, then Capacitor sync (needs AWS_PROFILE)
-make mobile-android    # debug APK (JDK 21, Android SDK)
-make -C report pdf     # this report (XeLaTeX, latexmk, biber)
-\end{verbatim}
-
-The figures are drawn by the Python scripts in \file{report/scripts/} (standard library only); Google Chrome turns their SVG output into PNG.
-
 \section{Decision index}\label{app:decisions}
 
 The decision log \file{docs/decisions.md} and the records in \file{docs/ADR/} hold the full text, the alternatives and the consequences of each decision. Table~\ref{tab:app-decisions} lists the ones this report relies on.
@@ -88,34 +34,12 @@ D-150 & richer per-user statistics from the events the bus already carries \\
 D-151 & daily database backups to a versioned S3 bucket \\
 D-152 & an administrator reviews what moderation retracted and can restore it \\
 D-153 & one-to-one voice and video calls \\
+D-161 & roles admin and superadmin; the superadmin manages admins and cannot be removed \\
+D-162 & region disaster recovery as a pilot light in Sydney: data copies, nothing running \\
+D-164 & ECS Fargate for the HTTP services tried on dev and not adopted \\
+D-165 & identity wakes its own outbox relay after each write \\
+D-166 & message status Sent / Delivered / Seen from a device acknowledgement \\
+D-168 & voice messages as a new content kind, \texttt{audio} \\
 \bottomrule
 \end{tabularx}
 \end{table}
-
-\clearpage % keeps Table~\ref{tab:app-decisions} in Appendix B, before the map
-\section{Repository map}\label{app:repomap}
-
-The layout is fixed by \file{AGENTS.md} and ADR-001. A service is a public contract and a private implementation; the shared folders hold only code with no business meaning.
-
-\begin{verbatim}
-kernel/             pure code, no I/O; importable by domain and application
-platform/           the outside world: http, jwt, postgres, storage adapters
-services/<name>/    ai analytics chat identity media moderation
-                    notification realtime
-  contract/           the only part another service or a client may import
-  internal/
-    domain/             entities and rules; standard library only
-    application/        use cases and the port interfaces they need
-    adapters/           inbound (http, sqs) and outbound (store, events, ...)
-    entrypoints/        one folder per deployed function (lambda.ts)
-  db/migrations/      forward-only SQL owned by this service
-  tests/              unit/ and integration/
-clients/            web (React)  admin  mobile (Capacitor, Android)
-                    macos (SwiftUI)  theme (shared design tokens)
-tools/              dev-server  keepalive  backup
-terraform/          bootstrap/  config/  modules/  live/dev
-scripts/            deploy, smoke, secrets and guard scripts
-tests/e2e/          Playwright suites
-docs/               requirements, architecture, decisions, ADR, plans
-report/             this report: LaTeX sources, figure scripts, data
-\end{verbatim}
