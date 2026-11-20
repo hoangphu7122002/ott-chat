@@ -9,7 +9,7 @@ locals {
     {
       name   = "supabase"
       param  = "${module.config_aws.ssm_prefix}/dr/supabase-sydney-db-url"
-      owners = ["platform", "identity", "notification", "ai"]
+      owners = ["platform", "identity"]
     },
     {
       name   = "chat"
@@ -20,6 +20,16 @@ locals {
       name   = "analytics"
       param  = aws_ssm_parameter.neon_dr_database_url_direct["analytics"].name
       owners = ["analytics"]
+    },
+    {
+      name   = "notification"
+      param  = aws_ssm_parameter.neon_dr_database_url_direct["notification"].name
+      owners = ["notification"]
+    },
+    {
+      name   = "ai"
+      param  = aws_ssm_parameter.neon_dr_database_url_direct["ai"].name
+      owners = ["ai"]
     },
   ]
 }

@@ -16,15 +16,19 @@ selectors() {
   case "$1" in
     chat) echo "--schema=chat" ;;
     analytics) echo "--schema=analytics -t public.processed_events" ;;
+    notification) echo "--schema=notification -t public.processed_events" ;;
+    ai) echo "--schema=ai" ;;
   esac
 }
 
 normalise() { grep -vE '^(--|SET |SELECT pg_catalog.set_config|\\restrict |\\unrestrict )' | grep -v '^$'; }
 
 fail=0
-# Only services still in their double-write period. Both that had one —
+# Only services still in their double-write period. The two that had one —
 # analytics and chat — are cut over (D-129) and their schemas live in
-# services/<svc>/db/migrations alone, so the list is empty. Kept for the next
+# services/<svc>/db/migrations alone, so the list is empty. notification and ai
+# (D-184) never had one: supabase/migrations was already empty, so their files
+# were the single source and there was nothing to diff. Kept for the next
 # service that moves: name it here for as long as it is written twice.
 DOUBLE_WRITTEN=()
 [ "${#DOUBLE_WRITTEN[@]}" -gt 0 ] || { echo "✓ no service is in its double-write period"; exit 0; }

@@ -72,8 +72,8 @@ the **one local Postgres** every branch shares — and `make ci-full` resets it
 from zero, under whoever else is using it.
 
 ```bash
-make db-branch NAME=<your-branch>
-DATABASE_URL=postgresql://…/ott_<your_branch> make test-integration
+make db-branch NAME=<your-branch>     # prints DATABASE_URL and one <SERVICE>_DATABASE_URL per Neon stand-in
+env DATABASE_URL=… CHAT_DATABASE_URL=… … make test-integration     # the line it prints
 make db-branch-drop NAME=<your-branch>
 ```
 

@@ -65,19 +65,23 @@ dev: dev-up env-local ## start the local stack, then the app
 # Every schema's migrations live with the code that owns it (D-129):
 #   platform/db/migrations                 Supabase: public.processed_events, extensions
 #   services/identity/db/migrations        Supabase (until cognito-migration.md C3)
-#   services/notification/db/migrations    Supabase
-#   services/chat/db/migrations            Neon ott-chat      (local: neon-chat)
-#   services/analytics/db/migrations       Neon ott-analytics (local: neon-analytics)
-# `supabase start` still runs locally — for Auth and the Postgres the first three
+#   services/chat/db/migrations            Neon ott-chat         (local: neon-chat)
+#   services/analytics/db/migrations       Neon ott-analytics    (local: neon-analytics)
+#   services/notification/db/migrations    Neon ott-notification (local: neon-notification)  (D-184)
+#   services/ai/db/migrations              Neon ott-ai           (local: neon-ai)            (D-184)
+# `supabase start` still runs locally — for Auth and the Postgres platform and identity
 # live in — but it no longer owns any migration or seed.
 DB_OWNERS := platform identity notification chat analytics ai
+# The local stand-ins for the Neon projects (docker-compose.yml): one per service that left Supabase.
+NEON_SERVICES := neon-chat neon-analytics neon-notification neon-ai
+NEON_VOLUMES := $(addprefix ott-chat_,$(NEON_SERVICES))
 
 .PHONY: db-reset db-migrate db-migrate-cloud db-seed db-new
 db-reset: ## rebuild every local database from zero, migrate and seed it — the check CI runs on every PR (D-64)
 	supabase db reset
-	docker compose rm -sfv neon-pooler neon-chat neon-analytics
-	docker volume rm -f ott-chat_neon-chat ott-chat_neon-analytics
-	docker compose up -d --wait neon-chat neon-analytics neon-pooler
+	docker compose rm -sfv neon-pooler $(NEON_SERVICES)
+	docker volume rm -f $(NEON_VOLUMES)
+	docker compose up -d --wait $(NEON_SERVICES) neon-pooler
 	@$(MAKE) --no-print-directory db-migrate
 	@$(MAKE) --no-print-directory db-seed
 

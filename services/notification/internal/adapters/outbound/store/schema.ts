@@ -12,9 +12,9 @@ import { index, integer, pgSchema, text, timestamp, uniqueIndex, uuid } from 'dr
  * No foreign keys and no CHECK constraints (D-104, D-105). `type` is a plain
  * `text` here and a parsed union in `internal/domain/`.
  *
- * The shared `public.processed_events` lives in
- * `external-tables.ts`, not here — it is not this file's contract to keep in
- * sync, because this service does not own it. Nothing is read from chat's
+ * `public.processed_events` lives in
+ * `external-tables.ts`, not here — it is outside this schema, and the exact
+ * column match below is for the tables of `notification`. Nothing is read from chat's
  * tables any more: `MessageSent` carries its recipients (D-129).
  */
 export const notification = pgSchema('notification');

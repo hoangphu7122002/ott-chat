@@ -10,10 +10,10 @@ today's data (seconds); production RTO is the time to create an empty database p
 
 | | |
 |---|---|
-| What | the three databases: **supabase** (public, identity, notification, ai, `auth.users`, `auth.identities`), **chat** (Neon), **analytics** (Neon) |
+| What | the five databases: **supabase** (public, identity, `auth.users`, `auth.identities`), and one Neon project each for **chat**, **analytics**, **notification**, **ai** (D-184) |
 | Format | one gzip of `COPY … TO STDOUT` text per table + `manifest.json` per run. **Data only** — the schema is the migrations in git |
 | Where | S3 `ott-backups-dev-<account id>`: private, versioned, SSE-S3, TLS-only. `terraform output backup_bucket_name` |
-| When | `cron(0 19 * * ? *)` = 19:00 UTC = **02:00 Ho Chi Minh**, every day. One run, three databases one after another |
+| When | `cron(0 19 * * ? *)` = 19:00 UTC = **02:00 Ho Chi Minh**, every day. One run, five databases one after another |
 | Kept | `daily/` 14 days · `weekly/` (the Sunday-UTC run, copied) 56 days · replaced versions 7 days |
 | Code | `tools/backup` → `make deploy-backup` · Terraform `terraform/live/dev/backup.tf`, `terraform/modules/backup` |
 | Alarms | `ott-backup-dev-<db>-stale` (no success in 26 h) · `ott-backup-dev-<db>-slow` (a run over 10 of 15 min) · `ott-backup-dev-errors` |
@@ -53,15 +53,15 @@ Each log line has `BackupSuccess` (1/0), `BackupRows`, `BackupBytes`, `BackupDur
    Read the **whole** plan. The old `org_id` drift on the two Neon projects is gone: on 2026-11-19 `plan` on main
    printed "No changes". If a plan ever wants to replace a `neon_project`, that is not your change, and **must not
    be applied blind**; the dumps are what make it survivable.
-2. `make deploy-backup FLAGS=--run` — ships the code, takes one backup now (wakes both Neon projects once).
-3. `aws s3 ls` as above; three manifests.
-4. `make db-restore-drill BACKUP_BUCKET=$B` against the local stack (`make dev-up` first). It must end `✓` three times.
+2. `make deploy-backup FLAGS=--run` — ships the code, takes one backup now (wakes the four Neon projects once).
+3. `aws s3 ls` as above; five manifests.
+4. `make db-restore-drill BACKUP_BUCKET=$B` against the local stack (`make dev-up` first). It must end `✓` for each of the five targets (name some to drill only those, `scripts/db-restore-drill.sh --dir … notification ai`). Known: the `supabase` target applies identity's baseline into a fresh database, which needs an `auth` schema; on a local Supabase whose new databases lack one it stops there with `schema "auth" does not exist`, as it did before D-184.
 5. The `…-stale` alarms leave ALARM within 26 hours of the first success, not before: no data counts as breaching.
 
 ## The monthly restore drill
 
 ```bash
-make dev-up                                   # local Supabase + the two Neon stand-ins
+make dev-up                                   # local Supabase + the four Neon stand-ins
 AWS_PROFILE=workflow-agent-810 make db-restore-drill BACKUP_BUCKET=$B   # the newest daily in S3
 make db-backup-local && make db-restore-drill                           # no AWS: dump local, restore local
 KEEP=1 make db-restore-drill …                                          # keep ott_drill_<db> to look inside
@@ -100,7 +100,7 @@ beats any dump. Otherwise:
 4. **Build the schema from git at the dump's version.** The dump's own ledger (`public.service_migrations`) says
    which migrations it had; check out that commit, then, for each owner of that database:
    `OTT_DB_URL="$RESTORE_URL" ./scripts/service-migrate.sh <owner>`
-   (supabase: `platform identity notification ai`; chat: `chat`; analytics: `analytics`).
+   (supabase: `platform identity`; chat: `chat`; analytics: `analytics`; notification: `notification`; ai: `ai`).
 5. **Load.** The loop is the middle of `scripts/db-restore-drill.sh` (steps 4 and 5); copy it with `url="$RESTORE_URL"`
    and the `--s3` download. Per table it runs, in one session, `set session_replication_role = replica; truncate …;
    \copy "s"."t" (cols) from stdin` fed by `gunzip -c`. Triggers must be off: the outbox trigger would otherwise write

@@ -11,15 +11,21 @@
 set -euo pipefail
 
 target="${1:-local}"
-services=(chat analytics)
+services=(chat analytics notification ai)
 
 url_for() { # <service> <pooled|direct>
   local svc=$1 kind=$2
   if [ "$target" = local ]; then
     local port
     if [ "$kind" = pooled ]; then port=54439
-    elif [ "$svc" = chat ]; then port=54432
-    else port=54433; fi
+    else
+      case "$svc" in
+        chat) port=54432 ;;
+        analytics) port=54433 ;;
+        notification) port=54434 ;;
+        ai) port=54435 ;;
+      esac
+    fi
     printf 'postgresql://%s_owner:local@127.0.0.1:%s/%s' "$svc" "$port" "$svc"
   else
     : "${AWS_PROFILE:?set AWS_PROFILE to read the URLs from SSM}"
@@ -62,12 +68,17 @@ for svc in "${services[@]}"; do
 done
 
 # One project per service: a service's credentials must not open another's database.
-other_db_url() { printf '%s' "$(url_for chat direct)" | sed -E 's#/chat(\?|$)#/analytics\1#'; }
+# Each service's role is tried on the next service's database name, round the list.
+other_db_url() { printf '%s' "$(url_for "$1" direct)" | sed -E "s#/$1(\\?|\$)#/$2\\1#"; }
 echo "isolation"
-if psql "$(other_db_url)" -Atc 'select 1' >/dev/null 2>&1; then
-  echo "  ✗ chat's credentials opened the analytics database"; fail=1
-else
-  echo "  ✓ chat's credentials cannot open the analytics database"
-fi
+for i in "${!services[@]}"; do
+  from=${services[$i]}
+  to=${services[$(( (i + 1) % ${#services[@]} ))]}
+  if psql "$(other_db_url "$from" "$to")" -Atc 'select 1' >/dev/null 2>&1; then
+    echo "  ✗ $from's credentials opened the $to database"; fail=1
+  else
+    echo "  ✓ $from's credentials cannot open the $to database"
+  fi
+done
 
 [ "$fail" = 0 ] && echo "✅ all checks passed" || { echo "❌ some checks failed"; exit 1; }

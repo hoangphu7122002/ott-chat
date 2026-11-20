@@ -27,12 +27,12 @@ epoch_of() { # 20261118T190044Z -> epoch seconds (UTC)
 }
 
 fail=0
-printf '%-10s %-17s %8s  %-12s %s\n' target newest-dump age-h replication "(source manifest)"
-for t in supabase chat analytics; do
+printf '%-13s %-17s %8s  %-12s %s\n' target newest-dump age-h replication "(source manifest)"
+for t in supabase chat analytics notification ai; do
   mkey=$(aws s3api list-objects-v2 --region "$DR_REGION" --bucket "$DST" --prefix "daily/$t/" \
           --query "Contents[?ends_with(Key, 'manifest.json')].Key" --output text 2>/dev/null | tr '\t' '\n' | sort | tail -1)
   if [ -z "$mkey" ] || [ "$mkey" = None ]; then
-    printf '%-10s %-17s %8s  %s\n' "$t" "NONE" "-" "no manifest in the Sydney replica"
+    printf '%-13s %-17s %8s  %s\n' "$t" "NONE" "-" "no manifest in the Sydney replica"
     fail=1
     continue
   fi
@@ -44,7 +44,7 @@ for t in supabase chat analytics; do
   if [ "$age" -gt "$MAX_HOURS" ]; then flag="  STALE (> ${MAX_HOURS} h)"; fail=1; fi
   # None = the object predates the rule and was copied once with `aws s3 sync`: present, never replicated.
   case "$repl" in COMPLETED|None) ;; *) flag="$flag  (replication: $repl)" ;; esac
-  printf '%-10s %-17s %8s  %-12s%s\n' "$t" "$stamp" "$age" "$repl" "$flag"
+  printf '%-13s %-17s %8s  %-12s%s\n' "$t" "$stamp" "$age" "$repl" "$flag"
 done
 
 echo
@@ -56,7 +56,7 @@ if [ -z "$lines" ] || [ "$lines" = None ]; then
   echo "  none: the restore has not run (or logged) in ${MAX_HOURS} h"
   fail=1
 else
-  printf '%s\n' "$lines" | tr '\t' '\n' | grep '^{' | tail -3 | \
+  printf '%s\n' "$lines" | tr '\t' '\n' | grep '^{' | tail -5 | \
     jq -r '"  \(.target): ok=\(.ok) dump=\(.stamp // "-") tables=\(.tablesLoaded) failed=\(.tablesFailed | length) rows=\(.rows) \(.ms) ms"'
 fi
 

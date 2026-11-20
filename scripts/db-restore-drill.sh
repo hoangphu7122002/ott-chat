@@ -8,7 +8,7 @@
 #   ./scripts/db-restore-drill.sh --dir <dir> chat analytics  only these targets
 #   KEEP=1 …                                                  keep the scratch databases
 #
-# What it does, per target (supabase | chat | analytics):
+# What it does, per target (supabase | chat | analytics | notification | ai):
 #   1. picks the newest daily manifest, downloads its tables, checks each file's sha256
 #   2. CREATE DATABASE ott_drill_<target> on the LOCAL stand-in (docker-compose / supabase start)
 #   3. applies the owners' migrations from git — the dump carries data, the schema is code (D-129)
@@ -32,28 +32,38 @@ while [ $# -gt 0 ]; do
     *)     TARGETS+=("$1"); shift ;;
   esac
 done
-[ -n "$SRC_KIND" ] || { echo "usage: db-restore-drill.sh (--dir <dir> | --s3 <bucket>) [supabase|chat|analytics ...]" >&2; exit 2; }
-[ "${#TARGETS[@]}" -gt 0 ] || TARGETS=(supabase chat analytics)
+[ -n "$SRC_KIND" ] || { echo "usage: db-restore-drill.sh (--dir <dir> | --s3 <bucket>) [supabase|chat|analytics|notification|ai ...]" >&2; exit 2; }
+[ "${#TARGETS[@]}" -gt 0 ] || TARGETS=(supabase chat analytics notification ai)
 command -v jq >/dev/null || { echo "jq is required" >&2; exit 1; }
 
 # target -> the local server that stands in for it, and the owners whose migrations build its schema.
+#   OTT_DRILL_URL_<TARGET> (e.g. OTT_DRILL_URL_CHAT) points a target at a server of your own, so a
+#   drill on a branch leaves the shared stand-ins alone; the drill database is ott_drill_<target>.
+#   (What the dump READS is OTT_LOCAL_URL_<TARGET>, tools/backup/src/local-targets.ts.)
 admin_url() {
+  local override="OTT_DRILL_URL_$(printf '%s' "$1" | tr '[:lower:]' '[:upper:]')"
+  if [ -n "${!override:-}" ]; then echo "${!override}"; return; fi
   case "$1" in
     supabase)  echo "postgresql://postgres:postgres@127.0.0.1:54322/postgres" ;;
     chat)      echo "postgresql://chat_owner:local@127.0.0.1:54432/chat" ;;
     analytics) echo "postgresql://analytics_owner:local@127.0.0.1:54433/analytics" ;;
+    notification) echo "postgresql://notification_owner:local@127.0.0.1:54434/notification" ;;
+    ai)        echo "postgresql://ai_owner:local@127.0.0.1:54435/ai" ;;
     *) echo "unknown target: $1" >&2; return 1 ;;
   esac
 }
 owners_of() {
   case "$1" in
-    supabase)  echo "platform identity notification ai" ;;
+    supabase)  echo "platform identity" ;;
     chat)      echo "chat" ;;
     analytics) echo "analytics" ;;
+    notification) echo "notification" ;;
+    ai)        echo "ai" ;;
   esac
 }
-# Neon's two projects keep `public.service_migrations` and processed_events beside the service's
-# schema; `platform` creates processed_events only on Supabase, so Neon needs just its own owner.
+# Neon's projects keep `public.service_migrations` and processed_events beside the service's
+# schema; `platform` creates processed_events only on Supabase, so Neon needs just its own owner
+# (notification's migration creates it, D-184).
 
 WORK="$(mktemp -d)"
 cleanup() { rm -rf "$WORK"; }

@@ -6,9 +6,10 @@
 #   owner          migrations                               database
 #   platform       platform/db/migrations                   Supabase  (public.processed_events, extensions)
 #   identity       services/identity/db/migrations          Supabase  (until cognito-migration.md C3)
-#   notification   services/notification/db/migrations      Supabase
 #   chat           services/chat/db/migrations              Neon ott-chat
 #   analytics      services/analytics/db/migrations         Neon ott-analytics
+#   notification   services/notification/db/migrations      Neon ott-notification   (D-184)
+#   ai             services/ai/db/migrations                Neon ott-ai             (D-184)
 #
 #   ./scripts/service-migrate.sh chat              local stand-in (Supabase CLI or docker-compose.yml)
 #   ./scripts/service-migrate.sh chat cloud        dev, URL from SSM (AWS credentials)
@@ -34,10 +35,10 @@ ENV_NAME="${OTT_ENV:-dev}"
 case "$svc" in
   platform)     dir=platform/db/migrations;            home=supabase; sentinel="select to_regclass('public.processed_events') is not null" ;;
   identity)     dir=services/identity/db/migrations;     home=supabase; sentinel="select to_regnamespace('identity') is not null" ;;
-  notification) dir=services/notification/db/migrations; home=supabase; sentinel="select to_regnamespace('notification') is not null" ;;
+  notification) dir=services/notification/db/migrations; home=neon;     sentinel="select to_regnamespace('notification') is not null" ;;
   chat)         dir=services/chat/db/migrations;         home=neon;     sentinel="select to_regnamespace('chat') is not null" ;;
   analytics)    dir=services/analytics/db/migrations;    home=neon;     sentinel="select to_regnamespace('analytics') is not null" ;;
-  ai)           dir=services/ai/db/migrations;           home=supabase; sentinel="select to_regnamespace('ai') is not null" ;;
+  ai)           dir=services/ai/db/migrations;           home=neon;     sentinel="select to_regnamespace('ai') is not null" ;;
   *) echo "unknown owner: $svc" >&2; exit 1 ;;
 esac
 [ -d "$dir" ] || { echo "no $dir" >&2; exit 1; }
@@ -55,6 +56,8 @@ elif [ "$target" = local ]; then
   case "$svc" in
     chat) url=postgresql://chat_owner:local@127.0.0.1:54432/chat ;;
     analytics) url=postgresql://analytics_owner:local@127.0.0.1:54433/analytics ;;
+    notification) url=postgresql://notification_owner:local@127.0.0.1:54434/notification ;;
+    ai) url=postgresql://ai_owner:local@127.0.0.1:54435/ai ;;
     *) url=$SUPABASE_LOCAL ;;
   esac
 elif [ "$target" = cloud ]; then

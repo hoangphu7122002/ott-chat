@@ -11,13 +11,14 @@ and recovery is a new migration (D-93).
 | --- | --- | --- | --- | --- |
 | platform | `public.processed_events`, extensions | Supabase | `platform/db/migrations/` | — |
 | identity | `identity` (+ the trigger on `auth.users`) | Supabase | `services/identity/db/migrations/` | `services/identity/db/seed.sql` |
-| notification | `notification` | Supabase | `services/notification/db/migrations/` | — |
 | chat | `chat` | Neon `ott-chat-<env>` (local `neon-chat`) | `services/chat/db/migrations/` | `services/chat/db/seed.sql` |
 | analytics | `analytics` | Neon `ott-analytics-<env>` (local `neon-analytics`) | `services/analytics/db/migrations/` | — |
+| notification | `notification` (+ `public.processed_events`) | Neon `ott-notification-<env>` (local `neon-notification`, D-184) | `services/notification/db/migrations/` | — |
+| ai | `ai` | Neon `ott-ai-<env>` (local `neon-ai`, D-184) | `services/ai/db/migrations/` | — |
 
 `supabase/migrations/` is empty (a README points here); the old files are in git history and each
-owner's `*_baseline.sql` is the schema they had built. The `chat` and `analytics` schemas left in
-Supabase are frozen.
+owner's `*_baseline.sql` is the schema they had built. The `chat`, `analytics`, `notification` and
+`ai` schemas left in Supabase are frozen.
 
 A service **being moved** to its own database is written in both places until its cut-over, and
 `make neon-schema-diff` (run by `make ci-full`) fails when they disagree — none is, today.
@@ -141,12 +142,15 @@ So take a database of your own:
 ```bash
 make db-branch NAME=t2-chat-store
 # → DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/ott_t2_chat_store
+#   CHAT_DATABASE_URL=…  ANALYTICS_DATABASE_URL=…  NOTIFICATION_DATABASE_URL=…  AI_DATABASE_URL=…
+#   (one private database on each neon-* stand-in, migrated; it prints the `env … make test-integration` line)
 
-DATABASE_URL=postgresql://…/ott_t2_chat_store make test-integration
 make db-branch-drop NAME=t2-chat-store
 ```
 
-One Postgres, many databases — the container count does not change. Supabase's
+One Postgres, many databases — the container count does not change. The branch's Supabase-side
+database holds platform and identity; the four services with a Neon project of their own (D-129,
+D-184) get a private database on their stand-in, which must be running (`make dev-up`). Supabase's
 own branching is a **hosted** feature (`supabase branches` needs a
 `--project-ref`); the old local `supabase db branch` command no longer exists,
 and this is the thing it was doing anyway.
