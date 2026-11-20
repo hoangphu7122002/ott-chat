@@ -146,9 +146,14 @@
             <td>free plan, keep-alive ping</td>
           </tr>
           <tr>
-            <td>Neon (2 projects, 4 with D-184)</td>
+            <td>Neon (4 projects)</td>
             <td>$0</td>
             <td>free plan, 100 CU-hours per project</td>
+          </tr>
+          <tr>
+            <td>Added by D-184</td>
+            <td>about $0.40</td>
+            <td>4 extra backup alarms (CloudWatch, estimate)</td>
           </tr>
           <tr>
             <td>Cloudflare TURN</td>
@@ -168,7 +173,8 @@
         </table>
         <div class="row" style="gap: 14px; margin-top: 16px">
           <div class="kpi f1">
-            <b class="c-teal" style="font-size: 38px">$1.0 to $1.5</b><span>a month, all-in (3 months)</span>
+            <b class="c-teal" style="font-size: 38px">$1.0 to $1.5</b
+            ><span>a month measured (3 months), plus about $0.40 since D-184</span>
           </div>
           <div class="kpi f1">
             <b class="c-blue" style="font-size: 38px">$5</b><span>monthly budget alarm</span>
@@ -180,8 +186,8 @@
   <div class="take">
     <span class="lbl">RESULT</span
     ><span class="txt"
-      >About $1 to $1.5 a month in total against a $5 budget; Lambda, DynamoDB and SNS stay inside free
-      tiers.</span
+      >About $1 to $1.5 a month measured, plus about $0.40 since D-184, against a $5 budget; Lambda, DynamoDB
+      and SNS stay inside free tiers.</span
     >
   </div>
   <p class="pg"></p>
@@ -194,10 +200,12 @@
     Cloudflare TURN free tier, Gemini free quota with a ceiling of $2.00 a day (about $60 in a 30-day month if
     the ceiling were reached every day: NFR-16 depends on the free quota), the domain is the owner family
     domain and is not priced here. NFR-16 target is $0 recurring: measured about $1 a month, so the strict
-    target is missed by about a dollar; say it plainly if asked. Neon (free plan is per project; D-184,
-    pending deploy, adds notification and ai projects at $0): the one-minute outbox poll used the 100 free
-    compute hours of the chat project in 17 days in November; a project out of hours is suspended, which would
-    have stopped chat until the month reset. It was found and fixed with D-145 (relay woken after a write plus
-    hourly); we did not measure the monthly usage after the change.
+    target is missed by about a dollar; say it plainly if asked. Neon (free plan is per project: D-184, cut
+    over 2026-11-20, put notification and ai on their own projects, 8 projects in the account now, still $0;
+    the notification project wakes on each MessageSent, so watch its CU-hours; the four extra backup alarms
+    add about $0.40 a month, an estimate, on top of the measured bill): the one-minute outbox poll used the
+    100 free compute hours of the chat project in 17 days in November; a project out of hours is suspended,
+    which would have stopped chat until the month reset. It was found and fixed with D-145 (relay woken after
+    a write plus hourly); we did not measure the monthly usage after the change.
   </aside>
 </section>

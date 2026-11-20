@@ -17,24 +17,25 @@
   <div class="take">
     <span class="lbl">RESULT</span
     ><span class="txt"
-      >Every database is dumped daily, replicated to Sydney and restored into a standby, with row counts
-      checked.</span
+      >Five databases are dumped daily and replicated to Sydney; the restore into a standby compares row
+      counts with the manifest.</span
     >
   </div>
   <p class="pg"></p>
   <aside>
     Phu. 50 s. D-151 (daily dump, own versioned S3 bucket, schema stays in git) and D-162 (region DR, pilot
     light). Source for the figures: docs/ops/disaster-recovery.md, first restore in Lambda on 2026-11-19 from
-    the 2026-11-18 dump (before D-184): supabase 17 tables 1,819 rows in 20 s, chat 9 tables 800 rows in 11 s,
-    analytics 11 tables 559 rows in 13 s, no table failed, a second run idempotent. With D-184 (pending
-    deploy) Supabase holds identity only and the notification and ai Neon projects are added to the dump and
-    restore list: only the chat and analytics numbers stay as measured, the Supabase row count was for three
-    schemas, and the two new databases have no restore run yet. Restore runs in Singapore on purpose (a Sydney
-    function would be a second stack to keep in step). Idle cost under $0.01 for storage; Neon Sydney about
-    0.7 CU-hour a month each of the 100 free. Live state checked on 20 Nov: the ott-backup-dev and
-    ott-dr-restore-dev functions exist, their EventBridge schedules (19:00 and 20:00 UTC) are enabled, and the
-    ott-backups-dev bucket and its -dr replica exist. If asked: RPO up to 24 h, failover is manual
-    (docs/ops/dr-failover.md, RTO about 2-4 h), there is no Sydney compute yet, Neon and Supabase failover has
-    no official runbook, and no restore drill was run by decision.
+    the 2026-11-18 dump, first-run figures before D-184: supabase (three schemas then) 17 tables 1,819 rows in
+    20 s, chat 9 tables 800 rows in 11 s, analytics 11 tables 559 rows in 13 s. The restore runs daily and row
+    counts are compared with the manifest. D-184 (cut over 2026-11-20): Supabase holds identity only,
+    notification and ai are Neon projects, and the daily dump covers five databases; restoring the two new
+    ones into Sydney is not shown here. The slide makes no claim about restore failures: dev is still checking
+    the failed count of the 19 Nov drill. Restore runs in Singapore on purpose (a Sydney function would be a
+    second stack to keep in step). Idle cost under $0.01 for storage; Neon Sydney about 0.7 CU-hour a month
+    each of the 100 free. Live state checked on 20 Nov: the ott-backup-dev and ott-dr-restore-dev functions
+    exist, their EventBridge schedules (19:00 and 20:00 UTC) are enabled, and the ott-backups-dev bucket and
+    its -dr replica exist. If asked: RPO up to 24 h, failover is manual (docs/ops/dr-failover.md, RTO about
+    2-4 h), there is no Sydney compute yet, Neon and Supabase failover has no official runbook, and no restore
+    drill was run by decision.
   </aside>
 </section>

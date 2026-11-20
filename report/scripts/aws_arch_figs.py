@@ -269,7 +269,7 @@ def fig_arch():
 
     # ---- providers
     c.node(1746, 260, "postgresql", "Supabase Postgres", ["identity and sign-in", "(Auth)"])
-    c.node(1746, 480, "postgresql", "4 Neon projects", ["chat, analytics,", "notification, ai", "(last two D-184, pending)"])
+    c.node(1746, 480, "postgresql", "4 Neon projects", ["chat, analytics,", "notification, ai", "(last two since D-184)"])
     c.node(1746, 690, "ai", "Gemini (active)", ["OpenAI switchable (D-142)"])
     c.arrow([(1470, 430), (1580, 430)], head=False)
     c.arrow([(1580, 260), (1580, 690)], head=False)
@@ -380,7 +380,7 @@ def fig_ha(slide=False):
     c.pill(1770, 178, "target", TARGET)
 
     c.node(1450, 510, "postgresql", "Supabase Sydney", ["identity standby,", "loaded daily"], size=52, ts=16, ss=13.5)
-    c.node(1740, 510, "postgresql", "Neon Sydney", ["chat + analytics standby,", "notification, ai: D-184"], size=52, ts=16, ss=13.5)
+    c.node(1740, 510, "postgresql", "Neon Sydney", ["chat + analytics standby;", "notification, ai: dumped"], size=52, ts=16, ss=13.5)
     c.pill(1526, 490, "built", GREEN)
     c.pill(1816, 490, "built", GREEN)
     c.arrow([(1450, 378), (1450, 478)], color=TARGET, dash="7,4")

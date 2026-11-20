@@ -203,11 +203,11 @@ def backups():
     c = SF(760)
     c.kind_names["req"] = "dump, copy or restore"
     bot = c.legend([
-        "Backup Lambda dumps every database daily at 19:00 UTC",
+        "Backup Lambda dumps all five databases daily at 19:00 UTC",
         "One gzip per table plus a manifest lands in S3 Singapore (versioned)",
         "Cross-region replication copies it to S3 Sydney",
         "Restore Lambda (20:00 UTC) loads the newest complete dump",
-        "Sydney standbys: row counts checked; two new Neon projects added with D-184",
+        "Sydney standbys: row counts compared with the manifest",
     ], kinds=("req",), cols=2)
     c.shell(bot, left=("Databases (rented)", 180), right=("Standby (Sydney)", 190), region_frame=False)
     x0, x1 = 214, 1496
@@ -215,7 +215,7 @@ def backups():
     c.group(x0 + 10, 332, x1 - 10, bot - 10, "Region ap-southeast-2 (Sydney)", stroke=TEAL, dash="7,5", size=16)
     yA, yB = 190, 482
     srcs = (("Supabase", ["identity"], 92), ("Neon chat", ["ott-chat"], 200), ("Neon analytics", ["ott-analytics"], 308),
-            ("Neon notification", ["added D-184"], 416), ("Neon ai", ["added D-184"], 524))
+            ("Neon notification", ["D-184"], 416), ("Neon ai", ["D-184"], 524))
     for i, (t, sb, y) in enumerate(srcs):
         c.n(f"src{i}", 100, y, "postgresql", t, sb, size=52)
     c.n("bk", 360, yA, "lambda", "backup Lambda", ["19:00 UTC daily"], badge=1)
@@ -227,13 +227,12 @@ def backups():
     c.a("bk", "s3a", "req", "dump")
     c.a("s3a", "s3b", "req", "cross-region replication", badge=3, lpos=(712, 372, "start"))
     c.a("s3b", "rs", "req", "newest complete dump", via=[(940, yB), (940, yA)], lpos=(956, 430, "start"))
-    sbs = (("Supabase", ["identity only"], 92), ("Neon chat", ["9 tables, 800 rows", "11 s"], 200),
-           ("Neon analytics", ["11 tables, 559 rows", "13 s"], 308), ("Neon notification", ["added D-184", "no restore run yet"], 416),
-           ("Neon ai", ["added D-184", "no restore run yet"], 524))
+    sbs = (("Supabase", ["identity"], 140), ("Neon chat", ["first run:", "9 tables, 800 rows"], 270),
+           ("Neon analytics", ["first run:", "11 tables, 559 rows"], 400))
     for i, (t, sb, y) in enumerate(sbs):
         c.n(f"sb{i}", 1625, y, "postgresql", t, sb, size=52, badge=5 if i == 1 else None)
         c.a("rs", f"sb{i}", "req", via=[(1508, yA), (1508, y)])
-    c.box("chk", 1250, 482, 420, 92, "First restore run: 0 tables failed", ["row counts equal the manifest", "a second run is idempotent"], color=GREEN)
+    c.box("chk", 1250, 482, 420, 92, "Restored daily into the standby", ["row counts compared", "with the manifest"], color=GREEN)
     c.done("backups")
 
 
@@ -343,7 +342,7 @@ def services():
         x = xs[i]
         c.rect(x - 98, 352, x + 98, 530, stroke=GREEN, dash="5,4", sw=1.6, rx=6)
         c.text(x - 86, 520, "Neon project", 15.5, "bold", "start", GREEN)
-        sub = ["added D-184"] if nm in ("notification", "ai") else []
+        sub = ["D-184"] if nm in ("notification", "ai") else []
         c.n(f"st-{nm}", x, y2, "postgresql", f"ott-{nm}", sub, size=60, ts=16)
     c.n("st-realtime", xs[5], y2, "dynamodb", "DynamoDB", ["connections"], size=60, ts=16)
     c.n("st-media", xs[6], y2, "s3", "S3 media", ["objects"], size=60, ts=16)
