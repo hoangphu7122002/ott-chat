@@ -118,6 +118,12 @@ resource "aws_sns_topic_subscription" "this" {
   # the event body T0 defines, directly.
   raw_message_delivery = true
 
+  # Null = no filter, which is how every consumer has always subscribed. The policy matches on
+  # the message attribute `type` that every publisher sets (event-publisher.ts, the two outbox
+  # relays, platform's topic publisher).
+  filter_policy       = each.value.filter_policy
+  filter_policy_scope = each.value.filter_policy == null ? null : "MessageAttributes"
+
   depends_on = [aws_sqs_queue_policy.this]
 }
 

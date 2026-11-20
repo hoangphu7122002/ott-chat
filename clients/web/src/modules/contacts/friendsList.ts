@@ -27,6 +27,32 @@ export function arrangeFriends<T>(
   return groupByInitial(shown, nameOf, locale, sort);
 }
 
+/**
+ * Splits an arranged friends list into the people who are online and the rest (FR-3.10, D-181).
+ *
+ * The online people come out as one flat list **in the order the groups already had**, so the
+ * filter box and the A–Z / Z–A switch apply to them exactly as to everyone else; the rest keep
+ * their letter groups, with a group dropped once all of its people moved up. Each friend is in
+ * exactly one of the two. Pure, like `arrangeFriends`, so "who is shown where" is a unit test.
+ */
+export function splitOnline<T>(
+  groups: readonly ContactGroup<T>[],
+  idOf: (friend: T) => string,
+  online: ReadonlySet<string>,
+): { readonly online: readonly T[]; readonly groups: readonly ContactGroup<T>[] } {
+  const onlineFriends: T[] = [];
+  const rest: ContactGroup<T>[] = [];
+  for (const group of groups) {
+    const others: T[] = [];
+    for (const friend of group.items) {
+      if (online.has(idOf(friend))) onlineFriends.push(friend);
+      else others.push(friend);
+    }
+    if (others.length > 0) rest.push({ letter: group.letter, items: others });
+  }
+  return { online: onlineFriends, groups: rest };
+}
+
 /** How many people the groups hold — the empty states count what is on screen. */
 export function countFriends<T>(groups: readonly ContactGroup<T>[]): number {
   return groups.reduce((total, group) => total + group.items.length, 0);

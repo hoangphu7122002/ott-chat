@@ -105,7 +105,7 @@ friendship.
 Someone the caller may know, offered on the friends page as "people you may know" (D-160). A
 friend of one or more of the caller's friends, ranked by how many (the **mutual count**).
 
-- **Mutual friends are the only signal** — never presence, conversations or the phone book.
+- **Mutual friends are the only signal** — never presence (that is the friends list's, D-181), conversations or the phone book.
 - Never the caller, a friend, someone with a pending request either way, someone blocked
   either way, or a deleted account. A declined or cancelled request does not exclude.
 - A suggestion is a stranger: it carries the display name and avatar, never the email.
@@ -439,6 +439,20 @@ One open WebSocket session.
   every message.
 - A connection is transient and may vanish without notice. Durability comes from the
   message being stored, never from the connection.
+
+#### Online
+A person is **online** when one of their connections has a heartbeat within the last two
+minutes (FR-3.4); that window is decided server-side and is the only definition (D-10).
+Presence is shown reciprocally: only between friends who both share last seen / online and
+neither has blocked the other (D-173, D-159); a person who is hidden, blocked or offline all
+read the same, as *offline*.
+
+#### Friends online
+The *Online (N)* section at the top of the friends list (FR-3.10, D-181): the caller's own
+friends who are online. The initial list is pulled (`GET /presence/friends`) and then kept
+current by a `PresenceFrame` pushed on a friend's **first connection** and **last
+disconnection** (a second device changes nothing, and a reload that reconnects within 8 s
+announces nothing). Re-pulled every 60 s while the screen is visible as the safety net.
 
 #### Sync
 How a client catches up on everything it missed: *give me everything after this `seq`*.

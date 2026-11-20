@@ -862,6 +862,36 @@ export class FakeConnectionRepository implements ConnectionRepository {
     return ok(undefined);
   }
 
+  async listOnlineUserIds(since: Date): Promise<Result<string[], AppError>> {
+    if (this.listOnlineResult !== undefined) return this.listOnlineResult;
+    this.onlineScans += 1;
+    return ok([
+      ...new Set(
+        [...this.connections.values()]
+          .filter((connection) => connection.lastHeartbeat.getTime() >= since.getTime())
+          .map((connection) => connection.userId),
+      ),
+    ]);
+  }
+
+  /** Counts how many times everyone-at-once was read — the cache tests assert on it. */
+  onlineScans = 0;
+  /** Set by a test that wants the store failing. */
+  listOnlineResult: Result<string[], AppError> | undefined;
+
+  async listLiveConnectionIds(userId: string, since: Date): Promise<Result<string[], AppError>> {
+    return ok(
+      [...this.connections.entries()]
+        .filter(([, c]) => c.userId === userId && c.lastHeartbeat.getTime() >= since.getTime())
+        .map(([connectionId]) => connectionId),
+    );
+  }
+
+  /** Test seam: a connection whose heartbeat is `at`, as if it had been beating since. */
+  seedConnection(userId: string, connectionId: string, lastHeartbeat: Date): void {
+    this.connections.set(connectionId, { userId, connectedAt: lastHeartbeat, lastHeartbeat });
+  }
+
   async lastHeartbeatFor(userId: string): Promise<Result<Date | null, AppError>> {
     const heartbeats = [...this.connections.values()]
       .filter((connection) => connection.userId === userId)

@@ -72,6 +72,7 @@ final class FakeChat: ChatAPIPort, @unchecked Sendable {
     func transferOwnership(conversationId: String, to userId: String) async throws { throw Unexpected() }
     func sync(since: Int, limit: Int?) async throws -> SyncPageDto { throw Unexpected() }
     func presence(userId: String) async throws -> PresenceDto { throw Unexpected() }
+    func friendsOnline() async throws -> FriendsOnlineDto { throw Unexpected() }
 }
 
 final class FakePeople: PeopleAPIPort, @unchecked Sendable {
@@ -103,7 +104,9 @@ final class FakePeople: PeopleAPIPort, @unchecked Sendable {
     func me() async throws -> ProfileDto { if let meProfile { return meProfile }; throw Unexpected() }
     func searchUsers(query: String) async throws -> [UserSearchResultDto] { throw Unexpected() }
     func userProfile(id: String) async throws -> UserProfileDto { throw Unexpected() }
-    func contacts() async throws -> [ContactDto] { throw Unexpected() }
+    /// FR-3.10: the friends list; unset means a test that does not read it.
+    var contactList: [ContactDto]?
+    func contacts() async throws -> [ContactDto] { if let contactList { return contactList }; throw Unexpected() }
     func unfriend(userId: String) async throws { throw Unexpected() }
     func sendFriendRequest(userId: String) async throws -> FriendRequestDto { throw Unexpected() }
     func friendRequests(direction: FriendRequestDirection) async throws -> [FriendRequestDto] { throw Unexpected() }

@@ -44,6 +44,8 @@ public protocol ChatAPIPort: Sendable {
     func sync(since: Int, limit: Int?) async throws -> SyncPageDto
     /// `GET /presence/:userId`.
     func presence(userId: String) async throws -> PresenceDto
+    /// `GET /presence/friends` (FR-3.10, D-181): the caller's online friends. No user id: the server reads the token.
+    func friendsOnline() async throws -> FriendsOnlineDto
 
     /// `POST /conversations/:id/media/upload-url`: a presigned POST (media never passes through Lambda).
     func mediaUploadUrl(conversationId: String, _ request: MediaUploadUrlRequest) async throws -> UploadUrlResponse

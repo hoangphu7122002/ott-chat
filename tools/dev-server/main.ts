@@ -482,6 +482,9 @@ async function loadChatDeps(
     const dynamo = DynamoDBDocumentClient.from(new DynamoDBClient({}));
     // D-129 — chat's own database, not the Supabase one identity uses.
     const { db } = await serviceDatabase('chat');
+    const { createFriendPresenceReader } =
+      await import('@chat/adapters/outbound/store/friend-presence-reader.js');
+    const { createFriendsOnlineSource } = await import('@chat/application/friends-online-source.js');
     const { readEditWindowMs } = await import('@chat/adapters/inbound/http/config.js');
     const editWindowMs = readEditWindowMs(process.env);
     return {
@@ -520,6 +523,12 @@ async function loadChatDeps(
       sync: createSyncReader(db),
       browse: createConversationBrowser(db),
       connections: createConnectionRepository(dynamo),
+      // FR-3.10, D-181 — friends online. Without it the route answers 500, in `make dev` only.
+      friendsOnline: createFriendsOnlineSource({
+        friends: createFriendPresenceReader(db),
+        connections: createConnectionRepository(dynamo),
+        clock: systemClock,
+      }),
       // D-125 / D-126 — the admin gate and the moderation log.
       isAdmin: createIsAdmin(db),
       moderationLog: createModerationLog(db),

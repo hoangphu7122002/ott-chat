@@ -175,6 +175,22 @@ final class EventCollector: @unchecked Sendable {
         #expect(collector.closedCount == 0)
     }
 
+    /// FR-3.10, D-181: the `presence` frame the server now sends reaches the stores as a typed frame.
+    @Test func aPresenceFrameIsDecodedByTheAdapter() async throws {
+        let server = try LocalWebSocketServer()
+        let adapter = URLSessionRealtimeAdapter(baseURL: server.url)
+        let collector = EventCollector(adapter.events)
+        defer { adapter.invalidate() }
+
+        await adapter.connect(token: "tok")
+        #expect(await waitUntil { collector.openedCount == 1 })
+        server.sendText(#"{"type":"presence","userId":"u2","online":true}"#)
+        server.sendText(#"{"type":"presence","userId":"u2","online":false}"#)
+
+        #expect(await waitUntil { collector.frames.count == 2 })
+        #expect(collector.frames == [.presence(userId: "u2", online: true), .presence(userId: "u2", online: false)])
+    }
+
     @Test func aDroppedConnectionIsReportedClosedExactlyOnce() async throws {
         let server = try LocalWebSocketServer()
         let adapter = URLSessionRealtimeAdapter(baseURL: server.url)

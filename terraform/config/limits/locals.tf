@@ -41,6 +41,10 @@ locals {
       # FR-5.16, D-178 — each uncached preview is an outbound fetch of up to 3 s and 512 KB from
       # the chat function. Aggregate for all callers; the per-user limit is "chat.linkPreview".
       "POST /api/v1/link-preview" = { rate = 10, burst = 20 }
+      # FR-3.10, D-181 — each refresh reads two in-memory caches and, on a miss, the connections table;
+      # every open friends screen asks once a minute. Aggregate for all callers; the per-user limit is
+      # "chat.presenceFriends".
+      "GET /api/v1/presence/friends" = { rate = 50, burst = 100 }
     }
 
     # The chat WebSocket API's stage: every frame a client sends lands on
@@ -89,5 +93,7 @@ locals {
     # (every attempt counts, hit or miss — the brake on guessing).
     "chat.inviteManage" = { limit = 30, windowSec = 3600 }
     "chat.inviteJoin"   = { limit = 30, windowSec = 3600 }
+    # FR-3.10, D-181 — GET /presence/friends: one pull a minute per open friends screen, plus one per reconnect.
+    "chat.presenceFriends" = { limit = 120, windowSec = 60 }
   }
 }

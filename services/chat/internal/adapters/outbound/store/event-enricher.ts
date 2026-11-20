@@ -3,6 +3,7 @@ import { err, ok } from '@ott/kernel';
 import { toAppError, type Database } from '@ott/platform/postgres';
 import type { EventEnricher } from '@chat/application/ports.js';
 import { toMessageDto } from '@chat/adapters/translate/message-dto.js';
+import { createFriendPresenceReader } from './friend-presence-reader.js';
 import { readAudience } from '@chat/domain/receipt-privacy.js';
 import { toMessage } from './rows.js';
 import { conversationMembers as members, messages, pollVotes, reactions, users } from './schema.js';
@@ -28,6 +29,15 @@ export const createEventEnricher =
   (db: Database): EventEnricher =>
   async (event) => {
     try {
+      // FR-3.10, D-181 — a presence change names no conversation: its audience is the person's
+      // friends, after block and both-sides privacy (`friend-presence-reader.ts`). Read fresh,
+      // not through the 60-second pull cache, so a block is honoured the moment it is announced.
+      if (event.type === 'PresenceChanged') {
+        const friends = await createFriendPresenceReader(db).eligibleFriendsOf(event.userId);
+        if (!friends.ok) return friends;
+        return ok({ ...event, audienceIds: friends.value });
+      }
+
       const memberIds = (
         await db
           .select({ userId: members.userId })

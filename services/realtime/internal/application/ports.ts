@@ -65,6 +65,44 @@ export interface ConnectionPoster {
   post(connectionId: string, frame: SocketFrame): Promise<Result<void, AppError>>;
 }
 
+/**
+ * FR-3.10, D-181 — what a presence push needs to know about open sockets, apart from where
+ * to post (`ConnectionRepository`): who is connected right now, and whether one person is.
+ * Both judge "live" by the heartbeat within `since` (the 2-minute window of FR-3.4), never by
+ * the mere existence of a row: a row outlives its socket until `$disconnect` or the TTL sweep.
+ */
+export interface PresenceConnections {
+  /**
+   * Every open connection with a heartbeat at or after `since`, for **everyone at once** — one
+   * read of the table, not a lookup per user. Callers keep the answer for a few seconds
+   * (`OnlineConnectionsSource`); see the chat adapter's `listOnlineUserIds` for why this is a
+   * scan.
+   */
+  listOnline(since: Date): Promise<Result<OnlineConnection[], AppError>>;
+
+  /** Does `userId` hold at least one connection with a heartbeat at or after `since`? A fresh read. */
+  hasLiveConnection(userId: string, since: Date): Promise<Result<boolean, AppError>>;
+}
+
+/** An open connection and whose it is — all a presence push needs of it. */
+export interface OnlineConnection {
+  readonly userId: string;
+  readonly connectionId: string;
+}
+
+/**
+ * `PresenceConnections.listOnline`, kept for a few seconds in this container and shared by every
+ * presence event it handles (D-182). Built once per container by the entrypoint.
+ */
+export interface OnlineConnectionsSource {
+  current(): Promise<Result<readonly OnlineConnection[], AppError>>;
+}
+
+/** Waiting, as a port so the debounce is tested without a real delay. */
+export interface Sleeper {
+  sleep(ms: number): Promise<void>;
+}
+
 /** One reaction on a message, as carried by the event (D-129) — just enough to group and count. */
 export interface ReactionRow {
   readonly userId: string;

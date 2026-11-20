@@ -111,6 +111,10 @@ locals {
         # already carry polls (FR-5.17), so polls need no key here.
         "ANY /api/v1/link-preview",
         "POST /api/v1/link-preview",
+        # FR-3.10, D-181 — friends online. `ANY /presence/{proxy+}` already routes it to chat; this
+        # key exists only so API Gateway can throttle it on its own (config/limits `edge.routes`),
+        # the same reason as the keys above.
+        "GET /api/v1/presence/friends",
       ]
       needs_supabase = true
       # chat announces a new message to whoever is connected (T3's fan-out), so

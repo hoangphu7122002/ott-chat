@@ -7,6 +7,7 @@ import type { MessageEditedEvent } from '@chat/contract/events/message-edited.js
 import type { MessageRetractedEvent } from '@chat/contract/events/message-retracted.js';
 import type { MessageSentEvent } from '@chat/contract/events/message-sent.js';
 import type { PollChangedEvent } from '@chat/contract/events/poll-changed.js';
+import type { PresenceChangedEvent } from '@chat/contract/events/presence-changed.js';
 import type { ReactionAddedEvent } from '@chat/contract/events/reaction-added.js';
 import type { ReactionRemovedEvent } from '@chat/contract/events/reaction-removed.js';
 import type { ReadAdvancedEvent } from '@chat/contract/events/read-advanced.js';
@@ -176,7 +177,20 @@ const deliveredAdvancedSchema = envelopeSchema.extend({
   memberIds: memberIdsSchema.optional(),
 });
 
+/**
+ * `PresenceChanged` (FR-3.10, D-181) — a person's first connection opened or last one closed.
+ * `audienceIds` is the list chat's publisher built after blocks and privacy (D-129); this
+ * consumer only ever narrows it. Without it the event is acknowledged and sends nothing.
+ */
+const presenceChangedSchema = envelopeSchema.extend({
+  type: z.literal('PresenceChanged'),
+  userId: z.string(),
+  online: z.boolean(),
+  audienceIds: z.array(z.string()).optional(),
+});
+
 const ACTIONABLE_TYPES = new Set([
+  'PresenceChanged',
   'MessageSent',
   'MessageEdited',
   'MessageRetracted',
@@ -219,6 +233,7 @@ export function parseEventBody(
   | PollChangedEvent
   | ReadAdvancedEvent
   | DeliveredAdvancedEvent
+  | PresenceChangedEvent
   | 'ignored',
   AppError
 > {
@@ -240,6 +255,21 @@ export function parseEventBody(
   if (loose.success && loose.data.type === 'DeliveredAdvanced') {
     return parseEvent(deliveredAdvancedSchema, raw);
   }
+  if (loose.success && loose.data.type === 'PresenceChanged') return parseEvent(presenceChangedSchema, raw);
 
   return parseEvent(messageSentSchema, raw);
+}
+
+/**
+ * Is this record a `PresenceChanged`? Read off the body without validating it, so the entrypoint
+ * can start those records on their own (they may wait out a debounce) instead of holding the
+ * messages queued behind them in the same batch.
+ */
+export function isPresenceRecord(body: string): boolean {
+  try {
+    const raw: unknown = JSON.parse(body);
+    return typeof raw === 'object' && raw !== null && (raw as { type?: unknown }).type === 'PresenceChanged';
+  } catch {
+    return false;
+  }
 }

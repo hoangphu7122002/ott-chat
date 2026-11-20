@@ -85,6 +85,8 @@ import OttKernel
 
     @Test func presenceAndUrls() throws {
         #expect(try assertParity(PresenceDto.self, "presence").online)
+        // FR-3.10, D-181: `GET /presence/friends`
+        #expect(try assertParity(FriendsOnlineDto.self, "friends-online").online.count == 2)
         let upload = try assertParity(UploadUrlResponse.self, "upload-url")
         #expect(upload.fields["Content-Type"] == "image/png")
         #expect(upload.key.hasPrefix("uploads/"))

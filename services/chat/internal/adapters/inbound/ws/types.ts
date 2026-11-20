@@ -7,6 +7,7 @@ import type {
   ConnectionPoster,
   ConnectionRepository,
   ConversationRepository,
+  EventPublisher,
   MembershipRepository,
 } from '@chat/application/ports.js';
 
@@ -59,6 +60,13 @@ export interface ChatWsDeps {
   readonly callsEnabled?: boolean;
   readonly clock: Clock;
   readonly verifyAccessToken: VerifyAccessToken;
+  /**
+   * FR-3.10, D-181 — the event bus, for `PresenceChanged` on a person's first connection and last
+   * disconnection. Optional at this seam like `ChatDeps.events`: where there is no bus (`make dev`,
+   * an environment deployed before this) nothing is announced and `$connect`/`$disconnect` behave
+   * exactly as before. Best-effort: a failed publish never fails the socket event.
+   */
+  readonly events?: EventPublisher;
 }
 
 /** A route's answer to API Gateway. WebSocket has no body, only a status. */

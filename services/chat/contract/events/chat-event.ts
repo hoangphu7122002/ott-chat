@@ -3,6 +3,7 @@ import type { MessageEditedEvent } from './message-edited.js';
 import type { MessageRetractedEvent } from './message-retracted.js';
 import type { MessageSentEvent } from './message-sent.js';
 import type { PollChangedEvent } from './poll-changed.js';
+import type { PresenceChangedEvent } from './presence-changed.js';
 import type { ReactionAddedEvent } from './reaction-added.js';
 import type { ReadAdvancedEvent } from './read-advanced.js';
 import type { ReactionRemovedEvent } from './reaction-removed.js';
@@ -22,4 +23,5 @@ export type ChatEvent =
   | ReactionRemovedEvent
   | PollChangedEvent
   | ReadAdvancedEvent
-  | DeliveredAdvancedEvent;
+  | DeliveredAdvancedEvent
+  | PresenceChangedEvent;

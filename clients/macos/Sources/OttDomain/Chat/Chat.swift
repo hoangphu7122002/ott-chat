@@ -268,6 +268,13 @@ public struct PresenceDto: Codable, Sendable, Hashable {
     public init(userId: String, online: Bool) { self.userId = userId; self.online = online }
 }
 
+/// `GET /presence/friends` (FR-3.10, D-181): which of the caller's own friends are online. Only ids, and
+/// only people the caller may see (a block or a hidden last seen on either side reads as offline).
+public struct FriendsOnlineDto: Codable, Sendable, Hashable {
+    public let online: [String]
+    public init(online: [String]) { self.online = online }
+}
+
 /// `GET /conversations/:id/media/view-url`.
 public struct MediaViewUrlResponse: Codable, Sendable, Hashable {
     public let url: String
