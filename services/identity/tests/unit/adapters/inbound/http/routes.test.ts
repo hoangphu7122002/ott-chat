@@ -40,6 +40,9 @@ describe('identityApp', () => {
         'delete /admin/admins/:userId',
         'put /admin/admins/:userId/roles', // D-161
         'get /admin/role-audit',
+        'get /me/qr', // D-175
+        'post /me/qr/rotate',
+        'get /users/by-qr/:token',
       ].sort(),
     );
   });

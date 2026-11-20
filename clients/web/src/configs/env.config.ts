@@ -34,6 +34,13 @@ export interface AppConfig {
    * is not enabled` error page when `[auth.external.google]` has `enabled = false`.
    */
   googleSignInEnabled: boolean;
+  /**
+   * D-175, D-176: the address a shared QR or invite link names
+   * (`VITE_PUBLIC_WEB_URL`, e.g. `https://chat.phufamily.com`). `undefined` when
+   * unset: `publicWebOrigin` then uses the page's own address, or production
+   * inside the native shell, whose origin (`https://localhost`) no other phone can open.
+   */
+  publicWebUrl: string | undefined;
   supabaseUrl: string;
   supabaseAnonKey: string;
 }
@@ -74,9 +81,15 @@ export function readConfig(env: EnvSource): AppConfig {
     (typeof window !== 'undefined' ? window.location.origin : undefined);
   const googleSignInEnabled = env.VITE_GOOGLE_SIGN_IN === 'true' || env.VITE_GOOGLE_SIGN_IN === true;
 
+  const publicWebUrl =
+    typeof env.VITE_PUBLIC_WEB_URL === 'string' && env.VITE_PUBLIC_WEB_URL.length > 0
+      ? env.VITE_PUBLIC_WEB_URL
+      : undefined;
+
   return {
     apiBaseUrl,
     wsUrl,
+    publicWebUrl,
     authRedirectUrl,
     googleSignInEnabled,
     supabaseUrl: required(env, 'VITE_SUPABASE_URL'),

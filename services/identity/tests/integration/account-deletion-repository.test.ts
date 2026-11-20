@@ -39,6 +39,7 @@ const populated = async () => {
             values (${uuidv7()}, ${subject.id}, ${friend.id}, 'accepted'),
                    (${uuidv7()}, ${stranger.id}, ${subject.id}, 'pending')`;
   await sql`insert into identity.blocks (blocker_id, blocked_id) values (${subject.id}, ${stranger.id}), (${stranger.id}, ${subject.id})`;
+  await sql`insert into identity.friend_qr_tokens (user_id, token) values (${subject.id}, ${`qr-${subject.id}`})`;
   await sql`update identity.profiles
                set avatar_url = 'https://cdn.test/a.png', cover_url = 'https://cdn.test/c.webp'
              where id = ${subject.id}`;
@@ -66,6 +67,10 @@ describe('AccountDeletionRepository.request (FR-1.10, FR-1.11, D-147)', () => {
     expect(profile?.avatar_url).toBeNull();
     expect(profile?.cover_url).toBeNull(); // D-167: the cover goes with the avatar
     expect(profile?.deleted_at).not.toBeNull();
+    // D-175: the friend QR dies with the account.
+    const qr =
+      await sql`select 1 from identity.friend_qr_tokens where user_id = ${subject.id} and deleted_at is null`;
+    expect(qr).toHaveLength(0);
 
     const live = async (query: Promise<{ n: string }[]>) => Number((await query)[0]?.n);
     expect(

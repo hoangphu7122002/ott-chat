@@ -1,7 +1,7 @@
 # REQUIREMENTS — OTT messaging system (Zalo-like)
 
 
-**Version:** 1.14 · **Date:** 2026-11-20
+**Version:** 1.15 · **Date:** 2026-11-20
 **Status:** four points awaiting confirmation from the lecturer — see §9.
 
 > Deliverable of **stage 1** of the five stages the brief mandates
@@ -127,6 +127,7 @@ decision in the system — is built by the team. The report must draw this line 
 | FR-1.14 | **A Zalo-like friends area** *(D-160)* | **team** | **S** | *Danh bạ* is a menu — *Friends (N)*, *Friend requests* (a badge for the incoming count), *Blocked* — beside the page it points at; no groups entry (no group invitations). Friends: header *Bạn bè (N)*, a filter box (ignores case and accents), A–Z / Z–A, letter headers, a `…` per row (*View profile*, *Message*, *Unfriend* and *Block*, each asking first), empty states. Blocked: who I blocked with *Unblock*, an empty state; unblocking refreshes the friends, requests and suggestions lists. **Nothing on these screens shows who is online** |
 | FR-1.15 | **People you may know** *(D-160)* | **team** | **S** | `GET /api/v1/people/suggestions?limit=20` (max 50): friends of my friends, most mutual friends first, each with `mutualCount`; never me, a friend, a pending request or a block either way, or a deleted account; mutual friends are the only signal; the query is bounded and metered (`identity.suggestions`). The friends page lists them with *Kết bạn* / *Đã gửi lời mời* and "N bạn chung"; absent when there is nothing to suggest |
 | FR-1.16 | **A profile cover photo, and a crop editor that lets me choose what to keep** *(D-167)* | **team** | **S** | Profile → *Add cover* / *Change cover* / *Remove cover* (asks first) beside the photo's controls; the banner at the top of my profile card, and of anyone's profile page, shows the cover and falls back to today's flat colour. A cover is uploaded like an avatar (`POST /me/cover/upload-url` → presigned POST under `avatars/users/<me>/`, then `PATCH /me { coverKey }`; 512 KB, JPEG/PNG/WebP, 429 past 20 an hour) and deleted with the account. The avatar, a group's photo and the cover share one crop editor: drag, wheel / trackpad pinch / touch pinch / slider / `+` `-` to zoom 1x to 4x, *Fit* (whole photo) and *Fill*, *Rotate* 90 degrees, *Reset*; the photo never leaves the frame; the true shape (circle, soft square, 3:1 banner) over a dimmed ring; live previews at 96 and 40 px, or a mini banner; arrow keys move. The file is cropped and resized in the browser (512 px square; 1500 x 500) |
+| FR-1.17 | **Add a friend by my QR code** *(D-175)* | **team** | **S** | Contacts → *QR code*: my personal QR, which encodes `https://<web origin>/add/<token>` (192-bit token, one per person), with *Copy link* and *Regenerate* (asks first; the old QR and link stop working at once; 10 an hour). Opening the link, scanning it (web: the camera, `BarcodeDetector` where the browser has it and jsQR where it does not, e.g. Safari on iPhone; both lazy chunks) or pasting it opens that person's profile (`GET /users/by-qr/:token`, 60 attempts a minute, every attempt counted), whose *Add friend* is the **ordinary friend request** (FR-1.6): a block answers `BLOCKED`, 60 requests an hour, idempotent, one they sent first is accepted. **One 404 for every link that cannot be used** (malformed, unknown, regenerated, owner's account deleted). macOS shows the QR and opens a pasted link. The Android app has no native scanner: it uses the same camera path as the web (D-175). The token is deleted with the account |
 
 ### FR-2 · Group management  *(brief item 1)*
 
@@ -145,6 +146,7 @@ and must never be read from eventually-consistent data.
 | FR-2.9 | Delete a conversation from my own list | **C** | Per member, like Zalo: the conversation leaves **my** list and my history in it is cleared; the other people keep theirs and a group member stays in the group. A new message from anyone brings it back with only what was said after the deletion. Deleting again clears what arrived since (D-158) |
 | FR-2.8 | Pin and mute a conversation in my own list | **C** | Pinned conversations sort first (max 5, newest pin first); muted ones drop the unread badge's emphasis and out of the title total. Per member — nobody else sees it; read state and the unread count are untouched by mute (D-144) |
 | FR-2.10 | A direct conversation is for friends only | **M** | Opening one, sending into it and forwarding into it are refused 403 `NOT_FRIENDS` between people who are not friends; the conversation and its history stay readable, and sending resumes when they are friends again. A blocked pair is answered `BLOCKED` first (D-159, amending D-120) |
+| FR-2.12 | **A group invite link** *(D-176, D-177)* | **team** | **S** | Group info → *Invite link* (owner only): create, regenerate, revoke. The link is `https://<web origin>/join/<token>`; the token is 192 bits from a CSPRNG and **only its SHA-256 is stored**, so the link is shown **once**, when it is made (regenerate for another). One live link per group; it expires after **7 days by default** (1 to 365 days, or never) and may carry a **maximum number of joins** (1 to 10 000). Opening it asks first; *Join group* adds a Member whose `joined_at_seq` is the head at that moment (FR-4.3) with a *joined with the invite link* line. **Idempotent** for someone already in (no use counted, no second line). **Refused**: revoked, expired, used up, malformed, unknown, group gone, or the owner has blocked the joiner, all as **one 404**; someone the owner **removed** gets 403 `REMOVED_FROM_GROUP` (the owner can add them back). The use count moves by one conditional `UPDATE` under a row lock, so N people racing for the last place produce exactly one member. Join: 30 attempts an hour per person, every attempt counted; manage: 30 an hour. **Revoking removes nobody.** Join approval by the owner is **not built** (D-177). macOS: an *Invite link* sheet on the group's header, and the QR sheet opens a pasted group link |
 
 ### FR-3 · One-to-one chat  *(brief item 2)*
 
@@ -315,8 +317,8 @@ Served from pre-aggregated tables in the `analytics` schema, never by aggregatin
 
 | Brief requires | Corresponding requirements |
 |---|---|
-| Account management | FR-1.1 … FR-1.16 |
-| Group list management | FR-2.1 … FR-2.7 |
+| Account management | FR-1.1 … FR-1.17 |
+| Group list management | FR-2.1 … FR-2.7, FR-2.12 |
 | 1-to-1 chat | FR-3.1 … FR-3.8 |
 | Group chat | FR-4.1 … FR-4.4 |
 | Content type `text` | FR-5.1 |
@@ -365,8 +367,8 @@ The only flow whose latency a user perceives, and the axis of every architectura
 |---|---|---|---|
 | UC-02 | Register an account (*Create a new account*, inside the password screen) | A1 | FR-1.1 |
 | UC-03 | Sign in (Google, ending with an emailed code; or email and password) | A1 | FR-1.2, FR-1.8 |
-| UC-04 | Find and add a contact | A2 | FR-1.5, FR-1.6, FR-1.14, FR-1.15 |
-| UC-05 | Create a group and add members | A2 → A3 | FR-2.1, FR-2.3 |
+| UC-04 | Find and add a contact | A2 | FR-1.5, FR-1.6, FR-1.14, FR-1.15, FR-1.17 |
+| UC-05 | Create a group and add members | A2 → A3 | FR-2.1, FR-2.3, FR-2.12 |
 | UC-06 | View conversation history | A2 | FR-3.2, FR-4.2 |
 | UC-07 | Send an image / video / document | A2 | FR-5.2 … FR-5.4, FR-5.8, FR-5.9 |
 | UC-08 | React to a message | A2 | FR-5.5 |
@@ -442,3 +444,4 @@ When any of these is answered, record it here **and** in [`roadmap.md`](./roadma
 | **1.13** | **2026-11-19** | FR-3.7: the status under your newest message is Sent, Delivered, Seen, for a direct conversation and a group alike, from a real device acknowledgement; the group's per-person breakdown is names without times. D-166 |
 | **1.15** | **2026-11-20** | Added FR-5.14 (voice message, kind `audio`: 5 minutes, 10 MB, a stored waveform; tap-first recording) under D-168 |
 | **1.14** | **2026-11-20** | Added FR-1.16 (a profile cover photo; one crop editor with zoom, Fit/Fill, rotate and live previews for the avatar, a group's photo and the cover) under D-167 |
+| **1.15** | **2026-11-20** | Added FR-1.17 (add a friend by my QR code: a rotatable token in an `/add/<token>` link, scan or paste, the ordinary friend request) under D-175, and FR-2.12 (a group invite link: hashed token, 7-day default expiry, optional use limit, idempotent, atomic use count, one 404 for any unusable link) under D-176; join approval deferred, D-177. UC-04 and UC-05 gain them |

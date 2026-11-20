@@ -64,6 +64,11 @@ describe('chatApp', () => {
         'post /ai/translate',
         'post /ai/summarize',
         'post /ai/ask',
+        // F2, D-176 — a group's invite link
+        'post /conversations/:id/invite',
+        'get /conversations/:id/invite',
+        'delete /conversations/:id/invite',
+        'post /conversations/join/:token',
       ].sort(),
     );
   });

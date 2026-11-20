@@ -145,6 +145,11 @@ export const createAccountDeletionRepository = (db: Database): AccountDeletionRe
           sql`update identity.blocks set deleted_at = ${at}::timestamptz
                where (blocker_id = ${input.targetId} or blocked_id = ${input.targetId}) and deleted_at is null`,
         );
+        // D-175: the friend QR dies with the account, so the link resolves to nobody.
+        await tx.execute(
+          sql`update identity.friend_qr_tokens set deleted_at = ${at}::timestamptz
+               where user_id = ${input.targetId} and deleted_at is null`,
+        );
         // 2. sign-in stops: GoTrue refuses a password grant and a refresh for a banned user (D-126).
         await tx.execute(
           sql`update auth.users set banned_until = now() + ${LOCK_FOR} where id = ${input.targetId}`,

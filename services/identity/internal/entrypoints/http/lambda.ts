@@ -7,6 +7,7 @@ import { createAdminDirectory } from '@identity/adapters/outbound/store/admin-di
 import { createAdminAccountRepository } from '@identity/adapters/outbound/store/admin-account-repository.js';
 import { createAccountDeletionRepository } from '@identity/adapters/outbound/store/account-deletion-repository.js';
 import { createBlockRepository } from '@identity/adapters/outbound/store/block-repository.js';
+import { createFriendQrRepository } from '@identity/adapters/outbound/store/friend-qr-repository.js';
 import { createFriendRequestRepository } from '@identity/adapters/outbound/store/friend-request-repository.js';
 import { createPublicObjectStoreFromConfig } from '@ott/platform/storage';
 import { createOutboxRelayTrigger } from '@identity/adapters/outbound/outbox/relay-trigger.js';
@@ -67,6 +68,7 @@ export const handler = createHandler({
   profiles: createProfileRepository(db),
   requests: createFriendRequestRepository(db),
   blocks: createBlockRepository(db),
+  qr: createFriendQrRepository(db),
   admins: createAdminDirectory(db),
   adminAccounts: createAdminAccountRepository(db),
   deletions: createAccountDeletionRepository(db),

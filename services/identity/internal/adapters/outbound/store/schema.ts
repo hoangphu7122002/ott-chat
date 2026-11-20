@@ -98,6 +98,15 @@ export const friendRequests = identity.table('friend_requests', {
   deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
 });
 
+/** D-175 (FR-1.17) — the current friend-QR token per user; rotating overwrites it. */
+export const friendQrTokens = identity.table('friend_qr_tokens', {
+  userId: uuid('user_id').primaryKey().notNull(),
+  token: text('token').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+  rotatedAt: timestamp('rotated_at', { withTimezone: true, mode: 'string' }),
+  deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
+});
+
 /** D-120 — "blocker has blocked blocked". Read by `chat` too (its `external-tables.ts`). */
 export const blocks = identity.table(
   'blocks',

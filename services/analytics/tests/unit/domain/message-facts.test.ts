@@ -96,6 +96,7 @@ describe('membershipChangeOf', () => {
   it('a removal and a leave are one departure each', () => {
     expect(membershipChangeOf('member_removed', 0, 7)).toEqual({ joined: 0, left: 1 });
     expect(membershipChangeOf('member_left', 0, 7)).toEqual({ joined: 0, left: 1 });
+    expect(membershipChangeOf('member_joined', 0, 7)).toEqual({ joined: 1, left: 0 });
   });
 
   it('a rename, a pin or an owner transfer changes nobody', () => {

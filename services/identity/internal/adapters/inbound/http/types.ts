@@ -6,6 +6,7 @@ import type {
   AdminDirectory,
   AvatarStorage,
   BlockRepository,
+  FriendQrRepository,
   FriendRequestRepository,
   OutboxRelayTrigger,
   ProfileRepository,
@@ -22,6 +23,11 @@ export interface IdentityDeps {
   /** D-120: friend requests and the friendships they become. */
   readonly requests: FriendRequestRepository;
   readonly blocks: BlockRepository;
+  /**
+   * D-175, the personal friend QR. Optional like `avatars`: absent answers 404 on
+   * those routes only, so an environment not yet given it keeps working.
+   */
+  readonly qr?: FriendQrRepository;
   /** D-125: who may use the admin app. */
   readonly admins: AdminDirectory;
   /** D-126: the accounts list, lock and unlock. */

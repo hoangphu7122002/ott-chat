@@ -1,6 +1,7 @@
 import { apiCall, httpClient } from '@web/api';
 import type {
   BlockedUserDto,
+  FriendQrDto,
   FriendRequestDto,
   PersonSuggestionDto,
   SendFriendRequest,
@@ -55,6 +56,15 @@ export function createRealPeopleService(client: HttpClientLike = httpClient): Pe
     block: (userId) => apiCall(() => client.put<void>(`/blocks/${userId}`)),
 
     unblock: (userId) => apiCall(() => client.delete<void>(`/blocks/${userId}`)),
+
+    getMyQr: () => apiCall(() => client.get<FriendQrDto>('/me/qr')),
+
+    rotateMyQr: () => apiCall(() => client.post<FriendQrDto>('/me/qr/rotate')),
+
+    // The token is URL-safe by construction, and `encodeURIComponent` keeps a pasted
+    // oddity from changing the path; the server answers any bad one with the same 404.
+    getUserByQr: (token) =>
+      apiCall(() => client.get<UserProfileDto>(`/users/by-qr/${encodeURIComponent(token)}`)),
 
     listSuggestions: (limit = SUGGESTIONS_LIMIT) =>
       apiCall(() =>

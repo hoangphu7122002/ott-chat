@@ -42,6 +42,9 @@ export const membershipChangeOf = (
       return { joined: Math.max(1, memberCount ?? 1), left: 0 };
     case 'members_added':
       return addedCount > 0 ? { joined: addedCount, left: 0 } : null;
+    // D-176 — one person joined through an invite link.
+    case 'member_joined':
+      return { joined: 1, left: 0 };
     case 'member_removed':
     case 'member_left':
       return { joined: 0, left: 1 };

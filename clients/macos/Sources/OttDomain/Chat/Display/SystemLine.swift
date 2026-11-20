@@ -69,7 +69,7 @@ public enum SystemLine {
         switch event {
         case let .membersAdded(actor, ids): [actor] + ids
         case let .memberRemoved(actor, id), let .ownerTransferred(actor, id): [actor, id]
-        case let .groupCreated(actor, _), let .memberLeft(actor), let .renamed(actor, _), let .avatarChanged(actor): [actor]
+        case let .groupCreated(actor, _), let .memberLeft(actor), let .memberJoined(actor), let .renamed(actor, _), let .avatarChanged(actor): [actor]
         case .unknown: []
         }
     }
@@ -86,6 +86,7 @@ public enum SystemLine {
         case let .membersAdded(actor, ids): "\(person(actor, .subject, n)) added \(addedPeople(ids, n))"
         case let .memberRemoved(actor, id): "\(person(actor, .subject, n)) removed \(person(id, .object, n))"
         case let .memberLeft(actor): "\(person(actor, .subject, n)) left the group"
+        case let .memberJoined(actor): "\(person(actor, .subject, n)) joined the group with the invite link"
         case let .renamed(actor, name): "\(person(actor, .subject, n)) renamed the group to “\(name)”"
         case let .avatarChanged(actor): "\(person(actor, .subject, n)) changed the group photo"
         case let .ownerTransferred(actor, id): "\(person(actor, .subject, n)) made \(person(id, .object, n)) the group owner"

@@ -305,16 +305,27 @@ export class FakeMembershipRepository implements MembershipRepository {
         lastDeliveredSeq: Math.max(existing.lastDeliveredSeq, this.head),
         deletedAt: null,
         leftAtSeq: null,
+        removedBy: null,
       });
     }
     return ok(undefined);
   }
 
-  async remove(conversationId: string, userId: string, now: Date): Promise<Result<void, AppError>> {
+  async remove(
+    conversationId: string,
+    userId: string,
+    now: Date,
+    removedBy?: string,
+  ): Promise<Result<void, AppError>> {
     const key = this.key(conversationId, userId);
     const existing = this.memberships.get(key);
     if (existing !== undefined && existing.deletedAt === null) {
-      this.memberships.set(key, { ...existing, deletedAt: now, leftAtSeq: this.head });
+      this.memberships.set(key, {
+        ...existing,
+        deletedAt: now,
+        leftAtSeq: this.head,
+        removedBy: removedBy ?? null,
+      });
     }
     return ok(undefined);
   }

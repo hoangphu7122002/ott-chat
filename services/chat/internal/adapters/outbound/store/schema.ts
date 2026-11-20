@@ -2,6 +2,7 @@ import {
   bigint,
   boolean,
   index,
+  integer,
   jsonb,
   pgSchema,
   primaryKey,
@@ -86,6 +87,9 @@ export const conversationMembers = chat.table(
 
     /** D-163 — the head when this member left or was removed; they read up to it, read-only. Null while in. */
     leftAtSeq: bigint('left_at_seq', { mode: 'number' }),
+
+    /** D-176 — the owner who removed this member; null if they left themselves or are in. Cleared when added back. */
+    removedBy: uuid('removed_by'),
   },
   (table) => [
     primaryKey({ columns: [table.conversationId, table.userId], name: 'conversation_members_pkey' }),
@@ -247,3 +251,22 @@ export const moderationReviews = chat.table(
       .where(sql`deleted_at is null`),
   ],
 );
+
+/**
+ * F2, FR-2.12, D-176 — a group's invite link. Only the token's SHA-256 is kept
+ * (`tokenHash`); `useCount` is bumped by one conditional UPDATE. The unique
+ * `token_hash` and the partial unique index "one live link per group" are the
+ * migration's: the join lookup and `replaceActive` depend on them.
+ */
+export const groupInvites = chat.table('group_invites', {
+  id: uuid('id').primaryKey().notNull(),
+  conversationId: uuid('conversation_id').notNull(), // chat.conversations.id; no FK (D-104)
+  tokenHash: text('token_hash').notNull(),
+  createdBy: uuid('created_by').notNull(), // identity.profiles.id; no FK (D-104)
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true, mode: 'string' }),
+  maxUses: integer('max_uses'),
+  useCount: integer('use_count').default(0).notNull(),
+  revokedAt: timestamp('revoked_at', { withTimezone: true, mode: 'string' }),
+  deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
+});

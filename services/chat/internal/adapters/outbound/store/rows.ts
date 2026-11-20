@@ -56,6 +56,7 @@ export const toMembership = (row: MembershipRow): Membership => ({
   lastDeliveredSeq: row.lastDeliveredSeq,
   deletedAt: toDate(row.deletedAt),
   leftAtSeq: row.leftAtSeq,
+  removedBy: row.removedBy,
 });
 
 /**

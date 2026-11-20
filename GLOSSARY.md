@@ -137,6 +137,19 @@ friends again.
 #### Group
 A conversation with a name, an owner, and any number of members.
 
+#### Invite link
+A group's way of adding people who are not already known to the owner: `https://<origin>/join/<token>`
+(FR-2.12, D-176). A secret token whose **SHA-256** is all that is stored, so it is shown once, when the
+owner makes it. A group has **at most one live link**; it expires (7 days unless the owner says
+otherwise), may allow only so many joins, and is revoked or replaced by the owner. Whoever opens it and
+confirms becomes a [Member](#member) from that moment; someone already in is not counted again.
+Revoking it removes nobody. Not the same as adding a member (FR-2.3), which names a person.
+
+#### Friend QR
+A person's own link, `https://<origin>/add/<token>`, drawn as a QR (FR-1.17, D-175). Scanning or opening
+it shows that person's profile; *Add friend* there is an ordinary [friend request](#friend-request).
+One current token per person; regenerating it kills the old one.
+
 #### Member
 A user who is currently in a conversation.
 

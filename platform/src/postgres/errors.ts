@@ -77,3 +77,34 @@ export const toAppError = (context: string, error: unknown): AppError => {
     code === undefined ? undefined : { pgCode: code },
   );
 };
+
+/**
+ * `toAppError` for a statement whose parameters include a secret (an invite or
+ * QR token, D-175, D-176). The driver's message quotes the failed query **with
+ * its parameters**, and `toAppError` copies that message into the `AppError`
+ * and, for a connection failure, onto stderr. Every occurrence of each secret is
+ * replaced first, so a token can never reach a log or a response through an
+ * error. The pg code and the error's shape are kept: only the text changes.
+ */
+export const toAppErrorRedacted = (context: string, error: unknown, secrets: readonly string[]): AppError =>
+  toAppError(
+    context,
+    redact(
+      error,
+      secrets.filter((secret) => secret.length > 0),
+      0,
+    ),
+  );
+
+const redact = (error: unknown, secrets: readonly string[], depth: number): unknown => {
+  if (!(error instanceof Error) || depth > 3) return new Error('database error');
+  const clean = new Error(scrub(error.message, secrets));
+  const code = isPgError(error) ? error.code : undefined;
+  if (code !== undefined) Object.assign(clean, { code });
+  const cause = (error as { cause?: unknown }).cause;
+  if (cause !== undefined) Object.assign(clean, { cause: redact(cause, secrets, depth + 1) });
+  return clean;
+};
+
+const scrub = (text: string, secrets: readonly string[]): string =>
+  secrets.reduce((acc, secret) => acc.split(secret).join('[redacted]'), text);

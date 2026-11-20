@@ -12,6 +12,10 @@ struct AppComposition {
     let session: SessionStore
     let chat: any ChatAPIPort
     let people: any PeopleAPIPort
+    /// F1 (D-175): my friend QR and the people a QR names.
+    let friendQr: any FriendQrAPIPort
+    /// F2 (D-176): a group's invite link and joining by one.
+    let invites: any GroupInviteAPIPort
     let admin: any AdminAPIPort
     let shell: ShellComposition
     /// Socket, sync and cache of the signed-in user. Already bound to `session`: restore or
@@ -41,7 +45,7 @@ struct AppComposition {
 
         return AppComposition(
             session: session,
-            chat: api, people: api, admin: api,
+            chat: api, people: api, friendQr: api, invites: api, admin: api,
             shell: ShellComposition(sender: api, currentUserId: { session.user?.id }),
             live: live,
             media: MediaWiring.live(chat: api, people: api)

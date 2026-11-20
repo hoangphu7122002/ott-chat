@@ -13,6 +13,8 @@ export type {
   UserProfileDto,
 } from '@identity/contract/api/people';
 export { BLOCKED_REASON } from '@identity/contract/api/people';
+// D-175 (FR-1.17): my friend QR token.
+export type { FriendQrDto } from '@identity/contract/api/qr';
 // D-159: chat's refusal of a direct conversation between non-friends. Kept with the other
 // refusal reason the people screens read, so one place knows both.
 export { NOT_FRIENDS_REASON } from '@chat/contract/api/conversation';

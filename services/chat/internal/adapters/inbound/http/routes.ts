@@ -11,6 +11,12 @@ import {
   putPreferences,
 } from './handlers/extras.js';
 import { getCallIceServers, getCallsStatus, postCallLog } from './handlers/calls.js';
+import {
+  deleteGroupInvite,
+  getGroupInviteState,
+  postGroupInvite,
+  postJoinByInvite,
+} from './handlers/group-invite.js';
 import { getPresence } from './handlers/presence.js';
 import { deleteReaction, putReaction } from './handlers/reactions.js';
 import { patchMessage } from './handlers/retraction.js';
@@ -32,7 +38,7 @@ import { getAdminModeration, putModerationReview } from './handlers/admin-modera
 import { postAiAsk, postAiSummarize, postAiTranslate } from './handlers/ai.js';
 import type { ChatDeps } from './types.js';
 
-const routes: readonly Route<ChatDeps>[] = requireUuidParams([
+const uuidRoutes: readonly Route<ChatDeps>[] = requireUuidParams([
   { method: 'post', path: '/conversations', handler: postConversations },
   { method: 'get', path: '/conversations', handler: getConversations },
   { method: 'get', path: '/conversations/:id/messages', handler: getMessages },
@@ -116,7 +122,22 @@ const routes: readonly Route<ChatDeps>[] = requireUuidParams([
   { method: 'post', path: '/ai/translate', handler: postAiTranslate },
   { method: 'post', path: '/ai/summarize', handler: postAiSummarize },
   { method: 'post', path: '/ai/ask', handler: postAiAsk },
+
+  // F2, FR-2.12, D-176 — a group's invite link, the owner's side: make or regenerate, look, revoke.
+  { method: 'post', path: '/conversations/:id/invite', handler: postGroupInvite },
+  { method: 'get', path: '/conversations/:id/invite', handler: getGroupInviteState },
+  { method: 'delete', path: '/conversations/:id/invite', handler: deleteGroupInvite },
 ]);
+
+// Joining by a link: the path carries a token, not a UUID, so this stays out of `requireUuidParams`
+// (the use case checks the token's shape and answers a bad one exactly as an unknown one).
+// `join` is static, so `/conversations/join/:token` can never be shadowed by `/conversations/:id/…`;
+// `assertRoutesAreUnambiguous` below checks it.
+const tokenRoutes: readonly Route<ChatDeps>[] = [
+  { method: 'post', path: '/conversations/join/:token', handler: postJoinByInvite },
+];
+
+const routes: readonly Route<ChatDeps>[] = [...uuidRoutes, ...tokenRoutes];
 
 // Checked once, at load: `/conversations/:id/members/:userId` and
 // `/conversations/:id/owner` coexist because static segments beat dynamic ones —

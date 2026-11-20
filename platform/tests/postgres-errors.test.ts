@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isConnectionError, toAppError } from '@ott/platform/postgres';
+import { isConnectionError, toAppError, toAppErrorRedacted } from '@ott/platform/postgres';
 
 const withCode = (code: string, message = 'boom') => Object.assign(new Error(message), { code });
 
@@ -59,5 +59,37 @@ describe('toAppError', () => {
     const result = toAppError('insert', withCode('23505', 'duplicate key'));
     expect(result.code).toBe('INTERNAL');
     expect(result.detail).toEqual({ pgCode: '23505' });
+  });
+});
+
+describe('toAppErrorRedacted', () => {
+  const secret = 'S3cr3t-T0ken_abcdefghijklmnop';
+
+  it('removes the secret from the message, the nested cause and a connection warning on stderr', () => {
+    const cause = withCode('23505', `duplicate key, params: ${secret}`);
+    const error = Object.assign(new Error(`Failed query: insert ... params: ${secret}`), { cause });
+    const mapped = toAppErrorRedacted('rotate', error, [secret]);
+    expect(JSON.stringify(mapped)).not.toContain(secret);
+    expect(mapped.message).toContain('[redacted]');
+
+    const writes: string[] = [];
+    const original = process.stderr.write.bind(process.stderr);
+    process.stderr.write = ((chunk: string | Uint8Array) => {
+      writes.push(String(chunk));
+      return true;
+    }) as typeof process.stderr.write;
+    try {
+      toAppErrorRedacted('rotate', withCode('ECONNRESET', `query with ${secret} failed`), [secret]);
+    } finally {
+      process.stderr.write = original;
+    }
+    expect(writes.join('')).toContain('database unavailable');
+    expect(writes.join('')).not.toContain(secret);
+  });
+
+  it('keeps the pg code, and an empty secret changes nothing', () => {
+    const mapped = toAppErrorRedacted('x', withCode('23505', 'dup'), ['']);
+    expect(mapped.detail).toEqual({ pgCode: '23505' });
+    expect(mapped.message).toBe('x: dup');
   });
 });

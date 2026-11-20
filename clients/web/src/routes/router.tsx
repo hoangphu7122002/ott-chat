@@ -63,6 +63,18 @@ const BlockedPage = lazyRouteComponent(
   guardedImport(() => import('@web/modules/people/pages/BlockedPage')),
   'BlockedPage',
 );
+const QrPage = lazyRouteComponent(
+  guardedImport(() => import('@web/modules/people/pages/QrPage')),
+  'QrPage',
+);
+const AddByLinkPage = lazyRouteComponent(
+  guardedImport(() => import('@web/modules/people/pages/AddByLinkPage')),
+  'AddByLinkPage',
+);
+const JoinByLinkPage = lazyRouteComponent(
+  guardedImport(() => import('@web/modules/chat/pages/JoinByLinkPage')),
+  'JoinByLinkPage',
+);
 const FriendRequestsPage = lazyRouteComponent(
   guardedImport(() => import('@web/modules/people/pages/FriendRequestsPage')),
   'FriendRequestsPage',
@@ -271,6 +283,27 @@ const contactsBlockedRoute = createRoute({
   component: BlockedPage,
 });
 
+// F1 (FR-1.17, D-175): my QR, and scan or paste someone else's — a menu entry of the contacts frame.
+const contactsQrRoute = createRoute({
+  getParentRoute: () => contactsLayoutRoute,
+  path: '/contacts/qr',
+  component: QrPage,
+});
+
+// F1, F2: what a scanned QR or an opened link lands on. `/add/<token>` resolves a person and
+// opens their profile; `/join/<token>` asks before joining a group (D-175, D-176).
+const addByLinkRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/add/$token',
+  component: AddByLinkPage,
+});
+
+const joinByLinkRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/join/$token',
+  component: JoinByLinkPage,
+});
+
 const routeTree = rootRoute.addChildren([
   homeRoute,
   conversationRoute.addChildren([conversationInfoRoute]),
@@ -279,9 +312,12 @@ const routeTree = rootRoute.addChildren([
     contactsRoute,
     contactsRequestsRoute,
     contactsBlockedRoute,
+    contactsQrRoute,
     personRoute,
     friendRequestsRoute,
   ]),
+  addByLinkRoute,
+  joinByLinkRoute,
   statisticsRoute,
   myActivityRoute,
 ]);

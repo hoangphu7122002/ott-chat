@@ -6,17 +6,19 @@ import SwiftUI
 struct ThreadView: View {
     let store: ThreadStore
     let conversation: ConversationDto?
+    /// F2: opens the owner's invite-link sheet; nil on a direct chat and for a member.
+    var inviteGroup: (() -> Void)?
 
     @State private var composer: ComposerViewModel
 
-    init(store: ThreadStore, conversation: ConversationDto?, attachments: AttachmentStore? = nil) {
-        self.store = store; self.conversation = conversation
+    init(store: ThreadStore, conversation: ConversationDto?, attachments: AttachmentStore? = nil, inviteGroup: (() -> Void)? = nil) {
+        self.store = store; self.conversation = conversation; self.inviteGroup = inviteGroup
         _composer = State(initialValue: ComposerViewModel(thread: store, attachments: attachments))
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            ThreadHeader(conversation: conversation, memberCount: store.members?.items.count)
+            ThreadHeader(conversation: conversation, memberCount: store.members?.items.count, inviteGroup: inviteGroup)
             Divider()
             ScrollViewReader { proxy in
                 ScrollView {
@@ -45,6 +47,7 @@ struct ThreadView: View {
 struct ThreadHeader: View {
     let conversation: ConversationDto?
     let memberCount: Int?
+    var inviteGroup: (() -> Void)?
 
     private var title: String { conversation.map(ConversationDisplay.title) ?? "Conversation" }
     private var isGroup: Bool { conversation?.kind == .group }
@@ -59,6 +62,10 @@ struct ThreadHeader: View {
                 }
             }
             Spacer()
+            if let inviteGroup {
+                Button(action: inviteGroup) { Image(systemName: "link.badge.plus").foregroundStyle(.secondary) }
+                    .buttonStyle(.plain).help("Invite link").accessibilityLabel("Invite link")
+            }
         }
         .padding(.horizontal, 16).padding(.vertical, 10)
     }

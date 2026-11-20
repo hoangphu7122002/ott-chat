@@ -78,6 +78,20 @@ describe('handleDeepLink (K2)', () => {
     expect(history.push).toHaveBeenNthCalledWith(2, '/c/def456');
   });
 
+  it('opens a friend QR or a group invite from the custom scheme and the production host only (D-175, D-176)', () => {
+    const history = fakeHistory('/', false);
+    const token = 'AbCdEfGhIjKlMnOpQrStUvWxYz012345';
+
+    handleDeepLink(`ottchat://add/${token}`, history);
+    handleDeepLink(`https://chat.phufamily.com/join/${token}`, history);
+    handleDeepLink(`https://evil.example/add/${token}`, history);
+    handleDeepLink(`ottchat://add/short`, history);
+
+    expect(history.push).toHaveBeenCalledTimes(2);
+    expect(history.push).toHaveBeenNthCalledWith(1, `/add/${token}`);
+    expect(history.push).toHaveBeenNthCalledWith(2, `/join/${token}`);
+  });
+
   it('ignores a link that is not a conversation, and one already on screen', () => {
     const history = fakeHistory('/c/abc123', true);
 

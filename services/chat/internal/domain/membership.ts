@@ -36,6 +36,14 @@ export interface Membership {
    * by FR-1.12, a row nothing sealed) reads nothing.
    */
   readonly leftAtSeq?: number | null;
+
+  /**
+   * D-176 — who removed this member, when the owner did (`remove-member`); `null`
+   * or absent for someone who left of their own accord, and while they are in.
+   * An invite link never brings back someone the owner removed; the owner adding
+   * them again (`add-member`) clears it.
+   */
+  readonly removedBy?: string | null;
 }
 
 export const isDeleted = (membership: Membership): boolean => membership.deletedAt !== null;

@@ -17,15 +17,21 @@ final class AppModel {
     private(set) var launching = true
 
     @ObservationIgnored private let chatPort: any ChatAPIPort
+    @ObservationIgnored private let peoplePort: any PeopleAPIPort
+    @ObservationIgnored private let friendQrPort: any FriendQrAPIPort
+    @ObservationIgnored private let invitePort: any GroupInviteAPIPort
     @ObservationIgnored private let live: LiveController?
     @ObservationIgnored private let shell: ShellComposition?
     @ObservationIgnored private let media: MediaServices?
     @ObservationIgnored private let time: any TimeSource
     @ObservationIgnored private var chats: [String: ChatStore] = [:]
+    @ObservationIgnored private var inviteTools: [String: InviteTools] = [:]
+    @ObservationIgnored private var groupInvites: [String: GroupInviteStore] = [:]
     @ObservationIgnored private var attachmentStores: [String: AttachmentStore] = [:]
 
     init(composition: AppComposition, time: any TimeSource = SystemTimeSource()) {
         session = composition.session; chatPort = composition.chat
+        peoplePort = composition.people; friendQrPort = composition.friendQr; invitePort = composition.invites
         live = composition.live; shell = composition.shell; media = composition.media; self.time = time
         // The chat state must not outlive the account; the SQLite wipe is `LiveController.signOut`.
         session.addSignOutHook { [weak self] in self?.dropChats() }
@@ -57,6 +63,24 @@ final class AppModel {
         store.onSent = { [weak chatStore] message in chatStore?.ingest([message]) }
         attachmentStores[user.id] = store
         return store
+    }
+
+    /// The QR sheet's stores and the group invite stores, one set per signed-in user (F1, F2). Dropped on
+    /// sign-out like the chat state: the next account must not see this one's QR or links.
+    func invites(for user: AuthUser) -> InviteTools {
+        if let existing = inviteTools[user.id] { return existing }
+        let tools = InviteTools(
+            myQr: MyQrStore(qr: friendQrPort),
+            openLink: OpenLinkStore(qr: friendQrPort, people: peoplePort, invites: invitePort, myUserId: user.id),
+            groupInvite: { [unowned self] conversationId in
+                if let existing = self.groupInvites[conversationId] { return existing }
+                let store = GroupInviteStore(conversationId: conversationId, invites: self.invitePort)
+                self.groupInvites[conversationId] = store
+                return store
+            }
+        )
+        inviteTools[user.id] = tools
+        return tools
     }
 
     func signOut() async { await session.signOut() }
@@ -93,6 +117,10 @@ final class AppModel {
     private func dropChats() {
         for store in chats.values { store.reset() }
         chats = [:]
+        for tools in inviteTools.values { tools.myQr.reset(); tools.openLink.reset() }
+        for store in groupInvites.values { store.forgetToken() }
+        inviteTools = [:]
+        groupInvites = [:]
         for store in attachmentStores.values { store.reset() }
         attachmentStores = [:]
         shell?.badge.clear()

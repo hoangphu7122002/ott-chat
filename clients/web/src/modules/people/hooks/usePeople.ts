@@ -58,6 +58,45 @@ export function usePeopleSuggestionsQuery() {
   });
 }
 
+/**
+ * My friend QR token (D-175, FR-1.17). Never stale on its own — it changes only when
+ * I regenerate it, which writes the new value straight into the cache — and never
+ * re-fetched on focus, so the QR on screen does not flicker.
+ */
+export const myQrQueryKey = [...PEOPLE_KEY, 'my-qr'] as const;
+
+export function useMyQrQuery() {
+  return useQuery({
+    queryKey: myQrQueryKey,
+    queryFn: () => peopleService.getMyQr().then(unwrapApiResult),
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/** Regenerate: the old QR stops working at once, and the screen shows the new one. */
+export function useRotateMyQr() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => peopleService.rotateMyQr().then(unwrapApiResult),
+    onSuccess: (qr) => queryClient.setQueryData(myQrQueryKey, qr),
+  });
+}
+
+/**
+ * Whose QR a scanned or pasted link names. Not under `['people']`: a scan is a
+ * one-off lookup, and a mutation's blanket invalidation must not re-run it. A 404 is
+ * the answer ("this link does not work"), so no retry.
+ */
+export function useUserByQrQuery(token: string) {
+  return useQuery({
+    queryKey: ['qr-profile', token] as const,
+    queryFn: () => peopleService.getUserByQr(token).then(unwrapApiResult),
+    retry: false,
+    staleTime: 0,
+  });
+}
+
 export function useBlocksQuery() {
   return useQuery({
     ...LIVE_QUERY_OPTIONS,

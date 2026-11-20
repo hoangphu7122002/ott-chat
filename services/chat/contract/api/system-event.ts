@@ -19,6 +19,8 @@ export type SystemEventDto =
   | { readonly type: 'members_added'; readonly actorId: string; readonly userIds: readonly string[] }
   | { readonly type: 'member_removed'; readonly actorId: string; readonly userId: string }
   | { readonly type: 'member_left'; readonly actorId: string }
+  // F2, D-176 — someone joined through the group's invite link; `actorId` is the person who joined.
+  | { readonly type: 'member_joined'; readonly actorId: string }
   | { readonly type: 'renamed'; readonly actorId: string; readonly name: string }
   | { readonly type: 'avatar_changed'; readonly actorId: string }
   | { readonly type: 'owner_transferred'; readonly actorId: string; readonly userId: string }
@@ -92,6 +94,7 @@ export const parseSystemEventDto = (value: unknown): SystemEventDto | null => {
       return { type, actorId, callId, media, outcome, durationSec };
     }
     case 'member_left':
+    case 'member_joined':
     case 'avatar_changed':
     case 'message_unpinned':
       return { type, actorId };

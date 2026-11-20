@@ -1,6 +1,7 @@
 import type { ApiResult } from '@web/api';
 import type {
   BlockedUserDto,
+  FriendQrDto,
   FriendRequestDirection,
   FriendRequestDto,
   PersonSuggestionDto,
@@ -59,4 +60,20 @@ export interface PeopleService {
    * request, a block or yourself.
    */
   listSuggestions(limit?: number): Promise<ApiResult<readonly PersonSuggestionDto[]>>;
+
+  /** `GET /me/qr` — my current friend-QR token, created on first use (D-175, FR-1.17). */
+  getMyQr(): Promise<ApiResult<FriendQrDto>>;
+
+  /**
+   * `POST /me/qr/rotate` — a new token; the old one stops resolving at once.
+   * 429 when asked too often.
+   */
+  rotateMyQr(): Promise<ApiResult<FriendQrDto>>;
+
+  /**
+   * `GET /users/by-qr/:token` — whose QR this is, as `getUser` shows them. **One
+   * 404 for every miss** (malformed, unknown, rotated, owner deleted). Adding the
+   * person afterwards is the ordinary `sendFriendRequest`.
+   */
+  getUserByQr(token: string): Promise<ApiResult<UserProfileDto>>;
 }
