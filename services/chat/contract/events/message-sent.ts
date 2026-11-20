@@ -36,9 +36,10 @@ export interface MessageSentEvent extends EventEnvelope {
    * other consumer must ignore it explicitly**: it is not content (analytics),
    * has no text to scan (moderation), and nobody is notified about it
    * (notification). Its `preview` is always `''`. A voice message (`audio`,
-   * FR-5.14) has no text either, so its `preview` is the label `Voice message`.
+   * FR-5.14) has no text either, so its `preview` is the label `Voice message`. A `poll`
+   * (FR-5.17) previews as `Poll: <question>`, cut to 140 characters.
    */
-  readonly kind: 'text' | 'image' | 'video' | 'document' | 'audio' | 'system';
+  readonly kind: 'text' | 'image' | 'video' | 'document' | 'audio' | 'poll' | 'system';
   readonly preview: string;
 
   /**

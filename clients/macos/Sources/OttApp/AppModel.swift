@@ -20,6 +20,8 @@ final class AppModel {
     @ObservationIgnored private let peoplePort: any PeopleAPIPort
     @ObservationIgnored private let friendQrPort: any FriendQrAPIPort
     @ObservationIgnored private let invitePort: any GroupInviteAPIPort
+    @ObservationIgnored private let pollPort: any PollAPIPort
+    @ObservationIgnored private let linkPreviewPort: any LinkPreviewAPIPort
     /// Settings > Privacy (FR-3.9).
     let privacy: PrivacyStore
     @ObservationIgnored private let live: LiveController?
@@ -34,6 +36,7 @@ final class AppModel {
     init(composition: AppComposition, time: any TimeSource = SystemTimeSource()) {
         session = composition.session; chatPort = composition.chat
         peoplePort = composition.people; friendQrPort = composition.friendQr; invitePort = composition.invites
+        pollPort = composition.polls; linkPreviewPort = composition.linkPreviews
         privacy = PrivacyStore(people: composition.people)
         live = composition.live; shell = composition.shell; media = composition.media; self.time = time
         // The chat state must not outlive the account; the SQLite wipe is `LiveController.signOut`.
@@ -49,7 +52,10 @@ final class AppModel {
     /// One store per signed-in user, created on first use.
     func chat(for user: AuthUser) -> ChatStore {
         if let existing = chats[user.id] { return existing }
-        let store = ChatStore(chat: chatPort, myUserId: user.id, live: live, time: time)
+        let store = ChatStore(
+            chat: chatPort, myUserId: user.id, live: live, time: time,
+            polls: pollPort, linkPreviews: LinkPreviewStore(port: linkPreviewPort)
+        )
         if let live { store.ingest(from: live) }
         if let shell { wire(store, to: shell) }
         chats[user.id] = store

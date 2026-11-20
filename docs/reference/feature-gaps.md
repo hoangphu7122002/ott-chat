@@ -64,7 +64,8 @@ gaps here are the two that change data shape.
 | **Read-receipt and last-seen privacy** | **done (FR-3.9, D-173)** | Two reciprocal toggles; chat still records every cursor and only the members response, the read fan-out and presence are filtered |
 | **Voice messages** | **done (FR-5.14, D-168)** | Was low: `chat.messages.kind` is a domain-owned list (D-105), so `audio` was a domain change and a deploy, no migration for chat. The real work was client-side recording and the player |
 | **Disappearing messages** | medium | Retention becomes a per-conversation property, and it collides head-on with NFR-10 ("no record is ever hard-deleted"). One of the two has to give, and deciding which is a report-worthy paragraph |
-| **Link previews** | medium | The server fetching a URL a user supplied is **SSRF** — the classic version of it. Needs an allowlist or an egress proxy, and it is a new outbound network path from a system that currently makes none |
+| **Link previews** | **done (FR-5.16, D-178, D-180)** | Was medium: the server fetching a URL a user supplied is **SSRF**. Answered without an egress proxy or a VPC: an address allow-list, one pinned resolution per hop, every redirect re-validated, 512 KB / 3 s / HTML-only caps, in the existing chat Lambda; the card has no image (hotlinking tracks the reader; proxy-storing would put an untrusted image through Lambda against rule 10). |
+| **Polls** | **done (FR-5.17, D-179)** | Low-medium: a new content kind with a votes table. The one trap was single choice, which the schema cannot hold (D-105) and so lives in the vote use case behind a per-poll row lock; the live tally reuses the reaction pattern. |
 | **Scheduled send / drafts** | low | Drafts are client-side. Scheduling needs a timer, which on this architecture means EventBridge — a new component for a small feature |
 
 ## 4. Safety

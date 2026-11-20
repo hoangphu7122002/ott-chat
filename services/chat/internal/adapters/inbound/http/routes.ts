@@ -17,6 +17,8 @@ import {
   postGroupInvite,
   postJoinByInvite,
 } from './handlers/group-invite.js';
+import { postLinkPreview } from './handlers/link-preview.js';
+import { postPollClose, putPollVotes } from './handlers/polls.js';
 import { getPresence } from './handlers/presence.js';
 import { deleteReaction, putReaction } from './handlers/reactions.js';
 import { patchMessage } from './handlers/retraction.js';
@@ -84,6 +86,9 @@ const uuidRoutes: readonly Route<ChatDeps>[] = requireUuidParams([
   // release #7 — reactions (FR-5.5) and read position (FR-3.7, FR-9.2)
   { method: 'put', path: '/conversations/:id/messages/:messageId/reactions', handler: putReaction },
   { method: 'delete', path: '/conversations/:id/messages/:messageId/reactions', handler: deleteReaction },
+  // FR-5.17 (D-179) — polls: set your whole vote, or (creator) close the poll.
+  { method: 'put', path: '/conversations/:id/messages/:messageId/poll/votes', handler: putPollVotes },
+  { method: 'post', path: '/conversations/:id/messages/:messageId/poll/close', handler: postPollClose },
   { method: 'put', path: '/conversations/:id/read', handler: putReadPosition },
   // FR-3.7, D-165 — the device's own acknowledgement: the second tick.
   { method: 'put', path: '/conversations/:id/delivered', handler: putDeliveredPosition },
@@ -102,6 +107,9 @@ const uuidRoutes: readonly Route<ChatDeps>[] = requireUuidParams([
   { method: 'put', path: '/conversations/:id/preferences', handler: putPreferences },
   // BUG-010 — "delete conversation" from the caller's own list; the other side keeps everything.
   { method: 'delete', path: '/conversations/:id', handler: deleteConversation },
+
+  // FR-5.16 (D-178) — the card for a URL. Not conversation-scoped: it is fetched lazily by whoever renders the link.
+  { method: 'post', path: '/link-preview', handler: postLinkPreview },
 
   // FR-14, D-153 — 1-1 calls: ICE servers, and the call log the caller writes when a call ends.
   // A noun of its own (`/calls`): a call is not a message and not under one conversation's path.

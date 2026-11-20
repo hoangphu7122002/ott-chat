@@ -61,6 +61,7 @@ export interface UserActivityIncrements {
   readonly videoCount: number;
   readonly documentCount: number;
   readonly audioCount: number;
+  readonly pollCount: number;
   readonly reactionsGiven: number;
   readonly replyCount: number;
   readonly forwardCount: number;
@@ -77,6 +78,7 @@ const ZERO: UserActivityIncrements = {
   videoCount: 0,
   documentCount: 0,
   audioCount: 0,
+  pollCount: 0,
   reactionsGiven: 0,
   replyCount: 0,
   forwardCount: 0,
@@ -106,6 +108,7 @@ export const messageIncrements = (
     videoCount: kind === 'video' ? 1 : 0,
     documentCount: kind === 'document' ? 1 : 0,
     audioCount: kind === 'audio' ? 1 : 0,
+    pollCount: kind === 'poll' ? 1 : 0,
     replyCount: facts?.isReply === true ? 1 : 0,
     forwardCount: facts?.forwarded === true ? 1 : 0,
     mentionCount: facts?.mentionedUserIds.length ?? 0,

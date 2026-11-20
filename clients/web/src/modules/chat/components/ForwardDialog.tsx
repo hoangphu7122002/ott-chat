@@ -59,7 +59,9 @@ function ForwardSheet({ message }: { readonly message: SentMessage }) {
       ? preview.text
       : preview.kind === 'audio' && preview.durationMs !== undefined
         ? `${t(preview.key)} · ${formatDuration(preview.durationMs)}`
-        : t(preview.key);
+        : preview.kind === 'poll'
+          ? `${t(preview.key)}: ${preview.text}`
+          : t(preview.key);
 
   const send = async () => {
     if (chosen === null || sending) return;

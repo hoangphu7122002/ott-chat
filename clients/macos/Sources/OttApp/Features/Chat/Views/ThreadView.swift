@@ -128,7 +128,8 @@ struct ThreadBody: View {
                         MessageRowView(
                             row: row, isGroup: isGroup,
                             receipt: receiptText(row, receiptSeq: receiptSeq),
-                            actions: actions(for: row.message)
+                            actions: actions(for: row.message),
+                            linkPreviews: store.linkPreviews
                         )
                     }
                 }
@@ -176,7 +177,9 @@ struct ThreadBody: View {
             react: { code in Task { await store.toggleReaction(clientMsgId: id, code: code) } },
             retract: { Task { await store.retract(clientMsgId: id) } },
             retry: { Task { await store.retry(clientMsgId: id) } },
-            discard: { store.discard(clientMsgId: id) }
+            discard: { store.discard(clientMsgId: id) },
+            vote: { optionId in Task { await store.vote(clientMsgId: id, optionId: optionId) } },
+            closePoll: { Task { await store.closePoll(clientMsgId: id) } }
         )
     }
 }

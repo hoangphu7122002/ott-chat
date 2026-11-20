@@ -154,6 +154,14 @@ export const messages = chat.table(
      */
     mentions: jsonb('mentions'),
 
+    /**
+     * FR-5.17 — `{ options: [{ id, text }], multiple, anonymous, closesAt }` for a
+     * `poll`; null for every other kind. Immutable after insert.
+     */
+    poll: jsonb('poll'),
+    /** FR-5.17 — when the creator closed the poll by hand; null = not. */
+    pollClosedAt: timestamp('poll_closed_at', { withTimezone: true, mode: 'string' }),
+
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
     deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
   },
@@ -186,6 +194,54 @@ export const reactions = chat.table(
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
   },
   (table) => [primaryKey({ columns: [table.messageId, table.userId], name: 'reactions_pkey' })],
+);
+
+/**
+ * FR-5.17 — one row per (poll, voter, option). Single choice is not a key on
+ * `(message_id, voter_id)` — it is the vote use case (D-105) — so the primary key
+ * is the whole triple, and what it guarantees is idempotence: voting for an
+ * option you already hold is the same row. `deleted_at` is set when a vote is
+ * withdrawn or changed and cleared by a re-vote.
+ */
+export const pollVotes = chat.table(
+  'poll_votes',
+  {
+    messageId: uuid('message_id').notNull(), // chat.messages.id of the poll; no FK (D-104)
+    voterId: uuid('voter_id').notNull(), // identity.profiles.id; no FK (D-104)
+    optionId: text('option_id').notNull(), // poll.options[].id
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.messageId, table.voterId, table.optionId], name: 'poll_votes_pkey' }),
+    index('poll_votes_message_idx')
+      .using('btree', table.messageId)
+      .where(sql`deleted_at is null`),
+  ],
+);
+
+/**
+ * FR-5.16 — what a public page said about itself, by the hash of the normalised
+ * URL asked for. A cache of someone else's page; never conversation data.
+ */
+export const linkPreviews = chat.table(
+  'link_previews',
+  {
+    urlHash: text('url_hash').primaryKey(),
+    url: text('url').notNull(),
+    status: text('status').notNull(), // 'ok' | 'none' — parsed in domain/link-preview.ts
+    title: text('title'),
+    description: text('description'),
+    siteName: text('site_name'),
+    fetchedAt: timestamp('fetched_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true, mode: 'string' }).notNull(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
+  },
+  (table) => [
+    index('link_previews_expiry_idx')
+      .using('btree', table.expiresAt)
+      .where(sql`deleted_at is null`),
+  ],
 );
 
 /**

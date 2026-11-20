@@ -53,6 +53,8 @@ export function useReplyQuote(conversationId: string, replyTo: ReplyToDto): Quot
             : `${t(`reply.media.${quote.body.media}`)} · ${formatDuration(quote.body.durationMs)}`,
         italic: false,
       };
+    case 'poll':
+      return { quote, name, line: `${t('reply.media.poll')}: ${quote.body.text}`, italic: false };
     case 'retracted':
       return { quote, name, line: t('bubble.retracted'), italic: true };
     case 'unavailable':

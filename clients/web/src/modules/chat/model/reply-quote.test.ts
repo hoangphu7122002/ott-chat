@@ -173,3 +173,21 @@ describe('buildQuote for a voice message (FR-5.14)', () => {
     expect(buildQuote({ messageId: 'm1', original: null }, [live]).body).toEqual({ kind: 'retracted' });
   });
 });
+
+describe('quoting a poll (FR-5.17)', () => {
+  it('quotes the question, from the loaded original or the snapshot', () => {
+    const live = sent({ kind: 'poll', body: 'Lunch?' });
+    expect(buildQuote({ messageId: 'm1', original: null }, [live]).body).toEqual({
+      kind: 'poll',
+      text: 'Lunch?',
+    });
+    expect(
+      buildQuote({ messageId: 'x', original: snapshot({ kind: 'poll', preview: 'Dinner?' }) }, []).body,
+    ).toEqual({ kind: 'poll', text: 'Dinner?' });
+  });
+
+  it('says retracted once the poll is', () => {
+    const live = sent({ kind: 'poll', body: '', retractedAt: '2026-01-02T00:00:00.000Z' });
+    expect(buildQuote({ messageId: 'm1', original: null }, [live]).body).toEqual({ kind: 'retracted' });
+  });
+});

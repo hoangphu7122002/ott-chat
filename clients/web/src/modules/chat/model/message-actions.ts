@@ -17,12 +17,18 @@ export function canCopyText(message: ChatMessage): message is SentMessage {
   return isActionable(message) && message.kind === 'text' && message.body.length > 0;
 }
 
-/** Forward and pin: any standing message, text or attachment. Not a retraction, not a system line. */
+/**
+ * Forward: any standing message, text or attachment. Not a retraction, not a system line, and
+ * not a poll: the server cannot copy one (FR-5.17), so the action is not offered.
+ */
 export function canForward(message: ChatMessage): message is SentMessage {
-  return isActionable(message);
+  return isActionable(message) && message.kind !== 'poll';
 }
 
-export const canPin = canForward;
+/** Pin: any standing message, a poll included. */
+export function canPin(message: ChatMessage): message is SentMessage {
+  return isActionable(message);
+}
 
 /**
  * What the pinned-message bar says under its title: the text itself, or what
@@ -40,6 +46,12 @@ export type PinPreview =
       readonly kind: 'audio';
       readonly key: 'pin.kind.audio';
       readonly durationMs?: number;
+    }
+  | {
+      /** FR-5.17: a poll — `text` is its question. */
+      readonly kind: 'poll';
+      readonly key: 'pin.kind.poll';
+      readonly text: string;
     };
 
 export function pinPreview(message: MessageDto): PinPreview {
@@ -54,6 +66,8 @@ export function pinPreview(message: MessageDto): PinPreview {
       return message.media?.durationMs === undefined
         ? { kind: 'audio', key: 'pin.kind.audio' }
         : { kind: 'audio', key: 'pin.kind.audio', durationMs: message.media.durationMs };
+    case 'poll':
+      return { kind: 'poll', key: 'pin.kind.poll', text: message.body.replace(/\s+/g, ' ').trim() };
     default:
       // Whitespace collapsed: the bar is one line, and a pasted paragraph must not make it tall.
       return { kind: 'text', text: message.body.replace(/\s+/g, ' ').trim() };

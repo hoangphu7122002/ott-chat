@@ -31,6 +31,8 @@ import type {
   MediaUploadUrlResponse,
   MediaViewUrlResponse,
 } from '@chat/contract/api/media';
+import type { LinkPreviewRequest, LinkPreviewResponse } from '@chat/contract/api/link-preview';
+import type { PollDto, VotePollRequest } from '@chat/contract/api/poll';
 import type { SyncPageDto } from '@chat/contract/api/sync';
 import type {
   AskAiRequest,
@@ -120,6 +122,27 @@ export function createRealChatService(currentUserId: string): ChatService {
       apiCall(() =>
         httpClient.patch<MessageDto>(`/conversations/${conversationId}/messages/${messageId}/body`, request),
       ),
+
+    // FR-5.17 — typed as the contract's request, like `setReaction` above.
+    votePoll: (conversationId, messageId, optionIds) =>
+      apiCall(() => {
+        const request: VotePollRequest = { optionIds };
+        return httpClient.put<PollDto>(
+          `/conversations/${conversationId}/messages/${messageId}/poll/votes`,
+          request,
+        );
+      }),
+
+    closePoll: (conversationId, messageId) =>
+      apiCall(() =>
+        httpClient.post<PollDto>(`/conversations/${conversationId}/messages/${messageId}/poll/close`, {}),
+      ),
+
+    getLinkPreview: (url) =>
+      apiCall(() => {
+        const request: LinkPreviewRequest = { url };
+        return httpClient.post<LinkPreviewResponse>('/link-preview', request);
+      }),
 
     // --- release #6: media (ticket #45) ---
 

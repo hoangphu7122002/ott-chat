@@ -34,6 +34,7 @@ public struct ChatMessage: Sendable, Hashable, Identifiable {
     public let system: SystemEventDto?
     public let systemPeople: [SystemPersonDto]
     public let media: MediaDto?
+    public let poll: PollDto?
 
     public var id: String { clientMsgId }
 
@@ -47,7 +48,7 @@ public struct ChatMessage: Sendable, Hashable, Identifiable {
         conversationId = dto.conversationId; senderId = dto.senderId; senderDisplayName = dto.senderDisplayName
         kind = dto.kind; body = dto.body; createdAt = dto.createdAt; status = .sent
         reactions = dto.reactions ?? []; retractedAt = dto.retractedAt; retractedReason = dto.retractedReason
-        system = dto.system; systemPeople = dto.systemPeople ?? []; media = dto.media
+        system = dto.system; systemPeople = dto.systemPeople ?? []; media = dto.media; poll = dto.poll
     }
 
     /// A message drawn before the server has acknowledged it. No `serverId` and no `seq` yet:
@@ -59,19 +60,22 @@ public struct ChatMessage: Sendable, Hashable, Identifiable {
         clientMsgId = pendingClientMsgId; serverId = nil; seq = nil
         self.conversationId = conversationId; self.senderId = senderId; senderDisplayName = nil
         self.kind = kind; self.body = body; self.createdAt = createdAt; self.status = status
-        reactions = []; retractedAt = nil; retractedReason = nil; system = nil; systemPeople = []; self.media = media
+        reactions = []; retractedAt = nil; retractedReason = nil; system = nil; systemPeople = []; self.media = media; poll = nil
     }
 
-    private init(copying o: ChatMessage, status: Status? = nil, reactions: [ReactionSummaryDto]? = nil) {
+    private init(copying o: ChatMessage, status: Status? = nil, reactions: [ReactionSummaryDto]? = nil, poll: PollDto?? = nil) {
         clientMsgId = o.clientMsgId; serverId = o.serverId; seq = o.seq; conversationId = o.conversationId
         senderId = o.senderId; senderDisplayName = o.senderDisplayName; kind = o.kind; body = o.body
         createdAt = o.createdAt; self.status = status ?? o.status; self.reactions = reactions ?? o.reactions
         retractedAt = o.retractedAt; retractedReason = o.retractedReason
         system = o.system; systemPeople = o.systemPeople; media = o.media
+        self.poll = poll ?? o.poll
     }
 
     public func with(status: Status) -> ChatMessage { ChatMessage(copying: self, status: status) }
     public func with(reactions: [ReactionSummaryDto]) -> ChatMessage { ChatMessage(copying: self, reactions: reactions) }
+
+    public func with(poll: PollDto) -> ChatMessage { ChatMessage(copying: self, poll: .some(poll)) }
 
     /// The stored message, for the cache; nil while still pending.
     public var sentMessage: MessageDto? {
@@ -79,7 +83,7 @@ public struct ChatMessage: Sendable, Hashable, Identifiable {
         return MessageDto(
             id: serverId, conversationId: conversationId, senderId: senderId, senderDisplayName: senderDisplayName,
             kind: kind, body: body, clientMsgId: clientMsgId, seq: seq, createdAt: createdAt,
-            media: media, system: system, systemPeople: systemPeople.isEmpty ? nil : systemPeople,
+            media: media, poll: poll, system: system, systemPeople: systemPeople.isEmpty ? nil : systemPeople,
             reactions: reactions.isEmpty ? nil : reactions, retractedAt: retractedAt, retractedReason: retractedReason
         )
     }

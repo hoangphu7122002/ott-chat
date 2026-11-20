@@ -35,6 +35,8 @@ import type {
   TranslateMessageRequest,
   TranslateMessageResponse,
 } from '@chat/contract/api/ai';
+import type { LinkPreviewResponse } from '@chat/contract/api/link-preview';
+import type { PollDto } from '@chat/contract/api/poll';
 import type { ApiResult } from '@web/api';
 
 /**
@@ -109,6 +111,28 @@ export interface ChatService {
     messageId: string,
     request: EditMessageRequest,
   ): Promise<ApiResult<MessageDto>>;
+
+  // --- polls and link previews (FR-5.17 D-179, FR-5.16 D-178) ---
+
+  /**
+   * `PUT /api/v1/conversations/:id/messages/:messageId/poll/votes` — the caller's
+   * **whole** choice (`[]` withdraws). 409 when the poll is closed. Answers the
+   * poll as the caller sees it.
+   */
+  votePoll(
+    conversationId: string,
+    messageId: string,
+    optionIds: readonly string[],
+  ): Promise<ApiResult<PollDto>>;
+
+  /** `POST .../messages/:messageId/poll/close` — the poll's creator only. */
+  closePoll(conversationId: string, messageId: string): Promise<ApiResult<PollDto>>;
+
+  /**
+   * `POST /api/v1/link-preview` `{ url }` — the card for a link, or
+   * `{ preview: null }` for every way a page can fail to yield one. Never an image.
+   */
+  getLinkPreview(url: string): Promise<ApiResult<LinkPreviewResponse>>;
 
   // --- release #6: media (ticket #45) ---
 

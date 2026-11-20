@@ -6,6 +6,7 @@ import type { MemberRole } from '@chat/domain/member-role.js';
 import type { Membership } from '@chat/domain/membership.js';
 import type { Mention } from '@chat/domain/mention.js';
 import type { Message } from '@chat/domain/message.js';
+import type { Poll } from '@chat/domain/poll.js';
 import { parseReplyRef } from './reply-preview.js';
 import type { MessageKind } from '@chat/domain/message-kind.js';
 import type { SystemEvent } from '@chat/domain/system-event.js';
@@ -136,6 +137,31 @@ const mentionsOf = (row: MessageRow): { readonly mentions?: readonly Mention[] }
 };
 
 /**
+ * `poll` (FR-5.17) is `jsonb`, read back as `unknown` and shape-checked like
+ * `media_meta`: a malformed value degrades to "no poll" instead of throwing.
+ * `poll_closed_at` is its own column, merged here.
+ */
+const parsePoll = (value: unknown, closedAt: string | null): Poll | null => {
+  if (typeof value !== 'object' || value === null) return null;
+  const { options, multiple, anonymous, closesAt } = value as Record<string, unknown>;
+  if (!Array.isArray(options)) return null;
+  const parsed: { id: string; text: string }[] = [];
+  for (const option of options as unknown[]) {
+    if (typeof option !== 'object' || option === null) return null;
+    const { id, text } = option as Record<string, unknown>;
+    if (typeof id !== 'string' || typeof text !== 'string') return null;
+    parsed.push({ id, text });
+  }
+  return {
+    options: parsed,
+    multiple: multiple === true,
+    anonymous: anonymous === true,
+    closesAt: typeof closesAt === 'string' ? new Date(closesAt) : null,
+    closedAt: toDate(closedAt),
+  };
+};
+
+/**
  * `seq` is `bigint` in Postgres, read back as `number` — safe below 2^53, which a message counter never approaches.
  *
  * `senderDisplayName` is a **required second argument**, not an optional one
@@ -176,5 +202,6 @@ export const toMessage = (
   retractedReason: row.retractedReason,
   ...(row.editedAt === null ? {} : { editedAt: new Date(row.editedAt) }),
   ...mentionsOf(row),
+  ...(row.kind === 'poll' ? { poll: parsePoll(row.poll, row.pollClosedAt) } : {}),
   ...(row.replyToId === null ? {} : { replyTo: parseReplyRef(row.replyToId, replyPreview) }),
 });

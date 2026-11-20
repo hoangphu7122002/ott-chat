@@ -13,7 +13,9 @@ import { AiAssistantReply } from './AiAssistantReply';
 import { MessageAttachment } from './MessageAttachment';
 import { MessageBody } from './MessageBody';
 import { MessageFooter } from './MessageFooter';
+import { LinkPreviewCard } from './LinkPreviewCard';
 import { MessageTranslation } from './MessageTranslation';
+import { PollMessage } from './PollMessage';
 import { ReadIndicator } from './ReadIndicator';
 import { ReplyQuote } from './ReplyQuote';
 import { SystemLine } from './SystemLine';
@@ -278,6 +280,8 @@ export function MessageBubble({
         */}
           {retracted ? (
             <p className="italic">{t('bubble.retracted')}</p>
+          ) : message.kind === 'poll' ? (
+            <PollMessage message={message} />
           ) : (
             message.body !== '' && (
               <p className={`whitespace-pre-wrap break-words ${emojiOnly ? emojiSizeClass(emojiCount) : ''}`}>
@@ -311,6 +315,9 @@ export function MessageBubble({
           )}
           <MessageFooter message={message} isMine={isMine} />
         </div>
+
+        {/* FR-5.16: the first link's card, under the bubble. Renders nothing until the server has one. */}
+        <LinkPreviewCard message={message} isMine={isMine} />
 
         {/* OUTSIDE the bubble (EVAL D7): a red marker the reader cannot mistake
             for a timestamp, with the server's own words when it gave any. The

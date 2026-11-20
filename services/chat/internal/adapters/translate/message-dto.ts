@@ -1,4 +1,6 @@
 import type { MediaDto, MessageDto, ReactionSummaryDto } from '@chat/contract/api/message.js';
+import type { PollDto } from '@chat/contract/api/poll.js';
+import { emptyPollDto } from '@chat/application/poll-view.js';
 import type { Attachment } from '@chat/domain/media.js';
 import type { Message } from '@chat/domain/message.js';
 
@@ -41,7 +43,12 @@ const toMediaDto = (attachment: Attachment): MediaDto => ({
  * (`contract/api/message.ts` says why: fifty history rows would otherwise
  * carry fifty empty arrays for the common case of no reactions at all).
  */
-export const toMessageDto = (message: Message, reactions?: readonly ReactionSummaryDto[]): MessageDto => {
+export const toMessageDto = (
+  message: Message,
+  reactions?: readonly ReactionSummaryDto[],
+  /** FR-5.17 — the poll as the reader sees it; absent, a poll shows its options with no votes. */
+  pollView?: PollDto,
+): MessageDto => {
   // A retracted message carries neither body nor media (FR-5.6, FR-7.2, D-116):
   // the same argument that empties `body` below applies to the attachment,
   // only more so — a retraction that removes the words and leaves the image
@@ -79,6 +86,12 @@ export const toMessageDto = (message: Message, reactions?: readonly ReactionSumm
     // omitted rather than sent empty — so a history page of fifty text
     // messages does not carry fifty `media: null`.
     ...(media === undefined ? {} : { media }),
+
+    // FR-5.17. Present exactly on a live poll; a retracted one loses it with its question,
+    // for the reason `body` and `media` do (the sender withdrew them).
+    ...(message.poll === undefined || message.poll === null || message.retractedAt !== null
+      ? {}
+      : { poll: pollView ?? emptyPollDto(message.poll) }),
 
     // D-121. Present exactly on a `system` message; omitted otherwise, like
     // `media`. The domain `SystemEvent` and the wire `SystemEventDto` are the

@@ -11,6 +11,8 @@ import OttPlatform
 struct AppComposition {
     let session: SessionStore
     let chat: any ChatAPIPort
+    let polls: any PollAPIPort
+    let linkPreviews: any LinkPreviewAPIPort
     let people: any PeopleAPIPort
     /// F1 (D-175): my friend QR and the people a QR names.
     let friendQr: any FriendQrAPIPort
@@ -45,7 +47,7 @@ struct AppComposition {
 
         return AppComposition(
             session: session,
-            chat: api, people: api, friendQr: api, invites: api, admin: api,
+            chat: api, polls: api, linkPreviews: api, people: api, friendQr: api, invites: api, admin: api,
             shell: ShellComposition(sender: api, currentUserId: { session.user?.id }),
             live: live,
             media: MediaWiring.live(chat: api, people: api)

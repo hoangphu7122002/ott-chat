@@ -7,6 +7,8 @@ public enum SocketFrame: Sendable, Hashable, Decodable {
     case message(MessageDto)
     /// The message's whole reaction summary, not a delta.
     case reaction(conversationId: String, messageId: String, reactions: [ReactionSummaryDto])
+    /// The poll's whole tally for this reader, not a delta (FR-5.17).
+    case poll(conversationId: String, messageId: String, poll: PollDto)
     /// A read high-water mark moved.
     case read(conversationId: String, userId: String, lastReadSeq: Int)
     /// Declared in the contract and never sent (D-10 chose presence by pull).
@@ -16,7 +18,7 @@ public enum SocketFrame: Sendable, Hashable, Decodable {
     case unknown(type: String)
 
     private enum Key: String, CodingKey {
-        case type, message, conversationId, messageId, reactions, userId, lastReadSeq, online
+        case type, message, conversationId, messageId, reactions, poll, userId, lastReadSeq, online
     }
 
     public init(from decoder: any Decoder) throws {
@@ -30,6 +32,12 @@ public enum SocketFrame: Sendable, Hashable, Decodable {
                 conversationId: try c.decode(String.self, forKey: .conversationId),
                 messageId: try c.decode(String.self, forKey: .messageId),
                 reactions: try c.decode([ReactionSummaryDto].self, forKey: .reactions)
+            )
+        case "poll":
+            self = .poll(
+                conversationId: try c.decode(String.self, forKey: .conversationId),
+                messageId: try c.decode(String.self, forKey: .messageId),
+                poll: try c.decode(PollDto.self, forKey: .poll)
             )
         case "read":
             self = .read(

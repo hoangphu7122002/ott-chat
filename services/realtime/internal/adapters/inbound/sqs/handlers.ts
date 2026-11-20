@@ -3,6 +3,7 @@ import { handleDeliveredAdvanced } from '@realtime/application/handle-delivered-
 import { handleMessageEdited } from '@realtime/application/handle-message-edited.js';
 import { handleMessageRetracted } from '@realtime/application/handle-message-retracted.js';
 import { handleMessageSent } from '@realtime/application/handle-message-sent.js';
+import { handlePollChanged } from '@realtime/application/handle-poll-changed.js';
 import { handleReadAdvanced } from '@realtime/application/handle-read-advanced.js';
 import { handleReactionChanged } from '@realtime/application/handle-reaction-changed.js';
 import type { ConnectionPoster, ConnectionRepository, EventStore } from '@realtime/application/ports.js';
@@ -33,6 +34,8 @@ export async function processRecord(deps: RealtimeDeps, body: string): Promise<R
   if (parsed.value.type === 'ReactionAdded' || parsed.value.type === 'ReactionRemoved') {
     return handleReactionChanged(deps, parsed.value);
   }
+  // FR-5.17 — a vote or a close reaches open sockets as a `poll` frame with the whole tally.
+  if (parsed.value.type === 'PollChanged') return handlePollChanged(deps, parsed.value);
   if (parsed.value.type === 'ReadAdvanced') return handleReadAdvanced(deps, parsed.value);
   // FR-3.7, D-165 — the second tick.
   if (parsed.value.type === 'DeliveredAdvanced') return handleDeliveredAdvanced(deps, parsed.value);

@@ -39,6 +39,11 @@ describe('chatApp', () => {
         'put /conversations/:id/read',
         'put /conversations/:id/delivered',
 
+        // FR-5.17 (D-179) — polls: set your vote, close your poll. FR-5.16 (D-178) — link preview.
+        'put /conversations/:id/messages/:messageId/poll/votes',
+        'post /conversations/:id/messages/:messageId/poll/close',
+        'post /link-preview',
+
         // Release #11, B5 — gallery and search (D-123).
         'get /conversations/:id/media',
         'get /conversations/:id/messages/search',

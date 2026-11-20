@@ -5,6 +5,7 @@
  * in a browser.
  */
 
+import type { CreatePollRequest, PollDto } from './poll.js';
 import type { SystemEventDto, SystemPersonDto } from './system-event.js';
 
 /**
@@ -14,7 +15,12 @@ import type { SystemEventDto, SystemPersonDto } from './system-event.js';
  * `body`: the server writes it when a group changes, and **no client may send
  * one** — see `SendableMessageKindDto`.
  */
-export type MessageKindDto = 'text' | 'image' | 'video' | 'document' | 'audio' | 'system';
+export type MessageKindDto = 'text' | 'image' | 'video' | 'document' | 'audio' | 'poll' | 'system';
+
+/**
+ * `poll` (FR-5.17, D-179) carries a `poll` block and its `body` is the question.
+ * A client that does not know the kind must show a neutral placeholder.
+ */
 
 /** What a client may put in `SendMessageRequest.kind`. `system` is refused with 400 (D-121). */
 export type SendableMessageKindDto = Exclude<MessageKindDto, 'system'>;
@@ -174,6 +180,13 @@ export interface MessageDto {
   readonly media?: MediaDto;
 
   /**
+   * Present exactly when `kind` is `poll` and the message is not retracted
+   * (FR-5.17): options, flags and the tally **as this reader sees it** (`mine`).
+   * A retracted poll loses it with the question.
+   */
+  readonly poll?: PollDto;
+
+  /**
    * Present exactly when `kind` is `system` (D-121): what happened to the
    * group. `senderId` is then the same user as `system.actorId`, and `body`
    * is empty. Never unread, never notified, never counted as content.
@@ -274,6 +287,11 @@ export interface SendMessageRequest {
    * at an `@` — otherwise 400.
    */
   readonly mentions?: readonly MentionDto[];
+  /**
+   * FR-5.17 — required when `kind` is `poll` (and refused otherwise). `body` is
+   * then the question (1..300 characters).
+   */
+  readonly poll?: CreatePollRequest;
 }
 
 /**

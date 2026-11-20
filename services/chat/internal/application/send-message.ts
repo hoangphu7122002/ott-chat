@@ -15,8 +15,10 @@ import { createMessageKind } from '@chat/domain/message-kind.js';
 import type { MessageKind } from '@chat/domain/message-kind.js';
 import type { Mention } from '@chat/domain/mention.js';
 import type { Message } from '@chat/domain/message.js';
+import { createPoll, validateQuestion, type Poll } from '@chat/domain/poll.js';
 import { MEDIA_LIMITS } from '@chat/contract/api/media.js';
 import type { MediaDto } from '@chat/contract/api/message.js';
+import type { CreatePollRequest } from '@chat/contract/api/poll.js';
 import { refuseAcrossBlock } from './refuse-across-block.js';
 import { refuseOutsideFriendship } from './refuse-outside-friendship.js';
 import { resolveMentions } from './resolve-mentions.js';
@@ -45,6 +47,8 @@ export interface SendMessageInput {
   readonly replyToMessageId?: string;
   /** FR-5.13 — who `body` @mentions; validated by `resolveMentions` before anything is written. */
   readonly mentions?: readonly Mention[];
+  /** FR-5.17 — required when `kind` is `poll` (then `body` is the question) and refused for any other kind. */
+  readonly poll?: CreatePollRequest;
 }
 
 /**
@@ -74,6 +78,8 @@ interface MessageRepositoryWithMedia extends MessageRepository {
     forwardedFromId?: string | null,
     /** FR-5.13 — validated by `resolveMentions`; same widening, same reason. */
     mentions?: readonly Mention[],
+    /** FR-5.17 — the validated definition of a `poll`; same widening, same reason. */
+    poll?: Poll | null,
   ): Promise<Result<Message, AppError>>;
 }
 
@@ -171,7 +177,11 @@ export const sendMessage = async (
   //
   // After membership, not before: someone who is not in the conversation
   // should be told that, and not have the content of their message assessed.
-  const violation = ports.policy?.check(input.body) ?? null;
+  // FR-5.17: a poll's options are text people read too, so each is checked like the question.
+  const violation =
+    [input.body, ...(input.poll?.options ?? [])]
+      .map((text) => ports.policy?.check(text) ?? null)
+      .find((found) => found !== null) ?? null;
   if (violation !== null) {
     return err(forbidden(`this message was not sent: it contains a banned term — "${violation}"`));
   }
@@ -180,7 +190,34 @@ export const sendMessage = async (
   // `system` never gets here — `createMessageKind` refuses it (D-121) — and is
   // spelled out only so the index below is a media kind by type, not by luck.
   const kindValue = kind.value.value;
-  const limit = kindValue === 'text' || kindValue === 'system' ? undefined : MEDIA_LIMITS[kindValue];
+  const limit =
+    kindValue === 'text' || kindValue === 'system' || kindValue === 'poll'
+      ? undefined
+      : MEDIA_LIMITS[kindValue];
+
+  // FR-5.17. A poll is its question (`body`) and its definition; any other kind
+  // with a `poll` block is a malformed send, refused rather than dropped.
+  let body = input.body;
+  let poll: Poll | null = null;
+  if (kindValue === 'poll') {
+    if (input.poll === undefined) return err(invalid('a poll message requires its poll definition'));
+    const question = validateQuestion(input.body);
+    if (!question.ok) return question;
+    body = question.value;
+    const created = createPoll(
+      {
+        options: input.poll.options,
+        multiple: input.poll.multiple,
+        anonymous: input.poll.anonymous,
+        closesAt: input.poll.closesAt === undefined ? undefined : new Date(input.poll.closesAt),
+      },
+      ports.clock.now(),
+    );
+    if (!created.ok) return created;
+    poll = created.value;
+  } else if (input.poll !== undefined) {
+    return err(invalid('only a poll message carries a poll definition'));
+  }
 
   // 1. The domain rule, against what the request *claims* — for EVERY kind,
   // `text` included: a text send with a stray `media` block must be refused
@@ -188,11 +225,11 @@ export const sendMessage = async (
   // catches a shape that is wrong regardless of what S3 says (no `media` at
   // all, a body sent alongside one, a content type outside the kind's
   // allow-list) before spending a call on `verify`.
-  const claimedOk = validateAttachment(kind.value, input.body, input.media, limit);
+  const claimedOk = validateAttachment(kind.value, body, input.media, limit);
   if (!claimedOk.ok) return claimedOk;
 
   let attachment: Attachment | null = null;
-  if (kind.value.value !== 'text') {
+  if (kind.value.value !== 'text' && kind.value.value !== 'poll') {
     const claimed = input.media;
     if (claimed === undefined) {
       // Unreachable: `validateAttachment` already refused a non-text kind
@@ -218,7 +255,7 @@ export const sendMessage = async (
     // the sender's claim (FR-5.14, D-168), checked here against the same limits.
     const verifiedOk = validateAttachment(
       kind.value,
-      input.body,
+      body,
       {
         ...verified.value,
         ...(claimed.durationMs === undefined ? {} : { durationMs: claimed.durationMs }),
@@ -277,13 +314,14 @@ export const sendMessage = async (
     input.conversationId,
     input.senderId,
     kind.value,
-    input.body,
+    body,
     input.clientMsgId,
     ports.clock.now(),
     attachment,
     replyToId,
     null,
     mentions.value,
+    poll,
   );
   if (!sent.ok) return sent;
 

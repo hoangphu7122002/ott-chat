@@ -1,4 +1,5 @@
 import type { MediaDto, MessageDto, ReplyToDto, SendMessageRequest } from '@chat/contract/api/message';
+import type { CreatePollRequest } from '@chat/contract/api/poll';
 
 /**
  * A message the client has drawn before the server has acknowledged it —
@@ -21,6 +22,8 @@ export interface SendingMessage {
    * waveform and length), so its bubble can draw before the server answers. Only voice reads it.
    */
   readonly media?: MediaDto;
+  /** FR-5.17: the options of a poll this client is sending, so its bubble can draw before the server answers. */
+  readonly poll?: CreatePollRequest;
   /**
    * E06 (FR-11.1): the server said "too many requests" and this message is waiting
    * to go again by itself. Same message, same `clientMsgId` — the bubble only says

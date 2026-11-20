@@ -41,13 +41,14 @@ public enum MemberRole: WireEnum {
 
 /// `MessageKindDto`. `system` is written by the server only.
 public enum MessageKind: WireEnum {
-    case text, image, video, document, system, unknown(String)
+    case text, image, video, document, poll, system, unknown(String)
     public init(wire: String) {
         switch wire {
         case "text": self = .text
         case "image": self = .image
         case "video": self = .video
         case "document": self = .document
+        case "poll": self = .poll
         case "system": self = .system
         default: self = .unknown(wire)
         }
@@ -58,6 +59,7 @@ public enum MessageKind: WireEnum {
         case .image: "image"
         case .video: "video"
         case .document: "document"
+        case .poll: "poll"
         case .system: "system"
         case let .unknown(value): value
         }
@@ -67,7 +69,7 @@ public enum MessageKind: WireEnum {
 /// `SendableMessageKindDto`: what a client may send. Closed on purpose, so a
 /// client can never ask for `system`.
 public enum SendableMessageKind: String, Codable, Sendable, Hashable {
-    case text, image, video, document
+    case text, image, video, document, poll
 }
 
 /// `GET /conversations/:id/media?kind=`.
@@ -166,6 +168,7 @@ public struct MessageDto: Codable, Sendable, Hashable, Identifiable {
     public let seq: Int
     public let createdAt: String
     public let media: MediaDto?
+    public let poll: PollDto?
     public let system: SystemEventDto?
     public let systemPeople: [SystemPersonDto]?
     public let reactions: [ReactionSummaryDto]?
@@ -175,12 +178,12 @@ public struct MessageDto: Codable, Sendable, Hashable, Identifiable {
     public init(
         id: String, conversationId: String, senderId: String, senderDisplayName: String? = nil,
         kind: MessageKind, body: String, clientMsgId: String, seq: Int, createdAt: String,
-        media: MediaDto? = nil, system: SystemEventDto? = nil, systemPeople: [SystemPersonDto]? = nil,
+        media: MediaDto? = nil, poll: PollDto? = nil, system: SystemEventDto? = nil, systemPeople: [SystemPersonDto]? = nil,
         reactions: [ReactionSummaryDto]? = nil, retractedAt: String? = nil, retractedReason: String? = nil
     ) {
         self.id = id; self.conversationId = conversationId; self.senderId = senderId
         self.senderDisplayName = senderDisplayName; self.kind = kind; self.body = body
-        self.clientMsgId = clientMsgId; self.seq = seq; self.createdAt = createdAt; self.media = media
+        self.clientMsgId = clientMsgId; self.seq = seq; self.createdAt = createdAt; self.media = media; self.poll = poll
         self.system = system; self.systemPeople = systemPeople; self.reactions = reactions
         self.retractedAt = retractedAt; self.retractedReason = retractedReason
     }
@@ -289,8 +292,9 @@ public struct SendMessageRequest: Codable, Sendable, Hashable {
     public let body: String
     public let clientMsgId: String
     public let media: MediaDto?
-    public init(kind: SendableMessageKind, body: String, clientMsgId: String, media: MediaDto? = nil) {
-        self.kind = kind; self.body = body; self.clientMsgId = clientMsgId; self.media = media
+    public let poll: CreatePollRequest?
+    public init(kind: SendableMessageKind, body: String, clientMsgId: String, media: MediaDto? = nil, poll: CreatePollRequest? = nil) {
+        self.kind = kind; self.body = body; self.clientMsgId = clientMsgId; self.media = media; self.poll = poll
     }
 }
 

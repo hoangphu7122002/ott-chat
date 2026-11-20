@@ -8,6 +8,7 @@ import type { ConversationDto } from '@chat/contract/api/conversation.js';
 import type { GroupInviteDto } from '@chat/contract/api/group-invite.js';
 import type { MemberDto, MemberPageDto } from '@chat/contract/api/member.js';
 import type { MessageDto, MessagePageDto, ReactionSummaryDto } from '@chat/contract/api/message.js';
+import type { PollDto } from '@chat/contract/api/poll.js';
 
 export type { ConversationDto, MemberDto, MemberPageDto, MessageDto, MessagePageDto };
 
@@ -170,11 +171,14 @@ export const toMessagePageDto = (
   messages: readonly Message[],
   limit: number,
   reactionsByMessageId?: ReadonlyMap<string, readonly ReactionSummaryDto[]>,
+  pollsByMessageId?: ReadonlyMap<string, PollDto>,
 ): MessagePageDto => {
   const oldest = messages[messages.length - 1];
   const nextBeforeSeq = messages.length === limit && oldest !== undefined ? oldest.seq : null;
   return {
-    items: messages.map((message) => toMessageDto(message, reactionsByMessageId?.get(message.id))),
+    items: messages.map((message) =>
+      toMessageDto(message, reactionsByMessageId?.get(message.id), pollsByMessageId?.get(message.id)),
+    ),
     nextBeforeSeq,
   };
 };

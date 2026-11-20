@@ -130,6 +130,8 @@ export const forwardMessage = async (
   if (isDeleted(message) || message.seq <= source.value.joinedAtSeq) return err(notFound('message'));
   if (isRetracted(message)) return err(invalid('a retracted message cannot be forwarded'));
   if (isSystemKind(message.kind)) return err(invalid('a system message cannot be forwarded'));
+  // FR-5.17: a copy would be a second poll with its own votes, not the one that was asked about.
+  if (message.kind.value === 'poll') return err(invalid('a poll cannot be forwarded'));
 
   const blocked = await refuseAcrossBlock(ports.blocks, target.value, input.callerId);
   if (!blocked.ok) return blocked;

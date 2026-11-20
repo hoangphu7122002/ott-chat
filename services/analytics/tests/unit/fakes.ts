@@ -37,6 +37,7 @@ const emptyRow = (): UserActivityRow => ({
   videoCount: 0,
   documentCount: 0,
   audioCount: 0,
+  pollCount: 0,
   replyCount: 0,
   forwardCount: 0,
   mentionCount: 0,

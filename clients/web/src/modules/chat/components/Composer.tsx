@@ -36,6 +36,7 @@ import { selectEditing, useEditStore } from '@web/stores/editStore';
 import { useMessagesStore } from '@web/stores/messagesStore';
 import { useReadStateStore } from '@web/stores/readStateStore';
 import { selectReplyDraft, useReplyStore } from '@web/stores/replyStore';
+import { CreatePollDialog } from './CreatePollDialog';
 import { EditComposerBar } from './EditComposerBar';
 import { MENTION_LISTBOX_ID, MentionPicker, mentionOptionId } from './MentionPicker';
 import { ReplyComposerBar } from './ReplyComposerBar';
@@ -268,6 +269,7 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
 
   // --- voice message (FR-5.14) ---------------------------------------------------
   // `voice` is "the recording bar is open"; its `token` makes each tap a fresh take.
+  const [pollOpen, setPollOpen] = useState(false);
   const [voice, setVoice] = useState<{ readonly token: number } | null>(null);
   // What the live region says once the bar has closed ("Voice message sent", "Recording cancelled").
   const [voiceNotice, setVoiceNotice] = useState('');
@@ -640,6 +642,8 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
         {voiceNotice}
       </p>
 
+      {pollOpen && <CreatePollDialog onCreate={onSend} onClose={() => setPollOpen(false)} />}
+
       <form
         ref={formRef}
         onSubmit={handleSubmit}
@@ -671,6 +675,20 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
                 strokeLinejoin="round"
                 d="M21 11.5 12.5 20a5 5 0 0 1-7-7l8-8a3.5 3.5 0 0 1 5 5l-8 8a2 2 0 0 1-3-3l7.5-7.5"
               />
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setPollOpen(true)}
+            // A poll is a new message, not part of an edit.
+            disabled={editMode}
+            aria-label={t('composer.poll')}
+            title={t('composer.poll')}
+            className="tap-target flex shrink-0 items-center justify-center rounded-pill text-text-secondary hover:bg-hairline hover:text-text-primary disabled:opacity-40"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5 fill-none stroke-current stroke-2">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M5 20V10M12 20V4M19 20v-7" />
             </svg>
           </button>
 

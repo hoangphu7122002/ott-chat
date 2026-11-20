@@ -76,6 +76,7 @@ export const createStatisticsRepository = (
           video: sql<number>`coalesce(sum(${dailyUserActivity.videoCount}), 0)::int`,
           document: sql<number>`coalesce(sum(${dailyUserActivity.documentCount}), 0)::int`,
           audio: sql<number>`coalesce(sum(${dailyUserActivity.audioCount}), 0)::int`,
+          poll: sql<number>`coalesce(sum(${dailyUserActivity.pollCount}), 0)::int`,
           reaction: sql<number>`coalesce(sum(${dailyUserActivity.reactionsGiven}), 0)::int`,
         })
         .from(dailyUserActivity)
@@ -88,6 +89,7 @@ export const createStatisticsRepository = (
         { kind: 'video', count: totals.video },
         { kind: 'document', count: totals.document },
         { kind: 'audio', count: totals.audio },
+        { kind: 'poll', count: totals.poll },
         { kind: 'reaction', count: totals.reaction },
       ]);
     } catch (error) {

@@ -13,6 +13,9 @@ import type {
   ConversationPreferenceRepository,
   ConversationRepository,
   EventPublisher,
+  LinkPageFetcher,
+  LinkPreviewCache,
+  PollRepository,
   IceRelayProvider,
   OutboxRelayTrigger,
   MediaUrlSigner,
@@ -73,6 +76,13 @@ export interface ChatDeps {
    */
   readonly reactions?: ReactionRepository;
   readonly readState?: ReadStateRepository;
+
+  /** FR-5.17, D-179 — poll votes. Absent: a poll reads with no votes, and voting answers 500 on those two routes only. */
+  readonly polls?: PollRepository;
+
+  /** FR-5.16, D-178 — the SSRF-safe page fetcher and its cache. Absent answers 500 on `/link-preview` only. */
+  readonly linkFetcher?: LinkPageFetcher;
+  readonly linkCache?: LinkPreviewCache;
 
   /** FR-9.3 delta sync. Optional like the other later-release ports: absent answers 500 on `/sync` only. */
   readonly sync?: SyncReader;

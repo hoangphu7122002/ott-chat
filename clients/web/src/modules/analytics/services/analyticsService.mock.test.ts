@@ -15,6 +15,7 @@ describe('createMockAnalyticsService', () => {
         'audio',
         'document',
         'image',
+        'poll',
         'reaction',
         'text',
         'video',
