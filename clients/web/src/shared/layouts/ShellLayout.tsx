@@ -4,6 +4,7 @@ import type { AuthUser } from '@web/modules/auth';
 import { AppUpdateBanner } from '@web/modules/download';
 import { useI18n } from '@web/shared/i18n';
 import type { MessageKey } from '@web/shared/i18n';
+import { IosInstallBanner } from '@web/shared/ui/IosInstallGuide';
 import { ConnectionBanner } from '@web/shared/layouts/ConnectionBanner';
 import { useVisualViewportHeight } from '@web/shared/layouts/useVisualViewportHeight';
 import { EmptyState } from '@web/shared/ui';
@@ -244,6 +245,9 @@ export function ShellLayout({
 
       {/* The installed Android app only: a newer APK is published (D-186). Nothing on the web. */}
       <AppUpdateBanner />
+
+      {/* iPhone Safari in a tab only: how to add the app to the Home Screen (D-188). */}
+      <IosInstallBanner />
 
       {/* Everything below the banner. The row/column switch lives here, not on
           the root, so the banner is always a full-width strip above the rail
