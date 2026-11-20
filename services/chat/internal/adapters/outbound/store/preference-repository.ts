@@ -19,8 +19,14 @@ import { conversationMembers as members, conversations } from './schema.js';
  */
 export const createConversationPreferenceRepository = (db: Database): ConversationPreferenceRepository => ({
   async set(conversationId, userId, change): Promise<Result<void, AppError>> {
-    const assignments: { pinnedAt?: ReturnType<typeof sql> | null; mutedAt?: ReturnType<typeof sql> | null } =
-      {};
+    type Assignment = ReturnType<typeof sql> | null;
+    const assignments: {
+      pinnedAt?: Assignment;
+      mutedAt?: Assignment;
+      archivedAt?: Assignment;
+      archivedAtSeq?: Assignment;
+      markedUnreadAt?: Assignment;
+    } = {};
     if (change.pinnedAt !== undefined) {
       assignments.pinnedAt =
         change.pinnedAt === null
@@ -32,6 +38,26 @@ export const createConversationPreferenceRepository = (db: Database): Conversati
         change.mutedAt === null
           ? null
           : sql`coalesce(${members.mutedAt}, ${change.mutedAt.toISOString()}::timestamptz)`;
+    }
+    if (change.archivedAt !== undefined) {
+      if (change.archivedAt === null) {
+        assignments.archivedAt = null;
+        assignments.archivedAtSeq = null;
+      } else {
+        // Idempotent like a pin: archiving what is still archived keeps its first
+        // head. An archive a newer message already undid is a fresh one, so the
+        // head is re-read in this same statement (never a head read earlier).
+        const head = sql`coalesce((select c.last_message_seq from chat.conversations c where c.id = ${conversationId}), 0)`;
+        const stillArchived = sql`${members.archivedAt} is not null and ${members.archivedAtSeq} >= ${head}`;
+        assignments.archivedAt = sql`case when ${stillArchived} then ${members.archivedAt} else ${change.archivedAt.toISOString()}::timestamptz end`;
+        assignments.archivedAtSeq = sql`case when ${stillArchived} then ${members.archivedAtSeq} else ${head} end`;
+      }
+    }
+    if (change.markedUnreadAt !== undefined) {
+      assignments.markedUnreadAt =
+        change.markedUnreadAt === null
+          ? null
+          : sql`coalesce(${members.markedUnreadAt}, ${change.markedUnreadAt.toISOString()}::timestamptz)`;
     }
     if (Object.keys(assignments).length === 0) return ok(undefined);
 
@@ -64,6 +90,10 @@ export const createConversationPreferenceRepository = (db: Database): Conversati
           clearedBeforeSeq: head,
           lastReadSeq: sql`greatest(${members.lastReadSeq}, ${head})`,
           pinnedAt: null,
+          // FR-2.11 — a deleted thread is neither archived nor flagged.
+          archivedAt: null,
+          archivedAtSeq: null,
+          markedUnreadAt: null,
         })
         // D-163: also a former member's row — they may tidy a read-only thread
         // away. The deleted-at filter is off on purpose; the use case decides who may.

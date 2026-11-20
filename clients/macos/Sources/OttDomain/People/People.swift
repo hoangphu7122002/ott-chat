@@ -9,8 +9,44 @@ public struct ProfileDto: Codable, Sendable, Hashable, Identifiable {
     public let email: String
     public let displayName: String
     public let avatarUrl: String?
-    public init(id: String, email: String, displayName: String, avatarUrl: String? = nil) {
+    /// FR-3.9 privacy toggles. Absent on the wire means on.
+    public let showReadReceipts: Bool
+    public let showLastSeen: Bool
+
+    public init(id: String, email: String, displayName: String, avatarUrl: String? = nil, showReadReceipts: Bool = true, showLastSeen: Bool = true) {
         self.id = id; self.email = email; self.displayName = displayName; self.avatarUrl = avatarUrl
+        self.showReadReceipts = showReadReceipts; self.showLastSeen = showLastSeen
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, email, displayName, avatarUrl, showReadReceipts, showLastSeen }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        email = try c.decode(String.self, forKey: .email)
+        displayName = try c.decode(String.self, forKey: .displayName)
+        avatarUrl = try c.decodeIfPresent(String.self, forKey: .avatarUrl)
+        showReadReceipts = try c.decodeIfPresent(Bool.self, forKey: .showReadReceipts) ?? true
+        showLastSeen = try c.decodeIfPresent(Bool.self, forKey: .showLastSeen) ?? true
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(email, forKey: .email)
+        try c.encode(displayName, forKey: .displayName)
+        try c.encodeIfPresent(avatarUrl, forKey: .avatarUrl)
+        try c.encode(showReadReceipts, forKey: .showReadReceipts)
+        try c.encode(showLastSeen, forKey: .showLastSeen)
+    }
+}
+
+/// `PATCH /me { showReadReceipts?, showLastSeen? }` (204, no body). Send only the changed field.
+public struct UpdatePrivacyRequest: Codable, Sendable, Hashable {
+    public let showReadReceipts: Bool?
+    public let showLastSeen: Bool?
+    public init(showReadReceipts: Bool? = nil, showLastSeen: Bool? = nil) {
+        self.showReadReceipts = showReadReceipts; self.showLastSeen = showLastSeen
     }
 }
 

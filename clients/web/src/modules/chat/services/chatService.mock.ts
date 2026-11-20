@@ -128,7 +128,11 @@ function silentWavDataUrl(): string {
  * something in every tab against the mock. Group only; the direct
  * conversation keeps its three turns.
  */
-const SEED_MEDIA: ReadonlyArray<{ kind: MediaGalleryKind; contentType: string; filename?: string }> = [
+const SEED_MEDIA: ReadonlyArray<{
+  kind: Exclude<MediaGalleryKind, 'link'>;
+  contentType: string;
+  filename?: string;
+}> = [
   { kind: 'image', contentType: 'image/webp' },
   { kind: 'document', contentType: 'application/pdf', filename: 'architecture.pdf' },
   { kind: 'image', contentType: 'image/jpeg' },
@@ -333,7 +337,10 @@ export function createMockChatService(currentUserId: string): ChatService {
 
   // Chat extras (D-144): one pin per thread, and this user's own pin/mute per conversation.
   const pinnedByConversation = new Map<string, string>();
-  const preferences = new Map<string, { pinnedAt?: string; mutedAt?: string }>();
+  const preferences = new Map<
+    string,
+    { pinnedAt?: string; mutedAt?: string; archivedAt?: string; markedUnreadAt?: string }
+  >();
   const MAX_PINNED = 5;
   /** BUG-010 — conversations this user deleted from their own list. */
   const hiddenConversations = new Set<string>();
@@ -343,11 +350,13 @@ export function createMockChatService(currentUserId: string): ChatService {
     const decorated = conversations
       .filter((c) => !hiddenConversations.has(c.id))
       .map((c) => {
-        const { pinnedAt, mutedAt } = preferences.get(c.id) ?? {};
+        const { pinnedAt, mutedAt, archivedAt, markedUnreadAt } = preferences.get(c.id) ?? {};
         return {
           ...c,
           ...(pinnedAt === undefined ? {} : { pinnedAt }),
           ...(mutedAt === undefined ? {} : { mutedAt }),
+          ...(archivedAt === undefined ? {} : { archivedAt }),
+          ...(markedUnreadAt === undefined ? {} : { markedUnreadAt }),
         };
       });
     const pinned = decorated
@@ -580,8 +589,13 @@ export function createMockChatService(currentUserId: string): ChatService {
     },
 
     setConversationPreferences: async (conversationId, change) => {
-      if (change.pinned === undefined && change.muted === undefined) {
-        return failure(ErrorCode.Invalid, 'say what to change: pinned, muted or both');
+      if (
+        change.pinned === undefined &&
+        change.muted === undefined &&
+        change.archived === undefined &&
+        change.markedUnread === undefined
+      ) {
+        return failure(ErrorCode.Invalid, 'say what to change: pinned, muted, archived or markedUnread');
       }
       if (!conversations.some((c) => c.id === conversationId)) {
         return failure(ErrorCode.NotFound, 'conversation not found');
@@ -600,6 +614,14 @@ export function createMockChatService(currentUserId: string): ChatService {
       if (change.pinned === false) delete current.pinnedAt;
       if (change.muted === true && current.mutedAt === undefined) current.mutedAt = now;
       if (change.muted === false) delete current.mutedAt;
+      // FR-2.11, as the server does: archiving drops the pin, pinning unarchives.
+      if (change.archived === true && current.archivedAt === undefined) {
+        current.archivedAt = now;
+        delete current.pinnedAt;
+      }
+      if (change.archived === false || change.pinned === true) delete current.archivedAt;
+      if (change.markedUnread === true && current.markedUnreadAt === undefined) current.markedUnreadAt = now;
+      if (change.markedUnread === false) delete current.markedUnreadAt;
       preferences.set(conversationId, current);
       return { ok: true, value: undefined };
     },
@@ -878,7 +900,9 @@ export function createMockChatService(currentUserId: string): ChatService {
 
     getMediaGallery: async (conversationId, kind, beforeSeq, limit) => {
       const eligible = (messagesByConversation.get(conversationId) ?? []).filter(
-        (m) => m.kind === kind && m.retractedAt === undefined,
+        (m) =>
+          m.retractedAt === undefined &&
+          (kind === 'link' ? m.kind === 'text' && /https?:\/\//i.test(m.body) : m.kind === kind),
       );
       return { ok: true, value: pageBackwards(eligible, beforeSeq, limit) };
     },

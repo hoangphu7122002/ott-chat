@@ -35,6 +35,8 @@ const profileOf = (id: string, name: string, mail: string): Profile => {
     displayName: displayName.value,
     avatarUrl: null,
     coverUrl: null,
+    showReadReceipts: true,
+    showLastSeen: true,
     deletedAt: null,
   };
 };

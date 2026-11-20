@@ -1,8 +1,9 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { err, ok } from '@ott/kernel';
 import { toAppError, type Database } from '@ott/platform/postgres';
 import type { EventEnricher } from '@chat/application/ports.js';
 import { toMessageDto } from '@chat/adapters/translate/message-dto.js';
+import { readAudience } from '@chat/domain/receipt-privacy.js';
 import { toMessage } from './rows.js';
 import { conversationMembers as members, messages, reactions, users } from './schema.js';
 import { messageSystemPeopleSql } from './system-people.js';
@@ -63,8 +64,24 @@ export const createEventEnricher =
       }
 
       // A read position names no message and no reaction: members are all it needs.
-      if (event.type === 'ReadAdvanced' || event.type === 'DeliveredAdvanced') {
+      if (event.type === 'DeliveredAdvanced') {
+        // Delivery is never hidden (D-173): everyone who can see Sent sees Delivered.
         return ok({ ...event, memberIds });
+      }
+      if (event.type === 'ReadAdvanced') {
+        // FR-3.9, D-173 — the cursor was recorded; who is told about it is filtered
+        // here, the one place that knows members and their flags together. `memberIds`
+        // on this event is therefore the AUDIENCE, not the roster (see read-advanced.ts).
+        const settings = await db
+          .select({ userId: users.id, showReadReceipts: users.showReadReceipts })
+          .from(users)
+          .where(inArray(users.id, memberIds));
+        const flags = new Map(settings.map((row) => [row.userId, row.showReadReceipts]));
+        const audience = readAudience(
+          event.readerId,
+          memberIds.map((userId) => ({ userId, showReadReceipts: flags.get(userId) ?? true })),
+        );
+        return ok({ ...event, memberIds: audience });
       }
 
       const reactionRows = await db

@@ -94,10 +94,32 @@ import OttKernel
 
     // MARK: Identity
 
+    @Test func profilePrivacyFlagsDefaultToTrueWhenAbsent() throws {
+        let json = #"{"id":"u","email":"a@b.c","displayName":"A"}"#
+        let profile = try TestJSON.decoder().decode(ProfileDto.self, from: Data(json.utf8))
+        #expect(profile.showReadReceipts && profile.showLastSeen)
+    }
+
+    @Test func memberReadHiddenAbsentIsFalseAndTrueDecodes() throws {
+        let base = #"{"userId":"u","role":"member","joinedAtSeq":1,"lastReadSeq":0"#
+        let absent = try TestJSON.decoder().decode(MemberDto.self, from: Data((base + "}").utf8))
+        #expect(!absent.readHidden)
+        let hidden = try TestJSON.decoder().decode(MemberDto.self, from: Data((base + #","readHidden":true}"#).utf8))
+        #expect(hidden.readHidden)
+    }
+
+    @Test func updatePrivacyRequestEncodesOnlyTheChangedField() throws {
+        let data = try TestJSON.encoder().encode(UpdatePrivacyRequest(showLastSeen: false))
+        let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(object.count == 1 && object["showLastSeen"] as? Bool == false)
+    }
+
     @Test func profile() throws {
         let profile = try assertParity(ProfileDto.self, "profile")
         #expect(profile.email == "an@example.com")
         #expect(profile.avatarUrl == nil)
+        #expect(profile.showReadReceipts)
+        #expect(!profile.showLastSeen)
     }
 
     @Test func userSearchHidesEmailsOfOthers() throws {

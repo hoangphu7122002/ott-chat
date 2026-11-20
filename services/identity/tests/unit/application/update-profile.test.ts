@@ -16,6 +16,8 @@ const alice: Profile = {
   displayName: displayName.value,
   avatarUrl: null,
   coverUrl: null,
+  showReadReceipts: true,
+  showLastSeen: true,
   deletedAt: null,
 };
 
@@ -155,5 +157,39 @@ describe('updateProfile — cover (FR-1.3, D-167)', () => {
       { callerId: 'user-2', targetId: 'user-1', coverUrl: 'https://cdn.example.com/c.webp' },
     );
     expect(!result.ok && result.error.code).toBe('FORBIDDEN');
+  });
+
+  // FR-3.9, D-173
+  it('turns read receipts off without touching last seen or the name', async () => {
+    const profiles = new FakeProfileRepository([alice]);
+    const result = await updateProfile(
+      { profiles },
+      { callerId: 'user-1', targetId: 'user-1', showReadReceipts: false },
+    );
+    expect(isOk(result)).toBe(true);
+    const after = await profiles.findById('user-1');
+    if (!after.ok) throw new Error('missing');
+    expect(after.value.showReadReceipts).toBe(false);
+    expect(after.value.showLastSeen).toBe(true);
+    expect(after.value.displayName.value).toBe('Alice');
+  });
+
+  it('turns last seen off and back on', async () => {
+    const profiles = new FakeProfileRepository([alice]);
+    await updateProfile({ profiles }, { callerId: 'user-1', targetId: 'user-1', showLastSeen: false });
+    const off = await profiles.findById('user-1');
+    if (off.ok) expect(off.value.showLastSeen).toBe(false);
+    await updateProfile({ profiles }, { callerId: 'user-1', targetId: 'user-1', showLastSeen: true });
+    const on = await profiles.findById('user-1');
+    if (on.ok) expect(on.value.showLastSeen).toBe(true);
+  });
+
+  it('forbids changing another user’s privacy', async () => {
+    const profiles = new FakeProfileRepository([alice]);
+    const result = await updateProfile(
+      { profiles },
+      { callerId: 'user-2', targetId: 'user-1', showReadReceipts: false },
+    );
+    expect(isErr(result)).toBe(true);
   });
 });

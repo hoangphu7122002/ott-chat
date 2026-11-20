@@ -33,6 +33,7 @@ struct ChatShellView: View {
             if let thread = chat.selectedThread {
                 ThreadView(
                     store: thread, conversation: chat.selectedConversation, attachments: attachments,
+                    sharedMedia: { chat.sharedMedia(for: thread.conversationId) },
                     inviteGroup: inviteAction(for: chat.selectedConversation)
                 ).id(thread.conversationId)
             } else {

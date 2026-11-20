@@ -117,6 +117,10 @@ export const toConversationDto = (input: Conversation | ConversationListEntry): 
     // The caller's own pin and mute; omitted when off, like the system fields above.
     ...(entry.preferences?.pinnedAt ? { pinnedAt: entry.preferences.pinnedAt.toISOString() } : {}),
     ...(entry.preferences?.mutedAt ? { mutedAt: entry.preferences.mutedAt.toISOString() } : {}),
+    ...(entry.preferences?.archivedAt ? { archivedAt: entry.preferences.archivedAt.toISOString() } : {}),
+    ...(entry.preferences?.markedUnreadAt
+      ? { markedUnreadAt: entry.preferences.markedUnreadAt.toISOString() }
+      : {}),
   };
 };
 
@@ -128,7 +132,10 @@ export const toConversationDto = (input: Conversation | ConversationListEntry): 
  * name for is the client's decision, and a placeholder here would make
  * "unknown" indistinguishable from a real name.
  */
-export const toMemberDto = ({ membership, displayName, avatarUrl }: NamedMembership): MemberDto => ({
+export const toMemberDto = (
+  { membership, displayName, avatarUrl }: NamedMembership,
+  readHidden = false,
+): MemberDto => ({
   userId: membership.userId,
   role: membership.role.value,
   joinedAtSeq: membership.joinedAtSeq,
@@ -136,6 +143,8 @@ export const toMemberDto = ({ membership, displayName, avatarUrl }: NamedMembers
   lastDeliveredSeq: membership.lastDeliveredSeq,
   displayName,
   avatarUrl,
+  // D-173: only ever sent as `true`, so a response for a conversation where everybody shares is unchanged.
+  ...(readHidden ? { readHidden: true } : {}),
 });
 
 /**
@@ -145,8 +154,10 @@ export const toMemberDto = ({ membership, displayName, avatarUrl }: NamedMembers
  * `MemberPageDto`.
  */
 export const toMemberPageDto = (members: ConversationMembers): MemberPageDto => ({
-  items: members.members.map(toMemberDto),
-  formerMembers: members.formerMembers.map(toMemberDto),
+  items: members.members.map((entry) => toMemberDto(entry, members.readHidden?.has(entry.membership.userId))),
+  formerMembers: members.formerMembers.map((entry) =>
+    toMemberDto(entry, members.readHidden?.has(entry.membership.userId)),
+  ),
 });
 
 /**

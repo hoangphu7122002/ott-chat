@@ -295,9 +295,11 @@ Any current member may pin or unpin; each change is written as a **system messag
 Disappears from the thread when the pinned message is retracted.
 
 #### Conversation preference
-A member's own **pin** and **mute** of a conversation in their list. Per member, never
+A member's own **pin**, **mute**, **archive** and **mark-unread** of a conversation in their list. Per member, never
 per conversation: nobody else sees it, it writes no message and takes no `seq`. Muting
-changes presentation only — the unread count stays exact.
+changes presentation only — the unread count stays exact. An **archived** conversation sits in
+an Archived section until a new message arrives (FR-2.11); **marked unread** is a manual flag that
+opening the conversation clears; neither is a message nor changes the count.
 
 #### Deleted conversation (from my list)
 A member's own **hide-and-clear** of a conversation (FR-2.9, D-158): it leaves their list and
@@ -404,6 +406,7 @@ Three different claims, and they are not interchangeable.
   on a socket", and not "was shown".
 - **Read** (the word on screen is **Seen**) means a recipient saw it. Reading implies
   delivered: `delivered >= read` for every member, always.
+- **Read receipts can be turned off per person** (FR-3.9, D-173), and that is mutual: you then see no Seen from anyone. Sent and Delivered are never hidden, and the numbers below are recorded either way; only what is shown changes.
 - Delivered and read are recorded as **one number each per member** — how far they have
   got — not as a row per message (D-09). They are per **user**, not per device: reading
   on a phone clears the badge on a laptop, and the first device to acknowledge delivers it.

@@ -75,6 +75,14 @@ export const vi: Record<MessageKey, string> = {
   'row.unmute': 'Bật lại thông báo',
   'row.pinned': 'Đã ghim',
   'row.muted': 'Đã tắt thông báo',
+  /* FR-2.11 — lưu trữ và đánh dấu chưa đọc, riêng từng thành viên. */
+  'row.archive': 'Lưu trữ cuộc trò chuyện',
+  'row.unarchive': 'Bỏ lưu trữ cuộc trò chuyện',
+  'row.markUnread': 'Đánh dấu chưa đọc',
+  'row.markRead': 'Đánh dấu đã đọc',
+  'row.markedUnread': 'Đã đánh dấu chưa đọc',
+  'list.archived': 'Đã lưu trữ ({count})',
+  'list.archived.hide': 'Ẩn các cuộc trò chuyện đã lưu trữ',
   'row.left': 'Đã rời nhóm',
   /* BUG-010 — xóa hội thoại khỏi danh sách của riêng mình. */
   'row.delete': 'Xóa hội thoại',
@@ -140,6 +148,7 @@ export const vi: Record<MessageKey, string> = {
   'receipt.group.pending': 'Chưa nhận',
   'receipt.deliveredTo': 'Đã nhận: {count}/{total} người',
   'receipt.more': 'và {count} người khác',
+  'receipt.offNote': 'Không hiển thị: {count} người trong số này (hoặc bạn) đã tắt báo đã xem.',
   'receipt.close': 'Đóng',
 
   /* Reactions. `reaction.pick` and `reaction.chip` are accessible names built
@@ -490,6 +499,8 @@ export const vi: Record<MessageKey, string> = {
   'browse.tabs': 'Đã chia sẻ trong cuộc trò chuyện',
   'browse.tab.media': 'Ảnh/Video',
   'browse.tab.files': 'File',
+  'browse.tab.links': 'Liên kết',
+  'browse.links.empty': 'Chưa có liên kết nào được chia sẻ.',
   'browse.media.empty': 'Chưa có ảnh hoặc video nào được chia sẻ.',
   'browse.files.empty': 'Chưa có file nào được chia sẻ.',
   'browse.media.failed': 'Không tải được nội dung đã chia sẻ.',
@@ -878,6 +889,14 @@ export const vi: Record<MessageKey, string> = {
   'download.updates': 'Cập nhật: ứng dụng chưa tự cập nhật. Hãy quay lại trang này khi có phiên bản mới.',
   'download.back': 'Về ứng dụng',
   'profile.section.app': 'Ứng dụng',
+  'profile.section.privacy': 'Quyền riêng tư',
+  'profile.privacy.readReceipts': 'Hiện trạng thái đã xem',
+  'profile.privacy.readReceiptsHint':
+    'Nếu tắt, người khác sẽ không thấy khi bạn đã đọc tin nhắn của họ, và bạn cũng không thấy khi họ đã đọc tin nhắn của bạn. Bạn vẫn thấy Đã gửi và Đã nhận.',
+  'profile.privacy.lastSeen': 'Hiện lần truy cập cuối và trạng thái trực tuyến',
+  'profile.privacy.lastSeenHint':
+    'Nếu tắt, người khác sẽ thấy bạn ngoại tuyến, và bạn cũng không thấy khi họ trực tuyến.',
+  'profile.privacy.error': 'Không lưu được. Cài đặt của bạn chưa thay đổi.',
   'profile.app.version': 'Phiên bản ứng dụng',
   'profile.app.versionValue': '{version} · build {date}',
 

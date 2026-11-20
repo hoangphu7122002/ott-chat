@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { uuidv7 } from '@ott/kernel';
 import { createConversationRepository } from '@chat/adapters/outbound/store/conversation-repository.js';
 import { createConversationPreferenceRepository } from '@chat/adapters/outbound/store/preference-repository.js';
+import { createReadStateRepository } from '@chat/adapters/outbound/store/read-state-repository.js';
 import { createMessageRepository } from '@chat/adapters/outbound/store/message-repository.js';
 import { createTransactionRunner } from '@chat/adapters/outbound/store/transaction-runner.js';
 import { pinMessage, unpinMessage, getPinnedMessage } from '@chat/application/pin-message.js';
@@ -65,14 +66,16 @@ describe('conversation preferences: the caller’s own pin and mute', () => {
     await preferences.set(group.id, ann, { pinnedAt: when, mutedAt: when });
 
     const listed = await conversations.listForUser(ann);
-    expect(listed.ok && listed.value.find((e) => e.conversation.id === group.id)?.preferences).toEqual({
+    expect(listed.ok && listed.value.find((e) => e.conversation.id === group.id)?.preferences).toMatchObject({
       pinnedAt: when,
       mutedAt: when,
     });
 
     await preferences.set(group.id, ann, { pinnedAt: null, mutedAt: null });
     const cleared = await conversations.listForUser(ann);
-    expect(cleared.ok && cleared.value.find((e) => e.conversation.id === group.id)?.preferences).toEqual({
+    expect(
+      cleared.ok && cleared.value.find((e) => e.conversation.id === group.id)?.preferences,
+    ).toMatchObject({
       pinnedAt: null,
       mutedAt: null,
     });
@@ -240,5 +243,77 @@ describe('forwarding a message', () => {
     const a = await forwardMessage(deps, input);
     const b = await forwardMessage(deps, input);
     expect(a.ok && b.ok && a.value.id === b.value.id).toBe(true);
+  });
+});
+
+describe('archive and mark-unread (FR-2.11, D-171)', () => {
+  const prefsOf = async (userId: string, conversationId: string) => {
+    const result = await conversations.listForUser(userId);
+    if (!result.ok) throw new Error(result.error.message);
+    return result.value.find((entry) => entry.conversation.id === conversationId)?.preferences;
+  };
+
+  it('archives for that member only, and a newer message brings the thread back', async () => {
+    const ann = testUserId();
+    const bob = testUserId();
+    const group = await groupOf(ann, bob);
+    await createTestMessage(group.id);
+
+    await preferences.set(group.id, ann, { archivedAt: new Date() });
+    expect((await prefsOf(ann, group.id))?.archivedAt).not.toBeNull();
+    expect((await prefsOf(bob, group.id))?.archivedAt).toBeNull();
+    // Still listed: the client draws the Archived section from the flag.
+    expect(await listedIds(ann)).toContain(group.id);
+
+    await createTestMessage(group.id);
+    expect((await prefsOf(ann, group.id))?.archivedAt).toBeNull();
+  });
+
+  it('archiving twice keeps the first head; unarchiving clears it', async () => {
+    const ann = testUserId();
+    const group = await groupOf(ann);
+    await createTestMessage(group.id);
+    const first = new Date('2026-01-01T00:00:00Z');
+    await preferences.set(group.id, ann, { archivedAt: first });
+    await preferences.set(group.id, ann, { archivedAt: new Date('2026-06-01T00:00:00Z') });
+    expect((await prefsOf(ann, group.id))?.archivedAt).toEqual(first);
+
+    await preferences.set(group.id, ann, { archivedAt: null });
+    expect((await prefsOf(ann, group.id))?.archivedAt).toBeNull();
+  });
+
+  it('marked-unread survives until the thread is opened (mark-read), even at the head', async () => {
+    const ann = testUserId();
+    const group = await groupOf(ann);
+    const sent = await createTestMessage(group.id);
+    const readState = createReadStateRepository(db);
+    await readState.markRead(group.id, ann, sent.seq);
+
+    await preferences.set(group.id, ann, { markedUnreadAt: new Date() });
+    expect((await prefsOf(ann, group.id))?.markedUnreadAt).not.toBeNull();
+
+    // The read mark does not move (already at the head); the flag is cleared anyway.
+    const marked = await readState.markRead(group.id, ann, sent.seq);
+    expect(marked.ok && marked.value.advanced).toBe(false);
+    expect((await prefsOf(ann, group.id))?.markedUnreadAt).toBeNull();
+  });
+
+  it('does not touch a member who has left, and deleting the thread clears both', async () => {
+    const ann = testUserId();
+    const gone = testUserId();
+    const group = await groupOf(ann, gone);
+    await softDeleteTestMember(group.id, gone);
+    await preferences.set(group.id, gone, { archivedAt: new Date(), markedUnreadAt: new Date() });
+    const rows = await sql<{ archived_at: unknown; marked_unread_at: unknown }[]>`
+      select archived_at, marked_unread_at from chat.conversation_members
+       where conversation_id = ${group.id} and user_id = ${gone}`;
+    expect(rows[0]).toEqual({ archived_at: null, marked_unread_at: null });
+
+    await preferences.set(group.id, ann, { archivedAt: new Date(), markedUnreadAt: new Date() });
+    await preferences.hide(group.id, ann, new Date());
+    const after = await sql<{ archived_at: unknown; marked_unread_at: unknown }[]>`
+      select archived_at, marked_unread_at from chat.conversation_members
+       where conversation_id = ${group.id} and user_id = ${ann}`;
+    expect(after[0]).toEqual({ archived_at: null, marked_unread_at: null });
   });
 });

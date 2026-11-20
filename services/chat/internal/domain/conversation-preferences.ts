@@ -12,6 +12,10 @@ import { err, invalid, ok, type AppError, type Result } from '@ott/kernel';
 export interface ConversationPreferences {
   readonly pinnedAt: Date | null;
   readonly mutedAt: Date | null;
+  /** FR-2.11 — set only while the archive still holds: a newer message clears it (D-171). */
+  readonly archivedAt: Date | null;
+  /** FR-2.11 — marked unread by hand; cleared when the conversation is opened (D-171). */
+  readonly markedUnreadAt: Date | null;
 }
 
 /**
@@ -25,9 +29,14 @@ export const MAX_PINNED_CONVERSATIONS = 5;
 export interface PreferenceChange {
   readonly pinned?: boolean | undefined;
   readonly muted?: boolean | undefined;
+  readonly archived?: boolean | undefined;
+  readonly markedUnread?: boolean | undefined;
 }
 
 export const parsePreferenceChange = (change: PreferenceChange): Result<PreferenceChange, AppError> =>
-  change.pinned === undefined && change.muted === undefined
-    ? err(invalid('say what to change: pinned, muted or both'))
+  change.pinned === undefined &&
+  change.muted === undefined &&
+  change.archived === undefined &&
+  change.markedUnread === undefined
+    ? err(invalid('say what to change: pinned, muted, archived or markedUnread'))
     : ok(change);

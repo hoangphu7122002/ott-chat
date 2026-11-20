@@ -98,6 +98,7 @@ final class FakeRequestingPeople: PeopleAPIPort, @unchecked Sendable {
     func blocks() async throws -> [BlockedUserDto] { throw Unused() }
     func block(userId: String) async throws { throw Unused() }
     func unblock(userId: String) async throws { throw Unused() }
+    func updatePrivacy(_ request: UpdatePrivacyRequest) async throws { throw Unused() }
 }
 
 private func bo(_ friendship: FriendshipState = .none, id: String = "u2") -> UserProfileDto {

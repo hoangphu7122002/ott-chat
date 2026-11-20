@@ -6,7 +6,7 @@ import { conversationAvatar } from '@web/modules/chat/model/avatar';
 import { UNKNOWN_PERSON_KEY, personName } from '@web/modules/chat/model/display-name';
 import { oneLinePreview } from '@web/modules/chat/model/preview';
 import { rowSystemNames, systemLineText } from '@web/modules/chat/model/system-line';
-import { badgeIsLoud, isMuted, isPinned } from '@web/modules/chat/model/message-actions';
+import { badgeIsLoud, isMarkedUnread, isMuted, isPinned } from '@web/modules/chat/model/message-actions';
 import {
   ConversationRowMenu,
   MuteGlyph,
@@ -168,7 +168,9 @@ export function ConversationListItem({ conversation, currentUserId, now }: Conve
   const preview = oneLinePreview(rawPreview);
 
   const unread = conversation.unreadCount;
-  const isUnread = unread > 0;
+  // FR-2.11: a manual flag reads as unread (bold) until the thread is opened.
+  const markedUnread = isMarkedUnread(conversation);
+  const isUnread = unread > 0 || markedUnread;
   // FR-5.13: the server derives this from the unread messages, so it clears when they are read.
   const mentioned = conversation.hasUnreadMention === true;
   // Chat extras (D-144). A muted row keeps its exact count and shows it quietly.
@@ -273,7 +275,16 @@ export function ConversationListItem({ conversation, currentUserId, now }: Conve
                 @
               </span>
             ) : null}
-            {isUnread ? (
+            {markedUnread && unread === 0 ? (
+              <span
+                role="img"
+                aria-label={t('row.markedUnread')}
+                title={t('row.markedUnread')}
+                className="size-2.5 shrink-0 rounded-pill bg-accent"
+                data-testid="marked-unread-dot"
+              />
+            ) : null}
+            {unread > 0 ? (
               <span
                 className={`flex h-5 min-w-5 shrink-0 items-center justify-center rounded-pill px-1.5 text-micro leading-none font-semibold tabular-nums ${
                   loud ? 'bg-badge-bg text-badge-text' : 'bg-surface-hover text-text-secondary'

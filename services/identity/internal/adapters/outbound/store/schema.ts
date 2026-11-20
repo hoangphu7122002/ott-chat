@@ -1,4 +1,4 @@
-import { index, jsonb, pgSchema, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, index, jsonb, pgSchema, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
 /**
@@ -45,6 +45,9 @@ export const profiles = identity.table(
     displayName: text('display_name').notNull(),
     avatarUrl: text('avatar_url'),
     coverUrl: text('cover_url'),
+    /** D-173. Shown by default; chat reads them from ProfileChanged. */
+    showReadReceipts: boolean('show_read_receipts').notNull().default(true),
+    showLastSeen: boolean('show_last_seen').notNull().default(true),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
     deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),

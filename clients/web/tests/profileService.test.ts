@@ -32,6 +32,8 @@ describe('createMockProfileService', () => {
         displayName: 'An Nguyen',
         avatarUrl: null,
         coverUrl: null,
+        showReadReceipts: true,
+        showLastSeen: true,
       },
     });
   });
@@ -59,7 +61,29 @@ describe('createMockProfileService', () => {
 });
 
 describe('applyProfileUpdate', () => {
-  const base = { id: 'u1', email: 'a@example.com', displayName: 'A', avatarUrl: null, coverUrl: null };
+  const base = {
+    id: 'u1',
+    email: 'a@example.com',
+    displayName: 'A',
+    avatarUrl: null,
+    coverUrl: null,
+    showReadReceipts: true,
+    showLastSeen: true,
+  };
+
+  // FR-3.9, D-173
+  it('applies each privacy toggle alone and leaves the other', () => {
+    expect(applyProfileUpdate(base, { showReadReceipts: false })).toEqual({
+      ...base,
+      showReadReceipts: false,
+    });
+    expect(applyProfileUpdate(base, { showLastSeen: false })).toEqual({ ...base, showLastSeen: false });
+    expect(applyProfileUpdate({ ...base, showReadReceipts: false }, { showLastSeen: false })).toEqual({
+      ...base,
+      showReadReceipts: false,
+      showLastSeen: false,
+    });
+  });
 
   // QA-2: `avatarUrl` can only clear now (`null`); an avatar is set by `avatarKey`.
   it('renames and leaves the avatar when only displayName is sent (FR-1.3)', () => {
@@ -171,7 +195,14 @@ describe('createRealProfileService', () => {
 });
 
 describe('the cover (D-167)', () => {
-  const base = { id: 'u1', email: 'a@example.com', displayName: 'A', avatarUrl: 'https://x/a.png' };
+  const base = {
+    id: 'u1',
+    email: 'a@example.com',
+    displayName: 'A',
+    avatarUrl: 'https://x/a.png',
+    showReadReceipts: true,
+    showLastSeen: true,
+  };
 
   it('applyProfileUpdate removes the cover with null and leaves the avatar and name', () => {
     expect(applyProfileUpdate({ ...base, coverUrl: 'https://x/c.webp' }, { coverUrl: null })).toEqual({

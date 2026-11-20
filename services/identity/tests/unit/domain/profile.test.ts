@@ -13,6 +13,8 @@ const makeProfile = (deletedAt: Date | null): Profile => ({
   displayName: displayName.value,
   avatarUrl: null,
   coverUrl: null,
+  showReadReceipts: true,
+  showLastSeen: true,
   deletedAt,
 });
 

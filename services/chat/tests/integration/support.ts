@@ -46,6 +46,19 @@ export const setTestAvatar = async (id: string, url: string): Promise<void> => {
   await sql`update chat.users set avatar_url = ${url}, profile_at = now() where id = ${id}`;
 };
 
+/** D-173 — turns the two privacy flags off in chat's copy, as a ProfileChanged would. */
+export const setTestPrivacy = async (
+  id: string,
+  flags: { readonly showReadReceipts?: boolean; readonly showLastSeen?: boolean },
+): Promise<void> => {
+  await sql`
+    update chat.users
+       set show_read_receipts = ${flags.showReadReceipts ?? true},
+           show_last_seen = ${flags.showLastSeen ?? true},
+           profile_at = now()
+     where id = ${id}`;
+};
+
 /** Sets a user's display name in chat's copy, as a ProfileChanged would. */
 export const setTestDisplayName = async (id: string, name: string): Promise<void> => {
   await sql`update chat.users set display_name = ${name}, profile_at = now() where id = ${id}`;
