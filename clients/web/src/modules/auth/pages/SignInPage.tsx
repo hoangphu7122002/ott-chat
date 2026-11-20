@@ -170,6 +170,8 @@ export interface SignInPageProps {
   photoPicker?: ReactNode;
   /** Leave a half-finished sign-up ("Not you?") from the name step. */
   onSignOut?(): Promise<void>;
+  /** Shown above the landing's heading, e.g. "Open this invite in the app?" for an invite link opened signed out. */
+  inviteNotice?: ReactNode;
 }
 
 const EMPTY_VALUES: AuthFormValues = {
@@ -217,6 +219,7 @@ export function SignInPage({
   onCompleteProfile,
   photoPicker,
   onSignOut,
+  inviteNotice,
 }: SignInPageProps) {
   const { t, tp, text } = useI18n();
   const formId = useId();
@@ -588,6 +591,7 @@ export function SignInPage({
   return (
     <main className="flex min-h-full w-full flex-col items-center justify-center bg-app-bg px-5 py-10">
       <div className="w-full max-w-sm">
+        {isLanding && inviteNotice}
         <div className="mb-6 flex flex-col items-center gap-3 text-center">
           <AppMark />
           <div>

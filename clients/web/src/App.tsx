@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { getConfig } from '@web/configs';
 import { PersistedQueryProvider } from '@web/configs/PersistedQueryProvider';
@@ -23,6 +23,8 @@ import { useClientStorage } from '@web/shared/storage';
 import { resetClientState } from '@web/shared/storage/resetClientState';
 import { I18nProvider, useI18n } from '@web/shared/i18n';
 import type { MessageKey } from '@web/shared/i18n';
+import { inviteFromPath, rememberPendingInvite, takePendingInvite } from '@web/shared/model/open-in-app';
+import { OpenInAppBanner } from '@web/shared/ui/OpenInAppBanner';
 import { useDisplayPreferences } from '@web/shared/theme/useDisplayPreferences';
 
 /** Public and rare (a QR code, a shared link), so a chunk of its own, not main-chunk weight. */
@@ -57,6 +59,35 @@ function NewUserPhoto() {
   );
 }
 
+const currentPath = (): string => chatRouter.history.location.pathname;
+const subscribePath = (onChange: () => void): (() => void) => chatRouter.history.subscribe(onChange);
+
+/**
+ * An invite link (`/add|join/<token>`) opened while signed out lands on the sign-in
+ * screen, so this is where the app gets its chance to take it: the "Open in app" prompt
+ * above the form, before anyone signs in on the web. It also parks the invite for after
+ * sign-in, because Google's redirect comes back to `/` and the path would be lost.
+ * Follows the router's history, so a link the native shell pushes is parked too.
+ */
+function InviteSignInNotice() {
+  const path = useSyncExternalStore(subscribePath, currentPath);
+  const link = inviteFromPath(path);
+  useEffect(() => {
+    rememberPendingInvite(sessionStorageOrNull(), path);
+  }, [path]);
+  return link === null ? null : <OpenInAppBanner link={link} />;
+}
+
+/** After sign-in: goes to the invite parked above, unless the person is already on an invite. Used once. */
+function ResumePendingInvite() {
+  useEffect(() => {
+    const pending = takePendingInvite(sessionStorageOrNull());
+    if (pending === null || inviteFromPath(chatRouter.history.location.pathname) !== null) return;
+    chatRouter.history.replace(pending);
+  }, []);
+  return null;
+}
+
 /**
  * Providers outermost, then the one decision this level makes: signed in or
  * not. Signed in renders the one router (`ChatRouterProvider`) for the whole
@@ -87,7 +118,12 @@ function Routes() {
   if (auth.status === 'loading') return null;
 
   if (auth.status === 'signedIn') {
-    return <ChatRouterProvider />;
+    return (
+      <>
+        <ResumePendingInvite />
+        <ChatRouterProvider />
+      </>
+    );
   }
 
   const googleSignInEnabled = getConfig().googleSignInEnabled;
@@ -122,6 +158,7 @@ function Routes() {
       onCompleteProfile={completeProfile}
       photoPicker={<NewUserPhoto />}
       onSignOut={auth.signOut}
+      inviteNotice={<InviteSignInNotice />}
     />
   );
 }
