@@ -25,16 +25,44 @@ const listed = async () => {
 };
 
 describe('chat.banned_terms (D-187)', () => {
-  it('the migration seeds Vietnamese terms, and they match accent-less text', async () => {
+  it('the migration seeds Vietnamese terms, and they match accent-less text on whole words', async () => {
     const terms = await listed();
-    expect(terms.length).toBeGreaterThanOrEqual(15);
-    expect(terms.some((t) => t.term === 'đồ khốn' && t.normalized === 'do khon')).toBe(true);
+    expect(terms.length).toBeGreaterThanOrEqual(7);
+    expect(terms.some((t) => t.term === 'địt mẹ mày' && t.normalized === 'dit me may')).toBe(true);
     // The seed's `normalized` column was typed by hand into SQL: it must equal what the code computes.
     for (const t of terms) {
       const parsed = createBannedTerm(t.term);
       expect(parsed.ok && parsed.value.normalized).toBe(t.normalized);
     }
-    expect(findBannedTerm('mày là do khon', terms)).toBe('đồ khốn');
+    expect(findBannedTerm('mày là thang khon', terms)).toBe('thằng khốn');
+  });
+
+  it('the word-boundary migration removed the seeds that flag ordinary phrases, and only those', async () => {
+    const live = await listed();
+    for (const dropped of [
+      'đụ má',
+      'đụ mẹ',
+      'đồ khốn',
+      'lũ khốn',
+      'thằng chó',
+      'chó chết',
+      'mất dạy',
+      'vô học',
+    ]) {
+      expect(live.some((t) => t.term === dropped && t.createdBy === null)).toBe(false);
+    }
+    // The QA false positives, end to end against the seeded list.
+    for (const phrase of [
+      'vì lý do không có tiền',
+      'đó không phải việc của tôi',
+      'lũ không biết',
+      'dù mà tôi bận',
+      'dù mệt vẫn đi',
+      'edit meeting',
+      'mỗi tháng cho tôi 5 triệu',
+    ]) {
+      expect(findBannedTerm(phrase, live), phrase).toBeNull();
+    }
   });
 
   it('create then list round-trips every column; a seeded term has no author', async () => {
@@ -48,7 +76,7 @@ describe('chat.banned_terms (D-187)', () => {
       updatedBy: term.updatedBy,
     });
     expect(found?.createdAt.getTime()).toBe(term.createdAt.getTime());
-    const seeded = (await listed()).find((t) => t.term === 'đồ khốn');
+    const seeded = (await listed()).find((t) => t.term === 'địt mẹ mày');
     expect(seeded?.createdBy).toBeNull();
   });
 

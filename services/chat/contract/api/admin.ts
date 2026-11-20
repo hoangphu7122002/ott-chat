@@ -66,11 +66,14 @@ export interface ModerationReviewResultDto {
  * admin only (FR-7.1, D-187): the banned-term list. A message (or an edit, or a forward) that
  * contains an active term is refused and never stored.
  *
- * Matching is a substring of the folded text (lower case, accents dropped, `đ` read as `d`), so
- * `dm` also catches `đm`. Built-in terms (`builtin: true`, D-116) are code: listed, never
+ * Matching is by whole words (D-187): the term's words must appear consecutively in the text,
+ * case ignored, `đ` read as `d` (so `dm` also catches `đm`); a phrase of two or more words also
+ * matches with accents dropped. `scam` does not catch `scammer`. The built-in terms are
+ * unchanged substrings (D-116). Built-in terms (`builtin: true`, D-116) are code: listed, never
  * editable (`id` is `builtin:<term>`). `POST` answers 201 with the term; a duplicate of a live
  * or built-in term answers 409; a term outside the limits answers 400. `PUT` renames in place
- * (404, 409 as above). `DELETE` answers 204 (404 for an unknown id).
+ * (404, 409 as above). `DELETE` answers 204 (404 for an unknown id). `PUT` and `DELETE` on a
+ * built-in id answer 409 "built-in terms are read-only".
  */
 export interface BannedTermDto {
   readonly id: string;
