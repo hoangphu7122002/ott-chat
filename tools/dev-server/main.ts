@@ -601,7 +601,8 @@ async function loadAiDeps(localServiceToken: ServiceTokenConfig): Promise<AiDeps
       { createDeferredTranscriptionAdapter, ...openAiAdapters },
     ] = await Promise.all([
       import('node:crypto'),
-      import('@ott/platform/postgres'),
+      // D-184 — ai's own database, not the Supabase one identity uses.
+      serviceDatabase('ai'),
       import('@ai/domain/index.js'),
       import('@ai/adapters/outbound/store/index.js'),
       import('@ai/adapters/outbound/openai/index.js'),
@@ -684,6 +685,12 @@ const SERVICE_DATABASES = {
     env: 'ANALYTICS_DATABASE_URL',
     local: 'postgresql://analytics_owner:local@127.0.0.1:54439/analytics',
   },
+  // D-184
+  notification: {
+    env: 'NOTIFICATION_DATABASE_URL',
+    local: 'postgresql://notification_owner:local@127.0.0.1:54439/notification',
+  },
+  ai: { env: 'AI_DATABASE_URL', local: 'postgresql://ai_owner:local@127.0.0.1:54439/ai' },
 } as const;
 const serviceDatabases = new Map<string, { readonly db: Database; readonly sql: Sql }>();
 async function serviceDatabase(service: keyof typeof SERVICE_DATABASES) {
@@ -760,6 +767,8 @@ async function startLocalOutboxRelay(localBucket: boolean): Promise<void> {
     ]);
     const analytics = await serviceDatabase('analytics');
     const chat = await serviceDatabase('chat');
+    // D-184 — notification's own database; it reads no table of identity's.
+    const notification = await serviceDatabase('notification');
 
     interface Queued {
       readonly messageId: string;
@@ -816,10 +825,10 @@ async function startLocalOutboxRelay(localBucket: boolean): Promise<void> {
     });
     queues.set('notification', {
       handle: notificationSqs.createHandler({
-        events: createEventStore(identityDb),
-        notifications: createNotificationRepository(identityDb),
+        events: createEventStore(notification.db),
+        notifications: createNotificationRepository(notification.db),
         clock: systemClock,
-        deletion: { erasure: createNotificationErasure(identityDb), reporter, clock: systemClock },
+        deletion: { erasure: createNotificationErasure(notification.db), reporter, clock: systemClock },
       }),
       pending: [],
     });

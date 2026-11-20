@@ -11,7 +11,7 @@ environment (D-141). Each item is one small PR, applied by hand with `terraform 
 | B. CloudFront response headers policy (both distributions) | DONE | #237 |
 | C. Budget (DONE, applied); Neon usage and uptime monitor (documented only) | DONE | #238 |
 | D. SNS encryption (AWS-managed key) for the events topic only | DONE | #241 |
-| E. DB TLS verify (`DB_TLS`): on for Neon (chat, analytics); Supabase stays `require` | DONE | #249 |
+| E. DB TLS verify (`DB_TLS`): on for Neon (chat, analytics; notification and ai are written the same way by D-184, not yet applied); Supabase stays `require` | DONE | #249 |
 
 ## A. S3 deny non-HTTPS
 
@@ -112,7 +112,7 @@ account had spent $0.92, so $5 is a tripwire, not a limit that stops anything.
 
 ### Neon usage — how to read it (nothing created)
 
-Free plan, five projects (chat, analytics, identity's `ott-dev`, and the two DR projects).
+Free plan, nine projects since D-184 (chat, analytics, notification, ai, identity's `ott-dev`, and the four DR projects).
 
 - **Console:** console.neon.tech, the organisation, Billing, Usage (compute hours, storage, transfer
   against the plan), and per project, Monitoring.

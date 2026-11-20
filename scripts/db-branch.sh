@@ -4,10 +4,11 @@
 #   ./scripts/db-branch.sh t2-chat-store
 #   → DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/ott_t2_chat_store
 #
-# It holds the owners that live in the Supabase database — platform, identity,
-# notification. chat and analytics have their own databases (D-129); point
-# CHAT_DATABASE_URL / ANALYTICS_DATABASE_URL at a database you created on the
-# neon-* stand-ins and run `OTT_DB_URL=… ./scripts/service-migrate.sh chat`.
+# It holds the owners that live in the Supabase database — platform and identity.
+# chat, analytics, notification and ai have databases of their own (D-129, D-184):
+# the branch also creates `ott_<name>` on each neon-* stand-in (docker-compose.yml),
+# migrates it, and prints CHAT_DATABASE_URL / ANALYTICS_DATABASE_URL /
+# NOTIFICATION_DATABASE_URL / AI_DATABASE_URL for the integration tests to read.
 #
 # ## Why this exists
 #
@@ -31,6 +32,7 @@
 # trigger has something to attach to — not a working auth system. Anything that
 # needs a token still uses the one real local stack, or the deployed dev one.
 set -euo pipefail
+export PGOPTIONS="-c client_min_messages=warning"
 
 NAME="${1:?usage: db-branch.sh <name>}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -85,15 +87,35 @@ printf '%s\n' "$auth_ddl" | psql "$branch" -q -v ON_ERROR_STOP=1
 psql "$branch" -q -c "create extension if not exists pgcrypto"
 
 echo "· applying migrations (the owners that live in the Supabase database)"
-for owner in platform identity notification ai; do
+for owner in platform identity; do
   OTT_DB_URL="$branch" ./scripts/service-migrate.sh "$owner" >/dev/null
 done
 echo "· seeding"
 psql "$branch" -q -v ON_ERROR_STOP=1 -f services/identity/db/seed.sql >/dev/null
+
+# The services with a database of their own: one private database on each stand-in.
+# Port per service as in docker-compose.yml; a stand-in that is not running is skipped.
+neon_env=()
+for svc in chat analytics notification ai; do
+  case "$svc" in
+    chat) port=54432 ;; analytics) port=54433 ;; notification) port=54434 ;; ai) port=54435 ;;
+  esac
+  neon_admin="postgresql://${svc}_owner:local@127.0.0.1:$port/$svc"
+  if ! psql "$neon_admin" -tAc "select 1" >/dev/null 2>&1; then
+    echo "· $svc: stand-in neon-$svc is not reachable — skipped (make dev-up)"
+    continue
+  fi
+  psql "$neon_admin" -q -c "drop database if exists \"$db\" with (force)" -c "create database \"$db\""
+  neon_url="postgresql://${svc}_owner:local@127.0.0.1:$port/$db"
+  OTT_DB_URL="$neon_url" ./scripts/service-migrate.sh "$svc" >/dev/null
+  echo "· $svc: $db on neon-$svc, migrated"
+  neon_env+=("$(printf '%s' "$svc" | tr '[:lower:]' '[:upper:]')_DATABASE_URL=$neon_url")
+done
 echo
 echo "DATABASE_URL=$branch"
+printf '%s\n' "${neon_env[@]}"
 echo
-echo "# run the integration tests against it:"
-echo "DATABASE_URL=$branch make test-integration"
+echo "# run the integration tests against them:"
+echo "env DATABASE_URL=$branch ${neon_env[*]} make test-integration"
 echo "# drop it when the branch is merged:"
 echo "make db-branch-drop NAME=$NAME"

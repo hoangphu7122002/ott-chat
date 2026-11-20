@@ -1,0 +1,114 @@
+import { describe, expect, it } from 'vitest';
+import { ok, systemClock, uuidv7 } from '@ott/kernel';
+import type { AccountDeletionStepReportedEvent } from '@identity/contract/events/account-deletion-step-reported.js';
+import { createAccountErasure } from '@notification/adapters/outbound/store/account-erasure.js';
+import { createEventStore } from '@notification/adapters/outbound/store/event-store.js';
+import { createNotificationRepository } from '@notification/adapters/outbound/store/notification-repository.js';
+import { createHandler } from '@notification/entrypoints/sqs/main.js';
+import { db, sql } from './support.js';
+
+/**
+ * The SQS consumer end to end over notification's own database (D-184): the record the queue
+ * delivers, the real repositories, the real `public.processed_events`. Nothing here is faked
+ * but the topic the deletion report would be published to.
+ *
+ * The point of a database per service is that this consumer needs nothing outside its own — no
+ * identity table, no chat table — so a `MessageSent` event and an `AccountDeleted` event are enough.
+ */
+const reports: AccountDeletionStepReportedEvent[] = [];
+const handler = createHandler({
+  events: createEventStore(db),
+  notifications: createNotificationRepository(db),
+  clock: systemClock,
+  deletion: {
+    erasure: createAccountErasure(db),
+    reporter: {
+      report: async (event) => {
+        reports.push(event);
+        return ok(undefined);
+      },
+    },
+    clock: systemClock,
+  },
+});
+
+const record = (body: unknown, messageId = uuidv7()) => ({ messageId, body: JSON.stringify(body) });
+
+const messageSent = (senderId: string, memberIds: string[]) => ({
+  type: 'MessageSent',
+  eventId: uuidv7(),
+  occurredAt: new Date().toISOString(),
+  messageId: uuidv7(),
+  conversationId: uuidv7(),
+  senderId,
+  kind: 'text',
+  preview: 'xin chào',
+  memberIds,
+});
+
+const inbox = async (recipientId: string): Promise<{ message_id: string; deleted_at: Date | null }[]> =>
+  sql`select message_id, deleted_at from notification.notifications where recipient_id = ${recipientId}`;
+
+const claims = async (eventId: string): Promise<string[]> =>
+  (
+    await sql<{ handler: string }[]>`select handler from public.processed_events where event_id = ${eventId}`
+  ).map((row) => row.handler);
+
+describe('notification SQS consumer over its own database', () => {
+  it('writes one notification per recipient, not the sender, and claims the event once', async () => {
+    const [sender, a, b] = [uuidv7(), uuidv7(), uuidv7()];
+    const event = messageSent(sender, [sender, a, b]);
+
+    const first = await handler({ Records: [record(event)] });
+
+    expect(first).toEqual({ batchItemFailures: [] });
+    expect((await inbox(a)).map((n) => n.message_id)).toEqual([event.messageId]);
+    expect((await inbox(b)).map((n) => n.message_id)).toEqual([event.messageId]);
+    expect(await inbox(sender)).toEqual([]);
+    expect(await claims(event.eventId)).toEqual(['notification']);
+  });
+
+  it('is idempotent: the same record delivered again changes nothing (AGENTS rule 9)', async () => {
+    const [sender, a] = [uuidv7(), uuidv7()];
+    const event = messageSent(sender, [sender, a]);
+
+    await handler({ Records: [record(event)] });
+    const again = await handler({ Records: [record(event, 'redelivered')] });
+
+    expect(again).toEqual({ batchItemFailures: [] });
+    expect(await inbox(a)).toHaveLength(1);
+    expect(await claims(event.eventId)).toEqual(['notification']);
+  });
+
+  it('answers a malformed record with batchItemFailures and still applies the rest of the batch', async () => {
+    const [sender, a] = [uuidv7(), uuidv7()];
+    const event = messageSent(sender, [sender, a]);
+
+    const response = await handler({
+      Records: [{ messageId: 'bad', body: '{not json' }, record(event, 'good')],
+    });
+
+    expect(response).toEqual({ batchItemFailures: [{ itemIdentifier: 'bad' }] });
+    expect(await inbox(a)).toHaveLength(1);
+  });
+
+  it('AccountDeleted erases what was addressed to the account and reports the step done (D-147)', async () => {
+    const [gone, other] = [uuidv7(), uuidv7()];
+    await handler({ Records: [record(messageSent(other, [other, gone]))] });
+    expect(await inbox(gone)).toHaveLength(1);
+    const deleted = {
+      type: 'AccountDeleted',
+      eventId: uuidv7(),
+      occurredAt: new Date().toISOString(),
+      userId: gone,
+    };
+
+    const response = await handler({ Records: [record(deleted)] });
+
+    expect(response).toEqual({ batchItemFailures: [] });
+    expect((await inbox(gone)).every((n) => n.deleted_at !== null)).toBe(true);
+    expect(reports.some((r) => r.userId === gone && r.step === 'notification' && r.outcome === 'done')).toBe(
+      true,
+    );
+  });
+});

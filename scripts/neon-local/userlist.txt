@@ -1,2 +1,4 @@
 "chat_owner" "local"
 "analytics_owner" "local"
+"notification_owner" "local"
+"ai_owner" "local"

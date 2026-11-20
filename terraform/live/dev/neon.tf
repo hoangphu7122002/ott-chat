@@ -4,8 +4,8 @@
 #
 # A service is cut over by pointing its functions' DATABASE_URL here
 # (`service_database_environment` below), once it no longer reads another
-# service's tables. analytics and chat are cut over; identity stays on
-# Supabase, where its users sign in.
+# service's tables. analytics, chat, notification and ai are cut over (D-129,
+# D-184); only identity stays on Supabase, where its users sign in.
 #
 # Not in keepalive.tf on purpose. A Neon free project scales to zero after
 # 5 idle minutes and resumes on the next connection; a scheduled ping would
@@ -20,7 +20,7 @@ locals {
 
   # Each database keeps the service's schema name inside it, so the drizzle
   # schemas (`pgSchema('chat')`) do not change when the host does.
-  neon_services = toset(["chat", "analytics"])
+  neon_services = toset(["chat", "analytics", "notification", "ai"])
 }
 
 resource "neon_project" "service" {
@@ -88,8 +88,15 @@ locals {
   # direct host of both projects. Rollback: "require" (or remove the line) and
   # redeploy the service: a Terraform change to a function's environment does not
   # reach the `live` alias until the next deploy.
+  #
+  # notification and ai (D-184) are read the same way: `notification` by its event consumer
+  # (event-bus.tf), `ai` by its HTTP function (services.tf's lookup by service name). Each
+  # key REPLACES `supabase_environment`'s DATABASE_URL rather than adding one, and DB_TLS is
+  # 14 bytes, so no function's environment grows by more than that against the 4 KB cap.
   service_database_environment = {
-    analytics = { DATABASE_URL = aws_ssm_parameter.neon_database_url["analytics"].value, DB_TLS = "verify" }
-    chat      = { DATABASE_URL = aws_ssm_parameter.neon_database_url["chat"].value, DB_TLS = "verify" }
+    analytics    = { DATABASE_URL = aws_ssm_parameter.neon_database_url["analytics"].value, DB_TLS = "verify" }
+    chat         = { DATABASE_URL = aws_ssm_parameter.neon_database_url["chat"].value, DB_TLS = "verify" }
+    notification = { DATABASE_URL = aws_ssm_parameter.neon_database_url["notification"].value, DB_TLS = "verify" }
+    ai           = { DATABASE_URL = aws_ssm_parameter.neon_database_url["ai"].value, DB_TLS = "verify" }
   }
 }

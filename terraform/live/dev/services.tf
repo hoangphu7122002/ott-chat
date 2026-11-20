@@ -168,6 +168,8 @@ locals {
     }
 
     # D-142, FR-10 — AI gateway: status, consent, and internal generate/moderate endpoints.
+    # Its own database since D-184: the `lookup(local.service_database_environment, each.key)`
+    # below hands it the Neon URL; `needs_supabase` stays for the JWT settings it verifies tokens with.
     ai = {
       route_keys = [
         "ANY /api/v1/ai/{proxy+}",

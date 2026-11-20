@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getTableColumns, getTableName, is, sql, Table } from 'drizzle-orm';
-import { db } from '@ott/platform/postgres';
+import { db } from './support.js';
 import * as schema from '@notification/adapters/outbound/store/schema.js';
 
 /**

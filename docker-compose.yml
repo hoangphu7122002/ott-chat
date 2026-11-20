@@ -21,13 +21,15 @@ services:
       timeout: 5s
       retries: 20
 
-  # The two Neon projects (terraform/live/dev/neon.tf), one Postgres server each,
+  # The four Neon projects (terraform/live/dev/neon.tf), one Postgres server each,
   # so a service that has moved cannot reach another's tables even by accident —
   # the property the cloud has, which one shared local server would hide.
   # Database and role names match the cloud; the password is local-only.
-  #   direct  chat       postgresql://chat_owner:local@127.0.0.1:54432/chat
-  #   direct  analytics  postgresql://analytics_owner:local@127.0.0.1:54433/analytics
-  #   pooled  either     postgresql://<svc>_owner:local@127.0.0.1:54439/<svc>
+  #   direct  chat          postgresql://chat_owner:local@127.0.0.1:54432/chat
+  #   direct  analytics     postgresql://analytics_owner:local@127.0.0.1:54433/analytics
+  #   direct  notification  postgresql://notification_owner:local@127.0.0.1:54434/notification
+  #   direct  ai            postgresql://ai_owner:local@127.0.0.1:54435/ai
+  #   pooled  any           postgresql://<svc>_owner:local@127.0.0.1:54439/<svc>
   neon-chat:
     image: postgres:17.11-alpine
     ports:
@@ -60,6 +62,38 @@ services:
       timeout: 5s
       retries: 30
 
+  neon-notification:
+    image: postgres:17.11-alpine
+    ports:
+      - '54434:5432'
+    environment:
+      POSTGRES_USER: notification_owner
+      POSTGRES_PASSWORD: local
+      POSTGRES_DB: notification
+    volumes:
+      - neon-notification:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'notification_owner', '-d', 'notification']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  neon-ai:
+    image: postgres:17.11-alpine
+    ports:
+      - '54435:5432'
+    environment:
+      POSTGRES_USER: ai_owner
+      POSTGRES_PASSWORD: local
+      POSTGRES_DB: ai
+    volumes:
+      - neon-ai:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'ai_owner', '-d', 'ai']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
   # Neon's `-pooler` endpoint: PgBouncer, transaction mode (scripts/neon-local/).
   neon-pooler:
     image: edoburu/pgbouncer:v1.26.1-p0
@@ -73,7 +107,13 @@ services:
         condition: service_healthy
       neon-analytics:
         condition: service_healthy
+      neon-notification:
+        condition: service_healthy
+      neon-ai:
+        condition: service_healthy
 
 volumes:
   neon-chat:
   neon-analytics:
+  neon-notification:
+  neon-ai:
