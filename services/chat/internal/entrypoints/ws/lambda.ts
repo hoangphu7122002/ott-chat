@@ -3,7 +3,7 @@ import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { SNSClient } from '@aws-sdk/client-sns';
 import { createMemoryRateCounter, createRateLimiter, resolveRateRules, systemClock } from '@ott/kernel';
-import { verifyAccessToken } from '@ott/platform';
+import { verifyAccessToken, withWarmup } from '@ott/platform';
 import { db } from '@ott/platform/postgres';
 import { CHAT_RATE_DEFAULTS } from '@chat/application/rate-rules.js';
 import { parseCallsEnabled } from '@chat/domain/call.js';
@@ -85,11 +85,13 @@ const events =
     ? {}
     : { events: createEventPublisher(new SNSClient({}), eventsTopicArn, createEventEnricher(db)) };
 
-export const handler = createHandler({
-  frameGuard,
-  ...events,
-  connections: createConnectionRepository(client),
-  ...typingDeps,
-  clock: systemClock,
-  verifyAccessToken,
-});
+export const handler = withWarmup(
+  createHandler({
+    frameGuard,
+    ...events,
+    connections: createConnectionRepository(client),
+    ...typingDeps,
+    clock: systemClock,
+    verifyAccessToken,
+  }),
+);
