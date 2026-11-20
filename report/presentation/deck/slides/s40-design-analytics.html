@@ -1,0 +1,86 @@
+<section id="s40-design-analytics">
+  <p class="eyebrow">06 · AI AND SAFETY</p>
+  <h2>Design: analytics and statistics</h2>
+  <div class="body">
+    <div style="zoom: 1.12">
+      <div style="display: flex; gap: 14px; align-items: center; margin-bottom: 14px">
+        <span class="tag red">OWNER</span
+        ><span style="font-size: 23px; font-weight: 700; color: #272d3d">analytics service</span
+        ><span class="small">Neon database analytics: pre-aggregated rollup tables</span>
+      </div>
+      <div style="display: flex; align-items: center; margin-bottom: 14px">
+        <span class="lab" style="flex: 0 0 130px; font-size: 20px; color: #5b6170">Write side</span>
+        <div class="tint ora" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          chat and identity<small>outbox to SNS</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint ora" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          SQS analytics<small>+ DLQ</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint pur" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          consumer Lambda<small>claims (event_id, handler)</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint teal" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          rollups<small
+            >daily_user_activity, daily_active_users, daily_reactions, daily_conversation_activity</small
+          >
+        </div>
+      </div>
+      <div style="display: flex; align-items: center; margin-bottom: 14px">
+        <span class="lab" style="flex: 0 0 130px; font-size: 20px; color: #5b6170">Read side</span>
+        <div class="tint teal" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          rollup tables
+        </div>
+        <div class="arr"></div>
+        <div class="tint pur" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          analytics HTTP Lambda<small>reads only rollups</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint blue" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          Web statistics, admin dashboard<small>tiles, trends, ranked groups</small>
+        </div>
+      </div>
+      <div class="row" style="gap: 16px; margin-top: 6px">
+        <div class="box f1" style="padding: 14px 20px; min-width: 0">
+          <p class="lab c-pur" style="font-size: 21px">Data</p>
+          <ul style="font-size: 21px; margin-top: 6px; padding-left: 22px; line-height: 1.3">
+            <li>own Neon project, separate from chat (D-129)</li>
+            <li>per user, per day, per conversation, per hour of day (24 UTC buckets)</li>
+          </ul>
+        </div>
+        <div class="box f1" style="padding: 14px 20px; min-width: 0">
+          <p class="lab c-red" style="font-size: 21px">Decisions</p>
+          <ul style="font-size: 21px; margin-top: 6px; padding-left: 22px; line-height: 1.3">
+            <li>D-46 pre-aggregate, never scan raw events</li>
+            <li>D-56 INSERT ON CONFLICT: a replay changes nothing</li>
+            <li>D-150 statistics round 2: engagement, churn, hours</li>
+          </ul>
+        </div>
+        <div class="box f1" style="padding: 14px 20px; min-width: 0">
+          <p class="lab c-ora" style="font-size: 21px">Trade-off</p>
+          <ul style="font-size: 21px; margin-top: 6px; padding-left: 22px; line-height: 1.3">
+            <li>figures lag by the queue, not by a nightly job</li>
+            <li>reads are cheap and never touch the chat database</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt">Events build small tables; every dashboard read is a lookup, never a scan.</span>
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Thong. 50 s. Owner: analytics. A CQRS slice: events from the SNS topic reach the analytics queue; the
+    consumer claims (event_id, handler) in the idempotency ledger with INSERT ... ON CONFLICT DO NOTHING, so
+    redelivery is harmless (D-56, NFR-5), then rolls the event into pre-aggregated tables (D-46). The HTTP
+    side only reads rollups, for the personal statistics page and the admin dashboard (admin-only routes). Own
+    Neon database since D-129; its reader (an administrator) and its reasons to change differ from chat. Round
+    2 (D-150): sent and received, top conversations, engagement, hour of day, membership churn. If asked: the
+    idempotency proof is an integration test (analytics-writer.test.ts), the live replay check was blocked in
+    QA because the queues were empty.
+  </aside>
+</section>

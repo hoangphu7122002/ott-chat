@@ -1,0 +1,95 @@
+<section id="s51-backups">
+  <p class="eyebrow">07 · DELIVERY AND QA</p>
+  <h2>Backups and the standby restore</h2>
+  <div class="body">
+    <div style="zoom: 1.3">
+      <div style="display: flex; align-items: center">
+        <div class="tint ora" style="flex: 1; min-width: 0; font-size: 21px; padding: 12px 8px">
+          Backup Lambda<small>19:00 UTC daily</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint teal" style="flex: 1; min-width: 0; font-size: 21px; padding: 12px 8px">
+          S3 Singapore<small>versioned, private</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint pur" style="flex: 1; min-width: 0; font-size: 21px; padding: 12px 8px">
+          S3 replica Sydney<small>cross-region replication</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint blue" style="flex: 1; min-width: 0; font-size: 21px; padding: 12px 8px">
+          Restore Lambda<small>20:00 UTC daily</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint red" style="flex: 1; min-width: 0; font-size: 21px; padding: 12px 8px">
+          Standby databases<small>Supabase, Neon x2, Sydney</small>
+        </div>
+      </div>
+      <div class="row" style="gap: 30px; align-items: flex-start; margin-top: 18px">
+        <div class="f1">
+          <table class="tbl" style="font-size: 22px; margin-top: 6px">
+            <tr>
+              <th>First restore run</th>
+              <th>tables</th>
+              <th>rows</th>
+              <th>time</th>
+            </tr>
+            <tr>
+              <td>Supabase</td>
+              <td>17</td>
+              <td>1,819</td>
+              <td>20 s</td>
+            </tr>
+            <tr>
+              <td>Neon chat</td>
+              <td>9</td>
+              <td>800</td>
+              <td>11 s</td>
+            </tr>
+            <tr>
+              <td>Neon analytics</td>
+              <td>11</td>
+              <td>559</td>
+              <td>13 s</td>
+            </tr>
+          </table>
+        </div>
+        <div class="f1">
+          <p class="small">
+            Dump: one gzip file per table, with a manifest (sha256, row counts). Restore: newest complete
+            dump, migrations first, one transaction per table, row counts compared with the manifest. Idle
+            cost of the standby about $0 a month.
+          </p>
+        </div>
+      </div>
+      <div class="row" style="gap: 12px; margin-top: 16px; flex-wrap: wrap">
+        <div class="tint teal" style="padding: 8px 16px; font-size: 20px">RPO up to 24 h</div>
+        <div class="tint teal" style="padding: 8px 16px; font-size: 20px">0 tables failed</div>
+        <div class="tint teal" style="padding: 8px 16px; font-size: 20px">second run idempotent</div>
+        <div class="tint blue" style="padding: 8px 16px; font-size: 20px">
+          make dr-check: newest dump age, replication, last restore
+        </div>
+        <div class="tint" style="border-style: dashed; color: #5b6170; padding: 8px 16px; font-size: 20px">
+          next: pre-built Sydney stack
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >Every database is dumped daily, replicated to Sydney and restored into a standby, with row counts
+      checked.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Huy. 50 s. D-151 (daily dump, own versioned S3 bucket, schema stays in git) and D-162 (region DR, pilot
+    light). Source for the figures: docs/ops/disaster-recovery.md, first restore in Lambda on 2026-11-19 from
+    the 2026-11-18 dump: supabase 17 tables 1,819 rows in 20 s, chat 9 tables 800 rows in 11 s, analytics 11
+    tables 559 rows in 13 s, no table failed, a second run idempotent. Restore runs in Singapore on purpose (a
+    Sydney function would be a second stack to keep in step). Idle cost under $0.01 for storage; Neon Sydney
+    about 0.7 CU-hour a month each of the 100 free. If asked: RPO up to 24 h, failover is manual
+    (docs/ops/dr-failover.md, RTO about 2-4 h), there is no Sydney compute yet, Neon and Supabase failover has
+    no official runbook, and no restore drill was run by decision.
+  </aside>
+</section>

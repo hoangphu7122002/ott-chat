@@ -1,0 +1,73 @@
+<section id="s34-tour-monorepo">
+  <p class="eyebrow">05 · CODEBASE TOUR</p>
+  <h2>The monorepo: one pnpm workspace</h2>
+  <div class="body">
+    <div style="zoom: 1.12">
+      <div class="row" style="gap: 28px; align-items: flex-start">
+        <div class="f1">
+          <div class="col" style="gap: 12px">
+            <div class="box" style="padding: 14px 20px; border-left: 6px solid var(--red)">
+              <p class="lab" style="font-size: 22px; color: var(--red)">services/* one package per service</p>
+              <pre style="margin: 6px 0 0; font-family: Menlo, monospace; font-size: 20px; line-height: 1.35">
+@ott/identity  @ott/chat  @ott/realtime
+@ott/notification  @ott/analytics
+@ott/moderation  @ott/media  @ott/ai</pre>
+            </div>
+            <div class="box" style="padding: 14px 20px; border-left: 6px solid var(--pur)">
+              <p class="lab" style="font-size: 22px; color: var(--pur)">shared by every service</p>
+              <pre style="margin: 6px 0 0; font-family: Menlo, monospace; font-size: 20px; line-height: 1.35">
+kernel/    @ott/kernel    pure helpers
+platform/  @ott/platform  HTTP, JWT, Postgres, S3</pre>
+            </div>
+            <div class="box" style="padding: 14px 20px; border-left: 6px solid var(--blue)">
+              <p class="lab" style="font-size: 22px; color: var(--blue)">clients/* and two jobs</p>
+              <pre style="margin: 6px 0 0; font-family: Menlo, monospace; font-size: 20px; line-height: 1.35">
+web  admin  mobile (android, ios)  macos  theme
+tools/keepalive   tools/backup</pre>
+            </div>
+          </div>
+        </div>
+        <div class="f1">
+          <div class="col" style="gap: 12px">
+            <div class="box" style="padding: 14px 20px; border-left: 6px solid var(--gry)">
+              <p class="lab" style="font-size: 22px; color: var(--gry)">not packages, but in the same repo</p>
+              <pre style="margin: 6px 0 0; font-family: Menlo, monospace; font-size: 20px; line-height: 1.35">
+terraform/  infrastructure only (D-70)
+docs/       D-nn decisions, ADR/, FR ids, ops/
+scripts/    shell: bundle, deploy, migrate, smoke
+tests/e2e   Playwright, one suite
+supabase/   local auth + database config
+tools/dev-server   runs every service locally</pre>
+            </div>
+            <div class="tint teal" style="text-align: left; font-size: 21px; padding: 10px 16px">
+              Root package.json holds the shared tooling: eslint, prettier, vitest, depcruise, Playwright,
+              esbuild. Each package lists only its own dependencies.
+            </div>
+            <div class="tint blue" style="text-align: left; font-size: 21px; padding: 10px 16px">
+              pnpm 10: build scripts allow-listed, a version must be a day old, strict dependency builds.
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >One workspace: shared code in two packages, one package per service, infrastructure and docs beside
+      them.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Thong. 55 s. Source: pnpm-workspace.yaml (packages: kernel, platform, services/*, clients/*,
+    tools/keepalive, tools/backup), root package.json (scripts and shared dev tooling),
+    services/chat/package.json (its own dependencies: drizzle-orm, zod, AWS clients, workspace:* for
+    @ott/kernel and @ott/platform), terraform/, docs/, scripts/, tests/e2e, supabase/ and tools/dev-server on
+    main. Shared versus owned: kernel and platform are the only code every service may use; everything else a
+    service owns (domain, use cases, adapters, entrypoints, migrations, tests). Supply chain settings are in
+    pnpm-workspace.yaml (onlyBuiltDependencies, strictDepBuilds, minimumReleaseAge 1440 minutes) and
+    docs/design/supply-chain.md. If asked: the mobile shell has android and ios folders; the iOS native app
+    was dropped, iPhone uses the PWA.
+  </aside>
+</section>

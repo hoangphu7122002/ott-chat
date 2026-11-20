@@ -1,0 +1,93 @@
+<section id="s30-tour-shape">
+  <p class="eyebrow">05 · CODEBASE TOUR</p>
+  <h2>Inside one service: the layered shape</h2>
+  <div class="body">
+    <div style="zoom: 1.15">
+      <div class="row" style="gap: 30px; align-items: flex-start">
+        <div style="flex: 0 0 800px">
+          <pre
+            style="
+              margin: 0;
+              font-family: Menlo, Consolas, monospace;
+              font-size: 21px;
+              line-height: 1.38;
+              color: #272d3d;
+              background: #f8f8f8;
+              border-radius: 10px;
+              padding: 16px 22px;
+            "
+          >
+services/chat/
+├─ contract/        PUBLIC: api types, event schemas
+├─ internal/        PRIVATE to the service
+│  ├─ domain/       rules, no libraries
+│  ├─ application/  use cases + ports.ts
+│  ├─ adapters/
+│  │  ├─ inbound/   http  sqs  ws
+│  │  └─ outbound/  store  events  outbox  media  ai
+│  └─ entrypoints/  http  sqs  ws  outbox (Lambda)
+├─ db/migrations/   SQL, forward only
+└─ tests/           unit  integration</pre>
+        </div>
+        <div class="f1">
+          <table class="tbl" style="font-size: 21px">
+            <tr>
+              <th>Alias</th>
+              <th>Points at</th>
+            </tr>
+            <tr>
+              <td style="font-family: Menlo, monospace">@chat/domain/*</td>
+              <td>services/chat/internal/domain</td>
+            </tr>
+            <tr>
+              <td style="font-family: Menlo, monospace">@chat/application/*</td>
+              <td>.../internal/application</td>
+            </tr>
+            <tr>
+              <td style="font-family: Menlo, monospace">@chat/adapters/*</td>
+              <td>.../internal/adapters</td>
+            </tr>
+            <tr>
+              <td style="font-family: Menlo, monospace">@chat/entrypoints/*</td>
+              <td>.../internal/entrypoints</td>
+            </tr>
+            <tr>
+              <td style="font-family: Menlo, monospace">@chat/contract/*</td>
+              <td>services/chat/contract</td>
+            </tr>
+            <tr>
+              <td style="font-family: Menlo, monospace">@chat/tests/*</td>
+              <td>services/chat/tests</td>
+            </tr>
+            <tr>
+              <td style="font-family: Menlo, monospace">@kernel/* @platform/*</td>
+              <td>kernel/src, platform/src</td>
+            </tr>
+          </table>
+          <p class="small" style="margin-top: 10px">
+            Same seven aliases for every service (tsconfig.base.json). Imports use aliases; eslint rejects
+            <code>../</code>.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >Every service has the same folders, so you can find a rule, a use case or a query without a map.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Cac. 50 s. Take chat as the example; the other seven services have the same shape. contract/ is the only
+    public folder: API types and event schemas that other services and the clients may import (AGENTS rule 14:
+    types are defined once and imported by the client, D-68). internal/domain holds rules and value objects
+    with the standard library only; application holds one file per use case plus ports.ts, the interfaces the
+    use cases need; adapters/inbound turns HTTP, SQS or WebSocket input into use case calls; adapters/outbound
+    implements the ports (store = Drizzle repositories, events, outbox, media, ai); entrypoints are the Lambda
+    handlers that wire everything. Each service also has db/migrations (forward only, D-93) and tests/unit and
+    tests/integration. The seven aliases are declared in tsconfig.base.json (.claude/skills/add-service).
+    Verified against services/chat on main.
+  </aside>
+</section>

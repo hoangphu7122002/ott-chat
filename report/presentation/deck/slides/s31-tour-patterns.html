@@ -1,0 +1,131 @@
+<section id="s31-tour-patterns">
+  <p class="eyebrow">05 · CODEBASE TOUR</p>
+  <h2>Patterns you will meet, and where</h2>
+  <div class="body">
+    <div style="zoom: 1.4">
+      <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px">
+        <div class="box" style="padding: 14px 20px">
+          <p class="lab c-red" style="font-size: 23px">Transactional outbox</p>
+          <p
+            style="
+              font-size: 20px;
+              font-family: Menlo, monospace;
+              color: #272d3d;
+              margin-top: 4px;
+              line-height: 1.25;
+            "
+          >
+            platform/src/postgres/outbox.ts
+          </p>
+          <p class="small" style="margin-top: 6px; font-size: 21px">
+            event row written with the change; a relay publishes it to SNS
+          </p>
+        </div>
+        <div class="box" style="padding: 14px 20px">
+          <p class="lab c-pur" style="font-size: 23px">Event-driven: SNS to SQS</p>
+          <p
+            style="
+              font-size: 20px;
+              font-family: Menlo, monospace;
+              color: #272d3d;
+              margin-top: 4px;
+              line-height: 1.25;
+            "
+          >
+            terraform/modules/event-bus
+          </p>
+          <p class="small" style="margin-top: 6px; font-size: 21px">
+            one topic, one queue and DLQ per consumer; ledger (event_id, handler)
+          </p>
+        </div>
+        <div class="box" style="padding: 14px 20px">
+          <p class="lab c-ora" style="font-size: 23px">Ports and adapters</p>
+          <p
+            style="
+              font-size: 20px;
+              font-family: Menlo, monospace;
+              color: #272d3d;
+              margin-top: 4px;
+              line-height: 1.25;
+            "
+          >
+            application/ports.ts + adapters/outbound/store
+          </p>
+          <p class="small" style="margin-top: 6px; font-size: 21px">
+            use cases take ports as the first argument; unit tests use fakes
+          </p>
+        </div>
+        <div class="box" style="padding: 14px 20px">
+          <p class="lab c-blue" style="font-size: 23px">Mock or real, on the web</p>
+          <p
+            style="
+              font-size: 20px;
+              font-family: Menlo, monospace;
+              color: #272d3d;
+              margin-top: 4px;
+              line-height: 1.25;
+            "
+          >
+            clients/web/src/api/serviceAdapter.ts
+          </p>
+          <p class="small" style="margin-top: 6px; font-size: 21px">
+            createServiceAdapter({ mock, real }) picks one by a flag
+          </p>
+        </div>
+        <div class="box" style="padding: 14px 20px">
+          <p class="lab c-teal" style="font-size: 23px">Database per service</p>
+          <p
+            style="
+              font-size: 20px;
+              font-family: Menlo, monospace;
+              color: #272d3d;
+              margin-top: 4px;
+              line-height: 1.25;
+            "
+          >
+            services/*/db/migrations
+          </p>
+          <p class="small" style="margin-top: 6px; font-size: 21px">
+            own schema, no foreign keys (D-104); chat and analytics have their own Neon project
+          </p>
+        </div>
+        <div class="box" style="padding: 14px 20px">
+          <p class="lab c-red" style="font-size: 23px">One contract, two sides</p>
+          <p
+            style="
+              font-size: 20px;
+              font-family: Menlo, monospace;
+              color: #272d3d;
+              margin-top: 4px;
+              line-height: 1.25;
+            "
+          >
+            services/*/contract/api
+          </p>
+          <p class="small" style="margin-top: 6px; font-size: 21px">
+            API types written once and imported by the client (D-68)
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >Six patterns cover most of the code: outbox, event bus, ports, mock/real, schema per service, shared
+      contract.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Cac. 55 s. Each tile names the file to open first. Outbox: platform/src/postgres/outbox.ts relays
+    unpublished rows with FOR UPDATE SKIP LOCKED to the SNS topic (D-130). Event bus:
+    terraform/modules/event-bus, seven queues each with a DLQ, consumers keep a ledger keyed (event_id,
+    handler) (rule 9). Ports: every use case receives its ports first and its input second; repositories in
+    adapters/outbound/store implement them with Drizzle. Mock or real: clients/web/src/api/serviceAdapter.ts,
+    createServiceAdapter({ mock, real }, { featureFlagKey }); a mock is never used in a test that claims to
+    exercise the system. Database per service: chat and analytics own Neon projects (D-129), identity,
+    notification and ai share Supabase with their own schemas; no foreign keys (D-104, D-105). Contract: D-68
+    supersedes D-58 (no generated clients). Verified against the files named.
+  </aside>
+</section>

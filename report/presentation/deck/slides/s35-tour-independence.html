@@ -1,0 +1,94 @@
+<section id="s35-tour-independence">
+  <p class="eyebrow">05 · CODEBASE TOUR</p>
+  <h2>How eight services stay independent</h2>
+  <div class="body">
+    <div style="zoom: 1.08">
+      <div class="row" style="gap: 16px">
+        <div class="box f1" style="padding: 14px 20px; min-width: 0">
+          <p class="lab c-red" style="font-size: 21px">Code</p>
+          <ul style="font-size: 21px; margin-top: 6px; padding-left: 22px; line-height: 1.3">
+            <li>no service imports another one's internal/</li>
+            <li>the only door is contract/ (types, event schemas)</li>
+            <li>dependency-cruiser rule 4 fails the build</li>
+          </ul>
+        </div>
+        <div class="box f1" style="padding: 14px 20px; min-width: 0">
+          <p class="lab c-pur" style="font-size: 21px">Data</p>
+          <ul style="font-size: 21px; margin-top: 6px; padding-left: 22px; line-height: 1.3">
+            <li>own schema, own migrations in services/&lt;svc&gt;/db/migrations</li>
+            <li>applied by scripts/service-migrate.sh</li>
+            <li>chat and analytics: own Neon project (D-129); no foreign keys (D-104)</li>
+          </ul>
+        </div>
+        <div class="box f1" style="padding: 14px 20px; min-width: 0">
+          <p class="lab c-ora" style="font-size: 21px">Runtime</p>
+          <ul style="font-size: 21px; margin-top: 6px; padding-left: 22px; line-height: 1.3">
+            <li>talk by events (SNS to SQS) or HTTP + service token</li>
+            <li>each entrypoint is one Lambda with its own live alias</li>
+            <li>one function deploys or rolls back alone</li>
+          </ul>
+        </div>
+      </div>
+      <div style="margin-top: 12px">
+        <table class="tbl" style="font-size: 20px">
+          <tr>
+            <th>Step</th>
+            <th>Per package</th>
+            <th>Command or file</th>
+          </tr>
+          <tr>
+            <td>Build</td>
+            <td>one esbuild file per entrypoint, node22, arm64, no node_modules</td>
+            <td style="font-family: Menlo, monospace; font-size: 19px">
+              scripts/bundle-service.sh &lt;svc&gt; &lt;entrypoint&gt;
+            </td>
+          </tr>
+          <tr>
+            <td>Lint</td>
+            <td>types, eslint, prettier, six import rules</td>
+            <td style="font-family: Menlo, monospace; font-size: 19px">make lint</td>
+          </tr>
+          <tr>
+            <td>Test</td>
+            <td>unit with fakes; integration on real Postgres</td>
+            <td style="font-family: Menlo, monospace; font-size: 19px">make test-unit / test-integration</td>
+          </tr>
+          <tr>
+            <td>Deploy</td>
+            <td>new Lambda version, then move the live alias</td>
+            <td style="font-family: Menlo, monospace; font-size: 19px">
+              scripts/deploy-service.sh &lt;svc&gt; dev
+            </td>
+          </tr>
+          <tr>
+            <td>CI</td>
+            <td>Check Pull Request, then Deploy to Dev: only changed services</td>
+            <td style="font-family: Menlo, monospace; font-size: 19px">.github/workflows</td>
+          </tr>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >Independent in code, in data and at run time: any one service can change, deploy and roll back
+      alone.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Thong. 55 s. Code: .dependency-cruiser.cjs rule-4 (no service reaches into another one, clients never
+    reach service internals); the contract folder is the public surface (AGENTS rules 14, 17). Data: each
+    owner has db/migrations applied by scripts/service-migrate.sh (rule 15, forward only, D-93); chat and
+    analytics have their own Neon projects (D-129), identity, notification and ai have schemas on Supabase; no
+    foreign keys (D-104). Run time: events through the SNS topic and one SQS queue per consumer, or HTTP with
+    X-Ott-Service-Token (D-115). Build and deploy: scripts/bundle-service.sh (esbuild, node22, arm64, rule 8)
+    and scripts/deploy-service.sh (publish version, move the live alias). CI:
+    .github/workflows/pull-request.yml runs types, lint, prettier, the architecture rules, lint-arch-verify,
+    unit and integration tests on a database built from zero, plus a supply-chain job (file guard, production
+    audit, secret scan); deploy-dev.yml runs a changes job that decides, per service, whether its leg runs, so
+    a change to chat does not redeploy identity. If asked: the CI deploy passes --no-smoke; the smoke and
+    alarm watch run on hand deploys.
+  </aside>
+</section>
