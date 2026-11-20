@@ -64,6 +64,7 @@ final class FakeChat: ChatAPIPort, @unchecked Sendable {
     func removeReaction(conversationId: String, messageId: String) async throws { throw Unexpected() }
     func markRead(conversationId: String, seq: Int) async throws { throw Unexpected() }
     func searchMessages(conversationId: String, query: String, beforeSeq: Int?, limit: Int?) async throws -> MessageSearchPageDto { throw Unexpected() }
+    func updateConversationPreferences(conversationId: String, _ request: UpdateConversationPreferencesRequest) async throws { throw Unexpected() }
     func mediaGallery(conversationId: String, kind: MediaGalleryKind, beforeSeq: Int?, limit: Int?) async throws -> MediaGalleryPageDto { throw Unexpected() }
     func members(conversationId: String) async throws -> MemberPageDto { throw Unexpected() }
     func addMember(conversationId: String, userId: String) async throws { throw Unexpected() }

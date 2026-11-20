@@ -17,6 +17,8 @@ export const ChatRate = {
   /** FR-3.7, D-165 — delivery acknowledgements per user, in Postgres. Debounced by the client, so only a script meets it. */
   deliver: 'chat.deliver',
   search: 'chat.search',
+  /** FR-2.8, FR-2.11 — pin, mute, archive and mark-unread changes per user, in Postgres. One tap each, so only a script meets it. */
+  preference: 'chat.preference',
   /** WebSocket frames per connection (typing, heartbeat); counted in-process, not in Postgres. */
   wsFrame: 'chat.wsFrame',
   /** FR-14, D-153 — call signalling frames per connection. ICE candidates arrive in bursts, so wider than `wsFrame`. Counted in-process. */
@@ -38,6 +40,7 @@ export const CHAT_RATE_DEFAULTS: RateRules = {
   // A phone catching up on 50 chats sends ~50 acks at once; 1200 a minute is far beyond any person.
   [ChatRate.deliver]: { limit: 1200, windowSec: 60 },
   [ChatRate.search]: { limit: 120, windowSec: 60 },
+  [ChatRate.preference]: { limit: 120, windowSec: 60 },
   // The web client sends one typing frame per 3 s and one heartbeat a minute:
   // 30 in 10 s is about ten times what it ever sends.
   [ChatRate.wsFrame]: { limit: 30, windowSec: 10 },

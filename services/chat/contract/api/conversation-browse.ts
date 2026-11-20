@@ -8,8 +8,12 @@ import type { MessageDto } from './message.js';
  * (FR-4.3): a member cannot find, by searching, what they cannot scroll to.
  */
 
-/** `GET /api/v1/conversations/:id/media?kind=<kind>&before=<seq>&limit=<n>` — the shared-media panel. */
-export type MediaGalleryKind = 'image' | 'video' | 'document';
+/**
+ * `GET /api/v1/conversations/:id/media?kind=<kind>&before=<seq>&limit=<n>` — the shared-media panel.
+ * `link` (FR-5.15, D-170) returns the live text messages whose body contains an
+ * http(s) URL; the client pulls the URLs out of `body` for display.
+ */
+export type MediaGalleryKind = 'image' | 'video' | 'document' | 'link';
 
 export interface MediaGalleryPageDto {
   readonly items: readonly MessageDto[];

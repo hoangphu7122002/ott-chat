@@ -39,6 +39,10 @@ extension APIClient: ChatAPIPort {
         try await sendVoid(.put("/conversations/\(conversationId)/read", body: ReadPositionRequest(seq: seq)))
     }
 
+    public func updateConversationPreferences(conversationId: String, _ request: UpdateConversationPreferencesRequest) async throws {
+        try await sendVoid(.put("/conversations/\(conversationId)/preferences", body: request))
+    }
+
     public func searchMessages(conversationId: String, query: String, beforeSeq: Int?, limit: Int?) async throws -> MessageSearchPageDto {
         try await get("/conversations/\(conversationId)/messages/search", query: APIRequest.items(["q": query, "before": beforeSeq, "limit": limit]))
     }
