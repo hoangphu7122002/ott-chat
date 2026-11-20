@@ -103,41 +103,47 @@ function PollView({
                   names: option.voterIds.map((id) => personName(names.get(id), unknown)).join(', '),
                 });
           return (
-            <button
-              key={option.id}
-              type="button"
-              aria-pressed={option.mine}
-              disabled={!canVote}
-              onClick={() => onVote?.(option.id)}
-              title={voters}
-              aria-label={`${option.text}. ${t('poll.optionCount', { count: option.count, percent })}${
-                voters === undefined ? '' : `. ${voters}`
-              }`}
-              className={`relative flex min-h-tap w-full items-center justify-between gap-3 overflow-hidden rounded-field border bg-panel-bg px-3 py-1.5 text-left text-sm text-text-primary disabled:cursor-default ${
-                option.mine ? 'border-accent' : 'border-hairline'
-              } ${canVote ? 'hover:bg-surface-hover' : ''}`}
-            >
-              <span
-                aria-hidden="true"
-                className="absolute inset-y-0 left-0 bg-accent-soft"
-                style={{ width: `${percent}%` }}
-              />
-              <span className="relative flex min-w-0 items-center gap-2">
+            <div key={option.id} className="flex flex-col gap-0.5">
+              <button
+                type="button"
+                aria-pressed={option.mine}
+                disabled={!canVote}
+                onClick={() => onVote?.(option.id)}
+                title={voters}
+                aria-label={`${option.text}. ${t('poll.optionCount', { count: option.count, percent })}${
+                  voters === undefined ? '' : `. ${voters}`
+                }`}
+                className={`relative flex min-h-tap w-full items-center justify-between gap-3 overflow-hidden rounded-field border bg-panel-bg px-3 py-1.5 text-left text-sm text-text-primary disabled:cursor-default ${
+                  option.mine ? 'border-accent' : 'border-hairline'
+                } ${canVote ? 'hover:bg-surface-hover' : ''}`}
+              >
                 <span
                   aria-hidden="true"
-                  className={`flex size-4 shrink-0 items-center justify-center border text-[11px] leading-none ${
-                    poll.multiple ? 'rounded-sm' : 'rounded-pill'
-                  } ${option.mine ? 'border-accent bg-accent text-accent-contrast' : 'border-hairline'}`}
-                >
-                  {option.mine ? '✓' : ''}
+                  className="absolute inset-y-0 left-0 bg-accent-soft"
+                  style={{ width: `${percent}%` }}
+                />
+                <span className="relative flex min-w-0 items-center gap-2">
+                  <span
+                    aria-hidden="true"
+                    className={`flex size-4 shrink-0 items-center justify-center border text-[11px] leading-none ${
+                      poll.multiple ? 'rounded-sm' : 'rounded-pill'
+                    } ${option.mine ? 'border-accent bg-accent text-accent-contrast' : 'border-hairline'}`}
+                  >
+                    {option.mine ? '✓' : ''}
+                  </span>
+                  <span className="break-words">{option.text}</span>
                 </span>
-                <span className="break-words">{option.text}</span>
-              </span>
-              <span className="relative shrink-0 text-xs text-text-secondary">
-                {option.count}
-                {interactive || poll.voterCount > 0 ? ` · ${percent}%` : ''}
-              </span>
-            </button>
+                <span className="relative shrink-0 text-xs text-text-secondary">
+                  {option.count}
+                  {interactive || poll.voterCount > 0 ? ` · ${percent}%` : ''}
+                </span>
+              </button>
+              {voters !== undefined && (
+                <p className="px-1 text-micro text-text-secondary" data-testid="poll-voters">
+                  {voters}
+                </p>
+              )}
+            </div>
           );
         })}
       </div>
