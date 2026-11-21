@@ -37,6 +37,10 @@ export function useVisualViewportHeight(): void {
   useEffect(() => {
     const viewport = window.visualViewport;
     if (viewport === null) return;
+    // A desktop has no on-screen keyboard. A window resize, a display change or a zoom there can
+    // leave the visual viewport shorter than the layout one, and pinning #root to it shrinks the
+    // whole app to a strip with grey below. Only a touch device can have a keyboard covering the page.
+    if (!window.matchMedia('(pointer: coarse)').matches) return;
     const root = document.documentElement;
 
     const apply = () => {
