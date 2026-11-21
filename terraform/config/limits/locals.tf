@@ -48,6 +48,10 @@ locals {
       # FR-8.5, D-189 — the app registers its FCM token on every launch and token refresh: one small
       # upsert. Aggregate for all callers; the per-user bound is the 10-device cap, not a counter.
       "POST /api/v1/devices" = { rate = 5, burst = 10 }
+      # FR-8.7, D-193 — a save of the notification switches: one small upsert per tap on a Settings
+      # toggle. Aggregate for all callers; no per-user counter, so no RATE_LIMITS in the function's
+      # environment (the 4 KB budget stays untouched).
+      "PUT /api/v1/notification-preferences" = { rate = 10, burst = 20 }
     }
 
     # The chat WebSocket API's stage: every frame a client sends lands on

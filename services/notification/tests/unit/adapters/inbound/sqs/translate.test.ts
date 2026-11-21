@@ -185,4 +185,73 @@ describe('parseEventBody', () => {
       value: expect.objectContaining({ type: 'MessageSent', kind: 'system' }),
     });
   });
+
+  it('D-193 — keeps the push-type fields on MessageSent', () => {
+    const event = {
+      type: 'MessageSent',
+      eventId: 'e1',
+      occurredAt: '2026-09-25T10:00:00.000Z',
+      messageId: 'm1',
+      conversationId: 'c1',
+      senderId: 's1',
+      kind: 'system',
+      preview: '',
+      pushMentionIds: ['r1'],
+      pushGroupAddedIds: ['r2'],
+      conversationName: 'Team',
+    };
+
+    expect(parseEventBody(JSON.stringify(event))).toEqual({
+      ok: true,
+      value: expect.objectContaining({
+        pushMentionIds: ['r1'],
+        pushGroupAddedIds: ['r2'],
+        conversationName: 'Team',
+      }),
+    });
+    expect(parseEventBody(JSON.stringify({ ...event, pushMentionIds: 'r1' })).ok).toBe(false);
+  });
+
+  it('D-193 — keeps pushAudienceIds and reactorName on ReactionAdded, and leaves absent optionals absent', () => {
+    const event = {
+      type: 'ReactionAdded',
+      eventId: 'e2',
+      occurredAt: '2026-09-25T10:00:00.000Z',
+      messageId: 'm1',
+      conversationId: 'c1',
+      reactorId: 'r1',
+      recipientId: 'sender',
+      reaction: 'heart',
+    };
+
+    expect(
+      parseEventBody(JSON.stringify({ ...event, pushAudienceIds: ['sender'], reactorName: 'Rae' })),
+    ).toEqual({
+      ok: true,
+      value: expect.objectContaining({ pushAudienceIds: ['sender'], reactorName: 'Rae' }),
+    });
+    const bare = parseEventBody(JSON.stringify(event));
+    expect(bare.ok && typeof bare.value === 'object' && 'pushAudienceIds' in bare.value).toBe(false);
+  });
+
+  it('D-193 — parses a FriendshipChanged snapshot, with or without the requester name', () => {
+    const event = {
+      type: 'FriendshipChanged',
+      eventId: 'f1',
+      occurredAt: '2026-09-25T10:00:00.000Z',
+      requestId: 'req1',
+      fromUserId: 'a',
+      toUserId: 'b',
+      status: 'pending',
+      deletedAt: null,
+    };
+
+    expect(parseEventBody(JSON.stringify({ ...event, fromDisplayName: 'Ada' }))).toEqual({
+      ok: true,
+      value: expect.objectContaining({ type: 'FriendshipChanged', toUserId: 'b', fromDisplayName: 'Ada' }),
+    });
+    const old = parseEventBody(JSON.stringify(event));
+    expect(old.ok && typeof old.value === 'object' && 'fromDisplayName' in old.value).toBe(false);
+    expect(parseEventBody(JSON.stringify({ ...event, toUserId: undefined })).ok).toBe(false);
+  });
 });

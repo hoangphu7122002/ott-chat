@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { uuidv7 } from '@ott/kernel';
 import { createEventEnricher } from '@chat/adapters/outbound/store/event-enricher.js';
+import { createMessageRepository } from '@chat/adapters/outbound/store/message-repository.js';
 import type { ChatEvent } from '@chat/contract/events/chat-event.js';
+import type { MessageSentEvent } from '@chat/contract/events/message-sent.js';
 import {
   addTestMember,
+  createTestDirectConversation,
   createTestGroupConversation,
   createTestMessage,
   createTestProfile,
@@ -15,7 +18,12 @@ import {
 
 const enrich = createEventEnricher(db);
 
-const messageSent = (conversationId: string, messageId: string, senderId: string): ChatEvent => ({
+const messageSent = (
+  conversationId: string,
+  messageId: string,
+  senderId: string,
+  extra: Partial<MessageSentEvent> = {},
+): ChatEvent => ({
   type: 'MessageSent',
   eventId: uuidv7(),
   occurredAt: new Date().toISOString(),
@@ -24,16 +32,22 @@ const messageSent = (conversationId: string, messageId: string, senderId: string
   senderId,
   kind: 'text',
   preview: 'hi',
+  ...extra,
 });
 
-const reactionAdded = (conversationId: string, messageId: string, reactorId: string): ChatEvent => ({
+const reactionAdded = (
+  conversationId: string,
+  messageId: string,
+  reactorId: string,
+  recipientId = reactorId,
+): ChatEvent => ({
   type: 'ReactionAdded',
   eventId: uuidv7(),
   occurredAt: new Date().toISOString(),
   messageId,
   conversationId,
   reactorId,
-  recipientId: reactorId,
+  recipientId,
   reaction: 'heart',
 });
 
@@ -280,6 +294,121 @@ describe('event enricher (D-129)', () => {
 
       if (!result.ok || result.value.type !== 'MessageSent') throw new Error('not enriched');
       expect(result.value.pushAudienceIds).toEqual([other.id]);
+    });
+  });
+
+  // D-193, FR-8.7 — the other push types are decided here for the same reason.
+  describe('push types (D-193)', () => {
+    it('a mention reaches a member who muted the GROUP, but not one who is blocked with the sender', async () => {
+      const { id: conversationId } = await createTestGroupConversation({ name: 'Team' });
+      const sender = await createTestProfile();
+      const [mutedMentioned, blockedMentioned, plain] = [
+        await createTestProfile(),
+        await createTestProfile(),
+        await createTestProfile(),
+      ];
+      for (const user of [sender, mutedMentioned, blockedMentioned, plain]) {
+        await addTestMember(conversationId, user.id);
+      }
+      await sql`update chat.conversation_members set muted_at = now() where conversation_id = ${conversationId} and user_id = ${mutedMentioned.id}`;
+      await sql`insert into chat.blocks (blocker_id, blocked_id, source_at) values (${blockedMentioned.id}, ${sender.id}, now())`;
+      const message = await createTestMessage(conversationId, { senderId: sender.id });
+
+      const result = await enrich(
+        messageSent(conversationId, message.id, sender.id, {
+          mentionedUserIds: [mutedMentioned.id, blockedMentioned.id],
+        }),
+      );
+
+      if (!result.ok || result.value.type !== 'MessageSent') throw new Error('not enriched');
+      expect(result.value.pushMentionIds).toEqual([mutedMentioned.id]);
+      expect(result.value.pushAudienceIds).toEqual([plain.id]);
+    });
+
+    it('a mention in a muted DIRECT conversation does not get through', async () => {
+      const { id: conversationId } = await createTestDirectConversation();
+      const [sender, other] = [await createTestProfile(), await createTestProfile()];
+      await addTestMember(conversationId, sender.id);
+      await addTestMember(conversationId, other.id);
+      await sql`update chat.conversation_members set muted_at = now() where conversation_id = ${conversationId} and user_id = ${other.id}`;
+      const message = await createTestMessage(conversationId, { senderId: sender.id });
+
+      const result = await enrich(
+        messageSent(conversationId, message.id, sender.id, { mentionedUserIds: [other.id] }),
+      );
+
+      if (!result.ok || result.value.type !== 'MessageSent') throw new Error('not enriched');
+      expect(result.value.pushMentionIds).toBeUndefined();
+    });
+
+    it('a members_added system message names who was added, the actor and the group', async () => {
+      const { id: conversationId } = await createTestGroupConversation({ name: 'Team' });
+      const [actor, added, existing] = [
+        await createTestProfile({ displayName: 'Ada Actor' }),
+        await createTestProfile(),
+        await createTestProfile(),
+      ];
+      for (const user of [actor, added, existing]) await addTestMember(conversationId, user.id);
+      const written = await createMessageRepository(db).appendSystem(
+        conversationId,
+        { type: 'members_added', actorId: actor.id, userIds: [added.id] },
+        new Date(),
+      );
+      if (!written.ok) throw new Error(written.error.message);
+
+      const result = await enrich(
+        messageSent(conversationId, written.value.id, actor.id, { kind: 'system', preview: '' }),
+      );
+
+      if (!result.ok || result.value.type !== 'MessageSent') throw new Error('not enriched');
+      expect(result.value.pushGroupAddedIds).toEqual([added.id]);
+      expect(result.value.conversationName).toBe('Team');
+      expect(result.value.senderName).toBe('Ada Actor');
+      expect(result.value.pushAudienceIds).toBeUndefined();
+    });
+
+    it('a system message that adds nobody (a rename) carries no group-added audience', async () => {
+      const { id: conversationId } = await createTestGroupConversation();
+      const actor = await createTestProfile();
+      await addTestMember(conversationId, actor.id);
+      const written = await createMessageRepository(db).appendSystem(
+        conversationId,
+        { type: 'renamed', actorId: actor.id, name: 'New' },
+        new Date(),
+      );
+      if (!written.ok) throw new Error(written.error.message);
+
+      const result = await enrich(
+        messageSent(conversationId, written.value.id, actor.id, { kind: 'system', preview: '' }),
+      );
+
+      if (!result.ok || result.value.type !== 'MessageSent') throw new Error('not enriched');
+      expect(result.value.pushGroupAddedIds).toBeUndefined();
+    });
+
+    it('a reaction is pushed to the message owner, named by the reactor, unless muted or blocked', async () => {
+      const { id: conversationId } = await createTestGroupConversation();
+      const [owner, reactor] = [await createTestProfile(), await createTestProfile({ displayName: 'Rae' })];
+      await addTestMember(conversationId, owner.id);
+      await addTestMember(conversationId, reactor.id);
+      const message = await createTestMessage(conversationId, { senderId: owner.id });
+      const event = reactionAdded(conversationId, message.id, reactor.id, owner.id);
+
+      const open = await enrich(event);
+      if (!open.ok || open.value.type !== 'ReactionAdded') throw new Error('not enriched');
+      expect(open.value.pushAudienceIds).toEqual([owner.id]);
+      expect(open.value.reactorName).toBe('Rae');
+
+      await sql`update chat.conversation_members set muted_at = now() where conversation_id = ${conversationId} and user_id = ${owner.id}`;
+      const muted = await enrich(event);
+      if (!muted.ok || muted.value.type !== 'ReactionAdded') throw new Error('not enriched');
+      expect(muted.value.pushAudienceIds).toEqual([]);
+
+      await sql`update chat.conversation_members set muted_at = null where conversation_id = ${conversationId} and user_id = ${owner.id}`;
+      await sql`insert into chat.blocks (blocker_id, blocked_id, source_at) values (${owner.id}, ${reactor.id}, now())`;
+      const blocked = await enrich(event);
+      if (!blocked.ok || blocked.value.type !== 'ReactionAdded') throw new Error('not enriched');
+      expect(blocked.value.pushAudienceIds).toEqual([]);
     });
   });
 });

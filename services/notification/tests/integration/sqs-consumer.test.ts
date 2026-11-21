@@ -6,6 +6,7 @@ import { webPushDeviceKey } from '@notification/domain/device.js';
 import { createDeviceRepository } from '@notification/adapters/outbound/store/device-repository.js';
 import { createEventStore } from '@notification/adapters/outbound/store/event-store.js';
 import { createNotificationRepository } from '@notification/adapters/outbound/store/notification-repository.js';
+import { createPreferenceRepository } from '@notification/adapters/outbound/store/preference-repository.js';
 import type { PushPayload } from '@notification/domain/push-message.js';
 import { createHandler } from '@notification/entrypoints/sqs/main.js';
 import { db, sql } from './support.js';
@@ -43,6 +44,7 @@ const handler = createHandler({
   push: {
     events,
     devices,
+    preferences: createPreferenceRepository(db),
     online: { whoIsOnline: async (ids) => ok(new Set(ids.filter((id) => online.has(id)))) },
     sender: {
       send: async (token, payload) => {
@@ -223,6 +225,78 @@ describe('notification SQS consumer over its own database', () => {
 
       expect(response.batchItemFailures).toEqual([]);
       expect(await devices.activeForUsers([recipient])).toEqual({ ok: true, value: [] });
+    });
+
+    // D-193 — the push types and the person's switches, over the real devices and preferences tables.
+    describe('push types and preferences (FR-8.7, D-193)', () => {
+      const preferences = createPreferenceRepository(db);
+
+      it('a friend request pushes to the person asked, unless they switched social off', async () => {
+        const [from, to] = [uuidv7(), uuidv7()];
+        const token = await device(to);
+        sent.length = 0;
+        const request = (eventId: string) => ({
+          type: 'FriendshipChanged',
+          eventId,
+          occurredAt: new Date().toISOString(),
+          requestId: uuidv7(),
+          fromUserId: from,
+          toUserId: to,
+          status: 'pending',
+          deletedAt: null,
+          fromDisplayName: 'Ada',
+        });
+
+        expect((await handler({ Records: [record(request(uuidv7()))] })).batchItemFailures).toEqual([]);
+        expect(sent.map((s) => s.token)).toEqual([token]);
+        expect(sent[0]?.payload).toMatchObject({
+          type: 'friend_request',
+          body: 'Ada sent you a friend request',
+        });
+
+        await preferences.update(to, { social: false }, new Date());
+        sent.length = 0;
+        await handler({ Records: [record(request(uuidv7()))] });
+        expect(sent).toHaveLength(0);
+      });
+
+      it('a reaction pushes only after the person turned reactions on (off by default)', async () => {
+        const [reactor, owner] = [uuidv7(), uuidv7()];
+        await device(owner);
+        sent.length = 0;
+        const reaction = () => ({
+          type: 'ReactionAdded',
+          eventId: uuidv7(),
+          occurredAt: new Date().toISOString(),
+          messageId: uuidv7(),
+          conversationId: uuidv7(),
+          reactorId: reactor,
+          recipientId: owner,
+          reaction: 'like',
+          pushAudienceIds: [owner],
+          reactorName: 'Rae',
+        });
+
+        await handler({ Records: [record(reaction())] });
+        expect(sent).toHaveLength(0);
+
+        await preferences.update(owner, { reaction: true }, new Date());
+        await handler({ Records: [record(reaction())] });
+        expect(sent).toHaveLength(1);
+        expect(sent[0]?.payload).toMatchObject({ type: 'reaction', body: 'Reacted 👍 to your message' });
+      });
+
+      it('hide-content swaps the body for "New message" on a real push', async () => {
+        const [sender, recipient] = [uuidv7(), uuidv7()];
+        await device(recipient);
+        await preferences.update(recipient, { hideContent: true }, new Date());
+        sent.length = 0;
+
+        await handler({ Records: [record(pushEvent(sender, [recipient]))] });
+
+        expect(sent).toHaveLength(1);
+        expect(sent[0]?.payload).toMatchObject({ body: 'New message' });
+      });
     });
   });
 });

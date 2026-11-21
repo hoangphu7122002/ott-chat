@@ -164,6 +164,84 @@ describe('public/sw.js notification click', () => {
   });
 });
 
+// D-193 — the other types: each shows what the server worded, collapses on its tag, and a tap goes to the right place.
+describe('public/sw.js notification types (D-193)', () => {
+  const GROUP = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b';
+
+  it('shows a mention under its own tag and opens the conversation', async () => {
+    const w = load();
+    await w.push({
+      type: 'mention',
+      title: 'Ada mentioned you',
+      body: 'hi @you',
+      tag: `mention:${GROUP}`,
+      data: { type: 'mention', conversationId: GROUP, messageId: 'm1' },
+    });
+    expect(w.shown[0]?.title).toBe('Ada mentioned you');
+    expect(w.shown[0]?.options).toMatchObject({
+      tag: `mention:${GROUP}`,
+      renotify: true,
+      data: { conversationId: GROUP },
+    });
+  });
+
+  it('shows a friend request that opens the request inbox, by a fixed path', async () => {
+    const w = load();
+    await w.push({
+      type: 'friend_request',
+      title: 'New friend request',
+      body: 'Ada sent you a friend request',
+      tag: 'friend-request:r1',
+      data: { type: 'friend_request', requestId: 'r1', userId: 'u1', path: '//evil.example' },
+    });
+    expect(w.shown[0]?.options['data']).toEqual({ conversationId: null, path: '/contacts/requests' });
+  });
+
+  it('shows a reaction and a group-added notification as sent', async () => {
+    const w = load();
+    await w.push({
+      type: 'reaction',
+      title: 'Rae',
+      body: 'Reacted ❤️ to your message',
+      tag: 'reaction:m1',
+      data: { type: 'reaction', conversationId: GROUP, messageId: 'm1' },
+    });
+    await w.push({
+      type: 'group_added',
+      title: 'Team',
+      body: 'Ada added you to the group',
+      tag: `group:${GROUP}`,
+      data: { type: 'group_added', conversationId: GROUP },
+    });
+    expect(w.shown.map((n) => n.options['tag'])).toEqual(['reaction:m1', `group:${GROUP}`]);
+  });
+
+  it('a tap on a friend request opens the inbox: navigates an open window, or opens one', async () => {
+    const navigate = vi.fn(async () => undefined);
+    const open = load([
+      { visibilityState: 'hidden', focus: async () => undefined, postMessage: vi.fn(), navigate } as never,
+    ]);
+    await open.dispatch('notificationclick', {
+      notification: { close: vi.fn(), data: { conversationId: null, path: '/contacts/requests' } },
+    });
+    expect(navigate).toHaveBeenCalledWith('/contacts/requests');
+
+    const closed = load([]);
+    await closed.dispatch('notificationclick', {
+      notification: { close: vi.fn(), data: { conversationId: null, path: '/contacts/requests' } },
+    });
+    expect(closed.opened).toEqual(['/contacts/requests']);
+  });
+
+  it('ignores any other path in the notification data', async () => {
+    const w = load([]);
+    await w.dispatch('notificationclick', {
+      notification: { close: vi.fn(), data: { conversationId: null, path: 'https://evil.example' } },
+    });
+    expect(w.opened).toEqual(['/']);
+  });
+});
+
 describe('public/sw.js stays a non-caching worker (D-188)', () => {
   it('registers exactly install, activate, push and notificationclick', () => {
     expect([...load().listeners.keys()].sort()).toEqual(['activate', 'install', 'notificationclick', 'push']);

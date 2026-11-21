@@ -5,7 +5,10 @@ import {
 } from '@notification/application/handle-account-deleted.js';
 import { handleMessageSent } from '@notification/application/handle-message-sent.js';
 import { handleReactionAdded } from '@notification/application/handle-reaction-added.js';
-import { sendMessagePush, type SendMessagePushPorts } from '@notification/application/send-message-push.js';
+import type { DeliverPushPorts } from '@notification/application/deliver-push.js';
+import { sendFriendRequestPush } from '@notification/application/send-friend-request-push.js';
+import { sendMessagePush } from '@notification/application/send-message-push.js';
+import { sendReactionPush } from '@notification/application/send-reaction-push.js';
 import type { Clock, EventStore, NotificationRepository } from '@notification/application/ports.js';
 import { parseEventBody } from './translate.js';
 
@@ -15,8 +18,8 @@ export interface NotificationDeps {
   readonly clock: Clock;
   /** D-147 — erasing an account's notifications and reporting it. */
   readonly deletion: HandleAccountDeletedPorts;
-  /** D-189 — the phone-notification channel of `MessageSent`. */
-  readonly push: SendMessagePushPorts;
+  /** D-189, D-193 — the phone-notification channel of `MessageSent`, `ReactionAdded` and `FriendshipChanged`. */
+  readonly push: DeliverPushPorts;
 }
 
 /**
@@ -43,7 +46,15 @@ export async function processRecord(
     const push = await sendMessagePush(deps.push, event);
     return inApp.ok ? push : inApp;
   }
-  if (event.type === 'ReactionAdded') return handleReactionAdded(deps, event);
+  if (event.type === 'ReactionAdded') {
+    // The same two independent channels (D-193): the in-app record, then the phone notification.
+    const inApp = await handleReactionAdded(deps, event);
+    const push = await sendReactionPush(deps.push, event);
+    return inApp.ok ? push : inApp;
+  }
+  // D-193 — a friend request received (identity's FriendshipChanged, D-159) has no in-app record
+  // here: the Friends screen reads it from identity. Only the phone notification.
+  if (event.type === 'FriendshipChanged') return sendFriendRequestPush(deps.push, event);
   if (event.type === 'AccountDeleted') return handleAccountDeleted(deps.deletion, event, attempt);
 
   // Everything else is acknowledged and ignored — `ReactionRemoved` in

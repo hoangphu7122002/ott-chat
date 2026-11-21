@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { index, integer, pgSchema, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, index, integer, pgSchema, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 /**
  * notification's own table, as Drizzle sees it. **Hand-written, on
@@ -83,3 +83,20 @@ export const devices = notification.table(
       .where(sql`deleted_at is null`),
   ],
 );
+
+/**
+ * D-193, FR-8.7 — what a person wants a phone notification for. One row per user who has changed
+ * a setting; no row means `DEFAULT_PUSH_PREFERENCES` (domain). No SQL defaults: the code that
+ * writes the row supplies every value, so the default is stated once.
+ */
+export const pushPreferences = notification.table('push_preferences', {
+  userId: uuid('user_id').primaryKey().notNull(), // identity.profiles.id; no FK (D-104)
+  messageEnabled: boolean('message_enabled').notNull(),
+  mentionEnabled: boolean('mention_enabled').notNull(),
+  socialEnabled: boolean('social_enabled').notNull(),
+  reactionEnabled: boolean('reaction_enabled').notNull(),
+  hideContent: boolean('hide_content').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+  deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
+});

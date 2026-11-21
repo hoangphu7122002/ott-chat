@@ -46,8 +46,8 @@ function toResult(response: HttpResponse): ApiGatewayHttpResult {
 }
 
 /**
- * D-189: notification's HTTP entrypoint — `POST /devices` and `DELETE /devices/:token`, the app
- * registering and retiring the phone that may be sent notifications. The second entrypoint on
+ * D-189, D-193: notification's HTTP entrypoint — `POST /devices` and `DELETE /devices/:token`, the app
+ * registering and retiring the phone that may be sent notifications, and `GET/PUT /notification-preferences`, what it may be sent. The second entrypoint on
  * this service's tree, beside the SQS consumer, exactly as analytics and chat have `http`
  * beside `sqs`. No business logic here, only the event/response shim every HTTP service has.
  *

@@ -2,4 +2,12 @@
 <resources>
     <string name="messages_channel_name">Tin nhắn</string>
     <string name="messages_channel_description">Tin nhắn mới khi ứng dụng đang đóng</string>
+    <string name="mentions_channel_name">Lượt nhắc đến</string>
+    <string name="mentions_channel_description">Khi có người @nhắc đến bạn, kể cả trong nhóm đã tắt thông báo</string>
+    <string name="social_channel_name">Bạn bè và nhóm</string>
+    <string name="social_channel_description">Lời mời kết bạn và khi được thêm vào nhóm</string>
+    <string name="calls_channel_name">Cuộc gọi</string>
+    <string name="calls_channel_description">Cuộc gọi đến và cuộc gọi nhỡ</string>
+    <string name="reactions_channel_name">Cảm xúc</string>
+    <string name="reactions_channel_description">Khi có người thả cảm xúc vào tin nhắn của bạn</string>
 </resources>

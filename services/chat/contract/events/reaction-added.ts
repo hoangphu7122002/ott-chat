@@ -31,4 +31,14 @@ export interface ReactionAddedEvent extends EventEnvelope {
   readonly reactions?: readonly ReactionRowDto[];
   /** Every current member of the conversation. */
   readonly memberIds?: readonly string[];
+
+  /**
+   * D-193, FR-8.7 — who may be sent a phone notification of this reaction: the message's owner
+   * (`recipientId`) unless they are the reactor, are no longer a member, have muted the conversation
+   * or have a block with the reactor. Decided by chat, which owns mutes and blocks (D-129); at most
+   * one id. Absent on an event published before D-193: `notification` then sends no push.
+   */
+  readonly pushAudienceIds?: readonly string[];
+  /** D-193 — the reactor's display name for the notification title; `null` when chat has none. */
+  readonly reactorName?: string | null;
 }

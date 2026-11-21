@@ -2,6 +2,7 @@ import type { AppError, Clock, Result } from '@ott/kernel';
 import type { NotificationType } from '@notification/domain/notification-type.js';
 import type { DevicePlatform, DeviceProvider, WebPushSubscription } from '@notification/domain/device.js';
 import type { PushPayload } from '@notification/domain/push-message.js';
+import type { PushPreferences, PushPreferencesPatch } from '@notification/domain/push-preferences.js';
 import type { AccountDeletionStepReportedEvent } from '@identity/contract/events/account-deletion-step-reported.js';
 
 export type { Clock };
@@ -149,6 +150,25 @@ export interface DeviceRepository {
 
   /** Retires tokens FCM (or a push service) said are dead, whoever owns them. Idempotent; an unknown token is ignored. */
   retire(tokens: readonly string[], now: Date): Promise<Result<void, AppError>>;
+}
+
+/**
+ * D-193, FR-8.7 — `notification.push_preferences`: what each person wants a phone notification for.
+ * A person who never chose has no row and gets `DEFAULT_PUSH_PREFERENCES`, so every read answers
+ * with a full set of values and a caller never branches on "no row".
+ */
+export interface PreferenceRepository {
+  /** One person's preferences (the defaults when they have no row). */
+  get(userId: string): Promise<Result<PushPreferences, AppError>>;
+
+  /** Every id asked for gets an entry; those with no row get the defaults. One query, however many. */
+  forUsers(userIds: readonly string[]): Promise<Result<ReadonlyMap<string, PushPreferences>, AppError>>;
+
+  /**
+   * Saves the fields of `patch` and keeps the rest, in one statement (an upsert by user), so two
+   * concurrent saves of different fields both stick. Revives a soft-deleted row. Returns the result.
+   */
+  update(userId: string, patch: PushPreferencesPatch, now: Date): Promise<Result<PushPreferences, AppError>>;
 }
 
 /**
