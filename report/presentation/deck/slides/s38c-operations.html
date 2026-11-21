@@ -1,0 +1,86 @@
+<section id="s38c-operations">
+  <p class="eyebrow">08 · DELIVERY AND QA</p>
+  <h2>Operating it: four everyday paths</h2>
+  <div class="body">
+    <div style="zoom: 1.3; flex: 1; display: flex; flex-direction: column; min-height: 0">
+      <div class="row" style="gap: 18px; align-items: stretch; flex: 1">
+        <div class="col f1" style="gap: 8px">
+          <p class="lab c-red">Ship a code change</p>
+          <div class="tint red" style="text-align: left; padding: 8px 14px; font-size: 20px">
+            pull request, 4 jobs green
+          </div>
+          <div class="arrv" style="flex: 0 0 14px; height: 14px"></div>
+          <div class="tint red" style="text-align: left; padding: 8px 14px; font-size: 20px">
+            merge to main
+          </div>
+          <div class="arrv" style="flex: 0 0 14px; height: 14px"></div>
+          <div class="tint red" style="text-align: left; padding: 8px 14px; font-size: 20px">
+            CI deploys what changed<small>about a minute per function</small>
+          </div>
+        </div>
+        <div class="col f1" style="gap: 8px">
+          <p class="lab c-pur">Change infrastructure</p>
+          <div class="tint pur" style="text-align: left; padding: 8px 14px; font-size: 20px">
+            edit terraform/, plan shown in the PR
+          </div>
+          <div class="arrv" style="flex: 0 0 14px; height: 14px"></div>
+          <div class="tint pur" style="text-align: left; padding: 8px 14px; font-size: 20px">
+            a human runs terraform apply<small>admin identity, never CI</small>
+          </div>
+          <div class="arrv" style="flex: 0 0 14px; height: 14px"></div>
+          <div class="tint pur" style="text-align: left; padding: 8px 14px; font-size: 20px">
+            next code deploy picks it up<small>new env vars reach live with the next version</small>
+          </div>
+        </div>
+        <div class="col f1" style="gap: 8px">
+          <p class="lab c-ora">Roll back</p>
+          <div class="tint ora" style="text-align: left; padding: 8px 14px; font-size: 20px">
+            code: move live to the previous version<small>one API call, seconds</small>
+          </div>
+          <div class="arrv" style="flex: 0 0 14px; height: 14px"></div>
+          <div class="tint ora" style="text-align: left; padding: 8px 14px; font-size: 20px">
+            schema: a new forward migration<small>never a down migration (D-93)</small>
+          </div>
+          <div class="arrv" style="flex: 0 0 14px; height: 14px"></div>
+          <div class="tint ora" style="text-align: left; padding: 8px 14px; font-size: 20px">
+            web: redeploy the previous bundle
+          </div>
+        </div>
+        <div class="col f1" style="gap: 8px">
+          <p class="lab c-teal">Know when it breaks</p>
+          <div class="tint teal" style="text-align: left; padding: 8px 14px; font-size: 20px">
+            15 alarms e-mail the team<small>5xx, throttles, DLQ, stale backup, relay</small>
+          </div>
+          <div class="arrv" style="flex: 0 0 14px; height: 14px"></div>
+          <div class="tint teal" style="text-align: left; padding: 8px 14px; font-size: 20px">
+            $5 budget alert<small>e-mail before the bill grows</small>
+          </div>
+          <div class="arrv" style="flex: 0 0 14px; height: 14px"></div>
+          <div class="tint teal" style="text-align: left; padding: 8px 14px; font-size: 20px">
+            secrets in SSM<small>put-secrets.sh; never in git or CI</small>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt">Code ships itself, infrastructure needs a human, and every path has a way back.</span>
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Huy. 55 s. Four paths a team member actually takes. Ship code: open a PR, the four jobs pass, merge, and
+    deploy-dev.yml deploys only what changed. Change infrastructure: edit terraform/, the PR prints the plan,
+    a human with an admin identity runs terraform apply (the CI role cannot, D-70); because API Gateway and
+    SQS call the live alias, a changed environment variable reaches traffic with the next published version,
+    so the next code deploy (or a by-hand deploy-service run) completes the change. Roll back: code is one
+    call that moves the live alias to the version deploy-service.sh remembered; a schema is never rolled back,
+    a new forward migration fixes it (D-93); the web app is redeployed from the previous commit. Know when it
+    breaks: 15 alarms publish to the ott-alerts topic and e-mail the team (throttles, HTTP 5xx, WebSocket
+    errors, a message in any of seven DLQs, a stale backup, a failing outbox relay); the $5 monthly budget
+    e-mails at 80 percent of actual and 100 percent of forecast. Secrets: scripts/put-secrets.sh writes them
+    to SSM as SecureString, Terraform generates the random ones; nothing in git, the state or CI logs. Region
+    loss is the manual DR runbook (docs/ops/dr-failover.md, RTO 2 to 4 h). Sources: ADR-003, docs/ops/*.md,
+    terraform/live/dev/alerts.tf, budget.tf.
+  </aside>
+</section>

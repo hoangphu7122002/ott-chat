@@ -1,0 +1,90 @@
+<section id="s36a-codebase-delivery">
+  <p class="eyebrow">08 · DELIVERY AND QA</p>
+  <h2>Where delivery lives in the repository</h2>
+  <div class="body">
+    <div style="zoom: 1.15">
+      <div class="row" style="gap: 24px; align-items: flex-start">
+        <div style="flex: 0 0 640px">
+          <p class="lab c-red" style="margin-bottom: 6px">Four folders run delivery</p>
+          <pre
+            style="
+              margin: 0;
+              font-family: Menlo, Consolas, monospace;
+              font-size: 19px;
+              line-height: 1.38;
+              color: #272d3d;
+              background: #f8f8f8;
+              border-radius: 10px;
+              padding: 16px 22px;
+            "
+          >
+.github/workflows/
+  pull-request.yml   4 jobs, plan only
+  deploy-dev.yml     every push to main
+scripts/
+  deploy-service.sh  publish, alias, rollback
+  bundle-service.sh  esbuild one entrypoint
+  check-deploy-matrix.sh  guard the matrix
+  deploy-web.sh  deploy-admin.sh
+  smoke-*.sh (6)  put-secrets.sh
+terraform/
+  bootstrap/  config/  modules/ (11)
+  live/dev/   live/dev-dr/
+services/*/db/migrations/  forward-only SQL
+Makefile    one entry point for all of it</pre>
+        </div>
+        <div class="f1">
+          <p class="lab c-pur" style="margin-bottom: 6px">Who owns what (D-70)</p>
+          <div class="col" style="gap: 10px">
+            <div class="tint pur" style="text-align: left; padding: 10px 16px; font-size: 22px">
+              Terraform owns infrastructure<small
+                >functions, queues, buckets, alarms; created with a placeholder zip and ignore_changes on
+                code; applied by a human with an admin identity</small
+              >
+            </div>
+            <div class="tint red" style="text-align: left; padding: 10px 16px; font-size: 22px">
+              CI owns code<small
+                >publishes a Lambda version and moves the live alias; the OIDC role may never run terraform
+                apply</small
+              >
+            </div>
+            <div class="tint ora" style="text-align: left; padding: 10px 16px; font-size: 22px">
+              Each service owns its schema<small
+                >migrations live next to the service and run before its code (D-93); never rolled back, a new
+                migration fixes a bad one</small
+              >
+            </div>
+            <div class="tint teal" style="text-align: left; padding: 10px 16px; font-size: 22px">
+              The Makefile is the interface<small
+                >make lint, test-unit, test-integration, db-migrate-cloud, deploy-service: the same commands
+                locally and in CI</small
+              >
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >Infrastructure, code and schema each have one owner and one folder, so a deploy never fights
+      Terraform.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Huy. 50 s. The point: delivery is code too, and it is split by who owns what. .github/workflows holds two
+    workflows: pull-request.yml (changes, gate, supply-chain, terraform-plan) and deploy-dev.yml (changes,
+    migrate, services, web, admin, smoke). scripts/ holds the steps the workflows and humans both call:
+    deploy-service.sh publishes a version, moves the live alias, smokes and watches the Errors alarm, and
+    moves the alias back on failure; bundle-service.sh builds one entrypoint with esbuild;
+    check-deploy-matrix.sh fails the build if a Lambda exists in Terraform but has no deploy leg;
+    deploy-web.sh and deploy-admin.sh upload the bundles and invalidate CloudFront. terraform/ is the next
+    slide. Migrations sit in services/&lt;name&gt;/db/migrations, forward-only (D-93). The Makefile is the one
+    entry point: CI runs the same make targets a developer runs, so "it passed locally" means the same thing.
+    D-70: Terraform creates each function with a placeholder zip and ignore_changes on filename and
+    source_code_hash, so code deploys and Terraform applies never overwrite each other. Sources: AGENTS.md,
+    ADR-003, .github/workflows, scripts/.
+  </aside>
+</section>

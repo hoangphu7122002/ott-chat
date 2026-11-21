@@ -1,0 +1,119 @@
+<section id="s36b-terraform-modules">
+  <p class="eyebrow">08 · DELIVERY AND QA</p>
+  <h2>Terraform: four layers, eleven modules</h2>
+  <div class="body">
+    <div style="zoom: 1.1; flex: 1; display: flex; flex-direction: column; min-height: 0">
+      <div class="row" style="gap: 12px; align-items: stretch">
+        <div class="tint gry" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          bootstrap<small>state bucket, OIDC role; once, by hand · 8 resources</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint teal" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          config<small>names, prefix, region, rate limits · 0 resources</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint pur" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          modules<small>11 reusable building blocks · 107 resources</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint red" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          live/dev, live/dev-dr<small>wire modules into one stack · 34 resources, 19 module calls</small>
+        </div>
+      </div>
+      <p class="lab c-pur" style="margin: 16px 0 8px">The modules, and what one call creates</p>
+      <div class="row" style="gap: 12px; flex-wrap: wrap">
+        <div
+          class="tint pur"
+          style="flex: 0 0 calc(25% - 9px); text-align: left; padding: 8px 14px; font-size: 20px"
+        >
+          service · 10<small>Lambda, role, logs, live alias, Errors alarm</small>
+        </div>
+        <div
+          class="tint pur"
+          style="flex: 0 0 calc(25% - 9px); text-align: left; padding: 8px 14px; font-size: 20px"
+        >
+          http-api · 3<small>API Gateway, stage limits</small>
+        </div>
+        <div
+          class="tint pur"
+          style="flex: 0 0 calc(25% - 9px); text-align: left; padding: 8px 14px; font-size: 20px"
+        >
+          websocket-api · 17<small>socket API, routes, chat-ws function</small>
+        </div>
+        <div
+          class="tint pur"
+          style="flex: 0 0 calc(25% - 9px); text-align: left; padding: 8px 14px; font-size: 20px"
+        >
+          event-bus · 16<small>SNS topic, a queue + DLQ + alarm per consumer</small>
+        </div>
+        <div
+          class="tint blue"
+          style="flex: 0 0 calc(25% - 9px); text-align: left; padding: 8px 14px; font-size: 20px"
+        >
+          frontend · 9<small>S3 bucket + CloudFront for web or admin</small>
+        </div>
+        <div
+          class="tint blue"
+          style="flex: 0 0 calc(25% - 9px); text-align: left; padding: 8px 14px; font-size: 20px"
+        >
+          media · 10<small>media bucket, signed CloudFront</small>
+        </div>
+        <div
+          class="tint blue"
+          style="flex: 0 0 calc(25% - 9px); text-align: left; padding: 8px 14px; font-size: 20px"
+        >
+          scheduled-function · 9<small>EventBridge schedule + Lambda (outbox relays)</small>
+        </div>
+        <div
+          class="tint blue"
+          style="flex: 0 0 calc(25% - 9px); text-align: left; padding: 8px 14px; font-size: 20px"
+        >
+          keepalive · 9<small>daily ping so Supabase never pauses</small>
+        </div>
+        <div
+          class="tint ora"
+          style="flex: 0 0 calc(25% - 9px); text-align: left; padding: 8px 14px; font-size: 20px"
+        >
+          backup · 9<small>daily dump to versioned S3, stale alarm</small>
+        </div>
+        <div
+          class="tint ora"
+          style="flex: 0 0 calc(25% - 9px); text-align: left; padding: 8px 14px; font-size: 20px"
+        >
+          dr-restore · 8<small>daily restore into the Sydney standby</small>
+        </div>
+        <div
+          class="tint ora"
+          style="flex: 0 0 calc(25% - 9px); text-align: left; padding: 8px 14px; font-size: 20px"
+        >
+          replica-bucket · 7<small>Sydney copy of backups and media</small>
+        </div>
+        <div class="kpi" style="flex: 0 0 calc(25% - 9px); padding: 8px 14px">
+          <b class="c-red">149</b><span>resource blocks in 89 files</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >A new service is one entry in a for_each map; a new consumer is one key in the event bus.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Huy. 60 s. Counted on main 818eedc (21 Nov): 149 resource blocks in 89 .tf files. Four layers, read left
+    to right. bootstrap (8 resources) is applied once by hand: the Terraform state bucket, the GitHub OIDC
+    provider and the ott-github-ci role, and the Actions variables; it is the only thing live/dev cannot
+    manage. config (aws, general, github, limits) holds no resources, only values: names with the ott- prefix,
+    region and DR region, SSM paths, and the edge and per-route rate limits. modules: eleven reusable blocks,
+    the number after each name is its resource blocks. live/dev wires them into the dev stack: 34 resources of
+    its own (alerts topic and alarms, budget, Neon projects, certificates and DNS records, SSM parameters,
+    replication rules) and 15 module calls; live/dev-dr is the Sydney pilot light with 4 module calls and
+    nothing running (D-162). Every HTTP service is one entry in the local.services map in
+    live/dev/services.tf, so adding a service is one map entry plus a deploy leg (check-deploy-matrix.sh fails
+    the build if the leg is missing). Seven consumers are seven keys in the event-bus module. State: S3
+    backend with a lock file (use_lockfile), one state per root. Sources: terraform/, ADR-003,
+    docs/ops/disaster-recovery.md.
+  </aside>
+</section>
