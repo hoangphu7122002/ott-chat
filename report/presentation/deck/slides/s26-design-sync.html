@@ -42,10 +42,9 @@
     messages for every live membership of the caller; the join is the authorisation. changed_seq is set by
     triggers on retract, edit, reaction, poll vote/close and admin restore (D-152), so a single cursor
     max(seq, changed_seq) covers all updates (D-19, D-48). The client saves messages first and the cursor
-    second, and moves the cursor only from
-    nextSince. IndexedDB keeps 200 messages per conversation, one database per user, deleted at sign-out
-    (D-119). Notifications (FR-8): unread badge, reactions coalesced, mentions notify. If asked: a seq is
-    taken at insert and visible at commit, so two out-of-order commits could in theory be skipped by a sync;
-    no test covers it.
+    second, and moves the cursor only from nextSince. IndexedDB keeps 200 messages per conversation, one
+    database per user, deleted at sign-out (D-119). Notifications (FR-8): unread badge, reactions coalesced,
+    mentions notify. If asked: a seq is taken at insert and visible at commit, so two out-of-order commits
+    could in theory be skipped by a sync; no test covers it.
   </aside>
 </section>

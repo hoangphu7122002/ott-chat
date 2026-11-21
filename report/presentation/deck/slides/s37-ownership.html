@@ -41,11 +41,10 @@
     inside each service). A service writes only its own schema (rule 6, D-06); since D-129 chat and analytics
     have their own Neon databases; D-184 (Neon projects created, cutover pending) moves notification and ai to
     their own Neon projects, so identity alone stays on Supabase (Supabase Auth creates profiles): five
-    databases. Where the
-    processed_events ledger lives after D-184 is not stated; check when deployed. D-100: one connection
-    string, so the boundary is a convention checked by review and lint (NFR-9 partly met). D-104/105: no
-    foreign keys, no CHECK constraints so a schema can be lifted out whole. Chat is 155 of 360 service files;
-    79 percent of 353 code commits touch exactly one area (our sign, not proof). Sizes: identity 66, ai 47,
-    analytics 44, notification 16, realtime 17, moderation 9, media 6. Sources: ch04.
+    databases. Where the processed_events ledger lives after D-184 is not stated; check when deployed. D-100:
+    one connection string, so the boundary is a convention checked by review and lint (NFR-9 partly met).
+    D-104/105: no foreign keys, no CHECK constraints so a schema can be lifted out whole. Chat is 155 of 360
+    service files; 79 percent of 353 code commits touch exactly one area (our sign, not proof). Sizes:
+    identity 66, ai 47, analytics 44, notification 16, realtime 17, moderation 9, media 6. Sources: ch04.
   </aside>
 </section>

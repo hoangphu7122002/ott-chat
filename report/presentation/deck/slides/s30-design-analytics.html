@@ -41,10 +41,10 @@
     transaction the consumer claims (event_id, 'analytics') with INSERT ... ON CONFLICT DO NOTHING (D-56,
     NFR-5) and branches into account erasure, directory copy updates, or pre-aggregated rollups (D-46;
     MessageEdited and ReactionRemoved are ignored). The HTTP side only reads rollups, for the personal
-    statistics page and the admin dashboard (admin-only routes). Own Neon database since D-129; its reader
-    (an administrator) and its reasons to change differ from chat. Round 2 (D-150): sent and received
-    (received derived at read time as daily conversation total minus user sent), top conversations,
-    engagement, hour of day, membership churn. If asked: the idempotency proof is an integration test
-    (analytics-writer.test.ts), the live replay check was blocked in QA because the queues were empty.
+    statistics page and the admin dashboard (admin-only routes). Own Neon database since D-129; its reader (an
+    administrator) and its reasons to change differ from chat. Round 2 (D-150): sent and received (received
+    derived at read time as daily conversation total minus user sent), top conversations, engagement, hour of
+    day, membership churn. If asked: the idempotency proof is an integration test (analytics-writer.test.ts),
+    the live replay check was blocked in QA because the queues were empty.
   </aside>
 </section>

@@ -19,12 +19,12 @@ def moderation():
     c = SF(760)
     bot = c.legend([
         "Client POSTs; API Gateway hands the call to the chat Lambda",
-        "Tier 1: pure check + chat.banned_terms before INSERT",
+        "Tier 1: built-in + editable banned terms (D-187) before INSERT",
         "INSERT, then the ack goes back to the client",
         "chat publishes MessageSent to SNS, then SQS",
         "Tier 2: moderation scans MessageSent.preview (≤ 140 chars)",
         "PATCH to chat: retract, push live, /sync for offline",
-        "Admin console via CloudFront and API Gateway: approve or reject",
+        "Admin console: approve or reject, or edit banned terms",
         "Audit row appended; only \"removed by mistake\" restores",
     ], kinds=("req", "async", "fail"), cols=2)
     c.kind_names["fail"] = "retraction"
@@ -40,8 +40,8 @@ def moderation():
     c.n("web", 82, y1, "client", "Web app", ["browser"])
     c.n("agw1", 330, y1, "api-gateway", "API Gateway", ["HTTP"])
     c.n("chat1", 620, y1, "lambda", "chat Lambda", ["sendMessage"])
-    c.box("ban", 920, y1, 250, 70, "banned-term check", ["before the INSERT"], color=TEAL, dash="6,4", badge=2)
-    c.n("neon", 1625, y2, "postgresql", "Neon Postgres", ["messages retracted_*", "moderation_reviews"])
+    c.box("ban", 940, y1, 300, 78, "banned-term check", ["reads the editable list,", "whole words"], color=TEAL, dash="6,4", badge=2)
+    c.n("neon", 1625, y2, "postgresql", "Neon Postgres", ["messages, reviews,", "banned_terms"])
     c.a("web", "agw1", "req", "POST", badge=1)
     c.a("agw1", "chat1")
     c.a("chat1", "ban")
@@ -60,8 +60,8 @@ def moderation():
     c.n("adm", 82, y3, "client", "Admin", ["console, browser"])
     c.n("cf", 330, y3, "cloudfront", "CloudFront")
     c.n("agw2", 570, y3, "api-gateway", "API Gateway", ["HTTP"])
-    c.n("chat3", 830, y3, "lambda", "chat admin route", ["/admin/moderation/{id}/review"], badge=None)
-    c.a("adm", "cf", "req", "review + reason", badge=7)
+    c.n("chat3", 830, y3, "lambda", "chat admin route", ["review, terms"], badge=None)
+    c.a("adm", "cf", "req", "review, or edit list", badge=7)
     c.a("cf", "agw2")
     c.a("agw2", "chat3")
     c.a("chat3", "neon", "req", "append an audit row", via=[(R, y3), (R, y2)], badge=8, lpos=(1190, y3 - 10))

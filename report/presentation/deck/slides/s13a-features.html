@@ -94,6 +94,28 @@
               vertical-align: -1px;
             "
           ></i
+          >Set a password
+        </div>
+        <div
+          style="
+            font-size: 22px;
+            line-height: 1.2;
+            padding: 5px 0;
+            color: #272d3d;
+            border-top: 1px solid #e6e8ee;
+          "
+        >
+          <i
+            style="
+              display: inline-block;
+              width: 15px;
+              height: 15px;
+              border-radius: 50%;
+              background: #2e7d32;
+              margin-right: 11px;
+              vertical-align: -1px;
+            "
+          ></i
           >Profile + cover
         </div>
         <div
@@ -235,6 +257,28 @@
             "
           ></i
           >QR add friend
+        </div>
+        <div
+          style="
+            font-size: 22px;
+            line-height: 1.2;
+            padding: 5px 0;
+            color: #272d3d;
+            border-top: 1px solid #e6e8ee;
+          "
+        >
+          <i
+            style="
+              display: inline-block;
+              width: 15px;
+              height: 15px;
+              border-radius: 50%;
+              background: #2e7d32;
+              margin-right: 11px;
+              vertical-align: -1px;
+            "
+          ></i
+          >Open-in-app banner
         </div>
         <div
           style="
@@ -631,7 +675,7 @@
               vertical-align: -1px;
             "
           ></i
-          >Poll
+          >Poll, voters shown
         </div>
         <div
           style="
@@ -703,8 +747,8 @@
     </div>
     <div class="box" style="padding: 0; min-width: 0; overflow: hidden">
       <div class="tint red" style="text-align: left; padding: 8px 16px; border-radius: 0">
-        <b style="font-size: 25px">6 · Delivery</b
-        ><small style="display: block; font-size: 17px">chat, realtime, notification</small>
+        <b style="font-size: 25px">6 · Delivery + app</b
+        ><small style="display: block; font-size: 17px">chat, realtime, notification, web</small>
       </div>
       <div style="padding: 2px 16px 4px">
         <div
@@ -815,7 +859,29 @@
               vertical-align: -1px;
             "
           ></i
-          >Unread badges
+          >Unread badges + tab title
+        </div>
+        <div
+          style="
+            font-size: 21px;
+            line-height: 1.18;
+            padding: 3.5px 0;
+            color: #272d3d;
+            border-top: 1px solid #e6e8ee;
+          "
+        >
+          <i
+            style="
+              display: inline-block;
+              width: 15px;
+              height: 15px;
+              border-radius: 50%;
+              background: #2e7d32;
+              margin-right: 11px;
+              vertical-align: -1px;
+            "
+          ></i
+          >Android APK self-update
         </div>
         <div
           style="
@@ -837,7 +903,7 @@
               vertical-align: -1px;
             "
             >&#10003;</b
-          >Push to a closed app (FCM Android + Web Push iPhone/desktop; pending deploy)
+          >Closed-app push: FCM + Web Push (pending deploy)
         </div>
         <div
           style="
@@ -912,6 +978,28 @@
             "
             >&times;</b
           >Group calls
+        </div>
+        <div
+          style="
+            font-size: 22px;
+            line-height: 1.2;
+            padding: 5px 0;
+            color: #8c919e;
+            border-top: 1px solid #e6e8ee;
+          "
+        >
+          <b
+            style="
+              display: inline-block;
+              width: 15px;
+              margin-right: 11px;
+              color: #8c919e;
+              font-size: 22px;
+              line-height: 15px;
+              vertical-align: -3px;
+            "
+            >&times;</b
+          >Push for incoming calls
         </div>
         <div
           style="
@@ -1073,6 +1161,28 @@
               vertical-align: -1px;
             "
           ></i
+          >Banned-terms list
+        </div>
+        <div
+          style="
+            font-size: 22px;
+            line-height: 1.2;
+            padding: 5px 0;
+            color: #272d3d;
+            border-top: 1px solid #e6e8ee;
+          "
+        >
+          <i
+            style="
+              display: inline-block;
+              width: 15px;
+              height: 15px;
+              border-radius: 50%;
+              background: #2e7d32;
+              margin-right: 11px;
+              vertical-align: -1px;
+            "
+          ></i
           >Review + restore
         </div>
         <div
@@ -1194,24 +1304,28 @@
   <div class="take">
     <span class="lbl">RESULT</span
     ><span class="txt"
-      >All core features are built; closed-app message push is coded (pending deploy), while email and group
-      calls remain out of scope.</span
+      >50 of 54 features are built and live; closed-app message push is coded (pending deploy); email, group
+      calls and the incoming-call ring are not built.</span
     >
   </div>
   <p class="pg"></p>
   <aside>
     Cac. 40 s, then Thong takes over for sync, calls, capacity, AI, analytics, moderation and the saga (tiles
     5 to 8). One grid of every feature, from the audit in report/presentation/features-inventory.md (section
-    C), updated for the changes merged on main up to 21 Nov (archive and mark unread, privacy toggles, polls,
-    link preview, friend QR, invite link, friends online, banned terms, FCM + Web Push). Dot: built and
-    running on dev; checkmark: Push to a closed app (FCM Android D-189 + Web Push iPhone/desktop D-191) is
-    implemented in code, pending deploy. Live state checked read-only on 20 Nov: the deletion-saga consumer
-    roles carry their extra policy, the identity function is deployed, the web client has the delete-account
-    dialog; both chat functions run with CALLS_ENABLED and the TURN key prefix, the /calls routes exist on
-    the HTTP API and the TURN parameters are in Parameter Store; the backup and restore functions, their
-    schedules and the Sydney replica bucket are live; the API Gateway stage limits are in place. The "plan
-    only, not applied" comments at the top of terraform/live/dev/account-deletion.tf and calls.tf are stale.
-    Cross: not built (e-mail notifications, closed-app call ringing FR-14.6, group calls). Never claim: 2FA,
+    C), updated for the changes merged on main up to 21 Nov (D-170 to D-191): archive and mark unread, privacy
+    toggles, polls (voters shown when not anonymous), link preview, friend QR, invite link, friends online,
+    set a password, the Open in app banner, Android APK self-update (D-186), the admin-editable banned-terms
+    list (D-187, FR-7.4), unread signals for a background tab (D-190: title (N), app badge, opt-in OS
+    notification; shown on the Unread badges row), and closed-app message push (FCM Android D-189 + Web Push
+    iPhone/desktop D-191). Counts on this grid: 54 features, 50 built and live (dot), 1 coded and pending
+    deploy (check: Push to a closed app), 3 not built (cross: e-mail notifications, group calls, push for
+    incoming calls / closed-app ring FR-14.6). It is the grid, not the 60-row inventory. iPhone is a PWA
+    (D-188), no native iOS app. Live state checked read-only on 20 Nov: the deletion-saga consumer roles carry
+    their extra policy, the identity function is deployed, the web client has the delete-account dialog; both
+    chat functions run with CALLS_ENABLED and the TURN key prefix, the /calls routes exist on the HTTP API and
+    the TURN parameters are in Parameter Store; the backup and restore functions, their schedules and the
+    Sydney replica bucket are live; the API Gateway stage limits are in place. The "plan only, not applied"
+    comments at the top of terraform/live/dev/account-deletion.tf and calls.tf are stale. Never claim: 2FA,
     data export, disappearing messages, end-to-end encryption, a WAF, automatic failover.
   </aside>
 </section>

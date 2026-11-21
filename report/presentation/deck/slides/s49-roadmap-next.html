@@ -32,8 +32,8 @@
       <div class="box f1" style="border: 2px dashed #c8c8c8; background: #fff">
         <p class="lab c-blue" style="font-size: 26px">Product</p>
         <ul style="margin-top: 12px">
-          <li>deploy closed-app push (D-189/D-191 coded)</li>
-          <li>group calls</li>
+          <li>deploy closed-app push (FCM and Web Push are coded)</li>
+          <li>push for incoming calls, group calls</li>
           <li>2FA, email notifications</li>
         </ul>
       </div>
@@ -49,12 +49,13 @@
   <aside>
     Huy. 40 s. Order from report ch13 future work and architecture-vision.md: Stage 0.5 gate (k6 baseline,
     X-Ray), re-measure NFR-1, verify under load what is already applied (deletion queues, calls, edge limits),
-    then product (deploy D-189/D-191 closed-app push already built in code, then group calls, 2FA, e-mail
-    notifications). Limits behind each item, for Q&A only: one region and one Supabase
-    instance, no automatic failover (manual runbook, RTO 2-4 h), no WAF (D-45), Postgres roles not split
-    (D-100, NFR-9), alarms e-mail one topic, no distributed tracing, cold start 6-10 s on the first request
-    after idle accepted for $0, scope: no closed-app ring, no group calls, no global search across chats, no
-    E2EE. Message search in a conversation, invite links and polls are built. HA work was deferred by the
-    owner except the backups and standby restore already built.
+    then product (deploy the closed-app push already built in code, FCM D-189 and Web Push D-191; then push
+    for incoming calls, group calls, 2FA, e-mail notifications). Limits behind each item, for Q&A only: one
+    region and one Supabase instance, no automatic failover (manual runbook, RTO 2-4 h), no WAF (D-45),
+    Postgres roles not split (D-100, NFR-9), alarms e-mail one topic, no distributed tracing, cold start 6-10
+    s on the first request after idle accepted for $0, scope: no ring for incoming calls (closed-app push is
+    coded, pending deploy; iPhone is a PWA, D-188), no group calls, no global search across chats, no E2EE.
+    Message search in a conversation, invite links and polls are built. HA work was deferred by the owner
+    except the backups and standby restore already built.
   </aside>
 </section>

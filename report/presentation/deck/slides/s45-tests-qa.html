@@ -53,11 +53,11 @@
     spec files counted on 2026-11-20 (18 + 103); no coverage percentage by design (D-92). QA 17 Nov (tester on
     deployed dev): 44 requirement rows, 33 pass, 3 partial, 4 fail, 4 not checked; defects: BUG-1 WS URL
     missing from the web bundle (fixed d256834), BUG-2 order 4 1 2 3 5 (fixed 6ff70eb), BUG-3 first load 6 to
-    10 s (cold start; pre-warm added in PR #252), BUG-4 admin unreachable (fixed 54bb684), BUG-5 favicon 403
-    (fixed a4a6b6d); the smoke test passed on the broken deploy because it reloaded the page. QA 18 Nov: pass
-    delivery 16/16, order, duplicate-free, contacts, typing, admin stats; receipts, two sockets per tab,
-    presence and typing 5 s were found and fixed in code since; analytics replay and AI could not be run on
-    the day. The later QA bug sheet BUG-001 to BUG-018 was fixed in PRs #213-#216, #245-#253. Source: ch10,
-    ch13.
+    10 s (cold start; pre-warm added in PR #252, since D-185 an optional warm-up, off by default), BUG-4 admin
+    unreachable (fixed 54bb684), BUG-5 favicon 403 (fixed a4a6b6d); the smoke test passed on the broken deploy
+    because it reloaded the page. QA 18 Nov: pass delivery 16/16, order, duplicate-free, contacts, typing,
+    admin stats; receipts, two sockets per tab, presence and typing 5 s were found and fixed in code since;
+    analytics replay and AI could not be run on the day. The later QA bug sheet BUG-001 to BUG-018 was fixed
+    in PRs #213-#216, #245-#253. Source: ch10, ch13.
   </aside>
 </section>

@@ -1,39 +1,57 @@
-<section id="s34-ui-moderation">
+<section id="s34-ui-moderation" style="padding-top: 60px">
   <p class="eyebrow">07 · AI AND SAFETY</p>
-  <h2>Admin review of retracted messages</h2>
-  <div class="body">
-    <div class="row" style="gap: 28px; align-items: flex-start; flex: 1">
-      <div class="f1" style="flex: 1; min-width: 0">
-        <div class="imgcard" style="padding: 8px">
-          <img
-            src="../images/ui-admin-moderation.png"
-            alt="Moderation log: sender, conversation, reason, original text"
-            style="width: 100%; height: auto; display: block"
-          />
-        </div>
-        <p class="cap" style="margin-top: 8px">Moderation log: sender, conversation, reason, original text</p>
+  <h2>Admin review and the banned-terms list</h2>
+  <div style="margin-top: 14px; display: flex; gap: 24px; align-items: flex-start">
+    <div style="flex: 0 0 1230px">
+      <div class="imgcard" style="padding: 8px">
+        <img
+          src="../images/ui-admin-banned-terms.png"
+          alt="Banned terms page: add, edit, delete, built-in rows locked"
+          style="width: 100%; height: auto; display: block"
+        />
       </div>
-      <div class="f1" style="flex: 1; min-width: 0">
-        <div class="imgcard" style="padding: 8px">
-          <img
-            src="../images/ui-admin-reject-dialog.png"
-            alt="Reject asks for a reason"
-            style="width: 100%; height: auto; display: block"
-          />
-        </div>
-        <p class="cap" style="margin-top: 8px">Reject asks for a reason; "removed by mistake" restores</p>
+      <p class="cap" style="margin-top: 6px">
+        Banned terms: add, edit, delete; whole words; built-in rows locked (D-187)
+      </p>
+    </div>
+    <div style="flex: 1; min-width: 0">
+      <div class="imgcard" style="padding: 6px">
+        <img
+          src="../images/ui-admin-moderation.png"
+          alt="Moderation log: sender, reason, original text"
+          style="width: 100%; height: auto; display: block"
+        />
       </div>
+      <p class="cap" style="margin-top: 4px; margin-bottom: 12px; font-size: 18px">
+        Moderation log: reason and original text
+      </p>
+      <div class="imgcard" style="padding: 6px">
+        <img
+          src="../images/ui-admin-reject-dialog.png"
+          alt="Reject asks for a reason"
+          style="width: 100%; height: auto; display: block"
+        />
+      </div>
+      <p class="cap" style="margin-top: 4px; font-size: 18px">
+        Reject asks for a reason; "removed by mistake" restores
+      </p>
     </div>
   </div>
   <div class="take">
     <span class="lbl">RESULT</span
-    ><span class="txt">An admin approves or rejects each retraction, and a reason is recorded (D-152).</span>
+    ><span class="txt"
+      >An admin approves or rejects each retraction (D-152) and edits the banned-term list that tier 1 reads
+      (D-187).</span
+    >
   </div>
   <p class="pg"></p>
   <aside>
-    Thong. 40 s. Admin console, local stack. The log shows messages retracted by moderation with their reason
+    Thong. 45 s. Admin console, local stack. The log shows messages retracted by moderation with their reason
     and original text; Approve keeps the message removed, Reject opens a reason dialog (D-152): only "removed
-    by mistake" puts the message back in its conversation. Entries are synthetic demo messages (promotional
-    spam and scam text, example.test links) inserted into a private local database.
+    by mistake" puts the message back. Third screen: the Banned terms page (D-187, FR-7.4): add a term (2 to
+    50 characters), rename inline, delete after confirmation, search; the built-in English terms are listed
+    read-only. A term matches whole words only. The capture uses the admin app's mock service, so the rows are
+    the mock seed, not live data. Entries in the first two screens are synthetic demo messages inserted into a
+    private local database.
   </aside>
 </section>

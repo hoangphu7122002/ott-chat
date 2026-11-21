@@ -31,10 +31,12 @@
     INSERT (D-07); delivery goes inline publish, SNS, SQS, realtime Lambda, DynamoDB lookup, WebSocket API
     post. Also measured: POST /messages p50 113 ms and p95 298 ms from the API Gateway log (baseline.md); send
     to frame median 626 ms over 10 runs; minify and ECS experiments measured and not adopted (baseline.md F5,
-    D-164). If asked: 200 ms is not yet reached end to end (570-600 ms); do not claim it. Failure modes, if
-    asked: bad release, alias moves back; consumer failure, 5 deliveries then DLQ and an e-mail; publish
-    failure, /sync repairs; Neon hours, relay wakes after a write (D-145); database outage, 503 and client
-    resend; database lost, restore from the daily dump (RPO up to 24 h); region lost, manual runbook (RTO 2-4
-    h).
+    D-164). Cold starts: the first call after idle pays one (chat 190-740 ms measured); an optional warm-up
+    (D-185, a 5-minute ping to the live alias of chat, identity and chat-ws, before any I/O) is off by default
+    and was switched on for demo days, so the measured figures above do not depend on it. If asked: 200 ms is
+    not yet reached end to end (570-600 ms); do not claim it. Failure modes, if asked: bad release, alias
+    moves back; consumer failure, 5 deliveries then DLQ and an e-mail; publish failure, /sync repairs; Neon
+    hours, relay wakes after a write (D-145); database outage, 503 and client resend; database lost, restore
+    from the daily dump (RPO up to 24 h); region lost, manual runbook (RTO 2-4 h).
   </aside>
 </section>

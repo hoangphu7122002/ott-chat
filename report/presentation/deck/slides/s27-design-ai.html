@@ -49,11 +49,11 @@
     cache by SHA-256 for 24 h; atomic reservation of the worst-case cost ($0.05 per user a day, $2.00 a day
     and $20 a month for the system); Gemini (gemini-3.5-flash-lite) with a 12 s deadline and one retry; settle
     in ai.usage_ledger and write the cache. Errors: 429 returns "AI usage limit reached", 503 returns "AI
-    service is temporarily unavailable", and the reservation is cancelled; missing consent re-opens the dialog. Stored
-    in the ai database (schema ai on Supabase today; its own Neon project ott-ai with D-184, pending deploy):
-    consent, usage_ledger, usage_daily, result_cache (the cache keeps the generated output, never the raw
-    prompt). Not wired, so not drawn: AI usage in analytics or the admin dashboard (SQL on the ai schema
-    only). The old note that a provider 503 blocked the feature is superseded: Gemini is the active provider.
-    OpenAI stays implemented behind the same port.
+    service is temporarily unavailable", and the reservation is cancelled; missing consent re-opens the
+    dialog. Stored in the ai database (schema ai on Supabase today; its own Neon project ott-ai with D-184,
+    pending deploy): consent, usage_ledger, usage_daily, result_cache (the cache keeps the generated output,
+    never the raw prompt). Not wired, so not drawn: AI usage in analytics or the admin dashboard (SQL on the
+    ai schema only). The old note that a provider 503 blocked the feature is superseded: Gemini is the active
+    provider. OpenAI stays implemented behind the same port.
   </aside>
 </section>
