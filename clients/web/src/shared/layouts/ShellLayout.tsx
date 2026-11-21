@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Link, useRouterState } from '@tanstack/react-router';
 import type { AuthUser } from '@web/modules/auth';
 import { AppUpdateBanner } from '@web/modules/download';
-import { usePushRegistration, useWebPushRegistration } from '@web/modules/push';
+import { EnableNotificationsBanner, usePushRegistration, useWebPushRegistration } from '@web/modules/push';
 import { useI18n } from '@web/shared/i18n';
 import type { MessageKey } from '@web/shared/i18n';
 import { IosInstallBanner } from '@web/shared/ui/IosInstallGuide';
@@ -253,6 +253,9 @@ export function ShellLayout({
 
       {/* iPhone Safari in a tab only: how to add the app to the Home Screen (D-188). */}
       <IosInstallBanner />
+
+      {/* Notifications undecided and supported here: one-tap enable, same flow as Profile (D-192). */}
+      <EnableNotificationsBanner />
 
       {/* Everything below the banner. The row/column switch lives here, not on
           the root, so the banner is always a full-width strip above the rail

@@ -145,7 +145,7 @@ export function SetPasswordSection({
   );
 
   return (
-    <div className="max-w-md space-y-4">
+    <div className="space-y-4">
       <h3 className="text-sm font-semibold text-text-primary">{t('profile.setPasswordSection')}</h3>
       <p className="text-sm text-text-secondary">
         <span className="font-medium text-text-primary">{t('profile.passwordStatusLabel')}: </span>
@@ -181,7 +181,7 @@ export function SetPasswordSection({
             error={fieldError('confirmPassword')}
           />
           {alert}
-          <button type="submit" aria-disabled={saving} aria-busy={saving} className={buttonClass}>
+          <button type="submit" aria-disabled={saving} aria-busy={saving} className={`${buttonClass} w-full`}>
             {saving ? t('profile.settingPassword') : t('profile.setPassword')}
           </button>
         </form>
@@ -212,7 +212,7 @@ export function SetPasswordSection({
             inputRef={codeInput}
           />
           {alert}
-          <button type="submit" aria-disabled={saving} aria-busy={saving} className={buttonClass}>
+          <button type="submit" aria-disabled={saving} aria-busy={saving} className={`${buttonClass} w-full`}>
             {saving ? t('profile.settingPassword') : t('profile.confirmSetPassword')}
           </button>
           <div className="flex flex-wrap items-center gap-x-5 gap-y-1">

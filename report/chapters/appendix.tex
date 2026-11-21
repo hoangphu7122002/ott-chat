@@ -12,8 +12,13 @@ Decision & Summary \\
 \midrule
 D-01 & microservices as the style, chosen because it raises the problems the course teaches how to solve \\
 D-02 & Lambda rather than containers: sockets on API Gateway, no idle cost \\
+D-07 & acknowledge a send right after the \texttt{INSERT}, then fan out \\
+D-48 & order comes from the server \texttt{seq}, never from the event bus \\
+D-49 & \texttt{chat} owns group membership, so authorisation never reads a copy \\
 ADR-001 & layered code inside every service: domain, application, adapters, entrypoints, contract \\
 D-70, \mbox{ADR-003} & Terraform owns infrastructure; CI ships code and moves the \texttt{live} alias \\
+D-78 & CI assumes one OIDC role with no stored AWS key and no permission to create infrastructure \\
+D-93 & migrations are forward-only; a bad one is fixed by a new one \\
 D-08 & a client-generated \texttt{client\_msg\_id} makes a retried send idempotent \\
 D-56, D-57 & consumers deduplicate on \texttt{(event\_id, handler)}; one queue and one DLQ per consumer \\
 D-104 & no foreign keys anywhere; soft deletes are the integrity model \\
@@ -41,9 +46,11 @@ D-165 & identity wakes its own outbox relay after each write \\
 D-166 & message status Sent / Delivered / Seen from a device acknowledgement \\
 D-168 & voice messages as a new content kind, \texttt{audio} \\
 D-181 & friends online: pull initial state, push connect and disconnect with an SNS filter to \texttt{realtime} \\
-D-184 & \texttt{notification} and \texttt{ai} cut over to their own Neon projects; only \texttt{identity} stays on Supabase \\
+D-184 & \texttt{notification} and \texttt{ai} move to their own Neon projects (cut-over pending in the docs of 21 November); only \texttt{identity} stays on Supabase \\
+D-185 & the Lambda warm-up is off by default, a tool for demonstration days \\
 D-187 & admin-editable banned terms enforced inline at tier~1; built-in terms remain in code \\
-D-189, D-191 & closed-app push for new messages via FCM (Android) and Web Push VAPID (PWA and browsers), pending deploy \\
+D-188 & iPhone is a PWA from the Home Screen; no native iOS app \\
+D-189, D-191 & closed-app push for new messages via FCM (Android) and Web Push VAPID (PWA and browsers); coded and merged; deploy pending in the docs of 21 November, not verified on a device \\
 \bottomrule
 \end{tabularx}
 \end{table}

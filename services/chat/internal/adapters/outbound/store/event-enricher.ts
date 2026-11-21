@@ -5,9 +5,22 @@ import type { EventEnricher } from '@chat/application/ports.js';
 import { toMessageDto } from '@chat/adapters/translate/message-dto.js';
 import { createFriendPresenceReader } from './friend-presence-reader.js';
 import { readAudience } from '@chat/domain/receipt-privacy.js';
-import { pushAudience } from '@chat/domain/push-audience.js';
+import {
+  pushAudience,
+  pushGroupAddedAudience,
+  pushMentionAudience,
+  pushReactionAudience,
+} from '@chat/domain/push-audience.js';
 import { toMessage } from './rows.js';
-import { blocks, conversationMembers as members, messages, pollVotes, reactions, users } from './schema.js';
+import {
+  blocks,
+  conversationMembers as members,
+  conversations,
+  messages,
+  pollVotes,
+  reactions,
+  users,
+} from './schema.js';
 import { messageSystemPeopleSql } from './system-people.js';
 import { NEWEST_MEMBER_FLOOR, replyPreviewOf } from './reply-preview.js';
 
@@ -25,6 +38,40 @@ import { NEWEST_MEMBER_FLOOR, replyPreviewOf } from './reply-preview.js';
  * a socket frame and an API response cannot drift apart (realtime used to
  * rebuild the DTO by hand from the same columns).
  */
+
+/** Among `candidateIds`: those with a live block with `personId`, in either direction (D-120). */
+const blockedWith = async (
+  db: Database,
+  personId: string,
+  candidateIds: readonly string[],
+): Promise<Set<string>> => {
+  if (candidateIds.length === 0) return new Set();
+  const blockRows = await db
+    .select({ blockerId: blocks.blockerId, blockedId: blocks.blockedId })
+    .from(blocks)
+    .where(
+      and(
+        isNull(blocks.deletedAt),
+        or(
+          and(eq(blocks.blockerId, personId), inArray(blocks.blockedId, [...candidateIds])),
+          and(eq(blocks.blockedId, personId), inArray(blocks.blockerId, [...candidateIds])),
+        ),
+      ),
+    );
+  return new Set(blockRows.map((b) => (b.blockerId === personId ? b.blockedId : b.blockerId)));
+};
+
+const conversationHeader = async (
+  db: Database,
+  conversationId: string,
+): Promise<{ kind: 'direct' | 'group'; name: string | null }> => {
+  const [row] = await db
+    .select({ kind: conversations.kind, name: conversations.name })
+    .from(conversations)
+    .where(eq(conversations.id, conversationId))
+    .limit(1);
+  return { kind: row?.kind === 'direct' ? 'direct' : 'group', name: row?.name ?? null };
+};
 
 export const createEventEnricher =
   (db: Database): EventEnricher =>
@@ -72,21 +119,20 @@ export const createEventEnricher =
         );
         if (event.type === 'MessageSent' && event.kind !== 'system') {
           // D-189 — the phone-notification audience, from the mutes and blocks only chat can read.
-          const blockRows = await db
-            .select({ blockerId: blocks.blockerId, blockedId: blocks.blockedId })
-            .from(blocks)
-            .where(
-              and(
-                isNull(blocks.deletedAt),
-                or(
-                  and(eq(blocks.blockerId, event.senderId), inArray(blocks.blockedId, memberIds)),
-                  and(eq(blocks.blockedId, event.senderId), inArray(blocks.blockerId, memberIds)),
-                ),
-              ),
-            );
-          const blockedWithSenderIds = new Set(
-            blockRows.map((b) => (b.blockerId === event.senderId ? b.blockedId : b.blockerId)),
-          );
+          const blockedWithSenderIds = await blockedWith(db, event.senderId, memberIds);
+          const mentioned = event.mentionedUserIds ?? [];
+          // D-193 — a mention outranks the group's mute (not a 1:1's), so it has an audience of its own.
+          const header = mentioned.length === 0 ? null : await conversationHeader(db, event.conversationId);
+          const pushMentionIds =
+            header === null
+              ? []
+              : pushMentionAudience({
+                  senderId: event.senderId,
+                  members: memberRows,
+                  blockedWithSenderIds,
+                  conversationKind: header.kind,
+                  mentionedUserIds: mentioned,
+                });
           return ok({
             ...event,
             message,
@@ -96,8 +142,33 @@ export const createEventEnricher =
               members: memberRows,
               blockedWithSenderIds,
             }),
+            ...(pushMentionIds.length === 0 ? {} : { pushMentionIds }),
             senderName: row.senderDisplayName,
           });
+        }
+        // D-193 — "you were added to a group": a `members_added` line, or a new group's founders.
+        if (event.type === 'MessageSent' && message.system !== undefined) {
+          const system = message.system;
+          if (system.type === 'members_added' || system.type === 'group_created') {
+            const blockedWithActorIds = await blockedWith(db, system.actorId, memberIds);
+            const pushGroupAddedIds = pushGroupAddedAudience({
+              actorId: system.actorId,
+              namedUserIds: system.type === 'members_added' ? system.userIds : null,
+              memberIds,
+              blockedWithActorIds,
+            });
+            if (pushGroupAddedIds.length > 0) {
+              const header = await conversationHeader(db, event.conversationId);
+              return ok({
+                ...event,
+                message,
+                memberIds,
+                pushGroupAddedIds,
+                conversationName: header.name,
+                senderName: row.senderDisplayName,
+              });
+            }
+          }
         }
         return ok({ ...event, message, memberIds });
       }
@@ -152,6 +223,27 @@ export const createEventEnricher =
         .select({ userId: reactions.userId, code: reactions.reaction })
         .from(reactions)
         .where(eq(reactions.messageId, event.messageId));
+      if (event.type === 'ReactionAdded') {
+        // D-193 — the reaction push goes to the message's owner alone, after their mute and any block.
+        const blockedWithReactor = await blockedWith(db, event.reactorId, [event.recipientId]);
+        const [reactor] = await db
+          .select({ displayName: users.displayName })
+          .from(users)
+          .where(eq(users.id, event.reactorId))
+          .limit(1);
+        return ok({
+          ...event,
+          reactions: reactionRows,
+          memberIds,
+          pushAudienceIds: pushReactionAudience({
+            reactorId: event.reactorId,
+            recipientId: event.recipientId,
+            recipient: memberRows.find((m) => m.userId === event.recipientId),
+            blockedWithReactor: blockedWithReactor.has(event.recipientId),
+          }),
+          reactorName: reactor?.displayName ?? null,
+        });
+      }
       return ok({ ...event, reactions: reactionRows, memberIds });
     } catch (error) {
       return err(toAppError('enrichEvent', error));

@@ -38,7 +38,7 @@
   <aside>
     Phu. 45 s. How it is built here, not theory. Producers: the identity and chat outbox relays publish rows
     written in the same transaction as the change (D-130); chat also publishes MessageSent and other
-    high-frequency events inline after the commit. One SNS topic carries 11 event types. Each of the 7
+    high-frequency events inline after the commit. One SNS topic carries 16 event types. Each of the 7
     consumers (notification, chat, analytics, identity, media, moderation, realtime) has its own SQS queue,
     its own DLQ and its own IAM role scoped to that queue. Delivery is at least once; consumers claim
     (event_id, handler) in a ledger, and events are full snapshots applied newest-wins, so a replay changes

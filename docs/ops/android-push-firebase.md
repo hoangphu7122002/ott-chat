@@ -1,6 +1,6 @@
 # Android push notifications (Firebase Cloud Messaging) — setup, deploy, test
 
-FR-8.5 · [D-189](../decisions.md). A phone notification for a new message while the Android app is
+FR-8.5 · [D-189](../decisions.md) (types, switches and channels: FR-8.7, [D-193](../decisions.md)). A phone notification for a new message while the Android app is
 closed. **Free** (Firebase Spark plan, no card). Everything in the repo works **before** you do any
 of this: with no key in SSM the sender sends nothing and nothing fails, and the Android build does
 not need `google-services.json`. These steps switch it on.
@@ -101,6 +101,54 @@ Chat first or last does not matter: an event without `pushAudienceIds` simply pu
 must be there. Without it the APK builds and chat works, but registering for push fails at run time and
 Settings → Push notifications cannot be switched on.
 
+### Push types, switches and channels (D-193) — also written, not applied
+
+```bash
+make db-migrate-cloud                                  # identity (FriendshipChanged carries the requester's name)
+                                                       # AND notification (push_preferences); one command runs every owner
+terraform -chdir=terraform/live/dev plan               # expect: one API Gateway route + integration for
+                                                       # ANY /api/v1/notification-preferences, one route setting
+                                                       # (PUT throttle). No Lambda environment or IAM change.
+terraform -chdir=terraform/live/dev apply
+make deploy-service SERVICE=notification ENTRYPOINT=sqs    # the new types and the preferences read
+make deploy-service SERVICE=notification ENTRYPOINT=http   # GET/PUT /notification-preferences
+make deploy-service SERVICE=chat                           # the publisher adds pushMentionIds, pushGroupAddedIds, reaction audience
+make deploy-service SERVICE=chat ENTRYPOINT=ws
+make deploy-service SERVICE=chat ENTRYPOINT=sqs
+make deploy-web                                            # Settings → Notification types
+make mobile-publish-apk                                    # the new channels exist only in a new APK
+```
+
+Until chat is deployed nothing new is sent (the fields are absent) and messages are unchanged. Until identity's
+migration is applied a friend request reads "Someone sent you a friend request". There is **no new
+Lambda environment variable, no new IAM and no new SNS subscription**: the notification queue already receives
+every event type, and the presence check, the FCM key and the devices table are the ones above.
+
+### Android channels (decided once: importance cannot be raised afterwards)
+
+`MainActivity` creates five channels at every launch (`NotificationChannelsPlugin.createAll`); the server names
+one per message (`android.notification.channel_id`). Creating one that exists is a no-op and keeps the person's
+own changes.
+
+| Channel id | Used for | Importance | Why |
+|---|---|---|---|
+| `messages` | a new message | HIGH (pop-up, sound) | someone is talking to you; unchanged since D-189 |
+| `mentions` | @mention, also in a muted group | HIGH | you were named: it must be seen |
+| `social` | friend request, added to a group | DEFAULT (sound, no pop-up) | worth knowing, never urgent; a pop-up per friend request is how apps get muted |
+| `reactions` | someone reacted (off by default on the server) | LOW (no sound, a line in the shade) | the quietest thing the app says |
+| `calls` | nothing yet | HIGH | reserved for phase C (FR-14.6) |
+
+Rules for changing this: **never rename or reuse an id for another meaning** (a new id is a new channel and the
+old one stays in the person's settings, empty); to give a channel a sound or a higher importance, create a new id.
+Phase C will add `calls_ring` (with a ringtone) rather than edit `calls`. `NotificationChannelRulesTest` pins the
+importances and `services/notification/tests/unit/domain/android-channels.test.ts` fails if the Java list and the
+server's `ANDROID_CHANNELS` drift apart. A build installed before D-193 has only `messages`; FCM documents that a
+`channel_id` the app has not created falls back to the manifest default (`messages`), so an old APK shows every
+type on that one channel (verify on a phone, §5).
+
+Settings → Notification types has, inside the app only, **Android notification settings → Open**: it opens
+Android's own page for the app's channels (sound, pop-up, badge per type). The app can point at it, not change it.
+
 ## 4. Test it
 
 You need two accounts: **A** on the phone, **B** on the web.
@@ -126,6 +174,26 @@ Also worth trying: mute the conversation as A → no notification; block B → n
 (Android does not show it in the foreground); sign out → B's next message does not ring this phone;
 Settings → Push notifications off → none.
 
+## 5. Test the push types (D-193)
+
+With A on the phone (app closed 2 minutes) and B on the web; A's Settings → Notification types at its defaults.
+
+1. **Mention**: in a group with A, B sends `@A hi`. A's phone shows "B mentioned you" on the *Mentions* channel. Mute
+   the group as A and repeat: it still arrives; a plain message from B does not. Mute a **1:1** chat with B and
+   have B mention A there (not possible in a 1:1 today; the rule is covered by tests) — nothing.
+2. **Friend request**: B sends A a friend request: "New friend request / B sent you a friend request" on *Friends and
+   groups*. Tap it: the Friends requests screen opens. Cancel and re-send: it replaces, not stacks.
+3. **Added to a group**: B creates a group with A, or adds A: "<group> / B added you to the group".
+4. **Reaction**: off by default: B reacts to A's message, nothing. A turns *Reactions* on; B reacts again:
+   "Reacted ❤️ to your message" on *Reactions* (quiet).
+5. **Hide message content** on: B sends a message: the body is "New message".
+6. **Switches**: turn *Messages* off: a message does not ring (this holds for A's web devices too).
+7. **Collapse**: B sends three messages: one notification. A mention and a plain message in the same chat are two
+   (distinct tags), not three.
+8. **Channels**: Settings → Notification types → Android notification settings → Open lists the five channels
+   (messages, mentions, friends and groups, reactions, calls); silence *Reactions* there and check it stays silent.
+9. **An old APK** (built before D-193): a mention still arrives, on the *Messages* channel.
+
 ### When nothing arrives
 
 ```bash
@@ -149,7 +217,7 @@ On the phone, `adb logcat | grep -i -E "firebase|fcm|PushNotifications"` shows r
 
 - **An incoming-call ring** (phase C, FR-14.6): `PushPayload` has a `call` member and the sender refuses it.
 - **iPhone and browsers**: Web Push, the second provider ([D-191](../decisions.md), [`web-push.md`](web-push.md)). **Email** (FR-8.3).
-- **A preview-privacy setting**: none exists, so the body is always the preview (100 characters). When one does,
-  `buildMessagePush({ showPreview })` already takes it and falls back to `New message`.
+- **A preview-privacy setting** is no longer missing: Settings → Notification types → *Hide message content*
+  (D-193) makes the body `New message`, per person, for FCM and Web Push alike.
 - **A per-user rate counter** on `POST /devices`: the cap of 10 live devices per user is the bound, and
   the edge throttle (5/s) covers floods.

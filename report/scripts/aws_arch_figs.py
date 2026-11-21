@@ -216,7 +216,7 @@ def fig_arch():
     # ---- request and event row
     c.node(470, 430, "api-gateway", "API Gateway HTTP", ["/api/v1/*, throttling"])
     c.node(740, 430, "lambda", "4 HTTP functions", ["identity, chat,", "analytics, ai"])
-    c.node(990, 430, "sns", "SNS events topic", ["11 event types"])
+    c.node(990, 430, "sns", "SNS events topic", ["16 event types"])
     c.node(1210, 430, "sqs", "7 SQS queues", ["one per consumer"])
     c.node(1440, 430, "lambda", "7 consumers", ["notification, chat, analytics,", "identity, media,", "moderation, realtime"], ss=14)
     c.arrow([(470, 285), (470, 397)])

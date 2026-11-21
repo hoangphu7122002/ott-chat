@@ -7,4 +7,13 @@
     <!-- The notification channel for new messages (D-189). Shown in Android's per-app notification settings. -->
     <string name="messages_channel_name">Messages</string>
     <string name="messages_channel_description">New messages while the app is closed</string>
+    <!-- D-193: one channel per kind of notification, so each can be silenced on its own in Android's settings. -->
+    <string name="mentions_channel_name">Mentions</string>
+    <string name="mentions_channel_description">When someone @mentions you, even in a muted group</string>
+    <string name="social_channel_name">Friends and groups</string>
+    <string name="social_channel_description">Friend requests, and being added to a group</string>
+    <string name="calls_channel_name">Calls</string>
+    <string name="calls_channel_description">Incoming and missed calls</string>
+    <string name="reactions_channel_name">Reactions</string>
+    <string name="reactions_channel_description">When someone reacts to your message</string>
 </resources>

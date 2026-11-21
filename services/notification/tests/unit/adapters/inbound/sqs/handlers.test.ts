@@ -157,4 +157,48 @@ describe('processRecord — a reaction taken back', () => {
     expect(result.ok).toBe(true);
     expect(deps.notifications.messageNotifications).toHaveLength(0);
   });
+
+  it('D-193 — a ReactionAdded sends the phone notification beside the in-app one, once the person turned reactions on', async () => {
+    const deps = makeDeps();
+    deps.push.devices.seed('sender', 'sender-phone-token-abcdefghijk');
+    const body = JSON.stringify({
+      ...JSON.parse(reactionAddedBody),
+      pushAudienceIds: ['sender'],
+      reactorName: 'Rae',
+    });
+
+    await processRecord(deps, body); // off by default
+    expect(deps.push.sender.sent).toHaveLength(0);
+
+    deps.push.preferences.set('sender', { reaction: true });
+    const result = await processRecord(deps, body.replace('"e2"', '"e3"'));
+
+    expect(result.ok).toBe(true);
+    expect(deps.push.sender.sent).toHaveLength(1);
+    expect(deps.push.sender.sent[0]?.payload).toMatchObject({ type: 'reaction', title: 'Rae' });
+  });
+
+  it('D-193 — a pending FriendshipChanged sends the friend-request notification and writes no in-app row', async () => {
+    const deps = makeDeps();
+    deps.push.devices.seed('b', 'b-phone-token-abcdefghijklmnop');
+
+    const result = await processRecord(
+      deps,
+      JSON.stringify({
+        type: 'FriendshipChanged',
+        eventId: 'f1',
+        occurredAt: '2026-09-25T10:00:00.000Z',
+        requestId: 'req1',
+        fromUserId: 'a',
+        toUserId: 'b',
+        status: 'pending',
+        deletedAt: null,
+        fromDisplayName: 'Ada',
+      }),
+    );
+
+    expect(result.ok).toBe(true);
+    expect(deps.push.sender.sent[0]?.payload).toMatchObject({ type: 'friend_request' });
+    expect(deps.notifications.messageNotifications).toHaveLength(0);
+  });
 });

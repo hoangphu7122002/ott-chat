@@ -31,7 +31,7 @@ export function BackgroundNotificationsRow({ className }: { readonly className: 
   const row = settingRowState(setting.permission, setting.enabled);
   return (
     <div className={className} data-testid="background-notifications-row">
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1">
         <span id={`${id}-label`} className="block text-sm font-medium text-text-primary">
           {t('notify.row.title')}
         </span>

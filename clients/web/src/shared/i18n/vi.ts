@@ -972,6 +972,31 @@ export const vi: Record<MessageKey, string> = {
   'webpush.status.needsInstall':
     'Trên iPhone, thông báo chỉ hoạt động từ Màn hình chính. Trong Safari, chạm Chia sẻ, chọn Thêm vào MH chính, mở ott chat từ biểu tượng mới rồi bật tại đó.',
 
+  // --- Loại thông báo (FR-8.7, D-193). Một khối riêng để gộp nhánh chỉ đụng một chỗ. ---
+  'notifyTypes.title': 'Loại thông báo',
+  'notifyTypes.intro':
+    'Chọn thông báo bạn muốn nhận. Áp dụng cho mọi thiết bị bạn dùng. Cuộc trò chuyện đã tắt thông báo vẫn im lặng, trừ khi bạn được @nhắc đến trong nhóm.',
+  'notifyTypes.message': 'Tin nhắn',
+  'notifyTypes.messageHint': 'Tin nhắn mới trong cuộc trò chuyện bạn chưa tắt thông báo.',
+  'notifyTypes.mention': 'Lượt nhắc đến',
+  'notifyTypes.mentionHint':
+    'Khi có người @nhắc đến bạn, kể cả trong nhóm đã tắt thông báo. Cuộc trò chuyện 1:1 đã tắt thì vẫn im lặng.',
+  'notifyTypes.social': 'Lời mời kết bạn và nhóm',
+  'notifyTypes.socialHint': 'Lời mời kết bạn mới và khi có người thêm bạn vào nhóm.',
+  'notifyTypes.reaction': 'Cảm xúc',
+  'notifyTypes.reactionHint': 'Khi có người thả cảm xúc vào tin nhắn của bạn. Mặc định tắt.',
+  'notifyTypes.hideContent': 'Ẩn nội dung tin nhắn',
+  'notifyTypes.hideContentHint':
+    'Hiện "Tin nhắn mới" thay cho nội dung, để không ai đọc được trên màn hình khóa.',
+  'notifyTypes.androidChannels': 'Cài đặt thông báo của Android',
+  'notifyTypes.androidChannelsHint':
+    'Âm thanh và hiện nổi của từng loại do Android quyết định, không phải ứng dụng.',
+  'notifyTypes.androidChannelsOpen': 'Mở',
+  'notifyTypes.androidChannelsFailed':
+    'Không mở được cài đặt Android. Hãy mở Cài đặt, Ứng dụng, ott chat, Thông báo.',
+  'notifyTypes.loadError': 'Không tải được cài đặt thông báo. Kiểm tra kết nối rồi thử lại sau.',
+  'notifyTypes.saveError': 'Không lưu được thay đổi. Kiểm tra kết nối rồi thử lại.',
+
   // --- Tin nhắn thoại (FR-5.14, D-166). Một khối riêng để gộp nhánh chỉ đụng một chỗ. ---
   'voice.title': 'Tin nhắn thoại',
   'voice.mic': 'Ghi âm tin nhắn thoại',
@@ -1058,6 +1083,9 @@ export const vi: Record<MessageKey, string> = {
   'qr.add.invalid': 'Mã QR hoặc liên kết này không còn dùng được. Hãy xin mã mới.',
   'qr.add.failed': 'Không mở được liên kết này. Kiểm tra kết nối rồi thử lại.',
   'qr.add.back': 'Về danh bạ',
+  'pushBanner.text': 'Nhận thông báo tin nhắn mới?',
+  'pushBanner.turnOn': 'Bật',
+  'pushBanner.notNow': 'Để sau',
   'openInApp.title': 'Mở liên kết này trong ứng dụng?',
   'openInApp.open': 'Mở trong ứng dụng',
   'openInApp.continue': 'Tiếp tục trên web',

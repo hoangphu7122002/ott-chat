@@ -274,4 +274,29 @@ describe('topicFor (RFC 8030 §5.4)', () => {
     const topic = topicFor('a conversation id with spaces and é that is far too long to be a topic');
     expect(topic).toMatch(/^[A-Za-z0-9_-]{32}$/);
   });
+
+  // D-193 — each kind collapses on its own topic, and the body carries what a tap needs.
+  it('gives a mention a topic of its own, so it never replaces the plain message pending beside it', async () => {
+    const mention = buildMessagePush({
+      senderName: 'Ada',
+      preview: 'hi',
+      conversationId: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b',
+      messageId: 'm1',
+      showPreview: true,
+      kind: 'mention',
+    });
+    const h = harness(() => status(201));
+
+    await h.sender.send(subscription, push);
+    await h.sender.send(subscription, mention);
+
+    const [plain, mentioned] = h.calls.map((c) => (c.init.headers as Record<string, string>)['topic']);
+    expect(plain).not.toBe(mentioned);
+    expect(mentioned).toMatch(/^[A-Za-z0-9_-]{32}$/);
+    expect(JSON.parse(webPushBody(mention).toString())).toMatchObject({
+      type: 'mention',
+      tag: 'mention:0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b',
+      data: { type: 'mention', messageId: 'm1' },
+    });
+  });
 });

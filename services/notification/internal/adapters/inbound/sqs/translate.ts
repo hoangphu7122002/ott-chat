@@ -3,6 +3,7 @@ import { err, invalid, ok, type AppError, type Result } from '@ott/kernel';
 import { parseWith } from '@ott/platform/http';
 import type { ChatEvent } from '@chat/contract/events/chat-event.js';
 import type { AccountDeletedEvent } from '@identity/contract/events/account-deleted.js';
+import type { FriendshipChangedEvent } from '@identity/contract/events/friendship-changed.js';
 
 /**
  * Shape only — the same split `identity`'s `translate/request.ts` makes:
@@ -35,6 +36,11 @@ const messageSentSchema = envelopeSchema.extend({
   // from before D-189 parses, and gets no push.
   pushAudienceIds: z.array(z.string()).optional(),
   senderName: z.string().nullable().optional(),
+  // D-193 — who is told of a mention (it outranks a group's mute), who was added to a group (on a
+  // `system` message) and the group's name for that title.
+  pushMentionIds: z.array(z.string()).optional(),
+  pushGroupAddedIds: z.array(z.string()).optional(),
+  conversationName: z.string().nullable().optional(),
 });
 
 const reactionAddedSchema = envelopeSchema.extend({
@@ -44,6 +50,20 @@ const reactionAddedSchema = envelopeSchema.extend({
   reactorId: z.string(),
   recipientId: z.string(),
   reaction: z.string(),
+  // D-193 — whether the owner may be pushed (chat's mute and block decision) and the title.
+  pushAudienceIds: z.array(z.string()).optional(),
+  reactorName: z.string().nullable().optional(),
+});
+
+// D-193 — a friend request received is a `pending` snapshot of identity's FriendshipChanged (D-159).
+const friendshipChangedSchema = envelopeSchema.extend({
+  type: z.literal('FriendshipChanged'),
+  requestId: z.string(),
+  fromUserId: z.string(),
+  toUserId: z.string(),
+  status: z.string(),
+  deletedAt: z.string().nullable(),
+  fromDisplayName: z.string().nullable().optional(),
 });
 
 // D-147 — the start of an account deletion; this service erases what is addressed to the user.
@@ -71,7 +91,16 @@ const looseEnvelopeSchema = z.object({ type: z.string() }).passthrough();
  * `batchItemFailures` — a message that will never parse is retried until it
  * lands in the DLQ (NFR-15), same as any other poisoned record.
  */
-export function parseEventBody(body: string): Result<ChatEvent | AccountDeletedEvent | 'ignored', AppError> {
+/**
+ * zod reports an absent optional as `undefined`; the contracts' optionals (exactOptionalPropertyTypes)
+ * want the key absent instead. One rule for every optional field, so a new one is not a new line here.
+ */
+const withoutUndefined = <T extends object>(value: T): T =>
+  Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T;
+
+export function parseEventBody(
+  body: string,
+): Result<ChatEvent | AccountDeletedEvent | FriendshipChangedEvent | 'ignored', AppError> {
   let raw: unknown;
   try {
     raw = JSON.parse(body);
@@ -83,26 +112,16 @@ export function parseEventBody(body: string): Result<ChatEvent | AccountDeletedE
   if (loose.success && loose.data.type === 'AccountDeleted') {
     return parseWith(accountDeletedSchema, raw);
   }
+  if (loose.success && loose.data.type === 'FriendshipChanged') {
+    const parsed = parseWith(friendshipChangedSchema, raw);
+    if (!parsed.ok) return parsed;
+    return ok(withoutUndefined(parsed.value) as FriendshipChangedEvent);
+  }
   if (loose.success && loose.data.type !== 'MessageSent' && loose.data.type !== 'ReactionAdded') {
     return ok('ignored');
   }
 
   const parsed = parseWith(knownEventSchema, raw);
   if (!parsed.ok) return parsed;
-  // zod reports an absent optional as `undefined`; the contract's `memberIds?`
-  // (exactOptionalPropertyTypes) wants the key absent instead.
-  const { memberIds, mentionedUserIds, pushAudienceIds, senderName, ...event } =
-    parsed.value as typeof parsed.value & {
-      memberIds?: string[] | undefined;
-      mentionedUserIds?: string[] | undefined;
-      pushAudienceIds?: string[] | undefined;
-      senderName?: string | null | undefined;
-    };
-  return ok({
-    ...event,
-    ...(memberIds === undefined ? {} : { memberIds }),
-    ...(mentionedUserIds === undefined ? {} : { mentionedUserIds }),
-    ...(pushAudienceIds === undefined ? {} : { pushAudienceIds }),
-    ...(senderName === undefined ? {} : { senderName }),
-  });
+  return ok(withoutUndefined(parsed.value) as ChatEvent);
 }

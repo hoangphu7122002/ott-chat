@@ -1,51 +1,137 @@
 \section{Introduction}\label{sec:b1}
 
-This report describes the software architecture of \emph{ott-chat}, an over-the-top (OTT) messaging system modelled on Zalo. We built it as the group project of the course Software Architecture (MH\_CO5185, HK1 2026--2027, HCMUT). The course grades what we chose and why, so the report is organised around decisions and their trade-offs. Code appears only where it is the evidence for a decision.
+This report describes the software architecture of \emph{ott-chat}, an over-the-top (OTT) messaging system modelled on Zalo. We built it as the group project of the course Software Architecture (MH\_CO5185, HK1 2026--2027, HCMUT). The group project counts for 40\,\% of the grade and the final exam for 60\,\% (\file{docs/course/README.md}). The course grades what we chose and why, so the report is organised around decisions and their trade-offs, and code appears only as evidence for a decision.
 
 \subsection{The problem and the brief}\label{sec:b1-brief}
 
-The task is one line long: build an OTT system modelled on Zalo. Around it the brief sets eight binding items, which section~0 of \file{docs/requirements.md} restates once and which we number the same way throughout the report. Items 1 to 3 are functional. The system must manage accounts and group lists (1), offer one-to-one and group chat with five content types, \texttt{text}, \texttt{image}, \texttt{video}, \texttt{document} and \texttt{emotion} (2), and report statistics on user activity (3). Items 4 to 6 concern the process. The team must go through all five stages, requirement, design, code, test and deploy (4), release modules to the cloud every week (5), and write a report that presents the solutions taught in the course (6). Items 7 and 8 are organisational: three or four members with a leader and a task-allocation table (7), and the deadlines of weeks 2, 11 and 12 (8). The brief also lists technologies (Java Spring Boot, MySQL, NoSQL, Node.js, ASP.NET), but under the heading ``suggested'', and every list ends in an ellipsis.
-
-Two of these items shaped the architecture more than any feature did. Item~5 is a delivery requirement. It made us build the cloud account, the infrastructure code and the release path in the first week, before the chat itself, and keep them working while features were added. Item~6 fixes the vocabulary of the report. The course sources are Richards and Ford~\cite{richards2020fundamentals} and Martin~\cite{martin2017clean}, so we explain each choice in their terms: architecture characteristics, the two laws of software architecture, decisions versus design principles, SOLID, cohesion, coupling and connascence, and the eight fallacies of distributed computing.
-
-\subsection{What we built}\label{sec:b1-scope}
-
-ott-chat lets a person register, find people, make friends, create groups and exchange messages in real time on the web, on a native macOS application and on an Android application. Messages carry text, images, videos, documents, voice recordings and reactions, they show whether they were sent, delivered or seen, and they can be edited, retracted, forwarded, pinned and replied to. Two people can hold a one-to-one voice or video call. Text is moderated after it is sent, and a user may ask for a translation or a summary from an external AI provider under a spending cap. An admin application shows activity statistics, reviews what moderation removed and can delete accounts; a superadmin decides who is an admin (D-161). The backend is eight services (\texttt{ai}, \texttt{analytics}, \texttt{chat}, \texttt{identity}, \texttt{media}, \texttt{moderation}, \texttt{notification}, \texttt{realtime}) declared in Terraform as 18 AWS Lambda functions in one region (ap-southeast-1)---17 deployed on the dev stack plus \texttt{notification-http} from D-189 written and pending apply---joined by one SNS topic and seven SQS queues. A second region, Sydney, holds standby copies of the backups and media and runs nothing (D-162). Chapter~\ref{sec:b3} explains that structure. Figure~\ref{fig:b1-context} draws the system in its context as a C4 level-1 diagram~\cite{brown2018c4}: four kinds of people on the left, the parties we rent on the right. Supabase provides sign-in and the \texttt{identity} PostgreSQL database, Neon holds four service projects (\texttt{chat} and \texttt{analytics} live; \texttt{notification} and \texttt{ai} created under D-184 with cutover pending), and Google Gemini (with OpenAI as the alternative behind the same port) answers the AI requests. Authentication is bought from Supabase (D-36), while every authorisation decision is made in our own code (FR-1.9, D-49).
-
-\figs{fig-ch01-context.png}{0.9\linewidth}{System context of ott-chat (C4 level 1)}{System context of ott-chat (C4 level 1). Actors A1 to A4 come from \file{docs/requirements.md} section 1.2; actor A5, the system itself, acts through queue consumers and has no arrow.}{fig:b1-context}
-
-We also drew limits around the scope. Dev is the only environment (D-141), the recurring budget is \$0 (NFR-16), and group calls, closed-app call ringing (FR-14.6), e-mail notifications and end-to-end encryption are out of scope; closed-app message push (Android FCM in D-189 and Web Push VAPID in D-191) is implemented in code, pending deploy. Chapter~\ref{sec:b2} gives the full list and the reasons.
-
-\subsection{The five stages and their evidence}\label{sec:b1-stages}
-
-Item~4 grades the process as well as the product, so each stage had to leave something a reader can open. Figure~\ref{fig:b1-stages} shows the stage, what it produced and where it lives. The requirement stage produced \file{docs/requirements.md}: 95 functional and 21 non-functional requirements, 18 use cases and a traceability matrix from the brief to the requirements. The design stage produced the decision log \file{docs/decisions.md} (D-01 to D-191), seven architecture decision records in \file{docs/ADR/} written in Nygard's format~\cite{nygard2011adr}, and the module, component-and-connector and allocation views of \file{docs/2026-11-15/}, which follow Clements et al.~\cite{clements2010views}. The code stage is the monorepo itself, with 788 commits on \texttt{main} and pull requests numbered up to \#293. A project rule asks every feature commit to cite an FR id, which is how a commit traces back to a requirement. The test stage has unit and integration tests run by \texttt{make ci}, a Playwright suite in \file{tests/e2e/}, six smoke scripts that run against the deployed stack, and two manual QA runs on 17 and 18 November. The deploy stage is Terraform under \file{terraform/live/dev/} for the infrastructure and a GitHub Actions workflow that, since 27 October, ships every push to \texttt{main} through a 15-leg matrix (14 deployed plus \texttt{notification/http}, D-189).
-
-\figs{fig-b1-five-stages.png}{0.98\linewidth}{The five stages of brief item~4 and their evidence}{The five stages of brief item~4, what each produced, and the folder that holds it on \texttt{main}. The dashed arrow is the path of a defect found after deployment: it returns to the code stage as a fix that cites its requirement.}{fig:b1-stages}
-
-The stages did not run once in sequence. Each release went through all five, and a defect found by the QA run went back to code as a fix with its own FR id. Weekly releases (item~5) were the hardest item to keep. All eight release tags, \texttt{v1.0.0} to \texttt{v8.0.0}, fall between 25 and 27 September, and the ISO weeks 41 and 42 (5 to 18 October) have no commit at all. Chapter~\ref{sec:b7} counts this against us.
-
-\subsection{Team and task allocation}\label{sec:b1-team}
-
-The team has four members, listed on the cover. Brief item~7 asks for a leader and a task-allocation table; Table~\ref{tab:b1-team} is that table.
+The task is one line: build an OTT system modelled on Zalo. Around it the brief sets eight binding items, which section~0 of \file{docs/requirements.md} restates and which we number the same way throughout. The original brief file is not in the repository, so the wording in Table~\ref{tab:b1-brief} comes from that section.
 
 \begin{table}[tbp]
 \centering\small
-\caption[Task allocation]{Task allocation (brief item~7).}\label{tab:b1-team}
-\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{4.2cm}>{\raggedright\arraybackslash}p{3.0cm}>{\raggedright\arraybackslash}X@{}}
+\caption[The brief]{The brief (\file{docs/requirements.md} section 0). Items 1 to 8 are binding; the technology list is only suggested.}\label{tab:b1-brief}
+\begin{tabularx}{\linewidth}{@{}cXl@{}}
 \toprule
-Member & Role & Responsibilities \\
+Item & Requirement & Kind \\
 \midrule
-\todo{to be completed by the team} & & \\
-\addlinespace
- & & \\
-\addlinespace
- & & \\
-\addlinespace
- & & \\
+1 & Manage accounts and group lists & functional \\
+2 & One-to-one and group chat with five content types: \texttt{text}, \texttt{image}, \texttt{video}, \texttt{document}, \texttt{emotion} & functional \\
+3 & Statistics on user activity & functional \\
+4 & All five stages: requirement, design, code, test, deploy & process \\
+5 & Release modules to the cloud every week & process \\
+6 & The report presents the solutions taught in the course & process \\
+7 & Three to four members, a leader and a task-allocation table & organisation \\
+8 & Week 2 register the group; week 11 submit the report; week 12 grading & organisation \\
+none & Technology list: Java Spring Boot, MySQL, NoSQL, Node.js, ASP.NET; frontend mobile or web & suggested only \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
+The brief lists technologies under the heading ``suggested'', and every list ends in an ellipsis. The lecturer confirmed on 21 September 2026 that Java is not mandatory (\file{docs/requirements.md} sections 0 and 9). We use Node.js with TypeScript (D-68), which is on the list, and deviate on two points: PostgreSQL instead of MySQL (D-05) and Supabase for authentication (D-36). DynamoDB, which holds the WebSocket connections (D-112), covers the NoSQL item.
+
+Three items shaped the work more than any feature did. Item~5 is a delivery requirement. It made us build the cloud account, the infrastructure code and the release path in the first week, before the chat itself, and keep them working while features were added. Item~6 fixes the terms of the report. The course sources are Richards and Ford~\cite{richards2020fundamentals} and Martin~\cite{martin2017clean}, so we explain each choice as architecture characteristics, the two laws of software architecture, SOLID, coupling and connascence, and the eight fallacies of distributed computing. Item~4 grades the test stage, and a serverless system has test surfaces that exist only in the cloud; Chapter~\ref{sec:b7} counts what that cost us.
+
+Items 1 to 3 map to 68 of the 95 functional requirements (FR-1 to FR-6); items 4 and 5 map to NFR-12, NFR-13 and NFR-19. The other 27 requirements, in groups FR-7 to FR-11 and FR-14, are not in the brief. We added them because they follow from items 2 and 3 or because they exercise a course concept. Chapter~\ref{sec:b2} gives the counts with their priorities.
+
+\subsection{What we built}\label{sec:b1-scope}
+
+ott-chat lets a person register, find people, make friends, create groups and exchange messages in real time on the web, on a native macOS application and on an Android application. An iPhone user installs the web client as a PWA, because we dropped a native iOS application (D-188). Messages carry text, images, videos, documents, voice recordings and reactions, show whether they were sent, delivered or seen, and can be edited, retracted, forwarded, pinned and replied to. Two people can hold a one-to-one voice or video call. Text is moderated after it is sent, and a user may ask for a translation or a summary from an external AI provider under a spending cap. An admin application shows activity statistics, reviews what moderation removed and can delete accounts; a superadmin decides who is an admin (D-161). Chapter~\ref{sec:b2} lists all 54 features and marks which are built.
+
+We use four terms the same way in every chapter. A \emph{service} is a business capability with its own folder \file{services/<name>/}, its own database and its own public contract. A \emph{function} is one deployed unit of code on AWS Lambda; a service may have several, one per trigger (HTTP, WebSocket, queue, schedule). An \emph{event} is an asynchronous message published on the event bus. A \emph{client} is a program the user runs. The project glossary (\file{GLOSSARY.md}) fixes the domain words, such as conversation, member, message, \texttt{seq} and retract.
+
+The backend is eight services (\texttt{ai}, \texttt{analytics}, \texttt{chat}, \texttt{identity}, \texttt{media}, \texttt{moderation}, \texttt{notification}, \texttt{realtime}) declared in Terraform as 18 Lambda functions in one region (ap-southeast-1). Seventeen are deployed on the dev stack as of 21 November; the eighteenth, \texttt{notification-http} (D-189), is written and pending apply. The services are joined by one SNS topic and seven SQS queues. A second region, Sydney, holds standby copies of the backups and media and runs nothing (D-162). Table~\ref{tab:b1-size} gives the size of each part at commit \texttt{7512db1} on 18 November (\file{report/qa/01-factcheck.md} has the script). Lines say little about effort, but they show that the chat service holds about half of the backend and that the web client is larger than the whole backend.
+
+\begin{table}[tbp]
+\centering\small
+\caption[Size of the system]{Size of the system on \texttt{main} at \texttt{7512db1}, 18 November 2026 (measured; \texttt{.ts} and \texttt{.tsx} files tracked by git, without tests; lines by \texttt{wc -l}; a dated snapshot).}\label{tab:b1-size}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Part & Source files & Lines & Test files \\
+\midrule
+\texttt{services/chat} & 155 & 14,527 & 115 \\
+\texttt{services/identity} & 66 & 3,893 & 40 \\
+\texttt{services/ai} & 47 & 3,651 & 28 \\
+\texttt{services/analytics} & 44 & 3,246 & 33 \\
+\texttt{notification}, \texttt{moderation}, \texttt{realtime}, \texttt{media} & 48 & 2,506 & 44 \\
+\texttt{kernel} and \texttt{platform} & 30 & 1,580 & 17 \\
+\texttt{clients/web} & 286 & 32,699 & 111 \\
+\texttt{clients/admin} & 75 & 7,255 & 29 \\
+\texttt{clients/macos} (Swift) & 174 files & not counted & not counted \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Figure~\ref{fig:b1-context} draws the system in its context as a C4 level-1 diagram~\cite{brown2018c4}: four kinds of people on the left, the parties we rent on the right. Supabase provides sign-in and the \texttt{identity} database. Neon holds four service projects: \texttt{chat} and \texttt{analytics} are live, and \texttt{notification} and \texttt{ai} were created under D-184 with cutover pending. Google Gemini answers the AI requests, with OpenAI as the alternative behind the same port. Authentication is bought from Supabase (D-36), while every authorisation decision is made in our own code (FR-1.9, D-49).
+
+\figs{fig-ch01-context.png}{0.75\linewidth}{System context of ott-chat (C4 level 1)}{System context of ott-chat (C4 level 1). Actors A1 to A4 come from \file{docs/requirements.md} section 1.2; actor A5, the system itself, acts through queue consumers and has no arrow.}{fig:b1-context}
+
+We also drew limits around the scope. Dev is the only environment (D-141) and the recurring budget is \$0 (NFR-16). Group calls, closed-app call ringing (FR-14.6), e-mail notifications and end-to-end encryption are out of scope. Closed-app message push (Android FCM in D-189, Web Push VAPID in D-191) is implemented and pending deploy.
+
+\subsection{The five stages and their evidence}\label{sec:b1-stages}
+
+Item~4 grades the process as well as the product, so each stage had to leave something a reader can open. Table~\ref{tab:b1-stages} lists the artefacts and the evidence that each was used.
+
+\begin{table}[tbp]
+\centering\small
+\caption[Evidence for each stage]{Evidence for each stage of item~4. Paths are in the repository. Commit counts are measured with \texttt{git log} on \texttt{main} on 21 November (792 commits including merges, 639 without).}\label{tab:b1-stages}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+Stage & Artefacts & Evidence of use \\
+\midrule
+Requirement & \file{docs/requirements.md}, version 1.21: 95 functional requirements (39 Must, 36 Should, 19 Could, 1 Won't), 21 non-functional requirements, use cases UC-01 to UC-19, a traceability matrix from the brief & 232 of the 792 commit messages cite an FR id; the rule is in \file{AGENTS.md} \\
+Design & Decision log \file{docs/decisions.md} (D-01 to D-191); seven ADRs in \file{docs/ADR/} in Nygard's format~\cite{nygard2011adr}; module, component-and-connector and allocation views in \file{docs/2026-11-15/}, after Clements et al.~\cite{clements2010views} & Decisions carry a date and a reason, and reversals keep both sides (D-12 reversed by D-68 on the same day); 264 commit messages cite a D-number \\
+Code & Monorepo: eight services, shared \file{kernel/} and \file{platform/}, four clients; layering enforced by \file{.dependency-cruiser.cjs} & Pull requests numbered up to \#295; \texttt{make ci} is the gate \\
+Test & Unit and integration tests in \texttt{make ci}; a Playwright suite in \file{tests/e2e/}; six smoke scripts against the deployed stack; two manual QA runs & QA runs of 17 and 18 November (below); Chapter~\ref{sec:b6} counts the tests \\
+Deploy & \file{terraform/live/dev/}; \file{scripts/deploy-service.sh}; \file{.github/workflows/} & Eight release tags, then a GitHub Actions deploy on every push to \texttt{main} since 27 October \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The stages did not run once in sequence. Each release went through all five, and a defect found by a QA run went back to code as a fix with its own FR id. The deploy stage is a Terraform folder plus a workflow that ships every push to \texttt{main} through a 15-leg matrix (14 deployed, plus \texttt{notification/http}).
+
+Two manual runs on the deployed stack sit beside the automated tests. On 17 November a team member tested the deployed application against the brief (the report is kept outside the repository). Of 44 requirement rows, 33 passed, 3 passed partly, 4 failed and 4 could not be checked. It found five defects. In BUG-1 live delivery failed because the web bundle was built without the WebSocket URL. In BUG-2 messages sent in quick succession got sequence numbers out of typing order. BUG-3 was a cold start of 6 to 10 seconds on first load, which is the price of NFR-16 and not something we fixed. BUG-4 was an undocumented admin application with no admin account, and BUG-5 a 403 for the favicon. The fixes for BUG-1, 2, 4 and 5 are on \texttt{main} (commits \texttt{d256834}, \texttt{6ff70eb}, \texttt{54bb684}, \texttt{a4a6b6d}).
+
+The second run, on 18 November, passed real-time delivery in one-to-one and group chats (16 of 16 messages), message order, duplicate-free send, contacts, typing and the admin statistics. It listed four gaps in the real-time path: seen-by receipts that updated only after a reload, two WebSockets per tab, presence missing from the screen, and a typing indicator that lasted 5 seconds instead of 3. Send-to-render took about 570 to 600~ms at the median, which does not meet NFR-1, and the AI features could not be checked because the provider answered 503 (\file{report/qa/qa-run-2026-11-18.md}). Later commits changed all four gaps, but we did not repeat the run, so these counts stay dated snapshots.
+
+\subsection{The weekly release}\label{sec:b1-weekly}
+
+Item~5 asks for a release to the cloud every week, and it was the hardest item to keep. Eight tags, \texttt{v1.0.0} (a live public URL) to \texttt{v8.0.0} (activity statistics), were all created between 25 and 27 September, in the first week, because the infrastructure and the first services were built in one burst. Later releases have plan documents in \file{docs/plan/} but no tag, so the tags alone show no weekly rhythm.
+
+Counted by author date, \texttt{main} has 179 non-merge commits in ISO week~39 (from 21 September), 143 in week~40, none in weeks~41 and~42 (5 to 18 October), 49 in week~43, 44 in week~44, 4 in week~45, 18 in week~46 and 202 in week~47. Before 27 October the AWS account had no GitHub Actions minutes and we deployed by hand with the same \file{scripts/deploy-service.sh}. Since then every push to \texttt{main} deploys the changed functions to dev. The weeks of 5 and 12 October have no commit and no deploy. We therefore read the weekly release as met from week~43 onward, through deploy on merge, and not over the whole term. Chapter~\ref{sec:b6} draws the commit weeks (Figure~\ref{fig:b6-commits}) and Chapter~\ref{sec:b7} counts this gap against us.
+
+\subsection{How the work was driven}\label{sec:b1-workflow}
+
+Work ran through tickets: each ticket became a branch with its own pull request (\file{docs/ops/}). Three conditions kept this safe. The repository has one deterministic gate, \texttt{make ci}, which runs the type check, the linter, the formatter, the six architecture rules and the unit and integration tests. A \texttt{pre-push} hook runs the lint and the unit tests. And each ticket names the folders it may touch, with a \emph{seam}, the shared contract between two tickets, merged first so that two tickets never edit the same file.
+
+A system split into services with a public \file{contract/} folder per service and a strict dependency rule can be changed by several people at once. Many commits on \texttt{main} were made under one member's git identity while the work was shared, so commit counts per person say little about who did what. Chapters~\ref{sec:b4} and~\ref{sec:b7} measure how well the structure holds.
+
+\subsection{Team and task allocation}\label{sec:b1-team}
+
+The team has four members, listed on the cover. Brief item~7 asks for a leader and a task-allocation table; Table~\ref{tab:b1-team} is that table. The four of us wrote the slides and this report together.
+
+\begin{table}[tbp]
+\centering\small
+\caption[Task allocation]{Task allocation (brief item~7).}\label{tab:b1-team}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{4.0cm}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+Member & Role & Responsibilities \\
+\midrule
+Nguyễn Đắc Hoàng Phú & Team leader & Shared architecture, high availability and security; set up the codebase (the monorepo skeleton and its conventions) \\
+Huỳnh Thanh Thống & Member & Core analytics and AI: the analytics service and the AI features \\
+Lê Phương Các & Member & Core chat \\
+Nguyễn Quang Huy & Member & Infrastructure, CI/CD and deployment \\
+All four & & Slides and this report \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The table shows who owned which part of the system, not who wrote which chapter. The git history agrees only loosely: the first eight releases in September were built by one member (Section~\ref{sec:b1-workflow}), and the other three members' work arrived mostly from 31 October.
+
+\subsection{Scope and conventions}\label{sec:b1-state}
+
+The report describes \texttt{main} as of 21 November 2026 and the system deployed from it in the single dev environment (D-141), reachable at \texttt{chat.phufamily.com} (web) and \texttt{admin.chat.phufamily.com} (admin; \file{terraform/live/dev/domain.tf}). A second environment would double every recurring cost line for a project with no users outside the team, and \texttt{terraform/live/prod} was never written. Dated snapshots, such as the size table, the QA runs and the latency measurements, keep the date on which we took them.
+
+A decision is cited by its number in \file{docs/decisions.md} (D-48) and a requirement by its identifier in \file{docs/requirements.md} (FR-3.3, NFR-1). A number is \emph{measured} when it comes from a run, a log or a count, \emph{modelled} when it is computed from a stated model, and \emph{assumed} when it is a target or an estimate; without a label, it is a target taken from a requirement. Infrastructure that exists as Terraform code but whose apply we did not check is called \emph{defined in code}. Paths in typewriter font are relative to the repository root.
+
 \subsection{How to read this report}\label{sec:b1-map}
 
-Chapter~\ref{sec:b2} turns the brief into requirements and ranks the architecture characteristics they imply. Chapter~\ref{sec:b3} presents the architecture: the style, the services and their data, and the main decisions. Chapter~\ref{sec:b4} is the core of item~6. It shows the solutions taught in the course applied to our code, from SOLID and the dependency rule to coupling metrics, connascence and the fallacies of distributed computing. Chapter~\ref{sec:b5} follows the key runtime flows, such as sending a message and deleting an account, through those structures. Chapter~\ref{sec:b6} covers delivery and quality: infrastructure as code, the weekly release path, testing and security. Chapter~\ref{sec:b7} scores the result against the brief, lists the limitations and closes with future work. Decisions are cited by their number in \file{docs/decisions.md} (D-48), requirements by their identifier in \file{docs/requirements.md} (FR-3.3, NFR-1), and paths are relative to the repository root.
+The chapters follow the order in which our presentation builds the argument. Chapter~\ref{sec:b2} turns the brief into 95 functional and 21 non-functional requirements, lists the 54 features and ranks the architecture characteristics. Chapter~\ref{sec:b3} presents the style, the services and their data. Chapter~\ref{sec:b4} applies the course's solutions to our code, from SOLID and the dependency rule to coupling metrics and connascence. Chapter~\ref{sec:ch5} covers security, availability, backups and latency. Chapter~\ref{sec:b5} follows the feature flows through those structures. Chapter~\ref{sec:b6} covers infrastructure, release, testing and cost, and Chapter~\ref{sec:b7} scores the result against the brief, lists the limitations and closes with future work. The appendix indexes the decision log.

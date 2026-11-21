@@ -600,7 +600,8 @@ async function loadAnalyticsDeps(): Promise<AnalyticsDeps | undefined> {
 }
 
 /**
- * notification's HTTP side (D-189): `POST /devices`, `DELETE /devices/:token`, over notification's
+ * notification's HTTP side (D-189, D-193): `POST /devices`, `DELETE /devices/:token`, `GET/PUT
+ * /notification-preferences`, over notification's
  * own database. Nothing locally sends a push (the consumer below gets the no-op sender), so a
  * registered device is a row and nothing more; the routes exist so the app's registration call
  * works against `make dev` instead of 404ing.
@@ -609,8 +610,15 @@ async function loadNotificationDeps(): Promise<NotificationHttpDeps | undefined>
   try {
     const { createDeviceRepository } =
       await import('@notification/adapters/outbound/store/device-repository.js');
+    const { createPreferenceRepository } =
+      await import('@notification/adapters/outbound/store/preference-repository.js');
     const { db } = await serviceDatabase('notification');
-    return { devices: createDeviceRepository(db), clock: systemClock, verifyAccessToken };
+    return {
+      devices: createDeviceRepository(db),
+      preferences: createPreferenceRepository(db),
+      clock: systemClock,
+      verifyAccessToken,
+    };
   } catch (cause) {
     console.warn('[dev-server] could not load notification — its routes are not mounted.', cause);
     return undefined;
@@ -773,6 +781,7 @@ async function startLocalOutboxRelay(localBucket: boolean): Promise<void> {
       { createNotificationRepository },
       { createAccountErasure: createNotificationErasure },
       { createDeviceRepository: createNotificationDevices },
+      { createPreferenceRepository: createNotificationPreferences },
       { noopPushSender },
       { noopWebPushSender },
     ] = await Promise.all([
@@ -795,6 +804,7 @@ async function startLocalOutboxRelay(localBucket: boolean): Promise<void> {
       import('@notification/adapters/outbound/store/notification-repository.js'),
       import('@notification/adapters/outbound/store/account-erasure.js'),
       import('@notification/adapters/outbound/store/device-repository.js'),
+      import('@notification/adapters/outbound/store/preference-repository.js'),
       import('@notification/adapters/outbound/push/fcm-sender.js'),
       import('@notification/adapters/outbound/push/web-push-sender.js'),
     ]);
@@ -867,6 +877,7 @@ async function startLocalOutboxRelay(localBucket: boolean): Promise<void> {
         push: {
           events: notificationEvents,
           devices: createNotificationDevices(notification.db),
+          preferences: createNotificationPreferences(notification.db),
           online: { whoIsOnline: async () => ok(new Set<string>()) },
           sender: noopPushSender,
           webPush: noopWebPushSender,
