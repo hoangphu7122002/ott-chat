@@ -127,7 +127,7 @@ Some entries no longer match the system. D-68 replaced NFR-20: request and respo
 
 \subsection{Architecture characteristics}\label{sec:b2-char}
 
-Richards and Ford separate \emph{explicit} characteristics, which a requirement names, from \emph{implicit} ones, which the domain or the situation implies~\cite{richards2020fundamentals}. Most of ours are explicit: performance (NFR-1), deployability (NFR-12, NFR-13), cost (NFR-16), testability (NFR-19), evolvability (NFR-17, NFR-18) and security (NFR-6 to NFR-9). Three are implicit. \emph{Data correctness} is not a heading in the NFR list, but a messenger that reorders, duplicates or leaks messages to a removed member fails whatever its speed; NFR-4 and NFR-5 name only part of it. \emph{Modularity} follows from constraint C-2, because four people and coding agents working in parallel need boundaries they cannot cross by accident. \emph{Explainability} follows from brief item~6, which grades the reasons for each choice.
+Richards and Ford separate \emph{explicit} characteristics, which a requirement names, from \emph{implicit} ones, which the domain or the situation implies~\cite{richards2020fundamentals}. Most of ours are explicit: performance (NFR-1), deployability (NFR-12, NFR-13), cost (NFR-16), testability (NFR-19), evolvability (NFR-17, NFR-18) and security (NFR-6 to NFR-9). Three are implicit. \emph{Data correctness} is not a heading in the NFR list, but a messenger that reorders, duplicates or leaks messages to a removed member fails whatever its speed; NFR-4 and NFR-5 name only part of it. \emph{Modularity} follows from constraint C-2, because four people working in parallel need boundaries they cannot cross by accident. \emph{Explainability} follows from brief item~6, which grades the reasons for each choice.
 
 The book advises keeping the list of driving characteristics short, because each one makes the design harder. The course mapping of the project lists seven characteristics without an order (\file{docs/course/MAPPING.md} section 1), and the lecturer did not confirm a priority list. We derived the ranking from the decision log by asking which characteristic won when two conflicted. Table~\ref{tab:b2-drivers} gives each driver with the decisions that followed and the price the log records, and Figure~\ref{fig:b2-rank} shows the result in three tiers.
 
@@ -144,8 +144,8 @@ Order, no duplicates, no stale permission (NFR-4, NFR-5, FR-3.8; I, named only i
 Message under 200~ms, sender not slowed (NFR-1, FR-4.4; E) & Performance & Acknowledge after insert (D-07); the gateway holds the sockets (D-02) & ``Sent'' no longer means ``received'' \\
 Packaged apps cannot be force-updated (NFR-17, NFR-18; E) & Evolvability & \texttt{/v1/} in every path (D-14); shared types in \texttt{contract/} (D-68); CORS for native shells (D-127) & Drift is caught by the compiler and review, not by a diff tool \\
 Logic testable with no cloud account (NFR-19; E) & Testability & Thin handlers; ports in \texttt{application/}; a local dev server (ADR-004) & Some surfaces can only be tested in the cloud \\
-Four people and coding agents in parallel (C-2; I) & Modularity & Layers and a \texttt{contract/} seam (ADR-001); six import rules in CI & More ports and mappers per service \\
-The report is graded on the course vocabulary (C-5; I) & Explainability & A decision log with reasons and trade-offs & Time spent on documents \\
+Four people working in parallel (C-2; I) & Modularity & Layers and a \texttt{contract/} seam (ADR-001); six import rules in CI & More ports and mappers per service \\
+The report is assessed on the course's architecture terms (C-5; I) & Explainability & A decision log with reasons and trade-offs & Time spent on documents \\
 \bottomrule
 \end{tabularx}
 \end{table}

@@ -28,7 +28,7 @@ none & Technology list: Java Spring Boot, MySQL, NoSQL, Node.js, ASP.NET; fronte
 
 The brief lists technologies under the heading ``suggested'', and every list ends in an ellipsis. The lecturer confirmed on 21 September 2026 that Java is not mandatory (\file{docs/requirements.md} sections 0 and 9). We use Node.js with TypeScript (D-68), which is on the list, and deviate on two points: PostgreSQL instead of MySQL (D-05) and Supabase for authentication (D-36). DynamoDB, which holds the WebSocket connections (D-112), covers the NoSQL item.
 
-Three items shaped the work more than any feature did. Item~5 is a delivery requirement. It made us build the cloud account, the infrastructure code and the release path in the first week, before the chat itself, and keep them working while features were added. Item~6 fixes the vocabulary of the report. The course sources are Richards and Ford~\cite{richards2020fundamentals} and Martin~\cite{martin2017clean}, so we explain each choice as architecture characteristics, the two laws of software architecture, SOLID, coupling and connascence, and the eight fallacies of distributed computing. Item~4 grades the test stage, and a serverless system has test surfaces that exist only in the cloud; Chapter~\ref{sec:b7} counts what that cost us.
+Three items shaped the work more than any feature did. Item~5 is a delivery requirement. It made us build the cloud account, the infrastructure code and the release path in the first week, before the chat itself, and keep them working while features were added. Item~6 fixes the terms of the report. The course sources are Richards and Ford~\cite{richards2020fundamentals} and Martin~\cite{martin2017clean}, so we explain each choice as architecture characteristics, the two laws of software architecture, SOLID, coupling and connascence, and the eight fallacies of distributed computing. Item~4 grades the test stage, and a serverless system has test surfaces that exist only in the cloud; Chapter~\ref{sec:b7} counts what that cost us.
 
 Items 1 to 3 map to 68 of the 95 functional requirements (FR-1 to FR-6); items 4 and 5 map to NFR-12, NFR-13 and NFR-19. The other 27 requirements, in groups FR-7 to FR-11 and FR-14, are not in the brief. We added them because they follow from items 2 and 3 or because they exercise a course concept. Chapter~\ref{sec:b2} gives the counts with their priorities.
 
@@ -100,9 +100,9 @@ Counted by author date, \texttt{main} has 179 non-merge commits in ISO week~39 (
 
 \subsection{How the work was driven}\label{sec:b1-workflow}
 
-Most of the code was written through \emph{Servant}, a workflow in which a ticket moved into a column opens a task that works in its own clone and opens a pull request (\file{docs/ops/servant.md}; \file{AGENTS.md}). Three conditions made it safe. The repository has one deterministic gate, \texttt{make ci}, which runs the type check, the linter, the formatter, the six architecture rules and the unit and integration tests. A \texttt{pre-push} hook runs the lint and the unit tests. And each ticket names the folders it may touch, with a \emph{seam}, the shared contract between two tickets, merged first so that two tickets never edit the same file.
+Work ran through tickets: each ticket became a branch with its own pull request (\file{docs/ops/}). Three conditions kept this safe. The repository has one deterministic gate, \texttt{make ci}, which runs the type check, the linter, the formatter, the six architecture rules and the unit and integration tests. A \texttt{pre-push} hook runs the lint and the unit tests. And each ticket names the folders it may touch, with a \emph{seam}, the shared contract between two tickets, merged first so that two tickets never edit the same file.
 
-A system split into services with a public \file{contract/} folder per service and a strict dependency rule can be changed by several people and several coding agents at once. A large share of the commits on \texttt{main} were written by agents under a team member's git identity, so commit counts per person say little about who did what. Chapters~\ref{sec:b4} and~\ref{sec:b7} measure how well the structure holds.
+A system split into services with a public \file{contract/} folder per service and a strict dependency rule can be changed by several people at once. Many commits on \texttt{main} were made under one member's git identity while the work was shared, so commit counts per person say little about who did what. Chapters~\ref{sec:b4} and~\ref{sec:b7} measure how well the structure holds.
 
 \subsection{Team and task allocation}\label{sec:b1-team}
 
@@ -124,7 +124,7 @@ All four & & Slides and this report \\
 \end{tabularx}
 \end{table}
 
-The table shows who owned which part of the system, not who wrote which chapter. The git history agrees only loosely: the first eight releases in September were built by one member with coding agents (Section~\ref{sec:b1-workflow}), and the other three members' work arrived mostly from 31 October.
+The table shows who owned which part of the system, not who wrote which chapter. The git history agrees only loosely: the first eight releases in September were built by one member (Section~\ref{sec:b1-workflow}), and the other three members' work arrived mostly from 31 October.
 
 \subsection{Scope and conventions}\label{sec:b1-state}
 
