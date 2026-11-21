@@ -1,27 +1,29 @@
 \section{Requirements and architecture characteristics}\label{sec:b2}
 
-Functional requirements say what the system does. They rarely decide its shape. Richards and Ford call the qualities that do decide it \emph{architecture characteristics}: success criteria that are orthogonal to the domain, influence a structural aspect of the design, and are critical to the application's success~\cite{richards2020fundamentals}. This chapter summarises the requirements, then derives the characteristics from them and from the constraints, and ranks them. The ranking is the input to every decision in Chapter~\ref{sec:b3}.
+Functional requirements say what the system does and rarely decide its shape. Richards and Ford call the qualities that do decide it \emph{architecture characteristics}: success criteria that are orthogonal to the domain, influence a structural aspect of the design, and are critical to the application's success~\cite{richards2020fundamentals}. This chapter follows the order of a design: the 95 functional requirements, the 54 features they became, the 21 non-functional requirements, the characteristics derived from them and from the constraints, and the capacity the design is meant to carry. The ranking of characteristics is the input to every decision in Chapter~\ref{sec:b3}.
 
 \subsection{Functional requirements}\label{sec:b2-fr}
 
-All requirements live in one file, \file{docs/requirements.md}, written on 21 September as the deliverable of the requirement stage and revised to version 1.21 on 21 November. It defines five actors: a guest (A1), a signed-in user (A2), a group owner (A3), an admin (A4) and the system itself (A5), which acts through moderation, notification and aggregation. Priorities follow MoSCoW. The file holds 95 functional requirements in 12 groups, of which 39 are Must, 36 Should, 19 Could and 1 Won't. Table~\ref{tab:b2-fr} summarises them by group, with the brief item each group answers.
+All requirements live in \file{docs/requirements.md}, written on 21 September as the deliverable of the requirement stage and revised to version 1.21 on 21 November. The first version was rewritten after an architecture review, which split account management into authentication (bought) and authorisation (built), moved group ownership to the chat service and added the duplicate-free send and the delta sync. The file defines five actors: a guest (A1), a signed-in user (A2), a group owner (A3), an admin (A4) and the system itself (A5), which acts through moderation, notification and aggregation. It also holds use cases UC-01 to UC-19. UC-01, sending a message, is the main one: it is the only flow whose latency a user perceives and the axis of most decisions.
+
+Priorities follow MoSCoW. The 95 functional requirements fall into 12 groups, with 39 Must, 36 Should, 19 Could and 1 Won't (Table~\ref{tab:b2-fr}).
 
 \begin{table}[tbp]
 \centering\small
-\caption[Functional requirements by group]{Functional requirements by group (counted from the tables of \file{docs/requirements.md} section 2, version 1.21). M, S, C, W are the MoSCoW priorities.}\label{tab:b2-fr}
+\caption[Functional requirements by group]{Functional requirements by group (counted from \file{docs/requirements.md} section 2, version 1.21). M, S, C, W are the MoSCoW priorities.}\label{tab:b2-fr}
 \begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}Xccccl@{}}
 \toprule
 Group & Subject & M & S & C & W & Brief item \\
 \midrule
-FR-1 & Accounts: sign-up, sign-in, profile and cover photo, search, friends, friend QR, privacy, authorisation, admin roles, account deletion & 7 & 10 & 0 & 0 & 1 \\
-FR-2 & Groups: create, add, remove, leave, roles, pin and mute, archive, mark unread, invite links & 7 & 2 & 3 & 0 & 1 \\
-FR-3 & One-to-one chat: real time, history, order, presence, friends online, status, no duplicates & 5 & 4 & 1 & 0 & 2 \\
+FR-1 & Accounts, profile, search, friends, privacy, authorisation, admin roles, account deletion & 7 & 10 & 0 & 0 & 1 \\
+FR-2 & Groups: create, add, remove, leave, roles, pin, mute, archive, invite links & 7 & 2 & 3 & 0 & 1 \\
+FR-3 & One-to-one chat: real time, history, order, presence, no duplicates & 5 & 4 & 1 & 0 & 2 \\
 FR-4 & Group chat: fan-out, history, join floor, sender latency & 3 & 2 & 0 & 0 & 2 \\
-FR-5 & Content types and message actions: text, image, video, document, voice, reaction; retract, reply, forward, pin, edit, mention, polls, link preview, in-chat search & 6 & 3 & 8 & 0 & 2 \\
+FR-5 & Content types and message actions (voice, reaction, retract, reply, forward, pin, edit, poll, search) & 6 & 3 & 8 & 0 & 2 \\
 FR-6 & Activity statistics & 4 & 3 & 0 & 0 & 3 \\
 FR-7 & Moderation after sending, banned-word list (D-187), admin review & 0 & 2 & 2 & 0 & added \\
-FR-8 & Notifications: badge, reactions, mentions, closed-app FCM and Web Push (D-189, D-191) & 1 & 1 & 4 & 0 & added (from 2) \\
-FR-9 & Multi-device use and delta sync & 2 & 1 & 0 & 0 & added (from 2) \\
+FR-8 & Notifications: badge, mentions, closed-app FCM and Web Push (D-189, D-191) & 1 & 1 & 4 & 0 & added \\
+FR-9 & Multi-device use and delta sync & 2 & 1 & 0 & 0 & added \\
 FR-10 & AI translate and summarise, with spend guardrails & 1 & 3 & 0 & 0 & added \\
 FR-11 & Rate limiting and abuse controls & 2 & 1 & 1 & 0 & added \\
 FR-14 & One-to-one voice and video calls & 1 & 4 & 0 & 1 & added \\
@@ -31,15 +33,63 @@ Total & & 39 & 36 & 19 & 1 & \\
 \end{tabularx}
 \end{table}
 
-The first six groups answer brief items 1 to 3 and hold 32 of the 39 Must requirements. The other six were added by the team. Some follow from item~2: a chat that works on a phone and a laptop at once needs multi-device delivery and a catch-up after being offline (FR-9), and an unread badge (FR-8.1). Others exist because a real messenger needs them and because each one exercises a course concept. Moderation is an asynchronous consumer, the AI service is a separate cost boundary, and rate limiting answers the fallacy that bandwidth is infinite. FR-14 entered last, with D-153.
+The first six groups answer brief items 1 to 3. They hold 68 requirements and 32 of the 39 Must. The other six, 27 requirements and 7 Must, were added by the team. Some follow from item~2: a chat that works on a phone and a laptop at once needs multi-device delivery and a catch-up after being offline (FR-9). Others exercise a course concept. Moderation is an asynchronous consumer, the AI service is a separate cost boundary, and rate limiting answers the fallacy that bandwidth is infinite. FR-14 entered last, with D-153.
 
-A few requirements carry architectural weight. Removing one of them would change a seam, a technology or a dependency rule, not just a screen. FR-3.3 puts message order in a server-assigned sequence number \texttt{seq} instead of arrival order (D-48). FR-3.8 forbids a retried send from creating a second message, which forces a client-generated id with a unique key (D-08). FR-2.4 says a removed member receives nothing more, at once, so membership can never be read from an eventually consistent copy (D-49). FR-4.4 asks that the sender's latency not grow with the size of the group, which separates the acknowledgement from the fan-out (D-07). FR-6.7 asks that a replayed event leave every statistic unchanged, which makes each consumer idempotent (D-56). FR-1.12 makes account deletion a saga across services (D-147). Chapter~\ref{sec:b5} follows several of these through the running system.
+Some requirements carry architectural weight, because removing one would change a seam, a technology or a dependency rule and not just a screen. Table~\ref{tab:b2-asr} lists 14 with the decision each caused and the characteristic it serves. FR-3.3 puts message order in a server-assigned sequence number \texttt{seq} instead of arrival order. FR-3.8 forbids a retried send from creating a second message, which forces a client-generated id with a unique key. FR-4.4 asks that the sender's latency not grow with the size of the group, which separates the acknowledgement from the fan-out. Chapter~\ref{sec:b5} follows several of these through the running system.
 
-Section~1.3 of the requirements file states what is out of scope. Group calls, screen sharing and ringing a closed application are excluded; one-to-one calls between two people who both have the app open are in (FR-14, D-153), and ringing a closed app is the single Won't requirement (FR-14.6). Also excluded are end-to-end encryption, payments, a sticker store, e-mail notifications (not built; closed-app message push was later added in code via Android FCM in D-189 and Web Push VAPID in D-191, pending deploy), global full-text search across all conversations (in-conversation search is built), video transcoding and resumable upload (video is limited to \texttt{.mp4} up to 25~MB, D-51), and code signing of the packaged apps. One line of that section is out of date: it still excludes a native client, while \file{clients/macos} is a native Swift application. It needed no backend change, which is the property that line was protecting.
+\begin{table}[tbp]
+\centering\small
+\caption[Architecturally significant requirements]{Fourteen architecturally significant functional requirements, the decision each caused and the characteristic it serves.}\label{tab:b2-asr}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{2.2cm}@{}}
+\toprule
+Requirement & Why it matters & Decision & Characteristic \\
+\midrule
+FR-1.9 & Every call is authorised; only authentication is bought & Membership read from \texttt{chat}'s own table (D-49) & security, correctness \\
+FR-2.4 & A removed member gets nothing more at once & Membership is never read from a replica (D-49) & correctness \\
+FR-3.3 & Order is the server's \texttt{seq} & Assigned at insert; the bus is never used for order (D-48) & correctness \\
+FR-3.8 & A retry must not duplicate a message & \texttt{client\_msg\_id} with a unique key (D-08) & correctness \\
+FR-4.4 & Sender latency must not grow with group size & Acknowledge after the write, fan out afterwards (D-07) & performance \\
+FR-5.3 & Video must seek after five minutes of viewing & Viewing URLs signed for 1 to 2 hours through CloudFront (D-50, D-117) & performance, security \\
+FR-5.9 & The server checks every upload & \texttt{HeadObject} before a key is stored (D-53); media bypasses Lambda & security, cost \\
+FR-6.7 & A replayed event must not change a total & Idempotency key \texttt{(event\_id, handler)} (D-56) & correctness \\
+FR-7.2 & A violating message is retracted without slowing the send & Two-tier detect and retract (D-116) & performance, modularity \\
+FR-1.12 & Account deletion must reach every service that holds the data & A saga; the sign-in record goes last (D-147) & correctness, modularity \\
+FR-11.1 & Costly actions are limited per user at no recurring cost & API Gateway throttling plus a per-user counter in the owning service's Postgres, failing open (D-148) & cost, security \\
+FR-9.3 & A device offline for a week fetches a delta & \texttt{GET /v1/sync?since=<seq>} (D-19) & performance, evolvability \\
+FR-10.1 & AI spend is capped and can be switched off & Atomic quota and a fail-closed kill switch in a separate \texttt{ai} service (D-142) & cost, security \\
+FR-14.4 & A call needs no media server and stores nothing & Peer-to-peer media; signalling over the chat socket (D-153) & cost, performance \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Section~1.3 of the requirements file states what is out of scope. Group calls, screen sharing and ringing a closed application are excluded; ringing a closed app is the single Won't requirement (FR-14.6), while one-to-one calls between two people who both have the app open are in (FR-14, D-153). Also excluded are end-to-end encryption, payments, a sticker store, e-mail notifications, global full-text search (in-conversation search is built), video transcoding and resumable upload (video is limited to \texttt{.mp4} up to 25~MB, D-51). Closed-app push was added later in code and awaits deploy. One line of that section is out of date: it still excludes a native client, while \file{clients/macos} is a native Swift application that needed no backend change.
+
+\subsection{The 54 features}\label{sec:b2-features}
+
+A requirement is a sentence in a table, and a feature is something a user can open. Our presentation lists every feature on one slide in eight blocks, and Table~\ref{tab:b2-features} reproduces that list with the state of each one. Fifty of the 54 are built and run on the dev stack. One is written but not deployed: push to a closed app, on Android through FCM and on iPhone and desktop through Web Push. Three are not built: e-mail notifications, group calls and a push that rings for an incoming call (FR-14.6). We checked the state of each feature against the code and, for the deployed ones, against the dev stack on 20 November. The grid leaves out the dark theme, the Vietnamese and English interface and the responsive layout, which belong to the clients. We do not claim what the requirements file excludes: two-factor sign-in, data export, disappearing messages, a WAF or automatic failover. One feature, such as ``reply and forward'', answers several requirements (FR-5.7 and FR-5.10), and a requirement such as FR-9.3 on delta sync sits under features the user never names.
+
+\begin{table}[tbp]
+\centering\small
+\caption[The 54 features]{The 54 features by block, with the owning service. A feature is built when it runs on the dev stack (50 in total); one is in progress (written, pending deploy) and three are not built.}\label{tab:b2-features}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.2cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}p{2.3cm}@{}}
+\toprule
+Block (service) & Built (50) & In progress (1) & Not built (3) \\
+\midrule
+Accounts (identity, Supabase) & E-mail code sign-in; Google sign-in; password reset; set a password; profile and cover; privacy toggles; delete account & & \\
+Friends (identity) & Friend requests; block and unblock; search and suggestions; QR add; open-in-app banner; friends online; friends-only direct messages & & \\
+Conversations (chat) & Groups and roles; invite link; pin and mute; archive and mark unread; delete from my list; shared media and links & & \\
+Messages (chat) & Text and emoji; image, video, file; voice message; reactions; reply and forward; edit and retract & & \\
+Rich and live (chat, realtime) & Pin message; @mention; poll with voters shown; link preview; in-chat search; typing and presence & & \\
+Delivery and app (chat, realtime, notification) & Real-time push; sent, delivered, seen; offline sync; multi-device; unread badges and tab title; Android APK self-update & Closed-app push (FCM, Web Push) & E-mail notifications \\
+Calls and AI (chat, ai) & One-to-one voice and video; translate; summarise; @ottAI; AI quota guard & & Group calls; push for an incoming call \\
+Admin and safety (analytics, moderation) & Dashboard and statistics; auto-retract; banned-terms list; review and restore; roles and lock; rate limits; daily backups and restore & & \\
+\bottomrule
+\end{tabularx}
+\end{table}
 
 \subsection{Non-functional requirements}\label{sec:b2-nfr}
 
-The file lists 21 non-functional requirements. Table~\ref{tab:b2-nfr} groups them by quality and gives each target in one line. Whether each target is met is a question for Chapter~\ref{sec:b7}.
+The file lists 21 non-functional requirements. Table~\ref{tab:b2-nfr} groups them by quality with each target in one line; Chapter~\ref{sec:b7} judges whether each is met.
 
 \begin{table}[tbp]
 \centering\small
@@ -73,40 +123,51 @@ Cost and abuse & NFR-21 & Abuse is bounded with no recurring cost: edge throttli
 \end{tabularx}
 \end{table}
 
-Two entries no longer match the system as their text reads. NFR-20 was replaced by D-68: the request and response types are written once in each service's \file{contract/} folder and imported by the clients, and nothing is generated. The Postgres half of NFR-9 was replaced by D-100, one connection string per database, so ``a service writes only its own schema'' is checked by review and lint instead of by a database role. We keep the original wording in the table because it is the requirement we were given, and Chapter~\ref{sec:b7} reports the gap.
+Some entries no longer match the system. D-68 replaced NFR-20: request and response types are written once in each service's \file{contract/} folder and imported by the clients, and nothing is generated. D-100 replaced the Postgres half of NFR-9 with one connection string per database, so ``a service writes only its own schema'' is checked by review and lint and not by a database role. We kept the original wording because it is the requirement we were given. Three more targets lack a mechanism or a measurement. The Terraform code configures no X-Ray tracing for NFR-14, the repository holds no breaking-change check for NFR-17 (the \texttt{oasdiff} step was deferred in D-28), and nobody has measured the history page of NFR-2. NFR-1 is the target the design was built around, and it is not met end to end (Section~\ref{sec:b2-capacity}).
 
 \subsection{Architecture characteristics}\label{sec:b2-char}
 
-Richards and Ford separate \emph{explicit} characteristics, which a requirement names, from \emph{implicit} ones, which the domain or the situation implies without anyone writing them down~\cite{richards2020fundamentals}. Most of ours are explicit: performance (NFR-1), deployability (NFR-12, NFR-13), cost (NFR-16), testability (NFR-19), evolvability (NFR-17, NFR-18) and security (NFR-6 to NFR-9). Three are implicit. \emph{Data correctness} is not a heading in the NFR list, but a messenger that reorders, duplicates or leaks messages to a removed member fails, whatever its speed; NFR-4 and NFR-5 name only part of it. \emph{Modularity} follows from constraint C-2: four people and coding agents working in parallel need boundaries they cannot cross by accident. \emph{Explainability} follows from brief item~6, which grades the reasons for each choice; it shaped how we record decisions, not how the system runs.
+Richards and Ford separate \emph{explicit} characteristics, which a requirement names, from \emph{implicit} ones, which the domain or the situation implies~\cite{richards2020fundamentals}. Most of ours are explicit: performance (NFR-1), deployability (NFR-12, NFR-13), cost (NFR-16), testability (NFR-19), evolvability (NFR-17, NFR-18) and security (NFR-6 to NFR-9). Three are implicit. \emph{Data correctness} is not a heading in the NFR list, but a messenger that reorders, duplicates or leaks messages to a removed member fails whatever its speed; NFR-4 and NFR-5 name only part of it. \emph{Modularity} follows from constraint C-2, because four people and coding agents working in parallel need boundaries they cannot cross by accident. \emph{Explainability} follows from brief item~6, which grades the reasons for each choice.
 
-The book's advice is to keep the list of driving characteristics short, because each one makes the design harder~\cite{richards2020fundamentals}. The course mapping of the project lists seven characteristics without an order (\file{docs/course/MAPPING.md} section 1), and the lecturer did not confirm a priority list. We therefore derived the ranking from the decision log: when two characteristics conflicted, which one won? Figure~\ref{fig:b2-rank} shows the result in three tiers.
+The book advises keeping the list of driving characteristics short, because each one makes the design harder. The course mapping of the project lists seven characteristics without an order (\file{docs/course/MAPPING.md} section 1), and the lecturer did not confirm a priority list. We derived the ranking from the decision log by asking which characteristic won when two conflicted. Table~\ref{tab:b2-drivers} gives each driver with the decisions that followed and the price the log records, and Figure~\ref{fig:b2-rank} shows the result in three tiers.
 
-\figs{fig-b2-ranking.png}{0.92\linewidth}{Ranking of the architecture characteristics}{Ranking of the architecture characteristics of ott-chat: three driving characteristics, six supporting ones kept above a floor, and four we chose not to optimise. The ranking is ours, derived from \file{docs/decisions.md}.}{fig:b2-rank}
-
-\paragraph{Driving characteristics.} \emph{Cost} comes first. Constraint C-8 sets the recurring budget at \$0 and so removes whole families of technology: no VPC, NAT gateway, load balancer, managed relational database, WAF or provisioned concurrency. The decision log prices the alternatives it rejected, for example containers behind a load balancer at about \$102 per month (D-02) and a NAT gateway at \$43 per month (D-42); both are estimates. Whenever cost met latency, cost won: D-69 handles the Node cold start with free means only (bundle size, arm64, a scheduled warmer) and accepts that the first call after idle is slow. \emph{Deployability} comes second because brief item~5 makes it a requirement. It is why each of the 17 deployed functions (18 declared with \texttt{notification-http}) has its own version and \texttt{live} alias and can be rolled back alone (D-70, applied again to the WebSocket function in D-114), why Terraform owns the infrastructure while CI ships only code (ADR-003), and why every schema change is a forward-only migration that runs before the code (D-93). \emph{Data correctness} comes third. Its failures are silent and permanent: a double-counted event or a message shown to a removed member raises no error. The rules behind it are the project's hard rules, so breaking one needs a recorded variance: order from \texttt{seq} only, never from the event bus (D-48); a unique \texttt{client\_msg\_id} per conversation (D-08); idempotent consumers keyed by \texttt{(event\_id, handler)} (D-56); and authorisation that reads only the owning service's own tables (D-49).
-
-\paragraph{Supporting characteristics.} Performance, testability, evolvability, security, modularity and fault tolerance each have a target and a mechanism, and each was bought at a price that the log records. Performance sits here, below the three drivers, for a structural reason. The send is acknowledged right after the database write (D-07), but live delivery then crosses an SNS topic, an SQS queue and a second function before it reaches a socket. Every hop exists because of cost or deployability, and every hop can be cold. Fault tolerance moved into this tier during the project, as the outbox (D-130), the account-deletion saga (D-147) and daily backups (D-151) were added; one dead-letter queue per consumer keeps a failing consumer from blocking the others.
-
-\paragraph{Not optimised.} We name four characteristics that we chose not to buy, as the first law of software architecture asks: everything is a trade-off, and an architect who finds none has not looked yet. \emph{Availability} is limited to one region, one environment (D-141) and one Supabase instance with no failover. \emph{Observability} is thin: logs, a dead-letter alarm per queue and an error alarm per function, but no distributed tracing. \emph{Auditability} stops at two audit tables, \texttt{identity.admin\_audit} and \texttt{chat.moderation\_reviews}. \emph{Scale beyond the demonstration} is not a goal, since NFR-3 asks for 200 connections. Each of these would cost money every month or a second environment to prove, and C-8 rules both out.
-
-\subsection{Drivers and constraints}\label{sec:b2-constraints}
-
-Section~4 of the requirements file lists ten constraints. Five restate the brief: the deadlines (C-1), the team of three or four with a leader (C-2), the five stages (C-3), weekly releases (C-4) and the course solutions in the report (C-5). The other five are architecture drivers in the sense of the book, decisions that are fixed before design starts and that the design must respect. Table~\ref{tab:b2-constraints} lists them with the characteristic each one pushes.
-
-\begin{table}[bp]
+\begin{table}[tbp]
 \centering\small
-\caption[Constraints that act as architecture drivers]{Constraints that act as architecture drivers (\file{docs/requirements.md} section 4) and their effect on the design.}\label{tab:b2-constraints}
-\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}p{4.4cm}>{\raggedright\arraybackslash}X@{}}
+\caption[Drivers and the decisions that followed]{Drivers, the characteristics they ask for, and the decisions that followed. E marks a driver explicit in the requirements, I one implied by the domain or the team.}\label{tab:b2-drivers}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}p{1.9cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
 \toprule
-Id & Constraint & Effect on the architecture \\
+Driver & Characteristic & Decisions that followed & Price recorded \\
 \midrule
-C-6 & Suggested technology only; Java not mandatory & TypeScript on Node.js, which is on the brief's list (D-68); PostgreSQL instead of MySQL (D-05); DynamoDB covers the NoSQL item for socket connections \\
-C-7 & Web first, packaged apps from the same code & Versioned \texttt{/v1/} paths and CORS for the native shells (NFR-17, NFR-18); later a native macOS client on the same API \\
-C-8 & \$0 recurring budget: no VPC, NAT, ALB, RDS, WAF or provisioned concurrency & Lambda, API Gateway, SNS and SQS within free tiers; free-tier Postgres at Supabase and Neon; cold starts accepted (cost driver, with NFR-16 and NFR-21) \\
-C-9 & One shared AWS account and one Supabase project & A single \texttt{dev} environment (D-141); secrets in SSM Parameter Store; CI assumes an OIDC role with no long-lived keys \\
-C-10 & Clients never query Supabase directly, except the sign-in call & Every read and write goes through a service, so authorisation lives in the services (D-37) \\
+\$0 recurring bill (C-8, NFR-16; E) & Cost & Lambda, not containers (D-02); no VPC (D-42); free-tier databases (D-03, D-129) & Cold starts; the Neon free hours ran out in 17 days until the relay stopped polling (D-145) \\
+Weekly release, each function alone (NFR-12, NFR-13; E) & Deployability & Terraform for infrastructure only (D-70); one alias per function (D-114) & A two-stage deploy: infrastructure, then code \\
+Order, no duplicates, no stale permission (NFR-4, NFR-5, FR-3.8; I, named only in part) & Data correctness & Server-assigned \texttt{seq} (D-48); \texttt{client\_msg\_id} (D-08); idempotency key (D-56); local membership (D-49) & Order that only the database can give; copies of other services' data are eventually consistent (D-129) \\
+Message under 200~ms, sender not slowed (NFR-1, FR-4.4; E) & Performance & Acknowledge after insert (D-07); the gateway holds the sockets (D-02) & ``Sent'' no longer means ``received'' \\
+Packaged apps cannot be force-updated (NFR-17, NFR-18; E) & Evolvability & \texttt{/v1/} in every path (D-14); shared types in \texttt{contract/} (D-68); CORS for native shells (D-127) & Drift is caught by the compiler and review, not by a diff tool \\
+Logic testable with no cloud account (NFR-19; E) & Testability & Thin handlers; ports in \texttt{application/}; a local dev server (ADR-004) & Some surfaces can only be tested in the cloud \\
+Four people and coding agents in parallel (C-2; I) & Modularity & Layers and a \texttt{contract/} seam (ADR-001); six import rules in CI & More ports and mappers per service \\
+The report is graded on the course vocabulary (C-5; I) & Explainability & A decision log with reasons and trade-offs & Time spent on documents \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-The \$0 budget is the constraint that matters most. It is a team decision, not a line in the brief, and it is the reason cost ranks above performance. It also produced the most instructive failure of the project. The chat database on Neon's free plan has 100 compute-hours a month, and a relay that polled it every minute kept it awake until the quota ran out after 17~days in November. D-145 replaced the poll with a wake-up after each committed write (Chapter~\ref{sec:b5}). A constraint on money turned into a constraint on how often a component may run, which no requirement had stated.
+\figs{fig-b2-ranking.png}{0.72\linewidth}{Ranking of the architecture characteristics}{Ranking of the architecture characteristics of ott-chat: three driving characteristics, six supporting ones kept above a floor, and four we chose not to optimise. The ranking is ours, derived from \file{docs/decisions.md}.}{fig:b2-rank}
+
+Cost comes first. Constraint C-8 sets the recurring budget at \$0, a team decision and not a line in the brief, and removes whole families of technology: no VPC, NAT gateway, load balancer, managed relational database, WAF or provisioned concurrency. The log prices the alternatives it rejected, containers behind a load balancer at about \$102 per month (D-02) and a NAT gateway at \$43 (D-42); both are estimates. Whenever cost met latency, cost won: D-69 handles the Node cold start with free means (bundle size, arm64, a scheduled warmer) and accepts a slow first call after idle. The constraint also caused the most instructive failure of the project. Neon's free plan gives the chat database 100 compute-hours a month, and a relay that polled it every minute kept it awake until the quota ran out after 17~days in November. D-145 replaced the poll with a wake-up after each committed write (Chapter~\ref{sec:b5}). A constraint on money became a constraint on how often a component may run, which no requirement had stated. Our estimate of the real bill is about \$1 to 1.5 per month, an estimate and not an invoice (Chapter~\ref{sec:b6}).
+
+Deployability comes second because brief item~5 makes it a requirement. Each of the 17 deployed functions (18 declared with \texttt{notification-http}, as of 21 November) has its own version and \texttt{live} alias and can be rolled back alone (D-70, applied again to the WebSocket function in D-114). Terraform owns the infrastructure while CI ships only code (ADR-003), and every schema change is a forward-only migration that runs before the code (D-93).
+
+Data correctness comes third. Its failures are silent and permanent: a double-counted event or a message shown to a removed member raises no error. The rules behind it are the project's hard rules, so breaking one needs a recorded variance. Order comes from \texttt{seq} only (D-48), a unique \texttt{client\_msg\_id} per conversation stops duplicates (D-08), consumers are idempotent (D-56), and authorisation reads only the owning service's own tables (D-49).
+
+Performance sits below these three for a structural reason. The send is acknowledged right after the database write (D-07), but live delivery then crosses an SNS topic, an SQS queue and a second function before it reaches a socket. Every hop exists because of cost or deployability, and every hop can be cold. Fault tolerance joined the supporting tier during the project, as the outbox (D-130), the account-deletion saga (D-147) and daily backups (D-151) were added.
+
+The first law of software architecture says everything is a trade-off, so we name four characteristics we chose not to buy. Availability is limited to one region, one environment (D-141) and one Supabase instance with no failover, and the Sydney copy of the backups is a pilot light that runs nothing (D-162). Observability is thin: logs, a dead-letter alarm per queue and an error alarm per function, but no distributed tracing. Auditability stops at two audit tables, \texttt{identity.admin\_audit} and \texttt{chat.moderation\_reviews}. Scale beyond the demonstration is not a goal, since NFR-3 asks for 200 connections. Each would cost money every month or a second environment to prove, and C-8 rules both out.
+
+\subsection{Constraints}\label{sec:b2-constraints}
+
+Section~4 of the requirements file lists ten constraints. Five restate the brief: the deadlines (C-1), a team of three or four with a leader (C-2), the five stages (C-3), weekly releases (C-4) and the course solutions in the report (C-5). The other five are drivers fixed before design starts. C-6 makes technology only suggested, which led to TypeScript on Node.js (D-68), PostgreSQL instead of MySQL (D-05) and DynamoDB for the NoSQL item. C-7 asks for the web first and packaged apps from the same code, hence versioned \texttt{/v1/} paths and CORS for native shells. C-8 is the \$0 budget above. C-9 gives us one shared AWS account and one Supabase project, so there is a single dev environment (D-141), secrets live in SSM Parameter Store, and CI assumes an OIDC role with no long-lived keys. C-10 forbids clients from querying Supabase directly except for the sign-in call, so every read and write goes through a service and authorisation lives in the services (D-37).
+
+\subsection{Capacity and latency targets}\label{sec:b2-capacity}
+
+Two targets say how much and how fast: NFR-3 asks for 200 concurrent connections, and NFR-1 asks for 200~ms from send to display. For capacity we have an estimate and no measurement. The k6 load test that the architecture vision planned was never built. We computed the estimate on 20 November from the live quotas, the Terraform code, the client timers and \file{docs/ops/baseline.md} (\file{report/presentation/capacity-analysis.md}). It puts about 300 active users, roughly 1,000 connected, in a comfortable tier, so NFR-3 has a wide margin. The first limit is a throttle we set and can raise for \$0; the hard limit is the free chat database (Neon Free, 0.25 compute units), between 1,000 and 2,500 active users. Chapter~\ref{sec:ch5} gives the model, the limit of each hop and the changes in order of cost.
+
+For latency, a warm \texttt{POST /messages} has a median of 113~ms and a 95th percentile of 298~ms. Send to display, measured from a client with the network round trip included, has a median of 626~ms (range 318 to 1,710~ms) in \file{docs/ops/realtime-latency.md}, and the QA run of 18 November saw 570 to 600~ms. Lambda cold starts add 190 to 740~ms on 4 to 10\,\% of calls (\file{docs/ops/baseline.md}). NFR-1 is therefore not met end to end, and the server time inside the 570 to 630~ms was not isolated. The acknowledgement path is fast and the delivery path is not. Its cause is the ranking above: queues and separate functions give independent deployment and per-consumer retries, at the price of several components that can each be cold. Chapter~\ref{sec:ch5} follows the path hop by hop, and Chapter~\ref{sec:b7} counts the missing load test and the missed NFR-1 against us.
