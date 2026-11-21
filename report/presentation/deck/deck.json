@@ -57,18 +57,17 @@
     "s34-ui-moderation",
     "s35-design-saga",
     "div-huy",
-    "s13-requirements",
     "s36-deployment",
-    "s37-ownership",
+    "s36a-codebase-delivery",
+    "s36b-terraform-modules",
     "s38-cicd",
+    "s38a-pr-pipeline",
+    "s38b-deploy-pipeline",
+    "s38c-operations",
     "s39-outbox-queues",
-    "s40-fallacies",
     "s42-cost",
-    "s43-modularity",
-    "s44-quality",
     "s45-tests-qa",
     "s46-demo",
-    "s47-scorecard",
     "s48-summary",
     "s49-roadmap-next",
     "s50-questions"
@@ -87,8 +86,8 @@
       "start": "s26-design-sync"
     },
     "delivery": {
-      "description": "Requirements, deployment, CI/CD, queues, cost, quality, tests, demo, scorecard and roadmap.",
-      "start": "s13-requirements"
+      "description": "Deployment, the codebase and Terraform modules, the CI/CD pipelines and how they are operated, queues, cost, tests, demo, targets and roadmap.",
+      "start": "s36-deployment"
     }
   },
   "faces": {

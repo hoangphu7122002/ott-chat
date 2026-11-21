@@ -1,0 +1,93 @@
+<section id="s38b-deploy-pipeline">
+  <p class="eyebrow">08 · DELIVERY AND QA</p>
+  <h2>Deploy: every push to main, only what changed</h2>
+  <div class="body">
+    <div style="zoom: 1.15; flex: 1; display: flex; flex-direction: column; min-height: 0">
+      <div class="row" style="gap: 10px; align-items: stretch">
+        <div class="tint gry" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          changes<small>which services, web, admin, migrations</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint ora" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          migrate<small>new migrations first, forward-only (D-93)</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint red" style="flex: 1.3; min-width: 0; font-size: 21px; padding: 10px 8px">
+          services<small>15-leg matrix, deploy-service.sh per function</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint blue" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          web, admin<small>build, upload to S3, invalidate CloudFront</small>
+        </div>
+        <div class="arr"></div>
+        <div class="tint teal" style="flex: 1; min-width: 0; font-size: 21px; padding: 10px 8px">
+          smoke<small>site answers 200, /api/v1/me answers 401</small>
+        </div>
+      </div>
+      <p class="lab c-red" style="margin: 18px 0 8px">
+        One leg: deploy-service.sh and what each failure leaves
+      </p>
+      <div class="row" style="gap: 10px; align-items: stretch">
+        <div
+          class="tint red"
+          style="flex: 1; min-width: 0; text-align: left; padding: 10px 14px; font-size: 20px"
+        >
+          1 · bundle, publish a version<small>fails: alias untouched, nobody affected</small>
+        </div>
+        <div class="arr"></div>
+        <div
+          class="tint red"
+          style="flex: 1; min-width: 0; text-align: left; padding: 10px 14px; font-size: 20px"
+        >
+          2 · remember the old version, move live<small>real traffic now reaches the new code</small>
+        </div>
+        <div class="arr"></div>
+        <div
+          class="tint red"
+          style="flex: 1; min-width: 0; text-align: left; padding: 10px 14px; font-size: 20px"
+        >
+          3 · smoke against the deployed stack<small>fails: alias moved back</small>
+        </div>
+        <div class="arr"></div>
+        <div
+          class="tint red"
+          style="flex: 1; min-width: 0; text-align: left; padding: 10px 14px; font-size: 20px"
+        >
+          4 · watch the Errors alarm 10 min<small>ALARM: alias moved back (hand deploys)</small>
+        </div>
+      </div>
+      <div class="row" style="gap: 16px; margin-top: 18px">
+        <div class="kpi f1">
+          <b class="c-red">93 / 100</b><span>Deploy to Dev runs green since 27 Oct</span>
+        </div>
+        <div class="kpi f1"><b class="c-ora">~66 s</b><span>median deploy</span></div>
+        <div class="kpi f1"><b class="c-pur">1 call</b><span>rollback: move the alias back</span></div>
+        <div class="kpi f1">
+          <b class="c-teal">queued</b><span>one deploy at a time, never cancelled midway</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="take">
+    <span class="lbl">RESULT</span
+    ><span class="txt"
+      >A merge ships only what it touched, schema before code, and every function can step back alone.</span
+    >
+  </div>
+  <p class="pg"></p>
+  <aside>
+    Huy. 60 s. .github/workflows/deploy-dev.yml runs on every push to main (and by hand). changes decides what
+    to deploy: three services and a web bundle take about four minutes, one service about forty seconds.
+    migrate runs make db-migrate-cloud first, because code may need the new schema and a migration is never
+    rolled back (D-93). services is a 15-leg matrix, one leg per Lambda entrypoint, each calling
+    scripts/deploy-service.sh; check-deploy-matrix.sh fails the build if Terraform declares a function with no
+    leg. web and admin build their bundles and push them behind CloudFront. smoke asks the smallest question:
+    the site answers 200 and an unauthenticated /api/v1/me answers 401, so the whole chain from CloudFront to
+    Lambda is up. concurrency group deploy-dev with cancel-in-progress false: a half-finished deploy is worse
+    than a queued one. deploy-service.sh publishes a version and moves the live alias instead of updating
+    $LATEST, which is what makes rollback one API call. Honest gap if asked: CI passes --no-smoke (CI runs its
+    own smoke job) and the 10-minute alarm watch only arms on hand deploys, because the CI role has no
+    CloudWatch read permission yet. 100 runs, 93 green (27 Oct to 19 Nov, gh run list); median deploy about 66
+    s. Sources: deploy-dev.yml, scripts/deploy-service.sh, D-70, D-93.
+  </aside>
+</section>
