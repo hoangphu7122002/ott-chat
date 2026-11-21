@@ -33,7 +33,7 @@ export function PushNotificationsRow() {
 
   return (
     <div className="flex min-w-0 items-start justify-between gap-4 py-3 first:pt-0 last:pb-0">
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1">
         <span id={`${id}-label`} className="text-sm font-medium text-text-primary">
           {t('push.row.title')}
         </span>

@@ -55,7 +55,7 @@ export function WebPushRow({ className }: { readonly className: string }) {
 
   return (
     <div className={className} data-testid="web-push-row">
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1">
         <span id={`${id}-label`} className="block text-sm font-medium text-text-primary">
           {t('webpush.row.title')}
         </span>
