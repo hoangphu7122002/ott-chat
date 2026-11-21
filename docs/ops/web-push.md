@@ -6,6 +6,8 @@ browsers. **Free**: Web Push needs no account and no card. Everything in the rep
 any of this: with no key pair in SSM the sender sends nothing and nothing fails, and with no public key in
 the build Settings does not show the switch. These steps switch it on.
 
+A dismissible **"Enable notifications?"** banner above the panes ([D-192](../decisions.md)) runs the same enable flow as the Settings switch; it shows only while the permission is undecided and the browser is not subscribed, never in an iPhone Safari tab, and "Not now" hides it for 7 days (`localStorage` `ott.pushBanner.dismissedAt`).
+
 ```
 person A sends ──▶ chat ──▶ SNS ──▶ notification Lambda ──▶ has A's recipient a socket open?   yes: stop
                     │                    │                        no ▼

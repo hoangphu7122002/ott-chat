@@ -2,3 +2,4 @@ export { PushNotificationsRow } from '@web/modules/push/components/PushNotificat
 export { usePushRegistration } from '@web/modules/push/hooks/usePushRegistration';
 export { WebPushRow } from '@web/modules/push/components/WebPushRow';
 export { useWebPushRegistration } from '@web/modules/push/hooks/useWebPushRegistration';
+export { EnableNotificationsBanner } from '@web/modules/push/components/EnableNotificationsBanner';
