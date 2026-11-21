@@ -1,6 +1,6 @@
 // Run: pnpm exec vitest run --config vitest.unit.config.ts clients/web/src/routes/nativeShell.test.ts
 import { describe, expect, it, vi } from 'vitest';
-import { handleBack, handleDeepLink, startNativeShell } from './nativeShell';
+import { handleBack, handleDeepLink, handlePushTap, startNativeShell } from './nativeShell';
 import type { NativeShellPlatform, ShellHistory } from './nativeShell';
 
 function fakeHistory(pathname: string, canGoBack: boolean) {
@@ -15,9 +15,10 @@ function fakeHistory(pathname: string, canGoBack: boolean) {
 }
 
 function fakePlatform(isNative: boolean) {
-  const handlers: { back?: () => void; url?: (url: string) => void } = {};
+  const handlers: { back?: () => void; url?: (url: string) => void; tap?: (path: string) => void } = {};
   const stopBack = vi.fn();
   const stopLinks = vi.fn();
+  const stopTap = vi.fn();
   const platform: NativeShellPlatform = {
     isNativeApp: () => isNative,
     onBackButton: vi.fn((handler) => {
@@ -28,10 +29,14 @@ function fakePlatform(isNative: boolean) {
       handlers.url = handler;
       return stopLinks;
     }),
+    onPushTap: vi.fn((handler) => {
+      handlers.tap = handler;
+      return stopTap;
+    }),
     minimizeApp: vi.fn(async () => {}),
     applySafeAreaAndStatusBar: vi.fn(async () => {}),
   };
-  return { platform, handlers, stopBack, stopLinks };
+  return { platform, handlers, stopBack, stopLinks, stopTap };
 }
 
 describe('handleBack: hardware back routing (K2)', () => {
@@ -106,7 +111,7 @@ describe('handleDeepLink (K2)', () => {
 describe('startNativeShell', () => {
   it('native: applies the chrome, routes Back and deep links, and tears both down', () => {
     const history = fakeHistory('/c/abc', true);
-    const { platform, handlers, stopBack, stopLinks } = fakePlatform(true);
+    const { platform, handlers, stopBack, stopLinks, stopTap } = fakePlatform(true);
 
     const stop = startNativeShell(history, platform);
 
@@ -115,10 +120,13 @@ describe('startNativeShell', () => {
     expect(history.back).toHaveBeenCalledTimes(1);
     handlers.url?.('ottchat://c/xyz');
     expect(history.push).toHaveBeenCalledWith('/c/xyz');
+    handlers.tap?.('/c/from-push');
+    expect(history.push).toHaveBeenCalledWith('/c/from-push');
 
     stop();
     expect(stopBack).toHaveBeenCalledTimes(1);
     expect(stopLinks).toHaveBeenCalledTimes(1);
+    expect(stopTap).toHaveBeenCalledTimes(1);
   });
 
   it('web: registers nothing at all', () => {
@@ -130,5 +138,24 @@ describe('startNativeShell', () => {
     expect(platform.applySafeAreaAndStatusBar).not.toHaveBeenCalled();
     expect(platform.onBackButton).not.toHaveBeenCalled();
     expect(platform.onAppUrlOpen).not.toHaveBeenCalled();
+    expect(platform.onPushTap).not.toHaveBeenCalled();
+  });
+});
+
+describe('handlePushTap (D-189)', () => {
+  it('opens the conversation the notification named, pushed so Back returns', () => {
+    const history = fakeHistory('/', false);
+
+    handlePushTap('/c/abc123', history);
+
+    expect(history.push).toHaveBeenCalledWith('/c/abc123');
+  });
+
+  it('does nothing when that conversation is already on screen', () => {
+    const history = fakeHistory('/c/abc123', true);
+
+    handlePushTap('/c/abc123', history);
+
+    expect(history.push).not.toHaveBeenCalled();
   });
 });

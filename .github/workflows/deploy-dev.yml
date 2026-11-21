@@ -179,6 +179,10 @@ jobs:
           - service: notification
             entrypoint: sqs
             changed: ${{ needs.changes.outputs.notification }}
+          # D-189: POST/DELETE /api/v1/devices, the Android app registering its FCM token.
+          - service: notification
+            entrypoint: http
+            changed: ${{ needs.changes.outputs.notification }}
           - service: analytics
             entrypoint: http
             changed: ${{ needs.changes.outputs.analytics }}

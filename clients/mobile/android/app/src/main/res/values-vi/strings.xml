@@ -1,0 +1,5 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="messages_channel_name">Tin nhắn</string>
+    <string name="messages_channel_description">Tin nhắn mới khi ứng dụng đang đóng</string>
+</resources>

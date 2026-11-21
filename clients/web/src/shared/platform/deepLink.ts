@@ -29,6 +29,15 @@ export function parseDeepLink(url: string): string | null {
   return SAFE_ID.test(id) ? id : null;
 }
 
+/**
+ * The in-app path for a conversation id that arrived as untyped data (a push notification's
+ * payload, D-189), or `null` when it is not an id this app could have made. The same safety rule as
+ * `parseDeepLink`: a crafted payload can only ever land on `/c/<safe id>`.
+ */
+export function safeConversationPath(id: unknown): string | null {
+  return typeof id === 'string' && SAFE_ID.test(id) ? conversationPath(id) : null;
+}
+
 /** The in-app path for a conversation. */
 export function conversationPath(conversationId: string): string {
   return `/c/${encodeURIComponent(conversationId)}`;

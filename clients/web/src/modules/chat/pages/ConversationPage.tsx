@@ -13,6 +13,7 @@ import { SystemLine } from '@web/modules/chat/components/SystemLine';
 import { useAiAssistant } from '@web/modules/chat/hooks/useAiAssistant';
 import { useConversationSummary } from '@web/modules/chat/hooks/useConversationSummary';
 import { useRefreshGroup } from '@web/modules/chat/hooks/useGroupAdmin';
+import { setTabConversationTitle } from '@web/modules/chat/hooks/tabTitle';
 import {
   computeFallbackSummaryRange,
   computeUnreadSummaryRange,
@@ -150,7 +151,6 @@ function BannerDismissIcon() {
  * not know yet" and the header draws a skeleton instead of a guess. Still no
  * new request — that half of T3's decision stands.
  */
-const APP_TITLE = 'ott-chat';
 
 /** Announces only what was *appended*: `Tên: nội dung`, never the history. */
 function announcementFor(message: ChatMessage, senderName: string | undefined, t: I18n['t']): string {
@@ -407,9 +407,10 @@ export function ConversationPage() {
   // is put back on the way out so the list screen does not inherit it.
   useEffect(() => {
     if (title === null) return undefined;
-    document.title = `${title} · ${APP_TITLE}`;
+    // D-190: through the one writer, so the unread count `(N)` stays composed with it.
+    setTabConversationTitle(title);
     return () => {
-      document.title = APP_TITLE;
+      setTabConversationTitle(null);
     };
   }, [title]);
 

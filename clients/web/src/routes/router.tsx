@@ -14,6 +14,8 @@ import { useChatSocket } from '@web/modules/chat/hooks/useChatSocket';
 import { useFriendsOnlineFeed } from '@web/modules/chat/hooks/useFriendsOnline';
 import { usePresenceHeartbeat } from '@web/modules/chat/hooks/usePresence';
 import { useSync } from '@web/modules/chat/hooks/useSync';
+import { useBackgroundNotifications } from '@web/modules/chat/hooks/useBackgroundNotifications';
+import { useUnreadSignals } from '@web/modules/chat/hooks/useUnreadSignals';
 import { useCallSession } from '@web/modules/calls/hooks/useCallSession';
 import { useProfileQuery } from '@web/modules/profile';
 import { useFriendRequestsQuery } from '@web/modules/people/hooks/usePeople';
@@ -165,6 +167,10 @@ function RootLayout() {
   const incomingRequests = useFriendRequestsQuery('incoming');
   // BUG-018: unread across all conversations, live from the store the socket feeds.
   const unreadTotal = useConversationsStore((state) => totalUnread(state.conversations));
+  // D-190: that same total also drives the tab title and the installed app's icon badge, and a
+  // live message while the app is in the background becomes an OS notification (opt-in).
+  useUnreadSignals(unreadTotal);
+  useBackgroundNotifications(auth.status === 'signedIn' ? auth.user.id : null);
   useEffect(preloadLikelyChunks, []);
   if (auth.status !== 'signedIn') return null;
 

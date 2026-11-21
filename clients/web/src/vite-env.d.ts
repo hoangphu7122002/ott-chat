@@ -12,6 +12,8 @@ interface ImportMetaEnv {
   /** Stamped by `scripts/mobile/build-web.sh` into the APK's bundle; absent on the web. */
   readonly VITE_APP_VERSION?: string;
   readonly VITE_APP_BUILT_AT?: string;
+  /** The Web Push (VAPID) public key, base64url; set by `scripts/deploy-web.sh` from SSM. Absent: no Web Push (D-191). */
+  readonly VITE_VAPID_PUBLIC_KEY?: string;
   readonly VITE_SUPABASE_URL: string;
   readonly VITE_SUPABASE_ANON_KEY: string;
 }

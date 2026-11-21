@@ -61,4 +61,15 @@ export interface MessageSentEvent extends EventEnvelope {
    * treats the message as an ordinary one.
    */
   readonly mentionedUserIds?: readonly string[];
+
+  /**
+   * D-189 — who may be sent a phone notification for this message: the members who are not the
+   * sender, have not muted the conversation and have no block with the sender (either direction).
+   * Decided by chat (mutes and blocks are its tables, D-129) and added by the publisher, never a use
+   * case. Absent on an event published before D-189 — `notification` then sends no push, which is
+   * safe: a push is an extra channel, never the only record.
+   */
+  readonly pushAudienceIds?: readonly string[];
+  /** D-189 — the sender's display name for the notification title; `null` when chat has none. */
+  readonly senderName?: string | null;
 }

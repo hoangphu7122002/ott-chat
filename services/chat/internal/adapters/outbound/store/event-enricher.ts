@@ -1,12 +1,13 @@
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull, or } from 'drizzle-orm';
 import { err, ok } from '@ott/kernel';
 import { toAppError, type Database } from '@ott/platform/postgres';
 import type { EventEnricher } from '@chat/application/ports.js';
 import { toMessageDto } from '@chat/adapters/translate/message-dto.js';
 import { createFriendPresenceReader } from './friend-presence-reader.js';
 import { readAudience } from '@chat/domain/receipt-privacy.js';
+import { pushAudience } from '@chat/domain/push-audience.js';
 import { toMessage } from './rows.js';
-import { conversationMembers as members, messages, pollVotes, reactions, users } from './schema.js';
+import { blocks, conversationMembers as members, messages, pollVotes, reactions, users } from './schema.js';
 import { messageSystemPeopleSql } from './system-people.js';
 import { NEWEST_MEMBER_FLOOR, replyPreviewOf } from './reply-preview.js';
 
@@ -38,12 +39,11 @@ export const createEventEnricher =
         return ok({ ...event, audienceIds: friends.value });
       }
 
-      const memberIds = (
-        await db
-          .select({ userId: members.userId })
-          .from(members)
-          .where(and(eq(members.conversationId, event.conversationId), isNull(members.deletedAt)))
-      ).map((row) => row.userId);
+      const memberRows = await db
+        .select({ userId: members.userId, mutedAt: members.mutedAt })
+        .from(members)
+        .where(and(eq(members.conversationId, event.conversationId), isNull(members.deletedAt)));
+      const memberIds = memberRows.map((row) => row.userId);
 
       // `MessageEdited` and `MessageRetracted` are enriched exactly like `MessageSent`:
       // the same DTO and the same members (FR-5.12, BUG-009).
@@ -70,6 +70,35 @@ export const createEventEnricher =
         const message = toMessageDto(
           toMessage(row.messages, row.senderDisplayName, row.systemPeople, row.replyPreview),
         );
+        if (event.type === 'MessageSent' && event.kind !== 'system') {
+          // D-189 — the phone-notification audience, from the mutes and blocks only chat can read.
+          const blockRows = await db
+            .select({ blockerId: blocks.blockerId, blockedId: blocks.blockedId })
+            .from(blocks)
+            .where(
+              and(
+                isNull(blocks.deletedAt),
+                or(
+                  and(eq(blocks.blockerId, event.senderId), inArray(blocks.blockedId, memberIds)),
+                  and(eq(blocks.blockedId, event.senderId), inArray(blocks.blockerId, memberIds)),
+                ),
+              ),
+            );
+          const blockedWithSenderIds = new Set(
+            blockRows.map((b) => (b.blockerId === event.senderId ? b.blockedId : b.blockerId)),
+          );
+          return ok({
+            ...event,
+            message,
+            memberIds,
+            pushAudienceIds: pushAudience({
+              senderId: event.senderId,
+              members: memberRows,
+              blockedWithSenderIds,
+            }),
+            senderName: row.senderDisplayName,
+          });
+        }
         return ok({ ...event, message, memberIds });
       }
 

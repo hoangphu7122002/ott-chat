@@ -307,7 +307,7 @@ class Canvas:
     def save(self, svg_path, png_path, grayscale_png=None):
         """Write the SVG and screenshot it (2x) with system Chrome. grayscale_png: also write a grayscale copy."""
         svg = self.svg()
-        open(svg_path, "w").write(svg)
+        open(svg_path, "w", encoding="utf-8").write(svg)
         with tempfile.TemporaryDirectory() as tmp:
             for out, css in [(png_path, ""), (grayscale_png, "filter:grayscale(1)")]:
                 if not out:
@@ -316,5 +316,5 @@ class Canvas:
                 open(html, "w", encoding="utf-8").write(
                     f'<html><head><meta charset="utf-8"></head><body style="margin:0;{css}">{svg}</body></html>')
                 subprocess.run([CHROME, "--headless=new", f"--user-data-dir={tmp}", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=2",
-                                f"--window-size={self.W},{self.H}", f"--screenshot={out}", f"file://{html}"],
+                                f"--window-size={self.W},{self.H}", f"--screenshot={out}", Path(html).as_uri()],
                                stderr=subprocess.DEVNULL, check=True)

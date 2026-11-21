@@ -27,7 +27,12 @@ const config: CapacitorConfig = {
   // The bridge's debug logging prints every plugin result to logcat, and the
   // Preferences results are the session tokens.
   loggingBehavior: 'none',
-  ...(forIos ? { plugins: { CapacitorHttp: { enabled: true } } } : {}),
+  // D-189: nothing is shown while the app is open (the socket already delivered the message). Android
+  // never shows an FCM notification in the foreground anyway; this keeps a future iOS build the same.
+  plugins: {
+    PushNotifications: { presentationOptions: [] },
+    ...(forIos ? { CapacitorHttp: { enabled: true } } : {}),
+  },
 };
 
 export default config;

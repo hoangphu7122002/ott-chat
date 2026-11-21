@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { getConfig } from '@web/configs';
+import { runBeforeSignOut } from '@web/modules/auth/services/beforeSignOut';
 import { signOutThisDevice } from '@web/modules/auth/services/signOut';
 import { authStorage, supabase } from '@web/modules/auth/services/supabaseClient';
 import { codeSignInMarker } from '@web/modules/auth/services/codeSignInMarker';
@@ -574,6 +575,8 @@ export function useAuth(
     // of leaving it to an event that may never come (D-119 §19, QA-6).
     codeSignInMarker.clear();
     pendingCode.clear();
+    // D-189: retire this phone's push token while the session can still make the call.
+    await runBeforeSignOut();
     await signOutThisDevice({
       auth: supabase.auth,
       endLocalSession: () => endLocalSessionRef.current?.() ?? Promise.resolve(),

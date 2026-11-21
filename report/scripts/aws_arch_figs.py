@@ -157,15 +157,19 @@ class Fig:
         with tempfile.TemporaryDirectory() as tmp:
             html = Path(tmp) / "p.html"
             html.write_text(f'<html><head><meta charset="utf-8"></head><body style="margin:0">{svg}</body></html>', encoding="utf-8")
+            ok = False
             for attempt in range(3):
                 try:
                     subprocess.run([CHROME, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run",
                                     f"--user-data-dir={tmp}/profile{attempt}", "--force-device-scale-factor=2",
-                                    f"--window-size={self.w},{self.h}", f"--screenshot={png}", f"file://{html}"],
+                                    f"--window-size={self.w},{self.h}", f"--screenshot={png}", html.as_uri()],
                                    stderr=subprocess.DEVNULL, timeout=90, check=True)
+                    ok = True
                     break
                 except (subprocess.SubprocessError, OSError):
                     continue
+            if not ok:
+                raise RuntimeError(f"chrome failed for {name}")
         return png
 
 

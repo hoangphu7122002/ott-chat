@@ -3,12 +3,16 @@ import { fixedClock } from '@ott/kernel';
 import { processRecord } from '@notification/adapters/inbound/sqs/handlers.js';
 import { FakeAccountErasure, RecordingStepReporter } from '@notification/tests/unit/erasure-fakes.js';
 import { FakeEventStore, FakeNotificationRepository } from '@notification/tests/unit/fakes.js';
+import { makePushPorts } from '@notification/tests/unit/push-fakes.js';
 
 function makeDeps() {
+  const events = new FakeEventStore();
+  const clock = fixedClock(new Date('2026-09-25T10:00:00.000Z'));
   return {
-    events: new FakeEventStore(),
+    events,
     notifications: new FakeNotificationRepository(),
-    clock: fixedClock(new Date('2026-09-25T10:00:00.000Z')),
+    clock,
+    push: makePushPorts(events, clock),
     deletion: {
       erasure: new FakeAccountErasure(),
       reporter: new RecordingStepReporter(),
@@ -47,6 +51,35 @@ describe('processRecord', () => {
     const result = await processRecord(deps, messageSentBody);
 
     expect(result.ok).toBe(true);
+    expect(deps.notifications.messageNotifications).toHaveLength(1);
+  });
+
+  it('D-189 — a MessageSent with a push audience also sends the phone notification, beside the in-app one', async () => {
+    const deps = makeDeps();
+    deps.push.devices.seed('r1', 'r1-phone-token-abcdefghijklmnop');
+
+    const result = await processRecord(
+      deps,
+      JSON.stringify({ ...JSON.parse(messageSentBody), pushAudienceIds: ['r1'], senderName: 'Ada' }),
+    );
+
+    expect(result.ok).toBe(true);
+    expect(deps.notifications.messageNotifications).toHaveLength(1);
+    expect(deps.push.sender.sent).toHaveLength(1);
+    expect(deps.push.sender.sent[0]?.payload).toMatchObject({ title: 'Ada', body: 'hi' });
+  });
+
+  it('D-189 — a transient push failure fails the record, but the in-app notification was still written', async () => {
+    const deps = makeDeps();
+    deps.push.devices.seed('r1', 'r1-phone-token-abcdefghijklmnop');
+    deps.push.sender.outcomes.set('r1-phone-token-abcdefghijklmnop', 'retry');
+
+    const result = await processRecord(
+      deps,
+      JSON.stringify({ ...JSON.parse(messageSentBody), pushAudienceIds: ['r1'] }),
+    );
+
+    expect(result.ok).toBe(false);
     expect(deps.notifications.messageNotifications).toHaveLength(1);
   });
 

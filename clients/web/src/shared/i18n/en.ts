@@ -938,6 +938,17 @@ export const en = {
   'profile.privacy.lastSeen': 'Show last seen and online',
   'profile.privacy.lastSeenHint':
     'If you turn this off, you appear offline to others, and you will not see when they are online.',
+  'notify.row.title': 'Desktop and background notifications',
+  'notify.row.hint':
+    'Show a notification when a message arrives while this app is in the background. Only on this device; muted chats and your own messages never notify.',
+  'notify.status.on': 'On. You will be notified of new messages while the app is in the background.',
+  'notify.status.off': 'Off.',
+  'notify.status.default': 'Off. Your browser will ask for permission when you turn this on.',
+  'notify.status.denied':
+    'Blocked by your browser. To turn this on, allow notifications for this site in your browser or system settings, then reload.',
+  'notify.status.unsupported':
+    'This browser cannot show notifications. On iPhone, add the app to the Home Screen first.',
+  'notify.newMessage': 'New message',
   'profile.privacy.error': 'Could not save. Your setting was not changed.',
   'profile.app.version': 'App version',
   'profile.app.versionValue': '{version} · built {date}',
@@ -962,6 +973,27 @@ export const en = {
   'update.row.checking': 'Checking…',
   'update.row.upToDate': 'You are on the latest version.',
   'update.row.failed': 'Could not check for updates. Try again later.',
+
+  // --- Push notifications (FR-8.5, D-189). Android app only; one block so a merge touches one place. ---
+  'push.row.title': 'Push notifications',
+  'push.row.hint': 'Get a notification for new messages while the app is closed.',
+  'push.row.on': 'On',
+  'push.row.off': 'Off',
+  'push.row.blocked': 'Blocked by Android',
+  'push.row.blockedHelp':
+    'To turn this on, allow notifications for ott chat in Android Settings, then come back.',
+
+  // --- Web Push (FR-8.6, D-191). Browsers and the iPhone Home Screen app; one block so a merge touches one place. ---
+  'webpush.row.title': 'Push notifications',
+  'webpush.row.hint':
+    'Get a notification for new messages even when the app is closed. Only on this device; muted chats and your own messages never notify.',
+  'webpush.status.on': 'On. You will be notified of new messages while the app is closed.',
+  'webpush.status.off': 'Off. Your browser will ask for permission when you turn this on.',
+  'webpush.status.failed': 'Could not turn this on. Check your connection and try again.',
+  'webpush.status.denied':
+    'Blocked by your browser. To turn this on, allow notifications for this site in your browser or system settings, then come back.',
+  'webpush.status.needsInstall':
+    'On iPhone, notifications work only from the Home Screen. In Safari tap Share, then Add to Home Screen, open ott chat from the new icon, and turn this on there.',
 
   // --- Voice messages (FR-5.14, D-166). One block, kept apart, so a merge touches one place. ---
   'voice.title': 'Voice message',
@@ -1138,6 +1170,25 @@ export const en = {
   'poll.error.closed': 'This poll is closed.',
   'poll.error.generic': 'Could not save your vote. Try again.',
   'link.card.label': 'Link preview: {title}',
+  'iosInstall.banner.text': 'Add ott chat to your Home Screen',
+  'iosInstall.banner.how': 'Show me how',
+  'iosInstall.banner.dismiss': 'Not now',
+  'iosInstall.row.title': 'Install on iPhone',
+  'iosInstall.row.hint': 'Full screen, its own icon, and notifications later.',
+  'iosInstall.row.action': 'Show me how',
+  'iosInstall.sheet.title': 'Install ott chat on your iPhone',
+  'iosInstall.sheet.intro': 'Safari can put ott chat on your Home Screen so it opens like a normal app.',
+  'iosInstall.benefit.fullscreen': 'Full screen, with no browser bars.',
+  'iosInstall.benefit.icon': 'Opens from its own icon.',
+  'iosInstall.benefit.notifications': 'Notifications will work here once they are added (coming later).',
+  'iosInstall.step1': 'Tap the Share button in Safari.',
+  'iosInstall.step2': 'Scroll down and tap Add to Home Screen.',
+  'iosInstall.step3': 'Tap Add. ott chat appears on your Home Screen.',
+  'iosInstall.share': 'Share',
+  'iosInstall.addToHome': 'Add to Home Screen',
+  'iosInstall.add': 'Add',
+  'iosInstall.signInNote': 'You will sign in once more inside the Home Screen app: it keeps its own login.',
+  'iosInstall.close': 'Got it',
 };
 
 export type MessageKey = keyof typeof en;

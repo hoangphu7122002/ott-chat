@@ -14,6 +14,7 @@ import { avatarRulesText } from '@web/modules/profile/avatarRules';
 import { SetPasswordSection } from '@web/modules/profile/components/SetPasswordSection';
 import { DeleteAccountDialog } from '@web/modules/profile/components/DeleteAccountDialog';
 import { PrivacySection } from '@web/modules/profile/components/PrivacySection';
+import { BackgroundNotificationsRow } from '@web/modules/profile/components/BackgroundNotificationsRow';
 import {
   useProfileAvatarUpload,
   useProfileCoverUpload,
@@ -22,7 +23,7 @@ import {
 } from '@web/modules/profile/hooks/useProfile';
 import { ConfirmDialog } from '@web/shared/feedback';
 import { AvatarPicker, CoverPicker } from '@web/shared/upload';
-import { buttonClass } from '@web/shared/ui';
+import { IosInstallRow, buttonClass } from '@web/shared/ui';
 import { AVATAR_INPUT_MAX_BYTES, AVATAR_INPUT_TYPES } from '@web/shared/upload/avatarImage';
 import type { Avatar } from '@web/shared/model/avatar';
 import { AVATAR_SHAPE_CLASS, PERSON_GLYPH_PATH, personAvatar } from '@web/shared/model/avatar';
@@ -30,6 +31,7 @@ import { CoverBanner } from '@web/shared/components/CoverBanner';
 import { SegmentedControl } from '@web/shared/components/SegmentedControl';
 import { coverPresence } from '@web/shared/model/cover';
 import { ApkDownloadLink, AppUpdateRow } from '@web/modules/download';
+import { PushNotificationsRow, WebPushRow } from '@web/modules/push';
 import { LocaleSwitch, INTL_LOCALE, useI18n } from '@web/shared/i18n';
 import { isNativeApp, readAppBuild } from '@web/shared/platform';
 import { useDisplayPreferences } from '@web/shared/theme/useDisplayPreferences';
@@ -429,6 +431,9 @@ export function ProfilePage() {
                 ]}
               />
             </div>
+            <IosInstallRow className={settingRowClass} />
+            <BackgroundNotificationsRow className={settingRowClass} />
+            <WebPushRow className={settingRowClass} />
             <AppRow />
           </section>
 
@@ -620,6 +625,7 @@ function AppRow() {
           </span>
         </div>
       )}
+      <PushNotificationsRow />
       <AppUpdateRow />
     </>
   );

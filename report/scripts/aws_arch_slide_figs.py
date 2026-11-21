@@ -19,13 +19,13 @@ def moderation():
     c = SF(760)
     bot = c.legend([
         "Client POSTs; API Gateway hands the call to the chat Lambda",
-        "Tier 1: the editable banned-term list (D-187), whole words, before the INSERT",
+        "Tier 1: built-in + editable banned terms (D-187) before INSERT",
         "INSERT, then the ack goes back to the client",
         "chat publishes MessageSent to SNS, then SQS",
-        "Tier 2: moderation Lambda scans the body (no database)",
-        "HTTP to chat with the service token: retract, changed_seq, then /sync",
-        "Admin console: approve or reject a retraction, or edit the banned-term list",
-        "Audit row appended; only \"removed by mistake\" restores; list edits reach chat in about a minute",
+        "Tier 2: moderation scans MessageSent.preview (≤ 140 chars)",
+        "PATCH to chat: retract, push live, /sync for offline",
+        "Admin console: approve or reject, or edit banned terms",
+        "Audit row appended; only \"removed by mistake\" restores",
     ], kinds=("req", "async", "fail"), cols=2)
     c.kind_names["fail"] = "retraction"
     c.legend  # noqa
@@ -49,7 +49,7 @@ def moderation():
     # tier 2
     c.n("sns", 620, y2, "sns", "SNS events topic", ["MessageSent"])
     c.n("sqs", 880, y2, "sqs", "moderation queue", ["+ DLQ"])
-    c.n("mod", 1120, y2, "lambda", "moderation Lambda", ["scans the body"], badge=5)
+    c.n("mod", 1120, y2, "lambda", "moderation Lambda", ["scans preview", "(≤ 140 chars)"], badge=5)
     c.n("chat2", 1360, y2, "lambda", "chat Lambda", ["sets changed_seq"])
     c.a("chat1", "sns", "async", "MessageSent", badge=4)
     c.a("sns", "sqs", "async")
@@ -572,7 +572,7 @@ def f_calls():
     bot = c.legend([
         "Both browsers ask chat for ice-servers: STUN, and a TURN relay when set",
         "Call frames travel on the open socket: WebSocket API to chat-ws",
-        "chat-ws finds the callee's socket from the call route (cached 10 s)",
+        "chat-ws caches call routes in RAM (10 s); DynamoDB holds sockets/claim",
         "chat-ws relays the frame to the other browser; nothing is stored",
         "Audio and video go peer to peer (WebRTC), through no server of ours",
         "The call ends with one system message: POST /calls/log",
@@ -583,8 +583,8 @@ def f_calls():
     c.n("B", 82, 470, "client", "Browser B", ["callee"])
     c.a("A", "B", "async", "WebRTC", badge=5, lpos=(96, 322, "start"))
     c.n("wag", 420, 320, "api-gateway", "WebSocket API", ["call frames"], badge=2)
-    c.n("cws", 740, 320, "lambda", "chat-ws", ["relays, never stores"], badge=4)
-    c.n("ddb", 1060, 320, "dynamodb", "DynamoDB", ["call route, cache 10 s"], badge=3)
+    c.n("cws", 740, 320, "lambda", "chat-ws", ["relays; 10 s route cache"], badge=4)
+    c.n("ddb", 1060, 320, "dynamodb", "DynamoDB", ["connections + first-answer"], badge=3)
     c.a("A", "wag", "req", via=[(420, 170)])
     c.a("wag", "cws", both=True)
     c.a("cws", "ddb")
@@ -606,7 +606,7 @@ def f_sync():
     bot = c.legend([
         "Client sends GET /sync?since=S with its saved cursor",
         "One query: memberships join messages where max(seq, changed_seq) > S",
-        "Triggers set changed_seq on retract, edit and reaction",
+        "Triggers set changed_seq on retract, edit, reaction, poll, restore",
         "A page of 100 and nextSince come back",
         "Client saves the messages first, the cursor second (IndexedDB)",
     ], kinds=("req",), cols=2)
@@ -621,7 +621,7 @@ def f_sync():
     c.a("cf", "agw")
     c.a("agw", "chat")
     c.a("chat", "neon", "req", "membership join")
-    c.box("trg", 1200, 400, 400, 90, "triggers on messages", ["retract, edit, reaction set", "changed_seq"], color=TEAL, badge=3)
+    c.box("trg", 1200, 400, 420, 96, "triggers on messages", ["retract, edit, reaction, poll", "vote/close & restore set changed_seq"], color=TEAL, badge=3)
     c.a("trg", "neon", "req", via=[(1508, 400), (1508, 200)])
     c.a("chat", "cli", "req", "page of 100 + nextSince", via=[(820, 340), (82, 340)], badge=4, lpos=(450, 332))
     c.done("sync")
@@ -631,9 +631,9 @@ def f_sync():
 def f_analytics():
     c = SF(700)
     bot = c.legend([
-        "chat and identity outboxes publish events to SNS",
+        "chat inline + chat/identity outbox relays publish to SNS",
         "The analytics queue (with DLQ) feeds the consumer Lambda",
-        "Consumer claims (event_id, handler); INSERT ON CONFLICT: a replay changes nothing",
+        "One tx: claim (event_id, handler) + branches (replay safe)",
         "Pre-aggregated rollups: per user, day, conversation, hour",
         "Web statistics and the admin dashboard call the HTTP Lambda",
         "It reads rollup tables only: a lookup, never a scan",
@@ -644,7 +644,7 @@ def f_analytics():
     c.lane(194, y1 - 62, "WRITE SIDE", PURPLE)
     c.lane(194, y2 - 62, "READ SIDE", AZBLUE)
     c.sep(y1 + 120, 190, 1490)
-    c.n("out", 330, y1, "lambda", "outbox relays", ["chat, identity"])
+    c.n("out", 330, y1, "lambda", "chat + outbox relays", ["inline + relays"])
     c.n("sns", 600, y1, "sns", "SNS events topic")
     c.n("sqs", 860, y1, "sqs", "analytics queue", ["+ DLQ"])
     c.n("con", 1120, y1, "lambda", "consumer", ["claims (event_id,", "handler)"], badge=3)
@@ -802,7 +802,7 @@ def f_serverless():
     c = SF(740)
     bot = c.legend([
         "CloudFront serves the bundles from S3; API calls go to API Gateway",
-        "One Lambda per entrypoint: 17 functions in all",
+        "One Lambda per entrypoint: 17 deployed (18 declared)",
         "Events: SNS to 7 SQS queues to 7 consumer Lambdas",
         "WebSocket API holds the sockets; chat-ws and DynamoDB keep the connections",
         "EventBridge schedules relays, keepalive, backup and restore",
@@ -814,7 +814,7 @@ def f_serverless():
     c.n("web", 82, y1, "client", "Web app", ["browser"])
     c.n("cf", 300, y1, "cloudfront", "CloudFront", [])
     c.n("agw", 540, y1, "api-gateway", "API Gateway", ["HTTP"])
-    c.n("http", 800, y1, "lambda", "4 HTTP Lambdas", ["identity, chat,", "analytics, ai"], badge=2)
+    c.n("http", 800, y1, "lambda", "4 HTTP Lambdas (+1 pending)", ["identity, chat, analytics,", "ai (+ notification D-189)"], badge=2)
     c.n("pg", 1625, y1, "postgresql", "Supabase, Neon", ["rented"], size=56)
     c.a("web", "cf", "req", "HTTPS", badge=1)
     c.a("cf", "agw")

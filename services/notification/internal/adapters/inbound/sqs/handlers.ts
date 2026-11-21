@@ -5,6 +5,7 @@ import {
 } from '@notification/application/handle-account-deleted.js';
 import { handleMessageSent } from '@notification/application/handle-message-sent.js';
 import { handleReactionAdded } from '@notification/application/handle-reaction-added.js';
+import { sendMessagePush, type SendMessagePushPorts } from '@notification/application/send-message-push.js';
 import type { Clock, EventStore, NotificationRepository } from '@notification/application/ports.js';
 import { parseEventBody } from './translate.js';
 
@@ -14,6 +15,8 @@ export interface NotificationDeps {
   readonly clock: Clock;
   /** D-147 — erasing an account's notifications and reporting it. */
   readonly deletion: HandleAccountDeletedPorts;
+  /** D-189 — the phone-notification channel of `MessageSent`. */
+  readonly push: SendMessagePushPorts;
 }
 
 /**
@@ -32,7 +35,14 @@ export async function processRecord(
   if (parsed.value === 'ignored') return { ok: true, value: undefined };
 
   const event = parsed.value;
-  if (event.type === 'MessageSent') return handleMessageSent(deps, event);
+  if (event.type === 'MessageSent') {
+    // Two independent channels of one event, each idempotent under its own key (D-56, D-189).
+    // Both always run, so a failure of one never leaves the other undone; the first failure is
+    // the record's, and SQS retries both (each skips what it already finished).
+    const inApp = await handleMessageSent(deps, event);
+    const push = await sendMessagePush(deps.push, event);
+    return inApp.ok ? push : inApp;
+  }
   if (event.type === 'ReactionAdded') return handleReactionAdded(deps, event);
   if (event.type === 'AccountDeleted') return handleAccountDeleted(deps.deletion, event, attempt);
 

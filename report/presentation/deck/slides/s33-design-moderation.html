@@ -18,13 +18,15 @@
     <div style="flex: 1; min-width: 0">
       <span class="lab c-red" style="font-size: 19px">EVENTS</span
       ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
-        >tier 1 reads the list inline; MessageSent feeds tier 2; retract over HTTP (D-115)</span
+        >MessageSent.preview (&le; 140 chars) consumed by moderation; retract via PATCH with the service token
+        (D-115)</span
       >
     </div>
     <div style="flex: 1; min-width: 0">
       <span class="lab c-ora" style="font-size: 19px">DECISION AND TRADE-OFF</span
       ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
-        >D-116 two tiers; D-187 editable list, whole words; D-152 audited review</span
+        >D-116, D-187 sync tier 1 (editable list, whole words), async tier 2; D-152 review. MessageRetracted
+        is pushed live; /sync catches offline clients</span
       >
     </div>
   </div>
@@ -36,19 +38,20 @@
   </div>
   <p class="pg"></p>
   <aside>
-    Thong. 55 s. Tier 1 runs in chat before the INSERT, on send, edit and forward. Since D-187 (FR-7.4) it
-    reads an admin-editable list: chat.banned_terms in chat's own database (moderation has none since D-184),
-    seeded with Vietnamese terms (7 remain after QA removed 8 seeds that flagged ordinary phrases), plus the
-    built-in English terms as a code floor. Matching is by whole words, so "scam" does not catch "scammer";
+    Thong. 55 s. Tier 1 runs in chat before the INSERT, on send, edit and forward: a built-in pure function in
+    the moderation contract plus, since D-187 (FR-7.4), an admin-editable list, chat.banned_terms in chat's
+    own database (moderation has none since D-184), seeded with Vietnamese terms (7 remain after QA removed 8
+    seeds that flagged ordinary phrases). Matching is by whole words, so "scam" does not catch "scammer";
     accents are ignored for phrases of two or more words. The list is cached 60 s per Lambda instance, so an
     edit reaches every instance within about a minute, and a failed read fails open (sending is never blocked
-    by it). Tier 2 stays code-only in moderation's SQS consumer and calls chat over HTTP with
-    X-Ott-Service-Token (D-115); the retraction sets changed_seq so every client converges through /sync.
-    Admin review (D-152, FR-7.3): approve keeps the message removed, reject records a reason, and only
-    wrongRetraction puts the message back; every decision is an append-only row in chat.moderation_reviews.
-    The banned-terms page lives in the same admin console (routes /admin/moderation/terms, applied on dev).
-    D-116: the first, fully asynchronous version took about 3.5 s on dev for a retraction. If asked: a
-    consumer deployed without an environment variable failed on every message for one release; the DLQ alarm
-    now e-mails a human.
+    by it), so a banned term never reaches the recipient (D-116: the first, fully asynchronous version took
+    about 3.5 s on dev for a retraction, two cold starts). Tier 2 stays code-only: the SQS consumer scans
+    MessageSent.preview (up to 140 characters; known limitation for longer bodies) and calls chat via PATCH
+    with X-Ott-Service-Token (D-115); MessageRetracted is pushed live over WebSocket while changed_seq lets
+    offline clients catch up through /sync. Admin review (D-152, FR-7.3): approve keeps the message removed,
+    reject records a reason, and only wrongRetraction puts the message back; every decision is an append-only
+    row in chat.moderation_reviews. The banned-terms page lives in the same admin console. If asked: ticket
+    32, a consumer deployed without an environment variable failed on every message for one release; the DLQ
+    alarm now e-mails a human.
   </aside>
 </section>

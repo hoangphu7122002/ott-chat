@@ -14,6 +14,12 @@
 # `wss://<cloudfront>/ws`, which CloudFront answers with index.html (HTTP 200), the
 # handshake fails and nothing arrives live (QA 2026-11-17 BUG-1, FR-3.1).
 #
+# `VITE_VAPID_PUBLIC_KEY` (FR-8.6, D-191) is the Web Push public key, read from SSM
+# `/ott-chat/<env>/vapid-public` (written by hand after `scripts/gen-vapid.sh`, docs/ops/web-push.md).
+# Public by design: it ships inside the bundle so `pushManager.subscribe` can name the server.
+# Not there yet is a working state: the variable is empty and Settings does not offer Web Push.
+# Rotating the pair needs a rebuild AND makes every existing subscription useless.
+#
 # `VITE_GOOGLE_SIGN_IN=true` shows "Continue with Google" (FR-1.2). It is only
 # correct once Google is enabled under Authentication > Providers on the hosted
 # project — otherwise the button leads to a raw JSON error (docs/ops/auth-providers.md).
@@ -52,11 +58,16 @@ bucket=$(tf web_bucket_name)
 distribution=$(tf web_distribution_id)
 domain=$(tf cloudfront_domain_name)
 ws_url=$(tf chat_ws_url)
+# Optional: a missing parameter, or a role that cannot read it, leaves the key empty rather than failing the deploy.
+vapid_public=$(aws ssm get-parameter --name "/ott-chat/$ENV_NAME/vapid-public" \
+  --query Parameter.Value --output text 2>/dev/null || true)
+[ -n "$vapid_public" ] || echo "  (no /ott-chat/$ENV_NAME/vapid-public in SSM: building without Web Push)"
 
 echo "── building ──"
 VITE_SUPABASE_URL="$supabase_url" \
 VITE_SUPABASE_ANON_KEY="$supabase_key" \
 VITE_WS_URL="$ws_url" \
+VITE_VAPID_PUBLIC_KEY="$vapid_public" \
 VITE_GOOGLE_SIGN_IN=true \
 VITE_USE_MOCK_IDENTITY=false \
 VITE_USE_MOCK_CHAT=false \
@@ -77,7 +88,7 @@ echo "── syncing to s3://$bucket ──"
 # The un-hashed files in public/ (manifest, icons) are handled below: their names never
 # change, so a year-long immutable cache would pin an old icon on every phone.
 aws s3 sync clients/web/dist "s3://$bucket" \
-  --delete --exclude "index.html" --exclude "download/*" --exclude "manifest.webmanifest" \
+  --delete --exclude "index.html" --exclude "download/*" --exclude "manifest.webmanifest" --exclude "sw.js" \
   --exclude "favicon.svg" --exclude "icon-*.png" --exclude "apple-touch-icon.png" \
   --cache-control "public,max-age=31536000,immutable"
 aws s3 cp clients/web/dist/index.html "s3://$bucket/index.html" \
@@ -86,6 +97,11 @@ aws s3 cp clients/web/dist/index.html "s3://$bucket/index.html" \
 # than left to the CLI's extension guess, so it is application/manifest+json everywhere.
 aws s3 cp clients/web/dist/manifest.webmanifest "s3://$bucket/manifest.webmanifest" \
   --content-type "application/manifest+json" --cache-control "no-cache,must-revalidate"
+# The service worker (notification clicks, Web Push): never cached, so a fix to it is picked up on the
+# next open. Its URL cannot be hashed (the browser registers a fixed path), and a year-long immutable
+# copy would pin an old worker on every phone.
+aws s3 cp clients/web/dist/sw.js "s3://$bucket/sw.js" \
+  --content-type "application/javascript" --cache-control "no-cache,must-revalidate"
 for f in favicon.svg apple-touch-icon.png icon-192.png icon-512.png icon-maskable-512.png; do
   aws s3 cp "clients/web/dist/$f" "s3://$bucket/$f" --cache-control "public,max-age=86400"
 done

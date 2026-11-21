@@ -15,6 +15,7 @@ Run chapter scripts with a Python that needs only the standard library; Chrome r
 """
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "servant_kit"))
@@ -40,7 +41,7 @@ ARR = {"path": "request or main path", "supply": "reads, uses, evidence", "runti
        "event": "asynchronous event"}
 
 FIG = Path(__file__).resolve().parent.parent / "figures"
-GRAY = Path(os.environ.get("KIT_GRAY", "/tmp/ott-kit-gray"))  # grayscale copies for the readability check
+GRAY = Path(os.environ.get("KIT_GRAY", str(Path(tempfile.gettempdir()) / "ott-kit-gray")))  # grayscale copies for the readability check
 
 
 class Fig(Canvas):

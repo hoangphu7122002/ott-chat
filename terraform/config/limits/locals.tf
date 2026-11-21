@@ -45,6 +45,9 @@ locals {
       # every open friends screen asks once a minute. Aggregate for all callers; the per-user limit is
       # "chat.presenceFriends".
       "GET /api/v1/presence/friends" = { rate = 50, burst = 100 }
+      # FR-8.5, D-189 — the app registers its FCM token on every launch and token refresh: one small
+      # upsert. Aggregate for all callers; the per-user bound is the 10-device cap, not a counter.
+      "POST /api/v1/devices" = { rate = 5, burst = 10 }
     }
 
     # The chat WebSocket API's stage: every frame a client sends lands on

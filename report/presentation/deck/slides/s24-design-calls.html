@@ -12,7 +12,8 @@
     <div style="flex: 1; min-width: 0">
       <span class="lab c-pur" style="font-size: 19px">OWNER AND DATA</span
       ><span style="display: block; font-size: 21px; line-height: 1.28; color: #272d3d; margin-top: 2px"
-        >chat and chat-ws; DynamoDB call route (cache 10 s, D-165); the call log is one system message</span
+        >chat-ws in-process route cache (10 s, D-165); DynamoDB holds sockets &amp; claim; call log = system
+        msg</span
       >
     </div>
     <div style="flex: 1; min-width: 0">
@@ -36,13 +37,14 @@
   <p class="pg"></p>
   <aside>
     Thong. 40 s. FR-14, D-153. Media is WebRTC between the two browsers; the chat WebSocket relays call frames
-    only between the two members of a direct conversation and stores nothing. STUN is public by default; a
-    TURN relay from Cloudflare is read from SSM at runtime (#208). One answerer: the first answer wins,
-    decided by one conditional write (D-157). A call ends with one system message written through POST
-    /calls/log. Limits: callFrame 150 per 10 s, callInvite 6 per minute; kill switch CALLS_ENABLED. Live on
-    dev (read-only AWS check, 20 Nov): both chat functions run with CALLS_ENABLED and the TURN key prefix, the
-    /calls routes exist on the HTTP API and the TURN parameters are in Parameter Store; the 'plan only'
-    comment in calls.tf is stale. If asked: ringing a closed app and group calls are roadmap items; unproven
-    on symmetric NAT, Safari and Firefox.
+    only between the two members of a direct conversation and stores nothing. chat-ws keeps an in-process
+    call-route cache (10 s, D-165), while DynamoDB holds active connections and the first-answer claim
+    (decided by one conditional write, D-157). STUN is public by default; a TURN relay from Cloudflare is read
+    from SSM at runtime (#208). A call ends with one system message written through POST /calls/log. Limits:
+    callFrame 150 per 10 s, callInvite 6 per minute; kill switch CALLS_ENABLED. Live on dev (read-only AWS
+    check, 20 Nov): both chat functions run with CALLS_ENABLED and the TURN key prefix, the /calls routes
+    exist on the HTTP API and the TURN parameters are in Parameter Store; the 'plan only' comment in calls.tf
+    is stale. If asked: ringing a closed app and group calls are roadmap items; unproven on symmetric NAT,
+    Safari and Firefox.
   </aside>
 </section>

@@ -66,11 +66,12 @@ dependencies {
 
 apply from: 'capacitor.build.gradle'
 
-try {
-    def servicesJSON = file('google-services.json')
-    if (servicesJSON.text) {
-        apply plugin: 'com.google.gms.google-services'
-    }
-} catch(Exception e) {
-    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+// Push notifications (D-189). google-services.json is the Firebase project's client config, downloaded by
+// hand (docs/ops/android-push-firebase.md) and git-ignored. WITHOUT it the build still succeeds and the app
+// runs exactly as before: the plugin is simply not applied, and only registering for push fails, at run
+// time, which the app treats as "push unavailable". WITH it the Firebase SDK is configured from the file.
+if (file('google-services.json').exists()) {
+    apply plugin: 'com.google.gms.google-services'
+} else {
+    logger.lifecycle('google-services.json not found: building without push (see docs/ops/android-push-firebase.md)')
 }

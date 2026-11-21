@@ -97,7 +97,7 @@ back when it does not (vision Stage 0.5, F1):
 | `analytics:http`, `analytics:sqs` | `smoke-statistics.sh` |
 | `moderation:sqs` | `smoke-moderation.sh` |
 | `ai:http` | `smoke-ai.sh` — `GET /ai/status`, `POST /ai/consent`, `POST /ai/translate` & `/ai/summarize` (400 shape check) |
-| `notification:sqs`, every `outbox` | none — the alarm watch is their only check |
+| `notification:sqs`, `notification:http`, every `outbox` | none — the alarm watch is their only check |
 
 ```bash
 make deploy-service SERVICE=chat                          # smoke + 10-min watch

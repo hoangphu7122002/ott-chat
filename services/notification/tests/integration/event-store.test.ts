@@ -32,3 +32,15 @@ describe('the event store: claim', () => {
     expect(result).toEqual({ ok: true, value: 'claimed' });
   });
 });
+
+describe('the event store: has (D-189)', () => {
+  it('is false until the pair is claimed, then true — and the key is (eventId, handler)', async () => {
+    const eventId = uuidv7();
+    expect(await repository.has(eventId, 'notification-push')).toEqual({ ok: true, value: false });
+
+    await repository.claim(eventId, 'notification-push');
+
+    expect(await repository.has(eventId, 'notification-push')).toEqual({ ok: true, value: true });
+    expect(await repository.has(eventId, 'notification')).toEqual({ ok: true, value: false });
+  });
+});

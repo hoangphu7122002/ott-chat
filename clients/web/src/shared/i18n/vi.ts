@@ -916,6 +916,17 @@ export const vi: Record<MessageKey, string> = {
   'profile.privacy.lastSeen': 'Hiện lần truy cập cuối và trạng thái trực tuyến',
   'profile.privacy.lastSeenHint':
     'Nếu tắt, người khác sẽ thấy bạn ngoại tuyến, và bạn cũng không thấy khi họ trực tuyến.',
+  'notify.row.title': 'Thông báo trên máy tính và khi chạy nền',
+  'notify.row.hint':
+    'Hiện thông báo khi có tin nhắn đến lúc ứng dụng đang chạy nền. Chỉ áp dụng cho thiết bị này; cuộc trò chuyện đã tắt tiếng và tin nhắn của bạn không bao giờ báo.',
+  'notify.status.on': 'Đang bật. Bạn sẽ nhận thông báo tin nhắn mới khi ứng dụng chạy nền.',
+  'notify.status.off': 'Đang tắt.',
+  'notify.status.default': 'Đang tắt. Trình duyệt sẽ xin quyền khi bạn bật.',
+  'notify.status.denied':
+    'Trình duyệt đang chặn. Để bật, hãy cho phép thông báo cho trang này trong cài đặt trình duyệt hoặc hệ thống, rồi tải lại trang.',
+  'notify.status.unsupported':
+    'Trình duyệt này không hiển thị được thông báo. Trên iPhone, hãy thêm ứng dụng vào Màn hình chính trước.',
+  'notify.newMessage': 'Tin nhắn mới',
   'profile.privacy.error': 'Không lưu được. Cài đặt của bạn chưa thay đổi.',
   'profile.app.version': 'Phiên bản ứng dụng',
   'profile.app.versionValue': '{version} · build {date}',
@@ -939,6 +950,27 @@ export const vi: Record<MessageKey, string> = {
   'update.row.checking': 'Đang kiểm tra…',
   'update.row.upToDate': 'Bạn đang dùng phiên bản mới nhất.',
   'update.row.failed': 'Không kiểm tra được cập nhật. Hãy thử lại sau.',
+
+  // --- Thông báo đẩy (FR-8.5, D-189). Chỉ ứng dụng Android; một khối riêng để gộp nhánh chỉ đụng một chỗ. ---
+  'push.row.title': 'Thông báo đẩy',
+  'push.row.hint': 'Nhận thông báo khi có tin nhắn mới lúc ứng dụng đang đóng.',
+  'push.row.on': 'Đang bật',
+  'push.row.off': 'Đang tắt',
+  'push.row.blocked': 'Bị Android chặn',
+  'push.row.blockedHelp':
+    'Để bật, hãy cho phép ott chat gửi thông báo trong Cài đặt của Android, rồi quay lại đây.',
+
+  // --- Thông báo đẩy trên web (FR-8.6, D-191). Trình duyệt và ứng dụng trên Màn hình chính iPhone; một khối riêng để gộp nhánh chỉ đụng một chỗ. ---
+  'webpush.row.title': 'Thông báo đẩy',
+  'webpush.row.hint':
+    'Nhận thông báo khi có tin nhắn mới ngay cả lúc ứng dụng đã đóng. Chỉ áp dụng cho thiết bị này; cuộc trò chuyện đã tắt tiếng và tin nhắn của bạn không bao giờ báo.',
+  'webpush.status.on': 'Đang bật. Bạn sẽ nhận thông báo tin nhắn mới khi ứng dụng đã đóng.',
+  'webpush.status.off': 'Đang tắt. Trình duyệt sẽ xin quyền khi bạn bật tính năng này.',
+  'webpush.status.failed': 'Không bật được. Kiểm tra kết nối rồi thử lại.',
+  'webpush.status.denied':
+    'Trình duyệt đang chặn. Để bật, hãy cho phép thông báo cho trang này trong cài đặt trình duyệt hoặc hệ thống, rồi quay lại.',
+  'webpush.status.needsInstall':
+    'Trên iPhone, thông báo chỉ hoạt động từ Màn hình chính. Trong Safari, chạm Chia sẻ, chọn Thêm vào MH chính, mở ott chat từ biểu tượng mới rồi bật tại đó.',
 
   // --- Tin nhắn thoại (FR-5.14, D-166). Một khối riêng để gộp nhánh chỉ đụng một chỗ. ---
   'voice.title': 'Tin nhắn thoại',
@@ -1114,4 +1146,24 @@ export const vi: Record<MessageKey, string> = {
   'poll.error.closed': 'Bình chọn này đã kết thúc.',
   'poll.error.generic': 'Không lưu được lựa chọn của bạn. Hãy thử lại.',
   'link.card.label': 'Xem trước liên kết: {title}',
+  'iosInstall.banner.text': 'Thêm ott chat vào Màn hình chính',
+  'iosInstall.banner.how': 'Xem cách',
+  'iosInstall.banner.dismiss': 'Để sau',
+  'iosInstall.row.title': 'Cài đặt trên iPhone',
+  'iosInstall.row.hint': 'Toàn màn hình, có biểu tượng riêng, và có thông báo sau này.',
+  'iosInstall.row.action': 'Xem hướng dẫn',
+  'iosInstall.sheet.title': 'Cài ott chat trên iPhone',
+  'iosInstall.sheet.intro': 'Safari có thể đưa ott chat ra Màn hình chính để mở như một ứng dụng thường.',
+  'iosInstall.benefit.fullscreen': 'Toàn màn hình, không có thanh trình duyệt.',
+  'iosInstall.benefit.icon': 'Mở từ biểu tượng riêng.',
+  'iosInstall.benefit.notifications': 'Sẽ nhận được thông báo ở đây khi tính năng được thêm (sắp có).',
+  'iosInstall.step1': 'Chạm nút Chia sẻ trong Safari.',
+  'iosInstall.step2': 'Kéo xuống và chạm Thêm vào Màn hình chính.',
+  'iosInstall.step3': 'Chạm Thêm. ott chat sẽ hiện trên Màn hình chính.',
+  'iosInstall.share': 'Chia sẻ',
+  'iosInstall.addToHome': 'Thêm vào Màn hình chính',
+  'iosInstall.add': 'Thêm',
+  'iosInstall.signInNote':
+    'Bạn sẽ đăng nhập lại một lần trong ứng dụng ở Màn hình chính: nó có phiên đăng nhập riêng.',
+  'iosInstall.close': 'Đã hiểu',
 };
