@@ -72,4 +72,23 @@ export interface MessageSentEvent extends EventEnvelope {
   readonly pushAudienceIds?: readonly string[];
   /** D-189 — the sender's display name for the notification title; `null` when chat has none. */
   readonly senderName?: string | null;
+
+  /**
+   * D-193, FR-8.7 — who may be sent a phone notification **because the message @mentions them**:
+   * the mentioned members who are not the sender and have no block with the sender, and who have
+   * not muted a *direct* conversation. A mention outranks the **group's** mute, so a member can be
+   * here and not in `pushAudienceIds`. `notification` decides per recipient, by their own
+   * preferences, whether they get it as a `mention`, as a plain `message` (when they are also in
+   * `pushAudienceIds`) or not at all. Absent: nobody is mentioned (or the event predates D-193).
+   */
+  readonly pushMentionIds?: readonly string[];
+  /**
+   * D-193, FR-8.7 — on a `system` message only: the members a group change **added** (a
+   * `members_added` event's `userIds`, or a new group's founders), minus the actor and anyone with a
+   * block with the actor. They get an "added to a group" notification; mutes are not consulted.
+   * Absent on every other message.
+   */
+  readonly pushGroupAddedIds?: readonly string[];
+  /** D-193 — the group's name for the "added to a group" title; `null` when it has none. Only set with `pushGroupAddedIds`. */
+  readonly conversationName?: string | null;
 }

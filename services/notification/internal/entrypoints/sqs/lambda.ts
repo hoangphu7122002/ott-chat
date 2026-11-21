@@ -14,6 +14,7 @@ import {
 import { createDeviceRepository } from '@notification/adapters/outbound/store/device-repository.js';
 import { createAccountErasure } from '@notification/adapters/outbound/store/account-erasure.js';
 import { createEventStore } from '@notification/adapters/outbound/store/event-store.js';
+import { createPreferenceRepository } from '@notification/adapters/outbound/store/preference-repository.js';
 import { createNotificationRepository } from '@notification/adapters/outbound/store/notification-repository.js';
 import { createHandler } from './main.js';
 
@@ -65,6 +66,7 @@ export const handler = createHandler({
   push: {
     events,
     devices: createDeviceRepository(db),
+    preferences: createPreferenceRepository(db),
     online: createConnectionPresence(DynamoDBDocumentClient.from(new DynamoDBClient({}))),
     sender:
       fcmPrefix === undefined || fcmPrefix === ''

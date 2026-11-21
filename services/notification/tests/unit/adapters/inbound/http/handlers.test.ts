@@ -4,7 +4,7 @@ import { handleRequest, type VerifyAccessToken } from '@ott/platform/http';
 import { notificationApp } from '@notification/adapters/inbound/http/routes.js';
 import type { NotificationHttpDeps } from '@notification/adapters/inbound/http/types.js';
 import { webPushDeviceKey } from '@notification/domain/device.js';
-import { FakeDeviceRepository } from '@notification/tests/unit/push-fakes.js';
+import { FakeDeviceRepository, FakePreferenceRepository } from '@notification/tests/unit/push-fakes.js';
 
 const TOKEN = 'fGx3k:APA91bH-realistic_looking.token0123456789';
 const verifyAccessToken: VerifyAccessToken = (token) =>
@@ -14,8 +14,12 @@ const verifyAccessToken: VerifyAccessToken = (token) =>
       : ok({ userId: 'u2', email: 'u2@example.com' }),
   );
 
-const makeDeps = (): NotificationHttpDeps & { devices: FakeDeviceRepository } => ({
+const makeDeps = (): NotificationHttpDeps & {
+  devices: FakeDeviceRepository;
+  preferences: FakePreferenceRepository;
+} => ({
   devices: new FakeDeviceRepository(),
+  preferences: new FakePreferenceRepository(),
   clock: fixedClock(new Date('2026-11-21T10:00:00.000Z')),
   verifyAccessToken,
 });
@@ -143,5 +147,70 @@ describe('DELETE /devices/:token (FR-8.5)', () => {
   it('answers 400 for a token that cannot be one', async () => {
     const response = await call(makeDeps(), 'DELETE', '/devices/x');
     expect(response.status).toBe(400);
+  });
+});
+
+// D-193, FR-8.7 — what the person wants a phone notification for.
+describe('GET/PUT /notification-preferences (FR-8.7)', () => {
+  it('GET answers the defaults for a person who never chose', async () => {
+    const response = await call(makeDeps(), 'GET', '/notification-preferences');
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({
+      message: true,
+      mention: true,
+      social: true,
+      reaction: false,
+      hideContent: false,
+    });
+  });
+
+  it('PUT saves the fields it names, keeps the rest and answers the full set', async () => {
+    const deps = makeDeps();
+
+    const first = await call(deps, 'PUT', '/notification-preferences', { body: { reaction: true } });
+    const second = await call(deps, 'PUT', '/notification-preferences', { body: { hideContent: true } });
+
+    expect(first.status).toBe(200);
+    expect(second.body).toEqual({
+      message: true,
+      mention: true,
+      social: true,
+      reaction: true,
+      hideContent: true,
+    });
+    expect((await call(deps, 'GET', '/notification-preferences')).body).toEqual(second.body);
+  });
+
+  it('keeps one person’s settings apart from another’s', async () => {
+    const deps = makeDeps();
+    await call(deps, 'PUT', '/notification-preferences', { body: { message: false } });
+
+    const other = await call(deps, 'GET', '/notification-preferences', { bearer: 'valid-u2' });
+
+    expect((other.body as { message: boolean }).message).toBe(true);
+  });
+
+  it.each([
+    ['an empty body', {}],
+    ['no body', undefined],
+    ['an unknown key', { reactions: true }],
+    ['a non-boolean value', { message: 'yes' }],
+    ['an array', [true]],
+  ])('PUT refuses %s with 400', async (_name, body) => {
+    const deps = makeDeps();
+
+    const response = await call(deps, 'PUT', '/notification-preferences', { body });
+
+    expect(response.status).toBe(400);
+    expect(deps.preferences.stored.size).toBe(0);
+  });
+
+  it('needs a signed-in caller', async () => {
+    expect((await call(makeDeps(), 'GET', '/notification-preferences', { bearer: null })).status).toBe(401);
+    expect(
+      (await call(makeDeps(), 'PUT', '/notification-preferences', { body: { message: true }, bearer: null }))
+        .status,
+    ).toBe(401);
   });
 });

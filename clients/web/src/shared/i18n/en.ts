@@ -983,6 +983,31 @@ export const en = {
   'push.row.blockedHelp':
     'To turn this on, allow notifications for ott chat in Android Settings, then come back.',
 
+  // --- Notification types (FR-8.7, D-193). One block so a merge touches one place. ---
+  'notifyTypes.title': 'Notification types',
+  'notifyTypes.intro':
+    'Choose which notifications you get. This applies to every device you use. Muted chats stay silent, except @mentions in a group.',
+  'notifyTypes.message': 'Messages',
+  'notifyTypes.messageHint': 'A new message in a chat you have not muted.',
+  'notifyTypes.mention': 'Mentions',
+  'notifyTypes.mentionHint':
+    'When someone @mentions you, even in a group you muted. A muted 1:1 chat stays silent.',
+  'notifyTypes.social': 'Friend requests and groups',
+  'notifyTypes.socialHint': 'A new friend request, and when someone adds you to a group.',
+  'notifyTypes.reaction': 'Reactions',
+  'notifyTypes.reactionHint': 'When someone reacts to your message. Off by default.',
+  'notifyTypes.hideContent': 'Hide message content',
+  'notifyTypes.hideContentHint':
+    'Show "New message" instead of the text, so it cannot be read on a lock screen.',
+  'notifyTypes.androidChannels': 'Android notification settings',
+  'notifyTypes.androidChannelsHint': 'Sound and pop-up for each type are set by Android, not by the app.',
+  'notifyTypes.androidChannelsOpen': 'Open',
+  'notifyTypes.androidChannelsFailed':
+    'Could not open Android settings. Open Settings, Apps, ott chat, Notifications.',
+  'notifyTypes.loadError':
+    'Could not load your notification settings. Check your connection and try again later.',
+  'notifyTypes.saveError': 'Could not save that change. Check your connection and try again.',
+
   // --- Web Push (FR-8.6, D-191). Browsers and the iPhone Home Screen app; one block so a merge touches one place. ---
   'webpush.row.title': 'Push notifications',
   'webpush.row.hint':

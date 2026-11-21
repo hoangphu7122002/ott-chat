@@ -1,6 +1,6 @@
 # Web Push (iPhone Home Screen app and browsers) — keys, deploy, test
 
-FR-8.6 · [D-191](../decisions.md). A notification for a new message while the web app is **closed**:
+FR-8.6 · [D-191](../decisions.md) (types and switches: FR-8.7, [D-193](../decisions.md)). A notification for a new message while the web app is **closed**:
 on an iPhone from the Home Screen app (iOS 16.4+, [D-188](../decisions.md)), and in desktop or Android
 browsers. **Free**: Web Push needs no account and no card. Everything in the repo works **before** you do
 any of this: with no key pair in SSM the sender sends nothing and nothing fails, and with no public key in
@@ -164,6 +164,28 @@ by hand after the deploy.
 - **No sound, badge or vibration control** from the site; iOS decides.
 - Removing the app from the Home Screen deletes the subscription; the server learns it on the next push
   (410) and retires the row.
+
+## Push types and switches (D-193)
+
+The browser and the iPhone Home Screen app get the same types as the Android app (message, mention, friend
+request, added to a group, reaction), decided by the same per-person switches (Settings → Notification types,
+stored on the server, so one choice covers every device). Nothing to configure: no new key, parameter or
+environment variable. The deploy for the types is the list in
+[`android-push-firebase.md`](android-push-firebase.md) §3 ("Push types, switches and channels"); the web bundle
+(`make deploy-web`) carries the Settings section and the new `sw.js`.
+
+What the service worker does with each type (`public/sw.js`): shows the title and body the server worded, under
+the payload's `tag` with `renotify` (message: the conversation; mention: `mention:<conversation>`; reaction:
+`reaction:<message>`; friend request: `friend-request:<request>`; group: `group:<conversation>`), skips only while
+one of its windows is visible, and on a tap opens `/c/<conversation>`, or `/contacts/requests` for a friend request
+(a fixed path set by the worker, never one taken from the payload). The Web Push `Topic` is the same tag (a bare
+UUID's 32 hex digits, anything else hashed to 32 base64url characters), so a service holding an undelivered push
+replaces it with the newer one.
+
+Checks (desktop Chrome and the iPhone Home Screen app, with the tab closed or in the background):
+a mention in a group you muted arrives; a friend request opens the requests screen on tap; *Hide message content*
+turns the body into "New message"; *Reactions* is silent until switched on; two quick messages in one chat leave one
+notification.
 
 ## What is deliberately not here
 

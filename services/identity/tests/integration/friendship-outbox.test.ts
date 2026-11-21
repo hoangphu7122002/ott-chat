@@ -7,7 +7,17 @@ const repository = createFriendRequestRepository(db);
 
 /** What the trigger wrote for one request (D-159): its snapshots, oldest first. */
 const events = async (requestId: string) =>
-  sql<{ payload: { status: string; fromUserId: string; toUserId: string; deletedAt: string | null } }[]>`
+  sql<
+    {
+      payload: {
+        status: string;
+        fromUserId: string;
+        toUserId: string;
+        deletedAt: string | null;
+        fromDisplayName?: string | null;
+      };
+    }[]
+  >`
     select payload from identity.outbox
      where type = 'FriendshipChanged' and payload->>'requestId' = ${requestId}
      order by occurred_at`;
@@ -42,5 +52,17 @@ describe('friend_requests_outbox: every change chat copies is an event (D-159, B
     await sql`update identity.friend_requests set responded_at = now() where id = ${id}`;
 
     expect(await events(id)).toHaveLength(1);
+  });
+
+  // D-193 — the snapshot names the requester, so a phone notification can say who asked.
+  it('carries the requester display name', async () => {
+    const a = await createTestProfile({ displayName: 'Ada Asker' });
+    const b = await createTestProfile();
+    const created = await repository.create(uuidv7(), a.id, b.id, new Date());
+    if (!created.ok) throw new Error(created.error.message);
+
+    const [pending] = await events(created.value.id);
+
+    expect(pending?.payload.fromDisplayName).toBe('Ada Asker');
   });
 });

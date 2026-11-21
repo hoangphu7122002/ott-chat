@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { PushOutcome, WebPushSender } from '@notification/application/ports.js';
 import type { WebPushSubscription } from '@notification/domain/device.js';
-import type { MessagePush, PushPayload } from '@notification/domain/push-message.js';
+import type { NotificationPush, PushPayload } from '@notification/domain/push-message.js';
 import { encryptPayload } from './web-push-encryption.js';
 import { isValidVapidSubject, parseVapidKeys, vapidAuthorization, type VapidKeys } from './vapid.js';
 
@@ -27,7 +27,8 @@ import { isValidVapidSubject, parseVapidKeys, vapidAuthorization, type VapidKeys
  *
  * Every request carries `TTL` of one day (a message nobody opened for a day is stale), `Urgency: high`
  * (a chat message is wanted now, and Apple/FCM deliver it past battery saver) and `Topic` = the
- * conversation, so a service holding an undelivered push replaces it with the newer one instead of
+ * notification's `tag` (a conversation, a mention in it, a message's reactions, a friend request, a
+ * group), so a service holding an undelivered push replaces it with the newer one instead of
  * stacking them (the same collapse the notification `tag` gives once shown).
  *
  * Secrets: the private key, the subscription keys and the endpoint (it is a bearer capability: whoever
@@ -56,14 +57,16 @@ export interface WebPushSenderOptions {
 export const noopWebPushSender: WebPushSender = { send: () => Promise.resolve('skipped') };
 
 /** What the service worker reads: the same facts as the FCM notification and data message. */
-export const webPushBody = (push: MessagePush): Buffer =>
+export const webPushBody = (push: NotificationPush): Buffer =>
   Buffer.from(
     JSON.stringify({ type: push.type, title: push.title, body: push.body, tag: push.tag, data: push.data }),
   );
 
 /**
- * RFC 8030 `Topic`: at most 32 characters of the URL-safe base64 alphabet. A conversation id is a
- * UUID, whose 32 hex digits fit once the hyphens go; anything else is hashed to fit.
+ * RFC 8030 `Topic`: at most 32 characters of the URL-safe base64 alphabet. A bare conversation id (a
+ * message's tag) is a UUID, whose 32 hex digits fit once the hyphens go; every other tag
+ * (`mention:<id>`, `reaction:<id>`, …) is hashed to fit. Distinct tags give distinct topics, so a
+ * mention never replaces the plain message pending beside it.
  */
 export const topicFor = (tag: string): string => {
   const compact = tag.replace(/-/g, '');
@@ -113,7 +116,10 @@ export const createWebPushSender = (options: WebPushSenderOptions): WebPushSende
     return loaded.keys;
   };
 
-  const sendMessage = async (subscription: WebPushSubscription, push: MessagePush): Promise<PushOutcome> => {
+  const sendNotification = async (
+    subscription: WebPushSubscription,
+    push: NotificationPush,
+  ): Promise<PushOutcome> => {
     const keys = await loadKeys();
     if (typeof keys === 'string') return keys;
 
@@ -165,7 +171,11 @@ export const createWebPushSender = (options: WebPushSenderOptions): WebPushSende
     async send(subscription: WebPushSubscription, payload: PushPayload): Promise<PushOutcome> {
       switch (payload.type) {
         case 'message':
-          return sendMessage(subscription, payload);
+        case 'mention':
+        case 'reaction':
+        case 'friend_request':
+        case 'group_added':
+          return sendNotification(subscription, payload);
         case 'call':
           // Phase C (FR-14): a ring cannot be a web push on iOS (a visible notification only); not built.
           log.error('push: call payloads are not implemented');

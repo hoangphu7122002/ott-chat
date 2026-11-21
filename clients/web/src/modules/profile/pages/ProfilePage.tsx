@@ -31,7 +31,7 @@ import { CoverBanner } from '@web/shared/components/CoverBanner';
 import { SegmentedControl } from '@web/shared/components/SegmentedControl';
 import { coverPresence } from '@web/shared/model/cover';
 import { ApkDownloadLink, AppUpdateRow } from '@web/modules/download';
-import { PushNotificationsRow, WebPushRow } from '@web/modules/push';
+import { NotificationTypesSection, PushNotificationsRow, WebPushRow } from '@web/modules/push';
 import { LocaleSwitch, INTL_LOCALE, useI18n } from '@web/shared/i18n';
 import { isNativeApp, readAppBuild } from '@web/shared/platform';
 import { useDisplayPreferences } from '@web/shared/theme/useDisplayPreferences';
@@ -436,6 +436,9 @@ export function ProfilePage() {
             <WebPushRow className={settingRowClass} />
             <AppRow />
           </section>
+
+          {/* ── Loại thông báo (FR-8.7, D-193) ───────────────────────────────── */}
+          <NotificationTypesSection />
 
           {/* ── Quyền riêng tư (FR-3.9, D-173) ──────────────────────────────── */}
           <PrivacySection />

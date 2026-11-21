@@ -16,4 +16,10 @@ export interface FriendshipChangedEvent {
   readonly toUserId: string;
   readonly status: string;
   readonly deletedAt: string | null;
+  /**
+   * D-193 — the requester's display name when the snapshot was taken, for the "sent you a friend
+   * request" phone notification (`notification` has no copy of profiles). `null` when the profile has
+   * none; absent on a snapshot written before D-193.
+   */
+  readonly fromDisplayName?: string | null;
 }

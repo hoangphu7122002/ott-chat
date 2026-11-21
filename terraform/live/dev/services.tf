@@ -172,7 +172,7 @@ locals {
     }
 
     # FR-8.5, D-189 — phone notifications: `POST /devices` and `DELETE /devices/{token}`, the Android
-    # app registering and retiring its FCM token. The HTTP side of the service whose SQS consumer is
+    # app registering and retiring its FCM token (and, D-193, `GET/PUT /notification-preferences`). The HTTP side of the service whose SQS consumer is
     # declared in event-bus.tf, exactly as analytics and chat have both. Its own database since D-184:
     # `service_database_environment` below hands it the Neon URL; `needs_supabase` stays for the JWT
     # settings it verifies tokens with. A noun of its own: a device is not under any other noun.
@@ -181,11 +181,15 @@ locals {
       route_keys = [
         "ANY /api/v1/devices",
         "ANY /api/v1/devices/{proxy+}",
+        # FR-8.7, D-193 — `GET/PUT /notification-preferences`: what the person wants a phone
+        # notification for. Same function, same Neon database; a noun of its own.
+        "ANY /api/v1/notification-preferences",
         # E06 (D-148) — the one per-route throttle, so registering is bounded for all callers together
         # (config/limits `edge.routes`). The per-user bound is the cap of 10 live devices, which
         # makes a registration storm an upsert and not a table; there is no per-user counter, so no
         # RATE_LIMITS in this function's environment (the 4 KB budget stays untouched).
         "POST /api/v1/devices",
+        "PUT /api/v1/notification-preferences",
       ]
       needs_supabase        = true
       realtime              = false

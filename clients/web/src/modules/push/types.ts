@@ -8,3 +8,7 @@ export type {
   RegisterDeviceResponse,
   RegisterWebPushDeviceRequest,
 } from '@notification/contract/api/device';
+export type {
+  NotificationPreferencesDto,
+  UpdateNotificationPreferencesRequest,
+} from '@notification/contract/api/preferences';

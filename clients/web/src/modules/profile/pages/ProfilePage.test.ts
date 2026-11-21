@@ -62,6 +62,12 @@ vi.mock('@web/modules/profile/hooks/useProfile', () => {
   };
 });
 
+// The "Notification types" section (FR-8.7) is its own component with its own tests; here it just renders.
+vi.mock('@web/modules/push/hooks/useNotificationPreferences', () => ({
+  useNotificationPreferencesQuery: () => ({ data: undefined, isError: false }),
+  useUpdateNotificationPreferences: () => ({ mutate: vi.fn(), isError: false }),
+}));
+
 vi.mock('@web/modules/profile/hooks/useAccountDeletion', () => ({
   useDeleteMyAccountMutation: () => ({ isPending: false, isError: false, mutate: vi.fn() }),
   deletionErrorKind: () => 'generic',
@@ -143,6 +149,7 @@ describe('ProfilePage', () => {
     expect(headings).toEqual([
       'Hồ sơ',
       'Giao diện và ngôn ngữ',
+      'Loại thông báo',
       'Quyền riêng tư',
       'Bảo mật',
       'Xóa tài khoản',

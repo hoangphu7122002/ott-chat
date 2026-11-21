@@ -10,6 +10,9 @@ import {
 import type { RegisterDeviceResponse } from '@notification/contract/api/device.js';
 import { registerDevice } from '@notification/application/register-device.js';
 import { unregisterDevice } from '@notification/application/unregister-device.js';
+import { getPushPreferences, updatePushPreferences } from '@notification/application/push-preferences.js';
+import { parsePushPreferencesPatch } from '@notification/domain/push-preferences.js';
+import type { NotificationPreferencesDto } from '@notification/contract/api/preferences.js';
 import { parseRegisterDeviceBody } from './translate/request.js';
 import type { NotificationHttpDeps } from './types.js';
 
@@ -53,5 +56,35 @@ export async function deleteDevice(deps: NotificationHttpDeps, request: HttpRequ
       { userId: caller.userId, token: request.params['token'] ?? '' },
     );
     return respondFrom(result, () => ({ status: 204 }));
+  });
+}
+
+/** `GET /notification-preferences` (FR-8.7, D-193) — the caller's settings; the defaults when they never chose. */
+export async function getPreferences(
+  deps: NotificationHttpDeps,
+  request: HttpRequest,
+): Promise<HttpResponse> {
+  return withCaller(deps, request, async (caller) =>
+    respondFrom(await getPushPreferences(deps, caller.userId), (value) =>
+      okResponse(value satisfies NotificationPreferencesDto),
+    ),
+  );
+}
+
+/**
+ * `PUT /notification-preferences` (FR-8.7, D-193) — save the switches the body names (any of
+ * `message`, `mention`, `social`, `reaction`, `hideContent`), keep the others, answer with the full
+ * set. 400 for an empty body, an unknown key or a non-boolean value.
+ */
+export async function putPreferences(
+  deps: NotificationHttpDeps,
+  request: HttpRequest,
+): Promise<HttpResponse> {
+  return withCaller(deps, request, async (caller) => {
+    const patch = parsePushPreferencesPatch(request.body);
+    if (!patch.ok) return errorResponse(patch.error);
+    return respondFrom(await updatePushPreferences(deps, caller.userId, patch.value), (value) =>
+      okResponse(value satisfies NotificationPreferencesDto),
+    );
   });
 }

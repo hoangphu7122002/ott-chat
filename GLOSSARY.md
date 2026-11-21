@@ -449,6 +449,12 @@ One installed copy of the Android app that is registered to be sent **phone noti
 - A token is a physical install, so it belongs to whoever registered it last. A person has at most 10 live devices; the oldest is retired first.
 - A **phone notification** is sent per person who has **no open connection** (never per device of someone who has one), and per device they have registered. It is not the in-app notification record (FR-8.1), which exists either way.
 
+#### Notification type
+What a **phone notification** is about, as the person switches it on or off in Settings (FR-8.7, D-193): **message**, **mention** (someone @mentions them: outranks a *group's* mute, never a 1:1 mute), **social** (a friend request received, and being added to a group) and **reaction** (off by default). A fifth option, **hide content**, is not a type: it swaps the text of a message or mention for "New message". The choice is stored per person on the server (**notification preferences**), so it holds for every **device**. Not the notification record's `type` column (FR-8.1, FR-8.2), which says what an in-app row is.
+
+- Each type has its own Android **notification channel** (messages, mentions, social, reactions, and calls, reserved for FR-14), so the person can also silence one in Android's own settings. A channel's importance cannot be raised after it is created, so it is chosen once.
+- Every notification carries a **tag** (a conversation, a mention in it, a message's reactions, a friend request, a group): a repeat with the same tag replaces the one on screen instead of stacking.
+
 #### Web Push subscription
 One browser's standing offer to be pushed to: the endpoint a push service gave it (`PushManager.subscribe`) with the two keys that let the server encrypt for it, registered as a **device** with provider `webpush` (FR-8.6, D-191). It is how the iPhone Home Screen app and desktop/Android browsers get a **phone notification** while the app is closed, as the FCM token is for the Android app. The server's handle for it is the hex SHA-256 of the endpoint; the endpoint must be on a known push service (an SSRF guard). Not the tab-level notification (D-190), which an open page raises itself.
 

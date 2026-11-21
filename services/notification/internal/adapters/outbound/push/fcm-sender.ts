@@ -1,5 +1,5 @@
 import type { PushOutcome, PushSender } from '@notification/application/ports.js';
-import type { MessagePush, PushPayload } from '@notification/domain/push-message.js';
+import type { NotificationPush, PushPayload } from '@notification/domain/push-message.js';
 import {
   GOOGLE_TOKEN_URL,
   parseServiceAccount,
@@ -36,8 +36,6 @@ import {
 const FCM_URL = (projectId: string): string =>
   `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/messages:send`;
 
-/** The Android notification channel the app creates (`MainActivity`); a push to a missing channel is dropped by Android 8+. */
-export const ANDROID_CHANNEL_ID = 'messages';
 /** A message nobody opened for a day is stale. */
 const TTL = '86400s';
 const REQUEST_TIMEOUT_MS = 5000;
@@ -151,7 +149,7 @@ export const createFcmSender = (options: FcmSenderOptions): PushSender => {
     return inflightToken;
   };
 
-  const sendMessage = async (token: string, push: MessagePush): Promise<PushOutcome> => {
+  const sendNotification = async (token: string, push: NotificationPush): Promise<PushOutcome> => {
     const sa = await loadAccount();
     if (typeof sa === 'string') return sa;
     const access = await getAccessToken(sa);
@@ -168,10 +166,15 @@ export const createFcmSender = (options: FcmSenderOptions): PushSender => {
             notification: { title: push.title, body: push.body },
             // FCM `data` values are strings, and this is what the app's tap handler reads.
             data: { ...push.data },
+            // Always a visible notification at HIGH priority: FCM demotes high-priority messages that
+            // show nothing. `tag` replaces the notification of the same tag on the device (repeats do
+            // not stack); `channel_id` is one of the five `MainActivity` creates, per notification
+            // kind, so a person can silence one kind in Android's settings. No `collapse_key`: FCM
+            // keeps at most 4 distinct keys per device, and a busy offline phone has more conversations.
             android: {
               priority: 'HIGH',
               ttl: TTL,
-              notification: { tag: push.tag, channel_id: ANDROID_CHANNEL_ID },
+              notification: { tag: push.tag, channel_id: push.channel },
             },
           },
         }),
@@ -217,7 +220,11 @@ export const createFcmSender = (options: FcmSenderOptions): PushSender => {
     async send(token: string, payload: PushPayload): Promise<PushOutcome> {
       switch (payload.type) {
         case 'message':
-          return sendMessage(token, payload);
+        case 'mention':
+        case 'reaction':
+        case 'friend_request':
+        case 'group_added':
+          return sendNotification(token, payload);
         case 'call':
           // Phase C (FR-14): an incoming call needs a high-priority data message the app turns into a
           // full-screen ring. Declared in the domain so this is the one place it lands; not built.

@@ -2,7 +2,13 @@ import { generateKeyPairSync, verify } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { createFcmSender, noopPushSender } from '@notification/adapters/outbound/push/fcm-sender.js';
 import { parseServiceAccount, signAssertion } from '@notification/adapters/outbound/push/service-account.js';
-import { buildMessagePush, type CallPush } from '@notification/domain/push-message.js';
+import {
+  buildFriendRequestPush,
+  buildGroupAddedPush,
+  buildMessagePush,
+  buildReactionPush,
+  type CallPush,
+} from '@notification/domain/push-message.js';
 
 const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const privatePem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
@@ -288,4 +294,56 @@ describe('noopPushSender', () => {
   it('skips', async () => {
     expect(await noopPushSender.send('t', push)).toBe('skipped');
   });
+
+  // D-193 — one channel per kind, one tag per thing, a visible notification every time.
+  it.each([
+    [
+      'a mention',
+      buildMessagePush({
+        senderName: 'Ada',
+        preview: 'hi',
+        conversationId: 'c1',
+        messageId: 'm1',
+        showPreview: true,
+        kind: 'mention',
+      }),
+      'mentions',
+      'mention:c1',
+    ],
+    [
+      'a reaction',
+      buildReactionPush({ reactorName: 'Rae', reaction: 'heart', conversationId: 'c1', messageId: 'm1' }),
+      'reactions',
+      'reaction:m1',
+    ],
+    [
+      'a friend request',
+      buildFriendRequestPush({ fromName: 'Ada', requestId: 'r1', fromUserId: 'u1' }),
+      'social',
+      'friend-request:r1',
+    ],
+    [
+      'being added to a group',
+      buildGroupAddedPush({ actorName: 'Ada', groupName: 'Team', conversationId: 'c1' }),
+      'social',
+      'group:c1',
+    ],
+  ])(
+    'sends %s on its own Android channel with its own tag, as a visible high-priority message',
+    async (_name, payload, channel, tag) => {
+      const h = harness(() => respond(200));
+
+      expect(await h.sender.send('device-token', payload)).toBe('sent');
+
+      const message = JSON.parse(String(h.fcmCalls()[0]?.init.body)).message;
+      expect(message.android.notification).toEqual({ tag, channel_id: channel });
+      expect(message.android.priority).toBe('HIGH');
+      // Visible: a title and a body, never a data-only message (FCM demotes those; Safari revokes them).
+      expect(message.notification.title).not.toBe('');
+      expect(message.notification.body).not.toBe('');
+      // No collapse_key: FCM keeps at most four per device and a busy offline phone has more conversations.
+      expect(message.android.collapse_key).toBeUndefined();
+      expect(message.data.type).toBe(payload.type);
+    },
+  );
 });
