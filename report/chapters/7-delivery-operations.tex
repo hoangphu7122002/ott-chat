@@ -1,0 +1,144 @@
+\section{Delivery, testing and operations}\label{sec:b6}
+
+Brief items~4 and~5 ask for all five stages from requirement to deployment and for a weekly release to the cloud. The earlier chapters described what the system is; this one describes how it is built, shipped and kept running. Terraform and ownership come first (Sections~\ref{sec:b6-iac} and~\ref{sec:b6-owners}), then the pipeline from a merge to a running function (Section~\ref{sec:b6-cicd}), the outbox relay as an operator sees it (Section~\ref{sec:b6-outbox}), the release history, the tests and QA runs, the alarms, the bill and the demonstration. Security layers, backups and the standby region are in Chapter~\ref{sec:ch5}.
+
+% ---------------------------------------------------------------------------------------------------------------
+\subsection{Infrastructure as code}\label{sec:b6-iac}
+
+Every AWS resource of the project is declared in Terraform, and nobody creates one on the console. On 21 November the folder \file{terraform/} held 89 \texttt{.tf} files with 149 \texttt{resource} blocks (\texttt{git ls-files terraform}) in five roots. \file{bootstrap/} holds the state bucket, the GitHub OIDC provider and the CI role, and an admin applies it once. \file{config/} holds values only, such as the D-148 rate limits. \file{modules/} has 11 reusable parts with 107 blocks, \file{live/dev/} is the environment in Singapore with one file per component (D-76, 34 blocks), and \file{live/dev-dr/} declares the two Sydney buckets for replicated backups and media (D-162). A module called several times creates more resources than its block count, so 149 understates what exists in the account.
+
+Figure~\ref{fig:b6-terraform} is the slide we presented for this part. The \texttt{config} modules feed names, the prefix \texttt{ott-} and the SSM path to \texttt{live/dev}, which calls the 11 modules in the dashed frame. \texttt{bootstrap} stands apart because it creates the state bucket and so cannot live in the state it creates. The HTTP functions are one \texttt{for\_each} map in \file{services.tf}, and the seven queue consumers are one map in \file{event-bus.tf}, so adding a consumer is one key and touches no other service.
+
+\figs{aws-terraform.png}{0.7\linewidth}{Terraform modules and what they create}{The Terraform layout. \texttt{config} supplies names, \texttt{live/dev} calls the 11 modules, \texttt{bootstrap} is applied once by hand. The green box counts 145 resources on 20 November; a recount on 21 November gives 149 blocks.}{fig:b6-terraform}
+
+The central rule is ADR-003's D-70: \emph{Terraform owns the infrastructure, CI ships the code}. The function resources ignore changes to their code and to the version their alias points at (\texttt{ignore\_changes = [filename, source\_code\_hash]} and \texttt{[function\_version]}), so a \texttt{terraform apply} never rolls back a deployed function and a code deploy never needs the Terraform state. A code change reaches a function in seconds; an infrastructure change goes through a reviewed plan and an apply that only an admin identity may run. The price is two sources of truth that must agree. A function declared and not yet applied cannot receive code, which held for the account-deletion consumers for several days (D-147, Section~\ref{sec:b5-deletion}). The \texttt{config} modules contain no resources at all, and \file{terraform/README.md} treats a resource there as a sign that the folder stopped being configuration. The AWS account is shared with other projects, so an unprefixed or mistyped name is a collision (the contributor guide rule 18). The Neon provider is pinned to an exact version, because it is a community provider and an upgrade can change defaults and replace a project.
+
+ADR-003 first planned two environments, with a tag deploying to production. D-141 cut this to dev only on 30 October, because a second environment doubles every recurring line of a bill whose target is \$0 (NFR-16). The cost is that dev is also the demonstration system, and no staging step sits between a merge and the stack that users see.
+
+% ---------------------------------------------------------------------------------------------------------------
+\subsection{Who owns what}\label{sec:b6-owners}
+
+With one environment, ownership is about people and layers. An admin profile runs \texttt{terraform apply}, and the CI role has no create or delete action to enforce that (D-70). Function code and the web and admin bundles are shipped by the deploy workflow or by a person with \texttt{make deploy-service}. Secrets are written by a person (Chapter~\ref{sec:ch5}). Alert e-mail addresses are subscribed by hand, so no address is in git or in the CI plan. Each service owns its database schema and keeps its migrations beside its code, and no service reads another's tables (lint-checked, no foreign keys, D-104). When chat needs an identity fact such as a block or the admin flag, it keeps its own copy, fed through the identity outbox and applied newest-wins (Chapter~\ref{sec:b3}). The copy is about a minute old, which Section~\ref{sec:b7-lessons} returns to. Membership is read from chat's own table and never from a copy (D-49).
+
+A migration file is named \texttt{<14-digit timestamp>\_<owner>\_<what>.sql}, and \file{scripts/service-migrate.sh} refuses any other name. On 18 November identity had 4 migrations, chat 7, analytics 3, notification and ai 1 each, and the platform folder 1. Each file runs in one transaction together with its row in the ledger table, so a failed file leaves nothing behind. The pull-request gate rebuilds every database from zero, which is the only check that catches an ordering mistake (D-64). There is no down file: a migration that has run stays run, and the fix for a bad one is a new migration (D-93).
+
+% ---------------------------------------------------------------------------------------------------------------
+\subsection{Continuous integration and deployment}\label{sec:b6-cicd}
+
+Two GitHub Actions workflows and one script carry a change from a pull request to a running function. Figure~\ref{fig:b6-pipeline} shows them: the jobs on every pull request at the top, the jobs on every push to main in the middle, and the steps of \file{scripts/deploy-service.sh} for one function at the bottom.
+
+\figs{fig-b6-pipeline.png}{0.8\linewidth}{The delivery pipeline}{The delivery pipeline. Top: the jobs on every pull request. Middle: the jobs on every push to main. Bottom: the steps of \file{scripts/deploy-service.sh} for one function. The two dotted steps run on a deploy by hand and are skipped in CI.}{fig:b6-pipeline}
+
+On a pull request, \file{.github/workflows/pull-request.yml} runs \texttt{changes}, a path filter that decides which jobs the change needs. \texttt{gate} starts a local Supabase Postgres and LocalStack, then runs the static checks, a script that proves the architecture rules still reject a violation, the unit tests and the integration tests. \texttt{supply-chain} checks for stray executables and web shells, audits production dependencies for high and critical advisories and runs gitleaks over the history (Chapter~\ref{sec:ch5}). \texttt{terraform-plan} runs only when \file{terraform/} changed, and applying it stays a human action.
+
+On a push to main, \file{.github/workflows/deploy-dev.yml} applies forward-only migrations when one changed and deploys the \texttt{services} matrix, 15 legs, one per entrypoint, each skipped unless its service or shared code changed. \file{scripts/check-deploy-matrix.sh} fails the lint step if an entrypoint has no leg, because the chat queue consumer was once missing from the list and ran a placeholder (ticket \#34). The web and admin bundles follow, and a last \texttt{smoke} job checks that the site answers 200 and an unauthenticated \texttt{/api/v1/me} answers 401. Deploys never overlap. The workflows hold no AWS key: each job assumes the role \texttt{ott-github-ci} through an OIDC token (D-78), and the role cannot create infrastructure.
+
+Each leg calls \file{scripts/deploy-service.sh}. The script bundles the function with esbuild, publishes a version and moves the alias \texttt{live} to it while remembering the previous one. API Gateway and SQS only call \texttt{live}, so a rollback is one \texttt{update-alias} call and takes seconds. On a deploy by hand the script then runs the service's smoke script and watches the function's Errors alarm for 10~minutes, moving the alias back if either fails. In CI both checks are skipped. The workflow passes \texttt{--no-smoke}, because the smoke scripts need a local \file{.env}, and the CI role has no CloudWatch permission. The script reads the alarm with \texttt{describe-alarms ... || echo "None"}, so the permission error looks like a missing alarm and the watch is skipped with one line of output. A comment in \file{deploy-dev.yml} says the watch still runs, which is wrong. In CI the automatic rollback never fires and a broken function stays live until a person moves the alias. A broken user-facing route is still noticed, because the HTTP API's 5xx alarm e-mails the team (Section~\ref{sec:b6-alerting}). A read-only \texttt{cloudwatch:DescribeAlarms} grant for the CI role would close the gap (Chapter~\ref{sec:b7}).
+
+\subsubsection{CI is running, and it is blocked}\label{sec:b6-ci-state}
+
+the contributor guide, the workflows README, two project skills and a comment in both workflow files say that GitHub Actions is dormant for lack of billing. The run history says otherwise for most of the project. \texttt{gh run list} on 21 November shows 117 runs of \texttt{Deploy to Dev} between 27 October and the afternoon of 20 November, of which 101 succeeded, with a median pull-request check of about 455~s and a median deploy of about 66~s (medians counted on 18 November). Before 27 October every run failed to start for lack of billing, which is why the early deploys were by hand.
+
+The statement is true again at the time of writing. Since 15:14 UTC on 20 November, 15 consecutive deploy runs and the latest pull-request runs show as failed. The three deploy runs we opened have jobs with zero steps and the annotation \emph{``The job was not started because recent account payments have failed or your spending limit needs to be increased''}. No code failed; the platform refused to start the jobs. The last successful deploy was at 07:38 UTC on 20 November, so everything merged afterwards, including the closed-app push code (D-189, D-191), has to be shipped by hand with \texttt{make deploy-service}. That is the situation D-70 was designed for, because the hand path uses the same script. What was deployed afterwards by hand is not recorded in the pipeline; Section~\ref{sec:b7-future} states what we could and could not confirm.
+
+% ---------------------------------------------------------------------------------------------------------------
+\subsection{Operating the outbox relay and the queues}\label{sec:b6-outbox}
+
+Events that carry state leave a service through a transactional outbox (D-130): a trigger writes the event row in the same transaction as the change, and a relay function publishes it later. Chapter~\ref{sec:b3} gives the design. Two services run a relay, \texttt{chat} and \texttt{identity}. The relay reads up to 100 unpublished rows with \texttt{FOR UPDATE SKIP LOCKED}, publishes them to the SNS topic, marks them published and deletes published rows older than 7 days. It stops at the first failure so that order inside a batch is kept, and two overlapping relays are safe because of the lock (an integration test covers it). Delivery is at least once. Events are full snapshots applied newest-wins by \texttt{occurredAt}, and each consumer claims \texttt{(event\_id, handler)} in a ledger, so a replay changes nothing (NFR-5).
+
+How the relay is woken is an operating decision that cost us real quota. A one-minute schedule kept the Neon database awake and burned the 100 free compute hours of the \texttt{chat} project in 17~days (D-145). The chat relay now runs hourly as a safety net and is woken by an asynchronous invocation after each committed conversation change. \texttt{identity} wakes its own relay after each write (D-165), so a block reaches chat in about 0.4~s instead of up to 59~s (\file{docs/ops/realtime-latency.md}). If the wake variable is unset, as in tests and local dev, only the hourly poll remains. Some events skip the outbox: \texttt{MessageSent}, edits, retractions, reactions, read and delivery positions, poll changes and presence are published inline and are best effort, because the client's next \texttt{/sync} repairs a loss.
+
+On the consumer side, SNS fans every event out to seven SQS queues, one per consumer, and each queue has its own dead-letter queue. A message that fails five times (the limit since PR \#210) waits in the DLQ for 14 days, and since PR \#222 the first message raises an alarm that e-mails the team. The moderation consumer once failed on every message for a release because one environment variable was missing, with 31 invocations, no success and seven messages parked, and the only evidence was a DLQ that no alarm reported.
+
+% ---------------------------------------------------------------------------------------------------------------
+\subsection{Release cadence}\label{sec:b6-cadence}
+
+Brief item~5 asks for a weekly release to the cloud. Figure~\ref{fig:b6-commits} gives the evidence, from \texttt{git log} and \texttt{git tag} on main. The weekly counts in the text are those of Section~\ref{sec:b1-weekly} (non-merge commits by author date on 21 November); the figure was drawn from the count of 20 November.
+
+\figs{fig-b6-commits.png}{0.55\linewidth}{Commits on main per ISO week of 2026}{Commits on main per ISO week of 2026, counted on 20 November. Week~47 runs only to Friday 20 November.}{fig:b6-commits}
+
+The eight tags \texttt{v1.0.0} to \texttt{v8.0.0} were all created between 25 and 27 September, inside week~39. They mark releases, but they are a burst and not a weekly rhythm. Weeks~41 and~42 have no commit at all. From week~43 on, every week has commits (49, 44, 4, 18 and 202 in week~47), and from 27 October every push to main deploys the changed functions to dev. Week~45 is thin, with 4 commits and one deploy, on 7 November. We read the brief's weekly release as met from week~43 through deploy-on-merge, and not over the whole term. The blocked billing of Section~\ref{sec:b6-ci-state} shows what the rhythm depends on: it held for 24 days and stopped when a payment did.
+
+% ---------------------------------------------------------------------------------------------------------------
+\subsection{Testing and QA}\label{sec:b6-testing}
+
+Table~\ref{tab:b6-tests} lists the test layers with their counts, taken on 20 November from the full suite on main and from file counts. Each layer answers a different question, so none replaces another.
+
+\begin{table}[tbp]
+\centering\small
+\caption[Test layers on main]{Test layers on main. Unit and file counts from 20 November; the Swift count was read from the source on 18 November. The project sets no coverage percentage (D-92).}\label{tab:b6-tests}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+Layer & Count & What it needs and when it runs \\
+\midrule
+Static gates & strict TypeScript, ESLint, Prettier, dependency-cruiser, two guard scripts & no code runs; pre-push hook and every pull request \\
+Unit & 4,875 tests passed in 453 files & fakes for every port; seconds, no Docker; pre-push hook and \texttt{gate} job \\
+Integration & 74 files & real Postgres and LocalStack; the \texttt{gate} job on every pull request \\
+End to end (Playwright) & 121 spec files (18 default, 103 evaluator specs) & the local stack; \texttt{make test-e2e}, not in CI \\
+Smoke & 1 browser test and 6 shell scripts & the deployed dev stack and an AWS profile; by hand \\
+Swift package & 413 tests & the Swift toolchain; not in CI \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The unit layer tests domain rules and use cases with in-memory fakes. It runs in seconds with no Docker, AWS or network, and that speed follows from the layered design: a use case depends on ports it owns, so a test can hand it fakes. The integration layer tests the adapters against a real Postgres and LocalStack, which covers the SQL, the \texttt{ON CONFLICT} rules, the triggers and the outbox that a fake cannot prove. The six smoke scripts (\file{scripts/smoke-*.sh}) call the deployed stack with \texttt{curl}, one per area. A separate script, \file{scripts/verify-arch-rules.sh}, deliberately breaks each architecture rule and checks that the rule still fails, because the rules had silently stopped matching twice.
+
+Two manual QA runs then tested the deployed dev stack in a real browser. The run of 17 November, by a team member against \file{docs/requirements.md}, covered 44 requirement rows: 33 pass, 3 pass in part, 4 fail and 4 were not checked. The four failures were live delivery (FR-3.1), group delivery (FR-4.1), message order (FR-3.3) and NFR-1, and they trace to two bugs. Table~\ref{tab:b6-bugs} gives the five bugs the run named.
+
+\begin{table}[tbp]
+\centering\small
+\caption[Bugs of the QA run of 17 November]{Bugs of the QA run of 17 November and their fixes, all on main.}\label{tab:b6-bugs}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.09\linewidth}>{\raggedright\arraybackslash}p{0.28\linewidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{0.12\linewidth}@{}}
+\toprule
+Bug & Symptom & Cause and fix & Commit \\
+\midrule
+BUG-1 & a receiver sees messages only after a reload & the web bundle was built without \texttt{VITE\_WS\_URL}, so the client dialled a path CloudFront answered with \texttt{index.html}; \file{deploy-web.sh} now passes the Terraform output & \texttt{d256834} \\
+BUG-2 & five fast sends 1 to 5 appear as 4 1 2 3 5 & the client sent in parallel and the first Lambda to write got the lower \texttt{seq}; a per-conversation send queue now waits for each acknowledgement & \texttt{6ff70eb} \\
+BUG-3 & first open of statistics takes 6 to 10~s & Lambda cold start; accepted for \$0, softened by an optional warm-up (D-185, off by default) & none \\
+BUG-4 & admin console not reachable & the admin address was missing from the docs and the deploy workflow; both fixed & \texttt{54bb684} \\
+BUG-5 & \texttt{favicon.ico} answers 403 & the bucket had no icon; an SVG icon is shipped & \texttt{a4a6b6d} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+BUG-1 is the instructive one. The browser smoke test passed on the broken deployment because the member opens the conversation with a fresh page load and reads the message from history, not from a socket. The run of 18 November, on the same stack after the fixes, passed real-time delivery in one-to-one and group chats (16 of 16 messages with no reload), order 1 to 5 live and after a reload, a resend with the same \texttt{client\_msg\_id} stored once, contacts, the typing indicator after about 0.4~s and the admin statistics on real data (\file{report/qa/qa-run-2026-11-18.md}). It found four gaps in the real-time path (seen-by markers only after reload, two sockets per tab, presence not shown, typing expiring after 5~s against 3~s), fixed in code afterwards and not re-run. It could not check the analytics replay, which rests on an integration test, or the AI features, because the provider answered 503. The QA bug sheet that followed, BUG-001 to BUG-018, was fixed in pull requests \#213 to \#216 and \#245 to \#253, and we did not re-run QA after them. Both runs found defects that every automated layer had passed, which is the argument for a human check at the top of the pyramid. The smoke script that receives a message without reloading, which the QA report asked for, is still not on main.
+
+% ---------------------------------------------------------------------------------------------------------------
+\subsection{Monitoring and alerting}\label{sec:b6-alerting}
+
+The system had 32 CloudWatch alarms on 19 November, and until that day none had an action. Chapter~\ref{sec:ch5} tells how an outage of 18 November, 218 HTTP 5xx in one hour, was noticed only from a QA session. The alarms now publish to one SNS topic that e-mails the team (\file{terraform/live/dev/alerts.tf}), but only the 15 that need a human. An alarm that e-mails on every transient error is soon ignored, so the rule is that an alarm pages when users are affected now or when data will be lost unless someone acts. By that rule the account-wide Lambda throttles, HTTP API 5xx and WebSocket errors page, as do a message in any of the seven dead-letter queues, a database backup older than 26~hours and a failing outbox relay. The Errors alarm of each function does not page, because one failure is retried by SQS or the client; \file{scripts/deploy-service.sh} reads those alarms for its rollback watch instead (on a hand deploy only, as Section~\ref{sec:b6-cicd} explains).
+
+The topic sends one e-mail when an alarm enters \texttt{ALARM} and one when it returns to \texttt{OK}. Addresses are subscribed by hand with \texttt{aws sns subscribe} and confirmed by their owner. The same topic carries the monthly AWS budget (\file{terraform/live/dev/budget.tf}): \$5 for the whole shared account, an e-mail at 80\,\% of actual and at 100\,\% of forecast spend, and no automatic action. There is no distributed tracing: X-Ray is not configured, and the structured logger with a trace id is not wired into the services (Chapter~\ref{sec:b7}).
+
+% ---------------------------------------------------------------------------------------------------------------
+\subsection{Cost}\label{sec:b6-cost}
+
+Cost is a requirement here: NFR-16 asks for \$0 per month of recurring infrastructure, and the architecture is shaped by it. Lambda, SNS, SQS and DynamoDB scale to zero, there is no VPC, NAT gateway or load balancer, and the databases run on free plans. The lead read the real bill from AWS Cost Explorer (unblended cost) on 20 November, and Table~\ref{tab:b6-cost} gives it.
+
+\begin{table}[tbp]
+\centering\small
+\caption[AWS cost per month]{AWS cost per month, Cost Explorer, unblended, read on 20 November. Amounts in US dollars.}\label{tab:b6-cost}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}Xrrr@{}}
+\toprule
+Line & Sep & Oct & Nov 1 to 20 \\
+\midrule
+Route 53 (the DNS zone) & 0 & 0.53 & 0.52 \\
+ECR (container registry) & 0.37 & 0.37 & 0.23 \\
+S3 & 0.13 & 0.26 & 0.10 \\
+End User Messaging & 0.56 & 0 & 0 \\
+Tax & 0.11 & 0.13 & 0.08 \\
+Other (SQS, API Gateway, CloudWatch, Cost Explorer) & 0 & 0.14 & 0.10 \\
+\midrule
+Total & 1.17 & 1.43 & 1.03 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The total is \$1.0 to \$1.5 a month, so the strict target is missed by about a dollar, and Lambda, DynamoDB and SNS stay inside their free tiers. The largest lines are not compute. A Route 53 hosted zone costs \$0.50 a month for the domain \texttt{phufamily.com}, which belongs to a family member and is not priced in this project. We did not trace which ECR repository is billed. CloudWatch corrects an earlier estimate: the 32 alarms cost \$0.04 in the first 20 days of November, not the \$2.50 a month a draft had modelled.
+
+The providers outside AWS add \$0. Supabase and Neon run on free plans, and Neon's limit is hours, not money (Section~\ref{sec:b6-outbox}). Cloudflare TURN for calls is on its free tier. The one cost that grows with use is the AI provider, capped in code per user and per day (Section~\ref{sec:b5-ai}) with a ceiling of \$2 a day; the provider's free quota, not our cap, keeps it at \$0 so far. The optional Lambda warm-up of D-185 sends about 26,000 invocations a month, roughly 2\,\% of the Lambda free tier, and stays off except on demonstration days. Moving the HTTP services to ECS Fargate was built and measured on 19 November and not adopted (D-164), at about \$20 more.
+
+% ---------------------------------------------------------------------------------------------------------------
+\subsection{Demonstration}\label{sec:b6-demo}
+
+The live demo has two parts and runs the deployed stack. In the first, two browser windows side by side sign in as two test accounts at \texttt{chat.phufamily.com}: a message sent from window A appears in window B, with typing, reply and pin on the way. In the second, the admin console at \texttt{admin.chat.phufamily.com} shows the system dashboard, the moderation list with review, and the user activity table. The first request after an idle period can take a few seconds because of cold starts (BUG-3), so we warm the stack two minutes beforehand or switch on the warm-up of D-185. The admin credentials are given live and are not written in any file. The screenshots on the demonstration slide come from the clients running locally with generated demo data; the live run uses the same code. Beforehand we check that the admin review of D-152 works on the deployed stack, since the slide relies on that page.

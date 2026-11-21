@@ -75,7 +75,7 @@ def outbox():
         "Service writes its row and an outbox row in one transaction",
         "EventBridge wakes the relay after a write; a 1-minute schedule is the net",
         "Relay Lambda reads 100 rows (SKIP LOCKED) and publishes to SNS",
-        "SNS (11 event types) fans out to 7 SQS queues, one per consumer",
+        "SNS (16 event types) fans out to 7 SQS queues, one per consumer",
         "7 consumers claim (event_id, handler) in a ledger: a replay is harmless",
         "After 5 failed deliveries the message waits in the DLQ for 14 days",
         "CloudWatch alarms on the first DLQ message; SNS e-mails a person",
@@ -86,7 +86,7 @@ def outbox():
     c.n("db", 105, y2, "postgresql", "Service Postgres", ["state row +", "outbox row"])
     c.n("relay", 380, y2, "lambda", "outbox relay", ["SKIP LOCKED,", "100 rows"])
     c.n("eb", 380, y3, "eventbridge", "EventBridge", ["wake after a write,", "1-minute schedule"])
-    c.n("sns", 660, y2, "sns", "SNS events topic", ["11 event types"])
+    c.n("sns", 660, y2, "sns", "SNS events topic", ["16 event types"])
     c.n("sqs", 930, y2, "sqs", "7 SQS queues", ["one per consumer", "6 skip PresenceChanged"])
     c.n("con", 1210, y2, "lambda", "7 consumers", ["ledger (event_id,", "handler)"], badge=5)
     c.n("dlq", 930, y3, "sqs", "7 dead-letter queues", ["after 5 deliveries,", "kept 14 days"], dlq=True)
@@ -761,7 +761,7 @@ def f_eventdriven():
     c.kind_names["async"] = "queue delivery"
     bot = c.legend([
         "Outbox relays publish identity and chat events; chat also publishes inline",
-        "One SNS topic, 11 event types; PresenceChanged is filtered from 6 queues",
+        "One SNS topic, 16 event types; PresenceChanged is filtered from 6 queues",
         "One queue and one DLQ per consumer; no mediator",
         "Consumers claim (event_id, handler): at-least-once delivery, newest wins",
         "After 5 deliveries a message waits 14 days in its DLQ; an alarm e-mails a person",
@@ -771,7 +771,7 @@ def f_eventdriven():
     c.n("p1", 150, 160, "lambda", "identity relay", ["outbox, 1 minute"], size=52)
     c.n("p2", 150, 300, "lambda", "chat relay", ["outbox, on write"], size=52, badge=1)
     c.n("p3", 150, 440, "lambda", "chat Lambda", ["inline: MessageSent"], size=52)
-    c.n("sns", 460, 300, "sns", "SNS events topic", ["11 event types"], size=60, badge=2)
+    c.n("sns", 460, 300, "sns", "SNS events topic", ["16 event types"], size=60, badge=2)
     names = ["notification", "chat", "analytics", "identity", "media", "moderation", "realtime"]
     ys = [112 + i * 66 for i in range(7)]
     for i, (nm, y) in enumerate(zip(names, ys)):

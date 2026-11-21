@@ -1,0 +1,141 @@
+\section{Evaluation and future work}\label{sec:b7}
+
+This chapter scores the system against the brief and against the characteristics ranked in Chapter~\ref{sec:b2}, maps our design to the eight fallacies of distributed computing, summarises the modularity and quality numbers, states the limitations once, and says what we would build next. The evidence is the repository on \texttt{main}, the two QA runs of 17 and 18 November, and the checks the lead made on 20 and 21 November (the AWS bill, the GitHub run history, the test counts). Where we have no measurement we say so, and a design intent is not counted as a result.
+
+\subsection{Scorecard}\label{sec:b7-score}
+
+The brief has eight items. Table~\ref{tab:b7-score} gives our verdict on each, with the evidence to check. The requirements file has 95 functional requirements (39 Must, 36 Should, 19 Could and one Won't, the ring for a closed app) that became 54 features: 50 are built and run on dev, one is coded and awaits deploy, and three are not built (Chapter~\ref{sec:b2}).
+
+\begin{table}[tbp]
+\centering\footnotesize
+\caption[Scorecard against the brief]{Scorecard against the eight items of the brief. The verdicts are ours.}\label{tab:b7-score}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}p{1.2cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+Item & Verdict & Evidence \\
+\midrule
+1 Accounts and groups & met & FR-1 and FR-2 built, including account deletion as a saga over four services (D-147), admin roles under a superadmin who cannot be removed (D-161), invite links and friends-only direct chats \\
+2 One-to-one and group chat, five content types & met & text, image, video, document and voice (D-168), plus reactions, reply, edit, polls and receipts. QA of 18 November: 16 of 16 messages delivered live in direct and group chats, order 1 to 5 kept, a resent \texttt{client\_msg\_id} stored once \\
+3 Activity statistics & met & pre-aggregated tables (D-46, D-150); the admin pages showed real data on 18 November. The replay check was blocked (empty queues) and rests on an integration test \\
+4 Five stages & met & Table~\ref{tab:b1-stages}: requirements, decision log and ADRs, 792 commits including merges, \texttt{make ci}, e2e and smoke tests, Terraform and a deploy workflow \\
+5 Weekly cloud release & partly & tags only in 25 to 27 September, nothing in weeks 41 and 42; deploy on merge from 27 October, 117 runs, 101 green until Actions was blocked on 20 November (Section~\ref{sec:b6-cadence}) \\
+6 Course solutions in the report & met & Chapters~\ref{sec:b3} and~\ref{sec:b4}; the trade-off of each decision is in \file{docs/decisions.md} \\
+7 Team, leader, allocation table & met & Table~\ref{tab:b1-team} \\
+8 Deadlines & n/a & organisational, not evidenced in the repository \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The functional items are met, and several features went beyond the Must list: rate limiting at the edge and per user (D-148), daily backups with a standby restore in Sydney (D-151, D-162), moderation review with restore (D-152), one-to-one calls (D-153), delivery receipts (D-166), friends online (D-181) and an editable banned-term list (D-187). The process items are weaker. Weekly release is the clearest gap.
+
+Table~\ref{tab:b7-nfr} turns to the 21 non-functional requirements. The count is 9 met, 8 partly met, 1 not met, 2 unmeasured and 1 replaced by a decision. The row that fails is the one the design was built around.
+
+\begin{table}[tbp]
+\centering\footnotesize
+\caption[Scorecard of the non-functional requirements]{Non-functional requirements against the evidence. Rows are grouped by state; the number in brackets is the requirement.}\label{tab:b7-nfr}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{1.5cm}>{\raggedright\arraybackslash}p{4.3cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+State & Requirement & Evidence \\
+\midrule
+not met & latency, 200~ms p50 (1) & send to render about 570 to 600~ms in the QA run of 18 November, a median of 626~ms in ten scripted runs on 19 November, edge answer 96~ms and POST 113~ms by \texttt{curl} on 20 November; server time not isolated \\
+met & order by \texttt{seq} (4), idempotency (5) & order 1 to 5 kept live and after reload; a replay changes nothing, shown by the integration test on \texttt{(event\_id, handler)} \\
+met & JWT and TLS (6, 7), Unicode (11) & 401 without a token; HTTPS everywhere and S3 refusing plain HTTP; emoji and diacritics survive a reload \\
+met & independent deploy (12), testability (19) & one function per deploy, 15 matrix legs; 4,875 unit tests green on main, use cases tested with fakes \\
+met & failed events (15), native clients (18) & 5 deliveries, DLQ kept 14 days, e-mail on the first message; CORS for the packaged apps (D-127) \\
+partly & weekly release (13), cost (16) & Section~\ref{sec:b6-cadence}; about \$1.0 to \$1.5 a month against \$0 (Section~\ref{sec:b6-cost}) \\
+partly & observability (14), contract (17) & logs yes, X-Ray not configured and the trace logger unwired; \texttt{/v1/} yes, \texttt{oasdiff} not in the pipeline (D-28) \\
+partly & least privilege (9), soft delete (10), media URLs (8), abuse bound (21) & IAM role per function but one Postgres login per database (D-100); rollup tables without \texttt{deleted\_at}; the seek at minute 18 of a signed video untested; edge limits defined in code and not exercised under load \\
+unmeasured & history page (2), 200 connections (3) & no load test exists; the capacity estimate of about 300 active users is a model (Chapter~\ref{sec:b2}) \\
+replaced & types generated from OpenAPI (20) & one shared TypeScript type per contract (D-68) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Performance deserves a paragraph of its own, because it is the characteristic we ranked below the drivers and the ranking shows. The acknowledgement path is short: the edge answers in 96~ms and a send in 113~ms. But a live message then crosses SNS, SQS and the \texttt{realtime} function before it reaches a socket, and each of these can be cold. We cannot say how the 570 to 630~ms split between network, cold starts and server work, because no run isolated them. The figure is a failure end to end, and the server share remains unknown.
+
+\subsection{The eight fallacies, mapped}\label{sec:b7-fallacies}
+
+Chapter~\ref{sec:b4} gives the mechanism for each fallacy in Table~\ref{tab:b4-fallacies}; here the question is which ones our evidence closes. Six are in place: unreliable networks (5 deliveries, then a DLQ with an alarm, the outbox, a \texttt{/sync} catch-up), bandwidth (a 140-character preview in events, media straight to S3 by presigned URL), security (no VPC, seven layers in Chapter~\ref{sec:ch5}, with one weak point: the WebSocket token travels in the URL and the logger rewrites it), topology (24-hour connection rows with a heartbeat, the Supabase keep-alive, Neon suspending after 5 minutes idle), transport cost (CloudFront against S3 egress at \$0.09 per GB, D-50) and a heterogeneous network (web, admin, an Android shell and a Swift app, CORS for the packaged apps, iPhone as a PWA, D-188).
+
+Two are not closed. Fallacy 2, latency is zero, is the one our measurements fail: the acknowledgement follows the \texttt{INSERT} (D-07) and the edge answers in 96~ms, but send to render takes 570 to 600~ms and the first load after idle 6 to 10~s. Fallacy 7 is the one that hurt, because the quota that ran out in November was money in disguise (Neon's 100 compute hours, gone in 17 days). Fallacy 6 is recorded and accepted: AWS, Supabase, Neon, GitHub and one AI vendor, plus a DNS zone in another account, are five outside parties. Sign-in depends on one Supabase free instance, and the database vendors publish no service level for the free plans.
+
+\subsection{Modularity and quality in numbers}\label{sec:b7-quality}
+
+Chapter~\ref{sec:b4} defines the metrics; Table~\ref{tab:b7-quality} collects the results, taken on 20 November from dependency-cruiser over 653 modules and from the test and run counts of Chapter~\ref{sec:b6}.
+
+\begin{table}[tbp]
+\centering\small
+\caption[Targets and measured values]{Quality targets against what we measured. Sources: dependency-cruiser, \texttt{vitest}, \texttt{gh run list}, the QA runs and the Terraform code.}\label{tab:b7-quality}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+Characteristic & Target & Measured \\
+\midrule
+Module rules & no forbidden import & 0 in 2,108 imports; the rules still reject a deliberate violation (\file{scripts/verify-arch-rules.sh}) \\
+Layering & stable dependencies & instability rises from domain (0 to 20\,\%) to entrypoints (100\,\%) in all 7 services \\
+Coupling between services & weak connascence & 31 contract imports between services, 27 of them type-only; 124 imports from clients, 112 type-only \\
+Cohesion & one responsibility per file & LCOM4 equals 1 in 70 of 102 files scored (69\,\%) \\
+Unit tests & all green & 4,875 passed in 453 files \\
+Independent deploys & one function at a time & 101 of 117 runs green from 27 October to 20 November, median deploy 66~s \\
+Failed events & alarm, redrive & 5 deliveries, DLQ 14 days, e-mail alert \\
+Data loss window & RPO up to 24~h & daily dump, replica in Sydney, daily restore (by design; no drill beyond the first restore of 19 November) \\
+Latency & p50 under 200~ms & edge 96~ms, send to render 570 to 600~ms \\
+Cost & \$0 a month & about \$1.0 to \$1.5, all in \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Latency and cost miss their targets. The module rules, the unit tests, the deploys, the failed-event handling and the data loss window meet theirs, the last by design and not by drill. The coupling analysis also has findings that Table~\ref{tab:b7-quality} cannot hold. An event type is written as a string literal in 11 consumer files of 4 services, \texttt{MessageSent} alone in 7 of them, which is connascence of meaning. One cycle remains between the contracts of chat and identity. And \texttt{chat} is the biggest and most coupled service: 155 of 360 service files, with its contract imported from 108 files. SOLID shows at the ports: use cases depend on interfaces in chat's \file{ports.ts}, so the unit tests use fakes (Section~\ref{sec:b4} counts them). The metrics describe structure and say nothing about whether the structure is the right one; they fit the claim that a service can be lifted out with its data, and they do not prove it.
+
+\subsection{Limitations}\label{sec:b7-limits}
+
+We state the limits here once. The chapters before point to this section instead of repeating them, and the security gaps are in Chapter~\ref{sec:ch5}. We checked each item below on \texttt{main} or against the run history.
+
+\begin{enumerate}
+\item \emph{Latency, and no load test.} NFR-1 is not met end to end, and nothing isolates server time. The \file{tests/} folder holds only the Playwright suite. NFR-2 and NFR-3 are unmeasured, the capacity of about 300 active users comfortable and degrading from about 430 is an estimate of 20 November, and the database, not Lambda, is the limit.
+\item \emph{Cold starts.} The first request after idle takes 6 to 10~s (QA BUG-3). We accept it for \$0; an optional warm-up exists (D-185), off by default.
+\item \emph{No tracing.} The Terraform code configures no X-Ray, and the structured logger of \file{platform/src/logger.ts} is not imported by any service, which log through \texttt{console}. NFR-14 asks for both.
+\item \emph{CI skips the checks that would catch a bad deploy, and is blocked.} \file{deploy-service.sh} watches the error alarm for 10~minutes and rolls back, but the CI role has no CloudWatch permission and the script reads that as ``no alarm'', so the rollback is never armed in CI (Section~\ref{sec:b6-cicd}). Since 15:14 UTC on 20 November GitHub has refused to start any job because of a payment failure, so deploys are by hand. The browser smoke test also reloads the page and would not catch a broken socket again.
+\item \emph{One environment, no failover.} Dev is the only environment (D-141) and also the demonstration system. Sydney holds a daily copy of the data, but nothing runs there. A regional failover is a manual rebuild with an estimated two to four hours, never rehearsed end to end, and the owner deferred high availability.
+\item \emph{Two authorisation checks are eventually consistent.} The admin flag and blocks in chat are copies up to about a minute old (D-129, D-165 shortens the block path), which D-49 forbids for membership and the later decision did not amend.
+\item \emph{Cost is not \$0.} The bill is about \$1.0 to \$1.5 a month, mostly a DNS zone and a registry. NFR-16 is missed by about a dollar.
+\item \emph{Parts that only the cloud or a real network can prove.} One-to-one calls were tested with fakes and not over real NATs, Safari, Firefox or the Android WebView. The AI features were not re-run against a healthy provider after the 503 of 18 November. The four real-time gaps of that run are fixed in code and were not re-run.
+\end{enumerate}
+
+Items 3 and 4 share a pattern with the alarms that had no e-mail target until 19 November: a control exists in code, passes every check, and does nothing. Smaller gaps belong to the same family. NFR-20 and the Postgres half of NFR-9 were replaced by decisions (D-68, D-100) without the requirement text being rewritten, and the statement in the contributor guide that Actions is dormant was true before 27 October, false until 20 November and true again today, with no date on it.
+
+\subsection{Future work}\label{sec:b7-future}
+
+The plans are documents in \file{docs/plan/}. We group them in the order we would do them: finish what is merged and not deployed, make the system measurable, then raise availability and add product features.
+
+\subsubsection{Merged and not yet deployed}
+
+Three things wait on a deploy according to our documents. First, closed-app push for new messages is coded on both channels: FCM for the Android app (D-189, FR-8.5, merged 20 November) and Web Push with VAPID for the iPhone Home Screen app and browsers (D-191, FR-8.6, merged 21 November). Both need a Terraform apply, the key pair or service account in SSM and a deploy of \texttt{notification} and \texttt{chat}, by hand (\file{docs/ops/android-push-firebase.md}, \file{docs/ops/web-push.md}). Second, the cut-over of \texttt{notification} and \texttt{ai} to their own Neon projects (D-184) is documented as pending; with it, \texttt{identity} alone stays on Supabase. Third, the billing of Section~\ref{sec:b6-ci-state} has to be fixed before the pipeline carries any of this.
+
+The state of the deployment is not settled by our evidence. The docs and the deck of 21 November say 17 Lambda functions are deployed and 18 declared, the eighteenth being the notification HTTP function that serves the device routes, and call push pending. A look at the live AWS account on 21 November points the other way: the alias \texttt{live} of \texttt{ott-notification-dev} exists, the devices routes answer and the Web Push service worker \file{sw.js} is served, so a hand deploy has probably happened since the documents were written. We did not read the Terraform state, which sits in a private bucket, and we did not see a push arrive on any device. We therefore count push as coded, merged and unverified, and the figure of 17 or 18 functions as depending on the hour of the check.
+
+\subsubsection{First, make change safe and measurable}
+
+Figure~\ref{fig:b7-vision} sets the architecture vision (\file{docs/plan/architecture-vision.md}) against what is built. It is a ladder of stages, each a complete system, with a monthly estimate that grows from about \$0.50 to \$4 to \$6 before any change of compute. Slices of three stages exist already: verified deploys with alias rollback (Stage~0.5), rate limiting (Stage~3), and the outbox, backups and restore drill (Stage~4).
+
+\figs{fig-b7-vision.png}{0.8\linewidth}{The stages of the architecture vision}{The stages of the architecture vision with the slices built on \texttt{main} by 18 November 2026. Costs are the plan's cumulative monthly estimates, not measurements.}{fig:b7-vision}
+
+Stage~0.5 is the gate for every later stage. It adds a k6 load test with a recorded baseline, X-Ray across the event path and \texttt{oasdiff} on the API. Its alert topic, the budget alert and a first record of cold starts (\file{docs/ops/baseline.md}) exist. To the list we add a read-only CloudWatch permission for the CI role and the wiring of the logger, which together close limitations 3 and 4 for about \$0. Without the baseline, Stage~2, a managed publish-subscribe service that targets NFR-1 by shortening the fan-out, could not show that it improved anything.
+
+\subsubsection{Then availability, security and cost}
+
+Stage~1 removes the last single-instance component. The plan (\file{docs/plan/cognito-migration.md}) replaces Supabase with Cognito and moves the identity schema to Neon in seven phases, each reversible. Its one design decision keeps our user ids: Cognito does not let us choose its \texttt{sub}, so our UUID travels in a \texttt{uid} claim set by a token trigger and no table is re-keyed; passwords move lazily through a migrate-user trigger on first sign-in. With it would come a pre-built Sydney stack for a shorter recovery time and a scheduled restore drill, although the owner has deferred this work. Security and cost items follow: one Postgres role per schema (NFR-9), a WAF at the edge, a check of the already applied Terraform under load, and a path to \$0.
+
+Moving the HTTP services to ECS Fargate was built and measured on 19 November and not adopted (D-164). It would add about \$20 a month, five times the stack before it, and would not raise availability, which the data tier sets. Figure~\ref{fig:b7-triggers} lists the measured triggers that would justify it. Every trigger reads data that Stage~0.5 and Stage~5 would collect and we do not yet have. The move itself is small by construction: only the entrypoint folder of a service names its platform (\file{docs/plan/compute-migration.md}).
+
+\figs{fig-ch13-triggers.png}{0.7\linewidth}{Measured triggers for moving compute to ECS}{Measured triggers for moving compute to ECS and the written action for each (\file{docs/plan/architecture-vision.md} section 9).}{fig:b7-triggers}
+
+\subsubsection{Product features not built}
+
+Four features are not built. Ringing a closed app for an incoming call needs a push channel that wakes the phone with a call screen, and FR-14.6 is our one Won't; the message push above is the first step. Group calls were researched and parked (\file{docs/plan/group-calls.md}); their first precondition, a Lambda concurrency limit above 10, was met when AWS raised it to 1,000 on 18 November, and a five-way mesh would need about 600 signalling frames. Two-factor sign-in and e-mail notifications for offline recipients (FR-8.3, no e-mail adapter in \texttt{notification}) are also not built. The order we would follow is the one of this section, with the closed-app push first, because calls are of little use when the other person must already have the app open.
+
+\subsection{Lessons about the architecture}\label{sec:b7-lessons}
+
+Some trade-offs paid off. Keeping order out of the event bus (D-48) let delta sync work with a single cursor and left the event path free to be slow without being wrong. Acknowledging a send before fan-out (D-07) made the sender's latency independent of group size, at the price that ``sent'' no longer means ``received''. A public \file{contract/} folder per service, with import rules checked in CI, let four people change the system in parallel, and it made the native macOS client possible without a backend change. One Lambda alias per entrypoint gave us independent rollback almost for free, and D-70 let us keep shipping by hand on the day CI stopped.
+
+Others hurt. The queues that give deployability and retries are the hops that keep NFR-1 out of reach, and we chose them knowing it. Splitting the databases per service (D-129) brought eventual consistency back into two authorisation checks, in the place D-49 forbids it, and the later decision did not amend the earlier rule: when two decisions interact, the later one must say which earlier rule it bends. A free tier turned out to be a budget with a meter. A relay that polled every minute exhausted a free compute quota in 17~days (D-145), and a design that polls has to count what the poll costs. Documents drift unless they carry a date. The decision log changed with the code, and we treated it as the source; the contributor guide and \file{docs/architecture.md} did not, and their statements about CI and about service counts were wrong at the time we read them.
+
+The lesson we would carry to the next project is about evidence. Of our eight limitations, three are controls that look present and do nothing: the alarm watch in CI, the trace logger, and until 19 November the alarms themselves. The post-deploy smoke test passed on a build in which live delivery was broken. The load test that would have measured our headline target was planned from the start and never written. We would build the measurement in the second week, before the features it is meant to judge, and we would write a check that fails when a control is absent, the way \texttt{make lint-arch-verify} already does for the architecture rules.
