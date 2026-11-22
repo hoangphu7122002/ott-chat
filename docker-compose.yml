@@ -31,7 +31,7 @@ services:
   #   direct  ai            postgresql://ai_owner:local@127.0.0.1:54435/ai
   #   pooled  any           postgresql://<svc>_owner:local@127.0.0.1:54439/<svc>
   neon-chat:
-    image: postgres:17.11-alpine
+    image: postgres:18.6-alpine
     ports:
       - '54432:5432'
     environment:
@@ -47,7 +47,7 @@ services:
       retries: 30
 
   neon-analytics:
-    image: postgres:17.11-alpine
+    image: postgres:18.6-alpine
     ports:
       - '54433:5432'
     environment:
@@ -63,7 +63,7 @@ services:
       retries: 30
 
   neon-notification:
-    image: postgres:17.11-alpine
+    image: postgres:18.6-alpine
     ports:
       - '54434:5432'
     environment:
@@ -79,7 +79,7 @@ services:
       retries: 30
 
   neon-ai:
-    image: postgres:17.11-alpine
+    image: postgres:18.6-alpine
     ports:
       - '54435:5432'
     environment:
